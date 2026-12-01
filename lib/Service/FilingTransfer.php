@@ -1,0 +1,349 @@
+<?php
+declare(strict_types=1);
+namespace OCA\Library\Service;
+
+use OCA\Library\Metadata\PublicationMetadataService;
+use OCP\Files\{File, Folder, IRootFolder, Node};
+use OCP\Lock\ILockingProvider;
+use OCP\{IConfig, IDBConnection};
+
+final class FilingTransfer {
+    public function __construct(private IRootFolder $files, private RootService $roots, private ItemService $items,
+        private PublicationMetadataService $metadata, private IDBConnection $db, private IConfig $config,
+        private \OCP\Files\IFilenameValidator $names) {}
+
+    private function home(string $uid): Folder { return $this->files->getUserFolder($uid); }
+    private function path(string $uid, Node $node): string {
+        $path = $this->home($uid)->getRelativePath($node->getPath());
+        if (!is_string($path)) throw new \DomainException('Outside your Files');
+        return '/'.trim($path,'/');
+    }
+    private function node(string $uid, string $path): Node { return $this->home($uid)->get(trim($path,'/')); }
+    public static function name(string $name): string {
+        if ($name === '' || $name !== trim($name) || $name === '.' || $name === '..' || strlen($name)>255
+            || preg_match('~[/\\\\\\x00-\\x1f]~u',$name)) throw new \DomainException('Invalid folder name');
+        return $name;
+    }
+    private function folder(string $uid, int $rootId, string $path): Folder {
+        $root = $this->roots->findRoot($uid,$rootId);
+        if (!$root || !$root['enabled']) throw new \DomainException('Shelf unavailable');
+        $base = rtrim($root['path'],'/');
+        if ($path !== ($base ?: '/') && !str_starts_with($path,$base.'/')) throw new \DomainException('Outside this shelf');
+        foreach (explode('/',trim($path,'/')) as $name) if ($name !== '') self::name($name);
+        $folder = $path==='/' ? $this->home($uid) : $this->node($uid,$path);
+        if (!$folder instanceof Folder || !$folder->isReadable() || $this->path($uid,$folder)!==$path) throw new \DomainException('Folder unavailable');
+        return $folder;
+    }
+    public function browse(string $uid,int $rootId,string $path): array {
+        if ($rootId===0) return ['roots'=>$this->roots->listEnabledRoots($uid)];
+        $folder=$this->folder($uid,$rootId,$path);
+        $names=[];
+        foreach ($folder->getDirectoryListing() as $child) if ($child instanceof Folder && $child->isReadable()) $names[]=$child->getName();
+        natcasesort($names);
+        return ['folders'=>array_values($names),'writable'=>$folder->isCreatable()];
+    }
+    public function destination(string $uid,int $rootId,string $path,string $name): array {
+        if (!$this->config->getSystemValueBool('filelocking.enabled',true)) throw new \DomainException('File locking is required');
+        $parent=$this->folder($uid,$rootId,$path);
+        $base=rtrim($this->roots->findRoot($uid,$rootId)['path'],'/');
+        foreach ($this->roots->listEnabledRoots($uid) as $other) {
+            $nested=rtrim($other['path'],'/');
+            if ($other['id']!==$rootId && strlen($nested)>strlen($base)
+                && ($path===$nested || str_starts_with($path,$nested.'/'))) throw new \DomainException('Choose the nested shelf');
+        }
+        if (!$parent->isCreatable()) throw new \DomainException('Read-only destination');
+        if ($name!=='') {
+            self::name($name);
+            if (!$this->names->isFilenameValid($name)) throw new \DomainException('Invalid folder name');
+            if ($parent->nodeExists($name)) throw new \DomainException('Destination already exists');
+        }
+        return ['root'=>$rootId,'parent'=>$path,'parentId'=>$parent->getId(),'name'=>$name,
+            'path'=>$name===''?$path:rtrim($path,'/').'/'.$name,'id'=>$name===''?$parent->getId():null];
+    }
+    public function openDestination(string $uid,array $d,bool $create): Folder {
+        if (!$this->config->getSystemValueBool('filelocking.enabled',true)) throw new \DomainException('File locking is required');
+        $parent=$this->folder($uid,$d['root'],$d['parent']);
+        if ($parent->getId()!==$d['parentId'] || !$parent->isCreatable()) throw new \DomainException('Destination changed');
+        if ($d['id']!==null) {
+            $folder=$this->folder($uid,$d['root'],$d['path']);
+            if ($folder->getId()!==$d['id'] || !$folder->isCreatable()) throw new \DomainException('Destination changed');
+            return $folder;
+        }
+        if ($parent->nodeExists($d['name'])) throw new \DomainException('Destination already exists');
+        if (!$create) return $parent;
+        return $this->guardedTarget($parent,$d['name'],static fn()=>null,fn()=>$parent->newFolder($d['name']));
+    }
+    private function guardedTarget(Folder $folder,string $name,callable $check,callable $operation,?Folder $sourceParent=null): mixed {
+        $mount=$folder->getMountPoint(); $original=$mount->getStorage();
+        $target=ltrim(rtrim($folder->getInternalPath(),'/').'/'.$name,'/');
+        $entered=false;
+        $underLock=static function(callable $write) use(&$entered,$check,$sourceParent) {
+            if ($sourceParent) $sourceParent->changeLock(ILockingProvider::LOCK_EXCLUSIVE);
+            try {
+                $check();
+                $entered=true;
+                return $write();
+            } finally {
+                if ($sourceParent) $sourceParent->changeLock(ILockingProvider::LOCK_SHARED);
+            }
+        };
+        $mount->wrapStorage(fn($path,$storage)=>new FilingStorageGuard($storage,$target,$underLock));
+        try {
+            $result=$operation();
+            if (!$entered) throw new \DomainException('Destination could not be claimed');
+            return $result;
+        } finally { $mount->wrapStorage(fn()=>$original); }
+    }
+    private function snapshot(string $uid,File $node): array {
+        return ['path'=>$this->path($uid,$node),'id'=>$node->getId(),'etag'=>$node->getEtag(),'size'=>$node->getSize()];
+    }
+    private function file(string $uid,array $expected): File {
+        $f=$this->node($uid,$expected['path']);
+        if (!$f instanceof File || !$f->isReadable() || $this->snapshot($uid,$f)!==$expected) throw new \DomainException('File changed');
+        return $f;
+    }
+    private function otherConsumer(File $opf, ?int $except=null): bool {
+        foreach ($opf->getParent()->getDirectoryListing() as $other) {
+            if (!$other instanceof File || $other->getId()===$except || $other->getId()===$opf->getId()) continue;
+            $ext=strtolower(pathinfo($other->getName(),PATHINFO_EXTENSION));
+            if (!in_array($ext,['pdf','epub','cbz'],true) && !in_array($other->getMimetype(),['application/pdf','application/epub+zip','application/x-cbz','application/vnd.comicbook+zip','application/comicbook+zip'],true)) continue;
+            if (!$other->isReadable() || $this->metadata->findOpfSidecar($other)?->getId()===$opf->getId()) return true;
+        }
+        return false;
+    }
+    private function companion(File $book): ?File {
+        $opf=$this->metadata->findOpfSidecar($book);
+        if ($opf && $this->otherConsumer($opf,$book->getId())) throw new \DomainException('Shared OPF needs review');
+        return $opf;
+    }
+    private function checkOpfDestination(Folder $folder,string $name,?int $bookId=null): void {
+        $stem=mb_strtolower(pathinfo($name,PATHINFO_FILENAME));
+        foreach ($folder->getDirectoryListing() as $other) {
+            if (!$other instanceof File || $other->getId()===$bookId) continue;
+            $extension=strtolower(pathinfo($other->getName(),PATHINFO_EXTENSION));
+            if (!in_array($extension,['epub','cbz','pdf'],true)) continue;
+            if ($stem==='metadata' || $stem===mb_strtolower(pathinfo($other->getName(),PATHINFO_FILENAME))) {
+                throw new \DomainException('Destination OPF conflict');
+            }
+        }
+    }
+    private function shelfRecipients(string $uid,int $root): array {
+        $rows=$this->db->executeQuery("SELECT DISTINCT recipient_user_id FROM *PREFIX*library_root_shares WHERE owner_user_id=? AND root_id=? AND revoked_at IS NULL AND (access_mode='files' OR access_mode IS NULL) ORDER BY recipient_user_id",[$uid,$root]);
+        try { return array_column($rows->fetchAll(),'recipient_user_id'); } finally { $rows->closeCursor(); }
+    }
+    public function plan(string $uid,int $id,array $d,array &$display=[]): array {
+        $item=$this->items->findItem($uid,$id);
+        if (!$item || !empty($item['markedForDeletionAt'])) throw new \DomainException('Book unavailable');
+        $display['title']=$item['title'];
+        $display['source']=$item['cachedPath'];
+        $display['target']=rtrim($d['path'],'/').'/'.basename($item['cachedPath']);
+        $book=$this->node($uid,$item['cachedPath']);
+        if (!$book instanceof File || $book->getId()!==(int)$item['fileId']) throw new \DomainException('Source changed');
+        $srcRoot=(int)$this->db->executeQuery('SELECT root_id FROM *PREFIX*library_files WHERE user_id=? AND id=?',[$uid,$item['libraryFileId']])->fetchOne();
+        $parent=$this->folder($uid,$srcRoot,$this->path($uid,$book->getParent()));
+        if ($this->path($uid,$parent)===$d['path']) throw new \DomainException('Already here');
+        $folder=$this->openDestination($uid,$d,false);
+        $name=$book->getName();
+        $opfName=pathinfo($name,PATHINFO_FILENAME).'.opf';
+        $standalone=strtolower(pathinfo($name,PATHINFO_EXTENSION))==='opf';
+        if ($standalone && $this->otherConsumer($book)) throw new \DomainException('Shared OPF needs review');
+        $owner=$book->getOwner(); $destOwner=$folder->getOwner();
+        if ($owner instanceof \OCP\IUser && $destOwner instanceof \OCP\IUser && $owner->getUID()!==$destOwner->getUID()) {
+            throw new \DomainException('Move would change file ownership');
+        }
+        if ($standalone && $d['id']!==null) $this->checkOpfDestination($folder,$name);
+        if ($d['id']!==null && ($folder->nodeExists($name) || $folder->nodeExists($opfName) || $folder->nodeExists('metadata.opf'))) {
+            throw new \DomainException('Destination filename or OPF conflict');
+        }
+        $parts=[];
+        $companion=$this->companion($book);
+        if ($companion && $d['id']!==null) $this->checkOpfDestination($folder,$opfName);
+        $sourceAccess=$this->shelfRecipients($uid,$srcRoot);
+        $destinationAccess=$this->shelfRecipients($uid,$d['root']);
+        foreach (array_filter(['book'=>$book,'opf'=>$companion]) as $kind=>$file) {
+            if (!$file->isReadable() || !$file->isDeletable()) throw new \DomainException('Read-only source');
+            $parts[$kind]=['source'=>$this->snapshot($uid,$file),'name'=>$kind==='book'?$name:$opfName];
+        }
+        return ['title'=>$item['title'],'fileRow'=>(int)$item['libraryFileId'],'srcRoot'=>$srcRoot,'srcParent'=>$this->path($uid,$parent),
+            'srcParentId'=>$parent->getId(),'crossMount'=>$book->getMountPoint()->getMountPoint()!==$folder->getMountPoint()->getMountPoint(),
+            'gains'=>array_values(array_diff($destinationAccess,$sourceAccess)), 'losses'=>array_values(array_diff($sourceAccess,$destinationAccess)),
+            'source'=>$item['cachedPath'],'target'=>rtrim($d['path'],'/').'/'.$name,'parts'=>$parts];
+    }
+
+    private function digest(File $file): string {
+        return $this->streamDigest($file->fopen('rb'),$file->getSize());
+    }
+    private function streamDigest(mixed $stream,int $size): string {
+        if (!is_resource($stream)) throw new \DomainException('Cannot read book');
+        try {
+            $ctx=hash_init('sha256'); $bytes=hash_update_stream($ctx,$stream);
+            if ($bytes!==$size) throw new \DomainException('Incomplete transfer');
+            return hash_final($ctx);
+        } finally { fclose($stream); }
+    }
+    /** A cross-mount copy stays outside the catalogue until its bytes are verified.
+     * If a worker dies before recording the new ID, never claim that file by name.
+     */
+    private function stage(string $uid,Folder $folder,File $source,array &$part,callable $save): File {
+        if (isset($part['stage'])) return $this->file($uid,$part['stage']);
+        if (isset($part['tempName']) && $folder->nodeExists($part['tempName'])) {
+            $part['unverified'][]=$part['tempName'];
+        }
+        $part['tempName']='.library-filing-'.bin2hex(random_bytes(16)).'.tmp';
+        $save();
+        $name=$part['tempName'];
+        $stage=$this->guardedTarget($folder,$name,fn()=>$this->file($uid,$part['source']),
+            fn()=>$source->copy(rtrim($folder->getPath(),'/').'/'.$name));
+        $part['stage']=$this->snapshot($uid,$stage);
+        $save();
+        return $stage;
+    }
+    private function verifiedStage(string $uid,Folder $folder,File $source,array &$part,callable $save): File {
+        $stage=$this->stage($uid,$folder,$source,$part,$save);
+        $sourceHash=$this->digest($source);
+        try {
+            if ($sourceHash===$this->digest($stage)) return $stage;
+        } catch (\DomainException $error) {
+            if ($error->getMessage()!=='Incomplete transfer') throw $error;
+        }
+
+        // Retire only the exact temporary file allocated for this operation.
+        $this->deleteChecked($stage,fn()=>$this->file($uid,$part['stage']));
+        unset($part['stage'],$part['tempName']);
+        $save();
+        throw new \DomainException('Transfer verification failed');
+    }
+
+    private function deleteChecked(File $file,callable $check,?Folder $parent=null): void {
+        $mount=$file->getMountPoint();
+        $original=$mount->getStorage();
+        $path=$file->getInternalPath();
+        $mount->wrapStorage(fn($unused,$storage)=>new DeletionStorageGuard($storage,static function($actual,$isFolder,$operation) use($check,$path,$parent,$original) {
+            if ($actual!==$path) return $operation();
+            if ($parent) $parent->changeLock(ILockingProvider::LOCK_EXCLUSIVE);
+            try {
+                $check($original);
+                return $operation();
+            } finally {
+                if ($parent) $parent->changeLock(ILockingProvider::LOCK_SHARED);
+            }
+        }));
+        try { $file->delete(); } finally { $mount->wrapStorage(fn()=>$original); }
+    }
+
+    /** Persist every completed filesystem step before advancing to the next one. */
+    public function execute(string $uid,int $id,array $d,array &$p,callable $checkpoint): void {
+        $folder=$this->openDestination($uid,$d,false);
+        if ($d['id']===null) throw new \LogicException('Unconfirmed folder');
+        $parent=$this->folder($uid,$p['srcRoot'],$p['srcParent']);
+        if ($parent->getId()!==$p['srcParentId']) throw new \DomainException('Source folder changed');
+        $stem=pathinfo($p['parts']['book']['name'],PATHINFO_FILENAME);
+        $own=array_filter([$p['parts']['book']['dest']['id']??null,$p['parts']['opf']['dest']['id']??null,
+            $p['parts']['book']['stage']['id']??null,$p['parts']['opf']['stage']['id']??null]);
+        if (!$p['crossMount']) {
+            foreach ($p['parts'] as $part) $own[]=$part['source']['id'];
+        }
+        foreach (array_unique(['metadata.opf',$stem.'.opf']) as $opf) {
+            if ($folder->nodeExists($opf) && !in_array($folder->get($opf)->getId(),$own,true)) throw new \DomainException('Destination OPF conflict');
+        }
+        if (empty($p['started'])) {
+            $fresh=$this->plan($uid,$id,$d);
+            foreach ($fresh['parts'] as $kind=>&$expected) $expected['name']=$p['parts'][$kind]['name'] ?? '';
+            unset($expected);
+            if ($fresh['gains']!==$p['gains'] || $fresh['losses']!==$p['losses']) throw new \DomainException('Shelf access changed');
+            if ($fresh['parts']!==$p['parts'] || $fresh['fileRow']!==$p['fileRow'] || $fresh['srcRoot']!==$p['srcRoot'] || $fresh['crossMount']!==$p['crossMount']) throw new \DomainException('Book or sidecar changed');
+            $p['started']=true; $checkpoint($p);
+        } else {
+            $sourceAccess=$this->shelfRecipients($uid,$p['srcRoot']);
+            $destinationAccess=$this->shelfRecipients($uid,$d['root']);
+            if (array_values(array_diff($destinationAccess,$sourceAccess))!==$p['gains']
+                || array_values(array_diff($sourceAccess,$destinationAccess))!==$p['losses']) {
+                throw new \DomainException('Shelf access changed');
+            }
+        }
+        foreach ($p['parts'] as $kind=>&$part) {
+            $name=$part['name'];
+            if (isset($part['dest'])) { $this->file($uid,$part['dest']); continue; }
+            if ($folder->nodeExists($name)) {
+                $moved=$folder->get($name);
+                $expected=$p['crossMount'] ? ($part['stage'] ?? null) : $part['source'];
+                if (!$moved instanceof File || $moved->getId()!==($expected['id'] ?? null)) throw new \DomainException('Destination already exists');
+                if ($moved->getSize()!==$expected['size'] || $moved->getEtag()!==$expected['etag']) throw new \DomainException('Moved file changed');
+            } else {
+                $src=$this->file($uid,$part['source']);
+                if (!$src->isDeletable()) throw new \DomainException('Read-only source');
+                $path=rtrim($folder->getPath(),'/').'/'.$name;
+                $transferSource=$src;
+                if ($p['crossMount']) {
+                    $transferSource=$this->verifiedStage($uid,$folder,$src,$part,function() use(&$p,$checkpoint) { $checkpoint($p); });
+                }
+                $check=function() use($uid,$part,$kind,$folder,$p) {
+                    $this->file($uid,$part['source']);
+                    if (isset($part['stage'])) $this->file($uid,$part['stage']);
+                    if ($kind==='opf' || strtolower(pathinfo($part['name'],PATHINFO_EXTENSION))==='opf') {
+                        $this->checkOpfDestination($folder,$part['name'],$p['parts']['book']['dest']['id'] ?? null);
+                        if ($this->otherConsumer($this->file($uid,$part['source']),$p['parts']['book']['source']['id'])) throw new \DomainException('Shared OPF needs review');
+                    }
+                };
+                $isOpf=strtolower(pathinfo($name,PATHINFO_EXTENSION))==='opf';
+                // The native rename removes the source. Keep a new sibling from acquiring its OPF in between.
+                $sourceParent=$isOpf && !$p['crossMount'] ? $parent : null;
+                $moved=$this->guardedTarget($folder,$name,$check,fn()=>$transferSource->move($path),$sourceParent);
+            }
+            $part['dest']=$this->snapshot($uid,$moved);
+            $checkpoint($p);
+        }
+        unset($part);
+        $locks=[]; $verified=[];
+        try {
+            foreach ($p['parts'] as $kind=>$part) {
+                $target=$this->file($uid,$part['dest']); $target->lock(ILockingProvider::LOCK_SHARED); $locks[]=$target;
+                $this->file($uid,$part['dest']);
+                if ($p['crossMount'] && empty($part['removed']) && $this->home($uid)->nodeExists(ltrim($part['source']['path'],'/'))) {
+                    $src=$this->file($uid,$part['source']);
+                    $verified[$kind]=$this->digest($target);
+                    if ($this->digest($src)!==$verified[$kind]) throw new \DomainException('Transfer verification failed');
+                } elseif ($p['crossMount'] && empty($p['linked'])) throw new \DomainException('Source unavailable before verification');
+            }
+            if (empty($p['linked'])) {
+                $this->relink($uid,$id,$d,$p);
+                $p['linked']=true; $checkpoint($p);
+            }
+            if ($p['crossMount']) {
+                // Remove the exclusive sidecar last. Recheck whether another book now uses it.
+                foreach ($p['parts'] as $kind=>&$part) {
+                    if (!empty($part['removed'])) continue;
+                    if ($this->home($uid)->nodeExists(ltrim($part['source']['path'],'/'))) {
+                        $src=$this->file($uid,$part['source']);
+                        if (!$src->isDeletable()) throw new \DomainException('Source cleanup pending');
+                        $opf=strtolower(pathinfo($src->getName(),PATHINFO_EXTENSION))==='opf';
+                        $this->deleteChecked($src,function($storage) use($uid,$part,$kind,$src,$opf,$verified) {
+                            $this->file($uid,$part['source']);
+                            // Read through the user's storage under View's exclusive source lock.
+                            $hash=$this->streamDigest($storage->fopen($src->getInternalPath(),'rb'),$part['source']['size']);
+                            if ($hash!==($verified[$kind] ?? null)) throw new \DomainException('Source changed');
+                            if ($opf && $this->otherConsumer($src)) throw new \DomainException('Shared OPF needs review');
+                        },$opf ? $parent : null);
+                    }
+                    $part['removed']=true; $checkpoint($p);
+                }
+                unset($part);
+            }
+        } finally { foreach (array_reverse($locks) as $target) $target->unlock(ILockingProvider::LOCK_SHARED); }
+    }
+    private function relink(string $uid,int $id,array $d,array $p): void {
+        $dest=$p['parts']['book']['dest']; $old=$p['parts']['book']['source'];
+        $this->db->beginTransaction();
+        try {
+            RootLifetimeGuard::lock($this->db,$uid,$d['root']);
+            $this->db->executeStatement('UPDATE *PREFIX*library_files SET root_id=?,file_id=?,cached_path=?,etag=?,scan_status=?,updated_at=? WHERE user_id=? AND id=? AND file_id=? AND cached_path=?',
+                [$d['root'],$dest['id'],$dest['path'],$dest['etag'],'indexed',time(),$uid,$p['fileRow'],$old['id'],$old['path']]);
+            $current=$this->db->executeQuery('SELECT id FROM *PREFIX*library_files WHERE user_id=? AND id=? AND file_id=? AND root_id=? AND cached_path=?',[$uid,$p['fileRow'],$dest['id'],$d['root'],$dest['path']])->fetchOne();
+            if (!$current) throw new \DomainException('Catalogue identity changed');
+            $this->db->executeStatement('UPDATE *PREFIX*library_list_entries SET file_id=? WHERE item_id=? AND file_id=?',[$dest['id'],$id,$old['id']]);
+            $this->config->deleteUserValue($uid,'library','import_health_summary_json');
+            $this->config->deleteUserValue($uid,'library','import_health_summary_generated_at');
+            $this->db->commit();
+        } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
+    }
+}

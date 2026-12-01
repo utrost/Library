@@ -551,6 +551,7 @@ final class LibraryScanner {
             $this->metrics['fileIndexDurationMs'] += $this->clock->elapsedMs($fileIndexStarted);
         }
         $seenLibraryFileIds[] = (int)$indexedFile['id'];
+        if ($indexedFile['changeStatus'] === 'filing') return false;
         if ($summary !== null) {
             $this->incrementChangeCount($summary, (string)($indexedFile['changeStatus'] ?? 'unchanged'));
         }
@@ -655,6 +656,7 @@ final class LibraryScanner {
             'size' => $file->getSize(),
         ], null, $canReconcile ? fn (int $oldFileId): bool => $this->oldFileIdUnavailable($userId, $file, $oldFileId) : null);
 
+        if ($indexedFile['changeStatus'] === 'filing') return (int)$indexedFile['id'];
         if ($this->itemService->hasUserEditedItemForLibraryFile($userId, (int)$indexedFile['id'])) {
             return (int)$indexedFile['id'];
         }

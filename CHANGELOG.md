@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0-alpha.10 — development
+
+- Re-file selected books or an entire catalogue search into an existing or newly created folder. Preview collisions, exclusive OPFs and changes in shelf access. Writable cross-mount transfers verify file contents, retain Library book identity and record retry and conditional Undo.
+
 ## 0.4.0-alpha.9 — development
 
 - Browse a book in reading mode or open it for editing from Incoming. Resume the pending queue from Home and save, mark reviewed and advance from Details.
