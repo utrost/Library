@@ -1518,6 +1518,27 @@ final class ItemService {
         return $this->countCatalogueItems($userId, $filters);
     }
 
+    /** Freeze membership using the same joins and conflict test as the visible catalogue. */
+    public function filingSelection(string $userId, array $filters): array {
+        if (($filters['scannerConflicts'] ?? '') === '1') {
+            unset($filters['scannerConflicts']);
+            $qb = $this->catalogueQueryBuilder($userId, $filters, true);
+            $this->applyScannerConflictCandidateFilter($qb);
+            $result = $qb->executeQuery();
+            $ids = [];
+            try {
+                while ($row = $result->fetch()) {
+                    $item = $this->normalizeJoinedItemRow($row);
+                    if ($this->itemHasScannerConflict($item)) $ids[] = (int)$item['id'];
+                }
+            } finally { $result->closeCursor(); }
+            return array_values(array_unique($ids));
+        }
+        $result = $this->catalogueFilteredQueryBuilder($userId, $filters)->selectDistinct('i.id')->executeQuery();
+        try { return array_map('intval', array_column($result->fetchAll(), 'id')); }
+        finally { $result->closeCursor(); }
+    }
+
     /**
      * @param array<string, mixed> $filters
      * @return array<int, int>

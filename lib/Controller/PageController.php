@@ -30,9 +30,9 @@ use OCA\Library\Http\ReviewQueryPolicy;
 use Throwable;
 
 class PageController extends Controller {
-    private const APP_VERSION = '0.4.0-alpha.9';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-4-0-alpha-9-compact-list-table-cover-96-fit-v9';
-    public const VUE_STYLE_ASSET = 'library-vue-0-4-0-alpha-9-compact-list-table-cover-96-fit-v9';
+    private const APP_VERSION = '0.4.0-alpha.10';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-4-0-alpha-10-compact-list-table-cover-96-fit-v9';
+    public const VUE_STYLE_ASSET = 'library-vue-0-4-0-alpha-10-compact-list-table-cover-96-fit-v9';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -70,6 +70,7 @@ class PageController extends Controller {
         private LoggerInterface $logger,
         ?MonotonicClock $clock = null,
         private ?\OCA\Library\Service\DuplicateIndexService $duplicateIndex = null,
+        private ?\OCA\Library\Service\FilingJobs $filingJobs = null,
     ) {
         parent::__construct($appName, $request);
         $this->clock = $clock ?? new MonotonicClock();
@@ -380,6 +381,21 @@ class PageController extends Controller {
     }
 
     /** @return array<string, mixed> */
+    #[NoAdminRequired]
+    public function previewFilteredFiling(int $rootId,string $path,string $name=''): JSONResponse {
+        $uid = $this->userSession->getUser()?->getUID();
+        if ($uid === null) return new JSONResponse([], 404);
+        $filters = $this->catalogueFiltersFromRequest();
+        if ($filters['tag'] !== '') $filters['taggedFileIds'] = $this->fileTagService->fileIdsForExactVisibleTag($filters['tag']);
+        try {
+            $jobs = $this->filingJobs ?? \OCP\Server::get(\OCA\Library\Service\FilingJobs::class);
+            $result = $jobs->preview($uid, fn() => $this->itemService->filingSelection($uid, $filters), $rootId, $path, $name);
+            return new JSONResponse($result, 200, ['Cache-Control'=>'private, no-store']);
+        } catch (\DomainException $error) { return new JSONResponse(['error'=>$error->getMessage()], 409); }
+        catch (\OCP\Files\NotPermittedException) { return new JSONResponse(['error'=>'Permission denied'], 403); }
+        catch (\OCP\Files\NotFoundException) { return new JSONResponse(['error'=>'File or shelf unavailable'], 404); }
+    }
+
     private function catalogueFiltersFromRequest(): array {
         return [
             'q' => trim((string)$this->request->getParam('q', '')),
