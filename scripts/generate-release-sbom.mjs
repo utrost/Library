@@ -5,12 +5,14 @@ import { tmpdir } from 'node:os'
 import { join, relative, basename } from 'node:path'
 import { execFileSync } from 'node:child_process'
 
-const [archivePath, version, outDirArg] = process.argv.slice(2)
+const [archivePath, version, outDirArg, builderArg] = process.argv.slice(2)
 if (!archivePath || !version) {
   console.error('usage: generate-release-sbom.mjs <archive.tar.gz> <version> [dist-dir]')
   process.exit(2)
 }
 const outDir = outDirArg || 'dist'
+const builder = builderArg || 'scripts/package-release.sh'
+if (!['scripts/package-release.sh', 'scripts/package-development.sh'].includes(builder)) throw new Error('Unknown packaging helper')
 
 function sha256File(path) {
   return createHash('sha256').update(readFileSync(path)).digest('hex')
@@ -56,14 +58,16 @@ try {
   for (const path of files) {
     const rel = relative(tmp, path).replaceAll('\\\\', '/')
     const id = `SPDXRef-File-${safeId(rel)}`
+    const pdfWheel = /^library\/lib\/Metadata\/reader\/pypdf-([0-9.]+)-py3-none-any\.whl$/.exec(rel)
     packages.push({
       name: rel,
       SPDXID: id,
-      downloadLocation: 'NOASSERTION',
+      downloadLocation: pdfWheel ? `https://files.pythonhosted.org/packages/py3/p/pypdf/pypdf-${pdfWheel[1]}-py3-none-any.whl` : 'NOASSERTION',
+      ...(pdfWheel && { versionInfo: pdfWheel[1] }),
       filesAnalyzed: false,
       checksums: [{ algorithm: 'SHA256', checksumValue: sha256File(path) }],
-      licenseConcluded: 'NOASSERTION',
-      licenseDeclared: 'NOASSERTION',
+      licenseConcluded: pdfWheel ? 'BSD-3-Clause' : 'NOASSERTION',
+      licenseDeclared: pdfWheel ? 'BSD-3-Clause' : 'NOASSERTION',
       copyrightText: 'NOASSERTION',
     })
     relationships.push({ spdxElementId: appId, relationshipType: 'CONTAINS', relatedSpdxElement: id })
@@ -113,16 +117,16 @@ try {
     predicateType: 'https://slsa.dev/provenance/v1',
     predicate: {
       buildDefinition: {
-        buildType: 'https://github.com/utrost/Library/scripts/package-release.sh',
+        buildType: `https://github.com/utrost/Library/blob/${gitCommit}/${builder}`,
         externalParameters: { version, signed: files.some(path => relative(tmp, path) === "library/appinfo/signature.json") },
         resolvedDependencies: [
           { uri: 'git+https://github.com/utrost/Library', digest: { gitCommit } },
           { uri: 'package-lock.json', digest: { sha256: sha256File('package-lock.json') } },
-          { uri: sbomPath, digest: { sha256: sha256File(sbomPath) } },
+          { uri: basename(sbomPath), digest: { sha256: sha256File(sbomPath) } },
         ],
       },
       runDetails: {
-        builder: { id: 'scripts/package-release.sh' },
+        builder: { id: builder },
         metadata: { invocationId: gitCommit },
       },
     },

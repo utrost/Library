@@ -2,6 +2,8 @@
 
 Snapshot: **0.4 development source tree**, 2026-11-08. Covers 55 app-owned tables through `Version000400Date20261108100000`. The 0.4 migrations add root-scoped named-user grants, selected-book Library-only snapshots, durable selected-book lookup runs, and a global external-lookup pacing slot. They have not yet passed the exact-package multi-version and physical-schema checks required before release. The 0.3 schema passed NC33–35 certification across SQLite, MariaDB and PostgreSQL; see the release record.
 
+Provider enrichment adds four tables in `Version000400Date20261202090000`. `library_provider_days` holds an instance-wide call count per provider and reset window. `library_provider_calls` records dispatch attempts and their outcomes. Neither table stores book identifiers, queries or credentials. `library_provider_runs` indexes owner-scoped processing events by book and service. `library_provider_files` stores the approved patch, source identity, revision and retry state. Its ID also identifies the retained original in `library_writeback_jobs`.
+
 ## Schema ownership
 
 `lib/Migration/Version*.php` is authoritative for installation and upgrades. `appinfo/database.xml` is the maintained schema reference. Editing the XML does not alter an installed database. Runtime schema changes require a new migration; historical migrations must remain available for older installations.

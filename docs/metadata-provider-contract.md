@@ -2,6 +2,8 @@
 
 Reviewed source: 2026-11-12. DNB and Library of Congress are alpha.8 additions; this contract does not claim deployment, provider-policy approval or release certification. The [lookup ADR](adr-0.4-metadata-lookup.md) describes the current development contract.
 
+The [provider enrichment design](provider-enrichment-design.md) proposes portable EPUB/PDF updates, per-book service history and administrator usage budgets.
+
 ## External requests and consent
 
 Open Library, Google Books, DNB and Library of Congress are independent administrator-enabled adapters. DNB and Library of Congress use their public SRU catalogues without API keys. Google Books requires the administrator's server-side Books API key. The account chooses a provider and explicitly starts a one-book or selected-book lookup; a default choice does not authorize lookup during scanning, ordinary browsing, Unified Search, Dashboard or shared-library browsing.
