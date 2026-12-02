@@ -2016,7 +2016,7 @@ describe('Library catalogue Vue app', () => {
     expect(wrapper.find('.library-cover-card').exists()).toBe(false)
     const selectVisible = wrapper.get('.library-select-visible')
     expect(selectVisible.get('input[type="checkbox"]').exists()).toBe(true)
-    expect(selectVisible.get('span').text()).toBe('Select all')
+    expect(selectVisible.get('span').text()).toBe('Select this page')
     const thumbnail = wrapper.get('.library-catalogue-list-cover')
     expect(thumbnail.attributes('aria-label')).toBe('Details: Example Book')
     expect(thumbnail.get('img').attributes()).toEqual(expect.objectContaining({ src: '/apps/library/items/7/cover', alt: '', loading: 'lazy' }))

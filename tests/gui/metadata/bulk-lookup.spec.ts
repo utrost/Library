@@ -56,7 +56,7 @@ async function journey(page: Page, testInfo: TestInfo) {
   await expect(panel.getByRole('combobox', { name: 'Update policy', exact: true })).toHaveValue('missing')
   if (process.env.PW_LOOKUP_LIST) {
     await page.goto(`/apps/library/?lists=1&listId=${process.env.PW_LOOKUP_LIST}`)
-    await page.getByRole('checkbox', { name: 'Select all', exact: true }).check()
+    await page.getByRole('checkbox', { name: 'Select this page', exact: true }).check()
     await page.getByRole('button', { name: 'Find book details', exact: true }).click()
     await expect(panel).toContainText('2 books selected')
     await expect(panel.getByRole('button', { name: 'Find matches', exact: true })).toBeEnabled()
