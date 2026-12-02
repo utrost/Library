@@ -659,3 +659,9 @@ Additional repeatable fixtures:
 - `curation-boundary.spec.ts` requires `PW_CURATION_BOUNDARY_FIXTURE` pointing to the retained boundary fixture. It records cold navigation and repeated page timings without pixel-match assertions. `metadata/lookup-editions.spec.ts` requires deterministic receipts from `tests/php/lookup_editions_browser_fixture.php`, never live provider traffic.
 
 Keep source-install evidence separate from release-package hashes, integrity checks and deployment evidence. A future signed candidate must repeat its required acceptance checks; these development runs do not replace that step.
+
+### Provider enrichment and file recovery
+
+Use a writable local EPUB and PDF with disposable content. Record the originals' checksums. Enable the provider under Administration → Library and note today's request count. In Book details, choose an edition, stage a publisher or LoC classification and choose **Save to catalogue and file**. Once cron runs, verify the file result under **Lookup change history**. Reopen the source from Files or import a copy and compare the embedded fields. Restore the original and compare its checksum.
+
+Repeat with an account that can read a source but cannot update it. Confirm catalogue editing is available. For a bulk selection, compare the eligible-file and catalogue-only counts before applying. With a small provider budget, observe the scheduled retry time and confirm that cache hits and file retries leave usage unchanged.

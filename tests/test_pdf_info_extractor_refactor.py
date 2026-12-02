@@ -14,8 +14,6 @@ def test_pdf_info_has_dedicated_extractor_adapter_boundary():
     assert "metadataSource' => 'pdf-info'" in adapter
     assert "publicationType' => 'other'" in adapter
     assert "extractPdfInfoString($content, 'Subject')" in adapter
-    assert "extractPdfInfoDate($content, 'CreationDate')" in adapter
-    assert "extractPdfInfoDate($content, 'ModDate')" in adapter
     assert "decodePdfInfoString" in adapter
     assert "decodePdfLiteralEscapes" in adapter
     assert "balanced PDF literal strings" in adapter

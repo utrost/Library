@@ -163,9 +163,23 @@ public function parseOpfMetadata(string $opfXml, string $source): array {
         $metadata['publisher'] = $publisher;
     }
 
-    $date = $this->firstXmlValue($dc->date ?? null);
-    if ($date !== null) {
-        $metadata['publicationDate'] = $date;
+    foreach ($dc->date ?? [] as $date) {
+        $event = strtolower(trim((string)$date->attributes('http://www.idpf.org/2007/opf')['event']));
+        if (!in_array($event, ['modification', 'creation'], true) && trim((string)$date) !== '') {
+            $metadata['publicationDate'] = trim((string)$date);
+            break;
+        }
+    }
+
+    $xml->registerXPathNamespace('pkg', 'http://www.idpf.org/2007/opf');
+    foreach ($xml->xpath('/pkg:package/pkg:metadata/pkg:meta[@name="ebooksorter:bibliography" or @property="ebooksorter:bibliography"]') ?: [] as $entry) {
+        $data = json_decode(isset($entry['content']) ? (string)$entry['content'] : (string)$entry, true);
+        foreach (['dewey_decimal_class' => 'DDC', 'lc_classifications' => 'LCC'] as $field => $scheme) {
+            foreach (is_array($data[$field] ?? null) ? $data[$field] : [] as $code) {
+                if (is_string($code) && trim($code) !== '') $metadata['classifications'][] = $scheme . ': ' . trim($code);
+            }
+        }
+        if (is_string($data['genre'][0] ?? null) && trim($data['genre'][0]) !== '') $metadata['genre'] = trim($data['genre'][0]);
     }
 
     $description = $this->firstXmlValue($dc->description ?? null);

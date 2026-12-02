@@ -10,6 +10,8 @@
       <datafield tag="100"><subfield code="a">Example, Writer</subfield><subfield code="e">author.</subfield></datafield>
       <datafield tag="700"><subfield code="a">Example, Translator</subfield><subfield code="4">trl</subfield></datafield>
       <datafield tag="245"><subfield code="a">&#152;The&#156; synthetic book</subfield><subfield code="b">A fixture subtitle</subfield></datafield>
+      <datafield tag="082"><subfield code="a">401</subfield><subfield code="2">23</subfield></datafield>
+      <datafield tag="050"><subfield code="a">P132</subfield><subfield code="b">.A2 2026</subfield></datafield>
       <datafield tag="250"><subfield code="a">2. Auflage</subfield></datafield>
       <datafield tag="264" ind2="4"><subfield code="b">Wrong copyright holder</subfield><subfield code="c">2023</subfield></datafield>
       <datafield tag="264" ind2="1"><subfield code="b">Fixture Press</subfield><subfield code="c">[2025]</subfield></datafield>

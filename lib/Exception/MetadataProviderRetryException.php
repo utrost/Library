@@ -4,7 +4,7 @@ namespace OCA\Library\Exception;
 
 /** A bounded provider cooldown; never carries a query, response body or credential. */
 final class MetadataProviderRetryException extends \RuntimeException {
-    public function __construct(public readonly int $retryAfter) { parent::__construct('rate_limited'); }
+    public function __construct(public readonly int $retryAfter, public readonly bool $budgetExhausted=false) { parent::__construct('rate_limited'); }
 
     public static function fromHeader(mixed $header, ?int $now=null): self {
         $now ??= time();

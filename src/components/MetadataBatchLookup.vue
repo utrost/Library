@@ -1,4 +1,5 @@
 <script setup>
+import { fileState, fileReason } from '../provider-runs.js'
 import { undoConflictText } from '../undo-conflict.js'
 import FieldChange from './FieldChange.vue'
 import { reviewOrder } from '../review-order.js'
@@ -13,7 +14,9 @@ const props = defineProps({ returnToIncoming: Boolean, itemIds: { type: Array, d
 const emit = defineEmits(['close', 'changed'])
 const options = ref({ providers: [], unavailable: {}, fields: [], fieldsByProvider: {}, limit: 50 })
 const provider = ref('')
-const policy = ref('missing')
+const writeFiles = ref(false)
+const portable = row => row.fileEligible && row.selected.some(key => ['title','publisher','isbn','ggkey','language','publicationDate','subjects','classifications'].includes(key))
+const policy = ref('missing'), historyFilter = ref('all')
 const fields = ref([])
 const history = ref([])
 const job = ref(null)
@@ -32,7 +35,7 @@ let generation = 0
 const labels = {
   cover: t('library', 'Cover'), identifiers: t('library', 'Identifiers'), isbn: t('library', 'ISBN'), ggkey: t('library', 'GGKEY'),
   title: t('library', 'Title'), subtitle: t('library', 'Subtitle'), publisher: t('library', 'Publisher'),
-  publicationDate: t('library', 'Publication date'), description: t('library', 'Description'), subjects: t('library', 'Subjects'), language: t('library', 'Language'),
+  publicationDate: t('library', 'Publication date'), description: t('library', 'Description'), subjects: t('library', 'Subjects'), classifications: t('library', 'Classifications'), language: t('library', 'Language'),
 }
 const states = {
   queued: t('library', 'Queued'), working: t('library', 'Searching…'), matches: t('library', 'Choose a match'),
@@ -80,6 +83,7 @@ function failure(code) {
     resume_required: t('library', 'Resume a paused lookup before searching or requesting another edition. Cancelled lookups cannot restart.'),
     provider_disabled: t('library', 'The provider is disabled. Ask your administrator or try later.'),
     provider_unconfigured: t('library', 'Google Books needs a server API key.'),
+    no_eligible_books: t('library', 'No selected books match this history filter.'),
     rate_limited: t('library', 'The provider is busy. A delayed retry is scheduled while attempts remain.'),
   })[code] || t('library', 'The operation could not finish. Try again; already applied books will not be applied twice.')
 }
@@ -135,7 +139,7 @@ async function load() {
     if (id) setJob(await request(`/${id}`))
   })
 }
-function create() { act(async () => { setJob(await request('/create', { requestId: createKey, ids: selectedIds, provider: provider.value, policy: policy.value, fields: selectedValidFields.value })); notice.value = t('library', 'Lookup queued. Background processing depends on your server’s cron schedule. You can leave and return here.'); }) }
+function create() { act(async () => { setJob(await request('/create', { requestId: createKey, ids: selectedIds, provider: provider.value, policy: policy.value, historyFilter: historyFilter.value, fields: selectedValidFields.value })); notice.value = t('library', 'Lookup queued. Background processing depends on your server’s cron schedule. You can leave and return here.'); }) }
 function open(id) { act(async () => { outcomes.value = []; setJob(await request(`/${id}`)) }) }
 function control(action) { act(async () => { job.value = await request(`/${job.value.id}/control`, { action }) }) }
 function eligibleUndo(row) {
@@ -173,7 +177,7 @@ function applySelected() {
     for (let offset = 0; offset < rows.length; offset += 10) {
       if (disposed) break
       notice.value = t('library', 'Applying reviewed changes: {done} of {total} books', { done: offset, total: rows.length })
-      const result = await request(`/${id}/apply`, { rows: rows.slice(offset, offset + 10) })
+      const result = await request(`/${id}/apply`, { rows: rows.slice(offset, offset + 10), writeFiles: writeFiles.value })
       job.value = result.job; outcomes.value.push(...result.outcomes)
       if (result.outcomes.some(row => row.status === 'applied')) emit('changed')
     }
@@ -213,6 +217,7 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
         <p>{{ t('library', 'Find matches sends each selected book’s ISBN, or title and author, to your chosen provider. Nothing is saved to books until you select fields and apply them.') }}</p>
         <div class="library-batch-toolbar">
           <label>{{ t('library', 'Provider') }}<select v-model="provider" :disabled="busy"><option value="">{{ t('library', 'Choose a provider') }}</option><option v-for="id in options.providers" :key="id" :value="id">{{ providerName(id) }}</option></select></label>
+          <label>{{ t('library', 'Previous lookups with this provider') }}<select v-model="historyFilter" :disabled="busy"><option value="all">{{ t('library', 'All selected books') }}</option><option value="never">{{ t('library', 'Never checked') }}</option><option value="changed">{{ t('library', 'Changed since last check') }}</option><option value="failed">{{ t('library', 'Retry failed searches') }}</option></select></label>
           <label>{{ t('library', 'Update policy') }}<select v-model="policy" :disabled="busy"><option value="missing">{{ t('library', 'Fill missing fields') }}</option><option value="review">{{ t('library', 'Review replacements too') }}</option></select></label>
         </div>
         <fieldset v-if="provider" :disabled="busy"><legend>{{ t('library', 'Fields to look up') }}</legend><label v-for="field in availableFields" :key="field" class="library-batch-check"><input v-model="fields" type="checkbox" :value="field">{{ labels[field] }}</label></fieldset>
@@ -244,9 +249,11 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
           <option value="selected">{{ t('library', 'Ready to apply') }}</option><option value="applied">{{ t('library', 'Applied') }}</option>
           <option value="no_match">{{ t('library', 'No matches') }}</option><option value="failed">{{ t('library', 'Needs attention') }}</option>
         </select></label>
-        <button v-if="job.status !== 'archived'" type="button" :disabled="busy || !strongCount" @click="control('select_missing')">{{ t('library', 'Select missing fields from strong matches') }}</button>
+        <label v-if="job.rows.some(row => row.status === 'ready' && portable(row))"><input v-model="writeFiles" type="checkbox" :disabled="busy"> {{ t('library', 'Also write approved metadata to eligible files') }} ({{ job.rows.filter(row => row.status === 'ready' && portable(row)).length }} / {{ selectedCount }})</label>
+      <button v-if="job.status !== 'archived'" type="button" :disabled="busy || !strongCount" @click="control('select_missing')">{{ t('library', 'Select missing fields from strong matches') }}</button>
       </div>
       <p v-if="job.status !== 'archived'" role="status">{{ n('library', '%n book selected', '%n books selected', selectedCount) }} · {{ n('library', '%n field selected', '%n fields selected', selectedFields) }} — {{ t('library', 'Across all filters') }}</p>
+      <p v-if="writeFiles && selectedCount">{{ t('library', '{files} eligible for file write · {catalogue} catalogue only · {skipped} unselected', { files: job.rows.filter(row => row.status === 'ready' && portable(row)).length, catalogue: selectedCount - job.rows.filter(row => row.status === 'ready' && portable(row)).length, skipped: job.rows.length - selectedCount }) }}</p>
       <button v-if="job.status !== 'archived'" type="button" class="button primary" :disabled="busy || !selectedCount" @click="applySelected">{{ n('library', 'Apply selected fields in %n book', 'Apply selected fields in %n books', selectedCount) }}</button>
       <section v-if="outcomes.length" aria-live="polite">
         <strong>{{ t('library', 'Books changed: {count}', { count: outcomeRows.filter(row => row.status === 'applied' && row.book?.receipt && row.book.status !== 'undone').length }) }}</strong>
@@ -260,6 +267,7 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
         <header class="library-batch-toolbar">
           <img :src="generateUrl(`/apps/library/items/${row.id}/cover`)" alt="" loading="lazy" width="40" height="56">
           <h3 :id="`lookup-book-${row.id}`" tabindex="-1">{{ row.title }}</h3><span>{{ states[row.status] }}</span><span class="library-muted">{{ providerName(row.provider) }}</span>
+          <p v-if="row.fileWrite" role="status">{{ fileState(row.fileWrite.status) }} {{ fileReason(row.fileWrite.reason) }} <button v-if="row.fileWrite.status === 'failed'" :disabled="busy" @click="rowAction(row, 'retry_file')">{{ t('library', 'Retry file write') }}</button></p>
           <button v-if="eligibleUndo(row)" type="button" :disabled="busy" @click="rowAction(row, 'undo')">{{ t('library', 'Undo') }}</button>
           <button v-if="['failed', 'no_match', 'skipped'].includes(row.status) && !['paused', 'cancelled', 'archived'].includes(job.status)" type="button" :disabled="busy" @click="rowAction(row, 'retry')">{{ t('library', 'Retry') }}</button>
           <button v-if="!['applied', 'undone', 'skipped'].includes(row.status)" type="button" :disabled="busy" @click="rowAction(row, 'skip')">{{ t('library', 'Skip') }}</button>
@@ -303,7 +311,7 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
             <input type="checkbox" :checked="row.selected.includes(proposal.key)" :disabled="busy" @change="toggle(row, proposal.key, $event.target.checked)">
             <span><strong>{{ labels[proposal.key] }}</strong><FieldChange :before="display(proposal.before)" :after="display(proposal.after)" /></span>
           </label>
-          <button v-if="row.status === 'ready'" type="button" class="button primary" :disabled="busy || !row.selected.length" @click="rowAction(row, 'apply')">{{ t('library', 'Apply now') }}</button>
+          <button v-if="row.status === 'ready'" type="button" class="button primary" :disabled="busy || !row.selected.length" @click="rowAction(row, 'apply', { writeFile: writeFiles && portable(row) })">{{ t('library', 'Apply now') }}</button>
         </template>
       </article>
     </template>
