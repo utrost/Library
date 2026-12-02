@@ -1,5 +1,7 @@
 # Release process
 
+**0.4.0-alpha.11 development prerelease.** This signed GitHub build includes catalogue re-filing, embedded EPUB/PDF metadata extraction and reviewed provider enrichment. Its additive migration adds provider usage, book history and pending file writes, and migrates an existing Google Books key into sensitive app configuration. Back up the database, configuration, appdata and installed app together before upgrading. The [implementation record](docs/provider-enrichment-design.md) covers the focused Nextcloud 34 checks and field-level write restrictions. [Release downloads](https://github.com/utrost/Library/releases/tag/v0.4.0-alpha.11)
+
 **0.3.0 stable release.** The accepted RC3 functionality is unchanged. The exact signed package from sanitized public main passed NC33–35 fresh-install and populated-upgrade certification across SQLite, MariaDB and PostgreSQL. It is published as a [regular GitHub release](https://github.com/utrost/Library/releases/tag/v0.3.0) and appears in the [Nextcloud App Store Stable channel](https://apps.nextcloud.com/apps/library) for NC33–35. A fresh NC34 installation through the normal Store feed passed, and RC3 was removed from the Store; see [release verification](docs/release-verification.md). RC3 evidence remains historical.
 
 The disposable CI GUI rehearsal uses a temporary test certificate and still runs the standard signed-package audit. Only the archive signed with the registered release certificate may be published.

@@ -19,6 +19,7 @@ final class OpenLibraryLookupService {
         private ICacheFactory $caches,
         private IDBConnection $db,
         private IConfig $config,
+        private ?ProviderUsage $usage=null,
     ) {
     }
 
@@ -337,8 +338,20 @@ final class OpenLibraryLookupService {
     }
 
     /** @return array<string, mixed> */
-    private function fetchJson(string $url, bool $allowEditionRedirect = false, bool $allowNotFound = false): array {
+    public function requestCount(): int { return $this->usage?->dispatched() ?? 0; }
+
+    public function testConnection(): void {
+        $this->ensureEnabled();
+        $this->fetchJson(self::BASE.'/search.json?isbn=9780140327243&limit=1',false,false,'test');
+    }
+
+    private function fetchJson(string $url, bool $allowEditionRedirect = false, bool $allowNotFound = false, ?string $operation=null): array {
         $this->reserveRequestSlot();
+        $send = fn() => $this->readResponse($url,$allowEditionRedirect,$allowNotFound);
+        return ($this->usage ??= new ProviderUsage($this->db,$this->config))->request('openlibrary',$operation ?? (str_contains($url,'/works/') ? 'editions' : (str_contains($url,'/books/') ? 'edition' : 'search')),$send);
+    }
+
+    private function readResponse(string $url, bool $allowEditionRedirect = false, bool $allowNotFound = false): array {
         try {
             $response = $this->clients->newClient()->get($url, [
                 'timeout' => 6,

@@ -6,6 +6,7 @@ return [
     'routes' => [
         ['name' => 'thumbnail_settings#save', 'url' => '/admin/thumbnails', 'verb' => 'POST'],
         ['name' => 'provider_settings#save', 'url' => '/admin/providers', 'verb' => 'POST'],
+        ['name' => 'provider_settings#test', 'url' => '/admin/providers/test', 'verb' => 'POST'],
         ['name' => 'scan_schedule#save', 'url' => '/scan/schedule', 'verb' => 'POST'],
         ['name'=>'duplicate_suggestion#status','url'=>'/api/duplicate-suggestions','verb'=>'GET'],
         ['name'=>'duplicate_suggestion#configure','url'=>'/api/duplicate-suggestions','verb'=>'POST'],
@@ -179,6 +180,8 @@ return [
         ['name'=>'metadata_batch#apply', 'url'=>'/api/metadata-batches/{id}/apply', 'verb'=>'POST'],
         ['name' => 'metadata_lookup#search', 'url' => '/items/{itemId}/metadata-lookup', 'verb' => 'POST', 'requirements' => ['itemId' => '[1-9][0-9]*']],
         ['name'=>'metadata_lookup#receipts', 'url'=>'/items/{itemId}/metadata-lookup/receipts', 'verb'=>'POST', 'requirements'=>['itemId'=>'[1-9][0-9]*']],
+        ['name'=>'metadata_lookup#lastRun', 'url'=>'/items/{itemId}/metadata-lookup/last-run', 'verb'=>'POST', 'requirements'=>['itemId'=>'[1-9][0-9]*']],
+        ['name'=>'metadata_lookup#retryFile', 'url'=>'/items/{itemId}/metadata-lookup/retry-file', 'verb'=>'POST', 'requirements'=>['itemId'=>'[1-9][0-9]*']],
         ['name' => 'metadata_lookup#editions', 'url' => '/items/{itemId}/metadata-lookup/editions', 'verb' => 'POST', 'requirements' => ['itemId' => '[1-9][0-9]*']],
         ['name' => 'metadata_lookup#edition', 'url' => '/items/{itemId}/metadata-lookup/edition', 'verb' => 'POST', 'requirements' => ['itemId' => '[1-9][0-9]*']],
         ['name' => 'item_page#show', 'url' => '/items/{itemId}', 'verb' => 'GET', 'requirements' => ['itemId' => '[1-9][0-9]*']],

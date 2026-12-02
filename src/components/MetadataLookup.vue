@@ -16,8 +16,23 @@ const props = defineProps({
   staged: { type: Boolean, default: false },
 })
 const emit = defineEmits(['stage'])
+import { runLabel } from '../provider-runs.js'
 const provider = ref('openlibrary')
 const providerName = computed(() => provider.value === 'loc' ? t('library', 'Library of Congress') : provider.value === 'dnb' ? t('library', 'DNB (German National Library)') : provider.value === 'googlebooks' ? t('library', 'Google Books') : t('library', 'Open Library'))
+const opened = ref(false), lastRun = ref(null)
+let historyGeneration = 0
+async function loadLastRun() {
+  const token = ++historyGeneration
+  lastRun.value = null
+  if (!opened.value) return
+  try {
+    const response = await fetch(props.baseUrl + '/metadata-lookup/last-run', { method: 'POST', credentials: 'same-origin', headers: { requesttoken: props.requestToken }, body: new URLSearchParams({ provider: provider.value }) })
+    if (!response.ok) return
+    const { run } = await response.json()
+    if (token === historyGeneration) lastRun.value = run
+  } catch { /* Optional local history is also accessible under Book activity. */ }
+}
+watch(() => [opened.value, props.item.id, provider.value], loadLastRun)
 const mode = ref('title')
 const isbn = ref('')
 const title = ref('')
@@ -41,7 +56,7 @@ let requestController = null
 const labels = {
   title: t('library', 'Title'), subtitle: t('library', 'Subtitle'),
   publisher: t('library', 'Publisher'), publicationDate: t('library', 'Publication date'),
-  description: t('library', 'Description'), subjects: t('library', 'Subjects'), language: t('library', 'Language'),
+  description: t('library', 'Description'), subjects: t('library', 'Subjects'), classifications: t('library', 'Classifications'), language: t('library', 'Language'),
 }
 watch(() => [props.item.id, props.item.metadataRevision], () => {
   generation += 1
@@ -118,6 +133,8 @@ async function search() {
     const values = mode.value === 'isbn' ? { isbn: isbn.value } : { title: title.value, author: author.value }
     const response = await request('', values, requestController.signal)
     if (current !== generation) return
+    ++historyGeneration
+    lastRun.value = response.lastRun || null
     results.value = response.results || []
     searched.value = true
   } catch (cause) { if (current === generation && cause.name !== 'AbortError') error.value = cause.message }
@@ -181,12 +198,13 @@ function stage() {
 </script>
 
 <template>
-  <details class="library-metadata-lookup library-full-details-card">
+  <details class="library-metadata-lookup library-full-details-card" @toggle="opened = $event.target.open">
     <summary>{{ t('library', 'Find book details') }}</summary>
     <div class="library-metadata-lookup-content">
       <p>{{ t('library', 'Choose a provider, then search explicitly. Your ISBN or title and author are sent only to the selected provider when you choose Search. Suggestions change nothing until you review and save.') }}</p>
       <p v-if="staged">{{ t('library', 'Save or discard staged suggestions before choosing another edition.') }}</p>
       <p v-if="provider === 'openlibrary'">{{ t('library', 'Other editions requests a page from Open Library only when selected. Check edition details before accepting any changes.') }}</p>
+      <p v-if="lastRun">{{ t('library', 'Last processed with {provider} on {date}', { provider: providerName, date: new Date(Number(lastRun.started) / 1000).toLocaleString() }) }} · {{ runLabel(lastRun.outcome) }}</p>
       <form class="library-metadata-lookup-form" @submit.prevent="search">
         <GoogleBooksAttribution v-if="provider === 'googlebooks'" /><label>{{ t('library', 'Provider') }} <select v-model="provider" :disabled="disabled || staged"><option value="openlibrary">{{ t('library', 'Open Library') }}</option><option value="googlebooks">{{ t('library', 'Google Books') }}</option><option value="dnb">{{ t('library', 'DNB (German National Library)') }}</option><option value="loc">{{ t('library', 'Library of Congress') }}</option></select></label>
         <label>{{ t('library', 'Search by') }} <select v-model="mode" :disabled="busy || disabled || staged"><option value="isbn">{{ t('library', 'ISBN') }}</option><option value="title">{{ t('library', 'Title and author') }}</option></select></label>

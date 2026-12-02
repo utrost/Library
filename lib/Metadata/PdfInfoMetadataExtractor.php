@@ -11,6 +11,21 @@ final class PdfInfoMetadataExtractor {
  * @return array<string, string>
  */
 public function extract(File $file): array {
+    require_once __DIR__ . '/DocumentReader.php';
+    $structured = DocumentReader::pdf($file);
+    if ($structured !== null) {
+        if ($structured === []) return [];
+        foreach ($structured['identifiers'] ?? [] as $i => $identifier) {
+            $structured['identifiers'][$i]['source'] = 'pdf-info';
+        }
+        // Rich descriptions remain intact in the evidence record.
+        if (isset($structured['description'])) {
+            if (($structured['subtitle'] ?? null) === $structured['description']) unset($structured['subtitle']);
+            $structured['description'] = html_entity_decode(strip_tags($structured['description']), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        }
+        return $structured + ['metadataSource' => 'pdf-info', 'publicationType' => 'other'];
+    }
+    // Compatibility path for fragmentary PDFs and installations without Python.
     // PDF info dictionary keys: /Title and /Author. Real PDFs may use literal strings
     // such as /Author (J\374rgen) or UTF-16 hex strings such as /Title <FEFF...>.
     // Real Nextcloud files expose a stream; retain the legacy test adapter fallback.
@@ -63,11 +78,6 @@ public function extract(File $file): array {
             $deduplicated[$key] = $deduplicated[$key] ?? $identifier;
         }
         $metadata['identifiers'] = array_values($deduplicated);
-    }
-
-    $date = $this->extractPdfInfoDate($content, 'CreationDate') ?? $this->extractPdfInfoDate($content, 'ModDate');
-    if ($date !== null) {
-        $metadata['publicationDate'] = $date;
     }
 
     // Creator/Producer/Keywords stay out of the canonical publication item for now:
@@ -190,45 +200,6 @@ private function extractPdfInfoHexString(string $content, string $key): ?string 
     }
 
     return $this->decodePdfInfoString($bytes);
-}
-
-private function extractPdfInfoDate(string $content, string $key): ?string {
-    $value = $this->extractPdfInfoString($content, $key);
-    if ($value === null) {
-        return null;
-    }
-    return $this->normalizePdfInfoDate($value);
-}
-
-private function normalizePdfInfoDate(string $value): ?string {
-    // PDF date form is D:YYYYMMDDHHmmSS with optional timezone suffix; partial dates exist.
-    // Some malformed real PDFs sometimes omit D: but still store plain YYYYMMDD values.
-    $trimmed = trim($value);
-    if (preg_match('/^D?:(?<year>\d{4})(?<month>\d{2})?(?<day>\d{2})?/u', $trimmed, $matches)) {
-        $year = (int)$matches['year'];
-        $month = isset($matches['month']) && $matches['month'] !== '' ? (int)$matches['month'] : null;
-        $day = isset($matches['day']) && $matches['day'] !== '' ? (int)$matches['day'] : null;
-    } elseif (preg_match('/^(?<plainYear>\d{4})(?<plainMonth>\d{2})?(?<plainDay>\d{2})?/u', $trimmed, $matches)) {
-        $year = (int)$matches['plainYear'];
-        $month = isset($matches['plainMonth']) && $matches['plainMonth'] !== '' ? (int)$matches['plainMonth'] : null;
-        $day = isset($matches['plainDay']) && $matches['plainDay'] !== '' ? (int)$matches['plainDay'] : null;
-    } else {
-        return null;
-    }
-
-    if ($month === null) {
-        return sprintf('%04d', $year);
-    }
-    if ($month < 1 || $month > 12) {
-        return null;
-    }
-    if ($day === null) {
-        return sprintf('%04d-%02d', $year, $month);
-    }
-    if ($day < 1 || $day > 31) {
-        return null;
-    }
-    return sprintf('%04d-%02d-%02d', $year, $month, $day);
 }
 
 private function decodePdfLiteralEscapes(string $value): string {
