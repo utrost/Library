@@ -5,7 +5,11 @@ enableAutoUnmount(afterEach)
 afterEach(() => vi.unstubAllGlobals())
 const response = data => ({ ok: true, json: async () => data })
 async function compare(edition, language = '', onStage = vi.fn()) {
-  const fetch = vi.fn().mockResolvedValueOnce(response({ results: [{ editionId: 'OL1M', title: 'Example' }] })).mockResolvedValueOnce(response({ ...edition, lookup: { jobId: 'a'.repeat(32), reviewVersion: 1 } }))
+  const fetch = vi.fn(async url => {
+    if (url.endsWith('/last-run')) return response({ run: null })
+    if (url.endsWith('/edition')) return response({ ...edition, lookup: { jobId: 'a'.repeat(32), reviewVersion: 1 } })
+    return response({ results: [{ editionId: 'OL1M', title: 'Example' }] })
+  })
   vi.stubGlobal('fetch', fetch)
   const wrapper = mount(MetadataLookup, { attachTo: document.body, props: { onStage, item: { id: 1, title: 'Example' }, draft: { language, identifiers: [] }, baseUrl: '/apps/library', requestToken: 'fixture-token' } })
   wrapper.get('details').element.open = true

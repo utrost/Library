@@ -37,7 +37,7 @@ final class EpubMetadataWriter {
         $content=$zip->getFromName($path,2097153);
         if (!is_string($content)) throw new \DomainException('unsupported_epub');
         $package=$this->xml($content);$root=$package->documentElement;
-        if ($root->namespaceURI!==self::OPF || $root->localName!=='package' || !in_array($root->getAttribute('version'),['2.0','3.0'],true)) throw new \DomainException('unsupported_epub');
+        if ($root->namespaceURI!==self::OPF || $root->localName!=='package' || !in_array($root->getAttribute('version'),['1.0','2.0','3.0'],true)) throw new \DomainException('unsupported_epub');
         $xpath=new DOMXPath($package);$xpath->registerNamespace('opf',self::OPF);$xpath->registerNamespace('dc',self::DC);
         $metadata=$xpath->query('/opf:package/opf:metadata');
         if ($metadata->length!==1) throw new \DomainException('unsupported_epub');
@@ -54,11 +54,11 @@ final class EpubMetadataWriter {
             'subjects'=>$item['subjects'] ?? [],
             'identifiers'=>array_values(array_filter(array_map(static fn($i)=>(($i['valid'] ?? false) && in_array($i['scheme'] ?? '',['isbn','issn','asin','ggkey'],true)) ? strtoupper($i['scheme']).':'.$i['normalizedValue'] : null,$item['identifiers'] ?? [])))];
     }
-    public function prepare(string $path,array $item,array $fields): array {
-        if (!array_is_list($fields) || !$fields || array_diff($fields,self::FIELDS) || count($fields)!==count(array_unique($fields))) throw new \InvalidArgumentException('fields');
+    public function prepare(string $path,array $item,array $fields,?array $portable=null): array {
+        if (!array_is_list($fields) || (!$fields && !$portable) || array_diff($fields,self::FIELDS) || count($fields)!==count(array_unique($fields))) throw new \InvalidArgumentException('fields');
         $zip=new ZipArchive();if ($zip->open($path)!==true) throw new \DomainException('unsupported_epub');
         try {
-            [$opf,$doc,$xp,$metadata,$entries]=$this->package($zip);$proposed=$this->proposed($item);$before=[];$after=[];
+            [$opf,$doc,$xp,$metadata,$entries]=$this->package($zip);$proposed=$portable['values'] ?? $this->proposed($item);$before=[];$after=[];
             $names=['authors'=>'creator','publicationDate'=>'date','subjects'=>'subject','identifiers'=>'identifier'];
             foreach ($fields as $field) {
                 $local=$names[$field] ?? $field;
@@ -73,6 +73,7 @@ final class EpubMetadataWriter {
                     $after[$field]=array_values(array_unique(array_merge($before[$field],$values)));continue;
                 }
                 foreach ($nodes as $node) {
+                    if ($portable !== null && $node->hasAttributeNS('http://www.w3.org/XML/1998/namespace','lang') && count($nodes)>1) throw new ComplexMetadataException($field);
                     $id=$node->getAttribute('id');
                     if ($id!=='') foreach ($xp->query('/opf:package/opf:metadata/opf:meta[@refines]') as $refinement) if ($refinement->getAttribute('refines')==='#'.$id) throw new ComplexMetadataException($field);
                     // Preserve uncommon attributes rather than guessing their semantics.
@@ -91,6 +92,20 @@ final class EpubMetadataWriter {
                 }
                 $after[$field]=$values;
             }
+            if ($portable !== null) {
+                $nodes=$xp->query('/opf:package/opf:metadata/opf:meta[@name="ebooksorter:bibliography" or @property="ebooksorter:bibliography"]');
+                if ($nodes->length > 1) throw new ComplexMetadataException('classifications');
+                $node=$nodes->item(0);
+                $raw=$node ? ($node->hasAttribute('name') ? $node->getAttribute('content') : $node->textContent) : '{}';
+                $bibliography=ProviderPatch::mergeBibliography($raw,$portable);
+                if (!$node) {
+                    $node=$doc->createElementNS(self::OPF,'meta');
+                    $node->setAttribute('name','ebooksorter:bibliography');
+                    $metadata->appendChild($node);
+                }
+                if ($node->hasAttribute('name')) $node->setAttribute('content',$bibliography);
+                else $node->textContent=$bibliography;
+            }
             if ($doc->documentElement->getAttribute('version')==='3.0') {
                 $modified=$xp->query('/opf:package/opf:metadata/opf:meta[@property="dcterms:modified"]');
                 $node=$modified->item(0) ?? $doc->createElementNS(self::OPF,'meta');$node->setAttribute('property','dcterms:modified');$node->textContent=gmdate('Y-m-d\TH:i:s\Z');if (!$node->parentNode) $metadata->appendChild($node);
@@ -102,12 +117,22 @@ final class EpubMetadataWriter {
             [$newPath,$unused,$xp2,$unused2,$newEntries]=$this->package($verify);
             if ($newPath!==$opf || array_keys($entries)!==array_keys($newEntries)) throw new \RuntimeException('staging_failed');
             foreach ($entries as $name=>$value) if ($name!==$opf && $newEntries[$name]!==$value) throw new \RuntimeException('content_changed');
+            if ($portable !== null) {
+                $node=$xp2->query('/opf:package/opf:metadata/opf:meta[@name="ebooksorter:bibliography" or @property="ebooksorter:bibliography"]')->item(0);
+                if (!$node || ($node->hasAttribute('name') ? $node->getAttribute('content') : $node->textContent) !== $bibliography) throw new \RuntimeException('metadata_roundtrip_failed');
+                if (!empty($portable['classifications'])) {
+                    $old=json_decode($raw,true);
+                    foreach ($portable['classifications'] as $scheme=>$codes) $before[$scheme]=$old[$scheme] ?? [];
+                    $afterClasses=array_intersect_key(json_decode($bibliography,true),$portable['classifications']);
+                }
+            }
             foreach ($after as $field=>$values) {
                 $actual=array_map(static fn($n)=>$n->textContent,iterator_to_array($xp2->query('/opf:package/opf:metadata/dc:'.($names[$field] ?? $field))));
                 if ($actual!==$values) throw new \RuntimeException('metadata_roundtrip_failed');
             }
         } finally { $verify->close(); }
         if (filesize($path)>self::MAX_BYTES) throw new \LengthException('file_limit');
+        if (isset($afterClasses)) $after+=$afterClasses;
         return ['entry'=>$opf,'before'=>$before,'after'=>$after,'modified'=>$doc->documentElement->getAttribute('version')==='3.0'];
     }
 }

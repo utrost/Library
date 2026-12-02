@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0-alpha.11 — prerelease
+
+- Import embedded EPUB package and PDF document metadata, including Calibre fields, Dewey and Library of Congress classifications. PDF extraction and reviewed PDF writes use the bundled reader on servers with Python 3.10+ and PHP process execution enabled.
+
+- Review Google Books or Library of Congress suggestions and save eligible fields to EPUB or PDF. The catalogue receipt and queued file write are recorded together. Source updates retain a verified original for conditional restore.
+- Look up Library of Congress and Dewey class codes, inspect per-book provider history, and select previously unchecked, changed or failed books for bulk lookup.
+- Configure instance-wide daily provider budgets, test connections and view local usage in Administration → Library. Google Books credentials use sensitive Nextcloud app configuration.
+
 ## 0.4.0-alpha.10 — development
 
 - Re-file selected books or an entire catalogue search into an existing or newly created folder. Preview collisions, exclusive OPFs and changes in shelf access. Writable cross-mount transfers verify file contents, retain Library book identity and record retry and conditional Undo.

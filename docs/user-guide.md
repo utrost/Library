@@ -236,7 +236,7 @@ Current PDF Info hardening includes:
 - `/Title` mapped to title;
 - `/Author` mapped to creators;
 - `/Subject` mapped as PDF Subject-as-subtitle;
-- normalized PDF CreationDate/ModDate values mapped to publication date;
+- PDF creation and modification dates appear in file history. Embedded bibliographic dates can populate the publication date;
 - UTF-16 BOM strings;
 - PDF hex Info strings;
 - PDF literal octal escapes;
@@ -503,7 +503,7 @@ Acceptance checks:
 - Saved edits set provenance to user-edited.
 - Rescan does not overwrite user-edited metadata.
 - Scanner candidates refresh on rescan, while current user-edited values stay untouched.
-- PDF Info extraction handles current hardened cases including PDF Subject-as-subtitle, normalized PDF CreationDate/ModDate, plain PDF Info dates, hex strings, octal escapes, literal line continuations and nested PDF literal parentheses.
+- PDF Info extraction handles current hardened cases including PDF Subject-as-subtitle, file history for PDF CreationDate/ModDate, hex strings, octal escapes, literal line continuations and nested PDF literal parentheses.
 
 Implemented correction helpers:
 
@@ -817,3 +817,29 @@ If a later scan imports a different series name or part for a manually organized
 ### Search by author or surname
 
 The main **Search** field searches titles, authors, descriptions, filenames and folders. The **Author** field restricts results to author credits: type at least three characters of a name or surname, then press Enter or Apply author, or select a suggestion. Canonical display and sort names are searched immediately after an author rename. Existing exact full-name and full-field saved filters keep their membership. Other active filters still apply to both searches and suggestions.
+
+### Embedded EPUB and PDF metadata
+
+Library reads the package inside an EPUB. It also reads the active PDF Info dictionary and document XMP packet on hosts with Python 3.10+ and PHP process execution enabled. The PDF reader dependency ships with Library. Each scan runs locally. If the structured PDF reader is unavailable, the scanner retains its basic PDF text extraction. Files larger than 256 MiB also use that fallback.
+
+The importer recognizes the embedded `ebooksorter:bibliography` JSON field in both formats. Its `dewey_decimal_class` and `lc_classifications` arrays become values such as `DDC: 005.133` and `LCC: QA76.73`. Search for them using the catalogue **Classification** filter. Ordinary EPUB subjects stay in **Subjects**. A PDF file modification date can differ from an edition date. Only bibliographic dates populate the publication date from PDF metadata. Rescanning uses the updated extractor revision and retains Library's existing protections for manual edits.
+
+For a detailed, private inspection, run the following command from the source checkout. It writes one JSON record per file, with zero-based occurrence references and separate normalized candidates. The catalogue stores the mapped fields. Full evidence reports are generated on demand.
+
+```sh
+python3 -I -B lib/Metadata/reader/document.py book.epub book.pdf > records.jsonl
+```
+
+Add `--front-matter` for a separate review of likely EPUB title and copyright members and the first eight physical PDF pages. Add `--ocr` to read EPUB title-page images and PDF pages with missing text or private-use glyphs. These local inspection options require Poppler for PDF text/rendering and Tesseract for OCR. Review the cited page before accepting an edition, contributor role or ISBN. Routine catalogue scans use embedded metadata only.
+
+### Saving a provider result to the book file
+
+In **Book details → Find book details**, select Google Books or Library of Congress, choose an edition and stage its fields. **Save book details** updates the catalogue. When a staged field can be embedded in the current local EPUB or PDF, **Save to catalogue and file** also queues a file update. It runs with the background jobs. A lookup can finish even if the source is on read-only storage.
+
+Title, publisher, publication date, language, subjects and newly approved edition identifiers can travel with the file. LoC can also supply Dewey and LC classification codes. The writers merge these into the same embedded bibliography used by import. Existing unrelated bibliography keys and the primary identifier are preserved. Provider descriptions, subtitles and cover art remain catalogue-only in this workflow. Book history and credentials stay on the server.
+
+In **Book activity → Lookup change history**, inspect search outcomes, cache hits, edition IDs, catalogue receipts and file results. A failed file operation can be retried after resolving its cause. A changed book requires a fresh review. For a verified write, open **File writes and backups** (on EPUB, **Write metadata to EPUB**) to download the original or restore it while the file still matches. Catalogue Undo and file restore are separate actions.
+
+In bulk lookup, use **Previous lookups with this provider** to select unchecked books, changed books or failed searches. Review and select fields before enabling **Also write approved metadata to eligible files**. The counts show how many books will receive each operation. Protected documents, complex conflicting metadata and unsupported storage can still prevent a file update after catalogue approval. Up to five originals are retained per account, normally for seven days. If a batch reaches that limit, resolve older backups and retry the failed writes.
+
+In **Administration → Library → Book metadata lookup**, set the Google Books API key and enable the desired providers. LoC uses its public catalogue without an API key. Enter the daily budget allocated to this instance. Google Books resets on Pacific calendar days and the other local budgets reset at midnight UTC. The values shown cover this instance's outgoing requests. A cached result, local review, save, restore or file retry consumes zero calls. A connection test sends a public fixture query and counts toward the budget. A batch that reaches its cap retains its cursor for the next window.

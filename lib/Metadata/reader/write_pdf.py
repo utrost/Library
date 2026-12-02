@@ -1,0 +1,192 @@
+"""Apply a reviewed provider patch to a private staging copy of a PDF."""
+import json
+import os
+from pathlib import Path
+import resource
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE / "pypdf-7.2.0-py3-none-any.whl"))
+from document import DC, RDF, SORTER, XML, elements, text, xml
+from pypdf import PdfReader, PdfWriter
+from pypdf.generic import DecodedStreamObject, NameObject
+
+SHAPES = {"title": ("title", "Alt"), "publisher": ("publisher", "Bag"),
+          "language": ("language", "Bag"), "publicationDate": ("date", "Seq"),
+          "subjects": ("subject", "Bag"), "identifiers": ("identifier", "Bag")}
+EMPTY = f'<rdf:RDF xmlns:rdf="{RDF}"><rdf:Description rdf:about=""/></rdf:RDF>'.encode()
+
+
+def packet(root):
+    stream = root.get("/Metadata")
+    return xml(stream.get_object().get_data() if stream is not None else EMPTY)
+
+
+def child(parent, ns, name):
+    node = parent.ownerDocument.createElementNS(ns, name)
+    node.setAttribute("xmlns:" + name.split(":")[0], ns)
+    parent.appendChild(node)
+    return node
+
+
+def find_property(descriptions, ns, name):
+    found = []
+    for desc in descriptions:
+        if desc.hasAttributeNS(ns, name):
+            raise ValueError("complex_metadata")
+        found.extend(elements(desc, ns, name))
+    if len(found) > 1:
+        raise ValueError("complex_metadata")
+    return found[0] if found else None
+
+
+def update(doc, patch):
+    roots = doc.getElementsByTagNameNS(RDF, "RDF")
+    if len(roots) != 1:
+        raise ValueError("complex_metadata")
+    desc = elements(roots[0], RDF, "Description")
+    if not desc:
+        desc = [child(roots[0], RDF, "rdf:Description")]
+    # Preserve descriptions of other resources, refusing to target their properties.
+    if any(d.getAttributeNS(RDF, "about") for d in desc):
+        raise ValueError("complex_metadata")
+    before, after = {}, {}
+    for key, values in patch["values"].items():
+        local, kind = SHAPES[key]
+        prop = find_property(desc, DC, local)
+        if prop is None:
+            prop = child(desc[0], DC, "dc:" + local)
+            container = child(prop, RDF, "rdf:" + kind)
+        else:
+            containers = elements(prop)
+            if len(containers) != 1 or containers != elements(prop, RDF, kind):
+                raise ValueError("complex_metadata")
+            container = containers[0]
+        items = elements(container)
+        if items != elements(container, RDF, "li") or any(elements(li) for li in items):
+            raise ValueError("complex_metadata")
+        if kind == "Alt":
+            items = [li for li in items if li.getAttributeNS(XML, "lang") == "x-default"]
+            if len(items) > 1:
+                raise ValueError("complex_metadata")
+        before[key] = [text(li) for li in items]
+        if key == "identifiers":
+            values = before[key] + [v for v in values if v not in before[key]]
+        for index, value in enumerate(values):
+            existing = index < len(items)
+            li = items[index] if existing else child(container, RDF, "rdf:li")
+            if existing and text(li) == value:
+                continue
+            if existing and any(a.namespaceURI != "http://www.w3.org/2000/xmlns/" and
+                                (kind != "Alt" or a.namespaceURI != XML or a.localName != "lang") for a in li.attributes.values()):
+                raise ValueError("complex_metadata")
+            while li.firstChild:
+                li.removeChild(li.firstChild)
+            if kind == "Alt":
+                li.setAttributeNS(XML, "xml:lang", "x-default")
+            li.appendChild(doc.createTextNode(value))
+        for li in items[len(values):]:
+            if li.hasAttributes():
+                raise ValueError("complex_metadata")
+            container.removeChild(li)
+        after[key] = values
+    bib = find_property(desc, SORTER, "bibliography")
+    if bib is None:
+        bib = child(desc[0], SORTER, "ebooksorter:bibliography")
+        data = {}
+    else:
+        if elements(bib):
+            raise ValueError("complex_metadata")
+        try:
+            data = json.loads(text(bib))
+        except ValueError as exc:
+            raise ValueError("complex_metadata") from exc
+    if not isinstance(data, dict):
+        raise ValueError("complex_metadata")
+    for key, additions in patch["classifications"].items():
+        old = data.setdefault(key, [])
+        if not isinstance(old, list) or not all(isinstance(v, str) for v in old):
+            raise ValueError("complex_metadata")
+        before[key] = list(old)
+        old.extend(v for v in additions if v not in old)
+        after[key] = old
+    records = data.setdefault("provider_records", [])
+    if not isinstance(records, list):
+        raise ValueError("complex_metadata")
+    if patch["record"] not in records:
+        records.append(patch["record"])
+    while bib.firstChild:
+        bib.removeChild(bib.firstChild)
+    bib.appendChild(doc.createTextNode(json.dumps(data, ensure_ascii=False)))
+    return before, after
+
+
+def write(path, patch):
+    reader = PdfReader(path, strict=True)
+    if reader.is_encrypted:
+        raise ValueError("protected_pdf")
+    root = reader.root_object
+    # Decline interactive forms as even an unsigned form can hold a signature field.
+    if any(key in root for key in ("/Perms", "/AcroForm", "/DSS")):
+        raise ValueError("protected_pdf")
+    # A previous revision can retain a signature after its form was removed.
+    with open(path, "rb") as source:
+        tail = b""
+        while block := source.read(1048576):
+            if b"/ByteRange" in tail + block:
+                raise ValueError("protected_pdf")
+            tail = block[-10:]
+    doc = packet(root)
+    before, after = update(doc, patch)
+    info = reader.metadata or {}
+    if "title" in before and before["title"] and info.get("/Title") not in (None, before["title"][0]):
+        raise ValueError("complex_metadata")
+    writer = PdfWriter(path, incremental=True, strict=True)
+    # pypdf can omit the previous cross-reference stream from its cloned
+    # object list. Reserve its number before allocating another object.
+    size = int(reader.trailer["/Size"])
+    if size > 1_000_000:
+        raise ValueError("unsupported_pdf")
+    writer._objects.extend([None] * max(0, size - 1 - len(writer._objects)))
+    stream = DecodedStreamObject()
+    stream.set_data(doc.toxml(encoding="utf-8"))
+    stream[NameObject("/Type")] = NameObject("/Metadata")
+    stream[NameObject("/Subtype")] = NameObject("/XML")
+    writer.root_object[NameObject("/Metadata")] = writer._add_object(stream)
+    if "title" in after:
+        writer.add_metadata({"/Title": after["title"][0]})
+    with tempfile.NamedTemporaryFile(dir=Path(path).parent, delete=False) as tmp:
+        target = tmp.name
+    try:
+        writer.write(target)
+        verify = PdfReader(target, strict=True)
+        if len(verify.pages) != len(reader.pages) or packet(verify.root_object).documentElement.toxml() != doc.documentElement.toxml():
+            raise ValueError("metadata_roundtrip_failed")
+        if "title" in after and verify.metadata.title != after["title"][0]:
+            raise ValueError("metadata_roundtrip_failed")
+        # Incremental output must retain the entire input byte-for-byte.
+        with open(path,"rb") as src, open(target,"rb") as dst:
+            while block := src.read(1048576):
+                if dst.read(len(block)) != block:
+                    raise ValueError("content_changed")
+        os.replace(target,path)
+    finally:
+        if os.path.exists(target):
+            os.unlink(target)
+    return {"entry":"Document XMP","before":before,"after":after,"modified":True}
+
+
+if __name__ == "__main__":
+    resource.setrlimit(resource.RLIMIT_CPU, (15, 16))
+    resource.setrlimit(resource.RLIMIT_AS, (512 << 20, 512 << 20))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (128 << 20, 128 << 20))
+    import signal
+    signal.alarm(25)
+    try:
+        print(json.dumps(write(sys.argv[1], json.load(sys.stdin))))
+    except Exception as exc:
+        reason = str(exc)
+        print(json.dumps({"error":reason if reason in {"protected_pdf","complex_metadata","metadata_roundtrip_failed","content_changed"} else "unsupported_pdf"}))
+        sys.exit(1)

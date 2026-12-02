@@ -7,10 +7,12 @@ use OCP\BackgroundJob\TimedJob;
 use Psr\Log\LoggerInterface;
 
 final class MetadataLookupJob extends TimedJob {
-    public function __construct(ITimeFactory $time,private MetadataBatchService $batches,private LoggerInterface $logger) {
+    public function __construct(ITimeFactory $time,private MetadataBatchService $batches,private LoggerInterface $logger,private \OCA\Library\Service\ProviderFileQueue $files,private \OCA\Library\Service\ProviderUsage $usage) {
         parent::__construct($time); $this->setInterval(30); $this->setAllowParallelRuns(false);
     }
     public function run($argument): void {
+        try { $this->usage->prune(); $this->files->advance(); }
+        catch (\Throwable) { $this->logger->warning('Library provider file processing interrupted.'); }
         $deadline=microtime(true)+20;
         try { while (microtime(true)<$deadline && $this->batches->advance()) { sleep(1); /* Shared provider pacing also protects other workers. */ } }
         catch (\Throwable) { $this->logger->warning('Library metadata lookup worker interrupted; persisted work will retry.'); }
