@@ -150,3 +150,7 @@ The additive `Version000400Date20261108100000` migration adds ten tables:
 The XML reference includes these fields/indexes. Physical schema checks and a populated alpha.5 upgrade have **not** run for this checkpoint. Rollback requires the old package plus its database/appdata backup; explicit source writes additionally require Files/original backups. See [curation recovery](curation-alpha6.md#upgrade-and-rollback).
 
 Completed full scans store the count of unsupported archives in the nullable `library_scan_jobs.unsupported_archives` column. Older or targeted scans leave this count unknown. Metadata errors can overlap with new and existing books. The nullable `error_samples` field holds up to ten filenames and Nextcloud file IDs from the job for the owner to inspect.
+
+### Book filing jobs (0.4.0-alpha.10)
+
+`library_filing_jobs` records the account, reviewed destination and job state. `library_filing_rows` freezes membership by Library item ID and records the source, OPF, destination, verification and cleanup checkpoints. `library_filing_paths` reserves source and destination paths by account while a transfer is active, so indexing cannot create a second catalogue book during recovery. The account cleanup service removes all three types of record.

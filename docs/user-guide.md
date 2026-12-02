@@ -16,6 +16,16 @@ Library is a Nextcloud-native catalogue for publication-like files that already 
 
 For the current release status, see the [roadmap](roadmap.md). The historical review sections preserve earlier design discussions.
 
+## Move books to another shelf or folder
+
+From a catalogue search, choose **Move to shelf or folder…**. To move only certain books, check them first, including on other pages. Choose **All books matching this search** to review the entire result. Books indexed after the selection was collected are excluded.
+
+Choose the destination shelf. You can use its top level, open an existing subfolder or select **New folder** and enter a name. Choose **Preview move**, inspect the paths, OPFs and shelf-access changes, and use **Exclude** for exceptions. A read-only source, shared OPF or conflicting filename is flagged for review. Cancelling the preview leaves the files and folders untouched.
+
+**Move N books** approves the ready rows. Nextcloud's background worker processes them and creates the requested folder. Return to the catalogue while it works. Open **Move to shelf or folder… → Recent moves** to check progress later. The book keeps its Library ID, edits and list memberships across writable mounts. Nextcloud file IDs, direct Files links and progress in external readers can change on a storage transfer.
+
+A **Source cleanup pending** result means the destination was verified and linked. Inspect the paths before choosing **Retry**. **Review undo** prepares a move back to the original folder for a completed book and checks for later changes or collisions. Removing a book from the move or undoing it leaves its folder in place.
+
 ## Fresh install and first scan
 
 Library currently supports Nextcloud 33–35. Runtime smoke coverage used versions 33.0.9, 34.0.4 and 35.0.0. A Nextcloud administrator installs the packaged archive into the server's `custom_apps` directory and enables it with `occ app:enable library`; the [README install section](../README.md#install) contains the command-line example. Confirm that **Library** appears in the app navigation before asking users to configure folders.

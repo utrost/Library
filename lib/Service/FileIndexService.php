@@ -44,6 +44,16 @@ final class FileIndexService {
         if ($guarded) $this->db->beginTransaction();
         try {
             if ($guarded) RootLifetimeGuard::lock($this->db, $userId, $rootId);
+            if ($guarded || $existing['cachedPath'] !== $file['cachedPath']) {
+                // Publication paths are reserved until re-linking and source cleanup finish.
+                $held = $this->db->executeQuery('SELECT library_file_id FROM *PREFIX*library_filing_paths WHERE user_id=? AND path_hash=?',
+                    [$userId, hash('sha256', $file['cachedPath'])])->fetchOne();
+                if ($held !== false) {
+                    if ($guarded) $this->db->commit();
+                    return ['id'=>(int)$held, 'changeStatus'=>'filing'];
+                }
+            }
+
             if ($existing !== null) {
                 $previousScanStatus = $existing['scanStatus'];
                 $previousScanError = $existing['scanError'];
