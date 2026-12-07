@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0-rc.1 — release candidate
+
+- Promote the alpha.11 feature set for release testing. Users upgrading from alpha.11 retain their catalogue, sharing grants and provider history. This version uses the same database schema and API.
+
 ## 0.4.0-alpha.11 — prerelease
 
 - Import embedded EPUB package and PDF document metadata, including Calibre fields, Dewey and Library of Congress classifications. PDF extraction and reviewed PDF writes use the bundled reader on servers with Python 3.10+ and PHP process execution enabled.
