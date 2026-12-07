@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Explicit development packaging only; release certification stays in package-release.sh.
+# Focused prerelease packaging only; release certification stays in package-release.sh.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 version="$(node -p 'require("./package.json").version')"
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]] || { echo 'Development packaging requires an alpha version.' >&2; exit 2; }
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-(alpha|rc)\.[0-9]+$ ]] || { echo 'Development packaging requires an alpha or RC version.' >&2; exit 2; }
 [[ -z "$(git status --porcelain)" ]] || { echo 'Commit source and built assets before packaging.' >&2; exit 2; }
 stage="$(mktemp -d -t library-development-package-XXXXXXXX)"
 trap 'rm -rf "$stage"' EXIT
