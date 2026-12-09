@@ -59,6 +59,18 @@ final class ArchiveCoverService {
         return $this->blocked('unsupported-container', 'Read-only archive cover extraction only handles 7z/RAR containers after the ZIP fallback.');
     }
 
+    public function localDescriptorPath($source): ?string {
+        if (stream_get_meta_data($source)['wrapper_type'] !== 'plainfile') return null;
+        $file = fstat($source);
+        if (!$file || ($file['mode'] & 0170000) !== 0100000) return null;
+        foreach (glob('/proc/self/fd/[0-9]*') ?: [] as $path) {
+            clearstatcache(true, $path);
+            $stat = @stat($path);
+            if ($stat && $file['dev'] === $stat['dev'] && $file['ino'] === $stat['ino']) return $path;
+        }
+        return null;
+    }
+
     /** Obtain an owned native handle for a Files-wrapped local stream, retaining its original access lock. */
     public function openLocalEquivalent(\OCP\Files\File $file, mixed $source): mixed {
         if (stream_get_meta_data($source)['wrapper_type'] === 'plainfile') return null;

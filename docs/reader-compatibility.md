@@ -1,6 +1,18 @@
 # Reader compatibility
 
-Library opens indexed EPUB, PDF and CBZ files through Nextcloud's stable file route, `/f/{fileId}`. Nextcloud Files then selects an installed viewer. This keeps Library independent of private routes in EPUB and PDF viewer apps.
+## Built-in EPUB reader preview
+
+Choose **Open** on an EPUB in the catalogue or on its book details page. Use **Contents** to jump to a chapter, the arrows to turn sections, and **A−** or **A+** to adjust the text. The left and right arrow keys also change sections. **Book details** returns to the publication.
+
+Library saves your place privately after you navigate or pause scrolling. Open the same book using the same Nextcloud account on another device to continue at that passage. A changed file revision starts at the beginning. An older tab warns you if a newer visit has already saved a different place.
+
+The preview supports reflowable EPUB 2 and EPUB 3 on personal shelves, including supported external Files mounts. Chapters retain headings, lists, emphasis, internal links and local JPEG, PNG, GIF or WebP illustrations. Library supplies the typography. Embedded scripts, remote media, DRM, fixed-layout reproduction and publisher styles fall outside the preview.
+
+A request opens one authorized book and reads the package and requested chapter or illustration. Local files can use the open file descriptor directly. Other storage can require a temporary copy per request. The archive limit is 256 MiB and 10,000 entries. The reader limits chapter markup to 2 MiB and individual illustrations to 10 MiB. Browsing the catalogue queues no reader work. The reader writes positions into private Library app data and leaves the book file untouched.
+
+## Nextcloud Files handoff
+
+For other formats, incoming shares and **Open in Files**, Library uses Nextcloud's stable file route, `/f/{fileId}`. Nextcloud Files then selects an installed viewer.
 
 The reader-relevant apps in a typical setup are `files`, `viewer`, `files_pdfviewer` and, for EPUB or CBZ, an optional reader such as `epubviewer`. The default provider is `DefaultNextcloudFileProvider`. This reader-provider boundary keeps handoff behavior in one place.
 
@@ -18,4 +30,4 @@ If a direct reader route is required, use a user-relative path, not WebDAV URL.
 
 The [0.5 tracking epic](https://github.com/utrost/Library/issues/235) and [roadmap](post-v0.1-roadmap.md#05--read-and-remember) define authenticated OPDS, an EPUB Viewer bridge, KOReader synchronization and bounded Moon+ Reader/NeoReader investigations. The existing handoff above remains the fallback.
 
-Compatibility will be recorded per tested reader version for catalogue access, download, progress import, exact resume and annotations. A reader's own cloud/WebDAV synchronization does not establish cross-reader compatibility. Exact positions remain reader/file/revision-specific until a mapping is verified; no current Library progress-sync support is claimed by this document.
+Compatibility will be recorded per tested reader version for catalogue access, download, progress import, exact resume and annotations. A reader's own cloud/WebDAV synchronization does not establish cross-reader compatibility. Exact positions remain reader/file/revision-specific until a mapping is verified; the built-in reader's saved place is specific to Library.
