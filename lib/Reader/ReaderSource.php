@@ -43,7 +43,7 @@ final class ReaderSource {
         $nodes = $folder->getById((int)$row['file_id']);
         if (!$nodes) $nodes = [$folder->get($row['cached_path'])];
         foreach ($nodes as $file) {
-            if ($file instanceof File && self::supports($file) && $file->isReadable()
+            if ($file instanceof File && (int)$file->getId() === (int)$row['file_id'] && self::supports($file) && $file->isReadable()
                 && strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)) === 'epub'
                 && $file->getStorage()->file_exists($file->getInternalPath())) {
                 return ['file' => $file, 'title' => (string)$row['title'],
