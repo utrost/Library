@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Read shared EPUBs with current file permissions, return to the same filtered book, and see an explanation for protected or fixed-layout publications.
+
 - Transfer personal EPUB and KOReader checkpoints with curation archives, review file identity before restore and clear your reading history from personal settings.
 
 - Sync a book’s exact reading position between KOReader devices using a separate login per device. Enable the books you want to sync in personal settings.

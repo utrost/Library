@@ -2,16 +2,18 @@
 /** @var array $_ */
 /** @var \OCP\IL10N $l */
 ?>
-<main class="lr-shell" id="library-reader">
+<main class="lr-shell" id="library-reader" data-item="<?php p($_['itemId']); ?>">
     <header class="lr-header">
-        <a href="<?php p($_['details']); ?>"><?php p($l->t('Book details')); ?></a>
+        <a class="lr-back" href="<?php p($_['catalogue']); ?>"><?php p($l->t('Back to results')); ?></a>
+        <a class="lr-details" href="<?php p($_['details']); ?>"><?php p($l->t('Book details')); ?></a>
         <h1 dir="auto"><?php p($_['title'] ?? $l->t('Library reader')); ?></h1>
         <?php if (isset($_['files'])): ?><a href="<?php p($_['files']); ?>"><?php p($l->t('Open in Files')); ?></a><?php endif; ?>
+        <?php if (isset($_['download'])): ?><a href="<?php p($_['download']); ?>"><?php p(isset($_['files']) ? $l->t('Download source') : $l->t('Download shared file')); ?></a><?php endif; ?>
     </header>
     <?php if (isset($_['error'])): ?>
         <section class="lr-error"><h2><?php p($l->t('Unable to open this section')); ?></h2>
             <p><?php p($_['error']); ?></p>
-            <?php if (isset($_['files'])): ?><a href="<?php p($_['read'] . '?chapter=0'); ?>"><?php p($l->t('Go to the beginning')); ?></a><?php endif; ?>
+            <?php if (isset($_['title'])): ?><a href="<?php p($_['chapterUrl'] . '0'); ?>"><?php p($l->t('Go to the beginning')); ?></a><?php endif; ?>
         </section>
     <?php else: ?>
         <nav class="lr-controls" aria-label="<?php p($l->t('Reading controls')); ?>">
@@ -20,14 +22,14 @@
                 <ol>
                     <?php $entries = $_['contents'] ?: array_map(static fn ($n) => [$n, '', $l->t('Section %s', [$n + 1])], range(0, $_['total'] - 1));
                     foreach ($entries as [$section, $fragment, $label]): ?>
-                        <li><a href="<?php p($_['read'] . '?chapter=' . $section . $fragment); ?>" <?php if ($section === $_['chapter']) print 'aria-current="location"'; ?>><?php p($label); ?></a></li>
+                        <li><a href="<?php p($_['chapterUrl'] . $section . $fragment); ?>" <?php if ($section === $_['chapter']) print 'aria-current="location"'; ?>><?php p($label); ?></a></li>
                     <?php endforeach; ?>
                 </ol>
             </details>
             <span class="lr-number"><?php p($l->t('Section %1$s of %2$s', [$_['chapter'] + 1, $_['total']])); ?></span>
             <div class="lr-step">
-                <?php if ($_['chapter'] > 0): ?><a href="<?php p($_['read'] . '?chapter=' . ($_['chapter'] - 1)); ?>" aria-label="<?php p($l->t('Previous section')); ?>">←</a><?php endif; ?>
-                <?php if ($_['chapter'] + 1 < $_['total']): ?><a href="<?php p($_['read'] . '?chapter=' . ($_['chapter'] + 1)); ?>" aria-label="<?php p($l->t('Next section')); ?>">→</a><?php endif; ?>
+                <?php if ($_['chapter'] > 0): ?><a href="<?php p($_['chapterUrl'] . ($_['chapter'] - 1)); ?>" aria-label="<?php p($l->t('Previous section')); ?>">←</a><?php endif; ?>
+                <?php if ($_['chapter'] + 1 < $_['total']): ?><a href="<?php p($_['chapterUrl'] . ($_['chapter'] + 1)); ?>" aria-label="<?php p($l->t('Next section')); ?>">→</a><?php endif; ?>
             </div>
             <details class="lr-appearance" hidden>
                 <summary><?php p($l->t('Reading appearance')); ?></summary>
@@ -65,14 +67,14 @@
             data-unsaved="<?php p($l->t('Your place could not be saved.')); ?>">
             <?php if ($_['changed']): ?><p class="lr-note"><?php p($l->t('The file has changed since your last visit. Reading starts with this edition’s first section.')); ?></p><?php endif; ?>
             <?php if ($_['markup'] === null): ?>
-                <p class="lr-error" role="status"><?php p($l->t('This section could not be displayed. Choose another section or open the original in Files.')); ?></p>
+                <p class="lr-error" role="status"><?php p($_['sectionMessage'] ?? $l->t('This section could not be displayed. Choose another section or open the original in Files.')); ?></p>
             <?php else: ?>
             <?php /* EpubBook::chapter reconstructs this article from text and allowlisted elements and attributes. */
             print_unescaped($_['markup']); ?>
             <?php endif; ?>
             <nav class="lr-turn" aria-label="<?php p($l->t('Section navigation')); ?>">
-                <?php if ($_['chapter'] > 0): ?><a rel="prev" href="<?php p($_['read'] . '?chapter=' . ($_['chapter'] - 1)); ?>">← <?php p($l->t('Previous section')); ?></a><?php endif; ?>
-                <?php if ($_['chapter'] + 1 < $_['total']): ?><a rel="next" href="<?php p($_['read'] . '?chapter=' . ($_['chapter'] + 1)); ?>"><?php p($l->t('Next section')); ?> →</a><?php endif; ?>
+                <?php if ($_['chapter'] > 0): ?><a rel="prev" href="<?php p($_['chapterUrl'] . ($_['chapter'] - 1)); ?>">← <?php p($l->t('Previous section')); ?></a><?php endif; ?>
+                <?php if ($_['chapter'] + 1 < $_['total']): ?><a rel="next" href="<?php p($_['chapterUrl'] . ($_['chapter'] + 1)); ?>"><?php p($l->t('Next section')); ?> →</a><?php endif; ?>
             </nav>
         </section>
         <p class="lr-status" role="status" hidden></p>
