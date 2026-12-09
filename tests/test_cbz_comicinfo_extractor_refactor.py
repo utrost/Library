@@ -15,9 +15,9 @@ def test_cbz_comicinfo_has_dedicated_extractor_adapter_boundary():
     assert "public function extract(File $file): array" in adapter
     assert "Unsupported or corrupt CBZ archive" in adapter
     assert "ComicInfo.xml" in adapter
-    assert "strcasecmp(basename($name), 'ComicInfo.xml')" in adapter
+    assert "locateName('ComicInfo.xml', ZipArchive::FL_NODIR | ZipArchive::FL_NOCASE)" in adapter
     assert "parseComicInfoMetadata" in adapter
-    assert "metadataSource' => 'cbz-comicinfo'" in adapter
+    assert "string $source = 'cbz-comicinfo'" in adapter
     assert "publicationType' => 'comic'" in adapter
     assert "comicInfoValue($xml, 'Title')" in adapter
     assert "comicInfoValue($xml, 'Series')" in adapter

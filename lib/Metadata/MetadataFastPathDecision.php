@@ -27,7 +27,7 @@ final class MetadataFastPathDecision {
 
     /** Only deterministic, successfully persisted warnings can be retained. */
     public static function deterministicWarning(?string $error): bool {
-        return in_array($error,['Unsupported or corrupt EPUB archive','Unsupported or corrupt CBZ archive'],true)
+        return in_array($error,['Unsupported or corrupt EPUB archive','Unsupported or corrupt CBZ archive', 'CBZ metadata exceeds archive limits', 'CBR exceeds archive limits', 'Unreadable or unsupported CBR archive'],true)
             || (is_string($error) && preg_match('/^metadata_(?:authors|fields)_invalid: [^\r\n]{1,160} \(diagnostic: libdiag-[a-f0-9]{16}\)$/D',$error)===1);
     }
 

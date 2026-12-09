@@ -32,7 +32,7 @@ Library currently supports Nextcloud 33–35. Runtime smoke coverage used versio
 
 For the first catalogue:
 
-1. Upload or synchronize publication files into Nextcloud Files. Supported primary formats are PDF, EPUB, CBZ and standalone OPF.
+1. Upload or synchronize publication files into Nextcloud Files. Supported primary formats are PDF, EPUB, CBZ, CBR and standalone OPF.
 2. Open **Library settings** from the Library catalogue.
 3. Add a root using the same path shown in Nextcloud Files, give it a useful label, and leave it enabled.
 4. Select **Scan this shelf**. The request is queued; a working background-job runner must execute the scan.
@@ -223,8 +223,12 @@ The scanner currently considers these publication files:
 
 - PDF;
 - EPUB;
-- CBZ;
+- CBZ and CBR comics;
 - standalone OPF.
+
+CBR files appear as comics and can be filtered by format. With the optional RAR reader installed, Library reads ComicInfo.xml and generates a cover from the first naturally sorted JPEG, PNG or WebP when requested. A manual cover takes priority. Open uses Nextcloud Files. Archives exceeding the 256 MiB CBR source limit retain filename metadata and a scan warning. The original remains available through Files.
+
+For Docker, build the image from `docker/comic-archives` with `NEXTCLOUD_IMAGE` set to the digest of the installed Debian Nextcloud image, then use that image for both the web service and cron. The image includes Python rarfile and UnRAR. A local shelf can be bind-mounted read-only in both services using long bind syntax with `create_host_path: false`. Restrict the Local external storage to its intended user, populate the file cache for that mount, and scan that Library shelf.
 
 Paired OPF sidecars are treated specially: a same-basename `.opf` or folder-level `metadata.opf` can provide metadata for a primary PDF/EPUB/CBZ and is suppressed as a separate catalogue item when paired. Scanner-created sidecar items can be removed on rescan. Manually edited OPF sidecar items stay visible as standalone records until a deliberate merge/migration workflow exists. In normal catalogue browsing, sidecar OPFs are hidden from the catalogue query by `scan_status = sidecar` filtering.
 

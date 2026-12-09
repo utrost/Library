@@ -102,6 +102,15 @@ final class PublicationMetadataService {
         $mimeType = strtolower($file->getMimetype());
 
         try {
+            if ($extension === 'cbr') {
+                $archive = new \OCA\Library\Service\ArchiveCoverService();
+                $result = $archive->readCbr($file, false);
+                if ($result['status'] !== 'ok') {
+                    $this->lastError = $result['reason'];
+                    return [];
+                }
+                return $result['content'] === '' ? [] : (new CbzComicInfoMetadataExtractor())->parseComicInfoMetadata($result['content'], 'cbr-comicinfo');
+            }
             if ($extension === 'epub' || $mimeType === 'application/epub+zip') {
                 $extractor = new OpfEpubMetadataExtractor();
                 $metadata = $extractor->extractEpub($file);
