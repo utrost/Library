@@ -142,7 +142,11 @@ class CoverController extends Controller {
         }
 
         if (strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)) === 'cbr') {
-            if (str_starts_with($this->comicSignature($file), "PK\x03\x04")) {
+            $signature = $this->comicSignature($file);
+            if (str_starts_with($signature, "7z\xBC\xAF\x27\x1C")) {
+                return $this->externalComicCover($file, $itemId, 'application/x-7z-compressed');
+            }
+            if (str_starts_with($signature, "PK\x03\x04")) {
                 return $this->extractCbzFirstImageCover($file, $itemId, true)
                     ?? $this->placeholderResponse($this->coverInitials($file->getName()), 'cbr-cover-unavailable');
             }
@@ -172,19 +176,19 @@ class CoverController extends Controller {
             return $epubCover;
         }
 
-        if ($this->isCbzFile($file) && str_starts_with($this->comicSignature($file), "Rar!\x1a\x07")) {
-            $rarCover = $this->rarCover($file, $itemId, true);
-            if ($rarCover !== null) return $rarCover;
-        }
-
-        $cbzCover = $this->extractCbzFirstImageCover($file, $itemId);
-        if ($cbzCover !== null) {
-            return $cbzCover;
-        }
-
-        $archiveCover = $this->extractArchiveFirstImageCover($file, $itemId);
-        if ($archiveCover !== null) {
-            return $archiveCover;
+        if ($this->isCbzFile($file)) {
+            $signature = $this->comicSignature($file);
+            if (str_starts_with($signature, "7z\xBC\xAF\x27\x1C")) {
+                return $this->externalComicCover($file, $itemId, 'application/x-7z-compressed');
+            }
+            if (str_starts_with($signature, "Rar!\x1a\x07")) {
+                return $this->rarCover($file, $itemId, true)
+                    ?? $this->externalComicCover($file, $itemId, 'application/x-rar-compressed');
+            }
+            $cbzCover = $this->extractCbzFirstImageCover($file, $itemId);
+            if ($cbzCover !== null) {
+                return $cbzCover;
+            }
         }
         return $this->placeholderResponse($this->coverInitials($file->getName()), $previewError ?? ($this->isCbzFile($file) ? 'cbz-cover-unavailable' : 'preview-unavailable'));
     }
@@ -464,11 +468,12 @@ class CoverController extends Controller {
         }
     }
 
-    private function extractArchiveFirstImageCover(File $file, int $itemId): ?DataDownloadResponse {
-        // Read-only 7z/RAR-as-CBZ cover fallback. It never converts, renames, or writes source files.
-        if (!$this->isCbzFile($file)) {
-            return null;
-        }
+    private function externalComicCover(File $file, int $itemId, string $containerType): DataDownloadResponse {
+        return $this->extractArchiveFirstImageCover($file, $itemId, $containerType)
+            ?? $this->placeholderResponse($this->coverInitials($file->getName()), 'archive-cover-unavailable');
+    }
+
+    private function extractArchiveFirstImageCover(File $file, int $itemId, string $containerType): ?DataDownloadResponse {
         $temporaryPath = tempnam(sys_get_temp_dir(), 'library-archive-cover-');
         if ($temporaryPath === false) {
             return null;
@@ -478,7 +483,7 @@ class CoverController extends Controller {
                 return null;
             }
             $actualContainerType = $this->actualContainerType($temporaryPath);
-            if (!in_array($actualContainerType, ['application/x-7z-compressed', 'application/x-rar-compressed'], true)) {
+            if ($actualContainerType !== $containerType) {
                 return null;
             }
             $archiveCover = $this->archiveCoverService->firstImageCover($temporaryPath, $actualContainerType);
