@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { login, collectBrowserFailures, assertKnownNextcloudLoginFailuresAndClear, attachCheckpoint, requiredEnvironment } from '../fixtures/nextcloud'
 
-for (const suffix of ['', ' @mobile']) test('complex EPUB fields identify the conflict and allow another field preview' + suffix, async ({ page }, info) => {
+for (const suffix of ['', ' @mobile']) test('complex EPUB fields identify the conflict and allow another field preview' + suffix, { tag: '@dedicated-fixture' }, async ({ page }, info) => {
   const fixture = JSON.parse(readFileSync(requiredEnvironment('PW_CURATION_HTTP_FIXTURE'), 'utf8'))
   expect(requiredEnvironment('PW_USER')).toBe(fixture.owner)
   expect(fixture.owner).toMatch(/^library-http-owner-/)

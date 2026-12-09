@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { attachCheckpoint, requiredEnvironment, collectBrowserFailures, assertKnownNextcloudLoginFailuresAndClear } from '../fixtures/nextcloud'
 
-for (const suffix of ['', ' @mobile']) test('German curation controls wrap with long fixture names' + suffix, async ({ page }, info) => {
+for (const suffix of ['', ' @mobile']) test('German curation controls wrap with long fixture names' + suffix, { tag: '@dedicated-fixture' }, async ({ page }, info) => {
   const fixture = JSON.parse(readFileSync(requiredEnvironment('PW_CURATION_HTTP_FIXTURE'), 'utf8'))
   expect(fixture.owner).toMatch(/^library-http-owner-/)
   const labels = JSON.parse(readFileSync('l10n/de.json', 'utf8')).translations
