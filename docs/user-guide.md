@@ -226,7 +226,7 @@ The scanner currently considers these publication files:
 - CBZ and CBR comics;
 - standalone OPF.
 
-CBR files appear as comics and can be filtered by format. With the optional RAR reader installed, Library reads ComicInfo.xml and generates a cover from the first naturally sorted JPEG, PNG or WebP when requested. A manual cover takes priority. Open uses Nextcloud Files. Archives exceeding the 256 MiB CBR source limit retain filename metadata and a scan warning. The original remains available through Files.
+CBR files appear as comics and can be filtered by format. With the optional RAR reader installed, Library reads ComicInfo.xml and generates a cover from the first naturally sorted JPEG, PNG or WebP when requested. A manual cover takes priority. Open uses Nextcloud Files. Library checks the archive signature when a CBR contains ZIP data or a CBZ contains RAR data. Archives exceeding the 256 MiB CBR source limit retain filename metadata and a scan warning. The original remains available through Files.
 
 For Docker, build the image from `docker/comic-archives` with `NEXTCLOUD_IMAGE` set to the digest of the installed Debian Nextcloud image, then use that image for both the web service and cron. The image includes Python rarfile and UnRAR. A local shelf can be bind-mounted read-only in both services using long bind syntax with `create_host_path: false`. Restrict the Local external storage to its intended user, populate the file cache for that mount, and scan that Library shelf.
 
