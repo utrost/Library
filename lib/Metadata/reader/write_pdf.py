@@ -157,6 +157,13 @@ def write(path, patch):
     writer.root_object[NameObject("/Metadata")] = writer._add_object(stream)
     if "title" in after:
         writer.add_metadata({"/Title": after["title"][0]})
+    # pypdf 7.2 emits /Info in an incremental trailer only when it writes
+    # the dictionary. Poppler uses the newest trailer for document Info.
+    # Mark the existing object dirty without rebuilding or normalizing it.
+    if writer._info is not None:
+        index = writer._info.indirect_reference.idnum - 1
+        if index < len(writer._original_hash):
+            writer._original_hash[index] = None
     with tempfile.NamedTemporaryFile(dir=Path(path).parent, delete=False) as tmp:
         target = tmp.name
     try:
