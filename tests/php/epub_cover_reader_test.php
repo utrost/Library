@@ -25,12 +25,13 @@ function epubCase(string $name, ?string $expected, array $parts = []): void {
         $manifest = '<item id="open" href="Text/open.xhtml"/><item id="img" href="Art/blue%20cover.png" '
             . ($parts['properties'] ?? '') . '/>' . ($parts['extraItem'] ?? '');
         $zip->addFromString('Book/package.opf', '<package><metadata>' . ($parts['meta'] ?? '') . '</metadata><manifest>'
-            . $manifest . '</manifest><spine><itemref idref="open"/></spine>' . ($parts['guide'] ?? '') . '</package>');
+            . $manifest . '</manifest><spine>' . ($parts['nonlinear'] ?? '') . '<itemref idref="open"/></spine>' . ($parts['guide'] ?? '') . '</package>');
         $image = '<img src="../Art/blue%20cover.png"/>';
         $zip->addFromString('Book/Text/open.xhtml', $parts['page'] ?? '<html><body>' . ($parts['body'] ?? $image) . '</body></html>');
         $zip->addFromString('Book/Text/cover.xhtml', '<html><body><svg xmlns:xlink="http://www.w3.org/1999/xlink">'
             . '<image xlink:href="../Art/blue%20cover.png"/></svg></body></html>');
         $zip->addFromString('Book/Art/blue cover.png', $png);
+        $zip->addFromString('Book/Art/[plates]/blue.png', $png);
         if (isset($parts['navigation'])) {
             $zip->addFromString('Book/navigation.xhtml', $parts['navigation']);
         }
@@ -51,6 +52,15 @@ epubCase('EPUB 3', 'epub-manifest-cover-image', ['properties' => 'properties="la
 epubCase('guide and SVG wrapper', 'epub-guide-cover', ['guide' => '<guide><reference type="cover" href="Text/cover.xhtml#cover"/></guide>']);
 epubCase('landmark before spine', 'epub-landmark-cover', ['extraItem' => '<item id="nav" properties="nav" href="navigation.xhtml"/>',
     'navigation' => '<html xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="landmarks"><a epub:type="cover" href="Text/cover.xhtml">Cover</a></nav></body></html>']);
+epubCase('literal bracketed ZIP member', 'epub-opening-image', ['body' => '<img src="../Art/[plates]/blue.png"/>']);
+if ($archives->isSafeEntryName('Book/Art/[plates]/blue.png')) {
+    throw new RuntimeException('External archive tools must keep their wildcard checks');
+}
+epubCase('first linear page with table layout', 'epub-opening-image', [
+    'nonlinear' => '<itemref idref="extra" linear="no"/>',
+    'extraItem' => '<item id="extra" href="unavailable.xhtml"/>',
+    'body' => '<table><tr><td><img src="../Art/blue%20cover.png"/></td></tr></table>',
+]);
 epubCase('single image', 'epub-opening-image');
 epubCase('broken declaration', 'epub-opening-image', ['meta' => '<meta name="cover" content="open"/>']);
 epubCase('text', null, ['body' => '<p>Chapter one</p><img src="../Art/blue%20cover.png"/>']);
