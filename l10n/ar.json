@@ -684,6 +684,7 @@
         "Only rows currently marked metadata_error are retried; unrelated indexed files are not marked missing.": "تُعاد محاولة الصفوف الموسومة حاليًا بخطأ بيانات وصفية فقط؛ ولا تُوسم الملفات المفهرسة الأخرى كمفقودة.",
         "Only selected books will move. Both series remain available.": "ستُنقل الكتب المحددة فقط. وستبقى السلسلتان متاحتين.",
         "Open": "فتح",
+        "Open in {reader}": "فتح في {reader}",
         "Open Library settings": "فتح إعدادات المكتبة",
         "Open filters panel": "افتح لوحة الفلاتر",
         "Open filters panel; {count} active filters": "افتح لوحة الفلاتر؛ {count} فلاتر نشطة",

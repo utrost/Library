@@ -717,6 +717,7 @@ OC.L10N.register(
         "Only rows currently marked metadata_error are retried; unrelated indexed files are not marked missing.": "Only rows currently marked metadata_error are retried; unrelated indexed files are not marked missing.",
         "Only selected books will move. Both series remain available.": "Only selected books will move. Both series remain available.",
         "Open": "Open",
+        "Open in {reader}": "Open in {reader}",
         "Open Library settings": "Open Library settings",
         "Open filters panel": "Open filters panel",
         "Open filters panel; {count} active filters": "Open filters panel; {count} active filters",

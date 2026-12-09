@@ -243,7 +243,7 @@ PW_TOTAL_CARDS="$EXPECTED_BROWSER_CARDS" \
 PW_ROOT_PATH="$GUI_ROOT_PATH" \
 PW_ITEM_ID="$GUI_ITEM_ID" \
 PW_SEARCH_TITLE="$GUI_SEARCH_TITLE" \
-npm run test:gui | tee -a "$RUN_LOG"
+npm run test:gui -- --grep-invert @dedicated-fixture | tee -a "$RUN_LOG"
 echo 'playwright_gui_ok=true' | tee -a "$RUN_LOG"
 
 SOURCE_HASH_AFTER_GUI="$(cd "$FIXTURE_DIR" && find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)"
@@ -279,7 +279,8 @@ grep -q 'browser_basic_sidebar_closed=true' "$RUN_LOG"
 
 NC_CONTAINER="$CONTAINER" NC_URL="$BASE_URL" node scripts/smoke-author-preferred-suggestions.mjs
 
-echo 'fresh_install_mixed_smoke_ok=true'
 NC_CONTAINER="$CONTAINER" NC_URL="$BASE_URL" node scripts/smoke-author-directory.mjs
 
 NC_CONTAINER="$CONTAINER" NC_URL="$BASE_URL" node scripts/smoke-book-deletion.mjs
+
+echo 'fresh_install_mixed_smoke_ok=true'

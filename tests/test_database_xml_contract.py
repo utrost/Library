@@ -178,6 +178,88 @@ EXPECTED_TABLES["*dbprefix*library_items"]["fields"].update({"author_sync_status
 EXPECTED_TABLES["*dbprefix*library_items"]["indexes"].update({"library_author_pending", "library_author_user_status", "library_series_pending", "library_series_user_status", "library_genre_discovery", "library_language_discovery", "library_search_rebuild", "library_items_usr_delete_mark", "library_items_usr_wfrank_title"})
 
 
+EXPECTED_TABLES.update({
+    '*dbprefix*library_book_notes': {
+        'fields': {'id', 'user_id', 'created_at', 'item_id', 'file_id'},
+        'indexes': {'primary', 'lib_note_item_file'},
+    },
+    '*dbprefix*library_change_history': {
+        'fields': {'id', 'user_id', 'created_at', 'item_id', 'kind', 'payload', 'undone', 'expires_at'},
+        'indexes': {'primary', 'lib_history_item', 'lib_history_expire'},
+    },
+    '*dbprefix*library_curation_jobs': {
+        'fields': {'id', 'user_id', 'created_at', 'status', 'payload', 'lease_token', 'lease_until', 'expires_at', 'work_cursor'},
+        'indexes': {'primary', 'lib_curate_owner', 'lib_curate_worker'},
+    },
+    '*dbprefix*library_curation_rows': {
+        'fields': {'id', 'user_id', 'created_at', 'item_id', 'job_id', 'status', 'payload'},
+        'indexes': {'primary', 'lib_curate_item', 'lib_curate_rows'},
+    },
+    '*dbprefix*library_filing_jobs': {
+        'fields': {'id', 'user_id', 'created_at', 'status', 'destination'},
+        'indexes': {'primary', 'lib_filing_work', 'lib_filing_owner'},
+    },
+    '*dbprefix*library_filing_paths': {
+        'fields': {'user_id', 'path_hash', 'job_id', 'item_id', 'library_file_id'},
+        'indexes': {'primary', 'lib_filing_paths'},
+    },
+    '*dbprefix*library_filing_rows': {
+        'fields': {'job_id', 'item_id', 'status', 'target_key', 'stem_key', 'has_opf', 'payload'},
+        'indexes': {'primary', 'lib_filing_next', 'lib_filing_names'},
+    },
+    '*dbprefix*library_genre_tree': {
+        'fields': {'user_id', 'ancestor_id', 'descendant_id', 'depth'},
+        'indexes': {'lib_genre_tree_pk', 'lib_genre_ancestors'},
+    },
+    '*dbprefix*library_genre_tree_state': {
+        'fields': {'user_id', 'revision'},
+        'indexes': {'lib_genre_tree_state_pk'},
+    },
+    '*dbprefix*library_inbox_state': {
+        'fields': {'id', 'user_id', 'created_at', 'item_id', 'revision', 'state', 'until_at'},
+        'indexes': {'primary', 'lib_inbox_item'},
+    },
+    '*dbprefix*library_lookup_jobs': {
+        'fields': {'id', 'user_id', 'status', 'payload', 'created_at', 'expires_at', 'wake_at', 'lease_until', 'lease_token'},
+        'indexes': {'lib_lookup_pk', 'lib_lookup_owner', 'lib_lookup_work', 'lib_lookup_expiry'},
+    },
+    '*dbprefix*library_portable_jobs': {
+        'fields': {'id', 'user_id', 'status', 'payload', 'mode', 'created_at', 'expires_at', 'work_cursor', 'stage', 'bytes'},
+        'indexes': {'primary', 'lib_portable_owner', 'lib_portable_worker'},
+    },
+    '*dbprefix*library_portable_rows': {
+        'fields': {'id', 'user_id', 'status', 'payload', 'job_id', 'kind', 'source_key', 'target_id', 'review'},
+        'indexes': {'primary', 'lib_portable_key', 'lib_portable_rows'},
+    },
+    '*dbprefix*library_provider_calls': {
+        'fields': {'id', 'provider', 'operation', 'started', 'outcome'},
+        'indexes': {'primary', 'lib_provider_call_time'},
+    },
+    '*dbprefix*library_provider_days': {
+        'fields': {'provider', 'window_start', 'calls'},
+        'indexes': {'primary'},
+    },
+    '*dbprefix*library_provider_files': {
+        'fields': {'id', 'user_id', 'item_id', 'provider', 'status', 'reason', 'wake_at', 'created_at', 'payload'},
+        'indexes': {'primary', 'lib_provider_file_work', 'lib_provider_file_item'},
+    },
+    '*dbprefix*library_provider_runs': {
+        'fields': {'id', 'user_id', 'item_id', 'provider', 'fingerprint', 'adapter_version', 'lookup_id', 'started', 'outcome', 'cached', 'record_id'},
+        'indexes': {'primary', 'lib_provider_run_item'},
+    },
+    '*dbprefix*library_writeback_jobs': {
+        'fields': {'id', 'user_id', 'item_id', 'status', 'payload', 'created_at', 'expires_at'},
+        'indexes': {'primary', 'lib_writeback_owner', 'lib_writeback_expire'},
+    },
+})
+EXPECTED_TABLES['*dbprefix*library_list_entries']['fields'].update({'unavailable_title'})
+EXPECTED_TABLES['*dbprefix*library_files']['indexes'].update({'lib_files_incoming'})
+EXPECTED_TABLES['*dbprefix*library_items']['indexes'].update({'lib_item_changes'})
+EXPECTED_TABLES['*dbprefix*library_scan_jobs']['fields'].update({'error_samples', 'unsupported_archives'})
+EXPECTED_TABLES['*dbprefix*library_genres']['fields'].update({'parent_id'})
+EXPECTED_TABLES['*dbprefix*library_genres']['indexes'].update({'lib_genre_parent'})
+
+
 def child_text(element: ET.Element, name: str) -> str:
     found = element.find(name)
     assert found is not None, f"missing <{name}> in {ET.tostring(element, encoding='unicode')}"

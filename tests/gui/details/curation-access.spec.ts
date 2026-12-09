@@ -12,7 +12,7 @@ async function signIn(page: Page, user: string, password: string) {
   return (await page.locator('head').getAttribute('data-requesttoken'))!
 }
 
-test('curation HTTP endpoints isolate accounts and require mutation CSRF tokens', async ({ browser, page }) => {
+test('curation HTTP endpoints isolate accounts and require mutation CSRF tokens', { tag: '@dedicated-fixture' }, async ({ browser, page }) => {
   test.setTimeout(90000)
   const fixture = JSON.parse(readFileSync(requiredEnvironment('PW_CURATION_HTTP_FIXTURE'), 'utf8'))
   expect(fixture.owner).toMatch(/^library-http-owner-/)

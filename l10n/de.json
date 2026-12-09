@@ -716,6 +716,7 @@
         "Only rows currently marked metadata_error are retried; unrelated indexed files are not marked missing.": "Nur derzeit mit Metadatenfehler markierte Zeilen werden erneut versucht; andere indizierte Dateien werden nicht als fehlend markiert.",
         "Only selected books will move. Both series remain available.": "Nur die ausgewählten Bücher werden verschoben. Beide Reihen bleiben verfügbar.",
         "Open": "Öffnen",
+        "Open in {reader}": "In {reader} öffnen",
         "Open Library settings": "Bibliothekseinstellungen öffnen",
         "Open filters panel": "Filterbereich öffnen",
         "Open filters panel; {count} active filters": "Filterbereich öffnen; {count} aktive Filter",

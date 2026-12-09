@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Read illustrated, reflowable EPUB 2 and EPUB 3 books inside Library. Open a chapter from the contents and continue at your saved passage on another device. Reading appearance offers adjustable type size, line spacing and light or dark themes, with passage retention during reflow.
+- Retry thumbnail locks after brief database contention so a completed cover can still reach the reader and the next request can use it.
+- Preserve the PDF document information dictionary for Poppler readers when an approved provider edit changes only XMP, including publisher and classification updates.
 
 ## 0.4.0-rc.2 — release candidate
 
