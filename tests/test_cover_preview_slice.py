@@ -20,7 +20,7 @@ def test_cover_controller_uses_nextcloud_preview_api_and_owned_item_lookup():
     assert "DataDownloadResponse" in controller
     assert "NoAdminRequired" in controller
     assert "NoCSRFRequired" in controller
-    assert "findFileIdForItem" in controller
+    assert "findCoverSource" in controller
     assert "getUserFolder" in controller
 
 
