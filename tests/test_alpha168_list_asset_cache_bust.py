@@ -1,4 +1,4 @@
-from release_metadata import CURRENT_VERSION, CURRENT_ASSET_VERSION
+from release_metadata import CURRENT_VERSION, CURRENT_ASSET_BASENAME
 from pathlib import Path
 import json
 import re
@@ -27,8 +27,8 @@ def test_list_view_assets_are_versioned_and_wired_to_the_template():
 
     assert script != "library-main-0-1-0-alpha-169"
     assert style != "library-vue-0-1-0-alpha-169"
-    assert script == f"library-main-{CURRENT_ASSET_VERSION}-compact-list-table-cover-96-fit-v11"
-    assert style == f"library-vue-{CURRENT_ASSET_VERSION}-compact-list-table-cover-96-fit-v11"
+    assert script == f"library-main-{CURRENT_ASSET_BASENAME}"
+    assert style == f"library-vue-{CURRENT_ASSET_BASENAME}"
     assert f'data-library-main-script="{script}"' in read("templates/main.php")
     assert (ROOT / f"js/{script}.mjs").exists()
     assert (ROOT / f"css/{style}.css").exists()

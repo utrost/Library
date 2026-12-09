@@ -1,5 +1,5 @@
 import re
-from release_metadata import CURRENT_VERSION, CURRENT_ASSET_VERSION
+from release_metadata import CURRENT_VERSION, CURRENT_ASSET_BASENAME
 from pathlib import Path
 import io
 import subprocess
@@ -17,7 +17,7 @@ def read(relative: str) -> str:
 
 
 def test_alpha_160_packaged_runtime_size_and_checksum_sidecar_stay_consistent():
-    current = ROOT / f"js/library-main-{CURRENT_ASSET_VERSION}-compact-list-table-cover-96-fit-v8.mjs"
+    current = ROOT / f"js/library-main-{CURRENT_ASSET_BASENAME}.mjs"
     assert current.read_bytes() == (ROOT / "js/library-main.mjs").read_bytes()
     assert current.stat().st_size <= 2_000_000
     assert not (ROOT / "js/library-main.mjs.map").exists()
@@ -69,7 +69,7 @@ def test_vite_defines_nextcloud_vue_app_identity_and_built_bundle_has_no_missing
     vite = read("vite.config.js")
 
     assert "appName: JSON.stringify('library')" in vite
-    assert f"appVersion: JSON.stringify('{CURRENT_VERSION}')" in vite
+    assert "appVersion: JSON.stringify(packageInfo.version)" in vite
 
     bundle = read("js/library-main.mjs")
     assert re.search(r'=\s*"library"[;,}]', bundle)
