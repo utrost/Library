@@ -110,7 +110,7 @@ function validatePhpTemplate(source, relative) {
   }
 }
 
-for (const relative of ['js/library-dashboard.js', ...fs.readdirSync(path.join(root, 'src')).filter(file => file.endsWith('.js') && !file.endsWith('.test.js')).map(file => `src/${file}`), ...phpFiles]) {
+for (const relative of ['js/library-dashboard.js', 'js/reading-apps.js', ...fs.readdirSync(path.join(root, 'src')).filter(file => file.endsWith('.js') && !file.endsWith('.test.js')).map(file => `src/${file}`), ...phpFiles]) {
   const source = fs.readFileSync(path.join(root, relative), 'utf8')
   if (relative.endsWith('.js')) walkJavaScript(parseJavaScript(source, { sourceType: 'module' }))
   else {
@@ -199,7 +199,7 @@ const permittedLatinTokens = new Set([
 ])
 const permittedGermanSourceTokens = new Set([
   ...permittedLatinTokens,
-  'editor', 'upload', 'original', 'version', 'optional', 'exports', 'congress',
+  'https', 'internet', 'reader', 'editor', 'upload', 'original', 'version', 'optional', 'exports', 'congress',
   'admin', 'app', 'batch', 'browser', 'chip', 'chips', 'comic', 'comics', 'container',
   'cover', 'details', 'export', 'fiction', 'genre', 'genres', 'name', 'filter', 'subjects', 'index', 'limit',
   'manifest', 'moment', 'plugin', 'plugins', 'private', 'route', 'scan', 'scans', 'scanner', 'science',

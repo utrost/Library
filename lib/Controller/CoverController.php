@@ -67,12 +67,15 @@ class CoverController extends Controller {
     #[NoAdminRequired]
     #[NoCSRFRequired]
     public function show(int $itemId): DataDownloadResponse {
+        $user = $this->userSession->getUser();
+        return $this->coverForAccount($user?->getUID() ?? '', $itemId, $this->isRefreshRequest());
+    }
+
+    /** Called with an authenticated account identity, never a request parameter. */
+    public function coverForAccount(string $userId, int $itemId, bool $refreshRequested = false): DataDownloadResponse {
         $this->coverStartedAt = $this->clock->now();
         $this->thumbnailContext = null;
         $this->thumbnailHit = false;
-        $refreshRequested = $this->isRefreshRequest();
-        $user = $this->userSession->getUser();
-        $userId = $user !== null ? $user->getUID() : '';
         if ($userId === '') {
             return $this->placeholderResponse('LIB', 'not-authenticated');
         }

@@ -1,0 +1,54 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+(() => {
+    function start() {
+        const panel = document.getElementById('library-reading-apps')
+        if (!panel) return
+        const form = panel.querySelector('form')
+        const feedback = panel.querySelector('[data-feedback]')
+        const submit = form.querySelector('button')
+        const headers = {requesttoken: document.head.dataset.requesttoken || window.OC?.requestToken || ''}
+        form.addEventListener('submit', async event => {
+            event.preventDefault()
+            submit.disabled = true
+            feedback.textContent = t('library', 'Loading…')
+            try {
+                const r = await fetch(form.action, {method:'POST', credentials:'same-origin', headers, body:new FormData(form)})
+                if (r.status === 409) {
+                    feedback.textContent = t('library', 'Disconnect an unused device before adding another.')
+                    submit.disabled = false
+                    return
+                }
+                if (r.status === 422 || r.status === 400) {
+                    feedback.textContent = r.status === 422 ? t('library', 'This app password is already connected.')
+                        : t('library', 'Check the device name and use an app password with Files access.')
+                    submit.disabled = false
+                    return
+                }
+                if (!r.ok) throw Error()
+                form.reset()
+                location.reload()
+            } catch {
+                feedback.textContent = t('library', 'The reader login could not be created. Try again.')
+                submit.disabled = false
+            }
+        })
+        for (const button of panel.querySelectorAll('[data-revoke]')) {
+            button.addEventListener('click', async () => {
+                button.disabled = true
+                try {
+                    const r = await fetch(feedback.dataset.revokeUrl, {method:'POST', credentials:'same-origin', headers,
+                        body:new URLSearchParams({login:button.dataset.revoke})})
+                    if (!r.ok) throw Error()
+                    button.closest('li').remove()
+                    feedback.textContent = t('library', 'Device disconnected.')
+                    form.querySelector('input').focus()
+                } catch {
+                    feedback.textContent = t('library', 'The device could not be disconnected. Try again.')
+                    button.disabled = false
+                }
+            })
+        }
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, {once:true})
+    else start()
+})()

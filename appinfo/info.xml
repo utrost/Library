@@ -59,6 +59,7 @@ Normal metadata editing stays in Library. A separate, explicitly confirmed workf
         <admin>OCA\Library\Settings\Admin</admin>
         <admin-section>OCA\Library\Settings\PersonalSection</admin-section>
         <personal>OCA\Library\Settings\Personal</personal>
+        <personal>OCA\Library\Settings\ReadingApps</personal>
         <personal-section>OCA\Library\Settings\PersonalSection</personal-section>
     </settings>
     <navigations>
