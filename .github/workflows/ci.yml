@@ -37,8 +37,11 @@ jobs:
           node-version: 24
           cache: npm
 
-      - name: Install Python test dependencies
-        run: python -m pip install --require-hashes -r requirements-ci.txt
+      - name: Install Python and PDF test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends poppler-utils
+          python -m pip install --require-hashes -r requirements-ci.txt
 
       - name: Install frontend dependencies
         run: npm ci
@@ -105,8 +108,11 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install Python test dependencies
-        run: python -m pip install --require-hashes -r requirements-ci.txt
+      - name: Install Python and PDF test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends poppler-utils
+          python -m pip install --require-hashes -r requirements-ci.txt
 
       - name: Install frontend dependencies
         run: npm ci
