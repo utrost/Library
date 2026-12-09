@@ -4,7 +4,7 @@ import { login, requiredEnvironment, attachCheckpoint } from '../fixtures/nextcl
 test('picker Enter and ArrowUp select visible values, and subject creation is explicit @ux', async ({ page }, info) => {
   await login(page)
   await page.route('**/catalogue/subject-suggestions?*', route => route.fulfill({ json: { subjects: ['History', 'Historical fiction', 'Histology'] } }))
-  await page.goto(`/apps/library/?details=${requiredEnvironment('PW_ITEM_ID')}`)
+  await page.goto(`/apps/library/?details=${requiredEnvironment('PW_ITEM_ID')}&edit=1`)
   const subjects = page.getByRole('combobox', { name: 'Search subjects' })
   await subjects.fill('Hist')
   await expect(page.getByRole('option', { name: 'History', exact: true })).toHaveAttribute('aria-selected', 'true')
@@ -80,7 +80,7 @@ async function seriesJourney(page, info) {
   if (!series) {
     // Mixed-file fixtures need not contain any series. Assign one on the disposable
     // test book and remove the assignment in finally, preserving its other fields.
-    await page.goto(`/apps/library/?details=${itemId}`)
+    await page.goto(`/apps/library/?details=${itemId}&edit=1`)
     const editor = page.locator('[aria-labelledby="library-full-details-series-heading"]')
     await editor.getByRole('button', { name: 'Choose series', exact: true }).click()
     await editor.getByRole('combobox', { name: 'Choose a series' }).fill(`Browser series ${Date.now()}`)
@@ -114,7 +114,7 @@ async function seriesJourney(page, info) {
   await attachCheckpoint(page, info, 'series-browsing-toolbar')
   } finally {
     if (createdAssignment) {
-      await page.goto(`/apps/library/?details=${itemId}`)
+      await page.goto(`/apps/library/?details=${itemId}&edit=1`)
       await page.getByRole('button', { name: 'Remove series', exact: true }).click()
       await page.getByRole('button', { name: 'Save book details', exact: true }).click()
       await expect(page.getByRole('button', { name: 'Discard changes', exact: true })).toHaveCount(0)

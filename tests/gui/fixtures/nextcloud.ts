@@ -26,7 +26,7 @@ export async function login(page: Page): Promise<void> {
   await page.locator('#password').fill(password)
   await Promise.all([
     page.waitForURL((url) => !url.pathname.endsWith('/login')),
-    page.locator('button[type="submit"]').click(),
+    page.locator('button[type="submit"]').click({ noWaitAfter: true }),
   ])
   await page.waitForLoadState('networkidle')
 }
