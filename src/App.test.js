@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // Source-harness marker: keeps catalogue workspace panels collapsed so the cover shelf stays central
-import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation'
 import NcAppNavigationItem from '@nextcloud/vue/components/NcAppNavigationItem'
@@ -2090,6 +2090,32 @@ describe('Library catalogue Vue app', () => {
     expect(button.text()).toBe('☆')
     expect(wrapper.find('[data-library-star-error="7"]').attributes('role')).toBe('alert')
     expect(wrapper.text()).toContain('Could not update star. Try again.')
+  })
+
+  it('scrolls only for the pagination request that successfully replaced the results', async () => {
+    const requests = []
+    globalThis.fetch = vi.fn(() => new Promise(resolve => requests.push(resolve)))
+    const pageOne = { ...state, cataloguePagination: { ...state.cataloguePagination, nextUrl: '?page=2' } }
+    const wrapper = mount(App, { props: { state: pageOne } })
+    const top = wrapper.get('.library-pagination--top').element
+    const scroll = vi.spyOn(top, 'scrollIntoView')
+    const next = wrapper.get('.library-pagination--bottom a')
+    await next.trigger('click', { button: 0 })
+    requests[0]({ ok: false })
+    await flushPromises()
+    expect(scroll).not.toHaveBeenCalled()
+
+    await next.trigger('click', { button: 0 })
+    await next.trigger('click', { button: 0 })
+    const pageTwo = { ...state, cataloguePagination: { ...state.cataloguePagination, page: 2 } }
+    requests[2]({ ok: true, json: async () => pageTwo })
+    await flushPromises()
+    expect(top.textContent).toContain('Page 2')
+    expect(scroll).toHaveBeenCalledTimes(1)
+    requests[1]({ ok: true, json: async () => pageOne })
+    await flushPromises()
+    expect(top.textContent).toContain('Page 2')
+    expect(scroll).toHaveBeenCalledTimes(1)
   })
 
   it('only applies the latest catalogue response and aborts superseded requests', async () => {

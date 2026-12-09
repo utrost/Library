@@ -3,7 +3,7 @@ import LookupReceipts from './LookupReceipts.vue'
 import { ref, watch, onBeforeUnmount } from 'vue'
 import { t } from '@nextcloud/l10n'
 import { curationRequest } from '../curation-api.js'
-const props = defineProps({ itemId: { type: Number, required: true }, revision: { type: String, default: '' }, requestToken: { type: String, required: true }, disabled: Boolean })
+const props = defineProps({ section: { type: String, required: true }, itemId: { type: Number, required: true }, revision: { type: String, default: '' }, requestToken: { type: String, required: true }, disabled: Boolean })
 const emit = defineEmits(['changed'])
 const history = ref([]), notes = ref([]), next = ref(null), error = ref(''), busy = ref(false), opened = ref(false), picker = ref(false), path = ref(''), entries = ref([]), limited = ref(false)
 const historyLoaded = ref(false), notesLoaded = ref(false)
@@ -19,14 +19,24 @@ async function act(work) {
   finally { if (current === generation) busy.value = false }
 }
 function load(more = false) { act(async (signal, token) => {
-  const [h, n] = await Promise.allSettled([curationRequest(`/books/${props.itemId}/history`, props.requestToken, { before: more ? next.value : 0 }, signal), curationRequest(`/books/${props.itemId}/notes`, props.requestToken, {}, signal)])
-  if (token !== generation) return
-  if (h.status === 'fulfilled') { history.value = more ? [...history.value, ...h.value.rows] : h.value.rows; next.value = h.value.next; historyLoaded.value = true }
-  if (n.status === 'fulfilled') { notes.value = n.value.notes; capabilities.value = n.value.capabilities; notesLoaded.value = true }
-  else { notes.value = []; notesLoaded.value = false; capabilities.value = null }
-  error.value = [...new Set([h, n].filter(result => result.status === 'rejected' && result.reason?.name !== 'AbortError').map(result => result.reason.message))].join(' ')
+  if (props.section === 'notes') {
+    const data = await curationRequest(`/books/${props.itemId}/notes`, props.requestToken, {}, signal)
+    if (token !== generation) return
+    notes.value = data.notes
+    capabilities.value = data.capabilities
+    notesLoaded.value = true
+  } else {
+    const data = await curationRequest(`/books/${props.itemId}/history`, props.requestToken, { before: more ? next.value : 0 }, signal)
+    if (token !== generation) return
+    history.value = more ? [...history.value, ...data.rows] : data.rows
+    next.value = data.next
+    historyLoaded.value = true
+  }
 }) }
-function toggle(event) { opened.value = event.target.open; if (opened.value && !history.value.length) load() }
+function toggle(event) {
+  opened.value = event.target.open
+  if (opened.value && !(props.section === 'notes' ? notesLoaded.value : historyLoaded.value)) load()
+}
 function changeNote(action, fileId = 0) { act(async (signal, token) => { const data = await curationRequest(`/books/${props.itemId}/notes`, props.requestToken, { action, fileId }, signal); if (token === generation) { notes.value = data.notes; picker.value = false } }) }
 function browse(folder = '') { act(async (signal, token) => { const data = await curationRequest('/note-files', props.requestToken, { path: folder }, signal); if (token === generation) { path.value = folder; entries.value = data.entries; limited.value = data.limited; picker.value = true } }) }
 function undo(row) { act(async (signal, token) => { await curationRequest(`/books/${props.itemId}/history/undo`, props.requestToken, { eventId: row.id }, signal); if (token === generation) emit('changed') }) }
@@ -38,10 +48,10 @@ const kinds = { source_write: t('library', 'Source-file write'), scanner_accept:
 </script>
 <template>
   <details class="library-full-details-card" @toggle="toggle">
-    <summary>{{ t('library', 'Notes and change history') }}</summary>
+    <summary>{{ section === 'notes' ? t('library', 'Book notes') : t('library', 'Change history') }}</summary>
     <p v-if="busy" role="status">{{ t('library', 'Loading…') }}</p>
     <p v-if="error" role="alert">{{ error }} <button type="button" :disabled="busy" @click="load()">{{ t('library', 'Retry') }}</button></p>
-    <h3>{{ t('library', 'Book notes') }}</h3>
+    <template v-if="section === 'notes'">
     <p v-if="capabilities && !capabilities.text && !capabilities.notes">{{ t('library', 'Neither Text nor Notes is enabled. Notes still open through Files; enable an editor to edit them in Nextcloud.') }}</p>
     <p>{{ t('library', 'Notes are ordinary files. Removing a link never deletes the note.') }}</p>
     <ul><li v-for="note in notes" :key="note.id"><a v-if="note.available" :href="note.url" target="_blank" rel="noopener noreferrer">{{ note.name }}</a><span v-else>{{ t('library', 'Note unavailable') }}</span> <button type="button" :disabled="busy || disabled" @click="changeNote('detach', note.id)">{{ t('library', 'Unlink') }}</button></li></ul>
@@ -54,12 +64,14 @@ const kinds = { source_write: t('library', 'Source-file write'), scanner_accept:
       <p v-if="limited">{{ t('library', 'Only the first 200 entries are shown. Choose a more specific folder.') }}</p>
       <button type="button" @click="picker = false">{{ t('library', 'Cancel') }}</button>
     </section>
-    <h3>{{ t('library', 'Change history') }}</h3>
+    </template>
+    <template v-else>
     <LookupReceipts :item-id="itemId" :revision="revision" :request-token="requestToken" :disabled="busy || disabled" @undone="emit('changed')" />
     <p>{{ t('library', 'History records new changes for 180 days. Older unrecorded changes are not reconstructed. Provider and merge receipts retain their own Undo controls.') }}</p>
     <p v-if="historyLoaded && !history.length && !busy">{{ t('library', 'No recorded changes yet.') }}</p>
     <details v-for="row in history" :key="row.id"><summary>{{ new Date(Number(row.created_at) * 1000).toLocaleString() }} · {{ kinds[row.kind] || row.kind }}</summary><dl><template v-for="field in row.changes.fields" :key="field"><dt>{{ fieldLabels[field] || field }}</dt><dd>{{ display(field === 'links' ? row.changes.linkNames?.before || row.changes.before[field] : row.changes.before[field]) }} → {{ display(field === 'links' ? row.changes.linkNames?.after || row.changes.after[field] : row.changes.after[field]) }}</dd></template></dl><pre v-if="row.kind === 'imported_evidence'">{{ display(row.changes.source) }}</pre><template v-if="row.kind === 'source_write'"><p>{{ outcomes[row.changes.source.outcome] || row.changes.source.outcome }}</p><dl><template v-for="(value, field) in row.changes.source.review.after" :key="field"><dt>{{ fieldLabels[field] || field }}</dt><dd>{{ display(row.changes.source.review.before[field]) }} → {{ display(value) }}</dd></template></dl></template><p v-if="row.changes.source?.operationId">{{ t('library', 'Operation receipt') }}: {{ row.changes.source.operationId }}</p><button v-if="['manual', 'organisation'].includes(row.kind) && !row.undone" type="button" :disabled="busy || disabled" @click="undo(row)">{{ t('library', 'Undo') }}</button><p v-if="row.undone">{{ t('library', 'Undone') }}</p></details>
     <button v-if="next" type="button" :disabled="busy" @click="load(true)">{{ t('library', 'Load more') }}</button>
+    </template>
   </details>
 </template>
 <style scoped>

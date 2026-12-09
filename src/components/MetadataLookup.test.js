@@ -104,3 +104,45 @@ it('compares the current draft with a candidate before any edition request', asy
   expect(rows[1].text()).not.toMatch(/ISBN matches|ISBN differs|Language differs|Language matches/)
   expect(fetch).toHaveBeenCalledTimes(1)
 })
+
+it('seeds a title-derived ISBN locally, prefers a saved ISBN and prevents unconfigured searches', async () => {
+  const fetch = vi.fn(async () => response({ run: null }))
+  vi.stubGlobal('fetch', fetch)
+  const item = { id: 1, title: '9780306406157.pdf' }
+  const wrapper = mount(MetadataLookup, { props: { item, draft: { title: 'Edited title' }, baseUrl: '/book', requestToken: 'fixture',
+    options: { providers: ['openlibrary'], unavailable: { googlebooks: 'key_missing' } } } })
+  await wrapper.vm.openLookup()
+  expect(wrapper.get('input').element.value).toBe('9780306406157')
+  expect(wrapper.text()).toContain('ISBN suggested from the saved title')
+  await wrapper.get('select').setValue('googlebooks')
+  expect(wrapper.get('button[type=submit]').element.disabled).toBe(true)
+  expect(wrapper.text()).toContain('needs a server API key')
+  await wrapper.get('form').trigger('submit')
+  expect(fetch.mock.calls.every(([url]) => url.endsWith('/last-run'))).toBe(true)
+  await wrapper.setProps({ item: { ...item, metadataRevision: 'next', identifiers: [{ scheme: 'isbn', displayValue: '0306406152' }] } })
+  expect(wrapper.get('input').element.value).toBe('0306406152')
+  expect(wrapper.text()).not.toContain('ISBN suggested from the saved title')
+})
+
+it('cancels a pending search when the lookup closes and ignores its late response', async () => {
+  let signal, finish
+  const fetch = vi.fn((url, options) => {
+    if (url.endsWith('/last-run')) return Promise.resolve(response({ run: null }))
+    signal = options.signal
+    return new Promise(resolve => { finish = resolve })
+  })
+  vi.stubGlobal('fetch', fetch)
+  const wrapper = mount(MetadataLookup, { props: { item: { id: 1, title: 'Book' }, draft: {},
+    baseUrl: '/book', requestToken: 'fixture' } })
+  const panel = wrapper.get('details')
+  panel.element.open = true
+  await panel.trigger('toggle')
+  await wrapper.get('form').trigger('submit')
+  expect(signal.aborted).toBe(false)
+  panel.element.open = false
+  await panel.trigger('toggle')
+  expect(signal.aborted).toBe(true)
+  finish(response({ results: [{ editionId: 'stale', title: 'Late result' }] }))
+  await flushPromises()
+  expect(wrapper.text()).not.toContain('Late result')
+})

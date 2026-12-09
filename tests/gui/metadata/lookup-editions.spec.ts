@@ -54,7 +54,7 @@ for (const suffix of ['', ' @mobile']) test('single-book alternative edition pag
   await page.getByRole('button', { name: 'Save book details', exact: true }).click()
   await expect(page.getByText('Book details saved', { exact: true })).toBeVisible()
   expect((await read()).publisher).toBe('Alternate Fixture Press')
-  const activity = page.locator('details').filter({ has: page.locator(':scope > summary', { hasText: /^Notes and change history$/ }) })
+  const activity = page.locator('details').filter({ has: page.locator(':scope > summary', { hasText: /^Change history$/ }) })
   await activity.locator(':scope > summary').click()
   const receipts = activity.locator('details').filter({ has: page.locator(':scope > summary', { hasText: /^Lookup change history$/ }) })
   await receipts.locator(':scope > summary').click()

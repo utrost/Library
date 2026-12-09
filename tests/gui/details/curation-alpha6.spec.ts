@@ -144,7 +144,7 @@ for (const suffix of ['', ' @mobile']) test('review, organise, notes and EPUB re
   worker()
   await expect(curation.getByRole('heading', { name: 'Publisher · Undone' })).toBeVisible({ timeout: 15000 })
   await page.goto(detailsURL!)
-  const activity = page.locator('details').filter({ has: page.locator('summary', { hasText: /^Notes and change history$/ }) }).first()
+  const activity = page.locator('details').filter({ has: page.locator('summary', { hasText: /^Book notes$/ }) }).first()
   await activity.locator('summary').first().focus()
   await page.keyboard.press('Enter')
   await expect(activity.getByRole('button', { name: 'Create reading note' })).toBeEnabled()
