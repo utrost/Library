@@ -59,6 +59,24 @@ final class ArchiveCoverService {
         return $this->blocked('unsupported-container', 'Read-only archive cover extraction only handles 7z/RAR containers after the ZIP fallback.');
     }
 
+    /** Obtain an owned native handle for a Files-wrapped local stream, retaining its original access lock. */
+    public function openLocalEquivalent(\OCP\Files\File $file, mixed $source): mixed {
+        if (stream_get_meta_data($source)['wrapper_type'] === 'plainfile') return null;
+        $expected = fstat($source);
+        if (!$expected || ($expected['mode'] & 0170000) !== 0100000 || !$expected['ino']) return null;
+        $storage = $file->getStorage();
+        if (!$storage->isLocal() || $file->isEncrypted()) return null;
+        $path = $storage->getLocalFile($file->getInternalPath());
+        if (!is_string($path) || !str_starts_with($path, '/')) return null;
+        $local = @fopen($path, 'rb');
+        if (!$local) return null;
+        $actual = fstat($local);
+        if ($actual && $actual['dev'] === $expected['dev'] && $actual['ino'] === $expected['ino']
+            && $actual['size'] === $expected['size']) return $local;
+        fclose($local);
+        return null;
+    }
+
     /** @return array<string,mixed> */
     public function readCbr(\OCP\Files\File $file, bool $cover): array {
         $limit = (int)$this->limits['maxSourceBytes'];
@@ -70,11 +88,13 @@ final class ArchiveCoverService {
             return $this->blocked('blocked-read', 'Could not open CBR archive');
         }
         $temporary = null;
+        $local = null;
         try {
             // Pass local streams by descriptor. Spool other backends with the same byte ceiling.
             $stat = fstat($source);
             if (($stat['size'] ?? 0) > $limit) return $this->blocked('blocked-resource-limit', 'CBR exceeds archive limits');
-            if (stream_get_meta_data($source)['wrapper_type'] !== 'plainfile' || (($stat['mode'] ?? 0) & 0170000) !== 0100000) {
+            $local = $this->openLocalEquivalent($file, $source);
+            if ($local === null && (stream_get_meta_data($source)['wrapper_type'] !== 'plainfile' || (($stat['mode'] ?? 0) & 0170000) !== 0100000)) {
                 $temporary = tempnam(sys_get_temp_dir(), 'library-cbr-');
                 if ($temporary === false || !$this->copyArchiveSource($source, $temporary)) return $this->blocked('blocked-read', 'Could not stage bounded CBR archive');
                 fclose($source);
@@ -84,13 +104,14 @@ final class ArchiveCoverService {
             $outputLimit = $cover ? self::MAX_EXTRACTED_BYTES : self::MAX_METADATA_BYTES;
             $result = $this->runCommand(['/usr/bin/python3', '-I', __DIR__ . '/../Metadata/reader/cbr.py', $cover ? 'cover' : 'metadata',
                 (string)$limit, (string)self::MAX_ENTRY_COUNT, (string)self::MAX_METADATA_BYTES, (string)$outputLimit,
-                (string)self::MAX_EXPANSION_RATIO, (string)self::MAX_UNCOMPRESSED_BYTES], $outputLimit, $source);
+                (string)self::MAX_EXPANSION_RATIO, (string)self::MAX_UNCOMPRESSED_BYTES], $outputLimit, $local ?? $source);
             if ($result['timedOut']) return $this->blocked('blocked-extractor-timeout', 'CBR extractor timed out');
             if ($result['limitExceeded'] || $result['exitCode'] === 3) return $this->blocked('blocked-resource-limit', 'CBR exceeds archive limits');
             if ($result['exitCode'] === 4 || $result['exitCode'] === 127) return $this->blocked('blocked-missing-archive-extractor', 'CBR extractor unavailable');
             if ($result['exitCode'] !== 0) return $this->blocked('blocked-invalid-archive', 'Unreadable or unsupported CBR archive');
             return ['status' => 'ok', 'content' => $result['stdout']];
         } finally {
+            if (is_resource($local)) fclose($local);
             if (is_resource($source)) fclose($source);
             if (is_string($temporary)) @unlink($temporary);
         }

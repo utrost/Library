@@ -197,9 +197,9 @@ final class LibraryScanner {
     /**
      * @return array{roots:int,indexed:int,errors:array<int,string>}
      */
-    public function retryMetadataErrors(string $userId, ?callable $progress = null): array {
+    public function retryMetadataErrors(string $userId, ?callable $progress = null, ?int $rootId = null, array $reasons = []): array {
         $scanStarted = $this->beginMetrics();
-        $files = $this->fileIndexService->metadataErrorFiles($userId);
+        $files = $this->fileIndexService->metadataErrorFiles($userId, $rootId, $reasons);
         $indexed = 0;
         $errors = [];
         $rootsTotal = count($this->rootService->listEnabledRoots($userId));
@@ -648,7 +648,9 @@ final class LibraryScanner {
             try { $fingerprint = $this->metadataService->metadataInputFingerprint($node, $rootId); }
             finally { $this->metrics['fingerprintDurationMs'] += $this->clock->elapsedMs($fingerprintStarted); }
             $revision = PublicationMetadataService::PIPELINE_REVISION;
-            if (in_array($file['extension'], ['cbz', 'cbr'], true)) $revision .= '-comic-1';
+            $isComicArchive = in_array($file['extension'], ['cbz', 'cbr'], true);
+            if ($isComicArchive) $revision .= '-comic-1';
+            $warningRevision = $isComicArchive ? $revision . '-archive-2' : $revision;
             // Avoid reopening unaffected archives after the conservative ISSN change.
             if ($revision==='metadata-pipeline-v10' && ($indexedFile['previousMetadataExtractorRevision']??null)==='metadata-pipeline-v9'
                 && MetadataFastPathDecision::shouldSkip($force,(string)($indexedFile['changeStatus']??'unchanged'),$indexedFile['previousScanStatus']??null,
@@ -667,9 +669,9 @@ final class LibraryScanner {
             }
             if (MetadataFastPathDecision::shouldSkipWarning($force,(string)($indexedFile['changeStatus']??'unchanged'),
                 $indexedFile['previousScanStatus']??null,$indexedFile['previousScanError']??null,$fingerprint,
-                $indexedFile['previousMetadataInputFingerprint']??null,$revision,$indexedFile['previousMetadataExtractorRevision']??null,
+                $indexedFile['previousMetadataInputFingerprint']??null,$warningRevision,$indexedFile['previousMetadataExtractorRevision']??null,
                 fn()=>$this->itemService->hasItemForLibraryFile($userId,(int)$indexedFile['id']))) {
-                $this->fileIndexService->markScanError($userId,(int)$indexedFile['id'],$indexedFile['previousScanError'],$fingerprint,$revision);
+                $this->fileIndexService->markScanError($userId,(int)$indexedFile['id'],$indexedFile['previousScanError'],$fingerprint,$warningRevision);
                 if ($summary!==null) $this->recordMetadataError($summary, $node);
                 $this->metrics['fingerprintSkips']++;
                 $this->metrics['cachedWarningSkips']++;
@@ -709,7 +711,7 @@ final class LibraryScanner {
                 $cacheable=MetadataFastPathDecision::deterministicWarning($metadataError)
                     && MetadataFastPathDecision::shouldMarkProcessed($fingerprint,$postExtractionFingerprint,null);
                 $this->fileIndexService->markScanError($userId, (int)$indexedFile['id'], $metadataError,
-                    $cacheable?$fingerprint:null,$cacheable?$revision:null);
+                    $cacheable?$fingerprint:null,$cacheable?$warningRevision:null);
             } elseif (MetadataFastPathDecision::shouldMarkProcessed($fingerprint, $postExtractionFingerprint, $metadataError)) {
                 $this->fileIndexService->markMetadataProcessed($userId, (int)$indexedFile['id'], $fingerprint, $revision);
             }
