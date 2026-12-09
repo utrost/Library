@@ -123,8 +123,9 @@ final class KoreaderSync {
             try {
                 // A write acquires SQLite's write lock. Other engines hold the device row
                 // until commit, including against a concurrent disconnect.
-                $this->db->executeStatement('UPDATE *PREFIX*library_read_devices SET last_used=? WHERE login=? AND user_id=?',
-                    [time(),$device['login'],$uid]);
+                $contactTime=time();
+                $this->db->executeStatement('UPDATE *PREFIX*library_read_devices SET last_used=?,last_sync=? WHERE login=? AND user_id=?',
+                    [$contactTime,$contactTime,$device['login'],$uid]);
                 $valid=$this->db->executeQuery('SELECT login FROM *PREFIX*library_read_devices WHERE login=? AND user_id=?',[$device['login'],$uid]);
                 try { if (!$valid->fetchOne()) throw new \OutOfBoundsException(); } finally { $valid->closeCursor(); }
                 $now=$this->document($uid,$digest,true);

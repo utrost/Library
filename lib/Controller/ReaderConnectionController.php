@@ -20,6 +20,14 @@ final class ReaderConnectionController extends Controller {
     }
 
     #[NoAdminRequired]
+    public function check(string $login): JSONResponse {
+        $uid = $this->session->getUser()?->getUID();
+        if ($uid===null) return new JSONResponse([],401,self::HEADERS);
+        $status=$this->connections->deviceStatus($uid,$login);
+        return new JSONResponse($status ?? [],$status===null ? 404 : 200,self::HEADERS);
+    }
+
+    #[NoAdminRequired]
     public function create(string $label, string $adapter = ReaderConnections::OPDS, #[\SensitiveParameter] string $appPassword = ''): JSONResponse {
         $uid = $this->session->getUser()?->getUID();
         if ($uid === null) return new JSONResponse([], 401, self::HEADERS);

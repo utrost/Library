@@ -48,12 +48,24 @@
         </ul>
         <?php if ($_['next']): ?><a href="<?php p($_['next']); ?>"><?php p($l->t('More books')); ?></a><?php endif; ?>
     </details>
-    <p><?php p($l->t('OPDS supports browsing and downloads. KOReader sync saves the exact position between KOReader devices for books you enable. Annotations stay in your reading app.')); ?></p>
+    <details>
+        <summary><?php p($l->t('What each reader can sync')); ?></summary>
+        <dl>
+            <dt><?php p($l->t('Library reader')); ?></dt>
+            <dd><?php p($l->t('Read EPUBs and resume the same passage on another signed-in device.')); ?></dd>
+            <dt><?php p('OPDS'); ?></dt><dd><?php p($l->t('Browse, search and download. Your reading app keeps its own position and annotations.')); ?></dd>
+            <dt><?php p('KOReader'); ?></dt><dd><?php p($l->t('Sync exact positions between KOReader devices for paired books. Get the file through OPDS or transfer it yourself.')); ?></dd>
+            <dt><?php p('EPUB Viewer'); ?></dt><dd><?php p($_['viewerVersion']===null ? $l->t('Disabled on this account. The built-in reader is available.')
+                : $l->t('Version %s is available through Files. EPUB Viewer manages its own positions.', [$_['viewerVersion']])); ?></dd>
+            <dt><?php p('Moon+ Reader · BOOX NeoReader'); ?></dt><dd><?php p($l->t('Keep positions and annotations in the device app. Library has no verified importer for these readers.')); ?></dd>
+        </dl>
+    </details>
     <?php if ($_['devices']): ?>
         <ul>
         <?php foreach ($_['devices'] as $device): ?>
             <li><bdi><?php p($device['label']); ?></bdi> · <?php p(strtoupper($device['adapter'])); ?> ·
                 <?php p($device['last_used'] ? $l->t('Last successful request') . ' ' . $l->l('datetime', (int)$device['last_used']) : $l->t('Awaiting first request')); ?>
+                <button type="button" data-check="<?php p($device['login']); ?>"><?php p($l->t('Check device activity')); ?></button>
                 <button type="button" data-revoke="<?php p($device['login']); ?>"><?php p($l->t('Disconnect device')); ?></button>
             </li>
         <?php endforeach; ?>
@@ -64,5 +76,5 @@
         <p><?php p($l->t('Curation archives include eligible saved places. Clearing removes your current positions, earlier checkpoints and book sync pairings. You can delete prepared archives separately.')); ?></p>
         <button type="button" data-clear-url="<?php p($_['clear']); ?>"><?php p($l->t('Clear my reading history')); ?></button>
     </details>
-    <div role="status" data-feedback data-revoke-url="<?php p($_['revoke']); ?>"></div>
+    <div role="status" data-feedback data-check-url="<?php p($_['check']); ?>" data-revoke-url="<?php p($_['revoke']); ?>"></div>
 </section>

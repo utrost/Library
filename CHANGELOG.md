@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check the last request and successful position sync for individual reading devices. Personal settings now show which installed readers can resume a book.
+
 - Reuse rendered EPUB chapters and illustrations after checking file access. Simultaneous requests for the same resource share the first render.
 
 - Read shared EPUBs with current file permissions, return to the same filtered book, and see an explanation for protected or fixed-layout publications.

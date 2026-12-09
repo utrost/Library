@@ -18,9 +18,19 @@ final class ReaderConnections {
     public function __construct(private IDBConnection $db, private IUserManager $users, private IProvider $tokens) {}
 
     public function devices(string $uid): array {
-        $r = $this->db->executeQuery('SELECT login,slot,adapter,label,created_at,last_used FROM *PREFIX*library_read_devices '
+        $r = $this->db->executeQuery('SELECT login,slot,adapter,label,created_at,last_used,last_sync FROM *PREFIX*library_read_devices '
             . 'WHERE user_id=? ORDER BY created_at DESC,login', [$uid]);
         try { return $r->fetchAll(); } finally { $r->closeCursor(); }
+    }
+
+    public function deviceStatus(string $uid, string $login): ?array {
+        if (strlen($login)>36) return null;
+        $r = $this->db->executeQuery('SELECT adapter,last_used,last_sync FROM *PREFIX*library_read_devices '
+            . 'WHERE user_id=? AND login=?', [$uid,$login]);
+        try { $row=$r->fetch(); } finally { $r->closeCursor(); }
+        if (!$row) return null;
+        return ['adapter'=>$row['adapter'], 'lastRequest'=>(int)$row['last_used'],
+            'lastSync'=>$row['last_sync']===null ? null : (int)$row['last_sync'], 'checkedAt'=>time()];
     }
 
     public function create(string $uid, string $label, string $adapter, #[\SensitiveParameter] string $appPassword): array {
