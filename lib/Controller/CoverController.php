@@ -518,7 +518,7 @@ class CoverController extends Controller {
         for ($index = 0; $index < $zip->numFiles; $index++) {
             $name = $zip->getNameIndex($index);
             $stat = $zip->statIndex($index);
-            if (!is_string($name) || !$this->archiveCoverService->isSafeEntryName($name) || !is_array($stat)) {
+            if (!is_string($name) || !$this->archiveCoverService->isSafeZipMemberName($name) || !is_array($stat)) {
                 return false;
             }
             $nameBytes = strlen($name);

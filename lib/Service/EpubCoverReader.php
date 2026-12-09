@@ -20,7 +20,7 @@ final class EpubCoverReader {
     ) {}
 
     private function read(string $path, int $limit): ?string {
-        if (!$this->archives->isSafeEntryName($path)) {
+        if (!$this->archives->isSafeZipMemberName($path)) {
             return null;
         }
         $stat = $this->zip->statName($path);
@@ -62,7 +62,7 @@ final class EpubCoverReader {
             }
         }
         $resolved = implode('/', $parts);
-        return $this->archives->isSafeEntryName($resolved) ? $resolved : null;
+        return $this->archives->isSafeZipMemberName($resolved) ? $resolved : null;
     }
 
     private function raster(?string $path, string $reason): ?array {
@@ -87,8 +87,9 @@ final class EpubCoverReader {
             }
         }
         // A cover wrapper may lay out a raster, but must not draw a competing illustration.
-        $wrappers = ['div', 'span', 'p', 'section', 'figure', 'a', 'center', 'br', 'svg', 'g',
-            'title', 'desc', 'img', 'image', 'h1', 'h2'];
+        $wrappers = ['div', 'span', 'p', 'section', 'a', 'center', 'br', 'svg', 'g',
+            'title', 'desc', 'img', 'image', 'h1', 'h2', 'main', 'article', 'header', 'figure',
+            'table', 'tbody', 'thead', 'tr', 'td', 'th'];
         foreach ($body->getElementsByTagName('*') as $element) {
             if (!in_array($element->localName, $wrappers, true)) {
                 return null;
@@ -138,7 +139,7 @@ final class EpubCoverReader {
         }
 
         $guide = $xml->evaluate('string((' . $package . '/*[local-name()="guide"]/*[local-name()="reference"][@type="cover"]/@href)[1])');
-        $firstId = $xml->evaluate('string((' . $package . '/*[local-name()="spine"]/*[local-name()="itemref"]/@idref)[1])');
+        $firstId = $xml->evaluate('string((' . $package . '/*[local-name()="spine"]/*[local-name()="itemref"][not(@linear="no")]/@idref)[1])');
         $seen = [];
         foreach ($this->coverPages($opf, $guide, $nav, $items[$firstId] ?? '') as $reason => $path) {
             if ($path === null || isset($seen[$path])) {
