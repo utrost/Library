@@ -649,6 +649,8 @@ The fresh-install rehearsal runs the journeys supported by its four-format catal
 
 CI creates separate Nextcloud instances for Incoming and curation. Run `bash scripts/smoke-dedicated-browser.sh incoming` to exercise a 60-PDF review queue, or `bash scripts/smoke-dedicated-browser.sh curation` to exercise linked reading notes, multiple-title EPUB writeback and German layouts. Each command seeds its own instance, runs desktop and mobile browsers, and removes its generated accounts and files with the container.
 
+For the scale rehearsal, open **Actions → CI → Run workflow** and select the large-catalogue option, or run `bash scripts/smoke-dedicated-browser.sh scale` locally. The first fixture measures Incoming, filtering and Home on 100,000 metadata records. The second fixture indexes 5,000 generated EPUBs, applies and undoes an organisation job, and opens page 100 of the review with 50 rows per page. Browser timing samples and screenshots are retained in the Playwright reports. The standalone boundary script defaults to PDF for the original PDF rehearsal.
+
 The focused GUI suites include `tests/gui/details/curation-alpha6.spec.ts` and `curation-scale.spec.ts`. The former requires the fixture's explicit Playwright environment and installed PHP worker helper; the latter requires the synthetic scale account and `PW_SCALE_FIXTURE=1`. Do not point either at a personal catalogue. Provider browser tests require their deterministic seeded receipts and must not make live provider calls by accident.
 
 Additional repeatable fixtures:
