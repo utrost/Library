@@ -31,8 +31,8 @@ use Throwable;
 
 class PageController extends Controller {
     private const APP_VERSION = '0.4.0-rc.2';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-4-0-rc-2-compact-list-table-cover-96-fit-v12';
-    public const VUE_STYLE_ASSET = 'library-vue-0-4-0-rc-2-compact-list-table-cover-96-fit-v12';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-4-0-rc-2-compact-list-table-cover-96-fit-v13';
+    public const VUE_STYLE_ASSET = 'library-vue-0-4-0-rc-2-compact-list-table-cover-96-fit-v13';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -446,7 +446,7 @@ class PageController extends Controller {
             $enrichedById[(int)$item['id']] = $item;
         }
         $enrichRow = static fn (array $row): array => array_values(array_map(
-            static fn (array $item): array => $enrichedById[(int)$item['id']],
+            static fn (array $item): array => $enrichedById[(int)$item['id']] + array_intersect_key($item, ['readingActivity' => true]),
             $row,
         ));
         $catalogueRootUrl = $this->urlGenerator->linkToRoute('library.page.index');

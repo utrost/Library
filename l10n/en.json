@@ -2112,7 +2112,21 @@
         "Inspect the retained original before retrying.": "Inspect the retained original before retrying.",
         "The backup limit was reached. Free a backup slot and retry.": "The backup limit was reached. Free a backup slot and retry.",
         "The book changed. Start a fresh review.": "The book changed. Start a fresh review.",
-        "This source cannot be updated safely. The catalogue change was saved.": "This source cannot be updated safely. The catalogue change was saved."
+        "This source cannot be updated safely. The catalogue change was saved.": "This source cannot be updated safely. The catalogue change was saved.",
+        "Reading history": "Reading history",
+        "Reading history could not be loaded.": "Reading history could not be loaded.",
+        "The saved place changed. Choose a checkpoint again.": "The saved place changed. Choose a checkpoint again.",
+        "Place restored. Choose Resume reading to open it.": "Place restored. Choose Resume reading to open it.",
+        "The reading position could not be restored.": "The reading position could not be restored.",
+        "Section {number}": "Section {number}",
+        "Block {number}": "Block {number}",
+        "Character {number}": "Character {number}",
+        "Device {device}": "Device {device}",
+        "Earlier file revision": "Earlier file revision",
+        "Current place": "Current place",
+        "Restore this place": "Restore this place",
+        "This saved place belongs to an earlier file revision.": "This saved place belongs to an earlier file revision.",
+        "Resume reading": "Resume reading"
     },
     "pluralForm": "nplurals=2; plural=(n != 1);"
 }

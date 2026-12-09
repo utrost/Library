@@ -20,7 +20,7 @@ Pre-release architecture: [review](pre-release-architecture-review.md) and [impl
 
 Status: **0.3.0** is available in the App Store Stable channel. The preserved private **0.2.0-beta.3** package remains an upgrade-test baseline.
 
-Last updated: 2026-11-13
+Last updated: 2026-12-09
 
 ## Current implementation expansion
 
@@ -38,10 +38,10 @@ The release themes below guide sequencing. They are not delivery dates or claims
 | --- | --- | --- | --- |
 | **0.3** | Reliable personal catalogue | Finish acceptance and release certification for the existing catalogue, editor, author/series/genre organisation, scans, lists and deletion. The reversible **To delete** state for read-only mounts is deployed in alpha.38. | Freeze feature expansion until release gates close. |
 | **0.4** | Enrich and share | **Improve book details** with optional provider adapters and reviewable evidence; a first read-only, named-user shared-library slice; complete Library export/restore; bulk organisation; incoming-books and cleanup inbox with visible change history; useful Home and library-health dashboards. | Citation export after metadata completion is reliable; bounded front-matter/OCR/LLM extraction; a narrow reader progress/resume bridge. |
-| **0.5** | Read and remember — integrations and synchronization | Authenticated OPDS; personal reading-state/file identity and recoverable offline conflicts; Reading apps settings; EPUB Viewer and KOReader bridges; Continue reading and portable activity. | Bounded Moon+ WebDAV and NeoReader feasibility work; implementation follows evidence. Annotations/notes and insights follow core acceptance. Full edition grouping, wishlists, copy-quality checks, TTS and a reader fork remain later candidates. |
+| **0.5** | Read and remember — built-in reading and optional integrations | Standalone EPUB reading and cross-device resume; authenticated OPDS; personal reading-state/file identity and recoverable offline conflicts; Reading apps settings; EPUB Viewer and KOReader bridges; Continue reading and portable activity. | Bounded Moon+ WebDAV and NeoReader feasibility work; implementation follows evidence. Annotations/notes and insights follow core acceptance. Full edition grouping, wishlists, copy-quality checks, TTS and a reader fork remain later candidates. |
 | **0.6** | Explore your knowledge | Article/chapter discovery; optional full-text and semantic discovery, questions grounded in cited passages, reading paths and connections between books, highlights and notes. | Broader synthesis and personal recommendations, subject to corpus coverage, retrieval quality, permissions and resource limits. |
 
-**0.5 delivery track (2026-11-08):** [#235](https://github.com/utrost/Library/issues/235) owns the linked integration issues and acceptance order. Start with shared state/authentication and OPDS, develop the EPUB Viewer bridge, investigate Moon+/NeoReader early and add KOReader synchronization. Exact resume is guaranteed only for tested reader/file combinations; shared books retain separate personal activity. See [the detailed 0.5 scope](post-v0.1-roadmap.md#05--read-and-remember). Optional annotation/insight work is outside the core milestone. No implementation or release is implied by this planning update.
+**0.5 reader delivery (2026-12-09).** The [built-in reader roadmap](built-in-reader-roadmap.md) starts with EPUB reading and cross-device resume on an installation with companion readers disabled. It sequences research tools, comics, PDFs and RustReader interoperability. [#307](https://github.com/utrost/Library/issues/307) tracks the integrated reader. [#235](https://github.com/utrost/Library/issues/235) tracks optional external clients and the shared reading-state work.
 
 **First post-release feature slice:** one-book **Improve book details**. Start with existing metadata and identifiers, consult optional Google Books/Open Library adapters, preview field-level suggestions with evidence, and apply only accepted changes. Follow with bounded batch execution. Provider availability and terms must be checked during implementation; Goodreads and Amazon are optional investigations, not dependencies.
 
