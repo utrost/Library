@@ -1,0 +1,30 @@
+# EPUB reader performance at 200 and 250,000 publications
+
+On a disposable Nextcloud 34.0.6 installation, a warm illustrated first chapter was ready within 751 ms at the 95th percentile with 250,000 publications. The chapter and illustration opened zero source-book streams on warm requests. Five independently authenticated sessions opening the same cold chapter together needed one source stream.
+
+## Measurement
+
+The budget set before the run was two seconds for a usable warm page at p95, 64 render-cache slots of 512 KiB plus headers, zero shelf jobs and zero source opens on cache hits. Library checks the current account, grant and file revision on every request. It keeps only successfully rendered chapters and requested illustrations. Each worker uses the same installation-private temporary directory on its host. The 32 text and 32 image slots have independent keys and a one-day freshness limit. Further books replace existing slots. Resources over 512 KiB are rendered on demand and bypass storage. A failed or interrupted cache write can be retried.
+
+| Personal publications | Cold first paint p50 / p95 | Cold page ready p50 / p95 | Warm first paint p50 / p95 | Warm page ready p50 / p95 |
+| ---: | ---: | ---: | ---: | ---: |
+| 200 | 176 / 204 ms | 744 / 783 ms | 164 / 180 ms | 631 / 648 ms |
+| 250,000 | 172 / 240 ms | 759 / 837 ms | 160 / 180 ms | 631 / 751 ms |
+
+Each row used twelve cold/warm pairs on the same host, an AMD Ryzen 5 5500 with 12 logical CPUs and 62 GiB available to the OS. Each instance ran PHP 8.5.13 and MariaDB 11.8.10 in Docker. Chromium 153 used a 390 × 844 viewport on loopback. A cold trial used a fresh browser context and empty render slots. A warm trial revisited the same page in the same context. The OS page cache remained available throughout. First paint is the browser's first contentful paint. Page ready additionally requires active reader controls, decoded illustration and two animation frames. With twelve samples p95 is the slowest observed sample.
+
+The fixture had 32 real local EPUB files. Additional rows had unique catalogue and file identities. The same 26,745-byte illustrated edition opened in both catalogues. The reader requested the first chapter and its single illustration, with zero speculative chapter requests. There was one source stream per cold resource. In a separate Linux syscall trace of each resource, libzip read 30,841 source bytes in three reads, including repeated bytes. Expanded entry data was 1,305 bytes for the chapter and 932 for the image. Warm requests read zero entry bytes. The rendered chapter occupied 583 bytes including its cache header. The chapter and image used two slots.
+
+| Request | Cold SQL statements | Warm SQL statements | Observed PHP peak |
+| --- | ---: | ---: | ---: |
+| Chapter | 46 | 34 | 8 MiB |
+| Illustration | 36 | 24 | 6–8 MiB |
+
+Counts include Nextcloud's authorization and Files lookups from the app boot hook. Both catalogue sizes had the same counts. MariaDB resolved the publication and file row by primary key, estimating one row for each. The position lookup uses user, item and adapter. The larger fixture deliberately has no complete text-search index. These chapter results do not estimate the cost of searching for a frequent term.
+
+## Reproduce
+
+1. Generate the illustrated EPUBs with `tests/gui/fixtures/reader-epubs.py`, tar the two files at archive root, and pass the archive as `LIBRARY_BOOK_FIXTURE_ARCHIVE` to `scripts/dev-lists-instance.sh start`. Set `NC_VERSION=34.0.6` and `LIBRARY_LISTS_DATABASE=mysql`. Use a separate disposable instance and work directory for each size.
+2. Copy `scripts/performance/reader-catalogue-fixture.php` to the disposable container. Run it there as `www-data` with `LIBRARY_DISPOSABLE_FIXTURE=1` and argument `200` or `250000`. The two original files must be indexed before seeding. The script adds matching rows only for this fixture.
+3. From the repository run `python3 scripts/performance/reader-profile.py "$container" "$result_dir"`. Source the matching disposable environment file for Playwright. Run `node scripts/performance/reader-cache-probe.cjs "$container" "$result_dir" run1`. Each run needs a fresh label. The probe verifies the cold, warm and concurrent stream counts, recording latency, bytes, memory, normalized query shapes and plans in the result directory. Keep the profiler key private.
+4. Run `scripts/smoke-reader-journey.sh` to check permissions after warming the renderer, original file checksums and job counts. Stop the disposable instances with `scripts/dev-lists-instance.sh stop` using each instance's original environment.
