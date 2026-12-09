@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { login, requiredEnvironment } from '../fixtures/nextcloud'
 
-for (const suffix of ['', ' @mobile']) test('file all matching books minus one across pages into a new folder' + suffix, async ({ page }) => {
+for (const suffix of ['', ' @mobile']) test('file all matching books minus one across pages into a new folder' + suffix, { tag: '@dedicated-fixture' }, async ({ page }) => {
   const container = requiredEnvironment('LIBRARY_LISTS_CONTAINER')
   expect(execFileSync('docker',['inspect','--format','{{index .Config.Labels "library.disposable"}}',container],{encoding:'utf8'}).trim()).toBe('personal-lists')
   const fixture = JSON.parse(execFileSync('docker',['exec','-u','www-data','-e','LIBRARY_DISPOSABLE_FIXTURE=1',container,'php','/tmp/filing.php','browser'],{encoding:'utf8'}))
@@ -28,7 +28,7 @@ for (const suffix of ['', ' @mobile']) test('file all matching books minus one a
   await expect(page.getByRole('button',{name:'Move to shelf or folder…'})).toBeVisible()
 })
 
-test('preview a selection in an existing shelf and cancel', async ({ page }) => {
+test('preview a selection in an existing shelf and cancel', { tag: '@dedicated-fixture' }, async ({ page }) => {
   const container = requiredEnvironment('LIBRARY_LISTS_CONTAINER')
   expect(execFileSync('docker',['inspect','--format','{{index .Config.Labels "library.disposable"}}',container],{encoding:'utf8'}).trim()).toBe('personal-lists')
   const fixture = JSON.parse(execFileSync('docker',['exec','-u','www-data','-e','LIBRARY_DISPOSABLE_FIXTURE=1',container,'php','/tmp/filing.php','browser'],{encoding:'utf8'}))

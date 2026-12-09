@@ -7,7 +7,7 @@ function fixture(mode = 'reset') {
   const output = execFileSync('docker', ['exec', '-u', 'www-data', '-e', 'LIBRARY_DISPOSABLE_FIXTURE=1', container, 'php', '/tmp/incoming-fixture.php', mode], { encoding: 'utf8', timeout: 60000 })
   return mode === 'worker' ? null : JSON.parse(output)
 }
-for (const suffix of ['', ' @mobile']) test('incoming retains context through reload, details, lookup and path extraction' + suffix, async ({ page }, info) => {
+for (const suffix of ['', ' @mobile']) test('incoming retains context through reload, details, lookup and path extraction' + suffix, { tag: '@dedicated-fixture' }, async ({ page }, info) => {
   const seed = fixture()
   const failures = collectBrowserFailures(page)
   await login(page); assertKnownNextcloudLoginFailuresAndClear(failures)
@@ -57,7 +57,7 @@ for (const suffix of ['', ' @mobile']) test('incoming retains context through re
   await attachCheckpoint(page, info, 'incoming-context')
   failures.assertNone()
 })
-for (const suffix of ['', ' @mobile']) test('incoming organization survives reload and never pulls users back from the queue' + suffix, async ({ page }, info) => {
+for (const suffix of ['', ' @mobile']) test('incoming organization survives reload and never pulls users back from the queue' + suffix, { tag: '@dedicated-fixture' }, async ({ page }, info) => {
   test.setTimeout(90000)
   const seed = fixture()
   const failures = collectBrowserFailures(page)
@@ -99,7 +99,7 @@ for (const suffix of ['', ' @mobile']) test('incoming organization survives relo
   failures.assertNone()
 })
 
-for (const suffix of ['', ' @mobile']) test('finish review saves once, guards stale decisions and advances to the queue end' + suffix, async ({ page }) => {
+for (const suffix of ['', ' @mobile']) test('finish review saves once, guards stale decisions and advances to the queue end' + suffix, { tag: '@dedicated-fixture' }, async ({ page }) => {
   const seed = fixture()
   await login(page)
   await page.goto(`/apps/library/?curation=1&inboxRoot=${seed.rootId}`)
@@ -134,7 +134,7 @@ for (const suffix of ['', ' @mobile']) test('finish review saves once, guards st
   expect(writes).toBe(1)
 })
 
-test('scan history explains a mixed folder and opens the exact file with an error', async ({ page }) => {
+test('scan history explains a mixed folder and opens the exact file with an error', { tag: '@dedicated-fixture' }, async ({ page }) => {
   const seed = fixture('scan-report')
   await login(page)
   await page.goto('/settings/user/library')
@@ -147,7 +147,7 @@ test('scan history explains a mixed folder and opens the exact file with an erro
   await expect(examples.getByRole('link', { name: 'unreadable.cbz' })).toHaveAttribute('href', new RegExp(`/f/${seed.fileId}$`))
 })
 
-test('Home resumes the pending Incoming book and browsing opens its reading summary', async ({ page }) => {
+test('Home resumes the pending Incoming book and browsing opens its reading summary', { tag: '@dedicated-fixture' }, async ({ page }) => {
   const seed = fixture()
   await login(page)
   await page.goto(`/apps/library/?curation=1&inboxRoot=${seed.rootId}`)
@@ -167,7 +167,7 @@ test('Home resumes the pending Incoming book and browsing opens its reading summ
   await expect(page.locator('#library-full-details-metadata-form input').first()).toBeFocused()
 })
 
-test('a pinned collection opens live catalogue filters and can be unpinned from Home', async ({ page }) => {
+test('a pinned collection opens live catalogue filters and can be unpinned from Home', { tag: '@dedicated-fixture' }, async ({ page }) => {
   fixture()
   await login(page)
   const name = 'Fixture Incoming PDFs ' + Date.now()
@@ -192,7 +192,7 @@ test('a pinned collection opens live catalogue filters and can be unpinned from 
   await expect(pinned.getByRole('link', { name, exact: true })).toHaveCount(0)
 })
 
-test('catalogue selection spans pages and opens lookup with exactly the remaining books', async ({ page }) => {
+test('catalogue selection spans pages and opens lookup with exactly the remaining books', { tag: '@dedicated-fixture' }, async ({ page }) => {
   fixture()
   await login(page)
   await page.goto('/apps/library/?limit=2')
