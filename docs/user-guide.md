@@ -12,7 +12,7 @@ Status: reference guide with historical v0.1 development notes. Navigation and t
 Audience: early users, household admins, Nextcloud admins and product reviewers  
 Scope: detailed workflows, administrative reference and historical product-review notes
 
-Library is a Nextcloud-native catalogue for publication-like files that already live in Nextcloud Files. Nextcloud Files stores the originals. Library indexes them for browsing and search. The development preview can also open a reflowable EPUB from a personal shelf in the built-in reader.
+Library is a Nextcloud-native catalogue for publication-like files that already live in Nextcloud Files. Nextcloud Files remains the canonical storage layer for the originals. Library indexes them for browsing and search. The development preview can also open a reflowable EPUB from a personal shelf in the built-in reader.
 
 For the current release status, see the [roadmap](roadmap.md). The historical review sections preserve earlier design discussions.
 
