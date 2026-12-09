@@ -420,8 +420,8 @@ final class FileIndexService {
     /**
      * @return array<int, array<string, mixed>>
      */
-    public function metadataErrorFiles(string $userId): array {
-        return $this->filesWithScanStatus($userId, 'metadata_error');
+    public function metadataErrorFiles(string $userId, ?int $rootId = null, array $reasons = []): array {
+        return $this->filesWithScanStatus($userId, 'metadata_error', $rootId, $reasons);
     }
 
     /**
@@ -449,14 +449,16 @@ final class FileIndexService {
     /**
      * @return array<int, array<string, mixed>>
      */
-    private function filesWithScanStatus(string $userId, string $scanStatus): array {
+    private function filesWithScanStatus(string $userId, string $scanStatus, ?int $rootId = null, array $reasons = []): array {
         $rootLabels = $this->rootLabelsById($userId);
         $qb = $this->db->getQueryBuilder();
-        $result = $qb->select('id', 'root_id', 'file_id', 'cached_path', 'mime_type', 'extension', 'scan_status', 'scan_error', 'last_scanned_at')
+        $qb->select('id', 'root_id', 'file_id', 'cached_path', 'mime_type', 'extension', 'scan_status', 'scan_error', 'last_scanned_at')
             ->from('library_files')
             ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
-            ->andWhere($qb->expr()->eq('scan_status', $qb->createNamedParameter($scanStatus)))
-            ->orderBy('last_scanned_at', 'ASC')
+            ->andWhere($qb->expr()->eq('scan_status', $qb->createNamedParameter($scanStatus)));
+        if ($rootId !== null) $qb->andWhere($qb->expr()->eq('root_id', $qb->createNamedParameter($rootId)));
+        if ($reasons !== []) $qb->andWhere($qb->expr()->in('scan_error', $qb->createNamedParameter($reasons, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_STR_ARRAY)));
+        $result = $qb->orderBy('last_scanned_at', 'ASC')
             ->executeQuery();
 
         $files = [];
