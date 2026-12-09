@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Retry thumbnail locks after brief database contention so a completed cover can still reach the reader and the next request can use it.
+- Preserve the PDF document information dictionary for Poppler readers when an approved provider edit changes only XMP, including publisher and classification updates.
 
 ## 0.4.0-rc.2 — release candidate
 
