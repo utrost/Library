@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { login, collectBrowserFailures, assertKnownNextcloudLoginFailuresAndClear, requiredEnvironment } from '../fixtures/nextcloud'
 
 // Requires the EPUB Viewer companion app on the explicitly disposable target.
-for (const suffix of ['', ' @mobile']) test('EPUB originals and reviewed copies open from Library in the companion reader' + suffix, async ({ page }, info) => {
+for (const suffix of ['', ' @mobile']) test('EPUB originals and reviewed copies open from Library in the companion reader' + suffix, { tag: '@dedicated-fixture' }, async ({ page }, info) => {
   test.setTimeout(180000)
   const fixture = JSON.parse(readFileSync(requiredEnvironment('PW_EPUB_READER_FIXTURE'), 'utf8'))
   expect(fixture.user).toMatch(/^library-reader-/)

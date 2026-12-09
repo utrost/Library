@@ -47,7 +47,8 @@ def test_home_payload_and_navigation_are_distinct_from_catalogue_page_items():
     assert 'href: homeUrl.value' in vue
     assert 'v-else-if="isHome"' in vue
     assert "homeRows.continueReading" in vue
-    assert "homeRows.recentlyAdded" in vue
+    assert 'v-if="homeShelves.length"' in vue
+    assert 'v-for="shelf in homeShelves"' in vue
 
 
 def test_home_preserves_request_filters_without_becoming_a_catalogue_surface():

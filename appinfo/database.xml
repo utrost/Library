@@ -747,6 +747,8 @@
     <table>
         <name>*dbprefix*library_scan_jobs</name>
         <declaration>
+            <field><name>unsupported_archives</name><type>integer</type><notnull>false</notnull></field>
+            <field><name>error_samples</name><type>text</type><notnull>false</notnull></field>
             <field>
                 <name>id</name>
                 <type>integer</type>
@@ -1647,6 +1649,102 @@
             <field><name>user_id</name><type>string</type><length>64</length><notnull>true</notnull></field>
             <field><name>revision</name><type>bigint</type><notnull>true</notnull><default>0</default></field>
             <index><name>lib_genre_tree_state_pk</name><primary>true</primary><unique>true</unique><field><name>user_id</name></field></index>
+        </declaration>
+    </table>
+    <table>
+        <name>*dbprefix*library_filing_jobs</name>
+        <declaration>
+            <field><name>id</name><type>string</type><length>32</length><notnull>true</notnull></field>
+            <field><name>user_id</name><type>string</type><length>64</length><notnull>true</notnull></field>
+            <field><name>created_at</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>status</name><type>string</type><length>16</length><notnull>true</notnull></field>
+            <field><name>destination</name><type>text</type><notnull>true</notnull></field>
+            <index><name>primary</name><primary>true</primary><unique>true</unique><field><name>id</name></field></index>
+            <index><name>lib_filing_work</name><field><name>status</name></field><field><name>created_at</name></field></index>
+            <index><name>lib_filing_owner</name><field><name>user_id</name></field><field><name>created_at</name></field></index>
+        </declaration>
+    </table>
+    <table>
+        <name>*dbprefix*library_filing_rows</name>
+        <declaration>
+            <field><name>job_id</name><type>string</type><length>32</length><notnull>true</notnull></field>
+            <field><name>item_id</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>status</name><type>string</type><length>16</length><notnull>true</notnull></field>
+            <field><name>target_key</name><type>string</type><length>64</length><notnull>true</notnull><default></default></field>
+            <field><name>stem_key</name><type>string</type><length>64</length><notnull>true</notnull><default></default></field>
+            <field><name>has_opf</name><type>smallint</type><notnull>true</notnull><default>0</default></field>
+            <field><name>payload</name><type>text</type><notnull>true</notnull></field>
+            <index><name>primary</name><primary>true</primary><unique>true</unique><field><name>job_id</name></field><field><name>item_id</name></field></index>
+            <index><name>lib_filing_next</name><field><name>job_id</name></field><field><name>status</name></field><field><name>item_id</name></field></index>
+            <index><name>lib_filing_names</name><field><name>job_id</name></field><field><name>target_key</name></field></index>
+        </declaration>
+    </table>
+    <table>
+        <name>*dbprefix*library_filing_paths</name>
+        <declaration>
+            <field><name>user_id</name><type>string</type><length>64</length><notnull>true</notnull></field>
+            <field><name>path_hash</name><type>string</type><length>64</length><notnull>true</notnull></field>
+            <field><name>job_id</name><type>string</type><length>32</length><notnull>true</notnull></field>
+            <field><name>item_id</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>library_file_id</name><type>bigint</type><notnull>true</notnull></field>
+            <index><name>primary</name><primary>true</primary><unique>true</unique><field><name>user_id</name></field><field><name>path_hash</name></field></index>
+            <index><name>lib_filing_paths</name><field><name>job_id</name></field><field><name>item_id</name></field></index>
+        </declaration>
+    </table>
+    <table>
+        <name>*dbprefix*library_provider_days</name>
+        <declaration>
+            <field><name>provider</name><type>string</type><length>16</length><notnull>true</notnull></field>
+            <field><name>window_start</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>calls</name><type>integer</type><notnull>true</notnull><default>0</default></field>
+            <index><name>primary</name><primary>true</primary><unique>true</unique><field><name>provider</name></field><field><name>window_start</name></field></index>
+        </declaration>
+    </table>
+    <table>
+        <name>*dbprefix*library_provider_calls</name>
+        <declaration>
+            <field><name>id</name><type>string</type><length>32</length><notnull>true</notnull></field>
+            <field><name>provider</name><type>string</type><length>16</length><notnull>true</notnull></field>
+            <field><name>operation</name><type>string</type><length>16</length><notnull>true</notnull></field>
+            <field><name>started</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>outcome</name><type>string</type><length>24</length><notnull>true</notnull></field>
+            <index><name>primary</name><primary>true</primary><unique>true</unique><field><name>id</name></field></index>
+            <index><name>lib_provider_call_time</name><field><name>provider</name></field><field><name>started</name></field></index>
+        </declaration>
+    </table>
+    <table>
+        <name>*dbprefix*library_provider_runs</name>
+        <declaration>
+            <field><name>id</name><type>string</type><length>32</length><notnull>true</notnull></field>
+            <field><name>user_id</name><type>string</type><length>64</length><notnull>true</notnull></field>
+            <field><name>item_id</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>provider</name><type>string</type><length>16</length><notnull>true</notnull></field>
+            <field><name>fingerprint</name><type>string</type><length>64</length><notnull>true</notnull></field>
+            <field><name>adapter_version</name><type>integer</type><notnull>true</notnull><default>1</default></field>
+            <field><name>lookup_id</name><type>string</type><length>32</length><notnull>true</notnull><default></default></field>
+            <field><name>started</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>outcome</name><type>string</type><length>32</length><notnull>true</notnull></field>
+            <field><name>cached</name><type>smallint</type><notnull>true</notnull></field>
+            <field><name>record_id</name><type>string</type><length>128</length><notnull>true</notnull><default></default></field>
+            <index><name>primary</name><primary>true</primary><unique>true</unique><field><name>id</name></field></index>
+            <index><name>lib_provider_run_item</name><field><name>user_id</name></field><field><name>item_id</name></field><field><name>provider</name></field><field><name>started</name></field></index>
+        </declaration>
+    </table>
+    <table>
+        <name>*dbprefix*library_provider_files</name>
+        <declaration>
+            <field><name>id</name><type>string</type><length>32</length><notnull>true</notnull></field>
+            <field><name>user_id</name><type>string</type><length>64</length><notnull>true</notnull></field>
+            <field><name>item_id</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>provider</name><type>string</type><length>16</length><notnull>true</notnull></field>
+            <field><name>status</name><type>string</type><length>24</length><notnull>true</notnull></field>
+            <field><name>reason</name><type>string</type><length>32</length><notnull>true</notnull><default></default></field>
+            <field><name>wake_at</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>created_at</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>payload</name><type>text</type><notnull>true</notnull></field>
+            <index><name>primary</name><primary>true</primary><unique>true</unique><field><name>id</name></field></index>
+            <index><name>lib_provider_file_work</name><field><name>status</name></field><field><name>wake_at</name></field></index>
+            <index><name>lib_provider_file_item</name><field><name>user_id</name></field><field><name>item_id</name></field></index>
         </declaration>
     </table>
 </database>
