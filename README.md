@@ -10,7 +10,7 @@ Current release: [`0.3.0`](https://github.com/utrost/Library/releases/tag/v0.3.0
 
 ## Development status
 
-The stable App Store release is **0.3.0**. [Library 0.4.0-rc.1](https://github.com/utrost/Library/releases/tag/v0.4.0-rc.1) is available on GitHub for testing. It adds reviewed metadata lookup and EPUB/PDF write-back, read-only sharing, catalogue re-filing and Incoming review.
+The stable App Store release is **0.3.0**. Library **0.4.0-rc.2** adds large-shelf scan recovery, on-demand PDF, EPUB and comic covers, and improved catalogue navigation and book details. [GitHub releases](https://github.com/utrost/Library/releases)
 
 See the [implementation and acceptance ledger](docs/0.4-implementation-status.md), [feature limits and recovery contract](docs/curation-alpha6.md), and [human test handbook](docs/human-test-handbook.md). Release screenshots describe their tagged package; development screenshots use disposable data.
 
