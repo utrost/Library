@@ -12,7 +12,7 @@ Status: reference guide with historical v0.1 development notes. Navigation and t
 Audience: early users, household admins, Nextcloud admins and product reviewers  
 Scope: detailed workflows, administrative reference and historical product-review notes
 
-Library is a Nextcloud-native catalogue for publication-like files that already live in Nextcloud Files. It does not import, move or render the original documents. Nextcloud Files remains the canonical storage layer; Library adds discovery, metadata, covers, browsing, search, diagnostics and reader handoff.
+Library is a Nextcloud-native catalogue for publication-like files that already live in Nextcloud Files. Nextcloud Files stores the originals. Library indexes them for browsing and search. The development preview can also open a reflowable EPUB from a personal shelf in the built-in reader.
 
 For the current release status, see the [roadmap](roadmap.md). The historical review sections preserve earlier design discussions.
 
@@ -79,8 +79,8 @@ Library does **not** own:
 
 - the binary files themselves;
 - folder permissions, shares or WebDAV storage;
-- a custom EPUB/PDF/CBZ reader;
-- page-position bookmarks, annotations or reader-owned reading position; Library-native star/bookmark support and last-opened activity exist for catalogue items;
+- built-in PDF or comic reading;
+- named passage bookmarks or annotations;
 - OCR or full-text document search;
 - internet metadata lookup;
 - OPDS, Kobo or Kindle sync;
@@ -288,13 +288,11 @@ Private, bounded cover thumbnails are generated on demand and reused. See [EPUB 
 
 ### Reader and source-file actions
 
-Library exposes three separate source-file actions:
+- **Open** starts the built-in reader for EPUBs on supported personal shelves in the development preview. Other formats and incoming shares use Nextcloud’s Files viewer.
+- **Show in Files** opens the containing folder.
+- **Download** retrieves the original file.
 
-- **Open:** opens Nextcloud's stable short file route `/f/{fileId}` and lets the installed Nextcloud viewer/reader stack decide how to render the file.
-- **Show in Files:** opens the source file's containing folder context in the Files app, with `openfile=false` so the user sees the folder/file context rather than forcing the reader.
-- **Download:** uses the user's WebDAV path under `/remote.php/dav/files/{user}/{path}` to download the original file.
-
-Library does not implement a reader in v0.1.
+In the EPUB reader, use **Contents** to jump to a chapter. **Reading appearance** controls text size, line spacing and theme for this browser. Library saves your reading position for your account, so you can continue on another device. [Reader controls and supported formats](reader-compatibility.md)
 
 ## Everyday user processes
 
@@ -314,7 +312,7 @@ Library does not implement a reader in v0.1.
 
 1. Open **Library**.
 2. Search or filter by shelf, type, format, exact Nextcloud tag or scan status.
-3. Use **Open** to hand the file to Nextcloud's viewer stack via the stable file route.
+3. Select **Open** to read the publication. For reader controls and format support, see [Reader and source-file actions](#reader-and-source-file-actions).
 4. Use **Show in Files** when you need the source folder context, sharing UI, file actions or ordinary Nextcloud metadata.
 5. Use **Download** when you need the original file bytes.
 6. When visible card metadata is wrong or incomplete, select its cover or title to open **Book details**. Use **Quick view** for the contextual sidebar.
