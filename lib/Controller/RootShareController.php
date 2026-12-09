@@ -240,7 +240,10 @@ final class RootShareController extends Controller {
     #[NoAdminRequired]
     #[NoCSRFRequired]
     public function cover(int $grantId, int $itemId): DataDownloadResponse {
-        $uid = $this->session->getUser()?->getUID() ?? '';
+        return $this->coverForRecipient($this->session->getUser()?->getUID() ?? '', $grantId, $itemId);
+    }
+
+    public function coverForRecipient(string $uid, int $grantId, int $itemId): DataDownloadResponse {
         $lease = $this->sharing->leaseBookFile($uid, $grantId, $itemId);
         if ($lease === null) {
             return new DataDownloadResponse('', 'unavailable', 'application/octet-stream', 404, ['Cache-Control' => 'private, no-store']);

@@ -26,8 +26,8 @@ Direct reader routes may need a user-relative path and full MIME type. They shou
 
 If a direct reader route is required, use a user-relative path, not WebDAV URL.
 
-## Planned 0.5 integrations (not current capabilities)
+## External reading apps
 
-The [0.5 tracking epic](https://github.com/utrost/Library/issues/235) and [roadmap](post-v0.1-roadmap.md#05--read-and-remember) define authenticated OPDS, an EPUB Viewer bridge, KOReader synchronization and bounded Moon+ Reader/NeoReader investigations. The existing handoff above remains the fallback.
+Connect an OPDS reader to browse and download books with a dedicated Nextcloud app password. [Reading apps setup and tested clients](reading-apps.md)
 
-Compatibility will be recorded per tested reader version for catalogue access, download, progress import, exact resume and annotations. A reader's own cloud/WebDAV synchronization does not establish cross-reader compatibility. Exact positions remain reader/file/revision-specific until a mapping is verified; the built-in reader's saved place is specific to Library.
+The [0.5 tracking epic](https://github.com/utrost/Library/issues/235) tracks progress synchronization and client-specific capabilities. Exact positions currently resume in the built-in EPUB reader on the same edition.
