@@ -279,7 +279,8 @@ grep -q 'browser_basic_sidebar_closed=true' "$RUN_LOG"
 
 NC_CONTAINER="$CONTAINER" NC_URL="$BASE_URL" node scripts/smoke-author-preferred-suggestions.mjs
 
-echo 'fresh_install_mixed_smoke_ok=true'
 NC_CONTAINER="$CONTAINER" NC_URL="$BASE_URL" node scripts/smoke-author-directory.mjs
 
 NC_CONTAINER="$CONTAINER" NC_URL="$BASE_URL" node scripts/smoke-book-deletion.mjs
+
+echo 'fresh_install_mixed_smoke_ok=true'
