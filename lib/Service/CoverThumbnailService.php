@@ -5,6 +5,7 @@ namespace OCA\Library\Service;
 use OCP\Files\IAppData;
 use OCP\Files\SimpleFS\ISimpleFolder;
 use OCP\Files\NotFoundException;
+use OCP\DB\Exception as DatabaseException;
 use OCP\Lock\ILockingProvider;
 use OCP\IConfig;
 use OCP\IDBConnection;
@@ -14,6 +15,7 @@ final class CoverThumbnailService {
     public const MAX_BYTES = 102400;
     private const MAX_PIXELS = 16000000;
     private const PER_SHARD = 16;
+    private const LOCK_WAIT_NS = 5_000_000_000;
     public function __construct(private IAppData $appData, private ILockingProvider $locks, private ?IConfig $config = null, private ?IDBConnection $db = null) {}
 
     public function settings(): array {
@@ -37,7 +39,7 @@ final class CoverThumbnailService {
 
     /** Return whether the caller waited, or null on timeout. */
     private function acquireExclusive(string $key): ?bool {
-        $deadline = hrtime(true) + 5_000_000_000;
+        $deadline = hrtime(true) + self::LOCK_WAIT_NS;
         $delay = 25000;
         $waited = false;
         do {
@@ -45,16 +47,36 @@ final class CoverThumbnailService {
                 $this->locks->acquireLock($key, ILockingProvider::LOCK_EXCLUSIVE);
                 return $waited;
             } catch (\OCP\Lock\LockedException) {
-                $waited = true;
-                usleep($delay);
-                $delay = min(250000, 2 * $delay);
+                // Another worker owns this derivative.
+            } catch (DatabaseException $error) {
+                if ($error->getReason() !== DatabaseException::REASON_LOCK_WAIT_TIMEOUT) throw $error;
             }
+            $waited = true;
+            usleep($delay);
+            $delay = min(250000, 2 * $delay);
         } while (hrtime(true) < $deadline);
         return null;
     }
 
     public function releaseBuildLock(string $key): void {
-        $this->locks->releaseLock($key, ILockingProvider::LOCK_EXCLUSIVE);
+        $this->releaseExclusive($key);
+    }
+
+    private function releaseExclusive(string $key): void {
+        // A timed-out database UPDATE did not release our lock. Retry that
+        // specific failure; a lost connection can leave the outcome unknown.
+        $deadline = hrtime(true) + self::LOCK_WAIT_NS;
+        $delay = 25000;
+        while (true) {
+            try {
+                $this->locks->releaseLock($key, ILockingProvider::LOCK_EXCLUSIVE);
+                return;
+            } catch (DatabaseException $error) {
+                if ($error->getReason() !== DatabaseException::REASON_LOCK_WAIT_TIMEOUT || hrtime(true) >= $deadline) throw $error;
+                usleep($delay);
+                $delay = min(250000, 2 * $delay);
+            }
+        }
     }
 
     private function shardBudget(): int { return (int)floor($this->settings()['budgetMiB'] * 1048576 / 256); }
@@ -94,7 +116,7 @@ final class CoverThumbnailService {
                 $locked = false;
                 try { $this->locks->acquireLock($lock, ILockingProvider::LOCK_EXCLUSIVE); $locked = true; $this->trim($this->appData->getFolder($name)); }
                 catch (\Throwable) { /* Disposable cache cleanup must not block other maintenance. */ }
-                finally { if ($locked) { try { $this->locks->releaseLock($lock, ILockingProvider::LOCK_EXCLUSIVE); } catch (\Throwable) {} } }
+                finally { if ($locked) { try { $this->releaseExclusive($lock); } catch (\Throwable) {} } }
             }
         }
         $this->config->setAppValue('library', 'thumbnail_cleanup_user', count($users) === 20 ? (string)$users[array_key_last($users)]['user_id'] : '');
@@ -150,7 +172,7 @@ final class CoverThumbnailService {
             else $folder->newFile($name, $content);
             $this->db?->insertIfNotExist('*PREFIX*library_thumbnail_users',['user_id'=>$uid],['user_id']);
         } catch (\Throwable) { /* Cache failure must not prevent a cover response. */ }
-        finally { if ($locked) { try { $this->locks->releaseLock($lock, ILockingProvider::LOCK_EXCLUSIVE); } catch (\Throwable) {} } }
+        finally { if ($locked) { try { $this->releaseExclusive($lock); } catch (\Throwable) {} } }
     }
 
     /** Bound decoding before allocating a raster; normalize originals and oversized previews. */
