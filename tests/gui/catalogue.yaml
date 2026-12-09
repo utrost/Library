@@ -154,3 +154,111 @@ scripts:
     tags: [settings, performance, mutation]
     file: tests/gui/settings/thumbnail-cache.spec.ts
     command: npm run test:gui -- tests/gui/settings/thumbnail-cache.spec.ts
+
+  curation-access:
+    description: 'Curation HTTP endpoints isolate accounts and require mutation CSRF tokens.'
+    tags: [details, regression]
+    file: tests/gui/details/curation-access.spec.ts
+    command: npm run test:gui -- tests/gui/details/curation-access.spec.ts
+
+  curation-alpha6:
+    description: 'Archive upload resumes after an acknowledged chunk loses its response.'
+    tags: [details, regression]
+    file: tests/gui/details/curation-alpha6.spec.ts
+    command: npm run test:gui -- tests/gui/details/curation-alpha6.spec.ts
+
+  curation-boundary:
+    description: 'Maximum organisation review stays paginated and responsive.'
+    tags: [details, regression]
+    file: tests/gui/details/curation-boundary.spec.ts
+    command: npm run test:gui -- tests/gui/details/curation-boundary.spec.ts
+
+  curation-german:
+    description: 'German curation controls wrap with long fixture names.'
+    tags: [details, regression]
+    file: tests/gui/details/curation-german.spec.ts
+    command: npm run test:gui -- tests/gui/details/curation-german.spec.ts
+
+  curation-notes-text:
+    description: 'Book notes can be linked from Library and opened in Nextcloud Text.'
+    tags: [details, regression]
+    file: tests/gui/details/curation-notes-text.spec.ts
+    command: npm run test:gui -- tests/gui/details/curation-notes-text.spec.ts
+
+  curation-scale:
+    description: 'Curation remains responsive with the synthetic 100k catalogue.'
+    tags: [details, regression]
+    file: tests/gui/details/curation-scale.spec.ts
+    command: npm run test:gui -- tests/gui/details/curation-scale.spec.ts
+
+  epub-reader:
+    description: 'EPUB originals and reviewed copies open from Library in the companion reader.'
+    tags: [details, regression]
+    file: tests/gui/details/epub-reader.spec.ts
+    command: npm run test:gui -- tests/gui/details/epub-reader.spec.ts
+
+  filing:
+    description: 'File all matching books minus one across pages into a new folder.'
+    tags: [details, regression]
+    file: tests/gui/details/filing.spec.ts
+    command: npm run test:gui -- tests/gui/details/filing.spec.ts
+
+  incoming-workflow:
+    description: 'Incoming retains context through reload, details, lookup and path extraction.'
+    tags: [details, regression]
+    file: tests/gui/details/incoming-workflow.spec.ts
+    command: npm run test:gui -- tests/gui/details/incoming-workflow.spec.ts
+
+  writeback-complex:
+    description: 'Complex EPUB fields identify the conflict and allow another field preview.'
+    tags: [details, regression]
+    file: tests/gui/details/writeback-complex.spec.ts
+    command: npm run test:gui -- tests/gui/details/writeback-complex.spec.ts
+
+  home-search-focused:
+    description: 'Navigate from Home to the corresponding filtered catalogue.'
+    tags: [integrations, regression]
+    file: tests/gui/integrations/home-search-focused.spec.ts
+    command: npm run test:gui -- tests/gui/integrations/home-search-focused.spec.ts
+
+  bulk-lookup:
+    description: 'Review and apply metadata candidates for a selected batch of books.'
+    tags: [metadata, regression]
+    file: tests/gui/metadata/bulk-lookup.spec.ts
+    command: npm run test:gui -- tests/gui/metadata/bulk-lookup.spec.ts
+
+  bulk-setup-focused:
+    description: 'Configure and inspect the setup of a bulk metadata lookup.'
+    tags: [metadata, regression]
+    file: tests/gui/metadata/bulk-setup-focused.spec.ts
+    command: npm run test:gui -- tests/gui/metadata/bulk-setup-focused.spec.ts
+
+  dnb-lookup:
+    description: 'DNB comparison, Discard, Save and source-labelled Undo.'
+    tags: [metadata, regression]
+    file: tests/gui/metadata/dnb-lookup.spec.ts
+    command: npm run test:gui -- tests/gui/metadata/dnb-lookup.spec.ts
+
+  loc-lookup:
+    description: 'LOC comparison, Discard, Save and source-labelled Undo.'
+    tags: [metadata, regression]
+    file: tests/gui/metadata/loc-lookup.spec.ts
+    command: npm run test:gui -- tests/gui/metadata/loc-lookup.spec.ts
+
+  lookup-editions:
+    description: 'Single-book alternative edition paging stages one reviewed choice.'
+    tags: [metadata, regression]
+    file: tests/gui/metadata/lookup-editions.spec.ts
+    command: npm run test:gui -- tests/gui/metadata/lookup-editions.spec.ts
+
+  lookup-editor-cover:
+    description: 'One-book staged provider details and cover save atomically, discard and Undo.'
+    tags: [metadata, regression]
+    file: tests/gui/metadata/lookup-editor-cover.spec.ts
+    command: npm run test:gui -- tests/gui/metadata/lookup-editor-cover.spec.ts
+
+  library-only-books:
+    description: 'Owner shares selected books without Files access; recipient can download only those books.'
+    tags: [sharing, regression]
+    file: tests/gui/sharing/library-only-books.spec.ts
+    command: npm run test:gui -- tests/gui/sharing/library-only-books.spec.ts
