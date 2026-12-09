@@ -78,6 +78,22 @@ final class ReadingStateStore {
         return $current === $entry ? $winner['version'] : null;
     }
 
+    /** Restore into an empty namespace or acknowledge the exact same history. Existing reading always wins. */
+    public function restore(string $uid, int $item, string $adapter, string $expected, array $events): void {
+        $state = $this->read($uid,$item,$adapter);
+        if ($state['events'] === $events) return;
+        if ($state['stored'] || $state['events'] || !hash_equals($expected,$state['version'])) {
+            throw new \DomainException('reading_activity_changed');
+        }
+        $inserted = $this->db->insertIgnoreConflict('library_read_state',[
+            'user_id'=>$uid, 'item_id'=>$item, 'adapter'=>$adapter, 'generation'=>bin2hex(random_bytes(32)),
+            'updated_at'=>min(time(),$events[0]['receivedAt'] ?? 0), 'payload'=>json_encode($events,JSON_THROW_ON_ERROR),
+        ]);
+        if ($inserted !== 1 && $this->read($uid,$item,$adapter)['events'] !== $events) {
+            throw new \DomainException('reading_activity_changed');
+        }
+    }
+
     public function deleteUser(string $uid): void {
         $this->db->executeStatement('DELETE FROM *PREFIX*library_read_state WHERE user_id=?', [$uid]);
     }

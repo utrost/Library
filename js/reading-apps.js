@@ -89,13 +89,51 @@
                         remove.type = 'button'
                         remove.dataset.forget = digest
                         remove.textContent = t('library', 'Stop syncing this book')
-                        li.append(remove)
+                        const review = document.createElement('button')
+                        review.type = 'button'
+                        review.dataset.restored = digest
+                        review.textContent = t('library', 'Review archived place')
+                        li.append(review,remove)
                         documents.append(li)
                     }
                     feedback.textContent = t('library', 'Book ready for progress sync.')
                 } else throw Error()
             } catch {
                 feedback.textContent = t('library', 'Check the publication number, shared grant and file access, then try again.')
+            } finally { button.disabled = false }
+        })
+        const clear = panel.querySelector('[data-clear-url]')
+        clear.addEventListener('click', async () => {
+            if (!window.confirm(t('library', 'Clear your saved positions, checkpoints and sync pairings for every book?'))) return
+            clear.disabled = true
+            try {
+                const response = await post(clear.dataset.clearUrl,new URLSearchParams({confirmation:'clear-reading-positions'}))
+                if (!response.ok) throw Error()
+                documents.replaceChildren()
+                feedback.textContent = t('library', 'Reading history cleared.')
+            } catch {
+                feedback.textContent = t('library', 'Reading history could not be cleared. Try again.')
+            } finally { clear.disabled = false }
+        })
+        documents.addEventListener('click', async event => {
+            const button = event.target.closest('[data-restored]')
+            if (!button) return
+            button.disabled = true
+            try {
+                const data = new URLSearchParams({document:button.dataset.restored})
+                const result = await post(documents.dataset.restoredUrl,data)
+                if (result.status === 409) {
+                    feedback.textContent = t('library', 'This edition has no archived KOReader place ready to sync.')
+                    return
+                }
+                if (!result.ok) throw Error()
+                const place = await result.json()
+                if (!window.confirm(t('library', 'Publish the archived place at {percent}% to your KOReader devices?', {percent:Math.round(place.percentage*100)}))) return
+                data.set('version',place.version)
+                if (!(await post(documents.dataset.restoredUrl,data)).ok) throw Error()
+                feedback.textContent = t('library', 'Archived place ready. Pull progress in KOReader.')
+            } catch {
+                feedback.textContent = t('library', 'The reading position could not be restored.')
             } finally { button.disabled = false }
         })
         documents.addEventListener('click', async event => {

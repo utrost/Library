@@ -80,6 +80,36 @@ final class KoreaderSync {
         try { return $r->fetch() ?: throw new \OutOfBoundsException(); } finally { $r->closeCursor(); }
     }
 
+    /** An archive has no sync binding. Publishing a restored position requires a separate owner confirmation. */
+    public function restoredPlace(string $uid,string $digest,?string $expected): array {
+        $bound=$this->document($uid,$digest);
+        $item=(int)$bound['item_id'];
+        $lease=$this->library->lease($uid,(int)$bound['grant_id'],$item);
+        if (!$lease) throw new \OutOfBoundsException();
+        try {
+            $this->db->beginTransaction();
+            try {
+                $current=$this->document($uid,$digest,true);
+                $state=$this->state->read($uid,$item,ReaderConnections::KOREADER);
+                $entry=$state['events'][0] ?? null;
+                if (!$entry || isset($entry['locator']['binding']) || $current['binding_id']!==$bound['binding_id']
+                    || $this->revision($lease->file)!==$entry['revision'] || $current['revision']!==$entry['revision']) {
+                    throw new \DomainException();
+                }
+                $result=['version'=>$state['version'],'percentage'=>$entry['locator']['percentage']];
+                if ($expected!==null) {
+                    $point=$entry['locator']+['binding'=>$current['binding_id']];
+                    $version=$this->state->record($uid,$item,ReaderConnections::KOREADER,$expected,$lease->file->getId(),
+                        $entry['revision'],$point,'',bin2hex(random_bytes(16)),null);
+                    if ($version===null) throw new \DomainException();
+                    $result['version']=$version;
+                }
+                $this->db->commit();
+                return $result;
+            } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
+        } finally { $lease->close(); }
+    }
+
     /** Serialize pull/advance acknowledgments. A stale sender must pull before it can replace another device's place. */
     public function exchange(array $device, string $digest, ?array $point): array {
         $uid=$device['user_id'];
