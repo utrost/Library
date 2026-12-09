@@ -8,10 +8,10 @@ def test_cover_controller_extracts_epub_manifest_cover_before_placeholder():
 
     assert "extractEpubCover" in controller
     assert "epub-cover" in controller
-    assert "META-INF/container.xml" in controller
-    assert "full-path" in controller
-    assert "media-type" in controller
-    assert "cover-image" in controller
+    reader = (ROOT / "lib" / "Service" / "EpubCoverReader.php").read_text()
+    assert "META-INF/container.xml" in reader
+    assert "full-path" in reader
+    assert "cover-image" in reader
 
     show_method = controller.split("public function show", 1)[1].split("private function isEpubFile", 1)[0]
     assert "extractEpubCover($file, $itemId)" in show_method

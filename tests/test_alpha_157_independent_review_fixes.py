@@ -51,7 +51,7 @@ def test_manual_cover_preflight_and_precedence_contracts_are_wired():
 def test_uploaded_cover_data_is_authoritative_and_detail_route_is_local():
     cover = read("lib/Controller/CoverController.php")
     page = read("lib/Controller/ItemPageController.php")
-    assert cover.index("findUserFileById") < cover.index("coverOverrideData")
-    assert cover.index("coverOverrideData") < cover.index("previewManager->isAvailable")
+    assert cover.index("findUserFileById") < cover.index("cover_override_data")
+    assert cover.index("cover_override_data") < cover.index("previewManager->isAvailable")
     assert "'coverOverrideUrl'" not in page
     assert "library.cover.show" in page

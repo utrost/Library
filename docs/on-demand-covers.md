@@ -1,0 +1,33 @@
+# On-demand book covers
+
+Opening a catalogue page requests covers for cards near the viewport. Scrolling brings more cards into range. Each request resolves the owner's publication and checks access to its live file. A cached thumbnail can then be returned without opening the book. Concurrent misses for one book share a build lock. A file ETag change or a manual-cover edit invalidates that book's cached result on its next request.
+
+Manual uploads take precedence. For EPUBs without a Nextcloud preview, Library checks the declared EPUB 2 or EPUB 3 cover image, the guide cover, the EPUB 3 cover landmark and finally the first spine document. A page wrapper can identify a single raster through HTML or SVG. Reading text, competing illustrations, malformed documents or entries beyond the archive and image limits can leave the book with an initials placeholder.
+
+## PDF previews on Nextcloud 34
+
+Nextcloud's ImaginaryPDF provider sends a PDF to an internal renderer when it needs a preview. The first page may be a title page. The provider respects the server's existing image preview file-size limit (50 MiB by default in 34.0.6). An unreadable or over-limit PDF can keep its placeholder. The thumbnail budget in Library settings applies to Library's private copies. Nextcloud stores its own preview derivatives separately.
+
+For Docker Compose, add the following service and network to the existing project. Append the network to the Nextcloud web and cron services' existing networks. The renderer needs no published ports or book-volume mounts.
+
+~~~yaml
+services:
+  imaginary:
+    image: ghcr.io/nextcloud-releases/aio-imaginary@sha256:b8aac484efe1542ef1312f1eb00e313ac36117329c4dfb56d8734c63f92a1620
+    command: ["-concurrency", "2"]
+    restart: unless-stopped
+    mem_limit: 768m
+    cpus: 2
+    networks: [previews]
+
+networks:
+  previews:
+    internal: true
+~~~
+
+1. Save the current preview settings and Compose configuration. Start the renderer and ensure the Nextcloud runtimes have joined its network.
+2. Set `preview_imaginary_url` to `http://imaginary:9000`. Append `OC\Preview\ImaginaryPDF` to `enabledPreviewProviders`. If that setting was absent, explicitly retain the effective defaults for the installed server version. In stock 34.0.6 these are `MarkDown`, `TXT`, `OpenDocument`, `PNG`, `JPEG`, `GIF`, `BMP`, `XBitmap`, `Krita` and `WebP`, all under `OC\Preview`. Preserve any custom provider list and check the defaults again on server upgrades.
+3. Open an in-limit PDF in the gallery. The first response should report `X-Library-Cover-Status: preview`. With the browser cache disabled, a second request should report `X-Library-Thumbnail-Cache: hit`. Only the cold render should reach the renderer's pipeline endpoint.
+4. To roll back, restore the previous provider list and URL, including whether each was originally unset. Then detach the preview network and remove the renderer service from the project.
+
+See the [Nextcloud server tuning guide](https://docs.nextcloud.com/server/stable/admin_manual/installation/server_tuning.html) and [Imaginary runtime options](https://github.com/h2non/imaginary#command-line-usage).

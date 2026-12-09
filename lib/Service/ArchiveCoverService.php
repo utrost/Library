@@ -108,7 +108,13 @@ final class ArchiveCoverService {
         return $ok;
     }
 
+    /** External extractors can interpret brackets as pattern syntax, even after --. */
     public function isSafeEntryName(string $name): bool {
+        return strpbrk($name, '[]') === false && $this->isSafeZipMemberName($name);
+    }
+
+    /** ZipArchive stats and opens literal member names. Square brackets have no special meaning. */
+    public function isSafeZipMemberName(string $name): bool {
         if ($name === '' || strlen($name) > 4096 || str_starts_with($name, '-') || str_starts_with($name, '/') || str_starts_with($name, '\\')) {
             return false;
         }
@@ -117,7 +123,7 @@ final class ArchiveCoverService {
         // treated as drive/stream syntax. Archive member names never need them here.
         if (preg_match('//u', $name) !== 1
             || preg_match('/[\p{Cc}\p{Cf}]/u', $name) === 1
-            || preg_match('/[*?\[\]]/u', $name) === 1
+            || strpbrk($name, '*?') !== false
             || str_contains($name, ':')
             || str_contains($name, '\\')) {
             return false;
@@ -161,7 +167,7 @@ final class ArchiveCoverService {
 
     /** Read a ZIP member through a bounded stream rather than ZipArchive::getFromName(). */
     public function readZipEntryBounded(\ZipArchive $zip, string $name, int $limit): ?string {
-        if (!$this->isSafeEntryName($name)) { return null; }
+        if (!$this->isSafeZipMemberName($name)) { return null; }
         $stream = $zip->getStream($name);
         if (!is_resource($stream)) { return null; }
         $content = '';
