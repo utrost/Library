@@ -11,6 +11,7 @@ def test_scanner_suppresses_opf_files_that_are_sidecars_for_primary_publications
     assert "nodeExists($basename . '.pdf')" in scanner
     assert "nodeExists($basename . '.epub')" in scanner
     assert "nodeExists($basename . '.cbz')" in scanner
+    assert "nodeExists($basename . '.cbr')" in scanner
     assert "return true;" in scanner
 
 
@@ -20,7 +21,7 @@ def test_scanner_suppresses_folder_metadata_opf_when_primary_publication_exists_
     assert "getDirectoryListing()" in scanner
     assert "!$node instanceof File" in scanner
     assert "strtolower(pathinfo($node->getName(), PATHINFO_EXTENSION))" in scanner
-    assert "['pdf', 'epub', 'cbz']" in scanner
+    assert "['pdf', 'epub', 'cbz', 'cbr']" in scanner
 
 
 def test_scanner_still_allows_standalone_opf_without_neighbor_primary_file():

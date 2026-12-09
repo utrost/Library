@@ -163,7 +163,7 @@ final class BookFileDeletionService {
     private function shared(Folder $parent, File $opf, int $excluded): bool {
         foreach ($parent->getDirectoryListing() as $node) {
             if (!$node instanceof File || (int)$node->getId() === $excluded || (int)$node->getId() === (int)$opf->getId()) continue;
-            if (!in_array(strtolower(pathinfo($node->getName(), PATHINFO_EXTENSION)), ['epub', 'pdf', 'cbz'], true)
+            if (!in_array(strtolower(pathinfo($node->getName(), PATHINFO_EXTENSION)), ['epub', 'pdf', 'cbz', 'cbr'], true)
                 && !in_array(strtolower($node->getMimetype()), ['application/epub+zip', 'application/pdf', 'application/x-cbz', 'application/vnd.comicbook+zip', 'application/comicbook+zip'], true)) continue;
             // An inaccessible sibling is not proof that a sidecar is exclusive.
             if (!$node->isReadable()) return true;

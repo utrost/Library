@@ -60,6 +60,42 @@ final class ArchiveCoverService {
     }
 
     /** @return array<string,mixed> */
+    public function readCbr(\OCP\Files\File $file, bool $cover): array {
+        $limit = (int)$this->limits['maxSourceBytes'];
+        if ($file->getSize() > $limit) {
+            return $this->blocked('blocked-resource-limit', 'CBR exceeds archive limits');
+        }
+        $source = $file->fopen('rb');
+        if (!is_resource($source)) {
+            return $this->blocked('blocked-read', 'Could not open CBR archive');
+        }
+        $temporary = null;
+        try {
+            // Pass local streams by descriptor. Spool other backends with the same byte ceiling.
+            $stat = fstat($source);
+            if (($stat['size'] ?? 0) > $limit) return $this->blocked('blocked-resource-limit', 'CBR exceeds archive limits');
+            if (stream_get_meta_data($source)['wrapper_type'] !== 'plainfile' || (($stat['mode'] ?? 0) & 0170000) !== 0100000) {
+                $temporary = tempnam(sys_get_temp_dir(), 'library-cbr-');
+                if ($temporary === false || !$this->copyArchiveSource($source, $temporary)) return $this->blocked('blocked-read', 'Could not stage bounded CBR archive');
+                fclose($source);
+                $source = fopen($temporary, 'rb');
+                if (!is_resource($source)) return $this->blocked('blocked-read', 'Could not open CBR archive');
+            }
+            $outputLimit = $cover ? self::MAX_EXTRACTED_BYTES : self::MAX_METADATA_BYTES;
+            $result = $this->runCommand(['/usr/bin/python3', '-I', __DIR__ . '/../Metadata/reader/cbr.py', $cover ? 'cover' : 'metadata',
+                (string)$limit, (string)self::MAX_ENTRY_COUNT, (string)self::MAX_METADATA_BYTES, (string)$outputLimit,
+                (string)self::MAX_EXPANSION_RATIO, (string)self::MAX_UNCOMPRESSED_BYTES], $outputLimit, $source);
+            if ($result['timedOut']) return $this->blocked('blocked-extractor-timeout', 'CBR extractor timed out');
+            if ($result['limitExceeded'] || $result['exitCode'] === 3) return $this->blocked('blocked-resource-limit', 'CBR exceeds archive limits');
+            if ($result['exitCode'] === 4 || $result['exitCode'] === 127) return $this->blocked('blocked-missing-archive-extractor', 'CBR extractor unavailable');
+            if ($result['exitCode'] !== 0) return $this->blocked('blocked-invalid-archive', 'Unreadable or unsupported CBR archive');
+            return ['status' => 'ok', 'content' => $result['stdout']];
+        } finally {
+            if (is_resource($source)) fclose($source);
+            if (is_string($temporary)) @unlink($temporary);
+        }
+    }
+
     public function environmentCapabilities(): array {
         return [
             'phpZipArchive' => class_exists(\ZipArchive::class),
@@ -305,7 +341,7 @@ final class ArchiveCoverService {
     }
 
     /** @param array<int,string> $command @return array{exitCode:int,stdout:string,stderr:string,timedOut:bool,limitExceeded:bool} */
-    private function runCommand(array $command, int $stdoutLimit): array {
+    private function runCommand(array $command, int $stdoutLimit, mixed $source = null): array {
         $empty = ['exitCode' => 127, 'stdout' => '', 'stderr' => '', 'timedOut' => false, 'limitExceeded' => false];
         $process = null;
         $pipes = [];
@@ -317,7 +353,9 @@ final class ArchiveCoverService {
                 return $empty;
             }
             $spawnCommand = [$setsid, '--', ...$command];
-            $process = proc_open($spawnCommand, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, null, ['bypass_shell' => true]);
+            $descriptors = [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
+            if (is_resource($source)) $descriptors[3] = $source;
+            $process = proc_open($spawnCommand, $descriptors, $pipes, null, null, ['bypass_shell' => true]);
             if (!is_resource($process)) { return $empty; }
             $initialStatus = proc_get_status($process);
             $processGroup = (int)($initialStatus['pid'] ?? 0);
