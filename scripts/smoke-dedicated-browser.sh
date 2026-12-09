@@ -37,10 +37,10 @@ browser_tests() {
 
 if [[ "$suite" == incoming || "$suite" == scale ]]; then
     python3 scripts/generate-mixed-publications.py "$work/books" 4
-    install_fixture "$work/books/mixed-pdf-0001.pdf" library-fixture.pdf
 fi
 
 if [[ "$suite" == incoming ]]; then
+    install_fixture "$work/books/mixed-pdf-0001.pdf" library-fixture.pdf
     install_fixture tests/php/incoming_workflow_fixture.php incoming-fixture.php
     fixture_php /tmp/incoming-fixture.php seed > "$work/incoming.json"
     browser_tests incoming tests/gui/details/incoming-workflow.spec.ts
@@ -64,7 +64,8 @@ else
     PW_USER=library-scale PW_PASSWORD=Disposable-scale-2026 PW_SCALE_FIXTURE=1 \
         browser_tests catalogue-scale tests/gui/details/curation-scale.spec.ts
 
-    LIBRARY_BOUNDARY_EVIDENCE="$work/boundary" LIBRARY_KEEP_BOUNDARY_FIXTURE=1 \
+    install_fixture "$work/books/mixed-epub-0002.epub" library-fixture.epub
+    LIBRARY_BOUNDARY_FORMAT=epub LIBRARY_BOUNDARY_EVIDENCE="$work/boundary" LIBRARY_KEEP_BOUNDARY_FIXTURE=1 \
         bash scripts/smoke-curation-boundary.sh
     PW_CURATION_BOUNDARY_FIXTURE="$work/boundary/fixture.json" \
         browser_tests organisation-boundary tests/gui/details/curation-boundary.spec.ts
