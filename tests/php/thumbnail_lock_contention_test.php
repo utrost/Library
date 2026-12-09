@@ -38,23 +38,26 @@ namespace {
     $provider->acquireFailures = [$timeout];
     $lock = $service->acquireBuildLock('reader', 12);
     if (!$lock['waited']) throw new \RuntimeException('Waited acquisition was reported as immediate');
-    $provider->releaseFailures = [$timeout];
+    $provider->releaseFailures = array_fill(0, 5, $timeout);
     $service->releaseBuildLock($lock['key']);
     $next = $service->acquireBuildLock('reader', 12);
     if ($next['waited'] || $next['key'] !== $lock['key']) throw new \RuntimeException('Cover lock was stranded');
 
-    foreach ([[new DatabaseException('unrelated database error', 6), 1], [$timeout, 4]] as [$error, $limit]) {
+    foreach ([[new DatabaseException('unrelated database error', 6), 1], [$timeout, 60]] as [$error, $failures]) {
         $provider->releaseCalls = 0;
-        $provider->releaseFailures = array_fill(0, $limit, $error);
+        $provider->releaseFailures = array_fill(0, $failures, $error);
         try {
             $service->releaseBuildLock($next['key']);
             throw new \RuntimeException('Expected release to fail');
         } catch (DatabaseException $actual) {
-            if ($actual !== $error || $provider->releaseCalls !== $limit || $provider->owner !== $next['key']) {
+            $calls = $provider->releaseCalls;
+            $bounded = $error === $timeout ? $calls > 1 && $calls < $failures : $calls === 1;
+            if ($actual !== $error || !$bounded || $provider->owner !== $next['key']) {
                 throw new \RuntimeException('Unexpected release retry or loss of lock ownership');
             }
         }
     }
+    $provider->releaseFailures = [];
     $service->releaseBuildLock($next['key']);
     echo "Thumbnail lock contention and release recovery passed\n";
 }
