@@ -10,7 +10,7 @@ function textApp(enabled: boolean) {
   execFileSync('docker', ['exec', '-u', 'www-data', container, 'php', 'occ', `app:${enabled ? 'enable' : 'disable'}`, 'text'], { timeout: 30000 })
 }
 
-for (const suffix of ['', ' @mobile']) for (const enabled of [true, false]) test(`linked reading note with Text ${enabled ? 'enabled' : 'disabled'}` + suffix, async ({ page }, info) => {
+for (const suffix of ['', ' @mobile']) for (const enabled of [true, false]) test(`linked reading note with Text ${enabled ? 'enabled' : 'disabled'}` + suffix, { tag: '@dedicated-fixture' }, async ({ page }, info) => {
   test.setTimeout(90000)
   const fixture = JSON.parse(readFileSync(requiredEnvironment('PW_CURATION_HTTP_FIXTURE'), 'utf8'))
   expect(fixture.owner).toMatch(/^library-http-owner-/)

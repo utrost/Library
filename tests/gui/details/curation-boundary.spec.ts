@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { attachCheckpoint, requiredEnvironment } from '../fixtures/nextcloud'
 
-for (const suffix of ['', ' @mobile']) test('maximum organisation review stays paginated and responsive' + suffix, async ({ page }, info) => {
+for (const suffix of ['', ' @mobile']) test('maximum organisation review stays paginated and responsive' + suffix, { tag: '@dedicated-fixture' }, async ({ page }, info) => {
   const fixture = JSON.parse(readFileSync(requiredEnvironment('PW_CURATION_BOUNDARY_FIXTURE'), 'utf8'))
   expect(fixture.uid).toMatch(/^library-bulk-boundary-/)
   await page.goto('/login')
