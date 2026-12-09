@@ -138,6 +138,7 @@ final class ItemService {
         private ?MetadataValueMappingService $valueMappings = null,
         private ?ChangeHistoryService $changeHistory = null,
         private ?IConfig $config = null,
+        private ?\OCA\Library\Reader\ReadingActivity $readingActivity = null,
     ) {
     }
 
@@ -1268,8 +1269,25 @@ final class ItemService {
         $recentQuery->orderBy('i.library_file_id', 'DESC')
             ->addOrderBy('i.id', 'DESC');
 
+        $activity = $this->readingActivity?->recent($userId, $rowLimit) ?? [];
+        $continue = [];
+        if ($activity) {
+            $saved = $this->catalogueQueryBuilder($userId, []);
+            $saved->andWhere($saved->expr()->in('i.id', $saved->createNamedParameter(array_keys($activity), IQueryBuilder::PARAM_INT_ARRAY)));
+            $items = array_column($this->fetchBoundedCatalogueRows($saved, $rowLimit, $userId), null, 'id');
+            foreach ($activity as $id => $state) {
+                if (isset($items[$id])) $continue[$id] = $items[$id] + ['readingActivity' => $state];
+            }
+        }
+        if (count($continue) < $rowLimit) {
+            foreach ($this->fetchBoundedCatalogueRows($continueQuery, $rowLimit, $userId) as $item) {
+                $continue[$item['id']] ??= $item;
+                if (count($continue) >= $rowLimit) break;
+            }
+        }
+
         return [
-            'continueReading' => $this->fetchBoundedCatalogueRows($continueQuery, $rowLimit, $userId),
+            'continueReading' => array_values($continue),
             'recentlyAdded' => $this->fetchBoundedCatalogueRows($recentQuery, $rowLimit, $userId),
         ];
     }

@@ -9,7 +9,7 @@ for (const edition of [2, 3]) {
     await login(page)
     await page.goto('/apps/library/?details=' + id)
     const opened = page.waitForEvent('popup')
-    await page.getByRole('link', {name: 'Open', exact: true}).first().click()
+    await page.getByRole('link', {name: /^(Open|Resume reading)$/}).first().click()
     const reader = await opened
     await expect(reader).toHaveURL(new RegExp('/items/' + id + '/read'))
     await reader.getByText('Contents', {exact: true}).click()
@@ -70,6 +70,7 @@ test('reading resources recheck the account and reject stale positions @reader',
     expect((await visitor.goto(path))?.status()).toBe(404)
     await expect(visitor.getByText('This EPUB is unavailable. Check your access in Files.')).toBeVisible()
     expect((await visitor.request.get(path + '/image?resource=Book%2FArt%2Fcover.png')).status()).toBe(404)
+    expect((await visitor.request.get(path + '/history')).status()).toBe(404)
     const result = await visitor.evaluate(async path => (await fetch(path + '/position', {
       method: 'POST', headers: {requesttoken: document.head.dataset.requesttoken!},
       body: new URLSearchParams({revision:'fixture', version:'fixture', chapter:'0', block:'0', fraction:'0'}),
@@ -140,4 +141,40 @@ test('reading checkpoints survive reflow, retry and an older open tab @reader', 
     await expect(area).toHaveAttribute('data-block', '0')
     await expect(area).toHaveAttribute('data-fraction', '0')
   } finally { await context.close() }
+})
+
+test('continue reading and recover a previous checkpoint from book details @reader', async ({page}) => {
+  test.skip(!process.env.PW_READER_EPUB3_ID, 'Requires the synthetic reader fixtures')
+  const id = requiredPositiveIntegerEnvironment('PW_READER_EPUB3_ID')
+  const path = '/apps/library/items/' + id + '/read'
+  await login(page)
+  await page.goto(path + '?chapter=1')
+  await expect(page.locator('.lr-scroll')).toHaveAttribute('data-ready', '')
+  for (const number of [10, 40]) {
+    const saved = page.waitForResponse(r => r.url().endsWith('/read/position') && r.ok())
+    await page.getByText(new RegExp('^Passage ' + number + '\\.')).evaluate(el => el.scrollIntoView())
+    await saved
+  }
+  const widget = await page.request.get('/ocs/v2.php/apps/dashboard/api/v1/widget-items?format=json&widgets[]=library&limit=7',
+    {headers:{'OCS-APIRequest':'true'}})
+  expect(widget.ok()).toBeTruthy()
+  expect((await widget.json()).ocs.data.library.some((row: {link:string}) => new URL(row.link).pathname.endsWith(path))).toBeTruthy()
+  await page.goto('/apps/library/?home=1')
+  const card = page.locator('.library-home-card').filter({has:page.locator('a[href$="/items/' + id + '/read"]')})
+  await expect(card.getByRole('link', {name:'Resume reading'})).toBeVisible()
+  await expect(card.getByText(/Section 2 of/)).toBeVisible()
+  await card.locator('.library-cover-title-button').click()
+  const activity = page.locator('.library-reading-activity')
+  await expect(activity).toBeVisible()
+  await activity.getByText('Reading history', {exact:true}).focus()
+  await page.keyboard.press('Enter')
+  const older = activity.getByRole('button', {name:'Restore this place'}).first()
+  await expect(older).toBeVisible()
+  await older.click()
+  await expect(activity.getByRole('status')).toContainText('Place restored')
+  await page.goto(path)
+  await expect(page.locator('.lr-scroll')).toHaveAttribute('data-ready', '')
+  const distance = await page.getByText(/^Passage 10\./).evaluate(el =>
+    Math.abs(el.getBoundingClientRect().top - el.closest('.lr-scroll')!.getBoundingClientRect().top))
+  expect(distance).toBeLessThan(35)
 })
