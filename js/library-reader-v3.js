@@ -51,19 +51,23 @@
         }
 
         // Locate the first visible character, even halfway through a long reflowed paragraph.
-        // Keep a DOM Range only for the open chapter. Server bookmarks retain their existing format.
         function captureAnchor() {
             if (view.scrollTop <= 1) return null
             const [index, fraction] = place()
             const edge = view.getBoundingClientRect().top + 2
-            let element = blocks[index]
-            if (element.getBoundingClientRect().bottom <= edge && blocks[index + 1]) element = blocks[index + 1]
+            let textBlock = index
+            if (blocks[index].getBoundingClientRect().bottom <= edge && blocks[index + 1]) textBlock++
+            const element = blocks[textBlock]
+            let priorLength = 0
             const range = document.createRange()
             const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
             for (let node = walker.nextNode(); node; node = walker.nextNode()) {
                 if (!node.length) continue
                 range.selectNodeContents(node)
-                if (range.getBoundingClientRect().bottom <= edge) continue
+                if (range.getBoundingClientRect().bottom <= edge) {
+                    priorLength += node.length
+                    continue
+                }
                 let low = 0, high = node.length - 1
                 while (low < high) {
                     const mid = Math.floor((low + high) / 2)
@@ -75,7 +79,8 @@
                 range.setStart(node, low)
                 range.setEnd(node, low + 1)
                 const rect = range.getBoundingClientRect()
-                if (rect.height) return {range, offset: rect.top - edge}
+                if (rect.height) return {index, fraction, range, offset: rect.top - edge, textBlock, character: priorLength + low}
+                priorLength += node.length
             }
             return {index, fraction}
         }
@@ -90,9 +95,28 @@
             } else restoreBlock(anchor.index, anchor.fraction)
         }
 
+        function restoreText() {
+            if (!state.character || !blocks[state.textBlock]) return false
+            const walker = document.createTreeWalker(blocks[state.textBlock], NodeFilter.SHOW_TEXT)
+            let remaining = Number(state.character)
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                if (remaining < node.length) {
+                    const range = document.createRange()
+                    range.setStart(node, remaining)
+                    range.setEnd(node, remaining + 1)
+                    const rect = range.getBoundingClientRect()
+                    if (!rect.height) return false
+                    restoreAnchor({range, offset: rect.height * Number(state.inset) / 1000})
+                    return true
+                }
+                remaining -= node.length
+            }
+            return false
+        }
+
         const fragment = location.hash ? document.getElementById(location.hash.slice(1)) : null
         if (fragment && article.contains(fragment)) fragment.scrollIntoView({block: 'start'})
-        else if (Number(state.block) || Number(state.fraction)) {
+        else if (!restoreText() && (Number(state.block) || Number(state.fraction))) {
             restoreBlock(Math.min(blocks.length - 1, Number(state.block)), Number(state.fraction))
         }
 
@@ -129,16 +153,42 @@
             if (view.clientWidth !== width || view.clientHeight !== height) restoreLayout()
         }).observe(view)
         let stopped = false, inFlight = null, timer = null
-        let pending = state.explicit === '1' ? place() : null
-        let last = pending ? '' : place().join(':')
+        function id() {
+            return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
+        }
+        let device = preference('device')
+        if (!/^[0-9a-f]{32}$/.test(device)) {
+            device = id()
+            try { localStorage.setItem('library-reader-device', device) } catch {}
+        }
+        function locationFields() {
+            const fields = {block: anchor?.index ?? 0, fraction: anchor?.fraction ?? 0}
+            if (anchor?.range) {
+                const relative = Math.round(anchor.offset * 1000 / anchor.range.getBoundingClientRect().height)
+                if (Math.abs(relative) <= 1000) Object.assign(fields, {textBlock: anchor.textBlock, character: anchor.character, inset: relative})
+            }
+            return fields
+        }
+        function checkpoint() {
+            const fields = locationFields()
+            return {key: JSON.stringify(fields), fields, event: id(), clientTime: Math.floor(Date.now() / 1000)}
+        }
+        // Only a chapter turn originating in this tab is a reading action. A direct link is an open.
+        let turned = false
+        try {
+            turned = state.explicit === '1' && sessionStorage.getItem('library-reader-turn') === location.href
+            sessionStorage.removeItem('library-reader-turn')
+        } catch {}
+        let pending = turned ? checkpoint() : null
+        let last = pending ? '' : JSON.stringify(locationFields())
         async function flush() {
             clearTimeout(timer)
             while (inFlight) await inFlight
-            if (!pending) return
-            const [block, fraction] = pending
-            const key = block + ':' + fraction
-            if (stopped || key === last) return
-            const body = new URLSearchParams({revision: state.revision, version: state.version, chapter: state.chapter, block, fraction})
+            const write = pending
+            if (!write || stopped || write.key === last) return
+            const body = new URLSearchParams({...write.fields, revision: state.revision, version: state.version,
+                chapter: state.chapter, resource: state.resource, total: state.total, pageToken: state.pageToken,
+                device, event: write.event, clientTime: write.clientTime})
             const persist = async () => {
                 try {
                     const response = await fetch(state.position, {
@@ -148,8 +198,8 @@
                     if (response.status === 409) stopped = true
                     if (!response.ok) throw Error()
                     state.version = (await response.json()).version
-                    last = key
-                    if (pending?.join(':') === key) pending = null
+                    last = write.key
+                    if (pending === write) pending = null
                     status.hidden = true
                 } catch {
                     status.textContent = stopped ? state.conflict : state.unsaved
@@ -170,12 +220,12 @@
             } else if (view.scrollTop !== knownTop) {
                 knownTop = view.scrollTop
                 anchor = captureAnchor()
-                pending = place()
+                pending = checkpoint()
                 schedule()
             }
         }
         view.addEventListener('scroll', recordScroll, {passive: true})
-        if (state.explicit === '1') schedule()
+        if (turned) schedule()
         document.addEventListener('visibilitychange', () => { if (document.hidden) flush() })
 
         shell.addEventListener('click', async event => {
@@ -183,6 +233,10 @@
             if (!link || event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
             event.preventDefault()
             await flush()
+            const target = new URL(link.href)
+            if (target.origin === location.origin && target.pathname === location.pathname && target.searchParams.has('chapter')) {
+                try { sessionStorage.setItem('library-reader-turn', link.href) } catch {}
+            }
             location.assign(link.href)
         })
         for (const [panel, other] of [[appearance, contents], [contents, appearance]]) {
