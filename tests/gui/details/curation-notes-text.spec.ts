@@ -37,8 +37,15 @@ for (const suffix of ['', ' @mobile']) for (const enabled of [true, false]) test
     if (enabled) {
       const editor = notePage.locator('.tiptap.ProseMirror[role="textbox"]')
       await expect(editor).toBeVisible({ timeout: 30000 })
-      await expect(editor).toContainText(fixture.textNoteTitle)
-      await expect(editor.locator('img')).toHaveCount(0)
+      const heading = editor.getByRole('heading', { level: 1 })
+      await expect(heading).toBeVisible()
+      // Text inserts section links and live collaborator names inside the heading.
+      await expect.poll(() => heading.evaluate(node => {
+        const content = node.cloneNode(true) as HTMLElement
+        content.querySelectorAll('.ProseMirror-widget').forEach(widget => widget.remove())
+        return content.textContent
+      })).toBe(fixture.textNoteTitle)
+      await expect(editor.locator('img[src], img[srcset]')).toHaveCount(0)
       await expect(editor.locator('a[href*="example.invalid"]')).toHaveCount(0)
     } else {
       await expect(notePage.locator('#app-content-vue, #app-content').first()).toBeVisible()
