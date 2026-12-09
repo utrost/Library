@@ -14,6 +14,40 @@
         <button type="submit"><?php p($l->t('Connect reader')); ?></button>
     </form>
     <p><?php p($l->t('Disconnecting a device here removes its Library catalogue access. Revoke the app password in Security settings to disconnect it from Nextcloud.')); ?></p>
+    <h3><?php p($l->t('KOReader progress sync')); ?></h3>
+    <p><?php p($l->t('Use a separate login for each device. In KOReader choose Progress sync, set the custom sync server, then log in. Use binary document matching.')); ?></p>
+    <label><?php p($l->t('Custom sync server')); ?>
+        <input type="url" readonly size="48" value="<?php p($_['syncServer']); ?>">
+    </label>
+    <form method="post" action="<?php p($_['create']); ?>" data-ko-create>
+        <input type="hidden" name="adapter" value="koreader">
+        <label><?php p($l->t('KOReader device name')); ?><input name="label" required maxlength="80" autocomplete="off"></label>
+        <button type="submit"><?php p($l->t('Create sync login')); ?></button>
+    </form>
+    <div hidden data-ko-secret>
+        <p><?php p($l->t('Copy these credentials into this device now. The password is shown once.')); ?></p>
+        <label><?php p($l->t('Sync username')); ?><input readonly name="login" spellcheck="false"></label>
+        <label><?php p($l->t('Sync password')); ?><input readonly name="password" spellcheck="false" autocomplete="off"></label>
+        <button type="button" data-done><?php p($l->t('Done')); ?></button>
+    </div>
+    <details>
+        <summary><?php p($l->t('Books to sync with KOReader')); ?></summary>
+        <p><?php p($l->t('Enter the publication number from the book details URL. For a shared book also enter the grant number from its OPDS download URL. Library checks access on every sync.')); ?></p>
+        <form method="post" action="<?php p($_['bind']); ?>" data-bind>
+            <label><?php p($l->t('Library publication number')); ?><input type="number" min="1" name="itemId" required></label>
+            <label><?php p($l->t('Shared grant number (optional)')); ?><input type="number" min="0" name="grant" value="0"></label>
+            <button type="submit"><?php p($l->t('Enable progress sync for this book')); ?></button>
+        </form>
+        <ul data-documents data-forget-url="<?php p($_['forget']); ?>">
+            <?php foreach ($_['bindings'] as $binding): ?>
+                <li><?php p($l->t('Library publication number') . ' ' . $binding['item_id']); ?>
+                    <button type="button" data-forget="<?php p($binding['digest']); ?>"><?php p($l->t('Stop syncing this book')); ?></button>
+                </li>
+            <?php endforeach; ?>
+        </ul>
+        <?php if ($_['next']): ?><a href="<?php p($_['next']); ?>"><?php p($l->t('More books')); ?></a><?php endif; ?>
+    </details>
+    <p><?php p($l->t('OPDS supports browsing and downloads. KOReader sync saves the exact position between KOReader devices for books you enable. Annotations stay in your reading app.')); ?></p>
     <?php if ($_['devices']): ?>
         <ul>
         <?php foreach ($_['devices'] as $device): ?>
