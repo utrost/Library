@@ -14,7 +14,7 @@ export function releaseFrontendFiles(_version) {
   return [
     'css/style.css',
     'css/library-reader-v2.css',
-    'js/library-reader-v2.js',
+    'js/library-reader-v3.js',
     'css/dashboard.css',
     'js/library-dashboard.js',
     'css/ui-contract.css',

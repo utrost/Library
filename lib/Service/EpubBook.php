@@ -83,12 +83,16 @@ final class EpubBook extends EpubResources {
         return [];
     }
 
-    public function chapter(?int $requested, string $readUrl, string $imageUrl): array {
+    public function chapter(?int $requested, string $readUrl, string $imageUrl, ?string $resource = null): array {
         $index = $requested ?? 0;
+        if ($resource !== null && (!isset($this->spine[$index]) || hash('sha256', $this->spine[$index]) !== $resource)) {
+            $index = array_search($resource, array_map(static fn ($path) => hash('sha256', $path), $this->spine), true);
+            if ($index === false) throw new \OutOfBoundsException();
+        }
         if (!isset($this->spine[$index])) throw new \OutOfBoundsException();
         $path = $this->spine[$index];
         $toc = $this->contents();
-        $result = ['chapter' => $index, 'total' => count($this->spine), 'contents' => $toc];
+        $result = ['chapter' => $index, 'total' => count($this->spine), 'contents' => $toc, 'resource' => hash('sha256', $path)];
         try {
             return $result + ['markup' => $this->renderChapter($path, $readUrl, $imageUrl)];
         } catch (\UnexpectedValueException|\LengthException $e) {

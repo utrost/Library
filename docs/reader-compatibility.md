@@ -8,7 +8,7 @@ Library saves your place privately after you navigate or pause scrolling. Open t
 
 The preview supports reflowable EPUB 2 and EPUB 3 on personal shelves, including supported external Files mounts. Chapters retain headings, lists, emphasis, internal links and local JPEG, PNG, GIF or WebP illustrations. Library supplies the typography. Embedded scripts, remote media, DRM, fixed-layout reproduction and publisher styles fall outside the preview.
 
-A request opens one authorized book and reads the package and requested chapter or illustration. Local files can use the open file descriptor directly. Other storage can require a temporary copy per request. The archive limit is 256 MiB and 10,000 entries. The reader limits chapter markup to 2 MiB and individual illustrations to 10 MiB. Browsing the catalogue queues no reader work. The reader writes positions into private Library app data and leaves the book file untouched.
+A request opens one authorized book and reads the package and requested chapter or illustration. Local files can use the open file descriptor directly. Other storage can require a temporary copy per request. The archive limit is 256 MiB and 10,000 entries. The reader limits chapter markup to 2 MiB and individual illustrations to 10 MiB. Browsing the catalogue queues no reader work. The reader stores positions in private account records. Older preview positions remain available. [Personal reading positions](reading-state.md)
 
 ## Nextcloud Files handoff
 
