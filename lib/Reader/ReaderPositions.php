@@ -23,6 +23,17 @@ final class ReaderPositions {
         }
     }
 
+    /** One folder lookup per archive worker. Avoid probing every book when no legacy store exists. */
+    private array $archiveFolders = [];
+
+    public function hasLegacyPosition(string $uid, int $itemId): bool {
+        if (!array_key_exists($uid,$this->archiveFolders)) {
+            try { $this->archiveFolders[$uid] = $this->folder($uid); }
+            catch (NotFoundException) { $this->archiveFolders[$uid] = null; }
+        }
+        return $this->archiveFolders[$uid]?->fileExists($itemId . '.json') ?? false;
+    }
+
     public function get(string $uid, int $itemId): string {
         try {
             return $this->folder($uid)->getFile($itemId . '.json')->getContent();
@@ -50,6 +61,7 @@ final class ReaderPositions {
     }
 
     public function deleteUser(string $uid): void {
+        unset($this->archiveFolders[$uid]);
         try { $this->folder($uid)->delete(); } catch (NotFoundException) {}
     }
 }

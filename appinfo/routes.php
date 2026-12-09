@@ -192,6 +192,8 @@ return [
         ['name' => 'reader_connection#create', 'url' => '/reading-apps/devices', 'verb' => 'POST'],
         ['name' => 'reader_connection#revoke', 'url' => '/reading-apps/devices/disconnect', 'verb' => 'POST'],
         ['name' => 'reader_connection#bind', 'url' => '/reading-apps/documents', 'verb' => 'POST'],
+        ['name' => 'reader_connection#clear', 'url' => '/reading-apps/activity/clear', 'verb' => 'POST'],
+        ['name' => 'reader_connection#restored', 'url' => '/reading-apps/documents/restored', 'verb' => 'POST'],
         ['name' => 'reader_connection#forget', 'url' => '/reading-apps/documents/forget', 'verb' => 'POST'],
         ['name' => 'koreader#auth', 'url' => '/koreader/users/auth', 'verb' => 'GET'],
         ['name' => 'koreader#push', 'url' => '/koreader/syncs/progress', 'verb' => 'PUT'],

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Transfer personal EPUB and KOReader checkpoints with curation archives, review file identity before restore and clear your reading history from personal settings.
+
 - Sync a book’s exact reading position between KOReader devices using a separate login per device. Enable the books you want to sync in personal settings.
 
 - Connect a reading app to a private OPDS catalogue. Browse books, authors, series, genres, lists and shared shelves, search, download by byte range and disconnect each device from personal settings.
