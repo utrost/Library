@@ -102,6 +102,13 @@ class ScanJob extends QueuedJob {
             if ($this->scanJobService->isCancelled($userId, $jobId)) {
                 return;
             }
+            if ($scopeType === 'root' && $result['errors'] !== []) {
+                $metrics = [...$result, 'errors' => count($result['errors'])];
+                if ($this->scanJobService->failJob($userId, $jobId, implode("\n", $result['errors']), $metrics)) {
+                    $this->logTerminal('failed', $userId, $jobId, $scopeType, $metrics, $progressWrites, $cancelChecks, $queueWaitMs);
+                }
+                return;
+            }
             if ($this->scanJobService->finishJob($userId, $jobId, $result)) {
                 $acknowledged = true;
                 if ($result['errors'] === [] && isset($result['journalSnapshot']) && is_array($result['journalSnapshot'])) {
