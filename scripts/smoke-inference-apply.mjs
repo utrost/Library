@@ -35,7 +35,7 @@ try {
   const ready=async()=>{await expect(panel).toHaveAttribute('aria-busy','false',{timeout:30000});await expect(approval).toHaveAttribute('aria-busy','false')}
   const open=async()=>{await page.goto(`${upstream}/apps/library/?infer=1`);await ready();await panel.getByRole('combobox',{name:'Shelf',exact:true}).selectOption(String(state.rootId));await ready();await panel.locator('.library-inference-configuration > summary').click();await panel.locator('.library-inference-customize > summary').click();await panel.getByRole('combobox',{name:'Rule editor',exact:true}).selectOption('pattern');await panel.getByRole('textbox',{name:'Advanced pattern',exact:true}).fill('%genre%/%series%/%seriesNumber%_%title%.%extension%');await worklist.locator('.library-inference-worklist-row select').first().selectOption('current-draft')}
   const review=async()=>{
-   for(const label of ['Genre','Series','Part in series']) await worklist.locator('.library-inference-worklist-row').first().getByRole('checkbox',{name:new RegExp(`^${label}:`)}).check()
+   for(const label of ['Genre','Series','Part in series']) await worklist.locator('.library-inference-worklist-row').first().getByRole('checkbox',{name:new RegExp(`^${label} (Add|Replace) `)}).check()
    await expect(approval.getByRole('button',{name:'Review selected changes (3)',exact:true})).toBeEnabled()
    const response=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/inference/batches')&&r.request().method()==='POST')
    await approval.getByRole('button',{name:'Review selected changes (3)',exact:true}).click()
@@ -49,7 +49,7 @@ try {
   await expect(worklist.locator('.library-inference-worklist-row input[type=checkbox]')).toHaveCount(4)
   let plan=await review()
   await expect(approval.getByRole('button',{name:'Review selected changes (3)',exact:true})).toBeDisabled()
-  const replaceTitle=worklist.locator('.library-inference-worklist-row').first().getByRole('checkbox',{name:/^Title:/})
+  const replaceTitle=worklist.locator('.library-inference-worklist-row').first().getByRole('checkbox',{name:/^Title Replace /})
   await replaceTitle.check();await expect(approval.locator('.library-inference-confirm')).toHaveCount(0)
   await replaceTitle.uncheck();plan=await review()
   const confirmed=approval.getByRole('region',{name:'Confirmed change review',exact:true})

@@ -4,67 +4,9 @@ declare(strict_types=1);
 
 namespace OCA\Library\Service;
 
-use DOMDocument;
 use DOMElement;
-use DOMXPath;
-use ZipArchive;
 
-/** Read metadata and referenced resources from an already budget-checked archive. */
-final class EpubCoverReader {
-    private int $metadataLeft = ArchiveCoverService::MAX_METADATA_BYTES;
-
-    public function __construct(
-        private ArchiveCoverService $archives,
-        private ZipArchive $zip,
-        private int $sourceBytes,
-    ) {}
-
-    private function read(string $path, int $limit): ?string {
-        if (!$this->archives->isSafeZipMemberName($path)) {
-            return null;
-        }
-        $stat = $this->zip->statName($path);
-        if (!$stat || $stat['size'] > $limit || !$this->archives->entryWithinBudget($stat['size'], $stat['comp_size'], $this->sourceBytes)) {
-            return null;
-        }
-        return $this->archives->readZipEntryBounded($this->zip, $path, $limit);
-    }
-
-    private function xml(string $path): ?DOMXPath {
-        $bytes = $this->read($path, $this->metadataLeft);
-        if ($bytes === null || $bytes === '') {
-            return null;
-        }
-        $this->metadataLeft -= strlen($bytes);
-        $document = new DOMDocument();
-        // Keep external resolution, DTD loading and entity substitution disabled.
-        if (!@$document->loadXML($bytes, LIBXML_NONET) || $document->doctype?->entities->length > 0) {
-            return null;
-        }
-        return new DOMXPath($document);
-    }
-
-    private function resolve(string $from, string $href): ?string {
-        $path = rawurldecode(explode('#', trim($href), 2)[0]);
-        if ($path === '' || $path[0] === '/' || str_contains($path, '\\') || str_contains($path, ':')) {
-            return null;
-        }
-        $parts = explode('/', $from);
-        array_pop($parts);
-        foreach (explode('/', $path) as $segment) {
-            if ($segment === '..') {
-                if (!$parts) {
-                    return null;
-                }
-                array_pop($parts);
-            } elseif ($segment !== '.' && $segment !== '') {
-                $parts[] = $segment;
-            }
-        }
-        $resolved = implode('/', $parts);
-        return $this->archives->isSafeZipMemberName($resolved) ? $resolved : null;
-    }
-
+final class EpubCoverReader extends EpubResources {
     private function raster(?string $path, string $reason): ?array {
         $bytes = $path === null ? null : $this->read($path, ArchiveCoverService::MAX_EXTRACTED_BYTES);
         $image = $bytes === null ? null : $this->archives->validateExtractedCover($bytes);
