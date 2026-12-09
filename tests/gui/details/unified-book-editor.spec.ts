@@ -202,8 +202,12 @@ test('stages book fields and linked names, saves once, and rejects a stale tab @
     expect((await snapshot(page, itemId)).title).toBe(editedTitle)
 
     await provenance.locator('summary').first().click()
-    await expect(provenance.locator('.library-full-details-source-values dt').filter({ hasText: 'Creator credit in file' })).toBeVisible()
-    await expect(provenance.locator('.library-full-details-source-values')).toContainText(before.creators || '—')
+    await provenance.getByText('Show all scanner provenance', { exact: true }).click()
+    const credit = provenance.locator('.library-scanner-evidence').filter({
+      has: page.getByRole('heading', { name: 'Creator credit in file', exact: true }),
+    })
+    await expect(credit).toBeVisible()
+    await expect(credit).toContainText(before.creators || '—')
     failures.assertNone()
   } finally {
     await restoreBook(page, itemId, before)
