@@ -1,6 +1,7 @@
 """Fixture-only round trips through the provider writer and production document reader."""
 import importlib.util
 from pathlib import Path
+import subprocess
 
 import pytest
 
@@ -55,6 +56,21 @@ def test_pdf_roundtrip_preserves_document_and_unknown_fields(tmp_path):
     assert "Titel" in pdf.root_object["/Metadata"].get_data().decode()
     writer.write(path, PATCH)
     assert len(next(r["json"] for r in extract(path, "pdf", False)["occurrences"] if "json" in r)["provider_records"]) == 1
+
+
+def test_xmp_only_writes_preserve_poppler_document_info(tmp_path):
+    path = tmp_path / "fixture.pdf"
+    fixture(path)
+    def info():
+        return subprocess.check_output(["pdfinfo", "-custom", path])
+
+    original_info = info()
+    assert b"Producer:" in original_info and b"Title:" in original_info
+    for publisher in ("First publisher", "Second publisher"):
+        previous = path.read_bytes()
+        writer.write(path, {**PATCH, "values": {"publisher": [publisher]}})
+        assert path.read_bytes().startswith(previous)
+        assert info() == original_info
 
 
 @pytest.mark.parametrize("kwargs", [{"conflict": True}, {"password": "test"}, {"bibliography":"[]"}, {"signed":True}])
