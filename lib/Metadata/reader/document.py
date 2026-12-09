@@ -1,6 +1,7 @@
 """Read document-level evidence, then derive catalogue values. All processing is local."""
 
 import argparse
+from datetime import date
 import hashlib
 import json
 import posixpath
@@ -381,6 +382,13 @@ def pdf(record, path, inspect_pages):
 
 
 def pdf_history_date(value):
+    # Some PDF Info dictionaries use compact calendar dates without the PDF prefix.
+    if re.fullmatch(r"[0-9]{4}(?:[0-9]{2}){0,2}", value):
+        try:
+            date(int(value[:4]), int(value[4:6] or 1), int(value[6:8] or 1))
+        except ValueError:
+            return value
+        value = "D:" + value
     match = re.fullmatch(
         r"D:(\d{4})(\d{2})?(\d{2})?(\d{2})?(\d{2})?(\d{2})?(Z|[+-]\d{2}(?:'?\d{2}'?)?)?",
         value,
@@ -488,7 +496,7 @@ def normalized(record, package=None):
                 if (
                     key == "fileHistory"
                     and isinstance(value, str)
-                    and value.startswith("D:")
+                    and (value.startswith("D:") or field in ("/CreationDate", "/ModDate"))
                 ):
                     value = pdf_history_date(value)
                 put(key, value, idx)
