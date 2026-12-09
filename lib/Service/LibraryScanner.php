@@ -70,16 +70,18 @@ final class LibraryScanner {
                     try {
                         $folder = $this->resolveRootFolder($userFolder, $path);
                     } catch (NotFoundException) {
-                        // A configured root can itself be deleted. The node event
-                        // proves that path changed, so mark its indexed subtree missing.
-                        $summary['filesMissing'] += $this->fileIndexService->markMissingUnderPathExcept($userId, $rootId, $path, []);
+                        // A vanished mount must never be treated as an empty shelf.
+                        foreach ($roots as $root) {
+                            if ($root['path'] === $path) throw new \RuntimeException('Configured root is unavailable');
+                        }
+                        $summary['filesMissing'] += $this->fileIndexService->markMissingUnderPathExcept($userId, $rootId, $path, [], $this->absenceCheck($userFolder));
                         continue;
                     }
                     $this->scanFolder($userId, $rootId, $folder, $seen, $summary, $indexed, $units,
                         function (int $count, int $traversal, string $current) use ($progress, $roots, &$errors, &$summary): void {
                             $this->reportProgress($progress, count($roots), $count, count($errors), 'Scanning changed directory', $summary, $traversal, $current);
                         });
-                    $summary['filesMissing'] += $this->fileIndexService->markMissingUnderPathExcept($userId, $rootId, $path, $seen);
+                    $summary['filesMissing'] += $this->fileIndexService->markMissingUnderPathExcept($userId, $rootId, $path, $seen, $this->absenceCheck($userFolder));
                 } else {
                     $this->scanChangedFileTarget($userId, $rootId, $userFolder, $path, $summary, $indexed, $units, $progress, count($roots));
                 }
@@ -159,7 +161,7 @@ final class LibraryScanner {
                 });
                 $missingStarted = $this->clock->now();
                 try {
-                    $summary['filesMissing'] += $this->fileIndexService->markMissingExcept($userId, $rootId, $seenLibraryFileIds);
+                    $summary['filesMissing'] += $this->fileIndexService->markMissingExcept($userId, $rootId, $seenLibraryFileIds, $this->absenceCheck($userFolder));
                 } finally {
                     $this->metrics['missingUpdateDurationMs'] += $this->clock->elapsedMs($missingStarted);
                 }
@@ -414,47 +416,131 @@ final class LibraryScanner {
         }
     }
 
-    /** Enumerate registered Nextcloud files with bounded public search pages, including submounts. */
+    /** Snapshot public search results before opening live nodes, which can refresh the file cache. */
     private function scanPagedFolder(string $userId, int $rootId, Folder $folder, array &$seenLibraryFileIds, array &$summary, int &$indexed, int &$traversalUnits, ?callable $progress): void {
-        if (!$folder->isReadable()) throw new \RuntimeException('Root is no longer readable');
-        $offset = 0;
-        $etag = $folder->getEtag();
-        $traversalUnits++;
-        if ($progress) $progress($indexed,$traversalUnits,$this->displayPath($folder,$userId));
-        while (true) {
+        $scope = $this->scanScopeIdentity($folder);
+        $manifest = tmpfile();
+        if ($manifest === false) throw new \RuntimeException('Cannot create private scan manifest');
+        $checkpoint = function () use ($folder, $userId, &$indexed, &$traversalUnits, $progress): void {
+            ++$traversalUnits;
+            if ($progress) $progress($indexed, $traversalUnits, $this->displayPath($folder, $userId));
+        };
+        try {
+            $expected = $this->discoverMembership($folder, $manifest, $checkpoint);
+            if (!rewind($manifest)) throw new \RuntimeException('Cannot rewind scan manifest');
+            $processed = hash_init('sha256');
+            while (!feof($manifest)) {
+                $page = [];
+                while (count($page) < ScanSearchQuery::PAGE_SIZE && ($line = fgets($manifest)) !== false) {
+                    hash_update($processed, $line);
+                    $page[] = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
+                }
+                if (!feof($manifest) && count($page) < ScanSearchQuery::PAGE_SIZE) throw new \RuntimeException('Cannot read scan manifest');
+                $observations = $this->fileIndexService->findByFileIds($userId, array_column($page, 0));
+                foreach ($page as [$fileId, $relative, $storageId, $isFile]) {
+                    ++$traversalUnits;
+                    if ($progress) $progress($indexed, $traversalUnits, rtrim($this->displayPath($folder, $userId), '/') . '/' . $relative);
+                    if (!$isFile) continue;
+                    $previous = $observations[$fileId] ?? null;
+                    try {
+                        $node = $folder->get($relative);
+                        if (!$node instanceof File || $node->getId() !== $fileId || $node->getStorage()->getId() !== $storageId) {
+                            throw new \RuntimeException('Source identity changed during scan');
+                        }
+                        if (!$this->includeInTraversal($node, $summary)) continue;
+                        if (!$node->getStorage()->file_exists($node->getInternalPath())) throw new NotFoundException();
+                        if (!$node->isReadable() || !$node->getStorage()->isReadable($node->getInternalPath())) {
+                            throw new \OCP\Files\NotPermittedException();
+                        }
+                        if ($this->isSuppressedOpfSidecar($node)) {
+                            $id = $this->cleanupSuppressedOpfSidecar($userId, $rootId, $node);
+                            if ($id !== null) { $seenLibraryFileIds[] = $id; ++$indexed; }
+                        } elseif ($this->scanFile($userId, $rootId, $node, $seenLibraryFileIds, false, null, $summary, $previous)) {
+                            ++$indexed;
+                        }
+                    } catch (NotFoundException|\OCP\Files\NotPermittedException|\OCP\Files\ForbiddenException $e) {
+                        if ($previous !== null) $seenLibraryFileIds[] = $previous['id'];
+                        $code = $e instanceof NotFoundException ? 'scan_file_unavailable' : 'scan_file_unreadable';
+                        $summary['filesSkipped']++;
+                        SafeDiagnostics::log(SafeDiagnostics::fromThrowable($code, 'Source file skipped during scan.', new \RuntimeException($code),
+                            ['rootId' => $rootId, 'fileId' => $fileId]));
+                    }
+                }
+            }
+
+            if (hash_final($processed) !== $expected) throw new \RuntimeException('Incomplete scan manifest');
+
+            // An unknown-size Local mount can generate a different ETag on every lookup.
+            // Compare membership even on equal ETags (e.g. changes inside nested mounts).
+            $fresh = $folder->getParent()->get($folder->getName());
+            if (!$fresh instanceof Folder || $this->scanScopeIdentity($fresh) !== $scope
+                || $this->discoverMembership($fresh, null, $checkpoint) !== $expected) {
+                throw new \RuntimeException('Root membership changed during scan; retry');
+            }
+            $fresh = $folder->getParent()->get($folder->getName());
+            if (!$fresh instanceof Folder || $this->scanScopeIdentity($fresh) !== $scope) throw new \RuntimeException('Root identity changed during verification');
+        } finally {
+            fclose($manifest);
+        }
+    }
+
+    private function scanScopeIdentity(Folder $folder): array {
+        $storage = $folder->getStorage();
+        if (!$folder->isReadable() || !$storage->is_dir($folder->getInternalPath()) || !$storage->isReadable($folder->getInternalPath())) {
+            throw new \RuntimeException('Root storage is unavailable');
+        }
+        $mounts = [];
+        foreach ($this->rootFolder->getMountsIn($folder->getPath()) as $mount) {
+            $childStorage = $mount->getStorage();
+            if (!$childStorage || !$childStorage->is_dir('') || !$childStorage->isReadable('')) throw new \RuntimeException('Nested storage is unavailable');
+            $mounts[$mount->getMountPoint()] = $childStorage->getId();
+        }
+        ksort($mounts);
+        return [$folder->getId(), $folder->getPath(), $storage->getId(), $mounts];
+    }
+
+    /** @param resource|null $manifest */
+    private function discoverMembership(Folder $folder, $manifest, callable $checkpoint): string {
+        $hash = hash_init('sha256');
+        $lastId = 0;
+        for ($offset = 0; ; $offset += ScanSearchQuery::PAGE_SIZE) {
+            $checkpoint();
             $nodes = $folder->search(new ScanSearchQuery($offset));
             if ($nodes === []) break;
-            $observations = $this->fileIndexService->findByFileIds($userId,array_map(static fn($node)=>(int)$node->getId(),$nodes));
             foreach ($nodes as $node) {
-                $traversalUnits++;
-                $path = $this->displayPath($node,$userId);
-                if ($progress) $progress($indexed,$traversalUnits,$path);
-                if (!$node->isReadable()) throw new \RuntimeException('Source access changed during scan');
-                if (!$node instanceof File || !$this->includeInTraversal($node, $summary)) continue;
-                $expectedId = $node->getId();
+                $id = (int)$node->getId();
                 $relative = $folder->getRelativePath($node->getPath());
-                if ($relative === null) throw new \RuntimeException('Search result outside root');
-                try { $node = $folder->get($relative); }
-                catch (\OCP\Files\NotFoundException) { continue; }
-                if (!$node instanceof File || $node->getId() !== $expectedId || !$node->isReadable()) throw new \RuntimeException('Source identity changed during scan');
-                // Resolve the live node: search cache-jail entries can carry relative storage paths.
-                // Search uses Nextcloud's registered file cache. Check physical existence
-                // so direct storage deletions cannot take the unchanged-fingerprint path.
-                if (!$node->getStorage()->file_exists($node->getInternalPath())) continue;
-                if ($this->isSuppressedOpfSidecar($node)) {
-                    $id = $this->cleanupSuppressedOpfSidecar($userId,$rootId,$node);
-                    if ($id !== null) { $seenLibraryFileIds[]=$id; $indexed++; }
-                } elseif ($this->scanFile($userId,$rootId,$node,$seenLibraryFileIds,false,null,$summary,$observations[(int)$node->getId()] ?? null)) $indexed++;
-                unset($observations[(int)$node->getId()]);
-                if ($progress) $progress($indexed,$traversalUnits,$path);
+                if ($relative === null || $relative === '' || $id <= $lastId) throw new \RuntimeException('Ambiguous or shifted search result');
+                $lastId = $id;
+                $record = json_encode([$id, ltrim($relative, '/'), $node->getStorage()->getId(), $node instanceof File], JSON_THROW_ON_ERROR) . "\n";
+                if ($manifest !== null && fwrite($manifest, $record) !== strlen($record)) throw new \RuntimeException('Cannot write scan manifest');
+                hash_update($hash, $record);
             }
-            unset($node,$nodes,$observations);
-            $offset += 200;
-            // A changing root invalidates offset enumeration: never sweep missing
-            // entries from a traversal that could have skipped a shifted row.
-            $fresh = $folder->getParent()->get($folder->getName());
-            if ($fresh->getEtag() !== $etag) throw new \RuntimeException('Root changed during scan; retry');
         }
+        return hash_final($hash);
+    }
+
+    /** Check both the saved ID and physical path, including cache misses and nested mounts. */
+    private function absenceCheck(Folder $userFolder): callable {
+        return function (int $fileId, string $path) use ($userFolder): bool {
+            foreach ($userFolder->getById($fileId) as $node) {
+                if ($node->getStorage()->file_exists($node->getInternalPath())) return false;
+            }
+            $absolute = rtrim($userFolder->getPath(), '/') . '/' . ltrim($path, '/');
+            $mount = $this->rootFolder->getMount($absolute);
+            $storage = $mount->getStorage();
+            if (!$storage || !$storage->is_dir('') || !$storage->isReadable('')) return false;
+            $internal = trim($mount->getInternalPath($absolute), '/');
+            if ($internal === '' || $storage->file_exists($internal)) return false;
+            // A missing child under an unreadable ancestor is inconclusive.
+            $parent = '';
+            foreach (explode('/', $internal) as $component) {
+                $parent = ltrim($parent . '/' . $component, '/');
+                if (!$storage->file_exists($parent)) return true;
+                if (!$storage->isReadable($parent)) return false;
+            }
+            return false;
+        };
     }
 
     private function emptyChangeSummary(): array {
@@ -464,6 +550,7 @@ final class LibraryScanner {
             'filesUnchanged' => 0,
             'filesMissing' => 0,
             'metadataErrors' => 0,
+            'filesSkipped' => 0,
         ];
     }
 
@@ -625,7 +712,7 @@ final class LibraryScanner {
             } elseif (MetadataFastPathDecision::shouldMarkProcessed($fingerprint, $postExtractionFingerprint, $metadataError)) {
                 $this->fileIndexService->markMetadataProcessed($userId, (int)$indexedFile['id'], $fingerprint, $revision);
             }
-        } catch (ScanCancelledException $e) {
+        } catch (ScanCancelledException|\OCP\DB\Exception|\Doctrine\DBAL\Exception|\PDOException|\OCP\Files\StorageNotAvailableException|\OCP\Files\ConnectionLostException $e) {
             throw $e;
         } catch (Throwable $e) {
             if ($summary !== null) {

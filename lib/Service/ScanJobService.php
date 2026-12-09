@@ -94,6 +94,9 @@ final class ScanJobService {
                 (int)($result['filesMissing'] ?? 0),
                 (int)($result['metadataErrors'] ?? 0),
             );
+        if (!empty($result['filesSkipped'])) {
+            $summary .= sprintf(' (%d source files skipped, see scan diagnostics)', $result['filesSkipped']);
+        }
         $finished = $this->updateJob($userId, $jobId, 'completed', (int)($result['roots'] ?? 0), (int)($result['indexed'] ?? 0), count($errors), $summary, $result);
         if ($finished && $errors === []) {
             try {

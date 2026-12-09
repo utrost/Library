@@ -29,6 +29,8 @@ final class PublicationMetadataService {
                 $this->observeNode($file, $rootId),
                 $sidecar === null ? null : $this->observeNode($sidecar, $rootId),
             );
+        } catch (\OCP\Files\StorageNotAvailableException|\OCP\Files\ConnectionLostException|\OCP\DB\Exception $e) {
+            throw $e;
         } catch (Throwable) {
             return null;
         }
@@ -81,6 +83,8 @@ final class PublicationMetadataService {
                 if (!isset($sidecarMetadata['authors'])) unset($embeddedMetadata['authors']);
             }
             return $this->validateScannerFields($this->validateScannerAuthors(array_merge($filenameMetadata, $embeddedMetadata, $sidecarMetadata), $file), $file);
+        } catch (\OCP\Files\StorageNotAvailableException|\OCP\Files\ConnectionLostException|\OCP\DB\Exception $e) {
+            throw $e;
         } catch (Throwable $e) {
             $this->lastError = $this->safeMetadataExtractionError($e, $file);
             return [];
@@ -119,6 +123,8 @@ final class PublicationMetadataService {
                 $this->lastError = $extractor->getLastError();
                 return $metadata;
             }
+        } catch (\OCP\Files\StorageNotAvailableException|\OCP\Files\ConnectionLostException|\OCP\DB\Exception $e) {
+            throw $e;
         } catch (Throwable $e) {
             $this->lastError = $this->safeMetadataExtractionError($e, $file);
             return [];
@@ -165,7 +171,7 @@ final class PublicationMetadataService {
         $metadata['_rejectedFields']=$rejected;
         $diagnostic=SafeDiagnostics::fromThrowable('metadata_fields_invalid',
             'Some source metadata exceeds field limits. Other fields were retained. Review the rejected fields.',
-            new \InvalidArgumentException('Unsupported scanner fields: '.implode(', ',array_keys($rejected))),
+            new \InvalidArgumentException('Source metadata failed field validation: '.implode(', ',array_keys($rejected))),
             ['fileId'=>$file->getId(),'path'=>$file->getPath(),'extension'=>strtolower(pathinfo($file->getName(),PATHINFO_EXTENSION))]);
         SafeDiagnostics::log($diagnostic);
         $this->lastError ??= SafeDiagnostics::publicText($diagnostic);
