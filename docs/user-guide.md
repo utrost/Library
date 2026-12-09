@@ -134,6 +134,15 @@ Implementation note for reviewers: the catalogue is no longer an app-layer filte
 
 Select a cover or title to open **Book details** directly. **Quick view** opens the contextual sidebar, where **Full details** opens the same editor. This is the item workbench.
 
+Beside the cover, you can open the book, edit its details, add it to a list or start **Find book details**. Publisher, year, language, format and classification appear when available. Choose **Show all** to read more than three subjects. **More actions** contains the file and deletion controls. Choose **Add tag** or **Add comment** to expand the corresponding form. **Book notes** opens linked notes. **Change history** includes provider receipts and eligible Undo actions.
+
+A PDF can carry an ISBN as its embedded document title even after the file has been renamed. Library imports the embedded title in preference to the filename. **Review title** compares that saved value with the current cached filename. **Apply** saves the proposed catalogue correction. **Edit** opens the fields for a manual correction. The original scanner value remains available in **Imported metadata and scan suggestions**. Field coverage counts populated fields. A fully populated book can still need a title correction.
+
+**Find book details** uses a saved ISBN when possible and can suggest a checksum-valid ISBN from the title. Check the editable query and provider before choosing **Search**. Opening the editor preserves your draft and contacts no external provider. Choose an edition, stage the fields you want and save. This works one book at a time without a catalogue scan.
+
+In both Covers and List, **Next** and **Previous** show the first row of the newly loaded page. Keyboard navigation continues from its results bar.
+
+
 When you open full details from a filtered catalogue, search, review result, or reading list, **Back to results** returns to that view with its query, sort, page, and display mode. A direct link without a source view returns to **All publications**.
 
 Book fields and linked authors, series and genres share **Save book details** / **Discard changes**. Imported credits remain available in the bottom disclosures.

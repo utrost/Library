@@ -45,8 +45,14 @@ namespace OCA\Library\Service {
             return [
                 'id' => $itemId, 'fileId' => 21, 'fileSize' => 1234567, 'cachedPath' => '/fixture.epub',
                 'coverOverrideUrl' => 'https://tracker.invalid/pixel', 'extension' => 'epub',
-                'scanStatus' => 'indexed',
+                'scanStatus' => 'indexed', 'metadataRevision' => 'fixture-revision',
             ];
+        }
+    }
+    class MetadataBatchService {
+        public function options(string $uid): array {
+            if ($uid !== 'fixture-user') throw new \RuntimeException('Expected owner-scoped options');
+            return ['providers' => ['openlibrary'], 'unavailable' => ['googlebooks' => 'key_missing'], 'defaultProvider' => 'openlibrary', 'fields' => []];
         }
     }
     class FileTagService { public function tagsForItems(array $items): array { return []; } public function visibleAssignableTagNames(): array { return []; } }
@@ -59,6 +65,7 @@ namespace OCA\Library\Reader {
     }
 }
 namespace {
+    require_once __DIR__ . '/../../lib/Service/CurationInboxService.php';
     require_once __DIR__ . '/../../lib/Presentation/BookDetailsUrl.php';
     require_once __DIR__ . '/../../lib/Presentation/MetadataStatus.php';
     require_once __DIR__ . '/../../lib/Controller/ItemPageController.php';
@@ -84,7 +91,7 @@ namespace {
     $controller = new \OCA\Library\Controller\ItemPageController(
         'library', $request, new \OCA\Library\Service\ItemService(),
         new \OCA\Library\Service\FileTagService(), new \OCA\Library\Service\FileCommentService(),
-        new \OCA\Library\Reader\DefaultNextcloudFileProvider(), $session, $urls,
+        new \OCA\Library\Reader\DefaultNextcloudFileProvider(), $session, $urls, null, null, new \OCA\Library\Service\MetadataBatchService(),
     );
     $response = $controller->show(7);
     if ($response->url !== '/library/page/index?details=7' || $response->headers['Cache-Control'] !== 'private, no-store') {
@@ -119,7 +126,11 @@ namespace {
     }
     $session->authenticated = true;
     \OCA\Library\Service\ItemService::$owned = true;
-    $status = $controller->detailsContext('7')->data['metadataStatus'];
+    $context = $controller->detailsContext('7')->data;
+    if ($context['lookupOptions'] !== ['providers' => ['openlibrary'], 'unavailable' => ['googlebooks' => 'key_missing'], 'defaultProvider' => 'openlibrary']) {
+        throw new \RuntimeException('Details must expose only provider choices and availability');
+    }
+    $status = $context['metadataStatus'];
     if (!isset($status['completeness'], $status['confidence'], $status['attention'], $status['personal'])) throw new \RuntimeException('details context missing saved metadata status');
     $sidebar = $controller->sidebar('7');
     if ($sidebar->status !== 200 || ($sidebar->data['item']['id'] ?? null) !== 7 || isset($sidebar->data['item']['coverOverrideUrl'])) {

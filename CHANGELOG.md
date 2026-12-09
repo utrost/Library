@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Book details now shows bibliographic facts beside the cover and offers reviewed filename corrections for ISBN-like PDF titles. Open a single-book metadata lookup from the header, compare editions and save selected fields.
+- Scanner differences, reading notes and history have dedicated disclosures. Next and Previous return the catalogue to the first result on the new page.
+
 - Fixed large external shelves stopping after the first 200 files when Nextcloud refreshed a folder ETag. Root scans now verify membership before marking files missing and retain indexed publications for retry if the shelf changes.
 
 ## 0.4.0-rc.1 — release candidate

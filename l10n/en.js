@@ -1,6 +1,14 @@
 OC.L10N.register(
     "library",
     {
+        "Title suggested from the filename": "Title suggested from the filename",
+        "Review title": "Review title",
+        "The embedded PDF title looks like an ISBN.": "The embedded PDF title looks like an ISBN.",
+        "Suggested title": "Suggested title",
+        "Show all ({count})": "Show all ({count})",
+        "{complete} of {total} fields present": "{complete} of {total} fields present",
+        "ISBN suggested from the saved title": "ISBN suggested from the saved title",
+        "Edit": "Edit",
         "Discover": "Discover",
         "%s of %s useful fields complete": "%s of %s useful fields complete",
         "/Media/Books": "/Media/Books",
@@ -1686,7 +1694,6 @@ OC.L10N.register(
         "Status": "Status",
         "Finished books": "Finished books",
         "Review sections": "Review sections",
-        "Notes and change history": "Notes and change history",
         "Indexed files": "Indexed files",
         "Unsupported curation archive.": "Unsupported curation archive.",
         "The searched ISBN is not listed for this result. Do not treat it as an exact match.": "The searched ISBN is not listed for this result. Do not treat it as an exact match.",

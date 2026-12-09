@@ -31,7 +31,7 @@ test('author, series and bookmarked links use one editor and retain Back context
     const href = await link.getAttribute('href')
     expect(new URL(href!, page.url()).searchParams.get('returnTo')).toBe(source)
     await link.click()
-    await expect(page.getByRole('heading', { name: 'Book details', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Edit details', exact: true })).toBeVisible()
     await expect(page.locator('.library-detail-edit-form--autosave')).toHaveCount(0)
     await expect(page.locator('.library-identity-panel')).toHaveCount(0)
     await page.getByRole('button', { name: 'Edit details', exact: true }).click()
@@ -52,13 +52,13 @@ test('author, series and bookmarked links use one editor and retain Back context
   expect(target.searchParams.get('details')).toBe(String(id))
   expect(target.searchParams.get('returnTo')).toBe(source)
   await page.goto(oldUrl)
-  await expect(page.getByRole('heading', { name: 'Book details', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Edit details', exact: true })).toBeVisible()
   await expect(page.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible()
   await expect(page.locator('.library-full-details-back')).toHaveAttribute('href', source)
   const status = page.locator('details.library-full-details-status')
   await expect(status).not.toHaveAttribute('open')
   const labels = await page.locator('main.library-full-details > details > summary').allTextContents()
-  expect(labels).toEqual(['Metadata status', 'Imported metadata and scan suggestions', 'Notes and change history', 'File metadata'])
+  expect(labels).toEqual(['Metadata status', 'Imported metadata and scan suggestions', 'Book notes', 'Change history', 'File metadata'])
   await status.locator('summary').focus()
   await page.keyboard.press('Enter')
   await expect(status).toHaveAttribute('open', '')
@@ -98,14 +98,14 @@ test('bottom disclosures wrap and expand by keyboard in light and dark themes @d
   for (const theme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: theme })
     await page.goto(`/apps/library/items/${id}`)
-    await expect(page.getByRole('heading', { name: 'Book details', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Edit details', exact: true })).toBeVisible()
     await page.evaluate(theme => {
       document.body.removeAttribute('data-theme-light')
       document.body.removeAttribute('data-theme-dark')
       document.body.setAttribute(`data-theme-${theme}`, '')
     }, theme)
     const disclosures = page.locator('main.library-full-details > details')
-    await expect(disclosures.locator(':scope > summary')).toHaveText(['Metadata status', 'Imported metadata and scan suggestions', 'Notes and change history', 'File metadata'])
+    await expect(disclosures.locator(':scope > summary')).toHaveText(['Metadata status', 'Imported metadata and scan suggestions', 'Book notes', 'Change history', 'File metadata'])
     for (const disclosure of await disclosures.all()) {
       await disclosure.locator(':scope > summary').focus()
       await page.keyboard.press('Enter')
@@ -114,5 +114,31 @@ test('bottom disclosures wrap and expand by keyboard in light and dark themes @d
       await disclosure.locator(':scope > summary').press('Enter')
     }
     await attachCheckpoint(page, testInfo, `canonical-bottom-${theme}`, 'main.library-full-details')
+  }
+})
+
+for (const suffix of ['', ' @mobile']) test('tag and comment forms retain input after an unsuccessful save' + suffix, async ({ page }) => {
+  await login(page)
+  const id = requiredPositiveIntegerEnvironment('PW_ITEM_ID')
+  const api = '/apps/library/items/' + id
+  const context = (await (await page.request.get(api + '/details-context')).json())
+  await page.goto('/apps/library/?details=' + id)
+  for (const [heading, action, field] of [
+    ['Nextcloud tags', 'Add tag', 'tag'], ['Nextcloud comments', 'Add comment', 'comment'],
+  ]) {
+    const card = page.locator('section').filter({ has: page.getByRole('heading', { name: heading, exact: true }) }).last()
+    const form = card.locator('form')
+    await expect(form).toBeHidden()
+    const summary = card.locator('details > summary')
+    await summary.press('Enter')
+    const input = form.getByLabel(field === 'tag' ? 'Add Nextcloud tag' : 'Add Nextcloud comment')
+    await input.fill('Fixture input')
+    const url = new URL(context.actions[field], page.url())
+    await page.route(url.href, route => route.fulfill({ status: 503, body: '' }))
+    await form.getByRole('button', { name: action, exact: true }).click()
+    await expect(page.getByRole('alert').filter({ hasText: 'The change could not be saved.' })).toBeVisible()
+    await expect(input).toHaveValue('Fixture input')
+    await summary.press('Enter')
+    await expect(form).toBeHidden()
   }
 })

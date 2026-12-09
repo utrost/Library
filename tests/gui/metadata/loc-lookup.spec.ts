@@ -37,7 +37,7 @@ async function journey(page, testInfo) {
   await page.getByRole('button', { name: 'Save book details', exact: true }).click()
   await expect(page.getByText('Book details saved', { exact: true })).toBeVisible()
   expect((await (await page.request.get(`${base}/sidebar`)).json()).item.fieldSources.publisher).toBe('provider:loc')
-  const activity = page.locator('details').filter({ has: page.locator(':scope > summary', { hasText: /^Notes and change history$/ }) })
+  const activity = page.locator('details').filter({ has: page.locator(':scope > summary', { hasText: /^Change history$/ }) })
   await activity.locator(':scope > summary').click()
   const history = activity.locator('details').filter({ has: page.locator(':scope > summary', { hasText: /^Lookup change history$/ }) })
   await history.locator(':scope > summary').click()

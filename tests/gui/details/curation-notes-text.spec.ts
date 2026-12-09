@@ -25,7 +25,7 @@ for (const suffix of ['', ' @mobile']) for (const enabled of [true, false]) test
     const before = await page.request.get(davPath)
     expect(before.status()).toBe(200)
     const beforeHash = createHash('sha256').update(await before.body()).digest('hex')
-    const section = page.locator('details').filter({ has: page.locator('summary').filter({ hasText: 'Notes and change history' }) }).first()
+    const section = page.locator('details').filter({ has: page.locator('summary').filter({ hasText: 'Book notes' }) }).first()
     await section.locator(':scope > summary').click()
     const link = section.getByRole('link', { name: fixture.textNoteName, exact: true })
     await expect(link).toBeVisible()
