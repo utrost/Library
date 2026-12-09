@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Preserve the PDF document information dictionary for Poppler readers when an approved provider edit changes only XMP, including publisher and classification updates.
+
 ## 0.4.0-rc.2 — release candidate
 
 - Show first-page covers on demand for 7z comics stored with a CBZ or CBR extension. The comic Docker image includes 7-Zip.
