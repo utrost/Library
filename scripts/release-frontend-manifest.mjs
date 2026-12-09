@@ -24,6 +24,7 @@ export function releaseFrontendFiles(_version) {
     'js/library-shell.js',
     'js/scan-progress-worker.js',
     'js/settings-operations.js',
+    'js/reading-apps.js',
     'js/settings-folder-picker-dialog.js',
   ]
 }

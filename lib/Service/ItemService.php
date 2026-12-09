@@ -2319,6 +2319,29 @@ final class ItemService {
         return $row === false ? null : $this->normalizeJoinedItemRow($row);
     }
 
+    /** A keyset page for acquisition readers. Apply the same indexed search and directory filters as the catalogue. */
+    public function acquisitionPage(string $uid, array $filters, int $list, int $after, int $limit = 24): array {
+        $limit = max(1, min(48, $limit));
+        $qb = $this->catalogueFilteredQueryBuilder($uid, $filters);
+        $qb->selectDistinct(['i.id', 'i.title', 'i.creators', 'i.publisher', 'i.updated_at', 'f.extension', 'f.file_id'])
+            ->andWhere($qb->expr()->gt('i.id', $qb->createNamedParameter($after)))
+            ->andWhere($qb->expr()->isNull('i.marked_for_deletion_at'))
+            ->andWhere($qb->expr()->neq('f.scan_status', $qb->createNamedParameter('missing')))
+            ->orderBy('i.id', 'ASC')->setMaxResults($limit + 1);
+        if ($list > 0) {
+            $qb->innerJoin('i', 'library_list_entries', 'oe', $qb->expr()->andX(
+                $qb->expr()->eq('oe.item_id','i.id'), $qb->expr()->eq('oe.file_id','f.file_id')))
+                ->innerJoin('oe', 'library_lists', 'ol', $qb->expr()->andX(
+                    $qb->expr()->eq('ol.id','oe.list_id'), $qb->expr()->eq('ol.user_id','i.user_id')))
+                ->andWhere($qb->expr()->eq('ol.id', $qb->createNamedParameter($list)));
+        }
+        $r = $qb->executeQuery();
+        try { $rows = $r->fetchAll(); } finally { $r->closeCursor(); }
+        $more = count($rows) > $limit;
+        if ($more) array_pop($rows);
+        return ['rows' => $rows, 'next' => $more ? (int)end($rows)['id'] : null];
+    }
+
     private function catalogueQueryBuilder(string $userId, array $filters, bool $scannerConflictProjection = false): IQueryBuilder {
         $qb = $this->catalogueFilteredQueryBuilder($userId, $filters);
         $columns = self::CATALOGUE_INTERNAL_COLUMNS;

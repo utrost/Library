@@ -120,7 +120,7 @@ allowed_frontend_files = {
     "css/library-reader-v2.css", "js/library-reader-v3.js",
     "css/style.css", "css/ui-contract.css", "css/dashboard.css", "js/library-dashboard.js", f"css/{vue_style_asset}.css",
     "js/library-help.js", f"js/{vue_script_asset}.mjs",
-    "js/library-shell.js", "js/scan-progress-worker.js", "js/settings-operations.js", "js/settings-folder-picker-dialog.js",
+    "js/library-shell.js", "js/scan-progress-worker.js", "js/settings-operations.js", "js/reading-apps.js", "js/settings-folder-picker-dialog.js",
 }
 max_package_frontend_bytes = 1_320_000
 errors: list[str] = []

@@ -1,4 +1,10 @@
 scripts:
+  reading-app-connections:
+    description: Connect a disposable Nextcloud app password, acquire an EPUB through OPDS with byte ranges, and disconnect the reader.
+    tags: [reader, settings, ownership, regression]
+    file: tests/gui/integrations/reading-apps.spec.ts
+    command: npm run test:gui -- tests/gui/integrations/reading-apps.spec.ts --project=desktop-chromium
+
   built-in-epub-reader:
     description: Open illustrated EPUB 2 and EPUB 3 fixtures from book details, follow links, resume on a phone and verify account isolation.
     tags: [reader, navigation, ownership, regression]
