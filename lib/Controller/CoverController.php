@@ -14,6 +14,7 @@ use OCP\AppFramework\Http\DataDownloadResponse;
 use OCP\AppFramework\Http\RedirectResponse;
 use OCA\Library\Service\ArchiveCoverService;
 use OCA\Library\Service\CoverThumbnailService;
+use OCA\Library\Service\EpubCoverReader;
 use OCA\Library\Service\ItemService;
 use OCA\Library\Service\FileIndexService;
 use OCA\Library\Service\ManualCoverUploadService;
@@ -76,37 +77,67 @@ class CoverController extends Controller {
             return $this->placeholderResponse('LIB', 'not-authenticated');
         }
 
-        $item = $this->itemService->findItem($userId, $itemId);
-
-        $fileId = $this->findFileIdForItem($userId, $itemId);
-        if ($fileId === null) {
+        $source = $this->findCoverSource($userId, $itemId);
+        if ($source === null) {
             return $this->placeholderResponse('LIB', 'item-not-found');
         }
-
-        $file = $this->findUserFileById($userId, $fileId);
-        if (!$file instanceof File) {
+        $file = $this->findUserFileById($userId, (int)$source['file_id']);
+        if (!$file instanceof File || !$file->isReadable()) {
             return $this->placeholderResponse('LIB', 'file-not-found');
         }
 
-        $revision = hash('sha256', 'v1|' . $file->getId() . '|' . $file->getEtag() . '|' . ($item['coverOverrideData'] ?? '') . '|' . ($item['coverOverrideMimeType'] ?? ''));
+        $revision = hash('sha256', 'v2|' . $file->getId() . '|' . $file->getEtag() . '|' . $source['cover_revision']);
         $this->thumbnailContext = [$userId, $itemId, $revision];
-        if (!$refreshRequested && $this->thumbnails !== null) {
-            $cached = $this->thumbnails->get($userId, $itemId, $revision);
-            if ($cached !== null) {
-                $this->thumbnailHit = true;
-                return $this->coverResponse($cached['content'], $cached['filename'], $cached['mime'], $cached['status'], $cached['reason'], $cached['status'] === 'placeholder' ? 300 : 3600);
-            }
+        if ($this->thumbnails === null || !$this->thumbnails->enabled()) {
+            return $this->buildCover($userId, $itemId, $file, $refreshRequested);
         }
-        if ($item !== null && trim((string)($item['coverOverrideData'] ?? '')) !== '') {
-            return $this->coverResponse(
-                base64_decode((string)$item['coverOverrideData'], true) ?: '',
-                'library-cover-manual-' . $itemId . '.' . $this->coverExtension((string)($item['coverOverrideMimeType'] ?? 'image/jpeg')),
-                (string)($item['coverOverrideMimeType'] ?? 'image/jpeg'),
-                'manual-cover',
-                'manual-cover-upload',
-                3600,
-                $refreshRequested
-            );
+        if (!$refreshRequested && ($response = $this->cachedCover()) !== null) {
+            return $response;
+        }
+
+        $lock = $this->thumbnails->acquireBuildLock($userId, $itemId);
+        if ($lock === null) {
+            // A slow renderer still owns this cover. Never store this transient response.
+            $this->thumbnailContext = null;
+            $response = $this->placeholderResponse('LIB', 'cover-in-progress');
+            $response->setStatus(503);
+            $response->addHeader('Retry-After', '2');
+            $response->addHeader('Cache-Control', 'private, no-store');
+            return $response;
+        }
+        try {
+            if ((!$refreshRequested || $lock['waited']) && ($response = $this->cachedCover()) !== null) {
+                return $response;
+            }
+            return $this->buildCover($userId, $itemId, $file, $refreshRequested);
+        } finally {
+            $this->thumbnails->releaseBuildLock($lock['key']);
+        }
+    }
+
+    private function cachedCover(): ?DataDownloadResponse {
+        $cached = $this->thumbnails->get(...$this->thumbnailContext);
+        if ($cached === null) {
+            return null;
+        }
+        $this->thumbnailHit = true;
+        return $this->coverResponse($cached['content'], $cached['filename'], $cached['mime'], $cached['status'],
+            $cached['reason'], $cached['status'] === 'placeholder' ? 300 : 3600, $this->isRefreshRequest());
+    }
+
+    private function buildCover(string $userId, int $itemId, File $file, bool $refreshRequested): DataDownloadResponse {
+        $qb = $this->db->getQueryBuilder();
+        $result = $qb->select('cover_override_data', 'cover_override_mime_type')->from('library_items')
+            ->where($qb->expr()->eq('id', $qb->createNamedParameter($itemId)))
+            ->andWhere($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+            ->executeQuery();
+        $override = $result->fetch();
+        $result->closeCursor();
+        if (!empty($override['cover_override_data'])) {
+            $mime = $override['cover_override_mime_type'] ?? 'image/jpeg';
+            return $this->coverResponse(base64_decode($override['cover_override_data'], true) ?: '',
+                'library-cover-manual-' . $itemId . '.' . $this->coverExtension($mime), $mime,
+                'manual-cover', 'manual-cover-upload', 3600, $refreshRequested);
         }
 
         try {
@@ -280,103 +311,22 @@ class CoverController extends Controller {
                 $zip->close();
                 return null;
             }
-            $containerStat = $zip->statName('META-INF/container.xml');
-            if (!$this->zipEntryAllowed($containerStat, $sourceBytes, ArchiveCoverService::MAX_METADATA_BYTES)) {
+            try {
+                $cover = (new EpubCoverReader($this->archiveCoverService, $zip, $sourceBytes))->cover();
+            } finally {
                 $zip->close();
+            }
+            if ($cover === null) {
                 return null;
             }
-            $container = $this->archiveCoverService->readZipEntryBounded($zip, 'META-INF/container.xml', ArchiveCoverService::MAX_METADATA_BYTES);
-            if (!is_string($container) || !preg_match("/full-path=[\"']([^\"']+)[\"']/i", $container, $containerMatch)) {
-                $zip->close();
-                return null;
-            }
-
-            $opfPath = html_entity_decode($containerMatch[1], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-            $opfStat = $zip->statName($opfPath);
-            $remainingMetadataBytes = ArchiveCoverService::MAX_METADATA_BYTES - strlen($container);
-            if (!$this->archiveCoverService->isSafeEntryName($opfPath)
-                || $remainingMetadataBytes < 1
-                || !$this->zipEntryAllowed($opfStat, $sourceBytes, $remainingMetadataBytes)) {
-                $zip->close();
-                return null;
-            }
-            $opf = $this->archiveCoverService->readZipEntryBounded($zip, $opfPath, $remainingMetadataBytes);
-            if (!is_string($opf)) {
-                $zip->close();
-                return null;
-            }
-
-            $coverId = null;
-            if (preg_match("/<meta\\s+[^>]*name=[\"']cover[\"'][^>]*content=[\"']([^\"']+)[\"'][^>]*>/i", $opf, $coverMatch)
-                || preg_match("/<meta\\s+[^>]*content=[\"']([^\"']+)[\"'][^>]*name=[\"']cover[\"'][^>]*>/i", $opf, $coverMatch)) {
-                $coverId = $coverMatch[1];
-            }
-
-            $coverHref = null;
-            $coverMimeType = null;
-            if ($coverId !== null && preg_match("/<item\\s+[^>]*id=[\"']" . preg_quote($coverId, '/') . "[\"'][^>]*>/i", $opf, $itemMatch)) {
-                $coverHref = $this->xmlAttribute($itemMatch[0], 'href');
-                $coverMimeType = $this->xmlAttribute($itemMatch[0], 'media-type');
-            }
-            if ($coverHref === null && preg_match("/<item\\s+[^>]*properties=[\"'][^\"']*cover-image[^\"']*[\"'][^>]*>/i", $opf, $itemMatch)) {
-                $coverHref = $this->xmlAttribute($itemMatch[0], 'href');
-                $coverMimeType = $this->xmlAttribute($itemMatch[0], 'media-type');
-            }
-
-            if ($coverHref === null) {
-                $zip->close();
-                return null;
-            }
-
-            if (str_starts_with($coverHref, '/') || str_starts_with($coverHref, '\\')
-                || preg_match('/[\x00-\x1F\x7F]/', $coverHref) === 1) {
-                $zip->close();
-                return null;
-            }
-
-            $coverPath = $this->safeArchiveRelativePath(dirname($opfPath) . '/' . $coverHref);
-            if ($coverPath === null) {
-                $zip->close();
-                return null;
-            }
-            $coverStat = $zip->statName($coverPath);
-            if (!$this->zipEntryAllowed($coverStat, $sourceBytes, ArchiveCoverService::MAX_EXTRACTED_BYTES)) {
-                $zip->close();
-                return null;
-            }
-            $content = $this->archiveCoverService->readZipEntryBounded($zip, $coverPath, ArchiveCoverService::MAX_EXTRACTED_BYTES);
-            $zip->close();
-            if (!is_string($content) || $content === '') {
-                return null;
-            }
-            $validated = $this->archiveCoverService->validateExtractedCover($content);
-            if ($validated === null) {
-                return null;
-            }
-            $content = $validated['content'];
-            $mimeType = $validated['mimeType'];
-
-            return $this->coverResponse(
-                $content,
-                'library-cover-' . $itemId . '.' . $this->coverExtension($mimeType),
-                $mimeType,
-                'epub-cover',
-                'epub-manifest-cover-image',
-                3600,
-                $this->isRefreshRequest()
-            );
+            return $this->coverResponse($cover['content'],
+                'library-cover-' . $itemId . '.' . $this->coverExtension($cover['mimeType']),
+                $cover['mimeType'], 'epub-cover', $cover['reason'], 3600, $this->isRefreshRequest());
         } catch (Throwable) {
             return null;
         } finally {
             @unlink($temporaryPath);
         }
-    }
-
-    private function xmlAttribute(string $tag, string $attribute): ?string {
-        if (preg_match("/\\s" . preg_quote($attribute, '/') . "=[\"']([^\"']+)[\"']/", $tag, $match) !== 1) {
-            return null;
-        }
-        return html_entity_decode($match[1], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 
     private function isCbzFile(File $file): bool {
@@ -588,23 +538,6 @@ class CoverController extends Controller {
         return true;
     }
 
-    private function safeArchiveRelativePath(string $path): ?string {
-        $segments = [];
-        foreach (explode('/', str_replace('\\', '/', $path)) as $segment) {
-            if ($segment === '' || $segment === '.') {
-                continue;
-            }
-            if ($segment === '..') {
-                if ($segments === []) { return null; }
-                array_pop($segments);
-                continue;
-            }
-            $segments[] = $segment;
-        }
-        $normalized = implode('/', $segments);
-        return $this->archiveCoverService->isSafeEntryName($normalized) ? $normalized : null;
-    }
-
     private function coverMimeType(string $name): ?string {
         return match (strtolower(pathinfo($name, PATHINFO_EXTENSION))) {
             'jpg', 'jpeg' => 'image/jpeg',
@@ -623,13 +556,14 @@ class CoverController extends Controller {
         };
     }
 
-    private function findFileIdForItem(string $userId, int $itemId): ?int {
+    private function findCoverSource(string $userId, int $itemId): ?array {
         $qb = $this->db->getQueryBuilder();
-        $result = $qb->select('f.file_id')
+        $result = $qb->select('f.file_id', 'i.cover_revision')
             ->from('library_items', 'i')
             ->innerJoin('i', 'library_files', 'f', $qb->expr()->eq('i.library_file_id', 'f.id'))
             ->where($qb->expr()->eq('i.id', $qb->createNamedParameter($itemId)))
             ->andWhere($qb->expr()->eq('i.user_id', $qb->createNamedParameter($userId)))
+            ->andWhere($qb->expr()->eq('f.user_id', $qb->createNamedParameter($userId)))
             ->executeQuery();
 
         $row = $result->fetch();
@@ -638,7 +572,7 @@ class CoverController extends Controller {
             return null;
         }
 
-        return (int)$row['file_id'];
+        return $row;
     }
 
     private function findUserFileById(string $userId, int $fileId): ?File {
