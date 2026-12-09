@@ -37,6 +37,7 @@ try {
     await page.waitForLoadState('networkidle')
     const title = page.locator('#library-full-details-metadata-form').getByLabel('Title', { exact: true })
     await title.fill('Unsaved deletion draft')
+    await page.locator('.library-full-details-actions').getByText('More actions', { exact: true }).click()
     await page.getByRole('button', { name: 'Delete book', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'Delete book?' })
     await expect(dialog.getByRole('button', { name: 'Delete book', exact: true })).toBeEnabled()
