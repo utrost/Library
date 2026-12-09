@@ -95,7 +95,7 @@ final class ReaderController extends Controller {
     }
 
     private function pageToken(int $itemId, string $revision, int $chapter, int $total, string $resource): string {
-        return $this->crypto->calculateHMAC(json_encode(['library-epub', $this->uid(), $itemId, $revision, $chapter, $total, $resource], JSON_THROW_ON_ERROR));
+        return bin2hex($this->crypto->calculateHMAC(json_encode(['library-epub', $this->uid(), $itemId, $revision, $chapter, $total, $resource], JSON_THROW_ON_ERROR)));
     }
 
     #[NoAdminRequired]

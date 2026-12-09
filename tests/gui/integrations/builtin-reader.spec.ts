@@ -100,6 +100,7 @@ test('reading checkpoints survive reflow, retry and an older open tab @reader', 
   const response = await saved
   const body = response.request().postData()!
   const fields = new URLSearchParams(body)
+  expect(fields.get('pageToken')).toMatch(/^[a-f0-9]{128}$/)
   expect(Number(fields.get('character'))).toBeGreaterThan(100)
   const generation = (await response.json()).version
   expect(generation).not.toBe(stale)
