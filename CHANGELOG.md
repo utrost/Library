@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Catalogue CBR comics, read bounded ComicInfo metadata and cache first-page covers on demand. Large local CBZ files read metadata directly from their ZIP directory.
+
 - Book details now shows bibliographic facts beside the cover and offers reviewed filename corrections for ISBN-like PDF titles. Open a single-book metadata lookup from the header, compare editions and save selected fields.
 - Scanner differences, reading notes and history have dedicated disclosures. Next and Previous return the catalogue to the first result on the new page.
 

@@ -106,7 +106,7 @@ final class FilingTransfer {
         foreach ($opf->getParent()->getDirectoryListing() as $other) {
             if (!$other instanceof File || $other->getId()===$except || $other->getId()===$opf->getId()) continue;
             $ext=strtolower(pathinfo($other->getName(),PATHINFO_EXTENSION));
-            if (!in_array($ext,['pdf','epub','cbz'],true) && !in_array($other->getMimetype(),['application/pdf','application/epub+zip','application/x-cbz','application/vnd.comicbook+zip','application/comicbook+zip'],true)) continue;
+            if (!in_array($ext,['pdf','epub','cbz','cbr'],true) && !in_array($other->getMimetype(),['application/pdf','application/epub+zip','application/x-cbz','application/vnd.comicbook+zip','application/comicbook+zip'],true)) continue;
             if (!$other->isReadable() || $this->metadata->findOpfSidecar($other)?->getId()===$opf->getId()) return true;
         }
         return false;
@@ -121,7 +121,7 @@ final class FilingTransfer {
         foreach ($folder->getDirectoryListing() as $other) {
             if (!$other instanceof File || $other->getId()===$bookId) continue;
             $extension=strtolower(pathinfo($other->getName(),PATHINFO_EXTENSION));
-            if (!in_array($extension,['epub','cbz','pdf'],true)) continue;
+            if (!in_array($extension,['epub','cbz','cbr','pdf'],true)) continue;
             if ($stem==='metadata' || $stem===mb_strtolower(pathinfo($other->getName(),PATHINFO_FILENAME))) {
                 throw new \DomainException('Destination OPF conflict');
             }
