@@ -647,6 +647,8 @@ Repeat with `sqlite` and `pgsql`; use `NC_VERSION` for the Nextcloud version und
 
 The fresh-install rehearsal runs the journeys supported by its four-format catalogue. Tests tagged `@dedicated-fixture` require the accounts, worker scripts, publication variants or optional apps described below. Running those specs directly checks their prerequisites.
 
+CI creates separate Nextcloud instances for Incoming and curation. Run `bash scripts/smoke-dedicated-browser.sh incoming` to exercise a 60-PDF review queue, or `bash scripts/smoke-dedicated-browser.sh curation` to exercise linked reading notes, multiple-title EPUB writeback and German layouts. Each command seeds its own instance, runs desktop and mobile browsers, and removes its generated accounts and files with the container.
+
 The focused GUI suites include `tests/gui/details/curation-alpha6.spec.ts` and `curation-scale.spec.ts`. The former requires the fixture's explicit Playwright environment and installed PHP worker helper; the latter requires the synthetic scale account and `PW_SCALE_FIXTURE=1`. Do not point either at a personal catalogue. Provider browser tests require their deterministic seeded receipts and must not make live provider calls by accident.
 
 Additional repeatable fixtures:

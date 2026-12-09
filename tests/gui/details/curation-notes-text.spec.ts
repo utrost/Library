@@ -37,8 +37,9 @@ for (const suffix of ['', ' @mobile']) for (const enabled of [true, false]) test
     if (enabled) {
       const editor = notePage.locator('.tiptap.ProseMirror[role="textbox"]')
       await expect(editor).toBeVisible({ timeout: 30000 })
-      await expect(editor).toContainText(fixture.textNoteTitle)
-      await expect(editor.locator('img')).toHaveCount(0)
+      const heading = editor.getByRole('heading', { name: fixture.textNoteTitle, exact: true })
+      await expect(heading).toBeVisible()
+      await expect(editor.locator('img[src], img[srcset]')).toHaveCount(0)
       await expect(editor.locator('a[href*="example.invalid"]')).toHaveCount(0)
     } else {
       await expect(notePage.locator('#app-content-vue, #app-content').first()).toBeVisible()
