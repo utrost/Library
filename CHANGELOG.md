@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show first-page covers on demand for 7z comics stored with a CBZ or CBR extension. The comic Docker image includes 7-Zip.
+
 - Catalogue CBR comics, read bounded ComicInfo metadata and cache first-page covers on demand. Local CBZ files read metadata directly from their ZIP directory, including on wrapped external mounts. Comic archives with exchanged CBR and CBZ suffixes use the actual container format.
 
 - Book details now shows bibliographic facts beside the cover and offers reviewed filename corrections for ISBN-like PDF titles. Open a single-book metadata lookup from the header, compare editions and save selected fields.
