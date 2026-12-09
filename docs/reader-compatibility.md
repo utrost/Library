@@ -32,4 +32,4 @@ If a direct reader route is required, use a user-relative path, not WebDAV URL.
 
 Connect an OPDS reader to browse and download books with a dedicated Nextcloud app password. [Reading apps setup and tested clients](reading-apps.md)
 
-The [0.5 tracking epic](https://github.com/utrost/Library/issues/235) tracks progress synchronization and client-specific capabilities. Exact positions currently resume in the built-in EPUB reader on the same edition.
+Library saves exact places in its built-in EPUB reader and between paired KOReader devices. See the [device compatibility matrix](reader-device-compatibility.md) for tested versions, setup, and the Moon+ and BOOX investigations.

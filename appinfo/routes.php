@@ -189,6 +189,7 @@ return [
         ['name' => 'item#resetfields', 'url' => '/items/{itemId}/reset-fields', 'verb' => 'POST'],
         ['name' => 'book_deletion#preview', 'url' => '/items/{itemId}/deletion', 'verb' => 'GET', 'requirements' => ['itemId' => '[1-9][0-9]{0,8}']],
         ['name' => 'book_deletion#delete', 'url' => '/items/{itemId}/deletion', 'verb' => 'POST', 'requirements' => ['itemId' => '[1-9][0-9]{0,8}']],
+        ['name' => 'reader_connection#check', 'url' => '/reading-apps/devices/check', 'verb' => 'POST'],
         ['name' => 'reader_connection#create', 'url' => '/reading-apps/devices', 'verb' => 'POST'],
         ['name' => 'reader_connection#revoke', 'url' => '/reading-apps/devices/disconnect', 'verb' => 'POST'],
         ['name' => 'reader_connection#bind', 'url' => '/reading-apps/documents', 'verb' => 'POST'],

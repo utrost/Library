@@ -33,6 +33,8 @@ On a disposable MariaDB catalogue of 250,000 publications, a page selected up to
 
 A separate recipient test exposed exactly one selected EPUB. The OPDS file matched the source bytes. Its cover was accessible, while the other EPUB and owner-only route returned 404. Revoking the grant made the selected file and cover return 404 on their next requests.
 
+See the [reader compatibility matrix](reader-device-compatibility.md) for the Foliate test and optional readers. **Check device activity** reports the last authenticated request and, for KOReader, the last successful book exchange.
+
 ## Sync a place between two KOReader devices
 
 1. Under **Personal settings → Library → Reading apps**, enter a KOReader device name. Choose **Create sync login** and copy the username and password before choosing **Done**.
