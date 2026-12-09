@@ -58,6 +58,8 @@
         <section class="lr-scroll" tabindex="0" aria-label="<?php p($l->t('Reading area')); ?>"
             data-position="<?php p($_['position']); ?>" data-revision="<?php p($_['revision']); ?>" data-version="<?php p($_['version']); ?>"
             data-chapter="<?php p($_['chapter']); ?>" data-block="<?php p($_['block']); ?>" data-fraction="<?php p($_['fraction']); ?>"
+            data-resource="<?php p($_['resource']); ?>" data-total="<?php p($_['total']); ?>" data-page-token="<?php p($_['pageToken']); ?>"
+            data-text-block="<?php p($_['textBlock']); ?>" data-character="<?php p($_['character']); ?>" data-inset="<?php p($_['inset']); ?>"
             data-explicit="<?php p((int)$_['explicit']); ?>"
             data-conflict="<?php p($l->t('Your saved place changed. Reopen this book to continue from it.')); ?>"
             data-unsaved="<?php p($l->t('Your place could not be saved.')); ?>">

@@ -77,3 +77,66 @@ test('reading resources recheck the account and reject stale positions @reader',
     expect(result).toBe(404)
   } finally { await separate.close() }
 })
+
+test('reading checkpoints survive reflow, retry and an older open tab @reader', async ({page, browser, baseURL}) => {
+  test.skip(!process.env.PW_READER_EPUB3_ID, 'Requires the synthetic reader fixtures')
+  const id = requiredPositiveIntegerEnvironment('PW_READER_EPUB3_ID')
+  const path = '/apps/library/items/' + id + '/read'
+  await login(page)
+  await page.goto(path + '?chapter=1')
+  const view = page.locator('.lr-scroll')
+  await expect(view).toHaveAttribute('data-ready', '')
+  const stale = await view.getAttribute('data-version')
+  const saved = page.waitForResponse(r => r.url().endsWith('/read/position') && r.ok())
+  await page.getByText(/^Long passage\./).evaluate(el => {
+    const node = el.firstChild!
+    const index = node.textContent!.indexOf('Stone 95 ')
+    const range = document.createRange()
+    range.setStart(node, index)
+    range.setEnd(node, index + 1)
+    const area = el.closest('.lr-scroll')!
+    area.scrollTop += range.getBoundingClientRect().top - area.getBoundingClientRect().top - 2
+  })
+  const response = await saved
+  const body = response.request().postData()!
+  const fields = new URLSearchParams(body)
+  expect(Number(fields.get('character'))).toBeGreaterThan(100)
+  const generation = (await response.json()).version
+  expect(generation).not.toBe(stale)
+  const outcomes = await view.evaluate(async (el: HTMLElement, body) => {
+    const send = async (data: URLSearchParams) => {
+      const r = await fetch(el.dataset.position!, {method:'POST',
+        headers:{requesttoken:document.head.dataset.requesttoken!}, body:data})
+      return [r.status, (await r.json()).version]
+    }
+    const original = new URLSearchParams(body)
+    const replay = await send(original)
+    original.set('event', '11111111111111111111111111111111')
+    return [replay, await send(original)]
+  }, body)
+  expect(outcomes[0]).toEqual([200, generation])
+  expect(outcomes[1][0]).toBe(409)
+  const context = await browser.newContext({baseURL, storageState:await page.context().storageState(),
+    viewport:{width:360,height:720}, isMobile:true})
+  try {
+    await context.addInitScript(() => localStorage.setItem('library-reader-size', '30'))
+    const phone = await context.newPage()
+    await phone.goto(path)
+    const area = phone.locator('.lr-scroll')
+    await expect(area).toHaveAttribute('data-ready', '')
+    const position = await phone.getByText(/^Long passage\./).evaluate((paragraph, offset) => {
+      const range = document.createRange()
+      range.setStart(paragraph.firstChild!, offset)
+      range.setEnd(paragraph.firstChild!, offset + 1)
+      return Math.abs(range.getBoundingClientRect().top - paragraph.closest('.lr-scroll')!.getBoundingClientRect().top)
+        / parseFloat(getComputedStyle(paragraph).lineHeight)
+    }, Number(fields.get('character')))
+    expect(position).toBeLessThan(1)
+    const backward = phone.waitForResponse(r => r.url().endsWith('/read/position') && r.ok())
+    await area.evaluate(el => { el.scrollTop = 0 })
+    await backward
+    await phone.reload()
+    await expect(area).toHaveAttribute('data-block', '0')
+    await expect(area).toHaveAttribute('data-fraction', '0')
+  } finally { await context.close() }
+})

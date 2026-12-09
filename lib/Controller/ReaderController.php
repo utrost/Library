@@ -12,7 +12,8 @@ use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\DataDisplayResponse;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\AppFramework\Http\TemplateResponse;
-use OCA\Library\Reader\ReaderPositions;
+use OCA\Library\Reader\ReadingStateStore;
+use OCP\Security\ICrypto;
 use OCP\Files\NotFoundException;
 use OCP\IL10N;
 use OCP\IRequest;
@@ -25,7 +26,7 @@ final class ReaderController extends Controller {
 
     public function __construct(
         string $appName, IRequest $request, private ReaderSource $sources, private IUserSession $session,
-        private IURLGenerator $urls, private ReaderPositions $positions, private IL10N $l10n,
+        private IURLGenerator $urls, private ReadingStateStore $positions, private IL10N $l10n, private ICrypto $crypto,
     ) {
         parent::__construct($appName, $request);
     }
@@ -45,19 +46,21 @@ final class ReaderController extends Controller {
             $source = $this->sources->find($this->uid(), $itemId);
             $params['title'] = $source['title'];
             $params['files'] = $this->urls->getAbsoluteURL('/f/' . $source['file']->getId());
-            $raw = $this->positions->get($this->uid(), $itemId);
-            $saved = json_decode($raw, true) ?: [];
-            $same = ($saved['revision'] ?? null) === $source['revision'];
-            $index = $chapter ?? ($same ? $saved['chapter'] : 0);
+            $state = $this->positions->read($this->uid(), $itemId, ReadingStateStore::EPUB);
+            $last = $state['events'][0] ?? [];
+            $same = ($last['revision'] ?? null) === $source['revision'];
+            $saved = $chapter === null && $same ? $last['locator'] : [];
+            $index = $chapter ?? $saved['chapter'] ?? 0;
             $image = $this->urls->linkToRoute('library.reader.image', ['itemId' => $itemId]);
-            $params += $this->sources->withBook($source['file'], function (EpubBook $book) use ($index, $params, $image) {
+            $params += $this->sources->withBook($source['file'], function (EpubBook $book) use ($index, $params, $image, $saved) {
                 $book->load();
-                return $book->chapter($index, $params['read'], $image);
+                return $book->chapter($index, $params['read'], $image, $saved['resource'] ?? null);
             });
-            $params += ['revision' => $source['revision'], 'version' => hash('sha256', $raw),
-                'block' => $same && $chapter === null ? $saved['block'] : 0,
-                'fraction' => $same && $chapter === null ? $saved['fraction'] : 0,
-                'explicit' => $chapter !== null, 'changed' => $saved && !$same];
+            $params += ['revision' => $source['revision'], 'version' => $state['version'],
+                'block' => $saved['block'] ?? 0, 'fraction' => $saved['fraction'] ?? 0,
+                'textBlock' => $saved['textBlock'] ?? '', 'character' => $saved['character'] ?? '', 'inset' => $saved['inset'] ?? 0,
+                'pageToken' => $params['markup'] === null ? '' : $this->pageToken($itemId, $source['revision'], $params['chapter'], $params['total'], $params['resource']),
+                'explicit' => $chapter !== null, 'changed' => $last && !$same];
         } catch (NotFoundException|\OCP\Files\NotPermittedException $e) {
             $status = 404;
             $params['error'] = $this->l10n->t('This EPUB is unavailable. Check your access in Files.');
@@ -72,7 +75,7 @@ final class ReaderController extends Controller {
             $params['error'] = $this->l10n->t('This section could not be read. The reader supports unprotected, reflowable EPUB files.');
         }
         Util::addStyle('library', 'library-reader-v2');
-        Util::addScript('library', 'library-reader-v2');
+        Util::addScript('library', 'library-reader-v3');
         return new TemplateResponse('library', 'reader', $params, TemplateResponse::RENDER_AS_USER, $status, self::HEADERS);
     }
 
@@ -91,27 +94,52 @@ final class ReaderController extends Controller {
         }
     }
 
+    private function pageToken(int $itemId, string $revision, int $chapter, int $total, string $resource): string {
+        return $this->crypto->calculateHMAC(json_encode(['library-epub', $this->uid(), $itemId, $revision, $chapter, $total, $resource], JSON_THROW_ON_ERROR));
+    }
+
     #[NoAdminRequired]
-    public function position(int $itemId, string $revision, string $version, int $chapter, int $block, int $fraction): JSONResponse {
+    public function position(int $itemId, string $revision, string $version, int $chapter, int $block, int $fraction,
+        ?int $textBlock = null, ?int $character = null, ?int $inset = null, string $resource = '', int $total = 0,
+        string $pageToken = '', string $device = '', string $event = '', ?int $clientTime = null): JSONResponse {
         try {
             $source = $this->sources->find($this->uid(), $itemId);
         } catch (NotFoundException|\OCP\Files\NotPermittedException $e) {
             return new JSONResponse([], 404, self::HEADERS);
         }
-        if ($chapter < 0 || $chapter >= 10000 || $block < 0 || $block > 50000 || $fraction < 0 || $fraction > 1000) {
+        if ($chapter < 0 || $chapter >= 10000 || $block < 0 || $block > 50000 || $fraction < 0 || $fraction > 1000
+            || ($textBlock !== null && ($textBlock < 0 || $textBlock > 50000 || $character === null || $character < 0
+                || $character > 2097152 || $inset === null || abs($inset) > 1000))
+            || ($device !== '' && !preg_match('/^[a-f0-9]{32}$/D', $device))
+            || ($event !== '' && !preg_match('/^[a-f0-9]{32}$/D', $event))
+            || ($clientTime !== null && ($clientTime < 0 || $clientTime > 253402300799))) {
             return new JSONResponse([], 400, self::HEADERS);
         }
-        if (!hash_equals($source['revision'], $revision)) {
+        if (!hash_equals($source['revision'], $revision) || !preg_match('/^[a-f0-9]{64}$/D', $version)) {
             return new JSONResponse([], 409, self::HEADERS);
         }
-        $next = json_encode(compact('revision', 'chapter', 'block', 'fraction'), JSON_THROW_ON_ERROR);
-        try {
-            if (!$this->positions->save($this->uid(), $itemId, $version, $next)) {
-                return new JSONResponse([], 409, self::HEADERS);
+        if ($pageToken === '') {
+            // Previous preview clients only supply chapter, block and fraction. Check the chapter
+            // against the live package before accepting their first write after upgrade.
+            try {
+                $page = $this->sources->withBook($source['file'], static function (EpubBook $book) use ($chapter) {
+                    $book->load();
+                    return $book->chapter($chapter, '', '');
+                });
+            } catch (\OutOfBoundsException|\UnexpectedValueException|\LengthException $e) {
+                return new JSONResponse([], 422, self::HEADERS);
             }
-        } catch (\OCP\Lock\LockedException $e) {
+            if ($page['markup'] === null) return new JSONResponse([], 422, self::HEADERS);
+            $total = $page['total'];
+            $resource = $page['resource'];
+        } elseif (!hash_equals($this->pageToken($itemId, $revision, $chapter, $total, $resource), $pageToken)) {
             return new JSONResponse([], 409, self::HEADERS);
         }
-        return new JSONResponse(['version' => hash('sha256', $next)], 200, self::HEADERS);
+        $locator = compact('chapter', 'block', 'fraction', 'total', 'resource');
+        if ($textBlock !== null) $locator += compact('textBlock', 'character', 'inset');
+        if ($event === '') $event = substr(hash('sha256', $version . json_encode($locator, JSON_THROW_ON_ERROR)), 0, 32);
+        $next = $this->positions->record($this->uid(), $itemId, ReadingStateStore::EPUB, $version,
+            $source['file']->getId(), $revision, $locator, $device, $event, $clientTime);
+        return new JSONResponse($next === null ? [] : ['version' => $next], $next === null ? 409 : 200, self::HEADERS);
     }
 }
