@@ -15,7 +15,7 @@ async function noOverflow(page: Page) {
   expect(widths.actual).toBeLessThanOrEqual(widths.viewport + 1)
 }
 
-for (const suffix of ['', ' @mobile']) test('archive upload resumes after an acknowledged chunk loses its response' + suffix, async ({ page }, info) => {
+for (const suffix of ['', ' @mobile']) test('archive upload resumes after an acknowledged chunk loses its response' + suffix, { tag: '@dedicated-fixture' }, async ({ page }, info) => {
   test.setTimeout(180000)
   worker('browser-reset')
   worker()
@@ -94,7 +94,7 @@ for (const suffix of ['', ' @mobile']) test('archive upload resumes after an ack
   failures.assertNone()
 })
 
-for (const suffix of ['', ' @mobile']) test('review, organise, notes and EPUB recovery on disposable books' + suffix, async ({ page }, info) => {
+for (const suffix of ['', ' @mobile']) test('review, organise, notes and EPUB recovery on disposable books' + suffix, { tag: '@dedicated-fixture' }, async ({ page }, info) => {
   test.setTimeout(150000)
   const failures = collectBrowserFailures(page)
   worker()
@@ -180,7 +180,7 @@ for (const suffix of ['', ' @mobile']) test('review, organise, notes and EPUB re
   failures.assertNone()
 })
 
-for (const suffix of ['', ' @mobile']) test('classifications, Home, archive export and native integrations' + suffix, async ({ page }, info) => {
+for (const suffix of ['', ' @mobile']) test('classifications, Home, archive export and native integrations' + suffix, { tag: '@dedicated-fixture' }, async ({ page }, info) => {
   test.setTimeout(150000)
   worker()
   const failures = collectBrowserFailures(page)

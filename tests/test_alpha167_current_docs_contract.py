@@ -23,7 +23,7 @@ def test_current_user_docs_describe_editor_and_quick_view_navigation():
         assert "Use **Details**" not in current_instructions
 
     roadmap = (ROOT / "docs/roadmap.md").read_text()
-    current_track = roadmap.split("## Active 0.3 track", 1)[1].split("## Measured performance work", 1)[0]
+    current_track = roadmap.split("## Historical 0.3 development track", 1)[1].split("## Measured performance work", 1)[0]
     for phrase in ("Author identities", "Series identities", "Reader handoff", "App Store"):
         assert phrase in current_track
 
@@ -115,8 +115,8 @@ def test_stable_handbook_has_one_version_and_complete_ordered_cases():
     import re
     handbook = (ROOT / "docs/human-test-handbook.md").read_text()
     version = ElementTree.parse(ROOT / "appinfo/info.xml").findtext("version")
-    assert "**Current acceptance target: 0.3.0.**" in handbook
-    assert re.fullmatch(r"0\.4\.0-alpha\.[1-9][0-9]*", version)
+    assert "**Stable release record: 0.3.0.**" in handbook
+    assert re.fullmatch(r"0\.4\.0-(?:alpha|beta|rc)\.[1-9][0-9]*", version)
     assert "signed stable archive, checksum and certification are recorded" in handbook
     assert "release-verification.md" in handbook
     cases = re.findall(r"^### (H03-\d+) —", handbook, re.M)
