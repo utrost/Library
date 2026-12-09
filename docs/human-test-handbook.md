@@ -417,7 +417,7 @@ The three covers are stable examples, not a complete bibliography. Open the auth
 
 Use disposable files in an isolated test account. Do not use valuable library books for this case.
 
-1. Open a fixture through a filtered catalogue or author/series directory. Stage a title edit, then choose **Delete book**. Check the exact file paths in the confirmation. Cancel or press Escape: the file and unsaved draft must remain.
+1. Open a fixture through a filtered catalogue or author/series directory. Stage a title edit, then expand **More actions** and choose **Delete book**. Check the exact file paths in the confirmation. Cancel or press Escape: the file and unsaved draft must remain.
 2. Confirm deletion. The source file and exclusive OPF should disappear; an empty immediate parent should disappear too. Return to the original list/search and expect **Book deleted.** No metadata Save request should occur.
 3. With EPUB and PDF sharing an OPF, delete one format. The remaining format and shared OPF must survive, and the dialog must explain that the OPF is retained.
 4. Leave `cover.jpg`, a hidden file or any other file in the parent. The folder and companion file must survive. Configured shelf/root folders and mount roots are always retained.
@@ -644,6 +644,12 @@ bash scripts/smoke-curation-upgrade.sh
 ```
 
 Repeat with `sqlite` and `pgsql`; use `NC_VERSION` for the Nextcloud version under test. The harness keeps evidence private and removes its fixture unless `LIBRARY_KEEP_FIXTURE=1` is set. `scripts/smoke-curation-concurrency.sh` requires `LIBRARY_LISTS_CONTAINER`; `scripts/smoke-curation-transfer.sh` requires distinct labelled `LIBRARY_TRANSFER_SOURCE` and `LIBRARY_TRANSFER_TARGET` containers. Both use synthetic files only.
+
+The fresh-install rehearsal runs the journeys supported by its four-format catalogue. Tests tagged `@dedicated-fixture` require the accounts, worker scripts, publication variants or optional apps described below. Running those specs directly checks their prerequisites.
+
+CI creates separate Nextcloud instances for Incoming and curation. Run `bash scripts/smoke-dedicated-browser.sh incoming` to exercise a 60-PDF review queue, or `bash scripts/smoke-dedicated-browser.sh curation` to exercise linked reading notes, multiple-title EPUB writeback and German layouts. Each command seeds its own instance, runs desktop and mobile browsers, and removes its generated accounts and files with the container.
+
+For the scale rehearsal, open **Actions → CI → Run workflow** and select the large-catalogue option, or run `bash scripts/smoke-dedicated-browser.sh scale` locally. The first fixture measures Incoming, filtering and Home on 100,000 metadata records. The second fixture indexes 5,000 generated EPUBs, applies and undoes an organisation job, and opens page 100 of the review with 50 rows per page. Browser timing samples and screenshots are retained in the Playwright reports. The standalone boundary script defaults to PDF for the original PDF rehearsal.
 
 The focused GUI suites include `tests/gui/details/curation-alpha6.spec.ts` and `curation-scale.spec.ts`. The former requires the fixture's explicit Playwright environment and installed PHP worker helper; the latter requires the synthetic scale account and `PW_SCALE_FIXTURE=1`. Do not point either at a personal catalogue. Provider browser tests require their deterministic seeded receipts and must not make live provider calls by accident.
 

@@ -9,6 +9,7 @@ use OCA\Library\Service\ManualCoverValidator;
 require_once __DIR__ . '/../../lib/Service/ManualCoverValidationException.php';
 require_once __DIR__ . '/../../lib/Service/ManualCoverValidator.php';
 require_once __DIR__ . '/../../lib/Service/ArchiveCoverService.php';
+require_once __DIR__ . '/../../lib/Service/EpubResources.php';
 require_once __DIR__ . '/../../lib/Service/EpubCoverReader.php';
 
 $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=');

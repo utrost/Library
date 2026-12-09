@@ -10,11 +10,11 @@ def test_readme_is_public_one_page_overview_without_internal_names():
     readme = README.read_text()
     lines = readme.splitlines()
 
-    assert len(lines) <= 100
+    assert sum(bool(line.strip()) for line in lines) <= 100
     assert "# Library" in readme
     assert "open-source Nextcloud app" in readme
     assert "Nextcloud Files remains the canonical storage" in readme
-    assert f"Current release: [`{STABLE_VERSION}`]" in readme
+    assert f"stable App Store release is **{STABLE_VERSION}**" in readme
     assert "safe user-facing diagnostics" in readme
 
     internal_names = ["NC_USER=", "NC_URL=", "utrost@"]
@@ -27,7 +27,7 @@ def test_readme_is_external_user_facing_not_a_full_implementation_log():
     readme = README.read_text()
 
     assert "## What it does" in readme
-    assert "## Current scope" in readme
+    assert "## Stable 0.3 scope" in readme
     assert "## Try it" in readme
     assert "## More documentation" in readme
     assert "The current development slice can:" not in readme

@@ -51,7 +51,11 @@ function parseTokenIds(output) {
 }
 async function fetchText(pathOrUrl, token) {
   const t0 = now()
-  const headers = { Authorization: `Basic ${Buffer.from(`${user}:${token}`).toString('base64')}` }
+  // Synchronous scans between probes can outlast Apache's keep-alive timeout.
+  const headers = {
+    Authorization: `Basic ${Buffer.from(`${user}:${token}`).toString('base64')}`,
+    Connection: 'close',
+  }
   const url = pathOrUrl.startsWith('http') ? pathOrUrl : new URL(pathOrUrl, upstream).toString()
   let response = await fetch(url, { headers })
   let text = await response.text()

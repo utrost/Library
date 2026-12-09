@@ -21,7 +21,7 @@ def test_last_opened_has_schema_route_and_service_boundary():
     assert "markOpened" not in open_method
     record_method = controller.split("public function recordOpen", 1)[1].split("public function update", 1)[0]
     assert "markOpened" in record_method
-    assert "getAbsoluteURL('/f/' . (int)$item['fileId'])" in open_method
+    assert "getAbsoluteURL('/f/' . $file->getId())" in open_method
 
 
 def test_read_links_route_through_library_but_files_and_download_do_not_mark_opened():

@@ -1,4 +1,4 @@
-from release_metadata import CURRENT_VERSION, CURRENT_ASSET_VERSION
+from release_metadata import CURRENT_VERSION, CURRENT_ASSET_BASENAME
 import json
 import re
 import shutil
@@ -23,10 +23,10 @@ def placeholders(value: str) -> list[str]:
 def test_current_versions_assets_and_package_smoke_are_exact():
     assert f'<version>{CURRENT_VERSION}</version>' in read('appinfo/info.xml')
     assert f'"version": "{CURRENT_VERSION}"' in read('package.json')
-    assert f"appVersion: JSON.stringify('{CURRENT_VERSION}')" in read('vite.config.js')
+    assert "appVersion: JSON.stringify(packageInfo.version)" in read('vite.config.js')
     controller = read('lib/Controller/PageController.php')
-    assert f"library-main-{CURRENT_ASSET_VERSION}-compact-list-table-cover-96-fit-v8" in controller
-    assert f"library-vue-{CURRENT_ASSET_VERSION}-compact-list-table-cover-96-fit-v8" in controller
+    assert f"library-main-{CURRENT_ASSET_BASENAME}" in controller
+    assert f"library-vue-{CURRENT_ASSET_BASENAME}" in controller
     assert 'EXPECTED_VERSION="$(python3 - "$ROOT/appinfo/info.xml"' in read('scripts/smoke-release-package.sh')
 
 
@@ -54,7 +54,12 @@ def test_catalogues_are_complete_real_locales_with_matching_placeholders():
     assert source
     for locale in ['de', 'ar']:
         translated = json.loads(read(f'l10n/{locale}.json'))['translations']
-        assert set(translated) == set(source)
+        if locale == "de":
+            assert set(translated) == set(source)
+        else:
+            # Arabic retains its shipped catalogue in 0.4 with English fallback.
+            sentinels = json.loads(read("scripts/translation-semantic-sentinels.json"))[locale]
+            assert set(sentinels) <= set(translated)
         assert all(value for value in translated.values())
         assert all(
                 (key.startswith('_') and '_::_' in key) or placeholders(key) == placeholders(value)

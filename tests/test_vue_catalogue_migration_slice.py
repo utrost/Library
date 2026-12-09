@@ -1,4 +1,4 @@
-from release_metadata import CURRENT_VERSION, CURRENT_ASSET_VERSION
+from release_metadata import CURRENT_ASSET_BASENAME
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,8 +29,8 @@ def test_page_controller_provides_catalogue_initial_state_and_loads_vue_entrypoi
     assert "use OCP\\AppFramework\\Services\\IInitialState;" in controller
     assert "private IInitialState $initialState" in controller
     assert "$this->initialState->provideInitialState('catalogue'" in controller
-    assert f"private const VUE_SCRIPT_ASSET = 'library-main-{CURRENT_ASSET_VERSION}-compact-list-table-cover-96-fit-v8';" in controller
-    assert f"private const VUE_STYLE_ASSET = 'library-vue-{CURRENT_ASSET_VERSION}-compact-list-table-cover-96-fit-v8';" in controller
+    assert f"public const VUE_SCRIPT_ASSET = 'library-main-{CURRENT_ASSET_BASENAME}';" in controller
+    assert f"public const VUE_STYLE_ASSET = 'library-vue-{CURRENT_ASSET_BASENAME}';" in controller
     assert "Util::addScript(Application::APP_ID, self::VUE_SCRIPT_ASSET);" in controller
     assert "'items' => $items" in controller
     assert "'settingsUrl' => $this->urlGenerator->linkToRoute('settings.PersonalSettings.index', ['section' => 'library'])" in controller
@@ -40,13 +40,13 @@ def test_current_release_assets_exist():
     for rel in [
         "js/library-main.mjs",
         "css/library-vue.css",
-        f"js/library-main-{CURRENT_ASSET_VERSION}-compact-list-table-cover-96-fit-v8.mjs",
-        f"css/library-vue-{CURRENT_ASSET_VERSION}-compact-list-table-cover-96-fit-v8.css",
+        f"js/library-main-{CURRENT_ASSET_BASENAME}.mjs",
+        f"css/library-vue-{CURRENT_ASSET_BASENAME}.css",
     ]:
         assert (ROOT / rel).is_file(), rel
     maintenance_assets = (ROOT / 'lib' / 'Service' / 'UiAssets.php').read_text()
-    assert f"library-main-{CURRENT_ASSET_VERSION}-compact-list-table-cover-96-fit-v8" in maintenance_assets
-    assert f"library-vue-{CURRENT_ASSET_VERSION}-compact-list-table-cover-96-fit-v8" in maintenance_assets
+    assert "PageController::VUE_SCRIPT_ASSET" in maintenance_assets
+    assert "PageController::VUE_STYLE_ASSET" in maintenance_assets
 
 
 def test_indexed_sort_pages_keep_format_in_sync_with_scanned_files():

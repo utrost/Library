@@ -1,0 +1,107 @@
+import { expect, test, type Page } from '@playwright/test'
+import { login, requiredPositiveIntegerEnvironment } from '../fixtures/nextcloud'
+
+async function settle(page: Page) {
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+}
+
+for (const edition of [2, 3]) {
+  test('EPUB ' + edition + ' retains a long passage while changing appearance @reader', async ({page}) => {
+    test.skip(!process.env.PW_READER_EPUB2_ID || !process.env.PW_READER_EPUB3_ID, 'Requires the synthetic reader fixtures')
+    test.setTimeout(90000)
+    const id = requiredPositiveIntegerEnvironment('PW_READER_EPUB' + edition + '_ID')
+    await login(page)
+    await page.setViewportSize({width: 320, height: 740})
+    await page.evaluate(() => localStorage.setItem('library-reader-size', '22'))
+    const path = '/apps/library/items/' + id + '/read?chapter=1'
+    await page.goto(path)
+    const view = page.locator('.lr-scroll')
+    await expect(view).toHaveAttribute('data-ready', '')
+    const paragraph = page.getByText(/^Long passage\./)
+    const moved = page.waitForResponse(r => r.url().endsWith('/read/position') && r.ok())
+    const offset = await paragraph.evaluate(el => {
+      const area = el.closest('.lr-scroll')!
+      const node = el.firstChild!
+      const range = document.createRange()
+      function top(i: number) {
+        range.setStart(node, i)
+        range.setEnd(node, i + 1)
+        return range.getBoundingClientRect().top
+      }
+      let i = node.textContent!.indexOf('Stone 95 ')
+      const lineTop = top(i)
+      while (i > 0 && Math.abs(top(i - 1) - lineTop) < 1) --i
+      area.scrollTop += lineTop - area.getBoundingClientRect().top - 1
+      return i
+    })
+    await moved
+    const requests: string[] = []
+    page.on('request', req => {
+      if (/\/items\/\d+\/read(?:\?|$|\/position)/.test(req.url())) requests.push(req.method())
+    })
+    const summary = page.getByText('Reading appearance', {exact: true})
+    await summary.focus()
+    await page.keyboard.press('Enter')
+    const smaller = page.getByRole('button', {name:'Smaller text'})
+    await page.keyboard.press('Tab')
+    await expect(smaller).toBeFocused()
+    const panel = page.locator('.lr-settings')
+    const bounds = await panel.boundingBox()
+    expect(bounds!.x).toBeGreaterThanOrEqual(0)
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(320)
+    await expect(panel.locator('output')).toHaveText('22 px')
+    const movements: number[] = []
+    async function checkPassage() {
+      await settle(page)
+      const [distance, lineHeight] = await paragraph.evaluate((el, i) => {
+        const range = document.createRange()
+        range.setStart(el.firstChild!, i)
+        range.setEnd(el.firstChild!, i + 1)
+        return [Math.abs(range.getBoundingClientRect().top - el.closest('.lr-scroll')!.getBoundingClientRect().top - 1),
+          parseFloat(getComputedStyle(el).lineHeight)]
+      }, offset)
+      movements.push(distance)
+      expect(distance).toBeLessThanOrEqual(lineHeight)
+    }
+    await page.getByLabel('Larger text').click()
+    await checkPassage()
+    for (const value of ['compact','standard','relaxed']) {
+      await page.getByLabel('Line spacing').selectOption(value)
+      await checkPassage()
+    }
+    for (const value of ['light','dark']) {
+      await page.getByRole('combobox', {name:'Theme', exact:true}).selectOption(value)
+      const contrast = await page.locator('#library-reader').evaluate(shell => {
+        function luminance(rgb: string) {
+          const values = rgb.match(/\d+/g)!.slice(0, 3).map(v => {
+            const x = Number(v) / 255
+            return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4
+          })
+          return values[0] * .2126 + values[1] * .7152 + values[2] * .0722
+        }
+        const fg = luminance(getComputedStyle(shell.querySelector('article p')!).color)
+        const bg = luminance(getComputedStyle(shell).backgroundColor)
+        return (Math.max(fg,bg) + .05) / (Math.min(fg,bg) + .05)
+      })
+      expect(contrast).toBeGreaterThanOrEqual(4.5)
+      await checkPassage()
+    }
+    await page.keyboard.press('Escape')
+    await expect(summary).toBeFocused()
+    await page.setViewportSize({width:740, height:320})
+    await checkPassage()
+    await page.setViewportSize({width:320, height:740})
+    await checkPassage()
+    // Include the full scroll-save debounce after the last programmatic adjustment.
+    await page.waitForTimeout(800)
+    expect(requests).toEqual([])
+    console.log('EPUB', edition, 'maximum passage displacement (CSS px)', Math.max(...movements))
+    await page.goto(path.split('?')[0])
+    await expect(page.locator('#library-reader')).toHaveAttribute('data-theme','dark')
+    await summary.click()
+    await expect(page.getByLabel('Line spacing')).toHaveValue('relaxed')
+    await expect(panel.locator('output')).toHaveText('24 px')
+    await page.getByRole('combobox', {name:'Theme', exact:true}).selectOption('auto')
+    await expect(page.locator('#library-reader')).toHaveAttribute('data-theme','auto')
+  })
+}
