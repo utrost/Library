@@ -14,6 +14,7 @@ final class EpubBook extends EpubResources {
     private array $spine = [];
     private array $chapterByPath = [];
     private array $images = [];
+    private array $encrypted = [];
     private array $navigation = [];
     private string $language = '';
     private const XHTML = ['application/xhtml+xml', 'text/html'];
@@ -25,14 +26,24 @@ final class EpubBook extends EpubResources {
         'button','textarea','template','head','title','desc','foreignObject','math'];
 
     public function load(): void {
+        if ($this->encryptedMember('META-INF/container.xml')) throw new \OCA\Library\Exception\ProtectedEpubException();
         $container = $this->xml('META-INF/container.xml');
         $opf = $container?->evaluate('string((//*[local-name()="rootfile"]/@full-path)[1])');
+        if ($opf && $this->encryptedMember($opf)) throw new \OCA\Library\Exception\ProtectedEpubException();
         $package = $opf ? $this->xml($opf) : null;
         if (!$package) throw new \UnexpectedValueException();
         $root = '/*[local-name()="package"]';
+        if ($package->evaluate('boolean(' . $root . '/*[local-name()="metadata"]/*[local-name()="meta" and @property="rendition:layout" and normalize-space(.)="pre-paginated"])')) {
+            throw new \OCA\Library\Exception\FixedLayoutEpubException();
+        }
+        $encryption=$this->xml('META-INF/encryption.xml');
+        if ($encryption) foreach ($encryption->query('//*[local-name()="CipherReference"]/@URI') as $reference) {
+            $this->encrypted[rawurldecode($reference->nodeValue)]=true;
+        }
         $this->language = $package->evaluate('string((' . $root . '/*[local-name()="metadata"]/*[local-name()="language"])[1])');
         $items = [];
         foreach ($package->query($root . '/*[local-name()="manifest"]/*[local-name()="item"]') as $node) {
+            $this->checkTime();
             $id = $node->getAttribute('id');
             $path = $this->resolve($opf, $node->getAttribute('href'));
             if ($id === '' || $path === null) continue;
@@ -93,6 +104,7 @@ final class EpubBook extends EpubResources {
         $path = $this->spine[$index];
         $toc = $this->contents();
         $result = ['chapter' => $index, 'total' => count($this->spine), 'contents' => $toc, 'resource' => hash('sha256', $path)];
+        if (isset($this->encrypted[$path]) || $this->encryptedMember($path)) return $result+['markup'=>null,'protected'=>true];
         try {
             return $result + ['markup' => $this->renderChapter($path, $readUrl, $imageUrl)];
         } catch (\UnexpectedValueException|\LengthException $e) {
@@ -124,6 +136,7 @@ final class EpubBook extends EpubResources {
 
     /** Rebuild inert HTML. Only reader-owned URLs and namespaced anchors enter the output. */
     private function copy(DOMNode $source, DOMElement $parent, string $path, string $readUrl, string $imageUrl, int &$count): void {
+        if (($count & 255)===0) $this->checkTime();
         if (++$count > 50000) throw new \LengthException();
         $doc = $parent->ownerDocument;
         if ($source instanceof \DOMText) {
@@ -137,7 +150,7 @@ final class EpubBook extends EpubResources {
             $imagePath = $this->resolve($path, $href);
             if ($imagePath === null || !isset($this->images[$imagePath])) return;
             $img = $parent->appendChild($doc->createElement('img'));
-            $img->setAttribute('src', $imageUrl . '?resource=' . rawurlencode($imagePath));
+            $img->setAttribute('src', $imageUrl . (str_contains($imageUrl,'?') ? '&' : '?') . 'resource=' . rawurlencode($imagePath));
             $img->setAttribute('alt', $source->getAttribute('alt'));
             $img->setAttribute('loading', 'lazy');
             return;
@@ -146,17 +159,19 @@ final class EpubBook extends EpubResources {
             $parent = $parent->appendChild($doc->createElement($tag));
             $id = $source->getAttribute('id') ?: $source->getAttribute('name');
             if ($id !== '') $parent->setAttribute('id', 'ep-' . hash('sha256', $id));
+            $lang = $source->getAttribute('lang') ?: $source->getAttributeNS('http://www.w3.org/XML/1998/namespace','lang');
+            if ($lang !== '' && strlen($lang)<=40 && preg_match('/^[a-zA-Z0-9-]+$/D',$lang)) $parent->setAttribute('lang',$lang);
             $dir = $source->getAttribute('dir');
             if (in_array($dir, ['ltr', 'rtl', 'auto'], true)) $parent->setAttribute('dir', $dir);
             if ($tag === 'a' && ($target = $this->target($path, $source->getAttribute('href')))) {
-                $parent->setAttribute('href', $readUrl . '?chapter=' . $target[0] . $target[1]);
+                $parent->setAttribute('href', $readUrl . (str_contains($readUrl,'?') ? '&' : '?') . 'chapter=' . $target[0] . $target[1]);
             }
         }
         foreach ($source->childNodes as $child) $this->copy($child, $parent, $path, $readUrl, $imageUrl, $count);
     }
 
     public function image(string $path): array {
-        if (!isset($this->images[$path])) throw new \OutOfBoundsException();
+        if (!isset($this->images[$path]) || isset($this->encrypted[$path]) || $this->encryptedMember($path)) throw new \OutOfBoundsException();
         $bytes = $this->read($path, ArchiveCoverService::MAX_EXTRACTED_BYTES);
         $info = $bytes ? @getimagesizefromstring($bytes) : false;
         if (!$info || $info['mime'] !== $this->images[$path] || $info[0] > ManualCoverValidator::MAX_WIDTH

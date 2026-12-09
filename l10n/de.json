@@ -1,5 +1,10 @@
 {
     "translations": {
+        "Read in Library": "In Library lesen",
+        "This EPUB is encrypted. Open an authorized copy in a reader that supports its protection.": "Dieses EPUB ist verschlüsselt. Öffne eine autorisierte Kopie in einem Reader, der diesen Schutz unterstützt.",
+        "This section is encrypted. Open an authorized copy in a reader that supports its protection.": "Dieser Abschnitt ist verschlüsselt. Öffne eine autorisierte Kopie in einem Reader, der diesen Schutz unterstützt.",
+        "This EPUB uses fixed pages. Open it in a fixed-layout reader.": "Dieses EPUB hat ein festes Seitenlayout. Öffne es in einem geeigneten Reader.",
+        "Book storage is temporarily unavailable. Try again when it is online.": "Der Buchspeicher ist vorübergehend nicht verfügbar. Versuche es erneut, sobald der Speicher wieder erreichbar ist.",
         "Review archived place": "Archivierte Leseposition prüfen",
         "Manage personal reading history": "Persönlichen Leseverlauf verwalten",
         "Curation archives include eligible saved places. Clearing removes your current positions, earlier checkpoints and book sync pairings. You can delete prepared archives separately.": "Kurationsarchive enthalten übertragbare Lesepositionen. Beim Löschen werden deine aktuellen und früheren Lesepositionen sowie die Sync-Verknüpfungen deiner Bücher entfernt. Vorbereitete Archive kannst du separat löschen.",

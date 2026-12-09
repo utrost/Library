@@ -14,7 +14,7 @@ final class KoreaderSync {
         return hash('sha256',$file->getId() . ':' . $file->getEtag());
     }
 
-    private function digest(File $file): string {
+    public static function binaryDigest(File $file): string {
         $size = $file->getSize();
         if ($size <= 0) throw new \UnexpectedValueException();
         $stream = $file->fopen('rb');
@@ -38,7 +38,7 @@ final class KoreaderSync {
         $lease = $this->library->lease($uid,$grant,$item);
         if ($lease === null) throw new \OutOfBoundsException();
         try {
-            $digest=$this->digest($lease->file);
+            $digest=self::binaryDigest($lease->file);
             $row=['user_id'=>$uid,'digest'=>$digest,'binding_id'=>bin2hex(random_bytes(16)),'item_id'=>$item,
                 'grant_id'=>$grant,'file_id'=>$lease->file->getId(),'revision'=>$this->revision($lease->file)];
             if (!$this->db->insertIgnoreConflict('library_read_documents',$row)) {

@@ -44,7 +44,8 @@ final class ReadingActivity {
 
     private function present(string $uid, int $id, array $entry): ?array {
         try {
-            $source = $this->sources->find($uid, $id);
+            $grant=(int)($entry['locator']['grant'] ?? 0);
+            $source = $this->sources->find($uid, $id, $grant);
         } catch (NotFoundException|NotPermittedException|StorageNotAvailableException) {
             return null;
         }
@@ -57,7 +58,7 @@ final class ReadingActivity {
         return [
             'reader' => $this->l10n->t('Library reader'), 'summary' => $summary, 'sameRevision' => $same,
             'device' => substr($entry['device'], 0, 8), 'receivedAt' => $entry['receivedAt'],
-            'resumeUrl' => $same ? $this->urls->linkToRouteAbsolute('library.reader.show', ['itemId' => $id]) : null,
+            'resumeUrl' => $same ? $this->urls->linkToRouteAbsolute('library.reader.show', ['itemId' => $id] + ($grant ? ['grant'=>$grant] : [])) : null,
         ];
     }
 }

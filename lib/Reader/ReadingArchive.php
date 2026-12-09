@@ -73,6 +73,9 @@ final class ReadingArchive {
         $grant = 0;
         if ($owned) {
             $match = ['scope'=>'owned','path'=>$owned[0]['cached_path']];
+        } elseif ($adapter===ReadingStateStore::EPUB && ($events[0]['locator']['grant'] ?? 0)>0) {
+            $grant=(int)$events[0]['locator']['grant'];
+            $match=['scope'=>'shared'];
         } else {
             // A shared book can be matched on another instance only after its recipient pairs it there.
             $binding = $events[0]['locator']['binding'] ?? '';
@@ -87,18 +90,23 @@ final class ReadingArchive {
             if (!$lease) return $header+['unavailable'=>'file_not_found'];
             try {
                 $file = $lease->file;
+                if ($match['scope']==='shared' && !isset($match['digest'])) {
+                    $match['digest']=KoreaderSync::binaryDigest($file);
+                }
                 $match += ['bytes'=>$file->getSize(),'sha256'=>$this->hash($file)];
                 $revision = $this->revision($file);
                 $history = [];
                 foreach ($events as $entry) {
                     $point = $entry['locator'];
-                    unset($point['binding']);
+                    unset($point['binding'], $point['grant']);
                     $history[] = ['format'=>$entry['format'],'event'=>$entry['event'],'device'=>$entry['device'],
                         'edition'=>$entry['revision']===$revision ? 'current' : $entry['revision'],
                         'locator'=>$point,'clientTime'=>$entry['clientTime'],'receivedAt'=>$entry['receivedAt']];
                 }
                 return $header+['match'=>$match,'history'=>$history];
             } finally { $lease->close(); }
+        } catch (\UnexpectedValueException) {
+            return $header+['unavailable'=>'reading_source_unavailable'];
         } catch (\DomainException $e) {
             return $header+['unavailable'=>$e->getMessage()];
         } catch (\OCP\Files\NotFoundException|\OCP\Files\NotPermittedException|\OCP\Files\StorageNotAvailableException) {
@@ -145,7 +153,7 @@ final class ReadingArchive {
         return $out;
     }
 
-    private function events(string $adapter,array $history,File $file): array {
+    private function events(string $adapter,array $history,File $file,int $grant): array {
         if (!$history || !array_is_list($history) || count($history)>1+ReadingStateStore::HISTORY_LIMIT) throw new \InvalidArgumentException();
         $revision=$this->revision($file);
         $events=[];
@@ -155,7 +163,7 @@ final class ReadingArchive {
             $events[]=['format'=>1,'event'=>$this->hex($e['event'] ?? null,32,true),
                 'device'=>$this->hex($e['device'] ?? null,32,true),'fileId'=>$file->getId(),
                 'revision'=>$edition==='current' ? $revision : $this->hex($edition,64),
-                'locator'=>$this->locator($adapter,$e['locator']),
+                'locator'=>$this->locator($adapter,$e['locator']) + ($adapter===ReadingStateStore::EPUB && $grant>0 ? ['grant'=>$grant] : []),
                 'clientTime'=>isset($e['clientTime']) ? $this->integer($e,'clientTime',0,253402300799) : null,
                 'receivedAt'=>isset($e['receivedAt']) ? $this->integer($e,'receivedAt',0,253402300799) : null];
             if ($edition!=='current' && $edition===$revision) throw new \DomainException('reading_edition_changed');
@@ -184,7 +192,7 @@ final class ReadingArchive {
         if (!$lease) throw new \DomainException('file_not_found');
         try {
             if ($lease->file->getSize()!==$size || !hash_equals($sha,$this->hash($lease->file))) throw new \DomainException('reading_edition_changed');
-            return [$id,$lease];
+            return [$id,$lease,$grant];
         } catch (\Throwable $e) { $lease->close(); throw $e; }
     }
 
@@ -193,9 +201,9 @@ final class ReadingArchive {
         if (($data['schema'] ?? null)!==1 || ($data['adapter'] ?? null)!==$adapter) throw new \DomainException('unsupported_reader_version');
         if (isset($data['unavailable'])) throw new \DomainException('reading_source_unavailable');
         if (!is_array($data['match'] ?? null) || !is_array($data['history'] ?? null)) throw new \InvalidArgumentException();
-        [$id,$lease]=$this->resolve($uid,$data['match']);
+        [$id,$lease,$grant]=$this->resolve($uid,$data['match']);
         try {
-            $events=$this->events($adapter,$data['history'],$lease->file);
+            $events=$this->events($adapter,$data['history'],$lease->file,$grant);
             $state=$this->store->read($uid,$id,$adapter);
             if ($state['events'] && $state['events']!==$events) throw new \DomainException('reading_activity_changed');
             $review=['label'=>$lease->file->getName(),'target'=>$id,'fileId'=>$lease->file->getId(),

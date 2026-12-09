@@ -89,7 +89,12 @@ final class ItemController extends Controller {
     private function openFile(int $itemId, File $file): RedirectResponse {
         if (strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)) === 'epub'
             && \OCA\Library\Reader\ReaderSource::supports($file)) {
-            return new RedirectResponse($this->urlGenerator->linkToRoute('library.reader.show', ['itemId' => $itemId]));
+            $params = ['itemId' => $itemId];
+            $readerReturnTo=$this->request->getParam('readerReturnTo','');
+            if (is_string($readerReturnTo) && strlen($readerReturnTo)<=4096 && str_starts_with($readerReturnTo,'/') && !str_starts_with($readerReturnTo,'//')) {
+                $params['readerReturnTo']=$readerReturnTo;
+            }
+            return new RedirectResponse($this->urlGenerator->linkToRoute('library.reader.show', $params));
         }
         return new RedirectResponse($this->urlGenerator->getAbsoluteURL('/f/' . $file->getId()));
     }
