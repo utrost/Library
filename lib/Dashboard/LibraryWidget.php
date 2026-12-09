@@ -17,10 +17,18 @@ final class LibraryWidget implements IAPIWidget {
         $limit=max(1,min(12,$limit));$out=[];
         $page=['items'=>$this->home->upNext($userId,max(1,(int)ceil($limit/2)))];
         $seen=array_column($page['items'],'id');
-        foreach($this->items->homeRows($userId,$limit)['continueReading'] as $recent) if (!in_array($recent['id'],$seen,true) && count($page['items'])<$limit) { $page['items'][]=$recent;$seen[]=$recent['id']; }
+        $recentRows = $this->items->homeRows($userId,$limit)['continueReading'];
+        $activity = array_column($recentRows, 'readingActivity', 'id');
+        foreach($recentRows as $recent) if (!in_array($recent['id'],$seen,true) && count($page['items'])<$limit) { $page['items'][]=$recent;$seen[]=$recent['id']; }
         foreach ($page['items'] as $item) {
             if (!$this->access->find($userId,(int)$item['id'])) continue;
-            $out[]=new WidgetItem($item['title'],(string)($item['creators'] ?? ''),$this->getUrl().'?details='.$item['id'],$this->urls->linkToRouteAbsolute('library.cover.show',['itemId'=>$item['id']]),(string)$item['id']);
+            $state = $activity[$item['id']] ?? null;
+            $subtitle = $state ? $state['reader'] . ' · ' . $state['summary'] : (string)($item['creators'] ?? '');
+            if ($state && $state['receivedAt']) $subtitle .= ' · ' . $this->l10n->l('datetime', (int)$state['receivedAt']);
+            if ($state && $state['device']) $subtitle .= ' · ' . str_replace('{device}', $state['device'], $this->l10n->t('Device {device}'));
+            if ($state && !$state['sameRevision']) $subtitle .= ' · ' . $this->l10n->t('Earlier file revision');
+            $url = $state['resumeUrl'] ?? $this->getUrl().'?details='.$item['id'];
+            $out[]=new WidgetItem($item['title'],$subtitle,$url,$this->urls->linkToRouteAbsolute('library.cover.show',['itemId'=>$item['id']]),(string)$item['id']);
         }
         return $out;
     }

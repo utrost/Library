@@ -191,6 +191,8 @@ return [
         ['name' => 'book_deletion#delete', 'url' => '/items/{itemId}/deletion', 'verb' => 'POST', 'requirements' => ['itemId' => '[1-9][0-9]{0,8}']],
         ['name' => 'reader#show', 'url' => '/items/{itemId}/read', 'verb' => 'GET'],
         ['name' => 'reader#image', 'url' => '/items/{itemId}/read/image', 'verb' => 'GET'],
+        ['name' => 'reader#history', 'url' => '/items/{itemId}/read/history', 'verb' => 'GET'],
+        ['name' => 'reader#restore', 'url' => '/items/{itemId}/read/restore', 'verb' => 'POST'],
         ['name' => 'reader#position', 'url' => '/items/{itemId}/read/position', 'verb' => 'POST'],
         ['name' => 'item#open', 'url' => '/items/{itemId}/open', 'verb' => 'GET'],
         ['name' => 'item#recordOpen', 'url' => '/items/{itemId}/open', 'verb' => 'POST'],

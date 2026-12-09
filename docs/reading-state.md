@@ -21,3 +21,9 @@ On every read or save, Library resolves the publication in the signed-in account
 Each write supplies the generation observed when the tab opened or last saved. A successful write replaces the generation with a fresh random value. Two writers starting from the same generation can advance it only once. An exact retry of the latest event receives its original success response. A changed replay, a delayed update or an older tab gets a conflict. Reopen the book to load the latest state. A deliberate backward move from the current generation is accepted like a forward move.
 
 The additive migration creates an empty, indexed table. A reader opening an older preview position reads it directly from private app data. Its first successful save carries the previous locator into history without inventing timestamps or device information. Catalogue-wide backfill is unnecessary. Account deletion removes both stores. Back up Nextcloud's database and app data together to retain the complete history including legacy positions. The 0.4 curation export predates this state.
+
+## Continue reading and recover a previous place
+
+Home shows books with saved positions first. **Resume reading** opens that exact edition in the built-in reader. Recently opened books without a checkpoint retain their **Open** action. The native Dashboard includes the saved section on its Library widget.
+
+In Book details, **Reading history** lists the section, block, available character offset, device identifier and the server's receipt time. Choose **Restore this place**, then **Resume reading**. Restoring adds a checkpoint and keeps the previous place in the bounded history. A concurrent change refreshes the list so you can choose again. A changed file revision leaves older places visible for reference.
