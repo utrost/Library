@@ -5,6 +5,7 @@ namespace OCA\Library\Controller;
 
 use OCA\Library\Reader\ReaderConnections;
 use OCA\Library\Reader\KoreaderSync;
+use OCA\Library\Reader\ReadingArchive;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\JSONResponse;
@@ -14,7 +15,7 @@ use OCP\IUserSession;
 final class ReaderConnectionController extends Controller {
     private const HEADERS = ['Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer'];
 
-    public function __construct(string $appName, IRequest $request, private IUserSession $session, private ReaderConnections $connections, private KoreaderSync $sync) {
+    public function __construct(string $appName, IRequest $request, private IUserSession $session, private ReaderConnections $connections, private KoreaderSync $sync, private ReadingArchive $archive) {
         parent::__construct($appName, $request);
     }
 
@@ -58,6 +59,28 @@ final class ReaderConnectionController extends Controller {
         } catch (\OutOfBoundsException) {
             return new JSONResponse([],404,self::HEADERS);
         }
+        return new JSONResponse([],200,self::HEADERS);
+    }
+
+    #[NoAdminRequired]
+    public function restored(string $document, ?string $version=null): JSONResponse {
+        $uid=$this->session->getUser()?->getUID();
+        if ($uid===null) return new JSONResponse([],401,self::HEADERS);
+        try {
+            return new JSONResponse($this->sync->restoredPlace($uid,$document,$version),200,self::HEADERS);
+        } catch (\OutOfBoundsException) {
+            return new JSONResponse([],404,self::HEADERS);
+        } catch (\DomainException) {
+            return new JSONResponse([],409,self::HEADERS);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function clear(string $confirmation=''): JSONResponse {
+        $uid=$this->session->getUser()?->getUID();
+        if ($uid===null) return new JSONResponse([],401,self::HEADERS);
+        if ($confirmation!=='clear-reading-positions') return new JSONResponse([],400,self::HEADERS);
+        $this->archive->clear($uid);
         return new JSONResponse([],200,self::HEADERS);
     }
 
