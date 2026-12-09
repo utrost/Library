@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed large external shelves stopping after the first 200 files when Nextcloud refreshed a folder ETag. Root scans now verify membership before marking files missing and retain indexed publications for retry if the shelf changes.
+
 ## 0.4.0-rc.1 — release candidate
 
 - Promote the alpha.11 feature set for release testing. Users upgrading from alpha.11 retain their catalogue, sharing grants and provider history. This version uses the same database schema and API.

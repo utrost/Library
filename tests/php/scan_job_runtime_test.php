@@ -27,11 +27,12 @@ namespace OCA\Library\Service {
         public array $calls = [];
         public ?\Closure $duringScan = null;
         public array $progressUnits = [0];
+        public array $rootErrors = [];
         public function scan(string $userId, ?int $rootId, ?callable $progress): array {
             $this->calls[] = ['scan', $userId, $rootId];
             if ($progress !== null) { foreach ($this->progressUnits as $unit) { $progress(['roots' => 1, 'indexed' => 0, 'traversalUnits' => $unit, 'errors' => 0]); } }
             if ($this->duringScan !== null) { ($this->duringScan)(); }
-            return ['roots' => 1, 'indexed' => 1, 'errors' => []];
+            return ['roots' => 1, 'indexed' => 1, 'errors' => $this->rootErrors];
         }
         public function retryMetadataErrors(string $userId, ?callable $progress): array { $this->calls[] = ['retry', $userId, null]; return ['roots' => 1, 'indexed' => 1, 'errors' => []]; }
         public function recheckMissingFiles(string $userId, ?callable $progress): array { $this->calls[] = ['missing', $userId, null]; return ['roots' => 1, 'indexed' => 1, 'errors' => []]; }
@@ -42,13 +43,14 @@ namespace OCA\Library\Service {
         public int $finishes = 0;
         public int $failures = 0;
         public int $cancelChecks = 0;
+        public array $failureMetrics = [];
         public string $failureError = '';
         public function isCancelled(string $userId, int $jobId): bool { $this->cancelChecks++; return $this->status === 'cancelled'; }
         public function getJob(string $userId, int $jobId): ?array { return $this->job === [] ? null : $this->job; }
         public function markRunning(string $userId, int $jobId): bool { if ($this->status !== 'queued') return false; $this->status = 'running'; return true; }
         public function updateProgress(string $userId, int $jobId, array $progress): void {}
         public function finishJob(string $userId, int $jobId, array $result): bool { $this->finishes++; if ($this->status !== 'running') return false; $this->status = 'completed'; return true; }
-        public function failJob(string $userId, int $jobId, string $error, array $metrics = []): bool { $this->failureError = $error; $this->failures++; if ($this->status !== 'running') return false; $this->status = 'failed'; return true; }
+        public function failJob(string $userId, int $jobId, string $error, array $metrics = []): bool { $this->failureMetrics = $metrics; $this->failureError = $error; $this->failures++; if ($this->status !== 'running') return false; $this->status = 'failed'; return true; }
     }
 }
 namespace {
@@ -95,6 +97,14 @@ namespace {
     scanJobExpect(count($logger->events) === 3 && $logger->events[1][1] === 'library.scan.exception' && $logger->events[2][1] === 'library.scan.failed', 'invalid root emits detailed exception log before failed terminal event');
     scanJobExpect($logger->events[1][2]['exception_message'] === 'Invalid persisted scan scope', 'exception detail stays in server log context');
     scanJobExpect($logger->events[2][2]['user_id'] === 'example-user' && $logger->events[2][2]['job_id'] === 7, 'failed event includes correlation identifiers');
+
+    $scanner = new LibraryScanner();
+    $scanner->rootErrors = ['Root verification failed'];
+    $service = new ScanJobService();
+    $service->job = ['scopeType' => 'root', 'rootId' => 9, 'startedAt' => time()];
+    (new ScanJob(new TimeStub(), $scanner, $service, new LoggerStub()))->run(['userId' => 'example-user', 'jobId' => 9]);
+    scanJobExpect($service->status === 'failed' && $service->finishes === 0, 'partial root persists as failed');
+    scanJobExpect($service->failureMetrics['indexed'] === 1 && $service->failureMetrics['errors'] === 1, 'partial root preserves counters');
 
     $raceService = null;
     $scanner = new LibraryScanner(); $raceService = new ScanJobService(); $logger = new LoggerStub();
