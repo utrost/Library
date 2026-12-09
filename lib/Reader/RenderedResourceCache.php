@@ -1,0 +1,77 @@
+<?php
+declare(strict_types=1);
+
+namespace OCA\Library\Reader;
+
+use OCP\IConfig;
+
+/** Fixed-size, installation-private cache of rendered resources. The caller must hold a fresh source lease. */
+final class RenderedResourceCache {
+    public const SLOTS = 64;
+    public const MAX_BYTES = 524288;
+    private const VERSION = 'epub-render-1';
+    private const MAX_AGE = 86400;
+
+    public function __construct(private IConfig $config) {}
+
+    /** @param callable():array $render */
+    public function remember(array $identity, bool $image, callable $render): array {
+        // Use the administrator's local temporary directory. No catalogue-sized index or cleanup job is required.
+        $secret = $this->config->getSystemValueString('secret', '');
+        if ($secret === '') return $render();
+        $base = $this->config->getSystemValueString('tempdirectory', sys_get_temp_dir());
+        $dir = rtrim($base, '/') . '/library-render-' . substr(hash_hmac('sha256', 'cache directory', $secret),0,32);
+        if (!is_dir($dir) && !@mkdir($dir, 0700) && !is_dir($dir)) return $render();
+        if (is_link($dir) || (fileperms($dir) & 0077) !== 0) return $render();
+        $key = hash_hmac('sha256', json_encode([self::VERSION, $image, $identity], JSON_THROW_ON_ERROR), $secret);
+        // Reserve independent slots for text and images so a page and its own illustration can both stay warm.
+        $half = intdiv(self::SLOTS, 2);
+        $slot = hexdec(substr($key, 0, 4)) % $half + ($image ? $half : 0);
+        $path = $dir.'/'.$slot;
+        $handle = @fopen($path, 'c+b');
+        if (!$handle) return $render();
+
+        try {
+            // Access was checked before entering this short critical section. Only requests for one slot contend.
+            $deadline = hrtime(true)+10_000_000_000;
+            do {
+                if (flock($handle, LOCK_EX | LOCK_NB)) {
+                    $stored = $this->read($handle, $key, $image);
+                    if ($stored!==null) return $stored;
+                    $value = $render();
+                    if (!$image && ($value['markup'] ?? null)===null) return $value;
+                    $data = $image ? $value[1]."\n".$value[0] : json_encode($value,JSON_THROW_ON_ERROR);
+                    if (strlen($data)<=self::MAX_BYTES) {
+                        rewind($handle);
+                        ftruncate($handle, 0);
+                        // Store length as well as key. A process interrupted mid-write leaves an ordinary miss.
+                        fwrite($handle,$key."\n".strlen($data)."\n".$data);
+                        fflush($handle);
+                    }
+                    return $value;
+                }
+                usleep(10000);
+            } while (hrtime(true)<$deadline);
+            // A stalled worker or a slot collision must not make an otherwise readable book unavailable.
+            return $render();
+        } finally { fclose($handle); }
+    }
+
+    private function read($handle, string $key, bool $image): ?array {
+        $stat = fstat($handle);
+        if (!$stat || $stat['mtime']<time() - self::MAX_AGE || $stat['size']>self::MAX_BYTES + 80) return null;
+        rewind($handle);
+        if (fgets($handle, 66)!==$key."\n") return null;
+        $size = trim((string)fgets($handle, 12));
+        if (!ctype_digit($size) || (int)$size>self::MAX_BYTES) return null;
+        $data = stream_get_contents($handle,self::MAX_BYTES + 1);
+        if ($data===false || strlen($data)!==(int)$size) return null;
+        if (!$image) {
+            $result = json_decode($data, true, 32);
+            return is_array($result) && is_string($result['markup'] ?? null) ? $result : null;
+        }
+        $parts = explode("\n", $data, 2);
+        if (count($parts)!==2 || !in_array($parts[0],['image/gif','image/jpeg','image/webp','image/png'],true)) return null;
+        return [$parts[1],$parts[0]];
+    }
+}
