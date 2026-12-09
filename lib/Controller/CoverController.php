@@ -140,6 +140,16 @@ class CoverController extends Controller {
                 'manual-cover', 'manual-cover-upload', 3600, $refreshRequested);
         }
 
+        if (strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)) === 'cbr') {
+            $result = $this->archiveCoverService->readCbr($file, true);
+            $image = $result['status'] === 'ok' ? $this->archiveCoverService->validateExtractedCover($result['content']) : null;
+            if ($image !== null) {
+                return $this->coverResponse($image['content'], 'library-cover-' . $itemId . '.' . $this->coverExtension($image['mimeType']),
+                    $image['mimeType'], 'rar-first-image', 'cbr-first-image', 3600, $refreshRequested);
+            }
+            return $this->placeholderResponse($this->coverInitials($file->getName()), $result['status'] === 'ok' ? 'cbr-cover-unavailable' : $result['status']);
+        }
+
         try {
             if ($this->previewManager->isAvailable($file)) {
                 $preview = $this->previewManager->getPreview($file, 360, 520, true, IPreview::MODE_COVER);

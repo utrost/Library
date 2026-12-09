@@ -26,67 +26,77 @@ public function extract(File $file): array {
         return [];
     }
 
-    $temporaryPath = tempnam(sys_get_temp_dir(), 'library-cbz-');
-    if ($temporaryPath === false) {
+    $source = $file->fopen('rb');
+    if (!is_resource($source)) {
+        $this->lastError = 'Could not open CBZ archive';
         return [];
     }
-
+    $temporary = null;
+    $zip = new ZipArchive();
+    $opened = false;
     try {
-        // Stream the archive to the temporary file, avoiding a whole-book PHP buffer.
-        if (method_exists($file, 'fopen')) {
-            $source = $file->fopen('rb');
-            if (!is_resource($source)) { throw new \RuntimeException('Unable to open archive metadata stream'); }
-            try {
-                $target = fopen($temporaryPath, 'wb');
-                if (!is_resource($target)) { throw new \RuntimeException('Unable to open temporary metadata archive'); }
-                try {
-                    if (stream_copy_to_stream($source, $target) === false) {
-                        throw new \RuntimeException('Unable to copy metadata archive');
-                    }
-                } finally { fclose($target); }
-            } finally { fclose($source); }
-        } elseif (file_put_contents($temporaryPath, $file->getContent()) === false) {
-            throw new \RuntimeException('Unable to copy metadata archive');
+        $path = $this->localDescriptorPath($source);
+        $limits = new \OCA\Library\Service\ArchiveCoverService();
+        if ($path === null) {
+            $temporary = tempnam(sys_get_temp_dir(), 'library-cbz-');
+            if ($temporary === false || !$limits->copyArchiveSource($source, $temporary)) {
+                $this->lastError = 'Could not stage bounded CBZ archive';
+                return [];
+            }
+            $path = $temporary;
         }
-        $zip = new ZipArchive();
-        if ($zip->open($temporaryPath) !== true) {
+        // ZIP's central directory permits a bounded member read without copying a local book.
+        $opened = $zip->open($path, ZipArchive::RDONLY) === true;
+        if (!$opened) {
             $this->lastError = 'Unsupported or corrupt CBZ archive';
             return [];
         }
-
-        $comicInfoXml = $zip->getFromName('ComicInfo.xml');
-        if (!is_string($comicInfoXml)) {
-            for ($index = 0; $index < $zip->numFiles; $index++) {
-                $name = $zip->getNameIndex($index);
-                if (is_string($name) && strcasecmp(basename($name), 'ComicInfo.xml') === 0) {
-                    $comicInfoXml = $zip->getFromIndex($index);
-                    break;
-                }
-            }
-        }
-        $zip->close();
-
-        if (!is_string($comicInfoXml) || trim($comicInfoXml) === '') {
+        if ($zip->numFiles > $limits::MAX_ENTRY_COUNT) {
+            $this->lastError = 'CBZ metadata exceeds archive limits';
             return [];
         }
-
-        return $this->parseComicInfoMetadata($comicInfoXml);
+        $index = $zip->locateName('ComicInfo.xml');
+        if ($index === false) $index = $zip->locateName('ComicInfo.xml', ZipArchive::FL_NODIR | ZipArchive::FL_NOCASE);
+        if ($index === false) return [];
+        $entry = $zip->statIndex($index);
+        if (!$entry || $entry['size'] > $limits::MAX_METADATA_BYTES ||
+            !$limits->entryWithinBudget($entry['size'], $entry['comp_size'], filesize($path))) {
+            $this->lastError = 'CBZ metadata exceeds archive limits';
+            return [];
+        }
+        $xml = $limits->readZipEntryBounded($zip, $entry['name'], $limits::MAX_METADATA_BYTES);
+        return $xml === null ? [] : $this->parseComicInfoMetadata($xml);
     } finally {
-        @unlink($temporaryPath);
+        if ($opened) $zip->close();
+        fclose($source);
+        if (is_string($temporary)) @unlink($temporary);
     }
+}
+
+private function localDescriptorPath($source): ?string {
+    if (stream_get_meta_data($source)['wrapper_type'] !== 'plainfile') return null;
+    $file = fstat($source);
+    if (!$file || ($file['mode'] & 0170000) !== 0100000) return null;
+    foreach (glob('/proc/self/fd/[0-9]*') ?: [] as $path) {
+        clearstatcache(true, $path);
+        $stat = @stat($path);
+        if ($stat && $file['dev'] === $stat['dev'] && $file['ino'] === $stat['ino']) return $path;
+    }
+    return null;
 }
 
 /**
  * @return array<string, string>
  */
-private function parseComicInfoMetadata(string $comicInfoXml): array {
-    $xml = @simplexml_load_string($comicInfoXml);
+public function parseComicInfoMetadata(string $comicInfoXml, string $source = 'cbz-comicinfo'): array {
+    if (stripos($comicInfoXml, '<!DOCTYPE') !== false) return [];
+    $xml = @simplexml_load_string($comicInfoXml, \SimpleXMLElement::class, LIBXML_NONET);
     if ($xml === false) {
         return [];
     }
 
     $metadata = [
-        'metadataSource' => 'cbz-comicinfo',
+        'metadataSource' => $source,
         'publicationType' => 'comic',
     ];
 

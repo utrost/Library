@@ -67,7 +67,7 @@ case "$action" in
       [[ "$db_ready" == 1 ]] || { echo 'Fixture database initialization timed out' >&2; exit 1; }
       network_args=(--network "$instance-net")
     fi
-    docker run --rm -d --label library.disposable=personal-lists --name "$instance" "${network_args[@]}" -p 127.0.0.1::80 "nextcloud:$nc_version-apache" >/dev/null
+    docker run --rm -d --label library.disposable=personal-lists --name "$instance" "${network_args[@]}" -p 127.0.0.1::80 "${LIBRARY_LISTS_IMAGE:-nextcloud:$nc_version-apache}" >/dev/null
     ready=0
     for _ in $(seq 1 120); do
       if docker exec "$instance" test -f /var/www/html/version.php >/dev/null 2>&1; then ready=1; break; fi

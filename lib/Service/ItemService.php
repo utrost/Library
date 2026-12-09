@@ -157,7 +157,7 @@ final class ItemService {
                 if ($live['authors_json'] !== null) { $this->db->commit(); continue; }
                 $sources = json_decode($live['field_sources'] ?: '{}', true) ?: [];
                 $source = $sources['creators'] ?? $live['metadata_source'];
-                $trusted = $live['user_edited'] === '0' && in_array($source, ['epub-opf', 'opf', 'sidecar-opf', 'cbz-comicinfo'], true);
+                $trusted = $live['user_edited'] === '0' && in_array($source, ['epub-opf', 'opf', 'sidecar-opf', 'cbz-comicinfo', 'cbr-comicinfo'], true);
                 try { $names = AuthorNames::fromText($live['creators'], $trusted); } catch (\InvalidArgumentException) { $names = []; }
                 $update = $this->db->getQueryBuilder();
                 $update->update('library_items')->set('author_sync_status', $update->createNamedParameter(AuthorStorageService::PENDING, IQueryBuilder::PARAM_INT))->set('authors_json', $update->createNamedParameter(AuthorNames::encode($names)))
@@ -3340,7 +3340,7 @@ final class ItemService {
         }
 
         if (trim((string)($filters['unsupportedContainer'] ?? '')) === '1') {
-            $qb->andWhere($qb->expr()->in($qb->createFunction('LOWER(f.extension)'), $qb->createNamedParameter(['7z', 'rar', 'cbr', 'cb7'], IQueryBuilder::PARAM_STR_ARRAY)));
+            $qb->andWhere($qb->expr()->in($qb->createFunction('LOWER(f.extension)'), $qb->createNamedParameter(['7z', 'rar', 'cb7'], IQueryBuilder::PARAM_STR_ARRAY)));
         }
 
         if (trim((string)($filters['needsMetadata'] ?? '')) === '1') {
@@ -3413,7 +3413,7 @@ final class ItemService {
                 || $noPublication
                 || $this->nullableString($row['publication_date'] ?? null) === null
                 || $metadataSource === 'filename-pattern',
-            'cover_review' => !$coverOverride && ($scanStatus === 'metadata_error' || !in_array($extension, ['pdf', 'epub', 'cbz'], true)),
+            'cover_review' => !$coverOverride && ($scanStatus === 'metadata_error' || !in_array($extension, ['pdf', 'epub', 'cbz', 'cbr'], true)),
             'no_publication' => $noPublication,
             'title_from_filename' => $titleFromFilename,
             'no_description' => $noDescription,
@@ -3957,7 +3957,7 @@ final class ItemService {
      */
     private function metadataCandidate(array $file, array $metadata): array {
         $source = (string)($metadata['metadataSource'] ?? 'filename');
-        if (!in_array($source, ['epub-opf', 'pdf-info', 'opf', 'sidecar-opf', 'cbz-comicinfo', 'filename-pattern', 'filename'], true)) {
+        if (!in_array($source, ['epub-opf', 'pdf-info', 'opf', 'sidecar-opf', 'cbz-comicinfo', 'cbr-comicinfo', 'filename-pattern', 'filename'], true)) {
             $source = 'filename';
         }
 
@@ -4159,7 +4159,7 @@ final class ItemService {
     private function inferPublicationType(array $file): string {
         $extension = strtolower((string)($file['extension'] ?? ''));
         $mimeType = strtolower((string)($file['mimeType'] ?? ''));
-        if ($extension === 'cbz' || $mimeType === 'application/comicbook+zip') {
+        if (in_array($extension, ['cbz', 'cbr'], true) || $mimeType === 'application/comicbook+zip') {
             return 'comic';
         }
         return 'other';
