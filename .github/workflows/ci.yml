@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      large_catalogue:
+        description: Run the 100,000-record catalogue and 5,000-book organisation browser rehearsal
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -95,7 +100,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [mixed, incoming, curation]
+        suite: ${{ fromJSON(inputs.large_catalogue && '["scale"]' || '["mixed","incoming","curation"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
