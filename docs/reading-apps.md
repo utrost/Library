@@ -23,3 +23,9 @@ A first request to the catalogue can prompt for credentials. If authentication f
 ### Compatibility evidence
 
 KOReader 2026.07.1 for Linux browsed the navigation feed and downloaded an illustrated EPUB byte-for-byte on disposable Nextcloud 34.0.6. The test used the stock OPDS plugin and a dedicated app password. The Library browser integration separately exercised credential registration, an empty search result, first-page artwork, partial download and revocation. [KOReader release](https://github.com/koreader/koreader/releases/tag/v2026.07.1)
+
+### Large-catalogue and shared-file checks
+
+On a disposable MariaDB catalogue of 250,000 publications, a page selected up to 24 item IDs before resolving individual files. Twelve requests returned usable acquisition feeds in 42 ms at the median and 140 ms at the 95th percentile on a Ryzen 5 5500 host. The fixture had 32 real, indexed EPUBs at the front of the catalogue and synthetic metadata rows behind them. A selective search for a fixture title took 43 ms at the median and 55 ms at the 95th percentile. Synthetic rows had no search-gram backfill. These figures describe a local test with Files stored on the same host.
+
+A separate recipient test exposed exactly one selected EPUB. The OPDS file matched the source bytes. Its cover was accessible, while the other EPUB and owner-only route returned 404. Revoking the grant made the selected file and cover return 404 on their next requests.

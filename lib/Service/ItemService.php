@@ -2340,12 +2340,27 @@ final class ItemService {
     /** A keyset page for acquisition readers. Apply the same indexed search and directory filters as the catalogue. */
     public function acquisitionPage(string $uid, array $filters, int $list, int $after, int $limit = 24): array {
         $limit = max(1, min(48, $limit));
+        $unfiltered = $list === 0 && !array_filter($filters, static fn($value) => $value !== '');
+        if ($unfiltered) {
+            // Select a bounded item-id window before joining Files. MariaDB can otherwise
+            // sort every file on a large single-root shelf before applying the page limit.
+            $ids = $this->db->getQueryBuilder();
+            $cursor = $ids->select('id')->from('library_items')
+                ->where($ids->expr()->eq('user_id',$ids->createNamedParameter($uid)))
+                ->andWhere($ids->expr()->gt('id',$ids->createNamedParameter($after)))
+                ->andWhere($ids->expr()->isNull('marked_for_deletion_at'))
+                ->orderBy('id','ASC')->setMaxResults($limit+1)->executeQuery();
+            try { $window = array_map('intval',array_column($cursor->fetchAll(),'id')); } finally { $cursor->closeCursor(); }
+            if (!$window) return ['rows'=>[], 'next'=>null];
+            $next = count($window)>$limit ? $window[$limit-1] : null;
+            $window = array_slice($window,0,$limit);
+        }
         $qb = $this->catalogueFilteredQueryBuilder($uid, $filters);
-        $qb->selectDistinct(['i.id', 'i.title', 'i.creators', 'i.publisher', 'i.updated_at', 'f.extension', 'f.file_id'])
+        $qb->select('i.id', 'i.title', 'i.creators', 'i.publisher', 'i.updated_at', 'f.extension', 'f.file_id')
             ->andWhere($qb->expr()->gt('i.id', $qb->createNamedParameter($after)))
-            ->andWhere($qb->expr()->isNull('i.marked_for_deletion_at'))
             ->andWhere($qb->expr()->neq('f.scan_status', $qb->createNamedParameter('missing')))
             ->orderBy('i.id', 'ASC')->setMaxResults($limit + 1);
+        if ($unfiltered) $qb->andWhere($qb->expr()->in('i.id',$qb->createNamedParameter($window,IQueryBuilder::PARAM_INT_ARRAY)));
         if ($list > 0) {
             $qb->innerJoin('i', 'library_list_entries', 'oe', $qb->expr()->andX(
                 $qb->expr()->eq('oe.item_id','i.id'), $qb->expr()->eq('oe.file_id','f.file_id')))
@@ -2355,9 +2370,11 @@ final class ItemService {
         }
         $r = $qb->executeQuery();
         try { $rows = $r->fetchAll(); } finally { $r->closeCursor(); }
-        $more = count($rows) > $limit;
-        if ($more) array_pop($rows);
-        return ['rows' => $rows, 'next' => $more ? (int)end($rows)['id'] : null];
+        if (!$unfiltered) {
+            $next = count($rows)>$limit ? (int)$rows[$limit-1]['id'] : null;
+            $rows = array_slice($rows,0,$limit);
+        }
+        return ['rows' => $rows, 'next' => $next];
     }
 
     private function catalogueQueryBuilder(string $userId, array $filters, bool $scannerConflictProjection = false): IQueryBuilder {
