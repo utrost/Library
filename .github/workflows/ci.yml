@@ -88,6 +88,11 @@ jobs:
           retention-days: 14
 
   gui:
+    name: ${{ matrix.suite == 'mixed' && 'gui' || format('gui ({0})', matrix.suite) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [mixed, incoming, curation]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -106,6 +111,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install Python test dependencies
+        if: matrix.suite == 'mixed'
         run: python -m pip install --require-hashes -r requirements-ci.txt
 
       - name: Install frontend dependencies
@@ -115,16 +121,23 @@ jobs:
         run: npx playwright install --with-deps chromium firefox
 
       - name: Run disposable Nextcloud GUI rehearsal
+        if: matrix.suite == 'mixed'
         env:
           CI: "true"
           LIBRARY_FRESH_MIXED_COUNT: "40"
         run: npm run smoke:fresh-install-mixed
 
+      - name: Run dedicated browser fixture
+        if: matrix.suite != 'mixed'
+        env:
+          LIBRARY_GUI_SUITE: ${{ matrix.suite }}
+        run: bash scripts/smoke-dedicated-browser.sh "$LIBRARY_GUI_SUITE"
+
       - name: Upload Playwright diagnostics
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # reviewed=v7 source=https://github.com/actions/upload-artifact/releases/tag/v7
         with:
-          name: playwright-report-${{ github.run_attempt }}
+          name: playwright-report-${{ matrix.suite }}-${{ github.run_attempt }}
           path: |
             playwright-report/
             test-results/
