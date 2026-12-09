@@ -11,9 +11,12 @@ namespace {
     require_once __DIR__ . '/../../lib/Service/ManualCoverValidator.php';
     require_once __DIR__ . '/../../lib/Service/ArchiveCoverService.php';
 
+    require_once __DIR__ . '/../../lib/Metadata/CbzComicInfoMetadataExtractor.php';
+
     final class Comic implements \OCP\Files\File {
         public int $opens = 0;
-        public function __construct(private string $path, private ?int $size = null) {}
+        public function __construct(private string $path, private ?int $size = null, private string $name = 'fixture.cbr') {}
+        public function getName(): string { return $this->name; }
         public function getSize(): int { return $this->size ?? filesize($this->path); }
         public function fopen(string $mode) { $this->opens++; return fopen($this->path, $mode); }
     }
@@ -28,6 +31,21 @@ namespace {
         if (!str_starts_with($cover['content'] ?? '', "\x89PNG")) throw new \RuntimeException('Expected PNG cover');
         $large = new Comic($path, ArchiveCoverService::MAX_SOURCE_BYTES + 1);
         if ($reader->readCbr($large, false)['status'] !== 'blocked-resource-limit' || $large->opens !== 0) throw new \RuntimeException('Oversized source opened');
+    }
+    $extractor = new \OCA\Library\Metadata\CbzComicInfoMetadataExtractor();
+    $disguisedRar = new Comic($path, null, 'fixture.cbz');
+    if (($extractor->extract($disguisedRar)['metadataSource'] ?? null) !== 'cbr-comicinfo') throw new \RuntimeException('RAR with CBZ suffix');
+    $temporary = tempnam(sys_get_temp_dir(), 'comic-fixture-');
+    try {
+        $zip = new \ZipArchive();
+        if ($zip->open($temporary, \ZipArchive::OVERWRITE) !== true) throw new \RuntimeException('ZIP fixture creation');
+        $zip->addFromString('ComicInfo.xml', '<ComicInfo><Title>ZIP with CBR suffix</Title></ComicInfo>');
+        $zip->close();
+        if (($extractor->extract(new Comic($temporary))['title'] ?? null) !== 'ZIP with CBR suffix') throw new \RuntimeException('ZIP with CBR suffix');
+        $large = new Comic($temporary, ArchiveCoverService::MAX_SOURCE_BYTES + 1);
+        if ($extractor->extract($large) !== [] || $large->opens !== 0 || !$extractor->getLastError()) throw new \RuntimeException('Mislabeled oversized archive opened');
+    } finally {
+        unlink($temporary);
     }
     echo "RAR4 and RAR5 metadata, cover and source limit passed\n";
 }

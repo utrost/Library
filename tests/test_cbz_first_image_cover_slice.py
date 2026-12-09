@@ -19,7 +19,7 @@ def test_cover_controller_extracts_first_cbz_image_before_placeholder():
 def test_cover_controller_prefers_preview_then_cbz_first_image_then_svg_placeholder():
     controller = (ROOT / "lib" / "Controller" / "CoverController.php").read_text()
     preview_pos = controller.index("getPreview(")
-    cbz_pos = controller.index("extractCbzFirstImageCover")
+    cbz_pos = controller.index("extractCbzFirstImageCover", preview_pos)
     placeholder_pos = controller.index("placeholderResponse($this->coverInitials", cbz_pos)
     assert preview_pos < cbz_pos < placeholder_pos
     assert "return $cbzCover" in controller

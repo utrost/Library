@@ -22,7 +22,10 @@ final class CbzComicInfoMetadataExtractor {
  */
 public function extract(File $file): array {
     $this->lastError = null;
-    if (!class_exists(ZipArchive::class)) {
+    $limits = new \OCA\Library\Service\ArchiveCoverService();
+    $cbr = strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)) === 'cbr';
+    if ($cbr && $file->getSize() > $limits::MAX_SOURCE_BYTES) {
+        $this->lastError = 'CBR exceeds archive limits';
         return [];
     }
 
@@ -32,12 +35,41 @@ public function extract(File $file): array {
         return [];
     }
     $temporary = null;
-    $zip = new ZipArchive();
+    $local = null;
+    $zip = null;
     $opened = false;
     try {
-        $path = $this->localDescriptorPath($source);
-        $limits = new \OCA\Library\Service\ArchiveCoverService();
+        $magic = fread($source, 8);
+        if (is_string($magic) && str_starts_with($magic, "Rar!\x1a\x07")) {
+            $result = $limits->readCbr($file, false);
+            if ($result['status'] !== 'ok') {
+                $this->lastError = $result['reason'];
+                return [];
+            }
+            return $result['content'] === '' ? [] : $this->parseComicInfoMetadata($result['content'], 'cbr-comicinfo');
+        }
+        if ($cbr && (!is_string($magic) || !str_starts_with($magic, 'PK'))) {
+            $this->lastError = 'Unreadable or unsupported CBR archive';
+            return [];
+        }
+        if (!class_exists(ZipArchive::class)) return [];
+        $zip = new ZipArchive();
+        $local = $limits->openLocalEquivalent($file, $source);
+        $path = $this->localDescriptorPath($local ?? $source);
         if ($path === null) {
+            if ($file->getSize() > $limits::MAX_SOURCE_BYTES) {
+                $this->lastError = 'CBZ metadata exceeds archive limits';
+                return [];
+            }
+            // Reopen non-seekable streams after the format probe.
+            if (!stream_get_meta_data($source)['seekable'] || !@rewind($source)) {
+                fclose($source);
+                $source = $file->fopen('rb');
+                if (!is_resource($source)) {
+                    $this->lastError = 'Could not open CBZ archive';
+                    return [];
+                }
+            }
             $temporary = tempnam(sys_get_temp_dir(), 'library-cbz-');
             if ($temporary === false || !$limits->copyArchiveSource($source, $temporary)) {
                 $this->lastError = 'Could not stage bounded CBZ archive';
@@ -68,7 +100,8 @@ public function extract(File $file): array {
         return $xml === null ? [] : $this->parseComicInfoMetadata($xml);
     } finally {
         if ($opened) $zip->close();
-        fclose($source);
+        if (is_resource($local)) fclose($local);
+        if (is_resource($source)) fclose($source);
         if (is_string($temporary)) @unlink($temporary);
     }
 }

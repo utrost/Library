@@ -86,7 +86,8 @@ class CoverController extends Controller {
             return $this->placeholderResponse('LIB', 'file-not-found');
         }
 
-        $revision = hash('sha256', 'v2|' . $file->getId() . '|' . $file->getEtag() . '|' . $source['cover_revision']);
+        $cacheVersion = in_array(strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)), ['cbz', 'cbr'], true) ? 'v3-comic|' : 'v2|';
+        $revision = hash('sha256', $cacheVersion . $file->getId() . '|' . $file->getEtag() . '|' . $source['cover_revision']);
         $this->thumbnailContext = [$userId, $itemId, $revision];
         if ($this->thumbnails === null || !$this->thumbnails->enabled()) {
             return $this->buildCover($userId, $itemId, $file, $refreshRequested);
@@ -141,13 +142,11 @@ class CoverController extends Controller {
         }
 
         if (strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)) === 'cbr') {
-            $result = $this->archiveCoverService->readCbr($file, true);
-            $image = $result['status'] === 'ok' ? $this->archiveCoverService->validateExtractedCover($result['content']) : null;
-            if ($image !== null) {
-                return $this->coverResponse($image['content'], 'library-cover-' . $itemId . '.' . $this->coverExtension($image['mimeType']),
-                    $image['mimeType'], 'rar-first-image', 'cbr-first-image', 3600, $refreshRequested);
+            if (str_starts_with($this->comicSignature($file), "PK\x03\x04")) {
+                return $this->extractCbzFirstImageCover($file, $itemId, true)
+                    ?? $this->placeholderResponse($this->coverInitials($file->getName()), 'cbr-cover-unavailable');
             }
-            return $this->placeholderResponse($this->coverInitials($file->getName()), $result['status'] === 'ok' ? 'cbr-cover-unavailable' : $result['status']);
+            return $this->rarCover($file, $itemId);
         }
 
         try {
@@ -171,6 +170,11 @@ class CoverController extends Controller {
         $epubCover = $this->extractEpubCover($file, $itemId);
         if ($epubCover !== null) {
             return $epubCover;
+        }
+
+        if ($this->isCbzFile($file) && str_starts_with($this->comicSignature($file), "Rar!\x1a\x07")) {
+            $rarCover = $this->rarCover($file, $itemId, true);
+            if ($rarCover !== null) return $rarCover;
         }
 
         $cbzCover = $this->extractCbzFirstImageCover($file, $itemId);
@@ -345,9 +349,35 @@ class CoverController extends Controller {
         return $extension === 'cbz' || $mimeType === 'application/comicbook+zip' || $mimeType === 'application/x-cbz';
     }
 
-    private function extractCbzFirstImageCover(File $file, int $itemId): ?DataDownloadResponse {
+    private function comicSignature(File $file): string {
+        if ($file->getSize() > ArchiveCoverService::MAX_SOURCE_BYTES) return '';
+        try {
+            $stream = $file->fopen('rb');
+            if (!is_resource($stream)) return '';
+            try {
+                return (string)fread($stream, 8);
+            } finally {
+                fclose($stream);
+            }
+        } catch (Throwable) {
+            return '';
+        }
+    }
+
+    private function rarCover(File $file, int $itemId, bool $allowLegacyReader = false): ?DataDownloadResponse {
+        $result = $this->archiveCoverService->readCbr($file, true);
+        if ($allowLegacyReader && $result['status'] === 'blocked-missing-archive-extractor') return null;
+        $image = $result['status'] === 'ok' ? $this->archiveCoverService->validateExtractedCover($result['content']) : null;
+        if ($image !== null) {
+            return $this->coverResponse($image['content'], 'library-cover-' . $itemId . '.' . $this->coverExtension($image['mimeType']),
+                $image['mimeType'], 'rar-first-image', 'cbr-first-image', 3600, $this->isRefreshRequest());
+        }
+        return $this->placeholderResponse($this->coverInitials($file->getName()), $result['status'] === 'ok' ? 'cbr-cover-unavailable' : $result['status']);
+    }
+
+    private function extractCbzFirstImageCover(File $file, int $itemId, bool $identifiedZip = false): ?DataDownloadResponse {
         // CBZ first-image cover fallback: use the first page image when Nextcloud has no preview provider.
-        if (!$this->isCbzFile($file) || !class_exists(ZipArchive::class)) {
+        if ((!$identifiedZip && !$this->isCbzFile($file)) || !class_exists(ZipArchive::class)) {
             return null;
         }
 
@@ -500,6 +530,7 @@ class CoverController extends Controller {
     }
 
     private function copyFileToTemporaryPath(File $file, string $temporaryPath): bool {
+        if ($file->getSize() > ArchiveCoverService::MAX_SOURCE_BYTES) return false;
         $source = $file->fopen('r');
         if (!is_resource($source)) {
             return false;

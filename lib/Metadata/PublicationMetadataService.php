@@ -102,15 +102,6 @@ final class PublicationMetadataService {
         $mimeType = strtolower($file->getMimetype());
 
         try {
-            if ($extension === 'cbr') {
-                $archive = new \OCA\Library\Service\ArchiveCoverService();
-                $result = $archive->readCbr($file, false);
-                if ($result['status'] !== 'ok') {
-                    $this->lastError = $result['reason'];
-                    return [];
-                }
-                return $result['content'] === '' ? [] : (new CbzComicInfoMetadataExtractor())->parseComicInfoMetadata($result['content'], 'cbr-comicinfo');
-            }
             if ($extension === 'epub' || $mimeType === 'application/epub+zip') {
                 $extractor = new OpfEpubMetadataExtractor();
                 $metadata = $extractor->extractEpub($file);
@@ -126,7 +117,7 @@ final class PublicationMetadataService {
             if ($extension === 'pdf' || $mimeType === 'application/pdf') {
                 return (new PdfInfoMetadataExtractor())->extract($file);
             }
-            if ($extension === 'cbz' || $mimeType === 'application/comicbook+zip' || $mimeType === 'application/x-cbz') {
+            if (in_array($extension, ['cbr', 'cbz'], true) || $mimeType === 'application/comicbook+zip' || $mimeType === 'application/x-cbz') {
                 $extractor = new CbzComicInfoMetadataExtractor();
                 $metadata = $extractor->extract($file);
                 $this->lastError = $extractor->getLastError();
