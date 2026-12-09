@@ -2,7 +2,7 @@
 
 ## Built-in EPUB reader preview
 
-Choose **Open** on an EPUB in the catalogue or on its book details page. Use **Contents** to jump to a chapter, the arrows to turn sections, and **A−** or **A+** to adjust the text. The left and right arrow keys also change sections. **Book details** returns to the publication.
+Choose **Open** on an EPUB in the catalogue or on its book details page. Use **Contents** to jump to a chapter and the arrows to turn sections. Open **Reading appearance** to adjust text size, choose line spacing, or switch between light, dark and your Nextcloud theme. Your browser remembers these settings. Changing them or rotating your phone keeps the current passage in view. The left and right arrow keys also change sections. **Book details** returns to the publication.
 
 Library saves your place privately after you navigate or pause scrolling. Open the same book using the same Nextcloud account on another device to continue at that passage. A changed file revision starts at the beginning. An older tab warns you if a newer visit has already saved a different place.
 
