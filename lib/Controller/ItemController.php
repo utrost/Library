@@ -61,7 +61,7 @@ final class ItemController extends Controller {
                     try {
                         foreach ($folder->getById((int)$item['fileId']) as $node) {
                             if ($node instanceof File && $node->isReadable() && $node->getStorage()->file_exists($node->getInternalPath())) {
-                                return new RedirectResponse($this->urlGenerator->getAbsoluteURL('/f/' . (int)$item['fileId']));
+                                return $this->openFile($itemId, $node);
                             }
                         }
                     } catch (\Throwable) {
@@ -72,7 +72,7 @@ final class ItemController extends Controller {
                         // Resolve the indexed path without changing Library's metadata or lists.
                         $node = $folder->get((string)$item['cachedPath']);
                         if ($node instanceof File && $node->isReadable() && $node->getStorage()->file_exists($node->getInternalPath())) {
-                            return new RedirectResponse($this->urlGenerator->getAbsoluteURL('/f/' . $node->getId()));
+                            return $this->openFile($itemId, $node);
                         }
                     } catch (\Throwable) {
                         // A missing or inaccessible source should stay on this publication.
@@ -84,6 +84,14 @@ final class ItemController extends Controller {
         }
 
         return new RedirectResponse($this->urlGenerator->linkToRoute('library.page.index'));
+    }
+
+    private function openFile(int $itemId, File $file): RedirectResponse {
+        if (strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)) === 'epub'
+            && \OCA\Library\Reader\ReaderSource::supports($file)) {
+            return new RedirectResponse($this->urlGenerator->linkToRoute('library.reader.show', ['itemId' => $itemId]));
+        }
+        return new RedirectResponse($this->urlGenerator->getAbsoluteURL('/f/' . $file->getId()));
     }
 
     #[NoAdminRequired]

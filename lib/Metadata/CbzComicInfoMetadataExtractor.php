@@ -55,7 +55,7 @@ public function extract(File $file): array {
         if (!class_exists(ZipArchive::class)) return [];
         $zip = new ZipArchive();
         $local = $limits->openLocalEquivalent($file, $source);
-        $path = $this->localDescriptorPath($local ?? $source);
+        $path = $limits->localDescriptorPath($local ?? $source);
         if ($path === null) {
             if ($file->getSize() > $limits::MAX_SOURCE_BYTES) {
                 $this->lastError = 'CBZ metadata exceeds archive limits';
@@ -104,18 +104,6 @@ public function extract(File $file): array {
         if (is_resource($source)) fclose($source);
         if (is_string($temporary)) @unlink($temporary);
     }
-}
-
-private function localDescriptorPath($source): ?string {
-    if (stream_get_meta_data($source)['wrapper_type'] !== 'plainfile') return null;
-    $file = fstat($source);
-    if (!$file || ($file['mode'] & 0170000) !== 0100000) return null;
-    foreach (glob('/proc/self/fd/[0-9]*') ?: [] as $path) {
-        clearstatcache(true, $path);
-        $stat = @stat($path);
-        if ($stat && $file['dev'] === $stat['dev'] && $file['ino'] === $stat['ino']) return $path;
-    }
-    return null;
 }
 
 /**

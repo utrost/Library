@@ -1,4 +1,16 @@
 scripts:
+  built-in-epub-reader:
+    description: Open illustrated EPUB 2 and EPUB 3 fixtures from book details, follow links, resume on a phone and verify account isolation.
+    tags: [reader, navigation, ownership, regression]
+    file: tests/gui/integrations/builtin-reader.spec.ts
+    command: npm run test:gui -- tests/gui/integrations/builtin-reader.spec.ts --project=desktop-chromium
+
+  epub-reading-appearance:
+    description: Change typography and theme in a long chapter, rotate the viewport and check the same passage stays visible without a position write.
+    tags: [reader, appearance, mobile, regression]
+    file: tests/gui/integrations/reader-appearance.spec.ts
+    command: npm run test:gui -- tests/gui/integrations/reader-appearance.spec.ts --project=desktop-chromium
+
   shared-library-browse:
     description: Browse a read-only shared shelf as a recipient, search its canonical author, inspect the cover and deny an outsider on desktop and mobile.
     tags: [sharing, ownership, mobile, smoke]

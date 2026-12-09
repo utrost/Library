@@ -12,6 +12,8 @@ Current release: [`0.3.0`](https://github.com/utrost/Library/releases/tag/v0.3.0
 
 The stable App Store release is **0.3.0**. Library **0.4.0-rc.2** adds large-shelf scan recovery, on-demand PDF, EPUB and comic covers, and improved catalogue navigation and book details. [GitHub releases](https://github.com/utrost/Library/releases)
 
+The development branch includes a built-in EPUB reader. Choose **Open** on an EPUB on your personal shelf, then **Reading appearance** to adjust the type, spacing or theme. Reopen the book with the same account on another device to continue at your saved passage. [Reader guide](docs/reader-compatibility.md)
+
 See the [implementation and acceptance ledger](docs/0.4-implementation-status.md), [feature limits and recovery contract](docs/curation-alpha6.md), and [human test handbook](docs/human-test-handbook.md). Release screenshots describe their tagged package; development screenshots use disposable data.
 
 ## What it does
