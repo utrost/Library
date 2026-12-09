@@ -13,7 +13,7 @@ def test_nextcloud_internal_links_use_route_generators_not_empty_app_linkto():
     assert "linkTo('', '/f/__FILE_ID__')" not in page
     assert "linkToRoute('settings.PersonalSettings.index', ['section' => 'library'])" in page
     assert "linkToRoute('library.item.open'" in page
-    assert "getAbsoluteURL('/f/' . (int)$item['fileId'])" in item_controller
+    assert "getAbsoluteURL('/f/' . $file->getId())" in item_controller
 
     assert "linkTo('', '/f/' . $fileId)" not in provider
     assert "linkTo('', '/apps/files/files/' . $fileId)" not in provider

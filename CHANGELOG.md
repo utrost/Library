@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Read illustrated, reflowable EPUB 2 and EPUB 3 books inside Library. Open a chapter from the contents, adjust text size, and continue at your saved passage on another device.
+
 ## 0.4.0-rc.2 — release candidate
 
 - Show first-page covers on demand for 7z comics stored with a CBZ or CBR extension. The comic Docker image includes 7-Zip.
