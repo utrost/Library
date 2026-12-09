@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace OCA\Library\Service;
 use OCP\{IDBConnection,IConfig};
 use OCA\Library\Exception\MetadataConflictException;
+use OCA\Library\Reader\ReadingArchive;
 
 /** Account-owned, paged curation archive. Source IDs are keys, never destination authority. */
 final class CurationPortabilityService {
@@ -10,7 +11,11 @@ final class CurationPortabilityService {
     private const MANIFEST_ALLOWANCE=4096;
     private const KINDS=['author','series','genre','redirect','hierarchy','book','list','entry','collection','note','preference','mapping','history'];
     private const TABLES=['author'=>'library_authors','series'=>'library_series','genre'=>'library_genres','hierarchy'=>'library_genres','book'=>'library_items','list'=>'library_lists','entry'=>'library_list_entries','collection'=>'library_saved_collections','history'=>'library_change_history','note'=>'library_book_notes'];
-    public function __construct(private IDBConnection $db,private ItemService $items,private BookAccessService $access,private ChangeHistoryService $history,private AuthorDirectoryService $authors,private SeriesStorageService $series,private GenreService $genres,private PersonalListService $lists,private SavedCollectionService $collections,private ManualCoverValidator $covers,private AuthorPhotoService $photos,private PortablePreferences $preferences,private \OCP\Files\IRootFolder $root,private BookNotesService $notes,private \Psr\Log\LoggerInterface $logger) {}
+    public function __construct(private IDBConnection $db,private ItemService $items,private BookAccessService $access,private ChangeHistoryService $history,private AuthorDirectoryService $authors,private SeriesStorageService $series,private GenreService $genres,private PersonalListService $lists,private SavedCollectionService $collections,private ManualCoverValidator $covers,private AuthorPhotoService $photos,private PortablePreferences $preferences,private \OCP\Files\IRootFolder $root,private BookNotesService $notes,private \Psr\Log\LoggerInterface $logger,private ReadingArchive $reading) {}
+    private function kinds(array $job): array {
+        if ($job['mode']==='export' && (json_decode($job['payload'],true)['formatVersion'] ?? 2)<3) return self::KINDS;
+        return [...self::KINDS,...array_keys(ReadingArchive::ADAPTERS)];
+    }
     private function rows(string $sql,array $params=[]): array { $r=$this->db->executeQuery($sql,$params);try { return $r->fetchAll(); } finally { $r->closeCursor(); } }
     private function insert(string $table,array $values): int { $q=$this->db->getQueryBuilder();$q->insert($table);foreach($values as $key=>$value)$q->setValue($key,$q->createNamedParameter($value));$q->executeStatement();return (int)$this->db->lastInsertId($table); }
     private function recordLine(string $kind,string $key,string $payload): string { return '{"kind":'.json_encode($kind).',"key":'.json_encode($key).',"data":'.$payload."}\n"; }
@@ -33,12 +38,12 @@ final class CurationPortabilityService {
             $this->db->executeStatement('UPDATE *PREFIX*library_genre_tree_state SET revision=revision WHERE user_id=?',[$uid]);
             if ((int)$this->rows('SELECT COUNT(*) AS n FROM *PREFIX*library_portable_jobs WHERE user_id=?',[$uid])[0]['n']>=3) throw new \DomainException('archive_limit');
             $id=bin2hex(random_bytes(16));
-            $q=$this->db->getQueryBuilder();$q->insert('library_portable_jobs');foreach(['id'=>$id,'user_id'=>$uid,'mode'=>$mode,'status'=>$mode==='export' ? 'exporting' : 'uploading','payload'=>'{}','created_at'=>time(),'expires_at'=>time()+604800,'work_cursor'=>0,'stage'=>0,'bytes'=>0] as $k=>$v)$q->setValue($k,$q->createNamedParameter($v));$q->executeStatement();$this->db->commit();
+            $q=$this->db->getQueryBuilder();$q->insert('library_portable_jobs');foreach(['id'=>$id,'user_id'=>$uid,'mode'=>$mode,'status'=>$mode==='export' ? 'exporting' : 'uploading', 'payload'=>json_encode(['formatVersion'=>3]),'created_at'=>time(),'expires_at'=>time()+604800,'work_cursor'=>0,'stage'=>0,'bytes'=>0] as $k=>$v)$q->setValue($k,$q->createNamedParameter($v));$q->executeStatement();$this->db->commit();
         } catch (\Throwable $e) { $this->db->rollBack();throw $e; }
         return $this->show($uid,$id);
     }
     private function addRow(array $job,string $kind,string $key,array $payload,string $status): void {
-        if (!in_array($kind,self::KINDS,true) || !preg_match('/^[1-9][0-9]{0,18}$/D',$key)) throw new \InvalidArgumentException('archive_record');
+        if (!in_array($kind,$this->kinds($job),true) || !preg_match('/^[1-9][0-9]{0,18}$/D',$key)) throw new \InvalidArgumentException('archive_record');
         $json=json_encode($payload,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
         $bytes=strlen($this->recordLine($kind,$key,$json));
         if ($bytes>15000000) throw new \LengthException('archive_size_limit');
@@ -80,7 +85,7 @@ final class CurationPortabilityService {
                 if ($actual!==$count || $count<0) throw new \DomainException('archive_incomplete');$status=$count===0 ? 'complete' : 'validating';
             } elseif ($action==='approve' && $status==='review') $status='applying';
             elseif (in_array($action,['skip','include'],true) && $status==='review') $this->db->executeStatement('UPDATE *PREFIX*library_portable_rows SET status=? WHERE job_id=? AND id=? AND status=?',[$action==='skip' ? 'skipped' : 'ready',$id,$rowId,$action==='skip' ? 'ready' : 'skipped']);
-            elseif ($action==='pause' && in_array($status,['exporting','validating','applying'],true)) { $this->db->executeStatement('UPDATE *PREFIX*library_portable_jobs SET payload=? WHERE id=?',[json_encode(['resume'=>$status]),$id]);$status='paused'; }
+            elseif ($action==='pause' && in_array($status,['exporting','validating','applying'],true)) { $this->db->executeStatement('UPDATE *PREFIX*library_portable_jobs SET payload=? WHERE id=?',[json_encode(['resume'=>$status]+array_intersect_key(json_decode($job['payload'],true),['formatVersion'=>true])),$id]);$status='paused'; }
             elseif ($action==='resume' && $status==='paused') $status=json_decode($job['payload'],true)['resume'];
             elseif ($action==='delete' && !in_array($status,['exporting','validating','applying'],true)) {
                 $this->db->executeStatement("UPDATE *PREFIX*library_portable_jobs SET status='deleting',expires_at=? WHERE id=?",[time()-1,$id]);$this->db->commit();return ['deleted'=>true];
@@ -92,7 +97,13 @@ final class CurationPortabilityService {
     public function download(string $uid,string $id): \Generator {
         $job=$this->job($uid,$id);if ($job['mode']!=='export' || $job['status']!=='complete') throw new \DomainException('archive_not_ready');
         $count=(int)$this->rows('SELECT COUNT(*) AS n FROM *PREFIX*library_portable_rows WHERE job_id=?',[$id])[0]['n'];
-        $manifest=json_encode(['format'=>'library-curation','version'=>2,'createdAt'=>(int)$job['created_at'],'records'=>$count,'coverage'=>self::KINDS,'excluded'=>['source files','sharing grants','credentials','provider caches','active jobs','note file contents','original operation Undo journals','incoming review state']],JSON_THROW_ON_ERROR)."\n";
+        $version=json_decode($job['payload'],true)['formatVersion'] ?? 2;
+        $header=['format'=>'library-curation','version'=>$version,'createdAt'=>(int)$job['created_at'],'records'=>$count,'coverage'=>$this->kinds($job),'excluded'=>['source files','sharing grants','credentials','provider caches','active jobs','note file contents','original operation Undo journals','incoming review state']];
+        if ($version>=3) $header['readingActivity']=['schema'=>1,'adapters'=>array_values(ReadingArchive::ADAPTERS),
+            'maximumCheckpoints'=>13,'editionEvidence'=>'SHA-256 of accessible source bytes up to 1 GiB',
+            'excluded'=>['device credentials','sync bindings','external annotations','activity held only in other apps'],
+            'externalRestore'=>'history only until explicitly reconciled'];
+        $manifest=json_encode($header,JSON_THROW_ON_ERROR)."\n";
         if (strlen($manifest)>self::MANIFEST_ALLOWANCE) throw new \LengthException('archive_size_limit');
         yield $manifest;
         $cursor=0;do {
@@ -101,8 +112,18 @@ final class CurationPortabilityService {
         } while($rows);
     }
     private function exportOne(array $job): void {
-        $uid=$job['user_id'];$kind=self::KINDS[(int)$job['stage']] ?? null;
+        $uid=$job['user_id'];$kind=$this->kinds($job)[(int)$job['stage']] ?? null;
         if ($kind===null) { $this->db->executeStatement("UPDATE *PREFIX*library_portable_jobs SET status='complete' WHERE id=?",[$job['id']]);return; }
+        if (isset(ReadingArchive::ADAPTERS[$kind])) {
+            $entry=$this->reading->next($uid,$kind,(int)$job['work_cursor']);
+            if ($entry===null) $this->db->executeStatement('UPDATE *PREFIX*library_portable_jobs SET stage=stage+1,work_cursor=0 WHERE id=?',[$job['id']]);
+            else {
+                [$item,$record]=$entry;
+                $this->addRow($job,$kind,(string)$item,$record,'exported');
+                $this->db->executeStatement('UPDATE *PREFIX*library_portable_jobs SET work_cursor=? WHERE id=?',[$item,$job['id']]);
+            }
+            return;
+        }
         if ($kind==='preference') {
             $data=$this->preferences->entries($uid)[(int)$job['work_cursor']] ?? null;
         } elseif ($kind==='redirect') {
@@ -120,6 +141,13 @@ final class CurationPortabilityService {
         if (!$row) { $this->db->executeStatement('UPDATE *PREFIX*library_portable_jobs SET stage=stage+1,work_cursor=0 WHERE id=?',[$job['id']]);return; }
         $key=(string)$row['id'];$data=$row;unset($data['user_id'],$data['id']);
         if ($kind==='book') {
+            if (in_array('reader_epub',$this->kinds($job),true)) {
+                $legacy=$this->reading->legacy($uid,(int)$key);
+                if ($legacy!==null) {
+                    $this->addRow($job,'reader_epub',$key,$legacy,'exported');
+                    $job=$this->job($uid,$job['id']);
+                }
+            }
             $item=$this->items->findItem($uid,(int)$key);$data=array_intersect_key($item,array_flip(array_merge(ChangeHistoryService::FIELDS,['cachedPath','fileSize','coverOverrideData','coverOverrideMimeType','lastOpenedAt','fieldSources'])));$data['links']=$this->history->links($item);$data['suppressedGenres']=array_column($this->rows('SELECT genre_id FROM *PREFIX*library_item_genres WHERE user_id=? AND item_id=? AND active=0 ORDER BY genre_id',[$uid,$key]),'genre_id');
         } elseif ($kind==='author') {
             $data=array_intersect_key($data,array_flip(['display_name','sort_name','given_name','family_name','biography','merged_into']));
@@ -151,6 +179,7 @@ final class CurationPortabilityService {
         return array_map(fn($key)=>$names[$key] ?? throw new \DomainException('dependency_unavailable'),$keys);
     }
     private function review(array $job,array $row,array $data): array {
+        if (isset(ReadingArchive::ADAPTERS[$row['kind']])) return $this->reading->review($job['user_id'],$row['kind'],$data);
         $title=(string)($data['title'] ?? $data['display_name'] ?? $data['name'] ?? $data['unavailable_title'] ?? $row['kind']);
         $review=['label'=>mb_substr($title,0,512),'action'=>'create'];
         if ($row['kind']==='book') {
@@ -178,6 +207,7 @@ final class CurationPortabilityService {
     }
     private function apply(array $job,array $row,array $d,array &$review): ?int {
         $uid=$job['user_id'];$kind=$row['kind'];
+        if (isset(ReadingArchive::ADAPTERS[$kind])) return $this->reading->review($uid,$kind,$d,$review)['target'];
         if ($kind==='author') {
             $author=$this->authors->create($uid,$this->text($d,'display_name',255));
             $this->authors->update($uid,(int)$author['id'],(int)$author['revision'],['display_name'=>$d['display_name'],'sort_name'=>$this->text($d,'sort_name',255),'given_name'=>$this->text($d,'given_name',255),'family_name'=>$this->text($d,'family_name',255),'biography'=>$this->text($d,'biography',10000)],isset($d['portrait']) ? $this->image($d['portrait']) : null);
@@ -302,7 +332,7 @@ final class CurationPortabilityService {
             $this->lock($uid,$id);$job=$this->job($uid,$id);
             if ($job['status']==='exporting') $this->exportOne($job);
             elseif (in_array($job['status'],['validating','applying'],true)) {
-                $applying=$job['status']==='applying';$kind=self::KINDS[(int)$job['stage']] ?? null;
+                $applying=$job['status']==='applying';$kind=$this->kinds($job)[(int)$job['stage']] ?? null;
                 if ($kind===null) $this->db->executeStatement('UPDATE *PREFIX*library_portable_jobs SET status=?,stage=0 WHERE id=?',[$applying ? 'complete' : 'review',$id]);
                 else {
                     $row=$this->rows('SELECT * FROM *PREFIX*library_portable_rows WHERE job_id=? AND kind=? AND status=? ORDER BY id LIMIT 1',[$id,$kind,$applying ? 'ready' : 'staged'])[0] ?? null;
@@ -325,7 +355,7 @@ final class CurationPortabilityService {
                     if ($row && $expected) { $review=json_decode($row['review'],true) ?: [];$review['error']=($e instanceof \DomainException || $e instanceof MetadataConflictException) ? $e->getMessage() : 'invalid_or_unavailable';$this->db->executeStatement("UPDATE *PREFIX*library_portable_rows SET status='conflict',review=? WHERE id=?",[json_encode($review,JSON_THROW_ON_ERROR),$row['id']]); }
                     else {
                         $code=$e instanceof \OCA\Library\Exception\AuthorMigrationPendingException ? 'catalogue_indexing' : ($e instanceof \LengthException && $e->getMessage()==='archive_size_limit' ? 'archive_size_limit' : 'operation_interrupted');
-                        $this->db->executeStatement("UPDATE *PREFIX*library_portable_jobs SET status='paused',payload=? WHERE id=?",[json_encode(['resume'=>$current['status'],'error'=>$code]),$id]);
+                        $this->db->executeStatement("UPDATE *PREFIX*library_portable_jobs SET status='paused',payload=? WHERE id=?",[json_encode(['resume'=>$current['status'],'error'=>$code]+array_intersect_key(json_decode($current['payload'],true),['formatVersion'=>true])),$id]);
                         if (!$expected) $this->logger->error('Library archive worker paused after an unexpected failure',['exceptionClass'=>get_class($e)]);
                     }
                 }

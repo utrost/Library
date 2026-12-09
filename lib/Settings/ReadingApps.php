@@ -20,6 +20,8 @@ final class ReadingApps implements ISettings {
         $bindings = $this->sync->bindings($this->userId,is_string($after) && preg_match('/^[a-f0-9]{32}$/D',$after) ? $after : '');
         $next = count($bindings)>50 ? $this->urls->linkToRoute('settings.PersonalSettings.index',['section'=>'library','afterDocument'=>$bindings[49]['digest']]) : null;
         return new TemplateResponse('library', 'settings-reading-apps', [
+            'clear' => $this->urls->linkToRoute('library.reader_connection.clear'),
+            'restored' => $this->urls->linkToRoute('library.reader_connection.restored'),
             'bindings' => array_slice($bindings,0,50),
             'next' => $next,
             'syncServer' => substr($this->urls->linkToRouteAbsolute('library.koreader.auth'),0,-strlen('/users/auth')),

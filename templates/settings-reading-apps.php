@@ -38,9 +38,10 @@
             <label><?php p($l->t('Shared grant number (optional)')); ?><input type="number" min="0" name="grant" value="0"></label>
             <button type="submit"><?php p($l->t('Enable progress sync for this book')); ?></button>
         </form>
-        <ul data-documents data-forget-url="<?php p($_['forget']); ?>">
+        <ul data-documents data-restored-url="<?php p($_['restored']); ?>" data-forget-url="<?php p($_['forget']); ?>">
             <?php foreach ($_['bindings'] as $binding): ?>
                 <li><?php p($l->t('Library publication number') . ' ' . $binding['item_id']); ?>
+                    <button type="button" data-restored="<?php p($binding['digest']); ?>"><?php p($l->t('Review archived place')); ?></button>
                     <button type="button" data-forget="<?php p($binding['digest']); ?>"><?php p($l->t('Stop syncing this book')); ?></button>
                 </li>
             <?php endforeach; ?>
@@ -58,5 +59,10 @@
         <?php endforeach; ?>
         </ul>
     <?php endif; ?>
+    <details>
+        <summary><?php p($l->t('Manage personal reading history')); ?></summary>
+        <p><?php p($l->t('Curation archives include eligible saved places. Clearing removes your current positions, earlier checkpoints and book sync pairings. You can delete prepared archives separately.')); ?></p>
+        <button type="button" data-clear-url="<?php p($_['clear']); ?>"><?php p($l->t('Clear my reading history')); ?></button>
+    </details>
     <div role="status" data-feedback data-revoke-url="<?php p($_['revoke']); ?>"></div>
 </section>
