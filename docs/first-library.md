@@ -6,6 +6,8 @@ Turn a folder of English Project Gutenberg books into a catalogue you can search
 
 You need a Nextcloud account with the **Library** app enabled. Your administrator must also have Nextcloud background jobs running so queued scans can finish.
 
+On HTTPS installations, supported EPUB, PDF and comic book details also offer **Open in RustReader**. Install a RustReader version that handles Nextcloud file links, connect it to your personal WebDAV folder and confirm the file link. RustReader resolves the file ID using your account, including after a rename. Library's **Open** button continues to launch the configured viewer.
+
 Choose a few EPUB downloads from the [Gutenberg example books](gutenberg-example-books.md). The screenshots use all 40 books in that list. Downloading books from Gutenberg and uploading them to Nextcloud are separate steps; Library scans files already stored in Nextcloud.
 
 ## Put your books in Nextcloud Files
