@@ -1,6 +1,15 @@
 OC.L10N.register(
     "library",
     {
+        "Reading appearance": "Reading appearance",
+        "Line spacing": "Line spacing",
+        "Compact": "Compact",
+        "Standard": "Standard",
+        "Relaxed": "Relaxed",
+        "Theme": "Theme",
+        "Follow Nextcloud": "Follow Nextcloud",
+        "Light": "Light",
+        "Dark": "Dark",
         "Text size": "Text size",
         "Contents": "Contents",
         "Go to the beginning": "Go to the beginning",

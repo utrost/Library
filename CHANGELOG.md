@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Read illustrated, reflowable EPUB 2 and EPUB 3 books inside Library. Open a chapter from the contents, adjust text size, and continue at your saved passage on another device.
+- Read illustrated, reflowable EPUB 2 and EPUB 3 books inside Library. Open a chapter from the contents and continue at your saved passage on another device. Reading appearance offers adjustable type size, line spacing and light or dark themes, with passage retention during reflow.
 
 ## 0.4.0-rc.2 — release candidate
 

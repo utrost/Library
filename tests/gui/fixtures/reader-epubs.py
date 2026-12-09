@@ -26,6 +26,8 @@ for version in (2, 3):
             links = ''.join(f'<li><a href="Text/{key}.xhtml">{label}</a></li>' for key, label in pages)
             archive.writestr("Book/contents.xhtml", f'<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol>{links}</ol></nav></body></html>')
         text = ''.join(f'<p>Passage {i}. The river turned beneath the old stone bridge.</p>' for i in range(120))
+        long_passage = " ".join(f"Stone {n} marked a turning in the river." for n in range(220))
+        text += f"<p>Long passage. {long_passage}</p><p>After the bend.</p>" + text.replace("Passage ", "Return ")
         for key, label in pages:
             body = ('<img alt="River illustration" src="../Art/cover.png"/><a href="two.xhtml#bridge">Cross the bridge</a>'
                     if key == "one" else f'<h2 id="bridge">Bridge</h2>{text}')

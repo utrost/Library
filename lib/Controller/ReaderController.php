@@ -71,8 +71,8 @@ final class ReaderController extends Controller {
             $status = 422;
             $params['error'] = $this->l10n->t('This section could not be read. The reader supports unprotected, reflowable EPUB files.');
         }
-        Util::addStyle('library', 'library-reader');
-        Util::addScript('library', 'library-reader');
+        Util::addStyle('library', 'library-reader-v2');
+        Util::addScript('library', 'library-reader-v2');
         return new TemplateResponse('library', 'reader', $params, TemplateResponse::RENDER_AS_USER, $status, self::HEADERS);
     }
 

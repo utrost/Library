@@ -29,11 +29,31 @@
                 <?php if ($_['chapter'] > 0): ?><a href="<?php p($_['read'] . '?chapter=' . ($_['chapter'] - 1)); ?>" aria-label="<?php p($l->t('Previous section')); ?>">←</a><?php endif; ?>
                 <?php if ($_['chapter'] + 1 < $_['total']): ?><a href="<?php p($_['read'] . '?chapter=' . ($_['chapter'] + 1)); ?>" aria-label="<?php p($l->t('Next section')); ?>">→</a><?php endif; ?>
             </div>
-            <div class="lr-size" hidden>
-                <span><?php p($l->t('Text size')); ?></span>
-                <button type="button" data-size="-1" aria-label="<?php p($l->t('Smaller text')); ?>">−</button>
-                <button type="button" data-size="1" aria-label="<?php p($l->t('Larger text')); ?>">+</button>
-            </div>
+            <details class="lr-appearance" hidden>
+                <summary><?php p($l->t('Reading appearance')); ?></summary>
+                <div class="lr-settings">
+                    <div class="lr-size" role="group" aria-labelledby="lr-size-label">
+                        <span id="lr-size-label"><?php p($l->t('Text size')); ?></span>
+                        <button type="button" data-size="-1" aria-label="<?php p($l->t('Smaller text')); ?>">−</button>
+                        <output aria-live="polite"></output>
+                        <button type="button" data-size="1" aria-label="<?php p($l->t('Larger text')); ?>">+</button>
+                    </div>
+                    <label><?php p($l->t('Line spacing')); ?>
+                        <select name="spacing">
+                            <option value="compact"><?php p($l->t('Compact')); ?></option>
+                            <option value="standard" selected><?php p($l->t('Standard')); ?></option>
+                            <option value="relaxed"><?php p($l->t('Relaxed')); ?></option>
+                        </select>
+                    </label>
+                    <label><?php p($l->t('Theme')); ?>
+                        <select name="theme">
+                            <option value="auto"><?php p($l->t('Follow Nextcloud')); ?></option>
+                            <option value="light"><?php p($l->t('Light')); ?></option>
+                            <option value="dark"><?php p($l->t('Dark')); ?></option>
+                        </select>
+                    </label>
+                </div>
+            </details>
         </nav>
         <section class="lr-scroll" tabindex="0" aria-label="<?php p($l->t('Reading area')); ?>"
             data-position="<?php p($_['position']); ?>" data-revision="<?php p($_['revision']); ?>" data-version="<?php p($_['version']); ?>"

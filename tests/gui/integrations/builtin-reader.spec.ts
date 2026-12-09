@@ -20,7 +20,9 @@ for (const edition of [2, 3]) {
     await reader.getByRole('link', {name: 'Cross the bridge'}).click()
     await expect(reader).toHaveURL(/chapter=1#ep-/)
     await expect(reader.getByRole('heading', {name: 'Bridge', exact: true})).toBeVisible()
+    await reader.getByText('Reading appearance', {exact: true}).click()
     await reader.getByRole('button', {name: 'Larger text'}).click()
+    await reader.keyboard.press('Escape')
     const saved = reader.waitForResponse(r => r.url().endsWith('/read/position') && r.ok())
     await reader.getByText(/^Passage 50\./).evaluate(el => el.scrollIntoView({block: 'start'}))
     await saved
