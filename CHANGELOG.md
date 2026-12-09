@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Sync a book’s exact reading position between KOReader devices using a separate login per device. Enable the books you want to sync in personal settings.
+
 - Connect a reading app to a private OPDS catalogue. Browse books, authors, series, genres, lists and shared shelves, search, download by byte range and disconnect each device from personal settings.
 
 - Resume at the same passage across different screen widths and text sizes. Library retains prior reading checkpoints and safely retries an interrupted save. Existing preview positions carry forward on the first new save.
