@@ -909,11 +909,18 @@ function selectVisibleItems(event) {
   }
   selectedItemIds.value = [...selected]
 }
-function pageCatalogue(event) {
+const topPagination = ref(null)
+
+async function pageCatalogue(event) {
   if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return
   event.preventDefault()
   catalogueRequestController?.abort()
-  submitFiltersAjax(null, { params: new URL(event.currentTarget.href).searchParams, historyMode: 'push' })
+  const keyboardActivation = event.detail === 0
+  const committedGeneration = await submitFiltersAjax(null, { params: new URL(event.currentTarget.href).searchParams, historyMode: 'push' })
+  await nextTick()
+  if (committedGeneration !== catalogueRequestGeneration || !topPagination.value) return
+  topPagination.value.scrollIntoView({ block: 'start', behavior: 'instant' })
+  if (keyboardActivation) topPagination.value.focus({ preventScroll: true })
 }
 
 function appendSelectedItemIds(event) {
@@ -1696,6 +1703,7 @@ async function submitFiltersAjax(event, scheduled = null) {
       history[historyMode === 'push' ? 'pushState' : 'replaceState']({}, '', query ? `?${query}` : window.location.pathname)
       if (sidebarOpen.value) closeDetailsDrawer({ historyMode: 'none' })
     }
+    return generation
   } catch (error) {
     if (generation === catalogueRequestGeneration && error?.name !== 'AbortError') {
       if (historyTraversal) submitCapturedFilterFallback(params)
@@ -2719,8 +2727,8 @@ async function toggleStar(item, event) {
       <button type="button" @click="filingOpen = true">{{ t('library', 'Move to shelf or folder…') }}</button>
       <div v-if="items.length" class="library-result-selection"><label class="library-select-visible"><input type="checkbox" :checked="visibleSelectedCount === items.length" :indeterminate="visibleSelectedCount > 0 && visibleSelectedCount < items.length" @change="selectVisibleItems"><span :title="t('library', 'Select all publications on this page')">{{ t('library', 'Select this page') }}</span></label></div>
       <p class="library-muted library-filter-result-summary"><span class="hidden-visually">{{ t('library', 'Showing') }}{{ ' ' }}</span>{{ pagination.from }}–{{ pagination.to }}<template v-if="pagination.total !== null">{{ ' ' }}{{ t('library', 'of') }}{{ ' ' }}{{ pagination.total }}</template>{{ ' ' }}<span class="hidden-visually">{{ t('library', 'catalogue items') }}</span></p>
-      <nav class="library-pagination library-pagination--top" :aria-label="t('library', 'Catalogue pagination')">
-        <span class="library-pagination-range">{{ t('library', 'Page') }} {{ pagination.page }}<span v-if="pagination.visible > 0"> · {{ pagination.from }}–{{ pagination.to }}</span></span>
+      <nav ref="topPagination" tabindex="-1" class="library-pagination library-pagination--top" :aria-label="t('library', 'Catalogue pagination')">
+        <span class="library-pagination-range">{{ t('library', 'Page') }} {{ pagination.page }}</span>
         <a v-if="pagination.previousUrl" :href="pagination.previousUrl" @click="pageCatalogue">{{ t('library', 'Previous') }}</a>
         <span v-else class="library-muted">{{ t('library', 'Previous') }}</span>
         <a v-if="pagination.nextUrl" :href="pagination.nextUrl" @click="pageCatalogue">{{ t('library', 'Next') }}</a>

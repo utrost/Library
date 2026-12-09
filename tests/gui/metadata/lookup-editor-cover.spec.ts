@@ -38,7 +38,7 @@ async function journey(page, testInfo) {
   const after = (await (await page.request.get(`${base}/sidebar`)).json()).item
   expect(after.publisher).toBe('Cover Press')
   expect(await (await page.request.get(`${base}/cover?refresh=1`)).body()).not.toEqual(beforeImage)
-  const activity = page.locator('details').filter({ has: page.locator(':scope > summary', { hasText: /^Notes and change history$/ }) })
+  const activity = page.locator('details').filter({ has: page.locator(':scope > summary', { hasText: /^Change history$/ }) })
   await activity.locator(':scope > summary').click()
   const history = activity.locator('details').filter({ has: page.locator(':scope > summary', { hasText: /^Lookup change history$/ }) })
   await history.locator(':scope > summary').click()

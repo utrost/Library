@@ -1,8 +1,9 @@
 <script setup>
+import { isbnFromTitle, filenameCandidate } from '../book-title-review.js'
 import FieldChange from './FieldChange.vue'
 import { reviewOrder } from '../review-order.js'
 import GoogleBooksAttribution from './GoogleBooksAttribution.vue'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import LookupCover from './LookupCover.vue'
 import LookupCandidates from './LookupCandidates.vue'
 import { n, t } from '@nextcloud/l10n'
@@ -13,11 +14,24 @@ const props = defineProps({
   baseUrl: { type: String, required: true },
   requestToken: { type: String, required: true },
   disabled: { type: Boolean, default: false },
+  options: { type: Object, default: () => ({}) },
   staged: { type: Boolean, default: false },
 })
 const emit = defineEmits(['stage'])
 import { runLabel } from '../provider-runs.js'
-const provider = ref('openlibrary')
+const provider = ref(props.options.defaultProvider || props.options.providers?.[0] || 'openlibrary')
+const panel = ref(null)
+const unavailable = computed(() => props.options.unavailable?.[provider.value])
+const queryEdited = ref(false)
+const inferred = ref(false)
+const filenameQuery = ref('')
+async function openLookup() {
+  panel.value.open = true
+  if (!queryEdited.value) seedQuery()
+  await nextTick()
+  panel.value.querySelector('select')?.focus()
+}
+defineExpose({ openLookup })
 const providerName = computed(() => provider.value === 'loc' ? t('library', 'Library of Congress') : provider.value === 'dnb' ? t('library', 'DNB (German National Library)') : provider.value === 'googlebooks' ? t('library', 'Google Books') : t('library', 'Open Library'))
 const opened = ref(false), lastRun = ref(null)
 let historyGeneration = 0
@@ -58,6 +72,26 @@ const labels = {
   publisher: t('library', 'Publisher'), publicationDate: t('library', 'Publication date'),
   description: t('library', 'Description'), subjects: t('library', 'Subjects'), classifications: t('library', 'Classifications'), language: t('library', 'Language'),
 }
+function seedQuery() {
+  const identifier = (props.item.identifiers || []).find(row => row.scheme === 'isbn' && row.valid !== false && isbnFromTitle(row.displayValue))
+  const titleIsbn = isbnFromTitle(props.item.title)
+  isbn.value = identifier?.displayValue || titleIsbn
+  inferred.value = !identifier && !!titleIsbn
+  const draftTitle = String(props.draft.title || props.item.title || '').trim()
+  filenameQuery.value = (!draftTitle || isbnFromTitle(draftTitle) || /\.(?:pdf|epub)$/i.test(draftTitle)) ? filenameCandidate(props.item).title : ''
+  title.value = filenameQuery.value || (isbnFromTitle(draftTitle) ? '' : draftTitle)
+  author.value = props.draft.authorLinks?.[0]?.name || props.item.canonicalAuthors?.[0]?.name || props.item.creators || ''
+  mode.value = isbn.value ? 'isbn' : 'title'
+}
+watch(opened, value => {
+  if (value && !queryEdited.value) seedQuery()
+  if (!value && requestController) {
+    generation++
+    requestController.abort()
+    requestController = null
+    busy.value = false
+  }
+})
 watch(() => [props.item.id, props.item.metadataRevision], () => {
   generation += 1
   requestController?.abort()
@@ -65,11 +99,8 @@ watch(() => [props.item.id, props.item.metadataRevision], () => {
   busy.value = false
   error.value = ''
   selectedFields.value = []
-  const identifier = (props.item.identifiers || []).find(row => row.scheme === 'isbn' && row.valid !== false && row.displayValue)
-  isbn.value = identifier?.displayValue || ''
-  title.value = props.item.title || ''
-  author.value = props.item.canonicalAuthors?.[0]?.name || props.item.creators?.split(/[;,]/)[0]?.trim() || ''
-  mode.value = isbn.value ? 'isbn' : 'title'
+  queryEdited.value = false
+  seedQuery()
   results.value = []
   editionPage.value = null
   edition.value = null
@@ -118,7 +149,7 @@ async function request(path, values, signal) {
   return response.json()
 }
 async function search() {
-  if (busy.value || props.disabled || props.staged) return
+  if (busy.value || props.disabled || props.staged || unavailable.value) return
   const current = ++generation
   activity.value = 'search'
   busy.value = true
@@ -198,19 +229,23 @@ function stage() {
 </script>
 
 <template>
-  <details class="library-metadata-lookup library-full-details-card" @toggle="opened = $event.target.open">
+  <details ref="panel" class="library-metadata-lookup library-full-details-card" @toggle="opened = $event.target.open">
     <summary>{{ t('library', 'Find book details') }}</summary>
     <div class="library-metadata-lookup-content">
       <p>{{ t('library', 'Choose a provider, then search explicitly. Your ISBN or title and author are sent only to the selected provider when you choose Search. Suggestions change nothing until you review and save.') }}</p>
       <p v-if="staged">{{ t('library', 'Save or discard staged suggestions before choosing another edition.') }}</p>
       <p v-if="provider === 'openlibrary'">{{ t('library', 'Other editions requests a page from Open Library only when selected. Check edition details before accepting any changes.') }}</p>
       <p v-if="lastRun">{{ t('library', 'Last processed with {provider} on {date}', { provider: providerName, date: new Date(Number(lastRun.started) / 1000).toLocaleString() }) }} · {{ runLabel(lastRun.outcome) }}</p>
-      <form class="library-metadata-lookup-form" @submit.prevent="search">
+      <form class="library-metadata-lookup-form" @input="queryEdited = true" @submit.prevent="search">
         <GoogleBooksAttribution v-if="provider === 'googlebooks'" /><label>{{ t('library', 'Provider') }} <select v-model="provider" :disabled="disabled || staged"><option value="openlibrary">{{ t('library', 'Open Library') }}</option><option value="googlebooks">{{ t('library', 'Google Books') }}</option><option value="dnb">{{ t('library', 'DNB (German National Library)') }}</option><option value="loc">{{ t('library', 'Library of Congress') }}</option></select></label>
+        <p v-if="unavailable === 'key_missing'" role="status">{{ t('library', 'Google Books needs a server API key. Ask your Nextcloud administrator to configure it.') }}</p>
+        <p v-else-if="unavailable" role="status">{{ t('library', '{provider} lookup is disabled on this Nextcloud server.', { provider: providerName }) }}</p>
+        <p v-if="mode === 'isbn' && inferred && isbn === isbnFromTitle(item.title)">{{ t('library', 'ISBN suggested from the saved title') }}</p>
+        <p v-if="mode === 'title' && filenameQuery && title === filenameQuery">{{ t('library', 'Title suggested from the filename') }}</p>
         <label>{{ t('library', 'Search by') }} <select v-model="mode" :disabled="busy || disabled || staged"><option value="isbn">{{ t('library', 'ISBN') }}</option><option value="title">{{ t('library', 'Title and author') }}</option></select></label>
         <label v-if="mode === 'isbn'">{{ t('library', 'ISBN') }} <input v-model="isbn" inputmode="text" maxlength="50" :disabled="busy || disabled || staged"></label>
         <template v-else><label>{{ t('library', 'Title') }} <input v-model="title" maxlength="200" :disabled="busy || disabled || staged"></label><label>{{ t('library', 'Author') }} <input v-model="author" maxlength="200" :disabled="busy || disabled || staged"></label></template>
-        <button type="submit" class="button secondary" :disabled="busy || disabled || staged || (mode === 'isbn' ? !isbn.trim() : title.trim().length < 3)">{{ busy && activity === 'search' ? t('library', 'Searching…') : t('library', 'Search {provider}', { provider: providerName }) }}</button>
+        <button type="submit" class="button secondary" :disabled="busy || disabled || staged || !!unavailable || (mode === 'isbn' ? !isbn.trim() : title.trim().length < 3)">{{ busy && activity === 'search' ? t('library', 'Searching…') : t('library', 'Search {provider}', { provider: providerName }) }}</button>
       </form>
       <p v-if="busy" role="status" aria-live="polite">{{ activity === 'editions' ? t('library', 'Loading other editions…') : activity === 'edition' ? t('library', 'Loading edition details…') : t('library', 'Searching {provider}…', { provider: providerName }) }}</p>
       <p v-if="error" role="alert" class="library-full-details-error">{{ error }}</p>

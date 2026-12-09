@@ -11,6 +11,7 @@ use OCA\Library\Reader\DefaultNextcloudFileProvider;
 use OCA\Library\Service\FileCommentService;
 use OCA\Library\Service\FileTagService;
 use OCA\Library\Service\ItemService;
+use OCA\Library\Service\MetadataBatchService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
@@ -35,6 +36,7 @@ final class ItemPageController extends Controller {
         private IURLGenerator $urlGenerator,
         private ?IL10N $l10n = null,
         private ?IFactory $l10nFactory = null,
+        private ?MetadataBatchService $lookup = null,
     ) {
         parent::__construct($appName, $request);
     }
@@ -109,6 +111,7 @@ final class ItemPageController extends Controller {
             'tagSuggestions' => $this->unassignedTagSuggestions($this->fileTagService->visibleAssignableTagNames(), $currentTags),
             'comments' => $comments[$fileId] ?? ['count' => 0, 'recent' => []],
             'actions' => $actions,
+            'lookupOptions' => array_intersect_key($this->lookup?->options($user->getUID()) ?? [], array_flip(['providers', 'unavailable', 'defaultProvider'])),
             'metadataStatus' => MetadataStatus::forItem($item),
             'file' => array_intersect_key($item, array_flip(['fileId', 'libraryFileId', 'mimeType'])),
         ], 200, ['Cache-Control' => 'private, no-store']);

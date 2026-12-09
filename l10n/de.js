@@ -1,6 +1,14 @@
 OC.L10N.register(
     "library",
     {
+        "Title suggested from the filename": "Titel aus dem Dateinamen vorgeschlagen",
+        "Review title": "Titel prüfen",
+        "The embedded PDF title looks like an ISBN.": "Der eingebettete PDF-Titel sieht wie eine ISBN aus.",
+        "Suggested title": "Vorgeschlagener Titel",
+        "Show all ({count})": "Alle anzeigen ({count})",
+        "{complete} of {total} fields present": "{complete} von {total} Feldern ausgefüllt",
+        "ISBN suggested from the saved title": "ISBN aus dem gespeicherten Titel vorgeschlagen",
+        "Edit": "Bearbeiten",
         "Discover": "Entdecken",
         "%s of %s useful fields complete": "%s von %s nützlichen Feldern vollständig",
         "/Media/Books": "/Medien/Bücher",
@@ -1686,7 +1694,6 @@ OC.L10N.register(
         "Status": "Zustand",
         "Finished books": "Gelesene Bücher",
         "Review sections": "Prüfbereiche",
-        "Notes and change history": "Notizen und Änderungsverlauf",
         "Indexed files": "Indizierte Dateien",
         "Unsupported curation archive.": "Nicht unterstütztes Bearbeitungsarchiv.",
         "The searched ISBN is not listed for this result. Do not treat it as an exact match.": "Die gesuchte ISBN ist für dieses Ergebnis nicht angegeben. Behandeln Sie es nicht als genaue Übereinstimmung.",

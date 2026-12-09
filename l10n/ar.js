@@ -1,6 +1,14 @@
 OC.L10N.register(
     "library",
     {
+        "Title suggested from the filename": "عنوان مقترح من اسم الملف",
+        "Review title": "مراجعة العنوان",
+        "The embedded PDF title looks like an ISBN.": "يبدو عنوان PDF المضمّن كرقم ISBN.",
+        "Suggested title": "العنوان المقترح",
+        "Show all ({count})": "عرض الكل ({count})",
+        "{complete} of {total} fields present": "{complete} من {total} حقول معبأة",
+        "ISBN suggested from the saved title": "رقم ISBN مقترح من العنوان المحفوظ",
+        "Edit": "تعديل",
         "Discover": "استكشاف",
         "%s of %s useful fields complete": "%s من %s من الحقول المفيدة مكتملة",
         "/Media/Books": "/الوسائط/الكتب",
