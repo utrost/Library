@@ -1,6 +1,11 @@
 OC.L10N.register(
     "library",
     {
+        "Read in Library": "Read in Library",
+        "This EPUB is encrypted. Open an authorized copy in a reader that supports its protection.": "This EPUB is encrypted. Open an authorized copy in a reader that supports its protection.",
+        "This section is encrypted. Open an authorized copy in a reader that supports its protection.": "This section is encrypted. Open an authorized copy in a reader that supports its protection.",
+        "This EPUB uses fixed pages. Open it in a fixed-layout reader.": "This EPUB uses fixed pages. Open it in a fixed-layout reader.",
+        "Book storage is temporarily unavailable. Try again when it is online.": "Book storage is temporarily unavailable. Try again when it is online.",
         "Review archived place": "Review archived place",
         "Manage personal reading history": "Manage personal reading history",
         "Curation archives include eligible saved places. Clearing removes your current positions, earlier checkpoints and book sync pairings. You can delete prepared archives separately.": "Curation archives include eligible saved places. Clearing removes your current positions, earlier checkpoints and book sync pairings. You can delete prepared archives separately.",

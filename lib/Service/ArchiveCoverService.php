@@ -144,7 +144,7 @@ final class ArchiveCoverService {
     }
 
     /** Copy a Nextcloud source stream without ever creating an oversized temporary archive. */
-    public function copyArchiveSource(mixed $source, string $destination): bool {
+    public function copyArchiveSource(mixed $source, string $destination, ?int $deadline = null): bool {
         if (!is_resource($source)) {
             @unlink($destination);
             return false;
@@ -158,10 +158,11 @@ final class ArchiveCoverService {
         $ok = true;
         try {
             while (!feof($source)) {
+                if ($deadline !== null && hrtime(true)>=$deadline) throw new \LengthException();
                 $remaining = (int)$this->limits['maxSourceBytes'] - $written;
                 $chunk = fread($source, min(65536, max(1, $remaining + 1)));
                 if ($chunk === false) { $ok = false; break; }
-                if ($chunk === '') { if (feof($source)) { break; } continue; }
+                if ($chunk === '') { $ok = feof($source); break; }
                 $written += strlen($chunk);
                 if ($written > (int)$this->limits['maxSourceBytes'] || fwrite($target, $chunk) !== strlen($chunk)) {
                     $ok = false;
@@ -235,16 +236,17 @@ final class ArchiveCoverService {
     }
 
     /** Read a ZIP member through a bounded stream rather than ZipArchive::getFromName(). */
-    public function readZipEntryBounded(\ZipArchive $zip, string $name, int $limit): ?string {
+    public function readZipEntryBounded(\ZipArchive $zip, string $name, int $limit, ?int $deadline = null): ?string {
         if (!$this->isSafeZipMemberName($name)) { return null; }
         $stream = $zip->getStream($name);
         if (!is_resource($stream)) { return null; }
         $content = '';
         try {
             while (!feof($stream) && strlen($content) <= $limit) {
+                if ($deadline !== null && hrtime(true)>=$deadline) throw new \LengthException();
                 $chunk = fread($stream, min(65536, $limit + 1 - strlen($content)));
                 if ($chunk === false) { return null; }
-                if ($chunk === '' && !feof($stream)) { continue; }
+                if ($chunk === '' && !feof($stream)) { return null; }
                 $content .= $chunk;
             }
         } finally { fclose($stream); }

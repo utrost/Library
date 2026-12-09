@@ -83,6 +83,7 @@ class PageController extends Controller {
         \OCP\Util::addStyle('library', 'ui-contract');
         Util::addStyle(Application::APP_ID, self::VUE_STYLE_ASSET);
         Util::addScript(Application::APP_ID, 'library-shell');
+        Util::addScript(Application::APP_ID, 'library-reader-return-v1');
         Util::addScript(Application::APP_ID, self::VUE_SCRIPT_ASSET);
 
         $user = $this->userSession->getUser();
@@ -158,6 +159,7 @@ class PageController extends Controller {
         \OCP\Util::addStyle('library', 'ui-contract');
         Util::addStyle(Application::APP_ID, self::VUE_STYLE_ASSET);
         Util::addScript(Application::APP_ID, 'library-shell');
+        Util::addScript(Application::APP_ID, 'library-reader-return-v1');
         Util::addScript(Application::APP_ID, self::VUE_SCRIPT_ASSET);
 
         $user = $this->userSession->getUser();
@@ -181,6 +183,7 @@ class PageController extends Controller {
         \OCP\Util::addStyle('library', 'ui-contract');
         Util::addStyle(Application::APP_ID, self::VUE_STYLE_ASSET);
         Util::addScript(Application::APP_ID, 'library-shell');
+        Util::addScript(Application::APP_ID, 'library-reader-return-v1');
         Util::addScript(Application::APP_ID, self::VUE_SCRIPT_ASSET);
 
         $user = $this->userSession->getUser();
@@ -203,6 +206,7 @@ class PageController extends Controller {
         \OCP\Util::addStyle('library', 'ui-contract');
         Util::addStyle(Application::APP_ID, self::VUE_STYLE_ASSET);
         Util::addScript(Application::APP_ID, 'library-shell');
+        Util::addScript(Application::APP_ID, 'library-reader-return-v1');
         Util::addScript(Application::APP_ID, self::VUE_SCRIPT_ASSET);
 
         $user = $this->userSession->getUser();

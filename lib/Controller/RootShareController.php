@@ -215,6 +215,9 @@ final class RootShareController extends Controller {
             'openUrl' => $libraryOnly
                 ? $this->urls->linkToRoute('library.root_share.content', ['grantId' => $grantId, 'itemId' => $itemId])
                 : $this->files->getOpenUrl((int)$file->getId()),
+            'readUrl' => strtolower(pathinfo($file->getName(),PATHINFO_EXTENSION))==='epub'
+                ? $this->urls->linkToRoute('library.reader.show',['itemId'=>$itemId,'grant'=>$grantId,
+                    'readerReturnTo'=>$this->shelfUrl($grantId,$this->cursor(),$search) . '#library-result-' . $itemId]) : null,
             'libraryOnly' => $libraryOnly,
         ]);
     }

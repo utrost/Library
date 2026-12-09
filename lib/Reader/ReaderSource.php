@@ -6,6 +6,8 @@ namespace OCA\Library\Reader;
 
 use OCA\Library\Service\ArchiveCoverService;
 use OCA\Library\Service\EpubBook;
+use OCA\Library\Service\RootShareService;
+use OCA\Library\Service\SharedFileLease;
 use OCP\Files\File;
 use OCP\Files\IRootFolder;
 use OCP\Files\NotFoundException;
@@ -18,6 +20,7 @@ final class ReaderSource {
         private IDBConnection $db,
         private IRootFolder $root,
         private ArchiveCoverService $archives,
+        private RootShareService $sharing,
     ) {}
 
     public static function supports(File $file): bool {
@@ -26,7 +29,17 @@ final class ReaderSource {
     }
 
     /** @return array{file:File,title:string,revision:string} */
-    public function find(string $uid, int $itemId): array {
+    public function find(string $uid, int $itemId, int $grant = 0): array {
+        if ($grant < 0) throw new NotFoundException();
+        if ($grant > 0) {
+            $access = $this->sharing->visibleGrant($uid,$grant);
+            $lease = $access === null ? null : $this->sharing->leaseBookFile($uid,$grant,$itemId);
+            if (!$lease || strtolower(pathinfo($lease->file->getName(),PATHINFO_EXTENSION))!=='epub') throw new NotFoundException();
+            $file = $lease->file;
+            $libraryOnly=($access['access_mode'] ?? 'files')==='library_only';
+            return ['file'=>$file,'lease'=>$lease,'path'=>$libraryOnly ? null : $this->root->getUserFolder($uid)->getRelativePath($file->getPath()),'title'=>$file->getName(),'libraryOnly'=>$libraryOnly,
+                'revision'=>hash('sha256',$file->getId() . ':' . $file->getEtag())];
+        }
         $q = $this->db->getQueryBuilder();
         $result = $q->select('i.title', 'f.file_id', 'f.cached_path')
             ->from('library_items', 'i')
@@ -48,7 +61,9 @@ final class ReaderSource {
             if ($file instanceof File && (int)$file->getId() === (int)$row['file_id'] && self::supports($file) && $file->isReadable()
                 && strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)) === 'epub'
                 && $file->getStorage()->file_exists($file->getInternalPath())) {
-                return ['file' => $file, 'title' => (string)$row['title'],
+                try { $lease = new SharedFileLease($file); }
+                catch (\RuntimeException) { throw new NotFoundException(); }
+                return ['file' => $file, 'lease'=>$lease, 'path'=>$folder->getRelativePath($file->getPath()), 'libraryOnly'=>false, 'title' => (string)$row['title'],
                     'revision' => hash('sha256', $file->getId() . ':' . $file->getEtag())];
             }
         }
@@ -58,6 +73,7 @@ final class ReaderSource {
     public function withBook(File $file, callable $read): mixed {
         $limit = ArchiveCoverService::MAX_SOURCE_BYTES;
         if ($file->getSize() > $limit) throw new \LengthException();
+        $deadline = hrtime(true) + 10_000_000_000;
         $source = $file->fopen('rb');
         if (!is_resource($source)) throw new \UnexpectedValueException();
         $local = $temporary = null;
@@ -68,7 +84,7 @@ final class ReaderSource {
             $path = $this->archives->localDescriptorPath($local ?? $source);
             if ($path === null) {
                 $temporary = tempnam(sys_get_temp_dir(), 'library-read-');
-                if (!$temporary || !$this->archives->copyArchiveSource($source, $temporary)) throw new \UnexpectedValueException();
+                if (!$temporary || !$this->archives->copyArchiveSource($source, $temporary,$deadline)) throw new \UnexpectedValueException();
                 $path = $temporary;
             }
             clearstatcache(true, $path);
@@ -77,7 +93,8 @@ final class ReaderSource {
             $opened = $zip->open($path, ZipArchive::RDONLY) === true;
             if (!$opened) throw new \UnexpectedValueException();
             if ($zip->numFiles > ArchiveCoverService::MAX_ENTRY_COUNT) throw new \LengthException();
-            return $read(new EpubBook($this->archives, $zip, $bytes));
+            if (hrtime(true)>=$deadline) throw new \LengthException();
+            return $read(new EpubBook($this->archives, $zip, $bytes,$deadline));
         } finally {
             if ($opened) $zip->close();
             if (is_resource($local)) fclose($local);
