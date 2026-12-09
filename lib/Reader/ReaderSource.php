@@ -34,6 +34,8 @@ final class ReaderSource {
             ->where($q->expr()->eq('i.id', $q->createNamedParameter($itemId)))
             ->andWhere($q->expr()->eq('i.user_id', $q->createNamedParameter($uid)))
             ->andWhere($q->expr()->eq('f.user_id', $q->createNamedParameter($uid)))
+            ->andWhere($q->expr()->isNull('i.marked_for_deletion_at'))
+            ->andWhere($q->expr()->neq('f.scan_status', $q->createNamedParameter('missing')))
             ->executeQuery();
         $row = $result->fetch();
         $result->closeCursor();
