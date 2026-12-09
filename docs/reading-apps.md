@@ -1,4 +1,6 @@
-# Connect an OPDS reading app
+# Connect a reading app
+
+## Browse with OPDS
 
 1. Open your Nextcloud personal **Security** settings and create an app password for this device. Enable Files access and keep the password available until setup is complete.
 2. Open **Personal settings → Library → Reading apps**. Enter a recognizable device name and the app password, then choose **Connect reader**.
@@ -12,6 +14,7 @@ Library serves OPDS 1.2 Atom navigation, acquisition and OpenSearch. You can bro
 | Connection | Catalogue and downloads | Saved place | Annotations |
 | --- | --- | --- | --- |
 | OPDS | Browse, search and download supported EPUB, PDF, CBZ and CBR files | The external reader manages its own place | Managed by the external reader |
+| KOReader progress sync | Use OPDS or copy the book separately | Exact KOReader location on another KOReader device with the same file | Managed by KOReader |
 | Built-in Library reader | Open a supported EPUB directly from Library | Private cross-device resume on the same edition | See the built-in reader roadmap |
 
 A first request to the catalogue can prompt for credentials. If authentication fails, check the catalogue URL, Files permission, device registration and password. If one title disappears, check whether you can still access that file or grant. A disconnected device can be linked again with a valid app password.
@@ -29,3 +32,22 @@ KOReader 2026.07.1 for Linux browsed the navigation feed and downloaded an illus
 On a disposable MariaDB catalogue of 250,000 publications, a page selected up to 24 item IDs before resolving individual files. Twelve requests returned usable acquisition feeds in 42 ms at the median and 140 ms at the 95th percentile on a Ryzen 5 5500 host. The fixture had 32 real, indexed EPUBs at the front of the catalogue and synthetic metadata rows behind them. A selective search for a fixture title took 43 ms at the median and 55 ms at the 95th percentile. Synthetic rows had no search-gram backfill. These figures describe a local test with Files stored on the same host.
 
 A separate recipient test exposed exactly one selected EPUB. The OPDS file matched the source bytes. Its cover was accessible, while the other EPUB and owner-only route returned 404. Revoking the grant made the selected file and cover return 404 on their next requests.
+
+## Sync a place between two KOReader devices
+
+1. Under **Personal settings → Library → Reading apps**, enter a KOReader device name. Choose **Create sync login** and copy the username and password before choosing **Done**.
+2. In KOReader, open **Progress sync**, enter the **Custom sync server** URL shown by Library and choose **Log in**. Set document matching to **Binary**. Use HTTPS for connections across the internet. Repeat with a separate login on the second device.
+3. In Library, open **Books to sync with KOReader**. Enter the publication number from the book details URL. For a shared book, the two numbers before `/file` in its OPDS acquisition URL are the grant and the publication, in that order. Choose **Enable progress sync for this book**.
+4. Open identical copies on the two devices. Push from the first device and pull on the second. **Last successful request** in Library confirms the device has reached the server. An offline device can retry when connectivity returns. If another device has advanced, pull first, check the passage and then push your chosen position.
+
+Pairing reads up to twelve 1 KiB slices of that single file using KOReader’s binary digest. Sync requests check the current grant, file ID and revision. A second publication with the same digest requires an explicit choice. With a revised edition, disconnect the old book and pair the revised file. Filename matching cannot identify an edition. A partial digest cannot distinguish a modified local copy when all sampled bytes still match. Use byte-identical copies, especially after writing annotations into a PDF.
+
+Library retains the current position and up to twelve earlier checkpoints per book and adapter. Positions can move backward. The server records when it received a push. Stock clients send a native location, percentage and device identity but no event sequence or client timestamp. A competing write after another device advanced is rejected until the sender pulls. Offline changes from a single device with no intervening writer arrive in transport order. The server cannot reconstruct their original chronology.
+
+**Disconnect device** revokes its individual sync key. **Stop syncing this book** revokes that pairing for all of your devices. Re-pairing starts a fresh sync association. Disconnecting preserves the personal history already saved. An account deletion removes its sync registrations, pairings and private history. Library accepts the protocol's login, pull and push operations. Device registration goes through the signed-in Nextcloud settings. It stores a one-way verifier of the generated device secret. Administrators should keep authentication headers out of proxy logs.
+
+### Implementation and verification
+
+KOReader Companion provides a separate catalogue and sync service. Library uses its own small protocol adapter so that a sync request can check the same current Files permissions and selected-book grants as a download, and store the result in Library's personal history. Configure one sync server per device. [KOReader Companion](https://apps.nextcloud.com/apps/koreader_companion/releases) · [KOReader sync server](https://github.com/koreader/koreader-sync-server)
+
+Two fresh profiles of the stock KOReader 2026.07.1 Linux binary opened identical synthetic EPUBs against Nextcloud 34.0.6. The first pushed from the middle of the book. The second resolved the same native XPointer, navigated there via the shipped progress plugin and displayed page 14. The test hook in `tests/gui/fixtures/koreader-sync.lua` drives the installed reader and its original HTTP client. A Playwright test exercises the settings forms and authenticated protocol, including duplicate pushes, two-device conflicts, intentional backward movement, malformed positions, unpairing and individual credential revocation.

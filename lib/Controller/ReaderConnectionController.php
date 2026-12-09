@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace OCA\Library\Controller;
 
 use OCA\Library\Reader\ReaderConnections;
+use OCA\Library\Reader\KoreaderSync;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\JSONResponse;
@@ -13,7 +14,7 @@ use OCP\IUserSession;
 final class ReaderConnectionController extends Controller {
     private const HEADERS = ['Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer'];
 
-    public function __construct(string $appName, IRequest $request, private IUserSession $session, private ReaderConnections $connections) {
+    public function __construct(string $appName, IRequest $request, private IUserSession $session, private ReaderConnections $connections, private KoreaderSync $sync) {
         parent::__construct($appName, $request);
     }
 
@@ -30,6 +31,34 @@ final class ReaderConnectionController extends Controller {
         } catch (\OverflowException) {
             return new JSONResponse([], 409, self::HEADERS);
         }
+    }
+
+    #[NoAdminRequired]
+    public function bind(int $itemId, int $grant = 0): JSONResponse {
+        $uid = $this->session->getUser()?->getUID();
+        if ($uid === null) return new JSONResponse([],401,self::HEADERS);
+        if ($itemId < 1 || $grant < 0) return new JSONResponse([],400,self::HEADERS);
+        try {
+            return new JSONResponse(['document'=>$this->sync->bind($uid,$itemId,$grant)],200,self::HEADERS);
+        } catch (\OutOfBoundsException|\OCP\Files\NotFoundException|\OCP\Files\NotPermittedException) {
+            return new JSONResponse([],404,self::HEADERS);
+        } catch (\DomainException) {
+            return new JSONResponse([],409,self::HEADERS);
+        } catch (\UnexpectedValueException|\OCP\Files\StorageNotAvailableException) {
+            return new JSONResponse([],422,self::HEADERS);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function forget(string $document): JSONResponse {
+        $uid = $this->session->getUser()?->getUID();
+        if ($uid === null) return new JSONResponse([],401,self::HEADERS);
+        try {
+            $this->sync->remove($uid,$document);
+        } catch (\OutOfBoundsException) {
+            return new JSONResponse([],404,self::HEADERS);
+        }
+        return new JSONResponse([],200,self::HEADERS);
     }
 
     #[NoAdminRequired]
