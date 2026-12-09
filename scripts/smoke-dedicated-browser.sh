@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
 suite="${1:-}"
-case "$suite" in incoming|curation) ;; *) echo 'Usage: smoke-dedicated-browser.sh incoming|curation' >&2; exit 2 ;; esac
+case "$suite" in incoming|curation|scale) ;; *) echo 'Usage: smoke-dedicated-browser.sh incoming|curation|scale' >&2; exit 2 ;; esac
 
 work="$(mktemp -d -t library-gui-XXXXXXXX)"
 export LIBRARY_LISTS_WORK_DIR="$work"
@@ -35,13 +35,16 @@ browser_tests() {
         npx playwright test --reporter=line,html --output="test-results/$group" "$@"
 }
 
-if [[ "$suite" == incoming ]]; then
+if [[ "$suite" == incoming || "$suite" == scale ]]; then
     python3 scripts/generate-mixed-publications.py "$work/books" 4
+fi
+
+if [[ "$suite" == incoming ]]; then
     install_fixture "$work/books/mixed-pdf-0001.pdf" library-fixture.pdf
     install_fixture tests/php/incoming_workflow_fixture.php incoming-fixture.php
     fixture_php /tmp/incoming-fixture.php seed > "$work/incoming.json"
     browser_tests incoming tests/gui/details/incoming-workflow.spec.ts
-else
+elif [[ "$suite" == curation ]]; then
     install_fixture tests/php/curation_http_fixture.php curation-http.php
     fixture_php /tmp/curation-http.php
     fixture_php /tmp/curation-http.php text
@@ -55,4 +58,15 @@ else
     fixture_php /tmp/curation-http.php german
     docker exec -u www-data "$LIBRARY_LISTS_CONTAINER" cat /tmp/library-curation-http.json > "$PW_CURATION_HTTP_FIXTURE"
     browser_tests german tests/gui/details/curation-german.spec.ts
+else
+    install_fixture tests/php/curation_scale.php curation-scale.php
+    fixture_php -d memory_limit=768M /tmp/curation-scale.php
+    PW_USER=library-scale PW_PASSWORD=Disposable-scale-2026 PW_SCALE_FIXTURE=1 \
+        browser_tests catalogue-scale tests/gui/details/curation-scale.spec.ts
+
+    install_fixture "$work/books/mixed-epub-0002.epub" library-fixture.epub
+    LIBRARY_BOUNDARY_FORMAT=epub LIBRARY_BOUNDARY_EVIDENCE="$work/boundary" LIBRARY_KEEP_BOUNDARY_FIXTURE=1 \
+        bash scripts/smoke-curation-boundary.sh
+    PW_CURATION_BOUNDARY_FIXTURE="$work/boundary/fixture.json" \
+        browser_tests organisation-boundary tests/gui/details/curation-boundary.spec.ts
 fi
