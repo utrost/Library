@@ -26,7 +26,7 @@ final class ReaderController extends Controller {
 
     public function __construct(
         string $appName, IRequest $request, private ReaderSource $sources, private IUserSession $session,
-        private IURLGenerator $urls, private ReadingStateStore $positions, private IL10N $l10n, private ICrypto $crypto,
+        private IURLGenerator $urls, private \OCA\Library\Reader\DefaultNextcloudFileProvider $files, private ReadingStateStore $positions, private IL10N $l10n, private ICrypto $crypto,
     ) {
         parent::__construct($appName, $request);
     }
@@ -35,23 +35,57 @@ final class ReaderController extends Controller {
         return $this->session->getUser()?->getUID() ?? throw new NotFoundException();
     }
 
+    private function route(string $name,int $itemId,int $grant): string {
+        $params=['itemId'=>$itemId];
+        if ($grant>0) $params['grant']=$grant;
+        return $this->urls->linkToRoute('library.reader.' . $name,$params);
+    }
+
+    /** Keep navigation within the same catalogue or the current shared shelf. */
+    private function returnLocation(string $catalogue): ?string {
+        $raw=$this->request->getParam('readerReturnTo');
+        if (!is_string($raw) || strlen($raw)>4096 || !str_starts_with($raw,'/') || str_starts_with($raw,'//')
+            || str_contains($raw,'\\') || preg_match('/[[:cntrl:]]/',$raw)) return null;
+        $parts=parse_url($raw);
+        if (!is_array($parts) || rtrim($parts['path'] ?? '', '/')!==rtrim(parse_url($catalogue,PHP_URL_PATH),'/')) return null;
+        parse_str($parts['query'] ?? '', $query);
+        if (array_intersect(['details','item','returnTo'],array_keys($query))) return null;
+        return $raw;
+    }
+
     #[NoAdminRequired]
     #[NoCSRFRequired]
-    public function show(int $itemId, ?int $chapter = null): TemplateResponse {
-        $params = ['details' => $this->urls->linkToRoute('library.page.index') . '?details=' . $itemId,
-            'read' => $this->urls->linkToRoute('library.reader.show', ['itemId' => $itemId]),
-            'position' => $this->urls->linkToRoute('library.reader.position', ['itemId' => $itemId])];
+    public function show(int $itemId, ?int $chapter = null, int $grant = 0): TemplateResponse {
+        $read=$this->route('show',$itemId,$grant);
+        $params = ['itemId'=>$itemId, 'catalogue'=>$grant>0
+                ? $this->urls->linkToRoute('library.root_share.show',['grantId'=>$grant])
+                : $this->urls->linkToRoute('library.page.index'), 'details' => $grant>0 ? $this->urls->linkToRoute('library.root_share.book',['grantId'=>$grant,'itemId'=>$itemId])
+                : $this->urls->linkToRoute('library.page.index') . '?details=' . $itemId,
+            'read' => $read, 'chapterUrl' => $read . (str_contains($read,'?') ? '&' : '?') . 'chapter=',
+            'position' => $this->route('position',$itemId,$grant)];
+        $return=$this->returnLocation($params['catalogue']);
+        if ($return!==null) {
+            $params['catalogue']=$return;
+            if ($grant===0) $params['details'].='&returnTo='.rawurlencode($return);
+        }
         $status = 200;
         try {
-            $source = $this->sources->find($this->uid(), $itemId);
+            $source = $this->sources->find($this->uid(), $itemId,$grant);
             $params['title'] = $source['title'];
-            $params['files'] = $this->urls->getAbsoluteURL('/f/' . $source['file']->getId());
+            if ($source['libraryOnly']) {
+                $params['download'] = $this->urls->linkToRoute('library.root_share.content',['grantId'=>$grant,'itemId'=>$itemId]);
+            } else {
+                $params['download']=$this->files->getDownloadUrl($this->uid(),$source['path']);
+            }
+            if (!$source['libraryOnly']) {
+                $params['files'] = $this->urls->getAbsoluteURL('/f/' . $source['file']->getId());
+            }
             $state = $this->positions->read($this->uid(), $itemId, ReadingStateStore::EPUB);
             $last = $state['events'][0] ?? [];
             $same = ($last['revision'] ?? null) === $source['revision'];
             $saved = $chapter === null && $same ? $last['locator'] : [];
             $index = $chapter ?? $saved['chapter'] ?? 0;
-            $image = $this->urls->linkToRoute('library.reader.image', ['itemId' => $itemId]);
+            $image = $this->route('image',$itemId,$grant);
             $params += $this->sources->withBook($source['file'], function (EpubBook $book) use ($index, $params, $image, $saved) {
                 $book->load();
                 return $book->chapter($index, $params['read'], $image, $saved['resource'] ?? null);
@@ -59,7 +93,7 @@ final class ReaderController extends Controller {
             $params += ['revision' => $source['revision'], 'version' => $state['version'],
                 'block' => $saved['block'] ?? 0, 'fraction' => $saved['fraction'] ?? 0,
                 'textBlock' => $saved['textBlock'] ?? '', 'character' => $saved['character'] ?? '', 'inset' => $saved['inset'] ?? 0,
-                'pageToken' => $params['markup'] === null ? '' : $this->pageToken($itemId, $source['revision'], $params['chapter'], $params['total'], $params['resource']),
+                'pageToken' => $params['markup'] === null ? '' : $this->pageToken($itemId, $source['revision'], $params['chapter'], $params['total'], $params['resource'],$grant),
                 'explicit' => $chapter !== null, 'changed' => $last && !$same];
         } catch (NotFoundException|\OCP\Files\NotPermittedException $e) {
             $status = 404;
@@ -70,20 +104,33 @@ final class ReaderController extends Controller {
         } catch (\OutOfBoundsException $e) {
             $status = 404;
             $params['error'] = $this->l10n->t('This section is unavailable.');
-        } catch (\UnexpectedValueException|\OCP\Files\StorageNotAvailableException $e) {
+        } catch (\OCA\Library\Exception\ProtectedEpubException $e) {
+            $status = 422;
+            $params['error'] = $this->l10n->t('This EPUB is encrypted. Open an authorized copy in a reader that supports its protection.');
+        } catch (\OCA\Library\Exception\FixedLayoutEpubException $e) {
+            $status = 422;
+            $params['error'] = $this->l10n->t('This EPUB uses fixed pages. Open it in a fixed-layout reader.');
+        } catch (\OCP\Files\StorageNotAvailableException $e) {
+            $status = 503;
+            $params['error'] = $this->l10n->t('Book storage is temporarily unavailable. Try again when it is online.');
+        } catch (\UnexpectedValueException $e) {
             $status = 422;
             $params['error'] = $this->l10n->t('This section could not be read. The reader supports unprotected, reflowable EPUB files.');
         }
+        if (!empty($params['protected'])) {
+            $params['sectionMessage']=$this->l10n->t('This section is encrypted. Open an authorized copy in a reader that supports its protection.');
+        }
         Util::addStyle('library', 'library-reader-v2');
         Util::addScript('library', 'library-reader-v3');
+        Util::addScript('library', 'library-reader-return-v1');
         return new TemplateResponse('library', 'reader', $params, TemplateResponse::RENDER_AS_USER, $status, self::HEADERS);
     }
 
     #[NoAdminRequired]
     #[NoCSRFRequired]
-    public function image(int $itemId, string $resource = ''): DataDisplayResponse {
+    public function image(int $itemId, string $resource = '', int $grant = 0): DataDisplayResponse {
         try {
-            $source = $this->sources->find($this->uid(), $itemId);
+            $source = $this->sources->find($this->uid(), $itemId,$grant);
             [$bytes, $mime] = $this->sources->withBook($source['file'], static function (EpubBook $book) use ($resource) {
                 $book->load();
                 return $book->image($resource);
@@ -100,10 +147,10 @@ final class ReaderController extends Controller {
 
     #[NoAdminRequired]
     #[NoCSRFRequired]
-    public function history(int $itemId): JSONResponse {
+    public function history(int $itemId, int $grant = 0): JSONResponse {
         $uid = $this->uid();
         try {
-            $source = $this->sources->find($uid, $itemId);
+            $source = $this->sources->find($uid, $itemId,$grant);
         } catch (NotFoundException|\OCP\Files\NotPermittedException|\OCP\Files\StorageNotAvailableException) {
             return new JSONResponse([], 404, self::HEADERS);
         }
@@ -122,10 +169,10 @@ final class ReaderController extends Controller {
     }
 
     #[NoAdminRequired]
-    public function restore(int $itemId, string $version, string $checkpoint): JSONResponse {
+    public function restore(int $itemId, string $version, string $checkpoint, int $grant = 0): JSONResponse {
         $uid = $this->uid();
         try {
-            $source = $this->sources->find($uid, $itemId);
+            $source = $this->sources->find($uid, $itemId,$grant);
         } catch (NotFoundException|\OCP\Files\NotPermittedException|\OCP\Files\StorageNotAvailableException) {
             return new JSONResponse([], 404, self::HEADERS);
         }
@@ -133,25 +180,30 @@ final class ReaderController extends Controller {
         foreach ($state['events'] as $entry) {
             if (!hash_equals($this->checkpointId($entry), $checkpoint)) continue;
             if ($source['revision'] !== $entry['revision']) break;
+            $point=$entry['locator'];
+            unset($point['grant']);
+            if ($grant>0) $point['grant']=$grant;
             $event = substr(hash('sha256', 'restore:' . $version . ':' . $checkpoint), 0, 32);
             $next = $this->positions->record($uid, $itemId, ReadingStateStore::EPUB, $version,
-                $source['file']->getId(), $entry['revision'], $entry['locator'], '', $event, null);
+                $source['file']->getId(), $entry['revision'], $point, '', $event, null);
             if ($next !== null) return new JSONResponse(['version' => $next], 200, self::HEADERS);
             break;
         }
         return new JSONResponse([], 409, self::HEADERS);
     }
 
-    private function pageToken(int $itemId, string $revision, int $chapter, int $total, string $resource): string {
-        return bin2hex($this->crypto->calculateHMAC(json_encode(['library-epub', $this->uid(), $itemId, $revision, $chapter, $total, $resource], JSON_THROW_ON_ERROR)));
+    private function pageToken(int $itemId, string $revision, int $chapter, int $total, string $resource, int $grant): string {
+        $scope = ['library-epub', $this->uid(), $itemId, $revision, $chapter, $total, $resource];
+        if ($grant>0) $scope[]=$grant;
+        return bin2hex($this->crypto->calculateHMAC(json_encode($scope, JSON_THROW_ON_ERROR)));
     }
 
     #[NoAdminRequired]
     public function position(int $itemId, string $revision, string $version, int $chapter, int $block, int $fraction,
         ?int $textBlock = null, ?int $character = null, ?int $inset = null, string $resource = '', int $total = 0,
-        string $pageToken = '', string $device = '', string $event = '', ?int $clientTime = null): JSONResponse {
+        string $pageToken = '', string $device = '', string $event = '', ?int $clientTime = null, int $grant = 0): JSONResponse {
         try {
-            $source = $this->sources->find($this->uid(), $itemId);
+            $source = $this->sources->find($this->uid(), $itemId,$grant);
         } catch (NotFoundException|\OCP\Files\NotPermittedException $e) {
             return new JSONResponse([], 404, self::HEADERS);
         }
@@ -180,10 +232,11 @@ final class ReaderController extends Controller {
             if ($page['markup'] === null) return new JSONResponse([], 422, self::HEADERS);
             $total = $page['total'];
             $resource = $page['resource'];
-        } elseif (!hash_equals($this->pageToken($itemId, $revision, $chapter, $total, $resource), $pageToken)) {
+        } elseif (!hash_equals($this->pageToken($itemId, $revision, $chapter, $total, $resource,$grant), $pageToken)) {
             return new JSONResponse([], 409, self::HEADERS);
         }
         $locator = compact('chapter', 'block', 'fraction', 'total', 'resource');
+        if ($grant>0) $locator['grant']=$grant;
         if ($textBlock !== null) $locator += compact('textBlock', 'character', 'inset');
         if ($event === '') $event = substr(hash('sha256', $version . json_encode($locator, JSON_THROW_ON_ERROR)), 0, 32);
         $next = $this->positions->record($this->uid(), $itemId, ReadingStateStore::EPUB, $version,

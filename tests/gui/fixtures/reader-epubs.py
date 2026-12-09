@@ -6,7 +6,7 @@ from pathlib import Path
 
 output = Path(sys.argv[1])
 output.mkdir(parents=True, exist_ok=True)
-png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=")
+png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQiGoBAAGEAPdSr2I8AAAAAElFTkSuQmCC")
 container = '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="Book/package.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'
 for version in (2, 3):
     with zipfile.ZipFile(output / f"Reader-{version}.epub", "w") as archive:
@@ -30,5 +30,5 @@ for version in (2, 3):
         text += f"<p>Long passage. {long_passage}</p><p>After the bend.</p>" + text.replace("Passage ", "Return ")
         for key, label in pages:
             body = ('<img alt="River illustration" src="../Art/cover.png"/><a href="two.xhtml#bridge">Cross the bridge</a>'
-                    if key == "one" else f'<h2 id="bridge">Bridge</h2>{text}')
+                    if key == "one" else f'<h2 id="bridge">Bridge</h2><p dir="rtl" lang="ar">النهر تحت الجسر</p>{text}')
             archive.writestr(f"Book/Text/{key}.xhtml", f'<html xmlns="http://www.w3.org/1999/xhtml"><body><h1>{label}</h1>{body}</body></html>')
