@@ -15,7 +15,7 @@ final class ReaderToolsController extends Controller {
     private const HEADERS = ['Cache-Control'=>'private, no-store'];
     public function __construct(string $appName, IRequest $request, private IUserSession $session,
         private ReadingFileAccess $access, private ReadingStateStore $states, private ReadingActivity $activity,
-        private IDBConnection $db, private RootShareService $sharing, private BookNotesService $notes, private IURLGenerator $urls, private \OCP\ICacheFactory $caches, private \OCP\IConfig $config, private \OCA\Library\Service\ArchiveCoverService $workers) {
+        private IDBConnection $db, private RootShareService $sharing, private BookNotesService $notes, private IURLGenerator $urls, private \OCA\Library\Reader\PassageExchange $exchange, private \OCA\Library\Service\ArchiveCoverService $workers) {
         parent::__construct($appName,$request);
     }
 
@@ -96,31 +96,18 @@ final class ReaderToolsController extends Controller {
     /** Hash only an explicitly requested, currently accessible edition. */
     #[NoAdminRequired]
     public function edition(int $itemId, string $revision): JSONResponse {
-        return $this->response(function () use ($itemId,$revision) {
-            $uid=$this->uid();
-            $lease=$this->access->lease($uid,0,$itemId) ?? throw new NotFoundException();
-            try {
-                $file=$lease->file;
-                if (!\OCA\Library\Reader\ReaderSource::supports($file)) throw new NotPermittedException();
-                if ($revision !== FixedPageSource::revision($file)) throw new \DomainException();
-                $size=(int)$file->getSize();
-                if ($size<1 || $size>2147483648) throw new \LengthException();
-                $cache=$this->caches->createLocal('library-passage-v1');
-                $key=hash('sha256',$uid.':'.$revision);
-                $digest=$cache->get($key);
-                if (!is_string($digest)) {
-                    $stream=$file->fopen('rb');
-                    if (!is_resource($stream)) throw new NotFoundException();
-                    try {
-                        $hash=hash_init('sha256');
-                        if (hash_update_stream($hash,$stream,$size)!==$size || fread($stream,1)!=='') throw new \DomainException();
-                        $digest=hash_final($hash);
-                    } finally { fclose($stream); }
-                    $cache->set($key,$digest,86400);
-                }
-                return ['binding'=>hash('sha256',$this->config->getSystemValueString('instanceid').':'.$key),'sha256'=>$digest,'revision'=>$revision,'file'=>strval($file->getId()),'bytes'=>$size];
-            } finally { $lease->close(); }
-        });
+        return $this->response(fn()=>$this->exchange->edition($this->uid(),$itemId,$revision));
+    }
+
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function places(int $itemId,string $revision): JSONResponse {
+        return $this->response(fn()=>$this->exchange->places($this->uid(),$itemId,$revision));
+    }
+
+    #[NoAdminRequired]
+    public function publish(int $itemId,string $revision,string $generation,array $passage): JSONResponse {
+        return $this->response(fn()=>$this->exchange->publish($this->uid(),$itemId,$revision,$generation,$passage,'library'));
     }
 
     #[NoAdminRequired]

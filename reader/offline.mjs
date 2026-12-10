@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-import {button,node,json,checkbox} from './reading-tools.mjs?v=5'
-import {saveFile} from './passage-exchange.mjs'
-import {collect} from './dictionary.mjs'
+import {button,node,json,checkbox} from './reading-tools.mjs?v=6'
+import {saveFile} from './passage-exchange.mjs?v=6'
+import {collect} from './dictionary.mjs?v=6'
 const tr=s=>globalThis.t?.('library',s)??s
 const MiB=1024*1024
 async function saved(key,value) {
@@ -82,7 +82,7 @@ export function offline(config,reader,section) {
     if(Number(config.grant)!==0 || !config.download || !reader.offline) return
     const area=section(tr('Offline reading')),status=node('output'),stored=node('p')
     status.setAttribute('aria-live','polite')
-    area.append(node('p',tr('An offline copy stays readable after sign-out or access revocation. Remove downloaded files from your device when finished.')))
+    area.append(node('p',tr('Download the offline reader to keep this book after sign-out. Nextcloud may clear browser storage. Downloaded files remain readable after access is revoked.')))
     const trusted=checkbox(area,tr('This is my trusted device'))
     const total=Number(reader.offline.count),first=node('input'),last=node('input')
     for(const [field,label,value] of [[first,tr('First section or page'),1],[last,tr('Last section or page'),total]]){
@@ -117,7 +117,7 @@ export function offline(config,reader,section) {
             await check.body?.cancel()
             if(!check.ok) throw Error()
             const url=new URL(config.tools,location.href);url.pathname=url.pathname.replace(/\/marks$/,'/edition');url.searchParams.set('revision',config.revision)
-            const edition=await json(url,{},signal),pages=[]
+            const {previousBinding,...edition}=await json(url,{},signal),pages=[]
             const storage=await navigator.storage?.estimate?.()
             const budget=Math.min(128*MiB,storage?.quota?Math.max(0,storage.quota-storage.usage):128*MiB)
             let used=0

@@ -16,8 +16,11 @@ async function run(){
         const page=await ctx.newPage();page.setDefaultTimeout(12000)
         page.on('pageerror',e=>console.error('Browser error:',e.message))
         page.on('response',r=>{if(r.status()>=400 && r.url().includes('/apps/library/'))console.error(r.status(),new URL(r.url()).pathname)})
-        await page.goto('/login');await page.locator('#user').fill(uid);await page.locator('#password').fill(process.env.PW_PASSWORD)
-        await Promise.all([page.waitForURL(u=>!u.pathname.endsWith('/login')),page.locator('button[type=submit]').click()])
+        async function signIn(){
+            await page.goto('/login');await page.locator('#user').fill(uid);await page.locator('#password').fill(process.env.PW_PASSWORD)
+            await Promise.all([page.waitForURL(u=>!u.pathname.endsWith('/login')),page.locator('button[type=submit]').click()])
+        }
+        await signIn()
         const url=(book,route)=>'/index.php/apps/library/items/'+ids[book][0]+'/'+route
         const group=async(root,name)=>{
             const box=root.locator('dialog details').filter({has:page.getByText(name,{exact:true})})
@@ -49,6 +52,8 @@ async function run(){
         await box.getByLabel('Word',{exact:true}).fill('Brücke');await press(box,'Look up');await box.getByText('Bridge across water').waitFor()
         box=await group(page,'Exchange reading place')
         await download(box,'Save reading place','epub.json')
+        await press(box,'Check synced places');await press(box,'Publish current place')
+        await box.getByText('Reading place published.').waitFor()
         const edition=JSON.parse(await fs.readFile(path.join(dir,'epub.json')))
         assert.equal(edition.point.kind,'epub');assert.equal(edition.edition.sha256.length,64)
         const wrong=structuredClone(edition);wrong.edition.revision='0'.repeat(64)
@@ -58,6 +63,9 @@ async function run(){
         box=await group(page,'Offline reading');await box.getByRole('checkbox').check()
         await press(box,'Prepare offline copy');await box.getByText('Ready to download and open offline.').waitFor()
         await download(box,'Download offline reader','offline.html')
+        const logout=await page.evaluate(()=>OC.generateUrl('/logout')+'?requesttoken='+encodeURIComponent(OC.requestToken))
+        await page.goto(logout)
+        await page.locator('#user').waitFor()
         const offline=await browser.newContext({offline:true})
         try{
             const saved=await offline.newPage()
@@ -69,6 +77,9 @@ async function run(){
             const [dl]=await Promise.all([saved.waitForEvent('download'),saved.getByRole('button',{name:'Save reading place'}).click()])
             await dl.saveAs(path.join(dir,'offline-place.json'));assert.equal(network,0)
         }finally{await offline.close()}
+        await signIn()
+        await page.goto(url('Reader-2.epub','read')+'?chapter=0')
+        await page.locator('#reading-tools').click()
         box=await group(page,'Exchange reading place')
         await receive(box,path.join(dir,'offline-place.json'));await page.waitForURL(/chapter=1/)
         await page.locator('#reading-tools').click()
@@ -107,6 +118,26 @@ async function run(){
             await page.locator('#reading-tools').click()
             await receive(await group(page,'Exchange reading place'),path.join(dir,'epub.json'));await page.waitForURL(/chapter=0/)
         }
+        if(process.env.PARITY_ANDROID){
+            await page.goto(url('Reader-2.epub','read')+'?chapter=0')
+            await page.locator('#reading-tools').click()
+            await receive(await group(page,'Exchange reading place'),process.env.PARITY_ANDROID)
+            await page.waitForURL(/chapter=1/)
+        }
+        await page.goto(url('Reader-2.epub','read')+'?chapter=1')
+        const view=page.locator('.lr-scroll')
+        await page.locator('.lr-appearance summary').click()
+        await page.getByLabel('Page navigation').selectOption('screen')
+        await page.getByLabel('Typeface').selectOption('sans')
+        await page.getByLabel('Line width').selectOption('narrow')
+        await page.locator('.lr-appearance select[name=theme]').selectOption('contrast')
+        await page.keyboard.press('Escape')
+        await view.evaluate(el=>el.scrollTop=0);await page.getByRole('button',{name:'Next screen'}).click()
+        assert.ok(await view.evaluate(el=>el.scrollTop>100))
+        await view.focus();await page.keyboard.press('PageUp')
+        assert.ok(await view.evaluate(el=>el.scrollTop<3))
+        await page.reload()
+        assert.equal(await page.locator('#library-reader').getAttribute('data-turns'),'screen')
         const tts=await browser.newContext({baseURL,storageState:await ctx.storageState()})
         try{
             await tts.addInitScript(()=>{
@@ -126,7 +157,7 @@ async function run(){
             await speech.keyboard.press('Alt+Shift+r');await speech.waitForFunction(()=>window.stopped===true)
             await speech.keyboard.press('Alt+Shift+r');assert.ok(await speech.evaluate(()=>CSS.highlights.has('reading-match')))
         }finally{await tts.close()}
-        console.log('Verified edition rejection, offline dictionary, offline EPUB navigation and return, PDF passage, figure PNG and selected-page OCR.')
+        console.log('Verified edition rejection, offline dictionary and EPUB return, PDF passage, figure and annotated exports, OCR, range search, screen turns and local-voice controls.')
     }finally{await browser.close()}
 }
 run().catch(e=>{console.error(e);process.exitCode=1})

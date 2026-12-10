@@ -92,7 +92,7 @@ final class ReaderController extends Controller {
             $params += $this->chapter($source,$itemId,$index,$read,$image,$resource);
             $params['tools']=$this->urls->linkToRoute('library.reader_tools.marks',['itemId'=>$itemId,'grant'=>$grant]);
             $params['workspace']=$this->urls->linkToRoute('library.reader_tools.workspace');
-            $params['toolsModule']=$this->urls->linkTo('library','reader/epub-tools.mjs').'?v=5';
+            $params['toolsModule']=$this->urls->linkTo('library','reader/epub-tools.mjs').'?v=6';
             $params['textUrl']=$this->route('text',$itemId,$grant);
             $params['grant']=$grant;
             $params['userKey']=hash('sha256',$this->uid());
@@ -128,8 +128,8 @@ final class ReaderController extends Controller {
             $params['sectionMessage']=$this->l10n->t('This section is encrypted. Open an authorized copy in a reader that supports its protection.');
         }
         Util::addStyle('library', 'library-reader-v4');
-        Util::addStyle('library', 'reader-parity');
-        Util::addScript('library', 'library-reader-v4');
+        Util::addStyle('library', 'reader-parity-v2');
+        Util::addScript('library', 'library-reader-v5');
         Util::addScript('library', 'library-reader-return-v1');
         return new TemplateResponse('library', 'reader', $params, TemplateResponse::RENDER_AS_USER, $status, self::HEADERS);
     }

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-import {button,node,json} from './reading-tools.mjs?v=5'
+import {button,node,json} from './reading-tools.mjs?v=6'
 const tr=s=>globalThis.t?.('library',s)??s
 const digest=s=>typeof s==='string' && /^[a-f0-9]{64}$/.test(s)
 export function validEdition(e) {
@@ -8,7 +8,8 @@ export function validEdition(e) {
         && Number.isSafeInteger(e.bytes) && e.bytes>0 && e.bytes<=2147483648
 }
 export function sameEdition(a,b) {
-    return validEdition(a) && validEdition(b) && ['bytes','file','sha256','binding','revision'].every(k=>a[k]===b[k])
+    return validEdition(a) && validEdition(b) && (a.binding===b.binding || a.binding===b.previousBinding)
+        && ['bytes','file','sha256','revision'].every(k=>a[k]===b[k])
 }
 // Match across renderer-specific paragraph breaks and UTF-8/UTF-16 offsets.
 export function excerpt(text,start) {
@@ -43,7 +44,7 @@ export function exchange(config,reader,section,panel) {
         try {
             const point=await reader.portable.export()
             status.textContent=tr('Verifying this edition…')
-            const edition=await identity()
+            const {previousBinding,...edition}=await identity()
             saveFile(new Blob([JSON.stringify({protocol:'library-passage',version:1,edition,point})],{type:'application/json'}),'reading-place.json')
             status.textContent=tr('Reading place exported.')
         } catch {status.textContent=tr('This passage could not be exported.')}
@@ -72,5 +73,45 @@ export function exchange(config,reader,section,panel) {
             status.textContent=(config.epub?tr('Section'):tr('Page'))+' '+(verified.section+1)+(data.point.quote?' · '+data.point.quote:'')
         } catch {if(turn===token) status.textContent=tr('This place belongs to another edition or cannot be matched uniquely.')}
     }
-    area.append(make,picker,open,status)
+    const cloud=new URL(url)
+    cloud.pathname=cloud.pathname.replace(/\/edition$/,'/places')
+    let generation='', history=[]
+    const choices=node('select')
+    choices.setAttribute('aria-label',tr('Synced reading places'))
+    const check=button(tr('Check synced places'),async()=>{
+        generation='';publish.disabled=use.disabled=true
+        try{
+            const data=await json(cloud)
+            if(data.protocol!=='library-passage'||data.version!==1)throw Error()
+            generation=data.generation;history=data.places
+            choices.replaceChildren(...history.map((entry,i)=>{
+                const p=entry.passage.point
+                return new Option(new Date(entry.time*1000).toLocaleString()+' · '+(p.kind==='epub'?tr('Section')+' '+(p.section+1)+' · '+p.quote:tr('Page')+' '+p.page),i)
+            }))
+            publish.disabled=false;use.disabled=!history.length
+            status.textContent=history.length?tr('Choose a saved place or publish the current one.'):tr('No published place yet.')
+        }catch{status.textContent=tr('The synced places could not be loaded.')}
+    })
+    const publish=button(tr('Publish current place'),async()=>{
+        if(!generation)return
+        publish.disabled=true;check.disabled=true
+        try{
+            const point=await reader.portable.export()
+            const {previousBinding,...edition}=await identity()
+            const result=await json(cloud,{generation,passage:{protocol:'library-passage',version:1,edition,point}})
+            generation=result.generation
+            status.textContent=tr('Reading place published.')
+        }catch(e){if(e.status===409)generation='';status.textContent=e.status===409?tr('Another device published a place. Check synced places before choosing which to keep.'):tr('This passage could not be exported.')}
+        finally{publish.disabled=!generation;check.disabled=false}
+    })
+    const use=button(tr('Go to synced place'),async()=>{
+        try{
+            const p=history[Number(choices.value)].passage
+            if(!sameEdition(p.edition,await identity()))throw Error()
+            const found=await reader.portable.resolve(p.point)
+            await reader.portable.apply(found);panel.close()
+        }catch{status.textContent=tr('The passage is missing or ambiguous.')}
+    })
+    publish.disabled=use.disabled=true
+    area.append(check,choices,use,publish,make,picker,open,status)
 }

@@ -10,10 +10,13 @@
         <label><?php p($l->t('Device name')); ?>
             <input name="label" required maxlength="80" autocomplete="off">
         </label>
+        <label><?php p($l->t('Device access')); ?>
+            <select name="adapter"><option value="opds"><?php p('OPDS'); ?></option><option value="rustreader"><?php p($l->t('RustReader passage exchange')); ?></option></select>
+        </label>
         <label><?php p($l->t('Nextcloud app password')); ?><input type="password" name="appPassword" required autocomplete="off"></label>
         <button type="submit"><?php p($l->t('Connect reader')); ?></button>
     </form>
-    <p><?php p($l->t('Disconnecting a device here removes its Library catalogue access. Revoke the app password in Security settings to disconnect it from Nextcloud.')); ?></p>
+    <p><?php p($l->t('Disconnecting a device removes its Library access. Revoke its app password in Security settings to disconnect it from Nextcloud.')); ?></p>
     <h3><?php p($l->t('KOReader progress sync')); ?></h3>
     <p><?php p($l->t('Use a separate login for each device. In KOReader choose Progress sync, set the custom sync server, then log in. Use binary document matching.')); ?></p>
     <label><?php p($l->t('Custom sync server')); ?>

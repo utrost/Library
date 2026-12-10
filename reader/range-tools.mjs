@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-import {button,checkbox,node} from './reading-tools.mjs?v=5'
-import {saveFile} from './passage-exchange.mjs'
+import {button,checkbox,node} from './reading-tools.mjs?v=6'
+import {saveFile} from './passage-exchange.mjs?v=6'
 const tr=s=>globalThis.t?.('library',s)??s
 export function rangeTools(config,reader,section,panel) {
     if(!reader.rangeText)return
@@ -36,7 +36,7 @@ export function rangeTools(config,reader,section,panel) {
         cancel.disabled=false;search.disabled=copyRange.disabled=true;results.replaceChildren();preview.hidden=true;preview.value='';download.disabled=true
         try{
             let hits=0,bytes=0
-            if(!extract)worker=new Worker(new URL('./pattern-worker.mjs',import.meta.url),{type:'module'})
+            if(!extract)worker=new Worker(new URL('./pattern-worker.mjs?v=6',import.meta.url),{type:'module'})
             for(let n=first-1;n<last;n++){
                 signal.throwIfAborted()
                 status.textContent=(n+1)+' / '+last

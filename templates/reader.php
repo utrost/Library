@@ -51,12 +51,24 @@
                     <label><?php p($l->t('Theme')); ?>
                         <select name="theme">
                             <option value="auto"><?php p($l->t('Follow Nextcloud')); ?></option>
+                            <option value="sepia"><?php p($l->t('Sepia')); ?></option>
+                            <option value="contrast"><?php p($l->t('High contrast')); ?></option>
                             <option value="light"><?php p($l->t('Light')); ?></option>
                             <option value="dark"><?php p($l->t('Dark')); ?></option>
                         </select>
                     </label>
+                    <label><?php p($l->t('Typeface')); ?>
+                        <select name="font"><option value="serif"><?php p($l->t('Serif')); ?></option><option value="sans"><?php p($l->t('Sans serif')); ?></option><option value="mono"><?php p($l->t('Monospace')); ?></option></select>
+                    </label>
+                    <label><?php p($l->t('Line width')); ?>
+                        <select name="measure"><option value="narrow"><?php p($l->t('Narrow')); ?></option><option value="standard" selected><?php p($l->t('Standard')); ?></option><option value="wide"><?php p($l->t('Wide')); ?></option></select>
+                    </label>
+                    <label><?php p($l->t('Page navigation')); ?>
+                        <select name="turns"><option value="scroll"><?php p($l->t('Scrolling')); ?></option><option value="screen"><?php p($l->t('Screen by screen')); ?></option></select>
+                    </label>
                 </div>
             </details>
+            <span class="lr-screen-turns"><button type="button" data-turn="-1" aria-label="<?php p($l->t('Previous screen')); ?>">‹</button><button type="button" data-turn="1" aria-label="<?php p($l->t('Next screen')); ?>">›</button></span>
         </nav>
         <section class="lr-scroll" tabindex="0" aria-label="<?php p($l->t('Reading area')); ?>"
             data-tools-module="<?php p($_['toolsModule']); ?>" data-tools="<?php p($_['tools']); ?>" data-workspace="<?php p($_['workspace']); ?>" data-read="<?php p($_['read']); ?>"
