@@ -14,6 +14,7 @@ export function releaseFrontendFiles(_version) {
   return [
     'css/style.css',
     'css/fixed-page-v2.css',
+    'css/reader-parity.css',
     'js/fixed-page-v2.js',
     'css/library-reader-v4.css',
     'js/library-reader-v4.js',
