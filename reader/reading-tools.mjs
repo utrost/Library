@@ -189,6 +189,11 @@ export function readingTools(config, reader) {
         } catch(e) { report(e) }
     }
 
+    import('./passage-exchange.mjs').then(({exchange})=>exchange(config,reader,section,panel)).catch(report)
+    if(reader.rangeText) import('./range-tools.mjs').then(({rangeTools})=>rangeTools(config,reader,section,panel)).catch(report)
+    if(config.pdf) import('./research.mjs').then(({research})=>research(config,reader,section)).catch(report)
+    import('./offline.mjs').then(({offline})=>offline(config,reader,section)).catch(report)
+    import('./passage-tools.mjs').then(({passageTools})=>passageTools(config,reader,section,panel)).catch(report)
     const workspace=section(tr('Reading workspace')), books=node('ul')
     workspace.append(books)
     const key='library-open-books:'+config.userKey

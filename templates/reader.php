@@ -60,7 +60,7 @@
         </nav>
         <section class="lr-scroll" tabindex="0" aria-label="<?php p($l->t('Reading area')); ?>"
             data-tools-module="<?php p($_['toolsModule']); ?>" data-tools="<?php p($_['tools']); ?>" data-workspace="<?php p($_['workspace']); ?>" data-read="<?php p($_['read']); ?>"
-            data-text-url="<?php p($_['textUrl']); ?>" data-grant="<?php p($_['grant']); ?>" data-user-key="<?php p($_['userKey']); ?>"
+            data-size="<?php p($_['size']); ?>" data-download="<?php p($_['download']); ?>" data-text-url="<?php p($_['textUrl']); ?>" data-grant="<?php p($_['grant']); ?>" data-user-key="<?php p($_['userKey']); ?>"
             data-position="<?php p($_['position']); ?>" data-revision="<?php p($_['revision']); ?>" data-version="<?php p($_['version']); ?>"
             data-chapter="<?php p($_['chapter']); ?>" data-block="<?php p($_['block']); ?>" data-fraction="<?php p($_['fraction']); ?>"
             data-resource="<?php p($_['resource']); ?>" data-total="<?php p($_['total']); ?>" data-page-token="<?php p($_['pageToken']); ?>"

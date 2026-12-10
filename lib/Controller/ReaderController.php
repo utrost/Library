@@ -92,10 +92,11 @@ final class ReaderController extends Controller {
             $params += $this->chapter($source,$itemId,$index,$read,$image,$resource);
             $params['tools']=$this->urls->linkToRoute('library.reader_tools.marks',['itemId'=>$itemId,'grant'=>$grant]);
             $params['workspace']=$this->urls->linkToRoute('library.reader_tools.workspace');
-            $params['toolsModule']=$this->urls->linkTo('library','reader/epub-tools.mjs');
+            $params['toolsModule']=$this->urls->linkTo('library','reader/epub-tools.mjs').'?v=5';
             $params['textUrl']=$this->route('text',$itemId,$grant);
             $params['grant']=$grant;
             $params['userKey']=hash('sha256',$this->uid());
+            $params['size']=(int)$source['file']->getSize();
             $params += ['revision' => $source['revision'], 'version' => $state['version'],
                 'block' => $saved['block'] ?? 0, 'fraction' => $saved['fraction'] ?? 0,
                 'textBlock' => $saved['textBlock'] ?? '', 'character' => $saved['character'] ?? '', 'inset' => $saved['inset'] ?? 0,
@@ -143,12 +144,15 @@ final class ReaderController extends Controller {
 
     #[NoAdminRequired]
     #[NoCSRFRequired]
-    public function text(int $itemId,int $chapter,string $revision,int $grant=0): JSONResponse {
+    public function text(int $itemId,int $chapter,string $revision,int $grant=0,bool $illustrations=false): JSONResponse {
         try {
             $source=$this->sources->find($this->uid(),$itemId,$grant);
             if ($source['revision']!==$revision) return new JSONResponse([],409,self::HEADERS);
             $page=$this->chapter($source,$itemId,$chapter,$this->route('show',$itemId,$grant),$this->route('image',$itemId,$grant),null);
-            return new JSONResponse(['text'=>$page['markup']===null ? null : \OCA\Library\Reader\ChapterText::fromMarkup($page['markup'])],200,self::HEADERS);
+            $markup=$page['markup'];
+            $result=['resource'=>$page['resource'],'text'=>$markup===null ? null : \OCA\Library\Reader\ChapterText::fromMarkup($markup)];
+            if ($illustrations && !$grant && $markup!==null) $result['images']=\OCA\Library\Reader\ChapterText::illustrations($markup);
+            return new JSONResponse($result,200,self::HEADERS);
         } catch (NotFoundException|\OCP\Files\NotPermittedException|\OutOfBoundsException) {
             return new JSONResponse([],404,self::HEADERS);
         } catch (\LengthException|\UnexpectedValueException) {

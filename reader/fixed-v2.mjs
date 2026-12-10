@@ -275,7 +275,7 @@ export async function start(config) {
         if (Date.now() - lastWheel > 350) move(Math.sign(event.deltaY))
         lastWheel = Date.now()
     }, {passive: false})
-    if (config.pdf) tools = (await import('./pdf-tools-v2.mjs')).pdfTools({config, source, mounted, go, state, feedback, tr,
+    if (config.pdf) tools = (await import('./pdf-tools-v2.mjs?v=5')).pdfTools({config, source, mounted, go, state, feedback, tr,
         restore(point) { Object.assign(state,point);render();save() }})
     const point = () => ({section:state.page-1,start:0,end:0,quote:''})
     let selection
@@ -284,13 +284,39 @@ export async function start(config) {
         selection=s?.rangeCount && !s.isCollapsed && viewport.contains(s.anchorNode)
             ? {...point(),section:Number(s.anchorNode.parentElement?.closest('[data-page]')?.dataset.page || state.page)-1,quote:s.toString().slice(0,4000)} : null
     })
-    const {readingTools}=await import('./reading-tools.mjs')
+    const {readingTools}=await import('./reading-tools.mjs?v=5')
     readingTools(config,{selection:()=>{
         const part=tools?.selection()
         return part ? {...point(),section:part.page-1,quote:part.text,rects:part.rects}
             : selection?.section===state.page-1 ? selection : null
-    },point,changed:()=>tools?.refresh().catch(error),
-        jump:mark=>go(mark.section+1),leave})
+    },point,rangeText:config.pdf?(n,signal)=>tools.pageText(n+1,signal):null,speech:config.pdf?{text:()=>tools.speakText(),lang:document.documentElement.lang||'en',highlight:(start,end)=>tools.speakRange(start,end)}:null,recognized:(n,value)=>tools?.recognized(n,value),offline:{count,title:config.title||document.title,
+        async page(n,signal){
+            const ac=new AbortController(),cancel=()=>ac.abort()
+            signal.throwIfAborted();signal.addEventListener('abort',cancel,{once:true})
+            const host=document.createElement('div')
+            try {
+                await source.draw(n+1,host,{rotation:0,fit:'page',width:1200,height:1600},ac.signal,true)
+                let canvas=host.querySelector('canvas')
+                if(!canvas){
+                    const img=host.querySelector('img')
+                    const scale=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight))
+                    canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale))
+                    canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height)
+                }
+                const blob=await new Promise(r=>canvas.toBlob(r,'image/png'))
+                if(!blob) throw Error()
+                return {text:'',images:[{at:0,alt:tr('Page')+' '+(n+1),blob}]}
+            } finally {ac.abort();signal.removeEventListener('abort',cancel)}
+        }
+    },portable:{
+        export:()=>({kind:'page',page:state.page}),
+        resolve(p){
+            if(p?.kind!=='page'||!Number.isInteger(p.page)||p.page<1||p.page>count) throw Error()
+            return {section:p.page-1}
+        },
+        apply:p=>go(p.section+1)
+    },changed:()=>tools?.refresh().catch(error),
+        jump:mark=>mark.label && tools?.jumpRange?tools.jumpRange(mark):go(mark.section+1),leave})
     render(true)
     previousSize = viewport.clientWidth + '/' + viewport.clientHeight
     new ResizeObserver(() => {

@@ -1,0 +1,105 @@
+/* Disposable illustrated EPUB, Atlas PDF and comic fixtures only. */
+const assert=require('node:assert/strict')
+const fs=require('node:fs/promises')
+const os=require('node:os')
+const path=require('node:path')
+const {pathToFileURL}=require('node:url')
+const {chromium}=require('playwright')
+async function run(){
+    const baseURL=process.env.PW_BASE_URL,uid=process.env.PW_USER
+    if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(baseURL)||uid!=='library-smoke')throw Error('Use a disposable local shelf')
+    const {ids}=JSON.parse(await fs.readFile(process.argv[2]))
+    const dir=process.env.PARITY_ARTIFACTS||await fs.mkdtemp(path.join(os.tmpdir(),'reader-parity-'))
+    const browser=await chromium.launch()
+    try{
+        const ctx=await browser.newContext({baseURL,acceptDownloads:true})
+        const page=await ctx.newPage();page.setDefaultTimeout(12000)
+        page.on('pageerror',e=>console.error('Browser error:',e.message))
+        page.on('response',r=>{if(r.status()>=400 && r.url().includes('/apps/library/'))console.error(r.status(),new URL(r.url()).pathname)})
+        await page.goto('/login');await page.locator('#user').fill(uid);await page.locator('#password').fill(process.env.PW_PASSWORD)
+        await Promise.all([page.waitForURL(u=>!u.pathname.endsWith('/login')),page.locator('button[type=submit]').click()])
+        const url=(book,route)=>'/index.php/apps/library/items/'+ids[book][0]+'/'+route
+        const group=async(root,name)=>{
+            const box=root.locator('dialog details').filter({has:page.getByText(name,{exact:true})})
+            if(!await box.evaluate(el=>el.open))await box.locator('summary').click()
+            return box
+        }
+        const press=(box,name)=>box.getByRole('button',{name,exact:true}).click()
+        const download=async(box,label,file)=>{
+            const [dl]=await Promise.all([page.waitForEvent('download',{timeout:15000}),press(box,label)])
+            await dl.saveAs(path.join(dir,file))
+        }
+        const receive=async(box,file)=>{
+            await box.getByLabel('Reading place file').setInputFiles(file)
+            await box.getByRole('button',{name:'Go to imported place'}).click()
+        }
+        await page.goto(url('Reader-2.epub','read')+'?chapter=0')
+        await page.locator('#reading-tools').click()
+        let box=await group(page,'Offline dictionary')
+        await box.getByLabel('Choose a local dictionary').setInputFiles({name:'fixture.tsv',mimeType:'text/plain',buffer:Buffer.from('Brücke\tBridge across water\n')})
+        await box.getByText('fixture.tsv',{exact:true}).waitFor()
+        await box.getByLabel('Word',{exact:true}).fill('Brücke');await press(box,'Look up');await box.getByText('Bridge across water').waitFor()
+        box=await group(page,'Exchange reading place')
+        await download(box,'Save reading place','epub.json')
+        const edition=JSON.parse(await fs.readFile(path.join(dir,'epub.json')))
+        assert.equal(edition.point.kind,'epub');assert.equal(edition.edition.sha256.length,64)
+        const wrong=structuredClone(edition);wrong.edition.revision='0'.repeat(64)
+        await box.getByLabel('Reading place file').setInputFiles({name:'changed.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(wrong))})
+        await box.getByText(/belongs to another edition/).waitFor()
+        assert.equal(await box.getByRole('button',{name:'Go to imported place'}).isDisabled(),true)
+        box=await group(page,'Offline reading');await box.getByRole('checkbox').check()
+        await press(box,'Prepare offline copy');await box.getByText('Ready to download and open offline.').waitFor()
+        await download(box,'Download offline reader','offline.html')
+        const offline=await browser.newContext({offline:true})
+        try{
+            const saved=await offline.newPage()
+            let network=0;saved.on('request',r=>{if(/^https?:/.test(r.url()))network++})
+            await saved.goto(pathToFileURL(path.join(dir,'offline.html')).href)
+            assert.ok((await saved.locator('#book').innerText()).trim())
+            await saved.getByRole('button',{name:'Next',exact:true}).click()
+            assert.match(await saved.locator('#page').innerText(),/2 \/ /)
+            const [dl]=await Promise.all([saved.waitForEvent('download'),saved.getByRole('button',{name:'Save reading place'}).click()])
+            await dl.saveAs(path.join(dir,'offline-place.json'));assert.equal(network,0)
+        }finally{await offline.close()}
+        box=await group(page,'Exchange reading place')
+        await receive(box,path.join(dir,'offline-place.json'));await page.waitForURL(/chapter=1/)
+        await page.locator('#reading-tools').click()
+        box=await group(page,'Offline reading');await press(box,'Remove saved copy')
+        await box.getByText(/Saved on this device 0.0 MiB/).waitFor()
+        await page.goto(url('Atlas.pdf','fixed'))
+        const frame=page.frameLocator('iframe');await frame.locator('.fixed-sheet canvas').first().waitFor();await frame.locator('#page').fill('1');await frame.locator('#page').press('Enter');await frame.locator('#reading-tools').click()
+        const fixedGroup=async name=>{
+            const b=frame.locator('dialog details').filter({hasText:name}).first()
+            await b.locator('summary').first().click();return b
+        }
+        box=await fixedGroup('Exchange reading place');await download(box,'Save reading place','pdf.json')
+        assert.equal(JSON.parse(await fs.readFile(path.join(dir,'pdf.json'))).point.page,1)
+        if(process.env.PARITY_RETURN){
+            await receive(box,path.join(process.env.PARITY_RETURN,'native-pdf.json'))
+            const target=JSON.parse(await fs.readFile(path.join(process.env.PARITY_RETURN,'native-pdf.json')))
+            assert.equal(await frame.locator('#page').inputValue(),String(target.point.page))
+            await frame.locator('#reading-tools').click()
+        }
+        let notes=await fixedGroup('Bookmarks and notes')
+        await notes.getByLabel('Note',{exact:true}).fill('Synthetic parity note')
+        await press(notes,'Add note');await notes.getByText(/Synthetic parity note/).first().waitFor()
+        box=await fixedGroup('Capture a figure')
+        await box.getByLabel('Width (%)',{exact:true}).fill('50');await box.getByLabel('Caption').fill('Synthetic figure')
+        await press(box,'Preview figure');await download(box,'Save PNG','figure.png')
+        const figure=await fs.readFile(path.join(dir,'figure.png'));assert.equal(figure.subarray(1,4).toString(),'PNG')
+        box=await fixedGroup('Page research');await press(box,'Recognize selected pages')
+        await box.getByText('Recognition complete.',{exact:true}).waitFor()
+        assert.match(await box.getByLabel('Recognized text').inputValue(),/eng.*ms.*MiB/)
+        await download(box,'Save annotated PDF copy','annotated.pdf')
+        if(process.env.PARITY_RETURN){
+            await page.goto(url('Reader-2.epub','read')+'?chapter=0')
+            await page.locator('#reading-tools').click()
+            box=await group(page,'Exchange reading place')
+            await receive(box,path.join(process.env.PARITY_RETURN,'native-epub.json'));await page.waitForURL(/chapter=1/)
+            await page.locator('#reading-tools').click()
+            await receive(await group(page,'Exchange reading place'),path.join(dir,'epub.json'));await page.waitForURL(/chapter=0/)
+        }
+        console.log('Verified edition rejection, offline dictionary, offline EPUB navigation and return, PDF passage, figure PNG and selected-page OCR.')
+    }finally{await browser.close()}
+}
+run().catch(e=>{console.error(e);process.exitCode=1})
