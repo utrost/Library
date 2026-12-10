@@ -1,0 +1,259 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+const tr = message => globalThis.t?.('library', message) ?? message
+
+export function node(tag, text = '') {
+    const element = document.createElement(tag)
+    element.textContent = text
+    return element
+}
+export function button(text, fn) {
+    const el = node('button', text)
+    el.type = 'button'
+    el.onclick = fn
+    return el
+}
+export function checkbox(parent, text, checked = false) {
+    const label = node('label'), input = node('input')
+    input.type = 'checkbox'
+    input.checked = checked
+    label.append(input, ' ', text)
+    parent.append(label)
+    return input
+}
+export async function json(url, data, signal) {
+    const options = {signal, credentials:'same-origin', cache:'no-store', headers:{
+        requesttoken: document.head.dataset.requesttoken || globalThis.OC?.requestToken || document.documentElement.dataset.requesttoken || ''}}
+    if (data !== undefined) {
+        options.method = 'POST'
+        options.headers['Content-Type'] = 'application/json'
+        options.body = JSON.stringify(data)
+    }
+    const response = await fetch(url, options)
+    if (!response.ok) throw Object.assign(Error(), {status:response.status})
+    return response.json()
+}
+export function storage(key, fallback, value) {
+    try {
+        if (value !== undefined) sessionStorage.setItem(key, JSON.stringify(value))
+        else return JSON.parse(sessionStorage.getItem(key)) ?? fallback
+    } catch { return fallback }
+}
+
+export function readingTools(config, reader) {
+    const launcher = document.getElementById('reading-tools')
+    const panel = node('dialog')
+    panel.className = 'reader-tools-dialog'
+    panel.setAttribute('aria-label', tr('Reading tools'))
+    launcher.after(panel)
+    const close = button(tr('Close'), () => panel.close())
+    panel.append(close)
+    const message = node('p')
+    message.setAttribute('role','status')
+    panel.append(message)
+    function report(error) {
+        message.textContent = error?.status === 409
+            ? tr('This changed elsewhere. Reopen Reading tools to review the latest version.')
+            : tr('This action could not be completed. Check your access and try again.')
+    }
+    const section = name => {
+        const details = node('details')
+        details.append(node('summary',name))
+        panel.append(details)
+        return details
+    }
+    const find = reader.find?.(section(tr('Find')),panel)
+    const marks = section(tr('Bookmarks and notes'))
+    let version = null, entries = [], meta = {}, editing = null, selected = null, saving = false
+    const input = node('textarea')
+    input.maxLength = 2000
+    input.setAttribute('aria-label',tr('Note'))
+    const saved = node('ul')
+    const marksUrl = new URL(config.tools,location.href)
+    marksUrl.searchParams.set('revision',config.revision)
+    function endpoint(action) {
+        const url = new URL(marksUrl)
+        url.pathname = url.pathname.replace(/\/marks$/,'/'+action)
+        return url
+    }
+    const reference = point => (config.epub ? tr('Section') : tr('Page')) + ' ' + (point.section + 1)
+    function quote(point, cite) {
+        const authors = Array.isArray(meta.author) ? meta.author.join(', ') : meta.author
+        return [point.quote, point.note, cite && [meta.title,authors,reference(point)].filter(Boolean).join(' · ')].filter(Boolean).join('\n\n')
+    }
+    async function write(next) {
+        if (!version || saving) return false
+        saving = true
+        try {
+            const result = await json(marksUrl,{entries:next,version})
+            version = result.version
+            entries = next
+            reader.changed?.()
+            render()
+            message.textContent = tr('Saved')
+            return true
+        } catch (error) { report(error); return false }
+        finally { saving = false }
+    }
+    function render() {
+        reader.paint?.(entries.filter(m=>m.revision === config.revision))
+        saved.replaceChildren()
+        for (const mark of entries) {
+            const row = node('li')
+            const label = reference(mark) + ' · ' + (mark.note || mark.quote || tr('Bookmark')).slice(0,120)
+            const jump = button(label, () => { panel.close(); reader.jump(mark) })
+            jump.disabled = mark.revision !== config.revision
+            row.append(jump)
+            if (jump.disabled) row.append(node('span',tr('Earlier edition')))
+            row.append(button(tr('Edit'), () => { editing = mark.id; input.value = mark.note; input.focus(); edit.hidden = false }),
+                button(tr('Remove'), async () => { if (await write(entries.filter(m=>m.id !== mark.id)) && editing === mark.id) reset() }))
+            saved.append(row)
+        }
+    }
+    function reset() { editing = null; input.value = ''; edit.hidden = true }
+    const edit = button(tr('Save changes'), async () => {
+        if (await write(entries.map(m=>m.id===editing ? {...m,note:input.value} : m))) reset()
+    })
+    edit.hidden = true
+    async function add(kind) {
+        const point = selected || reader.point()
+        if (!point || (kind==='highlight' && !point.quote) || (kind==='note' && !input.value.trim())) {
+            message.textContent = tr('Select a passage or enter a note first.')
+            return
+        }
+        const id = Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
+        const mark={...point,id,kind,revision:config.revision,note:input.value}
+        if (kind!=='highlight') delete mark.rects
+        if (await write([...entries,mark])) reset()
+    }
+    marks.append(input,edit,button(tr('Add bookmark'),()=>add('bookmark')),button(tr('Save highlight'),()=>add('highlight')),
+        button(tr('Add note'),()=>add('note')),saved)
+    const exports = section(tr('Quotations and export'))
+    const cite = checkbox(exports,tr('Include attribution'),true)
+    const preview = node('textarea')
+    preview.readOnly = true
+    preview.setAttribute('aria-label',tr('Preview'))
+    const destination = node('select')
+    destination.setAttribute('aria-label',tr('Linked note'))
+    const details = node('p')
+    let digest = '', appendedText = ''
+    const confirm = button(tr('Confirm append'),async () => {
+        confirm.disabled = true
+        try {
+            await json(endpoint('append'),{fileId:Number(destination.value),text:appendedText,digest})
+            digest = ''
+            message.textContent = tr('Saved')
+        } catch (e) { report(e) }
+    })
+    confirm.disabled = true
+    function invalidate() { digest = ''; confirm.disabled = true; details.textContent = '' }
+    function show(value) { preview.value = value; invalidate() }
+    const selectedPreview = () => show(selected ? quote({...selected,note:''},cite.checked) : '')
+    cite.onchange = selectedPreview
+    exports.append(button(tr('Preview selection'),selectedPreview),button(tr('Preview all notes'),()=>show(entries.map(m=>quote(m,cite.checked)).join('\n\n——\n\n'))),
+        preview,button(tr('Copy'),async () => {
+            if (!preview.value) return
+            try {
+                if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(preview.value)
+                else { preview.focus(); preview.select(); if (!document.execCommand('copy')) throw Error() }
+                message.textContent=tr('Copied')
+            } catch (e) { preview.focus(); preview.select(); report(e) }
+        }),button(tr('Download'),()=>{
+            if (!preview.value) return
+            const a=node('a'), url=URL.createObjectURL(new Blob([preview.value],{type:'text/plain;charset=utf-8'}))
+            a.href=url; a.download='reading-notes.txt'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000)
+        }))
+    if (Number(config.grant)===0) {
+        exports.append(destination,button(tr('Preview append'),async () => {
+            invalidate()
+            if (!destination.value || !preview.value) return
+            try {
+                // Markdown destinations must not turn quoted book text into active links or embeds.
+                const value = preview.value.split('\n').map(line=>'    '+line).join('\n')
+                const id = destination.value
+                const result=await json(endpoint('append'),{fileId:Number(id),text:value})
+                if (destination.value!==id || preview.value.split('\n').map(line=>'    '+line).join('\n')!==value) return
+                digest=result.digest; appendedText=value
+                details.textContent=tr('Anyone with access to this note can read the addition.')+' '+result.name+'\n\n'+value
+                confirm.disabled=false
+            } catch(e) { report(e) }
+        }),details,confirm)
+        destination.onchange=invalidate
+    }
+    exports.ontoggle=async () => {
+        if (!exports.open) return
+        selectedPreview()
+        if (Number(config.grant)!==0) return
+        try {
+            destination.replaceChildren()
+            for (const note of await json(endpoint('notes'))) if (note.available) destination.add(new Option(note.name,note.id))
+        } catch(e) { report(e) }
+    }
+
+    const workspace=section(tr('Reading workspace')), books=node('ul')
+    workspace.append(books)
+    const key='library-open-books:'+config.userKey
+    const pair=config.item+'-'+config.grant
+    const readOpen=()=>[].concat(storage(key,[]) || []).filter(p=>typeof p==='string' && /^\d+-\d+$/.test(p)).slice(0,6)
+    storage(key,[],[pair,...readOpen().filter(p=>p!==pair)].slice(0,6))
+    let workspaceGeneration=0
+    workspace.ontoggle=async () => {
+        const generation=++workspaceGeneration
+        if (!workspace.open) return
+        const url=new URL(config.workspace,location.href)
+        url.searchParams.set('open',readOpen().join(','))
+        books.replaceChildren()
+        try {
+            const recent=await json(url)
+            if (generation!==workspaceGeneration) return
+            for (const book of recent) {
+                const li=node('li'), a=node('a',book.title)
+                a.href=book.url
+                a.onclick=async event=>{
+                    if (event.ctrlKey || event.metaKey || event.shiftKey) return
+                    event.preventDefault()
+                    await reader.leave()
+                    window.top.location.assign(a.href)
+                }
+                li.append(a)
+                if (book.id+'-'+book.grant===pair) li.append(' · '+tr('Current book'))
+                books.append(li)
+            }
+        } catch(e) { report(e) }
+    }
+    let generation=0
+    async function load() {
+        const seq=++generation
+        try {
+            const data=await json(marksUrl)
+            if (seq!==generation || saving) return
+            version=data.version; entries=data.entries; meta=data; render()
+            if (exports.open) selectedPreview()
+        } catch(e) { report(e) }
+    }
+    launcher.onclick=()=>{
+        selected=reader.selection()
+        version=null; message.textContent=''; invalidate()
+        panel.showModal()
+        void load()
+    }
+    panel.onclose=()=>{ find?.stop(); launcher.focus() }
+    window.addEventListener('pageshow',event=>{if (event.persisted) location.reload()})
+    launcher.hidden=false
+    // Restore saved passage decoration without delaying the first readable paint.
+    if (reader.paint) void load()
+    return {openFind() { if (!panel.open) launcher.click(); find?.open() }}
+}
+
+export function patternFor(query,exact,word) {
+    const letters=/[\p{L}\p{M}]/u
+    const literal=c=>c.replace(/[.*+?^\$\{\}()|[\]\\]/g,'\\$&')
+    const join='(?:\\u00ad|-\\r?\\n)?'
+    let source=query.trim().split(/\s+/u).map(part=>{
+        const chars=[...part]
+        return chars.map((c,i)=>(i && letters.test(chars[i-1]) && letters.test(c) ? join : '')+literal(c)).join('')
+    }).join('\\s+')
+    const w='[\\p{L}\\p{M}\\p{N}_]'
+    if (word) source='(?<!'+w+')(?<!'+w+'-\\n)(?<!'+w+'-\\r\\n)(?<!\\u00ad)'+source
+        +'(?!'+w+'|\\u00ad|-\\r?\\n'+w+')'
+    return new RegExp(source,exact?'gu':'giu')
+}

@@ -89,12 +89,13 @@ final class ReaderController extends Controller {
             $index = $chapter ?? $saved['chapter'] ?? 0;
             $image = $this->route('image',$itemId,$grant);
             $resource = $saved['resource'] ?? null;
-            $key = [$this->uid(), $itemId, $source['revision'], $read, $image, $index, $resource];
-            $params += $this->cache->remember($key, false, fn () => $this->sources->withBook($source['file'],
-                static function (EpubBook $book) use ($index, $read, $image, $resource) {
-                    $book->load();
-                    return $book->chapter($index, $read, $image, $resource);
-                }));
+            $params += $this->chapter($source,$itemId,$index,$read,$image,$resource);
+            $params['tools']=$this->urls->linkToRoute('library.reader_tools.marks',['itemId'=>$itemId,'grant'=>$grant]);
+            $params['workspace']=$this->urls->linkToRoute('library.reader_tools.workspace');
+            $params['toolsModule']=$this->urls->linkTo('library','reader/epub-tools.mjs');
+            $params['textUrl']=$this->route('text',$itemId,$grant);
+            $params['grant']=$grant;
+            $params['userKey']=hash('sha256',$this->uid());
             $params += ['revision' => $source['revision'], 'version' => $state['version'],
                 'block' => $saved['block'] ?? 0, 'fraction' => $saved['fraction'] ?? 0,
                 'textBlock' => $saved['textBlock'] ?? '', 'character' => $saved['character'] ?? '', 'inset' => $saved['inset'] ?? 0,
@@ -129,6 +130,30 @@ final class ReaderController extends Controller {
         Util::addScript('library', 'library-reader-v3');
         Util::addScript('library', 'library-reader-return-v1');
         return new TemplateResponse('library', 'reader', $params, TemplateResponse::RENDER_AS_USER, $status, self::HEADERS);
+    }
+
+    private function chapter(array $source,int $itemId,int $index,string $read,string $image,?string $resource): array {
+        $key = [$this->uid(), $itemId, $source['revision'], $read, $image, $index, $resource];
+        return $this->cache->remember($key, false, fn () => $this->sources->withBook($source['file'],
+            static function (EpubBook $book) use ($index, $read, $image, $resource) {
+                $book->load();
+                return $book->chapter($index, $read, $image, $resource);
+            }));
+    }
+
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function text(int $itemId,int $chapter,string $revision,int $grant=0): JSONResponse {
+        try {
+            $source=$this->sources->find($this->uid(),$itemId,$grant);
+            if ($source['revision']!==$revision) return new JSONResponse([],409,self::HEADERS);
+            $page=$this->chapter($source,$itemId,$chapter,$this->route('show',$itemId,$grant),$this->route('image',$itemId,$grant),null);
+            return new JSONResponse(['text'=>$page['markup']===null ? null : \OCA\Library\Reader\ChapterText::fromMarkup($page['markup'])],200,self::HEADERS);
+        } catch (NotFoundException|\OCP\Files\NotPermittedException|\OutOfBoundsException) {
+            return new JSONResponse([],404,self::HEADERS);
+        } catch (\LengthException|\UnexpectedValueException) {
+            return new JSONResponse([],422,self::HEADERS);
+        }
     }
 
     #[NoAdminRequired]

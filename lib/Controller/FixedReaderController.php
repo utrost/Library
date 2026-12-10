@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace OCA\Library\Controller;
 
 use OCA\Library\Reader\FixedPageSource;
+use OCA\Library\Reader\ReaderAnnotations;
 use OCA\Library\Reader\DefaultNextcloudFileProvider;
 use OCA\Library\Service\RootShareService;
 use OCP\Files\IRootFolder;
@@ -83,6 +84,9 @@ final class FixedReaderController extends Controller {
             $entry = $state['events'][0] ?? [];
             $params = ['pdf'=>FixedPageSource::isPdf($file), 'size'=>(int)$file->getSize(), 'revision'=>$rev,
                 'state'=>($entry['revision'] ?? null) === $rev ? $entry['locator'] : [], 'version'=>$state['version'],
+                'tools'=>$this->urls->linkToRoute('library.reader_tools.marks',['itemId'=>$itemId,'grant'=>$grant]),
+                'workspace'=>$this->urls->linkToRoute('library.reader_tools.workspace'),
+                'userKey'=>hash('sha256',$uid),'item'=>$itemId,'grant'=>$grant,
                 'module'=>$this->urls->linkTo('library', 'reader/fixed.mjs')];
             foreach (['bytes','index','page','position','marks','saveMarks'] as $action) {
                 $params[$action] = $this->url($action, $itemId, $grant, ['revision'=>$rev]);
@@ -149,10 +153,6 @@ final class FixedReaderController extends Controller {
         } catch (\Exception $e) { return $this->problem($e); }
     }
 
-    private function markAdapter(string $revision): string {
-        return 'pdf-marks-'.substr($revision, 0, 22);
-    }
-
     #[NoAdminRequired]
     #[NoCSRFRequired]
     public function marks(int $itemId, string $revision, int $grant = 0): JSONResponse {
@@ -160,8 +160,14 @@ final class FixedReaderController extends Controller {
             $uid = $this->uid();
             $lease = $this->sources->lease($uid, $itemId, $grant, $revision);
             if (!FixedPageSource::isPdf($lease->file)) throw new NotFoundException();
-            $state = $this->states->read($uid, $itemId, $this->markAdapter($revision));
-            return new JSONResponse(['version'=>$state['version'],'marks'=>$state['events'][0]['locator']['marks'] ?? []], 200, self::HEADERS);
+            $state=ReaderAnnotations::read($this->states,$uid,$itemId,$revision,true);
+            $marks=[];
+            foreach ($state['entries'] as $m) {
+                if (isset($m['rects']) && $m['revision']===$revision) {
+                    $marks[]=['id'=>$m['id'],'page'=>$m['section']+1,'text'=>$m['quote'],'note'=>$m['note'],'rects'=>$m['rects']];
+                }
+            }
+            return new JSONResponse(['version'=>$state['version'],'marks'=>$marks], 200, self::HEADERS);
         } catch (\Exception $e) { return $this->problem($e); }
     }
 
@@ -172,26 +178,26 @@ final class FixedReaderController extends Controller {
             $lease = $this->sources->lease($uid, $itemId, $grant, $revision);
             if (!FixedPageSource::isPdf($lease->file)) throw new NotFoundException();
             if (count($marks)>128 || strlen(json_encode($marks, JSON_THROW_ON_ERROR))>48000) throw new \LengthException('marks-limit');
-            $clean = [];
+            $state=ReaderAnnotations::read($this->states,$uid,$itemId,$revision,true);
+            $clean=array_values(array_filter($state['entries'],static fn($m)=>!isset($m['rects']) || $m['revision']!==$revision));
             foreach ($marks as $m) {
-                if (!is_array($m) || !is_int($m['page'] ?? null) || $m['page'] < 1 || $m['page'] > 1000000
-                    || !is_string($m['text'] ?? null) || !is_string($m['note'] ?? null)
-                    || mb_strlen($m['text'])>2000 || mb_strlen($m['note'])>2000
-                    || !is_array($m['rects'] ?? null) || !$m['rects'] || count($m['rects'])>64) throw new \UnexpectedValueException();
-                foreach ($m['rects'] as $rect) {
-                    if (!is_array($rect) || !array_is_list($rect) || count($rect)!==4) throw new \UnexpectedValueException();
-                    foreach ($rect as $v) if ((!is_int($v) && !is_float($v)) || !is_finite($v) || abs($v)>10000000) throw new \UnexpectedValueException();
+                if (!is_array($m) || !is_int($m['page'] ?? null) || $m['page']<1 || $m['page']>1000000
+                    || (isset($m['id']) && !is_string($m['id'])) || !is_array($m['rects'] ?? null) || !is_string($m['note'] ?? null) || !is_string($m['text'] ?? null)) {
+                    throw new \UnexpectedValueException();
                 }
-                $clean[] = ['page'=>$m['page'], 'text'=>$m['text'], 'note'=>$m['note'], 'rects'=>array_values($m['rects'])];
+                $clean[]=ReaderAnnotations::pdfMark($m,$revision,$m['id'] ?? bin2hex(random_bytes(16)));
             }
-            return $this->save($uid,$itemId,$this->markAdapter($revision),$version,$lease->file,$revision,['marks'=>$clean],0);
+            try { $locator=['entries'=>ReaderAnnotations::validate($clean)]; }
+            catch (\InvalidArgumentException) { throw new \UnexpectedValueException(); }
+            if ($grant) $locator['grant']=$grant;
+            return $this->save($uid,$itemId,ReaderAnnotations::ADAPTER,$version,$lease->file,$revision,$locator,0);
         } catch (\Exception $e) { return $this->problem($e); }
     }
 
     private function save(string $uid, int $item, string $adapter, string $version, File $file, string $rev,
         array $locator, int $history = ReadingStateStore::HISTORY_LIMIT): JSONResponse {
         $next = $this->states->record($uid,$item,$adapter,$version,(int)$file->getId(),$rev,$locator,'web',
-            bin2hex(random_bytes(12)),null,$history);
+            bin2hex(random_bytes(16)),null,$history);
         return new JSONResponse(['version'=>$next], $next === null ? 409 : 200, self::HEADERS);
     }
 }

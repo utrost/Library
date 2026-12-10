@@ -99,6 +99,11 @@ final class ReadingStateStore {
         }
     }
 
+    public function clearPositions(string $uid): void {
+        $this->db->executeStatement('DELETE FROM *PREFIX*library_read_state WHERE user_id=? AND adapter IN (?,?,?)',
+            [$uid,self::EPUB,self::FIXED,ReaderConnections::KOREADER]);
+    }
+
     public function deleteUser(string $uid): void {
         $this->db->executeStatement('DELETE FROM *PREFIX*library_read_state WHERE user_id=?', [$uid]);
     }
