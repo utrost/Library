@@ -17,6 +17,16 @@ final class RenderedResourceCache {
 
     /** @param callable():array $render */
     public function remember(array $identity, bool $image, callable $render): array {
+        return $this->cached($identity, $image, $render, false);
+    }
+
+    /** Separate slots keep large comic pages out of the EPUB cache. */
+    public function comic(array $identity, bool $image, callable $render): array {
+        return $this->cached($identity, $image, $render, true);
+    }
+
+    private function cached(array $identity, bool $image, callable $render, bool $comic): array {
+        $limit = $comic ? ($image ? 10 : 2) * 1024 * 1024 : self::MAX_BYTES;
         // Use the administrator's local temporary directory. No catalogue-sized index or cleanup job is required.
         $secret = $this->config->getSystemValueString('secret', '');
         if ($secret === '') return $render();
@@ -28,7 +38,7 @@ final class RenderedResourceCache {
         // Reserve independent slots for text and images so a page and its own illustration can both stay warm.
         $half = intdiv(self::SLOTS, 2);
         $slot = hexdec(substr($key, 0, 4)) % $half + ($image ? $half : 0);
-        $path = $dir.'/'.$slot;
+        $path = $comic ? $dir.'/comic-'.($image ? 'p' : 'i').($slot % ($image ? 16 : 8)) : $dir.'/'.$slot;
         $handle = @fopen($path, 'c+b');
         if (!$handle) return $render();
 
@@ -37,12 +47,12 @@ final class RenderedResourceCache {
             $deadline = hrtime(true)+10_000_000_000;
             do {
                 if (flock($handle, LOCK_EX | LOCK_NB)) {
-                    $stored = $this->read($handle, $key, $image);
+                    $stored = $this->read($handle, $key, $image, $limit, $comic);
                     if ($stored!==null) return $stored;
                     $value = $render();
-                    if (!$image && ($value['markup'] ?? null)===null) return $value;
+                    if (!$comic && !$image && ($value['markup'] ?? null)===null) return $value;
                     $data = $image ? $value[1]."\n".$value[0] : json_encode($value,JSON_THROW_ON_ERROR);
-                    if (strlen($data)<=self::MAX_BYTES) {
+                    if (strlen($data)<=$limit) {
                         rewind($handle);
                         ftruncate($handle, 0);
                         // Store length as well as key. A process interrupted mid-write leaves an ordinary miss.
@@ -53,23 +63,24 @@ final class RenderedResourceCache {
                 }
                 usleep(10000);
             } while (hrtime(true)<$deadline);
+            if ($comic) throw new \RuntimeException('cache-busy');
             // A stalled worker or a slot collision must not make an otherwise readable book unavailable.
             return $render();
         } finally { fclose($handle); }
     }
 
-    private function read($handle, string $key, bool $image): ?array {
+    private function read($handle, string $key, bool $image, int $limit, bool $comic): ?array {
         $stat = fstat($handle);
-        if (!$stat || $stat['mtime']<time() - self::MAX_AGE || $stat['size']>self::MAX_BYTES + 80) return null;
+        if (!$stat || $stat['mtime']<time() - self::MAX_AGE || $stat['size']>$limit + 80) return null;
         rewind($handle);
         if (fgets($handle, 66)!==$key."\n") return null;
         $size = trim((string)fgets($handle, 12));
-        if (!ctype_digit($size) || (int)$size>self::MAX_BYTES) return null;
-        $data = stream_get_contents($handle,self::MAX_BYTES + 1);
+        if (!ctype_digit($size) || (int)$size>$limit) return null;
+        $data = stream_get_contents($handle,$limit + 1);
         if ($data===false || strlen($data)!==(int)$size) return null;
         if (!$image) {
             $result = json_decode($data, true, 32);
-            return is_array($result) && is_string($result['markup'] ?? null) ? $result : null;
+            return is_array($result) && ($comic ? is_array($result['pages'] ?? null) : is_string($result['markup'] ?? null)) ? $result : null;
         }
         $parts = explode("\n", $data, 2);
         if (count($parts)!==2 || !in_array($parts[0],['image/gif','image/jpeg','image/webp','image/png'],true)) return null;

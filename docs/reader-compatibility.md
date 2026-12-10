@@ -16,9 +16,13 @@ Fixed-layout publications and encrypted sections show a reason and a link to the
 
 The keyboard, phone and screen-reader checks cover link contrast, focus order, browser zoom and right-to-left passages. [Accessibility checks and screenshots](reader-accessibility.md)
 
+## Fixed pages
+
+Library opens PDF, CBZ, CBR and CB7 with its built-in fixed-page reader. Shared books offer **Read in Library**. [Controls, limits and measurements](fixed-page-reader.md)
+
 ## Nextcloud Files handoff
 
-For other formats, incoming shares and **Open in Files**, Library uses Nextcloud's stable file route, `/f/{fileId}`. Nextcloud Files then selects an installed viewer.
+For other formats and **Open in Files**, Library uses Nextcloud's stable file route, `/f/{fileId}`. Nextcloud Files then selects an installed viewer.
 
 The reader-relevant apps in a typical setup are `files`, `viewer`, `files_pdfviewer` and, for EPUB or CBZ, an optional reader such as `epubviewer`. The default provider is `DefaultNextcloudFileProvider`. This reader-provider boundary keeps handoff behavior in one place.
 

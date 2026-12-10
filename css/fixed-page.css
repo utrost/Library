@@ -1,0 +1,37 @@
+#fixed-reader-shell { display:flex; flex-direction:column; width:100%; min-width:0; height:100%; overflow:hidden; }
+#fixed-reader-shell header { display:flex; align-items:center; gap:1rem; padding:.4rem 1rem; }
+#fixed-reader-shell h1 { font-size:1rem; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#fixed-reader-shell iframe { flex:1; min-height:0; width:100%; border:0; }
+#fixed-reader { position:fixed; inset:0; display:flex; flex-direction:column; background:var(--color-main-background,#fff); color:var(--color-main-text,#222); font:normal 15px/1.45 system-ui,sans-serif; }
+#fixed-reader nav, .fixed-panel { display:flex; flex-wrap:wrap; align-items:center; gap:.3rem; padding:.35rem .6rem; }
+#fixed-reader .fixed-panel[hidden] { display:none; }
+#fixed-reader :is(button,input,select) { font:inherit; border:1px solid var(--color-border-dark,#999); border-radius:.4rem; padding:.25rem .4rem; color:inherit; background:var(--color-main-background,#fff); min-height:32px; }
+#fixed-reader button { cursor:pointer; }
+#fixed-reader button:disabled { opacity:.5; cursor:default; }
+#fixed-reader :focus-visible { outline:2px solid var(--color-primary-element,#0477ac); outline-offset:1px; }
+#fixed-reader #page { width:5em; }
+#fixed-reader .fixed-panel { max-height:26vh; overflow:auto; }
+#fixed-reader #marks, #thumbs, #outline { display:flex; flex-wrap:wrap; gap:.3rem; align-items:center; }
+#fixed-reader #feedback:not(:empty) { padding:.3rem .6rem; }
+#fixed-reader #viewport { flex:1; overflow:auto; min-width:0; min-height:0; background:#393c40; overscroll-behavior:contain; overflow-anchor:none; }
+#sheets { position:relative; min-width:100%; width:max-content; display:flex; align-items:flex-start; justify-content:center; gap:6px; }
+.fixed-row { position:relative; padding:6px 0; box-sizing:border-box; }
+.fixed-sheet { position:relative; background:white; color:#222; margin-inline:auto; --scale-round-x:1px; --scale-round-y:1px; }
+.fixed-sheet canvas { display:block; width:100%; height:100%; }
+.fixed-sheet img { position:absolute; top:50%; left:50%; max-width:none; }
+.fixed-row small { position:absolute; left:0; bottom:6px; padding:.2rem .4rem; background:#fff; color:#222; }
+#sheets[data-layout=continuous] { display:block; width:100%; }
+#sheets[data-layout=continuous] .fixed-row { position:absolute; left:0; right:0; overflow:auto; height:0; overscroll-behavior:auto; }
+.fixed-skipped { color:#222; background:#fff; padding:1rem; }
+.fixed-overlay { position:absolute; pointer-events:none; mix-blend-mode:multiply; }
+.fixed-highlight { background:#ffdf578c; }
+.fixed-match { background:#f78c44ab; outline:1px solid #914600; }
+/* PDF.js text positioning. Coordinate and scale variables are assigned by its TextLayer. */
+.fixed-sheet .textLayer { position:absolute; inset:0; line-height:1; text-align:initial; overflow:clip; letter-spacing:normal; word-spacing:normal; text-size-adjust:none; forced-color-adjust:none; transform-origin:0 0; --min-font-size:1; --text-scale-factor:calc(var(--total-scale-factor) * var(--min-font-size)); }
+.textLayer :is(span,br) { position:absolute; color:transparent; white-space:pre; cursor:text; transform-origin:0 0; user-select:text; }
+.textLayer span:not(.markedContent) { font-size:calc(var(--text-scale-factor) * var(--font-height)); transform:rotate(var(--rotate,0deg)) scaleX(var(--scale-x,1)) scale(calc(1 / var(--min-font-size))); }
+.textLayer .markedContent { display:contents; }
+.textLayer ::selection { background:#117dcc70; color:transparent; }
+.textLayer[data-main-rotation="90"] { transform:rotate(90deg) translateY(-100%); }
+.textLayer[data-main-rotation="180"] { transform:rotate(180deg) translate(-100%,-100%); }
+.textLayer[data-main-rotation="270"] { transform:rotate(270deg) translateX(-100%); }

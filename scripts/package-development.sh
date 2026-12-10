@@ -9,7 +9,7 @@ version="$(node -p 'require("./package.json").version')"
 stage="$(mktemp -d -t library-development-package-XXXXXXXX)"
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/library" dist
-for entry in appinfo lib templates css js l10n img bin README.md CHANGELOG.md LICENSE; do
+for entry in appinfo lib templates reader css js l10n img bin README.md CHANGELOG.md LICENSE; do
     git archive HEAD -- "$entry" | tar -xf - -C "$stage/library"
 done
 rm -f "$stage/library/appinfo/signature.json"

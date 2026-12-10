@@ -1,0 +1,274 @@
+const el = id => document.getElementById(id)
+const tr = message => globalThis.t?.('library', message) ?? message
+const clamp = (number, low, high) => Math.min(high, Math.max(low, number))
+const fixedReaderErrors = {
+    'pdf-memory': 'This browser could not allocate memory for the PDF. Try another browser or download the source.',
+    'remote-pdf': 'This storage cannot seek efficiently in a large PDF. Download the original to read it.',
+    'range-budget': 'This PDF requires an unusually large range. Download the original to read it.',
+    'solid-block': 'This page needs a solid archive block larger than 32 MiB. You can try another page.',
+    'page-size': 'This page exceeds the reader’s 10 MiB image limit. You can try another page.',
+    'archive-size': 'The archive exceeds the size limit for this storage.',
+    'archive-budget': 'The archive exceeds the reader’s archive limits.',
+    'damaged-page': 'This image is damaged or exceeds the pixel limit. You can try another page.',
+    'decoder-unavailable': 'The required comic decoder is unavailable on this server.',
+    'empty': 'This comic contains no supported pages.',
+    'edition': 'The source has changed. Reopen this book.',
+}
+export async function request(url, options = {}) {
+    const response = await fetch(url, options)
+    if (!response.ok) {
+        const problem = await response.json().catch(() => ({}))
+        throw Object.assign(Error(problem.error || 'unavailable'), {status: response.status})
+    }
+    return response
+}
+export async function post(url, data) {
+    return (await request(url, {method: 'POST', headers: {'Content-Type': 'application/json',
+        requesttoken: globalThis.OC?.requestToken ?? document.documentElement.dataset.requesttoken}, body: JSON.stringify(data)})).json()
+}
+
+async function openComic(config) {
+    const index = await (await request(config.index)).json()
+    async function draw(number, host, options, signal) {
+        const url = new URL(config.page, location.href)
+        url.searchParams.set('page', number)
+        const blob = await (await request(url, {signal})).blob()
+        signal.throwIfAborted()
+        const src = URL.createObjectURL(blob)
+        signal.addEventListener('abort', () => URL.revokeObjectURL(src), {once: true})
+        const image = new Image()
+        image.alt = tr('Page') + ' ' + number
+        image.src = src
+        await image.decode()
+        signal.throwIfAborted()
+        const turn = options.rotation % 180 !== 0
+        const width = turn ? image.naturalHeight : image.naturalWidth
+        const height = turn ? image.naturalWidth : image.naturalHeight
+        const scale = options.fit === 'custom' ? options.zoom : options.fit === 'width'
+            ? options.width / width : Math.min(options.width / width, options.height / height)
+        host.style.width = width * scale + 'px'
+        host.style.height = height * scale + 'px'
+        image.style.width = image.naturalWidth * scale + 'px'
+        image.style.height = image.naturalHeight * scale + 'px'
+        image.style.transform = 'translate(-50%, -50%) rotate(' + options.rotation + 'deg)'
+        host.append(image)
+    }
+    return {count: index.count, draw}
+}
+
+export async function start(config) {
+    const viewport = el('viewport'), sheets = el('sheets')
+    function feedback(message) { el('feedback').textContent = tr(message) }
+    const error = cause => feedback(fixedReaderErrors[cause.message] || (config.pdf
+        ? 'The PDF could not be read. It may be damaged or unavailable.' : 'The comic could not be read.'))
+    let source
+    try {
+        source = config.pdf ? await (await import('./pdf-reader.mjs')).openPdf(config, {error,
+            password: (unlock, reason) => {
+                const form = el('unlock-panel'), input = el('pdf-password')
+                form.hidden = false
+                feedback(reason === 2 ? 'Incorrect PDF password.' : 'Enter a password to read this PDF.')
+                input.focus()
+                form.onsubmit = event => {
+                    event.preventDefault()
+                    const password = input.value
+                    input.value = ''
+                    form.hidden = true
+                    feedback('')
+                    unlock(password)
+                }
+            }}) : await openComic(config)
+    } catch (cause) { error(cause); return }
+    const count = source.count
+    const state = Object.assign({page: 1, total: count, layout: 'single', direction: 'ltr', fit: 'page',
+        zoom: 1, rotation: 0, x: 0, y: 0, offset: 0}, config.state)
+    state.page = clamp(state.page, 1, count)
+    state.total = count
+    el('total').textContent = '/ ' + count
+    el('page').max = count
+    el('layout').value = state.layout
+    el('direction').value = state.direction
+    el('fit').value = state.fit === 'custom' ? state.zoom : state.fit
+
+    const mounted = new Map()
+    let tools, version = config.version, busy = false, pending, saveTimer, conflict = false
+    async function flush() {
+        if (busy || conflict || !pending) return
+        busy = true
+        const next = pending
+        pending = null
+        try { version = (await post(config.position, {...next, version})).version }
+        catch (cause) {
+            conflict = cause.status === 409
+            feedback(conflict ? 'Reading position changed elsewhere. Reopen to resume saving.' : 'Reading position could not be saved.')
+        } finally { busy = false; if (pending) void flush() }
+    }
+    function save() {
+        pending = {...state}
+        clearTimeout(saveTimer)
+        saveTimer = setTimeout(flush, 170)
+    }
+    let previousSize = '', step = 1, ignoreScroll = false, scrollFrame = 0
+    const spread = () => state.page === 1 ? 1 : state.page - state.page % 2
+    function wanted() {
+        if (state.layout === 'facing' && state.page > 1) return [spread(), spread() + 1].filter(n => n <= count)
+        if (state.layout === 'continuous') return [state.page - 1, state.page, state.page + 1].filter(n => n >= 1 && n <= count)
+        return [state.page]
+    }
+    function controls() {
+        if (document.activeElement !== el('page')) el('page').value = state.page
+        el('prev').disabled = state.page === 1
+        el('next').disabled = state.layout === 'facing' && state.page > 1 ? spread() + 1 >= count : state.page >= count
+    }
+    function dispose(number) {
+        const entry = mounted.get(number)
+        entry.abort.abort()
+        entry.row.remove()
+        mounted.delete(number)
+    }
+    const continuous = () => state.layout === 'continuous'
+    function mount(number, width, height) {
+        const row = document.createElement('section'), host = document.createElement('div')
+        row.className = 'fixed-row'
+        row.dataset.page = number
+        row.setAttribute('aria-label', tr('Page') + ' ' + number)
+        host.className = 'fixed-sheet'
+        row.append(host)
+        if (continuous()) {
+            row.style.top = (number - 1) * step + 'px'
+            row.style.minHeight = step + 'px'
+        }
+        const abort = new AbortController()
+        const entry = {host, row, abort}
+        mounted.set(number, entry)
+        sheets.append(row)
+        entry.ready = source.draw(number, host, {...state, width, height}, abort.signal).then(result => {
+            if (abort.signal.aborted) return
+            entry.pdf = result
+            row.dataset.ready = 'true'
+            if (config.pdf && !result.text) {
+                const note = document.createElement('small')
+                note.textContent = tr('No selectable text on this page. OCR is needed to search it.')
+                row.append(note)
+            }
+            tools?.paint(number)
+        }).catch(cause => {
+            if (abort.signal.aborted) return
+            row.classList.add('fixed-skipped')
+            row.style.maxWidth = width + 'px'
+            host.textContent = tr(fixedReaderErrors[cause.message] || 'This page could not be read. You can try another page.')
+        })
+    }
+    function render(rebuild = false, restore = true) {
+        if (rebuild) tools?.capture()
+        const pages = wanted()
+        for (const number of [...mounted.keys()]) if (rebuild || !pages.includes(number)) dispose(number)
+        const w = Math.max(50, viewport.clientWidth - 20)
+        const h = Math.max(50, viewport.clientHeight - 14)
+        // Continuous rows have stable offsets. An independently scrollable row accommodates magnified pages.
+        step = Math.max(1, viewport.clientHeight)
+        sheets.dataset.layout = state.layout
+        sheets.style.flexDirection = state.direction === 'rtl' ? 'row-reverse' : 'row'
+        sheets.style.height = continuous() ? step * count + 'px' : ''
+        for (const n of pages) if (!mounted.has(n)) mount(n, pages.length === 2 && state.layout === 'facing' ? (w - 8) / 2 : w, h)
+        controls()
+        if (restore) {
+            ignoreScroll = true
+            const currentEntry = mounted.get(state.page)
+            const position = () => {
+                const target = continuous() ? currentEntry.row : viewport
+                if (continuous()) viewport.scrollTop = (state.page - 1 + state.offset) * step
+                target.scrollLeft = state.x * Math.max(0, target.scrollWidth - target.clientWidth)
+                target.scrollTop = state.y * Math.max(0, target.scrollHeight - target.clientHeight)
+            }
+            position()
+            currentEntry.ready.finally(() => {
+                if (mounted.get(state.page) !== currentEntry) return
+                position()
+                requestAnimationFrame(() => { ignoreScroll = false })
+            })
+        }
+    }
+    function go(number, persist = true) {
+        if (!Number.isFinite(number)) return
+        const dest = clamp(Math.floor(number), 1, count)
+        if (dest === state.page) { controls(); return }
+        tools?.clearSelection()
+        state.page = dest
+        el('page').value = dest
+        state.x = state.y = state.offset = 0
+        render()
+        if (persist) save()
+    }
+    function move(delta) {
+        if (state.layout === 'facing') go(state.page === 1 ? (delta > 0 ? 2 : 1) : spread() + delta * 2)
+        else go(state.page + delta)
+    }
+    el('prev').onclick = () => move(-1)
+    el('next').onclick = () => move(1)
+    el('page').onchange = event => go(event.target.valueAsNumber)
+    el('page').onkeydown = event => { if (event.key === 'Enter') { go(event.target.valueAsNumber); viewport.focus() } }
+    for (const key of ['layout', 'direction', 'fit']) {
+        el(key).onchange = event => {
+            const value = event.target.value
+            if (key === 'fit' && Number.isFinite(Number(value))) { state.fit = 'custom'; state.zoom = Number(value) }
+            else state[key] = value
+            render(true)
+            save()
+        }
+    }
+    el('rotate').onclick = () => { state.rotation = (state.rotation + 90) % 360; render(true); save() }
+    function scroll(event) {
+        if (ignoreScroll || !mounted.size) return
+        const target = event.target
+        if (target !== viewport && !(continuous() && target === mounted.get(state.page)?.row)) return
+        cancelAnimationFrame(scrollFrame)
+        scrollFrame = requestAnimationFrame(() => {
+            if (ignoreScroll) return
+            if (continuous() && target === viewport) {
+                const page = clamp(1 + Math.floor((viewport.scrollTop + step / 2) / step), 1, count)
+                state.offset = clamp(viewport.scrollTop / step - (page - 1), -0.5, 0.5)
+                if (page !== state.page) { state.page = page; state.x = state.y = 0; render(false, false) }
+                save()
+                return
+            }
+            state.x = target.scrollLeft / Math.max(1, target.scrollWidth - target.clientWidth)
+            state.y = target.scrollTop / Math.max(1, target.scrollHeight - target.clientHeight)
+            save()
+        })
+    }
+    viewport.addEventListener('scroll', scroll, true)
+    const horizontal = sign => move(state.direction === 'rtl' ? -sign : sign)
+    document.addEventListener('keydown', event => {
+        if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
+            event.target.closest('input,textarea,select,button')) return
+        const keys = {ArrowRight: () => horizontal(1), ArrowLeft: () => horizontal(-1), PageDown: () => move(1),
+            PageUp: () => move(-1), Home: () => go(1), End: () => go(count)}
+        if (keys[event.key]) { event.preventDefault(); keys[event.key]() }
+    })
+    let startTouch, lastWheel = 0
+    viewport.addEventListener('touchstart', event => {
+        startTouch = event.touches.length === 1 ? event.touches[0] : null
+    }, {passive: true})
+    viewport.addEventListener('touchend', event => {
+        if (!startTouch || continuous() || getSelection()?.toString()) return
+        const point = event.changedTouches[0], dx = point.clientX - startTouch.clientX
+        if (Math.abs(dx) > 55 && Math.abs(dx) > 2 * Math.abs(point.clientY - startTouch.clientY)
+            && (state.fit === 'page' || viewport.scrollWidth <= viewport.clientWidth + 2)) horizontal(dx < 0 ? 1 : -1)
+    }, {passive: true})
+    viewport.addEventListener('wheel', event => {
+        if (continuous() || event.ctrlKey || Math.abs(event.deltaY) < 12 || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return
+        if (event.deltaY > 0 ? viewport.scrollTop + viewport.clientHeight < viewport.scrollHeight - 2 : viewport.scrollTop > 2) return
+        event.preventDefault()
+        if (Date.now() - lastWheel > 350) move(Math.sign(event.deltaY))
+        lastWheel = Date.now()
+    }, {passive: false})
+    if (config.pdf) tools = (await import('./pdf-tools.mjs')).pdfTools({config, source, mounted, go, state, feedback, tr})
+    render(true)
+    previousSize = viewport.clientWidth + '/' + viewport.clientHeight
+    new ResizeObserver(() => {
+        const size = viewport.clientWidth + '/' + viewport.clientHeight
+        if (size !== previousSize) { previousSize = size; render(true) }
+    }).observe(viewport)
+    window.addEventListener('pagehide', () => { if (pending) void flush(); for (const n of [...mounted.keys()]) dispose(n); source.close?.() }, {once: true})
+}

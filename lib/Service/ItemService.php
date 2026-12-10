@@ -3558,7 +3558,7 @@ final class ItemService {
                 || $noPublication
                 || $this->nullableString($row['publication_date'] ?? null) === null
                 || $metadataSource === 'filename-pattern',
-            'cover_review' => !$coverOverride && ($scanStatus === 'metadata_error' || !in_array($extension, ['pdf', 'epub', 'cbz', 'cbr'], true)),
+            'cover_review' => !$coverOverride && ($scanStatus === 'metadata_error' || !in_array($extension, ['pdf', 'epub', 'cbz', 'cbr', 'cb7'], true)),
             'no_publication' => $noPublication,
             'title_from_filename' => $titleFromFilename,
             'no_description' => $noDescription,
@@ -4304,7 +4304,7 @@ final class ItemService {
     private function inferPublicationType(array $file): string {
         $extension = strtolower((string)($file['extension'] ?? ''));
         $mimeType = strtolower((string)($file['mimeType'] ?? ''));
-        if (in_array($extension, ['cbz', 'cbr'], true) || $mimeType === 'application/comicbook+zip') {
+        if (in_array($extension, ['cbz', 'cbr', 'cb7'], true) || $mimeType === 'application/comicbook+zip') {
             return 'comic';
         }
         return 'other';

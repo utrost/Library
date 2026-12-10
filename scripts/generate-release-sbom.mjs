@@ -59,11 +59,13 @@ try {
     const rel = relative(tmp, path).replaceAll('\\\\', '/')
     const id = `SPDXRef-File-${safeId(rel)}`
     const pdfWheel = /^library\/lib\/Metadata\/reader\/pypdf-([0-9.]+)-py3-none-any\.whl$/.exec(rel)
+    const pdfJs = rel.startsWith('library/reader/pdfjs/')
     packages.push({
       name: rel,
       SPDXID: id,
-      downloadLocation: pdfWheel ? `https://files.pythonhosted.org/packages/py3/p/pypdf/pypdf-${pdfWheel[1]}-py3-none-any.whl` : 'NOASSERTION',
+      downloadLocation: pdfWheel ? `https://files.pythonhosted.org/packages/py3/p/pypdf/pypdf-${pdfWheel[1]}-py3-none-any.whl` : pdfJs ? 'https://github.com/mozilla/pdf.js/releases/download/v6.5.438/pdfjs-6.5.438-dist.zip' : 'NOASSERTION',
       ...(pdfWheel && { versionInfo: pdfWheel[1] }),
+      ...(pdfJs && { versionInfo: '6.5.438' }),
       filesAnalyzed: false,
       checksums: [{ algorithm: 'SHA256', checksumValue: sha256File(path) }],
       licenseConcluded: pdfWheel ? 'BSD-3-Clause' : 'NOASSERTION',

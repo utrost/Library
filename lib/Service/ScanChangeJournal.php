@@ -15,7 +15,7 @@ final class ScanChangeJournal {
         $relative = '/' . ($matches[2] ?? '');
         $directory = dirname($relative);
         if ($directory === '.' || $directory === '\\') $directory = '/';
-        if (!$folder && !in_array(strtolower(pathinfo($relative, PATHINFO_EXTENSION)), ['pdf','epub','cbz','cbr','opf'], true)
+        if (!$folder && !in_array(strtolower(pathinfo($relative, PATHINFO_EXTENSION)), ['pdf','epub','cbz','cbr', 'cb7','opf'], true)
             && !in_array($mimeType, ['application/pdf','application/epub+zip','application/comicbook+zip','application/x-cbz','application/oebps-package+xml'], true)) return;
         if ($folder || basename($relative) === 'metadata.opf') $this->recordDirectory($uid, $directory);
         else $this->recordTarget($uid, $relative, false);
