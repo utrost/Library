@@ -32,6 +32,7 @@
     </div>
     <details>
         <summary><?php p($l->t('Books to sync with KOReader')); ?></summary>
+        <p><?php p($l->t('In book details, choose KOReader progress sync to pair that edition.')); ?></p>
         <p><?php p($l->t('Enter the publication number from the book details URL. For a shared book also enter the grant number from its OPDS download URL. Library checks access on every sync.')); ?></p>
         <form method="post" action="<?php p($_['bind']); ?>" data-bind>
             <label><?php p($l->t('Library publication number')); ?><input type="number" min="1" name="itemId" required></label>

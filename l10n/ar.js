@@ -1,6 +1,11 @@
 OC.L10N.register(
     "library",
     {
+        "This book is unavailable.": "هذا الكتاب غير متاح.",
+        "This book could not be paired.": "تعذّر إقران هذا الكتاب.",
+        "KOReader has synced this edition.": "زامن كو ريدر هذه الطبعة.",
+        "Paired. Push or pull progress in KOReader, then reload this page to verify.": "تم الإقران. أرسل تقدّم القراءة أو اجلبه في كو ريدر، ثم أعد تحميل هذه الصفحة للتحقق.",
+        "In book details, choose KOReader progress sync to pair that edition.": "في تفاصيل الكتاب، اختر مزامنة تقدّم القراءة مع كو ريدر لإقران هذه الطبعة.",
         "Title suggested from the filename": "عنوان مقترح من اسم الملف",
         "Review title": "مراجعة العنوان",
         "The embedded PDF title looks like an ISBN.": "يبدو عنوان PDF المضمّن كرقم ISBN.",
