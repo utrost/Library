@@ -1,6 +1,6 @@
 <?php
-style('library', 'fixed-page');
-script('library', 'fixed-page');
+style('library', 'fixed-page-v2');
+script('library', 'fixed-page-v2');
 ?>
 <main id="fixed-reader" data-config="<?php p(json_encode($_['config'], JSON_THROW_ON_ERROR)); ?>">
     <nav aria-label="<?php p($l->t('Reading controls')); ?>">

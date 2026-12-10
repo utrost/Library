@@ -87,7 +87,7 @@ final class FixedReaderController extends Controller {
                 'tools'=>$this->urls->linkToRoute('library.reader_tools.marks',['itemId'=>$itemId,'grant'=>$grant]),
                 'workspace'=>$this->urls->linkToRoute('library.reader_tools.workspace'),
                 'userKey'=>hash('sha256',$uid),'item'=>$itemId,'grant'=>$grant,
-                'module'=>$this->urls->linkTo('library', 'reader/fixed.mjs')];
+                'module'=>$this->urls->linkTo('library', 'reader/fixed-v2.mjs')];
             foreach (['bytes','index','page','position','marks','saveMarks'] as $action) {
                 $params[$action] = $this->url($action, $itemId, $grant, ['revision'=>$rev]);
             }
