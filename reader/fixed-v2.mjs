@@ -63,7 +63,7 @@ export async function start(config) {
         ? 'The PDF could not be read. It may be damaged or unavailable.' : 'The comic could not be read.'))
     let source
     try {
-        source = config.pdf ? await (await import('./pdf-reader.mjs')).openPdf(config, {error,
+        source = config.pdf ? await (await import('./pdf-reader.mjs?v=6')).openPdf(config, {error,
             password: (unlock, reason) => {
                 const form = el('unlock-panel'), input = el('pdf-password')
                 form.hidden = false
@@ -275,7 +275,7 @@ export async function start(config) {
         if (Date.now() - lastWheel > 350) move(Math.sign(event.deltaY))
         lastWheel = Date.now()
     }, {passive: false})
-    if (config.pdf) tools = (await import('./pdf-tools-v2.mjs?v=5')).pdfTools({config, source, mounted, go, state, feedback, tr,
+    if (config.pdf) tools = (await import('./pdf-tools-v2.mjs?v=6')).pdfTools({config, source, mounted, go, state, feedback, tr,
         restore(point) { Object.assign(state,point);render();save() }})
     const point = () => ({section:state.page-1,start:0,end:0,quote:''})
     let selection
@@ -284,7 +284,7 @@ export async function start(config) {
         selection=s?.rangeCount && !s.isCollapsed && viewport.contains(s.anchorNode)
             ? {...point(),section:Number(s.anchorNode.parentElement?.closest('[data-page]')?.dataset.page || state.page)-1,quote:s.toString().slice(0,4000)} : null
     })
-    const {readingTools}=await import('./reading-tools.mjs?v=5')
+    const {readingTools}=await import('./reading-tools.mjs?v=6')
     readingTools(config,{selection:()=>{
         const part=tools?.selection()
         return part ? {...point(),section:part.page-1,quote:part.text,rects:part.rects}

@@ -16,6 +16,8 @@
         const appearance = shell.querySelector('.lr-appearance')
         const spacing = appearance.querySelector('[name="spacing"]')
         const theme = appearance.querySelector('[name="theme"]')
+        const font=appearance.querySelector('[name="font"]'), measure=appearance.querySelector('[name="measure"]'), turns=appearance.querySelector('[name="turns"]')
+        const choices=[spacing,theme,font,measure,turns]
         function preference(key) {
             try { return localStorage.getItem('library-reader-' + key) } catch { return null }
         }
@@ -31,14 +33,16 @@
         }
         function applyAppearance() {
             shell.dataset.theme = theme.value
+            shell.dataset.turns=turns.value
+            article.style.fontFamily={serif:"Georgia, serif",sans:"system-ui, sans-serif",mono:"ui-monospace, monospace"}[font.value]
+            article.style.maxWidth={narrow:"48ch",standard:"68ch",wide:"90ch"}[measure.value]
             article.style.setProperty('--lr-size', size + 'px')
             article.style.setProperty('--lr-spacing', {compact: 1.35, standard: 1.62, relaxed: 1.95}[spacing.value])
             appearance.querySelector('output').value = size + ' px'
             appearance.querySelector('[data-size="-1"]').disabled = size <= 14
             appearance.querySelector('[data-size="1"]').disabled = size >= 34
         }
-        selectStored(spacing)
-        selectStored(theme)
+        choices.forEach(selectStored)
         applyAppearance()
         appearance.hidden = false
 
@@ -156,7 +160,7 @@
                 changeAppearance('size', size)
             })
         }
-        for (const select of [theme, spacing]) {
+        for (const select of choices) {
             select.addEventListener('change', () => changeAppearance(select.name, select.value))
         }
         new ResizeObserver(() => {
@@ -254,6 +258,34 @@
         for (const [panel, other] of [[appearance, contents], [contents, appearance]]) {
             panel.addEventListener('toggle', () => { if (panel.open) other.open = false })
         }
+        function turn(direction){
+            const max=view.scrollHeight-view.clientHeight
+            const line=parseFloat(getComputedStyle(article).lineHeight)||28
+            const dest=Math.max(0,Math.min(max,view.scrollTop+direction*Math.max(line,view.clientHeight-line)))
+            if(Math.abs(dest-view.scrollTop)>1){view.scrollTop=dest;return}
+            const link=shell.querySelector('.lr-turn a[rel='+(direction>0?'next':'prev')+']')
+            if(link){
+                if(direction<0)try{sessionStorage.setItem('library-previous-screen',JSON.stringify([state.userKey,shell.dataset.item,state.revision,Number(state.chapter)-1]))}catch{}
+                link.click()
+            }
+        }
+        try{
+            const last=sessionStorage.getItem('library-previous-screen')
+            sessionStorage.removeItem('library-previous-screen')
+            if(last===JSON.stringify([state.userKey,shell.dataset.item,state.revision,Number(state.chapter)]))view.scrollTop=view.scrollHeight
+        }catch{}
+        for(const button of shell.querySelectorAll('[data-turn]'))button.addEventListener('click',()=>turn(Number(button.dataset.turn)))
+        let touch
+        view.addEventListener('touchstart',event=>{
+            const p=event.touches[0]
+            touch=turns.value==='screen' && event.touches.length===1?[p.clientX,p.clientY]:null
+        },{passive:true})
+        view.addEventListener('touchend',event=>{
+            if(!touch || event.touches.length || !getSelection()?.isCollapsed)return
+            const p=event.changedTouches[0], dx=p.clientX-touch[0],dy=p.clientY-touch[1]
+            touch=null
+            if(Math.abs(dx)>70 && Math.abs(dx)>2*Math.abs(dy))turn(dx<0?1:-1)
+        },{passive:true})
         document.addEventListener('keydown', event => {
             const opened = appearance.open ? appearance : contents.open ? contents : null
             if (event.key === 'Escape' && opened) {
@@ -263,6 +295,11 @@
                 return
             }
             if (document.querySelector('.reader-tools-dialog[open]')) return
+            if(turns.value==='screen' && !opened && !event.altKey && !event.ctrlKey && !event.metaKey &&
+                !event.target.closest('button,a,input,select,textarea,summary,[contenteditable=true]')){
+                const dir={PageDown:1,PageUp:-1,ArrowRight:1,ArrowLeft:-1,' ':event.shiftKey?-1:1}[event.key]
+                if(dir){event.preventDefault();turn(dir);return}
+            }
             if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || opened
                 || !shell.contains(document.activeElement) && document.activeElement !== document.body) return
             const rel = {ArrowLeft: 'prev', ArrowRight: 'next'}[event.key]

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-import {button,node,json} from './reading-tools.mjs?v=5'
-import {saveFile} from './passage-exchange.mjs'
+import {button,node,json} from './reading-tools.mjs?v=6'
+import {saveFile} from './passage-exchange.mjs?v=6'
 const tr=s=>globalThis.t?.('library',s)??s
 const png=canvas=>new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error()),'image/png'))
 const encode=blob=>new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=()=>reject(r.error);r.readAsDataURL(blob)})

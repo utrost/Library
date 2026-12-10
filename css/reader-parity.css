@@ -1,6 +1,0 @@
-/* SPDX-License-Identifier: AGPL-3.0-or-later */
-.reader-tools-dialog [hidden] { display: none !important; }
-.reader-tools-dialog input[type="number"] { width: 5.2em; max-width: 100%; }
-.reader-tools-dialog input[type="file"], .reader-tools-dialog canvas { max-width: 100%; }
-.reader-tools-dialog output { overflow-wrap: anywhere; }
-::highlight(reading-match) { background: #ffe580; color: #141414; }
