@@ -28,6 +28,19 @@ Both builds used the same Files PDF Viewer 7.0.1. PDF timing differences reflect
 
 Local warm medians use three paired revisits. The throttled medians use two fresh sessions at each size. Text and the decoded reference illustration were visible within two seconds in all 12 cold local first-page trials and all 12 cold local distant jumps. Illustration size still matters. Chapter 230 of the 2 GiB fixture includes an 8.05 MiB image. On the limited connection it took **3.93 s** to display cold and **3.91 s** warm. Images above the 512 KiB render-cache limit are served on demand.
 
+## Cold source storage
+
+A second local run evicted just the synthetic source file from Linux’s page cache and verified zero resident pages before each cold catalogue click. This isolates what happens when the source bytes have to come from storage. Each row gives the median of three independent cold/warm pairs. Residency was measured again after the warm revisit and distant jump.
+
+| Source | Cold open | Cold jump to 231 | Warm reopen | Source resident after the pair |
+| --- | ---: | ---: | ---: | ---: |
+| 200 MiB EPUB | 0.78 s | 0.48 s | 0.76 s | 212 KiB |
+| 2 GiB EPUB | 0.77 s | 0.48 s | 0.75 s | 208 KiB |
+| 200 MiB text PDF | 3.88 s | 0.20 s | 3.70 s | 200 MiB |
+| 1 GiB text PDF | 8.09 s | 0.23 s | 7.63 s | 1 GiB |
+
+Resident pages include kernel readahead and count each page once. The syscall measurements below separately include repeated reads. [Individual cold-storage samples](benchmarks/large-reader-storage-cold.csv)
+
 ## What happens near the PDF size boundary
 
 | Browser and text PDF | First readable page | Jump to page 231 | Find and highlight | Cold samples |
@@ -88,6 +101,8 @@ python3 scripts/performance/large-reader-report.py "$LIBRARY_LISTS_WORK_DIR/resu
 Install or enable Files PDF Viewer 7.0.1 in the disposable site before PDF trials. Use the same viewer and fixture checksums for both builds. Set `LIBRARY_BENCH_BROWSER=firefox` for the local Firefox PDF comparison. For the diagnostic response-header experiment, run the disposable profiler with `--advertise-fixture-ranges` and give the browser probe a label starting with `rangeab-`. Add `LIBRARY_BENCH_PDF_DEMAND=1` to test PDF.js with streaming and background prefetch disabled as well. Those settings apply only to the fixture browser context.
 
 The probe stops a cold/warm pair when the book cannot open. No jump or search time is imputed to a failed open.
+
+For the cold-storage control on Linux, run `python3 scripts/performance/large-reader-residency.py "$LIBRARY_READER_FIXTURE_DIR/Atlas-2048.epub" --evict` before each single-pair trial. It must report zero. Repeat without `--evict` immediately after the pair to count resident bytes. Use separate fixture files or run these controls sequentially so other readers cannot repopulate the same file during a trial.
 
 For raw EPUB source I/O, install `strace` in the disposable container, then run the following for the desired size, chapter and resource. Sum successful read return values on the fixture file. Stop the disposable site after measuring.
 

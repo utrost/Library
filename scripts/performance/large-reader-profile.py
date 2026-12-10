@@ -9,7 +9,11 @@ parser.add_argument("--advertise-fixture-ranges", action="store_true", help="Ena
 args = parser.parse_args()
 rt = args.container
 docker = ["docker", "exec", rt]
-assert subprocess.check_output(["docker", "inspect", "-f", '{{index .Config.Labels "library.disposable"}}', rt], text=True).strip() == "personal-lists"
+label = subprocess.check_output(
+    ["docker", "inspect", "-f", '{{index .Config.Labels "library.disposable"}}', rt], text=True,
+).strip()
+if label != "personal-lists":
+    parser.error("Use a labelled disposable dev-lists instance")
 
 
 def put(path, data):
