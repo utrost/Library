@@ -2,6 +2,8 @@
 
 On a disposable Nextcloud 34.0.6 installation, a warm illustrated first chapter was ready within 751 ms at the 95th percentile with 250,000 publications. The chapter and illustration opened zero source-book streams on warm requests. Five independently authenticated sessions opening the same cold chapter together needed one source stream.
 
+The catalogue-size trials below used a 26,745-byte EPUB. Separate browser measurements cover individual documents from 200 MiB to 2 GiB, including first-page rendering, distant navigation and word search in the installed PDF viewer. [Large-document results](large-document-reading.md)
+
 ## Measurement
 
 The budget set before the run was two seconds for a usable warm page at p95, 64 render-cache slots of 512 KiB plus headers, zero shelf jobs and zero source opens on cache hits. Library checks the current account, grant and file revision on every request. It keeps only successfully rendered chapters and requested illustrations. Each worker uses the same installation-private temporary directory on its host. The 32 text and 32 image slots have independent keys and a one-day freshness limit. Further books replace existing slots. Resources over 512 KiB are rendered on demand and bypass storage. A failed or interrupted cache write can be retried.

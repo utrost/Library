@@ -61,24 +61,29 @@ final class ArchiveCoverService {
 
     public function localDescriptorPath($source): ?string {
         if (stream_get_meta_data($source)['wrapper_type'] !== 'plainfile') return null;
-        $file = fstat($source);
-        if (!$file || ($file['mode'] & 0170000) !== 0100000) return null;
+        return $this->descriptorForStat(fstat($source));
+    }
+
+    private function descriptorForStat(array|false $file): ?string {
+        if (!$file || ($file['mode'] & 0170000) !== 0100000 || !$file['ino']) return null;
         foreach (glob('/proc/self/fd/[0-9]*') ?: [] as $path) {
             clearstatcache(true, $path);
             $stat = @stat($path);
-            if ($stat && $file['dev'] === $stat['dev'] && $file['ino'] === $stat['ino']) return $path;
+            if ($stat && $file['dev'] === $stat['dev'] && $file['ino'] === $stat['ino']
+                && $file['size'] === $stat['size']) return $path;
         }
         return null;
     }
 
     /** Obtain an owned native handle for a Files-wrapped local stream, retaining its original access lock. */
-    public function openLocalEquivalent(\OCP\Files\File $file, mixed $source): mixed {
+    public function openLocalEquivalent(\OCP\Files\File $file, mixed $source, bool $existingDescriptorOnly = false): mixed {
         if (stream_get_meta_data($source)['wrapper_type'] === 'plainfile') return null;
         $expected = fstat($source);
         if (!$expected || ($expected['mode'] & 0170000) !== 0100000 || !$expected['ino']) return null;
         $storage = $file->getStorage();
         if (!$storage->isLocal() || $file->isEncrypted()) return null;
-        $path = $storage->getLocalFile($file->getInternalPath());
+        // A storage implementation may materialize getLocalFile(). The reader can use only an already-open inode.
+        $path = $existingDescriptorOnly ? $this->descriptorForStat($expected) : $storage->getLocalFile($file->getInternalPath());
         if (!is_string($path) || !str_starts_with($path, '/')) return null;
         $local = @fopen($path, 'rb');
         if (!$local) return null;

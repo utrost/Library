@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Read and jump between chapters in local, reflowable EPUBs up to 2 GiB using the authorized open file. Remote or temporary-copy sources retain the 256 MiB limit.
+
 - Preserve the accessible names of SVG-wrapped EPUB illustrations, including a book that opens on a single image.
 
 - Speed up OPDS searches on large indexed libraries and return one acquisition entry per edition when its title and identifiers match the same ISBN.
