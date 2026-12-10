@@ -145,6 +145,29 @@ final class EpubBook extends EpubResources {
         }
         if (!$source instanceof DOMElement || in_array($source->localName, self::SKIP, true)) return;
         $tag = $source->localName;
+        if ($tag === 'svg' && $source->namespaceURI === 'http://www.w3.org/2000/svg') {
+            // Raster children are rebuilt as HTML images. Keep the SVG's own accessible
+            // name on their group, even when the chapter contains no other content.
+            $label = trim($source->getAttribute('aria-label'));
+            if ($label === '') {
+                foreach ($source->childNodes as $child) {
+                    if ($child instanceof DOMElement && $child->namespaceURI === $source->namespaceURI && $child->localName === 'title') {
+                        $label = trim($child->textContent);
+                        break;
+                    }
+                }
+            }
+            $hidden = $source->getAttribute('aria-hidden') === 'true';
+            if ($hidden || $label !== '') {
+                $parent = $parent->appendChild($doc->createElement('span'));
+                if ($hidden) {
+                    $parent->setAttribute('aria-hidden', 'true');
+                } else {
+                    $parent->setAttribute('role', 'img');
+                    $parent->setAttribute('aria-label', mb_substr($label, 0, 512));
+                }
+            }
+        }
         if ($tag === 'img' || $tag === 'image') {
             $href = $source->getAttribute('src') ?: ($source->getAttribute('href') ?: $source->getAttributeNS('http://www.w3.org/1999/xlink', 'href'));
             $imagePath = $this->resolve($path, $href);

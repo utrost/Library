@@ -9,7 +9,8 @@ use OCP\IConfig;
 final class RenderedResourceCache {
     public const SLOTS = 64;
     public const MAX_BYTES = 524288;
-    private const VERSION = 'epub-render-1';
+    private const CHAPTER_VERSION = 'epub-render-2';
+    private const IMAGE_VERSION = 'epub-render-1';
     private const MAX_AGE = 86400;
 
     public function __construct(private IConfig $config) {}
@@ -23,7 +24,7 @@ final class RenderedResourceCache {
         $dir = rtrim($base, '/') . '/library-render-' . substr(hash_hmac('sha256', 'cache directory', $secret),0,32);
         if (!is_dir($dir) && !@mkdir($dir, 0700) && !is_dir($dir)) return $render();
         if (is_link($dir) || (fileperms($dir) & 0077) !== 0) return $render();
-        $key = hash_hmac('sha256', json_encode([self::VERSION, $image, $identity], JSON_THROW_ON_ERROR), $secret);
+        $key = hash_hmac('sha256', json_encode([$image ? self::IMAGE_VERSION : self::CHAPTER_VERSION, $image, $identity], JSON_THROW_ON_ERROR), $secret);
         // Reserve independent slots for text and images so a page and its own illustration can both stay warm.
         $half = intdiv(self::SLOTS, 2);
         $slot = hexdec(substr($key, 0, 4)) % $half + ($image ? $half : 0);

@@ -15,13 +15,13 @@ test('return from a read-only book to its filtered catalogue and selected row @r
   const open = '/apps/library/items/' + id + '/open'
   // Other generated copies sort ahead of the read-only copy. Exercise a genuine later page.
   const row = page.locator('.library-catalogue-list-row').filter({has:page.locator('a[href*="/items/' + id + '/open"]')})
-  let currentPage=2
-  for (; currentPage<=7; currentPage++) {
-    await page.goto('/apps/library/?q=Reader&view=list&limit=1&page='+currentPage)
-    await page.locator('.library-catalogue-list-row').first().waitFor()
-    if (await row.count()) break
-  }
-  expect(currentPage).toBeLessThanOrEqual(7)
+  const results = await page.request.get('/apps/library/catalogue?q=Reader&limit=100')
+  expect(results.ok()).toBe(true)
+  const {items} = await results.json()
+  const currentPage = items.findIndex((book: {id: number}) => Number(book.id) === id) + 1
+  expect(currentPage).toBeGreaterThan(1)
+  await page.goto('/apps/library/?q=Reader&view=list&limit=1&page=' + currentPage)
+  await expect(row).toBeVisible()
   const first = page.waitForEvent('popup')
   await row.getByRole('link',{name:'Open',exact:true}).click()
   const reader = await first
@@ -41,6 +41,24 @@ test('return from a read-only book to its filtered catalogue and selected row @r
   const detailsReader=await second
   await detailsReader.getByRole('link',{name:'Back to results'}).click()
   await expect(detailsReader).toHaveURL(url => url.searchParams.get('q')==='Reader' && url.searchParams.get('page')===String(currentPage) && url.hash==='#library-result-'+id)
+})
+
+test('image-only opening pages expose their illustration and turn by keyboard @reader', async ({page}) => {
+  await login(page)
+  await page.setViewportSize({width: 360, height: 720})
+  for (const edition of [2, 3]) {
+    const url = path(fixture['Illustration-' + edition])
+    await page.goto(url)
+    const article = page.locator('.lr-scroll article')
+    await expect(article).toHaveText('')
+    await expect.poll(() => article.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(256)
+    await expect(article.getByRole('img', {name: 'River illustration'})).toBeVisible()
+    await page.locator('.lr-scroll').focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(page.getByRole('heading', {name: 'The river', exact: true})).toBeVisible()
+    await page.getByRole('link', {name: 'Previous section', exact: true}).click()
+    await expect(article.getByRole('img', {name: 'River illustration'})).toBeVisible()
+  }
 })
 
 test('fixed, damaged and protected books preserve the current reading history @reader', async ({page}) => {
