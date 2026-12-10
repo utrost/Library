@@ -15,14 +15,15 @@ for (const suffix of ['', ' @mobile']) test('EPUB originals and reviewed copies 
   assertKnownNextcloudLoginFailuresAndClear(failures)
   for (const book of fixture.books) {
     await page.goto(`/apps/library/?details=${book.itemId}`)
-    const download = (await page.getByRole('link', { name: 'Download source', exact: true }).getAttribute('href'))!
     const pending = page.waitForEvent('popup')
     await page.getByRole('link', { name: 'Open', exact: true }).click()
     const reader = await pending
+    const download = (await reader.getByRole('link', {name:'Download source', exact:true}).getAttribute('href'))!
     const readerErrors: string[] = []
     reader.on('pageerror', error => readerErrors.push('pageerror: ' + error.message))
     reader.on('console', message => { if (message.type() === 'error') readerErrors.push(message.text()) })
     try {
+      await reader.getByRole('link', {name:'Open in Files'}).click()
       await expect.poll(() => reader.frames().some(frame => frame.url().includes('/apps/epubviewer/')), { timeout: 20000 }).toBeTruthy()
       const shell = reader.frames().find(frame => frame.url().includes('/apps/epubviewer/'))!
       await expect(shell.locator('#book-title')).toHaveText(book.title)
