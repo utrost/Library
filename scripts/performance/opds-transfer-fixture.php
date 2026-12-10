@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use OCA\Library\Reader\ReaderConnections;
+use OCA\Library\Service\ItemService;
 use OCA\Library\Service\LibraryScanner;
 use OCA\Library\Service\RootService;
 use OCA\Library\Service\RootShareService;
@@ -30,6 +31,31 @@ if ($action === 'remove') {
 if ($action === 'register' || $action === 'register-recipient') {
     if ($action === 'register-recipient') $uid .= '-reader';
     Server::get(ReaderConnections::class)->create($uid, 'Acquisition fixture', ReaderConnections::OPDS, trim(stream_get_contents(STDIN)));
+    exit;
+}
+if ($action === 'search-pages') {
+    $owner = $users->get($uid);
+    if (!$owner) exit(2);
+    Server::get(IUserSession::class)->setUser($owner);
+    $folder = Server::get(IRootFolder::class)->getUserFolder($uid)->newFolder('Search paging');
+    $bytes = file_get_contents(__DIR__ . '/books/Book-02.epub');
+    for ($i = 0; $i < 130; ++$i) $folder->newFile(sprintf('Volume-%03d.epub', $i), $bytes);
+    $root = Server::get(RootService::class)->saveRoot($uid, '/Search paging', 'Search paging', true);
+    Server::get(LibraryScanner::class)->scan($uid, $root['id']);
+    $db = Server::get(IDBConnection::class);
+    $result = $db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id
+        WHERE i.user_id=? AND f.root_id=? ORDER BY i.id', [$uid, $root['id']]);
+    try { $ids = array_map('intval', array_column($result->fetchAll(), 'id')); } finally { $result->closeCursor(); }
+    if (count($ids) !== 130) throw new RuntimeException('Search paging fixture scan incomplete');
+    $items = Server::get(ItemService::class);
+    $sparse = [];
+    foreach ($ids as $i => $id) {
+        if ($i >= 9 && $i < 90) continue;
+        $sparse[] = $id;
+        $suffix = $i === 129 ? ' Lastneedle' : '';
+        $items->updateItem($uid, $id, ['title' => 'Sparseword ' . $i . $suffix]);
+    }
+    echo json_encode(['Volume' => $ids, 'Sparseword' => $sparse, 'Lastneedle' => [end($ids)]]);
     exit;
 }
 if ($action === 'shares' || $action === 'revoke') {
@@ -83,3 +109,16 @@ foreach (new DirectoryIterator(__DIR__ . '/books') as $entry) {
 }
 $root = Server::get(RootService::class)->saveRoot($uid, '/Acquisition fixture', 'Acquisition test', true);
 Server::get(LibraryScanner::class)->scan($uid, $root['id']);
+
+// A filename-derived title may itself be an ISBN. Its other identifiers must not duplicate the entry.
+$db = Server::get(IDBConnection::class);
+$result = $db->executeQuery('SELECT id FROM *PREFIX*library_items WHERE user_id=? AND title=?', [$uid, 'Mixed EPUB Publication 0001']);
+try { $book = (int)$result->fetchOne(); } finally { $result->closeCursor(); }
+if (!$book) throw new RuntimeException('Identifier fixture publication missing');
+Server::get(ItemService::class)->updateItem($uid, $book, [
+    'title' => '9780306406157',
+    'identifiers' => [
+        ['scheme' => 'isbn', 'displayValue' => '9780306406157'],
+        ['scheme' => 'isbn', 'displayValue' => '0306406152'],
+    ],
+]);
