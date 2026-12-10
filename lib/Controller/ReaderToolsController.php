@@ -15,7 +15,7 @@ final class ReaderToolsController extends Controller {
     private const HEADERS = ['Cache-Control'=>'private, no-store'];
     public function __construct(string $appName, IRequest $request, private IUserSession $session,
         private ReadingFileAccess $access, private ReadingStateStore $states, private ReadingActivity $activity,
-        private IDBConnection $db, private RootShareService $sharing, private BookNotesService $notes, private IURLGenerator $urls, private \OCP\ICacheFactory $caches, private \OCA\Library\Service\ArchiveCoverService $workers) {
+        private IDBConnection $db, private RootShareService $sharing, private BookNotesService $notes, private IURLGenerator $urls, private \OCP\ICacheFactory $caches, private \OCP\IConfig $config, private \OCA\Library\Service\ArchiveCoverService $workers) {
         parent::__construct($appName,$request);
     }
 
@@ -118,7 +118,7 @@ final class ReaderToolsController extends Controller {
                     } finally { fclose($stream); }
                     $cache->set($key,$digest,86400);
                 }
-                return ['binding'=>hash('sha256',$this->urls->getAbsoluteURL('/').':'.$key),'sha256'=>$digest,'revision'=>$revision,'file'=>strval($file->getId()),'bytes'=>$size];
+                return ['binding'=>hash('sha256',$this->config->getSystemValueString('instanceid').':'.$key),'sha256'=>$digest,'revision'=>$revision,'file'=>strval($file->getId()),'bytes'=>$size];
             } finally { $lease->close(); }
         });
     }
