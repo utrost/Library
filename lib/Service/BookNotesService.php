@@ -74,6 +74,35 @@ final class BookNotesService {
         // If relationship storage fails, the document is retained in Files; never delete user content as cleanup.
         return $this->attach($uid,$itemId,$file->getId());
     }
+    /** Bind confirmation to the destination bytes and the exact reviewed addition. */
+    public function quotation(string $uid,int $itemId,int $fileId,string $text,string $digest): array {
+        if ($text==='' || strlen($text)>48000) throw new \LengthException();
+        $this->books->require($uid,$itemId);
+        $r=$this->db->executeQuery('SELECT file_id FROM *PREFIX*library_book_notes WHERE user_id=? AND item_id=? AND file_id=?',[$uid,$itemId,$fileId]);
+        try { $linked=$r->fetchOne(); } finally { $r->closeCursor(); }
+        $file=$linked ? $this->file($uid,$fileId) : null;
+        if (!$file || !$file->isUpdateable()) throw new \OCP\Files\NotPermittedException();
+        if ($file->getSize()>2097152) throw new \LengthException();
+        // Files holds its write lock until the writable stream is closed. Check the
+        // bytes on that handle before extending it, including on a retried POST.
+        $stream=$file->fopen($digest==='' ? 'rb' : 'rb+');
+        if (!is_resource($stream)) throw new \OCP\Files\NotPermittedException();
+        try {
+            $before=stream_get_contents($stream,2097153);
+            if ($before===false || strlen($before)>2097152 || !feof($stream)) throw new \LengthException();
+            $token=hash('sha256',json_encode([$uid,$itemId,$fileId,$text,hash('sha256',$before)],JSON_THROW_ON_ERROR));
+            if ($digest==='') return ['digest'=>$token,'name'=>$file->getName()];
+            if (!hash_equals($token,$digest)) throw new \DomainException();
+            if (fseek($stream,0,SEEK_END)!==0) throw new \OCP\Files\NotPermittedException();
+            $addition="\n\n".$text."\n";
+            if (fwrite($stream,$addition)!==strlen($addition) || !fflush($stream)) {
+                ftruncate($stream,strlen($before));
+                throw new \RuntimeException('note_write_failed');
+            }
+            return ['appended'=>true];
+        } finally { fclose($stream); }
+    }
+
     public function detach(string $uid,int $itemId,int $fileId): array {
         $this->books->require($uid,$itemId);
         $this->db->executeStatement('DELETE FROM *PREFIX*library_book_notes WHERE user_id=? AND item_id=? AND file_id=?',[$uid,$itemId,$fileId]);

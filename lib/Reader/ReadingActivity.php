@@ -18,12 +18,14 @@ final class ReadingActivity {
         private KoreaderHistory $koreader, private RootShareService $sharing, private FixedPageSource $fixed) {}
 
     /** @return array<int,array> keyed by item ID, most recent accessible reader first */
-    public function recent(string $uid, int $limit): array {
+    public function recent(string $uid, int $limit, bool $nativeOnly = false): array {
         $limit = max(1, min(12, $limit));
+        $adapters=[ReadingStateStore::EPUB,ReadingStateStore::FIXED];
+        if (!$nativeOnly) $adapters[]=ReaderConnections::KOREADER;
         $query = $this->db->getQueryBuilder();
         $result = $query->select('item_id', 'adapter', 'payload')->from('library_read_state')
             ->where($query->expr()->eq('user_id', $query->createNamedParameter($uid)))
-            ->andWhere($query->expr()->in('adapter', $query->createNamedParameter([ReadingStateStore::EPUB, ReadingStateStore::FIXED, ReaderConnections::KOREADER], \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_STR_ARRAY)))
+            ->andWhere($query->expr()->in('adapter', $query->createNamedParameter($adapters, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_STR_ARRAY)))
             ->orderBy('updated_at', 'DESC')->addOrderBy('item_id', 'DESC')->addOrderBy('adapter', 'DESC')
             ->setMaxResults($limit * 3)->executeQuery();
         try { $rows = $result->fetchAll(); } finally { $result->closeCursor(); }

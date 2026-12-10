@@ -149,6 +149,7 @@ test('keyboard, touch and theme links remain readable across narrow viewports @r
     await appearance.tap()
     await reader.getByRole('link',{name:'Cross the bridge'}).tap()
     await expect(reader.locator('p[lang=ar]')).toHaveCSS('direction','rtl')
+    await expect(reader.locator('.lr-scroll')).toHaveAttribute('data-ready','')
     await reader.locator('.lr-scroll').focus()
     await page.keyboard.press('ArrowLeft')
     await expect(reader.getByRole('heading', {name:'Opening'})).toBeVisible()

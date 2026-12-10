@@ -136,3 +136,17 @@
     .lr-scroll:has(#reader-text):not([data-ready]) { visibility: hidden; animation: lr-reveal 0s 2s forwards; }
     @keyframes lr-reveal { to { visibility: visible; } }
 }
+
+.reader-tools-dialog {position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(34rem,94vw);max-height:80dvh;overflow:auto;padding:1rem;border:1px solid var(--color-border,#888);border-radius:.7rem;background:var(--color-main-background,#fff);color:var(--color-main-text,#222);}
+.reader-tools-dialog::backdrop {background:#0005}
+.reader-tools-dialog details {display:block;margin:.5rem 0;padding:.3rem}
+.reader-tools-dialog summary {cursor:pointer;font-weight:600}
+.reader-tools-dialog textarea {display:block;width:100%;min-height:4rem;box-sizing:border-box}
+.reader-tools-dialog button,.reader-tools-dialog label,.reader-tools-dialog select {margin:.2rem;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.reader-tools-dialog ul,.reader-tools-dialog ol {max-height:15rem;overflow:auto;padding-inline-start:1.5rem}
+.reader-tools-dialog p {white-space:pre-wrap;overflow-wrap:anywhere}
+
+::highlight(reading-match) {background:#ffbf48;color:#241900}
+::highlight(reading-marks) {background:#ffe9a8;color:#241900}
+@media (max-width:600px) {.lr-controls {flex-wrap:wrap;gap:.25rem}}
+dialog.reader-tools-dialog:not([open]) {display:none}

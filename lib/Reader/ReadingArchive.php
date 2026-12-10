@@ -8,7 +8,7 @@ use OCP\IDBConnection;
 
 /** Portability of positions is conditional on both current access and matching source bytes. */
 final class ReadingArchive {
-    public const ADAPTERS = ['reader_epub'=>ReadingStateStore::EPUB,'reader_koreader'=>ReaderConnections::KOREADER];
+    public const ADAPTERS = ['reader_epub'=>ReadingStateStore::EPUB,'reader_koreader'=>ReaderConnections::KOREADER,'reader_annotations'=>ReaderAnnotations::ADAPTER];
     private const HASH_LIMIT = 1073741824;
 
     public function __construct(private IDBConnection $db, private ReadingStateStore $store,
@@ -22,7 +22,7 @@ final class ReadingArchive {
             $this->db->executeStatement('DELETE FROM *PREFIX*library_read_observed WHERE login IN '
                 . '(SELECT login FROM *PREFIX*library_read_devices WHERE user_id=?)',[$uid]);
             $this->db->executeStatement('DELETE FROM *PREFIX*library_read_documents WHERE user_id=?',[$uid]);
-            $this->store->deleteUser($uid);
+            $this->store->clearPositions($uid);
             $this->db->commit();
         } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
     }
@@ -68,12 +68,14 @@ final class ReadingArchive {
 
     private function export(string $uid, int $item, string $adapter, array $events): array {
         $header = ['schema'=>1,'adapter'=>$adapter];
+        // A missing source prevents anchor matching. The account may still export its own written notes.
+        $unavailable=$adapter===ReaderAnnotations::ADAPTER ? ['detachedEntries'=>$events[0]['locator']['entries'] ?? []] : [];
         $owned = $this->rows('SELECT f.cached_path FROM *PREFIX*library_items i JOIN *PREFIX*library_files f '
             . 'ON f.id=i.library_file_id AND f.user_id=i.user_id WHERE i.user_id=? AND i.id=?',[$uid,$item]);
         $grant = 0;
         if ($owned) {
             $match = ['scope'=>'owned','path'=>$owned[0]['cached_path']];
-        } elseif ($adapter===ReadingStateStore::EPUB && ($events[0]['locator']['grant'] ?? 0)>0) {
+        } elseif ($adapter!==ReaderConnections::KOREADER && ($events[0]['locator']['grant'] ?? 0)>0) {
             $grant=(int)$events[0]['locator']['grant'];
             $match=['scope'=>'shared'];
         } else {
@@ -81,13 +83,13 @@ final class ReadingArchive {
             $binding = $events[0]['locator']['binding'] ?? '';
             $bound = $this->rows('SELECT grant_id,digest FROM *PREFIX*library_read_documents '
                 . 'WHERE user_id=? AND item_id=? AND binding_id=?',[$uid,$item,$binding]);
-            if (!$bound) return $header+['unavailable'=>'shared_source_unavailable'];
+            if (!$bound) return $header+$unavailable+['unavailable'=>'shared_source_unavailable'];
             $grant = (int)$bound[0]['grant_id'];
             $match = ['scope'=>'shared','digest'=>$bound[0]['digest']];
         }
         try {
             $lease = $this->files->lease($uid,$grant,$item);
-            if (!$lease) return $header+['unavailable'=>'file_not_found'];
+            if (!$lease) return $header+$unavailable+['unavailable'=>'file_not_found'];
             try {
                 $file = $lease->file;
                 if ($match['scope']==='shared' && !isset($match['digest'])) {
@@ -99,6 +101,10 @@ final class ReadingArchive {
                 foreach ($events as $entry) {
                     $point = $entry['locator'];
                     unset($point['binding'], $point['grant']);
+                    if ($adapter===ReaderAnnotations::ADAPTER) {
+                        foreach ($point['entries'] as &$mark) if ($mark['revision']===$revision) $mark['revision']='current';
+                        unset($mark);
+                    }
                     $history[] = ['format'=>$entry['format'],'event'=>$entry['event'],'device'=>$entry['device'],
                         'edition'=>$entry['revision']===$revision ? 'current' : $entry['revision'],
                         'locator'=>$point,'clientTime'=>$entry['clientTime'],'receivedAt'=>$entry['receivedAt']];
@@ -106,11 +112,11 @@ final class ReadingArchive {
                 return $header+['match'=>$match,'history'=>$history];
             } finally { $lease->close(); }
         } catch (\UnexpectedValueException) {
-            return $header+['unavailable'=>'reading_source_unavailable'];
+            return $header+$unavailable+['unavailable'=>'reading_source_unavailable'];
         } catch (\DomainException $e) {
-            return $header+['unavailable'=>$e->getMessage()];
+            return $header+$unavailable+['unavailable'=>$e->getMessage()];
         } catch (\OCP\Files\NotFoundException|\OCP\Files\NotPermittedException|\OCP\Files\StorageNotAvailableException) {
-            return $header+['unavailable'=>'file_not_found'];
+            return $header+$unavailable+['unavailable'=>'file_not_found'];
         }
     }
 
@@ -155,15 +161,26 @@ final class ReadingArchive {
 
     private function events(string $adapter,array $history,File $file,int $grant): array {
         if (!$history || !array_is_list($history) || count($history)>1+ReadingStateStore::HISTORY_LIMIT) throw new \InvalidArgumentException();
+        if ($adapter===ReaderAnnotations::ADAPTER && count($history)!==1) throw new \InvalidArgumentException();
         $revision=$this->revision($file);
         $events=[];
         foreach ($history as $e) {
             if (!is_array($e) || ($e['format'] ?? null)!==1 || !is_array($e['locator'] ?? null)) throw new \DomainException('unsupported_reader_version');
             $edition=$e['edition'] ?? null;
+            $locator=$e['locator'];
+            if ($adapter===ReaderAnnotations::ADAPTER) {
+                $marks=$locator['entries'] ?? null;
+                if (!is_array($marks)) throw new \InvalidArgumentException();
+                foreach ($marks as &$mark) if (($mark['revision'] ?? null)==='current') $mark['revision']=$revision;
+                unset($mark);
+                $locator=['entries'=>ReaderAnnotations::validate($marks)];
+            } else {
+                $locator=$this->locator($adapter,$locator);
+            }
             $events[]=['format'=>1,'event'=>$this->hex($e['event'] ?? null,32,true),
                 'device'=>$this->hex($e['device'] ?? null,32,true),'fileId'=>$file->getId(),
                 'revision'=>$edition==='current' ? $revision : $this->hex($edition,64),
-                'locator'=>$this->locator($adapter,$e['locator']) + ($adapter===ReadingStateStore::EPUB && $grant>0 ? ['grant'=>$grant] : []),
+                'locator'=>$locator + ($adapter!==ReaderConnections::KOREADER && $grant>0 ? ['grant'=>$grant] : []),
                 'clientTime'=>isset($e['clientTime']) ? $this->integer($e,'clientTime',0,253402300799) : null,
                 'receivedAt'=>isset($e['receivedAt']) ? $this->integer($e,'receivedAt',0,253402300799) : null];
             if ($edition!=='current' && $edition===$revision) throw new \DomainException('reading_edition_changed');

@@ -202,6 +202,13 @@ async function run() {
                 await guest.close()
             }
         }
+        await find('reading-tools').click()
+        await frame.getByText('Reading workspace',{exact:true}).click()
+        const other=frame.locator('dialog a[href*="/items/'+ids['Panels.cbz'][0]+'/fixed"]')
+        await other.click()
+        await page.waitForURL(u=>u.pathname.endsWith('/items/'+ids['Panels.cbz'][0]+'/fixed'))
+        await ready(450)
+        assert.equal(await find('layout').inputValue(),'continuous')
         console.log('Fixed-page reader journeys passed; rotated highlight displacement ' + overlap.toFixed(2) + ' CSS px.')
     } finally { await browser.close() }
 }
