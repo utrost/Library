@@ -12,6 +12,8 @@ Each request verifies access to the selected book. A cache miss reads the packag
 
 Fixed-layout publications and encrypted sections show a reason and a link to the original when permitted. A failed open leaves the saved position intact. [Engine comparison and fixture results](reader-engine-decision.md)
 
+The keyboard, phone and screen-reader checks cover link contrast, focus order, browser zoom and right-to-left passages. [Accessibility checks and screenshots](reader-accessibility.md)
+
 ## Nextcloud Files handoff
 
 For other formats, incoming shares and **Open in Files**, Library uses Nextcloud's stable file route, `/f/{fileId}`. Nextcloud Files then selects an installed viewer.

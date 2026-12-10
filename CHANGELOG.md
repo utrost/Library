@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Make chapter, passage and navigation links readable when following the Nextcloud theme, including under keyboard focus.
+
 - Check the last request and successful position sync for individual reading devices. Personal settings now show which installed readers can resume a book.
 
 - Reuse rendered EPUB chapters and illustrations after checking file access. Simultaneous requests for the same resource share the first render.

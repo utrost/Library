@@ -105,3 +105,55 @@ for (const edition of [2, 3]) {
     await expect(page.locator('#library-reader')).toHaveAttribute('data-theme','auto')
   })
 }
+
+test('keyboard, touch and theme links remain readable across narrow viewports @reader', async ({ browser }) => {
+  const item = process.env.PW_READER_EPUB3_ID
+  test.skip(!item, 'Requires the synthetic illustrated EPUB')
+  const context = await browser.newContext({ baseURL: process.env.PW_BASE_URL, hasTouch:true, viewport:{ width:320, height:680 } })
+  try {
+    const page = await context.newPage()
+    await login(page)
+    await page.goto('/apps/library/items/' + item + '/read?chapter=0')
+    const reader = page.locator('#library-reader')
+    const contents = reader.locator('.lr-contents summary')
+    await contents.focus()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Tab')
+    await expect(reader.getByRole('link', {name:'Opening', exact:true})).toBeFocused()
+    const outline = await page.locator(':focus').evaluate(el => {
+      const css = getComputedStyle(el)
+      return [css.outlineStyle, parseFloat(css.outlineWidth)]
+    })
+    expect(outline).toEqual(['solid', 2])
+    await page.keyboard.press('Escape')
+    await expect(contents).toBeFocused()
+    const appearance = reader.locator('.lr-appearance summary')
+    await appearance.tap()
+    for (const theme of ['auto','light','dark']) {
+      await page.getByRole('combobox',{name:'Theme',exact:true}).selectOption(theme)
+      const contrast = await reader.evaluate(shell => {
+        function luminance(color:string) {
+          const [red,green,blue] = color.match(/\d+/g)!.slice(0,3).map(v => {
+            const c=Number(v)/255
+            return c<=0.04045 ? c/12.92 : ((c+0.055)/1.055)**2.4
+          })
+          return 0.2126*red + 0.7152*green + 0.0722*blue
+        }
+        const background = luminance(getComputedStyle(shell).backgroundColor)
+        const colours = ['.lr-back', '#reader-text a', '.lr-turn a'].map(selector =>
+          luminance(getComputedStyle(shell.querySelector(selector)!).color))
+        return Math.min(...colours.map(c => (Math.max(c,background)+0.05)/(Math.min(c,background)+0.05)))
+      })
+      expect(contrast, theme + ' header, chapter and passage links').toBeGreaterThanOrEqual(4.5)
+    }
+    await appearance.tap()
+    await reader.getByRole('link',{name:'Cross the bridge'}).tap()
+    await expect(reader.locator('p[lang=ar]')).toHaveCSS('direction','rtl')
+    await reader.locator('.lr-scroll').focus()
+    await page.keyboard.press('ArrowLeft')
+    await expect(reader.getByRole('heading', {name:'Opening'})).toBeVisible()
+    await expect(reader.getByAltText('River illustration')).toHaveJSProperty('naturalWidth', 256)
+    await page.setViewportSize({width:320,height:400})
+    expect(await reader.evaluate(el => el.scrollWidth <= el.clientWidth)).toBeTruthy()
+  } finally { await context.close() }
+})
