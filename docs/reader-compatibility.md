@@ -20,6 +20,16 @@ The keyboard, phone and screen-reader checks cover link contrast, focus order, b
 
 Library opens PDF, CBZ, CBR and CB7 with its built-in fixed-page reader. Shared books offer **Read in Library**. [Controls, limits and measurements](fixed-page-reader.md)
 
+## Reading tools
+
+Open **Reading tools** inside an EPUB, PDF or comic. **Reading workspace** lists up to six books opened in the current tab and up to eight recently read titles from the account. Switching opens one reader at a time. EPUB appearance is remembered for the 24 most recently customized books in this browser. Reading positions sync through the existing private checkpoints.
+
+- In an EPUB, open **Find** or press Ctrl+F. Search the current section or the whole book. Select **Match case** or **Whole words** if needed. Results appear as each chapter arrives. Choose a result to see its passage, or **Return to passage** to go back. A phrase may span adjacent chapters. For PDFs, use **Find** in the PDF toolbar. Image-only comics and scanned pages have no searchable text layer.
+- Select a passage, open **Bookmarks and notes**, and choose **Save highlight**. Use **Add bookmark** at your current position or enter a personal note. Each entry can be reopened, edited or removed. An entry marked **Earlier edition** keeps its quotation and note. Its jump is disabled because its location could refer to a different passage. PDF highlights retain page coordinates as the page rotates.
+- Under **Quotations and export**, choose **Preview selection** or **Preview all notes**. Include attribution to add the catalogue title, author when available, and section or page number. Copy the preview or download it as plain text. On an owned book with a linked, writable Markdown or text note, choose the destination and **Preview append**. **Confirm append** adds the reviewed text. A concurrent change requires a fresh preview. Anyone who can read the destination note can read the addition.
+
+The private annotation collection holds up to 128 entries and 48,000 encoded bytes per book. Use a curation archive to transfer the annotations and their anchors between installations. Clearing reading positions preserves annotations. [Archive matching and retention](reading-state.md#export-restore-and-clear-positions)
+
 ## Nextcloud Files handoff
 
 For other formats and **Open in Files**, Library uses Nextcloud's stable file route, `/f/{fileId}`. Nextcloud Files then selects an installed viewer.

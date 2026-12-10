@@ -1,6 +1,6 @@
 <?php
-style('library', 'fixed-page');
-script('library', 'fixed-page');
+style('library', 'fixed-page-v2');
+script('library', 'fixed-page-v2');
 ?>
 <main id="fixed-reader" data-config="<?php p(json_encode($_['config'], JSON_THROW_ON_ERROR)); ?>">
     <nav aria-label="<?php p($l->t('Reading controls')); ?>">
@@ -20,6 +20,7 @@ script('library', 'fixed-page');
                 <option value="<?php p($zoom); ?>"><?php p((int)($zoom * 100)); ?>%</option>
             <?php endforeach; ?>
         </select>
+        <button id="reading-tools" hidden><?php p($l->t('Reading tools')); ?></button>
         <button id="rotate"><?php p($l->t('Rotate')); ?></button>
         <?php if ($_['config']['pdf']): ?>
             <button id="contents" aria-expanded="false"><?php p($l->t('Contents')); ?></button>
@@ -34,6 +35,11 @@ script('library', 'fixed-page');
     <form class="fixed-panel" id="find-panel" hidden>
         <label><?php p($l->t('Find in PDF')); ?> <input id="query" type="search" maxlength="160" required></label>
         <button type="submit"><?php p($l->t('Search')); ?></button>
+        <label><input id="find-local" type="checkbox"><?php p($l->t('Current page only')); ?></label>
+        <label><input id="find-case" type="checkbox"><?php p($l->t('Match case')); ?></label>
+        <label><input id="find-word" type="checkbox"><?php p($l->t('Whole words')); ?></label>
+        <button id="cancel-find" type="button"><?php p($l->t('Cancel')); ?></button>
+        <button id="return-find" type="button" disabled><?php p($l->t('Return to passage')); ?></button>
         <button id="prior-hit" type="button" disabled><?php p($l->t('Previous match')); ?></button>
         <button id="next-hit" type="button" disabled><?php p($l->t('Next match')); ?></button>
         <output id="find-status" aria-live="polite"></output>
