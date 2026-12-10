@@ -15,6 +15,7 @@ mkdir -p "$work/books"
 python3 tests/gui/fixtures/reader-epubs.py "$work/books"
 tar -czf "$work/home.tgz" -C "$work/books" Reader-2.epub Reader-3.epub
 export LIBRARY_BOOK_FIXTURE_ARCHIVE="$work/home.tgz"
+python3 tests/gui/fixtures/reader-epubs.py "$work/books" --image-openings
 python3 tests/gui/fixtures/reader-unsupported.py "$work/books"
 chmod 0755 "$work/books"
 chmod 0644 "$work/books/"*.epub
