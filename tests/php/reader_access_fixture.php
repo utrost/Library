@@ -5,6 +5,7 @@ if (getenv('LIBRARY_DISPOSABLE_FIXTURE')!=='1') exit(2);
 define('OC_CONSOLE',true);
 require '/var/www/html/lib/base.php';
 
+use OCA\Library\Reader\{KoreaderSync, ReaderConnections};
 use OCA\Library\Service\{LibraryScanner, PersonalListService, RootService, RootShareService};
 use OCP\{Constants, IDBConnection, IUserManager, IUserSession, Server};
 use OCP\Files\IRootFolder;
@@ -53,6 +54,19 @@ if ($mode==='seed') {
     $review=$service->previewGrant($owner,$rootId,'reader-files');
     $state['filesGrant']=$service->grant($owner,$rootId,'reader-files',$review['rootFileId'],$review['filesMode'])['id'];
     $state['filesBook']=(int)$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE f.root_id=? AND i.user_id=? ORDER BY i.id LIMIT 1',[$rootId,$owner])->fetchOne();
+    // Seed received activity for visibility tests. The stock-client and settings suites
+    // exercise protocol login with the device's separate credential.
+    $recipient = 'reader-visitor';
+    $devices = Server::get(ReaderConnections::class);
+    $sync = Server::get(KoreaderSync::class);
+    $device = $devices->create($recipient, 'Recipient fixture', ReaderConnections::KOREADER, '');
+    try {
+        $digest = $sync->bind($recipient, $state['selectedBook'], $state['selectedGrant']);
+        $sync->exchange(['user_id'=>$recipient, 'login'=>$device['login']], $digest, [
+            'progress'=>'/body/DocFragment[1]/body/p[2].2', 'percentage'=>0.37,
+            'device'=>'Recipient device', 'device_id'=>'fixture',
+        ]);
+    } finally { $devices->revoke($recipient, $device['login']); }
     $state['fileShare']=$created->getFullId();
     file_put_contents($stateFile,json_encode($state,JSON_THROW_ON_ERROR)); chmod($stateFile,0600);
 } elseif ($mode==='revoke') {
