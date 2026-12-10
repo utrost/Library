@@ -860,13 +860,14 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
           <ReadingCheckpoints v-for="activity in item.readingActivities || (item.readingActivity ? [item.readingActivity] : [])" :key="item.id + activity.reader" :show-resume-link="activity !== item.readingActivity && item.readingActivity?.adapter !== activity.adapter" :state="activity" :base-url="itemBase" :request-token="requestToken" />
           <div class="library-full-details-actions">
             <a class="button primary" :href="item.readingActivity?.resumeUrl || item.openUrl" target="_blank" rel="noopener" @click="recordOpen">{{ item.readingActivity?.resumeUrl ? t('library', 'Resume reading') : t('library', 'Open') }}</a>
+            <a v-if="item.downloadUrl && item.scanStatus !== 'missing'" class="button secondary" :href="item.downloadUrl" download>{{ t('library', 'Download source') }}</a>
+            <a v-if="!item.markedForDeletionAt && item.scanStatus !== 'missing' && ['epub', 'pdf', 'cbz', 'cbr', 'cb7'].includes(item.extension?.toLowerCase())" class="button secondary" :href="generateUrl('/apps/library/reading-apps/books/{id}', { id: item.id })">{{ t('library', 'KOReader progress sync') }}</a>
             <a v-if="nativeReaderUrl" class="button secondary" :href="nativeReaderUrl">{{ t('library', 'Open in {reader}', { reader: 'RustReader' }) }}</a>
             <button id="library-edit-details" type="button" @click="openEditor()">{{ t('library', 'Edit details') }}</button>
             <button type="button" @click="findDetails">{{ t('library', 'Find book details') }}</button>
             <details :open="requestedList" @toggle="listsOpened ||= $event.target.open"><summary>{{ t('library', 'Add to list') }}</summary><AddToList v-if="listsOpened" :item-ids="[Number(itemId)]" :request-token="requestToken" :lists-url="`${catalogueUrl}?lists=1`" /></details>
             <details><summary>{{ t('library', 'More actions') }}</summary>
               <a class="button secondary" :href="item.filesUrl">{{ t('library', 'Show in Files') }}</a>
-              <a class="button secondary" :href="item.downloadUrl">{{ t('library', 'Download source') }}</a>
               <DeleteBook v-if="item.scanStatus !== 'missing'" :url="`${itemBase}/deletion`" :request-token="requestToken" :disabled="busy" :marked="!!item.markedForDeletionAt" @deleted="bookDeleted" @mark-requested="markBookForDeletion(true)" />
               <button v-if="!item.markedForDeletionAt" type="button" class="button secondary" :disabled="busy" @click="markBookForDeletion(true)">{{ t('library', 'Mark for deletion') }}</button>
             </details>

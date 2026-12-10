@@ -1,6 +1,11 @@
 OC.L10N.register(
     "library",
     {
+        "This book is unavailable.": "Dieses Buch ist nicht verfügbar.",
+        "This book could not be paired.": "Dieses Buch konnte nicht gekoppelt werden.",
+        "KOReader has synced this edition.": "KOReader hat diese Ausgabe synchronisiert.",
+        "Paired. Push or pull progress in KOReader, then reload this page to verify.": "Gekoppelt. Sende oder empfange den Lesefortschritt in KOReader und lade dann diese Seite zur Bestätigung neu.",
+        "In book details, choose KOReader progress sync to pair that edition.": "Wähle in den Buchdetails die KOReader-Fortschrittssynchronisierung, um diese Ausgabe zu koppeln.",
         "What each reader can sync": "Was die einzelnen Reader synchronisieren",
         "Read EPUBs and resume the same passage on another signed-in device.": "Lies Bücher im EPUB-Format und setze das Lesen auf einem anderen angemeldeten Gerät an derselben Stelle fort.",
         "Browse, search and download. Your reading app keeps its own position and annotations.": "Durchsuche den Katalog und lade Bücher herunter. Deine Lese-App verwaltet Lesepositionen und Anmerkungen selbst.",

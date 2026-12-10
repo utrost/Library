@@ -62,6 +62,12 @@ async function selectedBooksJourney(page: Page, browser: Browser, testInfo: Test
     expect((await recipient.request.get(coverUrl!)).status()).toBe(200)
     const shelfUrl = recipient.url()
     await book.click()
+    const pairing = recipient.getByRole('link', { name: 'KOReader progress sync' })
+    const pairingUrl = (await pairing.getAttribute('href'))!
+    await pairing.click()
+    await recipient.getByRole('button', { name: 'Enable progress sync for this book' }).click()
+    await expect(recipient.getByRole('status')).toContainText('Paired.')
+    await recipient.getByRole('link', { name: 'Book details' }).click()
     const download = recipient.getByRole('link', { name: 'Download shared file' })
     await expect(download).toBeVisible()
     const contentUrl = await download.getAttribute('href')
@@ -100,7 +106,7 @@ async function selectedBooksJourney(page: Page, browser: Browser, testInfo: Test
     const outsider = await outsiderContext.newPage()
     outsider.on('pageerror', error => pageErrors.push(error.message))
     await login(outsider, requiredEnvironment('PW_OUTSIDER_USER'), requiredEnvironment('PW_OUTSIDER_PASSWORD'))
-    for (const deniedUrl of [shelfUrl, contentUrl!, coverUrl!]) {
+    for (const deniedUrl of [shelfUrl, contentUrl!, coverUrl!, pairingUrl]) {
       expect((await outsider.request.get(deniedUrl)).status()).toBe(404)
     }
     await page.getByRole('button', { name: removeAccess }).click()
@@ -109,6 +115,14 @@ async function selectedBooksJourney(page: Page, browser: Browser, testInfo: Test
     expect((await recipient.request.get(contentUrl!, { headers: { 'If-None-Match': etag } })).status()).toBe(404)
     expect((await recipient.request.get(coverUrl!)).status()).toBe(404)
     expect((await recipient.request.get(recipient.url())).status()).toBe(404)
+    expect((await recipient.request.get(pairingUrl)).status()).toBe(404)
+    await recipient.goto('/settings/user/library')
+    const settings = recipient.locator('#library-reading-apps')
+    await settings.getByText('Books to sync with KOReader', { exact: true }).click()
+    const itemId = new URL(pairingUrl, recipient.url()).pathname.split('/').pop()
+    const binding = settings.locator('[data-documents] li').filter({ hasText: 'Library publication number ' + itemId })
+    await binding.getByRole('button', { name: 'Stop syncing this book' }).click()
+    await expect(binding).toHaveCount(0)
   } finally {
     await recipientContext.close()
     await outsiderContext.close()

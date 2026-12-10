@@ -192,6 +192,8 @@ return [
         ['name' => 'reader_connection#check', 'url' => '/reading-apps/devices/check', 'verb' => 'POST'],
         ['name' => 'reader_connection#create', 'url' => '/reading-apps/devices', 'verb' => 'POST'],
         ['name' => 'reader_connection#revoke', 'url' => '/reading-apps/devices/disconnect', 'verb' => 'POST'],
+        ['name' => 'reader_connection#pairing', 'url' => '/reading-apps/books/{itemId}', 'verb' => 'GET', 'requirements' => ['itemId' => '[1-9][0-9]*']],
+        ['name' => 'reader_connection#pairBook', 'url' => '/reading-apps/books/{itemId}', 'verb' => 'POST', 'requirements' => ['itemId' => '[1-9][0-9]*']],
         ['name' => 'reader_connection#bind', 'url' => '/reading-apps/documents', 'verb' => 'POST'],
         ['name' => 'reader_connection#clear', 'url' => '/reading-apps/activity/clear', 'verb' => 'POST'],
         ['name' => 'reader_connection#restored', 'url' => '/reading-apps/documents/restored', 'verb' => 'POST'],

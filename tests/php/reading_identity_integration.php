@@ -96,7 +96,10 @@ try {
     $sync->exchange($auth,$pdfDigest,['progress'=>'1','percentage'=>0.25,'device'=>'Fixture PDF','device_id'=>'fixture']);
     $pdfState = $activity->readersForItem($uid,$pdfItem,0,'pdf')[0];
     verifyIdentity($pdfState['summary'] === 'Page 1 · 25% read' && $pdfState['paired'] && $pdfState['resumeUrl'] === null,'Reader-specific PDF page with percentage');
+    verifyIdentity($sync->pairingStatus($uid,$id,0)['paired'] === false,'Fresh edition is ready to pair');
     $digest = $sync->bind($uid,$id,0);
+    $status = $sync->pairingStatus($uid,$id,0);
+    verifyIdentity($status['paired'] && !$status['observed'],'Pairing awaits a book request');
     try { $sync->bind($uid,$other,0); throw new RuntimeException('Ambiguous identical KOReader copies accepted'); }
     catch (DomainException) {}
     $sync->exchange($auth,$digest,['progress'=>'/body/DocFragment[2]/body/p[11].4','percentage'=>0.6,'device'=>'Fixture EPUB','device_id'=>'fixture']);
@@ -106,6 +109,7 @@ try {
     $moved = $nested->get('Renamed.epub');
     verifyIdentity($moved->getId() === $firstId && $item($firstId) === $id, 'Renamed and moved source maintains file and publication identity');
     verifyIdentity($history->checkpoints($uid,$id,0,$native) === $saved, 'Unchanged moved file retains the native checkpoint');
+    verifyIdentity($sync->pairingStatus($uid,$id,0)['observed'],'A successful exchange is visible on the edition');
     verifyIdentity($sync->exchange($auth,$digest,null)['progress'] === '/body/DocFragment[2]/body/p[11].4','Unchanged moved file retains the KOReader checkpoint');
     file_put_contents($temporary,$moved->getContent());
     (new EpubMetadataWriter())->prepare($temporary,['title'=>'New title for this edition'],['title']);
@@ -115,6 +119,7 @@ try {
     verifyIdentity(!$changed['checkpoints'][0]['sameRevision'] && $changed['version'] === $saved['version'], 'Metadata write-back marks older locator and retains evidence');
     try { $history->restore($uid,$id,0,$native,$changed['version'],$changed['checkpoints'][0]['id']); throw new RuntimeException('Earlier edition restored'); }
     catch (DomainException) {}
+    verifyIdentity(!$sync->pairingStatus($uid,$id,0)['paired'],'A revised edition is not shown as paired');
     try { $sync->exchange($auth,$digest,null); throw new RuntimeException('Changed KOReader edition served'); }
     catch (DomainException) {}
     $personal = $items->findItem($uid,$id);

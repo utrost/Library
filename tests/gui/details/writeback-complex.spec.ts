@@ -12,8 +12,9 @@ for (const suffix of ['', ' @mobile']) test('complex EPUB fields identify the co
   await login(page)
   assertKnownNextcloudLoginFailuresAndClear(failures)
   await page.goto(`/apps/library/?details=${fixture.complexBookId}&edit=1`)
-  await page.locator('.library-full-details-actions').getByText('More actions', { exact: true }).click()
   const source = page.getByRole('link', { name: 'Download source', exact: true })
+  await expect(source).toBeVisible()
+  await expect(source).toHaveAttribute('download', '')
   const sourceURL = (await source.getAttribute('href'))!
   const sourceHash = async () => {
     const response = await page.request.get(sourceURL)
