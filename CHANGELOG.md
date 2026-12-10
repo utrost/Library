@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Select a subject on a book’s details page to open the catalogue filtered to that exact subject.
+
 - Added trusted-device offline reading, verified RustReader passage exchange, local dictionaries and speech, range search, selected-page PDF OCR, figure capture and annotated PDF export.
 
 
