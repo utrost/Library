@@ -1,20 +1,21 @@
 # Library human test handbook
 
-For the PDF OCR queue, read-only shelves and FineReader return review, follow the [operator guide and ten-file pilot](pdf-ocr-workflow.md).
-
+For PDF assessment, read-only shelves and FineReader return review, follow the [OCR operator guide](pdf-ocr-workflow.md).
 
 **Working through a real incoming collection in 0.4?** Use the [real-life intake and curation handbook](v0.4-field-test-handbook.md): connect the actual folder to your normal account, index it, work through Review and organise, keep useful corrections and check results as you go. The isolated regression and technical acceptance checks remain below.
 
 ## Current developer checkpoint
 
-**0.4.0-alpha.9** is installed on developer NC34. Start in All publications to check the reading summary, or open a pending book from Incoming to review and advance. Use Home to resume that queue. The [field handbook](v0.4-field-test-handbook.md) covers selections, pins, review and sharing. The [signed-package verification record](ux-alpha9-verification.md) lists the exact build and checks. Use disposable local files for write-back trials.
+The signed development build at `8a8b3058` (`0.4.0-rc.2`) passed the Nextcloud 34 upgrade and PDF OCR round trip. To repeat the sync check, send a small batch, compare the returns, then open a kept copy from Book Details and check it again on the Mac. Use a disposable duplicate for replacement and restoration. [Installed sync verification](pdf-ocr-workflow.md#installed-sync-verification)
+
+Start in All publications to check the reading summary, or open a pending book from Incoming to review and advance. Use Home to resume that queue. The [field handbook](v0.4-field-test-handbook.md) covers selections, pins, review and sharing.
 
 When repeating browser checks after restarting disposable containers, refresh their assigned port and trusted-domain configuration. Seed at least one **To read** book before asserting a populated native Dashboard. New test accounts may show Nextcloud's welcome dialog; dismiss it for those accounts and use Library as their landing page, leaving instance-wide settings unchanged. For repeated EPUB restores, wait for the active operation to finish and compare original bytes; an older “Original restored” entry is insufficient.
 
 ## Development: selected-book metadata lookup
 
-Alpha.9 is installed on developer NC34. See the
-[current signed-package verification record](ux-alpha9-verification.md) and the
+See the
+[alpha.9 signed-package verification record](ux-alpha9-verification.md) and the
 [workflow and limitations](bulk-metadata-lookup.md). On a disposable catalogue,
 select two books and open **Find book details**; repeat from a personal list.
 Verify the default is **Fill missing fields**, providers reflect configuration,
