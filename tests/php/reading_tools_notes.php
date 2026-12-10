@@ -34,8 +34,9 @@ $preview=$svc->quotation($uid,$id,$fid,$text,'');
 $svc->quotation($uid,$id,$fid,$text,$preview['digest']);
 $after=$file->getContent();
 check($after===$before."\nIndependent editor\n\n".$text."\n",'append preserves prose and Unicode');
-try { $svc->quotation($uid,$id,$fid,$text,$preview['digest']); throw new RuntimeException('duplicate append'); }
-catch (DomainException) { check($after===$file->getContent(),'retry preserves single append'); }
+$file->putContent($after."\nLater edit");
+$retry=$svc->quotation($uid,$id,$fid,$text,$preview['digest']);
+check($retry['appended'] && $file->getContent()===$after."\nLater edit",'retry acknowledges a single append and preserves later edits');
 try { $svc->quotation($uid,$id,$source['file']->getId(),$text,''); throw new RuntimeException('unlinked write accepted'); }
 catch (NotPermittedException) { check(true,'unlinked read-only source denied'); }
 $store=Server::get(ReadingStateStore::class);

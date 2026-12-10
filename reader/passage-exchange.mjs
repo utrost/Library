@@ -39,6 +39,23 @@ export function exchange(config,reader,section,panel) {
     const url=new URL(config.tools,location.href)
     url.pathname=url.pathname.replace(/\/marks$/,'/edition');url.searchParams.set('revision',config.revision)
     const identity=()=>json(url,{})
+    async function followCitation() {
+        const prefix='#library-place='
+        if (!location.hash.startsWith(prefix)) return
+        try {
+            if (location.hash.length>8192) throw Error()
+            const p=JSON.parse(decodeURIComponent(location.hash.slice(prefix.length)))
+            if (p.protocol!=='library-passage'||p.version!==1||!sameEdition(p.edition,await identity())) throw Error()
+            const destination=await reader.portable.resolve(p.point)
+            await reader.portable.apply(destination)
+        } catch {
+            status.textContent=tr('This place belongs to another edition or cannot be matched uniquely.')
+            area.open=true
+            if (!panel.open) panel.showModal()
+        }
+    }
+    void followCitation()
+    window.addEventListener('hashchange',followCitation)
     const make=button(tr('Save reading place'),async()=>{
         make.disabled=true
         try {

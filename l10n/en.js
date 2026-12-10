@@ -2375,6 +2375,7 @@ OC.L10N.register(
         "Previous screen": "Previous screen",
         "Next screen": "Next screen",
         "Device access": "Device access",
+        "RustReader linked notes": "RustReader linked notes",
         "RustReader passage exchange": "RustReader passage exchange",
         "Synced reading places": "Synced reading places",
         "Check synced places": "Check synced places",

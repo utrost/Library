@@ -1,5 +1,9 @@
 # Reading with Library and RustReader
 
+## Send a quotation to a linked note
+
+Attach a Markdown or text document to an owned Library book, and pair the same edition in RustReader. In **Personal settings → Reading apps**, register the device’s Nextcloud app password for **RustReader linked notes**. This permission is independent of passage sync. In a compatible RustReader, select EPUB or PDF text, choose **Send to Library note**, pick the linked document and review the excerpt, source and return link. **Append** writes to the selected document. A reader of the note can see the addition. Opening the link requires access to the matching Library book and edition.
+
 ## Continue on another device
 
 In an owned book, open **Reading tools → Exchange reading place → Save reading place**. Library verifies this edition on request. The first verification reads the original once. The server may reuse the digest for that account and revision for 24 hours. Normal opening, page turns and catalogue searches do not request a digest.
