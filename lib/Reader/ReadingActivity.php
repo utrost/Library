@@ -15,7 +15,7 @@ use OCP\IURLGenerator;
 final class ReadingActivity {
     public function __construct(private IDBConnection $db, private ReadingStateStore $store,
         private ReaderSource $sources, private IURLGenerator $urls, private IL10N $l10n,
-        private KoreaderHistory $koreader, private RootShareService $sharing) {}
+        private KoreaderHistory $koreader, private RootShareService $sharing, private FixedPageSource $fixed) {}
 
     /** @return array<int,array> keyed by item ID, most recent accessible reader first */
     public function recent(string $uid, int $limit): array {
@@ -23,6 +23,7 @@ final class ReadingActivity {
         $query = $this->db->getQueryBuilder();
         $result = $query->select('item_id', 'adapter', 'payload')->from('library_read_state')
             ->where($query->expr()->eq('user_id', $query->createNamedParameter($uid)))
+            ->andWhere($query->expr()->in('adapter', $query->createNamedParameter([ReadingStateStore::EPUB, ReadingStateStore::FIXED, ReaderConnections::KOREADER], \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_STR_ARRAY)))
             ->orderBy('updated_at', 'DESC')->addOrderBy('item_id', 'DESC')->addOrderBy('adapter', 'DESC')
             ->setMaxResults($limit * 3)->executeQuery();
         try { $rows = $result->fetchAll(); } finally { $result->closeCursor(); }
@@ -52,7 +53,7 @@ final class ReadingActivity {
 
     /** Return both readers on details, with a deterministic order for events in the same second. */
     public function readersForItem(string $uid, int $id, int $grant, string $format): array {
-        $adapters = strtolower($format) === 'epub' ? [ReadingStateStore::EPUB, ReaderConnections::KOREADER] : [ReaderConnections::KOREADER];
+        $adapters = strtolower($format) === 'epub' ? [ReadingStateStore::EPUB, ReaderConnections::KOREADER] : [ReadingStateStore::FIXED, ReaderConnections::KOREADER];
         $places = [];
         foreach ($adapters as $adapter) {
             $entry = $this->store->read($uid, $id, $adapter)['events'][0] ?? null;
@@ -71,6 +72,15 @@ final class ReadingActivity {
     private function present(string $uid, int $id, string $adapter, array $entry, ?int $grant): ?array {
         try {
             if ($adapter === ReaderConnections::KOREADER) return $this->koreader->latest($uid, $id, $entry, $grant);
+            if ($adapter === ReadingStateStore::FIXED) {
+                $grant ??= (int)($entry['locator']['grant'] ?? 0);
+                $lease = $this->fixed->lease($uid, $id, $grant);
+                $same = FixedPageSource::revision($lease->file) === $entry['revision'];
+                return ['grant'=>$grant,'adapter'=>$adapter,'reader'=>$this->l10n->t('Library reader'),
+                    'summary'=>$this->l10n->t('Page %1$s of %2$s', [$entry['locator']['page'],$entry['locator']['total']]),
+                    'sameRevision'=>$same,'device'=>$entry['device'],'receivedAt'=>$entry['receivedAt'],
+                    'resumeUrl'=>$same ? $this->urls->linkToRouteAbsolute('library.fixed_reader.show', ['itemId'=>$id,'grant'=>$grant]) : null];
+            }
             if ($adapter !== ReadingStateStore::EPUB) return null;
             $grant ??= (int)($entry['locator']['grant'] ?? 0);
             $source = $this->sources->find($uid, $id, $grant);

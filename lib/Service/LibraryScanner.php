@@ -108,8 +108,8 @@ final class LibraryScanner {
         $extension = strtolower(pathinfo($name, PATHINFO_EXTENSION));
         $stem = pathinfo($name, PATHINFO_FILENAME);
         if ($extension === 'opf') {
-            foreach (['pdf','epub','cbz','cbr'] as $ext) $names[] = $stem . '.' . $ext;
-        } elseif (in_array($extension, ['pdf','epub','cbz','cbr'], true)) {
+            foreach (['pdf','epub','cbz','cbr', 'cb7'] as $ext) $names[] = $stem . '.' . $ext;
+        } elseif (in_array($extension, ['pdf','epub','cbz','cbr', 'cb7'], true)) {
             $names[] = $stem . '.opf';
         }
         foreach (array_unique($names) as $candidate) {
@@ -648,7 +648,7 @@ final class LibraryScanner {
             try { $fingerprint = $this->metadataService->metadataInputFingerprint($node, $rootId); }
             finally { $this->metrics['fingerprintDurationMs'] += $this->clock->elapsedMs($fingerprintStarted); }
             $revision = PublicationMetadataService::PIPELINE_REVISION;
-            $isComicArchive = in_array($file['extension'], ['cbz', 'cbr'], true);
+            $isComicArchive = in_array($file['extension'], ['cbz', 'cbr', 'cb7'], true);
             if ($isComicArchive) $revision .= '-comic-1';
             $warningRevision = $isComicArchive ? $revision . '-archive-2' : $revision;
             // Avoid reopening unaffected archives after the conservative ISSN change.
@@ -812,7 +812,7 @@ final class LibraryScanner {
             return true;
         }
 
-        return in_array(strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)), ['epub', 'pdf', 'cbz', 'cbr', 'opf'], true);
+        return in_array(strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)), ['epub', 'pdf', 'cbz', 'cbr', 'cb7', 'opf'], true);
     }
 
     private function isSuppressedOpfSidecar(File $file): bool {
@@ -832,7 +832,7 @@ final class LibraryScanner {
                 }
 
                 $extension = strtolower(pathinfo($node->getName(), PATHINFO_EXTENSION));
-                if (in_array($extension, ['pdf', 'epub', 'cbz', 'cbr'], true)) {
+                if (in_array($extension, ['pdf', 'epub', 'cbz', 'cbr', 'cb7'], true)) {
                     return true;
                 }
             }
@@ -841,7 +841,7 @@ final class LibraryScanner {
         }
 
         $basename = pathinfo($file->getName(), PATHINFO_FILENAME);
-        if ($parent->nodeExists($basename . '.pdf') || $parent->nodeExists($basename . '.epub') || $parent->nodeExists($basename . '.cbz') || $parent->nodeExists($basename . '.cbr')) {
+        if ($parent->nodeExists($basename . '.pdf') || $parent->nodeExists($basename . '.epub') || $parent->nodeExists($basename . '.cbz') || $parent->nodeExists($basename . '.cbr') || $parent->nodeExists($basename . '.cb7')) {
             return true;
         }
 

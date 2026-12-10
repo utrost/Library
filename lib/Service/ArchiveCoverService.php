@@ -134,6 +134,47 @@ final class ArchiveCoverService {
         }
     }
 
+    /** Return a bounded index or one validated raster page from the current file. */
+    public function comicResource(\OCP\Files\File $file, ?array $member): array {
+        $size = (int)$file->getSize();
+        if ($size <= 0 || $size > 2147483648) throw new \LengthException('archive-size');
+        if ($size > self::MAX_SOURCE_BYTES && (!$file->getStorage()->isLocal() || $file->isEncrypted())) throw new \LengthException('archive-size');
+        $source = $file->fopen('rb');
+        if (!is_resource($source)) throw new \UnexpectedValueException('source');
+        $native = $temp = $copy = null;
+        try {
+            $native = $this->openLocalEquivalent($file, $source, existingDescriptorOnly: true);
+            $handle = $native ?? $source;
+            if ($this->localDescriptorPath($handle) === null) {
+                if ($size > self::MAX_SOURCE_BYTES) throw new \LengthException('archive-size');
+                $temp = tempnam(sys_get_temp_dir(), 'library-comic-');
+                if (!$temp || !$this->copyArchiveSource($source, $temp, hrtime(true) + 10_000_000_000)) throw new \UnexpectedValueException('source');
+                $copy = fopen($temp, 'rb');
+                if (!$copy) throw new \UnexpectedValueException('source');
+                $handle = $copy;
+            }
+            if (fstat($handle)['size'] !== $size) throw new \DomainException('edition');
+            if (fread($handle, 4) === "PK\x03\x04") \OCA\Library\Reader\LargeEpubDirectory::check($handle, $size);
+            rewind($handle);
+            $command = ['/usr/bin/python3', '-I', __DIR__ . '/../Metadata/reader/comic_pages.py'];
+            if ($member !== null) $command[] = base64_encode(json_encode($member, JSON_THROW_ON_ERROR));
+            $result = $this->runCommand($command, $member === null ? self::MAX_METADATA_BYTES : self::MAX_EXTRACTED_BYTES, $handle);
+            if ($result['timedOut'] || $result['limitExceeded'] || $result['exitCode'] === 3) throw new \LengthException('archive-budget');
+            if ($result['exitCode'] === 4) throw new \UnexpectedValueException('decoder-unavailable');
+            if ($result['exitCode'] !== 0) throw new \UnexpectedValueException('damaged');
+            if ($member === null) return json_decode($result['stdout'], true, 12, JSON_THROW_ON_ERROR);
+            $image = $this->validateExtractedCover($result['stdout']);
+            if ($image === null) throw new \UnexpectedValueException('damaged-page');
+            return [$image['content'], $image['mimeType']];
+        } finally {
+            if (is_resource($copy)) fclose($copy);
+            if (is_string($temp)) unlink($temp);
+            if (is_resource($native)) fclose($native);
+            fclose($source);
+        }
+    }
+
+
     public function environmentCapabilities(): array {
         return [
             'phpZipArchive' => class_exists(\ZipArchive::class),

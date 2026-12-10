@@ -21,6 +21,12 @@ function addKey(value) {
   if (typeof value === 'string' && value.trim()) keys.add(value)
 }
 
+function readerLabel(node) {
+  if (node?.type === 'StringLiteral') addKey(node.value)
+  if (node?.type === 'ConditionalExpression') { readerLabel(node.consequent); readerLabel(node.alternate) }
+  if (node?.type === 'LogicalExpression') readerLabel(node.right)
+}
+
 function walkJavaScript(node) {
   if (!node || typeof node !== 'object') return
   if (node.type === 'CallExpression' && node.callee?.type === 'Identifier' && ['t', 'n'].includes(node.callee.name)) {
@@ -30,10 +36,11 @@ function walkJavaScript(node) {
       addKey(node.arguments[1].value)
     }
   }
+  if (node.type === 'CallExpression' && ['tr', 'feedback'].includes(node.callee?.name)) readerLabel(node.arguments[0])
   if (node.type === 'ObjectProperty' && !node.computed
     && ['label', 'description'].includes(node.key?.name || node.key?.value)
     && node.value?.type === 'StringLiteral') addKey(node.value.value)
-  if (node.type === 'VariableDeclarator' && node.id?.name === 'filterLabels' && node.init?.type === 'ObjectExpression') {
+  if (node.type === 'VariableDeclarator' && ['filterLabels', 'fixedReaderErrors'].includes(node.id?.name) && node.init?.type === 'ObjectExpression') {
     for (const property of node.init.properties) if (property.value?.type === 'StringLiteral') addKey(property.value.value)
   }
   for (const value of Object.values(node)) {
@@ -110,9 +117,9 @@ function validatePhpTemplate(source, relative) {
   }
 }
 
-for (const relative of ['js/library-dashboard.js', 'js/reading-apps.js', 'js/reading-app-check-v1.js', ...fs.readdirSync(path.join(root, 'src')).filter(file => file.endsWith('.js') && !file.endsWith('.test.js')).map(file => `src/${file}`), ...phpFiles]) {
+for (const relative of ['js/fixed-page.js', 'reader/fixed.mjs', 'reader/pdf-tools.mjs', 'js/library-dashboard.js', 'js/reading-apps.js', 'js/reading-app-check-v1.js', ...fs.readdirSync(path.join(root, 'src')).filter(file => file.endsWith('.js') && !file.endsWith('.test.js')).map(file => `src/${file}`), ...phpFiles]) {
   const source = fs.readFileSync(path.join(root, relative), 'utf8')
-  if (relative.endsWith('.js')) walkJavaScript(parseJavaScript(source, { sourceType: 'module' }))
+  if (/\.m?js$/.test(relative)) walkJavaScript(parseJavaScript(source, { sourceType: 'module' }))
   else {
     for (const match of source.matchAll(/(?:\$l->(?:t|n)\(\s*|\$this->(?:l10n->t|translate)\(\s*)'((?:\\'|[^'])*)'(?:\s*,\s*'((?:\\'|[^'])*)')?/g)) {
       const singular = match[1].replaceAll("\\'", "'")

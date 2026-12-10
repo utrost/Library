@@ -7,17 +7,32 @@ use OCP\IL10N;
 
 final class ReadingHistory {
     public function __construct(private ReaderSource $sources, private ReadingStateStore $store,
-        private KoreaderHistory $koreader, private IL10N $l10n) {}
+        private KoreaderHistory $koreader, private IL10N $l10n, private FixedPageSource $fixed) {}
+
+    private function source(string $uid, int $item, int $grant, string $adapter): array {
+        if ($adapter === ReadingStateStore::EPUB) return $this->sources->find($uid, $item, $grant);
+        if ($adapter !== ReadingStateStore::FIXED) throw new \OutOfBoundsException();
+        $lease = $this->fixed->lease($uid, $item, $grant);
+        return ['file'=>$lease->file, 'lease'=>$lease, 'revision'=>FixedPageSource::revision($lease->file)];
+    }
 
     public function checkpoints(string $uid, int $item, int $grant, string $adapter): array {
         if ($adapter === ReaderConnections::KOREADER) return $this->koreader->history($uid, $item, $grant);
-        if ($adapter !== ReadingStateStore::EPUB) throw new \OutOfBoundsException();
-        $source = $this->sources->find($uid, $item, $grant);
+        $source = $this->source($uid, $item, $grant, $adapter);
         try {
             $state = $this->store->read($uid, $item, $adapter);
             $entries = [];
             foreach ($state['events'] as $entry) {
                 $point = $entry['locator'];
+                if ($adapter === ReadingStateStore::FIXED) {
+                    $entries[] = [
+                        'id'=>ReadingStateStore::checkpointId($entry),
+                        'summary'=>$this->l10n->t('Page %1$s of %2$s', [$point['page'], $point['total']]),
+                        'device'=>$entry['device'], 'receivedAt'=>$entry['receivedAt'],
+                        'sameRevision'=>$source['revision'] === $entry['revision'],
+                    ];
+                    continue;
+                }
                 $section = $point['chapter'] + 1;
                 $block = $point['textBlock'] ?? $point['block'];
                 $entries[] = [
@@ -33,8 +48,7 @@ final class ReadingHistory {
 
     public function restore(string $uid, int $item, int $grant, string $adapter, string $version, string $checkpoint): string {
         if ($adapter === ReaderConnections::KOREADER) return $this->koreader->restore($uid, $item, $grant, $version, $checkpoint);
-        if ($adapter !== ReadingStateStore::EPUB) throw new \OutOfBoundsException();
-        $source = $this->sources->find($uid, $item, $grant);
+        $source = $this->source($uid, $item, $grant, $adapter);
         try {
             $state = $this->store->read($uid, $item, $adapter);
             foreach ($state['events'] as $entry) {
