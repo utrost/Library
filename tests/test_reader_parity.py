@@ -24,6 +24,11 @@ def test_stardict_and_reflow(tmp_path):
       import {readFile} from 'node:fs/promises'
       import {definition} from './reader/dictionary.mjs'
       import {excerpt,locate,validEdition,sameEdition} from './reader/passage-exchange.mjs'
+      import {sentenceAt} from './reader/passage-tools.mjs'
+      const arabic='الكتاب مفتوح. هذه هي الجملة الثانية.'
+      const passage=sentenceAt(arabic,arabic.indexOf('هذه'),'ar')
+      assert.equal(passage.text.trim(),'هذه هي الجملة الثانية.')
+      assert.equal(arabic.slice(passage.start,passage.end),passage.text)
       const file=new Blob([await readFile(process.argv[1])])
       assert.equal(await definition(file,'(Bru\\u0308cke!)'),'A crossing over water.')
       assert.equal(await definition(file,'absent'),'')
