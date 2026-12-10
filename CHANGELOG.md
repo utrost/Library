@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve the accessible names of SVG-wrapped EPUB illustrations, including a book that opens on a single image.
+
 - Speed up OPDS searches on large indexed libraries and return one acquisition entry per edition when its title and identifiers match the same ISBN.
 
 - Search within a selected shared shelf, page through received shelves in OPDS and use Moon+ Reader’s search button to find and download books.
