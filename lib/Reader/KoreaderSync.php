@@ -34,6 +34,23 @@ final class KoreaderSync {
         } finally { fclose($stream); }
     }
 
+    /** Resolve the current edition without reading its contents or exposing another reader's binding. */
+    public function pairingStatus(string $uid, int $item, int $grant): ?array {
+        $lease = $this->library->lease($uid, $grant, $item);
+        if ($lease === null) return null;
+        try {
+            $file = $lease->file;
+            $result = $this->db->executeQuery('SELECT d.binding_id, o.login FROM *PREFIX*library_read_documents d '
+                . 'LEFT JOIN *PREFIX*library_read_observed o ON o.binding_id=d.binding_id '
+                . 'WHERE d.user_id=? AND d.item_id=? AND d.grant_id=? AND d.file_id=? AND d.revision=?',
+                [$uid, $item, $grant, $file->getId(), $this->revision($file)]);
+            try {
+                $row = $result->fetch();
+                return ['filename' => $file->getName(), 'paired' => (bool)$row, 'observed' => isset($row['login'])];
+            } finally { $result->closeCursor(); }
+        } finally { $lease->close(); }
+    }
+
     public function bind(string $uid, int $item, int $grant): string {
         $lease = $this->library->lease($uid,$grant,$item);
         if ($lease === null) throw new \OutOfBoundsException();
