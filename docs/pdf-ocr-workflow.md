@@ -30,6 +30,24 @@ Reopen the batch and choose **Compare returned PDF**. Read the original and retu
 - **Replace original** requires a separate confirmation and an eligible writable local source. Source identity, revision and contents and the reviewed result are checked again. A different page count, signature, form or incomplete comparison blocks replacement. A verified backup supports **Restore** while the replacement still matches. After a later change, inspect the current file before deciding how to recover.
 - **Reject** dismisses a return. You can also leave it pending and resume later. Neither action updates the book’s text-quality assessment.
 
+## Check an accepted copy
+
+From **Book Details → PDF OCR**, open the **Copy kept** entry and choose **Open searchable copy**. Search for a phrase from a middle page. When the Mac finishes syncing again, the same PDF should appear under `Accepted`. To verify the transfer byte for byte, compare the SHA-256 of that file with the download from Nextcloud Files.
+
+## Installed sync verification
+
+On 10 December 2026, the signed development build at commit `8a8b3058` was verified on Nextcloud 34.0.3 with MariaDB. Its package version was `0.4.0-rc.2` and its archive SHA-256 was `9619ba2ecbf102addd55f9374f83c9303fcd6ebd6acfcf09bf55500a3bdb9546`. The rehearsal caught an OCR worker lock key longer than Nextcloud’s 64-character database column. After the fix, the populated upgrade from alpha.9 preserved a manually edited book and passed the OCR workflow checks. On deployment, app integrity passed, catalogue and list fingerprints matched their pre-upgrade values, maintenance mode was off and cron was running. [OCR implementation](https://github.com/utrost/Library/pull/376) · [MariaDB lock fix](https://github.com/utrost/Library/pull/377)
+
+The Nextcloud client on macOS downloaded the three inputs. FineReader exported separate searchable PDFs, and the client uploaded all three with their batch filenames intact. The returned files retained all 200 physical pages.
+
+| Pilot input | Comparison in Library | Decision |
+| --- | --- | --- |
+| Three-page image-only excerpt | **Needs OCR → Looks usable**. A phrase from the middle page was searchable. | Kept the searchable copy. |
+| Three-page excerpt with a deliberately damaged text layer | **Needs OCR → Looks usable**. The new layer recovered middle-page prose. | Left pending for review. |
+| Unmodified 194-page annotated PDF | **Needs review → Looks usable**. The return lost bookmarks, annotations and the PDF Info title and author. | Left pending for review. |
+
+The accepted copy opened from Book Details. Its authenticated download and the copy synced back to the Mac matched the reviewed bytes, and the source checksum stayed unchanged. **Replace original → Restore** was exercised separately on a disposable duplicate and restored the original bytes.
+
 ## Ten-file Mac pilot
 
 Ten synthetic three-page PDFs went through ABBYY FineReader PDF 15.2 on macOS, with English and German recognition and separate searchable outputs. All ten returned with three physical pages. Elapsed time from downloading the batch through receipt of the final result was 4 min 16 s, including transfer and operator interaction.
