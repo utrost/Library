@@ -1,0 +1,117 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+import {button,node,json} from './reading-tools.mjs?v=6'
+const tr=s=>globalThis.t?.('library',s)??s
+const digest=s=>typeof s==='string' && /^[a-f0-9]{64}$/.test(s)
+export function validEdition(e) {
+    return !!e && digest(e.sha256) && digest(e.revision) && digest(e.binding)
+        && typeof e.file==='string' && /^[1-9]\d{0,18}$/.test(e.file)
+        && Number.isSafeInteger(e.bytes) && e.bytes>0 && e.bytes<=2147483648
+}
+export function sameEdition(a,b) {
+    return validEdition(a) && validEdition(b) && (a.binding===b.binding || a.binding===b.previousBinding)
+        && ['bytes','file','sha256','revision'].every(k=>a[k]===b[k])
+}
+// Match across renderer-specific paragraph breaks and UTF-8/UTF-16 offsets.
+export function excerpt(text,start) {
+    const line=Array.from(text.slice(start,start+512).trimStart().split(/\r?\n/,1)[0].replace(/\s+/gu,' ').trim()).slice(0,96).join('').trimEnd()
+    if(line && locate(text,line)) return line
+    return Array.from(text.slice(start,start+512).replace(/\s+/gu,' ').trim()).slice(0,96).join('').trimEnd()
+}
+export function locate(text,quote) {
+    if(typeof quote!=='string' || !quote.trim() || Array.from(quote).length>96) return null
+    const literal=s=>s.replace(/[.*+?^\$\{\}()|[\]\\]/g,'\\$&')
+    const re=new RegExp(quote.trim().split(/\s+/u).map(literal).join('\\s+'),'gu')
+    const first=re.exec(text)
+    if(!first || text.indexOf(first[0],first.index+1)!==-1) return null
+    re.lastIndex=first.index+(text.codePointAt(first.index)>65535?2:1)
+    if(re.exec(text)) return null
+    return {start:first.index,end:first.index+first[0].length}
+}
+export function saveFile(blob,name) {
+    const link=document.createElement('a'), url=URL.createObjectURL(blob)
+    link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
+}
+export function exchange(config,reader,section,panel) {
+    if(Number(config.grant)!==0) return
+    const area=section(tr('Exchange reading place')),status=node('output'),picker=node('input')
+    status.setAttribute('aria-live','polite');picker.type='file';picker.accept='.json'
+    picker.setAttribute('aria-label',tr('Reading place file'))
+    const url=new URL(config.tools,location.href)
+    url.pathname=url.pathname.replace(/\/marks$/,'/edition');url.searchParams.set('revision',config.revision)
+    const identity=()=>json(url,{})
+    const make=button(tr('Save reading place'),async()=>{
+        make.disabled=true
+        try {
+            const point=await reader.portable.export()
+            status.textContent=tr('Verifying this edition…')
+            const {previousBinding,...edition}=await identity()
+            saveFile(new Blob([JSON.stringify({protocol:'library-passage',version:1,edition,point})],{type:'application/json'}),'reading-place.json')
+            status.textContent=tr('Reading place exported.')
+        } catch {status.textContent=tr('This passage could not be exported.')}
+        finally {make.disabled=false}
+    })
+    let token=0,candidate=null
+    const open=button(tr('Go to imported place'),async()=>{
+        if(!candidate) return
+        try {open.disabled=true;await reader.portable.apply(candidate);panel.close()} catch {status.textContent=tr('The passage is missing or ambiguous.')}
+        finally {open.disabled=!candidate}
+    })
+    open.disabled=true
+    picker.onchange=async()=>{
+        const turn=++token,file=picker.files[0]
+        open.disabled=true;candidate=null;status.textContent=''
+        if(!file) return
+        try {
+            if(file.size>8192) throw Error()
+            const data=JSON.parse(await file.text())
+            if(data.protocol!=='library-passage'||data.version!==1||!validEdition(data.edition)) throw Error()
+            status.textContent=tr('Verifying this edition…')
+            if(!sameEdition(data.edition,await identity())) throw Error()
+            const verified=await reader.portable.resolve(data.point)
+            if(turn!==token) return
+            candidate=verified;open.disabled=false
+            status.textContent=(config.epub?tr('Section'):tr('Page'))+' '+(verified.section+1)+(data.point.quote?' · '+data.point.quote:'')
+        } catch {if(turn===token) status.textContent=tr('This place belongs to another edition or cannot be matched uniquely.')}
+    }
+    const cloud=new URL(url)
+    cloud.pathname=cloud.pathname.replace(/\/edition$/,'/places')
+    let generation='', history=[]
+    const choices=node('select')
+    choices.setAttribute('aria-label',tr('Synced reading places'))
+    const check=button(tr('Check synced places'),async()=>{
+        generation='';publish.disabled=use.disabled=true
+        try{
+            const data=await json(cloud)
+            if(data.protocol!=='library-passage'||data.version!==1)throw Error()
+            generation=data.generation;history=data.places
+            choices.replaceChildren(...history.map((entry,i)=>{
+                const p=entry.passage.point
+                return new Option(new Date(entry.time*1000).toLocaleString()+' · '+(p.kind==='epub'?tr('Section')+' '+(p.section+1)+' · '+p.quote:tr('Page')+' '+p.page),i)
+            }))
+            publish.disabled=false;use.disabled=!history.length
+            status.textContent=history.length?tr('Choose a saved place or publish the current one.'):tr('No published place yet.')
+        }catch{status.textContent=tr('The synced places could not be loaded.')}
+    })
+    const publish=button(tr('Publish current place'),async()=>{
+        if(!generation)return
+        publish.disabled=true;check.disabled=true
+        try{
+            const point=await reader.portable.export()
+            const {previousBinding,...edition}=await identity()
+            const result=await json(cloud,{generation,passage:{protocol:'library-passage',version:1,edition,point}})
+            generation=result.generation
+            status.textContent=tr('Reading place published.')
+        }catch(e){if(e.status===409)generation='';status.textContent=e.status===409?tr('Another device published a place. Check synced places before choosing which to keep.'):tr('This passage could not be exported.')}
+        finally{publish.disabled=!generation;check.disabled=false}
+    })
+    const use=button(tr('Go to synced place'),async()=>{
+        try{
+            const p=history[Number(choices.value)].passage
+            if(!sameEdition(p.edition,await identity()))throw Error()
+            const found=await reader.portable.resolve(p.point)
+            await reader.portable.apply(found);panel.close()
+        }catch{status.textContent=tr('The passage is missing or ambiguous.')}
+    })
+    publish.disabled=use.disabled=true
+    area.append(check,choices,use,publish,make,picker,open,status)
+}

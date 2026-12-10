@@ -12,6 +12,7 @@ use OCP\IUserManager;
 /** Dedicated high-entropy device credentials. The account password is never used. */
 final class ReaderConnections {
     private const LIMIT = 24;
+    public const RUSTREADER = 'rustreader';
     public const OPDS = 'opds';
     public const KOREADER = 'koreader';
 
@@ -35,15 +36,15 @@ final class ReaderConnections {
 
     public function create(string $uid, string $label, string $adapter, #[\SensitiveParameter] string $appPassword): array {
         $label = trim($label);
-        if (!in_array($adapter,[self::OPDS,self::KOREADER],true) || $label === '' || mb_strlen($label) > 80 || preg_match('/[\p{C}]/u', $label)) {
+        if (!in_array($adapter,[self::OPDS,self::KOREADER,self::RUSTREADER],true) || $label === '' || mb_strlen($label) > 80 || preg_match('/[\p{C}]/u', $label)) {
             throw new \InvalidArgumentException();
         }
         $verifier = '';
         $secret = null;
-        if ($adapter === self::OPDS) {
+        if ($adapter !== self::KOREADER) {
             $token = $this->appToken($uid, $appPassword);
             if ($token === null) throw new \InvalidArgumentException();
-            $login = $this->tokenLogin($token);
+            $login = $this->tokenLogin($token,$adapter);
         } else {
             // KOReader sends an MD5-derived key. Generate a dedicated, high-entropy
             // password and store only a one-way verifier of that protocol key.
@@ -73,16 +74,24 @@ final class ReaderConnections {
             && ($token->getScopeAsArray()[IToken::SCOPE_FILESYSTEM] ?? false) ? $token : null;
     }
 
-    private function tokenLogin(IToken $token): string {
-        return 'nc-' . substr(hash('sha256', $token->getUID() . ':' . $token->getId()), 0, 32);
+    private function tokenLogin(IToken $token,string $adapter): string {
+        return ($adapter===self::RUSTREADER?'rr-':'nc-') . substr(hash('sha256', $token->getUID() . ':' . $token->getId()), 0, 32);
     }
 
     public function opds(string $uid, #[\SensitiveParameter] string $secret): ?array {
+        return $this->registered($uid,$secret,self::OPDS);
+    }
+
+    public function rustreader(string $uid, #[\SensitiveParameter] string $secret): ?array {
+        return $this->registered($uid,$secret,self::RUSTREADER);
+    }
+
+    private function registered(string $uid, #[\SensitiveParameter] string $secret,string $adapter): ?array {
         if ($uid === '' || !$this->users->get($uid)?->isEnabled()) return null;
         $token = $this->appToken($uid, $secret);
         if ($token === null) return null;
         $r = $this->db->executeQuery('SELECT user_id,login,adapter,label,last_used FROM *PREFIX*library_read_devices '
-            . 'WHERE user_id=? AND login=? AND adapter=?', [$uid,$this->tokenLogin($token),self::OPDS]);
+            . 'WHERE user_id=? AND login=? AND adapter=?', [$uid,$this->tokenLogin($token,$adapter),$adapter]);
         try { return $r->fetch() ?: null; } finally { $r->closeCursor(); }
     }
 

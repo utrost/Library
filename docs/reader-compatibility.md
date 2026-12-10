@@ -1,5 +1,7 @@
 # Reader compatibility
 
+See [offline reading, passage exchange and research tools](rustreader-parity.md) for trusted-device retention, privacy and resource limits.
+
 ## Built-in EPUB reader preview
 
 Choose **Open** on an EPUB in the catalogue or on its book details page. Use **Contents** to jump to a chapter and the arrows to turn sections. Open **Reading appearance** to adjust text size, choose line spacing, or switch between light, dark and your Nextcloud theme. Your browser remembers these settings. Changing them or rotating your phone keeps the current passage in view. The left and right arrow keys also change sections. **Back to results** restores the catalogue filters, page and focused book. **Book details** returns to the publication.

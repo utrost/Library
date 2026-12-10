@@ -72,7 +72,9 @@ required = {
     f"{top}/appinfo/info.xml",
     f"{top}/appinfo/database.xml",
     f"{top}/appinfo/routes.php",
-    *(f"{top}/reader/{path}" for path in ["fixed-v2.mjs","epub-tools.mjs","reading-tools.mjs","pdf-reader.mjs","pdf-tools-v2.mjs","pdfjs/pdf.mjs","pdfjs/pdf.worker.mjs","pdfjs/LICENSE","pdfjs/wasm/openjpeg.wasm"]),
+    *(f"{top}/reader/{path}" for path in ["fixed-v2.mjs","epub-tools.mjs","reading-tools.mjs","passage-exchange.mjs","passage-tools.mjs","offline.mjs","research.mjs","range-tools.mjs","pattern-worker.mjs","dictionary.mjs","pdf-reader.mjs","pdf-tools-v2.mjs","pdfjs/pdf.mjs","pdfjs/pdf.worker.mjs","pdfjs/LICENSE","pdfjs/wasm/openjpeg.wasm"]),
+    f"{top}/css/reader-parity-v2.css",
+    f"{top}/lib/Metadata/reader/research.py",
     f"{top}/lib/AppInfo/Application.php",
     f"{top}/templates/main.php",
     f"{top}/js/{vue_script_asset}.mjs",
@@ -118,8 +120,8 @@ forbidden_files = {
 forbidden_suffixes = (".pyc", ".pyo", ".key", ".pem")
 allowed_root_files = {"README.md", "LICENSE", "CHANGELOG.md"}
 allowed_frontend_files = {
-    "css/fixed-page-v2.css", "js/fixed-page-v2.js",
-    "css/library-reader-v4.css", "js/library-reader-v4.js", "js/library-reader-return-v1.js",
+    "css/fixed-page-v2.css", "css/reader-parity-v2.css", "js/fixed-page-v2.js",
+    "css/library-reader-v4.css", "js/library-reader-v5.js", "js/library-reader-return-v1.js",
     "css/style.css", "css/ui-contract.css", "css/dashboard.css", "js/library-dashboard.js", f"css/{vue_style_asset}.css",
     "js/library-help.js", f"js/{vue_script_asset}.mjs",
     "js/library-shell.js", "js/scan-progress-worker.js", "js/settings-operations.js", "js/reading-apps.js", "js/reading-app-check-v1.js", "js/settings-folder-picker-dialog.js",

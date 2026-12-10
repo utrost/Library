@@ -68,7 +68,7 @@ final class FixedReaderController extends Controller {
                 ? $this->urls->linkToRoute('library.root_share.content', ['grantId'=>$grant, 'itemId'=>$itemId])
                 : $this->files->getDownloadUrl($uid, $this->root->getUserFolder($uid)->getRelativePath($lease->file->getPath()));
             return new TemplateResponse('library', 'fixed-reader', ['download'=>$download, 'back'=>$back, 'name'=>$lease->file->getName(),
-                'frame'=>$this->url('frame', $itemId, $grant)], TemplateResponse::RENDER_AS_USER, 200, self::HEADERS);
+                'canExport'=>$grant===0 && \OCA\Library\Reader\ReaderSource::supports($lease->file), 'frame'=>$this->url('frame', $itemId, $grant)], TemplateResponse::RENDER_AS_USER, 200, self::HEADERS);
         } catch (\Exception $e) { return $this->problem($e); }
     }
 
@@ -82,12 +82,15 @@ final class FixedReaderController extends Controller {
             $rev = FixedPageSource::revision($file);
             $state = $this->states->read($uid, $itemId, ReadingStateStore::FIXED);
             $entry = $state['events'][0] ?? [];
-            $params = ['pdf'=>FixedPageSource::isPdf($file), 'size'=>(int)$file->getSize(), 'revision'=>$rev,
+            $params = ['title'=>$file->getName(),'pdf'=>FixedPageSource::isPdf($file), 'size'=>(int)$file->getSize(), 'revision'=>$rev,
                 'state'=>($entry['revision'] ?? null) === $rev ? $entry['locator'] : [], 'version'=>$state['version'],
                 'tools'=>$this->urls->linkToRoute('library.reader_tools.marks',['itemId'=>$itemId,'grant'=>$grant]),
                 'workspace'=>$this->urls->linkToRoute('library.reader_tools.workspace'),
                 'userKey'=>hash('sha256',$uid),'item'=>$itemId,'grant'=>$grant,
-                'module'=>$this->urls->linkTo('library', 'reader/fixed-v2.mjs')];
+                'module'=>$this->urls->linkTo('library', 'reader/fixed-v2.mjs').'?v=6'];
+            if ($grant===0 && \OCA\Library\Reader\ReaderSource::supports($file)) {
+                $params['download']=$this->files->getDownloadUrl($uid,$this->root->getUserFolder($uid)->getRelativePath($file->getPath()));
+            }
             foreach (['bytes','index','page','position','marks','saveMarks'] as $action) {
                 $params[$action] = $this->url($action, $itemId, $grant, ['revision'=>$rev]);
             }
