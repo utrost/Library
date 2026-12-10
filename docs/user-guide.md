@@ -75,13 +75,15 @@ Library owns:
 
 For the next personal-library direction, see [Personal top features](personal-top-features.md): multi-root confidence, starring/bookmarking, last-opened activity, description search and Library-native workflow status now have checked implementation/smoke coverage; next priority is subjects/classifications.
 
+For PDFs with missing or damaged text, use the [PDF OCR and FineReader workflow](pdf-ocr-workflow.md).
+
 Library does **not** own:
 
 - the binary files themselves;
 - folder permissions, shares or WebDAV storage;
 - built-in PDF or comic reading;
 - named passage bookmarks or annotations;
-- OCR or full-text document search;
+- a built-in OCR engine or full-text document search;
 - internet metadata lookup;
 - OPDS, Kobo or Kindle sync;
 - AI classification;

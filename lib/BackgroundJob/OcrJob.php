@@ -1,0 +1,19 @@
+<?php
+declare(strict_types=1);
+namespace OCA\Library\BackgroundJob;
+
+use OCA\Library\Service\OcrWorkflow;
+use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\BackgroundJob\TimedJob;
+
+final class OcrJob extends TimedJob {
+    public function __construct(ITimeFactory $time, private OcrWorkflow $ocr) {
+        parent::__construct($time);
+        $this->setInterval(30);
+        $this->setAllowParallelRuns(false);
+    }
+    protected function run($argument): void {
+        $until = time()+20;
+        while (time() < $until && $this->ocr->advance()) {}
+    }
+}

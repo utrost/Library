@@ -156,3 +156,7 @@ Completed full scans store the count of unsupported archives in the nullable `li
 ### Book filing jobs (0.4.0-alpha.10)
 
 `library_filing_jobs` records the account, reviewed destination and job state. `library_filing_rows` freezes membership by Library item ID and records the source, OPF, destination, verification and cleanup checkpoints. `library_filing_paths` reserves source and destination paths by account while a transfer is active, so indexing cannot create a second catalogue book during recovery. The account cleanup service removes all three types of record.
+
+## PDF OCR assessments and batches
+
+`library_ocr_state` stores the owner's manual or automatic decision, file ID, etag and sampled evidence per catalogue item. The catalogue joins on the current indexed revision. `library_ocr_tasks` stores individual assessment or handoff tasks grouped by batch. Dispatch and review records include the source and result identities and checksums, working folder IDs, requested languages and decision. Accepted copies live in the owner's Files. Source replacement and conditional recovery reuse the write-back job and retained original.
