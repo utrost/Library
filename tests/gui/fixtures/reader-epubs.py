@@ -1,12 +1,11 @@
 """Generate two original, illustrated EPUBs for the disposable reader browser test."""
-import base64
 import sys
 import zipfile
 from pathlib import Path
 
 output = Path(sys.argv[1])
 output.mkdir(parents=True, exist_ok=True)
-png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQiGoBAAGEAPdSr2I8AAAAAElFTkSuQmCC")
+png = Path(__file__).with_name("reader-bridge.png").read_bytes()
 container = '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="Book/package.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'
 for version in (2, 3):
     with zipfile.ZipFile(output / f"Reader-{version}.epub", "w") as archive:
@@ -31,4 +30,4 @@ for version in (2, 3):
         for key, label in pages:
             body = ('<img alt="River illustration" src="../Art/cover.png"/><a href="two.xhtml#bridge">Cross the bridge</a>'
                     if key == "one" else f'<h2 id="bridge">Bridge</h2><p dir="rtl" lang="ar">النهر تحت الجسر</p>{text}')
-            archive.writestr(f"Book/Text/{key}.xhtml", f'<html xmlns="http://www.w3.org/1999/xhtml"><body><h1>{label}</h1>{body}</body></html>')
+            archive.writestr(f"Book/Text/{key}.xhtml", f'<html xmlns="http://www.w3.org/1999/xhtml"><head><title>{label}</title></head><body><h1>{label}</h1>{body}</body></html>')

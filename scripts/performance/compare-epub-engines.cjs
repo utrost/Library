@@ -50,7 +50,7 @@ const root=path.resolve(process.argv[2])
      const second=await next()
      return {contents,pixels,bridge:second.body.textContent.includes('The river turned beneath'),scripts:performance.getEntriesByType('resource').map(e=>e.name).filter(u=>u.endsWith('.js'))}
     },{engine,edition})
-    if(!result.bridge || result.contents!==2 || result.pixels!==1)throw Error('Expected two sections and an illustration: '+JSON.stringify(result))
+    if(!result.bridge || result.contents!==2 || result.pixels<1)throw Error('Expected two sections and an illustration: '+JSON.stringify(result))
     const sources=await Promise.all([...new Set(result.scripts)].map(u=>fs.readFile(path.join(root,new URL(u).pathname))))
     const bytes=Buffer.concat(sources)
     console.log(JSON.stringify({version:browser.version(),engine,edition,contents:result.contents,illustration:result.pixels,laterChapter:result.bridge,requestedModules:sources.length,jsBytes:bytes.length,combinedGzip:zlib.gzipSync(bytes).length}))

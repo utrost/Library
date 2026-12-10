@@ -16,7 +16,7 @@ for (const edition of [2, 3]) {
     await reader.getByRole('link', {name: 'Opening', exact: true}).click()
     const illustration = reader.getByAltText('River illustration')
     await expect(illustration).toBeVisible()
-    await expect.poll(() => illustration.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1)
+    await expect.poll(() => illustration.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(256)
     await reader.getByRole('link', {name: 'Cross the bridge'}).click()
     await expect(reader).toHaveURL(/chapter=1#ep-/)
     await expect(reader.getByRole('heading', {name: 'Bridge', exact: true})).toBeVisible()

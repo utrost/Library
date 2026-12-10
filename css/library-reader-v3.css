@@ -23,8 +23,8 @@
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.lr-header a, .lr-turn a, .lr-contents a, .lr-error a, #reader-text a[href] {
-    color: var(--color-primary-element-text-dark, var(--color-main-text));
+#library-reader a[href] {
+    color: var(--lr-link, var(--color-main-text));
     text-decoration: underline;
     text-underline-offset: .15em;
 }
@@ -111,7 +111,7 @@
     --color-main-text: #e8e6e1;
     --color-background-hover: #383b40;
     --color-border: #777b83;
-    --color-primary-element-text-dark: #9ed5ff;
+    --lr-link: #9ed5ff;
 }
 #library-reader[data-theme="light"] {
     color-scheme: light;
@@ -119,14 +119,18 @@
     --color-main-text: #242323;
     --color-background-hover: #eae8e5;
     --color-border: #77736f;
-    --color-primary-element-text-dark: #17588c;
+    --lr-link: #17588c;
 }
 #library-reader:is([data-theme="dark"], [data-theme="light"]) :is(button, select) {
     background: var(--color-background-hover);
     color: var(--color-main-text);
     border-color: var(--color-border);
 }
-.lr-shell :focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+#library-reader :focus-visible { outline: 2px solid var(--color-main-text); outline-offset: -2px; }
+@media (forced-colors: active) {
+    #library-reader a[href] { color: LinkText; }
+    #library-reader :focus-visible { outline-color: Highlight; }
+}
 @media (scripting: enabled) {
     /* Reserve layout for passage restoration. A failed script still leaves the book readable. */
     .lr-scroll:has(#reader-text):not([data-ready]) { visibility: hidden; animation: lr-reveal 0s 2s forwards; }
