@@ -116,7 +116,7 @@ def test_stable_handbook_has_one_version_and_complete_ordered_cases():
     handbook = (ROOT / "docs/human-test-handbook.md").read_text()
     version = ElementTree.parse(ROOT / "appinfo/info.xml").findtext("version")
     assert "**Stable release record: 0.3.0.**" in handbook
-    assert re.fullmatch(r"0\.4\.0-(?:alpha|beta|rc)\.[1-9][0-9]*", version)
+    assert re.fullmatch(r"0\.5\.0-(?:alpha|beta|rc)\.[1-9][0-9]*", version)
     assert "signed stable archive, checksum and certification are recorded" in handbook
     assert "release-verification.md" in handbook
     cases = re.findall(r"^### (H03-\d+) —", handbook, re.M)
