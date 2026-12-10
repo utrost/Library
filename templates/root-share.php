@@ -164,6 +164,8 @@ $messages = [
                 </div>
             <?php endforeach; ?>
             <?php if (!empty($_['readUrl'])): ?><a class="button primary" href="<?php p($_['readUrl']); ?>"><?php p($l->t('Read in Library')); ?></a><?php endif; ?>
+            <?php if (!empty($_['downloadUrl'])): ?><a class="button secondary" download href="<?php p($_['downloadUrl']); ?>"><?php p($l->t('Download source')); ?></a><?php endif; ?>
+            <?php if (!empty($_['pairingUrl'])): ?><a class="button secondary" href="<?php p($_['pairingUrl']); ?>"><?php p($l->t('KOReader progress sync')); ?></a><?php endif; ?>
             <p><a class="button primary" href="<?php p((string)$_['openUrl']); ?>"<?php if (empty($_['libraryOnly'])): ?> target="_blank" rel="noopener"<?php endif; ?>><?php p(!empty($_['libraryOnly']) ? $l->t('Download shared file') : $l->t('Open in Nextcloud')); ?></a></p>
             </div>
         </section>

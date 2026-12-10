@@ -9,13 +9,17 @@ use OCA\Library\Reader\ReadingArchive;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\JSONResponse;
+use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
+use OCP\AppFramework\Http\RedirectResponse;
+use OCP\AppFramework\Http\TemplateResponse;
+use OCP\IURLGenerator;
 use OCP\IRequest;
 use OCP\IUserSession;
 
 final class ReaderConnectionController extends Controller {
     private const HEADERS = ['Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer'];
 
-    public function __construct(string $appName, IRequest $request, private IUserSession $session, private ReaderConnections $connections, private KoreaderSync $sync, private ReadingArchive $archive) {
+    public function __construct(string $appName, IRequest $request, private IUserSession $session, private ReaderConnections $connections, private KoreaderSync $sync, private ReadingArchive $archive, private IURLGenerator $urls) {
         parent::__construct($appName, $request);
     }
 
@@ -40,6 +44,33 @@ final class ReaderConnectionController extends Controller {
         } catch (\OverflowException) {
             return new JSONResponse([], 409, self::HEADERS);
         }
+    }
+
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function pairing(int $itemId, int $grant = 0): TemplateResponse {
+        return $this->pairingPage($itemId, $grant);
+    }
+
+    #[NoAdminRequired]
+    public function pairBook(int $itemId, int $grant = 0): RedirectResponse|TemplateResponse {
+        $status = $this->bind($itemId, $grant)->getStatus();
+        if ($status !== 200) return $this->pairingPage($itemId, $grant, $status);
+        return new RedirectResponse($this->urls->linkToRoute('library.reader_connection.pairing', ['itemId' => $itemId, 'grant' => $grant]));
+    }
+
+    private function pairingPage(int $itemId, int $grant, int $status = 200): TemplateResponse {
+        $uid = $this->session->getUser()?->getUID();
+        $book = $uid === null ? null : $this->sync->pairingStatus($uid, $itemId, $grant);
+        return new TemplateResponse('library', 'reader-pairing', [
+            'book' => $book, 'status' => $status, 'grant' => $grant,
+            'action' => $this->urls->linkToRoute('library.reader_connection.pairBook', ['itemId' => $itemId]),
+            'details' => $grant > 0
+                ? $this->urls->linkToRoute('library.root_share.book', ['itemId' => $itemId, 'grantId' => $grant])
+                : $this->urls->linkToRoute('library.item_page.show', ['itemId' => $itemId]),
+            'settings' => $this->urls->linkToRoute('settings.PersonalSettings.index', ['section' => 'library']) . '#library-reading-apps',
+            'requesttoken' => \OCP\Util::callRegister(),
+        ], TemplateResponse::RENDER_AS_USER, $book === null ? 404 : $status, self::HEADERS);
     }
 
     #[NoAdminRequired]

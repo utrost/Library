@@ -41,6 +41,7 @@ final class RootShareController extends Controller {
         private IPreview $preview,
         private CoverThumbnailService $thumbnails,
         private ReadingActivity $readingActivity,
+        private \OCP\Files\IRootFolder $root,
     ) {
         parent::__construct($appName, $request);
     }
@@ -217,6 +218,10 @@ final class RootShareController extends Controller {
             'itemBase' => $this->urls->linkToRoute('library.item.update', ['itemId'=>$itemId]),
             'backUrl' => $this->shelfUrl($grantId, $this->cursor(), $search),
             'coverUrl' => $this->urls->linkToRoute('library.root_share.cover', ['grantId' => $grantId, 'itemId' => $itemId]),
+            'pairingUrl' => isset(\OCA\Library\Reader\ReadingFileAccess::FORMATS[$format])
+                ? $this->urls->linkToRoute('library.reader_connection.pairing', ['itemId' => $itemId, 'grant' => $grantId]) : null,
+            'downloadUrl' => $libraryOnly ? null : $this->files->getDownloadUrl(
+                $uid, $this->root->getUserFolder($uid)->getRelativePath($file->getPath())),
             'openUrl' => $libraryOnly
                 ? $this->urls->linkToRoute('library.root_share.content', ['grantId' => $grantId, 'itemId' => $itemId])
                 : $this->files->getOpenUrl((int)$file->getId()),
