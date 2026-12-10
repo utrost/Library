@@ -1,5 +1,6 @@
 <?php
-style('library', 'fixed-page');
+style('library', 'fixed-page-v2');
+script('library', 'fixed-page-v2');
 ?>
 <section id="fixed-reader-shell">
     <header><a href="<?php p($_['back']); ?>">← <?php p($l->t('Back to results')); ?></a><h1 dir="auto"><?php p($_['name']); ?></h1><a download href="<?php p($_['download']); ?>"><?php p($l->t('Download source')); ?></a></header>

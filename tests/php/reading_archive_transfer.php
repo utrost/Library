@@ -139,3 +139,15 @@ check($state->read($uid,$id,$adapter)['events'][0]['locator']['entries']===[$mar
 check(!$state->read($uid,$id,ReadingStateStore::EPUB)['events'] && !$state->read($uid,$id,ReaderConnections::KOREADER)['events']
     && !$sync->bindings($uid) && $connections->koreader($device['login'],md5($device['password']))!==null,'clear removes positions and pairings while preserving device registration');
 check(hash('sha256',$bytes)===hash('sha256',$book->getContent()),'book bytes unchanged');
+
+// Change only the disposable publication after the read-only transfer assertions.
+$book->putContent($bytes."\n");
+$changed=hash('sha256',$book->getId().':'.$book->getEtag());
+check($changed!==$revision,'replacement changed the edition');
+$tools=Server::get(\OCA\Library\Controller\ReaderToolsController::class);
+check($tools->marks($id,$revision)->getStatus()===409,'request for a stale edition rejected');
+$loaded=$tools->marks($id,$changed)->getData();
+check($loaded['entries'][0]===$mark && $loaded['entries'][0]['revision']!==$changed,'earlier-edition quotation retained as an orphan');
+$book->delete();
+$missing=$archive->next($uid,'reader_annotations',0)[1];
+check(isset($missing['unavailable']) && $missing['detachedEntries']===[$mark],'account export retains private prose after source removal');

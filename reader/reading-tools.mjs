@@ -212,7 +212,9 @@ export function readingTools(config, reader) {
                     if (event.ctrlKey || event.metaKey || event.shiftKey) return
                     event.preventDefault()
                     await reader.leave()
-                    window.top.location.assign(a.href)
+                    if (window===window.top) location.assign(a.href)
+                    else window.parent.postMessage({type:'library-switch-book',item:book.id,grant:book.grant,
+                        reader:new URL(a.href).pathname.endsWith('/read')?'read':'fixed'},location.origin)
                 }
                 li.append(a)
                 if (book.id+'-'+book.grant===pair) li.append(' · '+tr('Current book'))
