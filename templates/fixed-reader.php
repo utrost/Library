@@ -1,0 +1,7 @@
+<?php
+style('library', 'fixed-page');
+?>
+<section id="fixed-reader-shell">
+    <header><a href="<?php p($_['back']); ?>">← <?php p($l->t('Back to results')); ?></a><h1 dir="auto"><?php p($_['name']); ?></h1><a download href="<?php p($_['download']); ?>"><?php p($l->t('Download source')); ?></a></header>
+    <iframe title="<?php p($l->t('Fixed-page reader')); ?>" sandbox="allow-scripts allow-same-origin allow-forms" src="<?php p($_['frame']); ?>"></iframe>
+</section>

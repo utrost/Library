@@ -1,0 +1,53 @@
+<?php
+style('library', 'fixed-page');
+script('library', 'fixed-page');
+?>
+<main id="fixed-reader" data-config="<?php p(json_encode($_['config'], JSON_THROW_ON_ERROR)); ?>">
+    <nav aria-label="<?php p($l->t('Reading controls')); ?>">
+        <button id="prev" aria-label="<?php p($l->t('Previous page')); ?>">‹</button>
+        <label><?php p($l->t('Page')); ?> <input id="page" type="number" min="1" value="1"></label>
+        <span id="total"></span>
+        <button id="next" aria-label="<?php p($l->t('Next page')); ?>">›</button>
+        <select id="layout" aria-label="<?php p($l->t('Page layout')); ?>">
+            <option value="single"><?php p($l->t('Single page')); ?></option>
+            <option value="facing"><?php p($l->t('Facing pages')); ?></option>
+            <option value="continuous"><?php p($l->t('Continuous scroll')); ?></option>
+        </select>
+        <select id="direction" aria-label="<?php p($l->t('Reading direction')); ?>"><option value="ltr"><?php p($l->t('Left to right')); ?></option><option value="rtl"><?php p($l->t('Right to left')); ?></option></select>
+        <select id="fit" aria-label="<?php p($l->t('Zoom')); ?>">
+            <option value="page"><?php p($l->t('Fit page')); ?></option><option value="width"><?php p($l->t('Fit width')); ?></option>
+            <?php foreach ([0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4] as $zoom): ?>
+                <option value="<?php p($zoom); ?>"><?php p((int)($zoom * 100)); ?>%</option>
+            <?php endforeach; ?>
+        </select>
+        <button id="rotate"><?php p($l->t('Rotate')); ?></button>
+        <?php if ($_['config']['pdf']): ?>
+            <button id="contents" aria-expanded="false"><?php p($l->t('Contents')); ?></button>
+            <button id="find" aria-expanded="false"><?php p($l->t('Find')); ?></button>
+            <button id="notes" aria-expanded="false"><?php p($l->t('Annotations')); ?></button>
+        <?php endif; ?>
+    </nav>
+    <?php if ($_['config']['pdf']): ?>
+    <section class="fixed-panel" id="contents-panel" hidden>
+        <div id="outline"></div><div id="thumbs" aria-label="<?php p($l->t('Nearby pages')); ?>"></div>
+    </section>
+    <form class="fixed-panel" id="find-panel" hidden>
+        <label><?php p($l->t('Find in PDF')); ?> <input id="query" type="search" maxlength="160" required></label>
+        <button type="submit"><?php p($l->t('Search')); ?></button>
+        <button id="prior-hit" type="button" disabled><?php p($l->t('Previous match')); ?></button>
+        <button id="next-hit" type="button" disabled><?php p($l->t('Next match')); ?></button>
+        <output id="find-status" aria-live="polite"></output>
+    </form>
+    <section class="fixed-panel" id="notes-panel" hidden>
+        <label><?php p($l->t('Note for selection')); ?> <input id="note" maxlength="2000"></label>
+        <button id="mark"><?php p($l->t('Save highlight')); ?></button>
+        <ul id="marks"></ul>
+    </section>
+    <form class="fixed-panel" id="unlock-panel" hidden>
+        <label><?php p($l->t('PDF password')); ?> <input type="password" id="pdf-password" autocomplete="off"></label>
+        <button><?php p($l->t('Unlock')); ?></button>
+    </form>
+    <?php endif; ?>
+    <div id="feedback" aria-live="polite"></div>
+    <div id="viewport" tabindex="0" aria-label="<?php p($l->t('Reading area')); ?>"><div id="sheets"></div></div>
+</main>

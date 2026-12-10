@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Read PDFs and ZIP, RAR or 7z comics in Library. Resume a page or spread, switch reading direction, search PDF text across pages and save private highlights and notes.
+
 - Read and jump between chapters in local, reflowable EPUBs up to 2 GiB using the authorized open file. Remote or temporary-copy sources retain the 256 MiB limit.
 
 - Preserve the accessible names of SVG-wrapped EPUB illustrations, including a book that opens on a single image.

@@ -2,6 +2,8 @@
 
 The native reader can now open a 2 GiB reflowable EPUB on a supported read-only Local mount. In Chromium, its first illustrated chapter was readable in **1.42 s**, and chapter 231 in **0.79 s** on a local connection. A cold jump read **266,368 bytes** from the archive, including the requested illustration. A cached jump opened **zero source streams**. The first page of a text PDF of the same size failed in Chromium after the Files viewer downloaded the document. Firefox could display that same PDF.
 
+This benchmark used the Nextcloud Files PDF viewer. Library now has a native fixed-page reader with separate PDF range and memory measurements. [Native PDF results](fixed-page-reader.md#disposable-measurements)
+
 ## Browser results
 
 Each cell gives the baseline followed by the candidate, in seconds. These are cold medians over three independent local opens and jumps unless indicated. Find starts after the first page is readable. “Size limit” means the native EPUB reader returned HTTP 422.

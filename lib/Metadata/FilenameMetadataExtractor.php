@@ -18,7 +18,7 @@ public function extract(File $file): array {
     $extension = strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION));
     $basename = pathinfo($file->getName(), PATHINFO_FILENAME);
     $folderNames = $this->folderNames($file);
-    $defaultPublicationType = in_array($extension, ['cbz', 'cbr'], true) ? 'comic' : 'other';
+    $defaultPublicationType = in_array($extension, ['cbz', 'cbr', 'cb7'], true) ? 'comic' : 'other';
 
     $parsers = [
         $this->parseComicNumberTitlePattern($basename, $extension),
@@ -108,7 +108,7 @@ private function parseYearIssuePattern(string $basename, array $folderNames, str
  * @return array<string, string>
  */
 private function parseComicNumberTitlePattern(string $basename, string $extension): array {
-    if (!in_array($extension, ['cbz', 'cbr'], true)) {
+    if (!in_array($extension, ['cbz', 'cbr', 'cb7'], true)) {
         return [];
     }
 

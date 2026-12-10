@@ -23,7 +23,7 @@ deploy() {
     docker exec "$instance" rm -rf /var/www/html/custom_apps/library
     docker exec "$instance" tar -xzf /tmp/library-candidate.tar.gz -C /var/www/html/custom_apps
   else
-    for entry in appinfo lib templates css js l10n img README.md CHANGELOG.md LICENSE; do
+    for entry in appinfo lib templates reader css js l10n img README.md CHANGELOG.md LICENSE; do
       docker cp "$repo_dir/$entry" "$instance:/var/www/html/custom_apps/library/" >/dev/null
     done
   fi

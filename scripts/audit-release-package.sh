@@ -72,6 +72,7 @@ required = {
     f"{top}/appinfo/info.xml",
     f"{top}/appinfo/database.xml",
     f"{top}/appinfo/routes.php",
+    *(f"{top}/reader/{path}" for path in ["fixed.mjs","pdf-reader.mjs","pdf-tools.mjs","pdfjs/pdf.mjs","pdfjs/pdf.worker.mjs","pdfjs/LICENSE","pdfjs/wasm/openjpeg.wasm"]),
     f"{top}/lib/AppInfo/Application.php",
     f"{top}/templates/main.php",
     f"{top}/js/{vue_script_asset}.mjs",
@@ -117,6 +118,7 @@ forbidden_files = {
 forbidden_suffixes = (".pyc", ".pyo", ".key", ".pem")
 allowed_root_files = {"README.md", "LICENSE", "CHANGELOG.md"}
 allowed_frontend_files = {
+    "css/fixed-page.css", "js/fixed-page.js",
     "css/library-reader-v3.css", "js/library-reader-v3.js", "js/library-reader-return-v1.js",
     "css/style.css", "css/ui-contract.css", "css/dashboard.css", "js/library-dashboard.js", f"css/{vue_style_asset}.css",
     "js/library-help.js", f"js/{vue_script_asset}.mjs",
@@ -212,6 +214,9 @@ with tarfile.open(archive, "r:gz") as tar:
         if member.isfile() and len(PurePosixPath(member.name).parts) >= 3
         and PurePosixPath(member.name).parts[1] in {"js", "css"}
     )
+    reader_bytes = sum(member.size for member in members if member.isfile() and member.name.startswith(top + "/reader/"))
+    if reader_bytes > 8 * 1024 * 1024:
+        errors.append(f"fixed-page reader asset budget exceeded: {reader_bytes}")
     if frontend_bytes > max_package_frontend_bytes:
         errors.append(f"package frontend budget exceeded: {frontend_bytes}/{max_package_frontend_bytes}")
 if errors:

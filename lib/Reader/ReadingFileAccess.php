@@ -15,7 +15,7 @@ use OCP\IDBConnection;
 /** Resolve an owned or explicitly shared publication without loading its detail record. */
 final class ReadingFileAccess {
     public const FORMATS = ['epub' => 'application/epub+zip', 'pdf' => 'application/pdf',
-        'cbz' => 'application/vnd.comicbook+zip', 'cbr' => 'application/vnd.comicbook-rar'];
+        'cbz' => 'application/vnd.comicbook+zip', 'cbr' => 'application/vnd.comicbook-rar', 'cb7' => 'application/x-7z-compressed'];
 
     public function __construct(private IDBConnection $db, private IRootFolder $root, private RootShareService $sharing) {}
 
