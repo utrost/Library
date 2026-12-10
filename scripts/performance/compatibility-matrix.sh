@@ -14,7 +14,7 @@ if [[ -n "$archive" ]]; then
     archive="$(realpath "$archive")"
 else
     mkdir -p "$out/stage/library"
-    for entry in appinfo lib templates css js l10n img README.md CHANGELOG.md LICENSE; do cp -a "$entry" "$out/stage/library/"; done
+    for entry in appinfo lib templates reader css js l10n img README.md CHANGELOG.md LICENSE; do cp -a "$entry" "$out/stage/library/"; done
     version=$(node -p "JSON.parse(require('fs').readFileSync('package.json')).version")
     node scripts/stage-release-frontend.mjs "$out/stage/library" "$version" > "$out/stage.log"
     archive="$out/library.tar.gz"

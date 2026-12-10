@@ -58,6 +58,7 @@ mkdir -p "$STAGE_DIR"
 tar \
   --exclude=.git \
   --exclude=.gitignore \
+  --exclude=.gitattributes \
   --exclude=.github \
   --exclude=.pytest_cache \
   --exclude=.venv \

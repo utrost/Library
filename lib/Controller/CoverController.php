@@ -89,7 +89,7 @@ class CoverController extends Controller {
             return $this->placeholderResponse('LIB', 'file-not-found');
         }
 
-        $cacheVersion = in_array(strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)), ['cbz', 'cbr'], true) ? 'v3-comic|' : 'v2|';
+        $cacheVersion = in_array(strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)), ['cbz', 'cbr', 'cb7'], true) ? 'v3-comic|' : 'v2|';
         $revision = hash('sha256', $cacheVersion . $file->getId() . '|' . $file->getEtag() . '|' . $source['cover_revision']);
         $this->thumbnailContext = [$userId, $itemId, $revision];
         if ($this->thumbnails === null || !$this->thumbnails->enabled()) {
@@ -144,7 +144,7 @@ class CoverController extends Controller {
                 'manual-cover', 'manual-cover-upload', 3600, $refreshRequested);
         }
 
-        if (strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)) === 'cbr') {
+        if (in_array(strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)), ['cbr', 'cb7'], true)) {
             $signature = $this->comicSignature($file);
             if (str_starts_with($signature, "7z\xBC\xAF\x27\x1C")) {
                 return $this->externalComicCover($file, $itemId, 'application/x-7z-compressed');

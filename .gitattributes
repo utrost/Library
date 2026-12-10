@@ -1,0 +1,3 @@
+reader/pdfjs/** linguist-vendored
+# Keep the original whitespace in third-party license notices.
+reader/pdfjs/**/LICENSE* -whitespace

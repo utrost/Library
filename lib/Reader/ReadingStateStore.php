@@ -8,6 +8,7 @@ use OCP\IDBConnection;
 /** Indexed, account-private state. A revision and adapter identify the meaning of each locator. */
 final class ReadingStateStore {
     public const EPUB = 'library-epub';
+    public const FIXED = 'library-fixed';
     public const HISTORY_LIMIT = 12;
 
     public function __construct(private IDBConnection $db, private ReaderPositions $legacy) {}
@@ -50,7 +51,7 @@ final class ReadingStateStore {
      * Return null for a conflict. Retrying the latest accepted event returns its existing token.
      */
     public function record(string $uid, int $item, string $adapter, string $expected, int $fileId,
-        string $revision, array $locator, string $device, string $event, ?int $clientTime): ?string {
+        string $revision, array $locator, string $device, string $event, ?int $clientTime, int $history = self::HISTORY_LIMIT): ?string {
         $state = $this->read($uid, $item, $adapter);
         $entry = ['format' => 1, 'event' => $event, 'device' => $device, 'fileId' => $fileId,
             'revision' => $revision, 'locator' => $locator, 'clientTime' => $clientTime];
@@ -62,7 +63,7 @@ final class ReadingStateStore {
         if (!hash_equals($state['version'], $expected)) return null;
 
         $entry['receivedAt'] = time();
-        $history = array_slice($state['events'], 0, self::HISTORY_LIMIT);
+        $history = array_slice($state['events'], 0, $history);
         array_unshift($history, $entry);
         $payload = json_encode($history, JSON_THROW_ON_ERROR);
         $version = bin2hex(random_bytes(32));

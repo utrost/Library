@@ -13,6 +13,8 @@ export function releaseFrontendFiles(_version) {
   const styleAsset = wiredAsset('VUE_STYLE_ASSET')
   return [
     'css/style.css',
+    'css/fixed-page.css',
+    'js/fixed-page.js',
     'css/library-reader-v3.css',
     'js/library-reader-v3.js',
     'js/library-reader-return-v1.js',

@@ -21,7 +21,7 @@ def test_scanner_suppresses_folder_metadata_opf_when_primary_publication_exists_
     assert "getDirectoryListing()" in scanner
     assert "!$node instanceof File" in scanner
     assert "strtolower(pathinfo($node->getName(), PATHINFO_EXTENSION))" in scanner
-    assert "['pdf', 'epub', 'cbz', 'cbr']" in scanner
+    assert "['pdf', 'epub', 'cbz', 'cbr', 'cb7']" in scanner
 
 
 def test_scanner_still_allows_standalone_opf_without_neighbor_primary_file():
