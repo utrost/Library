@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-import {readingTools,node,button,checkbox,json,storage,patternFor} from './reading-tools.mjs?v=6'
-import {excerpt,locate} from './passage-exchange.mjs?v=6'
+import {readingTools,node,button,checkbox,json,storage,patternFor} from './reading-tools.mjs?v=7'
+import {excerpt,locate} from './passage-exchange.mjs?v=7'
 const tr = message => globalThis.t?.('library',message) ?? message
 const blocks = new Set('article section div p h1 h2 h3 h4 h5 h6 ul ol li dl dt dd blockquote pre figure figcaption tr td th br hr'.split(' '))
 

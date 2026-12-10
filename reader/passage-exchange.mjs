@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-import {button,node,json} from './reading-tools.mjs?v=6'
+import {button,node,json} from './reading-tools.mjs?v=7'
 const tr=s=>globalThis.t?.('library',s)??s
 const digest=s=>typeof s==='string' && /^[a-f0-9]{64}$/.test(s)
 export function validEdition(e) {
