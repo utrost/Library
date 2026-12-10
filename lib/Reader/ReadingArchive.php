@@ -12,7 +12,7 @@ final class ReadingArchive {
     private const HASH_LIMIT = 1073741824;
 
     public function __construct(private IDBConnection $db, private ReadingStateStore $store,
-        private ReaderPositions $legacy, private OpdsLibrary $files) {}
+        private ReaderPositions $legacy, private ReadingFileAccess $files) {}
 
     public function clear(string $uid): void {
         // App data and SQL are separate stores. Clearing the legacy fallback first keeps retries safe.

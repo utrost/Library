@@ -12,6 +12,10 @@ final class ReadingStateStore {
 
     public function __construct(private IDBConnection $db, private ReaderPositions $legacy) {}
 
+    public static function checkpointId(array $entry): string {
+        return hash('sha256', json_encode($entry, JSON_THROW_ON_ERROR));
+    }
+
     /** Reading an old installation never rewrites data or enumerates the catalogue. */
     public function read(string $uid, int $item, string $adapter): array {
         $result = $this->db->executeQuery(

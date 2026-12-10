@@ -31,8 +31,8 @@ use Throwable;
 
 class PageController extends Controller {
     private const APP_VERSION = '0.4.0-rc.2';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-4-0-rc-2-compact-list-table-cover-96-fit-v14';
-    public const VUE_STYLE_ASSET = 'library-vue-0-4-0-rc-2-compact-list-table-cover-96-fit-v14';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-4-0-rc-2-compact-list-table-cover-96-fit-v15';
+    public const VUE_STYLE_ASSET = 'library-vue-0-4-0-rc-2-compact-list-table-cover-96-fit-v15';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -443,14 +443,16 @@ class PageController extends Controller {
     private function buildHomeState(string $userId): array {
         $activeFilters = $this->catalogueFiltersFromRequest();
         $rows = $userId !== '' ? $this->itemService->homeRows($userId, 8) : ['continueReading' => [], 'recentlyAdded' => []];
-        $allItems = array_values(array_merge($rows['continueReading'], $rows['recentlyAdded']));
+        $allItems = array_values(array_filter(array_merge($rows['continueReading'], $rows['recentlyAdded']),
+            static fn(array $item): bool => empty($item['shared'])));
         $tags = $this->fileTagService->tagsForItems($allItems);
         $enrichedById = [];
         foreach ($this->enrichItemsForVue($userId, $allItems, $tags, false) as $item) {
             $enrichedById[(int)$item['id']] = $item;
         }
         $enrichRow = static fn (array $row): array => array_values(array_map(
-            static fn (array $item): array => $enrichedById[(int)$item['id']] + array_intersect_key($item, ['readingActivity' => true]),
+            static fn (array $item): array => !empty($item['shared']) ? $item :
+                $enrichedById[(int)$item['id']] + array_intersect_key($item, ['readingActivity' => true]),
             $row,
         ));
         $catalogueRootUrl = $this->urlGenerator->linkToRoute('library.page.index');

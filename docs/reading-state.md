@@ -14,7 +14,7 @@ The version 1 envelope records the Nextcloud file ID, a revision derived from it
 
 A position only has meaning for a particular resource. Library's native locator uses a digest of the package-relative resource path and stores no passage text. Readium documents a related resource-and-location model. [Readium locators](https://readium.org/architecture/models/locators/)
 
-On every read or save, Library resolves the publication in the signed-in account and checks the live file. A rename can retain the position when the publication, file ID and revision remain stable. An ETag change starts a new reading view at the beginning. Earlier checkpoints retain their original revision. Filename, ISBN, external protocol hashes and title alone cannot authorize or relocate a position. Shared publications that use the Files handoff do not produce built-in reader positions.
+On every read or save, Library resolves the publication in the signed-in account and checks the live file. A rename can retain the position when the publication, file ID and revision remain stable. An ETag change starts a new reading view at the beginning. Earlier checkpoints retain their original revision. Filename, ISBN, external protocol hashes and title alone cannot authorize or relocate a position. A recipient can save a private position when reading through an active Files share or selected-book grant. Opening a separate Files viewer records no Library checkpoint.
 
 ## Conflicts and recovery
 
@@ -24,9 +24,13 @@ The additive migration creates an empty, indexed table. A reader opening an olde
 
 ## Continue reading and recover a previous place
 
-Home shows books with saved positions first. **Resume reading** opens that exact edition in the built-in reader. Recently opened books without a checkpoint retain their **Open** action. The native Dashboard includes the saved section on its Library widget.
+Home shows the most recently reported place for each accessible book, followed by recently opened publications. Book details can show both the Library and KOReader places. The Dashboard widget shows the reporting reader, its section or percentage, device when supplied and the time Library received that checkpoint. The separate device activity screen records successful transport requests too. A device can pull a place without reporting any new reading.
 
-In Book details, **Reading history** lists the section, block, available character offset, device identifier and the server's receipt time. Choose **Restore this place**, then **Resume reading**. Restoring adds a checkpoint and keeps the previous place in the bounded history. A concurrent change refreshes the list so you can choose again. A changed file revision leaves older places visible for reference.
+**Resume reading** opens a Library EPUB at its current passage. KOReader reports its own percentage and, for paged PDFs, its page number. On a paired edition, open that book on the device and pull progress in KOReader. The ordinary **Open** action remains available. Books opened without a checkpoint have no inferred percentage.
+
+In Book details, expand **Reading history** for the reader you want. Choose **Restore this place**, then resume in Library or pull progress in KOReader. Restoring adds a checkpoint to that reader’s history, with the previous place still available. If another device reported a change while the chooser was open, the list refreshes and asks you to choose again. A revoked grant removes access to the book and its history through that grant.
+
+The disposable identity test moves and renames a real EPUB, creates a byte-identical copy, edits its embedded metadata, then deletes and replaces the source at the same path. The moved file kept both readers’ positions. The copy had its own Library history and KOReader declined the ambiguous pairing. Metadata write-back invalidated only the changed edition. Same-path replacement kept the logical publication in this test and exposed the earlier checkpoint as belonging to an older revision. The original last-opened time, manual reading status and list membership survived. The PDF fixture also retained a KOReader page and percentage. [File identity integration test](../scripts/smoke-reading-identity.sh)
 
 ## Export, restore and clear positions
 
