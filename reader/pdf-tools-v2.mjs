@@ -1,5 +1,5 @@
-import {patternFor} from './reading-tools.mjs?v=6'
-import {post, request} from './fixed-v2.mjs?v=6'
+import {patternFor} from './reading-tools.mjs?v=7'
+import {post, request} from './fixed-v2.mjs?v=7'
 
 const el = id => document.getElementById(id)
 function button(label, action) {

@@ -1964,6 +1964,7 @@ OC.L10N.register(
         "Previous screen": "الشاشة السابقة",
         "Next screen": "الشاشة التالية",
         "Device access": "صلاحية الجهاز",
+        "RustReader linked notes": "ملاحظات RustReader المرتبطة",
         "RustReader passage exchange": "تبادل مواضع القراءة مع RustReader",
         "Synced reading places": "مواضع القراءة المتزامنة",
         "Check synced places": "عرض المواضع المتزامنة",

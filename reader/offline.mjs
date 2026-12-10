@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-import {button,node,json,checkbox} from './reading-tools.mjs?v=6'
-import {saveFile} from './passage-exchange.mjs?v=6'
-import {collect} from './dictionary.mjs?v=6'
+import {button,node,json,checkbox} from './reading-tools.mjs?v=7'
+import {saveFile} from './passage-exchange.mjs?v=7'
+import {collect} from './dictionary.mjs?v=7'
 const tr=s=>globalThis.t?.('library',s)??s
 const MiB=1024*1024
 async function saved(key,value) {
