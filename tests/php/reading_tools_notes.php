@@ -39,6 +39,29 @@ $retry=$svc->quotation($uid,$id,$fid,$text,$preview['digest']);
 check($retry['appended'] && $file->getContent()===$after."\nLater edit",'retry acknowledges a single append and preserves later edits');
 try { $svc->quotation($uid,$id,$source['file']->getId(),$text,''); throw new RuntimeException('unlinked write accepted'); }
 catch (NotPermittedException) { check(true,'unlinked read-only source denied'); }
+$exchange=Server::get(\OCA\Library\Reader\PassageExchange::class);
+$edition=$exchange->edition($uid,$id,$source['revision']);
+unset($edition['previousBinding']);
+$point=['kind'=>'epub','section'=>1,'resource'=>hash('sha256','Book/Text/two.xhtml'),
+    'quote'=>'Passage 17. The river turned beneath the old stone bridge.'];
+$token=['protocol'=>'library-passage','version'=>1,'edition'=>$edition,'point'=>$point];
+$review=fn(array $p,string $digest)=>$exchange->withPassage($uid,$id,$source['revision'],$p,
+    fn(array $verified)=>$svc->linkedQuotation($uid,$id,$fid,$verified,"First line.\nSecond line.",$digest));
+$before=$file->getContent();
+$p=$review($token,'');
+$fragment=parse_url($p['url'], PHP_URL_FRAGMENT);
+check($file->getContent()===$before && str_starts_with($fragment,'library-place=')
+    && json_decode(rawurldecode(substr($fragment,14)),true)===$token
+    && str_contains($p['citation'],'Section 2'),'review contains a return link for this exact edition and passage');
+$wrong=$token;
+$wrong['edition']['binding']=str_repeat('0',64);
+try { $review($wrong,$p['digest']); throw new RuntimeException('foreign edition accepted'); }
+catch (DomainException) { check($file->getContent()===$before,'wrong edition cannot write'); }
+$review($token,$p['digest']);
+$added=substr($file->getContent(),strlen($before));
+$review($token,$p['digest']);
+check($file->getContent()===$before.$added && str_contains($added,"    First line.\n    Second line.")
+    && str_contains($added,$p['url']),'confirmation retries preserve one multiline quotation and its link');
 $store=Server::get(ReadingStateStore::class);
 $entries=ReaderAnnotations::read($store,$uid,$id,$source['revision'],false);
 $old=['id'=>bin2hex(random_bytes(16)),'kind'=>'bookmark','revision'=>hash('sha256','old edition'),

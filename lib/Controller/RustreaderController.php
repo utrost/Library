@@ -68,7 +68,7 @@ final class RustreaderController extends Controller {
     public function notes(int $fileId,string $revision): JSONResponse {
         return $this->authenticated($fileId,function($uid,$item) use ($revision) {
             $this->exchange->edition($uid,$item,$revision);
-            return ['notes'=>$this->notes->list($uid,$item)];
+            return ['notes'=>array_values(array_filter($this->notes->list($uid,$item),static fn($note)=>$note['writable']))];
         },true);
     }
 
