@@ -47,7 +47,7 @@ def test_user_guide_names_implemented_workflows_and_non_goals():
         "built-in reader for EPUBs on supported personal shelves",
         "built-in PDF or comic reading",
         "Reading appearance",
-        "OCR or full-text document search",
+        "a built-in OCR engine or full-text document search",
         "internet metadata lookup",
     ]:
         assert phrase in guide
