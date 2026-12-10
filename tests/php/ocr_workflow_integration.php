@@ -11,6 +11,17 @@ use OCP\Files\IRootFolder;
 set_exception_handler(static function (Throwable $e): void { fwrite(STDERR,$e->getMessage().PHP_EOL.$e->getTraceAsString().PHP_EOL); exit(1); });
 function verify(bool $ok,string $why): void { if (!$ok) throw new RuntimeException($why); }
 function conflict(callable $fn): void { try { $fn(); } catch (\DomainException|\OutOfBoundsException|\OCA\Library\Exception\MetadataConflictException) { return; } throw new RuntimeException('Expected refusal'); }
+if (($argv[1] ?? '') === '--verify-revoked') {
+    $reader = Server::get(IUserManager::class)->get($argv[2]);
+    verify($reader !== null, 'recipient exists');
+    Server::get(IUserSession::class)->setUser($reader);
+    try {
+        Server::get(OcrWorkflow::class)->detail($reader->getUID(), (int)$argv[3]);
+    } catch (\OutOfBoundsException $e) {
+        exit(0);
+    }
+    throw new RuntimeException('Revoked book remained visible on the next request');
+}
 $uid='ocr-'.bin2hex(random_bytes(5));
 $password=bin2hex(random_bytes(16));
 $user=Server::get(IUserManager::class)->createUser($uid,$password);
@@ -125,8 +136,10 @@ verify(!$review['canReplace'],'read-only source is ineligible for replacement');
 $service->decision($recipient,$row['id'],'keep',$review['reviewId']);
 Server::get(IUserSession::class)->setUser($user);
 $manager->deleteShare($share);
-Server::get(IUserSession::class)->setUser($reader);
-conflict(fn()=>$service->detail($recipient,$readerIds[0]));
+// A new Nextcloud request rebuilds the recipient's Files mount cache.
+$check = proc_open([PHP_BINARY, __FILE__, '--verify-revoked', $recipient, (string)$readerIds[0]],
+    [0 => STDIN, 1 => STDOUT, 2 => STDERR], $pipes);
+verify(is_resource($check) && proc_close($check) === 0, 'next recipient request rejected');
 Server::get(IUserSession::class)->setUser($user);
 $job=$service->start($uid,[$ids[0]],'export','OCR','');
 while ($service->advance()) {}
