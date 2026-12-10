@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-import {button,node,storage} from './reading-tools.mjs?v=6'
-import {definition,localDictionary} from './dictionary.mjs?v=6'
+import {button,node,storage} from './reading-tools.mjs?v=7'
+import {definition,localDictionary} from './dictionary.mjs?v=7'
 const tr=s=>globalThis.t?.('library',s)??s
 
 function safeLanguage(code){try{return Intl.getCanonicalLocales(code||[])[0]}catch{return undefined}}

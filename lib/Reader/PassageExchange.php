@@ -84,12 +84,12 @@ final class PassageExchange {
         } finally { $lease->close(); }
     }
 
-    public function publish(string $uid,int $item,string $revision,string $expected,array $passage,string $device): array {
+    /** Keep the readable edition leased through the operation using its verified token. */
+    public function withPassage(string $uid,int $item,string $revision,array $passage,callable $action): array {
         $lease=$this->lease($uid,$item,$revision);
         try {
             if (($passage['protocol']??null)!=='library-passage' || ($passage['version']??null)!==1
-                || !is_array($passage['point']??null) || !is_array($passage['edition']??null)
-                || !preg_match('/^[a-f0-9]{64}$/D',$expected)) throw new \InvalidArgumentException();
+                || !is_array($passage['point']??null) || !is_array($passage['edition']??null)) throw new \InvalidArgumentException();
             $file=$lease->file;
             $point=$this->point($passage['point'],strtolower(pathinfo($file->getName(),PATHINFO_EXTENSION))==='epub');
             $edition=$this->identity($uid,$file,$revision);
@@ -98,10 +98,17 @@ final class PassageExchange {
             unset($edition['previousBinding']);
             foreach (['revision','file','bytes','sha256'] as $k) if (($given[$k]??null)!==$edition[$k]) throw new \DomainException();
             $token=['protocol'=>'library-passage','version'=>1,'edition'=>$edition,'point'=>$point];
+            return $action($token,$file);
+        } finally { $lease->close(); }
+    }
+
+    public function publish(string $uid,int $item,string $revision,string $expected,array $passage,string $device): array {
+        if (!preg_match('/^[a-f0-9]{64}$/D',$expected)) throw new \InvalidArgumentException();
+        return $this->withPassage($uid,$item,$revision,$passage,function($token,$file) use ($uid,$item,$revision,$expected,$device) {
             $event=substr(hash('sha256',$expected.json_encode($token,JSON_THROW_ON_ERROR)),0,32);
             $next=$this->states->record($uid,$item,self::ADAPTER,$expected,(int)$file->getId(),$revision,$token,$device,$event,null,5);
             if ($next===null) throw new \DomainException();
             return ['protocol'=>'library-passage','version'=>1,'generation'=>$next];
-        } finally { $lease->close(); }
+        });
     }
 }

@@ -254,7 +254,13 @@
             location.assign(link.href)
         })
         if (state.toolsModule) import(state.toolsModule).then(module=>module.start({...state,item:shell.dataset.item,epub:true},
-            article,view,()=>{recordScroll();return flush()},()=>captureAnchor()?.range)).catch(()=>{})
+            article,view,()=>{recordScroll();return flush()},()=>captureAnchor()?.range,()=>{
+                // A late resize must restore the revealed passage, even before its scroll event.
+                rememberLayout()
+                anchor=captureAnchor()
+                pending=checkpoint()
+                schedule()
+            })).catch(()=>{})
         for (const [panel, other] of [[appearance, contents], [contents, appearance]]) {
             panel.addEventListener('toggle', () => { if (panel.open) other.open = false })
         }

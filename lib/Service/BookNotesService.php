@@ -25,7 +25,7 @@ final class BookNotesService {
         $out=[];
         foreach ($rows as $row) {
             $file=$this->file($uid,(int)$row['file_id']);
-            $out[]=['id'=>(int)$row['file_id'],'name'=>$file?->getName(),'url'=>$file ? $this->urls->getAbsoluteURL('/f/'.$file->getId()) : null,'available'=>$file!==null];
+            $out[]=['id'=>(int)$row['file_id'],'name'=>$file?->getName(),'url'=>$file ? $this->urls->getAbsoluteURL('/f/'.$file->getId()) : null,'available'=>$file!==null,'writable'=>$file?->isUpdateable() ?? false];
         }
         return $out;
     }
@@ -74,6 +74,22 @@ final class BookNotesService {
         // If relationship storage fails, the document is retained in Files; never delete user content as cleanup.
         return $this->attach($uid,$itemId,$file->getId());
     }
+    public function linkedQuotation(string $uid,int $itemId,int $noteId,array $passage,string $text,string $digest): array {
+        if (trim($text)==='' || strlen($text)>24000 || !mb_check_encoding($text,'UTF-8')
+            || preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/',$text)) throw new \InvalidArgumentException();
+        $book=$this->books->require($uid,$itemId);
+        $point=$passage['point'];
+        $epub=$point['kind']==='epub';
+        $ref=$epub ? 'Section '.($point['section']+1) : 'Page '.$point['page'];
+        $citation=implode(' · ',array_filter([$book['title'],$book['creators'],$ref]));
+        $url=$this->urls->linkToRouteAbsolute($epub?'library.reader.show':'library.fixed_reader.show',['itemId'=>$itemId])
+            .'#library-place='.rawurlencode(json_encode($passage,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));
+        // Indent source material as literal Markdown. Only the server-generated return link is active.
+        $literal=str_replace(["\r\n","\r"],"\n",$text."\n\n".$citation);
+        $addition='    '.str_replace("\n","\n    ",$literal)."\n\n<".$url.'>';
+        return $this->quotation($uid,$itemId,$noteId,$addition,$digest)+['citation'=>$citation,'url'=>$url];
+    }
+
     /** Bind confirmation to the destination bytes and the exact reviewed addition. */
     public function quotation(string $uid,int $itemId,int $fileId,string $text,string $digest): array {
         if ($text==='' || strlen($text)>48000) throw new \LengthException();
@@ -91,10 +107,25 @@ final class BookNotesService {
             $before=stream_get_contents($stream,2097153);
             if ($before===false || strlen($before)>2097152 || !feof($stream)) throw new \LengthException();
             $token=hash('sha256',json_encode([$uid,$itemId,$fileId,$text,hash('sha256',$before)],JSON_THROW_ON_ERROR));
-            if ($digest==='') return ['digest'=>$token,'name'=>$file->getName()];
-            if (!hash_equals($token,$digest)) throw new \DomainException();
-            if (fseek($stream,0,SEEK_END)!==0) throw new \OCP\Files\NotPermittedException();
             $addition="\n\n".$text."\n";
+            if ($digest==='') {
+                if (strlen($before)+strlen($addition)>2097152) throw new \LengthException();
+                return ['digest'=>strlen($before).':'.$token,'name'=>$file->getName()];
+            }
+            if (preg_match('/^(0|[1-9]\d{0,6}):([0-9a-f]{64})$/D',$digest,$parts)) {
+                $size=(int)$parts[1];
+                $digest=$parts[2];
+                if ($size<strlen($before)) {
+                    $original=substr($before,0,$size);
+                    $prior=hash('sha256',json_encode([$uid,$itemId,$fileId,$text,hash('sha256',$original)],JSON_THROW_ON_ERROR));
+                    if (hash_equals($prior,$digest) && substr($before,$size,strlen($addition))===$addition)
+                        return ['appended'=>true];
+                }
+                if ($size!==strlen($before)) throw new \DomainException();
+            }
+            if (!hash_equals($token,$digest)) throw new \DomainException();
+            if (strlen($before)+strlen($addition)>2097152) throw new \LengthException();
+            if (fseek($stream,0,SEEK_END)!==0) throw new \OCP\Files\NotPermittedException();
             if (fwrite($stream,$addition)!==strlen($addition) || !fflush($stream)) {
                 ftruncate($stream,strlen($before));
                 throw new \RuntimeException('note_write_failed');
