@@ -464,19 +464,31 @@ final class RootShareService {
 
     /** @return array<int, array<string, mixed>> */
     public function received(string $recipient): array {
+        return $this->receivedPage($recipient, 0, 100)['items'];
+    }
+
+    /** @return array{items:array<int,array<string,mixed>>,nextCursor:?int} */
+    public function receivedPage(string $recipient, int $before, int $limit = 24): array {
+        $limit = max(1, min(100, $limit));
+        $parameters = [$recipient];
+        $cursor = '';
+        if ($before > 0) {
+            $cursor = ' AND s.id < ?';
+            $parameters[] = $before;
+        }
         $result = $this->db->executeQuery('SELECT s.*,r.path,r.label,r.enabled FROM *PREFIX*library_root_shares s '
             . 'INNER JOIN *PREFIX*library_roots r ON r.id=s.root_id AND r.user_id=s.owner_user_id AND r.enabled=TRUE '
-            . 'WHERE s.recipient_user_id=? AND s.revoked_at IS NULL ORDER BY s.id DESC LIMIT 101', [$recipient]);
-        $rows = $result->fetchAll();
-        $result->closeCursor();
+            . 'WHERE s.recipient_user_id=? AND s.revoked_at IS NULL' . $cursor
+            . ' ORDER BY s.id DESC LIMIT ' . ($limit + 1), $parameters);
+        try { $rows = $result->fetchAll(); } finally { $result->closeCursor(); }
         $visible = [];
-        foreach (array_slice($rows, 0, 100) as $row) {
+        foreach (array_slice($rows, 0, $limit) as $row) {
             $grant = $this->presentGrant($row);
             if (in_array($grant['status'], ['ready', 'awaiting-acceptance'], true)) {
                 $visible[] = $grant;
             }
         }
-        return $visible;
+        return ['items'=>$visible, 'nextCursor'=>count($rows) > $limit ? (int)$rows[$limit - 1]['id'] : null];
     }
 
     /** @return array<string, mixed>|null */
@@ -505,7 +517,6 @@ final class RootShareService {
             || ($search !== '' && (mb_strlen($search) < 3 || mb_strlen($search) > 100))) {
             throw new \InvalidArgumentException('invalid_search');
         }
-        $pattern = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($search)) . '%';
         $libraryOnly = ($grant['access_mode'] ?? 'files') === 'library_only';
         $query = 'SELECT i.id,i.title,i.subtitle,i.creators,i.publisher,i.publication_date,f.file_id,f.cached_path,f.extension '
             . 'FROM *PREFIX*library_items i INNER JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id ';
@@ -519,14 +530,22 @@ final class RootShareService {
             // The recipient sees canonical author names when a book's author
             // links are ready. Search those same names; source credits are the
             // fallback only while links are absent or still pending.
+            // SQLite's LOWER only folds ASCII. Nextcloud registers regexp_substr on
+            // SQLite; a quoted Unicode code point per character keeps the query literal.
+            $unicodeSqlite = $this->db->getDatabaseProvider() === 'sqlite' && preg_match('/[^\x00-\x7f]/', $search);
+            $matches = static fn(string $column): string => $unicodeSqlite
+                ? "REGEXP_SUBSTR($column, ?) <> ''" : "LOWER($column) LIKE ? ESCAPE '!'";
+            $pattern = $unicodeSqlite
+                ? '(*UTF)(*UCP)(?i)' . implode('', array_map(static fn(string $c): string => sprintf('\x{%x}', mb_ord($c)), mb_str_split($search)))
+                : '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($search)) . '%';
             $matchedAuthors = 'SELECT l.item_id FROM *PREFIX*library_item_authors l '
                 . 'INNER JOIN *PREFIX*library_authors a ON a.id=l.author_id AND a.user_id=l.user_id '
-                . "WHERE l.user_id=? AND LOWER(a.display_name) LIKE ? ESCAPE '!'";
-            $query .= "AND (LOWER(i.title) LIKE ? ESCAPE '!' "
+                . 'WHERE l.user_id=? AND ' . $matches('a.display_name');
+            $query .= 'AND (' . $matches('i.title') . ' '
                 . "OR (i.author_sync_status IN (0,2) AND i.id IN ({$matchedAuthors})) "
                 . "OR ((i.author_sync_status NOT IN (0,2) OR NOT EXISTS (SELECT 1 FROM *PREFIX*library_item_authors l "
                 . "WHERE l.user_id=i.user_id AND l.item_id=i.id)) "
-                . "AND LOWER(i.creators) LIKE ? ESCAPE '!')) ";
+                . 'AND ' . $matches('i.creators') . ')) ';
             array_push($params, $pattern, (string)$grant['owner_user_id'], $pattern, $pattern);
         }
         $result = $this->db->executeQuery($query . 'ORDER BY i.id ASC LIMIT 81', $params);
