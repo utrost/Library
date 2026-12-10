@@ -10,7 +10,7 @@ test('OPDS device login, acquisition, private history and revocation @reading-ap
   const label = 'OPDS test ' + Date.now()
   const user = process.env.PW_USER!
   const password = process.env.PW_OPDS_APP_PASSWORD!
-  await panel.getByLabel('Device name').fill(label)
+  await panel.getByLabel('Device name', {exact:true}).fill(label)
   await panel.getByLabel('Nextcloud app password').fill(password)
   await panel.getByRole('button', {name:'Connect reader'}).click()
   const device = panel.getByRole('listitem').filter({hasText:label})

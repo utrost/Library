@@ -59,7 +59,9 @@ final class OpdsController extends Controller {
     public function index(string $view = 'root', int $group = 0, int $after = 0, string $q = ''): Response {
         return $this->authenticated(function (string $uid) use ($view,$group,$after,$q) {
             $feed = $this->library->feed($uid,$view,$group,$after,$q);
-            $xml = OpdsDocument::feed($feed,$this->library->url(),$this->urls->linkToRouteAbsolute('library.opds.search'));
+            $scope = $group > 0 ? ['view'=>$view, 'group'=>$group] : [];
+            $search = $this->urls->linkToRouteAbsolute('library.opds.search', $scope);
+            $xml = OpdsDocument::feed($feed, $this->library->url(), $search);
             return new DataDisplayResponse($xml,200,['Content-Type'=>OpdsDocument::type($feed['acquisition']) . ';charset=utf-8']);
         });
     }
@@ -67,9 +69,9 @@ final class OpdsController extends Controller {
     #[PublicPage]
     #[NoCSRFRequired]
     #[BruteForceProtection(action: 'library-reader-connection')]
-    public function search(): Response {
-        return $this->authenticated(function () {
-            $template = $this->library->url(['view'=>'books']) . '&q={searchTerms}';
+    public function search(string $view = 'books', int $group = 0): Response {
+        return $this->authenticated(function (string $uid) use ($view, $group) {
+            $template = $this->library->searchTemplate($uid, $view, $group);
             return new DataDisplayResponse(OpdsDocument::search($template),200,['Content-Type'=>'application/opensearchdescription+xml']);
         });
     }
