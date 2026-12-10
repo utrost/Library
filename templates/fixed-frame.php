@@ -1,5 +1,6 @@
 <?php
 style('library', 'fixed-page-v2');
+style('library', 'reader-parity');
 script('library', 'fixed-page-v2');
 ?>
 <main id="fixed-reader" data-config="<?php p(json_encode($_['config'], JSON_THROW_ON_ERROR)); ?>">

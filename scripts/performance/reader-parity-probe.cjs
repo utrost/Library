@@ -35,7 +35,15 @@ async function run(){
         }
         await page.goto(url('Reader-2.epub','read')+'?chapter=0')
         await page.locator('#reading-tools').click()
-        let box=await group(page,'Offline dictionary')
+        let box=await group(page,'Search or extract a range')
+        await box.getByLabel('Find',{exact:true}).fill('Passage [0-9]+')
+        await box.getByLabel('Regular expression').check()
+        await box.getByLabel('First section or page').fill('2')
+        await press(box,'Search');await box.locator('ol li').first().waitFor()
+        await press(box,'Save search');assert.equal(await box.getByLabel('Saved searches').locator('option').count()>=2,true)
+        await press(box,'Preview text range');await page.waitForFunction(()=>Array.from(document.querySelectorAll('dialog textarea')).some(el=>el.value.includes('old stone bridge')))
+        assert.match(await box.getByLabel('Preview',{exact:true}).inputValue(),/old stone bridge/)
+        box=await group(page,'Offline dictionary')
         await box.getByLabel('Choose a local dictionary').setInputFiles({name:'fixture.tsv',mimeType:'text/plain',buffer:Buffer.from('Brücke\tBridge across water\n')})
         await box.getByText('fixture.tsv',{exact:true}).waitFor()
         await box.getByLabel('Word',{exact:true}).fill('Brücke');await press(box,'Look up');await box.getByText('Bridge across water').waitFor()
@@ -99,6 +107,25 @@ async function run(){
             await page.locator('#reading-tools').click()
             await receive(await group(page,'Exchange reading place'),path.join(dir,'epub.json'));await page.waitForURL(/chapter=0/)
         }
+        const tts=await browser.newContext({baseURL,storageState:await ctx.storageState()})
+        try{
+            await tts.addInitScript(()=>{
+                const engine=new EventTarget()
+                engine.getVoices=()=>[{voiceURI:'local',name:'Fixture',lang:'en',localService:true},{voiceURI:'external',name:'External',lang:'en',localService:false}]
+                engine.speak=u=>{window.lastVoice={name:u.voice.name,text:u.text,rate:u.rate};u.onstart()}
+                engine.cancel=()=>{window.stopped=true}
+                Object.defineProperty(window,'speechSynthesis',{value:engine})
+                Object.defineProperty(window,'SpeechSynthesisUtterance',{value:class{constructor(text){this.text=text}}})
+            })
+            const speech=await tts.newPage();speech.on('pageerror',e=>console.error('Voice fixture:',e.message));await speech.goto(url('Reader-2.epub','read')+'?chapter=1')
+            await speech.locator('#reading-tools').click()
+            const voice=speech.locator('dialog details').filter({has:speech.getByText('Read aloud',{exact:true})})
+            await voice.locator('summary').click();await voice.getByLabel('Installed voice').locator('option[value=local]').waitFor({state:'attached'});assert.equal(await voice.getByLabel('Installed voice').locator('option').count(),1)
+            await voice.getByLabel('Reading speed').selectOption('1.5')
+            await press(voice,'Read from passage');await speech.waitForFunction(()=>window.lastVoice?.rate===1.5)
+            await speech.keyboard.press('Alt+Shift+r');await speech.waitForFunction(()=>window.stopped===true)
+            await speech.keyboard.press('Alt+Shift+r');assert.ok(await speech.evaluate(()=>CSS.highlights.has('reading-match')))
+        }finally{await tts.close()}
         console.log('Verified edition rejection, offline dictionary, offline EPUB navigation and return, PDF passage, figure PNG and selected-page OCR.')
     }finally{await browser.close()}
 }
