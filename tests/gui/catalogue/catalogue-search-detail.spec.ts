@@ -74,3 +74,24 @@ test('searches for a deterministic publication and opens and closes its details 
   await attachCheckpoint(page, testInfo, 'catalogue-list-view', '[data-library-catalogue-list-scroll]')
   browserFailures.assertNone()
 })
+
+test('opens the exact subject from expanded book details @catalogue @detail', async ({ page }) => {
+  const itemId = requiredPositiveIntegerEnvironment('PW_ITEM_ID')
+  const subject = 'Art & design + édition #2'
+  await login(page)
+  await page.route(`**/items/${itemId}/sidebar`, async route => {
+    const response = await route.fetch()
+    const detail = await response.json()
+    detail.item.subjects = ['Architecture', 'Drawing', 'Painting', subject]
+    await route.fulfill({ response, json: detail })
+  })
+  await page.goto(`/apps/library/?details=${itemId}`)
+  const subjects = page.locator('.library-full-details-chips')
+  await expect(subjects.getByRole('link')).toHaveCount(3)
+  await subjects.getByRole('button', { name: 'Show all (4)' }).click()
+  const link = subjects.getByRole('link', { name: subject, exact: true })
+  await link.focus()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(url => url.searchParams.get('subject') === subject && !url.searchParams.has('details'))
+  await expect(page.locator('#library-subject-search')).toHaveValue(subject)
+})

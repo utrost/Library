@@ -853,7 +853,8 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
           <p v-if="headerFacts.length">{{ headerFacts.join(' · ') }}</p>
           <div v-if="subjects.length" class="library-full-details-chips">
             <strong>{{ t('library', 'Subjects') }}</strong>
-            <span v-for="subject in (expandedSubjects ? subjects : subjects.slice(0, 3))" :key="subject" class="library-full-details-chip">{{ subject }}</span>
+            <a v-for="subject in (expandedSubjects ? subjects : subjects.slice(0, 3))" :key="subject"
+              :href="`${catalogueUrl}?subject=${encodeURIComponent(subject)}`" class="library-full-details-chip"><bdi dir="auto">{{ subject }}</bdi></a>
             <button v-if="subjects.length > 3" type="button" :aria-expanded="expandedSubjects" @click="expandedSubjects = !expandedSubjects">{{ expandedSubjects ? t('library', 'Show less') : t('library', 'Show all ({count})', { count: subjects.length }) }}</button>
           </div>
           <p v-if="reviewList(item.classifications).length"><strong>{{ t('library', 'Classifications') }}</strong> {{ reviewList(item.classifications).join(' · ') }}</p>
@@ -1076,6 +1077,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
 .library-full-details-identifier select { max-width: 100px; }
 .library-full-details-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
 .library-full-details-chip { display: inline-flex; gap: 5px; align-items: center; border-radius: 18px; padding: 3px 8px; background: var(--color-background-dark); }
+a.library-full-details-chip { text-decoration: underline; }
 .library-full-details-chip button { border: 0; background: transparent; cursor: pointer; }
 .library-full-details-comments { list-style: none; padding: 0; }
 .library-full-details-comments li { border-bottom: 1px solid var(--color-border); padding: 8px 0; overflow-wrap: anywhere; }
