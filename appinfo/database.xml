@@ -1747,4 +1747,36 @@
             <index><name>lib_provider_file_item</name><field><name>user_id</name></field><field><name>item_id</name></field></index>
         </declaration>
     </table>
+    <table>
+        <name>*dbprefix*library_ocr_state</name>
+        <declaration>
+            <field><name>user_id</name><type>string</type><length>64</length><notnull>true</notnull></field>
+            <field><name>item_id</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>file_id</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>etag</name><type>string</type><length>128</length><notnull>true</notnull></field>
+            <field><name>quality</name><type>string</type><length>16</length><notnull>true</notnull></field>
+            <field><name>manual</name><type>integer</type><default>0</default><notnull>true</notnull></field>
+            <field><name>evidence</name><type>text</type><notnull>true</notnull></field>
+            <index><name>primary</name><primary>true</primary><unique>true</unique><field><name>user_id</name></field><field><name>item_id</name></field></index>
+        </declaration>
+    </table>
+    <table>
+        <name>*dbprefix*library_ocr_tasks</name>
+        <declaration>
+            <field><name>id</name><type>string</type><length>32</length><notnull>true</notnull></field>
+            <field><name>batch</name><type>string</type><length>32</length><notnull>true</notnull></field>
+            <field><name>user_id</name><type>string</type><length>64</length><notnull>true</notnull></field>
+            <field><name>action</name><type>string</type><length>12</length><notnull>true</notnull></field>
+            <field><name>status</name><type>string</type><length>16</length><notnull>true</notnull></field>
+            <field><name>item_id</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>etag</name><type>string</type><length>128</length><default></default><notnull>true</notnull></field>
+            <field><name>file_id</name><type>bigint</type><default>0</default><notnull>true</notnull></field>
+            <field><name>created</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>payload</name><type>text</type><notnull>true</notnull></field>
+            <index><name>primary</name><primary>true</primary><unique>true</unique><field><name>id</name></field></index>
+            <index><name>lib_ocr_pending</name><field><name>status</name></field><field><name>created</name></field></index>
+            <index><name>lib_ocr_item</name><field><name>user_id</name></field><field><name>item_id</name></field><field><name>status</name></field></index>
+            <index><name>lib_ocr_batch</name><field><name>user_id</name></field><field><name>batch</name></field></index>
+        </declaration>
+    </table>
 </database>
