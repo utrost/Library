@@ -17,7 +17,8 @@ final class OcrWorkflow {
         try { return $r->fetchAll(); } finally { $r->closeCursor(); }
     }
     private function locked(string $uid,callable $fn): mixed {
-        $key='library-ocr-'.hash('sha256',$uid);
+        // Nextcloud's database lock provider stores keys in a 64-character column.
+        $key='library-ocr-'.substr(hash('sha256',$uid),0,52);
         $this->locks->acquireLock($key,ILockingProvider::LOCK_EXCLUSIVE);
         try { return $fn(); } finally { $this->locks->releaseLock($key,ILockingProvider::LOCK_EXCLUSIVE); }
     }
