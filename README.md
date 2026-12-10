@@ -95,7 +95,7 @@ Checks: `npm run check` and `npm run smoke:release-package`. For GUI workflows, 
 
 ## What's next
 
-The reader roadmap tracks built-in reading tools, PDF and comic reading, offline access and RustReader interoperability after the first EPUB milestone. Each phase has its own acceptance issues. [Reader roadmap](docs/built-in-reader-roadmap.md) · [Project roadmap](docs/roadmap.md)
+Library’s development reader includes EPUB, PDF and comics, trusted-device offline reading and opt-in reading-place exchange with RustReader. [Usage and limits](docs/rustreader-parity.md) Each phase has its own acceptance issues. [Reader roadmap](docs/built-in-reader-roadmap.md) · [Project roadmap](docs/roadmap.md)
 
 ## More documentation
 
