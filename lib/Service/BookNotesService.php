@@ -25,7 +25,7 @@ final class BookNotesService {
         $out=[];
         foreach ($rows as $row) {
             $file=$this->file($uid,(int)$row['file_id']);
-            $out[]=['id'=>(int)$row['file_id'],'name'=>$file?->getName(),'url'=>$file ? $this->urls->getAbsoluteURL('/f/'.$file->getId()) : null,'available'=>$file!==null];
+            $out[]=['id'=>(int)$row['file_id'],'name'=>$file?->getName(),'url'=>$file ? $this->urls->getAbsoluteURL('/f/'.$file->getId()) : null,'available'=>$file!==null,'writable'=>$file?->isUpdateable() ?? false];
         }
         return $out;
     }
@@ -107,8 +107,11 @@ final class BookNotesService {
             $before=stream_get_contents($stream,2097153);
             if ($before===false || strlen($before)>2097152 || !feof($stream)) throw new \LengthException();
             $token=hash('sha256',json_encode([$uid,$itemId,$fileId,$text,hash('sha256',$before)],JSON_THROW_ON_ERROR));
-            if ($digest==='') return ['digest'=>strlen($before).':'.$token,'name'=>$file->getName()];
             $addition="\n\n".$text."\n";
+            if ($digest==='') {
+                if (strlen($before)+strlen($addition)>2097152) throw new \LengthException();
+                return ['digest'=>strlen($before).':'.$token,'name'=>$file->getName()];
+            }
             if (preg_match('/^(0|[1-9]\d{0,6}):([0-9a-f]{64})$/D',$digest,$parts)) {
                 $size=(int)$parts[1];
                 $digest=$parts[2];
@@ -121,6 +124,7 @@ final class BookNotesService {
                 if ($size!==strlen($before)) throw new \DomainException();
             }
             if (!hash_equals($token,$digest)) throw new \DomainException();
+            if (strlen($before)+strlen($addition)>2097152) throw new \LengthException();
             if (fseek($stream,0,SEEK_END)!==0) throw new \OCP\Files\NotPermittedException();
             if (fwrite($stream,$addition)!==strlen($addition) || !fflush($stream)) {
                 ftruncate($stream,strlen($before));

@@ -45,7 +45,7 @@ export function chapterMap(article) {
     return {text:parts.join(''),range,position}
 }
 
-export function start(config,article,view,flush,visible) {
+export function start(config,article,view,flush,visible,rememberPosition) {
     let map
     const text=()=>map??=chapterMap(article)
     const section=Number(view.dataset.chapter)
@@ -84,6 +84,7 @@ export function start(config,article,view,flush,visible) {
             if (globalThis.CSS?.highlights) CSS.highlights.set('reading-match',new Highlight(r))
             view.scrollTop+=r.getBoundingClientRect().top-view.getBoundingClientRect().top-2
         } else view.scrollTop=0
+        rememberPosition?.()
     }
     async function jump(point) {
         if (point.section===section) { reveal(point);return }
