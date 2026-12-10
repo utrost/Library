@@ -23,10 +23,13 @@ for (const edition of [2, 3]) {
     await reader.getByText('Reading appearance', {exact: true}).click()
     await reader.getByRole('button', {name: 'Larger text'}).click()
     await reader.keyboard.press('Escape')
-    const saved = reader.waitForResponse(r => r.url().endsWith('/read/position') && r.ok())
+    // The earlier jump to Bridge can still have a chapter-start checkpoint in flight.
+    const saved = reader.waitForResponse(response => response.url().endsWith('/read/position') && response.ok()
+      && Number(new URLSearchParams(response.request().postData() ?? '').get('block')) >= 50)
     await reader.getByText(/^Passage 50\./).evaluate(el => el.scrollIntoView({block: 'start'}))
     await saved
     await expect.poll(() => reader.locator('.lr-status').isVisible()).toBe(false)
+    await reader.close()
     const phone = await browser.newContext({baseURL, storageState: await page.context().storageState(),
       viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true})
     try {
@@ -63,10 +66,7 @@ test('reading resources recheck the account and reject stale positions @reader',
   const separate = await browser.newContext({baseURL})
   try {
     const visitor = await separate.newPage()
-    await visitor.goto('/login')
-    await visitor.locator('#user').fill(process.env.PW_READER_OTHER_USER!)
-    await visitor.locator('#password').fill(process.env.PW_READER_OTHER_PASSWORD!)
-    await Promise.all([visitor.waitForURL(url => !url.pathname.endsWith('/login')), visitor.locator('button[type="submit"]').click()])
+    await login(visitor, process.env.PW_READER_OTHER_USER!, process.env.PW_READER_OTHER_PASSWORD!)
     expect((await visitor.goto(path))?.status()).toBe(404)
     await expect(visitor.getByText('This EPUB is unavailable. Check your access in Files.')).toBeVisible()
     expect((await visitor.request.get(path + '/image?resource=Book%2FArt%2Fcover.png')).status()).toBe(404)

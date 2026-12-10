@@ -131,6 +131,9 @@ def run(args):
             hits = feed(endpoint, params={"view": "books", "q": "Étoiles"}).findall(ATOM + "entry")
             assert [e.findtext(ATOM + "title") for e in hits] == [TITLE]
             assert not feed(endpoint, params={"view": "books", "q": "AbsentFixtureTitleXYZ"}).findall(ATOM + "entry")
+            isbn = "9780306406157"
+            isbn_hits = feed(endpoint, params={"view": "books", "q": isbn}).findall(ATOM + "entry")
+            assert [entry.findtext(ATOM + "title") for entry in isbn_hits] == [isbn], "Identifier search duplicated or missed an edition"
             with get(href(hits[0], THUMB)) as cover:
                 assert cover.ok and cover.headers["Content-Type"].startswith("image/svg+xml") and b"Library cover placeholder" in cover.content
 
@@ -164,6 +167,21 @@ def run(args):
             print(f"OPDS pages {sizes}, 27 unique acquisitions, Unicode search and cover placeholder verified.")
             print(f"Byte-identical {expected_size}-byte PDF in {elapsed:.3f}s, tail 206 and invalid range 416.")
             print("PHP peak bytes:", peaks)
+
+            # Match precise item IDs across pages, including hits beyond the first candidate window.
+            for term, expected in json.loads(setup("search-pages")).items():
+                actual = []
+                found = feed(endpoint, params={"view": "books", "q": term})
+                while True:
+                    for entry in found.findall(ATOM + "entry"):
+                        actual.append(int(urlparse(href(entry, ACQUIRE)).path.split("/")[-2]))
+                    following = href(found, "next")
+                    if not following:
+                        break
+                    assert len(actual) <= len(expected) and found.findall(ATOM + "entry"), term
+                    found = feed(following)
+                assert actual == expected, (term, len(actual), len(expected))
+            print("Dense, sparse and late-only searches returned the exact ordered file editions across 130 sources.")
 
             grants = json.loads(setup("shares"))
             connect(uid + "-reader", "register-recipient")

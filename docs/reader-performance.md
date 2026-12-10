@@ -20,7 +20,7 @@ The fixture had 32 real local EPUB files. Additional rows had unique catalogue a
 | Chapter | 46 | 34 | 8 MiB |
 | Illustration | 36 | 24 | 6–8 MiB |
 
-Counts include Nextcloud's authorization and Files lookups from the app boot hook. Both catalogue sizes had the same counts. MariaDB resolved the publication and file row by primary key, estimating one row for each. The position lookup uses user, item and adapter. The larger fixture deliberately has no complete text-search index. These chapter results do not estimate the cost of searching for a frequent term.
+Counts include Nextcloud's authorization and Files lookups from the app boot hook. Both catalogue sizes had the same counts. MariaDB resolved the publication and file row by primary key, estimating one row for each. The position lookup uses user, item and adapter. At the time of the chapter trials, only the real EPUBs had a text-search index. The independent OPDS trials below indexed the entire catalogue.
 
 ## Reproduce
 
@@ -44,3 +44,25 @@ A phone-width Chromium session requested each surface twelve times while signed 
 The sidebar made 42 SQL calls and KOReader history made 26 at both sizes, including Nextcloud access checks. The widget made 43 and 44 respectively. Before narrowing the recently added query, the 250,000-book Home and widget reached 1,647 and 1,204 ms p95. Home now selects a small ordered window through the owner/file index and uses the exhaustive query if that window has too few eligible books. The widget requests only its Continue reading row. Reading activity examines at most three times the requested card count in the account’s sparse state table and rechecks access before presentation. These measurements cover a loopback installation with two saved reader places. Network latency, many grants or unavailable storage will affect a real session.
 
 After setting up the two catalogue fixtures, copy [the activity fixture](../scripts/performance/reading-activity-fixture.php) into each labelled disposable container. Run it as `www-data` with `LIBRARY_DISPOSABLE_FIXTURE=1` and the synthetic Reader-2 item ID. Install the same HTTP profiler and run [the activity probe](../scripts/performance/reading-activity-probe.cjs) with the container, private results directory, unique label and item ID.
+
+## Authenticated OPDS browse and search
+
+The same host served two disposable MariaDB catalogues with every search document indexed. They contained 5,987 and 8,387,606 three-character index entries respectively. The 32 real EPUBs at the front of each catalogue allowed the server to check access and return full acquisition links. Additional publications had unique file and catalogue rows. Two readable editions contained a rare word alongside a catalogue-wide word.
+
+| First acquisition page | Entries | 200 books p50 / p95 | 250,000 books p50 / p95 | SQL calls at both sizes |
+| --- | ---: | ---: | ---: | ---: |
+| Browse | 24 | 61 / 924 ms | 50 / 706 ms | 78–79 |
+| Common format word | 24 | 72 / 150 ms | 60 / 111 ms | 84 |
+| Common folder name | 24 | 72 / 99 ms | 64 / 72 ms | 84 |
+| Fixture title word | 24 | 70 / 89 ms | 58 / 66 ms | 84 |
+| Common word plus rare word | 2 | 54 / 74 ms | 43 / 78 ms | 26 |
+| Absent word | 0 | 46 / 79 ms | 38 / 54 ms | 18 |
+| Common word plus absent word | 0 | 46 / 88 ms | 38 / 43 ms | 18 |
+
+Each case used twelve complete authenticated HTTP responses over loopback, including the first request after deployment. The profiler captured SQL shapes and plans on the first observation. The largest PHP peak was 20 MiB on the first browse and 8–10 MiB on searches. These figures measure discovery through receipt of the Atom feed. Device rendering, the public network and third-party storage add their own costs.
+
+Before the change, searching for the common format word hit 3,049 ms p95 on the large fixture. The common folder name reached 8,282 ms. The SQL plan grouped matching search entries across the account and sorted them before applying the page limit. Library now evaluates the normal catalogue filters on the next 96 publication IDs for a 24-book search. If there are too few matches, it continues beyond the last examined ID. For a common word combined with a rare or absent word, a bounded index probe finds a short posting list and uses it to narrow the full search. The rare-word query fell from 1,645 to 78 ms p95. Two identifiers on the same book produce one search result.
+
+To reproduce, use the two catalogue fixtures above. Supply `--index-search` after the target size when running `reader-catalogue-fixture.php`. Install the HTTP profiler, source that instance’s test environment and run `node scripts/performance/opds-search-probe.mjs "$container" "$result_dir"`. The probe checks the index coverage and returned entry counts, then removes its temporary device registration and app password.
+
+The separate [transfer fixture](../scripts/performance/opds-transfer-probe.py) verifies the exact editions across dense, sparse and late-only matches in 130 real EPUB files. It also checks Unicode search, a stream of 134,218,312 bytes, byte ranges, 26 selected grants and revocation. An inactive mount, an unusually large number of grants or a filter matching few early books can have a different cost from these fixtures.

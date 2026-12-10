@@ -7,7 +7,7 @@ export NC_VERSION="${NC_VERSION:-34.0.6}"
 export LIBRARY_LISTS_PREFIX="reader-journey-$$"
 export LIBRARY_LISTS_WORK_DIR="$work/site"
 export LIBRARY_READER_FIXTURE_DIR="$work/books"
-export LIBRARY_LISTS_DATABASE=mysql
+export LIBRARY_LISTS_DATABASE="${LIBRARY_LISTS_DATABASE:-mysql}"
 rt="$LIBRARY_LISTS_PREFIX-${NC_VERSION//./-}"
 cleanup() { bash scripts/dev-lists-instance.sh stop; rm -rf -- "$work"; }
 trap cleanup EXIT
@@ -43,7 +43,7 @@ export PW_READER_EPUB2_ID PW_READER_EPUB3_ID
 export PW_READER_OTHER_USER=reader-visitor PW_READER_OTHER_PASSWORD=Disposable-reader-fixture
 # Persist successful screenshots in Playwright's output directory across the two runs.
 run=(npm run test:gui -- --project=desktop-chromium --workers=1)
-"${run[@]}" tests/gui/integrations/{builtin-reader,reader-access,reader-appearance}.spec.ts
+"${run[@]}" --output="${LIBRARY_READER_RESULT_DIR:-test-results}" tests/gui/integrations/{builtin-reader,reader-access,reader-appearance}.spec.ts
 fixture revoke >/dev/null
 PW_READER_REVOKED=1 "${run[@]}" --output="$work/revoked" tests/gui/integrations/reader-access.spec.ts -g 'after revocation'
 [[ "$(field jobs)" == "$(fixture inspect | python3 -c 'import json,sys;print(json.load(sys.stdin)["jobs"])')" ]]
