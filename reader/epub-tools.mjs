@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-import {readingTools,node,button,checkbox,json,storage,patternFor} from './reading-tools.mjs'
+import {readingTools,node,button,checkbox,json,storage,patternFor} from './reading-tools.mjs?v=6'
+import {excerpt,locate} from './passage-exchange.mjs?v=6'
 const tr = message => globalThis.t?.('library',message) ?? message
 const blocks = new Set('article section div p h1 h2 h3 h4 h5 h6 ul ol li dl dt dd blockquote pre figure figcaption tr td th br hr'.split(' '))
 
@@ -172,7 +173,43 @@ export function start(config,article,view,flush,visible) {
         }
         return {stop,open(){details.open=true;query.focus()}}
     }
-    const tools=readingTools(config,{selection,point:current,jump,leave:flush,find,paint(entries){
+    const tools=readingTools(config,{selection,point:current,jump,leave:flush,find,async rangeText(n,signal){
+        if(n===section)return text().text
+        const url=new URL(config.textUrl,location.href);url.searchParams.set('chapter',n);url.searchParams.set('revision',config.revision)
+        return (await json(url,undefined,signal)).text
+    },offline:{
+        title:document.querySelector('h1')?.textContent||document.title,count:config.total,
+        async page(n,signal){
+            const url=new URL(config.textUrl,location.href)
+            url.searchParams.set('chapter',n);url.searchParams.set('revision',config.revision);url.searchParams.set('illustrations','1')
+            const page=await json(url,undefined,signal)
+            if(typeof page.text!=='string') throw Error()
+            return page
+        }
+    },portable:{
+        export(){
+            const quote=excerpt(text().text,(selection()||current()).start)
+            if(!quote || !locate(text().text,quote)) throw Error()
+            return {kind:'epub',section,resource:config.resource,quote}
+        },
+        async resolve(point){
+            if(point?.kind!=='epub' || !Number.isInteger(point.section) || point.section<0 || point.section>=Number(config.total)) throw Error()
+            let page={resource:config.resource,text:text().text}
+            if(point.section!==section){
+                const url=new URL(config.textUrl,location.href)
+                url.searchParams.set('chapter',point.section);url.searchParams.set('revision',config.revision)
+                page=await json(url)
+            }
+            if(point.resource!==page.resource || typeof page.text!=='string') throw Error()
+            const found=locate(page.text,point.quote)
+            if(!found) throw Error()
+            return {...found,section:point.section}
+        },
+        apply:jump
+    },speech:{
+        text:()=>text().text,lang:article.lang||document.documentElement.lang||'en',
+        highlight:(start,end)=>reveal({start,end})
+    },paint(entries){
         if (!globalThis.CSS?.highlights) return
         const ranges=entries.filter(m=>m.section===section && m.kind==='highlight').map(m=>text().range(m.start,m.end)).filter(Boolean)
         CSS.highlights.set('reading-marks',new Highlight(...ranges))

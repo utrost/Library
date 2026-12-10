@@ -117,7 +117,7 @@ function validatePhpTemplate(source, relative) {
   }
 }
 
-for (const relative of ['js/fixed-page-v2.js', 'reader/fixed-v2.mjs', 'reader/pdf-tools-v2.mjs', 'reader/reading-tools.mjs', 'reader/epub-tools.mjs', 'js/library-dashboard.js', 'js/reading-apps.js', 'js/reading-app-check-v1.js', ...fs.readdirSync(path.join(root, 'src')).filter(file => file.endsWith('.js') && !file.endsWith('.test.js')).map(file => `src/${file}`), ...phpFiles]) {
+for (const relative of ['js/fixed-page-v2.js', 'reader/fixed-v2.mjs', 'reader/pdf-tools-v2.mjs', 'reader/reading-tools.mjs', 'reader/epub-tools.mjs', 'reader/passage-tools.mjs', 'reader/passage-exchange.mjs', 'reader/offline.mjs', 'reader/research.mjs', 'reader/range-tools.mjs', 'js/library-dashboard.js', 'js/reading-apps.js', 'js/reading-app-check-v1.js', ...fs.readdirSync(path.join(root, 'src')).filter(file => file.endsWith('.js') && !file.endsWith('.test.js')).map(file => `src/${file}`), ...phpFiles]) {
   const source = fs.readFileSync(path.join(root, relative), 'utf8')
   if (/\.m?js$/.test(relative)) walkJavaScript(parseJavaScript(source, { sourceType: 'module' }))
   else {
@@ -199,14 +199,14 @@ try {
 // source token preserved by its translation must be in this set. Arabic permits
 // no other Latin content token at all.
 const permittedLatinTokens = new Set([
-  'dnb', 'text', 'notes', 'nextcloud', 'files', 'library', 'open', 'google', 'books', 'cloud', 'javascript', 'json', 'zip', 'tsv', 'cbz',
+  'rustreader', 'stardict','utf', 'dnb', 'text', 'notes', 'nextcloud', 'files', 'library', 'open', 'google', 'books', 'cloud', 'javascript', 'json', 'zip', 'tsv', 'cbz',
   'epub', 'pdf', 'pdfs', 'jpeg', 'png', 'webp', 'mime', 'isbn', 'issn', 'asin', 'ggkey', 'opds', 'api',
   'rar', 'kib', 'mib', 'gib', 'utc', 'drm', 'px', 'yyyy', 'mm', 'dd', 'ctrl', 'delete', 'enter', 'esc', 'escape',
   'eco', 'rolleiflex', 'ocr', 'opf', 'cron', 'id', 'ids', 'url', 'urls',
 ])
 const permittedGermanSourceTokens = new Set([
   ...permittedLatinTokens,
-  'koreader', 'https', 'internet', 'reader', 'editor', 'upload', 'original', 'version', 'optional', 'exports', 'congress',
+  'offline', 'koreader', 'https', 'internet', 'reader', 'editor', 'upload', 'original', 'version', 'optional', 'exports', 'congress',
   'admin', 'app', 'batch', 'browser', 'chip', 'chips', 'comic', 'comics', 'container',
   'cover', 'details', 'export', 'fiction', 'genre', 'genres', 'name', 'filter', 'subjects', 'index', 'limit',
   'manifest', 'moment', 'plugin', 'plugins', 'private', 'route', 'scan', 'scans', 'scanner', 'science',
