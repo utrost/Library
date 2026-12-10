@@ -10,7 +10,7 @@ Current release: [`0.3.0`](https://github.com/utrost/Library/releases/tag/v0.3.0
 
 ## Development status
 
-The stable App Store release is **0.3.0**. Library **0.4.0-rc.2** adds large-shelf scan recovery, on-demand PDF, EPUB and comic covers, and improved catalogue navigation and book details. [GitHub releases](https://github.com/utrost/Library/releases)
+The stable App Store release is **0.3.0**. The **0.5.0-rc.1** GitHub candidate includes built-in EPUB, PDF and comic readers, private OPDS access, KOReader progress sync and a FineReader workflow for reviewing searchable PDFs. [Download the signed candidate](https://github.com/utrost/Library/releases/tag/v0.5.0-rc.1)
 
 The development branch includes a built-in EPUB reader. Choose **Open** on an owned EPUB or **Read in Library** on a shared EPUB, then **Reading appearance** to adjust type, spacing or theme. Reopen the book with the same account to continue at your saved passage. Personal settings include OPDS access for external readers and optional KOReader progress sync. [Reader guide](docs/reader-compatibility.md) · [Tested reading apps](docs/reader-device-compatibility.md)
 
