@@ -23,28 +23,22 @@
  * pdfjsVersion = 6.5.438
  * pdfjsBuild = 0a4153349
  */
-
-;// ./src/shared/util.js
+/* Library build: unused declarations removed; FileSpec separators normalized in the worker. */
 const isNodeJS = typeof process === "object" && process + "" === "[object process]" && !process.versions.nw && !(process.versions.electron && process.type && process.type !== "browser");
 const BBOX_INIT = [Infinity, Infinity, -Infinity, -Infinity];
 const F32_BBOX_INIT = new Float32Array(BBOX_INIT);
-const FONT_IDENTITY_MATRIX = [0.001, 0, 0, 0.001, 0, 0];
-const DEFAULT_VERTICAL_ORIGIN_Y = 880;
-const DEFAULT_VERTICAL_ADVANCE = 1000;
-const LINE_FACTOR = 1.35;
-const LINE_DESCENT_FACTOR = 0.35;
-const BASELINE_FACTOR = (/* unused pure expression or super */ null && (LINE_DESCENT_FACTOR / LINE_FACTOR));
+const FONT_IDENTITY_MATRIX = [1e-3, 0, 0, 1e-3, 0, 0];
 const SVG_NS = "http://www.w3.org/2000/svg";
 const RenderingIntentFlag = {
-  ANY: 0x01,
-  DISPLAY: 0x02,
-  PRINT: 0x04,
-  SAVE: 0x08,
-  ANNOTATIONS_FORMS: 0x10,
-  ANNOTATIONS_STORAGE: 0x20,
-  ANNOTATIONS_DISABLE: 0x40,
-  IS_EDITING: 0x80,
-  OPLIST: 0x100
+  ANY: 1,
+  DISPLAY: 2,
+  PRINT: 4,
+  SAVE: 8,
+  ANNOTATIONS_FORMS: 16,
+  ANNOTATIONS_STORAGE: 32,
+  ANNOTATIONS_DISABLE: 64,
+  IS_EDITING: 128,
+  OPLIST: 256
 };
 const AnnotationMode = {
   DISABLE: 0,
@@ -82,20 +76,15 @@ const AnnotationEditorParamsType = {
   DRAW_STEP: 41
 };
 const PermissionFlag = {
-  PRINT: 0x04,
-  MODIFY_CONTENTS: 0x08,
-  COPY: 0x10,
-  MODIFY_ANNOTATIONS: 0x20,
-  FILL_INTERACTIVE_FORMS: 0x100,
-  COPY_FOR_ACCESSIBILITY: 0x200,
-  ASSEMBLE: 0x400,
-  PRINT_HIGH_QUALITY: 0x800
+  PRINT: 4,
+  MODIFY_CONTENTS: 8,
+  COPY: 16,
+  MODIFY_ANNOTATIONS: 32,
+  FILL_INTERACTIVE_FORMS: 256,
+  COPY_FOR_ACCESSIBILITY: 512,
+  ASSEMBLE: 1024,
+  PRINT_HIGH_QUALITY: 2048
 };
-const MeshFigureType = (/* unused pure expression or super */ null && ({
-  TRIANGLES: 1,
-  LATTICE: 2,
-  PATCH: 3
-}));
 const TextRenderingMode = {
   FILL: 0,
   STROKE: 1,
@@ -142,50 +131,6 @@ const AnnotationType = {
   REDACT: 26,
   RICHMEDIA: 27
 };
-const AnnotationReplyType = (/* unused pure expression or super */ null && ({
-  GROUP: "Group",
-  REPLY: "R"
-}));
-const AnnotationRenditionOperation = (/* unused pure expression or super */ null && ({
-  PLAY_OR_RESUME: 0,
-  STOP: 1,
-  PAUSE: 2,
-  RESUME: 3,
-  PLAY: 4
-}));
-const AnnotationFlag = (/* unused pure expression or super */ null && ({
-  INVISIBLE: 0x01,
-  HIDDEN: 0x02,
-  PRINT: 0x04,
-  NOZOOM: 0x08,
-  NOROTATE: 0x10,
-  NOVIEW: 0x20,
-  READONLY: 0x40,
-  LOCKED: 0x80,
-  TOGGLENOVIEW: 0x100,
-  LOCKEDCONTENTS: 0x200
-}));
-const AnnotationFieldFlag = (/* unused pure expression or super */ null && ({
-  READONLY: 0x0000001,
-  REQUIRED: 0x0000002,
-  NOEXPORT: 0x0000004,
-  MULTILINE: 0x0001000,
-  PASSWORD: 0x0002000,
-  NOTOGGLETOOFF: 0x0004000,
-  RADIO: 0x0008000,
-  PUSHBUTTON: 0x0010000,
-  COMBO: 0x0020000,
-  EDIT: 0x0040000,
-  SORT: 0x0080000,
-  FILESELECT: 0x0100000,
-  MULTISELECT: 0x0200000,
-  DONOTSPELLCHECK: 0x0400000,
-  DONOTSCROLL: 0x0800000,
-  COMB: 0x1000000,
-  RICHTEXT: 0x2000000,
-  RADIOSINUNISON: 0x2000000,
-  COMMITONSELCHANGE: 0x4000000
-}));
 const AnnotationBorderStyleType = {
   SOLID: 1,
   DASHED: 2,
@@ -193,33 +138,6 @@ const AnnotationBorderStyleType = {
   INSET: 4,
   UNDERLINE: 5
 };
-const AnnotationActionEventType = (/* unused pure expression or super */ null && ({
-  E: "Mouse Enter",
-  X: "Mouse Exit",
-  D: "Mouse Down",
-  U: "Mouse Up",
-  Fo: "Focus",
-  Bl: "Blur",
-  PO: "PageOpen",
-  PC: "PageClose",
-  PV: "PageVisible",
-  PI: "PageInvisible",
-  K: "Keystroke",
-  F: "Format",
-  V: "Validate",
-  C: "Calculate"
-}));
-const DocumentActionEventType = (/* unused pure expression or super */ null && ({
-  WC: "WillClose",
-  WS: "WillSave",
-  DS: "DidSave",
-  WP: "WillPrint",
-  DP: "DidPrint"
-}));
-const PageActionEventType = (/* unused pure expression or super */ null && ({
-  O: "PageOpen",
-  C: "PageClose"
-}));
 const VerbosityLevel = {
   ERRORS: 0,
   WARNINGS: 1,
@@ -382,7 +300,8 @@ function createValidAbsoluteUrl(url, baseUrl = null, options = null) {
     if (options.tryConvertEncoding) {
       try {
         url = stringToUTF8String(url);
-      } catch {}
+      } catch {
+      }
     }
   }
   const absoluteUrl = baseUrl ? URL.parse(url, baseUrl) : URL.parse(url);
@@ -411,15 +330,15 @@ function shadow(obj, prop, value, nonSerializable = false) {
   });
   return value;
 }
-const BaseException = function BaseExceptionClosure() {
-  function BaseException(message, name) {
+const BaseException = (function BaseExceptionClosure() {
+  function BaseException2(message, name) {
     this.message = message;
     this.name = name;
   }
-  BaseException.prototype = new Error();
-  BaseException.constructor = BaseException;
-  return BaseException;
-}();
+  BaseException2.prototype = new Error();
+  BaseException2.constructor = BaseException2;
+  return BaseException2;
+})();
 class PasswordException extends BaseException {
   constructor(msg, code) {
     super(msg, "PasswordException");
@@ -455,7 +374,7 @@ class AbortException extends BaseException {
   }
 }
 function bytesToString(bytes) {
-  if (typeof bytes !== "object" || bytes?.length === undefined) {
+  if (typeof bytes !== "object" || bytes?.length === void 0) {
     unreachable("Invalid argument for bytesToString");
   }
   const length = bytes.length;
@@ -478,7 +397,7 @@ function stringToBytes(str) {
   const length = str.length;
   const bytes = new Uint8Array(length);
   for (let i = 0; i < length; ++i) {
-    bytes[i] = str.charCodeAt(i) & 0xff;
+    bytes[i] = str.charCodeAt(i) & 255;
   }
   return bytes;
 }
@@ -524,7 +443,7 @@ class FeatureTest {
     } else if (typeof document !== "undefined") {
       ctx = document.createElement("canvas").getContext("2d");
     }
-    return shadow(this, "isCanvasFilterSupported", ctx?.filter !== undefined);
+    return shadow(this, "isCanvasFilterSupported", ctx?.filter !== void 0);
   }
   static get isAlphaColorInputSupported() {
     if (typeof document === "undefined") {
@@ -718,26 +637,12 @@ class Util {
 function stringToUTF8String(str) {
   return decodeURIComponent(escape(str));
 }
-function utf8StringToString(str) {
-  return unescape(encodeURIComponent(str));
-}
-function isArrayEqual(arr1, arr2) {
-  if (arr1.length !== arr2.length) {
-    return false;
-  }
-  for (let i = 0, ii = arr1.length; i < ii; i++) {
-    if (arr1[i] !== arr2[i]) {
-      return false;
-    }
-  }
-  return true;
-}
 let NormalizeRegex = null;
 let NormalizationMap = null;
 function normalizeUnicode(str) {
   if (!NormalizeRegex) {
     NormalizeRegex = /([\u00a0\u00b5\u037e\u0eb3\u2000-\u200a\u202f\u2126\ufb00-\ufb04\ufb06\ufb20-\ufb36\ufb38-\ufb3c\ufb3e\ufb40\ufb41\ufb43\ufb44\ufb46-\ufba1\ufba4-\ufba9\ufbae-\ufbb1\ufbd3-\ufbdc\ufbde-\ufbe7\ufbea-\ufbf8\ufbfc\ufbfd\ufc00-\ufc5d\ufc64-\ufcf1\ufcf5-\ufd3d\ufd88\ufdf4\ufdfa\ufdfb\ufe71\ufe77\ufe79\ufe7b\ufe7d]+)|(\ufb05+)/gu;
-    NormalizationMap = new Map([["ﬅ", "ſt"]]);
+    NormalizationMap = /* @__PURE__ */ new Map([["\uFB05", "\u017Ft"]]);
   }
   return str.replaceAll(NormalizeRegex, (_, p1, p2) => p1 ? p1.normalize("NFKC") : NormalizationMap.get(p2));
 }
@@ -797,26 +702,20 @@ function _isValidExplicitDest(validRef, validName, dest) {
   return true;
 }
 const makeArr = () => [];
-const makeMap = () => new Map();
-const makeObj = () => Object.create(null);
-const makeSet = () => new Set();
+const makeMap = () => /* @__PURE__ */ new Map();
+const makeObj = () => /* @__PURE__ */ Object.create(null);
+const makeSet = () => /* @__PURE__ */ new Set();
 if (typeof Iterator.prototype.join !== "function") {
-  Iterator.prototype.join = function (separator) {
+  Iterator.prototype.join = function(separator) {
     return [...this].join(separator);
   };
 }
-
-;// ./src/shared/math_clamp.js
 function MathClamp(v, min, max) {
   return Math.min(Math.max(v, min), max);
 }
-
-;// ./src/display/display_utils.js
-
-
 class PixelsPerInch {
-  static CSS = 96.0;
-  static PDF = 72.0;
+  static CSS = 96;
+  static PDF = 72;
   static PDF_TO_CSS_UNITS = this.CSS / this.PDF;
 }
 class RenderingCancelledException extends BaseException {
@@ -831,7 +730,7 @@ function getRGBA(color) {
     return [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16), hex.length >= 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1];
   }
   if (color.startsWith("rgb(")) {
-    const [r, g, b] = color.slice(4, -1).split(",").map(x => parseInt(x, 10));
+    const [r, g, b] = color.slice(4, -1).split(",").map((x) => parseInt(x, 10));
     return [r, g, b, 1];
   }
   if (color.startsWith("rgba(")) {
@@ -840,7 +739,7 @@ function getRGBA(color) {
   }
   const m = color.match(/^color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+|none))?\)$/);
   if (m) {
-    return [Math.round(parseFloat(m[1]) * 255), Math.round(parseFloat(m[2]) * 255), Math.round(parseFloat(m[3]) * 255), m[4] !== undefined && m[4] !== "none" ? parseFloat(m[4]) : 1];
+    return [Math.round(parseFloat(m[1]) * 255), Math.round(parseFloat(m[2]) * 255), Math.round(parseFloat(m[3]) * 255), m[4] !== void 0 && m[4] !== "none" ? parseFloat(m[4]) : 1];
   }
   return null;
 }
@@ -889,9 +788,7 @@ class OutputScale {
     return this.sx === this.sy;
   }
   limitCanvas(width, height, maxPixels, maxDim, capAreaFactor = -1) {
-    let maxAreaScale = Infinity,
-      maxWidthScale = Infinity,
-      maxHeightScale = Infinity;
+    let maxAreaScale = Infinity, maxWidthScale = Infinity, maxHeightScale = Infinity;
     maxPixels = OutputScale.capPixels(maxPixels, capAreaFactor);
     if (maxPixels > 0) {
       maxAreaScale = Math.sqrt(maxPixels / (width * height));
@@ -922,7 +819,7 @@ class OutputScale {
 function applyOpacity(color, opacity) {
   opacity = MathClamp(opacity ?? 1, 0, 1);
   const white = 255 * (1 - opacity);
-  return color.map(c => Math.round(c * opacity + white));
+  return color.map((c) => Math.round(c * opacity + white));
 }
 function RGBToHSL(rgb, output) {
   const r = rgb[0] / 255;
@@ -1003,9 +900,9 @@ function contrastRatio(hsl1, hsl2, output) {
   const lum2 = 0.2126 * output[0] + 0.7152 * output[1] + 0.0722 * output[2];
   return lum1 > lum2 ? (lum1 + 0.05) / (lum2 + 0.05) : (lum2 + 0.05) / (lum1 + 0.05);
 }
-const contrastCache = new Map();
+const contrastCache = /* @__PURE__ */ new Map();
 function findContrastColor(baseColor, fixedColor) {
-  const key = baseColor[0] + baseColor[1] * 0x100 + baseColor[2] * 0x10000 + fixedColor[0] * 0x1000000 + fixedColor[1] * 0x100000000 + fixedColor[2] * 0x10000000000;
+  const key = baseColor[0] + baseColor[1] * 256 + baseColor[2] * 65536 + fixedColor[0] * 16777216 + fixedColor[1] * 4294967296 + fixedColor[2] * 1099511627776;
   let cachedValue = contrastCache.get(key);
   if (cachedValue) {
     return cachedValue;
@@ -1028,7 +925,7 @@ function findContrastColor(baseColor, fixedColor) {
       start = 0;
       end = baseHSL[2];
     }
-    const PRECISION = 0.005;
+    const PRECISION = 5e-3;
     while (end - start > PRECISION) {
       const mid = baseHSL[2] = (start + end) / 2;
       if (isFixedColorDark === contrastRatio(baseHSL, fixedHSL, output) < minContrast) {
@@ -1049,7 +946,7 @@ function makePathFromDrawOPS(data) {
   if (!data) {
     return path;
   }
-  for (let i = 0, ii = data.length; i < ii;) {
+  for (let i = 0, ii = data.length; i < ii; ) {
     switch (data[i++]) {
       case DrawOPS.moveTo:
         path.moveTo(data[i++], data[i++]);
@@ -1073,9 +970,6 @@ function makePathFromDrawOPS(data) {
   }
   return path;
 }
-
-;// ./src/display/page_viewport.js
-
 class PageViewport {
   constructor({
     viewBox,
@@ -1186,14 +1080,12 @@ class PageViewport {
     return p;
   }
 }
-
-;// ./src/display/xfa_text.js
 class XfaText {
   static textContent(xfa) {
     const items = [];
     const output = {
       items,
-      styles: Object.create(null)
+      styles: /* @__PURE__ */ Object.create(null)
     };
     function walk(node) {
       if (!node) {
@@ -1229,28 +1121,23 @@ class XfaText {
     return !(name === "textarea" || name === "input" || name === "option" || name === "select");
   }
 }
-
-;// ./src/display/xfa_layer.js
-
-
-
 const disallowedRichTextStyleRegExp = /url\(|image-set\(/i;
 const disallowedEventHandlerAttrRegExp = /^on/i;
 class XfaLayer {
   static get _allowedHtmlElements() {
-    return shadow(this, "_allowedHtmlElements", new Set(["a", "b", "br", "button", "div", "i", "img", "input", "label", "li", "ol", "option", "p", "select", "span", "sub", "sup", "textarea", "ul"]));
+    return shadow(this, "_allowedHtmlElements", /* @__PURE__ */ new Set(["a", "b", "br", "button", "div", "i", "img", "input", "label", "li", "ol", "option", "p", "select", "span", "sub", "sup", "textarea", "ul"]));
   }
   static get _allowedSvgElements() {
-    return shadow(this, "_allowedSvgElements", new Set(["ellipse", "line", "path", "rect", "svg"]));
+    return shadow(this, "_allowedSvgElements", /* @__PURE__ */ new Set(["ellipse", "line", "path", "rect", "svg"]));
   }
   static get _allowedRichTextElements() {
-    return shadow(this, "_allowedRichTextElements", new Set(["a", "b", "br", "div", "i", "li", "ol", "p", "span", "sub", "sup", "ul"]));
+    return shadow(this, "_allowedRichTextElements", /* @__PURE__ */ new Set(["a", "b", "br", "div", "i", "li", "ol", "p", "span", "sub", "sup", "ul"]));
   }
   static get _allowedRichTextAttributes() {
-    return shadow(this, "_allowedRichTextAttributes", new Set(["class", "dir", "style"]));
+    return shadow(this, "_allowedRichTextAttributes", /* @__PURE__ */ new Set(["class", "dir", "style"]));
   }
   static get _allowedRichTextStyles() {
-    return shadow(this, "_allowedRichTextStyles", new Set(["color", "font", "fontFamily", "fontSize", "fontStretch", "fontStyle", "fontWeight", "kerningMode", "letterSpacing", "lineHeight", "margin", "marginBottom", "marginLeft", "marginRight", "marginTop", "orphans", "paddingLeft", "paddingRight", "breakAfter", "breakBefore", "breakInside", "tabInterval", "tabStop", "textAlign", "textDecoration", "textIndent", "transform", "verticalAlign", "widows"]));
+    return shadow(this, "_allowedRichTextStyles", /* @__PURE__ */ new Set(["color", "font", "fontFamily", "fontSize", "fontStretch", "fontStyle", "fontWeight", "kerningMode", "letterSpacing", "lineHeight", "margin", "marginBottom", "marginLeft", "marginRight", "marginTop", "orphans", "paddingLeft", "paddingRight", "breakAfter", "breakBefore", "breakInside", "tabInterval", "tabStop", "textAlign", "textDecoration", "textIndent", "transform", "verticalAlign", "widows"]));
   }
   static setupStorage(html, id, element, storage, intent) {
     const storedData = storage.getValue(id, {
@@ -1264,7 +1151,7 @@ class XfaLayer {
         if (intent === "print") {
           break;
         }
-        html.addEventListener("input", event => {
+        html.addEventListener("input", (event) => {
           storage.setValue(id, {
             value: event.target.value
           });
@@ -1280,7 +1167,7 @@ class XfaLayer {
           if (intent === "print") {
             break;
           }
-          html.addEventListener("change", event => {
+          html.addEventListener("change", (event) => {
             storage.setValue(id, {
               value: event.target.checked ? event.target.getAttribute("xfaOn") : event.target.getAttribute("xfaOff")
             });
@@ -1292,7 +1179,7 @@ class XfaLayer {
           if (intent === "print") {
             break;
           }
-          html.addEventListener("input", event => {
+          html.addEventListener("input", (event) => {
             storage.setValue(id, {
               value: event.target.value
             });
@@ -1310,7 +1197,7 @@ class XfaLayer {
             }
           }
         }
-        html.addEventListener("input", event => {
+        html.addEventListener("input", (event) => {
           const options = event.target.options;
           const value = options.selectedIndex === -1 ? "" : options[options.selectedIndex].value;
           storage.setValue(id, {
@@ -1335,7 +1222,7 @@ class XfaLayer {
       attributes.name = `${attributes.name}-${intent}`;
     }
     for (const [key, value] of Object.entries(attributes)) {
-      if (value === null || value === undefined || disallowedEventHandlerAttrRegExp.test(key)) {
+      if (value === null || value === void 0 || disallowedEventHandlerAttrRegExp.test(key)) {
         continue;
       }
       if (intent === "richText" && !this._allowedRichTextAttributes.has(key)) {
@@ -1498,12 +1385,6 @@ class XfaLayer {
     });
   }
 }
-
-;// ./src/display/dom_utils.js
-
-
-
-
 async function fetchData(url, type = "text") {
   if (isValidFetchUrl(url, document.baseURI)) {
     const response = await fetch(url);
@@ -1569,26 +1450,30 @@ function getPdfFilenameFromUrl(url, defaultFilename = "document.pdf") {
     warn('getPdfFilenameFromUrl: ignore "data:"-URL for performance reasons.');
     return defaultFilename;
   }
-  const getURL = urlString => {
+  const getURL = (urlString) => {
     try {
       return new URL(urlString);
-    } catch {}
+    } catch {
+    }
     try {
       return new URL(decodeURIComponent(urlString));
-    } catch {}
+    } catch {
+    }
     try {
       return new URL(urlString, "https://foo.bar");
-    } catch {}
+    } catch {
+    }
     try {
       return new URL(decodeURIComponent(urlString), "https://foo.bar");
-    } catch {}
+    } catch {
+    }
     return null;
   };
   const newURL = getURL(url);
   if (!newURL) {
     return defaultFilename;
   }
-  const decode = name => {
+  const decode = (name) => {
     try {
       let decoded = decodeURIComponent(name);
       if (decoded.includes("/")) {
@@ -1608,7 +1493,7 @@ function getPdfFilenameFromUrl(url, defaultFilename = "document.pdf") {
     return decode(filename);
   }
   if (newURL.searchParams.size > 0) {
-    const getLast = iterator => [...iterator].findLast(v => pdfRegex.test(v));
+    const getLast = (iterator) => [...iterator].findLast((v) => pdfRegex.test(v));
     const name = getLast(newURL.searchParams.values()) ?? getLast(newURL.searchParams.keys());
     if (name) {
       return decode(name);
@@ -1656,7 +1541,7 @@ class PDFDateString {
     if (!input || typeof input !== "string") {
       return null;
     }
-    this.#regex ||= new RegExp("^D:" + "(\\d{4})" + "(\\d{2})?" + "(\\d{2})?" + "(\\d{2})?" + "(\\d{2})?" + "(\\d{2})?" + "([Z|+\\-])?" + "(\\d{2})?" + "'?" + "(\\d{2})?" + "'?");
+    this.#regex ||= new RegExp("^D:(\\d{4})(\\d{2})?(\\d{2})?(\\d{2})?(\\d{2})?(\\d{2})?([Z|+\\-])?(\\d{2})?'?(\\d{2})?'?");
     const matches = this.#regex.exec(input);
     if (!matches) {
       return null;
@@ -1708,8 +1593,7 @@ function setLayerDimensions(div, viewport, mustFlip = false, mustRotate = true) 
     const {
       style
     } = div;
-    const widthStr = `round(down, var(--total-scale-factor) * ${pageWidth}px, var(--scale-round-x))`,
-      heightStr = `round(down, var(--total-scale-factor) * ${pageHeight}px, var(--scale-round-y))`;
+    const widthStr = `round(down, var(--total-scale-factor) * ${pageWidth}px, var(--scale-round-x))`, heightStr = `round(down, var(--total-scale-factor) * ${pageHeight}px, var(--scale-round-y))`;
     if (!mustFlip || viewport.rotation % 180 === 0) {
       style.width = widthStr;
       style.height = heightStr;
@@ -1722,7 +1606,7 @@ function setLayerDimensions(div, viewport, mustFlip = false, mustRotate = true) 
     div.setAttribute("data-main-rotation", viewport.rotation);
   }
 }
-const SupportedImageMimeTypes = new Set(["image/apng", "image/avif", "image/bmp", "image/gif", "image/jpeg", "image/png", "image/svg+xml", "image/webp", "image/x-icon"]);
+const SupportedImageMimeTypes = /* @__PURE__ */ new Set(["image/apng", "image/avif", "image/bmp", "image/gif", "image/jpeg", "image/png", "image/svg+xml", "image/webp", "image/x-icon"]);
 class ColorScheme {
   static get isDarkMode() {
     return shadow(this, "isDarkMode", !!window?.matchMedia?.("(prefers-color-scheme: dark)").matches);
@@ -1774,9 +1658,6 @@ function renderRichText({
   fragment.firstElementChild.classList.add("richText", className);
   container.append(fragment);
 }
-
-;// ./src/display/editor/toolbar.js
-
 class EditorToolbar {
   #toolbar = null;
   #colorPicker = null;
@@ -1875,7 +1756,7 @@ class EditorToolbar {
     button.tabIndex = 0;
     button.setAttribute("data-l10n-id", EditorToolbar.#l10nRemove[editorType]);
     if (this.#addListenersToElement(button)) {
-      button.addEventListener("click", e => {
+      button.addEventListener("click", (e) => {
         _uiManager.delete();
       }, {
         signal: _uiManager._signal
@@ -2078,19 +1959,10 @@ class FloatingToolbar {
     this.#buttons.append(button);
   }
 }
-
-;// ./src/shared/internal_evt.js
 const INTERNAL_EVT = "da0de832-0602-4da0-9ece-da36fcb1e1e0";
 const internalOpt = Object.freeze({
   internal: INTERNAL_EVT
 });
-
-;// ./src/display/editor/tools.js
-
-
-
-
-
 function bindEvents(obj, element, names) {
   for (const name of names) {
     element.addEventListener(name, obj[name].bind(obj));
@@ -2102,7 +1974,7 @@ class CurrentPointers {
   static #moveTimestamp = NaN;
   static #pointerType = null;
   static initializeAndAddPointerId(pointerId) {
-    (CurrentPointers.#pointerIds ||= new Set()).add(pointerId);
+    (CurrentPointers.#pointerIds ||= /* @__PURE__ */ new Set()).add(pointerId);
   }
   static setPointer(pointerType, pointerId) {
     CurrentPointers.#pointerId ||= pointerId;
@@ -2169,7 +2041,7 @@ class ImageManager {
     return shadow(this, "_isSVGFittingCanvas", promise);
   }
   async #get(key, rawData) {
-    this.#cache ||= new Map();
+    this.#cache ||= /* @__PURE__ */ new Map();
     let data = this.#cache.get(key);
     if (data === null) {
       return null;
@@ -2206,7 +2078,7 @@ class ImageManager {
           };
           fileReader.onload = async () => {
             const url = data.svgUrl = fileReader.result;
-            imageElement.src = (await mustRemoveAspectRatioPromise) ? `${url}#svgView(preserveAspectRatio(none))` : url;
+            imageElement.src = await mustRemoveAspectRatioPromise ? `${url}#svgView(preserveAspectRatio(none))` : url;
           };
           imageElement.onerror = fileReader.onerror = reject;
         });
@@ -2243,7 +2115,7 @@ class ImageManager {
     return this.#get(id, blob);
   }
   async getFromId(id) {
-    this.#cache ||= new Map();
+    this.#cache ||= /* @__PURE__ */ new Map();
     const data = this.#cache.get(id);
     if (!data) {
       return null;
@@ -2265,7 +2137,7 @@ class ImageManager {
     return this.getFromUrl(data.url);
   }
   getFromCanvas(id, canvas) {
-    this.#cache ||= new Map();
+    this.#cache ||= /* @__PURE__ */ new Map();
     let data = this.#cache.get(id);
     if (data?.bitmap) {
       data.refCounter += 1;
@@ -2289,7 +2161,7 @@ class ImageManager {
     return !data?.isSvg ? null : data.svgUrl;
   }
   deleteId(id) {
-    this.#cache ||= new Map();
+    this.#cache ||= /* @__PURE__ */ new Map();
     const data = this.#cache.get(id);
     if (!data) {
       return;
@@ -2421,17 +2293,17 @@ class CommandManager {
   }
 }
 class KeyboardManager {
-  static ALT = 0x1;
-  static CTRL = 0x2;
-  static META = 0x4;
-  static SHIFT = 0x8;
+  static ALT = 1;
+  static CTRL = 2;
+  static META = 4;
+  static SHIFT = 8;
   constructor(callbacks) {
-    this.callbacks = new Map();
+    this.callbacks = /* @__PURE__ */ new Map();
     const {
       isMac
     } = FeatureTest.platform;
     for (const [keys, callback, options = {}] of callbacks) {
-      const hasMacOverride = keys.some(k => k.startsWith("mac+"));
+      const hasMacOverride = keys.some((k) => k.startsWith("mac+"));
       for (const key of keys) {
         let shortcut = key;
         if (hasMacOverride) {
@@ -2500,8 +2372,8 @@ class KeyboardManager {
       }
     }
     const eventModifiers = (event.altKey ? KeyboardManager.ALT : 0) | (event.ctrlKey ? KeyboardManager.CTRL : 0) | (event.metaKey ? KeyboardManager.META : 0) | (event.shiftKey ? KeyboardManager.SHIFT : 0);
-    const info = shortcuts.find(shortcut => shortcut.modifiers === eventModifiers);
-    if (!info) {
+    const info2 = shortcuts.find((shortcut) => shortcut.modifiers === eventModifiers);
+    if (!info2) {
       return;
     }
     const {
@@ -2511,7 +2383,7 @@ class KeyboardManager {
         args = [],
         checker = null
       }
-    } = info;
+    } = info2;
     if (checker && !checker(self, event)) {
       return;
     }
@@ -2522,9 +2394,9 @@ class KeyboardManager {
   }
 }
 class ColorManager {
-  static _colorsMapping = new Map([["CanvasText", [0, 0, 0]], ["Canvas", [255, 255, 255]]]);
+  static _colorsMapping = /* @__PURE__ */ new Map([["CanvasText", [0, 0, 0]], ["Canvas", [255, 255, 255]]]);
   get _colors() {
-    const colors = new Map([["CanvasText", null], ["Canvas", null]]);
+    const colors = /* @__PURE__ */ new Map([["CanvasText", null], ["Canvas", null]]);
     getColorValues(colors);
     return shadow(this, "_colors", colors);
   }
@@ -2549,8 +2421,8 @@ class AnnotationEditorUIManager {
   #abortController = new AbortController();
   #activeEditor = null;
   #allEditableAnnotations = null;
-  #allEditors = new Map();
-  #allLayers = new Map();
+  #allEditors = /* @__PURE__ */ new Map();
+  #allLayers = /* @__PURE__ */ new Map();
   #savedAllLayers = null;
   #savedEditorsByPage = null;
   #altTextManager = null;
@@ -2561,10 +2433,10 @@ class AnnotationEditorUIManager {
   #copyPasteAC = null;
   #currentDrawingSession = null;
   #currentPageIndex = 0;
-  #deletedAnnotationsElementIds = new Set();
+  #deletedAnnotationsElementIds = /* @__PURE__ */ new Set();
   #draggingEditors = null;
   #editorTypes = null;
-  #editorsToRescale = new Set();
+  #editorsToRescale = /* @__PURE__ */ new Set();
   _editorUndoBar = null;
   #enableHighlightFloatingButton = false;
   #enableUpdatedAddImage = false;
@@ -2585,7 +2457,7 @@ class AnnotationEditorUIManager {
   #missingCanvases = null;
   #mlManager = null;
   #mode = AnnotationEditorType.NONE;
-  #selectedEditors = new Set();
+  #selectedEditors = /* @__PURE__ */ new Set();
   #selectedTextNode = null;
   #signatureManager = null;
   #pageColors = null;
@@ -2609,7 +2481,7 @@ class AnnotationEditorUIManager {
   static TRANSLATE_BIG = 10;
   static get _keyboardManager() {
     const proto = AnnotationEditorUIManager.prototype;
-    const arrowChecker = self => self.#container.contains(document.activeElement) && document.activeElement.tagName !== "BUTTON" && self.hasSomethingToControl();
+    const arrowChecker = (self) => self.#container.contains(document.activeElement) && document.activeElement.tagName !== "BUTTON" && self.hasSomethingToControl();
     const textInputChecker = (_self, {
       target: el
     }) => {
@@ -2684,7 +2556,7 @@ class AnnotationEditorUIManager {
     eventBus.on("scalechanging", this.onScaleChanging.bind(this), evtOpts);
     eventBus.on("rotationchanging", this.onRotationChanging.bind(this), evtOpts);
     eventBus.on("setpreference", this.onSetPreference.bind(this), evtOpts);
-    eventBus.on("switchannotationeditorparams", evt => this.updateParams(evt.type, evt.value), evtOpts);
+    eventBus.on("switchannotationeditorparams", (evt) => this.updateParams(evt.type, evt.value), evtOpts);
     window.addEventListener("pointerdown", () => {
       this.#isPointerDown = true;
     }, {
@@ -2776,8 +2648,8 @@ class AnnotationEditorUIManager {
     return shadow(this, "direction", getComputedStyle(this.#container).direction);
   }
   get _highlightColors() {
-    return shadow(this, "_highlightColors", this.#highlightColors ? new Map(this.#highlightColors.split(",").map(pair => {
-      pair = pair.split("=").map(x => x.trim());
+    return shadow(this, "_highlightColors", this.#highlightColors ? new Map(this.#highlightColors.split(",").map((pair) => {
+      pair = pair.split("=").map((x) => x.trim());
       pair[1] = pair[1].toUpperCase();
       return pair;
     })) : null);
@@ -2789,7 +2661,7 @@ class AnnotationEditorUIManager {
     if (!_highlightColors) {
       return shadow(this, "highlightColors", null);
     }
-    const map = new Map();
+    const map = /* @__PURE__ */ new Map();
     const hasHCM = !!this.#pageColors;
     for (const [name, color] of _highlightColors) {
       const isNameForHCM = name.endsWith("_HCM");
@@ -2804,7 +2676,7 @@ class AnnotationEditorUIManager {
     return shadow(this, "highlightColors", map);
   }
   get highlightColorNames() {
-    return shadow(this, "highlightColorNames", this.highlightColors ? new Map(Array.from(this.highlightColors, e => e.reverse())) : null);
+    return shadow(this, "highlightColorNames", this.highlightColors ? new Map(Array.from(this.highlightColors, (e) => e.reverse())) : null);
   }
   getNonHCMColor(color) {
     if (!this._highlightColors) {
@@ -2866,7 +2738,7 @@ class AnnotationEditorUIManager {
       mustExec: true
     });
   }
-  toggleComment(editor, isSelected, visibility = undefined) {
+  toggleComment(editor, isSelected, visibility = void 0) {
     this.#commentManager?.toggleCommentPopup(editor, isSelected, visibility);
   }
   makeCommentColor(color, opacity) {
@@ -2883,7 +2755,7 @@ class AnnotationEditorUIManager {
       resolve,
       promise
     } = Promise.withResolvers();
-    const onEditorsRendered = evt => {
+    const onEditorsRendered = (evt) => {
       if (evt.pageNumber === pageNumber) {
         this._eventBus.off("editorsrendered", onEditorsRendered);
         resolve();
@@ -3148,7 +3020,7 @@ class AnnotationEditorUIManager {
       if (this.#isPointerDown) {
         const ac = new AbortController();
         const signal = this.combinedSignal(ac);
-        const pointerup = e => {
+        const pointerup = (e) => {
           if (e.type === "pointerup" && e.button !== 0) {
             return;
           }
@@ -3443,8 +3315,8 @@ class AnnotationEditorUIManager {
   startUpdatePages() {
     this.#savedAllLayers = new Map(this.#allLayers);
     this.#allLayers.clear();
-    const savedEditorsByPage = this.#savedEditorsByPage = new Map();
-    const saveEditor = editor => {
+    const savedEditorsByPage = this.#savedEditorsByPage = /* @__PURE__ */ new Map();
+    const saveEditor = (editor) => {
       savedEditorsByPage.getOrInsertComputed(editor.pageIndex, makeArr).push(editor);
     };
     for (const editor of this.#allEditors.values()) {
@@ -3481,7 +3353,7 @@ class AnnotationEditorUIManager {
     for (const [id, editor] of this.#annotationStorage) {
       if (editor.pageIndex === pageIndex && editor.isClone) {
         this.#annotationStorage.remove(id);
-        promises.push(layer.deserialize(editor).then(deserializedEditor => {
+        promises.push(layer.deserialize(editor).then((deserializedEditor) => {
           if (deserializedEditor) {
             deserializedEditor.isClone = true;
             layer.addOrRebuild(deserializedEditor);
@@ -3605,8 +3477,8 @@ class AnnotationEditorUIManager {
       layer.updateMode(mode);
     }
     if (mode === AnnotationEditorType.POPUP) {
-      this.#allEditableAnnotations ||= await this.#pdfDocument.getAnnotationsByType(new Set(this.#editorTypes.map(editorClass => editorClass._editorType)));
-      const elementIds = new Set();
+      this.#allEditableAnnotations ||= await this.#pdfDocument.getAnnotationsByType(new Set(this.#editorTypes.map((editorClass) => editorClass._editorType)));
+      const elementIds = /* @__PURE__ */ new Set();
       const allComments = [];
       for (const editor of this.#allEditors.values()) {
         const {
@@ -3689,7 +3561,7 @@ class AnnotationEditorUIManager {
             }
           }
         });
-        (this.#showAllStates ||= new Map()).set(type, value);
+        (this.#showAllStates ||= /* @__PURE__ */ new Map()).set(type, value);
         this.showAllEditors("highlight", value);
         break;
     }
@@ -3818,7 +3690,8 @@ class AnnotationEditorUIManager {
   }
   get #lastSelectedEditor() {
     let ed = null;
-    for (ed of this.#selectedEditors) {}
+    for (ed of this.#selectedEditors) {
+    }
     return ed;
   }
   updateUI(editor) {
@@ -4005,7 +3878,7 @@ class AnnotationEditorUIManager {
     this.#translation[1] += y;
     const [totalX, totalY] = this.#translation;
     const editors = [...this.#selectedEditors];
-    const TIME_TO_WAIT = 1000;
+    const TIME_TO_WAIT = 1e3;
     if (this.#translationTimeoutId) {
       clearTimeout(this.#translationTimeoutId);
     }
@@ -4042,7 +3915,7 @@ class AnnotationEditorUIManager {
       return;
     }
     this.disableUserSelect(true);
-    this.#draggingEditors = new Map();
+    this.#draggingEditors = /* @__PURE__ */ new Map();
     for (const editor of this.#selectedEditors) {
       this.#draggingEditors.set(editor, {
         savedX: editor.x,
@@ -4226,7 +4099,7 @@ class AnnotationEditorUIManager {
     annotationElementId,
     id
   }) {
-    (this.#changedExistingAnnotations ||= new Map()).set(annotationElementId, id);
+    (this.#changedExistingAnnotations ||= /* @__PURE__ */ new Map()).set(annotationElementId, id);
   }
   removeChangedExistingAnnotation({
     annotationElementId
@@ -4256,12 +4129,9 @@ class AnnotationEditorUIManager {
     this.#missingCanvases.delete(annotationId);
   }
   addMissingCanvas(annotationId, editor) {
-    (this.#missingCanvases ||= new Map()).set(annotationId, editor);
+    (this.#missingCanvases ||= /* @__PURE__ */ new Map()).set(annotationId, editor);
   }
 }
-
-;// ./src/display/editor/alt_text.js
-
 class AltText {
   #altText = null;
   #altTextDecorative = false;
@@ -4310,10 +4180,10 @@ class AltText {
     altText.addEventListener("contextmenu", noContextMenu, {
       signal
     });
-    altText.addEventListener("pointerdown", event => event.stopPropagation(), {
+    altText.addEventListener("pointerdown", (event) => event.stopPropagation(), {
       signal
     });
-    const onClick = event => {
+    const onClick = (event) => {
       event.preventDefault();
       this.#editor._uiManager.editAltText(this.#editor);
       if (this.#useNewAltTextFlow) {
@@ -4329,7 +4199,7 @@ class AltText {
       capture: true,
       signal
     });
-    altText.addEventListener("keydown", event => {
+    altText.addEventListener("keydown", (event) => {
       if (event.target === altText && event.key === "Enter") {
         this.#altTextWasFromKeyBoard = true;
         onClick(event);
@@ -4518,9 +4388,6 @@ class AltText {
     element?.setAttribute("aria-describedby", tooltip.id);
   }
 }
-
-;// ./src/display/editor/comment.js
-
 class Comment {
   #commentStandaloneButton = null;
   #commentToolbarButton = null;
@@ -4640,14 +4507,14 @@ class Comment {
       signal
     });
     if (isStandalone) {
-      comment.addEventListener("focusin", e => {
+      comment.addEventListener("focusin", (e) => {
         this.#editor._focusEventsAllowed = false;
         stopEvent(e);
       }, {
         capture: true,
         signal
       });
-      comment.addEventListener("focusout", e => {
+      comment.addEventListener("focusout", (e) => {
         this.#editor._focusEventsAllowed = true;
         stopEvent(e);
       }, {
@@ -4655,10 +4522,10 @@ class Comment {
         signal
       });
     }
-    comment.addEventListener("pointerdown", event => event.stopPropagation(), {
+    comment.addEventListener("pointerdown", (event) => event.stopPropagation(), {
       signal
     });
-    const onClick = event => {
+    const onClick = (event) => {
       event.preventDefault();
       if (comment === this.#commentToolbarButton) {
         this.edit();
@@ -4670,7 +4537,7 @@ class Comment {
       capture: true,
       signal
     });
-    comment.addEventListener("keydown", event => {
+    comment.addEventListener("keydown", (event) => {
       if (event.target === comment && event.key === "Enter") {
         this.#commentWasFromKeyBoard = true;
         onClick(event);
@@ -4757,7 +4624,7 @@ class Comment {
       return;
     }
     this.#text = text;
-    this.#date = new Date();
+    this.#date = /* @__PURE__ */ new Date();
     this.#deleted = false;
   }
   restoreData({
@@ -4776,7 +4643,8 @@ class Comment {
     this.#date = null;
     this.#richText = richText;
   }
-  shown() {}
+  shown() {
+  }
   destroy() {
     this.#commentToolbarButton?.remove();
     this.#commentToolbarButton = null;
@@ -4790,10 +4658,6 @@ class Comment {
     this.#deleted = false;
   }
 }
-
-;// ./src/display/touch_manager.js
-
-
 function preventDefault(evt) {
   evt.preventDefault();
 }
@@ -4818,7 +4682,7 @@ class TouchManager {
   #ownsGesture = false;
   #pointerDownAC = null;
   #signal;
-  #touchIds = new Set();
+  #touchIds = /* @__PURE__ */ new Set();
   #touchInfo = null;
   #touchManagerAC;
   #touchMoveAC = null;
@@ -4903,13 +4767,13 @@ class TouchManager {
       signal,
       passive: false
     };
-    const cancelPointerDown = e => {
+    const cancelPointerDown = (e) => {
       if (e.pointerType === "touch") {
         this.#pointerDownAC?.abort();
         this.#pointerDownAC = null;
       }
     };
-    container.addEventListener("pointerdown", e => {
+    container.addEventListener("pointerdown", (e) => {
       if (e.pointerType === "touch") {
         stopEvent(e);
         cancelPointerDown(e);
@@ -4923,7 +4787,7 @@ class TouchManager {
     if (previous.size === 0) {
       return;
     }
-    const touchIds = this.#touchIds = new Set();
+    const touchIds = this.#touchIds = /* @__PURE__ */ new Set();
     for (const {
       identifier
     } of evt.touches) {
@@ -5080,16 +4944,6 @@ class TouchManager {
     this.#pointerDownAC = null;
   }
 }
-
-;// ./src/display/editor/editor.js
-
-
-
-
-
-
-
-
 class AnnotationEditor {
   #accessibilityData = null;
   #allResizerDivs = null;
@@ -5118,7 +4972,7 @@ class AnnotationEditor {
   isSelected = false;
   _isCopy = false;
   _editToolbar = null;
-  _initialOptions = Object.create(null);
+  _initialOptions = /* @__PURE__ */ Object.create(null);
   _initialData = null;
   _isVisible = true;
   _uiManager = null;
@@ -5131,7 +4985,7 @@ class AnnotationEditor {
   static _borderLineWidth = -1;
   static _colorManager = new ColorManager();
   static _zIndex = 1;
-  static _telemetryTimeout = 1000;
+  static _telemetryTimeout = 1e3;
   static get _resizerKeyboardManager() {
     const resize = AnnotationEditor.prototype._resizeWithKeyboard;
     const small = AnnotationEditorUIManager.TRANSLATE_SMALL;
@@ -5167,7 +5021,7 @@ class AnnotationEditor {
     this._initialOptions.isCentered = parameters.isCentered;
     this._structTreeParentId = null;
     this.annotationElementId = parameters.annotationElementId || null;
-    this.creationDate = parameters.creationDate || new Date();
+    this.creationDate = parameters.creationDate || /* @__PURE__ */ new Date();
     this.modificationDate = parameters.modificationDate || null;
     this.canAddComment = true;
     const {
@@ -5239,7 +5093,8 @@ class AnnotationEditor {
     const style = getComputedStyle(document.documentElement);
     AnnotationEditor._borderLineWidth = parseFloat(style.getPropertyValue("--outline-width")) || 0;
   }
-  static updateDefaultParams(_type, _value) {}
+  static updateDefaultParams(_type, _value) {
+  }
   static get defaultPropertiesToUpdate() {
     return [];
   }
@@ -5395,10 +5250,10 @@ class AnnotationEditor {
     this.y += ty / parentHeight;
     if (this.parent && (this.x < 0 || this.x > 1 || this.y < 0 || this.y > 1)) {
       const {
-        x,
-        y
+        x: x2,
+        y: y2
       } = this.div.getBoundingClientRect();
-      if (this.parent.findNewParent(this, x, y)) {
+      if (this.parent.findNewParent(this, x2, y2)) {
         this.x -= Math.floor(this.x);
         this.y -= Math.floor(this.y);
       }
@@ -5417,8 +5272,10 @@ class AnnotationEditor {
     style.top = `${(100 * y).toFixed(2)}%`;
     this._onTranslating(x, y);
   }
-  _onTranslating(x, y) {}
-  _onTranslated(x, y) {}
+  _onTranslating(x, y) {
+  }
+  _onTranslated(x, y) {
+  }
   get _hasBeenMoved() {
     return !!this.#initialRect && (this.#initialRect[0] !== this.x || this.#initialRect[1] !== this.y);
   }
@@ -5535,18 +5392,16 @@ class AnnotationEditor {
   }
   #getRotationMatrix(rotation) {
     switch (rotation) {
-      case 90:
-        {
-          const [pageWidth, pageHeight] = this.pageDimensions;
-          return [0, -pageWidth / pageHeight, pageHeight / pageWidth, 0];
-        }
+      case 90: {
+        const [pageWidth, pageHeight] = this.pageDimensions;
+        return [0, -pageWidth / pageHeight, pageHeight / pageWidth, 0];
+      }
       case 180:
         return [-1, 0, 0, -1];
-      case 270:
-        {
-          const [pageWidth, pageHeight] = this.pageDimensions;
-          return [0, pageWidth / pageHeight, -pageHeight / pageWidth, 0];
-        }
+      case 270: {
+        const [pageWidth, pageHeight] = this.pageDimensions;
+        return [0, pageWidth / pageHeight, -pageHeight / pageWidth, 0];
+      }
       default:
         return [1, 0, 0, 1];
     }
@@ -5662,7 +5517,8 @@ class AnnotationEditor {
     this.fixAndSetPosition();
     this._onResized();
   }
-  _onResized() {}
+  _onResized() {
+  }
   #addResizeToUndoStack() {
     if (!this.#savedDimensions) {
       return;
@@ -5688,7 +5544,7 @@ class AnnotationEditor {
     });
   }
   static _round(x) {
-    return Math.round(x * 10000) / 10000;
+    return Math.round(x * 1e4) / 1e4;
   }
   #resizerPointermove(name, event) {
     const [parentWidth, parentHeight] = this.parentDimensions;
@@ -5792,7 +5648,8 @@ class AnnotationEditor {
     this.fixAndSetPosition();
     this._onResizing();
   }
-  _onResizing() {}
+  _onResizing() {
+  }
   altTextFinish() {
     this.#altText?.finish();
   }
@@ -5974,7 +5831,7 @@ class AnnotationEditor {
     this.#comment ||= new Comment(this);
     this.#comment.edit(options);
   }
-  toggleComment(isSelected, visibility = undefined) {
+  toggleComment(isSelected, visibility = void 0) {
     if (this.hasComment) {
       this._uiManager.toggleComment(this, isSelected, visibility);
     }
@@ -5986,7 +5843,7 @@ class AnnotationEditor {
     if (this.hasEditedComment) {
       const DEFAULT_POPUP_WIDTH = 180;
       const DEFAULT_POPUP_HEIGHT = 100;
-      const [,,, trY] = serialized.rect;
+      const [, , , trY] = serialized.rect;
       const [pageWidth] = this.pageDimensions;
       const [pageX] = this.pageTranslation;
       const blX = pageX + pageWidth + 1;
@@ -6125,7 +5982,7 @@ class AnnotationEditor {
       passive: false,
       signal
     };
-    const cancelDrag = e => {
+    const cancelDrag = (e) => {
       ac.abort();
       this.#dragPointerId = null;
       this.#hasBeenClicked = false;
@@ -6141,7 +5998,7 @@ class AnnotationEditor {
       this.#prevDragY = event.clientY;
       this.#dragPointerId = event.pointerId;
       this.#dragPointerType = event.pointerType;
-      window.addEventListener("pointermove", e => {
+      window.addEventListener("pointermove", (e) => {
         if (!hasDraggingStarted) {
           hasDraggingStarted = true;
           this._uiManager.toggleComment(this, true, false);
@@ -6165,7 +6022,7 @@ class AnnotationEditor {
         });
       }, opts);
       window.addEventListener("touchmove", stopEvent, opts);
-      window.addEventListener("pointerdown", e => {
+      window.addEventListener("pointerdown", (e) => {
         if (e.pointerType === this.#dragPointerType) {
           if (this.#touchManager || e.isPrimary) {
             cancelDrag(e);
@@ -6174,7 +6031,7 @@ class AnnotationEditor {
         stopEvent(e);
       }, opts);
     }
-    const pointerUpCallback = e => {
+    const pointerUpCallback = (e) => {
       if (!this.#dragPointerId || this.#dragPointerId === e.pointerId) {
         cancelDrag(e);
         return;
@@ -6188,8 +6045,10 @@ class AnnotationEditor {
       signal
     });
   }
-  _onStartDragging() {}
-  _onStopDragging() {}
+  _onStartDragging() {
+  }
+  _onStopDragging() {
+  }
   moveInDOM() {
     if (this.#moveInDOMTimeout) {
       clearTimeout(this.#moveInDOMTimeout);
@@ -6285,7 +6144,8 @@ class AnnotationEditor {
       opacity
     };
   }
-  onceAdded(focus) {}
+  onceAdded(focus) {
+  }
   isEmpty() {
     return false;
   }
@@ -6357,8 +6217,10 @@ class AnnotationEditor {
     this.#addFocusListeners();
     this.#addTouchManager();
   }
-  rotate(_angle) {}
-  resize() {}
+  rotate(_angle) {
+  }
+  resize() {
+  }
   serializeDeleted() {
     return {
       id: this.annotationElementId,
@@ -6516,11 +6378,11 @@ class AnnotationEditor {
     const nextFirstPosition = (360 - this.rotation + this.parentRotation) % 360 / 90 * (this.#allResizerDivs.length / 4);
     if (nextFirstPosition !== firstPosition) {
       if (nextFirstPosition < firstPosition) {
-        for (let i = 0; i < firstPosition - nextFirstPosition; i++) {
+        for (let i2 = 0; i2 < firstPosition - nextFirstPosition; i2++) {
           this.#resizersDiv.append(this.#resizersDiv.firstElementChild);
         }
       } else if (nextFirstPosition > firstPosition) {
-        for (let i = 0; i < nextFirstPosition - firstPosition; i++) {
+        for (let i2 = 0; i2 < nextFirstPosition - firstPosition; i2++) {
           this.#resizersDiv.firstElementChild.before(this.#resizersDiv.lastElementChild);
         }
       }
@@ -6631,9 +6493,12 @@ class AnnotationEditor {
       this._uiManager.toggleComment(null);
     }
   }
-  updateParams(type, value) {}
-  disableEditing() {}
-  enableEditing() {}
+  updateParams(type, value) {
+  }
+  disableEditing() {
+  }
+  enableEditing() {
+  }
   get canChangeContent() {
     return false;
   }
@@ -6691,7 +6556,7 @@ class AnnotationEditor {
   }
   _reportTelemetry(data, mustWait = false) {
     if (mustWait) {
-      this.#telemetryTimeouts ||= new Map();
+      this.#telemetryTimeouts ||= /* @__PURE__ */ new Map();
       const {
         action
       } = data;
@@ -6788,15 +6653,13 @@ class FakeEditor extends AnnotationEditor {
     return this.serializeDeleted();
   }
 }
-
-;// ./src/shared/murmurhash3.js
-const SEED = 0xc3d2e1f0;
-const MASK_HIGH = 0xffff0000;
-const MASK_LOW = 0xffff;
+const SEED = 3285377520;
+const MASK_HIGH = 4294901760;
+const MASK_LOW = 65535;
 class MurmurHash3_64 {
   constructor(seed) {
-    this.h1 = seed ? seed & 0xffffffff : SEED;
-    this.h2 = seed ? seed & 0xffffffff : SEED;
+    this.h1 = seed ? seed & 4294967295 : SEED;
+    this.h2 = seed ? seed & 4294967295 : SEED;
   }
   update(input) {
     let data, length;
@@ -6805,11 +6668,11 @@ class MurmurHash3_64 {
       length = 0;
       for (let i = 0, ii = input.length; i < ii; i++) {
         const code = input.charCodeAt(i);
-        if (code <= 0xff) {
+        if (code <= 255) {
           data[length++] = code;
         } else {
           data[length++] = code >>> 8;
-          data[length++] = code & 0xff;
+          data[length++] = code & 255;
         }
       }
     } else if (ArrayBuffer.isView(input)) {
@@ -6821,14 +6684,10 @@ class MurmurHash3_64 {
     const blockCounts = length >> 2;
     const tailLength = length - blockCounts * 4;
     const dataUint32 = new Uint32Array(data.buffer, 0, blockCounts);
-    let k1 = 0,
-      k2 = 0;
-    let h1 = this.h1,
-      h2 = this.h2;
-    const C1 = 0xcc9e2d51,
-      C2 = 0x1b873593;
-    const C1_LOW = C1 & MASK_LOW,
-      C2_LOW = C2 & MASK_LOW;
+    let k1 = 0, k2 = 0;
+    let h1 = this.h1, h2 = this.h2;
+    const C1 = 3432918353, C2 = 461845907;
+    const C1_LOW = C1 & MASK_LOW, C2_LOW = C2 & MASK_LOW;
     for (let i = 0; i < blockCounts; i++) {
       if (i & 1) {
         k1 = dataUint32[i];
@@ -6837,7 +6696,7 @@ class MurmurHash3_64 {
         k1 = k1 * C2 & MASK_HIGH | k1 * C2_LOW & MASK_LOW;
         h1 ^= k1;
         h1 = h1 << 13 | h1 >>> 19;
-        h1 = h1 * 5 + 0xe6546b64;
+        h1 = h1 * 5 + 3864292196;
       } else {
         k2 = dataUint32[i];
         k2 = k2 * C1 & MASK_HIGH | k2 * C1_LOW & MASK_LOW;
@@ -6845,7 +6704,7 @@ class MurmurHash3_64 {
         k2 = k2 * C2 & MASK_HIGH | k2 * C2_LOW & MASK_LOW;
         h2 ^= k2;
         h2 = h2 << 13 | h2 >>> 19;
-        h2 = h2 * 5 + 0xe6546b64;
+        h2 = h2 * 5 + 3864292196;
       }
     }
     k1 = 0;
@@ -6869,46 +6728,40 @@ class MurmurHash3_64 {
     this.h2 = h2;
   }
   hexdigest() {
-    let h1 = this.h1,
-      h2 = this.h2;
+    let h1 = this.h1, h2 = this.h2;
     h1 ^= h2 >>> 1;
-    h1 = h1 * 0xed558ccd & MASK_HIGH | h1 * 0x8ccd & MASK_LOW;
-    h2 = h2 * 0xff51afd7 & MASK_HIGH | ((h2 << 16 | h1 >>> 16) * 0xafd7ed55 & MASK_HIGH) >>> 16;
+    h1 = h1 * 3981806797 & MASK_HIGH | h1 * 36045 & MASK_LOW;
+    h2 = h2 * 4283543511 & MASK_HIGH | ((h2 << 16 | h1 >>> 16) * 2950163797 & MASK_HIGH) >>> 16;
     h1 ^= h2 >>> 1;
-    h1 = h1 * 0x1a85ec53 & MASK_HIGH | h1 * 0xec53 & MASK_LOW;
-    h2 = h2 * 0xc4ceb9fe & MASK_HIGH | ((h2 << 16 | h1 >>> 16) * 0xb9fe1a85 & MASK_HIGH) >>> 16;
+    h1 = h1 * 444984403 & MASK_HIGH | h1 * 60499 & MASK_LOW;
+    h2 = h2 * 3301882366 & MASK_HIGH | ((h2 << 16 | h1 >>> 16) * 3120437893 & MASK_HIGH) >>> 16;
     h1 ^= h2 >>> 1;
     return (h1 >>> 0).toString(16).padStart(8, "0") + (h2 >>> 0).toString(16).padStart(8, "0");
   }
 }
-
-;// ./src/display/annotation_storage.js
-
-
-
 const SerializableEmpty = Object.freeze({
   map: null,
   hash: "",
-  transfer: undefined
+  transfer: void 0
 });
 class AnnotationStorage {
   #modified = false;
   #modifiedIds = null;
   #editorsMap = null;
-  #storage = new Map();
+  #storage = /* @__PURE__ */ new Map();
   onSetModified = null;
   onResetModified = null;
   onAnnotationEditor = null;
   getValue(key, defaultValue) {
     const value = this.#storage.get(key);
-    return value === undefined ? defaultValue : Object.assign(defaultValue, value);
+    return value === void 0 ? defaultValue : Object.assign(defaultValue, value);
   }
   getRawValue(key) {
     return this.#storage.get(key);
   }
   remove(key) {
     const storedValue = this.#storage.get(key);
-    if (storedValue === undefined) {
+    if (storedValue === void 0) {
       return;
     }
     if (storedValue instanceof AnnotationEditor) {
@@ -6918,7 +6771,7 @@ class AnnotationStorage {
     if (this.#storage.size === 0) {
       this.resetModified();
     }
-    if (this.#storage.values().some(v => v instanceof AnnotationEditor)) {
+    if (this.#storage.values().some((v) => v instanceof AnnotationEditor)) {
       return;
     }
     this.onAnnotationEditor?.(null);
@@ -6926,7 +6779,7 @@ class AnnotationStorage {
   setValue(key, value) {
     const obj = this.#storage.get(key);
     let modified = false;
-    if (obj !== undefined) {
+    if (obj !== void 0) {
       for (const [entry, val] of Object.entries(value)) {
         if (obj[entry] !== val) {
           modified = true;
@@ -6941,7 +6794,7 @@ class AnnotationStorage {
       this.#setModified();
     }
     if (value instanceof AnnotationEditor) {
-      (this.#editorsMap ||= new Map()).set(value.annotationElementId, value);
+      (this.#editorsMap ||= /* @__PURE__ */ new Map()).set(value.annotationElementId, value);
       this.onAnnotationEditor?.(value.constructor._type);
     }
   }
@@ -6970,10 +6823,8 @@ class AnnotationStorage {
     if (this.#storage.size === 0) {
       return SerializableEmpty;
     }
-    const map = new Map(),
-      hash = new MurmurHash3_64(),
-      transfer = [];
-    const context = Object.create(null);
+    const map = /* @__PURE__ */ new Map(), hash = new MurmurHash3_64(), transfer = [];
+    const context = /* @__PURE__ */ Object.create(null);
     let hasBitmap = false;
     for (const [key, val] of this.#storage) {
       const serialized = val instanceof AnnotationEditor ? val.serialize(false, context) : val;
@@ -7002,7 +6853,7 @@ class AnnotationStorage {
   }
   get editorStats() {
     let stats = null;
-    const typeToEditor = new Map();
+    const typeToEditor = /* @__PURE__ */ new Map();
     let numberOfEditedComments = 0;
     let numberOfDeletedComments = 0;
     for (const value of this.#storage.values()) {
@@ -7029,8 +6880,8 @@ class AnnotationStorage {
         type
       } = editorStats;
       typeToEditor.getOrInsertComputed(type, () => Object.getPrototypeOf(value).constructor);
-      stats ||= Object.create(null);
-      const map = stats[type] ||= new Map();
+      stats ||= /* @__PURE__ */ Object.create(null);
+      const map = stats[type] ||= /* @__PURE__ */ new Map();
       for (const [key, val] of Object.entries(editorStats)) {
         if (key === "type") {
           continue;
@@ -7040,7 +6891,7 @@ class AnnotationStorage {
       }
     }
     if (numberOfDeletedComments > 0 || numberOfEditedComments > 0) {
-      stats ||= Object.create(null);
+      stats ||= /* @__PURE__ */ Object.create(null);
       stats.comments = {
         deleted: numberOfDeletedComments,
         edited: numberOfEditedComments
@@ -7128,16 +6979,10 @@ class PrintAnnotationStorage extends AnnotationStorage {
   }
   get modifiedIds() {
     return shadow(this, "modifiedIds", {
-      ids: new Set(),
+      ids: /* @__PURE__ */ new Set(),
       hash: ""
     });
   }
-}
-
-;// ./src/display/api_utils.js
-
-function deprecated(details) {
-  console.log("Deprecated API usage: " + details);
 }
 function getUrlProp(val) {
   if (val instanceof URL) {
@@ -7148,15 +6993,15 @@ function getUrlProp(val) {
       if (/^[a-z][a-z0-9\-+.]+:/i.test(val)) {
         return new URL(val);
       }
-      const url = process.getBuiltinModule("url");
-      return new URL(url.pathToFileURL(val));
+      const url2 = process.getBuiltinModule("url");
+      return new URL(url2.pathToFileURL(val));
     }
     const url = URL.parse(val, window.location);
     if (url) {
       return url;
     }
   }
-  throw new Error("Invalid PDF url data: " + "either string or URL-object is expected in the url property.");
+  throw new Error("Invalid PDF url data: either string or URL-object is expected in the url property.");
 }
 function getDataProp(val) {
   if (isNodeJS && typeof Buffer !== "undefined" && val instanceof Buffer) {
@@ -7171,7 +7016,7 @@ function getDataProp(val) {
   if (val instanceof ArrayBuffer || ArrayBuffer.isView(val) || typeof val === "object" && !isNaN(val?.length)) {
     return new Uint8Array(val);
   }
-  throw new Error("Invalid PDF binary data: either TypedArray, " + "string, or array-like object is expected in the data property.");
+  throw new Error("Invalid PDF binary data: either TypedArray, string, or array-like object is expected in the data property.");
 }
 function getFactoryUrlProp(val) {
   if (typeof val !== "string") {
@@ -7182,8 +7027,8 @@ function getFactoryUrlProp(val) {
   }
   throw new Error(`Invalid factory url: "${val}" must include trailing slash.`);
 }
-const isRefProxy = v => typeof v === "object" && Number.isInteger(v?.num) && v.num >= 0 && Number.isInteger(v?.gen) && v.gen >= 0;
-const isNameProxy = v => typeof v === "object" && typeof v?.name === "string";
+const isRefProxy = (v) => typeof v === "object" && Number.isInteger(v?.num) && v.num >= 0 && Number.isInteger(v?.gen) && v.gen >= 0;
+const isNameProxy = (v) => typeof v === "object" && typeof v?.name === "string";
 const isValidExplicitDest = _isValidExplicitDest.bind(null, isRefProxy, isNameProxy);
 function isSameOrigin(baseUrl, otherUrl) {
   const base = URL.parse(baseUrl);
@@ -7203,7 +7048,7 @@ function getWorkerSrc(src) {
   return src;
 }
 class LoopbackPort {
-  #listeners = new Map();
+  #listeners = /* @__PURE__ */ new Map();
   #deferred = Promise.resolve();
   postMessage(obj, transfer) {
     const event = {
@@ -7246,7 +7091,7 @@ class LoopbackPort {
   }
 }
 class StatTimer {
-  #started = new Map();
+  #started = /* @__PURE__ */ new Map();
   times = [];
   time(name) {
     if (this.#started.has(name)) {
@@ -7266,12 +7111,11 @@ class StatTimer {
     this.#started.delete(name);
   }
   toString() {
-    const longest = Math.max(...this.times.map(t => t.name.length));
-    return this.times.map(t => `${t.name.padEnd(longest)} ${t.end - t.start}ms\n`).join("");
+    const longest = Math.max(...this.times.map((t) => t.name.length));
+    return this.times.map((t) => `${t.name.padEnd(longest)} ${t.end - t.start}ms
+`).join("");
   }
 }
-
-;// ./src/display/webgpu.js
 const MESH_WGSL = `
 struct Uniforms {
   offsetX      : f32,
@@ -7475,9 +7319,6 @@ function loadMeshShader() {
 function drawMeshWithGPU(posData, colData, vertexCount, context, backgroundColor, paddedWidth, paddedHeight, borderSize) {
   return _webGPU.draw(posData, colData, vertexCount, context, backgroundColor, paddedWidth, paddedHeight, borderSize);
 }
-
-;// ./src/shared/message_handler.js
-
 const CallbackKind = {
   DATA: 1,
   ERROR: 2
@@ -7492,7 +7333,8 @@ const StreamKind = {
   PULL_COMPLETE: 7,
   START_COMPLETE: 8
 };
-function onFn() {}
+function onFn() {
+}
 function wrapReason(ex) {
   if (ex instanceof AbortException || ex instanceof InvalidPDFException || ex instanceof PasswordException || ex instanceof ResponseException || ex instanceof UnknownErrorException) {
     return ex;
@@ -7515,15 +7357,15 @@ function wrapReason(ex) {
   return new UnknownErrorException(ex.message, ex.toString());
 }
 class MessageHandler {
-  #actions = new Map();
-  #callbackCapabilities = new Map();
+  #actions = /* @__PURE__ */ new Map();
+  #callbackCapabilities = /* @__PURE__ */ new Map();
   #callbackId = 1;
   #comObj;
   #messageAC = new AbortController();
   #sourceName;
-  #streamControllers = new Map();
+  #streamControllers = /* @__PURE__ */ new Map();
   #streamId = 1;
-  #streamSinks = new Map();
+  #streamSinks = /* @__PURE__ */ new Map();
   #targetName;
   constructor(sourceName, targetName, comObj) {
     this.#sourceName = sourceName;
@@ -7567,10 +7409,8 @@ class MessageHandler {
       throw new Error(`Unknown action from worker: ${data.action}`);
     }
     if (data.callbackId) {
-      const sourceName = this.#sourceName,
-        targetName = data.sourceName,
-        comObj = this.#comObj;
-      Promise.try(action, data.data).then(result => {
+      const sourceName = this.#sourceName, targetName = data.sourceName, comObj = this.#comObj;
+      Promise.try(action, data.data).then((result) => {
         comObj.postMessage({
           sourceName,
           targetName,
@@ -7578,7 +7418,7 @@ class MessageHandler {
           callbackId: data.callbackId,
           data: result
         });
-      }).catch(reason => {
+      }).catch((reason) => {
         comObj.postMessage({
           sourceName,
           targetName,
@@ -7611,8 +7451,7 @@ class MessageHandler {
     }, transfers);
   }
   sendWithPromise(actionName, data, transfers) {
-    const callbackId = this.#callbackId++,
-      capability = Promise.withResolvers();
+    const callbackId = this.#callbackId++, capability = Promise.withResolvers();
     this.#callbackCapabilities.set(callbackId, capability);
     try {
       this.#comObj.postMessage({
@@ -7628,12 +7467,9 @@ class MessageHandler {
     return capability.promise;
   }
   sendWithStream(actionName, data, queueingStrategy, transfers) {
-    const streamId = this.#streamId++,
-      sourceName = this.#sourceName,
-      targetName = this.#targetName,
-      comObj = this.#comObj;
+    const streamId = this.#streamId++, sourceName = this.#sourceName, targetName = this.#targetName, comObj = this.#comObj;
     return new ReadableStream({
-      start: controller => {
+      start: (controller) => {
         const startCapability = Promise.withResolvers();
         this.#streamControllers.set(streamId, {
           controller,
@@ -7652,7 +7488,7 @@ class MessageHandler {
         }, transfers);
         return startCapability.promise;
       },
-      pull: controller => {
+      pull: (controller) => {
         const pullCapability = Promise.withResolvers();
         this.#streamControllers.get(streamId).pullCall = pullCapability;
         comObj.postMessage({
@@ -7664,7 +7500,7 @@ class MessageHandler {
         });
         return pullCapability.promise;
       },
-      cancel: reason => {
+      cancel: (reason) => {
         assert(reason instanceof Error, "cancel must have a valid reason");
         const cancelCapability = Promise.withResolvers();
         this.#streamControllers.get(streamId).cancelCall = cancelCapability;
@@ -7681,12 +7517,8 @@ class MessageHandler {
     }, queueingStrategy);
   }
   #createStreamSink(data) {
-    const streamId = data.streamId,
-      sourceName = this.#sourceName,
-      targetName = data.sourceName,
-      comObj = this.#comObj;
-    const streamSinks = this.#streamSinks,
-      action = this.#actions.get(data.action);
+    const streamId = data.streamId, sourceName = this.#sourceName, targetName = data.sourceName, comObj = this.#comObj;
+    const streamSinks = this.#streamSinks, action = this.#actions.get(data.action);
     const streamSink = {
       enqueue(chunk, size = 1, transfers) {
         if (this.isCancelled) {
@@ -7750,7 +7582,7 @@ class MessageHandler {
         streamId,
         success: true
       });
-    }, reason => {
+    }, (reason) => {
       comObj.postMessage({
         sourceName,
         targetName,
@@ -7761,12 +7593,8 @@ class MessageHandler {
     });
   }
   #processStreamMessage(data) {
-    const streamId = data.streamId,
-      sourceName = this.#sourceName,
-      targetName = data.sourceName,
-      comObj = this.#comObj;
-    const streamController = this.#streamControllers.get(streamId),
-      streamSink = this.#streamSinks.get(streamId);
+    const streamId = data.streamId, sourceName = this.#sourceName, targetName = data.sourceName, comObj = this.#comObj;
+    const streamController = this.#streamControllers.get(streamId), streamSink = this.#streamSinks.get(streamId);
     switch (data.stream) {
       case StreamKind.START_COMPLETE:
         if (data.success) {
@@ -7805,7 +7633,7 @@ class MessageHandler {
             streamId,
             success: true
           });
-        }, reason => {
+        }, (reason) => {
           comObj.postMessage({
             sourceName,
             targetName,
@@ -7857,7 +7685,7 @@ class MessageHandler {
             streamId,
             success: true
           });
-        }, reason => {
+        }, (reason) => {
           comObj.postMessage({
             sourceName,
             targetName,
@@ -7886,10 +7714,6 @@ class MessageHandler {
     return !this.#messageAC;
   }
 }
-
-;// ./src/display/binary_data_factory.js
-
-
 class BaseBinaryDataFactory {
   #errorStr = Object.freeze({
     cMapUrl: "CMap",
@@ -7922,7 +7746,7 @@ class BaseBinaryDataFactory {
       throw new Error(`Ensure that the \`${kind}\` API parameter is provided.`);
     }
     const url = `${baseUrl}${filename}`;
-    return this._fetch(url, kind).catch(reason => {
+    return this._fetch(url, kind).catch((reason) => {
       throw new Error(`Unable to load ${this.#errorStr[kind]} data at: ${url}`);
     });
   }
@@ -7937,9 +7761,6 @@ class DOMBinaryDataFactory extends BaseBinaryDataFactory {
     return data instanceof Uint8Array ? data : stringToBytes(data);
   }
 }
-
-;// ./src/display/canvas_factory.js
-
 class BaseCanvasFactory {
   #enableHWA = false;
   constructor({
@@ -7992,9 +7813,6 @@ class BaseCanvasFactory {
     unreachable("Abstract method `_createCanvas` called.");
   }
 }
-
-;// ./src/display/filter_factory.js
-
 class BaseFilterFactory {
   addFilter(maps) {
     return "none";
@@ -8023,14 +7841,9 @@ class BaseFilterFactory {
   createSelectionStyle(pageColors = null) {
     return null;
   }
-  destroy(keepHCM = false) {}
+  destroy(keepHCM = false) {
+  }
 }
-
-;// ./src/display/node_utils.js
-
-
-
-
 if (isNodeJS) {
   warn("Please use the `legacy` build in Node.js environments.");
 }
@@ -8039,11 +7852,12 @@ async function node_utils_fetchData(url) {
   const data = await fs.readFile(url);
   return new Uint8Array(data);
 }
-class NodeFilterFactory extends BaseFilterFactory {}
+class NodeFilterFactory extends BaseFilterFactory {
+}
 class NodeCanvasFactory extends BaseCanvasFactory {
   _createCanvas(width, height) {
-    const require = process.getBuiltinModule("module").createRequire(import.meta.url);
-    const canvas = require("@napi-rs/canvas");
+    const require2 = process.getBuiltinModule("module").createRequire(import.meta.url);
+    const canvas = require2("@napi-rs/canvas");
     return canvas.createCanvas(width, height);
   }
 }
@@ -8052,11 +7866,6 @@ class NodeBinaryDataFactory extends BaseBinaryDataFactory {
     return node_utils_fetchData(url);
   }
 }
-
-;// ./src/display/canvas_dependency_tracker.js
-
-
-
 const FORCED_DEPENDENCY_LABEL = "__forcedDependency";
 const {
   floor,
@@ -8127,7 +7936,7 @@ class BBoxReader {
   }
 }
 const ensureDebugMetadata = (map, key) => map?.getOrInsertComputed(key, () => ({
-  dependencies: new Set(),
+  dependencies: /* @__PURE__ */ new Set(),
   isRenderingOperation: false
 }));
 class CanvasBBoxTracker {
@@ -8179,7 +7988,7 @@ class CanvasBBoxTracker {
     }
     this.#clipBox = previous;
     const lastSave = this._savesStack.pop();
-    if (lastSave !== undefined) {
+    if (lastSave !== void 0) {
       onSavePopped?.(lastSave, opIdx);
       this.#bboxes[opIdx] = this.#bboxes[lastSave];
     }
@@ -8194,7 +8003,7 @@ class CanvasBBoxTracker {
   }
   recordCloseMarker(opIdx, onSavePopped) {
     const lastSave = this._savesStack.pop();
-    if (lastSave !== undefined) {
+    if (lastSave !== void 0) {
       onSavePopped?.(lastSave, opIdx);
       this.#bboxes[opIdx] = this.#bboxes[lastSave];
     }
@@ -8206,7 +8015,7 @@ class CanvasBBoxTracker {
   }
   endMarkedContent(opIdx, onSavePopped) {
     const lastSave = this._markedContentStack.pop();
-    if (lastSave !== undefined) {
+    if (lastSave !== void 0) {
       onSavePopped?.(lastSave, opIdx);
       this.#bboxes[opIdx] = this.#bboxes[lastSave];
     }
@@ -8337,7 +8146,7 @@ class CanvasBBoxTracker {
     return this;
   }
   getSimpleIndex(dependencyName) {
-    return undefined;
+    return void 0;
   }
   recordDependencies(idx, dependencyNames) {
     return this;
@@ -8360,16 +8169,16 @@ class CanvasDependencyTracker {
     sameLineText: [],
     [FORCED_DEPENDENCY_LABEL]: []
   };
-  #namedDependencies = new Map();
-  #pendingDependencies = new Set();
-  #fontBBoxTrustworthy = new Map();
+  #namedDependencies = /* @__PURE__ */ new Map();
+  #pendingDependencies = /* @__PURE__ */ new Set();
+  #fontBBoxTrustworthy = /* @__PURE__ */ new Map();
   #debugMetadata;
   #recordDebugMetadataDepenencyAfterRestore;
   #bboxTracker;
   constructor(bboxTracker, recordDebugMetadata = false) {
     this.#bboxTracker = bboxTracker;
     if (recordDebugMetadata) {
-      this.#debugMetadata = new Map();
+      this.#debugMetadata = /* @__PURE__ */ new Map();
       this.#recordDebugMetadataDepenencyAfterRestore = (lastSave, opIdx) => {
         ensureDebugMetadata(this.#debugMetadata, opIdx).dependencies.add(lastSave);
       };
@@ -8510,7 +8319,7 @@ class CanvasDependencyTracker {
       return this.recordFullPageBBox(idx);
     }
     const measure = getMeasure();
-    if (fontBBox && computedBBox && isBBoxTrustworthy === undefined) {
+    if (fontBBox && computedBBox && isBBoxTrustworthy === void 0) {
       isBBoxTrustworthy = computedBBox[0] <= x - measure.actualBoundingBoxLeft && computedBBox[2] >= x + measure.actualBoundingBoxRight && computedBBox[1] <= y - measure.actualBoundingBoxAscent && computedBBox[3] >= y + measure.actualBoundingBoxDescent;
       this.#fontBBoxTrustworthy.set(font, isBBoxTrustworthy);
       if (isBBoxTrustworthy) {
@@ -8826,31 +8635,16 @@ function createCanvasTrackers(canvas, operationsCount, {
     imagesTracker: recordImages ? new CanvasImagesTracker(canvas) : null
   };
 }
-
-;// ./src/shared/image_utils.js
-/* unused harmony import specifier */ var image_utils_ImageKind;
-/* unused harmony import specifier */ var image_utils_FeatureTest;
-
-
-function convertToRGBA(params) {
-  switch (params.kind) {
-    case image_utils_ImageKind.GRAYSCALE_1BPP:
-      return convertBlackAndWhiteToRGBA(params);
-    case image_utils_ImageKind.RGB_24BPP:
-      return convertRGBToRGBA(params);
-  }
-  return null;
-}
 function convertBlackAndWhiteToRGBA({
   src,
   srcPos = 0,
   dest,
   width,
   height,
-  nonBlackColor = 0xffffffff,
+  nonBlackColor = 4294967295,
   inverseDecode = false
 }) {
-  const black = FeatureTest.isLittleEndian ? 0xff000000 : 0x000000ff;
+  const black = FeatureTest.isLittleEndian ? 4278190080 : 255;
   const [zeroMapping, oneMapping] = inverseDecode ? [nonBlackColor, black] : [black, nonBlackColor];
   const widthInSource = width >> 3;
   const widthRemainder = width & 7;
@@ -8860,15 +8654,15 @@ function convertBlackAndWhiteToRGBA({
   let destPos = 0;
   for (let i = 0; i < height; ++i) {
     for (const max = srcPos + widthInSource; srcPos < max; ++srcPos, destPos += 8) {
-      const elem = src[srcPos];
-      dest[destPos] = zeroMapping ^ -(elem >> 7 & 1) & xorMask;
-      dest[destPos + 1] = zeroMapping ^ -(elem >> 6 & 1) & xorMask;
-      dest[destPos + 2] = zeroMapping ^ -(elem >> 5 & 1) & xorMask;
-      dest[destPos + 3] = zeroMapping ^ -(elem >> 4 & 1) & xorMask;
-      dest[destPos + 4] = zeroMapping ^ -(elem >> 3 & 1) & xorMask;
-      dest[destPos + 5] = zeroMapping ^ -(elem >> 2 & 1) & xorMask;
-      dest[destPos + 6] = zeroMapping ^ -(elem >> 1 & 1) & xorMask;
-      dest[destPos + 7] = zeroMapping ^ -(elem & 1) & xorMask;
+      const elem2 = src[srcPos];
+      dest[destPos] = zeroMapping ^ -(elem2 >> 7 & 1) & xorMask;
+      dest[destPos + 1] = zeroMapping ^ -(elem2 >> 6 & 1) & xorMask;
+      dest[destPos + 2] = zeroMapping ^ -(elem2 >> 5 & 1) & xorMask;
+      dest[destPos + 3] = zeroMapping ^ -(elem2 >> 4 & 1) & xorMask;
+      dest[destPos + 4] = zeroMapping ^ -(elem2 >> 3 & 1) & xorMask;
+      dest[destPos + 5] = zeroMapping ^ -(elem2 >> 2 & 1) & xorMask;
+      dest[destPos + 6] = zeroMapping ^ -(elem2 >> 1 & 1) & xorMask;
+      dest[destPos + 7] = zeroMapping ^ -(elem2 & 1) & xorMask;
     }
     if (widthRemainder === 0) {
       continue;
@@ -8896,12 +8690,10 @@ function convertRGBToRGBA({
   const byteOffset = src.byteOffset + srcPos;
   const len32 = byteOffset % 4 === 0 ? Math.floor(MathClamp(src.length - srcPos, 0, len) / 4) : 0;
   const src32 = len32 > 0 ? new Uint32Array(src.buffer, byteOffset, len32) : null;
-  const alphaMask = FeatureTest.isLittleEndian ? 0xff000000 : 0xff;
+  const alphaMask = FeatureTest.isLittleEndian ? 4278190080 : 255;
   if (FeatureTest.isLittleEndian) {
     for (; i < len32 - 2; i += 3, destPos += 4) {
-      const s1 = src32[i],
-        s2 = src32[i + 1],
-        s3 = src32[i + 2];
+      const s1 = src32[i], s2 = src32[i + 1], s3 = src32[i + 2];
       dest[destPos] = s1 | alphaMask;
       dest[destPos + 1] = s1 >>> 24 | s2 << 8 | alphaMask;
       dest[destPos + 2] = s2 >>> 16 | s3 << 16 | alphaMask;
@@ -8912,9 +8704,7 @@ function convertRGBToRGBA({
     }
   } else {
     for (; i < len32 - 2; i += 3, destPos += 4) {
-      const s1 = src32[i],
-        s2 = src32[i + 1],
-        s3 = src32[i + 2];
+      const s1 = src32[i], s2 = src32[i + 1], s3 = src32[i + 2];
       dest[destPos] = s1 | alphaMask;
       dest[destPos + 1] = s1 << 24 | s2 >>> 8 | alphaMask;
       dest[destPos + 2] = s2 << 16 | s3 >>> 16 | alphaMask;
@@ -8929,23 +8719,6 @@ function convertRGBToRGBA({
     destPos
   };
 }
-function grayToRGBA(src, dest) {
-  if (image_utils_FeatureTest.isLittleEndian) {
-    for (let i = 0, ii = src.length; i < ii; i++) {
-      dest[i] = src[i] * 0x10101 | 0xff000000;
-    }
-  } else {
-    for (let i = 0, ii = src.length; i < ii; i++) {
-      dest[i] = src[i] * 0x1010100 | 0x000000ff;
-    }
-  }
-}
-
-;// ./src/display/pattern_helper.js
-
-
-
-
 const PathType = {
   FILL: "Fill",
   STROKE: "Stroke",
@@ -9111,10 +8884,8 @@ class RadialAxialShadingPattern extends BaseShadingPattern {
   }
 }
 function drawTriangle(data, context, p1, p2, p3, c1, c2, c3) {
-  const coords = context.coords,
-    colors = context.colors;
-  const bytes = data.data,
-    rowSize = data.width * 4;
+  const coords = context.coords, colors = context.colors;
+  const bytes = data.data, rowSize = data.width * 4;
   let tmp;
   if (coords[p1 * 2 + 1] > coords[p2 * 2 + 1]) {
     tmp = p1;
@@ -9149,39 +8920,32 @@ function drawTriangle(data, context, p1, p2, p3, c1, c2, c3) {
   if (y1 >= y3) {
     return;
   }
-  const c1r = colors[c1 * 4],
-    c1g = colors[c1 * 4 + 1],
-    c1b = colors[c1 * 4 + 2];
-  const c2r = colors[c2 * 4],
-    c2g = colors[c2 * 4 + 1],
-    c2b = colors[c2 * 4 + 2];
-  const c3r = colors[c3 * 4],
-    c3g = colors[c3 * 4 + 1],
-    c3b = colors[c3 * 4 + 2];
-  const minY = Math.round(y1),
-    maxY = Math.round(y3);
+  const c1r = colors[c1 * 4], c1g = colors[c1 * 4 + 1], c1b = colors[c1 * 4 + 2];
+  const c2r = colors[c2 * 4], c2g = colors[c2 * 4 + 1], c2b = colors[c2 * 4 + 2];
+  const c3r = colors[c3 * 4], c3g = colors[c3 * 4 + 1], c3b = colors[c3 * 4 + 2];
+  const minY = Math.round(y1), maxY = Math.round(y3);
   let xa, car, cag, cab;
   let xb, cbr, cbg, cbb;
   for (let y = minY; y <= maxY; y++) {
     if (y < y2) {
-      const k = y < y1 ? 0 : (y1 - y) / (y1 - y2);
-      xa = x1 - (x1 - x2) * k;
-      car = c1r - (c1r - c2r) * k;
-      cag = c1g - (c1g - c2g) * k;
-      cab = c1b - (c1b - c2b) * k;
+      const k2 = y < y1 ? 0 : (y1 - y) / (y1 - y2);
+      xa = x1 - (x1 - x2) * k2;
+      car = c1r - (c1r - c2r) * k2;
+      cag = c1g - (c1g - c2g) * k2;
+      cab = c1b - (c1b - c2b) * k2;
     } else {
-      let k;
+      let k2;
       if (y > y3) {
-        k = 1;
+        k2 = 1;
       } else if (y2 === y3) {
-        k = 0;
+        k2 = 0;
       } else {
-        k = (y2 - y) / (y2 - y3);
+        k2 = (y2 - y) / (y2 - y3);
       }
-      xa = x2 - (x2 - x3) * k;
-      car = c2r - (c2r - c3r) * k;
-      cag = c2g - (c2g - c3g) * k;
-      cab = c2b - (c2b - c3b) * k;
+      xa = x2 - (x2 - x3) * k2;
+      car = c2r - (c2r - c3r) * k2;
+      cag = c2g - (c2g - c3g) * k2;
+      cab = c2b - (c2b - c3b) * k2;
     }
     let k;
     if (y < y1) {
@@ -9225,7 +8989,7 @@ class MeshShadingPattern extends BaseShadingPattern {
   }
   _createMeshCanvas(combinedScale, backgroundColor, canvasFactory, transferMaps = null) {
     const EXPECTED_SCALE = 1.1;
-    const MAX_PATTERN_SIZE = 3000;
+    const MAX_PATTERN_SIZE = 3e3;
     const BORDER_SIZE = 2;
     const offsetX = Math.floor(this._bounds[0]);
     const offsetY = Math.floor(this._bounds[1]);
@@ -9325,7 +9089,7 @@ const PaintType = {
   UNCOLORED: 2
 };
 class TilingPattern {
-  static MAX_PATTERN_SIZE = 3000;
+  static MAX_PATTERN_SIZE = 3e3;
   constructor(IR, ctx, canvasGraphicsFactory, baseTransform) {
     this.color = IR[1];
     this.operatorList = IR[2];
@@ -9441,10 +9205,7 @@ class TilingPattern {
     ystep = Math.abs(ystep);
     info("TilingType: " + this.tilingType);
     const [combinedScaleX, combinedScaleY] = this._getCombinedScales();
-    let canvasWidth = width,
-      canvasHeight = height,
-      redrawHorizontally = false,
-      redrawVertically = false;
+    let canvasWidth = width, canvasHeight = height, redrawHorizontally = false, redrawVertically = false;
     if (Math.ceil(xstep * combinedScaleX) >= Math.ceil(width * combinedScaleX)) {
       canvasWidth = xstep;
     } else {
@@ -9564,14 +9325,6 @@ class TilingPattern {
     return pattern;
   }
 }
-
-;// ./src/display/canvas.js
-
-
-
-
-
-
 const MIN_FONT_SIZE = 16;
 const MAX_FONT_SIZE = 100;
 const EXECUTION_TIME = 15;
@@ -9582,14 +9335,14 @@ function mirrorContextOperations(ctx, destCtx) {
   if (ctx._removeMirroring) {
     throw new Error("Context is already forwarding operations.");
   }
-  const originalMethods = new Map();
+  const originalMethods = /* @__PURE__ */ new Map();
   for (const name of ["save", "restore", "rotate", "scale", "translate", "transform", "setTransform", "resetTransform", "clip", "moveTo", "lineTo", "bezierCurveTo", "quadraticCurveTo", "arc", "arcTo", "ellipse", "rect", "roundRect", "closePath", "beginPath"]) {
     const original = ctx[name];
     if (typeof original !== "function" || typeof destCtx[name] !== "function") {
       continue;
     }
     originalMethods.set(name, original);
-    ctx[name] = function (...args) {
+    ctx[name] = function(...args) {
       destCtx[name](...args);
       return original.apply(this, args);
     };
@@ -9797,11 +9550,11 @@ function putBinaryImageMask(ctx, imgData) {
 function copyCtxState(sourceCtx, destCtx) {
   const properties = ["strokeStyle", "fillStyle", "fillRule", "globalAlpha", "lineWidth", "lineCap", "lineJoin", "miterLimit", "globalCompositeOperation", "font", "filter"];
   for (const property of properties) {
-    if (sourceCtx[property] !== undefined) {
+    if (sourceCtx[property] !== void 0) {
       destCtx[property] = sourceCtx[property];
     }
   }
-  if (sourceCtx.setLineDash !== undefined) {
+  if (sourceCtx.setLineDash !== void 0) {
     destCtx.setLineDash(sourceCtx.getLineDash());
     destCtx.lineDashOffset = sourceCtx.lineDashOffset;
   }
@@ -9823,7 +9576,7 @@ function resetCtxToDefault(ctx) {
   ctx.miterLimit = 10;
   ctx.globalCompositeOperation = "source-over";
   ctx.font = "10px sans-serif";
-  if (ctx.setLineDash !== undefined) {
+  if (ctx.setLineDash !== void 0) {
     ctx.setLineDash([]);
     ctx.lineDashOffset = 0;
   }
@@ -9883,7 +9636,7 @@ const NORMAL_CLIP = {};
 const EO_CLIP = {};
 class CanvasGraphics {
   static #SCALE_MATRIX = null;
-  static #pathCaches = new WeakMap();
+  static #pathCaches = /* @__PURE__ */ new WeakMap();
   #knockoutGroupLevel = 0;
   #knockoutElementDepth = 0;
   #knockoutTempCanvasEntry = null;
@@ -9925,14 +9678,14 @@ class CanvasGraphics {
     this.markedContentStack = markedContentStack || [];
     this.optionalContentConfig = optionalContentConfig;
     this.pixelRatio = pixelRatio;
-    this.cachedPatterns = new Map();
+    this.cachedPatterns = /* @__PURE__ */ new Map();
     this.annotationCanvasMap = annotationCanvasMap;
     this.viewportScale = 1;
     this.outputScaleX = 1;
     this.outputScaleY = 1;
     this.pageColors = pageColors;
     this._cachedScaleForStroking = [-1, 0];
-    this._cachedBitmapsMap = new Map();
+    this._cachedBitmapsMap = /* @__PURE__ */ new Map();
     this.dependencyTracker = dependencyTracker ?? null;
     this.imagesTracker = imagesTracker ?? null;
   }
@@ -9994,7 +9747,7 @@ class CanvasGraphics {
       const objs = this.objs;
       let fnId, fnArgs;
       while (true) {
-        if (stepper !== undefined) {
+        if (stepper !== void 0) {
           if (i === stepper.nextBreakPoint) {
             stepper.breakIt(i, continueCallback);
             return i;
@@ -10109,13 +9862,9 @@ class CanvasGraphics {
     const widthScale = Math.max(Math.hypot(inverseTransform[0], inverseTransform[1]), 1);
     const heightScale = Math.max(Math.hypot(inverseTransform[2], inverseTransform[3]), 1);
     const scaleSteps = [];
-    let ws = widthScale,
-      hs = heightScale,
-      pw = width,
-      ph = height;
+    let ws = widthScale, hs = heightScale, pw = width, ph = height;
     while (ws > 2 && pw > 1 || hs > 2 && ph > 1) {
-      let nw = pw,
-        nh = ph;
+      let nw = pw, nh = ph;
       if (ws > 2 && pw > 1) {
         nw = Math.ceil(pw / 2);
         ws /= pw / nw;
@@ -10155,8 +9904,7 @@ class CanvasGraphics {
     }
     let readEntry = this.canvasFactory.create(1, 1);
     let writeEntry = this.canvasFactory.create(1, 1);
-    let paintWidth = width,
-      paintHeight = height;
+    let paintWidth = width, paintHeight = height;
     let source = img;
     for (const {
       newWidth,
@@ -10193,13 +9941,13 @@ class CanvasGraphics {
       cache = this._cachedBitmapsMap.getOrInsertComputed(mainKey, makeMap);
       const cachedImage = cache.get(cacheKey);
       if (cachedImage && !isPatternFill) {
-        const offsetX = Math.round(Math.min(currentTransform[0], currentTransform[2]) + currentTransform[4]);
-        const offsetY = Math.round(Math.min(currentTransform[1], currentTransform[3]) + currentTransform[5]);
+        const offsetX2 = Math.round(Math.min(currentTransform[0], currentTransform[2]) + currentTransform[4]);
+        const offsetY2 = Math.round(Math.min(currentTransform[1], currentTransform[3]) + currentTransform[5]);
         this.dependencyTracker?.recordDependencies(opIdx, Dependencies.transformAndFill);
         return {
           canvas: cachedImage,
-          offsetX,
-          offsetY
+          offsetX: offsetX2,
+          offsetY: offsetY2
         };
       }
       scaled = cachedImage;
@@ -10282,13 +10030,15 @@ class CanvasGraphics {
   setDash(opIdx, dashArray, dashPhase) {
     this.dependencyTracker?.recordSimpleData("dash", opIdx);
     const ctx = this.ctx;
-    if (ctx.setLineDash !== undefined) {
+    if (ctx.setLineDash !== void 0) {
       ctx.setLineDash(dashArray);
       ctx.lineDashOffset = dashPhase;
     }
   }
-  setRenderingIntent(opIdx, intent) {}
-  setFlatness(opIdx, flatness) {}
+  setRenderingIntent(opIdx, intent) {
+  }
+  setFlatness(opIdx, flatness) {
+  }
   setGState(opIdx, states) {
     for (const [key, value] of states) {
       switch (key) {
@@ -10337,28 +10087,27 @@ class CanvasGraphics {
           this.tempSMask = null;
           this.checkSMaskState(opIdx);
           break;
-        case "TR":
-          {
-            this.dependencyTracker?.recordSimpleData("filter", opIdx);
-            let filter = this.filterFactory.addFilter(value);
-            this.ctx.filter = filter;
-            let fallback = null;
-            if (value && (filter === "none" || !FeatureTest.isCanvasFilterSupported || this.ctx.filter === "none" || this.ctx.filter === "")) {
-              this.ctx.filter = filter = "none";
-              fallback = new TransferMapsFallback(value);
-            }
-            this.current.transferMaps = filter;
-            if (fallback || this.current.transferMapsFallback) {
-              this.current.transferMapsFallback = fallback;
-              if (!this.current.patternFill) {
-                this.ctx.fillStyle = this.#transferColor(this.current.fillColor);
-              }
-              if (!this.current.patternStroke) {
-                this.ctx.strokeStyle = this.#transferColor(this.current.strokeColor);
-              }
-            }
-            break;
+        case "TR": {
+          this.dependencyTracker?.recordSimpleData("filter", opIdx);
+          let filter = this.filterFactory.addFilter(value);
+          this.ctx.filter = filter;
+          let fallback = null;
+          if (value && (filter === "none" || !FeatureTest.isCanvasFilterSupported || this.ctx.filter === "none" || this.ctx.filter === "")) {
+            this.ctx.filter = filter = "none";
+            fallback = new TransferMapsFallback(value);
           }
+          this.current.transferMaps = filter;
+          if (fallback || this.current.transferMapsFallback) {
+            this.current.transferMapsFallback = fallback;
+            if (!this.current.patternFill) {
+              this.ctx.fillStyle = this.#transferColor(this.current.fillColor);
+            }
+            if (!this.current.patternStroke) {
+              this.ctx.strokeStyle = this.#transferColor(this.current.strokeColor);
+            }
+          }
+          break;
+        }
       }
     }
   }
@@ -10527,8 +10276,8 @@ class CanvasGraphics {
     const maskCtx = maskEntry.context;
     alpha = Math.round(alpha * 255) / 255;
     const needsAlphaScaling = alpha < 1;
-    if (needsAlphaScaling && this.#knockoutFilterCache === undefined) {
-      this.#knockoutFilterCache = FeatureTest.isCanvasFilterSupported ? new Map() : "none";
+    if (needsAlphaScaling && this.#knockoutFilterCache === void 0) {
+      this.#knockoutFilterCache = FeatureTest.isCanvasFilterSupported ? /* @__PURE__ */ new Map() : "none";
     }
     let knockoutFilter = "none";
     if (needsAlphaScaling && this.#knockoutFilterCache instanceof Map) {
@@ -10550,8 +10299,7 @@ class CanvasGraphics {
       willReadFrequently: true
     }).getImageData(0, 0, width, height);
     const maskData = maskCtx.createImageData(width, height);
-    const sourcePixels = sourceData.data,
-      maskPixels = maskData.data;
+    const sourcePixels = sourceData.data, maskPixels = maskData.data;
     const alphaScale = alpha > 0 ? 1 / alpha : 1e6;
     for (let i = 3, ii = sourcePixels.length; i < ii; i += 4) {
       maskPixels[i] = Math.min(Math.round(sourcePixels[i] * alphaScale), 255);
@@ -10847,7 +10595,7 @@ class CanvasGraphics {
     ctx.lineCap = "butt";
     ctx.lineJoin = "miter";
     ctx.miterLimit = 10;
-    if (ctx.setLineDash !== undefined) {
+    if (ctx.setLineDash !== void 0) {
       ctx.setLineDash([]);
       ctx.lineDashOffset = 0;
     }
@@ -11034,12 +10782,12 @@ class CanvasGraphics {
       const {
         dependencyTracker
       } = this;
-      if (paths !== undefined) {
+      if (paths !== void 0) {
         dependencyTracker.recordFutureForcedDependency("textClip", dependencyTracker.getOpenMarker()).recordFutureForcedDependency("textClip", opIdx);
       }
       dependencyTracker.recordCloseMarker(opIdx);
     }
-    if (paths !== undefined) {
+    if (paths !== void 0) {
       const newPath = new Path2D();
       const invTransf = ctx.getTransform().invertSelf();
       for (const {
@@ -11254,10 +11002,10 @@ class CanvasGraphics {
     const current = this.current;
     const font = current.font;
     if (font.isType3Font) {
-      const started = this.#beginKnockoutElement(current.fillAlpha);
+      const started2 = this.#beginKnockoutElement(current.fillAlpha);
       this.showType3Text(opIdx, glyphs);
       this.dependencyTracker?.recordShowTextOperation(opIdx);
-      this.#endKnockoutElement(started);
+      this.#endKnockoutElement(started2);
       return;
     }
     const fontSize = current.fontSize;
@@ -11300,7 +11048,7 @@ class CanvasGraphics {
     } else {
       lineWidth /= scale;
     }
-    if (fontSizeScale !== 1.0) {
+    if (fontSizeScale !== 1) {
       ctx.scale(fontSizeScale, fontSizeScale);
       lineWidth /= fontSizeScale;
     }
@@ -11330,13 +11078,11 @@ class CanvasGraphics {
       this.#endKnockoutElement(started);
       return;
     }
-    let x = 0,
-      i,
-      glyphPatterns = null;
+    let x = 0, i, glyphPatterns = null;
     for (i = 0; i < glyphsLength; ++i) {
       const glyph = glyphs[i];
       if (typeof glyph === "number") {
-        x += spacingDir * glyph * fontSize / 1000;
+        x += spacingDir * glyph * fontSize / 1e3;
         continue;
       }
       let restoreNeeded = false;
@@ -11357,7 +11103,9 @@ class CanvasGraphics {
           const glyphScale = widthAdvanceScale / fontSizeScale;
           const halfWidth = glyph.width / 2 * glyphScale;
           const centerX = scaledX + halfWidth;
-          scaledX = scaledY - ((/* inlined export .DEFAULT_VERTICAL_ORIGIN_Y */880) - (/* inlined export .DEFAULT_VERTICAL_ADVANCE */1000) / 2) * glyphScale - halfWidth;
+          scaledX = scaledY - /* inlined export .DEFAULT_VERTICAL_ORIGIN_Y */
+          (880 - /* inlined export .DEFAULT_VERTICAL_ADVANCE */
+          1e3 / 2) * glyphScale - halfWidth;
           scaledY = (measure.actualBoundingBoxAscent - measure.actualBoundingBoxDescent) / 2 - centerX;
           restoreNeeded = true;
           ctx.save();
@@ -11371,7 +11119,7 @@ class CanvasGraphics {
       let characterScaleX = 1;
       if ((font.remeasure || glyph.isRotated) && glyphWidth > 0) {
         measure ??= ctx.measureText(character);
-        const measuredWidth = measure.width * 1000 / fontSize * fontSizeScale;
+        const measuredWidth = measure.width * 1e3 / fontSize * fontSizeScale;
         if (glyphWidth < measuredWidth && this.isFontSubpixelAAEnabled) {
           characterScaleX = glyphWidth / measuredWidth;
           if (!restoreNeeded) {
@@ -11381,11 +11129,11 @@ class CanvasGraphics {
           ctx.scale(characterScaleX, 1);
           scaledX /= characterScaleX;
         } else if (glyphWidth !== measuredWidth) {
-          scaledX += (glyphWidth - measuredWidth) / 2000 * fontSize / fontSizeScale;
+          scaledX += (glyphWidth - measuredWidth) / 2e3 * fontSize / fontSizeScale;
         }
       }
       if (restoreNeeded && font.missingFile && (patternFillTransform || patternStrokeTransform)) {
-        glyphPatterns ||= new Map();
+        glyphPatterns ||= /* @__PURE__ */ new Map();
         [ctx.fillStyle, ctx.strokeStyle] = glyphPatterns.getOrInsertComputed(glyph.isRotated ? -characterScaleX : characterScaleX, () => [patternFillTransform ? this.#getTextPattern(current.fillColor, PathType.FILL, opIdx)[0] : ctx.fillStyle, patternStrokeTransform ? this.#getTextPattern(current.strokeColor, PathType.STROKE, opIdx)[0] : ctx.strokeStyle]);
       }
       if (this.contentVisible && (glyph.isInFont || font.missingFile)) {
@@ -11449,7 +11197,7 @@ class CanvasGraphics {
       for (i = 0; i < glyphsLength; ++i) {
         glyph = glyphs[i];
         if (typeof glyph === "number") {
-          spacingLength = spacingDir * glyph * fontSize / 1000;
+          spacingLength = spacingDir * glyph * fontSize / 1e3;
           this.ctx.translate(spacingLength, 0);
           current.x += spacingLength * textHScale;
           continue;
@@ -11476,7 +11224,8 @@ class CanvasGraphics {
     }
     ctx.restore();
   }
-  setCharWidth(opIdx, xWidth, yWidth) {}
+  setCharWidth(opIdx, xWidth, yWidth) {
+  }
   setCharWidthAndBounds(opIdx, xWidth, yWidth, llx, lly, urx, ury) {
     const clip = new Path2D();
     clip.rect(llx, lly, urx - llx, ury - lly);
@@ -11493,7 +11242,7 @@ class CanvasGraphics {
           optionalContentConfig: this.optionalContentConfig,
           markedContentStack: this.markedContentStack,
           pixelRatio: this.pixelRatio
-        }, undefined, undefined, this.dependencyTracker ? new CanvasNestedDependencyTracker(this.dependencyTracker, renderingOpIdx, true) : null)
+        }, void 0, void 0, this.dependencyTracker ? new CanvasNestedDependencyTracker(this.dependencyTracker, renderingOpIdx, true) : null)
       };
       pattern = new TilingPattern(IR, this.ctx, canvasGraphicsFactory, baseTransform);
     } else {
@@ -11903,7 +11652,7 @@ class CanvasGraphics {
         if (canvasName) {
           const canvases = this.annotationCanvasMap.getOrInsertComputed(id, makeArr);
           setAnnotationCanvasName(canvas, canvasName);
-          const index = canvases.findIndex(c => getAnnotationCanvasName(c) === canvasName);
+          const index = canvases.findIndex((c) => getAnnotationCanvasName(c) === canvasName);
           if (index === -1) {
             canvases.push(canvas);
           } else {
@@ -12191,8 +11940,10 @@ class CanvasGraphics {
     this.compose();
     this.#endKnockoutElement(started);
   }
-  markPoint(opIdx, tag) {}
-  markPointProps(opIdx, tag, properties) {}
+  markPoint(opIdx, tag) {
+  }
+  markPointProps(opIdx, tag, properties) {
+  }
   beginMarkedContent(opIdx, tag) {
     this.dependencyTracker?.beginMarkedContent(opIdx);
     this.markedContentStack.push({
@@ -12217,8 +11968,10 @@ class CanvasGraphics {
     this.markedContentStack.pop();
     this.contentVisible = this.isContentVisible();
   }
-  beginCompat(opIdx) {}
-  endCompat(opIdx) {}
+  beginCompat(opIdx) {
+  }
+  endCompat(opIdx) {
+  }
   consumePath(opIdx, path, clipBox) {
     const isEmpty = this.current.isEmptyClip();
     if (this.pendingClip) {
@@ -12327,7 +12080,7 @@ class CanvasGraphics {
     newPath.addPath(path, SCALE_MATRIX);
     if (dashes.length > 0) {
       const scale = Math.max(scaleX, scaleY);
-      ctx.setLineDash(dashes.map(x => x / scale));
+      ctx.setLineDash(dashes.map((x) => x / scale));
       ctx.lineDashOffset /= scale;
     }
     ctx.lineWidth = lineWidth || 1;
@@ -12346,13 +12099,10 @@ class CanvasGraphics {
   }
 }
 for (const op in OPS) {
-  if (CanvasGraphics.prototype[op] !== undefined) {
+  if (CanvasGraphics.prototype[op] !== void 0) {
     CanvasGraphics.prototype[OPS[op]] = CanvasGraphics.prototype[op];
   }
 }
-
-;// ./src/display/dom_canvas_factory.js
-
 class DOMCanvasFactory extends BaseCanvasFactory {
   constructor({
     ownerDocument = globalThis.document,
@@ -12370,12 +12120,6 @@ class DOMCanvasFactory extends BaseCanvasFactory {
     return canvas;
   }
 }
-
-;// ./src/display/dom_filter_factory.js
-
-
-
-
 class DOMFilterFactory extends BaseFilterFactory {
   #baseUrl;
   #_cache;
@@ -12393,10 +12137,10 @@ class DOMFilterFactory extends BaseFilterFactory {
     this.#document = ownerDocument;
   }
   get #cache() {
-    return this.#_cache ||= new Map();
+    return this.#_cache ||= /* @__PURE__ */ new Map();
   }
   get #hcmCache() {
-    return this.#_hcmCache ||= new Map();
+    return this.#_hcmCache ||= /* @__PURE__ */ new Map();
   }
   get #defs() {
     if (!this.#_defs) {
@@ -12422,7 +12166,7 @@ class DOMFilterFactory extends BaseFilterFactory {
     return this.#_defs;
   }
   #createTables(maps) {
-    const toTable = map => map && Array.from(map, v => v / 255).join(",");
+    const toTable = (map) => map && Array.from(map, (v) => v / 255).join(",");
     if (maps.length === 1) {
       const table = toTable(maps[0]);
       return [table, table, table];
@@ -12431,7 +12175,7 @@ class DOMFilterFactory extends BaseFilterFactory {
     return [toTable(mapR), toTable(mapG), toTable(mapB)];
   }
   #createUrl(id) {
-    if (this.#baseUrl === undefined) {
+    if (this.#baseUrl === void 0) {
       this.#baseUrl = "";
       const url = this.#document.URL;
       if (url !== this.#document.baseURI) {
@@ -12470,25 +12214,25 @@ class DOMFilterFactory extends BaseFilterFactory {
   addHCMFilter(fgColor, bgColor) {
     const key = `${fgColor}-${bgColor}`;
     const filterName = "base";
-    let info = this.#hcmCache.get(filterName);
-    if (info?.key === key) {
-      return info.url;
+    let info2 = this.#hcmCache.get(filterName);
+    if (info2?.key === key) {
+      return info2.url;
     }
-    if (info) {
-      info.filter?.remove();
-      info.key = key;
-      info.url = "none";
-      info.filter = null;
+    if (info2) {
+      info2.filter?.remove();
+      info2.key = key;
+      info2.url = "none";
+      info2.filter = null;
     } else {
-      info = {
+      info2 = {
         key,
         url: "none",
         filter: null
       };
-      this.#hcmCache.set(filterName, info);
+      this.#hcmCache.set(filterName, info2);
     }
     if (!fgColor || !bgColor) {
-      return info.url;
+      return info2.url;
     }
     const fgRGB = this.#getRGB(fgColor);
     fgColor = Util.makeHexColor(...fgRGB);
@@ -12496,14 +12240,14 @@ class DOMFilterFactory extends BaseFilterFactory {
     bgColor = Util.makeHexColor(...bgRGB);
     this.#resetDefsColor();
     if (fgColor === "#000000" && bgColor === "#ffffff" || fgColor === bgColor) {
-      return info.url;
+      return info2.url;
     }
     const map = Array.from({
       length: 256
     }, (_, i) => computeLuminance(i / 255));
     const table = map.join(",");
     const id = `g_${this.#docId}_hcm_filter`;
-    const filter = info.filter = this.#createFilter(id);
+    const filter = info2.filter = this.#createFilter(id);
     this.#addTransferMapConversion(table, table, table, filter);
     this.#addGrayConversion(filter);
     const getSteps = (c, n) => {
@@ -12516,8 +12260,8 @@ class DOMFilterFactory extends BaseFilterFactory {
       return arr.join(",");
     };
     this.#addTransferMapConversion(getSteps(0, 5), getSteps(1, 5), getSteps(2, 5), filter);
-    info.url = this.#createUrl(id);
-    return info.url;
+    info2.url = this.#createUrl(id);
+    return info2.url;
   }
   addSelectionHCMFilter(fgColor, bgColor) {
     return this.addHighlightHCMFilter("selection", fgColor, bgColor, "HighlightText", "Highlight");
@@ -12605,25 +12349,25 @@ class DOMFilterFactory extends BaseFilterFactory {
   }
   addHighlightHCMFilter(filterName, fgColor, bgColor, newFgColor, newBgColor) {
     const key = `${fgColor}-${bgColor}-${newFgColor}-${newBgColor}`;
-    let info = this.#hcmCache.get(filterName);
-    if (info?.key === key) {
-      return info.url;
+    let info2 = this.#hcmCache.get(filterName);
+    if (info2?.key === key) {
+      return info2.url;
     }
-    if (info) {
-      info.filter?.remove();
-      info.key = key;
-      info.url = "none";
-      info.filter = null;
+    if (info2) {
+      info2.filter?.remove();
+      info2.key = key;
+      info2.url = "none";
+      info2.filter = null;
     } else {
-      info = {
+      info2 = {
         key,
         url: "none",
         filter: null
       };
-      this.#hcmCache.set(filterName, info);
+      this.#hcmCache.set(filterName, info2);
     }
     if (!fgColor || !bgColor) {
-      return info.url;
+      return info2.url;
     }
     const [fgRGB, bgRGB] = [fgColor, bgColor].map(this.#getRGB.bind(this));
     let fgGray = Math.round(0.2126 * fgRGB[0] + 0.7152 * fgRGB[1] + 0.0722 * fgRGB[2]);
@@ -12653,11 +12397,11 @@ class DOMFilterFactory extends BaseFilterFactory {
       return arr.join(",");
     };
     const id = `g_${this.#docId}_hcm_${filterName}_filter`;
-    const filter = info.filter = this.#createFilter(id);
+    const filter = info2.filter = this.#createFilter(id);
     this.#addGrayConversion(filter);
     this.#addTransferMapConversion(getSteps(newFgRGB[0], newBgRGB[0], 5), getSteps(newFgRGB[1], newBgRGB[1], 5), getSteps(newFgRGB[2], newBgRGB[2], 5), filter);
-    info.url = this.#createUrl(id);
-    return info.url;
+    info2.url = this.#createUrl(id);
+    return info2.url;
   }
   destroy(keepHCM = false) {
     if (keepHCM && this.#_hcmCache?.size) {
@@ -12737,8 +12481,6 @@ class DOMFilterFactory extends BaseFilterFactory {
 function blend(fg, bg, alpha) {
   return Math.round(alpha * fg + (1 - alpha) * bg);
 }
-
-;// ./src/shared/css_utils.js
 const CONTROL_CHAR_REGEXP = /\p{Cc}/u;
 function isCSSString(str) {
   const quote = str[0];
@@ -12763,17 +12505,12 @@ function serializeFontFamily(fontFamily) {
   if (isCSSString(fontFamily)) {
     return fontFamily;
   }
-  const escaped = fontFamily.replaceAll(/["\\\p{Cc}]/gu, char => char === `"` || char === "\\" ? `\\${char}` : `\\${char.codePointAt(0).toString(16)} `);
+  const escaped = fontFamily.replaceAll(/["\\\p{Cc}]/gu, (char) => char === `"` || char === "\\" ? `\\${char}` : `\\${char.codePointAt(0).toString(16)} `);
   return `"${escaped}"`;
 }
-
-;// ./src/display/font_loader.js
-
-
-
 class FontLoader {
-  #nativeFontFaces = new Set();
-  #systemFonts = new Set();
+  #nativeFontFaces = /* @__PURE__ */ new Set();
+  #systemFonts = /* @__PURE__ */ new Set();
   #styleSheet = null;
   constructor({
     ownerDocument = globalThis.document,
@@ -12828,7 +12565,7 @@ class FontLoader {
         adoptedStyleSheets
       } = this._document;
       if (adoptedStyleSheets?.includes(this.#styleSheet)) {
-        this._document.adoptedStyleSheets = adoptedStyleSheets.filter(styleSheet => styleSheet !== this.#styleSheet);
+        this._document.adoptedStyleSheets = adoptedStyleSheets.filter((styleSheet) => styleSheet !== this.#styleSheet);
       }
       this.#styleSheet = null;
     }
@@ -12836,11 +12573,11 @@ class FontLoader {
     this.styleElement = null;
   }
   async loadSystemFont({
-    systemFontInfo: info,
+    systemFontInfo: info2,
     disableFontFace,
     _inspectFont
   }) {
-    if (!info || this.#systemFonts.has(info.loadedName)) {
+    if (!info2 || this.#systemFonts.has(info2.loadedName)) {
       return;
     }
     assert(!disableFontFace, "loadSystemFont shouldn't be called when `disableFontFace` is set.");
@@ -12849,15 +12586,15 @@ class FontLoader {
         loadedName,
         src,
         style
-      } = info;
+      } = info2;
       const fontFace = new FontFace(loadedName, src, style);
       this.addNativeFontFace(fontFace);
       try {
         await fontFace.load();
         this.#systemFonts.add(loadedName);
-        _inspectFont?.(info);
+        _inspectFont?.(info2);
       } catch {
-        warn(`Cannot load system font: ${info.baseFontName}, installing it could help to improve PDF rendering.`);
+        warn(`Cannot load system font: ${info2.baseFontName}, installing it could help to improve PDF rendering.`);
         this.removeNativeFontFace(fontFace);
       }
       return;
@@ -12923,12 +12660,12 @@ class FontLoader {
       resolve
     };
     loadingRequests.push(request);
-    this._loadTestFont ??= atob("T1RUTwALAIAAAwAwQ0ZGIDHtZg4AAAOYAAAAgUZGVE1lkzZwAAAEHAAAABxHREVGABQA" + "FQAABDgAAAAeT1MvMlYNYwkAAAEgAAAAYGNtYXABDQLUAAACNAAAAUJoZWFk/xVFDQAA" + "ALwAAAA2aGhlYQdkA+oAAAD0AAAAJGhtdHgD6AAAAAAEWAAAAAZtYXhwAAJQAAAAARgA" + "AAAGbmFtZVjmdH4AAAGAAAAAsXBvc3T/hgAzAAADeAAAACAAAQAAAAEAALZRFsRfDzz1" + "AAsD6AAAAADOBOTLAAAAAM4KHDwAAAAAA+gDIQAAAAgAAgAAAAAAAAABAAADIQAAAFoD" + "6AAAAAAD6AABAAAAAAAAAAAAAAAAAAAAAQAAUAAAAgAAAAQD6AH0AAUAAAKKArwAAACM" + "AooCvAAAAeAAMQECAAACAAYJAAAAAAAAAAAAAQAAAAAAAAAAAAAAAFBmRWQAwAAuAC4D" + "IP84AFoDIQAAAAAAAQAAAAAAAAAAACAAIAABAAAADgCuAAEAAAAAAAAAAQAAAAEAAAAA" + "AAEAAQAAAAEAAAAAAAIAAQAAAAEAAAAAAAMAAQAAAAEAAAAAAAQAAQAAAAEAAAAAAAUA" + "AQAAAAEAAAAAAAYAAQAAAAMAAQQJAAAAAgABAAMAAQQJAAEAAgABAAMAAQQJAAIAAgAB" + "AAMAAQQJAAMAAgABAAMAAQQJAAQAAgABAAMAAQQJAAUAAgABAAMAAQQJAAYAAgABWABY" + "AAAAAAAAAwAAAAMAAAAcAAEAAAAAADwAAwABAAAAHAAEACAAAAAEAAQAAQAAAC7//wAA" + "AC7////TAAEAAAAAAAABBgAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" + "AAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" + "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" + "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" + "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" + "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMAAAAAAAD/gwAyAAAAAQAAAAAAAAAAAAAAAAAA" + "AAABAAQEAAEBAQJYAAEBASH4DwD4GwHEAvgcA/gXBIwMAYuL+nz5tQXkD5j3CBLnEQAC" + "AQEBIVhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYAAABAQAADwACAQEEE/t3" + "Dov6fAH6fAT+fPp8+nwHDosMCvm1Cvm1DAz6fBQAAAAAAAABAAAAAMmJbzEAAAAAzgTj" + "FQAAAADOBOQpAAEAAAAAAAAADAAUAAQAAAABAAAAAgABAAAAAAAAAAAD6AAAAAAAAA==");
-    function int32(data, offset) {
-      return data.charCodeAt(offset) << 24 | data.charCodeAt(offset + 1) << 16 | data.charCodeAt(offset + 2) << 8 | data.charCodeAt(offset + 3) & 0xff;
+    this._loadTestFont ??= atob("T1RUTwALAIAAAwAwQ0ZGIDHtZg4AAAOYAAAAgUZGVE1lkzZwAAAEHAAAABxHREVGABQAFQAABDgAAAAeT1MvMlYNYwkAAAEgAAAAYGNtYXABDQLUAAACNAAAAUJoZWFk/xVFDQAAALwAAAA2aGhlYQdkA+oAAAD0AAAAJGhtdHgD6AAAAAAEWAAAAAZtYXhwAAJQAAAAARgAAAAGbmFtZVjmdH4AAAGAAAAAsXBvc3T/hgAzAAADeAAAACAAAQAAAAEAALZRFsRfDzz1AAsD6AAAAADOBOTLAAAAAM4KHDwAAAAAA+gDIQAAAAgAAgAAAAAAAAABAAADIQAAAFoD6AAAAAAD6AABAAAAAAAAAAAAAAAAAAAAAQAAUAAAAgAAAAQD6AH0AAUAAAKKArwAAACMAooCvAAAAeAAMQECAAACAAYJAAAAAAAAAAAAAQAAAAAAAAAAAAAAAFBmRWQAwAAuAC4DIP84AFoDIQAAAAAAAQAAAAAAAAAAACAAIAABAAAADgCuAAEAAAAAAAAAAQAAAAEAAAAAAAEAAQAAAAEAAAAAAAIAAQAAAAEAAAAAAAMAAQAAAAEAAAAAAAQAAQAAAAEAAAAAAAUAAQAAAAEAAAAAAAYAAQAAAAMAAQQJAAAAAgABAAMAAQQJAAEAAgABAAMAAQQJAAIAAgABAAMAAQQJAAMAAgABAAMAAQQJAAQAAgABAAMAAQQJAAUAAgABAAMAAQQJAAYAAgABWABYAAAAAAAAAwAAAAMAAAAcAAEAAAAAADwAAwABAAAAHAAEACAAAAAEAAQAAQAAAC7//wAAAC7////TAAEAAAAAAAABBgAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMAAAAAAAD/gwAyAAAAAQAAAAAAAAAAAAAAAAAAAAABAAQEAAEBAQJYAAEBASH4DwD4GwHEAvgcA/gXBIwMAYuL+nz5tQXkD5j3CBLnEQACAQEBIVhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYAAABAQAADwACAQEEE/t3Dov6fAH6fAT+fPp8+nwHDosMCvm1Cvm1DAz6fBQAAAAAAAABAAAAAMmJbzEAAAAAzgTjFQAAAADOBOQpAAEAAAAAAAAADAAUAAQAAAABAAAAAgABAAAAAAAAAAAD6AAAAAAAAA==");
+    function int32(data2, offset) {
+      return data2.charCodeAt(offset) << 24 | data2.charCodeAt(offset + 1) << 16 | data2.charCodeAt(offset + 2) << 8 | data2.charCodeAt(offset + 3) & 255;
     }
     function string32(value) {
-      return String.fromCharCode(value >> 24 & 0xff, value >> 16 & 0xff, value >> 8 & 0xff, value & 0xff);
+      return String.fromCharCode(value >> 24 & 255, value >> 16 & 255, value >> 8 & 255, value & 255);
     }
     function spliceString(s, offset, remove, insert) {
       const chunk1 = s.substring(0, offset);
@@ -12961,7 +12698,7 @@ class FontLoader {
     const COMMENT_OFFSET = 976;
     data = spliceString(data, COMMENT_OFFSET, loadTestFontId.length, loadTestFontId);
     const CFF_CHECKSUM_OFFSET = 16;
-    const XXXX_VALUE = 0x58585858;
+    const XXXX_VALUE = 1482184792;
     let checksum = int32(data, CFF_CHECKSUM_OFFSET);
     for (i = 0, ii = loadTestFontId.length - 3; i < ii; i += 4) {
       checksum = checksum - XXXX_VALUE + int32(loadTestFontId, i) | 0;
@@ -12993,7 +12730,7 @@ class FontLoader {
   }
 }
 class FontFaceObject {
-  #compiledPaths = new Map();
+  #compiledPaths = /* @__PURE__ */ new Map();
   #fontData;
   constructor(translatedData, inspectFont = null, charProcOperatorList, extra) {
     this.#fontData = translatedData;
@@ -13129,14 +12866,11 @@ class FontFaceObject {
     return this.#fontData.systemFontInfo;
   }
 }
-
-;// ./src/shared/base_pdf_stream.js
-
 class BasePDFStream {
   #PDFStreamReader = null;
   #PDFStreamRangeReader = null;
   _fullReader = null;
-  _rangeReaders = new Set();
+  _rangeReaders = /* @__PURE__ */ new Set();
   _source = null;
   constructor(source, PDFStreamReader, PDFStreamRangeReader) {
     this._source = source;
@@ -13217,9 +12951,6 @@ class BasePDFStreamRangeReader {
     unreachable("Abstract method `cancel` called");
   }
 }
-
-;// ./src/display/content_disposition.js
-
 function getFilenameFromContentDispositionHeader(contentDisposition) {
   let needsEncodingFixup = true;
   let tmp = toParamRegExp("filename\\*", "i").exec(contentDisposition);
@@ -13244,7 +12975,7 @@ function getFilenameFromContentDispositionHeader(contentDisposition) {
     return fixupEncoding(filename);
   }
   function toParamRegExp(attributePattern, flags) {
-    return new RegExp("(?:^|;)\\s*" + attributePattern + "\\s*=\\s*" + "(" + '[^";\\s][^;\\s]*' + "|" + '"(?:[^"\\\\]|\\\\"?)+"?' + ")", flags);
+    return new RegExp("(?:^|;)\\s*" + attributePattern + '\\s*=\\s*([^";\\s][^;\\s]*|"(?:[^"\\\\]|\\\\"?)+"?)', flags);
   }
   function textdecode(encoding, value) {
     if (encoding) {
@@ -13258,7 +12989,8 @@ function getFilenameFromContentDispositionHeader(contentDisposition) {
         const buffer = stringToBytes(value);
         value = decoder.decode(buffer);
         needsEncodingFixup = false;
-      } catch {}
+      } catch {
+      }
     }
     return value;
   }
@@ -13332,24 +13064,20 @@ function getFilenameFromContentDispositionHeader(contentDisposition) {
     if (!value.startsWith("=?") || /[\x00-\x19\x80-\xff]/.test(value)) {
       return value;
     }
-    return value.replaceAll(/=\?([\w-]*)\?([QB])\?((?:[^?]|\?(?!=))*)\?=/gi, function (matches, charset, encoding, text) {
+    return value.replaceAll(/=\?([\w-]*)\?([QB])\?((?:[^?]|\?(?!=))*)\?=/gi, function(matches, charset, encoding, text) {
       if (encoding === "q" || encoding === "Q") {
         text = text.replaceAll("_", " ").replaceAll(/=([0-9a-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
         return textdecode(charset, text);
       }
       try {
         text = atob(text);
-      } catch {}
+      } catch {
+      }
       return textdecode(charset, text);
     });
   }
   return "";
 }
-
-;// ./src/display/network_utils.js
-
-
-
 function createHeaders(isHttp, httpHeaders) {
   const headers = new Headers();
   if (!isHttp || !httpHeaders || typeof httpHeaders !== "object") {
@@ -13357,7 +13085,7 @@ function createHeaders(isHttp, httpHeaders) {
   }
   for (const key in httpHeaders) {
     const val = httpHeaders[key];
-    if (val !== undefined) {
+    if (val !== void 0) {
       headers.append(key, val);
     }
   }
@@ -13407,7 +13135,8 @@ function extractFilenameFromHeader(responseHeaders) {
     if (filename.includes("%")) {
       try {
         filename = decodeURIComponent(filename);
-      } catch {}
+      } catch {
+      }
     }
     if (isPdfFile(filename)) {
       return filename;
@@ -13423,11 +13152,6 @@ function ensureResponseOrigin(rangeOrigin, origin) {
     throw new Error(`Expected range response-origin "${rangeOrigin}" to match "${origin}".`);
   }
 }
-
-;// ./src/display/fetch_stream.js
-
-
-
 function fetchUrl(url, headers, withCredentials, abortController) {
   return fetch(url, {
     method: "GET",
@@ -13478,7 +13202,7 @@ class PDFFetchStreamReader extends BasePDFStreamReader {
     } = stream._source;
     this._isStreamingSupported = !disableStream;
     const headers = new Headers(stream.headers);
-    fetchUrl(url, headers, withCredentials, this._abortController).then(response => {
+    fetchUrl(url, headers, withCredentials, this._abortController).then((response) => {
       stream._responseOrigin = getResponseOrigin(response.url);
       ensureResponseStatus(response.status, url);
       this._reader = response.body.getReader();
@@ -13521,7 +13245,8 @@ class PDFFetchStreamReader extends BasePDFStreamReader {
     };
   }
   cancel(reason) {
-    this._reader?.cancel(reason).catch(() => {});
+    this._reader?.cancel(reason).catch(() => {
+    });
     this._abortController.abort();
   }
 }
@@ -13537,14 +13262,15 @@ class PDFFetchStreamRangeReader extends BasePDFStreamRangeReader {
     } = stream._source;
     const headers = new Headers(stream.headers);
     headers.append("Range", `bytes=${begin}-${end - 1}`);
-    fetchUrl(url, headers, withCredentials, this._abortController).then(response => {
+    fetchUrl(url, headers, withCredentials, this._abortController).then((response) => {
       const responseOrigin = getResponseOrigin(response.url);
       ensureResponseOrigin(responseOrigin, stream._responseOrigin);
       ensureResponseStatus(response.status, url);
       this._reader = response.body.getReader();
       this._readCapability.resolve();
     }).catch(this._readCapability.reject);
-    this._readCapability.promise.catch(() => {});
+    this._readCapability.promise.catch(() => {
+    });
   }
   async read() {
     await this._readCapability.promise;
@@ -13561,22 +13287,18 @@ class PDFFetchStreamRangeReader extends BasePDFStreamRangeReader {
     };
   }
   cancel(reason) {
-    this._reader?.cancel(reason).catch(() => {});
+    this._reader?.cancel(reason).catch(() => {
+    });
     this._abortController.abort();
   }
 }
-
-;// ./src/display/transport_stream.js
-
-
-
 function transport_stream_getArrayBuffer(val) {
   return val instanceof Uint8Array && val.byteLength === val.buffer.byteLength ? val.buffer : new Uint8Array(val).buffer;
 }
 function endRequests() {
   for (const capability of this._requests) {
     capability.resolve({
-      value: undefined,
+      value: void 0,
       done: true
     });
   }
@@ -13599,7 +13321,7 @@ class PDFDataTransportStream extends BasePDFStream {
       this._queuedChunks.push(buffer);
     }
     this._progressiveDone = progressiveDone;
-    const listener = args => {
+    const listener = (args) => {
       switch (args.type) {
         case "range":
         case "progressiveRead":
@@ -13615,14 +13337,14 @@ class PDFDataTransportStream extends BasePDFStream {
   }
   #onReceiveData(begin, chunk) {
     const buffer = transport_stream_getArrayBuffer(chunk);
-    if (begin === undefined) {
+    if (begin === void 0) {
       if (this._fullReader) {
         this._fullReader._enqueue(buffer);
       } else {
         this._queuedChunks.push(buffer);
       }
     } else {
-      const rangeReader = this._rangeReaders.keys().find(r => r._begin === begin);
+      const rangeReader = this._rangeReaders.keys().find((r) => r._begin === begin);
       assert(rangeReader, "#onReceiveData - no `PDFDataTransportStreamRangeReader` instance found.");
       rangeReader._enqueue(buffer);
     }
@@ -13706,7 +13428,7 @@ class PDFDataTransportStreamReader extends BasePDFStreamReader {
     }
     if (this._done) {
       return {
-        value: undefined,
+        value: void 0,
         done: true
       };
     }
@@ -13764,7 +13486,7 @@ class PDFDataTransportStreamRangeReader extends BasePDFStreamRangeReader {
     }
     if (this._done) {
       return {
-        value: undefined,
+        value: void 0,
         done: true
       };
     }
@@ -13778,19 +13500,13 @@ class PDFDataTransportStreamRangeReader extends BasePDFStreamRangeReader {
     this.onDone?.();
   }
 }
-
-;// ./src/display/network.js
-
-
-
-
 const OK_RESPONSE = 200;
 const PARTIAL_CONTENT_RESPONSE = 206;
 function network_getArrayBuffer(val) {
   return typeof val !== "string" ? val : stringToBytes(val).buffer;
 }
 class PDFNetworkStream extends BasePDFStream {
-  #pendingRequests = new WeakMap();
+  #pendingRequests = /* @__PURE__ */ new WeakMap();
   _responseOrigin = null;
   constructor(source) {
     super(source, PDFNetworkStreamReader, PDFNetworkStreamRangeReader);
@@ -13819,9 +13535,9 @@ class PDFNetworkStream extends BasePDFStream {
     }
     if (this.isHttp && "begin" in args && "end" in args) {
       xhr.setRequestHeader("Range", `bytes=${args.begin}-${args.end - 1}`);
-      pendingRequest.validateStatus = status => status === PARTIAL_CONTENT_RESPONSE || status === OK_RESPONSE;
+      pendingRequest.validateStatus = (status) => status === PARTIAL_CONTENT_RESPONSE || status === OK_RESPONSE;
     } else {
-      pendingRequest.validateStatus = status => status === OK_RESPONSE;
+      pendingRequest.validateStatus = (status) => status === OK_RESPONSE;
     }
     xhr.responseType = "arraybuffer";
     assert(args.onError, "Expected `onError` callback to be provided.");
@@ -13913,7 +13629,7 @@ class PDFNetworkStreamReader extends BasePDFStreamReader {
     const fullRequestXhr = this._fullRequestXhr;
     stream._responseOrigin = getResponseOrigin(fullRequestXhr.responseURL);
     const rawResponseHeaders = fullRequestXhr.getAllResponseHeaders();
-    const responseHeaders = new Headers(rawResponseHeaders ? trimHeadersEnd(rawResponseHeaders.trimStart()).split(/[\r\n]+/).map(x => {
+    const responseHeaders = new Headers(rawResponseHeaders ? trimHeadersEnd(rawResponseHeaders.trimStart()).split(/[\r\n]+/).map((x) => {
       const [key, ...val] = x.split(": ");
       return [key, val.join(": ")];
     }) : []);
@@ -13978,7 +13694,7 @@ class PDFNetworkStreamReader extends BasePDFStreamReader {
     }
     if (this._done) {
       return {
-        value: undefined,
+        value: void 0,
         done: true
       };
     }
@@ -14057,7 +13773,7 @@ class PDFNetworkStreamRangeReader extends BasePDFStreamRangeReader {
     }
     if (this._done) {
       return {
-        value: undefined,
+        value: void 0,
         done: true
       };
     }
@@ -14072,12 +13788,6 @@ class PDFNetworkStreamRangeReader extends BasePDFStreamRangeReader {
     this.onClosed?.();
   }
 }
-
-;// ./src/display/node_stream.js
-
-
-
-
 function getReadableStream(url, opts = null) {
   const fs = process.getBuiltinModule("fs");
   const {
@@ -14107,7 +13817,7 @@ class PDFNodeStreamReader extends BasePDFStreamReader {
     } = stream._source;
     this._isStreamingSupported = !disableStream;
     const fs = process.getBuiltinModule("fs/promises");
-    fs.lstat(url).then(stat => {
+    fs.lstat(url).then((stat) => {
       const readableStream = getReadableStream(url);
       this._reader = readableStream.getReader();
       const {
@@ -14119,7 +13829,7 @@ class PDFNodeStreamReader extends BasePDFStreamReader {
         this.cancel(new AbortException("Streaming is disabled."));
       }
       this._headersCapability.resolve();
-    }).catch(error => {
+    }).catch((error) => {
       if (error.code === "ENOENT") {
         error = createResponseError(0, url);
       }
@@ -14146,7 +13856,8 @@ class PDFNodeStreamReader extends BasePDFStreamReader {
     };
   }
   cancel(reason) {
-    this._reader?.cancel(reason).catch(() => {});
+    this._reader?.cancel(reason).catch(() => {
+    });
   }
 }
 class PDFNodeStreamRangeReader extends BasePDFStreamRangeReader {
@@ -14167,7 +13878,8 @@ class PDFNodeStreamRangeReader extends BasePDFStreamRangeReader {
     } catch (error) {
       this._readCapability.reject(error);
     }
-    this._readCapability.promise.catch(() => {});
+    this._readCapability.promise.catch(() => {
+    });
   }
   async read() {
     await this._readCapability.promise;
@@ -14184,21 +13896,13 @@ class PDFNodeStreamRangeReader extends BasePDFStreamRangeReader {
     };
   }
   cancel(reason) {
-    this._reader?.cancel(reason).catch(() => {});
+    this._reader?.cancel(reason).catch(() => {
+    });
   }
 }
-
-;// ./src/display/network_stream.js
-
-
-
-
-
 function getNetworkStream(url) {
   return isValidFetchUrl(url) ? PDFFetchStream : isNodeJS ? PDFNodeStream : PDFNetworkStream;
 }
-
-;// ./src/display/worker_options.js
 class GlobalWorkerOptions {
   static #port = null;
   static #rendererPorts = [];
@@ -14208,7 +13912,7 @@ class GlobalWorkerOptions {
     return this.#rendererPorts;
   }
   static set rendererPorts(val) {
-    if (!Array.isArray(val) || !val.every(port => typeof Worker !== "undefined" && port instanceof Worker)) {
+    if (!Array.isArray(val) || !val.every((port) => typeof Worker !== "undefined" && port instanceof Worker)) {
       throw new Error("Invalid `rendererPorts` type.");
     }
     this.#rendererPorts = val;
@@ -14241,8 +13945,6 @@ class GlobalWorkerOptions {
     this.#src = val;
   }
 }
-
-;// ./src/display/metadata.js
 class Metadata {
   #map;
   #data;
@@ -14263,9 +13965,6 @@ class Metadata {
     return this.#map.entries();
   }
 }
-
-;// ./src/shared/obj_bin_transform_utils.js
-
 class CSS_FONT_INFO {
   static strings = ["fontFamily", "fontWeight", "italicAngle"];
 }
@@ -14297,10 +13996,6 @@ class InfoUtils {
     return shadow(this, "encoder", new TextEncoder());
   }
 }
-
-;// ./src/display/obj_bin_transform_display.js
-
-
 function readString(buffer, view, index, offset = 0) {
   const {
     decoder
@@ -14358,8 +14053,7 @@ class SystemFontInfo {
   get style() {
     let offset = 0;
     offset += 4 + this.#view.getUint32(offset);
-    const style = readString(this.#buffer, this.#view, 0, offset),
-      weight = readString(this.#buffer, this.#view, 1, offset);
+    const style = readString(this.#buffer, this.#view, 0, offset), weight = readString(this.#buffer, this.#view, 1, offset);
     return shadow(this, "style", {
       style,
       weight
@@ -14377,8 +14071,8 @@ class FontInfo {
     assert(index < FONT_INFO.bools.length, "Invalid boolean index");
     const byteOffset = Math.floor(index / 4);
     const bitOffset = index * 2 % 8;
-    const value = this.#view.getUint8(byteOffset) >> bitOffset & 0x03;
-    return value === 0x00 ? undefined : value === 0x02;
+    const value = this.#view.getUint8(byteOffset) >> bitOffset & 3;
+    return value === 0 ? void 0 : value === 2;
   }
   get black() {
     return shadow(this, "black", this.#readBoolean(0));
@@ -14413,7 +14107,7 @@ class FontInfo {
   #readArray(offset, arrLen, lookupName, increment) {
     const len = this.#view.getUint8(offset++);
     if (len === 0) {
-      return undefined;
+      return void 0;
     }
     assert(len === arrLen, "Invalid array length.");
     const arr = new Array(len);
@@ -14455,7 +14149,7 @@ class FontInfo {
       offset,
       length
     } = this.#getBufferOffset(2);
-    return !length ? undefined : new Uint8Array(this.#buffer, offset + 4, length);
+    return !length ? void 0 : new Uint8Array(this.#buffer, offset + 4, length);
   }
   clearData() {
     const {
@@ -14474,24 +14168,24 @@ class FontInfo {
       offset,
       length
     } = this.#getBufferOffset(1);
-    let info = null;
+    let info2 = null;
     if (length) {
       const data = new Uint8Array(this.#buffer, offset + 4, length).slice();
-      info = new CssFontInfo(data.buffer);
+      info2 = new CssFontInfo(data.buffer);
     }
-    return shadow(this, "cssFontInfo", info);
+    return shadow(this, "cssFontInfo", info2);
   }
   get systemFontInfo() {
     const {
       offset,
       length
     } = this.#getBufferOffset(0);
-    let info = null;
+    let info2 = null;
     if (length) {
       const data = new Uint8Array(this.#buffer, offset + 4, length).slice();
-      info = new SystemFontInfo(data.buffer);
+      info2 = new SystemFontInfo(data.buffer);
     }
-    return shadow(this, "systemFontInfo", info);
+    return shadow(this, "systemFontInfo", info2);
   }
 }
 class PatternInfo {
@@ -14566,19 +14260,17 @@ class FontPathInfo {
     return new Float32Array(this.#buffer);
   }
 }
-
-;// ./src/display/pdf_objects.js
-const INITIAL_DATA = Symbol("INITIAL_DATA");
+const INITIAL_DATA = /* @__PURE__ */ Symbol("INITIAL_DATA");
 const dataObj = () => ({
   ...Promise.withResolvers(),
   data: INITIAL_DATA
 });
 class PDFObjects {
-  #objs = new Map();
+  #objs = /* @__PURE__ */ new Map();
   get(objId, callback = null, errorCallback = null) {
     if (callback) {
-      const obj = this.#objs.getOrInsertComputed(objId, dataObj);
-      obj.promise.then(() => callback(obj.data), errorCallback);
+      const obj2 = this.#objs.getOrInsertComputed(objId, dataObj);
+      obj2.promise.then(() => callback(obj2.data), errorCallback);
       return null;
     }
     const obj = this.#objs.get(objId);
@@ -14612,7 +14304,8 @@ class PDFObjects {
     if (obj.data !== INITIAL_DATA) {
       return;
     }
-    obj.promise.catch(() => {});
+    obj.promise.catch(() => {
+    });
     obj.reject(reason);
   }
   clear() {
@@ -14633,12 +14326,6 @@ class PDFObjects {
     }
   }
 }
-
-;// ./src/display/object_handler.js
-
-
-
-
 class ObjectHandler {
   constructor({
     messageHandler,
@@ -14686,11 +14373,11 @@ class ObjectHandler {
           break;
         }
         const fontData = new FontInfo(exportedData.buffer);
-        const inspectFont = this.pdfBug && globalThis.FontInspector?.enabled ? (font, url) => globalThis.FontInspector.fontAdded(font, url) : null;
+        const inspectFont = this.pdfBug && globalThis.FontInspector?.enabled ? (font2, url) => globalThis.FontInspector.fontAdded(font2, url) : null;
         const font = new FontFaceObject(fontData, inspectFont, exportedData.charProcOperatorList, exportedData.extra);
         this.fontLoader.bind(font).catch(() => this.messageHandler.sendWithPromise("FontFallback", {
           id
-        }).catch(reason => {
+        }).catch((reason) => {
           warn(`FontFallback failed for "${id}": ${reason}`);
         })).finally(() => {
           if (!font.fontExtraProperties) {
@@ -14741,11 +14428,7 @@ class ObjectHandler {
     }
   }
 }
-
-;// ./src/display/optional_content_config.js
-
-
-const INTERNAL = Symbol("INTERNAL");
+const INTERNAL = /* @__PURE__ */ Symbol("INTERNAL");
 class OptionalContentGroup {
   #isDisplay = false;
   #isPrint = false;
@@ -14798,7 +14481,7 @@ class OptionalContentGroup {
 }
 class OptionalContentConfig {
   #cachedGetHash = null;
-  #groups = new Map();
+  #groups = /* @__PURE__ */ new Map();
   #initialHash = null;
   #order = null;
   #rawData;
@@ -15018,7 +14701,7 @@ class OptionalContentConfig {
     return this.#groups.entries();
   }
   get serializable() {
-    const groupState = new Map();
+    const groupState = /* @__PURE__ */ new Map();
     for (const [id, group] of this.#groups) {
       groupState.set(id, group.serializable);
     }
@@ -15036,10 +14719,6 @@ class OptionalContentConfig {
     return new OptionalContentConfig(data, renderingIntent, groupState);
   }
 }
-
-;// ./src/display/pages_mapper.js
-
-
 class PagesMapper {
   #pageNumberToId = null;
   #prevPageNumbers = null;
@@ -15070,7 +14749,7 @@ class PagesMapper {
     this.#prevPageNumbers = new Int32Array(pageNumberToId);
   }
   #buildIdToPageNumber() {
-    const idToPageNumber = new Map();
+    const idToPageNumber = /* @__PURE__ */ new Map();
     const pageNumberToId = this.#pageNumberToId;
     for (let i = 0, ii = this.#pagesNumber; i < ii; i++) {
       const id = pageNumberToId[i];
@@ -15158,7 +14837,7 @@ class PagesMapper {
     this.#ensureInit();
     this.#clipboard = {
       pageNumbers: pagesToCopy,
-      pageIds: pagesToCopy.map(n => this.#pageNumberToId[n - 1])
+      pageIds: pagesToCopy.map((n) => this.#pageNumberToId[n - 1])
     };
   }
   cancelCopy() {
@@ -15186,7 +14865,7 @@ class PagesMapper {
     const prevPageNumbers = this.#prevPageNumbers;
     const newPageNumberToId = this.#pageNumberToId;
     const pasteEnd = pasteIndex + (copiedPageNumbers?.length ?? 0);
-    const idsIndices = new Map();
+    const idsIndices = /* @__PURE__ */ new Map();
     for (let i = 0, ii = this.#pagesNumber; i < ii; i++) {
       if (i >= pasteIndex && i < pasteEnd) {
         prevPageNumbers[i] = -copiedPageNumbers[i - pasteIndex];
@@ -15212,7 +14891,7 @@ class PagesMapper {
       return null;
     }
     const copyLevels = new Int32Array(this.#pagesNumber).fill(-1);
-    const counts = new Map();
+    const counts = /* @__PURE__ */ new Map();
     if (extractedPageNumbers) {
       for (const pageNumber of extractedPageNumbers) {
         const id = this.getPageId(pageNumber);
@@ -15266,7 +14945,7 @@ class PagesMapper {
   }
   extractPages(extractedPageNumbers) {
     extractedPageNumbers = Array.from(extractedPageNumbers).sort((a, b) => a - b);
-    const usedIds = new Map();
+    const usedIds = /* @__PURE__ */ new Map();
     for (let i = 0, ii = extractedPageNumbers.length; i < ii; i++) {
       const id = this.getPageId(extractedPageNumbers[i]);
       const usedPageNumbers = usedIds.getOrInsertComputed(id, makeArr);
@@ -15296,23 +14975,14 @@ class PagesMapper {
     return this.#pageNumberToId?.subarray(0, this.pagesNumber);
   }
 }
-
-;// ./src/display/renderer_worker_proxy.js
-
-
-
-
-
-
-
-const PORT_CONNECTION_TIMEOUT = 5000;
+const PORT_CONNECTION_TIMEOUT = 5e3;
 function closeFrame({
   bitmap,
   annotationBitmaps
 }) {
   bitmap?.close();
   if (annotationBitmaps) {
-    for (const [,, annotationBitmap] of annotationBitmaps) {
+    for (const [, , annotationBitmap] of annotationBitmaps) {
       annotationBitmap.close();
     }
   }
@@ -15373,7 +15043,7 @@ class WorkerRenderTask {
       });
     } catch (ex) {
       if (!this.#cancelled) {
-        warn(`Failed to initialize graphics in renderer worker: ${ex.message}. ` + "Falling back to main-thread rendering.");
+        warn(`Failed to initialize graphics in renderer worker: ${ex.message}. Falling back to main-thread rendering.`);
       }
       return false;
     }
@@ -15417,7 +15087,7 @@ class WorkerRenderTask {
       operatorListLength: end,
       operationsFilterMask,
       lastChunk
-    }).catch(reason => {
+    }).catch((reason) => {
       if (!this.#cancelled) {
         throw reason;
       }
@@ -15468,7 +15138,7 @@ class WorkerRenderTask {
   }
   #drawAnnotationCanvases(annotationBitmaps) {
     const annotationCanvasMap = this.#annotationCanvasMap;
-    const seen = new Set();
+    const seen = /* @__PURE__ */ new Set();
     for (const [id, canvasName, bitmap] of annotationBitmaps) {
       const {
         canvas,
@@ -15495,26 +15165,26 @@ class RendererWorker {
   #enableWebGPU;
   #messageHandler = null;
   #operatorListId = 0;
-  #operatorLists = new WeakMap();
+  #operatorLists = /* @__PURE__ */ new WeakMap();
   #pendingMessages = [];
-  #pendingRequests = new Set();
+  #pendingRequests = /* @__PURE__ */ new Set();
   #port = null;
   #portNames = null;
   #renderTaskId = 0;
-  #renderTasks = new Map();
+  #renderTasks = /* @__PURE__ */ new Map();
   #terminateEarly = null;
   #webWorker = null;
   #workerAC = null;
   static #connectionId = 0;
-  static #usedPorts = new WeakSet();
+  static #usedPorts = /* @__PURE__ */ new WeakSet();
   destroyed = false;
   constructor({
     port = null,
-    verbosity = getVerbosityLevel(),
+    verbosity: verbosity2 = getVerbosityLevel(),
     enableHWA = false,
     enableWebGPU = false
   } = {}) {
-    this.verbosity = verbosity;
+    this.verbosity = verbosity2;
     this.#enableHWA = enableHWA;
     this.#enableWebGPU = enableWebGPU;
     if (port) {
@@ -15536,7 +15206,7 @@ class RendererWorker {
     return this.#port;
   }
   #resolve() {
-    this.#messageHandler.on("RenderFrame", frame => {
+    this.#messageHandler.on("RenderFrame", (frame) => {
       const renderTask = this.#renderTasks.get(frame.renderTaskId);
       if (renderTask) {
         renderTask.drawFrame(frame);
@@ -15596,7 +15266,7 @@ class RendererWorker {
   }
   #waitForReady(worker, messageHandler, isPort) {
     let timeoutId = null;
-    const terminateEarly = reason => {
+    const terminateEarly = (reason) => {
       this.#terminateEarly = null;
       clearTimeout(timeoutId);
       ac.abort();
@@ -15616,19 +15286,19 @@ class RendererWorker {
         return;
       }
       event.preventDefault();
-      warn(`Renderer worker failed: "${reason}". ` + "Falling back to main-thread rendering.");
+      warn(`Renderer worker failed: "${reason}". Falling back to main-thread rendering.`);
       this.destroy();
     };
-    worker.addEventListener("error", event => onError(event, event.error?.message ?? event.message), {
+    worker.addEventListener("error", (event) => onError(event, event.error?.message ?? event.message), {
       signal: ac.signal
     });
-    worker.addEventListener("messageerror", event => onError(event, "Cannot deserialize a message."), {
+    worker.addEventListener("messageerror", (event) => onError(event, "Cannot deserialize a message."), {
       signal: ac.signal
     });
     if (isPort) {
       timeoutId = setTimeout(() => terminateEarly("Connection timed out."), PORT_CONNECTION_TIMEOUT);
     }
-    messageHandler.on("ready", data => {
+    messageHandler.on("ready", (data) => {
       if (!(data?.testObj instanceof Uint8Array)) {
         terminateEarly("TypedArray transfer test failed.");
         return;
@@ -15697,9 +15367,9 @@ class RendererWorker {
     ports = [],
     ...params
   } = {}) {
-    const port = ports.find(p => !this.#usedPorts.has(p)) ?? null;
+    const port = ports.find((p) => !this.#usedPorts.has(p)) ?? null;
     if (!port && ports.length > 0) {
-      warn("RendererWorker.create - no unused `rendererPorts` available, " + "falling back to `rendererSrc`.");
+      warn("RendererWorker.create - no unused `rendererPorts` available, falling back to `rendererSrc`.");
     }
     return new RendererWorker({
       ...params,
@@ -15809,12 +15479,7 @@ class RendererWorker {
     });
   }
 }
-
-;// ./src/display/text_layer.js
-
-
-
-const MAX_TEXT_DIVS_TO_RENDER = 100000;
+const MAX_TEXT_DIVS_TO_RENDER = 1e5;
 const DEFAULT_FONT_SIZE = 30;
 class TextLayer {
   #capability = Promise.withResolvers();
@@ -15831,16 +15496,16 @@ class TextLayer {
   #rootContainer = null;
   #rotation = 0;
   #scale = 0;
-  #styleCache = Object.create(null);
+  #styleCache = /* @__PURE__ */ Object.create(null);
   #textContentItemsStr = [];
   #textContentSource = null;
   #textDivs = [];
   #transform = null;
-  static #ascentCache = new Map();
-  static #canvasContexts = new Map();
-  static #canvasCtxFonts = new WeakMap();
+  static #ascentCache = /* @__PURE__ */ new Map();
+  static #canvasContexts = /* @__PURE__ */ new Map();
+  static #canvasCtxFonts = /* @__PURE__ */ new WeakMap();
   static #minFontSize = null;
-  static #pendingTextLayers = new Set();
+  static #pendingTextLayers = /* @__PURE__ */ new Set();
   constructor({
     textContentSource,
     images,
@@ -15884,14 +15549,15 @@ class TextLayer {
       TextLayer.#pendingTextLayers.delete(this);
       this.#layoutTextParams = null;
       this.#styleCache = null;
-    }).catch(() => {});
+    }).catch(() => {
+    });
   }
   static get fontFamilyMap() {
     const {
       isWindows,
       isFirefox
     } = FeatureTest.platform;
-    return shadow(this, "fontFamilyMap", new Map([["sans-serif", `${isWindows && isFirefox ? "Calibri, " : ""}sans-serif`], ["monospace", `${isWindows && isFirefox ? "Lucida Console, " : ""}monospace`]]));
+    return shadow(this, "fontFamilyMap", /* @__PURE__ */ new Map([["sans-serif", `${isWindows && isFirefox ? "Calibri, " : ""}sans-serif`], ["monospace", `${isWindows && isFirefox ? "Lucida Console, " : ""}monospace`]]));
   }
   render() {
     if (this.#imagesHandler) {
@@ -15935,7 +15601,8 @@ class TextLayer {
   }
   cancel() {
     const abortEx = new AbortException("TextLayer task cancelled.");
-    this.#reader?.cancel(abortEx).catch(() => {});
+    this.#reader?.cancel(abortEx).catch(() => {
+    });
     this.#reader = null;
     this.#capability.reject(abortEx);
   }
@@ -15950,15 +15617,14 @@ class TextLayer {
       return;
     }
     this.#layoutTextParams.ctx ??= TextLayer.#getCtx(this.#lang);
-    const textDivs = this.#textDivs,
-      textContentItemsStr = this.#textContentItemsStr;
+    const textDivs = this.#textDivs, textContentItemsStr = this.#textContentItemsStr;
     for (const item of items) {
       if (textDivs.length > MAX_TEXT_DIVS_TO_RENDER) {
         warn("Ignoring additional textDivs for performance reasons.");
         this.#disableProcessItems = true;
         return;
       }
-      if (item.str === undefined) {
+      if (item.str === void 0) {
         if (item.type === "beginMarkedContentProps" || item.type === "beginMarkedContent") {
           const parent = this.#container;
           this.#container = document.createElement("span");
@@ -16027,8 +15693,7 @@ class TextLayer {
     if (geom.str.length > 1) {
       shouldScaleText = true;
     } else if (geom.str !== " " && geom.transform[0] !== geom.transform[3]) {
-      const absScaleX = Math.abs(geom.transform[0]),
-        absScaleY = Math.abs(geom.transform[3]);
+      const absScaleX = Math.abs(geom.transform[0]), absScaleY = Math.abs(geom.transform[3]);
       if (absScaleX !== absScaleY && Math.max(absScaleX, absScaleY) / Math.min(absScaleX, absScaleY) > 1.5) {
         shouldScaleText = true;
       }
@@ -16095,7 +15760,7 @@ class TextLayer {
     let ctx = this.#canvasContexts.get(lang ||= "");
     if (!ctx) {
       const canvas = document.createElement("canvas");
-      canvas.style.cssText = "position:absolute;top:0;left:0;width:0;height:0;display:none;" + "letter-spacing:normal;word-spacing:normal";
+      canvas.style.cssText = "position:absolute;top:0;left:0;width:0;height:0;display:none;letter-spacing:normal;word-spacing:normal";
       canvas.lang = lang;
       document.body.append(canvas);
       ctx = canvas.getContext("2d", {
@@ -16153,7 +15818,7 @@ class TextLayer {
       ratio = ascent / (ascent + descent);
     } else {
       if (FeatureTest.platform.isFirefox) {
-        warn("Enable the `dom.textMetrics.fontBoundingBox.enabled` preference " + "in `about:config` to improve TextLayer rendering.");
+        warn("Enable the `dom.textMetrics.fontBoundingBox.enabled` preference in `about:config` to improve TextLayer rendering.");
       }
       if (style.ascent) {
         ratio = style.ascent;
@@ -16165,35 +15830,6 @@ class TextLayer {
     return ratio;
   }
 }
-
-;// ./src/display/api.js
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 const RENDERING_CANCELLED_TIMEOUT = 100;
 function getDocument(src = {}) {
   const task = new PDFDocumentLoadingTask();
@@ -16208,7 +15844,7 @@ function getDocument(src = {}) {
   const rangeTransport = src.range instanceof PDFDataRangeTransport ? src.range : null;
   const rangeChunkSize = Number.isInteger(src.rangeChunkSize) && src.rangeChunkSize > 0 ? src.rangeChunkSize : 2 ** 16;
   let worker = src.worker instanceof PDFWorker ? src.worker : null;
-  const verbosity = src.verbosity;
+  const verbosity2 = src.verbosity;
   const docBaseUrl = typeof src.docBaseUrl === "string" && !isDataScheme(src.docBaseUrl) ? src.docBaseUrl : null;
   const cMapUrl = getFactoryUrlProp(src.cMapUrl);
   const cMapPacked = src.cMapPacked !== false;
@@ -16242,7 +15878,7 @@ function getDocument(src = {}) {
   const useSystemFonts = typeof src.useSystemFonts === "boolean" ? src.useSystemFonts : !isNodeJS && !disableFontFace;
   const useWorkerFetch = typeof src.useWorkerFetch === "boolean" ? src.useWorkerFetch : !!(BinaryDataFactory === DOMBinaryDataFactory && cMapUrl && cMapPacked && standardFontDataUrl && wasmUrl && isValidFetchUrl(cMapUrl, document.baseURI) && isValidFetchUrl(standardFontDataUrl, document.baseURI) && isValidFetchUrl(wasmUrl, document.baseURI));
   const disableWorkerRendering = src.disableWorkerRendering === true || !isOffscreenCanvasSupported || ownerDocument !== globalThis.document || !!styleElement || !RendererWorker.isAvailable;
-  setVerbosityLevel(verbosity);
+  setVerbosityLevel(verbosity2);
   const transportFactory = {
     canvasFactory: new CanvasFactory({
       ownerDocument,
@@ -16260,19 +15896,19 @@ function getDocument(src = {}) {
   };
   if (!worker) {
     worker = PDFWorker.create({
-      verbosity,
+      verbosity: verbosity2,
       port: GlobalWorkerOptions.workerPort
     });
     task._worker = worker;
   }
   if (!disableWorkerRendering) {
     const rendererWorker = RendererWorker.create({
-      verbosity,
+      verbosity: verbosity2,
       enableHWA,
       enableWebGPU,
       ports: GlobalWorkerOptions.rendererPorts
     });
-    rendererWorker.promise.catch(reason => {
+    rendererWorker.promise.catch((reason) => {
       if (!rendererWorker.destroyed) {
         warn(`Renderer worker disabled: ${reason.message}`);
         rendererWorker.destroy();
@@ -16318,13 +15954,14 @@ function getDocument(src = {}) {
       enableXfa
     }
   };
-  worker.promise.then(function () {
+  worker.promise.then(function() {
     if (worker.destroyed) {
       throw new Error("Worker was destroyed");
     }
     const workerIdPromise = worker.messageHandler.sendWithPromise("GetDocRequest", docParams, data ? [data.buffer] : null);
     let networkStream;
-    if (data) {} else if (rangeTransport) {
+    if (data) {
+    } else if (rangeTransport) {
       networkStream = new PDFDataTransportStream({
         pdfDataRangeTransport: rangeTransport,
         disableRange,
@@ -16343,7 +15980,7 @@ function getDocument(src = {}) {
     } else {
       throw new Error("getDocument - expected either `data`, `range`, or `url` parameter.");
     }
-    return workerIdPromise.then(workerId => {
+    return workerIdPromise.then((workerId) => {
       if (worker.destroyed) {
         throw new Error("Worker was destroyed");
       }
@@ -16374,7 +16011,8 @@ class PDFDocumentLoadingTask {
   }
   async destroy() {
     this.destroyed = true;
-    this._capability.promise.catch(() => {});
+    this._capability.promise.catch(() => {
+    });
     try {
       if (this._worker?.port) {
         this._worker._pendingDestroy = true;
@@ -16436,7 +16074,8 @@ class PDFDataRangeTransport {
   requestDataRange(begin, end) {
     unreachable("Abstract method PDFDataRangeTransport.requestDataRange");
   }
-  abort() {}
+  abort() {
+  }
 }
 class PDFDocumentProxy {
   constructor(pdfInfo, transport) {
@@ -16579,7 +16218,7 @@ class PDFPageProxy {
     this._pdfBug = pdfBug;
     this.commonObjs = transport.commonObjs;
     this.objs = new PDFObjects();
-    this._intentStates = new Map();
+    this._intentStates = /* @__PURE__ */ new Map();
     this.destroyed = false;
     this.recordedBBoxes = null;
     this.#pagesMapper = pagesMapper;
@@ -16693,7 +16332,7 @@ class PDFPageProxy {
     const recordForDebugger = !!(this._pdfBug && globalThis.StepperManager?.enabled);
     const shouldRecordOperations = !!canvas && !this.recordedBBoxes && (recordOperations || recordForDebugger);
     const shouldRecordImages = !!canvas && !this.imageCoordinates && recordImages;
-    const complete = error => {
+    const complete = (error) => {
       intentState.renderTasks.delete(internalRenderTask);
       if (shouldRecordOperations) {
         const {
@@ -16758,7 +16397,7 @@ class PDFPageProxy {
       rendererWorker: this._transport.rendererWorker,
       waitForGPU: () => this._transport.waitForGPU()
     });
-    (intentState.renderTasks ||= new Set()).add(internalRenderTask);
+    (intentState.renderTasks ||= /* @__PURE__ */ new Set()).add(internalRenderTask);
     const renderTask = internalRenderTask.task;
     Promise.all([intentState.displayReadyCapability.promise, optionalContentConfigPromise]).then(async ([transparency, optionalContentConfig]) => {
       if (this.destroyed) {
@@ -16767,7 +16406,7 @@ class PDFPageProxy {
       }
       this._stats?.time("Rendering");
       if (!(optionalContentConfig.renderingIntent & renderingIntent)) {
-        throw new Error("Must use the same `intent`-argument when calling the `PDFPageProxy.render` " + "and `PDFDocumentProxy.getOptionalContentConfig` methods.");
+        throw new Error("Must use the same `intent`-argument when calling the `PDFPageProxy.render` and `PDFDocumentProxy.getOptionalContentConfig` methods.");
       }
       await internalRenderTask.initializeGraphics({
         transparency,
@@ -16793,10 +16432,10 @@ class PDFPageProxy {
     const intentState = this._intentStates.getOrInsertComputed(intentArgs.cacheKey, makeObj);
     let opListTask;
     if (!intentState.opListReadCapability) {
-      opListTask = Object.create(null);
+      opListTask = /* @__PURE__ */ Object.create(null);
       opListTask.operatorListChanged = operatorListChanged;
       intentState.opListReadCapability = Promise.withResolvers();
-      (intentState.renderTasks ||= new Set()).add(opListTask);
+      (intentState.renderTasks ||= /* @__PURE__ */ new Set()).add(opListTask);
       intentState.operatorList = {
         fnArray: [],
         argsArray: [],
@@ -16820,18 +16459,18 @@ class PDFPageProxy {
       disableNormalization: disableNormalization === true
     }, {
       highWaterMark: TEXT_CONTENT_CHUNK_SIZE,
-      size: textContent => textContent.items.length
+      size: (textContent) => textContent.items.length
     });
   }
   async getTextContent(params = {}) {
     if (this._transport._htmlForXfa) {
-      return this.getXfa().then(xfa => XfaText.textContent(xfa));
+      return this.getXfa().then((xfa) => XfaText.textContent(xfa));
     }
     const readableStream = this.streamTextContent(params);
     const reader = readableStream.getReader();
     const textContent = {
       items: [],
-      styles: Object.create(null),
+      styles: /* @__PURE__ */ Object.create(null),
       lang: null
     };
     while (true) {
@@ -16939,7 +16578,7 @@ class PDFPageProxy {
       cacheKey,
       annotationStorage: map,
       modifiedIds
-    }, undefined, transfer);
+    }, void 0, transfer);
     const reader = readableStream.getReader();
     const intentState = this._intentStates.get(cacheKey);
     intentState.streamReader = reader;
@@ -16957,7 +16596,7 @@ class PDFPageProxy {
         }
         this._renderPageChunk(value, intentState);
         pump();
-      }, reason => {
+      }, (reason) => {
         intentState.streamReader = null;
         if (this._transport.destroyed) {
           return;
@@ -16998,7 +16637,7 @@ class PDFPageProxy {
       }
       if (reason instanceof RenderingCancelledException) {
         let delay = RENDERING_CANCELLED_TIMEOUT;
-        if (reason.extraDelay > 0 && reason.extraDelay < 1000) {
+        if (reason.extraDelay > 0 && reason.extraDelay < 1e3) {
           delay += reason.extraDelay;
         }
         intentState.streamReaderCancelTimeout = setTimeout(() => {
@@ -17012,7 +16651,8 @@ class PDFPageProxy {
         return;
       }
     }
-    intentState.streamReader.cancel(new AbortException(reason.message)).catch(() => {});
+    intentState.streamReader.cancel(new AbortException(reason.message)).catch(() => {
+    });
     intentState.streamReader = null;
     if (this._transport.destroyed) {
       return;
@@ -17036,7 +16676,7 @@ class PDFWorker {
   #webWorker = null;
   static #fakeWorkerId = 0;
   static #isWorkerDisabled = false;
-  static #workerPorts = new WeakMap();
+  static #workerPorts = /* @__PURE__ */ new WeakMap();
   static {
     if (isNodeJS) {
       this.#isWorkerDisabled = true;
@@ -17046,11 +16686,11 @@ class PDFWorker {
   constructor({
     name = null,
     port = null,
-    verbosity = getVerbosityLevel()
+    verbosity: verbosity2 = getVerbosityLevel()
   } = {}) {
     this.name = name;
     this.destroyed = false;
-    this.verbosity = verbosity;
+    this.verbosity = verbosity2;
     if (port) {
       if (PDFWorker.#workerPorts.has(port)) {
         throw new Error("Cannot use more than one PDFWorker per port.");
@@ -17079,7 +16719,8 @@ class PDFWorker {
   #initializeFromPort(port) {
     this.#port = port;
     this.#messageHandler = new MessageHandler("main", "worker", port);
-    this.#messageHandler.on("ready", () => {});
+    this.#messageHandler.on("ready", () => {
+    });
     this.#resolve();
   }
   #initialize() {
@@ -17113,7 +16754,7 @@ class PDFWorker {
       }, {
         signal: ac.signal
       });
-      messageHandler.on("ready", data => {
+      messageHandler.on("ready", (data) => {
         ac.abort();
         if (this.destroyed || !(data instanceof Uint8Array)) {
           terminateEarly();
@@ -17134,7 +16775,7 @@ class PDFWorker {
       warn("Setting up fake worker.");
       PDFWorker.#isWorkerDisabled = true;
     }
-    PDFWorker._setupFakeWorkerGlobal.then(WorkerMessageHandler => {
+    PDFWorker._setupFakeWorkerGlobal.then((WorkerMessageHandler) => {
       if (this.destroyed) {
         this.#capability.reject(new Error("Worker was destroyed"));
         return;
@@ -17146,7 +16787,7 @@ class PDFWorker {
       WorkerMessageHandler.setup(workerHandler, port);
       this.#messageHandler = new MessageHandler(id, id + "_worker", port);
       this.#resolve();
-    }).catch(reason => {
+    }).catch((reason) => {
       this.#capability.reject(new Error(`Setting up fake worker failed: "${reason.message}".`));
     });
   }
@@ -17163,7 +16804,7 @@ class PDFWorker {
     const cachedPort = this.#workerPorts.get(params?.port);
     if (cachedPort) {
       if (cachedPort._pendingDestroy) {
-        throw new Error("PDFWorker.create - the worker is being destroyed.\n" + "Please remember to await `PDFDocumentLoadingTask.destroy()`-calls.");
+        throw new Error("PDFWorker.create - the worker is being destroyed.\nPlease remember to await `PDFDocumentLoadingTask.destroy()`-calls.");
       }
       return cachedPort;
     }
@@ -17188,9 +16829,10 @@ class PDFWorker {
         return this.#mainThreadWorkerMessageHandler;
       }
       const worker = await import(
-      /*webpackIgnore: true*/
-      /*@vite-ignore*/
-      this.workerSrc);
+        /*webpackIgnore: true*/
+        /*@vite-ignore*/
+        this.workerSrc
+      );
       return worker.WorkerMessageHandler;
     };
     return shadow(this, "_setupFakeWorkerGlobal", loader());
@@ -17200,11 +16842,11 @@ class WorkerTransport {
   downloadInfoCapability = Promise.withResolvers();
   #fullReader = null;
   #hasMeshPattern = false;
-  #methodPromises = new Map();
+  #methodPromises = /* @__PURE__ */ new Map();
   #networkStream = null;
-  #pageCache = new Map();
-  #pagePromises = new Map();
-  #pageRefCache = new Map();
+  #pageCache = /* @__PURE__ */ new Map();
+  #pagePromises = /* @__PURE__ */ new Map();
+  #pageRefCache = /* @__PURE__ */ new Map();
   #passwordCapability = null;
   #printToPDF = null;
   constructor(messageHandler, loadingTask, networkStream, params, factory, pagesMapper) {
@@ -17338,9 +16980,9 @@ class WorkerTransport {
     messageHandler.on("GetReader", (data, sink) => {
       assert(this.#networkStream, "GetReader - no `BasePDFStream` instance available.");
       this.#fullReader = this.#networkStream.getFullReader();
-      this.#fullReader.onProgress = evt => this.#onProgress(evt);
+      this.#fullReader.onProgress = (evt) => this.#onProgress(evt);
       sink.onPull = () => {
-        this.#fullReader.read().then(function ({
+        this.#fullReader.read().then(function({
           value,
           done
         }) {
@@ -17350,13 +16992,13 @@ class WorkerTransport {
           }
           assert(value instanceof ArrayBuffer, "GetReader - expected an ArrayBuffer.");
           sink.enqueue(new Uint8Array(value), 1, [value]);
-        }).catch(reason => {
+        }).catch((reason) => {
           sink.error(reason);
         });
       };
-      sink.onCancel = reason => {
+      sink.onCancel = (reason) => {
         this.#fullReader.cancel(reason);
-        sink.ready.catch(readyReason => {
+        sink.ready.catch((readyReason) => {
           if (this.destroyed) {
             return;
           }
@@ -17364,7 +17006,7 @@ class WorkerTransport {
         });
       };
     });
-    messageHandler.on("ReaderHeadersReady", async data => {
+    messageHandler.on("ReaderHeadersReady", async (data) => {
       await this.#fullReader.headersReady;
       const {
         isStreamingSupported,
@@ -17388,7 +17030,7 @@ class WorkerTransport {
         return;
       }
       sink.onPull = () => {
-        rangeReader.read().then(function ({
+        rangeReader.read().then(function({
           value,
           done
         }) {
@@ -17398,13 +17040,13 @@ class WorkerTransport {
           }
           assert(value instanceof ArrayBuffer, "GetRangeReader - expected an ArrayBuffer.");
           sink.enqueue(new Uint8Array(value), 1, [value]);
-        }).catch(reason => {
+        }).catch((reason) => {
           sink.error(reason);
         });
       };
-      sink.onCancel = reason => {
+      sink.onCancel = (reason) => {
         rangeReader.cancel(reason);
-        sink.ready.catch(readyReason => {
+        sink.ready.catch((readyReason) => {
           if (this.destroyed) {
             return;
           }
@@ -17421,16 +17063,16 @@ class WorkerTransport {
       delete pdfInfo.htmlForXfa;
       loadingTask._capability.resolve(new PDFDocumentProxy(pdfInfo, this));
     });
-    messageHandler.on("DocException", ex => {
+    messageHandler.on("DocException", (ex) => {
       loadingTask._capability.reject(wrapReason(ex));
     });
-    messageHandler.on("PasswordRequest", ex => {
+    messageHandler.on("PasswordRequest", (ex) => {
       this.#passwordCapability = Promise.withResolvers();
       try {
         if (!loadingTask.onPassword) {
           throw wrapReason(ex);
         }
-        const updatePassword = password => {
+        const updatePassword = (password) => {
           if (password instanceof Error) {
             this.#passwordCapability.reject(password);
           } else {
@@ -17445,14 +17087,14 @@ class WorkerTransport {
       }
       return this.#passwordCapability.promise;
     });
-    messageHandler.on("DataLoaded", data => {
+    messageHandler.on("DataLoaded", (data) => {
       this.#onProgress({
         loaded: data.length,
         total: data.length
       });
       this.downloadInfoCapability.resolve(data);
     });
-    messageHandler.on("StartRenderPage", data => {
+    messageHandler.on("StartRenderPage", (data) => {
       if (this.destroyed) {
         return;
       }
@@ -17467,8 +17109,9 @@ class WorkerTransport {
       pdfBug: this._params.pdfBug
     });
     this.rendererWorker?.promise.then(() => {
-      this.rendererWorker?.messageHandler?.on("FontFallback", data => this.destroyed ? null : messageHandler.sendWithPromise("FontFallback", data));
-    }, () => {});
+      this.rendererWorker?.messageHandler?.on("FontFallback", (data) => this.destroyed ? null : messageHandler.sendWithPromise("FontFallback", data));
+    }, () => {
+    });
     messageHandler.on("commonobj", ([id, type, exportedData]) => {
       if (this.destroyed) {
         return null;
@@ -17506,13 +17149,13 @@ class WorkerTransport {
         this.rendererWorker?.sendObj(id, pageProxyId, type, imageData);
       }
     });
-    messageHandler.on("DocProgress", data => {
+    messageHandler.on("DocProgress", (data) => {
       if (this.destroyed) {
         return;
       }
       this.#onProgress(data);
     });
-    messageHandler.on("FetchBinaryData", async data => {
+    messageHandler.on("FetchBinaryData", async (data) => {
       if (this.destroyed) {
         throw new Error("Worker was destroyed.");
       }
@@ -17527,7 +17170,7 @@ class WorkerTransport {
   }
   saveDocument(printToPDF = null) {
     if (this.annotationStorage.size <= 0) {
-      warn("saveDocument called while `annotationStorage` is empty, " + "please use the getData-method instead.");
+      warn("saveDocument called while `annotationStorage` is empty, please use the getData-method instead.");
     }
     const {
       map,
@@ -17572,9 +17215,9 @@ class WorkerTransport {
       }
       const mapping = this.pagesMapper.getMapping();
       if (mapping) {
-        const remapped = new Map();
+        const remapped = /* @__PURE__ */ new Map();
         for (const [k, v] of map) {
-          if (v?.pageIndex !== undefined && v.pageIndex >= 0 && v.pageIndex < mapping.length) {
+          if (v?.pageIndex !== void 0 && v.pageIndex >= 0 && v.pageIndex < mapping.length) {
             const copyLevel = copyLevels?.[v.pageIndex] ?? 0;
             const sourceIdx = mapping[v.pageIndex] - 1;
             if (sourceIdx !== v.pageIndex || copyLevel !== 0) {
@@ -17611,7 +17254,7 @@ class WorkerTransport {
     }
     const promise = this.messageHandler.sendWithPromise("GetPage", {
       pageIndex: newPageIndex
-    }).then(pageInfo => {
+    }).then((pageInfo) => {
       if (this.destroyed) {
         throw new Error("Transport destroyed");
       }
@@ -17713,17 +17356,17 @@ class WorkerTransport {
   }
   getOptionalContentConfig(renderingIntent) {
     const name = "GetOptionalContentConfig";
-    return this.#methodPromises.getOrInsertComputed(name, () => this.messageHandler.sendWithPromise(name, null).catch(reason => {
+    return this.#methodPromises.getOrInsertComputed(name, () => this.messageHandler.sendWithPromise(name, null).catch((reason) => {
       warn(`${name}: "${reason}".`);
       return null;
-    })).then(data => new OptionalContentConfig(data, renderingIntent));
+    })).then((data) => new OptionalContentConfig(data, renderingIntent));
   }
   getPermissions() {
     return this.messageHandler.sendWithPromise("GetPermissions", null);
   }
   getMetadata() {
     const name = "GetMetadata";
-    return this.#methodPromises.getOrInsertComputed(name, () => this.messageHandler.sendWithPromise(name, null).then(results => ({
+    return this.#methodPromises.getOrInsertComputed(name, () => this.messageHandler.sendWithPromise(name, null).then((results) => ({
       info: results[0],
       metadata: results[1] ? new Metadata(results[1]) : null,
       contentDispositionFilename: this.#fullReader?.filename ?? null,
@@ -17816,7 +17459,7 @@ class InternalRenderTask {
   #rAF = null;
   #rendererTask = null;
   #waitForGPU = null;
-  static #canvasInUse = new WeakSet();
+  static #canvasInUse = /* @__PURE__ */ new WeakSet();
   constructor({
     callback,
     params,
@@ -17870,11 +17513,12 @@ class InternalRenderTask {
       canvasFactory,
       annotationCanvasMap,
       onFrame: () => this.task.onFrame?.(),
-      onError: reason => this.cancel(reason)
+      onError: (reason) => this.cancel(reason)
     }) ?? null;
   }
   get completed() {
-    return this.capability.promise.catch(() => {});
+    return this.capability.promise.catch(() => {
+    });
   }
   get isWorkerRendering() {
     return !!this.#rendererTask;
@@ -17897,7 +17541,7 @@ class InternalRenderTask {
     }
     if (this._canvas) {
       if (InternalRenderTask.#canvasInUse.has(this._canvas)) {
-        throw new Error("Cannot use the same canvas during multiple render() operations. " + "Use different canvas or ensure previous operations were " + "cancelled or completed.");
+        throw new Error("Cannot use the same canvas during multiple render() operations. Use different canvas or ensure previous operations were cancelled or completed.");
       }
       InternalRenderTask.#canvasInUse.add(this._canvas);
     }
@@ -18039,12 +17683,6 @@ class InternalRenderTask {
 }
 const version = "6.5.438";
 const build = "0a4153349";
-
-;// ./src/display/editor/color_picker.js
-
-
-
-
 class ColorPicker {
   #button = null;
   #buttonSwatch = null;
@@ -18301,7 +17939,7 @@ class BasicColorPicker {
       color,
       opacity
     } = this.#editor;
-    const hasAlpha = this.#hasAlpha = FeatureTest.isAlphaColorInputSupported && opacityType !== undefined;
+    const hasAlpha = this.#hasAlpha = FeatureTest.isAlphaColorInputSupported && opacityType !== void 0;
     const input = this.#input = document.createElement("input");
     input.type = "color";
     if (hasAlpha) {
@@ -18322,7 +17960,7 @@ class BasicColorPicker {
         }
         const [r, g, b, op] = rgba;
         const hex = Util.makeHexColor(r, g, b);
-        if (colorAndOpacityType !== undefined) {
+        if (colorAndOpacityType !== void 0) {
           this.#uiManager.updateParams(colorAndOpacityType, {
             color: hex,
             opacity: op
@@ -18361,11 +17999,9 @@ class BasicColorPicker {
     this.#input?.remove();
     this.#input = null;
   }
-  hideDropdown() {}
+  hideDropdown() {
+  }
 }
-
-;// ./src/shared/scripting_utils.js
-
 function makeColorComp(n) {
   return Math.floor(MathClamp(n, 0, 1) * 255).toString(16).padStart(2, "0");
 }
@@ -18423,11 +18059,6 @@ class ColorConverters {
     return ["CMYK", c, m, y, k];
   }
 }
-const DateFormats = (/* unused pure expression or super */ null && (["m/d", "m/d/yy", "mm/dd/yy", "mm/yy", "d-mmm", "d-mmm-yy", "dd-mmm-yy", "yy-mm-dd", "mmm-yy", "mmmm-yy", "mmm d, yyyy", "mmmm d, yyyy", "m/d/yy h:MM tt", "m/d/yy HH:MM"]));
-const TimeFormats = (/* unused pure expression or super */ null && (["HH:MM", "h:MM tt", "HH:MM:ss", "h:MM:ss tt"]));
-
-;// ./src/display/svg_factory.js
-
 class BaseSVGFactory {
   create(width, height, skipDimensions = false) {
     if (width <= 0 || height <= 0) {
@@ -18458,16 +18089,9 @@ class DOMSVGFactory extends BaseSVGFactory {
     return document.createElementNS(SVG_NS, type);
   }
 }
-
-;// ./src/display/annotation_layer.js
-
-
-
-
-
 const annotation_layer_DEFAULT_FONT_SIZE = 9;
-const GetElementsByNameSet = new WeakSet();
-const TIMEZONE_OFFSET = new Date().getTimezoneOffset() * 60 * 1000;
+const GetElementsByNameSet = /* @__PURE__ */ new WeakSet();
+const TIMEZONE_OFFSET = (/* @__PURE__ */ new Date()).getTimezoneOffset() * 60 * 1e3;
 class AnnotationElementFactory {
   static create(parameters) {
     const subtype = parameters.data.annotationType;
@@ -18671,7 +18295,7 @@ class AnnotationElement {
         page: this.parent.page,
         popup,
         popupRef: data.popupRef,
-        modificationDate: new Date()
+        modificationDate: /* @__PURE__ */ new Date()
       });
     }
     if (!text) {
@@ -18777,10 +18401,10 @@ class AnnotationElement {
     }
     if (!data.rect || this instanceof PopupAnnotationElement) {
       const {
-        rotation
+        rotation: rotation2
       } = data;
-      if (!data.hasOwnCanvas && rotation !== 0) {
-        this.setRotation(rotation, container);
+      if (!data.hasOwnCanvas && rotation2 !== 0) {
+        this.setRotation(rotation2, container);
       }
       return container;
     }
@@ -18873,7 +18497,7 @@ class AnnotationElement {
       });
     };
     return shadow(this, "_commonActions", {
-      display: event => {
+      display: (event) => {
         const {
           display
         } = event.detail;
@@ -18884,12 +18508,12 @@ class AnnotationElement {
           noPrint: display === 1 || display === 2
         });
       },
-      print: event => {
+      print: (event) => {
         this.annotationStorage.setValue(this.data.id, {
           noPrint: !event.detail.print
         });
       },
-      hidden: event => {
+      hidden: (event) => {
         const {
           hidden
         } = event.detail;
@@ -18899,39 +18523,39 @@ class AnnotationElement {
           noView: hidden
         });
       },
-      focus: event => {
+      focus: (event) => {
         setTimeout(() => event.target.focus({
           preventScroll: false
         }), 0);
       },
-      userName: event => {
+      userName: (event) => {
         event.target.title = event.detail.userName;
       },
-      readonly: event => {
+      readonly: (event) => {
         event.target.disabled = event.detail.readonly;
       },
-      required: event => {
+      required: (event) => {
         this._setRequired(event.target, event.detail.required);
       },
-      bgColor: event => {
+      bgColor: (event) => {
         setColor("bgColor", "backgroundColor", event);
       },
-      fillColor: event => {
+      fillColor: (event) => {
         setColor("fillColor", "backgroundColor", event);
       },
-      fgColor: event => {
+      fgColor: (event) => {
         setColor("fgColor", "color", event);
       },
-      textColor: event => {
+      textColor: (event) => {
         setColor("textColor", "color", event);
       },
-      borderColor: event => {
+      borderColor: (event) => {
         setColor("borderColor", "borderColor", event);
       },
-      strokeColor: event => {
+      strokeColor: (event) => {
         setColor("strokeColor", "borderColor", event);
       },
-      rotation: event => {
+      rotation: (event) => {
         const angle = event.detail.rotation;
         this.setRotation(angle);
         this.annotationStorage.setValue(this.data.id, {
@@ -19351,7 +18975,7 @@ class LinkAnnotationElement extends AnnotationElement {
     overlaidText
   }) {
     link.href = this.linkService.getAnchorUrl("");
-    const map = new Map([["Action", "onclick"], ["Mouse Up", "onmouseup"], ["Mouse Down", "onmousedown"]]);
+    const map = /* @__PURE__ */ new Map([["Action", "onclick"], ["Mouse Up", "onmouseup"], ["Mouse Down", "onmousedown"]]);
     for (const name of actions.keys()) {
       const jsName = map.get(name);
       if (!jsName) {
@@ -19381,7 +19005,7 @@ class LinkAnnotationElement extends AnnotationElement {
     }
     this.#setInternalLink();
     if (!this._fieldObjects) {
-      warn(`_bindResetFormAction - "resetForm" action not supported, ` + "ensure that the `fieldObjects` parameter is provided.");
+      warn(`_bindResetFormAction - "resetForm" action not supported, ensure that the \`fieldObjects\` parameter is provided.`);
       if (!otherClickAction) {
         link.onclick = () => false;
       }
@@ -19405,7 +19029,7 @@ class LinkAnnotationElement extends AnnotationElement {
             fieldIds.add(id);
           }
         }
-        const kidIdsById = new Map();
+        const kidIdsById = /* @__PURE__ */ new Map();
         for (const fields of this._fieldObjects.values()) {
           for (const {
             id,
@@ -19441,32 +19065,29 @@ class LinkAnnotationElement extends AnnotationElement {
         } = field;
         allIds.push(id);
         switch (field.type) {
-          case "text":
-            {
-              const value = field.defaultValue || "";
-              storage.setValue(id, {
-                value
-              });
-              break;
-            }
+          case "text": {
+            const value = field.defaultValue || "";
+            storage.setValue(id, {
+              value
+            });
+            break;
+          }
           case "checkbox":
-          case "radiobutton":
-            {
-              const value = field.defaultValue === field.exportValues;
-              storage.setValue(id, {
-                value
-              });
-              break;
-            }
+          case "radiobutton": {
+            const value = field.defaultValue === field.exportValues;
+            storage.setValue(id, {
+              value
+            });
+            break;
+          }
           case "combobox":
-          case "listbox":
-            {
-              const value = field.defaultValue || "";
-              storage.setValue(id, {
-                value
-              });
-              break;
-            }
+          case "listbox": {
+            const value = field.defaultValue || "";
+            storage.setValue(id, {
+              value
+            });
+            break;
+          }
           default:
             continue;
         }
@@ -19524,7 +19145,7 @@ class WidgetAnnotationElement extends AnnotationElement {
   }
   _setEventListener(element, elementData, baseName, eventName, valueGetter) {
     if (baseName.includes("mouse")) {
-      element.addEventListener(baseName, event => {
+      element.addEventListener(baseName, (event) => {
         this.linkService.eventBus?.dispatch("dispatcheventinsandbox", {
           source: this,
           detail: {
@@ -19537,7 +19158,7 @@ class WidgetAnnotationElement extends AnnotationElement {
         });
       });
     } else {
-      element.addEventListener(baseName, event => {
+      element.addEventListener(baseName, (event) => {
         if (baseName === "blur") {
           if (!elementData.focused || !event.relatedTarget) {
             return;
@@ -19592,15 +19213,18 @@ class WidgetAnnotationElement extends AnnotationElement {
     const style = element.style;
     let computedFontSize;
     const BORDER_SIZE = 2;
-    const roundToOneDecimal = x => Math.round(10 * x) / 10;
+    const roundToOneDecimal = (x) => Math.round(10 * x) / 10;
     if (this.data.multiLine) {
       const height = Math.abs(this.data.rect[3] - this.data.rect[1] - BORDER_SIZE);
-      const numberOfLines = Math.round(height / ((/* inlined export .LINE_FACTOR */1.35) * fontSize)) || 1;
+      const numberOfLines = Math.round(height / /* inlined export .LINE_FACTOR */
+      (1.35 * fontSize)) || 1;
       const lineHeight = height / numberOfLines;
-      computedFontSize = Math.min(fontSize, roundToOneDecimal(lineHeight / (/* inlined export .LINE_FACTOR */1.35)));
+      computedFontSize = Math.min(fontSize, roundToOneDecimal(lineHeight / /* inlined export .LINE_FACTOR */
+      1.35));
     } else {
       const height = Math.abs(this.data.rect[3] - this.data.rect[1] - BORDER_SIZE);
-      computedFontSize = Math.min(fontSize, roundToOneDecimal(height / (/* inlined export .LINE_FACTOR */1.35)));
+      computedFontSize = Math.min(fontSize, roundToOneDecimal(height / /* inlined export .LINE_FACTOR */
+      1.35));
     }
     style.fontSize = `calc(${computedFontSize}px * var(--total-scale-factor))`;
     style.color = Util.makeHexColor(...fontColor);
@@ -19701,29 +19325,29 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
       if (maxLen) {
         element.maxLength = maxLen;
       }
-      element.addEventListener("input", event => {
+      element.addEventListener("input", (event) => {
         storage.setValue(id, {
           value: event.target.value
         });
         this.setPropertyOnSiblings(element, "value", event.target.value, "value");
         elementData.formattedValue = null;
       });
-      element.addEventListener("resetform", event => {
+      element.addEventListener("resetform", (event) => {
         const defaultValue = this.data.defaultFieldValue ?? "";
         element.value = elementData.userValue = defaultValue;
         elementData.formattedValue = null;
       });
-      let blurListener = event => {
+      let blurListener = (event) => {
         const {
           formattedValue
         } = elementData;
-        if (formattedValue !== null && formattedValue !== undefined) {
+        if (formattedValue !== null && formattedValue !== void 0) {
           event.target.value = formattedValue;
         }
         event.target.scrollLeft = 0;
       };
       if (this.enableScripting && this.hasJSActions) {
-        element.addEventListener("focus", event => {
+        element.addEventListener("focus", (event) => {
           if (elementData.focused) {
             return;
           }
@@ -19742,7 +19366,7 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
               if (datetimeType === "time") {
                 const date = new Date(value);
                 const parts = [date.getHours(), date.getMinutes(), date.getSeconds()];
-                target.value = parts.map(v => v.toString().padStart(2, "0")).join(":");
+                target.value = parts.map((v) => v.toString().padStart(2, "0")).join(":");
               } else {
                 target.value = new Date(value - TIMEZONE_OFFSET).toISOString().split(datetimeType === "date" ? "T" : ".", 1)[0];
               }
@@ -19756,7 +19380,7 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
             elementData.focused = true;
           }
         });
-        element.addEventListener("updatefromsandbox", jsEvent => {
+        element.addEventListener("updatefromsandbox", (jsEvent) => {
           this.container.classList.add("sandboxModified");
           const actions = {
             value(event) {
@@ -19773,7 +19397,7 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
                 formattedValue
               } = event.detail;
               elementData.formattedValue = formattedValue;
-              if (formattedValue !== null && formattedValue !== undefined && event.target !== document.activeElement) {
+              if (formattedValue !== null && formattedValue !== void 0 && event.target !== document.activeElement) {
                 event.target.value = formattedValue;
               }
               const data = {
@@ -19787,7 +19411,7 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
             selRange(event) {
               event.target.setSelectionRange(...event.detail.selRange);
             },
-            charLimit: event => {
+            charLimit: (event) => {
               const {
                 charLimit
               } = event.detail;
@@ -19824,7 +19448,7 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
           };
           this._dispatchEventFromSandbox(actions, jsEvent);
         });
-        element.addEventListener("keydown", event => {
+        element.addEventListener("keydown", (event) => {
           elementData.commitKey = 1;
           let commitKey = -1;
           if (event.key === "Escape") {
@@ -19860,7 +19484,7 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
         });
         const _blurListener = blurListener;
         blurListener = null;
-        element.addEventListener("blur", event => {
+        element.addEventListener("blur", (event) => {
           if (!elementData.focused || !event.relatedTarget) {
             return;
           }
@@ -19875,8 +19499,8 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
           } = target;
           if (hasDateOrTime) {
             if (value && datetimeType === "time") {
-              const parts = value.split(":").map(v => parseInt(v, 10));
-              value = new Date(2000, 0, 1, parts[0], parts[1], parts[2] || 0).valueOf();
+              const parts = value.split(":").map((v) => parseInt(v, 10));
+              value = new Date(2e3, 0, 1, parts[0], parts[1], parts[2] || 0).valueOf();
               target.step = "";
             } else {
               if (!value.includes("T")) {
@@ -19904,7 +19528,7 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
           _blurListener(event);
         });
         if (this.data.actions?.has("Keystroke")) {
-          element.addEventListener("beforeinput", event => {
+          element.addEventListener("beforeinput", (event) => {
             elementData.lastCommittedValue = null;
             const {
               data,
@@ -19915,28 +19539,25 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
               selectionStart,
               selectionEnd
             } = target;
-            let selStart = selectionStart,
-              selEnd = selectionEnd;
+            let selStart = selectionStart, selEnd = selectionEnd;
             switch (event.inputType) {
-              case "deleteWordBackward":
-                {
-                  const wordCharPattern = /\w/;
-                  while (selStart > 0 && !wordCharPattern.test(value[selStart - 1])) {
-                    selStart--;
-                  }
-                  while (selStart > 0 && wordCharPattern.test(value[selStart - 1])) {
-                    selStart--;
-                  }
-                  break;
+              case "deleteWordBackward": {
+                const wordCharPattern = /\w/;
+                while (selStart > 0 && !wordCharPattern.test(value[selStart - 1])) {
+                  selStart--;
                 }
-              case "deleteWordForward":
-                {
-                  const match = value.substring(selectionStart).match(/^\W*\w*/);
-                  if (match) {
-                    selEnd += match[0].length;
-                  }
-                  break;
+                while (selStart > 0 && wordCharPattern.test(value[selStart - 1])) {
+                  selStart--;
                 }
+                break;
+              }
+              case "deleteWordForward": {
+                const match = value.substring(selectionStart).match(/^\W*\w*/);
+                if (match) {
+                  selEnd += match[0].length;
+                }
+                break;
+              }
               case "deleteContentBackward":
                 if (selectionStart === selectionEnd) {
                   selStart -= 1;
@@ -19963,7 +19584,7 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
             });
           });
         }
-        this._setEventListeners(element, elementData, [["focus", "Focus"], ["blur", "Blur"], ["mousedown", "Mouse Down"], ["mouseenter", "Mouse Enter"], ["mouseleave", "Mouse Exit"], ["mouseup", "Mouse Up"]], event => event.target.value);
+        this._setEventListeners(element, elementData, [["focus", "Focus"], ["blur", "Blur"], ["mousedown", "Mouse Down"], ["mouseenter", "Mouse Enter"], ["mouseleave", "Mouse Exit"], ["mouseup", "Mouse Up"]], (event) => event.target.value);
       }
       if (blurListener) {
         element.addEventListener("blur", blurListener);
@@ -20040,7 +19661,7 @@ class CheckboxWidgetAnnotationElement extends WidgetAnnotationElement {
     }
     element.setAttribute("exportValue", data.exportValue);
     element.tabIndex = 0;
-    element.addEventListener("change", event => {
+    element.addEventListener("change", (event) => {
       const {
         name,
         checked
@@ -20058,12 +19679,12 @@ class CheckboxWidgetAnnotationElement extends WidgetAnnotationElement {
         value: checked
       });
     });
-    element.addEventListener("resetform", event => {
+    element.addEventListener("resetform", (event) => {
       const defaultValue = data.defaultFieldValue || "Off";
       event.target.checked = defaultValue === data.exportValue;
     });
     if (this.enableScripting && this.hasJSActions) {
-      element.addEventListener("updatefromsandbox", jsEvent => {
+      element.addEventListener("updatefromsandbox", (jsEvent) => {
         const actions = {
           value(event) {
             event.target.checked = event.detail.value !== "Off";
@@ -20074,7 +19695,7 @@ class CheckboxWidgetAnnotationElement extends WidgetAnnotationElement {
         };
         this._dispatchEventFromSandbox(actions, jsEvent);
       });
-      this._setEventListeners(element, null, [["change", "Validate"], ["change", "Action"], ["focus", "Focus"], ["blur", "Blur"], ["mousedown", "Mouse Down"], ["mouseenter", "Mouse Enter"], ["mouseleave", "Mouse Exit"], ["mouseup", "Mouse Up"]], event => event.target.checked);
+      this._setEventListeners(element, null, [["change", "Validate"], ["change", "Action"], ["focus", "Focus"], ["blur", "Blur"], ["mousedown", "Mouse Down"], ["mouseenter", "Mouse Enter"], ["mouseleave", "Mouse Exit"], ["mouseup", "Mouse Up"]], (event) => event.target.checked);
     }
     this._setDefaultPropertiesFromJS(element);
     this.container.append(element);
@@ -20119,7 +19740,7 @@ class RadioButtonWidgetAnnotationElement extends WidgetAnnotationElement {
       element.setAttribute("checked", true);
     }
     element.tabIndex = 0;
-    element.addEventListener("change", event => {
+    element.addEventListener("change", (event) => {
       const {
         name,
         checked
@@ -20133,15 +19754,15 @@ class RadioButtonWidgetAnnotationElement extends WidgetAnnotationElement {
         value: checked
       });
     });
-    element.addEventListener("resetform", event => {
+    element.addEventListener("resetform", (event) => {
       const defaultValue = data.defaultFieldValue;
-      event.target.checked = defaultValue !== null && defaultValue !== undefined && defaultValue === data.buttonValue;
+      event.target.checked = defaultValue !== null && defaultValue !== void 0 && defaultValue === data.buttonValue;
     });
     if (this.enableScripting && this.hasJSActions) {
       const pdfButtonValue = data.buttonValue;
-      element.addEventListener("updatefromsandbox", jsEvent => {
+      element.addEventListener("updatefromsandbox", (jsEvent) => {
         const actions = {
-          value: event => {
+          value: (event) => {
             const checked = pdfButtonValue === event.detail.value;
             for (const radio of this._getElementsByName(event.target.name)) {
               const curChecked = checked && radio.id === id;
@@ -20156,7 +19777,7 @@ class RadioButtonWidgetAnnotationElement extends WidgetAnnotationElement {
         };
         this._dispatchEventFromSandbox(actions, jsEvent);
       });
-      this._setEventListeners(element, null, [["change", "Validate"], ["change", "Action"], ["focus", "Focus"], ["blur", "Blur"], ["mousedown", "Mouse Down"], ["mouseenter", "Mouse Enter"], ["mouseleave", "Mouse Exit"], ["mouseup", "Mouse Up"]], event => event.target.checked);
+      this._setEventListeners(element, null, [["change", "Validate"], ["change", "Action"], ["focus", "Focus"], ["blur", "Blur"], ["mousedown", "Mouse Down"], ["mouseenter", "Mouse Enter"], ["mouseleave", "Mouse Exit"], ["mouseup", "Mouse Up"]], (event) => event.target.checked);
     }
     this._setDefaultPropertiesFromJS(element);
     this.container.append(element);
@@ -20175,7 +19796,7 @@ class PushButtonWidgetAnnotationElement extends LinkAnnotationElement {
     const linkElement = container.lastChild;
     if (this.enableScripting && this.hasJSActions && linkElement) {
       this._setDefaultPropertiesFromJS(linkElement);
-      linkElement.addEventListener("updatefromsandbox", jsEvent => {
+      linkElement.addEventListener("updatefromsandbox", (jsEvent) => {
         this._dispatchEventFromSandbox({}, jsEvent);
       });
     }
@@ -20209,14 +19830,14 @@ class ChoiceWidgetAnnotationElement extends WidgetAnnotationElement {
         selectElement.multiple = true;
       }
     }
-    selectElement.addEventListener("resetform", event => {
+    selectElement.addEventListener("resetform", (event) => {
       const defaultValue = this.data.defaultFieldValue;
       for (const option of selectElement.options) {
         option.selected = option.value === defaultValue;
       }
     });
     const fixDisplayValue = (option, value) => {
-      const newValue = value.replaceAll(" ", "\u00A0");
+      const newValue = value.replaceAll(" ", "\xA0");
       option.textContent = newValue;
       if (newValue !== value) {
         option.setAttribute("display-value", value);
@@ -20246,7 +19867,7 @@ class ChoiceWidgetAnnotationElement extends WidgetAnnotationElement {
       };
       selectElement.addEventListener("input", removeEmptyEntry);
     }
-    const getValue = isExport => {
+    const getValue = (isExport) => {
       const name = isExport ? "value" : "textContent";
       const {
         options,
@@ -20255,18 +19876,18 @@ class ChoiceWidgetAnnotationElement extends WidgetAnnotationElement {
       if (!multiple) {
         return options.selectedIndex === -1 ? null : options[options.selectedIndex][name];
       }
-      return Array.prototype.filter.call(options, option => option.selected).map(option => option[name]);
+      return Array.prototype.filter.call(options, (option) => option.selected).map((option) => option[name]);
     };
     let selectedValues = getValue(false);
-    const getItems = event => {
+    const getItems = (event) => {
       const options = event.target.options;
-      return Array.prototype.map.call(options, option => ({
+      return Array.prototype.map.call(options, (option) => ({
         displayValue: option.getAttribute("display-value") || option.textContent,
         exportValue: option.value
       }));
     };
     if (this.enableScripting && this.hasJSActions) {
-      selectElement.addEventListener("updatefromsandbox", jsEvent => {
+      selectElement.addEventListener("updatefromsandbox", (jsEvent) => {
         const actions = {
           value(event) {
             removeEmptyEntry?.();
@@ -20289,7 +19910,7 @@ class ChoiceWidgetAnnotationElement extends WidgetAnnotationElement {
             options[index].selected = false;
             selectElement.remove(index);
             if (options.length > 0) {
-              const i = Array.prototype.findIndex.call(options, option => option.selected);
+              const i = Array.prototype.findIndex.call(options, (option) => option.selected);
               if (i === -1) {
                 options[0].selected = true;
               }
@@ -20373,7 +19994,7 @@ class ChoiceWidgetAnnotationElement extends WidgetAnnotationElement {
         };
         this._dispatchEventFromSandbox(actions, jsEvent);
       });
-      selectElement.addEventListener("input", event => {
+      selectElement.addEventListener("input", (event) => {
         const exportValue = getValue(true);
         const change = getValue(false);
         storage.setValue(id, {
@@ -20394,9 +20015,9 @@ class ChoiceWidgetAnnotationElement extends WidgetAnnotationElement {
           }
         });
       });
-      this._setEventListeners(selectElement, null, [["focus", "Focus"], ["blur", "Blur"], ["mousedown", "Mouse Down"], ["mouseenter", "Mouse Enter"], ["mouseleave", "Mouse Exit"], ["mouseup", "Mouse Up"], ["input", "Action"], ["input", "Validate"]], event => event.target.value);
+      this._setEventListeners(selectElement, null, [["focus", "Focus"], ["blur", "Blur"], ["mousedown", "Mouse Down"], ["mouseenter", "Mouse Enter"], ["mouseleave", "Mouse Exit"], ["mouseup", "Mouse Up"], ["input", "Action"], ["input", "Validate"]], (event) => event.target.value);
     } else {
-      selectElement.addEventListener("input", function (event) {
+      selectElement.addEventListener("input", function(event) {
         storage.setValue(id, {
           value: getValue(true)
         });
@@ -20404,7 +20025,8 @@ class ChoiceWidgetAnnotationElement extends WidgetAnnotationElement {
     }
     if (this.data.combo) {
       this._setTextStyle(selectElement);
-    } else {}
+    } else {
+    }
     this._setBackgroundColor(selectElement);
     this._setDefaultPropertiesFromJS(selectElement);
     this.container.append(selectElement);
@@ -20462,7 +20084,7 @@ class PopupAnnotationElement extends AnnotationElement {
       elementIds.push(element.data.id);
       element.addHighlightArea();
     }
-    this.container.setAttribute("aria-controls", elementIds.map(id => `${AnnotationPrefix}${id}`).join(","));
+    this.container.setAttribute("aria-controls", elementIds.map((id) => `${AnnotationPrefix}${id}`).join(","));
     return this.container;
   }
 }
@@ -20519,7 +20141,7 @@ class PopupElement {
     this.#commentManager = commentManager;
     this.#firstElement = elements[0];
     this.#dateObj = PDFDateString.toDateObject(modificationDate);
-    this.trigger = elements.flatMap(e => e.getElementsToTriggerPopup());
+    this.trigger = elements.flatMap((e) => e.getElementsToTriggerPopup());
     if (!commentManager) {
       this.#addEventListeners();
       this.#container.hidden = true;
@@ -20555,7 +20177,7 @@ class PopupElement {
     }
   }
   #setCommentButtonPosition() {
-    const element = this.#elements.find(e => e.hasCommentButton);
+    const element = this.#elements.find((e) => e.hasCommentButton);
     if (!element) {
       return;
     }
@@ -20579,7 +20201,7 @@ class PopupElement {
     } = this.#popupAbortController = new AbortController();
     const hasOwnButton = this.#firstElement.hasOwnCommentButton;
     const togglePopup = () => {
-      this.#commentManager.toggleCommentPopup(this, true, undefined, !hasOwnButton);
+      this.#commentManager.toggleCommentPopup(this, true, void 0, !hasOwnButton);
     };
     const showPopup = () => {
       this.#commentManager.toggleCommentPopup(this, false, true, !hasOwnButton);
@@ -20748,7 +20370,7 @@ class PopupElement {
     return this.#commentButton.getBoundingClientRect().width / this.parentBoundingClientRect.width;
   }
   editComment(options) {
-    const [posX, posY] = this.#popupPosition || this.commentButtonPosition.map(x => x / 100);
+    const [posX, posY] = this.#popupPosition || this.commentButtonPosition.map((x) => x / 100);
     const parentDimensions = this.parentBoundingClientRect;
     const {
       x: parentX,
@@ -20985,7 +20607,7 @@ class PopupElement {
     if (!this.isVisible) {
       this.#setPosition();
       this.#container.hidden = false;
-      this.#container.style.zIndex = parseInt(this.#container.style.zIndex, 10) + 1000;
+      this.#container.style.zIndex = parseInt(this.#container.style.zIndex, 10) + 1e3;
     } else if (this.#pinned) {
       this.#container.classList.add("focused");
     }
@@ -20996,7 +20618,7 @@ class PopupElement {
       return;
     }
     this.#container.hidden = true;
-    this.#container.style.zIndex = parseInt(this.#container.style.zIndex, 10) - 1000;
+    this.#container.style.zIndex = parseInt(this.#container.style.zIndex, 10) - 1e3;
   }
   forceHide() {
     this.#wasVisible = this.isVisible;
@@ -21545,7 +21167,7 @@ class FileAttachmentAnnotationElement extends AnnotationElement {
     const {
       isMac
     } = FeatureTest.platform;
-    container.addEventListener("keydown", evt => {
+    container.addEventListener("keydown", (evt) => {
       if (evt.key === "Enter" && (isMac ? evt.metaKey : evt.ctrlKey)) {
         this.#download();
       }
@@ -21571,7 +21193,7 @@ class FileAttachmentAnnotationElement extends AnnotationElement {
       filename,
       content: fallbackContent
     } = this;
-    const content = (await this.linkService.getAttachmentContent(fileId)) || fallbackContent;
+    const content = await this.linkService.getAttachmentContent(fileId) || fallbackContent;
     if (content) {
       this.downloadManager?.openOrDownloadData(content, filename);
     }
@@ -21676,7 +21298,8 @@ class MediaAnnotationElement extends AnnotationElement {
       signal
     });
     button.replaceWith(media);
-    media.play().catch(() => {});
+    media.play().catch(() => {
+    });
   }
   #revokeContentUrl(url = this.#contentUrl) {
     if (url && url === this.#contentUrl) {
@@ -21699,7 +21322,7 @@ class AnnotationLayer {
   #accessibilityManager = null;
   #annotationCanvasMap = null;
   #annotationStorage = null;
-  #editableAnnotations = new Map();
+  #editableAnnotations = /* @__PURE__ */ new Map();
   #structTreeLayer = null;
   #linkService = null;
   #elements = [];
@@ -21738,7 +21361,7 @@ class AnnotationLayer {
     } = params;
     const layer = this.div;
     setLayerDimensions(layer, this.viewport);
-    const popupToElements = new Map();
+    const popupToElements = /* @__PURE__ */ new Map();
     const popupAnnotations = [];
     const elementParams = {
       data: null,
@@ -21834,7 +21457,7 @@ class AnnotationLayer {
         const enableLinkOwnership = contentElement.localName === "a" && !hidden && !oc;
         promises.push(this.#structTreeLayer?.getAriaAttributes(annotationId, {
           enableLinkOwnership
-        }).then(ariaAttributes => {
+        }).then((ariaAttributes) => {
           if (ariaAttributes) {
             for (const [key, value] of ariaAttributes) {
               contentElement.setAttribute(key, value);
@@ -21853,7 +21476,7 @@ class AnnotationLayer {
       }
     }) => {
       if (a0 === a2 && a1 === a3) {
-        return +1;
+        return 1;
       }
       if (b0 === b2 && b1 === b3) {
         return -1;
@@ -21868,7 +21491,7 @@ class AnnotationLayer {
         return -1;
       }
       if (mid2 >= top1 && mid1 <= bot2) {
-        return +1;
+        return 1;
       }
       const centerX1 = (a0 + a2) / 2;
       const centerX2 = (b0 + b2) / 2;
@@ -22037,7 +21660,7 @@ class AnnotationLayer {
     return element;
   }
   removeAnnotation(id) {
-    const index = this.#elements.findIndex(el => el.data.id === id);
+    const index = this.#elements.findIndex((el) => el.data.id === id);
     if (index < 0) {
       return;
     }
@@ -22067,13 +21690,6 @@ class AnnotationLayer {
     }));
   }
 }
-
-;// ./src/display/editor/freetext.js
-
-
-
-
-
 const EOL_PATTERN = /\r\n?|\n/g;
 class FreeTextEditor extends AnnotationEditor {
   #content = "";
@@ -22087,7 +21703,7 @@ class FreeTextEditor extends AnnotationEditor {
   static _defaultFontSize = 10;
   static get _keyboardManager() {
     const proto = FreeTextEditor.prototype;
-    const arrowChecker = self => self.isEmpty();
+    const arrowChecker = (self) => self.isEmpty();
     const small = AnnotationEditorUIManager.TRANSLATE_SMALL;
     const big = AnnotationEditorUIManager.TRANSLATE_BIG;
     return shadow(this, "_keyboardManager", new KeyboardManager([[["ctrl+s", "mac+meta+s", "ctrl+p", "mac+meta+p"], proto.commitOrRemove, {
@@ -22171,7 +21787,7 @@ class FreeTextEditor extends AnnotationEditor {
     return AnnotationEditorParamsType.FREETEXT_COLOR;
   }
   #updateFontSize(fontSize) {
-    const setFontsize = size => {
+    const setFontsize = (size) => {
       this.editorDiv.style.fontSize = `calc(${size}px * var(--total-scale-factor))`;
       this.translate(0, -(size - this.#fontSize) * this.parentScale);
       this.#fontSize = size;
@@ -22194,7 +21810,7 @@ class FreeTextEditor extends AnnotationEditor {
     super.onUpdatedColor();
   }
   #updateColor(color) {
-    const setColor = col => {
+    const setColor = (col) => {
       this.color = col;
       this.onUpdatedColor();
     };
@@ -22358,7 +21974,7 @@ class FreeTextEditor extends AnnotationEditor {
     if (savedText === newText) {
       return;
     }
-    const setText = text => {
+    const setText = (text) => {
       this.#content = text;
       if (!text) {
         this.remove();
@@ -22548,7 +22164,7 @@ class FreeTextEditor extends AnnotationEditor {
     this.#content = `${bufferBefore.join("\n")}${paste}${bufferAfter.join("\n")}`;
     this.#setContent();
     const newRange = new Range();
-    let beforeLength = Math.sumPrecise(bufferBefore.map(line => line.length));
+    let beforeLength = Math.sumPrecise(bufferBefore.map((line) => line.length));
     for (const {
       firstChild
     } of this.editorDiv.childNodes) {
@@ -22577,10 +22193,10 @@ class FreeTextEditor extends AnnotationEditor {
     }
   }
   #serializeContent() {
-    return this.#content.replaceAll("\xa0", " ");
+    return this.#content.replaceAll("\xA0", " ");
   }
   static #deserializeContent(content) {
-    return content.replaceAll(" ", "\xa0");
+    return content.replaceAll(" ", "\xA0");
   }
   get contentDiv() {
     return this.editorDiv;
@@ -22709,14 +22325,8 @@ class FreeTextEditor extends AnnotationEditor {
     annotation.resetEdited();
   }
 }
-
-;// ./src/display/editor/draw.js
-
-
-
-
 class DrawingOptions {
-  #svgProperties = Object.create(null);
+  #svgProperties = /* @__PURE__ */ Object.create(null);
   updateProperty(name, value) {
     this[name] = value;
     this.updateSVGProperty(name, value);
@@ -22736,13 +22346,13 @@ class DrawingOptions {
   }
   toSVGProperties() {
     const root = this.#svgProperties;
-    this.#svgProperties = Object.create(null);
+    this.#svgProperties = /* @__PURE__ */ Object.create(null);
     return {
       root
     };
   }
   reset() {
-    this.#svgProperties = Object.create(null);
+    this.#svgProperties = /* @__PURE__ */ Object.create(null);
   }
   updateAll(options = this) {
     this.updateProperties(options);
@@ -22932,7 +22542,7 @@ class DrawingEditor extends AnnotationEditor {
   _updateProperty(type, name, value) {
     const options = this._drawingOptions;
     const savedValue = options[name];
-    const setter = val => {
+    const setter = (val) => {
       options.updateProperty(name, val);
       const bbox = this._drawOutlines.updateProperty(name, val);
       if (bbox) {
@@ -23261,7 +22871,8 @@ class DrawingEditor extends AnnotationEditor {
       this.#updateBbox(bbox);
     }
   }
-  static onScaleChangingWhenDrawing() {}
+  static onScaleChangingWhenDrawing() {
+  }
   render() {
     if (this.div) {
       return this.div;
@@ -23323,7 +22934,8 @@ class DrawingEditor extends AnnotationEditor {
     }
     return [referenceEvent.offsetX + deltaX, referenceEvent.offsetY + deltaY];
   }
-  static _addDrawingListeners(_target, _signal) {}
+  static _addDrawingListeners(_target, _signal) {
+  }
   static _endDrawingSession(isAborted = false) {
     return this._currentParent.endDrawingSession(isAborted);
   }
@@ -23351,21 +22963,21 @@ class DrawingEditor extends AnnotationEditor {
     const ac = DrawingEditor.#currentDrawingAC = new AbortController();
     const signal = parent.combinedSignal(ac);
     CurrentPointers.setPointer(pointerType, pointerId);
-    window.addEventListener("pointerup", e => {
+    window.addEventListener("pointerup", (e) => {
       if (CurrentPointers.isSamePointerIdOrRemove(e.pointerId)) {
         this._endDraw(e);
       }
     }, {
       signal
     });
-    window.addEventListener("pointercancel", e => {
+    window.addEventListener("pointercancel", (e) => {
       if (CurrentPointers.isSamePointerIdOrRemove(e.pointerId)) {
         this._endDrawingSession();
       }
     }, {
       signal
     });
-    window.addEventListener("pointerdown", e => {
+    window.addEventListener("pointerdown", (e) => {
       if (!CurrentPointers.isSamePointerType(e.pointerType)) {
         return;
       }
@@ -23389,7 +23001,7 @@ class DrawingEditor extends AnnotationEditor {
     target.addEventListener("pointermove", this._drawMove.bind(this), {
       signal
     });
-    target.addEventListener("touchmove", e => {
+    target.addEventListener("touchmove", (e) => {
       if (CurrentPointers.isSameTimeStamp(e.timeStamp)) {
         stopEvent(e);
       }
@@ -23518,7 +23130,8 @@ class DrawingEditor extends AnnotationEditor {
     this._cleanup(true);
     return null;
   }
-  createDrawingOptions(_data) {}
+  createDrawingOptions(_data) {
+  }
   static deserializeDraw(_pageX, _pageY, _pageWidth, _pageHeight, _innerMargin, _data, _uiManager) {
     unreachable("Not implemented");
   }
@@ -23557,9 +23170,6 @@ class DrawingEditor extends AnnotationEditor {
     return false;
   }
 }
-
-;// ./src/display/editor/drawers/outline.js
-
 class Outline {
   static PRECISION = 1e-4;
   focusOutline = null;
@@ -23641,7 +23251,7 @@ class Outline {
     return dest;
   }
   static svgRound(x) {
-    return Math.round(x * 10000);
+    return Math.round(x * 1e4);
   }
   static _normalizePoint(x, y, parentWidth, parentHeight, rotation, dest = []) {
     switch (rotation) {
@@ -23669,10 +23279,6 @@ class Outline {
     return dest;
   }
 }
-
-;// ./src/display/editor/drawers/freedraw.js
-
-
 class FreeDrawOutliner {
   #box;
   #bottom = [];
@@ -23969,8 +23575,7 @@ class FreeDrawOutline extends Outline {
     const ltrCallback = isLTR ? Math.max : Math.min;
     const bezierBbox = new Float32Array(4);
     for (let i = 6, ii = outline.length; i < ii; i += 6) {
-      const x = outline[i + 4],
-        y = outline[i + 5];
+      const x = outline[i + 4], y = outline[i + 5];
       if (isNaN(outline[i])) {
         Util.pointBoundingBox(x, y, minMax);
         if (firstPointY > y) {
@@ -24043,11 +23648,6 @@ class FreeDrawOutline extends Outline {
     return outliner.getOutlines();
   }
 }
-
-;// ./src/display/editor/drawers/highlight.js
-
-
-
 function getHighlightSVGProperties(outline) {
   return {
     bbox: outline.box,
@@ -24155,7 +23755,7 @@ class HighlightOutliner {
   }
   #getOutlines(outlineVerticalEdges) {
     const edges = [];
-    const allEdges = new Set();
+    const allEdges = /* @__PURE__ */ new Set();
     for (const edge of outlineVerticalEdges) {
       const [x, y1, y2] = edge;
       edges.push([x, y1, edge], [x, y2, edge]);
@@ -24289,9 +23889,9 @@ class HighlightOutline extends Outline {
     this.lastPoint = lastPoint;
   }
   static build(boxes, isLTR) {
-    const outline = new HighlightOutliner(boxes, 0.001).getOutlines();
+    const outline = new HighlightOutliner(boxes, 1e-3).getOutlines();
     outline.#boxes = boxes;
-    outline.focusOutline = new HighlightOutliner(boxes, 0.0025, 0.001, isLTR).getOutlines();
+    outline.focusOutline = new HighlightOutliner(boxes, 25e-4, 1e-3, isLTR).getOutlines();
     return outline;
   }
   get isFree() {
@@ -24399,7 +23999,7 @@ class FreeHighlightDrawer {
     } : null;
   }
   end(x, y) {
-    return x === undefined ? null : this.add(x, y);
+    return x === void 0 ? null : this.add(x, y);
   }
   isEmpty() {
     return this.#outliner.isEmpty();
@@ -24443,7 +24043,7 @@ class FreeHighlightOutline extends FreeDrawOutline {
     return true;
   }
   buildFocusOutline(thickness) {
-    this.focusOutline = this.getNewOutline(thickness / 2 + FreeHighlightOutline.#EXTRA_THICKNESS, 0.0025);
+    this.focusOutline = this.getNewOutline(thickness / 2 + FreeHighlightOutline.#EXTRA_THICKNESS, 25e-4);
   }
   get defaultSVGProperties() {
     return getHighlightSVGProperties(this);
@@ -24477,16 +24077,6 @@ class FreeHighlightOutline extends FreeDrawOutline {
     };
   }
 }
-
-;// ./src/display/editor/highlight.js
-
-
-
-
-
-
-
-
 class HighlightDrawingOptions extends DrawingOptions {
   constructor(properties = null) {
     super();
@@ -24556,7 +24146,7 @@ class HighlightEditor extends DrawingEditor {
     return clone;
   }
   static get typesMap() {
-    return shadow(this, "typesMap", new Map([[AnnotationEditorParamsType.HIGHLIGHT_COLOR, "fill"], [AnnotationEditorParamsType.HIGHLIGHT_THICKNESS, "thickness"]]));
+    return shadow(this, "typesMap", /* @__PURE__ */ new Map([[AnnotationEditorParamsType.HIGHLIGHT_COLOR, "fill"], [AnnotationEditorParamsType.HIGHLIGHT_THICKNESS, "thickness"]]));
   }
   static get isDrawer() {
     return false;
@@ -24628,7 +24218,8 @@ class HighlightEditor extends DrawingEditor {
       numberOfColors: data.get("color").size
     };
   }
-  translateInPage(x, y) {}
+  translateInPage(x, y) {
+  }
   get toolbarPosition() {
     return this.#relativeToBox(this._drawOutlines.focusOutline.lastPoint);
   }
@@ -24750,7 +24341,7 @@ class HighlightEditor extends DrawingEditor {
     parent,
     isLTR
   }) {
-    return new FreeHighlightDrawer(x, y, box, parent.scale, this._defaultDrawingOptions.thickness / 2, isLTR, 0.001);
+    return new FreeHighlightDrawer(x, y, box, parent.scale, this._defaultDrawingOptions.thickness / 2, isLTR, 1e-3);
   }
   static _getDrawingTarget(parent, {
     target
@@ -24813,7 +24404,7 @@ class HighlightEditor extends DrawingEditor {
     }
     const thickness = data.thickness || this._defaultDrawingOptions.thickness;
     const points = (data.inkLists || data.outlines.points)[0];
-    const outliner = new FreeHighlightOutliner(points[0] - pageX, pageHeight - (points[1] - pageY), [0, 0, pageWidth, pageHeight], 1, thickness / 2, true, 0.001);
+    const outliner = new FreeHighlightOutliner(points[0] - pageX, pageHeight - (points[1] - pageY), [0, 0, pageWidth, pageHeight], 1, thickness / 2, true, 1e-3);
     for (let i = 0, ii = points.length; i < ii; i += 2) {
       outliner.add(points[i] - pageX, pageHeight - (points[i + 1] - pageY));
     }
@@ -24949,11 +24540,9 @@ class HighlightEditor extends DrawingEditor {
     return null;
   }
 }
-
-;// ./src/display/editor/drawers/input_smoother.js
 class InputSmoother {
   static #HALF_WINDOW = 10;
-  static #UPSAMPLING_PERIOD = 1000 / 180;
+  static #UPSAMPLING_PERIOD = 1e3 / 180;
   static #MAX_DIVISIONS = 100;
   static #TIME_EPSILON = 1e-3;
   #samples;
@@ -25026,14 +24615,9 @@ class InputSmoother {
   #average(startTime, endTime, points) {
     const samples = this.#samples;
     const index = this.#getSampleIndex(startTime);
-    let sumX = 0,
-      sumY = 0,
-      duration = 0;
+    let sumX = 0, sumY = 0, duration = 0;
     for (let i = index; i < samples.length - 3 && samples[i + 2] < endTime; i += 3) {
-      const x1 = samples[i],
-        y1 = samples[i + 1],
-        t1 = samples[i + 2],
-        t2 = samples[i + 5];
+      const x1 = samples[i], y1 = samples[i + 1], t1 = samples[i + 2], t2 = samples[i + 5];
       const start = Math.max(t1, startTime);
       const end = Math.min(t2, endTime);
       if (end <= start) {
@@ -25052,12 +24636,6 @@ class InputSmoother {
     }
   }
 }
-
-;// ./src/display/editor/drawers/inkdraw.js
-
-
-
-
 function svgPoint(data, i) {
   return `${Outline.svgRound(data[i])} ${Outline.svgRound(data[i + 1])}`;
 }
@@ -25114,7 +24692,7 @@ class InkDrawOutliner {
     this.#lastIndex = 0;
     this.#inputCount = 1;
     this.#lastInput.set(this.#tip);
-    this.#smoother = timeStamp === undefined ? null : new InputSmoother(x, y, timeStamp);
+    this.#smoother = timeStamp === void 0 ? null : new InputSmoother(x, y, timeStamp);
   }
   updateProperty(name, value) {
     if (name === "stroke-width") {
@@ -25170,7 +24748,7 @@ class InkDrawOutliner {
     }
   }
   #addPoint(x, y) {
-    const [,, x1, y1, x2, y2] = this.#last;
+    const [, , x1, y1, x2, y2] = this.#last;
     if (this.#isTooClose(x, y, x2, y2)) {
       return;
     }
@@ -25212,14 +24790,14 @@ class InkDrawOutliner {
     if (this.#points.length < 6) {
       this.#lastSVGPath += lineToSVGPath(this.#line);
     } else {
-      const [,, x1, y1, x2, y2] = this.#last;
+      const [, , x1, y1, x2, y2] = this.#last;
       Outline.createBezierPoints(x1, y1, x2, y2, x2, y2, this.#line);
       this.#updatePath();
     }
     this.#line = this.#points = null;
   }
   end(x, y, timeStamp) {
-    if (this.#line && x !== undefined) {
+    if (this.#line && x !== void 0) {
       this.#addSample(x, y, timeStamp);
     }
     this.#endLine();
@@ -25488,8 +25066,8 @@ class InkDrawOutline extends Outline {
     }
     for (let i = 0, ii = lines.length; i < ii; i++) {
       newLines.push({
-        line: rescaleFn(lines[i].map(x => x ?? NaN), tx, ty, sx, sy),
-        points: rescaleFn(points[i].map(x => x ?? NaN), tx, ty, sx, sy)
+        line: rescaleFn(lines[i].map((x) => x ?? NaN), tx, ty, sx, sy),
+        points: rescaleFn(points[i].map((x) => x ?? NaN), tx, ty, sx, sy)
       });
     }
     const outlines = new this.prototype.constructor();
@@ -25516,8 +25094,7 @@ class InkDrawOutline extends Outline {
         }
         continue;
       }
-      let lastX = line[4],
-        lastY = line[5];
+      let lastX = line[4], lastY = line[5];
       for (let i = 6, ii = line.length; i < ii; i += 6) {
         const [c1x, c1y, c2x, c2y, x, y] = line.subarray(i, i + 6);
         Util.bezierBoundingBox(lastX, lastY, c1x, c1y, c2x, c2y, x, y, bbox);
@@ -25589,13 +25166,8 @@ class InkDrawOutline extends Outline {
     };
   }
   get rotationTransform() {
-    const [,, width, height] = this.#bbox;
-    let a = 0,
-      b = 0,
-      c = 0,
-      d = 0,
-      e = 0,
-      f = 0;
+    const [, , width, height] = this.#bbox;
+    let a = 0, b = 0, c = 0, d = 0, e = 0, f = 0;
     switch (this.#currentRotation) {
       case 90:
         b = height / width;
@@ -25638,7 +25210,7 @@ class InkDrawOutline extends Outline {
     return {
       path: {
         "transform-origin": `${Outline.svgRound(x)} ${Outline.svgRound(y)}`,
-        transform: `${this.rotationTransform} scale(${s2x} ${s2y}) ` + `translate(${Outline.svgRound(marginX)} ${Outline.svgRound(marginY)}) scale(${s1x} ${s1y}) ` + `translate(${Outline.svgRound(-marginX)} ${Outline.svgRound(-marginY)})`
+        transform: `${this.rotationTransform} scale(${s2x} ${s2y}) translate(${Outline.svgRound(marginX)} ${Outline.svgRound(marginY)}) scale(${s1x} ${s1y}) translate(${Outline.svgRound(-marginX)} ${Outline.svgRound(-marginY)})`
       }
     };
   }
@@ -25651,14 +25223,14 @@ class InkDrawOutline extends Outline {
     bbox[2] = newWidth;
     bbox[3] = newHeight;
     if (Math.abs(width - marginX) <= Outline.PRECISION || Math.abs(height - marginY) <= Outline.PRECISION) {
-      const tx = newX + newWidth / 2 - (x + width / 2);
-      const ty = newY + newHeight / 2 - (y + height / 2);
+      const tx2 = newX + newWidth / 2 - (x + width / 2);
+      const ty2 = newY + newHeight / 2 - (y + height / 2);
       for (const {
         line,
         points
       } of this.#lines) {
-        Outline._translate(line, tx, ty, line);
-        Outline._translate(points, tx, ty, points);
+        Outline._translate(line, tx2, ty2, line);
+        Outline._translate(points, tx2, ty2, points);
       }
       return {
         root: {
@@ -25753,14 +25325,6 @@ class InkDrawOutline extends Outline {
     };
   }
 }
-
-;// ./src/display/editor/ink.js
-
-
-
-
-
-
 class InkDrawingOptions extends DrawingOptions {
   constructor(viewerParameters) {
     super();
@@ -25813,12 +25377,12 @@ class InkEditor extends DrawingEditor {
     return true;
   }
   static get typesMap() {
-    return shadow(this, "typesMap", new Map([[AnnotationEditorParamsType.INK_THICKNESS, "stroke-width"], [AnnotationEditorParamsType.INK_COLOR, "stroke"], [AnnotationEditorParamsType.INK_OPACITY, "stroke-opacity"]]));
+    return shadow(this, "typesMap", /* @__PURE__ */ new Map([[AnnotationEditorParamsType.INK_THICKNESS, "stroke-width"], [AnnotationEditorParamsType.INK_COLOR, "stroke"], [AnnotationEditorParamsType.INK_OPACITY, "stroke-opacity"]]));
   }
   static createDrawerInstance({
     x,
     y,
-    box: [,, width, height],
+    box: [, , width, height],
     rotation,
     timeStamp
   }) {
@@ -26014,9 +25578,6 @@ class InkEditor extends DrawingEditor {
     return null;
   }
 }
-
-;// ./src/display/editor/drawers/contour.js
-
 class ContourDrawOutline extends InkDrawOutline {
   toSVGPath() {
     let path = super.toSVGPath();
@@ -26026,12 +25587,6 @@ class ContourDrawOutline extends InkDrawOutline {
     return path;
   }
 }
-
-;// ./src/display/editor/drawers/signaturedraw.js
-
-
-
-
 const BASE_HEADER_LENGTH = 8;
 const POINTS_PROPERTIES_NUMBER = 3;
 class SignatureExtractor {
@@ -26301,7 +25856,7 @@ class SignatureExtractor {
     let i;
     let M = -Infinity;
     let L = -Infinity;
-    const min = histogram.findIndex(v => v !== 0);
+    const min = histogram.findIndex((v) => v !== 0);
     let pos = min;
     let spos = min;
     for (i = min; i < 256; i++) {
@@ -26342,15 +25897,15 @@ class SignatureExtractor {
       for (let i = 0; i < steps; i++) {
         newWidth = Math.ceil(prevWidth / 2);
         newHeight = Math.ceil(prevHeight / 2);
-        const offscreen = new OffscreenCanvas(newWidth, newHeight);
-        const ctx = offscreen.getContext("2d");
-        ctx.drawImage(bitmap, 0, 0, prevWidth, prevHeight, 0, 0, newWidth, newHeight);
+        const offscreen2 = new OffscreenCanvas(newWidth, newHeight);
+        const ctx2 = offscreen2.getContext("2d");
+        ctx2.drawImage(bitmap, 0, 0, prevWidth, prevHeight, 0, 0, newWidth, newHeight);
         prevWidth = newWidth;
         prevHeight = newHeight;
         if (bitmap !== originalBitmap) {
           bitmap.close();
         }
-        bitmap = offscreen.transferToImageBitmap();
+        bitmap = offscreen2.transferToImageBitmap();
       }
       const ratio = Math.min(maxDim / newWidth, maxDim / newHeight);
       newWidth = Math.round(newWidth * ratio);
@@ -26582,7 +26137,8 @@ class SignatureExtractor {
       writer.write(bytes).then(async () => {
         await writer.ready;
         await writer.close();
-      }).catch(() => {});
+      }).catch(() => {
+      });
       let data = null;
       let offset = 0;
       for await (const chunk of readable) {
@@ -26591,9 +26147,9 @@ class SignatureExtractor {
         offset += chunk.length;
       }
       const header = new Uint32Array(data.buffer, 0, data.length >> 2);
-      const version = header[1];
-      if (version !== 0) {
-        throw new Error(`Invalid version: ${version}`);
+      const version2 = header[1];
+      if (version2 !== 0) {
+        throw new Error(`Invalid version: ${version2}`);
       }
       const width = header[2];
       const height = header[3];
@@ -26640,15 +26196,6 @@ class SignatureExtractor {
     }
   }
 }
-
-;// ./src/display/editor/signature.js
-
-
-
-
-
-
-
 class SignatureOptions extends DrawingOptions {
   constructor() {
     super();
@@ -26711,7 +26258,7 @@ class SignatureEditor extends DrawingEditor {
     return false;
   }
   static get typesMap() {
-    return shadow(this, "typesMap", new Map());
+    return shadow(this, "typesMap", /* @__PURE__ */ new Map());
   }
   static get isDrawer() {
     return false;
@@ -26819,7 +26366,7 @@ class SignatureEditor extends DrawingEditor {
     this.div.setAttribute("data-l10n-args", JSON.stringify({
       description
     }));
-    super.addEditToolbar().then(toolbar => {
+    super.addEditToolbar().then((toolbar) => {
       toolbar?.updateEditSignatureButton(description);
     });
   }
@@ -26834,7 +26381,7 @@ class SignatureEditor extends DrawingEditor {
     const maxDim = Math.max(width, height);
     const outlineData = SignatureExtractor.processDrawnLines({
       lines: {
-        curves: newCurves.map(points => ({
+        curves: newCurves.map((points) => ({
           points
         })),
         thickness,
@@ -27013,13 +26560,6 @@ class SignatureEditor extends DrawingEditor {
     return editor;
   }
 }
-
-;// ./src/display/editor/stamp.js
-
-
-
-
-
 class StampEditor extends AnnotationEditor {
   #bitmap = null;
   #bitmapId = null;
@@ -27113,7 +26653,8 @@ class StampEditor extends AnnotationEditor {
       });
       try {
         this.mlGuessAltText();
-      } catch {}
+      } catch {
+      }
     }
     this.div.focus();
   }
@@ -27127,7 +26668,7 @@ class StampEditor extends AnnotationEditor {
     if (!mlManager) {
       throw new Error("No ML.");
     }
-    if (!(await mlManager.isEnabledFor("altText"))) {
+    if (!await mlManager.isEnabledFor("altText")) {
       throw new Error("ML isn't enabled for alt text.");
     }
     const {
@@ -27169,28 +26710,28 @@ class StampEditor extends AnnotationEditor {
   #getBitmap() {
     if (this.#bitmapId) {
       this._uiManager.enableWaiting(true);
-      this._uiManager.imageManager.getFromId(this.#bitmapId).then(data => this.#getBitmapFetched(data, true)).finally(() => this.#getBitmapDone());
+      this._uiManager.imageManager.getFromId(this.#bitmapId).then((data) => this.#getBitmapFetched(data, true)).finally(() => this.#getBitmapDone());
       return;
     }
     if (this.#bitmapUrl) {
       const url = this.#bitmapUrl;
       this.#bitmapUrl = null;
       this._uiManager.enableWaiting(true);
-      this.#bitmapPromise = this._uiManager.imageManager.getFromUrl(url).then(data => this.#getBitmapFetched(data)).finally(() => this.#getBitmapDone());
+      this.#bitmapPromise = this._uiManager.imageManager.getFromUrl(url).then((data) => this.#getBitmapFetched(data)).finally(() => this.#getBitmapDone());
       return;
     }
     if (this.#bitmapFile) {
       const file = this.#bitmapFile;
       this.#bitmapFile = null;
       this._uiManager.enableWaiting(true);
-      this.#bitmapPromise = this._uiManager.imageManager.getFromFile(file).then(data => this.#getBitmapFetched(data)).finally(() => this.#getBitmapDone());
+      this.#bitmapPromise = this._uiManager.imageManager.getFromFile(file).then((data) => this.#getBitmapFetched(data)).finally(() => this.#getBitmapDone());
       return;
     }
     const input = document.createElement("input");
     input.type = "file";
     input.accept = SupportedImageMimeTypes.keys().join(",");
     const signal = this._uiManager._signal;
-    this.#bitmapPromise = new Promise(resolve => {
+    this.#bitmapPromise = new Promise((resolve) => {
       input.addEventListener("change", async () => {
         if (!input.files || input.files.length === 0) {
           this.remove();
@@ -27377,8 +26918,7 @@ class StampEditor extends AnnotationEditor {
     } = this.#bitmap;
     const outputScale = new OutputScale();
     let bitmap = this.#bitmap;
-    let width = bitmapWidth,
-      height = bitmapHeight;
+    let width = bitmapWidth, height = bitmapHeight;
     let canvas = null;
     if (maxPreviewDimension) {
       if (bitmapWidth > maxPreviewDimension || bitmapHeight > maxPreviewDimension) {
@@ -27394,8 +26934,7 @@ class StampEditor extends AnnotationEditor {
       }
       const ctx = canvas.getContext("2d");
       ctx.filter = this._uiManager.hcmFilter;
-      let white = "white",
-        black = "#cfcfd8";
+      let white = "white", black = "#cfcfd8";
       if (this._uiManager.hcmFilter !== "none") {
         black = "black";
       } else if (ColorScheme.isDarkMode) {
@@ -27529,7 +27068,7 @@ class StampEditor extends AnnotationEditor {
     if (data instanceof StampAnnotationElement) {
       const {
         data: {
-          rect,
+          rect: rect2,
           rotation,
           id,
           structParent,
@@ -27547,12 +27086,12 @@ class StampEditor extends AnnotationEditor {
         },
         canvas
       } = data;
-      let bitmapId, bitmap;
+      let bitmapId2, bitmap2;
       if (canvas) {
         delete data.canvas;
         ({
-          id: bitmapId,
-          bitmap
+          id: bitmapId2,
+          bitmap: bitmap2
         } = uiManager.imageManager.getFromCanvas(container.id, canvas));
         canvas.remove();
       } else {
@@ -27562,10 +27101,10 @@ class StampEditor extends AnnotationEditor {
       const altText = (await parent._structTree.getAriaAttributes(`${AnnotationPrefix}${id}`))?.get("aria-label") || "";
       initialData = data = {
         annotationType: AnnotationEditorType.STAMP,
-        bitmapId,
-        bitmap,
+        bitmapId: bitmapId2,
+        bitmap: bitmap2,
         pageIndex: pageNumber - 1,
-        rect: rect.slice(0),
+        rect: rect2.slice(0),
         rotation,
         annotationElementId: id,
         id,
@@ -27671,7 +27210,7 @@ class StampEditor extends AnnotationEditor {
     if (context === null) {
       return serialized;
     }
-    context.stamps ||= new Map();
+    context.stamps ||= /* @__PURE__ */ new Map();
     const area = this.#isSvg ? (serialized.rect[2] - serialized.rect[0]) * (serialized.rect[3] - serialized.rect[1]) : null;
     if (!context.stamps.has(this.#bitmapId)) {
       context.stamps.set(this.#bitmapId, {
@@ -27715,23 +27254,13 @@ class StampEditor extends AnnotationEditor {
     return null;
   }
 }
-
-;// ./src/display/editor/annotation_editor_layer.js
-
-
-
-
-
-
-
-
 class AnnotationEditorLayer {
   #accessibilityManager;
   #allowClick = false;
   #annotationLayer = null;
   #clickAC = null;
   #editorFocusTimeoutId = null;
-  #editors = new Map();
+  #editors = /* @__PURE__ */ new Map();
   #hadPointerDown = false;
   #isDisabling = false;
   #isEnabling = false;
@@ -27743,7 +27272,7 @@ class AnnotationEditorLayer {
   #lastPointerDownTimestamp = -1;
   #uiManager;
   static _initialized = false;
-  static #editorTypes = new Map([FreeTextEditor, InkEditor, StampEditor, HighlightEditor, SignatureEditor].map(type => [type._editorType, type]));
+  static #editorTypes = new Map([FreeTextEditor, InkEditor, StampEditor, HighlightEditor, SignatureEditor].map((type) => [type._editorType, type]));
   constructor({
     uiManager,
     pageIndex,
@@ -27855,7 +27384,7 @@ class AnnotationEditorLayer {
     this.div.classList.toggle("nonEditing", false);
     this.#textLayerDblClickAC?.abort();
     this.#textLayerDblClickAC = null;
-    const annotationElementIds = new Set();
+    const annotationElementIds = /* @__PURE__ */ new Set();
     for (const editor of this.#allEditorsIterator) {
       editor.enableEditing();
       editor.show(true);
@@ -27893,7 +27422,7 @@ class AnnotationEditorLayer {
     if (this.#textLayer && !this.#textLayerDblClickAC) {
       this.#textLayerDblClickAC = new AbortController();
       const signal = this.#uiManager.combinedSignal(this.#textLayerDblClickAC);
-      this.#textLayer.div.addEventListener("pointerdown", e => {
+      this.#textLayer.div.addEventListener("pointerdown", (e) => {
         const DBL_CLICK_THRESHOLD = 500;
         const {
           clientX,
@@ -27907,11 +27436,11 @@ class AnnotationEditorLayer {
         }
         this.#lastPointerDownTimestamp = -1;
         const {
-          classList
+          classList: classList2
         } = this.div;
-        classList.toggle("getElements", true);
+        classList2.toggle("getElements", true);
         const elements = document.elementsFromPoint(clientX, clientY);
-        classList.toggle("getElements", false);
+        classList2.toggle("getElements", false);
         if (!this.div.contains(elements[0])) {
           return;
         }
@@ -27939,8 +27468,8 @@ class AnnotationEditorLayer {
     const annotationLayer = this.#annotationLayer;
     const needFakeAnnotation = [];
     if (annotationLayer) {
-      const changedAnnotations = new Map();
-      const resetAnnotations = new Map();
+      const changedAnnotations = /* @__PURE__ */ new Map();
+      const resetAnnotations = /* @__PURE__ */ new Map();
       for (const editor of this.#allEditorsIterator) {
         editor.disableEditing();
         if (!editor.annotationElementId) {
@@ -28210,7 +27739,7 @@ class AnnotationEditorLayer {
     }
   }
   async deserialize(data) {
-    return (await AnnotationEditorLayer.#editorTypes.get(data.annotationType ?? data.annotationEditorType)?.deserialize(data, this, this.#uiManager)) || null;
+    return await AnnotationEditorLayer.#editorTypes.get(data.annotationType ?? data.annotationEditorType)?.deserialize(data, this, this.#uiManager) || null;
   }
   createAndAddNewEditor(event, isCentered, data = {}) {
     const id = this.#uiManager.getId();
@@ -28454,10 +27983,6 @@ class AnnotationEditorLayer {
     return this.#uiManager.viewParameters.realScale;
   }
 }
-
-;// ./src/display/draw_layer.js
-
-
 function compareTextLayers(a, b) {
   if (a === b) {
     return 0;
@@ -28507,19 +28032,19 @@ function normalizeEdgeBoundary(container, offset, textLayer) {
 }
 class DrawLayer {
   #parent = null;
-  #mapping = new Map();
+  #mapping = /* @__PURE__ */ new Map();
   #textLayer = null;
   #filterFactory = null;
   #pageColors = null;
   #textLayerObserver = null;
-  #toUpdate = new Map();
+  #toUpdate = /* @__PURE__ */ new Map();
   static #id = 0;
   static #selectionId = 0;
   static #selectionChangeAC = null;
-  static #selections = new Set();
+  static #selections = /* @__PURE__ */ new Set();
   static #isSelecting = false;
-  static #textLayerSet = new Set();
-  static #textLayers = new WeakMap();
+  static #textLayerSet = /* @__PURE__ */ new Set();
+  static #textLayers = /* @__PURE__ */ new WeakMap();
   constructor({
     filterFactory = null,
     pageColors = null,
@@ -28540,7 +28065,7 @@ class DrawLayer {
       });
       DrawLayer.#textLayerSet.add(textLayer);
       this.#textLayer = textLayer;
-      this.#textLayerObserver = new MutationObserver(records => {
+      this.#textLayerObserver = new MutationObserver((records) => {
         if (!this.#parent || !this.#textLayer?.isConnected || !DrawLayer.#hasSelection()) {
           return;
         }
@@ -28617,7 +28142,7 @@ class DrawLayer {
     return !!selection && !selection.isCollapsed;
   }
   static #getOrderedTextLayers() {
-    return this.#textLayerSet.keys().filter(textLayer => textLayer.isConnected).toArray().sort(compareTextLayers);
+    return this.#textLayerSet.keys().filter((textLayer) => textLayer.isConnected).toArray().sort(compareTextLayers);
   }
   static #selectionChange() {
     const selection = document.getSelection();
@@ -28628,7 +28153,7 @@ class DrawLayer {
       this.#selections.clear();
       return;
     }
-    const rotators = new WeakMap();
+    const rotators = /* @__PURE__ */ new WeakMap();
     const orderedTextLayers = this.#getOrderedTextLayers();
     const ranges = [];
     for (let i = 0, ii = selection.rangeCount; i < ii; i++) {
@@ -28677,7 +28202,7 @@ class DrawLayer {
           }
         }
       }
-      const activeTextLayers = orderedTextLayers.filter(textLayer => range.intersectsNode(textLayer));
+      const activeTextLayers = orderedTextLayers.filter((textLayer) => range.intersectsNode(textLayer));
       if (activeTextLayers.length === 0) {
         continue;
       }
@@ -28756,7 +28281,7 @@ class DrawLayer {
         }
       }
     }
-    const selectedTextLayers = new Set(ranges.map(range => range[1]));
+    const selectedTextLayers = new Set(ranges.map((range) => range[1]));
     for (const textLayer of this.#textLayerSet) {
       if (!selectedTextLayers.has(textLayer)) {
         this.#cleanupTextLayerSelection(textLayer);
@@ -29027,15 +28552,12 @@ class DrawLayer {
     }
   }
 }
-
-;// ./src/display/text_layer_images.js
-
 function percentage(value) {
   return `${(value * 100).toFixed(2)}%`;
 }
 class TextLayerImages {
   #coordinates = [];
-  #coordinatesByElement = new Map();
+  #coordinatesByElement = /* @__PURE__ */ new Map();
   #getPageCanvas = null;
   #minSize = 0;
   #pageWidth = 0;
@@ -29057,7 +28579,7 @@ class TextLayerImages {
         container.append(el);
       }
     }
-    container.addEventListener("contextmenu", event => {
+    container.addEventListener("contextmenu", (event) => {
       if (!(event.target instanceof HTMLCanvasElement)) {
         return;
       }
@@ -29128,97 +28650,136 @@ class TextLayerImages {
     return imgElement;
   }
 }
-
-;// ./src/pdf.js
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 {
   globalThis._pdfjsTestingUtils = {
-    HighlightOutliner: HighlightOutliner
+    HighlightOutliner
   };
 }
 globalThis.pdfjsLib = {
-  AbortException: AbortException,
-  AnnotationEditorLayer: AnnotationEditorLayer,
-  AnnotationEditorParamsType: AnnotationEditorParamsType,
-  AnnotationEditorType: AnnotationEditorType,
-  AnnotationEditorUIManager: AnnotationEditorUIManager,
-  AnnotationLayer: AnnotationLayer,
-  AnnotationMode: AnnotationMode,
-  AnnotationType: AnnotationType,
-  applyOpacity: applyOpacity,
-  build: build,
-  ColorPicker: ColorPicker,
-  createValidAbsoluteUrl: createValidAbsoluteUrl,
-  CSSConstants: CSSConstants,
-  DOMSVGFactory: DOMSVGFactory,
-  DrawLayer: DrawLayer,
-  FeatureTest: FeatureTest,
-  fetchData: fetchData,
-  findContrastColor: findContrastColor,
-  getDocument: getDocument,
-  getFilenameFromUrl: getFilenameFromUrl,
-  getPdfFilenameFromUrl: getPdfFilenameFromUrl,
-  getRGB: getRGB,
-  getRGBA: getRGBA,
-  getUuid: getUuid,
-  GlobalWorkerOptions: GlobalWorkerOptions,
-  ImageKind: ImageKind,
-  InvalidPDFException: InvalidPDFException,
-  isDataScheme: isDataScheme,
-  isPdfFile: isPdfFile,
-  isValidExplicitDest: isValidExplicitDest,
-  makeArr: makeArr,
-  makeMap: makeMap,
-  makeObj: makeObj,
-  makeSet: makeSet,
-  MathClamp: MathClamp,
-  noContextMenu: noContextMenu,
-  normalizeUnicode: normalizeUnicode,
-  OPS: OPS,
-  OutputScale: OutputScale,
-  PasswordException: PasswordException,
-  PasswordResponses: PasswordResponses,
-  PDFDataRangeTransport: PDFDataRangeTransport,
-  PDFDateString: PDFDateString,
-  PDFWorker: PDFWorker,
-  PermissionFlag: PermissionFlag,
-  PixelsPerInch: PixelsPerInch,
-  RenderingCancelledException: RenderingCancelledException,
-  renderRichText: renderRichText,
-  ResponseException: ResponseException,
-  setLayerDimensions: setLayerDimensions,
-  shadow: shadow,
-  SignatureExtractor: SignatureExtractor,
-  stopEvent: stopEvent,
-  SupportedImageMimeTypes: SupportedImageMimeTypes,
-  TextLayer: TextLayer,
-  TextLayerImages: TextLayerImages,
-  TouchManager: TouchManager,
-  updateUrlHash: updateUrlHash,
-  Util: Util,
-  VerbosityLevel: VerbosityLevel,
-  version: version,
-  XfaLayer: XfaLayer
+  AbortException,
+  AnnotationEditorLayer,
+  AnnotationEditorParamsType,
+  AnnotationEditorType,
+  AnnotationEditorUIManager,
+  AnnotationLayer,
+  AnnotationMode,
+  AnnotationType,
+  applyOpacity,
+  build,
+  ColorPicker,
+  createValidAbsoluteUrl,
+  CSSConstants,
+  DOMSVGFactory,
+  DrawLayer,
+  FeatureTest,
+  fetchData,
+  findContrastColor,
+  getDocument,
+  getFilenameFromUrl,
+  getPdfFilenameFromUrl,
+  getRGB,
+  getRGBA,
+  getUuid,
+  GlobalWorkerOptions,
+  ImageKind,
+  InvalidPDFException,
+  isDataScheme,
+  isPdfFile,
+  isValidExplicitDest,
+  makeArr,
+  makeMap,
+  makeObj,
+  makeSet,
+  MathClamp,
+  noContextMenu,
+  normalizeUnicode,
+  OPS,
+  OutputScale,
+  PasswordException,
+  PasswordResponses,
+  PDFDataRangeTransport,
+  PDFDateString,
+  PDFWorker,
+  PermissionFlag,
+  PixelsPerInch,
+  RenderingCancelledException,
+  renderRichText,
+  ResponseException,
+  setLayerDimensions,
+  shadow,
+  SignatureExtractor,
+  stopEvent,
+  SupportedImageMimeTypes,
+  TextLayer,
+  TextLayerImages,
+  TouchManager,
+  updateUrlHash,
+  Util,
+  VerbosityLevel,
+  version,
+  XfaLayer
 };
-
-export { AbortException, AnnotationEditorLayer, AnnotationEditorParamsType, AnnotationEditorType, AnnotationEditorUIManager, AnnotationLayer, AnnotationMode, AnnotationType, CSSConstants, ColorPicker, DOMSVGFactory, DrawLayer, FeatureTest, GlobalWorkerOptions, ImageKind, InvalidPDFException, MathClamp, OPS, OutputScale, PDFDataRangeTransport, PDFDateString, PDFWorker, PasswordException, PasswordResponses, PermissionFlag, PixelsPerInch, RenderingCancelledException, ResponseException, SignatureExtractor, SupportedImageMimeTypes, TextLayer, TextLayerImages, TouchManager, Util, VerbosityLevel, XfaLayer, applyOpacity, build, createValidAbsoluteUrl, fetchData, findContrastColor, getDocument, getFilenameFromUrl, getPdfFilenameFromUrl, getRGB, getRGBA, getUuid, isDataScheme, isPdfFile, isValidExplicitDest, makeArr, makeMap, makeObj, makeSet, noContextMenu, normalizeUnicode, renderRichText, setLayerDimensions, shadow, stopEvent, updateUrlHash, version };
-
-//# sourceMappingURL=pdf.mjs.map
+export {
+  AbortException,
+  AnnotationEditorLayer,
+  AnnotationEditorParamsType,
+  AnnotationEditorType,
+  AnnotationEditorUIManager,
+  AnnotationLayer,
+  AnnotationMode,
+  AnnotationType,
+  CSSConstants,
+  ColorPicker,
+  DOMSVGFactory,
+  DrawLayer,
+  FeatureTest,
+  GlobalWorkerOptions,
+  ImageKind,
+  InvalidPDFException,
+  MathClamp,
+  OPS,
+  OutputScale,
+  PDFDataRangeTransport,
+  PDFDateString,
+  PDFWorker,
+  PasswordException,
+  PasswordResponses,
+  PermissionFlag,
+  PixelsPerInch,
+  RenderingCancelledException,
+  ResponseException,
+  SignatureExtractor,
+  SupportedImageMimeTypes,
+  TextLayer,
+  TextLayerImages,
+  TouchManager,
+  Util,
+  VerbosityLevel,
+  XfaLayer,
+  applyOpacity,
+  build,
+  createValidAbsoluteUrl,
+  fetchData,
+  findContrastColor,
+  getDocument,
+  getFilenameFromUrl,
+  getPdfFilenameFromUrl,
+  getRGB,
+  getRGBA,
+  getUuid,
+  isDataScheme,
+  isPdfFile,
+  isValidExplicitDest,
+  makeArr,
+  makeMap,
+  makeObj,
+  makeSet,
+  noContextMenu,
+  normalizeUnicode,
+  renderRichText,
+  setLayerDimensions,
+  shadow,
+  stopEvent,
+  updateUrlHash,
+  version
+};
