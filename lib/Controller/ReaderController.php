@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\Library\Controller;
 
 use OCA\Library\Reader\ReaderSource;
+use OCA\Library\Reader\RenderedResourceCache;
 use OCA\Library\Service\EpubBook;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -25,7 +26,7 @@ final class ReaderController extends Controller {
     private const HEADERS = ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff'];
 
     public function __construct(
-        string $appName, IRequest $request, private ReaderSource $sources, private IUserSession $session,
+        string $appName, IRequest $request, private ReaderSource $sources, private RenderedResourceCache $cache, private IUserSession $session,
         private IURLGenerator $urls, private \OCA\Library\Reader\DefaultNextcloudFileProvider $files, private ReadingStateStore $positions, private IL10N $l10n, private ICrypto $crypto,
     ) {
         parent::__construct($appName, $request);
@@ -86,10 +87,13 @@ final class ReaderController extends Controller {
             $saved = $chapter === null && $same ? $last['locator'] : [];
             $index = $chapter ?? $saved['chapter'] ?? 0;
             $image = $this->route('image',$itemId,$grant);
-            $params += $this->sources->withBook($source['file'], function (EpubBook $book) use ($index, $params, $image, $saved) {
-                $book->load();
-                return $book->chapter($index, $params['read'], $image, $saved['resource'] ?? null);
-            });
+            $resource = $saved['resource'] ?? null;
+            $key = [$this->uid(), $itemId, $source['revision'], $read, $image, $index, $resource];
+            $params += $this->cache->remember($key, false, fn () => $this->sources->withBook($source['file'],
+                static function (EpubBook $book) use ($index, $read, $image, $resource) {
+                    $book->load();
+                    return $book->chapter($index, $read, $image, $resource);
+                }));
             $params += ['revision' => $source['revision'], 'version' => $state['version'],
                 'block' => $saved['block'] ?? 0, 'fraction' => $saved['fraction'] ?? 0,
                 'textBlock' => $saved['textBlock'] ?? '', 'character' => $saved['character'] ?? '', 'inset' => $saved['inset'] ?? 0,
@@ -131,10 +135,12 @@ final class ReaderController extends Controller {
     public function image(int $itemId, string $resource = '', int $grant = 0): DataDisplayResponse {
         try {
             $source = $this->sources->find($this->uid(), $itemId,$grant);
-            [$bytes, $mime] = $this->sources->withBook($source['file'], static function (EpubBook $book) use ($resource) {
-                $book->load();
-                return $book->image($resource);
-            });
+            $key = [$this->uid(), $itemId, $source['revision'], $grant, $resource];
+            [$bytes, $mime] = $this->cache->remember($key, true, fn () => $this->sources->withBook($source['file'],
+                static function (EpubBook $book) use ($resource) {
+                    $book->load();
+                    return $book->image($resource);
+                }));
             return new DataDisplayResponse($bytes, 200, self::HEADERS + ['Content-Type' => $mime]);
         } catch (NotFoundException|\OCP\Files\NotPermittedException|\OCP\Files\StorageNotAvailableException|\LengthException|\OutOfBoundsException|\UnexpectedValueException $e) {
             return new DataDisplayResponse('', 404, self::HEADERS);
