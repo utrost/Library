@@ -23,10 +23,11 @@ final class OpdsDocument {
         return preg_replace('/[^\x{9}\x{A}\x{D}\x{20}-\x{D7FF}\x{E000}-\x{FFFD}\x{10000}-\x{10FFFF}]/u','',$value) ?? '';
     }
 
-    private static function link(XMLWriter $xml, string $rel, string $href, ?string $type = null): void {
+    private static function link(XMLWriter $xml, string $rel, string $href, ?string $type = null, ?string $title = null): void {
         $xml->startElement('link');
         $xml->writeAttribute('rel',$rel);
         $xml->writeAttribute('href',$href);
+        if ($title !== null) $xml->writeAttribute('title', $title);
         if ($type !== null) $xml->writeAttribute('type',$type);
         $xml->endElement();
     }
@@ -43,6 +44,7 @@ final class OpdsDocument {
         self::link($xml,'self',$feed['self'],self::type($feed['acquisition']));
         self::link($xml,'start',$root,self::type(false));
         self::link($xml,'search',$search,'application/opensearchdescription+xml');
+        self::link($xml, 'search', $feed['searchTemplate'], 'application/atom+xml', $feed['searchLabel']);
         if ($feed['next']) self::link($xml,'next',$feed['next'],self::type($feed['acquisition']));
         foreach ($feed['entries'] as $entry) {
             $xml->startElement('entry');

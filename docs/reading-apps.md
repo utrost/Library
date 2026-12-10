@@ -27,6 +27,16 @@ A first request to the catalogue can prompt for credentials. If authentication f
 
 KOReader 2026.07.1 for Linux browsed the navigation feed and downloaded an illustrated EPUB byte-for-byte on disposable Nextcloud 34.0.6. The test used the stock OPDS plugin and a dedicated app password. The Library browser integration separately exercised credential registration, an empty search result, first-page artwork, partial download and revocation. [KOReader release](https://github.com/koreader/koreader/releases/tag/v2026.07.1)
 
+### Search inside a shared shelf
+
+Open **Shared with me** and select a shelf. A client that discovers search on that shelf searches only the books the owner shared. The same applies inside a selected author, series, genre or personal list. The catalogue advertises both an OpenSearch description and a direct Atom search link. The direct link makes the search control available in older Moon+ Reader clients. Shared shelves are paged in groups of up to 24 and access is checked again on acquisition.
+
+### Moon+ Reader Free
+
+In the tested 4.5.2 Android release, choose **Net Library → menu → Add new catalog**. Enter the private OPDS URL shown in Library. Enter your Nextcloud username and the registered app password in the app’s login prompt. **Books** browses the catalogue and the magnifying glass searches it. Tap a result, then **Download** or **Read**. This client can prompt again for a download. It showed a generic book icon when its background thumbnail request omitted authentication.
+
+Moon+ Reader Free browsed the six catalogue directories, searched for the synthetic Reader titles, reported no occurrences for an absent title, and downloaded the original 26,745-byte EPUB with the same SHA-256. This test ran the publisher’s signed 4.5.2 application on an Android 9 emulator with access to one disposable Nextcloud 34.0.6 installation. Current Google Play releases and physical devices are separate checks. [Android search results](screenshots/reader/moon-reader-free-opds.png) · [Publisher’s Android page](https://www.moondownload.com/chinese.html)
+
 ### Large-catalogue and shared-file checks
 
 On a disposable MariaDB catalogue of 250,000 publications, a page selected up to 24 item IDs before resolving individual files. Twelve requests returned usable acquisition feeds in 42 ms at the median and 140 ms at the 95th percentile on a Ryzen 5 5500 host. The fixture had 32 real, indexed EPUBs at the front of the catalogue and synthetic metadata rows behind them. A selective search for a fixture title took 43 ms at the median and 55 ms at the 95th percentile. Synthetic rows had no search-gram backfill. These figures describe a local test with Files stored on the same host.
@@ -34,6 +44,10 @@ On a disposable MariaDB catalogue of 250,000 publications, a page selected up to
 A separate recipient test exposed exactly one selected EPUB. The OPDS file matched the source bytes. Its cover was accessible, while the other EPUB and owner-only route returned 404. Revoking the grant made the selected file and cover return 404 on their next requests.
 
 See the [reader compatibility matrix](reader-device-compatibility.md) for the Foliate test and optional readers. **Check device activity** reports the last authenticated request and, for KOReader, the last successful book exchange.
+
+The transfer fixture indexed 26 coverless EPUBs and a PDF of 134,218,312 bytes. It also supplied an unrelated text file and standalone OPF. Two acquisition pages contained 27 unique downloadable books. A Unicode title containing an ampersand, angle brackets and Chinese text survived the feed and search, and its missing cover produced an SVG placeholder. The same test created 26 real selected-book grants, followed their two directory pages, searched within one selected scope and verified that revocation denied the feed, descriptor and original download.
+
+A full PDF download matched the source SHA-256 with 6–8 MiB peak PHP memory across the local runs. A suffix request returned exactly the last 4,096 source bytes with HTTP 206. A request starting beyond the file returned HTTP 416 and an empty body. Run the transfer probe with Python 3.11 or later, Requests, Node and the labelled disposable service. First install the reader HTTP profiler, then pass the container, loopback origin and private profiler directory to the probe. It creates temporary users and removes them after the run. [Transfer and pagination probe](../scripts/performance/opds-transfer-probe.py) · [Profiler setup](reader-performance.md)
 
 ## Sync a place between two KOReader devices
 

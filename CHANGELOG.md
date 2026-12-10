@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Search within a selected shared shelf, page through received shelves in OPDS and use Moon+ Reader’s search button to find and download books.
+
 - See private Library and KOReader positions in Book details, Home and the Nextcloud Dashboard. Recover an earlier checkpoint for either reader and see when a source replacement prevents exact resume.
 
 - Make chapter, passage and navigation links readable when following the Nextcloud theme, including under keyboard focus.
