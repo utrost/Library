@@ -11,6 +11,18 @@ final class DocumentReader {
     private const MAX_OUTPUT_BYTES = 1048576;
 
     public static function pdf(File $file): ?array {
+        return self::inspect($file);
+    }
+
+    public static function quality(File $file, bool $review = false, array $pages = []): array {
+        $profile = self::inspect($file, $review ? 'review' : 'quality', $pages);
+        if (!$profile || isset($profile['error']) || !isset($profile['samples'])) {
+            throw new \DomainException($profile['error'] ?? 'assessment_unavailable');
+        }
+        return $profile;
+    }
+
+    private static function inspect(File $file, string $mode = 'catalogue', array $pages = []): ?array {
         if (!function_exists('proc_open') || !method_exists($file, 'fopen') || $file->getSize() > self::MAX_BYTES) {
             return null;
         }
@@ -26,12 +38,17 @@ final class DocumentReader {
                 fclose($source);
             }
             $command = ['python3', '-I', '-B', __DIR__ . '/reader/document.py', '--catalogue', '--format', 'pdf', stream_get_meta_data($input)['uri']];
+            if ($mode !== 'catalogue') {
+                $path = stream_get_meta_data($input)['uri'];
+                $command = ['python3','-I','-B',__DIR__.'/reader/ocr_quality.py',$path,$mode];
+                if ($pages) $command[] = implode(',', array_map('intval',$pages));
+            }
             $process = proc_open($command, [0=>['file','/dev/null','r'], 1=>['pipe','w'], 2=>['file','/dev/null','w']], $pipes);
             if (!is_resource($process)) return null;
             try {
                 stream_set_blocking($pipes[1], false);
                 $output = '';
-                $deadline = microtime(true) + 15;
+                $deadline = microtime(true) + ($mode === 'catalogue' ? 15 : 30);
                 while (!feof($pipes[1])) {
                     $read = [$pipes[1]];
                     $write = $except = null;
@@ -41,6 +58,7 @@ final class DocumentReader {
                     $output .= $chunk;
                 }
                 $result = json_decode($output, true);
+                if ($mode !== 'catalogue' && is_array($result)) $result['sha256'] = hash_file('sha256',$path);
                 return is_array($result) ? $result : null;
             } finally {
                 fclose($pipes[1]);

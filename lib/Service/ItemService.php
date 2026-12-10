@@ -3447,6 +3447,22 @@ final class ItemService {
     }
 
     private function applySmartCollectionFilters(IQueryBuilder $qb, array $filters): void {
+        $quality = $filters['ocrQuality'] ?? '';
+        $dispatch = $filters['ocrDispatch'] ?? '';
+        if ($quality !== '' || $dispatch !== '') {
+            $qb->andWhere($qb->expr()->eq('f.extension',$qb->createNamedParameter('pdf')));
+        }
+        if (in_array($quality,OcrWorkflow::QUALITIES,true)) {
+            $qb->leftJoin('i','library_ocr_state','ocr','ocr.user_id=i.user_id AND ocr.item_id=i.id AND ocr.file_id=f.file_id AND ocr.etag=f.etag');
+            if ($quality==='unchecked') $qb->andWhere($qb->expr()->isNull('ocr.item_id'));
+            else $qb->andWhere($qb->expr()->eq('ocr.quality',$qb->createNamedParameter($quality)));
+        }
+        if (in_array($dispatch,['sent','unsent'],true)) {
+            $sub=$this->db->getQueryBuilder();
+            $sub->select('ot.id')->from('library_ocr_tasks','ot')->where('ot.user_id=i.user_id AND ot.item_id=i.id AND ot.file_id=f.file_id AND ot.etag=f.etag')
+                ->andWhere("ot.status IN ('sent','review','applying')");
+            $qb->andWhere(($dispatch==='sent'?'EXISTS':'NOT EXISTS').' ('.$sub->getSQL().')');
+        }
         $rawWorkflowStatus = trim((string)($filters['workflowStatus'] ?? ''));
         $workflowStatus = $this->normalizeWorkflowStatus($rawWorkflowStatus);
         if ($rawWorkflowStatus === 'not-set') {

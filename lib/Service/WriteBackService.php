@@ -93,7 +93,14 @@ final class WriteBackService {
             try { $this->copy($source,$target); } finally { if (is_resource($source)) fclose($source);fclose($target); }
             if (!copy($original,$candidate)) throw new \RuntimeException('staging_failed');
             $patch=$intent['patch'] ?? null;
-            $review=$format==='pdf' ? \OCA\Library\WriteBack\PdfMetadataWriter::prepare($candidate,$patch) : $this->writer->prepare($candidate,$item,$fields,$patch);
+            if (isset($intent['ocrResult'])) {
+                $returned = $intent['ocrResult'];
+                if (!$returned instanceof File || $format !== 'pdf' || !hash_equals($intent['sourceHash'],hash_file('sha256',$original))) throw new MetadataConflictException('source_changed');
+                $input=$returned->fopen('rb'); $output=fopen($candidate,'wb');
+                try { $this->copy($input,$output); } finally { if (is_resource($input)) fclose($input); fclose($output); }
+                if (!hash_equals($intent['targetHash'],hash_file('sha256',$candidate))) throw new MetadataConflictException('return_changed');
+                $review=['ocr'=>['before'=>'Original PDF','after'=>'Reviewed searchable PDF']];
+            } else $review=$format==='pdf' ? \OCA\Library\WriteBack\PdfMetadataWriter::prepare($candidate,$patch) : $this->writer->prepare($candidate,$item,$fields,$patch);
             $stagingStarted=true;
             $this->keep($uid,$id.'-original.epub',$original);$this->keep($uid,$id.'-candidate.epub',$candidate);
             $payload=['fileId'=>(int)$file->getId(),'name'=>$file->getName(),'etag'=>$etag,'revision'=>$item['metadataRevision'],'sourceHash'=>hash_file('sha256',$original),'targetHash'=>hash_file('sha256',$candidate),'review'=>$review,'confirmUntil'=>time()+($intent ? 604800 : 900)];

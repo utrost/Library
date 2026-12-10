@@ -1,5 +1,8 @@
 # Library human test handbook
 
+For the PDF OCR queue, read-only shelves and FineReader return review, follow the [operator guide and ten-file pilot](pdf-ocr-workflow.md).
+
+
 **Working through a real incoming collection in 0.4?** Use the [real-life intake and curation handbook](v0.4-field-test-handbook.md): connect the actual folder to your normal account, index it, work through Review and organise, keep useful corrections and check results as you go. The isolated regression and technical acceptance checks remain below.
 
 ## Current developer checkpoint
