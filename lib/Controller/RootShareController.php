@@ -6,6 +6,7 @@ namespace OCA\Library\Controller;
 
 use OCA\Library\Http\SharedBookDownloadResponse;
 use OCA\Library\Reader\DefaultNextcloudFileProvider;
+use OCA\Library\Reader\ReadingActivity;
 use OCA\Library\Service\CoverThumbnailService;
 use OCA\Library\Service\RootService;
 use OCA\Library\Service\RootShareService;
@@ -39,6 +40,7 @@ final class RootShareController extends Controller {
         private SecurityAuditLogger $audit,
         private IPreview $preview,
         private CoverThumbnailService $thumbnails,
+        private ReadingActivity $readingActivity,
     ) {
         parent::__construct($appName, $request);
     }
@@ -210,6 +212,8 @@ final class RootShareController extends Controller {
         $libraryOnly = ($grant['access_mode'] ?? 'files') === 'library_only';
         return $this->page([
             'view' => 'book', 'grantId' => $grantId, 'book' => $book,
+            'readingActivities' => $this->readingActivity->readersForItem($uid, $itemId, $grantId, $book['format']),
+            'itemBase' => $this->urls->linkToRoute('library.item.update', ['itemId'=>$itemId]),
             'backUrl' => $this->shelfUrl($grantId, $this->cursor(), $search),
             'coverUrl' => $this->urls->linkToRoute('library.root_share.cover', ['grantId' => $grantId, 'itemId' => $itemId]),
             'openUrl' => $libraryOnly

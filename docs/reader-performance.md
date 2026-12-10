@@ -28,3 +28,19 @@ Counts include Nextcloud's authorization and Files lookups from the app boot hoo
 2. Copy `scripts/performance/reader-catalogue-fixture.php` to the disposable container. Run it there as `www-data` with `LIBRARY_DISPOSABLE_FIXTURE=1` and argument `200` or `250000`. The two original files must be indexed before seeding. The script adds matching rows only for this fixture.
 3. From the repository run `python3 scripts/performance/reader-profile.py "$container" "$result_dir"`. Source the matching disposable environment file for Playwright. Run `node scripts/performance/reader-cache-probe.cjs "$container" "$result_dir" run1`. Each run needs a fresh label. The probe verifies the cold, warm and concurrent stream counts, recording latency, bytes, memory, normalized query shapes and plans in the result directory. Keep the profiler key private.
 4. Run `scripts/smoke-reader-journey.sh` to check permissions after warming the renderer, original file checksums and job counts. Stop the disposable instances with `scripts/dev-lists-instance.sh stop` using each instance's original environment.
+
+## Continue reading on Home, Dashboard and Book details
+
+A phone-width Chromium session requested each surface twelve times while signed in. The two catalogues used the same hardware, software versions and synthetic EPUB described above. The selected book held a Library passage and a KOReader checkpoint. Home and Book details timings include browser navigation until the activity card is visible. The other timings include the authenticated HTTP call and decoding its JSON response. Each series includes the initial visit. At twelve observations p95 is the slowest visit.
+
+| Surface | 200 books p50 / p95 | 250,000 books p50 / p95 |
+| --- | ---: | ---: |
+| Home, activity card visible | 399 / 621 ms | 427 / 648 ms |
+| Book details, KOReader place visible | 361 / 423 ms | 392 / 604 ms |
+| Details sidebar data | 59 / 73 ms | 63 / 95 ms |
+| KOReader checkpoint history | 50 / 53 ms | 54 / 59 ms |
+| Dashboard widget data | 56 / 66 ms | 61 / 71 ms |
+
+The sidebar made 42 SQL calls and KOReader history made 26 at both sizes, including Nextcloud access checks. The widget made 43 and 44 respectively. Before narrowing the recently added query, the 250,000-book Home and widget reached 1,647 and 1,204 ms p95. Home now selects a small ordered window through the owner/file index and uses the exhaustive query if that window has too few eligible books. The widget requests only its Continue reading row. Reading activity examines at most three times the requested card count in the account’s sparse state table and rechecks access before presentation. These measurements cover a loopback installation with two saved reader places. Network latency, many grants or unavailable storage will affect a real session.
+
+After setting up the two catalogue fixtures, copy [the activity fixture](../scripts/performance/reading-activity-fixture.php) into each labelled disposable container. Run it as `www-data` with `LIBRARY_DISPOSABLE_FIXTURE=1` and the synthetic Reader-2 item ID. Install the same HTTP profiler and run [the activity probe](../scripts/performance/reading-activity-probe.cjs) with the container, private results directory, unique label and item ID.

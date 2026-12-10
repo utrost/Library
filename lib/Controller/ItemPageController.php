@@ -56,9 +56,8 @@ final class ItemPageController extends Controller {
         }
         $id = (string)$item['id'];
         $fileId = (int)$item['fileId'];
-        if (strtolower((string)$item['extension']) === 'epub') {
-            $item['readingActivity'] = $this->readingActivity?->forItem($user->getUID(), (int)$id);
-        }
+        $item['readingActivities'] = $this->readingActivity?->readersForItem($user->getUID(), (int)$id, 0, (string)$item['extension']) ?? [];
+        $item['readingActivity'] = $item['readingActivities'][0] ?? null;
         $item['reviewRevision'] = \OCA\Library\Service\CurationInboxService::revision($item);
         $item['hasManualCover'] = trim((string)($item['coverOverrideData'] ?? '')) !== '';
         $item['coverUrl'] = $this->urlGenerator->linkToRoute('library.cover.show', ['itemId' => $id, 'v' => $item['coverCacheRevision'] ?? '']);
@@ -73,7 +72,7 @@ final class ItemPageController extends Controller {
             'language', 'publisher', 'description', 'subjects', 'classifications', 'personalRating',
             'extension', 'shelf', 'cachedPath', 'fileSize', 'scanStatus', 'scanError', 'workflowStatus', 'starred', 'markedForDeletionAt',
             'identifiers', 'reviewRevision', 'metadataRevision', 'metadataSource', 'fieldSources', 'fieldValues', 'userEdited', 'coverUrl', 'hasManualCover',
-            'readingActivity', 'detailsUrl', 'updateUrl', 'openUrl', 'recordOpenUrl', 'filesUrl', 'downloadUrl',
+            'readingActivities', 'readingActivity', 'detailsUrl', 'updateUrl', 'openUrl', 'recordOpenUrl', 'filesUrl', 'downloadUrl',
         ]))]);
     }
 

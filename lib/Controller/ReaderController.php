@@ -14,6 +14,7 @@ use OCP\AppFramework\Http\DataDisplayResponse;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCA\Library\Reader\ReadingStateStore;
+use OCA\Library\Reader\ReadingHistory;
 use OCP\Security\ICrypto;
 use OCP\Files\NotFoundException;
 use OCP\IL10N;
@@ -27,7 +28,7 @@ final class ReaderController extends Controller {
 
     public function __construct(
         string $appName, IRequest $request, private ReaderSource $sources, private RenderedResourceCache $cache, private IUserSession $session,
-        private IURLGenerator $urls, private \OCA\Library\Reader\DefaultNextcloudFileProvider $files, private ReadingStateStore $positions, private IL10N $l10n, private ICrypto $crypto,
+        private IURLGenerator $urls, private \OCA\Library\Reader\DefaultNextcloudFileProvider $files, private ReadingStateStore $positions, private IL10N $l10n, private ICrypto $crypto, private ReadingHistory $readingHistory,
     ) {
         parent::__construct($appName, $request);
     }
@@ -147,55 +148,26 @@ final class ReaderController extends Controller {
         }
     }
 
-    private function checkpointId(array $entry): string {
-        return hash('sha256', json_encode($entry, JSON_THROW_ON_ERROR));
-    }
-
     #[NoAdminRequired]
     #[NoCSRFRequired]
-    public function history(int $itemId, int $grant = 0): JSONResponse {
-        $uid = $this->uid();
+    public function history(int $itemId, int $grant = 0, string $adapter = ReadingStateStore::EPUB): JSONResponse {
         try {
-            $source = $this->sources->find($uid, $itemId,$grant);
-        } catch (NotFoundException|\OCP\Files\NotPermittedException|\OCP\Files\StorageNotAvailableException) {
+            return new JSONResponse($this->readingHistory->checkpoints($this->uid(), $itemId, $grant, $adapter), 200, self::HEADERS);
+        } catch (\OutOfBoundsException|NotFoundException|\OCP\Files\NotPermittedException|\OCP\Files\StorageNotAvailableException) {
             return new JSONResponse([], 404, self::HEADERS);
         }
-        $state = $this->positions->read($uid, $itemId, ReadingStateStore::EPUB);
-        $entries = [];
-        foreach ($state['events'] as $entry) {
-            $point = $entry['locator'];
-            $entries[] = [
-                'id' => $this->checkpointId($entry), 'section' => $point['chapter'] + 1,
-                'block' => $point['textBlock'] ?? $point['block'], 'character' => $point['character'] ?? null,
-                'device' => substr($entry['device'], 0, 8), 'receivedAt' => $entry['receivedAt'],
-                'sameRevision' => $source['revision'] === $entry['revision'],
-            ];
-        }
-        return new JSONResponse(['version' => $state['version'], 'checkpoints' => $entries], 200, self::HEADERS);
     }
 
     #[NoAdminRequired]
-    public function restore(int $itemId, string $version, string $checkpoint, int $grant = 0): JSONResponse {
-        $uid = $this->uid();
+    public function restore(int $itemId, string $version, string $checkpoint, int $grant = 0, string $adapter = ReadingStateStore::EPUB): JSONResponse {
         try {
-            $source = $this->sources->find($uid, $itemId,$grant);
-        } catch (NotFoundException|\OCP\Files\NotPermittedException|\OCP\Files\StorageNotAvailableException) {
+            $next = $this->readingHistory->restore($this->uid(), $itemId, $grant, $adapter, $version, $checkpoint);
+            return new JSONResponse(['version'=>$next], 200, self::HEADERS);
+        } catch (\OutOfBoundsException|NotFoundException|\OCP\Files\NotPermittedException|\OCP\Files\StorageNotAvailableException) {
             return new JSONResponse([], 404, self::HEADERS);
+        } catch (\DomainException) {
+            return new JSONResponse([], 409, self::HEADERS);
         }
-        $state = $this->positions->read($uid, $itemId, ReadingStateStore::EPUB);
-        foreach ($state['events'] as $entry) {
-            if (!hash_equals($this->checkpointId($entry), $checkpoint)) continue;
-            if ($source['revision'] !== $entry['revision']) break;
-            $point=$entry['locator'];
-            unset($point['grant']);
-            if ($grant>0) $point['grant']=$grant;
-            $event = substr(hash('sha256', 'restore:' . $version . ':' . $checkpoint), 0, 32);
-            $next = $this->positions->record($uid, $itemId, ReadingStateStore::EPUB, $version,
-                $source['file']->getId(), $entry['revision'], $point, '', $event, null);
-            if ($next !== null) return new JSONResponse(['version' => $next], 200, self::HEADERS);
-            break;
-        }
-        return new JSONResponse([], 409, self::HEADERS);
     }
 
     private function pageToken(int $itemId, string $revision, int $chapter, int $total, string $resource, int $grant): string {

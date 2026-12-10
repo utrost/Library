@@ -1259,14 +1259,19 @@ final class ItemService {
     public function homeRows(string $userId, int $rowLimit = 8): array {
         $rowLimit = max(1, min(12, $rowLimit));
 
+        return [
+            'continueReading' => $this->continueReadingRows($userId, $rowLimit),
+            'recentlyAdded' => $this->recentlyAddedRows($userId, $rowLimit),
+        ];
+    }
+
+    /** Fetch the Dashboard row without reading the Home page's recently added books. */
+    public function continueReadingRows(string $userId, int $rowLimit): array {
+        $rowLimit = max(1, min(12, $rowLimit));
         $continueQuery = $this->catalogueQueryBuilder($userId, []);
         $continueQuery->andWhere($continueQuery->expr()->isNotNull('i.last_opened_at'))
             ->andWhere($continueQuery->expr()->gt('i.last_opened_at', $continueQuery->createNamedParameter(0)))
             ->orderBy('i.last_opened_at', 'DESC')
-            ->addOrderBy('i.id', 'DESC');
-
-        $recentQuery = $this->catalogueQueryBuilder($userId, []);
-        $recentQuery->orderBy('i.library_file_id', 'DESC')
             ->addOrderBy('i.id', 'DESC');
 
         $activity = $this->readingActivity?->recent($userId, $rowLimit) ?? [];
@@ -1276,7 +1281,9 @@ final class ItemService {
             $saved->andWhere($saved->expr()->in('i.id', $saved->createNamedParameter(array_keys($activity), IQueryBuilder::PARAM_INT_ARRAY)));
             $items = array_column($this->fetchBoundedCatalogueRows($saved, $rowLimit, $userId), null, 'id');
             foreach ($activity as $id => $state) {
-                if (isset($items[$id])) $continue[$id] = $items[$id] + ['readingActivity' => $state];
+                $card = $state['sharedCard'] ?? $items[$id] ?? null;
+                unset($state['sharedCard']);
+                if ($card !== null) $continue[$id] = $card + ['readingActivity' => $state];
             }
         }
         if (count($continue) < $rowLimit) {
@@ -1286,10 +1293,35 @@ final class ItemService {
             }
         }
 
-        return [
-            'continueReading' => array_values($continue),
-            'recentlyAdded' => $this->fetchBoundedCatalogueRows($recentQuery, $rowLimit, $userId),
-        ];
+        return array_values($continue);
+    }
+
+    private function recentlyAddedRows(string $userId, int $limit): array {
+        // Read a small window through the owner/file index before joining the wide
+        // catalogue projection. library_file_id is unique in library_items.
+        $candidates = $this->db->getQueryBuilder();
+        $result = $candidates->select('id')->from('library_items')
+            ->where($candidates->expr()->eq('user_id', $candidates->createNamedParameter($userId)))
+            ->andWhere($candidates->expr()->isNull('marked_for_deletion_at'))
+            ->orderBy('library_file_id', 'DESC')->setMaxResults(2 * $limit)->executeQuery();
+        try {
+            $ids = $result->fetchFirstColumn();
+        } finally {
+            $result->closeCursor();
+        }
+        if (!$ids) return [];
+
+        $window = $this->catalogueQueryBuilder($userId, []);
+        $window->orderBy('i.library_file_id', 'DESC')->addOrderBy('i.id', 'DESC');
+        $window->andWhere($window->expr()->in('i.id', $window->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)));
+        $rows = $this->fetchBoundedCatalogueRows($window, $limit, $userId);
+        if (count($rows) < $limit && count($ids) === 2 * $limit) {
+            // The window contained ineligible files. Preserve the full selection semantics.
+            $all = $this->catalogueQueryBuilder($userId, []);
+            $all->orderBy('i.library_file_id', 'DESC')->addOrderBy('i.id', 'DESC');
+            return $this->fetchBoundedCatalogueRows($all, $limit, $userId);
+        }
+        return $rows;
     }
 
     /** @return array<int, array{shelf:string,itemCount:int}> */

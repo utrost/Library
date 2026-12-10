@@ -17,11 +17,15 @@ The following pass used Nextcloud 34.0.6, Chromium 141.0.7390.37, Orca 46.1 and 
 
 To repeat, use the generated titles from `tests/gui/fixtures/reader-epubs.py`. Start Orca in an isolated desktop session, open the EPUB in a signed-in test browser, and perform the actions above. Follow **Reading appearance → Theme** through each option and check the header, inline and bottom navigation links. The browser test measures their contrast against the reading background, checks visible keyboard focus and verifies the 320-pixel layout. The reflow test follows a specific character through text resizing, spacing and rotation. [Browser test](../tests/gui/integrations/reader-appearance.spec.ts)
 
+## Recovering a reading checkpoint with a keyboard
+
+On the disposable desktop, focus the KOReader **Reading history** summary in Book details, press Enter, then retry a failed request and restore an earlier place. The fixture injected one HTTP 503 on the initial history fetch. The second fetch and restore reached the real Nextcloud endpoints. Under Orca 46.1 with Chromium 141, the Speech Dispatcher log included “Reading history could not be loaded”, “Retry”, “Restore this place” and “Place restored. Pull progress in KOReader to use it.” The keyboard could reach Retry, return to the expanded history, and select a checkpoint. A separate 375-pixel-wide device test advanced a second device while the chooser was open and recovered the intended checkpoint. These are instrumented keyboard and screen-reader checks. Physical touch-screen reader testing remains open.
+
 ## Integrated reading journey
 
 Run `bash scripts/smoke-reader-journey.sh` with a disposable Nextcloud image and the test browser installed. It indexes synthetic EPUB 2 and EPUB 3 fixtures on a read-only Local mount. It checks catalogue return, desktop-to-phone resume, exact passage recovery, account isolation, two share modes, revoked access, invalid editions, unchanged original files and the scan-job count. The fixture contains an original small river-and-bridge illustration. [First-open measurements](reader-performance.md) · [Supported EPUB features and size limits](reader-compatibility.md)
 
-The 34.0.6 run passed twelve browsing, reading and appearance checks, followed by two revocation checks. The maximum measured displacement of the tracked passage during reflow was 0.53125 CSS pixels for each EPUB edition. All five source checksums and the initial scan-job count were unchanged.
+The 34.0.6 run passed thirteen browsing, reading and appearance checks, followed by two revocation checks. The maximum measured displacement of the tracked passage during reflow was 0.53125 CSS pixels for each EPUB edition. All five source checksums and the initial scan-job count were unchanged.
 
 ![The synthetic EPUB on the read-only shelf, showing its heading, river illustration and chapter links](screenshots/reader/desktop-epub.png)
 

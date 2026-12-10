@@ -6,51 +6,28 @@ namespace OCA\Library\Reader;
 use OCA\Library\Service\ItemService;
 use OCA\Library\Service\RootShareService;
 use OCA\Library\Service\SharedFileLease;
-use OCP\Files\File;
-use OCP\Files\IRootFolder;
-use OCP\Files\NotFoundException;
-use OCP\Files\NotPermittedException;
-use OCP\Files\StorageNotAvailableException;
 use OCP\IDBConnection;
 use OCP\IL10N;
 use OCP\IURLGenerator;
 
 final class OpdsLibrary {
+    public const FORMATS = ReadingFileAccess::FORMATS;
+
     private const DIRECTORIES = [
         'authors' => ['library_authors', 'display_name', 'authorId'],
         'series' => ['library_series', 'display_name', 'seriesId'],
         'genres' => ['library_genres', 'display_name', 'genreId'],
         'lists' => ['library_lists', 'name', 'list'],
     ];
-    public const FORMATS = ['epub' => 'application/epub+zip', 'pdf' => 'application/pdf',
-        'cbz' => 'application/vnd.comicbook+zip', 'cbr' => 'application/vnd.comicbook-rar'];
-
     public function __construct(private IDBConnection $db, private ItemService $items, private RootShareService $sharing,
-        private IRootFolder $root, private IURLGenerator $urls, private IL10N $l10n) {}
+        private ReadingFileAccess $files, private IURLGenerator $urls, private IL10N $l10n) {}
 
     public function url(array $query = []): string {
         return $this->urls->linkToRouteAbsolute('library.opds.index', $query);
     }
 
-    private function node(string $uid, int $fileId): ?File {
-        try {
-            foreach ($this->root->getUserFolder($uid)->getById($fileId) as $node) {
-                if ($node instanceof File && $node->isReadable() && $node->getStorage()->file_exists($node->getInternalPath())) return $node;
-            }
-        } catch (NotFoundException|NotPermittedException|StorageNotAvailableException) {}
-        return null;
-    }
-
     public function lease(string $uid, int $grant, int $item): ?SharedFileLease {
-        if ($grant > 0) return $this->sharing->leaseBookFile($uid, $grant, $item);
-        if ($grant !== 0 || $item < 1) return null;
-        $r = $this->db->executeQuery('SELECT f.file_id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f '
-            . 'ON f.id=i.library_file_id AND f.user_id=i.user_id WHERE i.user_id=? AND i.id=? '
-            . "AND i.marked_for_deletion_at IS NULL AND f.scan_status NOT IN ('missing','sidecar')", [$uid,$item]);
-        try { $id = $r->fetchOne(); } finally { $r->closeCursor(); }
-        $file = $id ? $this->node($uid, (int)$id) : null;
-        if (!$file || !isset(self::FORMATS[strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION))])) return null;
-        try { return new SharedFileLease($file); } catch (\RuntimeException|NotFoundException|NotPermittedException|StorageNotAvailableException) { return null; }
+        return $this->files->lease($uid, $grant, $item);
     }
 
     public function feed(string $uid, string $view, int $group, int $after, string $q): array {
@@ -96,7 +73,7 @@ final class OpdsLibrary {
             $page = $this->items->acquisitionPage($uid,$filters,$view==='lists' ? $group : 0,$after);
             foreach ($page['rows'] as $row) {
                 $entry = $this->book(0, (int)$row['id'], $row['extension'], $row);
-                if ($entry !== null && $this->node($uid, (int)$row['file_id'])) $entries[] = $entry;
+                if ($entry !== null && $this->files->node($uid, (int)$row['file_id'])) $entries[] = $entry;
             }
             $next = $page['next'];
         }
@@ -110,7 +87,7 @@ final class OpdsLibrary {
     }
 
     private function book(int $grant, int $item, string $format, array $row): ?array {
-        $mime = self::FORMATS[strtolower($format)] ?? null;
+        $mime = ReadingFileAccess::FORMATS[strtolower($format)] ?? null;
         if ($mime === null) return null;
         $params = ['grant'=>$grant,'itemId'=>$item];
         return ['title'=>(string)$row['title'], 'author'=>(string)$row['creators'], 'publisher'=>(string)($row['publisher'] ?? ''),
