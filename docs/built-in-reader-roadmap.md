@@ -4,6 +4,8 @@ Library’s first reader milestone is **Read in Library** for reflowable EPUBs. 
 
 The [delivery tracker](https://github.com/utrost/Library/issues/307) owns this roadmap. The EPUB work belongs to the existing 0.5 milestone. The later stages describe the full-featured reader in delivery order; their release numbers depend on the acceptance results.
 
+The development build now serves owned and shared reflowable EPUBs and saves the reader’s private place. An Android browser resumed both EPUB fixtures from desktop. The release evidence includes application versions, scope, source checksums, accessibility and performance on a 250,000-book catalogue. [Integrated reading journey](reader-accessibility.md#integrated-reading-journey) · [Performance measurements](reader-performance.md)
+
 ## Delivery sequence
 
 | Stage | What readers gain | Exit evidence |
@@ -34,7 +36,7 @@ Bookmarks, notes and progress are personal even when the underlying book is shar
 
 Use RustReader 0.8’s observable behavior as the comparison: return to the same passage after reflow, step through a facing spread, find text across chapters or pages, and revisit a saved quotation. Share redistributable fixtures and expected results where practical. The [renderer decision](https://github.com/utrost/Library/issues/313) compares browser engines and any reusable Rust component against the same examples, including licensing and maintenance. Library can deliver reading in a browser before the desktop and Android apps implement position exchange. [RustReader reference](https://github.com/utrost/RustReader/tree/9e267343e6c3dcad80f311a46ba676fb637baa0a) · [RustReader exchange issue](https://github.com/utrost/Library/issues/328)
 
-The [external integration tracker #235](https://github.com/utrost/Library/issues/235) continues to own OPDS, device connections, KOReader and other adapters. Its EPUB Viewer bridge is optional. For parity reporting, distinguish built-in reading, external file acquisition and verified position exchange per client and format. The existing [compatibility handbook #247](https://github.com/utrost/Library/issues/247) should record the evidence for each.
+The [external integration tracker #235](https://github.com/utrost/Library/issues/235) continues to own OPDS, device connections, KOReader and other adapters. EPUB Viewer opens files through Nextcloud Files and keeps its cursor separately. For parity reporting, distinguish built-in reading, external file acquisition and verified position exchange per client and format. The [client compatibility matrix](reader-device-compatibility.md) records the verified acquisition and resume paths for each application.
 
 ## First release demonstration
 

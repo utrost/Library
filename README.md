@@ -12,7 +12,7 @@ Current release: [`0.3.0`](https://github.com/utrost/Library/releases/tag/v0.3.0
 
 The stable App Store release is **0.3.0**. Library **0.4.0-rc.2** adds large-shelf scan recovery, on-demand PDF, EPUB and comic covers, and improved catalogue navigation and book details. [GitHub releases](https://github.com/utrost/Library/releases)
 
-The development branch includes a built-in EPUB reader. Choose **Open** on an EPUB on your personal shelf, then **Reading appearance** to adjust the type, spacing or theme. Reopen the book with the same account on another device to continue at your saved passage. [Reader guide](docs/reader-compatibility.md)
+The development branch includes a built-in EPUB reader. Choose **Open** on an owned EPUB or **Read in Library** on a shared EPUB, then **Reading appearance** to adjust type, spacing or theme. Reopen the book with the same account to continue at your saved passage. Personal settings include OPDS access for external readers and optional KOReader progress sync. [Reader guide](docs/reader-compatibility.md) · [Tested reading apps](docs/reader-device-compatibility.md)
 
 See the [implementation and acceptance ledger](docs/0.4-implementation-status.md), [feature limits and recovery contract](docs/curation-alpha6.md), and [human test handbook](docs/human-test-handbook.md). Release screenshots describe their tagged package; development screenshots use disposable data.
 
@@ -95,7 +95,7 @@ Checks: `npm run check` and `npm run smoke:release-package`. For GUI workflows, 
 
 ## What's next
 
-The [Active roadmap](docs/roadmap.md) keeps 0.3 focused on release readiness. Planned later themes are **0.4 Enrich and discover**, **0.5 Read and remember**, and **0.6 Explore your knowledge**, including optional metadata providers, deeper Nextcloud/reader integration and grounded content discovery. These are future plans, not features of this candidate.
+The reader roadmap tracks built-in reading tools, PDF and comic reading, offline access and RustReader interoperability after the first EPUB milestone. Each phase has its own acceptance issues. [Reader roadmap](docs/built-in-reader-roadmap.md) · [Project roadmap](docs/roadmap.md)
 
 ## More documentation
 

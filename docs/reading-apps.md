@@ -39,7 +39,7 @@ Moon+ Reader Free browsed the six catalogue directories, searched for the synthe
 
 ### Large-catalogue and shared-file checks
 
-On a disposable MariaDB catalogue of 250,000 publications, a page selected up to 24 item IDs before resolving individual files. Twelve requests returned usable acquisition feeds in 42 ms at the median and 140 ms at the 95th percentile on a Ryzen 5 5500 host. The fixture had 32 real, indexed EPUBs at the front of the catalogue and synthetic metadata rows behind them. A selective search for a fixture title took 43 ms at the median and 55 ms at the 95th percentile. Synthetic rows had no search-gram backfill. These figures describe a local test with Files stored on the same host.
+On a fully indexed disposable catalogue of 250,000 publications, the first acquisition page arrived in 50 ms at the median and 706 ms at the 95th percentile. A search for a word in every EPUB filename returned 24 accessible results in 111 ms p95. A query combining a common word with a rare word returned both matching editions in 78 ms p95. These loopback figures include Nextcloud authentication and live file checks. [Fixture, query counts and timing table](reader-performance.md#authenticated-opds-browse-and-search)
 
 A separate recipient test exposed exactly one selected EPUB. The OPDS file matched the source bytes. Its cover was accessible, while the other EPUB and owner-only route returned 404. Revoking the grant made the selected file and cover return 404 on their next requests.
 

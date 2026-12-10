@@ -6,10 +6,7 @@ const path = (id: number) => '/apps/library/items/' + id + '/read'
 test.skip(!fixture.selectedGrant, 'Requires the disposable read-only reader and sharing fixture')
 
 async function asRecipient(page: Page, name: string) {
-  await page.goto('/login')
-  await page.locator('#user').fill(name)
-  await page.locator('#password').fill('Disposable-reader-fixture')
-  await Promise.all([page.waitForURL(u => !u.pathname.endsWith('/login')), page.locator('button[type="submit"]').click()])
+  await login(page, name, 'Disposable-reader-fixture')
 }
 
 test('return from a read-only book to its filtered catalogue and selected row @reader', async ({page}, testInfo) => {
@@ -94,7 +91,8 @@ for (const selected of [true,false]) {
     await expect.poll(() => img.evaluate((el:HTMLImageElement)=>el.naturalWidth)).toBe(256)
     expect((await page.request.get(url+'/history'+scope)).status()).toBe(200)
     await page.screenshot({path:testInfo.outputPath('shared-reader-phone.png')})
-    const saved=page.waitForResponse(r=>r.url().includes('/read/position?grant=') && r.ok())
+    const saved=page.waitForResponse(r=>r.url().includes('/read/position?grant=') && r.ok()
+      && Number(new URLSearchParams(r.request().postData() ?? '').get('block')) >= 50)
     await page.getByRole('link',{name:'Cross the bridge'}).click()
     await page.getByText(/^Passage 50\./).evaluate(el=>el.scrollIntoView({block:'start'}))
     await saved
