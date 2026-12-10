@@ -45,14 +45,14 @@ def test_q_filter_uses_search_gram_candidates_not_broad_lower_like_scan():
     filters = service.split("private function applyCatalogueFilters", 1)[1].split("private function applySmartCollectionFilters", 1)[0]
 
     assert "$searchGrams = $this->searchGramsForQuery($query)" in filters
-    assert "$this->searchGramCandidateIds($userId, $searchGrams)" in filters
+    assert "$this->searchGramCandidateIds($userId, $searchGrams, $window)" in filters
     assert "$qb->expr()->in('i.id', $qb->createNamedParameter($searchGramItemIds" in filters
     # The dedicated title/description scope uses a gram-bounded text check.
     # The broad catalogue search still must not scan description with LIKE.
     assert "if (($filters['searchScope'] ?? '') === 'title_description')" in filters
     assert "$this->searchGramCandidateSubquery($qb, $userId, $grams)" in filters
     title_scope = filters.split("if (($filters['searchScope'] ?? '') === 'title_description')", 1)[1].split("$exactTitleItemIds =", 1)[0]
-    assert "$candidates = $this->searchGramCandidateIds($userId, $grams)" in title_scope
+    assert "$candidates = $this->searchGramCandidateIds($userId, $grams, $window)" in title_scope
     assert "count($candidates) <= self::SEARCH_GRAM_INLINE_CANDIDATE_LIMIT" in title_scope
     assert "$qb->createNamedParameter($candidates, IQueryBuilder::PARAM_INT_ARRAY)" in title_scope
     broad = filters.split("$exactTitleItemIds =", 1)[1]

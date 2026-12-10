@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Speed up OPDS searches on large indexed libraries and return one acquisition entry per edition when its title and identifiers match the same ISBN.
+
 - Search within a selected shared shelf, page through received shelves in OPDS and use Moon+ Reader’s search button to find and download books.
 
 - See private Library and KOReader positions in Book details, Home and the Nextcloud Dashboard. Recover an earlier checkpoint for either reader and see when a source replacement prevents exact resume.

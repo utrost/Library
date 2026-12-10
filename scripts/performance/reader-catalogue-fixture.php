@@ -36,3 +36,24 @@ for ($start=$count;$start<$target;$start+=2500) {
     } catch (Throwable $e) { $db->rollBack(); throw $e; }
 }
 echo $db->executeQuery('SELECT COUNT(*) FROM *PREFIX*library_items WHERE user_id=?',[$uid])->fetchOne()," synthetic publications\n";
+
+if (($argv[2] ?? '') === '--index-search') {
+    $items = \OCP\Server::get(\OCA\Library\Service\ItemService::class);
+    // Two readable editions match a rare word combined with a catalogue-wide word.
+    foreach ([0, 1] as $i) {
+        $file = $folder->get(sprintf('Measured fixture %02d.epub', $i));
+        $result = $db->executeQuery('SELECT i.id, i.title FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id
+            WHERE i.user_id=? AND f.file_id=?', [$uid, $file->getId()]);
+        try { $row = $result->fetch(); } finally { $result->closeCursor(); }
+        if (!$row) throw new RuntimeException('Search measurement edition missing');
+        $title = 'Synthetic catalogue endneedle ' . $i;
+        if ($row['title'] !== $title) $items->updateItem($uid, (int)$row['id'], ['title' => $title]);
+    }
+    $processed = 0;
+    while (($count = $items->backfillSearchIndex(200)) > 0) {
+        $processed += $count;
+        if ($processed % 10000 < $count) echo "Indexed $processed pending publications\n";
+    }
+    $result = $db->executeQuery('SELECT COUNT(*) FROM *PREFIX*library_item_search_grams WHERE user_id=?', [$uid]);
+    try { echo (int)$result->fetchOne(), " indexed search grams\n"; } finally { $result->closeCursor(); }
+}

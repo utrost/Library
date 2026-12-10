@@ -14,16 +14,16 @@ def test_q_filter_uses_indexed_exact_title_candidates_before_broad_scan():
 
     filters = method_body(
         source,
-        "private function applyCatalogueFilters(IQueryBuilder $qb, string $userId, array $filters): void",
+        "private function applyCatalogueFilters(",
         "private function applySmartCollectionFilters",
     )
     candidates = method_body(
         source,
-        "private function exactTitleCandidateIds(string $userId, string $query): array",
+        "private function exactTitleCandidateIds(",
         "private function applyCatalogueFilters",
     )
 
-    assert "$exactTitleItemIds = $this->exactTitleCandidateIds($userId, $query)" in filters
+    assert "$exactTitleItemIds = $this->exactTitleCandidateIds($userId, $query, $window)" in filters
     assert "if ($exactTitleItemIds !== [])" in filters
     assert "expr()->in('i.id'" in filters
     assert "from('library_items', 'exact_title')" in candidates
@@ -37,7 +37,7 @@ def test_q_filter_uses_indexed_description_and_path_fallback():
     source = SERVICE.read_text()
     filters = method_body(
         source,
-        "private function applyCatalogueFilters(IQueryBuilder $qb, string $userId, array $filters): void",
+        "private function applyCatalogueFilters(",
         "private function applySmartCollectionFilters",
     )
     search_document = method_body(
@@ -58,7 +58,7 @@ def test_exact_title_fast_path_only_applies_to_specific_queries():
     source = SERVICE.read_text()
     candidates = method_body(
         source,
-        "private function exactTitleCandidateIds(string $userId, string $query): array",
+        "private function exactTitleCandidateIds(",
         "private function applyCatalogueFilters",
     )
 

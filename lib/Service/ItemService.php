@@ -2373,26 +2373,50 @@ final class ItemService {
     public function acquisitionPage(string $uid, array $filters, int $list, int $after, int $limit = 24): array {
         $limit = max(1, min(48, $limit));
         $unfiltered = $list === 0 && !array_filter($filters, static fn($value) => $value !== '');
-        if ($unfiltered) {
-            // Select a bounded item-id window before joining Files. MariaDB can otherwise
-            // sort every file on a large single-root shelf before applying the page limit.
-            $ids = $this->db->getQueryBuilder();
-            $cursor = $ids->select('id')->from('library_items')
-                ->where($ids->expr()->eq('user_id',$ids->createNamedParameter($uid)))
-                ->andWhere($ids->expr()->gt('id',$ids->createNamedParameter($after)))
-                ->andWhere($ids->expr()->isNull('marked_for_deletion_at'))
-                ->orderBy('id','ASC')->setMaxResults($limit+1)->executeQuery();
-            try { $window = array_map('intval',array_column($cursor->fetchAll(),'id')); } finally { $cursor->closeCursor(); }
-            if (!$window) return ['rows'=>[], 'next'=>null];
-            $next = count($window)>$limit ? $window[$limit-1] : null;
-            $window = array_slice($window,0,$limit);
+        $rows = [];
+        if ($unfiltered || trim((string)($filters['q'] ?? '')) !== '') {
+            // Search the next owner-specific IDs first. Keep common searches from grouping
+            // every matching posting before returning a single page of books.
+            $width = $unfiltered ? $limit : 4 * $limit;
+            $idQuery = $this->db->getQueryBuilder();
+            $cursor = $idQuery->select('id')->from('library_items')
+                ->where($idQuery->expr()->eq('user_id', $idQuery->createNamedParameter($uid)))
+                ->andWhere($idQuery->expr()->gt('id', $idQuery->createNamedParameter($after)))
+                ->andWhere($idQuery->expr()->isNull('marked_for_deletion_at'))
+                ->orderBy('id', 'ASC')->setMaxResults($width + 1)->executeQuery();
+            try { $ids = array_map('intval', array_column($cursor->fetchAll(), 'id')); } finally { $cursor->closeCursor(); }
+            if (!$ids) return ['rows' => [], 'next' => null];
+            $more = count($ids) > $width;
+            $window = array_slice($ids, 0, $width);
+            $rows = $this->acquisitionRows($uid, $filters, $list, $after, $limit + 1, $window);
+            $after = end($window);
+            if ($unfiltered) return ['rows' => $rows, 'next' => $more ? $after : null];
+            if (!$more && count($rows) <= $limit) return ['rows' => $rows, 'next' => null];
         }
-        $qb = $this->catalogueFilteredQueryBuilder($uid, $filters);
-        $qb->select('i.id', 'i.title', 'i.creators', 'i.publisher', 'i.updated_at', 'f.extension', 'f.file_id')
-            ->andWhere($qb->expr()->gt('i.id', $qb->createNamedParameter($after)))
+
+        // A sparse term or directory can start many pages later. Search the remaining
+        // catalogue once, retaining any matches already found before the cursor.
+        $remaining = $limit + 1 - count($rows);
+        if ($remaining > 0) {
+            $rows = [...$rows, ...$this->acquisitionRows($uid, $filters, $list, $after, $remaining, null)];
+        }
+        $next = count($rows) > $limit ? (int)$rows[$limit - 1]['id'] : null;
+        return ['rows' => array_slice($rows, 0, $limit), 'next' => $next];
+    }
+
+    /** @param list<int>|null $window */
+    private function acquisitionRows(string $uid, array $filters, int $list, int $after, int $limit, ?array $window): array {
+        $qb = $this->catalogueFilteredQueryBuilder($uid, $filters, $window);
+        $columns = ['i.id', 'i.title', 'i.creators', 'i.publisher', 'i.updated_at', 'f.extension', 'f.file_id'];
+        if ($this->catalogueProjectionRequiresDistinct($filters)) {
+            $qb->selectDistinct($columns);
+        } else {
+            $qb->select($columns);
+        }
+        $qb->andWhere($qb->expr()->gt('i.id', $qb->createNamedParameter($after)))
             ->andWhere($qb->expr()->neq('f.scan_status', $qb->createNamedParameter('missing')))
-            ->orderBy('i.id', 'ASC')->setMaxResults($limit + 1);
-        if ($unfiltered) $qb->andWhere($qb->expr()->in('i.id',$qb->createNamedParameter($window,IQueryBuilder::PARAM_INT_ARRAY)));
+            ->orderBy('i.id', 'ASC')->setMaxResults($limit);
+        if ($window !== null) $qb->andWhere($qb->expr()->in('i.id', $qb->createNamedParameter($window, IQueryBuilder::PARAM_INT_ARRAY)));
         if ($list > 0) {
             $qb->innerJoin('i', 'library_list_entries', 'oe', $qb->expr()->andX(
                 $qb->expr()->eq('oe.item_id','i.id'), $qb->expr()->eq('oe.file_id','f.file_id')))
@@ -2401,12 +2425,7 @@ final class ItemService {
                 ->andWhere($qb->expr()->eq('ol.id', $qb->createNamedParameter($list)));
         }
         $r = $qb->executeQuery();
-        try { $rows = $r->fetchAll(); } finally { $r->closeCursor(); }
-        if (!$unfiltered) {
-            $next = count($rows)>$limit ? (int)$rows[$limit-1]['id'] : null;
-            $rows = array_slice($rows,0,$limit);
-        }
-        return ['rows' => $rows, 'next' => $next];
+        try { return $r->fetchAll(); } finally { $r->closeCursor(); }
     }
 
     private function catalogueQueryBuilder(string $userId, array $filters, bool $scannerConflictProjection = false): IQueryBuilder {
@@ -2432,7 +2451,7 @@ final class ItemService {
             || trim((string)($filters['classification'] ?? '')) !== '';
     }
 
-    private function catalogueFilteredQueryBuilder(string $userId, array $filters): IQueryBuilder {
+    private function catalogueFilteredQueryBuilder(string $userId, array $filters, ?array $window = null): IQueryBuilder {
         $qb = $this->db->getQueryBuilder();
         $qb->from('library_items', 'i')
             ->innerJoin('i', 'library_files', 'f', $qb->expr()->eq('i.library_file_id', 'f.id'))
@@ -2456,7 +2475,7 @@ final class ItemService {
             ));
         }
 
-        $this->applyCatalogueFilters($qb, $userId, $filters);
+        $this->applyCatalogueFilters($qb, $userId, $filters, $window);
         return $qb;
     }
 
@@ -2985,17 +3004,18 @@ final class ItemService {
      *
      * @return array<int, int>
      */
-    private function exactTitleCandidateIds(string $userId, string $query): array {
+    private function exactTitleCandidateIds(string $userId, string $query, ?array $window): array {
         if (mb_strlen($query) < 4 || mb_strlen($query) > 255) {
             return [];
         }
 
         $qb = $this->db->getQueryBuilder();
-        $result = $qb->select('exact_title.id')
+        $qb->select('exact_title.id')
             ->from('library_items', 'exact_title')
             ->where($qb->expr()->eq('exact_title.user_id', $qb->createNamedParameter($userId)))
-            ->andWhere($qb->expr()->eq('exact_title.title', $qb->createNamedParameter($query)))
-            ->executeQuery();
+            ->andWhere($qb->expr()->eq('exact_title.title', $qb->createNamedParameter($query)));
+        if ($window !== null) $qb->andWhere($qb->expr()->in('exact_title.id', $qb->createNamedParameter($window, IQueryBuilder::PARAM_INT_ARRAY)));
+        $result = $qb->executeQuery();
 
         $itemIds = [];
         while ($row = $result->fetch()) {
@@ -3100,20 +3120,55 @@ final class ItemService {
         return array_slice($grams, 0, self::SEARCH_GRAM_MAX_QUERY_GRAMS);
     }
 
+    /**
+     * Find a short posting list using bounded probes on (user_id, gram, item_id).
+     * A common word combined with a rare word can otherwise sort millions of rows.
+     */
+    private function selectiveSearchGram(string $userId, array $grams): ?string {
+        $columns = [];
+        $parameters = [];
+        foreach ($grams as $index => $gram) {
+            $columns[] = '(SELECT item_id FROM *PREFIX*library_item_search_grams WHERE user_id=? AND gram=?
+                ORDER BY item_id LIMIT 1 OFFSET ' . self::SEARCH_GRAM_INLINE_CANDIDATE_LIMIT . ') AS g' . $index;
+            $parameters[] = $userId;
+            $parameters[] = $gram;
+        }
+        $result = $this->db->executeQuery('SELECT ' . implode(', ', $columns), $parameters);
+        try { $row = $result->fetch(); } finally { $result->closeCursor(); }
+        foreach ($grams as $index => $gram) {
+            if ($row['g' . $index] === null) return (string)$gram;
+        }
+        return null;
+    }
+
     /** @return array<int, int> */
-    private function searchGramCandidateIds(string $userId, array $searchGrams): array {
+    private function searchGramCandidateIds(string $userId, array $searchGrams, ?array $window): array {
         if ($searchGrams === []) {
             return [];
         }
         $qb = $this->db->getQueryBuilder();
-        $result = $qb->select('search_gram.item_id')
+        $qb->select('search_gram.item_id')
             ->from('library_item_search_grams', 'search_gram')
             ->where($qb->expr()->eq('search_gram.user_id', $qb->createNamedParameter($userId)))
             ->andWhere($qb->expr()->in('search_gram.gram', $qb->createNamedParameter($searchGrams, IQueryBuilder::PARAM_STR_ARRAY)))
             ->groupBy('search_gram.item_id')
             ->having($qb->expr()->eq($qb->createFunction('COUNT(DISTINCT search_gram.gram)'), $qb->createNamedParameter(count($searchGrams), IQueryBuilder::PARAM_INT)))
-            ->setMaxResults(50000)
-            ->executeQuery();
+            ->setMaxResults(self::SEARCH_GRAM_INLINE_CANDIDATE_LIMIT + 1);
+        if ($window !== null) {
+            $qb->andWhere($qb->expr()->in('search_gram.item_id', $qb->createNamedParameter($window, IQueryBuilder::PARAM_INT_ARRAY)));
+        } elseif (count($searchGrams) > 1) {
+            $rare = $this->selectiveSearchGram($userId, $searchGrams);
+            if ($rare !== null) {
+                // Every match already has this gram. Its unique posting per item preserves
+                // membership if a writer changes the index between the probe and this query.
+                $qb->innerJoin('search_gram', 'library_item_search_grams', 'rare_gram', $qb->expr()->andX(
+                    $qb->expr()->eq('rare_gram.item_id', 'search_gram.item_id'),
+                    $qb->expr()->eq('rare_gram.user_id', $qb->createNamedParameter($userId)),
+                    $qb->expr()->eq('rare_gram.gram', $qb->createNamedParameter($rare))
+                ));
+            }
+        }
+        $result = $qb->executeQuery();
         $itemIds = [];
         while ($row = $result->fetch()) {
             $itemIds[] = (int)$row['item_id'];
@@ -3134,7 +3189,7 @@ final class ItemService {
             . "GROUP BY `search_gram`.`item_id` HAVING COUNT(DISTINCT `search_gram`.`gram`) = {$countParameter}";
     }
 
-    private function applyCatalogueFilters(IQueryBuilder $qb, string $userId, array $filters): void {
+    private function applyCatalogueFilters(IQueryBuilder $qb, string $userId, array $filters, ?array $window): void {
         $type = trim((string)($filters['type'] ?? ''));
         if ($type !== '') {
             $qb->andWhere($qb->expr()->eq('i.publication_type', $qb->createNamedParameter($this->normalizePublicationType($type))));
@@ -3338,7 +3393,7 @@ final class ItemService {
                 ));
                 $grams = $this->searchGramsForQuery($query);
                 if ($grams !== []) {
-                    $candidates = $this->searchGramCandidateIds($userId, $grams);
+                    $candidates = $this->searchGramCandidateIds($userId, $grams, $window);
                     if ($candidates === []) {
                         $qb->andWhere('1 = 0');
                     } elseif (count($candidates) <= self::SEARCH_GRAM_INLINE_CANDIDATE_LIMIT) {
@@ -3349,7 +3404,7 @@ final class ItemService {
                 }
                 return;
             }
-            $exactTitleItemIds = $this->exactTitleCandidateIds($userId, $query);
+            $exactTitleItemIds = $this->exactTitleCandidateIds($userId, $query, $window);
             $authorPredicate = $this->canonicalAuthorSearchPredicate($qb, $userId, $query);
             $searchGrams = $this->searchGramsForQuery($query);
             $identifierSearch = IdentifierService::normalizeSearchQuery($query);
@@ -3373,7 +3428,7 @@ final class ItemService {
                 }
             }
             if ($searchGrams !== []) {
-                $searchGramItemIds = $this->searchGramCandidateIds($userId, $searchGrams);
+                $searchGramItemIds = $this->searchGramCandidateIds($userId, $searchGrams, $window);
                 if ($searchGramItemIds !== [] && count($searchGramItemIds) <= self::SEARCH_GRAM_INLINE_CANDIDATE_LIMIT) {
                     $searchPredicates[] = $qb->expr()->in('i.id', $qb->createNamedParameter($searchGramItemIds, IQueryBuilder::PARAM_INT_ARRAY));
                 } elseif ($searchGramItemIds !== []) {
