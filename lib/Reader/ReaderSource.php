@@ -16,6 +16,8 @@ use ZipArchive;
 
 /** Resolve one owned publication against the signed-in user's live Files tree. */
 final class ReaderSource {
+    public const MAX_LOCAL_BYTES = 2147483648;
+
     public function __construct(
         private IDBConnection $db,
         private IRootFolder $root,
@@ -71,8 +73,10 @@ final class ReaderSource {
     }
 
     public function withBook(File $file, callable $read): mixed {
-        $limit = ArchiveCoverService::MAX_SOURCE_BYTES;
-        if ($file->getSize() > $limit) throw new \LengthException();
+        $reported = $file->getSize();
+        $copyLimit = ArchiveCoverService::MAX_SOURCE_BYTES;
+        if ($reported > self::MAX_LOCAL_BYTES) throw new \LengthException();
+        if ($reported > $copyLimit && (!$file->getStorage()->isLocal() || $file->isEncrypted())) throw new \LengthException();
         $deadline = hrtime(true) + 10_000_000_000;
         $source = $file->fopen('rb');
         if (!is_resource($source)) throw new \UnexpectedValueException();
@@ -80,16 +84,23 @@ final class ReaderSource {
         $zip = new ZipArchive();
         $opened = false;
         try {
-            $local = $this->archives->openLocalEquivalent($file, $source);
+            $local = $this->archives->openLocalEquivalent($file, $source, existingDescriptorOnly: true);
             $path = $this->archives->localDescriptorPath($local ?? $source);
             if ($path === null) {
+                if ($reported > $copyLimit) throw new \LengthException();
                 $temporary = tempnam(sys_get_temp_dir(), 'library-read-');
                 if (!$temporary || !$this->archives->copyArchiveSource($source, $temporary,$deadline)) throw new \UnexpectedValueException();
                 $path = $temporary;
             }
             clearstatcache(true, $path);
             $bytes = filesize($path);
-            if (!$bytes || $bytes > $limit) throw new \LengthException();
+            if ($bytes === false || $bytes <= 0 || $bytes > self::MAX_LOCAL_BYTES) throw new \LengthException();
+            if ($bytes > $copyLimit || $reported > $copyLimit) {
+                if ($temporary !== null || $bytes != $reported) {
+                    throw new \LengthException();
+                }
+                LargeEpubDirectory::check($local ?? $source, $bytes);
+            }
             $opened = $zip->open($path, ZipArchive::RDONLY) === true;
             if (!$opened) throw new \UnexpectedValueException();
             if ($zip->numFiles > ArchiveCoverService::MAX_ENTRY_COUNT) throw new \LengthException();
