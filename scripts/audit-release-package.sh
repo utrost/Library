@@ -73,6 +73,8 @@ required = {
     f"{top}/appinfo/database.xml",
     f"{top}/appinfo/routes.php",
     *(f"{top}/reader/{path}" for path in ["fixed-v2.mjs","epub-tools.mjs","reading-tools.mjs","passage-exchange.mjs","passage-tools.mjs","offline.mjs","research.mjs","range-tools.mjs","pattern-worker.mjs","dictionary.mjs","pdf-reader.mjs","pdf-tools-v2.mjs","pdfjs/pdf.mjs","pdfjs/pdf.worker.mjs","pdfjs/LICENSE","pdfjs/wasm/openjpeg.wasm"]),
+    f"{top}/css/reader-parity.css",
+    f"{top}/lib/Metadata/reader/research.py",
     f"{top}/lib/AppInfo/Application.php",
     f"{top}/templates/main.php",
     f"{top}/js/{vue_script_asset}.mjs",

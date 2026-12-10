@@ -28,7 +28,14 @@ function standalone() {
         let offset=0
         for(const img of p.images){
             article.append(document.createTextNode(p.text.slice(offset,img.at)));offset=img.at
-            const image=document.createElement('img');image.alt=img.alt;image.src=img.data;article.append(image)
+            const allowed=['image/png','image/jpeg','image/webp','image/gif']
+            const mime=allowed.find(t=>img.data.startsWith('data:'+t+';base64,'))
+            if(!mime)continue
+            const binary=atob(img.data.slice(img.data.indexOf(',')+1))
+            const bytes=Uint8Array.from(binary,ch=>ch.charCodeAt(0))
+            const image=document.createElement('img'),url=URL.createObjectURL(new Blob([bytes],{type:mime}))
+            image.alt=String(img.alt||'');image.onload=image.onerror=()=>URL.revokeObjectURL(url)
+            image.src=url;article.append(image)
         }
         article.append(document.createTextNode(p.text.slice(offset)))
         $('page').textContent=String(p.section+1)+' / '+data.total
@@ -68,7 +75,7 @@ function standalone() {
 export function offlineFile(data) {
     const safe=JSON.stringify(data).replace(/</g,'\\u003c')
     // Book text is inert JSON. Only this fixed reader script runs in the downloaded file.
-    return new Blob(['<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"><style>body{margin:auto;max-width:52rem;padding:0 1rem;font:1.15rem/1.6 system-ui;color-scheme:light dark}header{display:flex;align-items:center;gap:.5em;flex-wrap:wrap}h1{font-size:1.1em}main{overflow:auto;height:78vh;white-space:pre-wrap;overflow-wrap:anywhere}img{display:block;max-width:100%;height:auto}button{font:inherit}</style><header><h1 id="title"></h1><button id="prev"></button><output id="page"></output><button id="next"></button><button id="place"></button></header><main id="book" tabindex="0"></main><output id="msg"></output><script type="application/json" id="data">',safe,'</script><script>(',standalone.toString(),')()</script>'],{type:'text/html;charset=utf-8'})
+    return new Blob(['<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src blob:; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"><style>body{margin:auto;max-width:52rem;padding:0 1rem;font:1.15rem/1.6 system-ui;color-scheme:light dark}header{display:flex;align-items:center;gap:.5em;flex-wrap:wrap}h1{font-size:1.1em}main{overflow:auto;height:78vh;white-space:pre-wrap;overflow-wrap:anywhere}img{display:block;max-width:100%;height:auto}button{font:inherit}</style><header><h1 id="title"></h1><button id="prev"></button><output id="page"></output><button id="next"></button><button id="place"></button></header><main id="book" tabindex="0"></main><output id="msg"></output><script type="application/json" id="data">',safe,'</script><script>(',standalone.toString(),')()</script>'],{type:'text/html;charset=utf-8'})
 }
 const dataUrl=blob=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob)})
 export function offline(config,reader,section) {

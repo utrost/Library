@@ -84,7 +84,7 @@ export function passageTools(config,reader,section,panel) {
         voices.replaceChildren(...voiceList.map(v=>new Option(v.name+' · '+v.lang,v.voiceURI)))
         const preferred=voiceList.find(v=>v.voiceURI===prior)||voiceList.find(v=>v.lang.split('-')[0]===reader.speech.lang.split('-')[0])
         if(preferred) voices.value=preferred.voiceURI
-        play.disabled=!voices.length
+        resume.disabled=play.disabled=!voices.length
         if(!voices.length) status.textContent=tr('No installed offline voice is available in this browser.')
     }
     function stop(remember=true) {

@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 // A slow user-supplied expression can be stopped by terminating this worker.
-self.onmessage=({data})=>{
+self.onmessage=event=>{
+    // Dedicated worker messages normally carry an empty origin.
+    if(event.origin!=='' && event.origin!==self.location.origin)return
+    const data=event.data
     try {
         let term=data.query,flags='gu'+(data.exact?'':'i')
         if(term.length>160 || data.text.length>4*1024*1024)throw Error()

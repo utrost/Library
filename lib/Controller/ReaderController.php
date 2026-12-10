@@ -128,6 +128,7 @@ final class ReaderController extends Controller {
             $params['sectionMessage']=$this->l10n->t('This section is encrypted. Open an authorized copy in a reader that supports its protection.');
         }
         Util::addStyle('library', 'library-reader-v4');
+        Util::addStyle('library', 'reader-parity');
         Util::addScript('library', 'library-reader-v4');
         Util::addScript('library', 'library-reader-return-v1');
         return new TemplateResponse('library', 'reader', $params, TemplateResponse::RENDER_AS_USER, $status, self::HEADERS);
