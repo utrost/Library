@@ -26,6 +26,18 @@ final class OpdsLibrary {
         return $this->urls->linkToRouteAbsolute('library.opds.index', $query);
     }
 
+    private function searchLink(string $view, int $group): string {
+        return $this->url(['view'=>$view] + ($group ? ['group'=>$group] : [])) . '&q={searchTerms}';
+    }
+
+    /** Preserve the selected shelf, list or author when a client discovers OpenSearch inside it. */
+    public function searchTemplate(string $uid, string $view, int $group): string {
+        if ($group === 0 && $view === 'books') return $this->searchLink($view, $group);
+        if ($group < 1 || ($view !== 'shared' && !isset(self::DIRECTORIES[$view]))) throw new \InvalidArgumentException();
+        if ($view === 'shared' && !$this->sharing->visibleGrant($uid, $group)) throw new \OutOfBoundsException();
+        return $this->searchLink($view, $group);
+    }
+
     public function lease(string $uid, int $grant, int $item): ?SharedFileLease {
         return $this->files->lease($uid, $grant, $item);
     }
@@ -46,7 +58,9 @@ final class OpdsLibrary {
                 if ($key !== 'root') $entries[] = $this->directory($label, ['view'=>$key], $key==='books');
             }
         } elseif (!$acquisition && $view === 'shared') {
-            foreach ($this->sharing->received($uid) as $grant) {
+            $grants = $this->sharing->receivedPage($uid, $after);
+            $next = $grants['nextCursor'];
+            foreach ($grants['items'] as $grant) {
                 if ($grant['status'] === 'ready') $entries[] = $this->directory($grant['scopeName'] ?: $grant['rootLabel'],
                     ['view'=>'shared','group'=>$grant['id']], true);
             }
@@ -79,7 +93,8 @@ final class OpdsLibrary {
         }
         $query = array_filter(compact('view','group','after','q'), static fn($v) => $v !== '' && $v !== 0);
         return ['title'=>$labels[$view], 'self'=>$this->url($query), 'acquisition'=>$acquisition, 'entries'=>$entries,
-            'next'=>$next === null ? null : $this->url(array_merge($query,['after'=>$next]))];
+            'searchTemplate'=>$this->searchLink($group > 0 ? $view : 'books', $group),
+            'searchLabel'=>$this->l10n->t('Search'), 'next'=>$next === null ? null : $this->url(array_merge($query,['after'=>$next]))];
     }
 
     private function directory(string $title, array $query, bool $acquisition): array {

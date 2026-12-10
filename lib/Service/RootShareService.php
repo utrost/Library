@@ -464,19 +464,31 @@ final class RootShareService {
 
     /** @return array<int, array<string, mixed>> */
     public function received(string $recipient): array {
+        return $this->receivedPage($recipient, 0, 100)['items'];
+    }
+
+    /** @return array{items:array<int,array<string,mixed>>,nextCursor:?int} */
+    public function receivedPage(string $recipient, int $before, int $limit = 24): array {
+        $limit = max(1, min(100, $limit));
+        $parameters = [$recipient];
+        $cursor = '';
+        if ($before > 0) {
+            $cursor = ' AND s.id < ?';
+            $parameters[] = $before;
+        }
         $result = $this->db->executeQuery('SELECT s.*,r.path,r.label,r.enabled FROM *PREFIX*library_root_shares s '
             . 'INNER JOIN *PREFIX*library_roots r ON r.id=s.root_id AND r.user_id=s.owner_user_id AND r.enabled=TRUE '
-            . 'WHERE s.recipient_user_id=? AND s.revoked_at IS NULL ORDER BY s.id DESC LIMIT 101', [$recipient]);
-        $rows = $result->fetchAll();
-        $result->closeCursor();
+            . 'WHERE s.recipient_user_id=? AND s.revoked_at IS NULL' . $cursor
+            . ' ORDER BY s.id DESC LIMIT ' . ($limit + 1), $parameters);
+        try { $rows = $result->fetchAll(); } finally { $result->closeCursor(); }
         $visible = [];
-        foreach (array_slice($rows, 0, 100) as $row) {
+        foreach (array_slice($rows, 0, $limit) as $row) {
             $grant = $this->presentGrant($row);
             if (in_array($grant['status'], ['ready', 'awaiting-acceptance'], true)) {
                 $visible[] = $grant;
             }
         }
-        return $visible;
+        return ['items'=>$visible, 'nextCursor'=>count($rows) > $limit ? (int)$rows[$limit - 1]['id'] : null];
     }
 
     /** @return array<string, mixed>|null */
