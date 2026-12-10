@@ -298,3 +298,9 @@ scripts:
     tags: [sharing, regression]
     file: tests/gui/sharing/library-only-books.spec.ts
     command: npm run test:gui -- tests/gui/sharing/library-only-books.spec.ts
+
+  pdf-ocr-review:
+    description: 'Review a PDF selection and reopen its OCR history on desktop and mobile.'
+    tags: [details, ocr, regression]
+    file: tests/gui/details/ocr-workflow.spec.ts
+    command: npm run test:gui -- tests/gui/details/ocr-workflow.spec.ts
