@@ -2375,6 +2375,7 @@ OC.L10N.register(
         "Previous screen": "Vorheriger Bildschirminhalt",
         "Next screen": "Nächster Bildschirminhalt",
         "Device access": "Gerätezugriff",
+        "RustReader linked notes": "Verknüpfte Notizen mit RustReader",
         "RustReader passage exchange": "Lesestellen mit RustReader austauschen",
         "Synced reading places": "Synchronisierte Lesestellen",
         "Check synced places": "Synchronisierte Lesestellen abrufen",
