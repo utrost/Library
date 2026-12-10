@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 ATOM = "{http://www.w3.org/2005/Atom}"
 ACQUIRE = "http://opds-spec.org/acquisition"
 THUMB = "http://opds-spec.org/image/thumbnail"
-TITLE = "Étoiles & <Lunes> 星"
+TITLE = "Étoiles & <Lunes> 星 #1 (β)"
 
 
 def corpus(directory):
@@ -185,6 +185,9 @@ def run(args):
             assert "{searchTerms}" in search
             matches = feed(search.replace("{searchTerms}", requests.utils.quote("Étoiles")))
             assert [entry.findtext(ATOM + "title") for entry in matches.findall(ATOM + "entry")] == [TITLE]
+            for term in ["étoiles", "#1 (Β)"]:
+                hits = feed(search.replace("{searchTerms}", requests.utils.quote(term)))
+                assert [e.findtext(ATOM + "title") for e in hits.findall(ATOM + "entry")] == [TITLE]
             assert not feed(search.replace("{searchTerms}", "Mixed")).findall(ATOM + "entry"), "An unselected title was searchable"
             acquired = href(matches.find(ATOM + "entry"), ACQUIRE)
             with get(acquired) as shared_file:
