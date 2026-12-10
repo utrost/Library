@@ -1,0 +1,112 @@
+<script setup>
+import { onMounted, onBeforeUnmount, ref } from 'vue'
+import { generateUrl } from '@nextcloud/router'
+import { t } from '@nextcloud/l10n'
+import { confirmAction } from '../confirm-action.js'
+
+const props=defineProps({ bookId:[String,Number], itemIds:{type:Array,default:()=>[]}, filters:Object, requestToken:String })
+const emit=defineEmits(['close'])
+const opened=ref(!props.bookId), busy=ref(false), error=ref(''), detail=ref(null), recent=ref([]), batch=ref(null)
+const selection=ref(null), scope=ref(props.itemIds.length?'selected':'matching'), path=ref(''), language=ref('')
+const review=ref(null), page=ref(1)
+let timer
+const labels={unchecked:t('library','Unchecked'),needs_ocr:t('library','Needs OCR'),needs_review:t('library','Needs review'),looks_usable:t('library','Looks usable'),
+  pending:t('library','Pending'),sent:t('library','Sent and awaiting review'),review:t('library','In review'),assessed:t('library','Checked'),failed:t('library','Failed'),kept:t('library','Copy kept'),replaced:t('library','Replaced'),restored:t('library','Restored'),applying:t('library','Applying'),skipped:t('library','Skipped'),cancelled:t('library','Cancelled'),rejected:t('library','Rejected'),
+  readable:t('library','Readable text'),image:t('library','Image with little text'),scan:t('library','Scanned text'),sparse:t('library','Sparse page'),damaged:t('library','Damaged text layer')}
+async function api(command,data={}) {
+  const url=generateUrl('/apps/library/api/'+(command==='matching'?'ocr-selection':'ocr/'+command))
+  const res=await fetch(url,{method:'POST',credentials:'same-origin',headers:{requesttoken:props.requestToken,'Content-Type':'application/json'},body:JSON.stringify(data)})
+  const result=await res.json()
+  if(!res.ok) throw new Error(result.error || t('library','Request failed'))
+  return result
+}
+async function run(action) {
+  if(busy.value) return
+  busy.value=true;error.value=''
+  try {await action()} catch(e){error.value=e.message} finally{busy.value=false}
+}
+async function refresh(){
+  if(props.bookId) detail.value=await api('detail',{item:Number(props.bookId)})
+  else recent.value=await api('recent')
+  if(batch.value) batch.value=await api('show',{batch:batch.value.batch,page:page.value})
+}
+function toggle(e) {opened.value=e.target.open;if(opened.value) run(refresh)}
+onMounted(()=>{if(opened.value)run(refresh);timer=setInterval(()=>{if(opened.value && batch.value?.counts.pending && !busy.value)run(refresh)},5000)})
+onBeforeUnmount(()=>clearInterval(timer))
+async function prepare(){selection.value=props.bookId?[Number(props.bookId)]:scope.value==='selected'?[...props.itemIds]:(await api('matching',props.filters)).ids}
+async function start(action){batch.value=await api('start',{action,ids:selection.value,path:path.value,language:language.value});page.value=1;selection.value=null;review.value=null;await refresh()}
+async function show(id,n=1){page.value=n;review.value=null;batch.value=await api('show',{batch:id,page:n})}
+async function decide(row,action){
+  if(['replace','restore'].includes(action) && !await confirmAction(action==='replace'?t('library','Replace the original PDF with this reviewed file?'):t('library','Restore the verified original PDF?'),action==='replace'?t('library','Replace original'):t('library','Restore')))return
+  const result=await api(action,{task:row.id,reviewId:review.value?.data.reviewId || row.reviewId || ''})
+  if(action==='review')review.value={id:row.id,data:result}
+  else {review.value=null;await refresh()}
+}
+</script>
+<template>
+<details class="library-full-details-card library-ocr" :open="opened" @toggle="toggle">
+  <summary>{{ t('library','PDF OCR') }}</summary>
+  <section v-if="opened" :aria-busy="busy">
+    <p v-if="error" role="alert">{{ error }}</p>
+    <p v-if="busy" role="status">{{ t('library','Updating…') }}</p>
+    <template v-if="detail">
+      <strong>{{ labels[detail.quality] }}</strong> · {{ detail.manual?t('library','Manual decision'):t('library','Automatic assessment') }}
+      <p v-if="detail.stale">{{ t('library','The source has changed since its assessment.') }}</p>
+      <ul v-if="detail.evidence?.samples"><li v-for="s in detail.evidence.samples" :key="s.page">{{ s.page }} · {{ labels[s.reason] }} {{ s.snippet }}</li></ul>
+      <button v-for="choice in ['needs_ocr','looks_usable']" :key="choice" type="button" :disabled="busy" @click="run(async()=>{ detail=await api('mark',{item:Number(bookId),etag:detail.etag,quality:choice}) })">{{ t('library','Mark as') }} {{ labels[choice] }}</button>
+      <p v-for="r in detail.history" :key="r.id"><button type="button" @click="run(()=>show(r.batch))">{{ labels[r.status] }} · {{ new Date(Number(r.created)*1000).toLocaleString() }}</button></p>
+    </template>
+    <label v-if="!bookId">{{ t('library','Selection') }}
+      <select v-model="scope" @change="selection=null"><option value="selected">{{ t('library','Selected books') }} ({{ itemIds.length }})</option><option value="matching">{{ t('library','All matching PDFs') }}</option></select>
+    </label>
+    <button type="button" :disabled="busy" @click="run(prepare)">{{ t('library','Review selection') }}</button>
+    <div v-if="selection">
+      <p>{{ t('library','Books in selection') }}: {{ selection.length }}</p>
+      <button type="button" :disabled="busy || !selection.length" @click="run(()=>start('assess'))">{{ t('library','Check PDF text quality') }}</button>
+      <label>{{ t('library','Existing working folder in Files, outside your shelves') }}<input v-model.trim="path" :placeholder="'/OCR'"></label>
+      <label>{{ t('library','Recognition languages (optional)') }}<input v-model.trim="language"></label>
+      <button type="button" :disabled="busy || !selection.length || !path" @click="run(()=>start('export'))">{{ t('library','Send copies to FineReader') }}</button>
+    </div>
+    <p v-for="r in recent" :key="r.batch"><button type="button" @click="run(()=>show(r.batch))">{{ r.action==='export'?'FineReader':t('library','Check PDF text quality') }} · {{ new Date(Number(r.started)*1000).toLocaleString() }} ({{ r.total }})</button></p>
+    <section v-if="batch">
+      <p role="status"><span v-for="(n,status) in batch.counts" :key="status">{{ labels[status] }}: {{ n }} · </span></p>
+      <p v-if="batch.rows[0]?.path">{{ batch.rows[0].path }} — {{ t('library','Open PDFs from {input}. Export separate searchable PDFs to {output} using their original filenames.', {input:'To process',output:'Results'}) }}</p>
+      <button v-if="batch.counts.pending" type="button" @click="run(async()=>{await api('cancel',{batch:batch.batch});await refresh()})">{{ t('library','Cancel pending') }}</button>
+      <ul><li v-for="row in batch.rows" :key="row.id">
+        <strong>{{ row.name || row.item_id }}</strong> · {{ labels[row.status] }} {{ row.error }}
+        <small v-if="row.tool"> · {{ row.tool }} <span v-if="row.language">({{ row.language }})</span></small>
+        <time v-if="row.decided" :datetime="new Date(Number(row.decided)*1000).toISOString()"> · {{ new Date(Number(row.decided)*1000).toLocaleString() }}</time>
+        <small v-if="row.returnAs"> · {{ row.returnAs }}</small>
+        <a v-if="row.returnedId" :href="generateUrl('/f/{id}',{id:row.returnedId})">{{ t('library','Open searchable copy') }}</a>
+        <button v-if="['sent','review'].includes(row.status)" type="button" @click="run(()=>decide(row,'review'))">{{ t('library','Compare returned PDF') }}</button>
+        <button v-if="['sent','review'].includes(row.status)" type="button" @click="run(()=>decide(row,'reject'))">{{ t('library','Reject') }}</button>
+        <button v-if="['failed','cancelled'].includes(row.status)" type="button" @click="run(()=>decide(row,'retry'))">{{ t('library','Retry') }}</button>
+        <button v-if="row.status==='replaced'" type="button" @click="run(()=>decide(row,'restore'))">{{ t('library','Restore') }}</button>
+        <button v-if="row.status==='applying'" type="button" @click="run(()=>decide(row,'replace'))">{{ t('library','Resume replacement') }}</button>
+        <div v-if="review?.id===row.id">
+          <p>{{ t('library','Page count') }}: {{ review.data.before.pages }} → {{ review.data.after.pages }}</p>
+          <p>{{ t('library','Changed metadata or document features') }}: {{ review.data.changed.join(', ') || '—' }}</p>
+          <p v-if="review.data.removed.length"><strong>{{ t('library','Missing from the returned PDF') }}</strong> · {{ review.data.removed.join(', ') }}</p>
+          <ul v-if="review.data.changed.some(k=>review.data.before.examples[k] || review.data.after.examples[k])">
+            <li v-for="k in review.data.changed.filter(k=>review.data.before.examples[k] || review.data.after.examples[k])" :key="k">
+              {{ k }} · {{ review.data.before.examples[k] || '—' }} → {{ review.data.after.examples[k] || '—' }}
+            </li>
+          </ul>
+          <p v-if="review.data.before.incomplete || review.data.after.incomplete">{{ t('library','Some metadata could not be compared.') }}</p>
+          <table><thead><tr><th>{{ t('library','Page') }}</th><th>{{ t('library','Original') }}</th><th>{{ t('library','Returned PDF') }}</th></tr></thead><tbody><tr v-for="s in review.data.before.samples" :key="s.page"><th>{{ s.page }}</th><td>{{ labels[s.reason] }} · {{ s.snippet }}</td><td>{{ review.data.after.samples.find(a=>a.page===s.page)?.snippet || '—' }}</td></tr></tbody></table>
+          <button type="button" class="primary" @click="run(()=>decide(row,'keep'))">{{ t('library','Keep searchable copy') }}</button>
+          <button v-if="review.data.canReplace" type="button" @click="run(()=>decide(row,'replace'))">{{ t('library','Replace original') }}</button>
+        </div>
+      </li></ul>
+      <button v-if="page>1" type="button" @click="run(()=>show(batch.batch,page-1))">{{ t('library','Previous') }}</button>
+      <button v-if="page*50<Object.values(batch.counts).reduce((s,n)=>s+Number(n),0)" type="button" @click="run(()=>show(batch.batch,page+1))">{{ t('library','Next') }}</button>
+    </section>
+    <button v-if="!bookId" type="button" @click="emit('close')">{{ t('library','Close') }}</button>
+  </section>
+</details>
+</template>
+<style scoped>
+.library-ocr { margin-block: .5rem; padding: .75rem; overflow-wrap: anywhere }
+.library-ocr label,.library-ocr input {display:block;max-width:100%}
+.library-ocr td {vertical-align:top;white-space:normal}
+</style>

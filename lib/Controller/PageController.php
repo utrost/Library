@@ -31,8 +31,8 @@ use Throwable;
 
 class PageController extends Controller {
     private const APP_VERSION = '0.4.0-rc.2';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-4-0-rc-2-compact-list-table-cover-96-fit-v17';
-    public const VUE_STYLE_ASSET = 'library-vue-0-4-0-rc-2-compact-list-table-cover-96-fit-v17';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-4-0-rc-2-compact-list-table-cover-96-fit-v18';
+    public const VUE_STYLE_ASSET = 'library-vue-0-4-0-rc-2-compact-list-table-cover-96-fit-v18';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -400,6 +400,18 @@ class PageController extends Controller {
         catch (\OCP\Files\NotFoundException) { return new JSONResponse(['error'=>'File or shelf unavailable'], 404); }
     }
 
+    #[NoAdminRequired]
+    public function ocrSelection(): JSONResponse {
+        $uid=$this->userSession->getUser()?->getUID();
+        if ($uid===null) return new JSONResponse([],404);
+        $filters=$this->catalogueFiltersFromRequest();
+        if ($filters['format']!=='' && strtolower($filters['format'])!=='pdf') return new JSONResponse(['ids'=>[]]);
+        $filters['format']='pdf';
+        if ($filters['tag']!=='') $filters['taggedFileIds']=$this->fileTagService->fileIdsForExactVisibleTag($filters['tag']);
+        if ($this->itemService->countCatalogue($uid,$filters)>2000) return new JSONResponse(['error'=>'Narrow your search to 2000 PDFs or fewer'],409);
+        return new JSONResponse(['ids'=>$this->itemService->filingSelection($uid,$filters)],200,['Cache-Control'=>'private, no-store']);
+    }
+
     private function catalogueFiltersFromRequest(): array {
         return [
             'q' => trim((string)$this->request->getParam('q', '')),
@@ -419,6 +431,8 @@ class PageController extends Controller {
             'shelf' => trim((string)$this->request->getParam('shelf', '')),
             'folder' => trim((string)$this->request->getParam('folder', '')),
             'status' => $this->normalizeScalarFilter($this->request->getParam('status', '')),
+            'ocrQuality' => $this->request->getParam('ocrQuality', ''),
+            'ocrDispatch' => $this->request->getParam('ocrDispatch', ''),
             'workflowStatus' => trim((string)$this->request->getParam('workflowStatus', '')),
             'subject' => trim((string)$this->request->getParam('subject', '')),
             'classification' => trim((string)$this->request->getParam('classification', '')),
@@ -802,7 +816,7 @@ class PageController extends Controller {
      */
     private function paginationUrl(array $activeFilters, array $pagination, int $page, string $cursor = ''): string {
         $query = [];
-        foreach (['q', 'searchScope', 'view', 'type', 'publisher', 'publication', 'year', 'creator', 'authorId', 'seriesId', 'genreId', 'format', 'tag', 'shelf', 'folder', 'status', 'workflowStatus', 'subject', 'classification', 'scannerConflicts', 'starred', 'recentlyOpened', 'markedForDeletion', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'sort'] as $param) {
+        foreach (['q', 'searchScope', 'view', 'type', 'publisher', 'publication', 'year', 'creator', 'authorId', 'seriesId', 'genreId', 'format', 'tag', 'shelf', 'folder', 'status', 'ocrQuality', 'ocrDispatch', 'workflowStatus', 'subject', 'classification', 'scannerConflicts', 'starred', 'recentlyOpened', 'markedForDeletion', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'sort'] as $param) {
             $value = trim((string)($activeFilters[$param] ?? ''));
             if ($value !== '' && !($param === 'sort' && $value === 'title') && !($param === 'view' && $value === 'compact')) {
                 $query[$param] = $value;

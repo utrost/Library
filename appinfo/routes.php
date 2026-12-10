@@ -34,6 +34,8 @@ return [
         ['name' => 'inference_batch#undo', 'url' => '/api/inference/batches/{batchId}/undo', 'verb' => 'POST'],
         ['name' => 'inference_batch#discard', 'url' => '/api/inference/batches/{batchId}/discard', 'verb' => 'POST'],
 
+        ['name'=>'ocr#action','url'=>'/api/ocr/{command}','verb'=>'POST'],
+        ['name'=>'page#ocrSelection','url'=>'/api/ocr-selection','verb'=>'POST'],
         ['name'=>'filing#action','url'=>'/api/filing/{command}','verb'=>'POST'],
         ['name'=>'page#previewFilteredFiling','url'=>'/api/filing-matching-preview','verb'=>'POST'],
         ['name' => 'page#index', 'url' => '/', 'verb' => 'GET'],

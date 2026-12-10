@@ -5,6 +5,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DATABASE_XML = ROOT / "appinfo" / "database.xml"
 
 EXPECTED_TABLES = {
+    '*dbprefix*library_ocr_state': {'fields': {'user_id','item_id','file_id','etag','quality','manual','evidence'}, 'indexes': {'primary'}},
+    '*dbprefix*library_ocr_tasks': {'fields': {'id','batch','user_id','action','status','item_id','etag','file_id','created','payload'}, 'indexes': {'primary','lib_ocr_pending','lib_ocr_item','lib_ocr_batch'}},
     '*dbprefix*library_lookup_quota': {'fields': {'provider', 'next_at_ms'}, 'indexes': {'library_lookup_quota_pk'}},
     '*dbprefix*library_root_shares': {
         'fields': {'id', 'owner_user_id', 'recipient_user_id', 'root_id', 'root_file_id', 'managed_share_id', 'recovery_token', 'access_mode', 'scope_name', 'revoked_at', 'created_at'},

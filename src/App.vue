@@ -58,10 +58,14 @@ import NcActions from '@nextcloud/vue/components/NcActions'
 import NcActionLink from '@nextcloud/vue/components/NcActionLink'
 import NcContent from '@nextcloud/vue/components/NcContent'
 import MetadataBatchLookup from './components/MetadataBatchLookup.vue'
+import OcrWorkbench from './components/OcrWorkbench.vue'
+import OcrFilters from './components/OcrFilters.vue'
+const ocrOpen = ref(false)
 import FilingWorkbench from './components/FilingWorkbench.vue'
 import CurationWorkbench from './components/CurationWorkbench.vue'
 import HomeDashboard from './components/HomeDashboard.vue'
 const filingOpen = ref(new URLSearchParams(window.location.search).has('filing'))
+function closeOcr() { ocrOpen.value=false; window.location.reload() }
 function closeFiling(refresh) {
   filingOpen.value = false
   if (refresh) window.location.reload()
@@ -217,6 +221,8 @@ const activeFilters = reactive({
   shelf: catalogueState.activeFilters?.shelf || '',
   folder: catalogueState.activeFilters?.folder || '',
   status: catalogueState.activeFilters?.status || '',
+  ocrQuality: catalogueState.activeFilters?.ocrQuality || '',
+  ocrDispatch: catalogueState.activeFilters?.ocrDispatch || '',
   workflowStatus: catalogueState.activeFilters?.workflowStatus || '',
   subject: catalogueState.activeFilters?.subject || '',
   classification: catalogueState.activeFilters?.classification || '',
@@ -660,6 +666,7 @@ const filterLabels = {
   shelf: 'Shelf',
   folder: 'Folder',
   status: 'Scan status',
+  ocrQuality: 'OCR status', ocrDispatch: 'FineReader batch',
   workflowStatus: 'Reading status',
   subject: 'Subject',
   classification: 'Classification',
@@ -704,6 +711,8 @@ const chipValueLabels = {
     format: 'Format',
     workflowStatus: 'Reading status',
   },
+  ocrQuality: { unchecked:'Unchecked', needs_ocr:'Needs OCR', needs_review:'Needs review', looks_usable:'Looks usable' },
+  ocrDispatch: { sent:'Sent and awaiting review', unsent:'Not awaiting review' },
   view: {
     compact: 'Covers',
     list: 'List',
@@ -797,7 +806,7 @@ const activeFilterCount = computed(() => activeFilterChips.value.length)
 const filterGroups = Object.freeze([
   { key: 'content', label: 'Content', keys: ['q', 'searchScope', 'type', 'publisher', 'publication', 'year', 'language', 'creator', 'authorId', 'seriesId', 'genreId', 'format', 'subject', 'classification', 'tag'] },
   { key: 'location', label: 'Location', keys: ['shelf', 'folder'] },
-  { key: 'review', label: 'Review', keys: ['scannerConflicts', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'markedForDeletion', 'status'] },
+  { key: 'review', label: 'Review', keys: ['ocrQuality', 'ocrDispatch', 'scannerConflicts', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'markedForDeletion', 'status'] },
   { key: 'personal', label: 'Personal / display', keys: ['starred', 'recentlyOpened', 'workflowStatus'] },
 ])
 function activeGroupChips(group) {
@@ -858,7 +867,7 @@ function handleMobileFilterToggle(event) {
 
 const sidebarVisibleFilterKeys = new Set([
   'q', 'searchScope', 'sort', 'view', 'type', 'publisher', 'publication', 'year', 'creator', 'genreId', 'tag', 'format', 'shelf', 'folder',
-  'status', 'workflowStatus', 'subject', 'classification', 'scannerConflicts',
+  'status', 'ocrQuality', 'ocrDispatch', 'workflowStatus', 'subject', 'classification', 'scannerConflicts',
 ])
 const sidebarHiddenFilters = computed(() => Object.entries(canonicalReviewFilters(activeFilters))
   .filter(([key, value]) => !sidebarVisibleFilterKeys.has(key) && String(value || '').trim() !== '')
@@ -2411,6 +2420,7 @@ async function toggleStar(item, event) {
             </fieldset><fieldset class="library-filter-group" data-library-filter-group="location"><legend>{{ t('library', 'Location') }}</legend><label>{{ t('library', 'Shelf') }}<select v-model="activeFilters.shelf" name="shelf" @change="submitFiltersNow($event)"><option value="">{{ t('library', 'All shelves') }}</option><option v-for="shelf in shelves" :key="shelf" :value="shelf">{{ shelf }}</option></select></label>
             <div class="library-folder-filter"><label for="library-folder-search">{{ t('library', 'Folder') }}</label><input id="library-folder-search" v-model="folderSearch" type="search" name="folderSearch" autocomplete="off" :placeholder="t('library', 'Type at least 3 path characters')" :title="t('library', 'Select an exact folder path')" role="combobox" aria-autocomplete="list" :aria-activedescendant="activeSuggestionId('desktop', 'folder')" aria-controls="library-folder-suggestions" :aria-expanded="folderSearchFocused && folderSuggestions.length > 0 ? 'true' : 'false'" @focus="openSuggestionFacet('folder')" @input="openSuggestionFacet('folder')" @blur="setFacetSuggestionFocus('folder', false)" @keydown="handleSuggestionKeydown($event, 'folder')"><ul v-if="folderSearchFocused && folderSuggestions.length > 0" id="library-folder-suggestions" class="library-folder-suggestions" role="listbox"><li v-for="(folder, index) in folderSuggestions" :id="suggestionOptionId('desktop', 'folder', index)" :key="folder" role="option" :aria-selected="suggestionActiveIndexes.folder === index"><button type="button" class="library-folder-suggestion" @mousedown.prevent @click="selectFolderSuggestion(folder, $event)">{{ folder }}</button></li></ul><small v-if="folderSearchFocused && folderSearch.trim() && folderSearch.trim().length < 3" role="status">{{ t('library', 'Type at least {count} characters.', { count: 3 }) }}</small><small v-else-if="suggestionStatus.folder.loading" role="status">{{ t('library', 'Searching…') }}</small><p v-else-if="suggestionStatus.folder.error" role="alert">{{ suggestionStatus.folder.error }} <button type="button" @click="retryFacet('folder')">{{ t('library', 'Retry') }}</button></p><small v-else-if="folderSearchFocused && folderSearch.trim().length >= 3 && !folderSuggestions.length" role="status">{{ t('library', 'No matches found.') }}</small><button type="submit" class="button secondary library-folder-apply" :class="pendingApplyClass('folder')">{{ t('library', 'Apply folder') }}</button></div>
             </fieldset><fieldset class="library-filter-group" data-library-filter-group="review"><legend>{{ t('library', 'Review') }}</legend><label>{{ t('library', 'Scan status') }}<select v-model="activeFilters.status" name="status" @change="submitFiltersNow($event)"><option value="">{{ t('library', 'All scan statuses') }}</option><option v-for="status in scanStatuses" :key="status" :value="status">{{ status }}</option></select></label>
+            <OcrFilters v-model:quality="activeFilters.ocrQuality" v-model:dispatch="activeFilters.ocrDispatch" @change="submitFiltersNow($event)" />
             <label>{{ t('library', 'Reading status') }}<select v-model="activeFilters.workflowStatus" name="workflowStatus" @change="submitFiltersNow($event)"><option value="">{{ t('library', 'All reading statuses') }}</option><option v-for="status in workflowStatuses" :key="status.value" :value="status.value">{{ t('library', status.label) }}</option></select></label>
             <label>{{ t('library', 'Suggested updates') }}<select v-model="activeFilters.scannerConflicts" name="scannerConflicts" @change="submitFiltersNow($event)"><option value="">{{ t('library', 'All metadata') }}</option><option value="1">{{ t('library', 'Suggested updates') }}</option></select></label>
             </fieldset><fieldset class="library-filter-group" data-library-filter-group="personal"><legend>{{ t('library', 'Personal / display') }}</legend></fieldset><button type="submit" class="button primary">{{ t('library', 'Apply filters') }}</button>
@@ -2425,7 +2435,8 @@ async function toggleStar(item, event) {
     <NcAppContent>
       <DeletionNotice />
   <div id="library-app" class="library-vue-catalogue library-app" :lang="catalogueState.language || 'en'" :dir="catalogueState.direction || 'ltr'" tabindex="-1">
-  <FilingWorkbench v-if="filingOpen" :item-ids="selectedItemIds" :filters="activeFilters" :request-token="requestToken" @close="closeFiling" />
+  <OcrWorkbench v-if="ocrOpen" :item-ids="selectedItemIds" :filters="activeFilters" :request-token="requestToken" @close="closeOcr" />
+  <FilingWorkbench v-else-if="filingOpen" :item-ids="selectedItemIds" :filters="activeFilters" :request-token="requestToken" @close="closeFiling" />
   <CurationWorkbench v-else-if="curationOpen" :request-token="requestToken" :item-ids="selectedItemIds" @close="closeCuration()" @lookup="openIncomingLookup" @changed="batchLookupChanged = true" />
   <MetadataBatchLookup v-else-if="batchLookupOpen" :item-ids="selectedItemIds.length ? selectedItemIds : readCurationContext().selected" :return-to-incoming="returningToIncoming()" :request-token="requestToken" @changed="batchLookupChanged = true" @close="closeBatchLookup" />
   <PossibleDuplicates v-else-if="isDuplicates" :request-token="requestToken" :review-url="reviewUrl" />
@@ -2618,7 +2629,8 @@ async function toggleStar(item, event) {
         <fieldset class="library-mobile-filter-group">
           <legend>{{ t('library', 'Review') }}</legend>
           <label>{{ t('library', 'Scan status') }}<select v-model="activeFilters.status" name="status" @change="submitFiltersNow($event)"><option value="">{{ t('library', 'All scan statuses') }}</option><option v-for="status in scanStatuses" :key="`mobile-scan-${status}`" :value="status">{{ status }}</option></select></label>
-          <label>{{ t('library', 'Reading status') }}<select v-model="activeFilters.workflowStatus" name="workflowStatus" @change="submitFiltersNow($event)"><option value="">{{ t('library', 'All reading statuses') }}</option><option v-for="status in workflowStatuses" :key="`mobile-workflow-${status.value}`" :value="status.value">{{ t('library', status.label) }}</option></select></label>
+          <OcrFilters v-model:quality="activeFilters.ocrQuality" v-model:dispatch="activeFilters.ocrDispatch" @change="submitFiltersNow($event)" />
+            <label>{{ t('library', 'Reading status') }}<select v-model="activeFilters.workflowStatus" name="workflowStatus" @change="submitFiltersNow($event)"><option value="">{{ t('library', 'All reading statuses') }}</option><option v-for="status in workflowStatuses" :key="`mobile-workflow-${status.value}`" :value="status.value">{{ t('library', status.label) }}</option></select></label>
           <label>{{ t('library', 'Suggested updates') }}<select v-model="activeFilters.scannerConflicts" name="scannerConflicts" @change="submitFiltersNow($event)"><option value="">{{ t('library', 'All metadata') }}</option><option value="1">{{ t('library', 'Suggested updates') }}</option></select></label>
         </fieldset>
         <fieldset class="library-mobile-filter-group">
@@ -2724,6 +2736,7 @@ async function toggleStar(item, event) {
     </section>
 
     <div class="library-catalogue-status-row">
+      <button type="button" @click="ocrOpen = true">{{ t('library','PDF OCR') }}</button>
       <button type="button" @click="filingOpen = true">{{ t('library', 'Move to shelf or folder…') }}</button>
       <div v-if="items.length" class="library-result-selection"><label class="library-select-visible"><input type="checkbox" :checked="visibleSelectedCount === items.length" :indeterminate="visibleSelectedCount > 0 && visibleSelectedCount < items.length" @change="selectVisibleItems"><span :title="t('library', 'Select all publications on this page')">{{ t('library', 'Select this page') }}</span></label></div>
       <p class="library-muted library-filter-result-summary"><span class="hidden-visually">{{ t('library', 'Showing') }}{{ ' ' }}</span>{{ pagination.from }}–{{ pagination.to }}<template v-if="pagination.total !== null">{{ ' ' }}{{ t('library', 'of') }}{{ ' ' }}{{ pagination.total }}</template>{{ ' ' }}<span class="hidden-visually">{{ t('library', 'catalogue items') }}</span></p>
