@@ -134,6 +134,18 @@ async function run() {
         await find('viewport').press('ArrowLeft'); await ready(6)
         await find('viewport').press('Home'); await ready(1)
         assert.equal(await frame.locator('.fixed-row').count(),1)
+        // A leftward swipe in a right-to-left spread goes back, and the wheel turns at the fitted edge.
+        await find('viewport').focus()
+        await find('viewport').press('ArrowLeft'); await ready(2)
+        await find('viewport').evaluate(v => {
+            const touch = x => new Touch({identifier:1,target:v,clientX:x,clientY:100})
+            v.dispatchEvent(new TouchEvent('touchstart',{touches:[touch(220)],bubbles:true}))
+            v.dispatchEvent(new TouchEvent('touchend',{changedTouches:[touch(50)],bubbles:true}))
+        })
+        await ready(1)
+        await find('viewport').hover()
+        await page.mouse.wheel(0,160)
+        await ready(2)
         await find('layout').selectOption('continuous')
         await jump(350); await ready(350)
         await page.setViewportSize({width:390,height:720})
@@ -151,6 +163,16 @@ async function run() {
             const docker = (...args) => execFileSync('docker',args,{encoding:'utf8'}).trim()
             assert.equal(docker('inspect','--format','{{index .Config.Labels "library.disposable"}}',container),'personal-lists')
             const site = (...args) => docker('exec','-u','www-data','-e','LIBRARY_DISPOSABLE_FIXTURE=1',container,'php','/tmp/fixed-reader-site.php',...args)
+            // Keep a real owner-only mark in the PDF while a second account opens it.
+            await open('Atlas.pdf')
+            const privateMark = await find('fixed-reader').evaluate(async root => {
+                const c = JSON.parse(root.dataset.config)
+                const state = await (await fetch(c.marks)).json()
+                const data = {version:state.version, marks:[{page:1,text:'First',note:'Owner only',rects:[[15,495,42,512]]}]}
+                return (await fetch(c.saveMarks,{method:'POST',headers:{'Content-Type':'application/json',
+                    requesttoken:globalThis.OC?.requestToken ?? document.documentElement.dataset.requesttoken},body:JSON.stringify(data)})).status
+            })
+            assert.equal(privateMark,200)
             const {grant} = JSON.parse(site('grant'))
             {
                 const guest = await browser.newContext({baseURL})

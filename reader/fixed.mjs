@@ -155,6 +155,7 @@ export async function start(config) {
         }).catch(cause => {
             if (abort.signal.aborted) return
             row.classList.add('fixed-skipped')
+            row.style.maxWidth = width + 'px'
             host.textContent = tr(fixedReaderErrors[cause.message] || 'This page could not be read. You can try another page.')
         })
     }
@@ -253,7 +254,7 @@ export async function start(config) {
         if (!startTouch || continuous() || getSelection()?.toString()) return
         const point = event.changedTouches[0], dx = point.clientX - startTouch.clientX
         if (Math.abs(dx) > 55 && Math.abs(dx) > 2 * Math.abs(point.clientY - startTouch.clientY)
-            && viewport.scrollWidth <= viewport.clientWidth + 2) horizontal(dx < 0 ? 1 : -1)
+            && (state.fit === 'page' || viewport.scrollWidth <= viewport.clientWidth + 2)) horizontal(dx < 0 ? 1 : -1)
     }, {passive: true})
     viewport.addEventListener('wheel', event => {
         if (continuous() || event.ctrlKey || Math.abs(event.deltaY) < 12 || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return
