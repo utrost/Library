@@ -15,6 +15,7 @@ export function releaseFrontendFiles(_version) {
     'css/style.css',
     'css/library-reader-v2.css',
     'js/library-reader-v3.js',
+    'js/library-reader-return-v1.js',
     'css/dashboard.css',
     'js/library-dashboard.js',
     'css/ui-contract.css',
@@ -25,6 +26,7 @@ export function releaseFrontendFiles(_version) {
     'js/scan-progress-worker.js',
     'js/settings-operations.js',
     'js/reading-apps.js',
+    'js/reading-app-check-v1.js',
     'js/settings-folder-picker-dialog.js',
   ]
 }

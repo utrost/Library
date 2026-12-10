@@ -1,4 +1,10 @@
 scripts:
+  reader-capabilities:
+    description: Verify optional EPUB Viewer detection, Files handoff and independent private Library progress.
+    tags: [reader, settings, ownership, regression]
+    file: tests/gui/integrations/reading-capabilities.spec.ts
+    command: npm run test:gui -- tests/gui/integrations/reading-capabilities.spec.ts --project=desktop-chromium
+
   reader-access:
     description: Read from a read-only mount and verify filtered return, failure handling and revoked sharing.
     tags: [reader, navigation, ownership, regression]
