@@ -15,7 +15,7 @@ final class ReaderToolsController extends Controller {
     private const HEADERS = ['Cache-Control'=>'private, no-store'];
     public function __construct(string $appName, IRequest $request, private IUserSession $session,
         private ReadingFileAccess $access, private ReadingStateStore $states, private ReadingActivity $activity,
-        private IDBConnection $db, private RootShareService $sharing, private BookNotesService $notes, private IURLGenerator $urls) {
+        private IDBConnection $db, private RootShareService $sharing, private BookNotesService $notes, private IURLGenerator $urls, private \OCP\ICacheFactory $caches, private \OCA\Library\Service\ArchiveCoverService $workers) {
         parent::__construct($appName,$request);
     }
 
@@ -40,6 +40,87 @@ final class ReaderToolsController extends Controller {
         }
         if (!$row) throw new NotFoundException();
         return ['title'=>$row['title'],'author'=>$row['creators']];
+    }
+
+    private function pdfLease(int $item,string $revision): \OCA\Library\Service\SharedFileLease {
+        $lease=$this->access->lease($this->uid(),0,$item) ?? throw new NotFoundException();
+        if (!FixedPageSource::isPdf($lease->file) || !\OCA\Library\Reader\ReaderSource::supports($lease->file)) throw new NotFoundException();
+        if ($revision !== FixedPageSource::revision($lease->file)) throw new \DomainException();
+        return $lease;
+    }
+
+    #[NoAdminRequired]
+    #[\OCP\AppFramework\Http\Attribute\UserRateLimit(limit:30,period:60)]
+    public function ocr(int $itemId,string $revision,string $language,string $image): JSONResponse {
+        return $this->response(function () use ($itemId,$revision,$language,$image) {
+            $lease=$this->pdfLease($itemId,$revision);
+            if (!in_array($language,['eng','deu','eng+deu'],true) || strlen($image)>4194304) throw new \InvalidArgumentException();
+            $bytes=base64_decode($image,true);
+            if (!is_string($bytes) || !str_starts_with($bytes,"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR") || strlen($bytes)<32) throw new \InvalidArgumentException();
+            $dim=unpack('Nwidth/Nheight',substr($bytes,16,8));
+            if (min($dim)<1 || max($dim)>4096 || array_product($dim)>4000000) throw new \LengthException();
+            $file=tmpfile();
+            if (!$file) throw new \LengthException();
+            try {
+                if (fwrite($file,$bytes)!==strlen($bytes) || !rewind($file)) throw new \LengthException();
+                return $this->workers->research('ocr',[$language],$file);
+            } finally { fclose($file);$lease->close(); }
+        });
+    }
+
+    #[NoAdminRequired]
+    #[\OCP\AppFramework\Http\Attribute\UserRateLimit(limit:10,period:60)]
+    public function annotated(int $itemId,string $revision): \OCP\AppFramework\Http\Response {
+        try {
+            $lease=$this->pdfLease($itemId,$revision);
+            if ($lease->file->getSize()>67108864) throw new \LengthException();
+            $entries=ReaderAnnotations::read($this->states,$this->uid(),$itemId,$revision,true)['entries'];
+            $marks=array_values(array_filter($entries,static fn ($e) => $e['revision']===$revision && $e['kind']!=='bookmark'));
+            if (!$marks) throw new \LengthException();
+            $input=$lease->file->fopen('rb'); $source=tmpfile(); $notes=tmpfile(); $output=tmpfile();
+            if (!is_resource($input) || !$source || !$notes || !$output) throw new \LengthException();
+            try {
+                $size=(int)$lease->file->getSize();
+                if (stream_copy_to_stream($input,$source,$size+1)!==$size || !rewind($source)) throw new \LengthException();
+                $data=json_encode($marks,JSON_THROW_ON_ERROR);
+                if (fwrite($notes,$data)!==strlen($data) || !fflush($notes)) throw new \LengthException();
+                $this->workers->research('annotate',[stream_get_meta_data($notes)['uri'],stream_get_meta_data($output)['uri']],$source);
+                return new \OCA\Library\Http\AnnotatedPdfResponse($output);
+            } finally { fclose($input);fclose($source);fclose($notes);$lease->close(); }
+        } catch (NotFoundException|NotPermittedException) { $code=404; }
+        catch (\DomainException) { $code=409; }
+        catch (\LengthException) { $code=422; }
+        return new JSONResponse([], $code, self::HEADERS);
+    }
+
+    /** Hash only an explicitly requested, currently accessible edition. */
+    #[NoAdminRequired]
+    public function edition(int $itemId, string $revision): JSONResponse {
+        return $this->response(function () use ($itemId,$revision) {
+            $uid=$this->uid();
+            $lease=$this->access->lease($uid,0,$itemId) ?? throw new NotFoundException();
+            try {
+                $file=$lease->file;
+                if (!\OCA\Library\Reader\ReaderSource::supports($file)) throw new NotPermittedException();
+                if ($revision !== FixedPageSource::revision($file)) throw new \DomainException();
+                $size=(int)$file->getSize();
+                if ($size<1 || $size>2147483648) throw new \LengthException();
+                $cache=$this->caches->createLocal('library-passage-v1');
+                $key=hash('sha256',$uid.':'.$revision);
+                $digest=$cache->get($key);
+                if (!is_string($digest)) {
+                    $stream=$file->fopen('rb');
+                    if (!is_resource($stream)) throw new NotFoundException();
+                    try {
+                        $hash=hash_init('sha256');
+                        if (hash_update_stream($hash,$stream,$size)!==$size || fread($stream,1)!=='') throw new \DomainException();
+                        $digest=hash_final($hash);
+                    } finally { fclose($stream); }
+                    $cache->set($key,$digest,86400);
+                }
+                return ['binding'=>hash('sha256',$this->urls->getAbsoluteURL('/').':'.$key),'sha256'=>$digest,'revision'=>$revision,'file'=>strval($file->getId()),'bytes'=>$size];
+            } finally { $lease->close(); }
+        });
     }
 
     #[NoAdminRequired]

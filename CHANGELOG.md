@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added trusted-device offline reading, verified RustReader passage exchange, local dictionaries and speech, range search, selected-page PDF OCR, figure capture and annotated PDF export.
+
+
 - Find a passage in an EPUB, keep private bookmarks, highlights and notes, copy an attributed quotation, and switch between recently read books. The reader can preview an addition to a linked Nextcloud note and detects concurrent edits. Personal curation archives include annotations from Reading tools.
 
 - Read PDFs and ZIP, RAR or 7z comics in Library. Resume a page or spread, switch reading direction, search PDF text across pages and save private highlights and notes.

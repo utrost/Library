@@ -1,5 +1,5 @@
-import {patternFor} from './reading-tools.mjs'
-import {post, request} from './fixed-v2.mjs'
+import {patternFor} from './reading-tools.mjs?v=5'
+import {post, request} from './fixed-v2.mjs?v=5'
 
 const el = id => document.getElementById(id)
 function button(label, action) {
@@ -10,6 +10,7 @@ function button(label, action) {
     return node
 }
 export function pdfTools({config, source, mounted, go, restore, state, feedback, tr}) {
+    const recognized=new Map()
     const doc = source.doc
     let marks = [], markVersion, selected = [], matches = [], active = -1, generation = 0, lastQuery = ''
     let thumbnails, saving = false, reveal = false
@@ -94,7 +95,8 @@ export function pdfTools({config, source, mounted, go, restore, state, feedback,
                 const proxy = await doc.getPage(page)
                 const content = await proxy.getTextContent()
                 if (id !== generation) return
-                const value = content.items.filter(i => typeof i.str === 'string').map(i => i.str).join(' ')
+                const native = content.items.filter(i => typeof i.str === 'string').map(i => i.str).join(' ')
+                const value=native.trim()?native:(recognized.get(page)||'')
                 if (!mounted.has(page)) proxy.cleanup()
                 if (value.trim()) hasText = true
                 const base = offset - carry.length
@@ -249,7 +251,23 @@ export function pdfTools({config, source, mounted, go, restore, state, feedback,
         }
         if (event.key === 'F3' && matches.length) { event.preventDefault(); selectHit(event.shiftKey ? -1 : 1) }
     })
-    return {selection(){capture();return selected[0]}, refresh:loadMarks, paint(number) { paint(number); revealMatch(number) }, capture,
+    return {async pageText(n,signal){
+            const proxy=await doc.getPage(n)
+            try{
+                signal.throwIfAborted()
+                const content=await proxy.getTextContent()
+                signal.throwIfAborted()
+                return content.items.filter(i=>typeof i.str==='string').map(i=>i.str).join(' ').trim()||recognized.get(n)||''
+            }finally{if(!mounted.has(n))proxy.cleanup()}
+        },jumpRange(mark){
+            matches=[[{page:mark.section+1,start:mark.start,end:mark.end}]];active=-1;selectHit(1)
+        },speakText:()=>mounted.get(state.page)?.pdf?.text||recognized.get(state.page)||'',
+        speakRange(start,end){
+            const pdf=mounted.get(state.page)?.pdf
+            if(!pdf?.layer)return
+            const range=textRange(pdf.layer,start,end)
+            if(range && globalThis.CSS?.highlights)CSS.highlights.set('reading-match',new Highlight(range))
+        },recognized(n,value){if(recognized.size>=32 && !recognized.has(n)) recognized.delete(recognized.keys().next().value);recognized.set(n,value);lastQuery=''},selection(){capture();return selected[0]}, refresh:loadMarks, paint(number) { paint(number); revealMatch(number) }, capture,
         clearSelection() { selected = []; el('mark').disabled = true }}
 
 }
