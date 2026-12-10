@@ -89,7 +89,7 @@ walkJavaScript(parseJavaScript(fs.readFileSync(path.join(root, 'src/personal-lis
 const phpFiles = [
   ...fs.readdirSync(path.join(root, 'templates')).filter((name) => name.endsWith('.php')).map((name) => `templates/${name}`),
   ...fs.readdirSync(path.join(root, 'lib/Controller')).filter((name) => name.endsWith('.php')).map((name) => `lib/Controller/${name}`),
-  ...['Search','Reference','Dashboard'].flatMap(dir=>fs.readdirSync(path.join(root, 'lib',dir)).filter(name=>name.endsWith('.php')).map(name=>`lib/${dir}/${name}`)),
+  ...['Search','Reference','Dashboard','Reader'].flatMap(dir=>fs.readdirSync(path.join(root, 'lib',dir)).filter(name=>name.endsWith('.php')).map(name=>`lib/${dir}/${name}`)),
   ...fs.readdirSync(path.join(root, 'lib/Settings')).filter((name) => name.endsWith('.php')).map((name) => `lib/Settings/${name}`),
 ]
 

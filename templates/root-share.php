@@ -157,6 +157,12 @@ $messages = [
                 <?php if (!empty($book['subjects'])): ?><dt><?php p($l->t('Subjects')); ?></dt><dd><bdi dir="auto"><?php p(implode(', ', $book['subjects'])); ?></bdi></dd><?php endif; ?>
             </dl>
             <?php if (!empty($book['description'])): ?><p class="library-shared-description"><bdi dir="auto"><?php p((string)$book['description']); ?></bdi></p><?php endif; ?>
+            <?php foreach (($_['readingActivities'] ?? []) as $activity): ?>
+                <div data-library-reading-activity="<?php p(json_encode($activity, JSON_THROW_ON_ERROR)); ?>"
+                     data-item-base="<?php p($_['itemBase']); ?>" data-request-token="<?php p($_['requesttoken']); ?>">
+                    <p><bdi><?php p($activity['reader']); ?></bdi> · <?php p($activity['summary']); ?></p>
+                </div>
+            <?php endforeach; ?>
             <?php if (!empty($_['readUrl'])): ?><a class="button primary" href="<?php p($_['readUrl']); ?>"><?php p($l->t('Read in Library')); ?></a><?php endif; ?>
             <p><a class="button primary" href="<?php p((string)$_['openUrl']); ?>"<?php if (empty($_['libraryOnly'])): ?> target="_blank" rel="noopener"<?php endif; ?>><?php p(!empty($_['libraryOnly']) ? $l->t('Download shared file') : $l->t('Open in Nextcloud')); ?></a></p>
             </div>

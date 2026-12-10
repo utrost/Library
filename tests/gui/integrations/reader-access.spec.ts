@@ -72,10 +72,13 @@ for (const selected of [true,false]) {
       expect((await page.goto(url+scope))?.status()).toBe(404)
       expect((await page.request.get(url+'/image'+scope+'&resource=Book%2FArt%2Fcover.png')).status()).toBe(404)
       expect((await page.request.get(url+'/history'+scope)).status()).toBe(404)
+      expect((await page.request.get(url+'/history'+scope+'&adapter=koreader')).status()).toBe(404)
       const denied=await page.evaluate(async ({url,scope}) => (await fetch(url+'/position'+scope,{method:'POST',
         headers:{requesttoken:document.head.dataset.requesttoken!},
         body:new URLSearchParams({chapter:'0',block:'0',fraction:'0',revision:'x',version:'x'})})).status,{url,scope})
       expect(denied).toBe(404)
+      await page.goto('/apps/library/?home=1')
+      await expect(page.locator('.library-home-card a[href*="/shares/'+grant+'/books/'+item+'"]')).toHaveCount(0)
       return
     }
     await page.setViewportSize({width:360,height:720})
@@ -98,5 +101,38 @@ for (const selected of [true,false]) {
     if (selected) expect((await page.request.get(path(fixture.excludedBook)+scope)).status()).toBe(404)
     await page.getByRole('link',{name:'Back to results'}).click()
     await expect(page).toHaveURL(url=>url.pathname.endsWith('/shares/'+grant) && url.searchParams.get('search')==='Reader')
+    await page.goto('/apps/library/?home=1')
+    const card=page.locator('.library-home-card').filter({has:page.locator('a[href*="/shares/'+grant+'/books/'+item+'"]')})
+    await expect(card.getByRole('link',{name:'Resume reading'})).toHaveAttribute('href',new RegExp('grant='+grant))
+    await card.locator('.library-cover-title-button').click()
+    const activity=page.locator('.library-reading-activity').filter({hasText:'Library reader'})
+    await expect(activity).toContainText('Library reader')
+    await activity.getByText('Reading history',{exact:true}).press('Enter')
+    await expect(activity.getByRole('listitem').first()).toContainText('Current place')
+    const widget=await page.request.get('/ocs/v2.php/apps/dashboard/api/v1/widget-items?format=json&widgets[]=library&limit=7',{headers:{'OCS-APIRequest':'true'}})
+    expect((await widget.json()).ocs.data.library.some((row:{link:string}) => new URL(row.link).searchParams.get('grant')===String(grant))).toBe(true)
+
   })
 }
+
+test('selected shared book shows only the recipient’s external progress @reader', async ({page}) => {
+  test.skip(Boolean(process.env.PW_READER_REVOKED), 'Exercise the active selected grant')
+  await asRecipient(page,'reader-visitor')
+  const item=fixture.selectedBook, grant=fixture.selectedGrant
+  const base='/apps/library/items/'+item+'/read'
+  expect((await page.request.get(base+'/history?adapter=koreader')).status()).toBe(404)
+  await page.goto('/apps/library/shares/'+grant+'/books/'+item)
+  const activity=page.locator('.library-reading-activity').filter({hasText:'KOReader'})
+  await expect(activity).toContainText('37% read')
+  await activity.getByText('Reading history',{exact:true}).press('Enter')
+  await expect(activity.getByRole('listitem').first()).toContainText('Recipient device')
+  const owner=await page.context().browser()!.newContext({baseURL:process.env.PW_BASE_URL})
+  try {
+    const owned=await owner.newPage()
+    await login(owned)
+    await owned.goto('/apps/library/?details='+item)
+    await expect(owned.locator('.library-full-details-summary')).toBeVisible()
+    await expect(owned.locator('.library-reading-activity').filter({hasText:'Recipient device'})).toHaveCount(0)
+    expect((await owned.request.get(base+'/history?adapter=koreader')).status()).toBe(404)
+  } finally { await owner.close() }
+})

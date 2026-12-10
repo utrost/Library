@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- See private Library and KOReader positions in Book details, Home and the Nextcloud Dashboard. Recover an earlier checkpoint for either reader and see when a source replacement prevents exact resume.
+
 - Make chapter, passage and navigation links readable when following the Nextcloud theme, including under keyboard focus.
 
 - Check the last request and successful position sync for individual reading devices. Personal settings now show which installed readers can resume a book.
