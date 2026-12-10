@@ -117,7 +117,7 @@ function validatePhpTemplate(source, relative) {
   }
 }
 
-for (const relative of ['js/fixed-page.js', 'reader/fixed.mjs', 'reader/pdf-tools.mjs', 'js/library-dashboard.js', 'js/reading-apps.js', 'js/reading-app-check-v1.js', ...fs.readdirSync(path.join(root, 'src')).filter(file => file.endsWith('.js') && !file.endsWith('.test.js')).map(file => `src/${file}`), ...phpFiles]) {
+for (const relative of ['js/fixed-page.js', 'reader/fixed.mjs', 'reader/pdf-tools.mjs', 'reader/reading-tools.mjs', 'reader/epub-tools.mjs', 'js/library-dashboard.js', 'js/reading-apps.js', 'js/reading-app-check-v1.js', ...fs.readdirSync(path.join(root, 'src')).filter(file => file.endsWith('.js') && !file.endsWith('.test.js')).map(file => `src/${file}`), ...phpFiles]) {
   const source = fs.readFileSync(path.join(root, relative), 'utf8')
   if (/\.m?js$/.test(relative)) walkJavaScript(parseJavaScript(source, { sourceType: 'module' }))
   else {

@@ -19,9 +19,14 @@
         function preference(key) {
             try { return localStorage.getItem('library-reader-' + key) } catch { return null }
         }
-        let size = Math.max(14, Math.min(34, Number(preference('size')) || 20))
+        const prefsKey='library-reader-appearance:'+state.userKey
+        function bookPrefs() {
+            try { return JSON.parse(localStorage.getItem(prefsKey)) || {} } catch { return {} }
+        }
+        function setting(key) { return bookPrefs()[shell.dataset.item]?.[key] ?? preference(key) }
+        let size = Math.max(14, Math.min(34, Number(setting('size')) || 20))
         function selectStored(select) {
-            const value = preference(select.name)
+            const value = setting(select.name)
             if ([...select.options].some(option => option.value === value)) select.value = value
         }
         function applyAppearance() {
@@ -138,7 +143,12 @@
             recordScroll()
             applyAppearance()
             restoreLayout()
-            try { localStorage.setItem('library-reader-' + key, String(value)) } catch {}
+            try {
+                const prefs=bookPrefs()
+                const recent=Object.entries(prefs).filter(([id])=>id!==shell.dataset.item).sort((a,b)=>b[1].time-a[1].time).slice(0,23)
+                localStorage.setItem(prefsKey,JSON.stringify({...Object.fromEntries(recent),[shell.dataset.item]:{
+                    ...prefs[shell.dataset.item],[key]:String(value),time:Date.now()}}))
+            } catch {}
         }
         for (const button of appearance.querySelectorAll('[data-size]')) {
             button.addEventListener('click', () => {
@@ -239,6 +249,8 @@
             }
             location.assign(link.href)
         })
+        if (state.toolsModule) import(state.toolsModule).then(module=>module.start({...state,item:shell.dataset.item,epub:true},
+            article,view,()=>{recordScroll();return flush()},()=>captureAnchor()?.range)).catch(()=>{})
         for (const [panel, other] of [[appearance, contents], [contents, appearance]]) {
             panel.addEventListener('toggle', () => { if (panel.open) other.open = false })
         }
@@ -250,6 +262,7 @@
                 opened.querySelector('summary').focus()
                 return
             }
+            if (document.querySelector('.reader-tools-dialog[open]')) return
             if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || opened
                 || !shell.contains(document.activeElement) && document.activeElement !== document.body) return
             const rel = {ArrowLeft: 'prev', ArrowRight: 'next'}[event.key]

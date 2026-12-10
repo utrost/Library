@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Find a passage in an EPUB, keep private bookmarks, highlights and notes, copy an attributed quotation, and switch between recently read books. The reader can preview an addition to a linked Nextcloud note and detects concurrent edits. Personal curation archives include annotations from Reading tools.
+
 - Read PDFs and ZIP, RAR or 7z comics in Library. Resume a page or spread, switch reading direction, search PDF text across pages and save private highlights and notes.
 
 - Read and jump between chapters in local, reflowable EPUBs up to 2 GiB using the authorized open file. Remote or temporary-copy sources retain the 256 MiB limit.

@@ -61,7 +61,14 @@ $credential=$connections->koreader($device['login'],md5($device['password']));
 $revision=hash('sha256',$book->getId().':'.$book->getEtag());
 $point=['chapter'=>1,'block'=>42,'fraction'=>500,'total'=>2,'resource'=>hash('sha256','Book/Text/two.xhtml'),
     'textBlock'=>42,'character'=>21,'inset'=>3];
+$adapter=\OCA\Library\Reader\ReaderAnnotations::ADAPTER;
+$mark=['id'=>str_repeat('c',32),'kind'=>'note','revision'=>$revision,'section'=>1,'start'=>6,'end'=>14,
+    'quote'=>'河 · النهر','note'=>'Étude 🐟'];
 if ($mode==='export') {
+    $base=$state->read($uid,$id,$adapter)['version'];
+    $state->record($uid,$id,$adapter,$base,$book->getId(),$revision,['entries'=>[$mark]],'',bin2hex(random_bytes(16)),null,0);
+    $lost=$state->record($uid,$id,$adapter,$base,$book->getId(),$revision,['entries'=>[]],'',bin2hex(random_bytes(16)),null,0);
+    check($lost===null,'stale annotation edit rejected');
     $digest=$sync->bind($uid,$id,0);
     $sync->exchange($credential,$digest,['progress'=>'/body/DocFragment[2]/body/p[11].4','percentage'=>0.61,'device'=>'Fixture','device_id'=>'fixture']);
     $generation=$state->read($uid,$id,ReadingStateStore::EPUB)['version'];
@@ -90,9 +97,15 @@ check(count($events)===2 && $events[0]['locator']===$point && $events[1]['locato
 check($events[0]['fileId']===$book->getId() && $events[0]['revision']===$revision && $events[0]['clientTime']===1700000000,'file ID and revision remapped, original time preserved');
 check($state->read($uid,$legacyId,ReadingStateStore::EPUB)['events'][0]['locator']['fraction']===444,'legacy reading place restored independently');
 $again=import($jobs,$uid,$read);
-check(count(array_filter($again,fn($r)=>$r['status']==='applied'))===3 && $state->read($uid,$id,ReadingStateStore::EPUB)['events']===$events,'identical re-import preserves history');
+check(count(array_filter($again,fn($r)=>$r['status']==='applied'))===4 && $state->read($uid,$id,ReadingStateStore::EPUB)['events']===$events,'identical re-import preserves history');
 $digest=$sync->bind($uid,$id,0);
 check(!isset($sync->exchange($credential,$digest,null)['progress']),'imported position kept off devices');
+$annotations=$state->read($uid,$id,$adapter)['events'][0]['locator']['entries'];
+check($annotations===[$mark],'Unicode quotation, personal note and anchor restored once on destination edition');
+$row=array_values(array_filter($read,fn($r)=>$r['kind']==='reader_annotations'))[0];
+$row['data']['match']['path']='/ArchiveBooks/never-present.epub';
+$missing=import($jobs,$uid,[$row]);
+check($missing[0]['review']['error']==='file_not_found','missing destination cannot acquire an annotation');
 $proposal=$sync->restoredPlace($uid,$digest,null);
 check($proposal['percentage']===0.61,'explicit reconciliation preview');
 $sync->restoredPlace($uid,$digest,$proposal['version']);
@@ -122,6 +135,7 @@ $jobs->control($uid,$job['id'],'approve');
 $result=settle($jobs,$uid,$jobs->show($uid,$job['id']),'applying','complete');
 check($result['rows'][0]['status']==='conflict','replacement after review preserved as a conflict');
 $archive->clear($uid);
+check($state->read($uid,$id,$adapter)['events'][0]['locator']['entries']===[$mark],'clearing reading positions preserves annotations');
 check(!$state->read($uid,$id,ReadingStateStore::EPUB)['events'] && !$state->read($uid,$id,ReaderConnections::KOREADER)['events']
     && !$sync->bindings($uid) && $connections->koreader($device['login'],md5($device['password']))!==null,'clear removes positions and pairings while preserving device registration');
 check(hash('sha256',$bytes)===hash('sha256',$book->getContent()),'book bytes unchanged');

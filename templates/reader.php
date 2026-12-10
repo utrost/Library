@@ -31,6 +31,7 @@
                 <?php if ($_['chapter'] > 0): ?><a href="<?php p($_['chapterUrl'] . ($_['chapter'] - 1)); ?>" aria-label="<?php p($l->t('Previous section')); ?>">←</a><?php endif; ?>
                 <?php if ($_['chapter'] + 1 < $_['total']): ?><a href="<?php p($_['chapterUrl'] . ($_['chapter'] + 1)); ?>" aria-label="<?php p($l->t('Next section')); ?>">→</a><?php endif; ?>
             </div>
+            <button type="button" id="reading-tools" hidden><?php p($l->t('Reading tools')); ?></button>
             <details class="lr-appearance" hidden>
                 <summary><?php p($l->t('Reading appearance')); ?></summary>
                 <div class="lr-settings">
@@ -58,6 +59,8 @@
             </details>
         </nav>
         <section class="lr-scroll" tabindex="0" aria-label="<?php p($l->t('Reading area')); ?>"
+            data-tools-module="<?php p($_['toolsModule']); ?>" data-tools="<?php p($_['tools']); ?>" data-workspace="<?php p($_['workspace']); ?>" data-read="<?php p($_['read']); ?>"
+            data-text-url="<?php p($_['textUrl']); ?>" data-grant="<?php p($_['grant']); ?>" data-user-key="<?php p($_['userKey']); ?>"
             data-position="<?php p($_['position']); ?>" data-revision="<?php p($_['revision']); ?>" data-version="<?php p($_['version']); ?>"
             data-chapter="<?php p($_['chapter']); ?>" data-block="<?php p($_['block']); ?>" data-fraction="<?php p($_['fraction']); ?>"
             data-resource="<?php p($_['resource']); ?>" data-total="<?php p($_['total']); ?>" data-page-token="<?php p($_['pageToken']); ?>"

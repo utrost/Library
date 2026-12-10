@@ -72,7 +72,7 @@ required = {
     f"{top}/appinfo/info.xml",
     f"{top}/appinfo/database.xml",
     f"{top}/appinfo/routes.php",
-    *(f"{top}/reader/{path}" for path in ["fixed.mjs","pdf-reader.mjs","pdf-tools.mjs","pdfjs/pdf.mjs","pdfjs/pdf.worker.mjs","pdfjs/LICENSE","pdfjs/wasm/openjpeg.wasm"]),
+    *(f"{top}/reader/{path}" for path in ["fixed.mjs","epub-tools.mjs","reading-tools.mjs","pdf-reader.mjs","pdf-tools.mjs","pdfjs/pdf.mjs","pdfjs/pdf.worker.mjs","pdfjs/LICENSE","pdfjs/wasm/openjpeg.wasm"]),
     f"{top}/lib/AppInfo/Application.php",
     f"{top}/templates/main.php",
     f"{top}/js/{vue_script_asset}.mjs",

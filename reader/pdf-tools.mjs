@@ -1,3 +1,4 @@
+import {patternFor} from './reading-tools.mjs'
 import {post, request} from './fixed.mjs'
 
 const el = id => document.getElementById(id)
@@ -8,7 +9,7 @@ function button(label, action) {
     node.onclick = action
     return node
 }
-export function pdfTools({config, source, mounted, go, state, feedback, tr}) {
+export function pdfTools({config, source, mounted, go, restore, state, feedback, tr}) {
     const doc = source.doc
     let marks = [], markVersion, selected = [], matches = [], active = -1, generation = 0, lastQuery = ''
     let thumbnails, saving = false, reveal = false
@@ -76,14 +77,18 @@ export function pdfTools({config, source, mounted, go, state, feedback, tr}) {
         if (query === lastQuery && matches.length) { selectHit(1); return }
         const id = ++generation
         lastQuery = query
-        const escaped = query.replace(/[.*+?^\$\{\}()|[\]\\]/g,'\\$&').replace(/ /g,'\\s+')
-        const pattern = new RegExp(escaped, 'giu')
+        const pattern = patternFor(query,el('find-case').checked,el('find-word').checked)
+        const first=el('find-local').checked ? state.page : 1
+        const last=el('find-local').checked ? state.page : doc.numPages
+        const origin={page:state.page,x:state.x,y:state.y,offset:state.offset}
+        el('return-find').disabled=false
+        el('return-find').onclick=()=>{generation++;toggle('find');restore(origin)}
         let carry = '', segments = [], offset = 0, hasText = false
         matches = []; active = -1
         el('prior-hit').disabled = el('next-hit').disabled = true
         repaint()
         try {
-            for (let page = 1; page <= doc.numPages && matches.length < 1000; page++) {
+            for (let page = first; page <= last && matches.length < 1000; page++) {
                 if (id !== generation) return
                 status(tr('Searching page') + ' ' + page + ' / ' + doc.numPages)
                 const proxy = await doc.getPage(page)
@@ -117,6 +122,8 @@ export function pdfTools({config, source, mounted, go, state, feedback, tr}) {
     }
     el('find-panel').onsubmit = event => { event.preventDefault(); void search() }
     el('query').oninput = () => { generation++; lastQuery = ''; active = -1; matches = []; repaint(); status(''); el('prior-hit').disabled = el('next-hit').disabled = true }
+    for (const id of ['find-case','find-word','find-local']) el(id).onchange=el('query').oninput
+    el('cancel-find').onclick=()=>{generation++;lastQuery='';status(tr('Search stopped.'))}
     el('query').onkeydown = event => { if (event.key === 'Enter' && event.shiftKey) { event.preventDefault(); selectHit(-1) } }
     el('prior-hit').onclick = () => selectHit(-1)
     el('next-hit').onclick = () => selectHit(1)
@@ -242,7 +249,7 @@ export function pdfTools({config, source, mounted, go, state, feedback, tr}) {
         }
         if (event.key === 'F3' && matches.length) { event.preventDefault(); selectHit(event.shiftKey ? -1 : 1) }
     })
-    return {paint(number) { paint(number); revealMatch(number) }, capture,
+    return {selection(){capture();return selected[0]}, refresh:loadMarks, paint(number) { paint(number); revealMatch(number) }, capture,
         clearSelection() { selected = []; el('mark').disabled = true }}
 
 }

@@ -108,6 +108,11 @@ export async function start(config) {
         clearTimeout(saveTimer)
         saveTimer = setTimeout(flush, 170)
     }
+    async function leave() {
+        clearTimeout(saveTimer)
+        while (busy) await new Promise(resolve=>setTimeout(resolve,10))
+        await flush()
+    }
     let previousSize = '', step = 1, ignoreScroll = false, scrollFrame = 0
     const spread = () => state.page === 1 ? 1 : state.page - state.page % 2
     function wanted() {
@@ -182,10 +187,13 @@ export async function start(config) {
                 target.scrollTop = state.y * Math.max(0, target.scrollHeight - target.clientHeight)
             }
             position()
+            const restoredTop=viewport.scrollTop
             currentEntry.ready.finally(() => {
                 if (mounted.get(state.page) !== currentEntry) return
-                position()
-                requestAnimationFrame(() => { ignoreScroll = false })
+                // A user can scroll a continuous document while the new image is decoding.
+                if (!continuous() || Math.abs(viewport.scrollTop-restoredTop)<1) position()
+                ignoreScroll = false
+                if (continuous() && Math.abs(viewport.scrollTop-restoredTop)>=1) scroll({target:viewport})
             })
         }
     }
@@ -227,13 +235,17 @@ export async function start(config) {
             if (ignoreScroll) return
             if (continuous() && target === viewport) {
                 const page = clamp(1 + Math.floor((viewport.scrollTop + step / 2) / step), 1, count)
-                state.offset = clamp(viewport.scrollTop / step - (page - 1), -0.5, 0.5)
+                const offset=clamp(viewport.scrollTop / step - (page - 1), -0.5, 0.5)
+                if (page===state.page && Math.abs(offset-state.offset)*step<1) return
+                state.offset=offset
                 if (page !== state.page) { state.page = page; state.x = state.y = 0; render(false, false) }
                 save()
                 return
             }
-            state.x = target.scrollLeft / Math.max(1, target.scrollWidth - target.clientWidth)
-            state.y = target.scrollTop / Math.max(1, target.scrollHeight - target.clientHeight)
+            const x=target.scrollLeft / Math.max(1, target.scrollWidth - target.clientWidth)
+            const y=target.scrollTop / Math.max(1, target.scrollHeight - target.clientHeight)
+            if (Math.abs(x-state.x)<0.00001 && Math.abs(y-state.y)<0.00001) return
+            state.x=x;state.y=y
             save()
         })
     }
@@ -263,7 +275,22 @@ export async function start(config) {
         if (Date.now() - lastWheel > 350) move(Math.sign(event.deltaY))
         lastWheel = Date.now()
     }, {passive: false})
-    if (config.pdf) tools = (await import('./pdf-tools.mjs')).pdfTools({config, source, mounted, go, state, feedback, tr})
+    if (config.pdf) tools = (await import('./pdf-tools.mjs')).pdfTools({config, source, mounted, go, state, feedback, tr,
+        restore(point) { Object.assign(state,point);render();save() }})
+    const point = () => ({section:state.page-1,start:0,end:0,quote:''})
+    let selection
+    viewport.addEventListener('pointerup', () => {
+        const s=getSelection()
+        selection=s?.rangeCount && !s.isCollapsed && viewport.contains(s.anchorNode)
+            ? {...point(),section:Number(s.anchorNode.parentElement?.closest('[data-page]')?.dataset.page || state.page)-1,quote:s.toString().slice(0,4000)} : null
+    })
+    const {readingTools}=await import('./reading-tools.mjs')
+    readingTools(config,{selection:()=>{
+        const part=tools?.selection()
+        return part ? {...point(),section:part.page-1,quote:part.text,rects:part.rects}
+            : selection?.section===state.page-1 ? selection : null
+    },point,changed:()=>tools?.refresh().catch(error),
+        jump:mark=>go(mark.section+1),leave})
     render(true)
     previousSize = viewport.clientWidth + '/' + viewport.clientHeight
     new ResizeObserver(() => {
