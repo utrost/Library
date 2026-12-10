@@ -1,0 +1,28 @@
+# EPUB reader accessibility checks
+
+The reader uses the Nextcloud foreground colour for underlined links in **Follow Nextcloud**. It sets explicit link colours for its Light and Dark reading themes. The original default-theme link token was intended for text on a coloured button. On a white page it made header, chapter and passage links difficult to see. With the corrected token, the header link on the disposable light Nextcloud theme measured **15.91:1**.
+
+## Keyboard and screen reader
+
+The following pass used Nextcloud 34.0.6, Chromium 141.0.7390.37, Orca 46.1 and AT-SPI 2.52 on Linux. An isolated X11 display received real key events. Orca used Speech Dispatcher and eSpeak NG with a null audio device. The speech decisions and accessible roles were inspected locally. This covers the application and screen-reader software. A listening study and a physical Braille or touch device remain separate checks.
+
+| Action | Observed result |
+| --- | --- |
+| Focus **Contents**, press Enter and then Tab | The EPUB contents expanded. Focus reached the “Opening” link. Orca's speech output included both labels. |
+| Press Escape from the contents | The menu closed and focus returned to **Contents**. |
+| Open **Reading appearance** and press Tab | Focus reached **Smaller text**. Both controls had spoken names. Escape returned focus to the appearance toggle. |
+| Use browser zoom to reach 200% | With a 1,024 pixel content viewport, the layout changed to 512 CSS pixels at a device-pixel ratio of 2. The document remained 512 CSS pixels wide. |
+| Choose “The river” and enter the reading area | AT-SPI exposed **Reading area** as a landmark and “The river” and “Bridge” as headings. Orca's speech decisions included the area and chapter names. |
+| On the phone-width touch fixture, tap the inline link, then return using the keyboard | The link opened the target chapter, the Arabic passage retained right-to-left direction, and the previous chapter's illustration remained accessible by its alternative text. |
+
+To repeat, use the generated titles from `tests/gui/fixtures/reader-epubs.py`. Start Orca in an isolated desktop session, open the EPUB in a signed-in test browser, and perform the actions above. Follow **Reading appearance → Theme** through each option and check the header, inline and bottom navigation links. The browser test measures their contrast against the reading background, checks visible keyboard focus and verifies the 320-pixel layout. The reflow test follows a specific character through text resizing, spacing and rotation. [Browser test](../tests/gui/integrations/reader-appearance.spec.ts)
+
+## Integrated reading journey
+
+Run `bash scripts/smoke-reader-journey.sh` with a disposable Nextcloud image and the test browser installed. It indexes synthetic EPUB 2 and EPUB 3 fixtures on a read-only Local mount. It checks catalogue return, desktop-to-phone resume, exact passage recovery, account isolation, two share modes, revoked access, invalid editions, unchanged original files and the scan-job count. The fixture contains an original small river-and-bridge illustration. [First-open measurements](reader-performance.md) · [Supported EPUB features and size limits](reader-compatibility.md)
+
+The 34.0.6 run passed twelve browsing, reading and appearance checks, followed by two revocation checks. The maximum measured displacement of the tracked passage during reflow was 0.53125 CSS pixels for each EPUB edition. All five source checksums and the initial scan-job count were unchanged.
+
+![The synthetic EPUB on the read-only shelf, showing its heading, river illustration and chapter links](screenshots/reader/desktop-epub.png)
+
+![A recipient opens the same reading interface at phone width through an existing Files share](screenshots/reader/phone-epub.png)

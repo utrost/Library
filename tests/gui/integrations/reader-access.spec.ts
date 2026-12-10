@@ -88,7 +88,7 @@ for (const selected of [true,false]) {
     await page.getByText('Contents',{exact:true}).click()
     await page.getByRole('link',{name:'Opening',exact:true}).click()
     const img=page.getByAltText('River illustration')
-    await expect.poll(() => img.evaluate((el:HTMLImageElement)=>el.naturalWidth)).toBe(1)
+    await expect.poll(() => img.evaluate((el:HTMLImageElement)=>el.naturalWidth)).toBe(256)
     expect((await page.request.get(url+'/history'+scope)).status()).toBe(200)
     await page.screenshot({path:testInfo.outputPath('shared-reader-phone.png')})
     const saved=page.waitForResponse(r=>r.url().includes('/read/position?grant=') && r.ok())
