@@ -70,9 +70,10 @@ def seven_headers():
             fields[key] = value
         name = fields["Path"]
         attr = fields.get("Attributes", "")
-        regular = not (fields.get("Folder") == "+" or attr.startswith("D") or " l" in attr
-                       or fields.get("Symbolic Link") or fields.get("Hard Link") or fields.get("Encrypted") == "+")
-        yield name, int(fields["Size"]), regular, fields.get("Block", "0") if solid else None
+        excluded = (fields.get("Folder") == "+" or attr.startswith("D") or " l" in attr or
+                    bool(fields.get("Symbolic Link") or fields.get("Hard Link")) or fields.get("Encrypted") == "+")
+        group = fields.get("Block", "0") if solid else None
+        yield name, int(fields["Size"]), not excluded, group
 
 
 def headers(kind):

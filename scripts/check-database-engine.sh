@@ -60,7 +60,7 @@ if [[ -n "${LIBRARY_TEST_ARCHIVE:-}" ]]; then
     docker exec "$nc" tar -xzf /tmp/library-candidate.tar.gz -C /var/www/html/custom_apps
 else
     docker exec "$nc" mkdir -p /var/www/html/custom_apps/library
-    for entry in appinfo lib templates css js l10n img README.md CHANGELOG.md LICENSE; do
+    for entry in appinfo lib templates reader css js l10n img README.md CHANGELOG.md LICENSE; do
         docker cp "$repo/$entry" "$nc:/var/www/html/custom_apps/library/"
     done
 fi
