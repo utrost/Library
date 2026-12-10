@@ -8,7 +8,7 @@ use OCP\IDBConnection;
 
 /** Bind KOReader's partial file digest to a publication selected by the account owner. */
 final class KoreaderSync {
-    public function __construct(private IDBConnection $db, private OpdsLibrary $library, private ReadingStateStore $state) {}
+    public function __construct(private IDBConnection $db, private ReadingFileAccess $library, private ReadingStateStore $state) {}
 
     private function revision(File $file): string {
         return hash('sha256',$file->getId() . ':' . $file->getEtag());

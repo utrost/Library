@@ -857,7 +857,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
             <button v-if="subjects.length > 3" type="button" :aria-expanded="expandedSubjects" @click="expandedSubjects = !expandedSubjects">{{ expandedSubjects ? t('library', 'Show less') : t('library', 'Show all ({count})', { count: subjects.length }) }}</button>
           </div>
           <p v-if="reviewList(item.classifications).length"><strong>{{ t('library', 'Classifications') }}</strong> {{ reviewList(item.classifications).join(' · ') }}</p>
-          <ReadingCheckpoints v-if="item.readingActivity" :key="item.id" :state="item.readingActivity" :base-url="itemBase" :request-token="requestToken" />
+          <ReadingCheckpoints v-for="activity in item.readingActivities || (item.readingActivity ? [item.readingActivity] : [])" :key="item.id + activity.reader" :show-resume-link="activity !== item.readingActivity && item.readingActivity?.adapter !== activity.adapter" :state="activity" :base-url="itemBase" :request-token="requestToken" />
           <div class="library-full-details-actions">
             <a class="button primary" :href="item.readingActivity?.resumeUrl || item.openUrl" target="_blank" rel="noopener" @click="recordOpen">{{ item.readingActivity?.resumeUrl ? t('library', 'Resume reading') : t('library', 'Open') }}</a>
             <a v-if="nativeReaderUrl" class="button secondary" :href="nativeReaderUrl">{{ t('library', 'Open in {reader}', { reader: 'RustReader' }) }}</a>

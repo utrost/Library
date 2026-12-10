@@ -2183,7 +2183,15 @@
         "Current place": "Aktuelle Leseposition",
         "Restore this place": "Diese Leseposition wiederherstellen",
         "This saved place belongs to an earlier file revision.": "Diese Leseposition gehört zu einer früheren Dateiversion.",
-        "Resume reading": "Weiterlesen"
+        "Resume reading": "Weiterlesen",
+        "%s%% read": "%s%% gelesen",
+        "Page %s": "Seite %s",
+        "Block %s": "Textblock %s",
+        "Resume in KOReader": "In KOReader weiterlesen",
+        "Resume in KOReader by pulling progress for this book.": "Zum Weiterlesen in KOReader den Lesefortschritt für dieses Buch abrufen.",
+        "This saved place has no current device pairing.": "Diese gespeicherte Leseposition ist derzeit mit keinem Gerät gekoppelt.",
+        "Place restored. Pull progress in KOReader to use it.": "Leseposition wiederhergestellt. Zum Verwenden den Fortschritt in KOReader abrufen.",
+        "No current pairing": "Derzeit nicht gekoppelt"
     },
     "pluralForm": "nplurals=2; plural=(n != 1);"
 }

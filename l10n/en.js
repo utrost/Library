@@ -2184,7 +2184,15 @@ OC.L10N.register(
         "Current place": "Current place",
         "Restore this place": "Restore this place",
         "This saved place belongs to an earlier file revision.": "This saved place belongs to an earlier file revision.",
-        "Resume reading": "Resume reading"
+        "Resume reading": "Resume reading",
+        "%s%% read": "%s%% read",
+        "Page %s": "Page %s",
+        "Block %s": "Block %s",
+        "Resume in KOReader": "Resume in KOReader",
+        "Resume in KOReader by pulling progress for this book.": "Resume in KOReader by pulling progress for this book.",
+        "This saved place has no current device pairing.": "This saved place has no current device pairing.",
+        "Place restored. Pull progress in KOReader to use it.": "Place restored. Pull progress in KOReader to use it.",
+        "No current pairing": "No current pairing"
     },
     "nplurals=2; plural=(n != 1);"
 );
