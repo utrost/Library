@@ -57,8 +57,14 @@ if (isset($state['checkpoint']) && Server::get(ReadingStateStore::class)->read($
 if (isset($state['rule'])) {
     $rules = Server::get(NamingRunService::class);
     $sync = Server::get(FileSyncRuns::class);
-    $rules->advance($uid, $state['rule']);
-    for ($i = 0; $i < 5; $i++) $sync->advance($uid, $state['sync']);
+    for ($i = 0; $i < 5; $i++) {
+        $rules->advance($uid, $state['rule']);
+        $sync->advance($uid, $state['sync']);
+    }
+    $preview = $rules->detail($uid, $state['rule'], 1, '');
+    if ($preview['status'] !== 'review' || array_column($preview['rows'], 'id') !== [$id]) {
+        throw new RuntimeException('Pending naming rule failed to preview its original book');
+    }
     if ($sync->detail($uid, $state['sync'], 1)['phase'] !== 'review') throw new RuntimeException('Pending sync failed to reach review');
 }
 echo "upgrade_fixture_preserved=true\n";
