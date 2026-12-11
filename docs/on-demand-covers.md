@@ -6,7 +6,7 @@ Manual uploads take precedence. For EPUBs without a Nextcloud preview, Library c
 
 ## PDF previews on Nextcloud 34
 
-Nextcloud's ImaginaryPDF provider sends a PDF to an internal renderer when it needs a preview. The first page may be a title page. The provider respects the server's existing image preview file-size limit (50 MiB by default in 34.0.6). An unreadable or over-limit PDF can keep its placeholder. The thumbnail budget in Library settings applies to Library's private copies. Nextcloud stores its own preview derivatives separately.
+Nextcloud's ImaginaryPDF provider sends a PDF to an internal renderer when it needs a preview. The first page may be a title page. The provider respects the server's existing image preview file-size limit (50 MiB by default in 34.0.6). When the normal preview fails on a readable local PDF, Library extracts page one from the already-authorized file handle and sends just that page to the same configured renderer. The original stays in place. The fallback handles sources up to 2 GiB and limits extraction to 48 MiB of source reads, 12 seconds and a 16 MiB single-page PDF (also subject to the server preview limit). An encrypted, malformed or over-budget page can keep its placeholder. Manual covers take priority and repeat requests reuse the regular Library thumbnail cache. No backfill is required. The thumbnail budget in Library settings applies to Library's private copies. Nextcloud stores its own preview derivatives separately.
 
 For Docker Compose, add the following service and network to the existing project. Append the network to the Nextcloud web and cron services' existing networks. The renderer needs no published ports or book-volume mounts.
 
