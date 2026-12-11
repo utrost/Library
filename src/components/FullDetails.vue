@@ -22,6 +22,7 @@ import { formatFileSize } from '../file-size.js'
 import { curationRequest } from '../curation-api.js'
 import ReadingCheckpoints from './ReadingCheckpoints.vue'
 import { readCurationContext } from '../curation-context.js'
+import BookFileStatus from './BookFileStatus.vue'
 import { bookDetailsUrl, detailsReturnContext } from '../details-return.js'
 import { bookNeighbors } from '../details-neighbors.js'
 import { confirmAction } from '../confirm-action.js'
@@ -746,13 +747,13 @@ async function saveMetadata(forReview = false, writeFile = false, queueFileSync 
     if (!await load({ silent: true })) throw new Error(t('library', 'Metadata was saved, but details could not be reloaded.'))
     if (queueFileSync) {
       const outcomes = {
-        queued: t('library', 'Book details saved. The file update is queued in Recent file syncs.'),
+        queued: t('library', 'Book details saved. The file update is queued.'),
         unchanged: t('library', 'Book details saved. There are no file changes to queue.'),
         unavailable: t('library', 'Book details saved. File sync is unavailable for this book.'),
       }
       feedback.value = outcomes[result.fileSyncStatus] || outcomes.unavailable
     } else {
-      feedback.value = writeFile ? t('library', 'Catalogue saved. The file write is queued in lookup history.') : t('library', 'Book details saved')
+      feedback.value = writeFile ? t('library', 'Book details saved. The file update is queued.') : t('library', 'Book details saved')
     }
     if (forReview === true && result.reviewRevision !== item.value.reviewRevision)
       throw new Error(t('library', 'The book changed. Review its current details before continuing.'))
@@ -931,12 +932,15 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
           </section>
         </div>
       </header>
+      <BookFileStatus v-if="item && context?.fileWrites" :key="item.id" :item-id="item.id" :writes="context.fileWrites"
+      :catalogue-url="catalogueUrl" :request-token="requestToken" :revision="item.metadataRevision" :disabled="busy || dirty" />
+
 
       <div v-if="dirty || incoming" class="library-full-details-savebar" role="group" :aria-label="t('library', 'Book changes')">
         <span v-if="dirty" role="status">{{ t('library', 'Unsaved book changes') }}</span>
         <div class="library-full-details-savebar-actions">
           <button v-if="dirty" type="button" class="button secondary" :disabled="busy || reviewing" @click="discardBookChanges">{{ t('library', 'Discard changes') }}</button>
-          <button v-if="lookupApproval?.fileEligible && lookupApproval.fields.some(key => ['title','publisher','isbn','ggkey','language','publicationDate','subjects','classifications'].includes(key))" type="submit" form="library-full-details-metadata-form" name="writeFile" :disabled="busy || reviewing">{{ t('library', 'Save to catalogue and file') }}</button>
+          <button v-if="lookupApproval?.fileEligible && lookupApproval.fields.some(key => ['title','publisher','isbn','ggkey','language','publicationDate','subjects','classifications'].includes(key))" type="submit" form="library-full-details-metadata-form" name="writeFile" :disabled="busy || reviewing">{{ t('library', 'Save and queue file sync') }}</button>
           <button v-if="dirty" type="submit" form="library-full-details-metadata-form" class="button" :class="incoming ? 'secondary' : 'primary'" :disabled="busy || reviewing">{{ busy ? t('library', 'Saving…') : t('library', 'Save book details') }}</button>
           <button v-if="dirty && !lookupApproval && ['epub', 'pdf'].includes(item.extension?.toLowerCase())" type="submit" form="library-full-details-metadata-form" name="queueFileSync" class="button secondary" :disabled="busy || reviewing">{{ t('library', 'Save and queue file sync') }}</button>
           <button v-if="incoming" type="button" class="button primary" :disabled="busy || reviewing" @click="finishReview">{{ reviewing ? t('library', 'Updating…') : dirty ? t('library', 'Save, mark reviewed and next') : t('library', 'Mark reviewed and next') }}</button>

@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<!-- Schema reference for the 0.4 development branch, through Version000400Date20261108100000.
+<!-- Schema reference for 0.5.0-rc.3, through Version000500Date20261211190000.
      lib/Migration is authoritative for installation and upgrades; see docs/database-schema.md. -->
 <database xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
           xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/database.xsd">
@@ -528,6 +528,11 @@
                 <unsigned>true</unsigned>
                 <notnull>true</notnull>
             </field>
+            <field><name>printed_issue</name><type>string</type><length>64</length><notnull>false</notnull></field>
+            <field><name>issue_search_key</name><type>string</type><length>64</length><notnull>false</notnull></field>
+            <field><name>cover_date_end</name><type>string</type><length>10</length><notnull>false</notnull></field>
+            <field><name>cover_date_label</name><type>string</type><length>128</length><notnull>false</notnull></field>
+            <index><name>lib_mag_issue_key</name><field><name>user_id</name></field><field><name>issue_search_key</name></field></index>
             <index>
                 <name>library_items_id</name>
                 <primary>true</primary>
@@ -1592,6 +1597,8 @@
             <field><name>payload</name><type>text</type><length>16777215</length><notnull>true</notnull></field>
             <field><name>created_at</name><type>bigint</type><notnull>true</notnull></field>
             <field><name>expires_at</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>retained_bytes</name><type>bigint</type><notnull>false</notnull></field>
+            <field><name>sync_run_id</name><type>string</type><length>32</length><notnull>false</notnull></field>
             <index><name>primary</name><primary>true</primary><unique>true</unique><field><name>id</name></field></index>
             <index><name>lib_writeback_owner</name><field><name>user_id</name></field><field><name>item_id</name></field><field><name>created_at</name></field></index>
             <index><name>lib_writeback_expire</name><field><name>expires_at</name></field></index>
@@ -1777,6 +1784,121 @@
             <index><name>lib_ocr_pending</name><field><name>status</name></field><field><name>created</name></field></index>
             <index><name>lib_ocr_item</name><field><name>user_id</name></field><field><name>item_id</name></field><field><name>status</name></field></index>
             <index><name>lib_ocr_batch</name><field><name>user_id</name></field><field><name>batch</name></field></index>
+        </declaration>
+    </table>
+    <table>
+        <name>*dbprefix*library_file_sync</name>
+        <declaration>
+            <field><name>id</name><type>string</type><length>32</length><notnull>true</notnull></field>
+            <field><name>user_id</name><type>string</type><length>64</length><notnull>true</notnull></field>
+            <field><name>phase</name><type>string</type><length>16</length><notnull>true</notnull></field>
+            <field><name>created_at</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>paused</name><type>smallint</type><notnull>true</notnull><default>0</default></field>
+            <field><name>reason</name><type>string</type><length>64</length><notnull>true</notnull><default></default></field>
+            <index><name>primary</name><primary>true</primary><unique>true</unique><field><name>id</name></field></index>
+            <index><name>lib_fsync_work</name><field><name>paused</name></field><field><name>phase</name></field><field><name>created_at</name></field></index>
+            <index><name>lib_fsync_owner</name><field><name>user_id</name></field><field><name>created_at</name></field></index>
+        </declaration>
+    </table>
+    <table>
+        <name>*dbprefix*library_file_sync_rows</name>
+        <declaration>
+            <field><name>run_id</name><type>string</type><length>32</length><notnull>true</notnull></field>
+            <field><name>item_id</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>status</name><type>string</type><length>24</length><notnull>true</notnull></field>
+            <field><name>payload</name><type>text</type><notnull>true</notnull></field>
+            <field><name>backup_bytes</name><type>bigint</type><notnull>true</notnull><default>0</default></field>
+            <field><name>stage_bytes</name><type>bigint</type><notnull>true</notnull><default>0</default></field>
+            <index><name>primary</name><primary>true</primary><unique>true</unique><field><name>run_id</name></field><field><name>item_id</name></field></index>
+            <index><name>lib_fsync_rows</name><field><name>run_id</name></field><field><name>status</name></field><field><name>item_id</name></field></index>
+        </declaration>
+    </table>
+    <table>
+        <name>*dbprefix*library_naming_events</name>
+        <declaration>
+            <field><name>run_id</name><type>string</type><length>32</length><notnull>true</notnull></field>
+            <field><name>file_id</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>user_id</name><type>string</type><length>64</length><notnull>true</notnull></field>
+            <index><name>primary</name><primary>true</primary><unique>true</unique><field><name>run_id</name></field><field><name>file_id</name></field></index>
+            <index><name>lib_naming_event_owner</name><field><name>user_id</name></field><field><name>file_id</name></field></index>
+        </declaration>
+    </table>
+    <table>
+        <name>*dbprefix*library_naming_rows</name>
+        <declaration>
+            <field><name>run_id</name><type>string</type><length>32</length><notnull>true</notnull></field>
+            <field><name>item_id</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>status</name><type>string</type><length>16</length><notnull>true</notnull></field>
+            <field><name>payload</name><type>text</type><notnull>true</notnull></field>
+            <index><name>primary</name><primary>true</primary><unique>true</unique><field><name>run_id</name></field><field><name>item_id</name></field></index>
+            <index><name>lib_naming_review</name><field><name>run_id</name></field><field><name>status</name></field><field><name>item_id</name></field></index>
+        </declaration>
+    </table>
+    <table>
+        <name>*dbprefix*library_naming_runs</name>
+        <declaration>
+            <field><name>id</name><type>string</type><length>32</length><notnull>true</notnull></field>
+            <field><name>user_id</name><type>string</type><length>64</length><notnull>true</notnull></field>
+            <field><name>status</name><type>string</type><length>16</length><notnull>true</notnull></field>
+            <field><name>spec</name><type>text</type><notnull>true</notnull></field>
+            <field><name>enabled</name><type>smallint</type><notnull>true</notnull><default>0</default></field>
+            <field><name>created_at</name><type>bigint</type><notnull>true</notnull></field>
+            <index><name>primary</name><primary>true</primary><unique>true</unique><field><name>id</name></field></index>
+            <index><name>lib_naming_work</name><field><name>status</name></field><field><name>created_at</name></field></index>
+            <index><name>lib_naming_owner</name><field><name>user_id</name></field><field><name>enabled</name></field></index>
+        </declaration>
+    </table>
+    <table>
+        <name>*dbprefix*library_read_devices</name>
+        <declaration>
+            <field><name>login</name><type>string</type><length>36</length><notnull>true</notnull></field>
+            <field><name>user_id</name><type>string</type><length>64</length><notnull>true</notnull></field>
+            <field><name>slot</name><type>smallint</type><notnull>true</notnull></field>
+            <field><name>adapter</name><type>string</type><length>32</length><notnull>true</notnull></field>
+            <field><name>label</name><type>string</type><length>80</length><notnull>true</notnull></field>
+            <field><name>verifier</name><type>string</type><length>64</length><notnull>true</notnull></field>
+            <field><name>created_at</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>last_used</name><type>bigint</type><notnull>true</notnull><default>0</default></field>
+            <field><name>last_sync</name><type>bigint</type><notnull>false</notnull></field>
+            <index><name>primary</name><primary>true</primary><unique>true</unique><field><name>login</name></field></index>
+            <index><name>lib_device_slot</name><unique>true</unique><field><name>user_id</name></field><field><name>slot</name></field></index>
+        </declaration>
+    </table>
+    <table>
+        <name>*dbprefix*library_read_documents</name>
+        <declaration>
+            <field><name>user_id</name><type>string</type><length>64</length><notnull>true</notnull></field>
+            <field><name>digest</name><type>string</type><length>32</length><notnull>true</notnull></field>
+            <field><name>binding_id</name><type>string</type><length>32</length><notnull>true</notnull></field>
+            <field><name>item_id</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>file_id</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>grant_id</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>revision</name><type>string</type><length>64</length><notnull>true</notnull></field>
+            <index><name>primary</name><primary>true</primary><unique>true</unique><field><name>user_id</name></field><field><name>digest</name></field></index>
+            <index><name>lib_read_bound_item</name><field><name>user_id</name></field><field><name>item_id</name></field></index>
+        </declaration>
+    </table>
+    <table>
+        <name>*dbprefix*library_read_observed</name>
+        <declaration>
+            <field><name>login</name><type>string</type><length>36</length><notnull>true</notnull></field>
+            <field><name>binding_id</name><type>string</type><length>32</length><notnull>true</notnull></field>
+            <field><name>generation</name><type>string</type><length>64</length><notnull>true</notnull></field>
+            <index><name>primary</name><primary>true</primary><unique>true</unique><field><name>login</name></field><field><name>binding_id</name></field></index>
+            <index><name>lib_read_seen_binding</name><field><name>binding_id</name></field></index>
+        </declaration>
+    </table>
+    <table>
+        <name>*dbprefix*library_read_state</name>
+        <declaration>
+            <field><name>user_id</name><type>string</type><length>64</length><notnull>true</notnull></field>
+            <field><name>item_id</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>adapter</name><type>string</type><length>32</length><notnull>true</notnull></field>
+            <field><name>generation</name><type>string</type><length>64</length><notnull>true</notnull></field>
+            <field><name>updated_at</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>payload</name><type>text</type><notnull>true</notnull></field>
+            <index><name>primary</name><primary>true</primary><unique>true</unique><field><name>user_id</name></field><field><name>item_id</name></field><field><name>adapter</name></field></index>
+            <index><name>lib_read_recent</name><field><name>user_id</name></field><field><name>updated_at</name></field><field><name>item_id</name></field></index>
         </declaration>
     </table>
 </database>

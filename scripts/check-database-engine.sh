@@ -52,6 +52,13 @@ if [[ -n "${LIBRARY_BASELINE_ARCHIVE:-}" ]]; then
     docker exec "$nc" tar -xzf /tmp/library-baseline.tar.gz -C /var/www/html/custom_apps
     docker exec "$nc" chown -R www-data:www-data /var/www/html/custom_apps/library
     docker exec -u www-data "$nc" php occ app:enable library >/dev/null
+    if [[ -n "${LIBRARY_UPGRADE_FIXTURE:-}" ]]; then
+        python3 "$repo/tests/gui/fixtures/reader-epubs.py" "$LIBRARY_UPGRADE_FIXTURE"
+        docker cp "$LIBRARY_UPGRADE_FIXTURE/Reader-3.epub" "$nc:/tmp/rc3-book.epub"
+        docker cp "$repo/scripts/performance/rc3-upgrade-fixture.php" "$nc:/tmp/rc3-upgrade-fixture.php"
+        docker exec "$nc" chmod 644 /tmp/rc3-upgrade-fixture.php /tmp/rc3-book.epub
+        docker exec -u www-data "$nc" php /tmp/rc3-upgrade-fixture.php seed
+    fi
     docker exec "$nc" rm -rf /var/www/html/custom_apps/library
 fi
 if [[ -n "${LIBRARY_TEST_ARCHIVE:-}" ]]; then
@@ -73,11 +80,30 @@ else
 fi
 docker exec -u www-data "$nc" php occ upgrade >/dev/null
 if [[ "${REQUIRE_INTEGRITY:-0}" == 1 ]]; then
-    integrity="$(docker exec -u www-data "$nc" php occ integrity:check-app library)"
+    docker exec "$nc" test -s /var/www/html/custom_apps/library/appinfo/signature.json
+    integrity="$(docker exec -u www-data "$nc" php occ integrity:check-app library 2>&1)"
     [[ -z "$integrity" ]] || { echo "$integrity" >&2; exit 1; }
 fi
 docker cp "$repo/scripts/check-physical-schema.php" "$nc:/tmp/library-check-physical-schema.php"
+docker exec "$nc" chmod 644 /tmp/library-check-physical-schema.php
 docker exec -u www-data "$nc" php /tmp/library-check-physical-schema.php
+if [[ -n "${LIBRARY_BASELINE_ARCHIVE:-}" && -n "${LIBRARY_UPGRADE_FIXTURE:-}" ]]; then
+    docker exec -u www-data "$nc" php /tmp/rc3-upgrade-fixture.php verify
+fi
+if [[ -n "${LIBRARY_EXPECTED_VERSION:-}" ]]; then
+    installed=$(docker exec "$nc" php -r 'echo simplexml_load_file("/var/www/html/custom_apps/library/appinfo/info.xml")->version;')
+    [[ "$installed" == "$LIBRARY_EXPECTED_VERSION" ]] || { echo "Unexpected installed version: $installed" >&2; exit 1; }
+fi
+if [[ -n "${LIBRARY_TEST_ARCHIVE:-}" && -n "${LIBRARY_EXPECTED_VERSION:-}" ]]; then
+    docker exec "$nc" sh -ec '
+        cd /var/www/html/custom_apps/library/js
+        set -- library-main-*.mjs
+        test "$#" -eq 1
+        curl -fsS "http://127.0.0.1/custom_apps/library/js/$1" -o /tmp/library-served-catalogue.mjs
+        cmp "$1" /tmp/library-served-catalogue.mjs
+    '
+    echo "installed_frontend_verified=true"
+fi
 if [[ -n "${LIBRARY_ROOT_BENCH_COUNT:-}" ]]; then
     docker cp "$repo/scripts/benchmark-root-deletion.php" "$nc:/tmp/library-benchmark-root-deletion.php"
     docker exec -u www-data "$nc" php /tmp/library-benchmark-root-deletion.php "$LIBRARY_ROOT_BENCH_COUNT"

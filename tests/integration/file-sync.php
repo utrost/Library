@@ -21,6 +21,16 @@ function finish(string $id): array {
     }
     throw new RuntimeException('Fixture run stuck');
 }
+function changedDestinations(array $review): array {
+    $choices = [];
+    foreach ($review['rows'] as $row) {
+        if ($row['status'] !== 'conflict') continue;
+        foreach ($row['destinations'] as $dest) {
+            if ($dest['differs']) $choices[] = $row['item'].':'.$dest['format'];
+        }
+    }
+    return $choices;
+}
 function scanRoot($folder): array {
     global $uid,$db;
     $root=Server::get(RootService::class)->saveRoot($uid,'/'.$folder->getName());
@@ -58,7 +68,7 @@ check(($review['counts']['conflict']??0)===2,'two reviewed collisions '.json_enc
 check(count(array_filter($review['rows'],fn($r)=>count($r['destinations'])===2))===1,'paired OPF appears in preview');
 try { $runs->command($uid,$run,'approve'); throw new RuntimeException('implicit collision approval'); } catch (DomainException) {}
 foreach ($before as $name=>$hash) check(hash('sha256',$folder->get($name)->getContent())===$hash,'preview preserved '.$name);
-$runs->command($uid,$run,'approve',true);
+$runs->command($uid,$run,'approve',changedDestinations($runs->detail($uid,$run,1)));
 $runs->command($uid,$run,'pause');check(finish($run)['paused'],'pause before writing');$runs->command($uid,$run,'resume');
 $config=Server::get(IConfig::class);$config->setAppValue('library','file_sync_backup_bytes','1');
 try { check(finish($run)['reason']==='backup_budget','low budget pauses work'); } finally { $config->deleteAppValue('library','file_sync_backup_bytes'); }
@@ -88,14 +98,25 @@ foreach ([...array_values(scanRoot($fresh)),...array_values(scanRoot($bare))] as
 $runs->command($uid,$run,'restore');$restored=finish($run);
 check(($restored['counts']['restored']??0)===2,'group restoration');
 foreach ($before as $name=>$hash) check(hash('sha256',$folder->get($name)->getContent())===$hash,'restored exact '.$name);
+$partial = $runs->create($uid, [], $selection);
+finish($partial);
+try { $runs->command($uid, $partial, 'approve', ['123456789:epub']); throw new RuntimeException('invalid approval accepted'); } catch (DomainException) {}
+$runs->command($uid, $partial, 'approve', [$ids['pdf'].':opf']);
+$done = finish($partial);
+check($done['counts']['applied'] === 1 && $done['counts']['skipped'] === 1, 'only selected destination applied');
+foreach ($before as $name => $hash) check((hash('sha256', $folder->get($name)->getContent()) !== $hash) === ($name === 'journal.opf'), 'selection scope '.$name);
+$runs->command($uid, $partial, 'restore');
+finish($partial);
+foreach ($before as $name => $hash) check(hash('sha256', $folder->get($name)->getContent()) === $hash, 'selective restore '.$name);
+
 $run=$runs->create($uid,[],['ids'=>[$ids['pdf']],'fields'=>['title']]);
-finish($run);$runs->command($uid,$run,'approve',true);$folder->get('journal.opf')->putContent(str_replace('Old title','External edit',$meta));
+finish($run);$runs->command($uid,$run,'approve',changedDestinations($runs->detail($uid,$run,1)));$folder->get('journal.opf')->putContent(str_replace('Old title','External edit',$meta));
 $d=finish($run);
 check(($d['counts']['changed']??0)===1 && $folder->get('journal.pdf')->getContent()===$pdf,'stale companion prevents primary write');
 $folder->get('journal.opf')->putContent($meta);
 $id=$ids['pdf'];
 $run=$runs->create($uid,[],['ids'=>[$id],'fields'=>['title']]);
-finish($run);$runs->command($uid,$run,'approve',true);
+finish($run);$runs->command($uid,$run,'approve',changedDestinations($runs->detail($uid,$run,1)));
 $row=json_decode($db->executeQuery('SELECT payload FROM *PREFIX*library_file_sync_rows WHERE run_id=? AND item_id=?',[$run,$id])->fetchOne(),true,64,JSON_THROW_ON_ERROR);
 $docs=Server::get(FileSyncDocuments::class);
 [$item,$targets]=(new ReflectionMethod($docs,'layout'))->invoke($docs,$uid,$id);

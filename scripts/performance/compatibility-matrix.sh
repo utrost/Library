@@ -39,14 +39,17 @@ for ver in ${NC_VERSIONS:-33.0.9 34.0.4 35.0.0}; do
         fi
         export PW_ROOT_PATH=/LibraryLists PW_EXPECTED_CARDS=1 PW_TOTAL_CARDS=40
         docker cp scripts/performance/gutenberg-selector.php "$LIBRARY_LISTS_CONTAINER:/tmp/library-fixture.php"
+        docker exec "$LIBRARY_LISTS_CONTAINER" chmod 0644 "/tmp/library-fixture.php"
         docker exec -u www-data "$LIBRARY_LISTS_CONTAINER" php /tmp/library-fixture.php > "$target/fixture.json"
         export PW_ITEM_ID=$(node -p "require('$target/fixture.json').id")
         export PW_SEARCH_TITLE=$(node -p "require('$target/fixture.json').title")
         docker exec -u www-data "$LIBRARY_LISTS_CONTAINER" php occ status --output=json > "$target/server.json"
         docker cp scripts/check-physical-schema.php "$LIBRARY_LISTS_CONTAINER:/tmp/library-check-physical-schema.php"
+        docker exec "$LIBRARY_LISTS_CONTAINER" chmod 0644 "/tmp/library-check-physical-schema.php"
         docker exec -u www-data "$LIBRARY_LISTS_CONTAINER" php /tmp/library-check-physical-schema.php > "$target/schema-parity.json"
         for check in performance_fixes_integration scan_paging_integration scheduled_scan_integration scanner_warning_cache_integration personal_lists_integration; do
             docker cp "tests/php/$check.php" "$LIBRARY_LISTS_CONTAINER:/tmp/$check.php"
+            docker exec "$LIBRARY_LISTS_CONTAINER" chmod 0644 "/tmp/$check.php"
             docker exec -u www-data "$LIBRARY_LISTS_CONTAINER" php "/tmp/$check.php" > "$target/$check.log" 2>&1
             if [[ "$check" == personal_lists_integration ]]; then
                 rg -q 'personal_lists_integration_ok=true' "$target/$check.log"
@@ -62,6 +65,7 @@ CHECK
         # Seed derived review evidence on a different fixture book. Ordinary GUI
         # title rescans must not remove the required unresolved-language case.
         docker cp scripts/performance/language-review-fixture.php "$LIBRARY_LISTS_CONTAINER:/tmp/library-language-review-fixture.php"
+        docker exec "$LIBRARY_LISTS_CONTAINER" chmod 0644 "/tmp/library-language-review-fixture.php"
         docker exec -u www-data "$LIBRARY_LISTS_CONTAINER" php /tmp/library-language-review-fixture.php "$PW_USER" "$PW_ITEM_ID" > "$target/language-review-fixture.json"
         # Scan and rescan checks can queue canonical links again. Finish each
         # bounded backfill before the next browser project uses the fixture.
@@ -75,10 +79,9 @@ CHECK
                     docker exec -u www-data "$LIBRARY_LISTS_CONTAINER" php occ background-job:execute "$job_id" --force-execute > "$target/$job_class-$suffix-round$round.log"
                 done
                 pending="$(docker exec -u www-data "$LIBRARY_LISTS_CONTAINER" php -r '
-require "/var/www/html/config/config.php";
-$pdo = new PDO("sqlite:" . $CONFIG["datadirectory"] . "/owncloud.db");
-$prefix = $CONFIG["dbtableprefix"] ?? "oc_";
-echo (int)$pdo->query("SELECT COUNT(*) FROM {$prefix}library_items WHERE author_sync_status<>0 OR series_sync_status<>0")->fetchColumn(), PHP_EOL;
+require "/var/www/html/lib/base.php";
+$db = \OCP\Server::get(\OCP\IDBConnection::class);
+echo (int)$db->executeQuery("SELECT COUNT(*) FROM *PREFIX*library_items WHERE author_sync_status<>0 OR series_sync_status<>0")->fetchOne(), PHP_EOL;
 ')"
                 if [[ "$pending" == 0 ]]; then
                     printf 'canonical_links_ready=true rounds=%s\n' "$round" > "$target/canonical-links-$suffix.log"

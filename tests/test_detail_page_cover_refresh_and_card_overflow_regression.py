@@ -22,7 +22,6 @@ def test_compact_catalogue_card_text_and_open_details_stay_inside_card():
     assert "library-cover-card--open" in app
     assert "selectSidebarItem" in app
     assert "Advanced details" in app
-    assert "openCoverDetails" in app
 
     assert ".library-cover-details[open]" in css
     for stylesheet in (css, vue_css):

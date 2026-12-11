@@ -36,3 +36,20 @@ it('keeps applied batch history visible when the compact worklist has no selecte
  expect(wrapper.find('h2').exists()).toBe(false)
  expect(wrapper.findAll('button').some(button=>button.text().startsWith('Review selected changes'))).toBe(false)
 })
+
+it('retries malformed history without losing field selection or logging a render error', async () => {
+  const logged = vi.spyOn(console, 'error')
+  try {
+    const request = vi.fn().mockResolvedValueOnce(response({})).mockResolvedValue(response({batches: []}))
+    vi.stubGlobal('fetch', request)
+    const wrapper = mount(InferenceApply, { props })
+    await flushPromises()
+    expect(wrapper.get('[role=alert]').text()).toContain('Could not load batch history')
+    await wrapper.get('input[aria-label^="Title:"]').setValue(true)
+    await wrapper.get('[role=alert] button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role=alert]').exists()).toBe(false)
+    expect(wrapper.get('input[aria-label^="Title:"]').element.checked).toBe(true)
+    expect(logged).not.toHaveBeenCalled()
+  } finally { logged.mockRestore() }
+})
