@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0-rc.2 — release candidate
 
 - Show saved shelf totals on reload and refresh them after catalogue scans. Expand shelves while counts load and retry a failed folder request in place.
 
