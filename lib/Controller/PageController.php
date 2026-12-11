@@ -523,7 +523,7 @@ class PageController extends Controller {
     private function buildShelvesState(string $userId): array {
         $activeFilters = $this->catalogueFiltersFromRequest();
         $catalogueRootUrl = $this->urlGenerator->linkToRoute('library.page.index');
-        $roots = $userId !== '' ? $this->rootService->listRoots($userId) : [];
+        $roots = $userId !== '' ? $this->rootService->listEnabledRoots($userId) : [];
         $shelfTree = array_map(static function (array $root) use ($catalogueRootUrl): array {
             $path = (string)$root['path'];
             return ['id' => 'root-' . $root['id'], 'rootId' => (int)$root['id'], 'label' => (string)($root['label'] ?: $path),

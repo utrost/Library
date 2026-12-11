@@ -218,6 +218,8 @@ Current settings capabilities:
 - inspect bounded aggregate file counts and collapsed recent scan history;
 - open metadata exports and honest metadata-error diagnostics.
 
+Under **Folders and scanning**, choose **Disable shelf** to pause scans of that shelf and hide it from **Shelves** and the shelf list on **Home**. Library keeps its indexed publications and metadata. Choose **Enable shelf** to show the shelf again.
+
 Deleting a Library root removes Library catalogue/index data for that root, but never deletes the source files from Nextcloud Files. The current confirmation is still minimal: the settings form includes a delete action and explanatory copy, but there is not yet a richer typed confirmation or recovery wizard.
 
 ## Supported file and metadata behaviour
