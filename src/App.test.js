@@ -287,6 +287,28 @@ describe('Library catalogue Vue app', () => {
     expect(existingNavigationItems(wrapper)[0].props('href')).toBe('/apps/library/?home=1')
   })
 
+  it('keeps the expanded folder when the pending counts reorder the shelves', async () => {
+    let finishCounts
+    const counts = new Promise(resolve => { finishCounts = resolve })
+    const root = { id: 'root-4', rootId: 4, path: '/Books', label: 'Books', url: '/apps/library/?folder=%2FBooks' }
+    const empty = { id: 'root-5', rootId: 5, label: 'Empty', path: '/Empty', itemCount: 0, hasChildren: false }
+    const fetchMock = vi.fn(url => String(url).includes('hydrate=shelves') ? counts : Promise.resolve({
+      ok: true, json: async () => ({ nodes: [{ id: 'art', rootId: 4, label: 'Art', path: '/Books/Art', itemCount: 3, hasChildren: false }] }),
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = mount(App, { props: { state: {
+      ...state, surface: 'shelves', shelfCountsPending: true, shelfChildrenUrl: '/children',
+      shelfTree: [{ ...root, itemCount: null, hasChildren: null }, empty],
+    } } })
+    await wrapper.get('.library-shelf-tree-toggle').trigger('click')
+    await vi.waitFor(() => expect(wrapper.get('.library-shelf-tree .library-shelf-tree').text()).toContain('Art'))
+    finishCounts({ ok: true, json: async () => ({ shelfTree: [empty, { ...root, itemCount: 12, hasChildren: true }] }) })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('12 items'))
+    expect(wrapper.get('.library-shelf-tree-toggle').attributes('aria-expanded')).toBe('true')
+    expect(wrapper.get('.library-shelf-tree .library-shelf-tree').text()).toContain('Art')
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/children'))).toHaveLength(1)
+  })
+
   it('renders collapsed shelf roots and fetches bounded children once on expansion', async () => {
     let hydrateEmpty = false
     const fetchMock = vi.fn((url) => String(url).includes('hydrate=shelves')
