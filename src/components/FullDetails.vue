@@ -38,6 +38,8 @@ const nativeReaderUrl = computed(() => rustreaderLink(item.value, context.value?
 const fileSize = computed(() => formatFileSize(item.value?.fileSize, document.documentElement.lang || 'en'))
 const exactFileSize = computed(() => formatFileSize(item.value?.fileSize, document.documentElement.lang || 'en', true))
 const draft = reactive({})
+const hasCoverDateOptions = computed(() => ['magazine', 'journal'].includes(draft.publicationType)
+  || [draft, item.value].some(source => source?.printedIssue || source?.coverDateLabel || source?.coverDateEnd))
 async function searchPublishers(query, signal) {
   const url = new URL(generateUrl('/apps/library/catalogue/publisher-suggestions'), location.origin)
   url.searchParams.set('publisherSearch', query)
@@ -100,7 +102,6 @@ const incoming = computed(() => {
 })
 const originParams = new URL(returnContext.value.url, window.location.origin).searchParams
 const editingDetails = ref(originParams.get('curation') === '1' || new URLSearchParams(window.location.search).get('edit') === '1')
-const lookup = ref(null)
 const titleFinding = computed(() => reviewPdfTitle(item.value))
 const expandedSubjects = ref(false)
 const requestedList = new URLSearchParams(location.search).has('addToList')
@@ -123,10 +124,6 @@ const headerFacts = computed(() => {
   return [book.publisher, book.printedIssue, book.coverDateLabel || (book.coverDateEnd ? [book.publicationDate, book.coverDateEnd].join(' – ') : (book.printedIssue || book.publicationType === 'magazine' ? book.publicationDate : book.publicationDate?.slice(0, 4))), ...languages,
     book.publicationType === 'other' ? '' : book.publicationType, book.extension?.toUpperCase()].filter(Boolean)
 })
-async function findDetails() {
-  await openEditor(false)
-  lookup.value?.openLookup()
-}
 async function applyFilenameTitle() {
   const candidate = titleFinding.value
   if (!candidate?.title || busy.value || dirty.value) return
@@ -134,6 +131,10 @@ async function applyFilenameTitle() {
   draft.title = candidate.title
   if (!draft.subtitle && candidate.subtitle) draft.subtitle = candidate.subtitle
   await saveMetadata()
+}
+function keepIdentityInputInDraft(event) {
+  // Search and series position inputs previously sat outside the form.
+  if (event.target instanceof HTMLInputElement) event.preventDefault()
 }
 async function openEditor(focus = true) {
   editingDetails.value = true
@@ -580,7 +581,9 @@ function discardBookChanges() {
   feedback.value = t('library', 'Book changes discarded')
 }
 
-function stageLookup(fields, approval) {
+async function stageLookup(fields, approval, save = false) {
+  if (busy.value || reviewing.value) return
+  const saveNow = save && !dirty.value
   lookupApproval.value = lookupApproval.value?.jobId === approval.jobId ? { ...approval, fields: [...new Set([...lookupApproval.value.fields, ...approval.fields])] } : approval
   for (const [key, value] of Object.entries(fields)) {
     if (['title', 'subtitle', 'publisher', 'publicationDate', 'description', 'subjects', 'classifications', 'language'].includes(key)) draft[key] = value
@@ -603,6 +606,10 @@ function stageLookup(fields, approval) {
     }
   }
   feedback.value = t('library', 'Suggested details staged. Review them and save your book changes.')
+  await openEditor(false)
+  if (saveNow && document.getElementById('library-full-details-metadata-form')?.reportValidity()) {
+    await saveMetadata()
+  }
 }
 
 async function load({ silent = false } = {}) {
@@ -866,7 +873,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
             <a v-if="!item.markedForDeletionAt && item.scanStatus !== 'missing' && ['epub', 'pdf', 'cbz', 'cbr', 'cb7'].includes(item.extension?.toLowerCase())" class="button secondary" :href="generateUrl('/apps/library/reading-apps/books/{id}', { id: item.id })">{{ t('library', 'KOReader progress sync') }}</a>
             <a v-if="nativeReaderUrl" class="button secondary" :href="nativeReaderUrl">{{ t('library', 'Open in {reader}', { reader: 'RustReader' }) }}</a>
             <button id="library-edit-details" type="button" @click="openEditor()">{{ t('library', 'Edit details') }}</button>
-            <button type="button" @click="findDetails">{{ t('library', 'Find book details') }}</button>
+            <a class="button secondary" href="#library-book-metadata-lookup">{{ t('library', 'Find book details') }}</a>
             <details :open="requestedList" @toggle="listsOpened ||= $event.target.open"><summary>{{ t('library', 'Add to list') }}</summary><AddToList v-if="listsOpened" :item-ids="[Number(itemId)]" :request-token="requestToken" :lists-url="`${catalogueUrl}?lists=1`" /></details>
             <details><summary>{{ t('library', 'More actions') }}</summary>
               <a class="button secondary" :href="item.filesUrl">{{ t('library', 'Show in Files') }}</a>
@@ -882,7 +889,6 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
             <p v-if="titleFinding.title">{{ t('library', 'Suggested title') }} · <bdi>{{ titleFinding.title }}</bdi><span v-if="titleFinding.subtitle && !item.subtitle"> · {{ titleFinding.subtitle }}</span></p>
             <button v-if="titleFinding.title" type="button" :disabled="busy || dirty" @click="applyFilenameTitle">{{ t('library', 'Apply') }}</button>
             <button type="button" @click="openEditor()">{{ t('library', 'Edit') }}</button>
-            <button type="button" @click="findDetails">{{ t('library', 'Find book details') }}</button>
           </section>
         </div>
       </header>
@@ -897,85 +903,131 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
         </div>
       </div>
 
+      <MetadataLookup class="library-full-details-lookup" :inert="reviewing" :options="context.lookupOptions" :item="item" :draft="draft"
+        :base-url="itemBase" :request-token="requestToken" :disabled="busy" :staged="lookupApproval !== null" :can-save="!dirty" @stage="stageLookup" />
+
       <div class="library-full-details-columns" :inert="reviewing">
         <section v-if="!editingDetails && item.description" class="library-full-details-card">
           <h2>{{ t('library', 'Description') }}</h2>
           <p style="white-space: pre-line">{{ item.description }}</p>
         </section>
         <div v-if="editingDetails" class="library-full-details-main">
-          <section class="library-full-details-card" aria-labelledby="library-full-details-metadata"><h2 id="library-full-details-metadata">{{ t('library', 'Book details') }}</h2><form id="library-full-details-metadata-form" @submit.prevent="saveMetadata(false, $event.submitter?.name === 'writeFile')"><div class="library-full-details-fields"><label>{{ t('library', 'Title') }}<input v-model="draft.title" required></label><label>{{ t('library', 'Subtitle') }}<input v-model="draft.subtitle"></label><label>{{ t('library', 'Type') }}<select v-model="draft.publicationType"><option v-for="type in publicationTypes" :key="type.value" :value="type.value">{{ type.label }}</option></select></label><label>{{ t('library', 'Publication / periodical') }}<input v-model="draft.publication"></label><label :title="t('library', 'Use YYYY, YYYY-MM, or YYYY-MM-DD.')">{{ t('library', 'Publication date') }}<input v-model="draft.publicationDate"></label><label>{{ t('library', 'Printed issue') }}<input v-model="draft.printedIssue" maxlength="64"></label><label>{{ t('library', 'Cover date wording') }}<input v-model="draft.coverDateLabel" maxlength="128"></label><label>{{ t('library', 'Cover date end') }}<input v-model="draft.coverDateEnd" maxlength="10"></label><EntityPicker v-model="draft.publisher" :label="t('library', 'Publisher')" :search="searchPublishers" :disabled="busy" @choose="draft.publisher = $event.label" /><MetadataValuePicker v-model="draft.language" kind="language" :disabled="busy" /><MetadataValuePicker v-model="draft.subjects" kind="subject" :disabled="busy" /><ClassificationPicker v-model="draft.classifications" :request-token="requestToken" :disabled="busy" /><StarRating :model-value="draft.personalRating" :disabled="busy" @update:model-value="draft.personalRating = $event" /><label class="library-full-details-wide">{{ t('library', 'Description') }}<textarea v-model="draft.description" rows="8"></textarea></label></div><fieldset><legend>{{ t('library', 'Identifiers') }}</legend><div v-for="(identifier, index) in draft.identifiers" :key="index" class="library-full-details-identifier"><select v-model="identifier.scheme" :aria-label="t('library', 'Scheme')"><option value="isbn">{{ t('library', 'ISBN') }}</option><option value="issn">{{ t('library', 'ISSN') }}</option><option value="asin">{{ t('library', 'ASIN') }}</option><option value="ggkey">{{ t('library', 'GGKEY') }}</option></select><input v-model="identifier.displayValue" :aria-label="t('library', 'Identifier value')"><span v-if="identifier.displayValue && identifier.valid === false && identifier.scheme === identifier.originalScheme && identifier.displayValue === identifier.originalDisplayValue" role="status">{{ ['isbn', 'issn'].includes(identifier.scheme) ? t('library', 'Invalid identifier checksum') : t('library', 'Invalid identifier format') }}</span><button type="button" class="button secondary" :aria-label="t('library', 'Remove identifier')" @click="draft.identifiers.splice(index, 1)">×</button></div><button type="button" class="button secondary" @click="draft.identifiers.push({ scheme: 'isbn', displayValue: '' })">{{ t('library', 'Add identifier') }}</button></fieldset></form></section>
+          <section class="library-full-details-card" aria-labelledby="library-full-details-metadata">
+            <h2 id="library-full-details-metadata">{{ t('library', 'Book details') }}</h2>
+            <form id="library-full-details-metadata-form" @submit.prevent="saveMetadata(false, $event.submitter?.name === 'writeFile')">
+              <div class="library-full-details-fields">
+                <label>{{ t('library', 'Title') }}<input v-model="draft.title" required></label>
+                <label>{{ t('library', 'Subtitle') }}<input v-model="draft.subtitle"></label>
+                <div class="library-identity-panel library-full-details-wide" @keydown.enter="keepIdentityInputInDraft">
+                  <section class="library-identity-row" aria-labelledby="library-full-details-authors-heading">
+                    <h2 id="library-full-details-authors-heading">{{ t('library', 'Authors') }}</h2>
+                    <div class="library-identity-content">
+                      <div class="library-identity-values">
+                        <template v-if="draft.authorLinks?.length">
+                          <div v-for="author in draft.authorLinks" :key="author.id" class="library-full-details-author-row">
+                            <a :href="`${catalogueUrl}?authors=1&authorId=${author.id}`"><bdi dir="auto">{{ author.name }}</bdi></a>
+                            <span class="library-identity-controls"><IdentityAction v-if="item.authorSyncStatus === 0" icon="edit" :disabled="busy" :label="`${t('library', 'Change author')}: ${author.name}`" @click="editAuthor(author)" /><IdentityAction v-if="item.authorSyncStatus === 0" :disabled="busy" :label="`${t('library', 'Remove author')}: ${author.name}`" @click="draft.authorLinks = draft.authorLinks.filter(entry => entry.id !== author.id)" /></span>
+                          </div>
+                          <p v-if="item.authorSyncStatus === 2"><a :href="`${catalogueUrl}?authors=1&authorConflicts=1`">{{ t('library', 'Review imported author changes') }}</a></p>
+                          <p v-else-if="item.authorSyncStatus !== 0" class="library-muted">{{ t('library', 'Author migration must finish before editing. Refresh to check progress.') }}</p>
+                        </template>
+                        <p v-else class="library-muted">{{ t('library', 'No authors assigned yet.') }}</p>
+                        <button v-if="item.authorSyncStatus === 0 && !editingAuthor" type="button" class="button secondary" :disabled="busy" @click="editAuthor({ id: 0, name: '' })">{{ t('library', 'Add author') }}</button>
+                      </div>
+                      <div v-if="editingAuthor" class="library-full-details-author-picker">
+                        <p v-if="editingAuthor.id">{{ t('library', 'Replace {author} for this publication', { author: editingAuthor.name }) }}</p>
+                        <div class="library-full-details-author-search">
+                          <label for="library-details-author-search" :title="t('library', 'Type at least 3 letters to search authors.')">{{ t('library', 'Choose an author') }}</label>
+                          <input id="library-details-author-search" ref="authorInput" v-model="authorSearch" type="search" maxlength="255" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="library-details-author-suggestions" :aria-expanded="authorSuggestionsOpen && authorResults.length > 0 ? 'true' : 'false'" :aria-activedescendant="authorActiveIndex >= 0 && authorSuggestionsOpen ? `library-details-author-option-${authorResults[authorActiveIndex]?.id}` : undefined" :placeholder="t('library', 'Search authors')" :disabled="busy" @focus="authorSuggestionsOpen = authorSearchReady" @keydown="authorPickerKeydown">
+                          <p v-if="authorLookupError" role="alert">{{ authorLookupError }} <button type="button" :disabled="authorSearchBusy" @click="findAuthors()">{{ t('library', 'Retry') }}</button></p>
+                          <span v-if="authorSearchBusy" class="library-muted" role="status">{{ t('library', 'Searching…') }}</span>
+                          <ul v-if="authorSuggestionsOpen && authorResults.length" id="library-details-author-suggestions" class="library-full-details-author-suggestions" role="listbox">
+                            <li v-for="(candidate, index) in authorResults" :id="`library-details-author-option-${candidate.id}`" :key="candidate.id" role="option" :aria-selected="authorActiveIndex === index"><button type="button" :class="{ 'is-active': authorActiveIndex === index }" @mousedown.prevent @click="selectAuthor(candidate)"><strong>{{ candidate.display_name }}</strong><small>{{ candidate.sort_name }} · {{ n('library', '%n book', '%n books', Number(candidate.book_count || 0)) }}</small></button></li>
+                          </ul>
+                          <p v-if="authorSuggestionsOpen && authorHasNext" class="library-muted">{{ t('library', 'More matches. Keep typing to narrow the list.') }}</p>
+                          <p v-if="authorSuggestionsOpen && authorLookupCompleted && !authorLookupError && !authorSearchBusy && !authorResults.length" class="library-muted">{{ t('library', 'No matching author. You can create a separate author below.') }}</p>
+                        </div>
+                        <div class="library-full-details-author-actions">
+                          <button v-if="authorSearch.trim() && authorLookupCompleted && !authorLookupError" type="button" class="button secondary" :disabled="busy || authorSearchBusy" :title="t('library', 'Creates a separate author identity, even if the name already exists.')" @click="createAuthor">{{ t('library', 'Create and add author') }}</button>
+                          <button type="button" class="button secondary" :disabled="busy" @click="cancelAuthorEdit">{{ t('library', 'Cancel') }}</button>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+                  <section class="library-identity-row" aria-labelledby="library-full-details-series-heading">
+                    <h2 id="library-full-details-series-heading">{{ t('library', 'Series') }}</h2>
+                    <div class="library-identity-content">
+                      <div class="library-identity-values">
+                        <div v-if="draft.seriesLink" class="library-identity-series">
+                          <a :href="`${catalogueUrl}?series=1&seriesId=${draft.seriesLink.id}`"><bdi dir="auto">{{ draft.seriesLink.name }}</bdi></a>
+                          <span v-if="item.seriesSyncStatus === 0" class="library-identity-controls"><IdentityAction v-if="!editingSeries" icon="edit" :disabled="busy" :label="t('library', 'Change series')" @click="editSeries" /><IdentityAction :disabled="busy" :label="t('library', 'Remove series')" @click="removeSeries" /></span>
+                        </div>
+                        <button v-else-if="item.seriesSyncStatus === 0 && !editingSeries" type="button" class="button secondary" :disabled="busy" @click="editSeries">{{ t('library', 'Choose series') }}</button>
+                        <label v-if="draft.seriesLink && item.seriesSyncStatus === 0" class="library-full-details-series-part">{{ t('library', 'Part in series') }}<input v-model="draft.seriesPart" maxlength="64"></label>
+                      </div>
+                      <p v-if="item.seriesSyncStatus === 3"><a :href="`${catalogueUrl}?series=1&seriesConflicts=1`">{{ t('library', 'Review imported series changes') }}</a></p>
+                      <p v-else-if="item.seriesSyncStatus !== 0" class="library-muted">{{ t('library', 'Series migration must finish before editing. Refresh to check progress.') }}</p>
+                      <div v-if="editingSeries" class="library-full-details-author-picker">
+                        <div class="library-full-details-author-search">
+                          <label for="library-details-series-search" :title="t('library', 'Type at least 3 letters to search series.')">{{ t('library', 'Choose a series') }}</label>
+                          <input id="library-details-series-search" ref="seriesInput" v-model="seriesSearch" type="search" maxlength="255" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="library-details-series-suggestions" :aria-expanded="seriesSuggestionsOpen && seriesResults.length > 0 ? 'true' : 'false'" :aria-activedescendant="seriesActiveIndex >= 0 && seriesSuggestionsOpen ? `library-details-series-option-${seriesResults[seriesActiveIndex]?.id}` : undefined" :placeholder="t('library', 'Search series')" :disabled="busy" @focus="seriesSuggestionsOpen = seriesSearchReady" @keydown="seriesPickerKeydown">
+                          <p v-if="seriesLookupError" role="alert">{{ seriesLookupError }} <button type="button" :disabled="seriesSearchBusy" @click="findSeries()">{{ t('library', 'Retry') }}</button></p>
+                            <span v-if="seriesSearchBusy" class="library-muted" role="status">{{ t('library', 'Searching…') }}</span>
+                          <ul v-if="seriesSuggestionsOpen && seriesResults.length" id="library-details-series-suggestions" class="library-full-details-author-suggestions" role="listbox">
+                            <li v-for="(candidate, index) in seriesResults" :id="`library-details-series-option-${candidate.id}`" :key="candidate.id" role="option" :aria-selected="seriesActiveIndex === index"><button type="button" :class="{ 'is-active': seriesActiveIndex === index }" @mousedown.prevent @click="selectSeries(candidate)"><strong>{{ candidate.display_name }}</strong><small>{{ n('library', '%n book', '%n books', Number(candidate.book_count || 0)) }}</small></button></li>
+                          </ul>
+                          <p v-if="seriesSuggestionsOpen && seriesHasNext" class="library-muted">{{ t('library', 'More matches. Keep typing to narrow the list.') }}</p>
+                          <p v-if="seriesSuggestionsOpen && seriesLookupCompleted && !seriesLookupError && !seriesSearchBusy && !seriesResults.length" class="library-muted">{{ currentSeriesMatchesSearch ? t('library', 'The matching series is already assigned to this book. Search another name to change it.') : t('library', 'No matching series. You can create one below.') }}</p>
+                        </div>
+                        <div class="library-full-details-author-actions">
+                          <button v-if="seriesSearch.trim() && seriesLookupCompleted && !seriesLookupError" type="button" class="button secondary" :disabled="busy || seriesSearchBusy" @click="createSeries">{{ t('library', 'Create and choose series') }}</button>
+                          <button type="button" class="button secondary" :disabled="busy" @click="cancelSeriesEdit">{{ t('library', 'Cancel') }}</button>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+                  <GenrePicker class="library-full-details-genres" :item-id="Number(itemId)" :genres="draft.genres || []" :request-token="requestToken" :catalogue-url="catalogueUrl" :disabled="busy" draft-mode @update:genres="draft.genres = $event" />
+                </div>
+                <label>{{ t('library', 'Type') }}
+                  <select v-model="draft.publicationType">
+                    <option v-for="type in publicationTypes" :key="type.value" :value="type.value">{{ type.label }}</option>
+                  </select>
+                </label>
+                <label>{{ t('library', 'Publication / periodical') }}<input v-model="draft.publication"></label>
+                <label :title="t('library', 'Use YYYY, YYYY-MM, or YYYY-MM-DD.')">{{ t('library', 'Publication date') }}<input v-model="draft.publicationDate"></label>
+                <label>{{ t('library', 'Printed issue') }}<input v-model="draft.printedIssue" maxlength="64"></label>
+                <details v-if="hasCoverDateOptions" class="library-full-details-wide library-full-details-cover-date">
+                  <summary>{{ t('library', 'Cover date options') }}</summary>
+                  <div class="library-full-details-fields">
+                    <label>{{ t('library', 'Cover date wording') }}<input v-model="draft.coverDateLabel" maxlength="128"></label>
+                    <label :title="t('library', 'Use YYYY, YYYY-MM, or YYYY-MM-DD.')">{{ t('library', 'Cover date end') }}<input v-model="draft.coverDateEnd" maxlength="10"></label>
+                  </div>
+                </details>
+                <EntityPicker v-model="draft.publisher" :label="t('library', 'Publisher')" :search="searchPublishers" :disabled="busy" @choose="draft.publisher = $event.label" />
+                <MetadataValuePicker v-model="draft.language" kind="language" :disabled="busy" />
+                <MetadataValuePicker v-model="draft.subjects" kind="subject" :disabled="busy" />
+                <ClassificationPicker v-model="draft.classifications" :request-token="requestToken" :disabled="busy" />
+                <StarRating :model-value="draft.personalRating" :disabled="busy" @update:model-value="draft.personalRating = $event" />
+                <label class="library-full-details-wide">{{ t('library', 'Description') }}<textarea v-model="draft.description" rows="8"></textarea></label>
+              </div>
+              <fieldset>
+                <legend>{{ t('library', 'Identifiers') }}</legend>
+                <div v-for="(identifier, index) in draft.identifiers" :key="index" class="library-full-details-identifier">
+                  <select v-model="identifier.scheme" :aria-label="t('library', 'Scheme')">
+                    <option value="isbn">{{ t('library', 'ISBN') }}</option>
+                    <option value="issn">{{ t('library', 'ISSN') }}</option>
+                    <option value="asin">{{ t('library', 'ASIN') }}</option>
+                    <option value="ggkey">{{ t('library', 'GGKEY') }}</option>
+                  </select>
+                  <input v-model="identifier.displayValue" :aria-label="t('library', 'Identifier value')">
+                  <span v-if="identifier.displayValue && identifier.valid === false && identifier.scheme === identifier.originalScheme && identifier.displayValue === identifier.originalDisplayValue" role="status">{{ ['isbn', 'issn'].includes(identifier.scheme) ? t('library', 'Invalid identifier checksum') : t('library', 'Invalid identifier format') }}</span>
+                  <button type="button" class="button secondary" :aria-label="t('library', 'Remove identifier')" @click="draft.identifiers.splice(index, 1)">×</button>
+                </div>
+                <button type="button" class="button secondary" @click="draft.identifiers.push({ scheme: 'isbn', displayValue: '' })">{{ t('library', 'Add identifier') }}</button>
+              </fieldset>
+            </form>
+          </section>
           <button v-if="!originParams.has('curation') && !dirty" type="button" :disabled="busy" @click="readSummary">{{ t('library', 'Reading summary') }}</button>
-          <MetadataLookup ref="lookup" :options="context.lookupOptions" :item="item" :draft="draft" :base-url="itemBase" :request-token="requestToken" :disabled="busy" :staged="lookupApproval !== null" @stage="stageLookup" />
-          <div class="library-full-details-card library-identity-panel">
-          <section class="library-identity-row" aria-labelledby="library-full-details-authors-heading">
-            <h2 id="library-full-details-authors-heading">{{ t('library', 'Authors') }}</h2>
-            <div class="library-identity-content">
-            <div class="library-identity-values">
-            <template v-if="draft.authorLinks?.length">
-              <div v-for="author in draft.authorLinks" :key="author.id" class="library-full-details-author-row">
-                <a :href="`${catalogueUrl}?authors=1&authorId=${author.id}`"><bdi dir="auto">{{ author.name }}</bdi></a>
-                <span class="library-identity-controls"><IdentityAction v-if="item.authorSyncStatus === 0" icon="edit" :disabled="busy" :label="`${t('library', 'Change author')}: ${author.name}`" @click="editAuthor(author)" /><IdentityAction v-if="item.authorSyncStatus === 0" :disabled="busy" :label="`${t('library', 'Remove author')}: ${author.name}`" @click="draft.authorLinks = draft.authorLinks.filter(entry => entry.id !== author.id)" /></span>
-              </div>
-              <p v-if="item.authorSyncStatus === 2"><a :href="`${catalogueUrl}?authors=1&authorConflicts=1`">{{ t('library', 'Review imported author changes') }}</a></p>
-              <p v-else-if="item.authorSyncStatus !== 0" class="library-muted">{{ t('library', 'Author migration must finish before editing. Refresh to check progress.') }}</p>
-            </template>
-            <p v-else class="library-muted">{{ t('library', 'No authors assigned yet.') }}</p>
-            <button v-if="item.authorSyncStatus === 0 && !editingAuthor" type="button" class="button secondary" :disabled="busy" @click="editAuthor({ id: 0, name: '' })">{{ t('library', 'Add author') }}</button>
-            </div>
-              <div v-if="editingAuthor" class="library-full-details-author-picker">
-                <p v-if="editingAuthor.id">{{ t('library', 'Replace {author} for this publication', { author: editingAuthor.name }) }}</p>
-                <div class="library-full-details-author-search">
-                  <label for="library-details-author-search" :title="t('library', 'Type at least 3 letters to search authors.')">{{ t('library', 'Choose an author') }}</label>
-                  <input id="library-details-author-search" ref="authorInput" v-model="authorSearch" type="search" maxlength="255" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="library-details-author-suggestions" :aria-expanded="authorSuggestionsOpen && authorResults.length > 0 ? 'true' : 'false'" :aria-activedescendant="authorActiveIndex >= 0 && authorSuggestionsOpen ? `library-details-author-option-${authorResults[authorActiveIndex]?.id}` : undefined" :placeholder="t('library', 'Search authors')" :disabled="busy" @focus="authorSuggestionsOpen = authorSearchReady" @keydown="authorPickerKeydown">
-                  <p v-if="authorLookupError" role="alert">{{ authorLookupError }} <button type="button" :disabled="authorSearchBusy" @click="findAuthors()">{{ t('library', 'Retry') }}</button></p>
-                  <span v-if="authorSearchBusy" class="library-muted" role="status">{{ t('library', 'Searching…') }}</span>
-                  <ul v-if="authorSuggestionsOpen && authorResults.length" id="library-details-author-suggestions" class="library-full-details-author-suggestions" role="listbox">
-                    <li v-for="(candidate, index) in authorResults" :id="`library-details-author-option-${candidate.id}`" :key="candidate.id" role="option" :aria-selected="authorActiveIndex === index"><button type="button" :class="{ 'is-active': authorActiveIndex === index }" @mousedown.prevent @click="selectAuthor(candidate)"><strong>{{ candidate.display_name }}</strong><small>{{ candidate.sort_name }} · {{ n('library', '%n book', '%n books', Number(candidate.book_count || 0)) }}</small></button></li>
-                  </ul>
-                  <p v-if="authorSuggestionsOpen && authorHasNext" class="library-muted">{{ t('library', 'More matches. Keep typing to narrow the list.') }}</p>
-                  <p v-if="authorSuggestionsOpen && authorLookupCompleted && !authorLookupError && !authorSearchBusy && !authorResults.length" class="library-muted">{{ t('library', 'No matching author. You can create a separate author below.') }}</p>
-                </div>
-                <div class="library-full-details-author-actions">
-                  <button v-if="authorSearch.trim() && authorLookupCompleted && !authorLookupError" type="button" class="button secondary" :disabled="busy || authorSearchBusy" :title="t('library', 'Creates a separate author identity, even if the name already exists.')" @click="createAuthor">{{ t('library', 'Create and add author') }}</button>
-                  <button type="button" class="button secondary" :disabled="busy" @click="cancelAuthorEdit">{{ t('library', 'Cancel') }}</button>
-                </div>
-              </div>
-            </div>
-          </section>
-          <section class="library-identity-row" aria-labelledby="library-full-details-series-heading">
-            <h2 id="library-full-details-series-heading">{{ t('library', 'Series') }}</h2>
-            <div class="library-identity-content">
-            <div class="library-identity-values">
-              <div v-if="draft.seriesLink" class="library-identity-series">
-                <a :href="`${catalogueUrl}?series=1&seriesId=${draft.seriesLink.id}`"><bdi dir="auto">{{ draft.seriesLink.name }}</bdi></a>
-                <span v-if="item.seriesSyncStatus === 0" class="library-identity-controls"><IdentityAction v-if="!editingSeries" icon="edit" :disabled="busy" :label="t('library', 'Change series')" @click="editSeries" /><IdentityAction :disabled="busy" :label="t('library', 'Remove series')" @click="removeSeries" /></span>
-              </div>
-              <button v-else-if="item.seriesSyncStatus === 0 && !editingSeries" type="button" class="button secondary" :disabled="busy" @click="editSeries">{{ t('library', 'Choose series') }}</button>
-              <label v-if="draft.seriesLink && item.seriesSyncStatus === 0" class="library-full-details-series-part">{{ t('library', 'Part in series') }}<input v-model="draft.seriesPart" maxlength="64"></label>
-            </div>
-            <p v-if="item.seriesSyncStatus === 3"><a :href="`${catalogueUrl}?series=1&seriesConflicts=1`">{{ t('library', 'Review imported series changes') }}</a></p>
-            <p v-else-if="item.seriesSyncStatus !== 0" class="library-muted">{{ t('library', 'Series migration must finish before editing. Refresh to check progress.') }}</p>
-            <div v-if="editingSeries" class="library-full-details-author-picker">
-              <div class="library-full-details-author-search">
-                <label for="library-details-series-search" :title="t('library', 'Type at least 3 letters to search series.')">{{ t('library', 'Choose a series') }}</label>
-                <input id="library-details-series-search" ref="seriesInput" v-model="seriesSearch" type="search" maxlength="255" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="library-details-series-suggestions" :aria-expanded="seriesSuggestionsOpen && seriesResults.length > 0 ? 'true' : 'false'" :aria-activedescendant="seriesActiveIndex >= 0 && seriesSuggestionsOpen ? `library-details-series-option-${seriesResults[seriesActiveIndex]?.id}` : undefined" :placeholder="t('library', 'Search series')" :disabled="busy" @focus="seriesSuggestionsOpen = seriesSearchReady" @keydown="seriesPickerKeydown">
-                <p v-if="seriesLookupError" role="alert">{{ seriesLookupError }} <button type="button" :disabled="seriesSearchBusy" @click="findSeries()">{{ t('library', 'Retry') }}</button></p>
-                  <span v-if="seriesSearchBusy" class="library-muted" role="status">{{ t('library', 'Searching…') }}</span>
-                <ul v-if="seriesSuggestionsOpen && seriesResults.length" id="library-details-series-suggestions" class="library-full-details-author-suggestions" role="listbox">
-                  <li v-for="(candidate, index) in seriesResults" :id="`library-details-series-option-${candidate.id}`" :key="candidate.id" role="option" :aria-selected="seriesActiveIndex === index"><button type="button" :class="{ 'is-active': seriesActiveIndex === index }" @mousedown.prevent @click="selectSeries(candidate)"><strong>{{ candidate.display_name }}</strong><small>{{ n('library', '%n book', '%n books', Number(candidate.book_count || 0)) }}</small></button></li>
-                </ul>
-                <p v-if="seriesSuggestionsOpen && seriesHasNext" class="library-muted">{{ t('library', 'More matches. Keep typing to narrow the list.') }}</p>
-                <p v-if="seriesSuggestionsOpen && seriesLookupCompleted && !seriesLookupError && !seriesSearchBusy && !seriesResults.length" class="library-muted">{{ currentSeriesMatchesSearch ? t('library', 'The matching series is already assigned to this book. Search another name to change it.') : t('library', 'No matching series. You can create one below.') }}</p>
-              </div>
-              <div class="library-full-details-author-actions">
-                <button v-if="seriesSearch.trim() && seriesLookupCompleted && !seriesLookupError" type="button" class="button secondary" :disabled="busy || seriesSearchBusy" @click="createSeries">{{ t('library', 'Create and choose series') }}</button>
-                <button type="button" class="button secondary" :disabled="busy" @click="cancelSeriesEdit">{{ t('library', 'Cancel') }}</button>
-              </div>
-            </div>
-            </div>
-          </section>
-          <GenrePicker class="library-full-details-genres" :item-id="Number(itemId)" :genres="draft.genres || []" :request-token="requestToken" :catalogue-url="catalogueUrl" :disabled="busy" draft-mode @update:genres="draft.genres = $event" />
-          </div>
         </div>
 
         <div class="library-full-details-aside">
@@ -1046,6 +1098,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
 .library-title-review { border-inline-start: 3px solid var(--color-border); padding-inline-start: 12px; }
 .library-full-details-summary h1 { margin: 4px 0; overflow-wrap: anywhere; }
 .library-full-details-actions, .library-full-details-personal, .library-full-details-links { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0; }
+.library-full-details-lookup { margin-bottom: 20px; }
 .library-full-details-columns { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 20px; align-items: start; }
 .library-full-details-main { display: grid; gap: 20px; min-width: 0; }
 .library-full-details-savebar { align-items: center; background: var(--color-main-background); border: 2px solid var(--color-primary-element, #0082c9); border-radius: 12px; box-shadow: 0 10px 28px #0003; display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; margin-bottom: 20px; padding: 12px 16px; position: sticky; top: 12px; z-index: 20; }
@@ -1102,7 +1155,8 @@ a.library-full-details-chip { text-decoration: underline; }
 </style>
 
 <style>
-.library-full-details-card.library-identity-panel { padding: 0 16px; }
+.library-full-details-cover-date > summary { cursor: pointer; }
+.library-full-details-cover-date[open] > summary { margin-bottom: 8px; }
 .library-identity-panel .library-identity-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px 16px; padding: 12px 0; min-width: 0; }
 .library-identity-panel .library-identity-row + .library-identity-row { border-top: 1px solid var(--color-border); }
 .library-identity-panel .library-identity-row > h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: 6px 0 0; }
