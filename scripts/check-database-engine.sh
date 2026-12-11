@@ -80,7 +80,8 @@ else
 fi
 docker exec -u www-data "$nc" php occ upgrade >/dev/null
 if [[ "${REQUIRE_INTEGRITY:-0}" == 1 ]]; then
-    integrity="$(docker exec -u www-data "$nc" php occ integrity:check-app library)"
+    docker exec "$nc" test -s /var/www/html/custom_apps/library/appinfo/signature.json
+    integrity="$(docker exec -u www-data "$nc" php occ integrity:check-app library 2>&1)"
     [[ -z "$integrity" ]] || { echo "$integrity" >&2; exit 1; }
 fi
 docker cp "$repo/scripts/check-physical-schema.php" "$nc:/tmp/library-check-physical-schema.php"
