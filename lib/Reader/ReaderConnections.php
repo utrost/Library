@@ -13,6 +13,7 @@ use OCP\IUserManager;
 final class ReaderConnections {
     private const LIMIT = 24;
     public const RUSTREADER = 'rustreader';
+    public const QUOTATIONS = 'rustreader-notes';
     public const OPDS = 'opds';
     public const KOREADER = 'koreader';
 
@@ -36,7 +37,7 @@ final class ReaderConnections {
 
     public function create(string $uid, string $label, string $adapter, #[\SensitiveParameter] string $appPassword): array {
         $label = trim($label);
-        if (!in_array($adapter,[self::OPDS,self::KOREADER,self::RUSTREADER],true) || $label === '' || mb_strlen($label) > 80 || preg_match('/[\p{C}]/u', $label)) {
+        if (!in_array($adapter,[self::OPDS,self::KOREADER,self::RUSTREADER,self::QUOTATIONS],true) || $label === '' || mb_strlen($label) > 80 || preg_match('/[\p{C}]/u', $label)) {
             throw new \InvalidArgumentException();
         }
         $verifier = '';
@@ -75,7 +76,7 @@ final class ReaderConnections {
     }
 
     private function tokenLogin(IToken $token,string $adapter): string {
-        return ($adapter===self::RUSTREADER?'rr-':'nc-') . substr(hash('sha256', $token->getUID() . ':' . $token->getId()), 0, 32);
+        return (match ($adapter) { self::RUSTREADER => 'rr-', self::QUOTATIONS => 'rn-', default => 'nc-' }) . substr(hash('sha256', $token->getUID() . ':' . $token->getId()), 0, 32);
     }
 
     public function opds(string $uid, #[\SensitiveParameter] string $secret): ?array {
@@ -84,6 +85,10 @@ final class ReaderConnections {
 
     public function rustreader(string $uid, #[\SensitiveParameter] string $secret): ?array {
         return $this->registered($uid,$secret,self::RUSTREADER);
+    }
+
+    public function quotations(string $uid, #[\SensitiveParameter] string $secret): ?array {
+        return $this->registered($uid,$secret,self::QUOTATIONS);
     }
 
     private function registered(string $uid, #[\SensitiveParameter] string $secret,string $adapter): ?array {

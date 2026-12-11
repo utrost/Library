@@ -218,6 +218,8 @@ return [
         ['name' => 'reader#show', 'url' => '/items/{itemId}/read', 'verb' => 'GET'],
         ['name'=>'reader_tools#ocr','url'=>'/items/{itemId}/tools/ocr','verb'=>'POST'],
         ['name'=>'reader_tools#annotated','url'=>'/items/{itemId}/tools/annotated','verb'=>'POST'],
+        ['name'=>'rustreader#notes','url'=>'/api/v1/rustreader/{fileId}/notes','verb'=>'GET'],
+        ['name'=>'rustreader#quote','url'=>'/api/v1/rustreader/{fileId}/notes','verb'=>'POST'],
         ['name'=>'rustreader#pull','url'=>'/api/v1/rustreader/{fileId}/place','verb'=>'GET'],
         ['name'=>'rustreader#push','url'=>'/api/v1/rustreader/{fileId}/place','verb'=>'POST'],
         ['name'=>'reader_tools#places','url'=>'/items/{itemId}/tools/places','verb'=>'GET'],

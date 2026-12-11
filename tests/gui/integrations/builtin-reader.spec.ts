@@ -178,3 +178,35 @@ test('continue reading and recover a previous checkpoint from book details @read
     Math.abs(el.getBoundingClientRect().top - el.closest('.lr-scroll')!.getBoundingClientRect().top))
   expect(distance).toBeLessThan(35)
 })
+
+test('a linked note reopens the quoted paragraph in another EPUB section @reader', async ({page}) => {
+  test.skip(!process.env.PW_READER_EPUB2_ID, 'Requires the synthetic reader fixture')
+  const id = requiredPositiveIntegerEnvironment('PW_READER_EPUB2_ID')
+  await login(page)
+  await page.goto('/apps/library/items/' + id + '/read?chapter=1')
+  const link = await page.locator('.lr-scroll').evaluate(async el => {
+    const {tools, revision, resource, read} = (el as HTMLElement).dataset
+    const url = new URL(tools!, location.href)
+    url.pathname = url.pathname.replace(/\/marks$/, '/edition')
+    url.searchParams.set('revision', revision!)
+    const response = await fetch(url, {method: 'POST', headers: {
+      requesttoken: document.head.dataset.requesttoken!, 'Content-Type': 'application/json',
+    }, body: '{}'})
+    if (!response.ok) throw Error('Could not identify the fixture edition')
+    const edition = await response.json()
+    const target = new URL(read!, location.href)
+    target.searchParams.set('chapter', '0')
+    target.hash = 'library-place=' + encodeURIComponent(JSON.stringify({
+      protocol: 'library-passage', version: 1, edition,
+      point: {kind: 'epub', section: 1, resource, quote: 'Passage 17. The river turned beneath the old stone bridge.'},
+    }))
+    return target.href
+  })
+  await page.goto(link)
+  const view = page.locator('.lr-scroll')
+  await expect(view).toHaveAttribute('data-chapter', '1')
+  const quoted = view.getByText(/^Passage 17\./)
+  await expect(quoted).toBeInViewport()
+  await page.setViewportSize({width: 860, height: 620})
+  await expect(quoted).toBeInViewport()
+})

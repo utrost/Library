@@ -53,4 +53,4 @@ def test_description_docs_mark_p3_as_landed_without_claiming_full_text_search():
     assert "search title, subtitle, creators, publication, description, exact normalized ISBN/ISSN and file path" in guide
     assert "P3 — search with description. Landed" in roadmap
     assert "description search is implemented" in personal
-    assert "OCR or full-text document search" in guide
+    assert "a built-in OCR engine or full-text document search" in guide
