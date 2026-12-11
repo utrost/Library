@@ -261,6 +261,46 @@ EXPECTED_TABLES['*dbprefix*library_scan_jobs']['fields'].update({'error_samples'
 EXPECTED_TABLES['*dbprefix*library_genres']['fields'].update({'parent_id'})
 EXPECTED_TABLES['*dbprefix*library_genres']['indexes'].update({'lib_genre_parent'})
 
+EXPECTED_TABLES['*dbprefix*library_file_sync'] = {
+    'fields': {'id', 'user_id', 'phase', 'created_at', 'paused', 'reason'},
+    'indexes': {'primary', 'lib_fsync_work', 'lib_fsync_owner'},
+}
+EXPECTED_TABLES['*dbprefix*library_file_sync_rows'] = {
+    'fields': {'run_id', 'item_id', 'status', 'payload', 'backup_bytes', 'stage_bytes'},
+    'indexes': {'primary', 'lib_fsync_rows'},
+}
+EXPECTED_TABLES['*dbprefix*library_items']['fields'].update({'printed_issue', 'issue_search_key', 'cover_date_end', 'cover_date_label'})
+EXPECTED_TABLES['*dbprefix*library_items']['indexes'].update({'lib_mag_issue_key'})
+EXPECTED_TABLES['*dbprefix*library_naming_events'] = {
+    'fields': {'run_id', 'file_id', 'user_id'},
+    'indexes': {'primary', 'lib_naming_event_owner'},
+}
+EXPECTED_TABLES['*dbprefix*library_naming_rows'] = {
+    'fields': {'run_id', 'item_id', 'status', 'payload'},
+    'indexes': {'primary', 'lib_naming_review'},
+}
+EXPECTED_TABLES['*dbprefix*library_naming_runs'] = {
+    'fields': {'id', 'user_id', 'status', 'spec', 'enabled', 'created_at'},
+    'indexes': {'primary', 'lib_naming_work', 'lib_naming_owner'},
+}
+EXPECTED_TABLES['*dbprefix*library_read_devices'] = {
+    'fields': {'login', 'user_id', 'slot', 'adapter', 'label', 'verifier', 'created_at', 'last_used', 'last_sync'},
+    'indexes': {'primary', 'lib_device_slot'},
+}
+EXPECTED_TABLES['*dbprefix*library_read_documents'] = {
+    'fields': {'user_id', 'digest', 'binding_id', 'item_id', 'file_id', 'grant_id', 'revision'},
+    'indexes': {'primary', 'lib_read_bound_item'},
+}
+EXPECTED_TABLES['*dbprefix*library_read_observed'] = {
+    'fields': {'login', 'binding_id', 'generation'},
+    'indexes': {'primary', 'lib_read_seen_binding'},
+}
+EXPECTED_TABLES['*dbprefix*library_read_state'] = {
+    'fields': {'user_id', 'item_id', 'adapter', 'generation', 'updated_at', 'payload'},
+    'indexes': {'primary', 'lib_read_recent'},
+}
+EXPECTED_TABLES['*dbprefix*library_writeback_jobs']['fields'].update({'retained_bytes', 'sync_run_id'})
+
 
 def child_text(element: ET.Element, name: str) -> str:
     found = element.find(name)
