@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-import {button,node,json} from './reading-tools.mjs?v=6'
+import {button,node,json} from './reading-tools.mjs?v=7'
 const tr=s=>globalThis.t?.('library',s)??s
 const digest=s=>typeof s==='string' && /^[a-f0-9]{64}$/.test(s)
 export function validEdition(e) {
@@ -39,6 +39,23 @@ export function exchange(config,reader,section,panel) {
     const url=new URL(config.tools,location.href)
     url.pathname=url.pathname.replace(/\/marks$/,'/edition');url.searchParams.set('revision',config.revision)
     const identity=()=>json(url,{})
+    async function followCitation() {
+        const prefix='#library-place='
+        if (!location.hash.startsWith(prefix)) return
+        try {
+            if (location.hash.length>8192) throw Error()
+            const p=JSON.parse(decodeURIComponent(location.hash.slice(prefix.length)))
+            if (p.protocol!=='library-passage'||p.version!==1||!sameEdition(p.edition,await identity())) throw Error()
+            const destination=await reader.portable.resolve(p.point)
+            await reader.portable.apply(destination)
+        } catch {
+            status.textContent=tr('This place belongs to another edition or cannot be matched uniquely.')
+            area.open=true
+            if (!panel.open) panel.showModal()
+        }
+    }
+    void followCitation()
+    window.addEventListener('hashchange',followCitation)
     const make=button(tr('Save reading place'),async()=>{
         make.disabled=true
         try {

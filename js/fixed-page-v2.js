@@ -2,6 +2,15 @@
     const start = () => {
         const frame=document.querySelector('#fixed-reader-shell iframe')
         if (frame) {
+            const followCitation=()=>{
+                if (location.hash.startsWith('#library-place=') && location.hash.length<=8192) {
+                    const target=new URL(frame.src)
+                    target.hash=location.hash
+                    if (target.href!==frame.src) frame.src=target.href
+                }
+            }
+            followCitation()
+            window.addEventListener('hashchange',followCitation)
             // The sandboxed renderer can request a Library book switch. Construct the
             // destination in the parent and keep arbitrary URLs outside this channel.
             window.addEventListener('message',event=>{
