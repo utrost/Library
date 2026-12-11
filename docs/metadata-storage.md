@@ -24,6 +24,36 @@ These fields participate in manual editing, scanner-candidate review/reset, bulk
 
 The original beta.2 migration added nullable columns without rewriting historical metadata. `publication` continues to hold legacy series/periodical data; no ambiguous automatic backfill is performed. Reviewed inference Apply/Undo is implemented, including ordered authors. The importer populates dedicated series fields from EPUB/OPF metadata as described below. In 0.3, account-private series identities and `seriesId` browsing are available; a dedicated genre identity/filter and automatic embedded genre import remain future work. The metadata pipeline revision for the beta.2 importer was `metadata-pipeline-v8`; later revisions are described in the [schema reference](database-schema.md). Source documents are never modified by these edits.
 
+## Approved catalogue-to-file sync
+
+A frozen selection owns a durable run and one result per item. The background worker stages and hashes the source, verifies the proposed metadata, rechecks access, file identity, catalogue values and revision, then applies the reviewed change under the existing write-back lock. The document and its uniquely matched OPF share an approval. A same-name OPF shared by multiple formats, or competing same-name and folder-level OPFs, requires review. Deterministic destination receipts allow a restarted worker to verify a completed step and continue the pair. Both destinations must verify before the item is marked applied.
+
+| Catalogue field | EPUB package / sidecar OPF | PDF |
+|---|---|---|
+| Title, ordered authors, publisher, language, description, subjects, publication date | Dublin Core, creators in document order | Dublin Core XMP with ordered creators and dates |
+| Identifiers | Add supported identifiers while retaining the package UID and existing identifiers | Add supported identifiers to XMP and retain existing values |
+| Publication and printed issue | PRISM publicationName and number | Same PRISM properties in XMP |
+| Cover-date wording, end date and collection position | Library coverDateLabel, coverDateEnd and collectionPosition properties | Same Library properties in XMP |
+
+Dates retain their supplied precision. A printed issue such as `No. 064` stays distinct from collection position `67`. PRISM uses `http://prismstandard.org/namespaces/basic/2.0/` and the Library extension uses `https://github.com/utrost/Library/ns/metadata/1/`. The writer preserves unrelated XML and refuses structures it cannot safely edit.
+
+EPUB inputs are limited to 128 MiB and paired OPFs to 2 MiB. The bulk PDF path accepts inputs up to 2 GiB and reserves up to 8 MiB for appended metadata. A verified result slightly over 2 GiB can still be compared for an unchanged repeat. The staged incremental update preserves the entire PDF input as a byte prefix and reopens the resulting document before applying it. Signed, encrypted and interactive-form PDFs are ineligible.
+
+The `file_sync_backup_bytes` app setting controls the account budget and `file_sync_min_free_bytes` sets the filesystem reserve. Space checks cover both temporary staging and the appdata originals and candidates. If those share a filesystem, both are charged. A verified successful write releases the private candidate. Originals have seven-day expiry except where needed for unresolved recovery. File-sync receipts and outcomes are owner-scoped. Only the affected file paths are recorded for refresh.
+
+### Disposable Nextcloud 34.0.6 measurements
+
+Each row is one end-to-end local-storage trial on a generated PDF. Timings cover run creation/preview, approved apply plus verification, and conditional restore. The PHP peak excludes the PDF child, whose separate benchmark peaked at 75.1 MiB. Staging is the original plus candidate in temporary files. During apply the same pair can also occupy appdata until verification releases the candidate.
+
+| PDF | Preview | Apply and verify | Restore | PHP peak | Temporary pair | Retained original |
+|---|---:|---:|---:|---:|---:|---:|
+| 128 MiB | 1.04 s | 2.89 s | 1.05 s | 38 MiB | 256 MiB + 804 B | 128 MiB |
+| 512 MiB | 2.30 s | 8.28 s | 3.19 s | 38.5 MiB | 1 GiB + 804 B | 512 MiB |
+| 1 GiB | 3.80 s | 16.17 s | 6.17 s | 38.5 MiB | 2 GiB + 806 B | 1 GiB |
+| 2 GiB | 7.02 s | 32.96 s | 11.83 s | 38.5 MiB | 4 GiB + 806 B | 2 GiB |
+
+The harness checks embedded re-import, zero-write repeat and SHA-256 restoration at each size. Timings include local storage contention and are illustrative. Reproduce in a disposable installation with `LIBRARY_FIXTURE_USER` set using `tests/integration/file-sync-large.php <MiB>`. The pair, failure and fresh-import fixtures are in `tests/integration/file-sync.php`.
+
 ## Embedded ebook metadata
 
 Normal scans read EPUB package metadata and local OPF sidecars. Filename inference is useful for missing metadata; books with embedded metadata do not require an inference rule.

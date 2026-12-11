@@ -20,17 +20,25 @@ if($mode==='cleanup'){
 }
 if($mode==='revoke'||$mode==='grant'){$session->setUser($users->get($f['owner']));$share=$shares->getShareById($f['shareId']);$share->setPermissions($mode==='revoke'?\OCP\Constants::PERMISSION_READ:\OCP\Constants::PERMISSION_ALL);$shares->updateShare($share);echo "permission_changed=true\n";exit;}
 $uid=$f['recipient'];$session->setUser($users->get($uid));\OC_Util::setupFS($uid);$file=$root->getUserFolder($uid)->getById($f['fileId'])[0];$items=service('ItemService');$writer=service('WriteBackService');
+$runs=service('FileSyncRuns');
+$advance=function($run) use($uid,$runs) { for($i=0;$i<6;$i++) $runs->advance($uid,$run); return $runs->detail($uid,$run,1); };
 if($mode==='preview'){
  check($file->isUpdateable(),'source is writable when preview is prepared');$shelf=service('RootService')->saveRoot($uid,'/Writeback permission fixture','Permission fixture',true);service('LibraryScanner')->scan($uid,$shelf['id']);$db=\OC::$server->get(\OCP\IDBConnection::class);$id=(int)$db->executeQuery('SELECT id FROM *PREFIX*library_items WHERE user_id=?',[$uid])->fetchOne();
  $book=$items->findItem($uid,$id);$items->updateItem($uid,$id,['title'=>'Reviewed permission fixture'],$book['metadataRevision']);
  // The title remains writable while author indexing is pending; selected authors must wait.
  $db->executeStatement('UPDATE *PREFIX*library_items SET author_sync_status=1 WHERE user_id=? AND id=?',[$uid,$id]);$blocked=false;try{$writer->preview($uid,$id,['authors']);}catch(DomainException $e){$blocked=$e->getMessage()==='authors_not_ready';}check($blocked,'author write-back waits for canonical indexing');service('AuthorStorageService')->advance($uid,500,30);
- $job=$writer->preview($uid,$id,['title']);$f+=['itemId'=>$id,'jobId'=>$job['id']];file_put_contents($state,json_encode($f));check($job['status']==='preview','title write-back preview is retained');exit;
+ $job=$writer->preview($uid,$id,['title']);$sync=$runs->create($uid,[],['ids'=>[$id],'fields'=>['title']]);$advance($sync);$runs->command($uid,$sync,'approve',true);
+ $f+=['itemId'=>$id,'jobId'=>$job['id'],'sync'=>$sync];file_put_contents($state,json_encode($f));check($job['status']==='preview','title write-back preview is retained');exit;
 }
 if($mode==='blocked'){
+ $d=$advance($f['sync']);check(($d['counts']['changed']??0)===1 && hash('sha256',$file->getContent())===$f['hash'],'bulk worker refuses revoked write permission');
  check($file->isReadable()&&!$file->isUpdateable(),'changed share is readable but no longer writable');$blocked=false;try{$writer->apply($uid,$f['jobId']);}catch(OutOfBoundsException|\OCP\Files\NotPermittedException){$blocked=true;}check($blocked,'Apply rechecks permissions after confirmation');check(hash('sha256',$file->getContent())===$f['hash'],'revoked Apply leaves exact source bytes unchanged');check($writer->list($uid,$f['itemId'])[0]['status']==='preview','revoked Apply does not claim success');check(hash('sha256',$writer->backup($uid,$f['jobId'])->getContent())===$f['hash'],'original remains available after permission refusal');check($items->findItem($uid,$f['itemId'])['title']==='Reviewed permission fixture','permission refusal preserves Library-only edits');exit;
 }
 if($mode==='retry'){
+ $f['sync']=$runs->reviewChanged($uid,$f['sync']);$advance($f['sync']);$runs->command($uid,$f['sync'],'approve',true);
+ $d=$advance($f['sync']);check(($d['counts']['applied']??0)===1,'fresh approval after permission restoration');
+ $runs->command($uid,$f['sync'],'restore');check(($advance($f['sync'])['counts']['restored']??0)===1,'bulk restore after permission recovery');
+ $f['jobId']=$writer->preview($uid,$f['itemId'],['title'])['id'];
  check($writer->apply($uid,$f['jobId'])['status']==='applied','unchanged preview can apply after permission is restored');check($writer->apply($uid,$f['jobId'],true)['status']==='restored','shared local source can restore its original');check(hash('sha256',$file->getContent())===$f['hash'],'permission recovery restores exact original bytes');$writer->delete($uid,$f['jobId']);exit;
 }
 throw new InvalidArgumentException('Unknown permission fixture mode');

@@ -11,7 +11,7 @@
       role="status"
       aria-live="polite"
       aria-atomic="true"
-     data-library-main-script="library-main-0-5-0-rc-1-catalogue-delete-v27"
+     data-library-main-script="library-main-0-5-0-rc-1-edit-sync-v1"
       data-library-startup-timeout="10000"
       hidden>
     <section class="library-panel" aria-labelledby="library-startup-heading">

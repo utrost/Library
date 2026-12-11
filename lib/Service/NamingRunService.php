@@ -66,6 +66,21 @@ final class NamingRunService {
         return [$spec,$ids === null ? null : array_values(array_unique($ids))];
     }
 
+    /** Returns the current selection or the exact applied fields from an owned naming run. */
+    public function syncSelection(string $uid,array $filters,mixed $ids,string $naming): iterable {
+        if ($naming === '') {
+            [$spec,$checked]=$this->selection($filters,['ids'=>$ids]);
+            foreach ($this->selectionRows($uid,$spec,$checked) as $row) yield (int)$row['id']=>null;
+            return;
+        }
+        $run=$this->run($uid,$naming,true);
+        if ($run['status']!=='applied') throw new \DomainException('naming_run_incomplete');
+        $rows=$this->db->executeQuery('SELECT item_id,payload FROM '.self::ROW." WHERE run_id=? AND status='applied' ORDER BY item_id",[$naming]);
+        try {
+            while ($row=$rows->fetchAssociative()) yield (int)$row['item_id']=>array_keys(json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR)['changes']);
+        } finally { $rows->closeCursor(); }
+    }
+
     public function discover(string $uid, array $filters, array $input, int $page=1): array {
         [$spec,$ids] = $this->selection($filters,$input);
         return MagazineRuleDiscovery::summarize($this->selectionRows($uid,$spec,$ids),$spec,$page);

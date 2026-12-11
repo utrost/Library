@@ -87,6 +87,8 @@ final class LibraryCleanupService {
         if ($uid === '') throw new \InvalidArgumentException('missing_user');
         $this->db->beginTransaction();
         try {
+            $this->db->executeStatement('DELETE FROM *PREFIX*library_file_sync_rows WHERE run_id IN (SELECT id FROM *PREFIX*library_file_sync WHERE user_id=?)',[$uid]);
+            $this->db->executeStatement('DELETE FROM *PREFIX*library_file_sync WHERE user_id=?',[$uid]);
             $this->db->executeStatement('DELETE FROM *PREFIX*library_naming_rows WHERE run_id IN (SELECT id FROM *PREFIX*library_naming_runs WHERE user_id=?)', [$uid]);
             $this->db->executeStatement('DELETE FROM *PREFIX*library_share_books WHERE grant_id IN '
                 . '(SELECT id FROM *PREFIX*library_root_shares WHERE owner_user_id=? OR recipient_user_id=?)', [$uid, $uid]);
