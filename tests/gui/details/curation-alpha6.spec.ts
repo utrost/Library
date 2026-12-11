@@ -191,6 +191,7 @@ for (const suffix of ['', ' @mobile']) test('classifications, Home, archive expo
   const detailsURL = await page.locator('.inbox-row a').filter({ hasText: /\S/ }).first().getAttribute('href')
   await page.goto(detailsURL!)
   const picker = page.locator('fieldset.classifications')
+  await picker.getByRole('button', { name: 'Add classification', exact: true }).click()
   await picker.getByRole('combobox', { name: 'Classification scheme', exact: true }).selectOption('DDC')
   await picker.getByLabel('Notation', { exact: true }).fill('823.92')
   const classification = `Browser fixture ${Date.now()}`
@@ -201,6 +202,7 @@ for (const suffix of ['', ' @mobile']) test('classifications, Home, archive expo
   await page.getByRole('button', { name: 'Save book details', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Discard changes', exact: true })).toHaveCount(0)
   // Match this run's value precisely; suggestions deliberately return only twelve prefixes.
+  await picker.getByRole('button', { name: 'Add classification', exact: true }).click()
   await picker.getByLabel('Notation', { exact: true }).fill(`823.92 — ${classification}`)
   await expect(picker.getByRole('button', { name: `DDC: 823.92 — ${classification}`, exact: true })).toBeVisible()
   await noOverflow(page)

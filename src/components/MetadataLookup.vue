@@ -45,6 +45,7 @@ const mode = ref('title')
 const isbn = ref('')
 const title = ref('')
 const author = ref('')
+const unknownAuthorLabels = ['unknown', 'unbekannt', t('library', 'Unknown').toLowerCase()]
 const busy = ref(false)
 const error = ref('')
 const results = ref([])
@@ -75,7 +76,9 @@ function seedQuery() {
   const draftTitle = String(props.draft.title || props.item.title || '').trim()
   filenameQuery.value = (!draftTitle || isbnFromTitle(draftTitle) || /\.(?:pdf|epub)$/i.test(draftTitle)) ? filenameCandidate(props.item).title : ''
   title.value = filenameQuery.value || (isbnFromTitle(draftTitle) ? '' : draftTitle)
-  author.value = props.draft.authorLinks?.[0]?.name || props.item.canonicalAuthors?.[0]?.name || props.item.creators || ''
+  const names = (props.draft.authorLinks ?? props.item.canonicalAuthors ?? []).map(entry => entry.name.trim())
+  if (!names.length) names.push(String(props.item.creators || '').trim())
+  author.value = names.find(name => name && !unknownAuthorLabels.includes(name.toLowerCase())) || ''
   mode.value = isbn.value ? 'isbn' : 'title'
 }
 function cancelRequest() {
@@ -87,12 +90,12 @@ function cancelRequest() {
 watch(() => [props.draft.title, props.draft.authorLinks?.[0]?.name, props.draft.identifiers], () => {
   if (!queryEdited.value) seedQuery()
 }, { deep: true })
-watch(() => [props.item.id, props.item.metadataRevision], () => {
+watch(() => [props.item.id, props.item.metadataRevision], ([id], [previousId] = []) => {
   cancelRequest()
   error.value = ''
   selectedFields.value = []
-  queryEdited.value = false
-  seedQuery()
+  if (id !== previousId) queryEdited.value = false
+  if (!queryEdited.value) seedQuery()
   results.value = []
   editionPage.value = null
   edition.value = null
@@ -239,15 +242,27 @@ function stage(save = false) {
     <h2 id="library-book-metadata-lookup" tabindex="-1">{{ t('library', 'Metadata lookup') }}</h2>
     <div class="library-metadata-lookup-content">
       <form class="library-metadata-lookup-form" @submit.prevent="search">
-        <label>{{ t('library', 'Provider') }} <select v-model="provider" :disabled="disabled || staged"><option value="openlibrary">{{ t('library', 'Open Library') }}</option><option value="googlebooks">{{ t('library', 'Google Books') }}</option><option value="dnb">{{ t('library', 'DNB (German National Library)') }}</option><option value="loc">{{ t('library', 'Library of Congress') }}</option></select></label>
-        <label>{{ t('library', 'Search by') }} <select v-model="mode" @input="queryEdited = true" :disabled="busy || disabled || staged"><option value="isbn">{{ t('library', 'ISBN') }}</option><option value="title">{{ t('library', 'Title and author') }}</option></select></label>
-        <label v-if="mode === 'isbn'">{{ t('library', 'Search ISBN') }} <input v-model="isbn" @input="queryEdited = true" inputmode="text" maxlength="50" :disabled="busy || disabled || staged"></label>
-        <template v-else><label>{{ t('library', 'Search title') }} <input v-model="title" @input="queryEdited = true" maxlength="200" :disabled="busy || disabled || staged"></label><label>{{ t('library', 'Search author') }} <input v-model="author" @input="queryEdited = true" maxlength="200" :disabled="busy || disabled || staged"></label></template>
+        <p class="library-lookup-query">
+          <strong>{{ providerName }}</strong>
+          <template v-if="mode === 'isbn' && isbn.trim()"> · {{ t('library', 'ISBN') }} <bdi>{{ isbn.trim() }}</bdi></template>
+          <template v-else-if="mode === 'title' && title.trim()"> · <bdi dir="auto">{{ title.trim() }}</bdi><template v-if="author.trim()"> · <bdi dir="auto">{{ author.trim() }}</bdi></template></template>
+        </p>
+        <details class="library-lookup-options">
+          <summary>{{ t('library', 'Edit search') }}</summary>
+          <div class="library-lookup-inputs">
+            <label>{{ t('library', 'Provider') }} <select v-model="provider" :disabled="disabled || staged"><option value="openlibrary">{{ t('library', 'Open Library') }}</option><option value="googlebooks">{{ t('library', 'Google Books') }}</option><option value="dnb">{{ t('library', 'DNB (German National Library)') }}</option><option value="loc">{{ t('library', 'Library of Congress') }}</option></select></label>
+            <label>{{ t('library', 'Search by') }} <select v-model="mode" @input="queryEdited = true" :disabled="busy || disabled || staged"><option value="isbn">{{ t('library', 'ISBN') }}</option><option value="title">{{ t('library', 'Title and author') }}</option></select></label>
+            <label v-if="mode === 'isbn'">{{ t('library', 'Search ISBN') }} <input v-model="isbn" @input="queryEdited = true" inputmode="text" maxlength="50" :disabled="busy || disabled || staged"></label>
+            <template v-else><label>{{ t('library', 'Search title') }} <input v-model="title" @input="queryEdited = true" maxlength="200" :disabled="busy || disabled || staged"></label><label>{{ t('library', 'Search author') }} <input v-model="author" @input="queryEdited = true" maxlength="200" :disabled="busy || disabled || staged"></label></template>
+          </div>
+        </details>
         <button type="submit" class="button primary" :disabled="!canSearch">{{ busy && activity === 'search' ? t('library', 'Searching…') : t('library', 'Search {provider}', { provider: providerName }) }}</button>
         <button v-if="busy" type="button" class="button secondary" @click="cancelRequest">{{ t('library', 'Cancel') }}</button>
       </form>
-      <p class="library-muted">{{ t('library', 'Search sends your query to the selected provider.') }}</p>
-      <GoogleBooksAttribution v-if="provider === 'googlebooks'" />
+      <div class="library-lookup-source">
+        <p class="library-muted">{{ t('library', 'Search sends your query to the selected provider.') }}</p>
+        <GoogleBooksAttribution v-if="provider === 'googlebooks'" />
+      </div>
       <p v-if="staged">{{ t('library', 'Save or discard staged suggestions before choosing another edition.') }}</p>
       <p v-if="lastRun">{{ t('library', 'Last processed with {provider} on {date}', { provider: providerName, date: new Date(Number(lastRun.started) / 1000).toLocaleString() }) }} · {{ runLabel(lastRun.outcome) }}</p>
       <p v-if="unavailable === 'key_missing'" role="status">{{ t('library', 'Google Books needs a server API key. Ask your Nextcloud administrator to configure it.') }}</p>
@@ -290,7 +305,11 @@ function stage(save = false) {
 .library-metadata-lookup-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .library-metadata-lookup-actions button { max-width: 100%; white-space: normal; }
 .library-metadata-lookup-content p { margin: 0; }
-.library-metadata-lookup-form { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+.library-metadata-lookup-form, .library-lookup-source { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.library-lookup-query { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
+.library-lookup-options > summary { cursor: pointer; }
+.library-lookup-options[open] { flex: 1 1 100%; }
+.library-lookup-inputs { display: flex; flex-wrap: wrap; gap: .5rem .75rem; margin-top: .5rem; }
 .library-metadata-lookup-form label { display: grid; gap: .25rem; min-width: min(100%, 8rem); flex: 1; }
 .library-metadata-lookup-form :is(select, input) { min-width: 0; width: 100%; }
 .library-metadata-lookup-form button { max-width: 100%; white-space: normal; }

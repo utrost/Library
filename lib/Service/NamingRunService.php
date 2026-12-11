@@ -31,17 +31,30 @@ final class NamingRunService {
         return $row;
     }
 
-    private function matches(string $uid, array $spec, ?array $ids): array {
+    private function selectionRows(string $uid, array $spec, ?array $ids): iterable {
         $filters = $spec['filters'];
         if (!empty($filters['tag'])) {
             $owner = $this->users->get($uid);
             if (!$owner) return [];
             $filters['taggedFileIds'] = $this->tags->fileIdsForExactVisibleTag($filters['tag'], $owner);
         }
-        return $this->items->namingSelection($uid, $filters, $spec['filename'], $ids);
+        return $this->items->namingRows($uid, $filters, $spec['filename'], $ids);
     }
 
-    public function start(string $uid, array $filters, array $input): string {
+    private function matches(string $uid, array $spec, ?array $ids): array {
+        $matches = [];
+        foreach ($this->selectionRows($uid,$spec,$ids) as $row) {
+            if (!empty($spec['group'])) {
+                $pattern = MagazineRuleDiscovery::pattern($row['cached_path'],$row['naming_root']);
+                if ($pattern['key'] !== $spec['group'] || !in_array($pattern['kind'],['rule','number_year'],true)
+                    || !in_array($spec['convention'],$pattern['choices'],true)) continue;
+            }
+            $matches[(int)$row['id']] = true;
+        }
+        return array_keys($matches);
+    }
+
+    private function selection(array $filters, array $input): array {
         unset($filters['view'], $filters['sort']);
         $filters = array_filter($filters, static fn($v)=>$v !== '' && $v !== [] && $v !== null);
         $spec = MagazineNamingRule::definition($input);
@@ -50,10 +63,25 @@ final class NamingRunService {
             || array_filter($ids, static fn($id)=>!is_int($id) || $id < 1))) throw new \InvalidArgumentException('Invalid checked selection');
         if (!$filters && $ids === null && $spec['filename'] === '') throw new \InvalidArgumentException('Choose a filter, filename or checked books first');
         $spec += ['filters'=>$filters, 'checked'=>$ids !== null];
+        return [$spec,$ids === null ? null : array_values(array_unique($ids))];
+    }
+
+    public function discover(string $uid, array $filters, array $input, int $page=1): array {
+        [$spec,$ids] = $this->selection($filters,$input);
+        return MagazineRuleDiscovery::summarize($this->selectionRows($uid,$spec,$ids),$spec,$page);
+    }
+
+    public function start(string $uid, array $filters, array $input): string {
+        [$spec,$ids] = $this->selection($filters,$input);
         $id = bin2hex(random_bytes(16));
         return $this->transaction(function () use ($uid,$spec,$ids,$id) {
-            $matches = $this->matches($uid, $spec, $ids === null ? null : array_values(array_unique($ids)));
+            $matches = $this->matches($uid, $spec, $ids);
             if (!$matches) throw new \DomainException('No matching books');
+            if ($spec['group'] !== '') {
+                foreach ($this->selectionRows($uid,$spec,[$matches[0]]) as $row) {
+                    $spec['groupLabel'] = MagazineRuleDiscovery::pattern($row['cached_path'],$row['naming_root'])['template'];
+                }
+            }
             $this->db->executeStatement('INSERT INTO '.self::RUN.' (id,user_id,status,spec,enabled,created_at) VALUES (?,?,?,?,0,?)',
                 [$id,$uid,'previewing',json_encode($spec,JSON_THROW_ON_ERROR),time()]);
             // Seed compact chunks of IDs. Later files can never join this approval.

@@ -31,8 +31,8 @@ use Throwable;
 
 class PageController extends Controller {
     private const APP_VERSION = '0.5.0-rc.1';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-5-0-rc-1-search-naming-v23';
-    public const VUE_STYLE_ASSET = 'library-vue-0-5-0-rc-1-search-naming-v23';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-5-0-rc-1-book-details-v25';
+    public const VUE_STYLE_ASSET = 'library-vue-0-5-0-rc-1-book-details-v25';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -419,6 +419,7 @@ class PageController extends Controller {
         $service = \OCP\Server::get(\OCA\Library\Service\NamingRunService::class);
         try {
             if ($action === 'list') $result = ['runs'=>$service->recent($uid)];
+            elseif ($action === 'discover') $result = $service->discover($uid,$this->catalogueFiltersFromRequest(),$rule,$page);
             else {
                 if ($action === 'preview') $id = $service->start($uid,$this->catalogueFiltersFromRequest(),$rule);
                 elseif ($action === 'advance') $service->advance($uid,$id);

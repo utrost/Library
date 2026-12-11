@@ -8,7 +8,7 @@ const buildDir = 'build/vue'
 const jsDir = 'js'
 const cssDir = 'css'
 const packageVersion = JSON.parse(readFileSync('package.json', 'utf8')).version
-const assetBasename = `${packageVersion.replace(/[^a-zA-Z0-9]+/g, '-')}-search-naming-v23`
+const assetBasename = `${packageVersion.replace(/[^a-zA-Z0-9]+/g, '-')}-book-details-v25`
 const versionedJsAssetName = `library-main-${assetBasename}.mjs`
 const versionedCssAssetName = `library-vue-${assetBasename}.css`
 rmSync(buildDir, { recursive: true, force: true })
@@ -29,7 +29,7 @@ const builtEntry = join(buildDir, 'library-main.mjs')
 // This is the final browser entry, not a published library consumed by another
 // bundler. Minify syntax and whitespace after Vite's tree shaking while preserving legal notices.
 writeFileSync(builtEntry, transformSync(readFileSync(builtEntry, 'utf8'), {
-  loader: 'js', minifySyntax: true, minifyWhitespace: true, legalComments: 'inline',
+  loader: 'js', charset: 'utf8', minifySyntax: true, minifyWhitespace: true, legalComments: 'inline',
 }).code.replace(/^ +\t/gm, '\t'))
 
 mkdirSync(jsDir, { recursive: true })
