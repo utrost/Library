@@ -98,7 +98,8 @@ def test_shelf_children_api_is_bounded_root_scoped_and_segment_safe():
     assert "f.root_id" in method
     assert "f.cached_path" in method
     assert "escapeLikeParameter" in method
-    assert "$parentPath . '/'" in method
+    assert "rtrim($parentPath, '/') . '/'" in method
+    assert "escapeLikeParameter($prefix)" in method
     assert "COUNT(i.id)" in method
     assert "childCount" in method
     assert "hasChildren" in method
