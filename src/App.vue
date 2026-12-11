@@ -61,6 +61,7 @@ import MetadataBatchLookup from './components/MetadataBatchLookup.vue'
 import OcrWorkbench from './components/OcrWorkbench.vue'
 import OcrFilters from './components/OcrFilters.vue'
 const ocrOpen = ref(false)
+import CatalogueNamingRules from './components/CatalogueNamingRules.vue'
 import FilingWorkbench from './components/FilingWorkbench.vue'
 import CurationWorkbench from './components/CurationWorkbench.vue'
 import HomeDashboard from './components/HomeDashboard.vue'
@@ -891,6 +892,14 @@ const homeShelves = computed(() => catalogueState.homeShelves || [])
 const shelfSummaries = computed(() => catalogueState.shelfSummaries || [])
 const shelfTree = computed(() => catalogueState.shelfTree || [])
 const needsAttention = computed(() => catalogueState.needsAttention || { count: 0, url: `${catalogueRootUrl.value}?needsMetadata=1` })
+const namingRulesOpen = ref(false)
+function closeNamingRules() {
+  namingRulesOpen.value = false
+  submitFiltersAjax(null, {
+    params: new URLSearchParams(lastCatalogueRequestParams || window.location.search),
+    historyMode: 'none',
+  })
+}
 const selectedItemIds = ref([])
 const selectedItemIdSet = computed(() => new Set(selectedItemIds.value))
 
@@ -1575,7 +1584,8 @@ function applyCatalogueState(nextState) {
       catalogueState[key] = nextState[key]
     }
   }
-  Object.assign(activeFilters, activeFilterDefaults, nextState.activeFilters || {})
+  catalogueState.activeFilters = nextState.activeFilters || {}
+  Object.assign(activeFilters, activeFilterDefaults, catalogueState.activeFilters)
   activeFilters.view = normalizeCatalogueView(activeFilters.view)
 }
 
@@ -2442,7 +2452,8 @@ async function toggleStar(item, event) {
     <NcAppContent>
       <DeletionNotice />
   <div id="library-app" class="library-vue-catalogue library-app" :lang="catalogueState.language || 'en'" :dir="catalogueState.direction || 'ltr'" tabindex="-1">
-  <OcrWorkbench v-if="ocrOpen" :item-ids="selectedItemIds" :filters="activeFilters" :request-token="requestToken" @close="closeOcr" />
+  <CatalogueNamingRules v-if="namingRulesOpen" :filters="catalogueState.activeFilters" :ids="selectedItemIds" :request-token="requestToken" @close="closeNamingRules" />
+  <OcrWorkbench v-else-if="ocrOpen" :item-ids="selectedItemIds" :filters="activeFilters" :request-token="requestToken" @close="closeOcr" />
   <FilingWorkbench v-else-if="filingOpen" :item-ids="selectedItemIds" :filters="activeFilters" :request-token="requestToken" @close="closeFiling" />
   <CurationWorkbench v-else-if="curationOpen" :request-token="requestToken" :item-ids="selectedItemIds" @close="closeCuration()" @lookup="openIncomingLookup" @changed="batchLookupChanged = true" />
   <MetadataBatchLookup v-else-if="batchLookupOpen" :item-ids="selectedItemIds.length ? selectedItemIds : readCurationContext().selected" :return-to-incoming="returningToIncoming()" :request-token="requestToken" @changed="batchLookupChanged = true" @close="closeBatchLookup" />
@@ -2743,6 +2754,7 @@ async function toggleStar(item, event) {
     </section>
 
     <div class="library-catalogue-status-row">
+      <button type="button" :disabled="catalogueRequestState.loading" @click="namingRulesOpen = true">{{ t('library', 'Magazine naming rules') }}</button>
       <button type="button" @click="ocrOpen = true">{{ t('library','PDF OCR') }}</button>
       <button type="button" @click="filingOpen = true">{{ t('library', 'Move to shelf or folder…') }}</button>
       <div v-if="items.length" class="library-result-selection"><label class="library-select-visible"><input type="checkbox" :checked="visibleSelectedCount === items.length" :indeterminate="visibleSelectedCount > 0 && visibleSelectedCount < items.length" @change="selectVisibleItems"><span :title="t('library', 'Select all publications on this page')">{{ t('library', 'Select this page') }}</span></label></div>

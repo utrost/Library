@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preview and approve magazine naming rules for a catalogue search or checked books. Reuse an approved search rule for future imports and undo its changes as a group.
+
 - Edit authors, series and genres directly under the title fields in Book details. Magazine and journal cover date ranges are available under Cover date options.
 
 - Search a metadata provider from the book summary. A single exact ISBN match opens the comparison automatically, and reviewed suggestions can be saved directly to the catalogue.

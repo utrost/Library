@@ -858,3 +858,13 @@ In **Book activity → Lookup change history**, inspect search outcomes, cache h
 In bulk lookup, use **Previous lookups with this provider** to select unchecked books, changed books or failed searches. Review and select fields before enabling **Also write approved metadata to eligible files**. The counts show how many books will receive each operation. Protected documents, complex conflicting metadata and unsupported storage can still prevent a file update after catalogue approval. Up to five originals are retained per account, normally for seven days. If a batch reaches that limit, resolve older backups and retry the failed writes.
 
 In **Administration → Library → Book metadata lookup**, set the Google Books API key and enable the desired providers. LoC uses its public catalogue without an API key. Enter the daily budget allocated to this instance. Google Books resets on Pacific calendar days and the other local budgets reset at midnight UTC. The values shown cover this instance's outgoing requests. A cached result, local review, save, restore or file retry consumes zero calls. A connection test sends a public fixture query and counts toward the budget. A batch that reaches its cap retains its cursor for the next window.
+
+### Approve a magazine naming rule for a search
+
+Filter the catalogue to the issues you want to organise. Open **Magazine naming rules** and optionally narrow the results with **Filename contains**. This tests the filename itself, case-insensitively. You can also limit a one-time run to the checked books. Choose printed issue, cover date, or both. For names such as 11-2006, choose the interpretation used by that selection.
+
+**Preview matching books** freezes the matching IDs. Review the counts, page through proposals or select a status to see just the exceptions. Exclude individual proposals before approval. Dates and issues already in the catalogue are preserved. To replace a known placeholder, enter its exact date in the rule. Manually edited records stay protected.
+
+**Approve naming rule** applies the ready proposals. Select **Also apply to future imports matching this search** to reuse the same filters and convention after a scanner refresh. Checked-book selections are one-time only. When saved rules propose different values for a field, the book appears under **Rules disagree**. The rule uses filenames and folder names without opening document contents or running OCR.
+
+Reopen a run under **Previous naming rules** to inspect exceptions, stop future matches or undo the group. Undo includes changes made by that rule to later imports and skips records changed since application. Preview, apply and undo progress in bounded batches through Nextcloud background jobs or while you have the run open.
