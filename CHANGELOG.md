@@ -4,7 +4,11 @@
 
 - Show saved shelf totals on reload and refresh them after catalogue scans. Expand shelves while counts load and retry a failed folder request in place.
 
+- Queue writable metadata changes directly from Book details. The background file-sync worker combines compatible pending edits and sends conflicting file values for review.
+
 - Hide disabled shelves from Shelves and the shelf list on Home. Re-enabling a shelf restores its listing with its existing indexed publications.
+
+- Preview and sync approved catalogue fields to selected EPUBs, PDFs and uniquely paired OPFs. Completed magazine naming runs can sync their changed fields, with per-file verification, retained originals and conditional restore.
 
 - Delete one or several selected books from Covers or List. Review the exact files before confirming, see each result, and keep skipped books selected. Quick view also offers single-book deletion.
 

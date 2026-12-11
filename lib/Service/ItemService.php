@@ -242,6 +242,8 @@ final class ItemService {
                         $metadataCandidate['authors'] = AuthorNames::read($existing['authors_json'], $existing['creators']);
                     } elseif ($field === 'subjects' || $field === 'classifications') {
                         $metadataCandidate[$field] = $this->decodeJsonList($existing[$this->databaseColumnForField($field)] ?? null);
+                    } elseif (isset(self::ISSUE_FIELDS[$field])) {
+                        $metadataCandidate[$field]=$existing[self::ISSUE_FIELDS[$field]];
                     } elseif (in_array($field, self::PUBLICATION_FIELDS, true)) {
                         $column = $this->databaseColumnForField($field);
                         if ($column !== null) $metadataCandidate[$field] = $existing[$column];
@@ -274,6 +276,10 @@ final class ItemService {
                 'genre' => $qb->createNamedParameter($metadataCandidate['genre']),
                 'series_number' => $qb->createNamedParameter($metadataCandidate['seriesNumber']),
                 'series_name' => $qb->createNamedParameter($metadataCandidate['series']),
+                'printed_issue' => $qb->createNamedParameter($metadataCandidate['printedIssue']),
+                'issue_search_key' => $qb->createNamedParameter(\OCA\Library\Metadata\MagazineIssue::searchKey((string)$metadataCandidate['printedIssue'])),
+                'cover_date_end' => $qb->createNamedParameter($metadataCandidate['coverDateEnd']),
+                'cover_date_label' => $qb->createNamedParameter($metadataCandidate['coverDateLabel']),
                 'publication_date' => $qb->createNamedParameter($metadataCandidate['publicationDate']),
                 'language' => $qb->createNamedParameter($metadataCandidate['language']),
                 'publisher' => $qb->createNamedParameter($metadataCandidate['publisher']),
@@ -304,7 +310,7 @@ final class ItemService {
             $this->db->executeStatement('UPDATE *PREFIX*library_items SET id=id WHERE user_id=? AND library_file_id=?', [$uid,$libraryFileId]);
         }
         $qb=$this->db->getQueryBuilder();
-        $qb->select('id','user_edited','protected_fields_json','scanner_index_hash','format_sort','creators','authors_json','publication_type','title','subtitle','publication','series_name','series_number','genre','publication_date','language','publisher')
+        $qb->select('id','user_edited','protected_fields_json','scanner_index_hash','format_sort','creators','authors_json','publication_type','title','subtitle','publication','series_name','series_number','genre','publication_date','printed_issue','cover_date_end','cover_date_label','language','publisher')
             ->addSelect($qb->createFunction("CASE WHEN (cover_override_url IS NOT NULL AND cover_override_url <> '') OR (cover_override_data IS NOT NULL AND cover_override_data <> '') THEN 1 ELSE 0 END AS has_cover_override"))
             ->from('library_items')->where($qb->expr()->eq('user_id',$qb->createNamedParameter($uid)))
             ->andWhere($qb->expr()->eq('library_file_id',$qb->createNamedParameter($libraryFileId)));
@@ -489,7 +495,7 @@ final class ItemService {
         if ($before && $item) $this->changeHistory?->record($userId,$itemId,'path',$before,$item);
     }
 
-    public function updateItem(string $userId, int $itemId, array $metadata, ?string $expectedRevision = null, ?array $editorLinks = null, ?array $acceptedSources = null, string $changeKind = 'manual', ?string $reviewRevision = null): ?array {
+    public function updateItem(string $userId, int $itemId, array $metadata, ?string $expectedRevision = null, ?array $editorLinks = null, ?array $acceptedSources = null, string $changeKind = 'manual', ?string $reviewRevision = null, ?callable $afterSave = null): ?array {
         $explicitAuthors = array_key_exists('authors', $metadata);
         $metadata = $this->validateEditableMetadata($metadata);
         $hasIdentifierUpdate = array_key_exists('identifiers', $metadata);
@@ -603,6 +609,7 @@ final class ItemService {
             $this->refreshItemSearchIndex($userId, $itemId);
             $saved = $this->findItem($userId, $itemId);
             if ($saved !== null) $this->changeHistory?->record($userId, $itemId, $acceptedSources !== null && $changeKind === 'manual' ? 'provider' : $changeKind, $existing, $saved, $acceptedSources ?? []);
+            if ($saved !== null && $afterSave !== null) $afterSave($existing, $saved);
             $this->db->commit();
             // Queue exact Home counts after an approved edit; scans use the
             // normal snapshot TTL instead of writing a preference per file.
@@ -3816,6 +3823,10 @@ final class ItemService {
             ->set('genre', $qb->createNamedParameter($metadataCandidate['genre']))
             ->set('series_number', $qb->createNamedParameter($metadataCandidate['seriesNumber']))
             ->set('series_name', $qb->createNamedParameter($metadataCandidate['series']))
+            ->set('printed_issue',$qb->createNamedParameter($metadataCandidate['printedIssue']))
+            ->set('issue_search_key',$qb->createNamedParameter(\OCA\Library\Metadata\MagazineIssue::searchKey((string)$metadataCandidate['printedIssue'])))
+            ->set('cover_date_end',$qb->createNamedParameter($metadataCandidate['coverDateEnd']))
+            ->set('cover_date_label',$qb->createNamedParameter($metadataCandidate['coverDateLabel']))
             ->set('publication_date', $qb->createNamedParameter($metadataCandidate['publicationDate']))
             ->set('language', $qb->createNamedParameter($metadataCandidate['language']))
             ->set('publisher', $qb->createNamedParameter($metadataCandidate['publisher']))
@@ -4233,6 +4244,7 @@ final class ItemService {
             'metadataSource' => $source,
         ];
 
+        foreach (self::ISSUE_FIELDS as $field=>$column) $candidate[$field]=$this->nullableString($metadata[$field] ?? null);
         $candidate['invalidFields']=$metadata['_invalidFields']??[];
         if (ScannerMetadataFields::invalid('title',$candidate['title'])) $candidate['title']='Untitled publication';
         $candidate['authors'] = isset($metadata['authors']) ? AuthorNames::normalize($metadata['authors']) : AuthorNames::fromText($candidate['creators']);

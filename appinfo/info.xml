@@ -41,6 +41,7 @@ Normal metadata editing stays in Library. A separate, explicitly confirmed workf
         <job>OCA\Library\BackgroundJob\CurationJob</job>
         <job>OCA\Library\BackgroundJob\FilingJob</job>
         <job>OCA\Library\BackgroundJob\NamingRunJob</job>
+        <job>OCA\Library\BackgroundJob\FileSyncJob</job>
         <job>OCA\Library\BackgroundJob\OcrJob</job>
         <job>OCA\Library\BackgroundJob\MetadataLookupJob</job>
         <job>OCA\Library\BackgroundJob\ScheduledScanJob</job>
