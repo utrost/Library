@@ -93,6 +93,16 @@ if [[ -n "${LIBRARY_EXPECTED_VERSION:-}" ]]; then
     installed=$(docker exec "$nc" php -r 'echo simplexml_load_file("/var/www/html/custom_apps/library/appinfo/info.xml")->version;')
     [[ "$installed" == "$LIBRARY_EXPECTED_VERSION" ]] || { echo "Unexpected installed version: $installed" >&2; exit 1; }
 fi
+if [[ -n "${LIBRARY_TEST_ARCHIVE:-}" && -n "${LIBRARY_EXPECTED_VERSION:-}" ]]; then
+    docker exec "$nc" sh -ec '
+        cd /var/www/html/custom_apps/library/js
+        set -- library-main-*.mjs
+        test "$#" -eq 1
+        curl -fsS "http://127.0.0.1/custom_apps/library/js/$1" -o /tmp/library-served-catalogue.mjs
+        cmp "$1" /tmp/library-served-catalogue.mjs
+    '
+    echo "installed_frontend_verified=true"
+fi
 if [[ -n "${LIBRARY_ROOT_BENCH_COUNT:-}" ]]; then
     docker cp "$repo/scripts/benchmark-root-deletion.php" "$nc:/tmp/library-benchmark-root-deletion.php"
     docker exec -u www-data "$nc" php /tmp/library-benchmark-root-deletion.php "$LIBRARY_ROOT_BENCH_COUNT"
