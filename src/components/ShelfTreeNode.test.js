@@ -53,4 +53,23 @@ describe('ShelfTreeNode lazy pagination', () => {
     expect(wrapper.get('.library-shelf-tree-toggle').attributes('aria-label')).toBe('Expand Books')
     expect(sourceLabels).toHaveLength(5)
   })
+
+  it('shows an empty message when a shelf opened before counts has no subfolders', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ nodes: [], hasMore: false, nextOffset: 0 }),
+    }))
+    const pendingNode = { ...node, itemCount: null, hasChildren: null }
+    const wrapper = mount(ShelfTreeNode, { props: { node: pendingNode, childrenUrl: '/children' } })
+
+    await wrapper.get('.library-shelf-tree-toggle').trigger('click')
+    await flushPromises()
+    await wrapper.setProps({ node: { ...node, hasChildren: false } })
+    expect(wrapper.get('[role="status"]').text()).toBe('No subfolders')
+    expect(wrapper.get('.library-shelf-tree-toggle').attributes('aria-expanded')).toBe('true')
+
+    await wrapper.get('.library-shelf-tree-toggle').trigger('click')
+    expect(wrapper.find('.library-shelf-tree-toggle').exists()).toBe(false)
+    expect(wrapper.find('[role="status"]').exists()).toBe(false)
+  })
 })
