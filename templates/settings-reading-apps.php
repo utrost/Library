@@ -11,7 +11,7 @@
             <input name="label" required maxlength="80" autocomplete="off">
         </label>
         <label><?php p($l->t('Device access')); ?>
-            <select name="adapter"><option value="opds"><?php p('OPDS'); ?></option><option value="rustreader"><?php p($l->t('RustReader passage exchange')); ?></option></select>
+            <select name="adapter"><option value="opds"><?php p('OPDS'); ?></option><option value="rustreader"><?php p($l->t('RustReader passage exchange')); ?></option><option value="rustreader-notes"><?php p($l->t('RustReader linked notes')); ?></option></select>
         </label>
         <label><?php p($l->t('Nextcloud app password')); ?><input type="password" name="appPassword" required autocomplete="off"></label>
         <button type="submit"><?php p($l->t('Connect reader')); ?></button>

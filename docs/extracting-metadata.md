@@ -10,6 +10,8 @@ Select a shelf and issue folder, load the sample, then expand **Magazine issues 
 
 For a monthly run, select **Month/year** to interpret `11-2006` as November 2006. A weekly run may use the same label for issue 11 of 2006. Choose **Issue/year** for that run. Review the paths and select the fields to apply on each page. Ambiguous or unmatched records remain visible. Applied batches appear in recent metadata history with Undo. An existing date can only be replaced through a reviewed change.
 
+To apply a convention across a filtered catalogue or reuse it for later imports, see [Approve a magazine naming rule for a search](user-guide.md#approve-a-magazine-naming-rule-for-a-search).
+
 Search by printed issue, month name or ISO month. Publication contents show the reviewed issue wording in date order. Publication pages use cached covers or manual cover images. Opening individual details uses the normal on-demand cover path.
 
 ## Quick start
