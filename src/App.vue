@@ -893,6 +893,13 @@ const shelfSummaries = computed(() => catalogueState.shelfSummaries || [])
 const shelfTree = computed(() => catalogueState.shelfTree || [])
 const needsAttention = computed(() => catalogueState.needsAttention || { count: 0, url: `${catalogueRootUrl.value}?needsMetadata=1` })
 const namingRulesOpen = ref(false)
+function closeNamingRules() {
+  namingRulesOpen.value = false
+  submitFiltersAjax(null, {
+    params: new URLSearchParams(lastCatalogueRequestParams || window.location.search),
+    historyMode: 'none',
+  })
+}
 const selectedItemIds = ref([])
 const selectedItemIdSet = computed(() => new Set(selectedItemIds.value))
 
@@ -2445,7 +2452,7 @@ async function toggleStar(item, event) {
     <NcAppContent>
       <DeletionNotice />
   <div id="library-app" class="library-vue-catalogue library-app" :lang="catalogueState.language || 'en'" :dir="catalogueState.direction || 'ltr'" tabindex="-1">
-  <CatalogueNamingRules v-if="namingRulesOpen" :filters="catalogueState.activeFilters" :ids="selectedItemIds" :request-token="requestToken" @close="namingRulesOpen = false; submitFiltersAjax(null, { params: new URLSearchParams(lastCatalogueRequestParams || window.location.search), historyMode: 'none' })" />
+  <CatalogueNamingRules v-if="namingRulesOpen" :filters="catalogueState.activeFilters" :ids="selectedItemIds" :request-token="requestToken" @close="closeNamingRules" />
   <OcrWorkbench v-else-if="ocrOpen" :item-ids="selectedItemIds" :filters="activeFilters" :request-token="requestToken" @close="closeOcr" />
   <FilingWorkbench v-else-if="filingOpen" :item-ids="selectedItemIds" :filters="activeFilters" :request-token="requestToken" @close="closeFiling" />
   <CurationWorkbench v-else-if="curationOpen" :request-token="requestToken" :item-ids="selectedItemIds" @close="closeCuration()" @lookup="openIncomingLookup" @changed="batchLookupChanged = true" />
