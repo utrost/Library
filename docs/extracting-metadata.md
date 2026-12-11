@@ -4,6 +4,14 @@ Library can preview metadata suggested by your folder and filename conventions. 
 
 **0.3 development workflow:** load up to 40 indexed files per page, choose a pattern per file or for all complete matches, then review each file or a selected batch. You can still teach and save rules, assign folder rules and analyse a whole indexed folder in the background. Source documents are never renamed, moved or rewritten; no OPF/JSON sidecars or scans are started. Saving a rule or pattern does not apply it to books. Check the installed version before following this workflow on a developer instance.
 
+## Magazine issues and cover dates
+
+Select a shelf and issue folder, load the sample, then expand **Magazine issues and dates**. The preview uses catalogue paths and reads no book contents. A printed issue such as `No. 064` stays separate from a collection's series position. A cover date can be a year, month, day or range. The original wording remains available alongside the normalized dates.
+
+For a monthly run, select **Month/year** to interpret `11-2006` as November 2006. A weekly run may use the same label for issue 11 of 2006. Choose **Issue/year** for that run. Review the paths and select the fields to apply on each page. Ambiguous or unmatched records remain visible. Applied batches appear in recent metadata history with Undo. An existing date can only be replaced through a reviewed change.
+
+Search by printed issue, month name or ISO month. Publication contents show the reviewed issue wording in date order. Publication pages use cached covers or manual cover images. Opening individual details uses the normal on-demand cover path.
+
 ## Quick start
 
 1. Choose a **Shelf**, then choose a subfolder or remain at the shelf root. **Parent folder** moves up one level. Choose whether to include subfolders and sort by name, oldest/newest file modification date, or file type. Sorting happens before paging. **Load sample** shows up to 40 already-indexed, accessible files per page. File dates are from Nextcloud Files, not Library's last metadata edit.

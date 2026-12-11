@@ -12,7 +12,6 @@ async function compare(edition, language = '', onStage = vi.fn()) {
   })
   vi.stubGlobal('fetch', fetch)
   const wrapper = mount(MetadataLookup, { attachTo: document.body, props: { onStage, item: { id: 1, title: 'Example' }, draft: { language, identifiers: [] }, baseUrl: '/apps/library', requestToken: 'fixture-token' } })
-  wrapper.get('details').element.open = true
   expect(fetch).not.toHaveBeenCalled()
   await wrapper.get('form').trigger('submit'); await flushPromises()
   await wrapper.get('.library-metadata-lookup-results button').trigger('click'); await flushPromises()
@@ -44,20 +43,21 @@ it('does not warn about a different language when only the order changes', async
 })
 it('searches DNB only on request and stages DNB proposals with their approval', async () => {
   const staged = vi.fn()
-  const fetch = vi.fn()
-    .mockResolvedValueOnce(response({ results: [{ provider: 'DNB', editionId: '123456789X', title: 'Fixture book', url: 'https://d-nb.info/123456789X' }] }))
-    .mockResolvedValueOnce(response({ provider: 'DNB', editionId: '123456789X', url: 'https://d-nb.info/123456789X', fields: { publisher: 'Fixture Verlag' }, lookup: { jobId: 'd'.repeat(32), reviewVersion: 1 } }))
+  const fetch = vi.fn(async url => {
+    if (url.endsWith('/last-run')) return response({ run: null })
+    if (url.endsWith('/edition')) return response({ provider: 'DNB', editionId: '123456789X', url: 'https://d-nb.info/123456789X', fields: { publisher: 'Fixture Verlag' }, lookup: { jobId: 'd'.repeat(32), reviewVersion: 1 } })
+    return response({ results: [{ provider: 'DNB', editionId: '123456789X', title: 'Fixture book', url: 'https://d-nb.info/123456789X' }] })
+  })
   vi.stubGlobal('fetch', fetch)
   const wrapper = mount(MetadataLookup, { props: { onStage: staged, item: { id: 1, title: 'Fixture book' }, draft: { publisher: '', identifiers: [] }, baseUrl: '/apps/library', requestToken: 'fixture-token' } })
   expect(wrapper.findAll('select')[1].findAll('option').map(option => option.attributes('value'))).toEqual(['isbn', 'title'])
   await wrapper.get('select').setValue('dnb')
-  expect(fetch).not.toHaveBeenCalled()
+  expect(fetch.mock.calls.every(([url]) => url.endsWith('/last-run'))).toBe(true)
   expect(wrapper.text()).toContain('Search DNB (German National Library)')
-  expect(wrapper.text()).not.toContain('Other editions requests')
   await wrapper.get('form').trigger('submit'); await flushPromises()
-  expect(fetch.mock.calls[0][1].body.get('provider')).toBe('dnb')
+  expect(fetch.mock.calls.find(([url]) => url.endsWith('/metadata-lookup'))[1].body.get('provider')).toBe('dnb')
   await wrapper.get('.library-metadata-lookup-results button').trigger('click'); await flushPromises()
-  expect(fetch.mock.calls[1][1].body.get('editionId')).toBe('123456789X')
+  expect(fetch.mock.calls.find(([url]) => url.endsWith('/edition'))[1].body.get('editionId')).toBe('123456789X')
   expect(staged).not.toHaveBeenCalled()
   expect(wrapper.find('.library-lookup-cover').exists()).toBe(false)
   await wrapper.get('input[type=checkbox]').setValue(true)
@@ -66,20 +66,21 @@ it('searches DNB only on request and stages DNB proposals with their approval', 
 })
 it('searches LoC only on request and stages LoC proposals with their approval', async () => {
   const staged = vi.fn()
-  const fetch = vi.fn()
-    .mockResolvedValueOnce(response({ results: [{ provider: 'Library of Congress', editionId: '2025000001', title: 'Fixture book', url: 'https://lccn.loc.gov/2025000001' }] }))
-    .mockResolvedValueOnce(response({ provider: 'Library of Congress', editionId: '2025000001', url: 'https://lccn.loc.gov/2025000001', fields: { publisher: 'Fixture Press' }, lookup: { jobId: 'd'.repeat(32), reviewVersion: 1 } }))
+  const fetch = vi.fn(async url => {
+    if (url.endsWith('/last-run')) return response({ run: null })
+    if (url.endsWith('/edition')) return response({ provider: 'Library of Congress', editionId: '2025000001', url: 'https://lccn.loc.gov/2025000001', fields: { publisher: 'Fixture Press' }, lookup: { jobId: 'd'.repeat(32), reviewVersion: 1 } })
+    return response({ results: [{ provider: 'Library of Congress', editionId: '2025000001', title: 'Fixture book', url: 'https://lccn.loc.gov/2025000001' }] })
+  })
   vi.stubGlobal('fetch', fetch)
   const wrapper = mount(MetadataLookup, { props: { onStage: staged, item: { id: 1, title: 'Fixture book' }, draft: { publisher: '', identifiers: [] }, baseUrl: '/apps/library', requestToken: 'fixture-token' } })
   expect(wrapper.findAll('select')[1].findAll('option').map(option => option.attributes('value'))).toEqual(['isbn', 'title'])
   await wrapper.get('select').setValue('loc')
-  expect(fetch).not.toHaveBeenCalled()
+  expect(fetch.mock.calls.every(([url]) => url.endsWith('/last-run'))).toBe(true)
   expect(wrapper.text()).toContain('Search Library of Congress')
-  expect(wrapper.text()).not.toContain('Other editions requests')
   await wrapper.get('form').trigger('submit'); await flushPromises()
-  expect(fetch.mock.calls[0][1].body.get('provider')).toBe('loc')
+  expect(fetch.mock.calls.find(([url]) => url.endsWith('/metadata-lookup'))[1].body.get('provider')).toBe('loc')
   await wrapper.get('.library-metadata-lookup-results button').trigger('click'); await flushPromises()
-  expect(fetch.mock.calls[1][1].body.get('editionId')).toBe('2025000001')
+  expect(fetch.mock.calls.find(([url]) => url.endsWith('/edition'))[1].body.get('editionId')).toBe('2025000001')
   expect(staged).not.toHaveBeenCalled()
   expect(wrapper.find('.library-lookup-cover').exists()).toBe(false)
   await wrapper.get('input[type=checkbox]').setValue(true)
@@ -111,7 +112,6 @@ it('seeds a title-derived ISBN locally, prefers a saved ISBN and prevents unconf
   const item = { id: 1, title: '9780306406157.pdf' }
   const wrapper = mount(MetadataLookup, { props: { item, draft: { title: 'Edited title' }, baseUrl: '/book', requestToken: 'fixture',
     options: { providers: ['openlibrary'], unavailable: { googlebooks: 'key_missing' } } } })
-  await wrapper.vm.openLookup()
   expect(wrapper.get('input').element.value).toBe('9780306406157')
   expect(wrapper.text()).toContain('ISBN suggested from the saved title')
   await wrapper.get('select').setValue('googlebooks')
@@ -124,7 +124,7 @@ it('seeds a title-derived ISBN locally, prefers a saved ISBN and prevents unconf
   expect(wrapper.text()).not.toContain('ISBN suggested from the saved title')
 })
 
-it('cancels a pending search when the lookup closes and ignores its late response', async () => {
+it('cancels a pending search and ignores its late response', async () => {
   let signal, finish
   const fetch = vi.fn((url, options) => {
     if (url.endsWith('/last-run')) return Promise.resolve(response({ run: null }))
@@ -134,15 +134,55 @@ it('cancels a pending search when the lookup closes and ignores its late respons
   vi.stubGlobal('fetch', fetch)
   const wrapper = mount(MetadataLookup, { props: { item: { id: 1, title: 'Book' }, draft: {},
     baseUrl: '/book', requestToken: 'fixture' } })
-  const panel = wrapper.get('details')
-  panel.element.open = true
-  await panel.trigger('toggle')
   await wrapper.get('form').trigger('submit')
   expect(signal.aborted).toBe(false)
-  panel.element.open = false
-  await panel.trigger('toggle')
+  await wrapper.get('button[type="button"]').trigger('click')
   expect(signal.aborted).toBe(true)
   finish(response({ results: [{ editionId: 'stale', title: 'Late result' }] }))
   await flushPromises()
   expect(wrapper.text()).not.toContain('Late result')
+})
+
+it('compares a single exact ISBN result and saves only selected details on request', async () => {
+  const stage = vi.fn()
+  const lookup = { jobId: 'a'.repeat(32), reviewVersion: 1 }
+  const exact = { editionId: 'OL1M', title: 'Provider title', match: 'isbn', isbn: ['9780140328721'] }
+  const fetch = vi.fn(async url => {
+    if (url.endsWith('/last-run')) return response({ run: null })
+    if (url.endsWith('/edition')) return response({ ...exact, fields: { title: 'Provider title', publisher: 'Fixture Press' }, lookup })
+    return response({ results: [exact] })
+  })
+  vi.stubGlobal('fetch', fetch)
+  const wrapper = mount(MetadataLookup, { props: {
+    item: { id: 1, title: 'Current title' },
+    draft: { title: 'Current title', identifiers: [{ scheme: 'isbn', displayValue: '0-14-032872-6' }] },
+    baseUrl: '/book', requestToken: 'fixture', canSave: true, onStage: stage,
+  } })
+  expect(fetch).not.toHaveBeenCalled()
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(fetch.mock.calls.map(([url]) => url).filter(url => !url.endsWith('/last-run'))).toEqual(['/book/metadata-lookup', '/book/metadata-lookup/edition'])
+  expect(wrapper.get('input[value="publisher"]').element.checked).toBe(true)
+  expect(wrapper.get('input[value="title"]').element.checked).toBe(false)
+  expect(wrapper.get('input[value^="isbn:"]').element.checked).toBe(false)
+  expect(stage).not.toHaveBeenCalled()
+  const button = wrapper.findAll('button').find(button => button.text() === 'Save selected details')
+  await button.trigger('click')
+  expect(stage).toHaveBeenCalledExactlyOnceWith({ publisher: 'Fixture Press' }, { ...lookup, fields: ['publisher'] }, true)
+})
+
+it('leaves a single result requiring comparison when the candidate ISBN differs', async () => {
+  const fetch = vi.fn(async () => response({
+    results: [{ editionId: 'OL1M', title: 'Another edition', match: 'isbn', isbn: ['9780306406157'] }],
+  }))
+  vi.stubGlobal('fetch', fetch)
+  const wrapper = mount(MetadataLookup, { props: {
+    item: { id: 1, title: 'Book', identifiers: [{ scheme: 'isbn', displayValue: '9780140328721' }] },
+    draft: {}, baseUrl: '/book', requestToken: 'fixture',
+  } })
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(wrapper.get('.library-metadata-lookup-results button').text()).toBe('Compare edition')
+  expect(wrapper.find('.library-metadata-lookup-review').exists()).toBe(false)
 })

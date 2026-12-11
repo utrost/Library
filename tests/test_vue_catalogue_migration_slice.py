@@ -95,7 +95,7 @@ def test_vue_app_renders_catalogue_filters_covers_and_detail_links():
     assert "v-for=\"item in items\"" in app
     assert "library-cover-card" in app
     assert "library-cover-image" in app
-    assert ":src=\"item.coverUrl\"" in app
+    assert ":src=\"catalogueCoverUrl(item.coverUrl)\"" in app
     assert ":href=\"item.openUrl\"" in app
     assert "Show in Files" in app
     assert "Details" in app

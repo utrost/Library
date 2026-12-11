@@ -31,8 +31,8 @@ use Throwable;
 
 class PageController extends Controller {
     private const APP_VERSION = '0.5.0-rc.1';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-5-0-rc-1-compact-list-table-cover-96-fit-v18';
-    public const VUE_STYLE_ASSET = 'library-vue-0-5-0-rc-1-compact-list-table-cover-96-fit-v18';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-5-0-rc-1-magazine-issues-v21';
+    public const VUE_STYLE_ASSET = 'library-vue-0-5-0-rc-1-magazine-issues-v21';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -572,7 +572,10 @@ class PageController extends Controller {
         $durations['auxiliary_ms'] += $this->clock->elapsedMs($phaseStarted);
         $phaseStarted = $this->clock->now();
         $fastCatalogueApi = $surface === 'catalogue_api' && (string)$this->request->getParam('hydrate', '0') !== '1';
-        $leanHydration = $surface === 'catalogue_api' && (string)$this->request->getParam('hydrate', '0') === '1';
+        // The issue contents already summarize this publication. Avoid loading
+        // catalogue-wide discovery rankings and sidebar counts on its critical path.
+        $leanHydration = $surface === 'publication'
+            || ($surface === 'catalogue_api' && (string)$this->request->getParam('hydrate', '0') === '1');
         $includeFacets = $surface !== 'index' && !$fastCatalogueApi && !$leanHydration;
         $catalogue = $userId !== '' ? $this->itemService->queryCatalogue($userId, $activeFilters, $pagination, $includeFacets) : [
             'items' => [],

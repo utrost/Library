@@ -634,6 +634,13 @@ const coverSupportMatrix = computed(() => importHealthSummary.value.coverSupport
 const environmentCapabilities = computed(() => importHealthSummary.value.environmentCapabilities || {})
 const hasImportHealthFindings = computed(() => Number(metadataErrorReview.value.total || 0) > 0 || Number(archiveMagicSummary.value.mismatches || 0) > 0 || (coverHealthSummary.value.byFormat || []).some((row) => row.nextcloudPreview !== 'expected-ok' || row.libraryCoverRoute !== 'expected-ok'))
 const isPublicationDiscoveryPage = computed(() => catalogueState.discoveryPage === 'publication')
+function catalogueCoverUrl(url) {
+  if (!url || !isPublicationDiscoveryPage.value) return url
+  const cover = new URL(url, window.location.href)
+  cover.searchParams.set('cachedOnly', '1')
+  return cover.toString()
+}
+
 const isYearDiscoveryPage = computed(() => catalogueState.discoveryPage === 'year')
 const isCreatorDiscoveryPage = computed(() => catalogueState.discoveryPage === 'creator')
 const isDiscoveryPage = computed(() => isPublicationDiscoveryPage.value || isYearDiscoveryPage.value || isCreatorDiscoveryPage.value)
@@ -2504,7 +2511,7 @@ async function toggleStar(item, event) {
     </div>
     <div v-else class="library-review-results" role="region" :aria-label="t('library', 'Review results')">
       <article v-for="item in items" :key="item.id" class="library-review-result-card">
-        <div class="library-review-result-main"><a class="library-review-cover-link" :href="detailsLink(item.detailsUrl)" :aria-label="`${t('library', 'Details')}: ${item.title}`"><CatalogueCover :src="item.coverUrl" /></a><div><h3><a class="library-cover-title-button" :href="detailsLink(item.detailsUrl)"><bdi class="library-bidi-human" dir="auto">{{ item.title }}</bdi></a></h3><p v-if="item.creators" class="library-muted"><bdi class="library-bidi-human" dir="auto">{{ item.displayCreators ?? item.creators }}</bdi></p><p v-if="item.scanError" class="library-scan-error"><bdi class="library-bidi-human" dir="auto">{{ item.scanError }}</bdi></p></div></div>
+        <div class="library-review-result-main"><a class="library-review-cover-link" :href="detailsLink(item.detailsUrl)" :aria-label="`${t('library', 'Details')}: ${item.title}`"><CatalogueCover :src="catalogueCoverUrl(item.coverUrl)" /></a><div><h3><a class="library-cover-title-button" :href="detailsLink(item.detailsUrl)"><bdi class="library-bidi-human" dir="auto">{{ item.title }}</bdi></a></h3><p v-if="item.creators" class="library-muted"><bdi class="library-bidi-human" dir="auto">{{ item.displayCreators ?? item.creators }}</bdi></p><p v-if="item.scanError" class="library-scan-error"><bdi class="library-bidi-human" dir="auto">{{ item.scanError }}</bdi></p></div></div>
         <p><button type="button" class="button secondary" @click="openDetailsDrawer(item, $event)">{{ t('library', 'Quick view') }}</button><a class="button primary" :href="item.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(item, $event)">{{ t('library', 'Open') }}</a></p>
       </article>
     </div>
@@ -2537,7 +2544,7 @@ async function toggleStar(item, event) {
       <header><div><h3 id="library-continue-heading"><LabelHelp :text="t('library', 'Pick up publications you opened recently.')">{{ t('library', 'Continue reading') }}</LabelHelp></h3></div><a :href="`${catalogueRootUrl}?recentlyOpened=1&sort=lastOpened`">{{ t('library', 'View all') }}</a></header>
       <div v-if="homeRows.continueReading.length" class="library-home-card-row">
         <article v-for="item in homeRows.continueReading" :key="`continue-${item.id}`" class="library-cover-card library-home-card">
-          <a class="library-cover-link" :href="detailsLink(item.detailsUrl)" :aria-label="`${t('library', 'Details')}: ${item.title}`"><CatalogueCover :src="item.coverUrl" /></a>
+          <a class="library-cover-link" :href="detailsLink(item.detailsUrl)" :aria-label="`${t('library', 'Details')}: ${item.title}`"><CatalogueCover :src="catalogueCoverUrl(item.coverUrl)" /></a>
           <div class="library-cover-summary"><h4><a class="library-cover-title-button" :href="detailsLink(item.detailsUrl)"><bdi dir="auto">{{ item.title }}</bdi></a></h4><p v-if="item.creators" class="library-cover-creator"><bdi dir="auto">{{ item.displayCreators ?? item.creators }}</bdi></p><p v-if="item.readingActivity" class="library-muted">{{ item.readingActivity.reader }} · {{ item.readingActivity.summary }}<template v-if="item.readingActivity.paired"> · {{ t('library', 'Resume in KOReader') }}</template><template v-if="item.readingActivity.receivedAt"> · {{ new Date(item.readingActivity.receivedAt * 1000).toLocaleString() }}</template><template v-if="item.readingActivity.device"> · {{ t('library', 'Device {device}', { device: item.readingActivity.device }) }}</template><template v-if="!item.readingActivity.sameRevision"> · {{ t('library', 'Earlier file revision') }}</template></p><p v-else class="library-muted">{{ t('library', 'Recently opened') }}</p><a class="library-cover-read" :href="item.readingActivity?.resumeUrl || item.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(item, $event)">{{ item.readingActivity?.resumeUrl ? t('library', 'Resume reading') : t('library', 'Open') }}</a></div>
         </article>
       </div>
@@ -2723,7 +2730,7 @@ async function toggleStar(item, event) {
             <li v-for="(issue, index) in group.items" :key="issue.itemId">
               <span class="library-publication-issue-label">{{ issue.issueLabel }}</span>
               <a :href="detailsLink(issue.detailsUrl || '#')">{{ issue.title }}</a>
-              <small>{{ issue.publicationType }}<template v-if="issue.publicationDate"> · {{ issue.publicationDate }}</template></small>
+              <small>{{ issue.publicationType }}<template v-if="issue.publicationDate && issue.issueLabel !== (issue.coverDateLabel || issue.publicationDate)"> · {{ issue.coverDateLabel || issue.publicationDate }}</template></small>
               <small class="library-muted"><template v-if="index > 0">{{ t('library', 'Previous issue') }}</template><template v-if="index > 0 && index < group.items.length - 1"> · </template><template v-if="index < group.items.length - 1">{{ t('library', 'Next issue') }}</template></small>
             </li>
           </ol>
@@ -2823,7 +2830,7 @@ async function toggleStar(item, event) {
         <tbody>
           <tr v-for="item in items" :key="item.id" class="library-catalogue-list-row" :class="{ 'library-catalogue-list-row--selected': selectedItemIdSet.has(Number(item.id)), 'library-catalogue-list-row--open': sidebarOpen && Number(sidebarRequestedId) === Number(item.id) }">
             <td class="library-catalogue-list-selection"><label class="library-item-selection"><input type="checkbox" :checked="selectedItemIdSet.has(Number(item.id))" :aria-label="`${t('library', 'Select publication')}: ${item.title}`" @change="toggleItemSelection(item.id, $event.currentTarget.checked)"></label></td>
-            <td class="library-catalogue-list-cover-cell"><a class="library-catalogue-list-cover" :href="detailsLink(item.detailsUrl)" :aria-label="`${t('library', 'Details')}: ${item.title}`"><img :src="item.coverUrl" alt="" loading="lazy" decoding="async"></a></td>
+            <td class="library-catalogue-list-cover-cell"><a class="library-catalogue-list-cover" :href="detailsLink(item.detailsUrl)" :aria-label="`${t('library', 'Details')}: ${item.title}`"><img :src="catalogueCoverUrl(item.coverUrl)" alt="" loading="lazy" decoding="async"></a></td>
             <th scope="row" class="library-catalogue-list-title-cell"><a class="library-cover-title-button library-catalogue-list-title" :href="detailsLink(item.detailsUrl)"><bdi class="library-bidi-human" dir="auto">{{ item.title }}</bdi></a><a v-if="duplicateHints[item.id]?.count" class="library-duplicate-badge" :href="`${catalogueRootUrl}?duplicates=1&bookId=${item.id}`">{{ t('library', 'Possible duplicates') }} · {{ duplicateHints[item.id].count }}{{ duplicateHints[item.id].status === 'partial' ? '+' : '' }}</a></th>
             <td class="library-catalogue-list-creators"><bdi v-if="item.creators" class="library-bidi-human" dir="auto">{{ item.displayCreators ?? item.creators }}</bdi><span v-else :aria-label="t('library', 'Unknown')">—</span></td>
             <td><time v-if="item.publicationDate" :datetime="item.publicationDate">{{ item.publicationDate }}</time><span v-else :aria-label="t('library', 'Unknown')">—</span></td>
@@ -2840,7 +2847,7 @@ async function toggleStar(item, event) {
         <label class="library-item-selection"><input type="checkbox" :checked="selectedItemIdSet.has(Number(item.id))" :aria-label="`${t('library', 'Select publication')}: ${item.title}`" @change="toggleItemSelection(item.id, $event.currentTarget.checked)"></label>
         <a :href="detailsLink(item.detailsUrl)" class="library-cover-link" :aria-labelledby="`library-details-action-${item.id} library-card-title-${item.id}`">
           <span :id="`library-details-action-${item.id}`" class="hidden-visually">{{ t('library', 'Details') }}</span>
-          <CatalogueCover :src="item.coverUrl" />
+          <CatalogueCover :src="catalogueCoverUrl(item.coverUrl)" />
         </a>
         <form method="post" :action="item.starUrl" class="library-cover-star-form" @submit.prevent="toggleStar(item, $event)">
           <input type="hidden" name="requesttoken" :value="requestToken">

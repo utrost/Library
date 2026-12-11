@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Edit authors, series and genres directly under the title fields in Book details. Magazine and journal cover date ranges are available under Cover date options.
+
+- Search a metadata provider from the book summary. A single exact ISBN match opens the comparison automatically, and reviewed suggestions can be saved directly to the catalogue.
+
+- Review magazine issue numbers and cover dates from filenames and folders, including month ranges and run-specific numbering conventions. Search and browse the reviewed issues while preserving collection order.
+
 ## 0.5.0-rc.1 — release candidate
 
 - Filter PDFs by text quality, send working copies to FineReader, and compare the returned pages and metadata. Keep a searchable copy or replace an eligible original with a verified backup.
