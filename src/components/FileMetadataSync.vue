@@ -2,10 +2,10 @@
 import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
 import { generateUrl } from '@nextcloud/router'
 import { t } from '@nextcloud/l10n'
-const props=defineProps({filters:Object,ids:Array,namingRun:String,requestToken:String})
+const props=defineProps({filters:Object,ids:Array,initialRun:String,namingRun:String,requestToken:String})
 const emit=defineEmits(['close'])
 const available=ref([]), fields=ref([]), history=ref([]), run=ref(null), busy=ref(false), error=ref('')
-const checked=ref(Boolean(props.ids?.length)), conflicts=ref(false), page=ref(1), status=ref('')
+const checked=ref(Boolean(props.ids?.length)), destinations=ref([]), page=ref(1), status=ref('')
 const working=computed(()=>run.value && !run.value.paused && ['edit_queued','previewing','applying','restoring'].includes(run.value.phase))
 const names={authors:'Authors (in order)',publicationDate:'Publication or cover date',publication:'Publication name',
   printedIssue:'Printed issue',coverDateLabel:'Original cover-date wording',coverDateEnd:'Cover date end',seriesNumber:'Collection position',
@@ -28,7 +28,7 @@ function size(bytes){return new Intl.NumberFormat(undefined,{maximumFractionDigi
 let timer, closed=false
 async function act(action,extra={}) {
   if(busy.value) return
-  if(action==='recheck'){page.value=1;status.value='';conflicts.value=false}
+  if(action==='recheck'){page.value=1;status.value='';destinations.value=[]}
   clearTimeout(timer);busy.value=true;error.value=''
   try{
     const response=await fetch(generateUrl('/apps/library/api/file-sync'),{method:'POST',credentials:'same-origin',
@@ -41,11 +41,11 @@ async function act(action,extra={}) {
   }catch(e){error.value=e.message}
   finally{busy.value=false;if(!closed && working.value) timer=setTimeout(()=>act('show'),3500)}
 }
-function open(id){page.value=1;status.value='';conflicts.value=false;act('show',{id})}
-function list(){run.value=null;page.value=1;status.value='';conflicts.value=false;act('list')}
+function open(id){page.value=1;status.value='';destinations.value=[];act('show',{id})}
+function list(){run.value=null;page.value=1;status.value='';destinations.value=[];act('list')}
 function preview(){act('preview',{selection:{fields:fields.value,namingRun:props.namingRun||'',ids:checked.value?props.ids:null}})}
 function pageTo(n){page.value=n;act('show')}
-onMounted(list);onBeforeUnmount(()=>{closed=true;clearTimeout(timer)})
+onMounted(() => props.initialRun ? open(props.initialRun) : list());onBeforeUnmount(()=>{closed=true;clearTimeout(timer)})
 </script>
 <template>
   <section class="library-naming">
@@ -71,16 +71,20 @@ onMounted(list);onBeforeUnmount(()=>{closed=true;clearTimeout(timer)})
       <p>{{tr('Estimated original backups')}} {{size(run.backupBytes)}} · {{tr('Largest staging estimate')}} {{size(run.stagingBytes)}}</p>
       <button v-for="[key,name] in actions" :key="key" :disabled="busy" @click="key==='list'?list():act(key)">{{tr(name)}}</button>
       <template v-if="run.phase==='review'">
-        <label v-if="run.counts.conflict"><input type="checkbox" v-model="conflicts">
-          {{tr('Include reviewed replacements and deletions')}} ({{run.counts.conflict}})</label>
-        <button :disabled="busy || (!run.counts.ready && !(conflicts && run.counts.conflict))" @click="act('approve',{conflicts})">
-          {{tr('Approve writing original files')}} ({{(run.counts.ready||0)+(conflicts?(run.counts.conflict||0):0)}})
+        <p>{{t('library','Ready books: {count}',{count:run.counts.ready || 0})}} · {{t('library','Selected files in conflicting books: {count}',{count:destinations.length})}}</p>
+        <button :disabled="busy || (!run.counts.ready && !destinations.length)" @click="act('approve',{destinations})">
+          {{tr('Approve writing original files')}}
         </button>
       </template>
       <label>{{tr('Review rows')}} <select v-model="status" @change="pageTo(1)" :disabled="busy"><option value="">{{tr('All')}}</option>
         <option v-for="key in Object.keys(run.counts)" :key="key" :value="key">{{label(key)}}</option></select></label>
       <ul><li v-for="row in run.rows" :key="row.item"><strong>{{row.name}}</strong> · {{label(row.status)}} <span v-if="row.reason"> · {{label(row.reason)}}</span>
         <details v-for="dest in row.destinations" :key="dest.name"><summary>{{dest.name}}</summary>
+          <label v-if="run.phase==='review' && row.status==='conflict' && dest.differs">
+            <input v-model="destinations" type="checkbox" :value="row.item+':'+dest.format" :disabled="busy">
+            {{t('library','Approve changes to {file}',{file:dest.name})}}
+          </label>
+          <p v-else-if="dest.differs && (!dest.selected || row.status==='skipped')">{{tr('Skipped')}}</p>
           <p v-if="dest.receipt">{{label(dest.state)}} · <a :href="backup(dest.receipt)">{{tr('Download original')}}</a></p>
           <table><thead><tr><th v-for="name in ['Field','Catalogue','In file','Proposed']" :key="name">{{tr(name)}}</th></tr></thead>
           <tbody><tr v-for="(value,field) in dest.after" :key="field"><th>{{label(field)}}</th><td>{{row.values[field]?.join(' · ') || '—'}}</td><td>{{dest.before[field]?.join(' · ') || '—'}}</td><td>{{value.join(' · ') || '—'}}</td></tr></tbody></table>

@@ -75,10 +75,9 @@ CHECK
                     docker exec -u www-data "$LIBRARY_LISTS_CONTAINER" php occ background-job:execute "$job_id" --force-execute > "$target/$job_class-$suffix-round$round.log"
                 done
                 pending="$(docker exec -u www-data "$LIBRARY_LISTS_CONTAINER" php -r '
-require "/var/www/html/config/config.php";
-$pdo = new PDO("sqlite:" . $CONFIG["datadirectory"] . "/owncloud.db");
-$prefix = $CONFIG["dbtableprefix"] ?? "oc_";
-echo (int)$pdo->query("SELECT COUNT(*) FROM {$prefix}library_items WHERE author_sync_status<>0 OR series_sync_status<>0")->fetchColumn(), PHP_EOL;
+require "/var/www/html/lib/base.php";
+$db = \OCP\Server::get(\OCP\IDBConnection::class);
+echo (int)$db->executeQuery("SELECT COUNT(*) FROM *PREFIX*library_items WHERE author_sync_status<>0 OR series_sync_status<>0")->fetchOne(), PHP_EOL;
 ')"
                 if [[ "$pending" == 0 ]]; then
                     printf 'canonical_links_ready=true rounds=%s\n' "$round" > "$target/canonical-links-$suffix.log"

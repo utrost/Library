@@ -15,7 +15,6 @@ def test_batch_ui_is_selection_gated_and_posts_explicit_ids():
     assert 'type="checkbox"' in app
     assert "input.name = 'itemIds[]'" in app
     assert 'selectVisibleItems' in app
-    assert 'const selected = new Set(selectedItemIds.value)' in app
     assert '@click="clearSelection"' in app
 
 

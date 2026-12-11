@@ -1,12 +1,12 @@
 # Your first library
 
-Turn a folder of English Project Gutenberg books into a catalogue you can search, browse and open. The instructions and screenshots use **0.3.0-alpha.35** on Nextcloud **34.0.4**, with 40 EPUB files. You can follow the steps with just a few books.
+Turn a folder of English Project Gutenberg books into a catalogue you can search, browse and open. The shelf and scan screenshots show **0.3.0-alpha.35** on Nextcloud **34.0.4**, with 40 EPUB files. The reading and file-sync instructions below are for **0.5.0-rc.3**. Store-stable 0.3.0 uses the installed Nextcloud viewer. You can follow the steps with just a few books.
 
 ## Before you start
 
 You need a Nextcloud account with the **Library** app enabled. Your administrator must also have Nextcloud background jobs running so queued scans can finish.
 
-On HTTPS installations, supported EPUB, PDF and comic book details also offer **Open in RustReader**. Install a RustReader version that handles Nextcloud file links, connect it to your personal WebDAV folder and confirm the file link. RustReader resolves the file ID using your account, including after a rename. Library's **Open** button continues to launch the configured viewer.
+On HTTPS installations, supported EPUB, PDF and comic book details also offer **Open in RustReader**. Install a RustReader version that handles Nextcloud file links, connect it to your personal WebDAV folder and confirm the file link. RustReader resolves the file ID using your account, including after a rename. On 0.5, **Open** starts Library’s reader for a supported edition. Choose **Open in Files** for a configured Files viewer or **Download** for a local copy.
 
 Choose a few EPUB downloads from the [Gutenberg example books](gutenberg-example-books.md). The screenshots use all 40 books in that list. Downloading books from Gutenberg and uploading them to Nextcloud are separate steps; Library scans files already stored in Nextcloud.
 
@@ -54,11 +54,26 @@ If the scan stays **queued**, ask your administrator to check Nextcloud's backgr
 
 ![The catalogue populated with 40 English Gutenberg books](images/first-library/04-browse.png)
 
-The sidebar lets you inspect **Overview**, **Metadata** and **Activity**; author chips open the author's profile. **Open** launches the file in a new tab using the viewer available in your Nextcloud installation. If EPUB reading is unavailable there, use **Download** from the sidebar’s **…** menu and open it in your reading app.
+The sidebar lets you inspect **Overview**, **Metadata** and **Activity**; author chips open the author's profile. On 0.5, use **Open** to read an owned book or **Read in Library** for a supported shared book. Store-stable 0.3.0 opens the Nextcloud viewer in a new tab. Use **Download** to read with another app.
 
 ![A Gutenberg book open in the Library detail sidebar](images/first-library/05-book-details.png)
 
 Some books have a placeholder instead of an illustrated cover. That alone does not mean scanning failed. Clear any active search or filters if you cannot find a book you expected.
+
+## Try the candidate on your first shelf
+
+| Files on your shelf | What to expect in Library 0.5 |
+| --- | --- |
+| Reflowable EPUB 2 or 3 | Read and resume on local or read-only shelves. Verified local files can be up to 2 GiB. Storage requiring a temporary copy has a 256 MiB limit. For fixed-layout or protected books, use a compatible reader. |
+| PDF | Read pages and select text. Above 8 MiB the native reader needs efficient seeking on an authorized local file. If your remote PDF cannot open, choose Download. |
+| CBZ, CBR or CB7 | Read local comics up to 2 GiB, or up to 256 MiB where a temporary copy is needed. RAR and 7z require the server archive helpers. |
+| Editing a file | **Save book details** saves the catalogue. **Save and queue file sync** also requests a write to an eligible writable local EPUB/PDF and uniquely paired OPF. On remote, encrypted or read-only storage, keep the catalogue correction. |
+
+**Resume and keep a quotation.** Open a reflowable EPUB, scroll to a recognizable paragraph and let the reader save the position. Reopen it in a second browser signed in to the same account. Select text, open **Reading tools → Bookmarks and notes**, and save a highlight with a note. **Quotations and export** lets you preview the quotation with attribution before copying or appending it to a linked note.
+
+**Review a magazine run.** Put a few disposable issues such as `Journal 11-2006.pdf` and `Journal 12-2006.pdf` on the shelf. Filter the catalogue to their folder and choose **Suggest naming rules**. Compare the month/year and printed-issue interpretations against a cover, preview the rule and approve the matching records. Reopen the run under **Previous naming rules** to inspect exceptions or undo the group. To change original files, open **Sync metadata to files**, review each destination and check only the replacements you approve. A file-sync run has its own restore action.
+
+For missing PDF covers, an administrator can test a book in the thumbnail settings. For RAR, 7z or selected-page OCR, check that the web and cron runtimes have the required helpers. [PDF covers](on-demand-covers.md) · [Reader formats](reader-compatibility.md) · [OCR setup](pdf-ocr-workflow.md)
 
 ## Keep the catalogue up to date
 
