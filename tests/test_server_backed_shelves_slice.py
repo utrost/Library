@@ -69,6 +69,7 @@ def test_shelves_initial_payload_is_roots_only_and_exposes_lazy_child_metadata()
     assert "'childCount'" in tree_method
     assert "'children'" not in tree_method
     assert "$this->rootService->listEnabledRoots($userId)" in shelves_state
+    assert "'hasChildren' => null" in shelves_state
     assert "eq('r.enabled'" in tree_method
     assert "$this->itemService->shelfTree($userId" in controller.split("public function catalogue()", 1)[1].split("public function publicationSuggestions", 1)[0]
     assert "'shelfTree' => $shelfTree" in shelves_state
@@ -98,7 +99,8 @@ def test_shelf_children_api_is_bounded_root_scoped_and_segment_safe():
     assert "f.root_id" in method
     assert "f.cached_path" in method
     assert "escapeLikeParameter" in method
-    assert "$parentPath . '/'" in method
+    assert "$prefix = rtrim($parentPath, '/') . '/'" in method
+    assert "$this->escapeLikeParameter($prefix) . '%/%'" in method
     assert "COUNT(i.id)" in method
     assert "childCount" in method
     assert "hasChildren" in method
