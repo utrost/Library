@@ -1,5 +1,6 @@
-import { existsSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { transformSync } from 'esbuild'
 import { MAX_PACKAGE_FRONTEND_BYTES } from './runtime-budget.mjs'
 import { releaseFrontendFiles } from './release-frontend-manifest.mjs'
 
@@ -14,6 +15,11 @@ for (const directory of ['js', 'css']) {
 }
 const missing = [...allowed].filter((name) => !existsSync(join(stage, name)))
 if (missing.length) throw new Error(`Missing release frontend assets: ${missing.join(', ')}`)
+// Keep the checked-in stylesheet readable and ship the minified version in the archive.
+const mainStyle = join(stage, 'css/style.css')
+const style = transformSync(readFileSync(mainStyle, 'utf8'), { loader: 'css', minify: true, legalComments: 'inline' })
+writeFileSync(mainStyle, style.code)
+
 const bytes = [...allowed].reduce((total, name) => total + statSync(join(stage, name)).size, 0)
 if (bytes > MAX_PACKAGE_FRONTEND_BYTES) throw new Error(`Package frontend budget exceeded: ${bytes}/${MAX_PACKAGE_FRONTEND_BYTES}`)
 console.log(`package_frontend_bytes=${bytes}`)
