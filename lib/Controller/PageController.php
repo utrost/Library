@@ -31,9 +31,9 @@ use OCA\Library\Http\ReviewQueryPolicy;
 use Throwable;
 
 class PageController extends Controller {
-    private const APP_VERSION = '0.5.0-rc.2';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-5-0-rc-2-shelf-count-edit-sync-v31';
-    public const VUE_STYLE_ASSET = 'library-vue-0-5-0-rc-2-shelf-count-edit-sync-v31';
+    private const APP_VERSION = '0.5.0-rc.3';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-5-0-rc-3-file-sync-review-v32';
+    public const VUE_STYLE_ASSET = 'library-vue-0-5-0-rc-3-file-sync-review-v32';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -436,7 +436,7 @@ class PageController extends Controller {
     }
 
     #[NoAdminRequired]
-    public function fileSync(string $action,string $id='',array $selection=[],int $page=1,string $status='',bool $conflicts=false): JSONResponse {
+    public function fileSync(string $action,string $id='',array $selection=[],int $page=1,string $status='',array $destinations=[],bool $conflicts=false): JSONResponse {
         $uid=$this->userSession->getUser()?->getUID();
         if ($uid===null) return new JSONResponse([],404);
         $service=\OCP\Server::get(\OCA\Library\Service\FileSyncRuns::class);
@@ -445,7 +445,8 @@ class PageController extends Controller {
             else {
                 if ($action==='preview') $id=$service->create($uid,$this->catalogueFiltersFromRequest(),$selection);
                 elseif ($action==='recheck') $id=$service->reviewChanged($uid,$id);
-                elseif ($action!=='show') $service->command($uid,$id,$action,$conflicts);
+                elseif ($action==='approve' && $conflicts) throw new \DomainException('select_individual_destinations');
+                elseif ($action!=='show') $service->command($uid,$id,$action,$destinations);
                 $result=$service->detail($uid,$id,$page,$status);
             }
             return new JSONResponse($result,200,['Cache-Control'=>'private, no-store']);

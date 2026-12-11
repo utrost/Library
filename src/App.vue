@@ -1,4 +1,5 @@
 <script setup>
+import { useCatalogueSelection } from './catalogue-selection.js'
 import { useBrowsePosition } from './browse-position.js'
 useBrowsePosition()
 import { confirmAction } from './confirm-action.js'
@@ -17,7 +18,6 @@ class="library-shortcut-select-card library-creator-groups"
 <select @change="navigateToSelected">
 v-for="creator in creators"
 v-for="year in publicationYears"
-openCoverDetails
 Needs metadata
 Weak filename metadata
 <bdi class="library-bidi-human" dir="auto">{{ selectedDrawerItem.metadataSource
@@ -78,13 +78,13 @@ function returningToIncoming() { return new URLSearchParams(window.location.sear
 function openIncomingLookup(ids) {
   const url = new URL(window.location.href); url.searchParams.set('metadataLookup', '1'); url.searchParams.delete('lookupJob')
   window.history.replaceState(window.history.state, '', url)
-  selectedItemIds.value = ids; curationOpen.value = false; batchLookupOpen.value = true
+  replaceSelection(ids); curationOpen.value = false; batchLookupOpen.value = true
 }
 let batchLookupChanged = false
 function closeBatchLookup() {
   batchLookupOpen.value = false
   if (new URLSearchParams(window.location.search).get('curation') === '1') {
-    selectedItemIds.value = []; curationOpen.value = true
+    clearSelection(); curationOpen.value = true
     if (batchLookupChanged) catalogueTotalCache.clear()
     batchLookupChanged = false
     return
@@ -896,7 +896,18 @@ const homeShelves = computed(() => catalogueState.homeShelves || [])
 const shelfSummaries = computed(() => catalogueState.shelfSummaries || [])
 const shelfTree = computed(() => catalogueState.shelfTree || [])
 const needsAttention = computed(() => catalogueState.needsAttention || { count: 0, url: `${catalogueRootUrl.value}?needsMetadata=1` })
-const syncOpen = ref(false), syncNamingRun = ref('')
+const requestedSyncRun = new URLSearchParams(location.search).get('fileSyncRun') || ''
+const initialSyncRun = ref(/^[0-9a-f]{32}$/.test(requestedSyncRun) ? requestedSyncRun : '')
+const syncOpen = ref(Boolean(initialSyncRun.value)), syncNamingRun = ref('')
+function closeFileSync() {
+  syncOpen.value = false
+  if (initialSyncRun.value) {
+    initialSyncRun.value = ''
+    const url = new URL(location.href)
+    url.searchParams.delete('fileSyncRun')
+    window.history.replaceState(window.history.state, '', url)
+  }
+}
 function openFileSync(id='') { syncNamingRun.value=id; syncOpen.value=true }
 const namingRulesOpen = ref(false)
 function closeNamingRules() {
@@ -906,19 +917,15 @@ function closeNamingRules() {
     historyMode: 'none',
   })
 }
-const selectedItemIds = ref([])
-const selectedItemIdSet = computed(() => new Set(selectedItemIds.value))
-
-const selectionTitles = reactive(new Map())
-const visibleSelectedCount = computed(() => items.value.filter(item => selectedItemIdSet.value.has(Number(item.id))).length)
+const { selectedItemIds, selectedItemIdSet, selectionTitles, visibleSelectedCount, toggleItemSelection,
+  clearSelection, selectVisibleItems, removeSelection, replaceSelection } = useCatalogueSelection(items)
 function deletionTarget(id, title) {
   return { id: Number(id), title, url: generateUrl('/apps/library/items/{id}/deletion', { id }) }
 }
 const selectedDeletionTargets = computed(() => selectedItemIds.value.map(id => deletionTarget(id, selectionTitles.get(id))))
 function refreshAfterDeletion(ids) {
   const deleted = new Set(ids)
-  selectedItemIds.value = selectedItemIds.value.filter(id => !deleted.has(id))
-  for (const id of deleted) selectionTitles.delete(id)
+  removeSelection(deleted)
   if (deleted.has(Number(selectedDrawerItem.value?.id))) closeDetailsDrawer({ historyMode: 'replace', restoreFocus: false })
   const params = new URLSearchParams(lastCatalogueRequestParams || window.location.search)
   if (!pagination.value.nextUrl && pagination.value.previousUrl && items.value.every(item => deleted.has(Number(item.id)))) {
@@ -930,35 +937,6 @@ function refreshAfterDeletion(ids) {
   catalogueTotalController?.abort()
   catalogueTotalCache.clear()
   void submitFiltersAjax(null, { params, historyMode: 'replace' })
-}
-function toggleItemSelection(itemId, checked) {
-  const id = Number(itemId)
-  if (checked) {
-    const item = items.value.find(item => Number(item.id) === id)
-    if (item) selectionTitles.set(id, item.title)
-    if (!selectedItemIdSet.value.has(id)) selectedItemIds.value.push(id)
-  } else {
-    selectedItemIds.value = selectedItemIds.value.filter(value => value !== id)
-    selectionTitles.delete(id)
-  }
-}
-function clearSelection() {
-  selectedItemIds.value = []
-  selectionTitles.clear()
-}
-function selectVisibleItems(event) {
-  const selected = new Set(selectedItemIds.value)
-  for (const item of items.value) {
-    const id = Number(item.id)
-    if (event.currentTarget.checked) {
-      selected.add(id)
-      selectionTitles.set(id, item.title)
-    } else {
-      selected.delete(id)
-      selectionTitles.delete(id)
-    }
-  }
-  selectedItemIds.value = [...selected]
 }
 const topPagination = ref(null)
 
@@ -2480,7 +2458,7 @@ async function toggleStar(item, event) {
     <NcAppContent>
       <DeletionNotice />
   <div id="library-app" class="library-vue-catalogue library-app" :lang="catalogueState.language || 'en'" :dir="catalogueState.direction || 'ltr'" tabindex="-1">
-  <FileMetadataSync v-if="syncOpen" :filters="catalogueState.activeFilters" :ids="selectedItemIds" :naming-run="syncNamingRun" :request-token="requestToken" @close="syncOpen = false" />
+  <FileMetadataSync v-if="syncOpen" :filters="catalogueState.activeFilters" :ids="selectedItemIds" :naming-run="syncNamingRun" :initial-run="initialSyncRun" :request-token="requestToken" @close="closeFileSync" />
   <CatalogueNamingRules v-else-if="namingRulesOpen" @sync="openFileSync" :filters="catalogueState.activeFilters" :ids="selectedItemIds" :request-token="requestToken" @close="closeNamingRules" />
   <OcrWorkbench v-else-if="ocrOpen" :item-ids="selectedItemIds" :filters="activeFilters" :request-token="requestToken" @close="closeOcr" />
   <FilingWorkbench v-else-if="filingOpen" :item-ids="selectedItemIds" :filters="activeFilters" :request-token="requestToken" @close="closeFiling" />
@@ -2491,7 +2469,7 @@ async function toggleStar(item, event) {
   <Authors v-else-if="isAuthors" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
   <Series v-else-if="isSeries" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
   <Genres v-else-if="isGenres" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
-  <PersonalLists @organise="ids => { selectedItemIds = ids; curationOpen = true }" @lookup="ids => { selectedItemIds = ids; batchLookupOpen = true }" @changed="refreshPersonalListNavigation" v-else-if="isLists" :request-token="requestToken" :catalogue-url="catalogueRootUrl" :lists-url="listsUrl" />
+  <PersonalLists @organise="ids => { replaceSelection(ids); curationOpen = true }" @lookup="ids => { replaceSelection(ids); batchLookupOpen = true }" @changed="refreshPersonalListNavigation" v-else-if="isLists" :request-token="requestToken" :catalogue-url="catalogueRootUrl" :lists-url="listsUrl" />
   <FullDetails v-else-if="isDetails" :item-id="String(catalogueState.detailsId || '')" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
   <template v-else>
   <nav v-if="activeFilterChips.length > 0" class="library-active-filter-chips" :aria-label="t('library', 'Active filters')">

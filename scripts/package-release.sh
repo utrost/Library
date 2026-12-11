@@ -43,7 +43,11 @@ ARCHIVE_BASENAME="${APP_ID}-${VERSION}.tar.gz"
 cd "$ROOT"
 npm ci
 npm audit --audit-level=high --omit=dev
+npm run check:translations
+node scripts/test-inference-parser.mjs
+npm test
 npm run build
+bash scripts/check-release-frontend.sh
 PYTHON_BIN="${PYTHON_BIN:-$(command -v python3 || command -v python || true)}"
 if [ -z "$PYTHON_BIN" ]; then
   echo 'Python 3 is required to run release checks' >&2

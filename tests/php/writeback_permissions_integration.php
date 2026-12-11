@@ -27,7 +27,7 @@ if($mode==='preview'){
  $book=$items->findItem($uid,$id);$items->updateItem($uid,$id,['title'=>'Reviewed permission fixture'],$book['metadataRevision']);
  // The title remains writable while author indexing is pending; selected authors must wait.
  $db->executeStatement('UPDATE *PREFIX*library_items SET author_sync_status=1 WHERE user_id=? AND id=?',[$uid,$id]);$blocked=false;try{$writer->preview($uid,$id,['authors']);}catch(DomainException $e){$blocked=$e->getMessage()==='authors_not_ready';}check($blocked,'author write-back waits for canonical indexing');service('AuthorStorageService')->advance($uid,500,30);
- $job=$writer->preview($uid,$id,['title']);$sync=$runs->create($uid,[],['ids'=>[$id],'fields'=>['title']]);$advance($sync);$runs->command($uid,$sync,'approve',true);
+ $job=$writer->preview($uid,$id,['title']);$sync=$runs->create($uid,[],['ids'=>[$id],'fields'=>['title']]);$advance($sync);$runs->command($uid,$sync,'approve',[$id.':epub']);
  $f+=['itemId'=>$id,'jobId'=>$job['id'],'sync'=>$sync];file_put_contents($state,json_encode($f));check($job['status']==='preview','title write-back preview is retained');exit;
 }
 if($mode==='blocked'){
@@ -35,7 +35,7 @@ if($mode==='blocked'){
  check($file->isReadable()&&!$file->isUpdateable(),'changed share is readable but no longer writable');$blocked=false;try{$writer->apply($uid,$f['jobId']);}catch(OutOfBoundsException|\OCP\Files\NotPermittedException){$blocked=true;}check($blocked,'Apply rechecks permissions after confirmation');check(hash('sha256',$file->getContent())===$f['hash'],'revoked Apply leaves exact source bytes unchanged');check($writer->list($uid,$f['itemId'])[0]['status']==='preview','revoked Apply does not claim success');check(hash('sha256',$writer->backup($uid,$f['jobId'])->getContent())===$f['hash'],'original remains available after permission refusal');check($items->findItem($uid,$f['itemId'])['title']==='Reviewed permission fixture','permission refusal preserves Library-only edits');exit;
 }
 if($mode==='retry'){
- $f['sync']=$runs->reviewChanged($uid,$f['sync']);$advance($f['sync']);$runs->command($uid,$f['sync'],'approve',true);
+ $f['sync']=$runs->reviewChanged($uid,$f['sync']);$advance($f['sync']);$runs->command($uid,$f['sync'],'approve',[$f['itemId'].':epub']);
  $d=$advance($f['sync']);check(($d['counts']['applied']??0)===1,'fresh approval after permission restoration');
  $runs->command($uid,$f['sync'],'restore');check(($advance($f['sync'])['counts']['restored']??0)===1,'bulk restore after permission recovery');
  $f['jobId']=$writer->preview($uid,$f['itemId'],['title'])['id'];

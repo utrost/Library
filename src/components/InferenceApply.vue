@@ -40,7 +40,17 @@ async function api(path = '', body) {
   }
   return data
 }
-async function refreshHistory() { history.value = (await api()).batches }
+const historyError = ref(false)
+async function refreshHistory() {
+  try {
+    const data = await api()
+    if (!Array.isArray(data?.batches)) throw new TypeError('Invalid batch history')
+    history.value = data.batches
+    historyError.value = false
+  } catch {
+    historyError.value = true
+  }
+}
 async function run(action) { busy.value = true; error.value = ''; message.value = ''; try { return await action() } catch(e) { error.value = e.message; emit('failed', error.value); return null } finally { busy.value = false } }
 function reloadSample() { plan.value = null; error.value = ''; confirmation.value = ''; emit('changed', 'reload') }
 async function review() {
@@ -67,7 +77,7 @@ async function discard() { await run(async () => { await api(`/${plan.value.id}/
 onMounted(() => run(refreshHistory))
 </script>
 <template>
-  <section v-show="!compact || selected.length || plan || lastReceipt || history.length || busy || error || message" class="library-inference-apply" :aria-label="compact && !selected.length && !plan ? t('library', 'Recent metadata batches') : t('library', 'Review and apply metadata')" :aria-busy="busy ? 'true' : 'false'">
+  <section v-show="!compact || selected.length || plan || lastReceipt || history.length || historyError || busy || error || message" class="library-inference-apply" :aria-label="compact && !selected.length && !plan ? t('library', 'Recent metadata batches') : t('library', 'Review and apply metadata')" :aria-busy="busy ? 'true' : 'false'">
     <h2 v-if="!compact || selected.length || plan"><LabelHelp :text="wholeFolder ? t('library','Choose fields from this page only. Existing values require individual selection. Apply and Undo operate on this reviewed batch of at most 40 books.') : t('library', 'Choose fields from this sample only. Replacements require individual selection. Authors are stored in their preview order, with exact duplicates removed.')">{{ t('library', 'Review and apply metadata') }}</LabelHelp></h2>
     <OperationStatus v-if="!compact || selected.length || plan || busy || error || message" :loading="busy" :error="error" :message="message" @retry="reloadSample" /><button v-if="plan?.blocked" class="button secondary" :disabled="busy" @click="reloadSample">{{ t('library', 'Load sample') }}</button>
     <p v-if="compact && selected.length" role="status">{{ t('library', '{count} fields selected for review.', { count: selected.length }) }}</p>
@@ -89,6 +99,7 @@ onMounted(() => run(refreshHistory))
       <div class="library-inference-confirm-entries" :class="{ 'library-inference-approval-scroll': plan.entries.length > 4 }" role="region" tabindex="0" :aria-label="t('library','Reviewed metadata changes')"><article v-for="item in plan.entries" :key="item.id"><h4 class="library-inference-path">{{ item.path }}</h4><dl><div v-for="change in reviewOrder(item.changes)" :key="change.field"><dt>{{ labels[change.field] }}</dt><dd><FieldChange :before="change.before" :after="change.after" /></dd></div></dl></article></div>
       <div class="library-inference-presets"><button v-if="plan.status === 'prepared'" class="button primary" :disabled="busy || disabled || plan.blocked" @click="apply">{{ t('library', 'Apply reviewed changes') }}</button><button v-if="plan.status !== 'applied'" class="button secondary" :disabled="busy" @click="discard">{{ t('library', 'Discard review') }}</button><button v-if="plan.status === 'applied' && !confirmation" class="button secondary" :disabled="busy || plan.blocked" @click="confirmation = plan.id">{{ t('library', 'Undo this batch') }}</button><template v-if="confirmation"><button class="button primary" :disabled="busy || plan.blocked" @click="undo">{{ t('library', 'Confirm undo') }}</button><button class="button secondary" :disabled="busy" @click="confirmation = ''">{{ t('library', 'Cancel') }}</button></template></div>
     </section>
+    <p v-if="historyError" role="alert">{{ t('library', 'Could not load batch history.') }} <button type="button" :disabled="busy" @click="refreshHistory">{{ t('library', 'Retry') }}</button></p>
     <details v-if="!compact || history.length" class="library-inference-history"><summary>{{ t('library', 'Recent metadata batches') }} ({{ history.length }})</summary><ul><li v-for="batch in history" :key="batch.id"><button class="button secondary" :disabled="busy" @click="open(batch.id)">{{ new Date(Number(batch.created_at) * 1000).toLocaleString() }} · {{ statuses[batch.status] }}</button></li></ul></details>
   </section>
 </template>

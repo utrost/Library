@@ -181,8 +181,10 @@ final class FileSyncDocuments {
         [$item,$files]=$this->layout($uid,$id);
         if (array_keys($files)!==array_keys($row['destinations']) || (int)$item['fileId']!==$row['primaryId']) throw new \DomainException('source_changed');
         if (!$restore && ($row['revision']!==$item['metadataRevision'] || array_intersect_key($this->epub->proposed($item),$row['values'])!==$row['values'])) throw new \DomainException('metadata_changed');
+        // RC2 approvals cover the complete group. RC3 keeps an explicit subset for conflicting rows.
+        $approved = isset($row['approvedFormats']) ? array_intersect_key($files, array_flip($row['approvedFormats'])) : $files;
         $receipts=[];
-        foreach ($files as $format=>$file) {
+        foreach ($approved as $format=>$file) {
             $expected=$row['destinations'][$format];
             if ($file->getId()!==$expected['fileId'] || $file->getPath()!==$expected['path']) throw new \DomainException('source_changed');
             if ($expected['review']['before']===$expected['review']['after']) {
@@ -206,7 +208,7 @@ final class FileSyncDocuments {
             if ($out['status']!==($restore?'restored':'applied')) throw new \DomainException('recovery_required');
         }
         // Verify the group before acknowledging success, including retries of completed substeps.
-        foreach ($files as $format=>$file) {
+        foreach ($approved as $format=>$file) {
             $part=$row['destinations'][$format];$target=$part['hash'];
             $key=$this->receipt($run,$id,$format);
             if (!$restore && in_array($key,$receipts,true)) $target=$this->writer->syncReceipt($uid,$key)['data']['targetHash'];
