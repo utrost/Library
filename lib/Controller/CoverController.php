@@ -108,15 +108,7 @@ class CoverController extends Controller {
         }
 
         $lock = $this->thumbnails->acquireBuildLock($userId, $itemId);
-        if ($lock === null) {
-            // A slow renderer still owns this cover. Never store this transient response.
-            $this->thumbnailContext = null;
-            $response = $this->placeholderResponse('LIB', 'cover-in-progress');
-            $response->setStatus(503);
-            $response->addHeader('Retry-After', '2');
-            $response->addHeader('Cache-Control', 'private, no-store');
-            return $response;
-        }
+        if ($lock === null) return $this->busyCover('cover-in-progress');
         try {
             if ((!$refreshRequested || $lock['waited']) && ($response = $this->cachedCover($retryPdf)) !== null) {
                 return $response;
@@ -127,9 +119,18 @@ class CoverController extends Controller {
         }
     }
 
+    private function busyCover(string $reason): DataDownloadResponse {
+        $this->thumbnailContext = null;
+        $response = $this->placeholderResponse('LIB', $reason);
+        $response->setStatus(503);
+        $response->addHeader('Retry-After', '2');
+        $response->addHeader('Cache-Control', 'private, no-store');
+        return $response;
+    }
+
     private function cachedCover(bool $retryPdf = false): ?DataDownloadResponse {
         $cached = $this->thumbnails->get(...$this->thumbnailContext);
-        if ($cached === null || ($retryPdf && $cached['status'] === 'placeholder' && in_array($cached['reason'], ['preview-error','preview-unavailable'], true))) {
+        if ($cached === null || ($retryPdf && $cached['status'] === 'placeholder' && in_array($cached['reason'], ['preview-error','preview-unavailable','pdf-first-page-unavailable'], true))) {
             return null;
         }
         $this->thumbnailHit = true;
@@ -154,6 +155,19 @@ class CoverController extends Controller {
 
         if ($cachedOnly) return $this->placeholderResponse($this->coverInitials($file->getName()), 'cover-not-cached');
 
+        if ($this->thumbnails !== null && $file->getMimeType() === 'application/pdf') {
+            $slot = $this->thumbnails->acquirePdfRenderSlot();
+            if ($slot === null) return $this->busyCover('pdf-render-busy');
+            try {
+                return $this->automaticCover($file, $itemId, $refreshRequested);
+            } finally {
+                $this->thumbnails->releaseBuildLock($slot);
+            }
+        }
+        return $this->automaticCover($file, $itemId, $refreshRequested);
+    }
+
+    private function automaticCover(File $file, int $itemId, bool $refreshRequested): DataDownloadResponse {
         if (in_array(strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)), ['cbr', 'cb7'], true)) {
             $signature = $this->comicSignature($file);
             if (str_starts_with($signature, "7z\xBC\xAF\x27\x1C")) {
@@ -191,10 +205,13 @@ class CoverController extends Controller {
                 $image = $this->pdfFirstPage->render($file);
                 if ($image !== null) return $this->coverResponse($image, 'library-cover-'.$itemId.'.jpg', 'image/jpeg',
                     'preview', 'pdf-first-page', 3600, $refreshRequested);
+            } catch (\GuzzleHttp\Exception\TransferException $error) {
+                $status = (int)$error->getCode();
+                if ($status === 0 || $status === 408 || $status === 429 || $status >= 500) return $this->busyCover('pdf-render-unavailable');
             } catch (Throwable) {
-                // Source access and renderer failures retain the short-lived placeholder.
+                // A missing or unreadable source has no usable page.
             }
-            return $this->placeholderResponse($this->coverInitials($file->getName()), 'pdf-first-page-unavailable');
+            return $this->placeholderResponse($this->coverInitials($file->getName()), 'pdf-page-unavailable');
         }
 
         $epubCover = $this->extractEpubCover($file, $itemId);
