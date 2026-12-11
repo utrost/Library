@@ -1,9 +1,14 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils'
 import InferenceAnalysis from './InferenceAnalysis.vue'
 vi.mock('@nextcloud/router',()=>({generateUrl:path=>path}))
 enableAutoUnmount(afterEach)
-afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals()})
+let loggedError
+beforeEach(() => { loggedError = vi.spyOn(console, 'error') })
+afterEach(() => {
+  try { expect(loggedError).not.toHaveBeenCalled() }
+  finally { loggedError.mockRestore(); vi.useRealTimers(); vi.unstubAllGlobals() }
+})
 const response=data=>({ok:true,json:async()=>data})
 const props={definition:{rootId:'1',folder:'',recursive:true,mode:'pattern',pattern:'%title%.epub'},labels:{title:'Title'},statuses:{ready:'Ready',conflict:'Conflict'},requestToken:'csrf'}
 const job={id:'j',status:'completed',scope:'/Books',total:83,processed:83,counts:{conflict:83},definition:{mode:'pattern',pattern:'%title%.epub'},items:[],page:1,hasNext:true}

@@ -856,8 +856,6 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
     <p v-if="loading" role="status">{{ t('library', 'Loading publication details…') }}</p>
     <p v-if="error" role="alert" class="library-full-details-error">{{ error }} <button v-if="!item" type="button" class="button secondary" @click="load">{{ t('library', 'Retry') }}</button></p>
     <p v-if="feedback" role="status" class="library-full-details-feedback">{{ feedback }}</p>
-    <BookFileStatus v-if="item && context?.fileWrites" :key="item.id" :item-id="item.id" :writes="context.fileWrites"
-      :catalogue-url="catalogueUrl" :request-token="requestToken" :revision="item.metadataRevision" :disabled="busy || dirty" />
     <p v-if="item?.markedForDeletionAt" role="status" class="library-full-details-feedback">{{ t('library', 'Marked for deletion in Library. The file remains in Nextcloud Files.') }} <button type="button" class="button secondary" :disabled="busy" @click="markBookForDeletion(false)">{{ t('library', 'Undo mark') }}</button></p>
     <template v-if="item && context">
       <header class="library-full-details-hero" :class="{ 'is-editing': editingDetails }" :inert="reviewing">
@@ -934,6 +932,9 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
           </section>
         </div>
       </header>
+      <BookFileStatus v-if="item && context?.fileWrites" :key="item.id" :item-id="item.id" :writes="context.fileWrites"
+      :catalogue-url="catalogueUrl" :request-token="requestToken" :revision="item.metadataRevision" :disabled="busy || dirty" />
+
 
       <div v-if="dirty || incoming" class="library-full-details-savebar" role="group" :aria-label="t('library', 'Book changes')">
         <span v-if="dirty" role="status">{{ t('library', 'Unsaved book changes') }}</span>

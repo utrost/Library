@@ -38,9 +38,9 @@ async function refresh() {
   <section v-if="latest.sync || latest.provider" class="library-full-details-card">
     <h2>{{ t('library', 'File write status') }}</h2>
     <p v-if="latest.sync">{{ t('library', 'File sync') }} · {{ t('library', states[latest.sync.status] || latest.sync.status) }}
-      <time>{{ new Date(latest.sync.created * 1000).toLocaleString() }}</time> · <a :href="syncLink">{{ t('library', 'View file sync') }}</a></p>
+      · <time>{{ new Date(latest.sync.created * 1000).toLocaleString() }}</time> · <a :href="syncLink">{{ t('library', 'View file sync') }}</a></p>
     <p v-if="latest.provider">{{ latest.provider.provider }} · {{ fileState(latest.provider.status) }}
-      <time>{{ new Date(Number(latest.provider.created_at) / 1000).toLocaleString() }}</time> · <span v-if="latest.provider.reason">{{ fileReason(latest.provider.reason) }}</span>
+      · <time>{{ new Date(Number(latest.provider.created_at) / 1000).toLocaleString() }}</time> · <span v-if="latest.provider.reason">{{ fileReason(latest.provider.reason) }}</span>
       <button type="button" @click="showReceipt = !showReceipt">{{ t('library', 'View receipt') }}</button></p>
     <LookupReceipts v-if="latest.provider && showReceipt" :item-id="itemId" :revision="revision" :request-token="requestToken"
       :initial-file="latest.provider.id" :disabled="disabled" @file-retried="refresh" />
