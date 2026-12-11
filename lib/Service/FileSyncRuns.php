@@ -1,0 +1,261 @@
+<?php
+declare(strict_types=1);
+namespace OCA\Library\Service;
+
+use OCA\Library\WriteBack\EpubMetadataWriter;
+use OCP\IDBConnection;
+use OCP\Lock\ILockingProvider;
+
+/** Durable selection approvals. A worker handles one item per lease, including its paired OPF. */
+final class FileSyncRuns {
+    private const RUN='*PREFIX*library_file_sync';
+    private const ROW='*PREFIX*library_file_sync_rows';
+    public function __construct(private IDBConnection $db,private NamingRunService $selections,
+        private FileSyncDocuments $documents,private BookAccessService $access,private ILockingProvider $locks) {}
+
+    private function run(string $uid,string $id): array {
+        return $this->db->executeQuery('SELECT * FROM '.self::RUN.' WHERE user_id=? AND id=?',[$uid,$id])->fetchAssociative() ?: throw new \OutOfBoundsException();
+    }
+
+    private function exclusive(string $id,callable $work): mixed {
+        $key='library-file-sync:'.$id;
+        $this->locks->acquireLock($key,ILockingProvider::LOCK_EXCLUSIVE);
+        try { return $work(); } finally { $this->locks->releaseLock($key,ILockingProvider::LOCK_EXCLUSIVE); }
+    }
+
+    public function create(string $uid,array $filters,array $input): string {
+        $naming=$input['namingRun']??'';
+        $fields=$input['fields']??[];
+        if (!is_string($naming) || !is_array($fields) || !array_is_list($fields) || array_filter($fields,static fn($f)=>!is_string($f)) ||
+            array_diff($fields,EpubMetadataWriter::syncFields()) || (!$naming && !$fields)) throw new \InvalidArgumentException('select_fields');
+        $selection=(function() use ($uid,$filters,$input,$naming,$fields) {
+            foreach ($this->selections->syncSelection($uid,$filters,$input['ids']??null,$naming) as $item=>$changed) {
+                $chosen=$changed===null ? $fields : array_values(array_intersect($changed,$fields ?: EpubMetadataWriter::syncFields()));
+                if ($chosen) yield $item=>$chosen;
+            }
+        })();
+        return $this->freeze($uid,$selection);
+    }
+
+    /** Called inside the catalogue save transaction, with the owned item locked. */
+    public function queueEdit(string $uid, int $item, array $before, array $after): bool {
+        $edit = $this->documents->captureEdit($uid, $item, $before, $after);
+        if ($edit === null) return false;
+
+        $candidate = $this->db->executeQuery(
+            'SELECT r.id FROM '.self::RUN.' r JOIN '.self::ROW." s ON s.run_id=r.id WHERE r.user_id=? AND r.phase='edit_queued' AND r.paused=0 AND s.item_id=? AND s.status='queued' ORDER BY r.created_at DESC,r.id DESC LIMIT 1",
+            [$uid, $item],
+        )->fetchOne();
+        if (is_string($candidate)) {
+            try {
+                $merged = $this->exclusive($candidate, function () use ($uid, $candidate, $item, $before, $edit): ?bool {
+                    $run = $this->run($uid, $candidate);
+                    if ($run['phase'] !== 'edit_queued' || (bool)$run['paused']) return null;
+                    $payload = $this->db->executeQuery('SELECT payload FROM '.self::ROW." WHERE run_id=? AND item_id=? AND status='queued'", [$candidate, $item])->fetchOne();
+                    if ($payload === false) return null;
+                    $previous = json_decode($payload, true, 64, JSON_THROW_ON_ERROR);
+                    if ($previous['source'] !== $edit['source'] || $previous['revision'] !== $before['metadataRevision']) return null;
+
+                    $baseline = $previous['editBaseline'] + $edit['editBaseline'];
+                    $values = array_replace($previous['values'], $edit['values']);
+                    $values = array_filter($values, static fn (array $value, string $field): bool => $value !== $baseline[$field], ARRAY_FILTER_USE_BOTH);
+                    $edit['fields'] = array_keys($values);
+                    $edit['values'] = $values;
+                    $edit['editBaseline'] = array_intersect_key($baseline, $values);
+                    if (!$this->replaceQueuedEdit($candidate, $item, $payload, $values === [] ? 'unchanged' : 'queued', $edit)) return null;
+                    if ($values === []) $this->phase($candidate, 'complete');
+                    return $values !== [];
+                });
+                if ($merged !== null) return $merged;
+            } catch (\OCP\Lock\LockedException) {
+                // A worker already took this run. Its saved revision still guards its write.
+            }
+        }
+
+        $id = bin2hex(random_bytes(16));
+        $this->db->executeStatement('INSERT INTO '.self::RUN.' (id,user_id,phase,created_at,paused,reason) VALUES (?,?,?,?,0,?)', [$id, $uid, 'edit_queued', time(), '']);
+        $this->insert($id, $item, 'queued', $edit);
+        return true;
+    }
+
+    public function reviewChanged(string $uid,string $prior): string {
+        if ($this->run($uid,$prior)['phase']!=='complete') throw new \DomainException('invalid_transition');
+        $selection=(function() use ($prior) {
+            $rows=$this->db->executeQuery("SELECT item_id,payload FROM ".self::ROW." WHERE run_id=? AND status='changed' ORDER BY item_id",[$prior]);
+            try {
+                while ($row=$rows->fetchAssociative()) yield (int)$row['item_id']=>json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR)['fields'];
+            } finally { $rows->closeCursor(); }
+        })();
+        return $this->freeze($uid,$selection);
+    }
+
+    private function freeze(string $uid,iterable $selection): string {
+        $id=bin2hex(random_bytes(16));
+        $this->db->beginTransaction();
+        try {
+            $this->db->executeStatement('INSERT INTO '.self::RUN.' (id,user_id,phase,created_at,paused,reason) VALUES (?,?,?,?,0,?)',[$id,$uid,'previewing',time(),'']);
+            $chunk=[];$seed=0;
+            foreach ($selection as $item=>$chosen) {
+                $chunk[]=[$item,$chosen];
+                if (count($chunk)===100) { $this->insert($id,--$seed,'seed',$chunk);$chunk=[]; }
+            }
+            if ($chunk) $this->insert($id,--$seed,'seed',$chunk);
+            if ($seed===0) throw new \DomainException('empty_selection');
+            $this->db->commit();return $id;
+        } catch (\Throwable $e) { $this->db->rollBack();throw $e; }
+    }
+
+    private function insert(string $id,int $item,string $status,array $data): void {
+        $this->db->executeStatement('INSERT INTO '.self::ROW.' (run_id,item_id,status,payload) VALUES (?,?,?,?)',[$id,$item,$status,json_encode($data,JSON_THROW_ON_ERROR)]);
+    }
+    private function save(string $id,int $item,string $status,array $data): void {
+        $this->db->executeStatement('UPDATE '.self::ROW.' SET status=?,payload=? WHERE item_id=? AND run_id=?',[$status,json_encode($data,JSON_THROW_ON_ERROR),$item,$id]);
+    }
+
+    private function replaceQueuedEdit(string $id, int $item, string $previous, string $status, array $data): bool {
+        return $this->db->executeStatement(
+            'UPDATE '.self::ROW." SET status=?,payload=?,backup_bytes=?,stage_bytes=? WHERE run_id=? AND item_id=? AND status='queued' AND payload=?",
+            [$status, json_encode($data, JSON_THROW_ON_ERROR), $data['bytes'] ?? 0, $data['stagingBytes'] ?? 0, $id, $item, $previous],
+        ) > 0;
+    }
+
+    public function recent(string $uid): array {
+        return $this->db->executeQuery('SELECT id,phase,created_at,paused,reason FROM '.self::RUN.' WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT 50',[$uid])->fetchAllAssociative();
+    }
+
+    public function detail(string $uid,string $id,int $page,string $status=''): array {
+        $run=$this->run($uid,$id);
+        $counts=$this->db->executeQuery('SELECT status,COUNT(*) AS n FROM '.self::ROW.' WHERE run_id=? GROUP BY status',[$id])->fetchAllAssociative();
+        $params=[$id];$where='run_id=? AND item_id>0';
+        if ($status!=='') { $where.=' AND status=?';$params[]=$status; }
+        $rows=$this->db->executeQuery('SELECT item_id,status,payload FROM '.self::ROW.' WHERE '.$where.' ORDER BY item_id LIMIT 21 OFFSET '.(20*(max(1,min(10000000,$page))-1)),$params)->fetchAllAssociative();
+        $more=count($rows)>20;$view=[];
+        foreach (array_slice($rows,0,20) as $row) {
+            $item=(int)$row['item_id'];$d=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
+            $visible=$this->access->find($uid,$item);
+            $parts=[];
+            foreach ($visible ? ($d['destinations']??[]) : [] as $format=>$part) {
+                $receipt=$this->documents->destinationState($uid,$id,$item,$format,$part['fileId']);
+                if ($receipt===null) continue;
+                $parts[]=$receipt+['name'=>$part['name'],'before'=>$part['review']['before'],'after'=>$part['review']['after']];
+            }
+            $view[]=['item'=>$item,'name'=>$visible ? ($d['name']??$visible['title']) : '', 'status'=>$row['status'],
+                'values'=>$visible ? ($d['values']??[]) : [],'destinations'=>$parts,'reason'=>$d['reason']??''];
+        }
+        $space=$this->db->executeQuery('SELECT SUM(backup_bytes) AS backup,MAX(stage_bytes) AS staging FROM '.self::ROW.' WHERE run_id=?',[$id])->fetchAssociative();
+        return ['id'=>$id,'phase'=>$run['phase'],'paused'=>(bool)$run['paused'],'reason'=>$run['reason'],'more'=>$more,'rows'=>$view,
+            'counts'=>array_map('intval',array_column($counts,'n','status')),'backupBytes'=>(int)$space['backup'],'stagingBytes'=>(int)$space['staging']];
+    }
+
+    public function command(string $uid,string $id,string $action,bool $conflicts=false): void {
+        $this->exclusive($id,function () use($uid,$id,$action,$conflicts) {
+            $run=$this->run($uid,$id);$phase=$run['phase'];
+            $this->db->beginTransaction();
+            try {
+                if ($action==='pause' || $action==='resume') {
+                    $this->db->executeStatement('UPDATE '.self::RUN.' SET paused=?,reason=? WHERE id=?',[(int)($action==='pause'),'',$id]);
+                } elseif ($action==='approve' && $phase==='review') {
+                    $allowed=$conflicts ? "('ready','conflict')" : "('ready')";
+                    $n=$this->db->executeStatement('UPDATE '.self::ROW." SET status='pending' WHERE run_id=? AND status IN ".$allowed,[$id]);
+                    if (!$n) throw new \DomainException('nothing_to_apply');
+                    $this->phase($id,'applying');
+                } elseif ($action==='restore' && in_array($phase,['complete','restored'],true)) {
+                    $n=$this->db->executeStatement('UPDATE '.self::ROW." SET status='restore_pending' WHERE run_id=? AND status IN ('applied','recovery_required','restore_failed')",[$id]);
+                    if (!$n) throw new \DomainException('nothing_to_restore');
+                    $this->phase($id,'restoring');
+                } elseif ($action==='retry' && $phase==='complete') {
+                    $n=$this->db->executeStatement('UPDATE '.self::ROW." SET status='pending' WHERE run_id=? AND status IN ('failed','recovery_required')",[$id]);
+                    if (!$n) throw new \DomainException('nothing_to_retry');
+                    $this->phase($id,'applying');
+                } else throw new \DomainException('invalid_transition');
+                $this->db->commit();
+            } catch (\Throwable $e) { $this->db->rollBack();throw $e; }
+        });
+    }
+
+    private function phase(string $id,string $phase): void {
+        $this->db->executeStatement('UPDATE '.self::RUN.' SET phase=?,paused=0,reason=? WHERE id=?',[$phase,'',$id]);
+    }
+
+    public function advance(string $uid,string $id): void {
+        $this->exclusive('worker',fn()=>$this->exclusive($id,fn()=>$this->step($uid,$id)));
+    }
+
+    private function step(string $uid,string $id): void {
+        $run=$this->run($uid,$id);
+        if ($run['paused']) return;
+        $phase=$run['phase'];
+        $edit = $phase === 'edit_queued';
+        $status=match($phase){'previewing','edit_queued'=>'queued','applying'=>'pending','restoring'=>'restore_pending',default=>null};
+        if (!$status) return;
+        $row=$this->db->executeQuery('SELECT item_id,payload FROM '.self::ROW.' WHERE run_id=? AND status=? ORDER BY item_id LIMIT 1',[$id,$status])->fetchAssociative();
+        if (!$row) {
+            if ($phase==='previewing') {
+                $seed=$this->db->executeQuery("SELECT item_id,payload FROM ".self::ROW." WHERE run_id=? AND status='seed' ORDER BY item_id DESC LIMIT 1",[$id])->fetchAssociative();
+                if ($seed) {
+                    $this->db->beginTransaction();
+                    try {
+                        foreach (json_decode($seed['payload'],true,64,JSON_THROW_ON_ERROR) as [$item,$fields]) $this->insert($id,$item,'queued',['fields'=>$fields]);
+                        $this->db->executeStatement('DELETE FROM '.self::ROW.' WHERE run_id=? AND item_id=?',[$id,$seed['item_id']]);
+                        $this->db->commit();
+                    } catch (\Throwable $e) { $this->db->rollBack();throw $e; }
+                    return;
+                }
+            }
+            $this->phase($id,match($phase){'previewing'=>'review','edit_queued','applying'=>'complete','restoring'=>'restored'});
+            return;
+        }
+        $item=(int)$row['item_id'];$data=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
+        try {
+            if ($phase==='previewing' || $edit) {
+                $data = array_replace($data, $this->documents->inspect($uid, $item, $data['fields'], $edit ? $data : null));
+                $status=$data['status'];
+                if (!$edit) $this->db->executeStatement('UPDATE '.self::ROW.' SET backup_bytes=?,stage_bytes=? WHERE run_id=? AND item_id=?',[$data['bytes'],$data['stagingBytes'],$id,$item]);
+            } else {
+                $this->documents->execute($uid,$id,$item,$data,$phase==='restoring');
+                $status=$phase==='restoring'?'restored':'applied';
+            }
+            unset($data['reason']);
+        } catch (\OCP\DB\Exception|\Doctrine\DBAL\Exception|\PDOException $e) { throw $e; }
+        catch (\Throwable $e) {
+            $reason=$e instanceof \OCP\Files\NotPermittedException || $e instanceof \OCP\Files\NotFoundException || $e instanceof \OutOfBoundsException ? 'access_changed' : $e->getMessage();
+            if (in_array($reason,['insufficient_space','backup_budget'],true)) {
+                $this->db->executeStatement('UPDATE '.self::RUN.' SET paused=1,reason=? WHERE id=?',[$reason,$id]);return;
+            }
+            $data['reason']=preg_match('/^[a-z_]{1,60}$/D',$reason) ? $reason : 'file_unavailable';
+            $status=match(true) {
+                $phase==='previewing'=>'unsupported',$phase==='restoring'=>'restore_failed',
+                $this->documents->hasWritten($uid,$id,$item,$data)=>'recovery_required',
+                in_array($reason,['metadata_changed','source_changed','preview_expired','review_changed','access_changed','ambiguous_sidecar','shared_sidecar','storage_not_supported'],true)=>'changed',
+                $edit=>'unsupported',
+                default=>'failed'
+            };
+        }
+        if ($edit) {
+            $this->db->beginTransaction();
+            try {
+                if ($this->replaceQueuedEdit($id, $item, $row['payload'], $status === 'ready' ? 'pending' : $status, $data)) {
+                    $this->phase($id, match ($status) { 'ready' => 'applying', 'conflict' => 'review', default => 'complete' });
+                }
+                $this->db->commit();
+            } catch (\Throwable $error) {
+                $this->db->rollBack();
+                throw $error;
+            }
+            return;
+        }
+        $this->save($id,$item,$status,$data);
+    }
+
+    public function background(): void {
+        $deadline=microtime(true)+20;
+        do {
+            $runs=$this->db->executeQuery('SELECT id,user_id FROM '.self::RUN." WHERE paused=0 AND phase IN ('edit_queued','previewing','applying','restoring') ORDER BY created_at LIMIT 8")->fetchAllAssociative();
+            foreach ($runs as $run) {
+                try { $this->advance($run['user_id'],$run['id']); }
+                catch (\OCP\Lock\LockedException) { return; }
+                if (microtime(true)>=$deadline) return;
+            }
+        } while ($runs);
+    }
+}

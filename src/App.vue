@@ -61,6 +61,7 @@ import MetadataBatchLookup from './components/MetadataBatchLookup.vue'
 import OcrWorkbench from './components/OcrWorkbench.vue'
 import OcrFilters from './components/OcrFilters.vue'
 const ocrOpen = ref(false)
+import FileMetadataSync from './components/FileMetadataSync.vue'
 import CatalogueNamingRules from './components/CatalogueNamingRules.vue'
 import FilingWorkbench from './components/FilingWorkbench.vue'
 import CurationWorkbench from './components/CurationWorkbench.vue'
@@ -895,6 +896,8 @@ const homeShelves = computed(() => catalogueState.homeShelves || [])
 const shelfSummaries = computed(() => catalogueState.shelfSummaries || [])
 const shelfTree = computed(() => catalogueState.shelfTree || [])
 const needsAttention = computed(() => catalogueState.needsAttention || { count: 0, url: `${catalogueRootUrl.value}?needsMetadata=1` })
+const syncOpen = ref(false), syncNamingRun = ref('')
+function openFileSync(id='') { syncNamingRun.value=id; syncOpen.value=true }
 const namingRulesOpen = ref(false)
 function closeNamingRules() {
   namingRulesOpen.value = false
@@ -2476,7 +2479,8 @@ async function toggleStar(item, event) {
     <NcAppContent>
       <DeletionNotice />
   <div id="library-app" class="library-vue-catalogue library-app" :lang="catalogueState.language || 'en'" :dir="catalogueState.direction || 'ltr'" tabindex="-1">
-  <CatalogueNamingRules v-if="namingRulesOpen" :filters="catalogueState.activeFilters" :ids="selectedItemIds" :request-token="requestToken" @close="closeNamingRules" />
+  <FileMetadataSync v-if="syncOpen" :filters="catalogueState.activeFilters" :ids="selectedItemIds" :naming-run="syncNamingRun" :request-token="requestToken" @close="syncOpen = false" />
+  <CatalogueNamingRules v-else-if="namingRulesOpen" @sync="openFileSync" :filters="catalogueState.activeFilters" :ids="selectedItemIds" :request-token="requestToken" @close="closeNamingRules" />
   <OcrWorkbench v-else-if="ocrOpen" :item-ids="selectedItemIds" :filters="activeFilters" :request-token="requestToken" @close="closeOcr" />
   <FilingWorkbench v-else-if="filingOpen" :item-ids="selectedItemIds" :filters="activeFilters" :request-token="requestToken" @close="closeFiling" />
   <CurationWorkbench v-else-if="curationOpen" :request-token="requestToken" :item-ids="selectedItemIds" @close="closeCuration()" @lookup="openIncomingLookup" @changed="batchLookupChanged = true" />
@@ -2789,6 +2793,7 @@ async function toggleStar(item, event) {
     </section>
 
     <div class="library-catalogue-status-row">
+      <button type="button" :disabled="catalogueRequestState.loading" @click="openFileSync()">{{ t('library','Sync metadata to files') }}</button>
       <button type="button" :disabled="catalogueRequestState.loading" @click="namingRulesOpen = true">{{ t('library', 'Magazine naming rules') }}</button>
       <button type="button" @click="ocrOpen = true">{{ t('library','PDF OCR') }}</button>
       <button type="button" @click="filingOpen = true">{{ t('library', 'Move to shelf or folder…') }}</button>
