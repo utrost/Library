@@ -73,6 +73,14 @@ Some books have a placeholder instead of an illustrated cover. That alone does n
 
 **Review a magazine run.** Put a few disposable issues such as `Journal 11-2006.pdf` and `Journal 12-2006.pdf` on the shelf. Filter the catalogue to their folder and choose **Suggest naming rules**. Compare the month/year and printed-issue interpretations against a cover, preview the rule and approve the matching records. Reopen the run under **Previous naming rules** to inspect exceptions or undo the group. To change original files, open **Sync metadata to files**, review each destination and check only the replacements you approve. A file-sync run has its own restore action.
 
+The following RC3 screens use a synthetic EPUB on a disposable Nextcloud 34.0.4 installation. On a phone, **Open** stays beside the book actions and **View file sync** opens its pending comparison.
+
+![Phone Book details with native Open and a file write needing review](images/rc3/book-details-phone.png)
+
+In the desktop comparison, **Catalogue**, **In file** and **Proposed** show what will change. The checkbox approves this destination.
+
+![One selected EPUB with existing and proposed titles visible before approval](images/rc3/file-sync-review.png)
+
 For missing PDF covers, an administrator can test a book in the thumbnail settings. For RAR, 7z or selected-page OCR, check that the web and cron runtimes have the required helpers. [PDF covers](on-demand-covers.md) · [Reader formats](reader-compatibility.md) · [OCR setup](pdf-ocr-workflow.md)
 
 ## Keep the catalogue up to date
