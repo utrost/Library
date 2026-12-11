@@ -36,7 +36,8 @@ def test_page_controller_no_longer_filters_sorts_or_slices_catalogue_in_memory()
 def test_file_tag_service_can_reduce_exact_visible_tag_filter_to_file_ids():
     service = (ROOT / "lib" / "Service" / "FileTagService.php").read_text()
 
-    assert "public function fileIdsForExactVisibleTag(string $tagName): array" in service
+    assert r"public function fileIdsForExactVisibleTag(string $tagName, ?\OCP\IUser $owner = null): array" in service
+    assert "$user = $owner ?? $this->userSession->getUser();" in service
     assert "systemtag_object_mapping" in service
     assert "systemtag" in service
     assert "objecttype" in service

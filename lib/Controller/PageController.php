@@ -31,8 +31,8 @@ use Throwable;
 
 class PageController extends Controller {
     private const APP_VERSION = '0.5.0-rc.1';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-5-0-rc-1-magazine-issues-v21';
-    public const VUE_STYLE_ASSET = 'library-vue-0-5-0-rc-1-magazine-issues-v21';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-5-0-rc-1-search-naming-v23';
+    public const VUE_STYLE_ASSET = 'library-vue-0-5-0-rc-1-search-naming-v23';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -410,6 +410,24 @@ class PageController extends Controller {
         if ($filters['tag']!=='') $filters['taggedFileIds']=$this->fileTagService->fileIdsForExactVisibleTag($filters['tag']);
         if ($this->itemService->countCatalogue($uid,$filters)>2000) return new JSONResponse(['error'=>'Narrow your search to 2000 PDFs or fewer'],409);
         return new JSONResponse(['ids'=>$this->itemService->filingSelection($uid,$filters)],200,['Cache-Control'=>'private, no-store']);
+    }
+
+    #[NoAdminRequired]
+    public function namingRun(string $action, string $id='', array $rule=[], int $page=1, string $rowStatus='', int $item=0, bool $remember=false): JSONResponse {
+        $uid = $this->userSession->getUser()?->getUID();
+        if ($uid === null) return new JSONResponse([], 404);
+        $service = \OCP\Server::get(\OCA\Library\Service\NamingRunService::class);
+        try {
+            if ($action === 'list') $result = ['runs'=>$service->recent($uid)];
+            else {
+                if ($action === 'preview') $id = $service->start($uid,$this->catalogueFiltersFromRequest(),$rule);
+                elseif ($action === 'advance') $service->advance($uid,$id);
+                elseif ($action !== 'show') $service->command($uid,$id,$action,$item,$remember);
+                $result = $service->detail($uid,$id,$page,$rowStatus);
+            }
+            return new JSONResponse($result,200,['Cache-Control'=>'private, no-store']);
+        } catch (\OutOfBoundsException) { return new JSONResponse([],404); }
+        catch (\DomainException|\InvalidArgumentException $e) { return new JSONResponse(['error'=>$e->getMessage()],409); }
     }
 
     private function catalogueFiltersFromRequest(): array {
