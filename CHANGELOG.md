@@ -2,11 +2,13 @@
 
 ## Unreleased
 
-- Preview and approve magazine naming rules for a catalogue search or checked books. Reuse an approved search rule for future imports and undo its changes as a group.
+- Discover suggested magazine naming rules from indexed filenames in a catalogue selection. Review examples and ambiguous names before previewing and approving a rule. Reuse approved search rules for future imports or undo their changes as a group.
 
-- Edit authors, series and genres directly under the title fields in Book details. Magazine and journal cover date ranges are available under Cover date options.
+- Open, edit or look up a book from the compact phone header. Edit details starts with the form and keeps View details in reach. Authors, series and genres follow the title fields.
 
-- Search a metadata provider from the book summary. A single exact ISBN match opens the comparison automatically, and reviewed suggestions can be saved directly to the catalogue.
+- Search a metadata provider from a compact query preview, with Edit search available to change it. A single exact ISBN match opens the comparison automatically, and reviewed suggestions can be saved directly to the catalogue.
+
+- Show Printed issue and Cover date options for periodicals and records with existing issue metadata. Review saved classifications as compact entries and open the scheme-aware fields when adding or editing a classification.
 
 - Review magazine issue numbers and cover dates from filenames and folders, including month ranges and run-specific numbering conventions. Search and browse the reviewed issues while preserving collection order.
 
