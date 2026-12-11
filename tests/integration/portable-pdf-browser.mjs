@@ -47,6 +47,24 @@ async function verify(browser) {
         body
     })
     const mode = process.env.LIBRARY_PDF_TEST_MODE
+    if (mode === 'large') {
+        const pages = []
+        page.on('response', r => {
+            if (r.url().includes('/cover/browser') && r.headers()['content-type']?.includes('octet-stream')) {
+                pages.push(Number(r.headers()['content-length']))
+            }
+        })
+        await page.goto('/apps/library/?details=' + id('Large'))
+        await page.waitForFunction(() => [...document.images].some(img => img.src.includes('derived=') && img.naturalWidth))
+        assert.ok(pages.length === 1 && pages[0] > 0 && pages[0] <= 4096)
+        assert.equal(ranges.length, 0)
+        await page.reload()
+        await page.waitForFunction(() => [...document.images].some(img => img.src.includes('/cover?') && img.naturalWidth))
+        assert.equal(ranges.length, 0)
+        assert.equal(pages.length, 1)
+        console.log('PASS 2 GiB PDF, extracted bytes', pages[0], 'and zero warm source requests')
+        return
+    }
     if (mode === 'mount-disabled' || mode === 'browser-disabled') {
         await page.goto('/apps/library/?q=Portable%20Red')
         const result = await api(id('Red'), {})

@@ -139,7 +139,7 @@ class CoverController extends Controller {
     }
 
     #[NoAdminRequired]
-    public function browser(int $itemId, string $revision = '', string $image = ''): JSONResponse {
+    public function browser(int $itemId, string $revision = '', string $image = '', bool $page = false): JSONResponse|DataDownloadResponse {
         $json = static fn(array $data, int $status = 200) =>
             new JSONResponse($data, $status, ['Cache-Control' => 'private, no-store']);
         $uid = $this->userSession->getUser()?->getUID();
@@ -186,7 +186,32 @@ class CoverController extends Controller {
             if ($size > FixedPageSource::REMOTE_PDF_LIMIT && (!$file->getStorage()->isLocal() || $file->isEncrypted())) {
                 return $json(['error' => 'remote-pdf'], 422);
             }
+            // PDF.js reserves address space for the document even with range transport.
+            // Keep that allocation bounded on phones and at the 2 GiB source boundary.
+            $needsPage = $size > 64 * 1024 * 1024;
+            if ($page) {
+                if (!$needsPage || !hash_equals($current, $revision)) return $json(['error' => 'edition'], 409);
+                $slot = $this->thumbnails->acquirePdfRenderSlot();
+                if ($slot === null) return $json(['error' => 'busy'], 503);
+                try {
+                    $stream = $this->pdfFirstPage?->extract($file, FixedPageSource::REMOTE_PDF_LIMIT);
+                    if (!$stream) return $json(['error' => 'page-extraction'], 422);
+                    try {
+                        $content = stream_get_contents($stream);
+                    } finally {
+                        fclose($stream);
+                    }
+                    if (!$content) return $json(['error' => 'page-extraction'], 422);
+                    $response = new DataDownloadResponse($content, 'first-page.pdf', 'application/octet-stream');
+                    $response->addHeader('Cache-Control', 'private, no-store');
+                    $response->addHeader('Content-Length', (string)strlen($content));
+                    return $response;
+                } finally {
+                    $this->thumbnails->releaseBuildLock($slot);
+                }
+            }
             return $json([
+                'pageUrl' => $needsPage ? $this->urlGenerator->linkToRoute('library.cover.browser', ['itemId' => $itemId]) : null,
                 'revision' => $current,
                 'size' => $size,
                 'module' => $this->urlGenerator->linkTo('library', 'reader/browser-cover.mjs'),

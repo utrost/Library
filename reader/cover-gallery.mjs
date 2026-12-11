@@ -7,6 +7,7 @@ export const gallery = (() => {
     const pdfCoverReasons = {
         password: 'A password is required to generate this PDF cover.',
         'remote-pdf': 'This storage cannot supply bounded reads for a PDF of this size.',
+        'page-extraction': 'The server could not extract page one within its PDF cover limits.',
         'range-budget': 'Page one exceeds the browser cover transfer limit.',
         'time-budget': 'Page one exceeded the browser rendering time limit.',
         disabled: 'Browser PDF covers or thumbnail caching are disabled.',
@@ -129,7 +130,7 @@ export const gallery = (() => {
             } = await import(info.module)
             signal.throwIfAborted()
             const image = await firstPage(info, signal)
-            await post(endpoint, {
+            if (image) await post(endpoint, {
                 image,
                 revision: info.revision
             }, signal)
