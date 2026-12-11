@@ -111,6 +111,7 @@ import PathInference from './components/PathInference.vue'
 import LabelHelp from './components/LabelHelp.vue'
 import AddToList from './components/AddToList.vue'
 import FullDetails from './components/FullDetails.vue'
+import DeleteBook from './components/DeleteBook.vue'
 import DeletionNotice from './components/DeletionNotice.vue'
 import { listRequest } from './personal-lists-api.js'
 
@@ -907,6 +908,26 @@ const selectedItemIdSet = computed(() => new Set(selectedItemIds.value))
 
 const selectionTitles = reactive(new Map())
 const visibleSelectedCount = computed(() => items.value.filter(item => selectedItemIdSet.value.has(Number(item.id))).length)
+function deletionTarget(id, title) {
+  return { id: Number(id), title, url: generateUrl('/apps/library/items/{id}/deletion', { id }) }
+}
+const selectedDeletionTargets = computed(() => selectedItemIds.value.map(id => deletionTarget(id, selectionTitles.get(id))))
+function refreshAfterDeletion(ids) {
+  const deleted = new Set(ids)
+  selectedItemIds.value = selectedItemIds.value.filter(id => !deleted.has(id))
+  for (const id of deleted) selectionTitles.delete(id)
+  if (deleted.has(Number(selectedDrawerItem.value?.id))) closeDetailsDrawer({ historyMode: 'replace', restoreFocus: false })
+  const params = new URLSearchParams(lastCatalogueRequestParams || window.location.search)
+  if (!pagination.value.nextUrl && pagination.value.previousUrl && items.value.every(item => deleted.has(Number(item.id)))) {
+    params.set('page', String(Math.max(1, Number(pagination.value.page) - 1)))
+  }
+  for (let i = catalogueItems.length - 1; i >= 0; i--) {
+    if (deleted.has(Number(catalogueItems[i].id))) catalogueItems.splice(i, 1)
+  }
+  catalogueTotalController?.abort()
+  catalogueTotalCache.clear()
+  void submitFiltersAjax(null, { params, historyMode: 'replace' })
+}
 function toggleItemSelection(itemId, checked) {
   const id = Number(itemId)
   if (checked) {
@@ -2817,6 +2838,7 @@ async function toggleStar(item, event) {
         <button type="button" @click="curationOpen = true">{{ t('library', 'Organise selected books') }}</button>
         <button type="button" @click="batchLookupOpen = true">{{ t('library', 'Find book details') }}</button>
         <AddToList v-show="selectedItemIds.length" :item-ids="selectedItemIds" :request-token="requestToken" :lists-url="listsUrl" :preferred-list-id="addingToListId" />
+        <DeleteBook :books="selectedDeletionTargets" :request-token="requestToken" @selection-deleted="refreshAfterDeletion" />
         <select v-if="selectedItemIds.length" v-model="selectedBatchAction" :aria-label="t('library', 'More actions')">
           <option value="">{{ t('library', 'More actions') }}</option>
           <option value="tag">{{ t('library', 'Add tag') }}</option>
@@ -2951,6 +2973,7 @@ async function toggleStar(item, event) {
               <div class="library-detail-drawer-actions"><a class="button primary" :href="selectedDrawerItem.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(selectedDrawerItem, $event)">{{ t('library', 'Open') }}</a><a class="button secondary" :href="detailsLink(selectedDrawerItem.detailsUrl)">{{ t('library', 'Full details') }}</a><NcActions :aria-label="t('library', 'File actions')"><NcActionLink :href="selectedDrawerItem.filesUrl">{{ t('library', 'Show in Files') }}</NcActionLink><NcActionLink :href="selectedDrawerItem.downloadUrl">{{ t('library', 'Download') }}</NcActionLink></NcActions></div>
             </div>
           </div>
+          <DeleteBook v-if="selectedDrawerItem.scanStatus !== 'missing'" :books="[deletionTarget(selectedDrawerItem.id, selectedDrawerItem.title)]" :request-token="requestToken" @selection-deleted="refreshAfterDeletion" />
           <AddToList :key="selectedDrawerItem.id" :item-ids="[Number(selectedDrawerItem.id)]" :request-token="requestToken" :lists-url="listsUrl" />
           <nav class="library-sidebar-sections" :aria-label="t('library', 'Publication detail sections')">
             <button v-for="section in sidebarSections" :key="section.key" type="button" :class="{ active: sidebarSection === section.key }" :aria-current="sidebarSection === section.key ? 'page' : undefined" @click="sidebarSection = section.key">{{ t('library', section.label) }}</button>
