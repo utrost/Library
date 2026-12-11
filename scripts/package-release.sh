@@ -41,6 +41,10 @@ ARCHIVE="$DIST_DIR/${APP_ID}-${VERSION}.tar.gz"
 ARCHIVE_BASENAME="${APP_ID}-${VERSION}.tar.gz"
 
 cd "$ROOT"
+if [[ "$SIGNED" == true && -n "$(git status --porcelain)" ]]; then
+  echo 'Commit the release sources and generated assets before signing.' >&2
+  exit 1
+fi
 npm ci
 npm audit --audit-level=high --omit=dev
 npm run check:translations
