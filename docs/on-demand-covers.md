@@ -34,3 +34,15 @@ The example reserves a 1.5 GiB ceiling for high-resolution scans and disables co
 4. To roll back, restore the previous provider list and URL, including whether each was originally unset. Then detach the preview network and remove the renderer service from the project.
 
 See the [Nextcloud server tuning guide](https://docs.nextcloud.com/server/stable/admin_manual/installation/server_tuning.html) and [Imaginary runtime options](https://github.com/h2non/imaginary#command-line-usage).
+
+## PDF covers without a server renderer
+
+In **Administration settings → Library**, enable **Generate missing PDF covers in the browser**, keep the thumbnail cache enabled and save. This works with the PDF.js already bundled with Library. It requires a signed-in browser with JavaScript, an accessible PDF and previews allowed by both Nextcloud and the file's mount.
+
+Open a gallery and scroll to a PDF. Manual covers and successful server previews appear first. When neither supplies a cover, Library reads page one on demand for a visible card. Each tab handles one browser render at a time. Scrolling the card out of view or leaving the page cancels that work. Library stores the resulting JPEG in the owner's thumbnail cache. Later visits, including from another browser on the same account, reuse it after a file access and revision check. Source files and reading positions stay intact.
+
+The browser requests at most 8 MiB of PDF ranges per attempt and has an 18-second rendering budget. Local files can be much larger than the transfer budget. Storage that requires copying the source is eligible only up to 8 MiB. A small PDF with a complex first page can exceed the rendering budget. Encrypted, damaged or over-budget files can retain their initials. Open the book details to see the reason after a browser attempt, or upload a manual cover.
+
+### Check an installation
+
+Open an accessible PDF's detail page and copy the number after `details=`. In **Administration settings → Library**, enter that number and select **Test PDF covers**. This tests that one book, shows which rendering path supplied its thumbnail, and can populate its normal cache entry. For server rendering, start with one simultaneous render on a memory-constrained host and test representative scans before selecting two. The setting controls Library's PDF requests across users. A gallery visit and the admin test both leave catalogue jobs untouched.

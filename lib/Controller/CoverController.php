@@ -11,6 +11,9 @@ use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\DataDownloadResponse;
+use OCP\AppFramework\Http\JSONResponse;
+use OCA\Library\Reader\FixedPageSource;
+use OCA\Library\Service\BrowserPdfCover;
 use OCP\AppFramework\Http\RedirectResponse;
 use OCA\Library\Service\ArchiveCoverService;
 use OCA\Library\Service\CoverThumbnailService;
@@ -59,6 +62,7 @@ class CoverController extends Controller {
         ?SecurityAuditLogger $securityAudit = null,
         private ?CoverThumbnailService $thumbnails = null,
         private ?PdfFirstPageCover $pdfFirstPage = null,
+        private ?BrowserPdfCover $browserPolicy = null,
     ) {
         parent::__construct($appName, $request);
         $this->securityAudit = $securityAudit;
@@ -70,7 +74,18 @@ class CoverController extends Controller {
     #[NoCSRFRequired]
     public function show(int $itemId): DataDownloadResponse {
         $user = $this->userSession->getUser();
-        return $this->coverForAccount($user?->getUID() ?? '', $itemId, $this->isRefreshRequest(), $this->request->getParam('cachedOnly') === '1');
+        $cachedOnly=$this->request->getParam('cachedOnly') === '1';
+        $response=$this->coverForAccount($user?->getUID() ?? '', $itemId, $this->isRefreshRequest(), $cachedOnly);
+        if (!$cachedOnly && $this->request->getParam('portable')==='1' && $this->browserPolicy?->enabled()
+            && ($response->getHeaders()['X-Library-Cover-Status'] ?? '')==='placeholder') {
+            // A participating image element starts its on-demand browser workflow on error.
+            // Keep the normal SVG response for every other caller, including shared links.
+            $empty=new DataDownloadResponse('', 'cover', 'application/octet-stream');
+            $empty->setStatus($response->getStatus()===503 ? 503 : 422);
+            $empty->addHeader('Cache-Control','private, no-store');
+            return $empty;
+        }
+        return $response;
     }
 
     /** Called with an authenticated account identity, never a request parameter. */
@@ -91,11 +106,10 @@ class CoverController extends Controller {
             return $this->placeholderResponse('LIB', 'file-not-found');
         }
 
-        $cacheVersion = in_array(strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)), ['cbz', 'cbr', 'cb7'], true) ? 'v3-comic|' : 'v2|';
-        $revision = hash('sha256', $cacheVersion . $file->getId() . '|' . $file->getEtag() . '|' . $source['cover_revision']);
+        $revision = $this->coverRevision($file,$source);
         $this->thumbnailContext = [$userId, $itemId, $revision];
         if ($cachedOnly) {
-            if ($this->thumbnails?->enabled() && ($response = $this->cachedCover()) !== null) return $response;
+            if ($this->thumbnails?->enabled() && ($response = $this->cachedCover($file)) !== null) return $response;
             $this->thumbnailContext = null;
             return $this->buildCover($userId, $itemId, $file, false, true);
         }
@@ -103,19 +117,87 @@ class CoverController extends Controller {
             return $this->buildCover($userId, $itemId, $file, $refreshRequested);
         }
         $retryPdf = $this->pdfFirstPage !== null && $file->getMimeType() === 'application/pdf';
-        if (!$refreshRequested && ($response = $this->cachedCover($retryPdf)) !== null) {
+        if (!$refreshRequested && ($response = $this->cachedCover($file,$retryPdf)) !== null) {
             return $response;
         }
 
         $lock = $this->thumbnails->acquireBuildLock($userId, $itemId);
         if ($lock === null) return $this->busyCover('cover-in-progress');
         try {
-            if ((!$refreshRequested || $lock['waited']) && ($response = $this->cachedCover($retryPdf)) !== null) {
+            if ((!$refreshRequested || $lock['waited']) && ($response = $this->cachedCover($file,$retryPdf)) !== null) {
                 return $response;
             }
             return $this->buildCover($userId, $itemId, $file, $refreshRequested);
         } finally {
             $this->thumbnails->releaseBuildLock($lock['key']);
+        }
+    }
+
+    private function coverRevision(File $file,array $source): string {
+        $cacheVersion = in_array(strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)), ['cbz', 'cbr', 'cb7'], true) ? 'v3-comic|' : 'v2|';
+        return hash('sha256', $cacheVersion . $file->getId() . '|' . $file->getEtag() . '|' . $source['cover_revision']);
+    }
+
+    #[NoAdminRequired]
+    public function browser(int $itemId, string $revision = '', string $image = ''): JSONResponse {
+        $json = static fn(array $data, int $status = 200) =>
+            new JSONResponse($data, $status, ['Cache-Control' => 'private, no-store']);
+        $uid = $this->userSession->getUser()?->getUID();
+        if (!$uid || !$this->browserPolicy?->enabled() || !$this->thumbnails?->enabled()) {
+            return $json(['error' => 'disabled'], 403);
+        }
+
+        $lock = null;
+        try {
+            if ($image !== '') {
+                $lock = $this->thumbnails->acquireBuildLock($uid, $itemId);
+                if (!$lock) return $json(['error' => 'busy'], 503);
+            }
+            $source = $this->findCoverSource($uid, $itemId);
+            $file = $source ? $this->findUserFileById($uid, (int)$source['file_id']) : null;
+            if (!$file instanceof File || !$this->browserPolicy->allows($file)) {
+                return $json(['error' => 'unavailable'], 404);
+            }
+            $current = $this->coverRevision($file, $source);
+            if ($image !== '') {
+                $jpeg = $this->browserPolicy->jpeg($image);
+                if (!hash_equals($current, $revision)) return $json(['error' => 'edition'], 409);
+            }
+            $cached = $this->thumbnails->get($uid, $itemId, $current);
+            if (!$cached) return $json(['error' => 'retry-cover'], 409);
+            if ($cached['status'] !== 'placeholder') {
+                return $json(['ready' => true, 'reason' => $cached['reason']]);
+            }
+
+            // Only a current negative server result can be replaced by an owner-supplied derivative.
+            if ($image !== '') {
+                $this->thumbnails->put($uid, $itemId, $current, [
+                    'content' => $jpeg, 'mime' => 'image/jpeg', 'filename' => "library-cover-$itemId.jpg",
+                    'status' => 'preview', 'reason' => 'browser-pdf-first-page',
+                ]);
+                $saved = $this->thumbnails->get($uid, $itemId, $current);
+                if (($saved['reason'] ?? '') !== 'browser-pdf-first-page') {
+                    return $json(['error' => 'cache-unavailable'], 503);
+                }
+                return $json(['ready' => true, 'reason' => 'browser-pdf-first-page']);
+            }
+            $size = (int)$file->getSize();
+            if ($size < 1) return $json(['error' => 'damaged'], 422);
+            if ($size > FixedPageSource::REMOTE_PDF_LIMIT && (!$file->getStorage()->isLocal() || $file->isEncrypted())) {
+                return $json(['error' => 'remote-pdf'], 422);
+            }
+            return $json([
+                'revision' => $current,
+                'size' => $size,
+                'module' => $this->urlGenerator->linkTo('library', 'reader/browser-cover.mjs'),
+                'bytes' => $this->urlGenerator->linkToRoute('library.fixed_reader.bytes', [
+                    'itemId' => $itemId, 'revision' => FixedPageSource::revision($file),
+                ]),
+            ]);
+        } catch (\DomainException|\LengthException $e) {
+            return $json(['error' => 'thumbnail-image'], 422);
+        } finally {
+            if ($lock) $this->thumbnails->releaseBuildLock($lock['key']);
         }
     }
 
@@ -128,9 +210,9 @@ class CoverController extends Controller {
         return $response;
     }
 
-    private function cachedCover(bool $retryPdf = false): ?DataDownloadResponse {
+    private function cachedCover(File $file, bool $retryPdf = false): ?DataDownloadResponse {
         $cached = $this->thumbnails->get(...$this->thumbnailContext);
-        if ($cached === null || ($retryPdf && $cached['status'] === 'placeholder' && in_array($cached['reason'], ['preview-error','preview-unavailable','pdf-first-page-unavailable'], true))) {
+        if ($cached === null || ($cached['reason']==='browser-pdf-first-page' && !$this->browserPolicy?->allows($file)) || ($retryPdf && $cached['status'] === 'placeholder' && in_array($cached['reason'], ['preview-error','preview-unavailable','pdf-first-page-unavailable'], true))) {
             return null;
         }
         $this->thumbnailHit = true;
@@ -711,7 +793,7 @@ class CoverController extends Controller {
         }
         $headers = [
             'X-Library-Thumbnail-Cache' => $this->thumbnailHit ? 'hit' : 'miss',
-            'Cache-Control' => $refreshRequested ? 'private, no-store' : 'private, max-age=' . $maxAge,
+            'Cache-Control' => ($refreshRequested || $reason === 'browser-pdf-first-page') ? 'private, no-store' : 'private, max-age=' . $maxAge,
             'X-Library-Cover-Status' => $status,
             'X-Library-Cover-Reason' => mb_substr($reason, 0, 160),
         ];

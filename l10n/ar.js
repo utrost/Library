@@ -1975,7 +1975,26 @@ OC.L10N.register(
         "Reading place published.": "تم نشر موضع القراءة.",
         "Another device published a place. Check synced places before choosing which to keep.": "نشر جهاز آخر موضعًا. راجع المواضع المتزامنة قبل اختيار الموضع الذي تريد الاحتفاظ به.",
         "Go to synced place": "الانتقال إلى الموضع المتزامن",
-        "Disconnecting a device removes its Library access. Revoke its app password in Security settings to disconnect it from Nextcloud.": "يؤدي فصل الجهاز إلى إلغاء وصوله إلى المكتبة. ألغِ كلمة مرور التطبيق في إعدادات الأمان لفصله عن Nextcloud."
+        "Disconnecting a device removes its Library access. Revoke its app password in Security settings to disconnect it from Nextcloud.": "يؤدي فصل الجهاز إلى إلغاء وصوله إلى المكتبة. ألغِ كلمة مرور التطبيق في إعدادات الأمان لفصله عن Nextcloud.",
+        "Generate missing PDF covers in the browser": "إنشاء أغلفة PDF المفقودة في المتصفح",
+        "Simultaneous server PDF renders": "عدد معاينات PDF المتزامنة على الخادم",
+        "PDF book ID from the details link": "معرّف كتاب PDF من رابط التفاصيل",
+        "Test PDF covers": "اختبار أغلفة PDF",
+        "A password is required to generate this PDF cover.": "يلزم إدخال كلمة مرور لإنشاء غلاف هذا الملف.",
+        "This storage cannot supply bounded reads for a PDF of this size.": "لا تدعم وحدة التخزين هذه قراءة أجزاء محدودة من ملف PDF بهذا الحجم.",
+        "Page one exceeds the browser cover transfer limit.": "تتجاوز الصفحة الأولى حد نقل بيانات الغلاف في المتصفح.",
+        "Page one exceeded the browser rendering time limit.": "تجاوز عرض الصفحة الأولى المهلة المحددة في المتصفح.",
+        "Browser PDF covers or thumbnail caching are disabled.": "أغلفة PDF في المتصفح أو تخزين المصغّرات معطّل.",
+        "PDF previews are unavailable for this file or mount.": "معاينات PDF غير متاحة لهذا الملف أو وحدة التخزين.",
+        "The PDF changed. Reopen this book to try again.": "تغيّر ملف PDF. أعد فتح الكتاب للمحاولة مجددًا.",
+        "The preview service is busy. Reopen the book to retry.": "خدمة المعاينة مشغولة. أعد فتح الكتاب للمحاولة مجددًا.",
+        "The thumbnail cache could not retain this cover.": "تعذّر حفظ الغلاف في ذاكرة المصغّرات.",
+        "The browser could not render the first page of this PDF.": "تعذّر على المتصفح عرض الصفحة الأولى من ملف PDF هذا.",
+        "PDF cover is ready.": "غلاف PDF جاهز.",
+        "Testing PDF cover…": "جارٍ اختبار غلاف PDF…",
+        "This book has a manual cover. Choose another PDF.": "لهذا الكتاب غلاف أضيف يدويًا. اختر ملف PDF آخر.",
+        "The server rendered a PDF cover.": "أنشأ الخادم غلاف PDF.",
+        "Testing the browser fallback…": "جارٍ اختبار إنشاء الغلاف في المتصفح…"
     },
     "nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5);"
 );

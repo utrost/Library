@@ -40,7 +40,7 @@ function walkJavaScript(node) {
   if (node.type === 'ObjectProperty' && !node.computed
     && ['label', 'description'].includes(node.key?.name || node.key?.value)
     && node.value?.type === 'StringLiteral') addKey(node.value.value)
-  if (node.type === 'VariableDeclarator' && ['filterLabels', 'fixedReaderErrors'].includes(node.id?.name) && node.init?.type === 'ObjectExpression') {
+  if (node.type === 'VariableDeclarator' && ['filterLabels', 'fixedReaderErrors', 'pdfCoverReasons'].includes(node.id?.name) && node.init?.type === 'ObjectExpression') {
     for (const property of node.init.properties) if (property.value?.type === 'StringLiteral') addKey(property.value.value)
   }
   for (const value of Object.values(node)) {
@@ -117,7 +117,7 @@ function validatePhpTemplate(source, relative) {
   }
 }
 
-for (const relative of ['js/fixed-page-v2.js', 'reader/fixed-v2.mjs', 'reader/pdf-tools-v2.mjs', 'reader/reading-tools.mjs', 'reader/epub-tools.mjs', 'reader/passage-tools.mjs', 'reader/passage-exchange.mjs', 'reader/offline.mjs', 'reader/research.mjs', 'reader/range-tools.mjs', 'js/library-dashboard.js', 'js/reading-apps.js', 'js/reading-app-check-v1.js', ...fs.readdirSync(path.join(root, 'src')).filter(file => file.endsWith('.js') && !file.endsWith('.test.js')).map(file => `src/${file}`), ...phpFiles]) {
+for (const relative of ['js/fixed-page-v2.js', 'reader/cover-gallery.mjs', 'reader/fixed-v2.mjs', 'reader/pdf-tools-v2.mjs', 'reader/reading-tools.mjs', 'reader/epub-tools.mjs', 'reader/passage-tools.mjs', 'reader/passage-exchange.mjs', 'reader/offline.mjs', 'reader/research.mjs', 'reader/range-tools.mjs', 'js/library-dashboard.js', 'js/reading-apps.js', 'js/reading-app-check-v1.js', ...fs.readdirSync(path.join(root, 'src')).filter(file => file.endsWith('.js') && !file.endsWith('.test.js')).map(file => `src/${file}`), ...phpFiles]) {
   const source = fs.readFileSync(path.join(root, relative), 'utf8')
   if (/\.m?js$/.test(relative)) walkJavaScript(parseJavaScript(source, { sourceType: 'module' }))
   else {

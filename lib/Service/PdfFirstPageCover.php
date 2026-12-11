@@ -21,6 +21,7 @@ final class PdfFirstPageCover {
         if ($url === '' || !is_array($providers) || !in_array('OC\Preview\ImaginaryPDF', $providers, true)
             || !$this->config->getSystemValueBool('enable_previews', true) || $maxMiB === 0
             || !function_exists('proc_open') || $file->getMimeType() !== 'application/pdf'
+            || !($file->getMountPoint()?->getOption('previews', true) ?? true)
             || !$file->isReadable() || !$file->getStorage()->isLocal() || $file->isEncrypted()
             || $file->getSize() <= 0 || $file->getSize() > 2147483648) return null;
 
