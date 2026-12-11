@@ -79,8 +79,8 @@ private function parseMagazineDatePattern(string $basename, array $folderNames, 
 
     $folderPublication = $this->nearestTextFolder($folderNames);
     $folderYear = $this->nearestYearFolder($folderNames);
-    if ($folderPublication !== null && $folderYear !== null && preg_match('/(?<month>\d{1,2})(?:\D|$)/', $normalized, $matches)) {
-        $date = sprintf('%04d-%02d', (int)$folderYear, max(1, min(12, (int)$matches['month'])));
+    if ($folderPublication !== null && $folderYear !== null && preg_match('/^(?<month>0?[1-9]|1[0-2])$/D', $normalized, $matches)) {
+        $date = sprintf('%04d-%02d', (int)$folderYear, (int)$matches['month']);
         return $this->filenameCandidate($folderPublication . ' ' . $date, $folderPublication, $date, $date, $defaultPublicationType === 'comic' ? 'comic' : 'magazine');
     }
 

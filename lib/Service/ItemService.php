@@ -41,7 +41,7 @@ final class ItemService {
         'i.series_name',
         'i.series_number',
         'i.genre',
-        'i.publication_date',
+        'i.printed_issue', 'i.cover_date_end', 'i.cover_date_label', 'i.publication_date',
         'i.language',
         'i.publisher',
         'i.description',
@@ -108,6 +108,8 @@ final class ItemService {
         'subjects' => ['subject'],
         'classifications' => ['classification'],
     ];
+
+    private const ISSUE_FIELDS = ['printedIssue'=>'printed_issue','coverDateEnd'=>'cover_date_end','coverDateLabel'=>'cover_date_label'];
 
     private const PUBLICATION_FIELDS = [
         'publicationType',
@@ -411,6 +413,7 @@ final class ItemService {
     /** Snapshot metadata only; reading, stars and ratings do not invalidate inference undo. */
     public function inferenceState(string $userId, int $itemId, bool $lock = false): array {
         $columns = ['authors_json', 'library_file_id', 'metadata_source', 'user_edited', 'field_sources', 'field_values'];
+        $columns = array_merge($columns,array_values(self::ISSUE_FIELDS));
         foreach (self::PUBLICATION_FIELDS as $field) $columns[] = $this->databaseColumnForField($field);
         if ($lock && $this->db->getDatabaseProvider() === 'sqlite') {
             // SQLite serializes writers and has no SELECT FOR UPDATE. Claim its write lock first.
@@ -437,6 +440,7 @@ final class ItemService {
     public function inferenceReadRows(string $uid, array $ids): array {
         if ($ids === [] || count($ids) > 40) return [];
         $columns = ['id','authors_json','library_file_id','metadata_source','user_edited','field_sources','field_values'];
+        $columns = array_merge($columns,array_values(self::ISSUE_FIELDS));
         foreach (self::PUBLICATION_FIELDS as $field) $columns[] = $this->databaseColumnForField($field);
         $columns = array_map(static fn($column) => 'i.' . $column, $columns);
         $qb = $this->db->getQueryBuilder();
@@ -467,6 +471,7 @@ final class ItemService {
             ->andWhere($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)));
         if (array_key_exists('authors_json', $values) || array_key_exists('creators', $values)) $qb->set('author_sync_status', $qb->createNamedParameter(AuthorStorageService::PENDING, IQueryBuilder::PARAM_INT));
         if (array_key_exists('series_name', $values) || array_key_exists('series_number', $values)) $qb->set('series_sync_status', $qb->createNamedParameter(SeriesStorageService::PENDING, IQueryBuilder::PARAM_INT));
+        if (array_key_exists('printed_issue',$values)) $qb->set('issue_search_key',$qb->createNamedParameter(\OCA\Library\Metadata\MagazineIssue::searchKey((string)$values['printed_issue'])));
         foreach ($values as $column => $value) if ($column !== 'identifiers_json') $qb->set($column, $qb->createNamedParameter($value));
         // Inference Apply/Undo has its own snapshot contract. Keep the older,
         // conservative whole-item protection until it records per-field intent.
@@ -502,7 +507,7 @@ final class ItemService {
             }
             // Import and API callers may submit only the fields they changed.
             $submittedFields = array_fill_keys(array_keys($metadata), true);
-            foreach (self::PUBLICATION_FIELDS as $field) {
+            foreach ([...self::PUBLICATION_FIELDS, ...array_keys(self::ISSUE_FIELDS)] as $field) {
                 if (!array_key_exists($field, $metadata)) $metadata[$field] = $existing[$field] ?? null;
             }
             if (!array_key_exists('personalRating', $metadata)) $metadata['personalRating'] = $existing['personalRating'];
@@ -512,11 +517,12 @@ final class ItemService {
                     ? ($existing['authors'] ?? []) : AuthorNames::fromText($metadata['creators'] ?? null, true));
             $metadata['authors'] = $authors;
             if ($explicitAuthors && ($authors !== ($existing['authors'] ?? []) || (string)($metadata['creators'] ?? '') !== ($existing['creators'] ?? ''))) $metadata['creators'] = implode('; ', $authors);
+            $this->validateCoverRange($metadata);
             $now = time();
             $publicationType = $this->normalizePublicationType((string)($metadata['publicationType'] ?? 'other'));
             $title = trim((string)($metadata['title'] ?? '')) ?: 'Untitled publication';
             $changedFields = [];
-            foreach (self::PUBLICATION_FIELDS as $field) {
+            foreach ([...self::PUBLICATION_FIELDS, ...array_keys(self::ISSUE_FIELDS)] as $field) {
                 if (!isset($submittedFields[$field]) && !($field === 'creators' && $explicitAuthors)) continue;
                 if ($field === 'subjects' || $field === 'classifications') {
                     if ($this->normalizeMultiValueField($metadata[$field]) !== ($existing[$field] ?? [])) $changedFields[] = $field;
@@ -552,6 +558,10 @@ final class ItemService {
                 ->set('creators', $qb->createNamedParameter($this->nullableString($metadata['creators'] ?? null)))
                 ->set('authors_json', $qb->createNamedParameter(AuthorNames::encode($authors)))
                 ->set('publication', $qb->createNamedParameter($this->nullableString($metadata['publication'] ?? null)))
+                ->set('printed_issue', $qb->createNamedParameter($this->nullableString($metadata['printedIssue'] ?? null)))
+                ->set('issue_search_key', $qb->createNamedParameter(\OCA\Library\Metadata\MagazineIssue::searchKey((string)($metadata['printedIssue'] ?? ''))))
+                ->set('cover_date_end', $qb->createNamedParameter($this->nullableString($metadata['coverDateEnd'] ?? null)))
+                ->set('cover_date_label', $qb->createNamedParameter($this->nullableString($metadata['coverDateLabel'] ?? null)))
                 ->set('publication_date', $qb->createNamedParameter($this->nullableString($metadata['publicationDate'] ?? null)))
                 ->set('language', $qb->createNamedParameter($this->nullableString($metadata['language'] ?? null)))
                 ->set('publisher', $qb->createNamedParameter($this->nullableString($metadata['publisher'] ?? null)))
@@ -753,6 +763,14 @@ final class ItemService {
      * @param array<string, mixed> $metadata
      * @return array<string, mixed>
      */
+    private function validateCoverRange(array $metadata): void {
+        $start = (string)($metadata['publicationDate'] ?? '');
+        $end = (string)($metadata['coverDateEnd'] ?? '');
+        if ($end !== '' && (!\OCA\Library\Metadata\MagazineIssue::validDate($end) || $start === '' || $end < $start)) {
+            throw new \InvalidArgumentException('Invalid cover date range');
+        }
+    }
+
     private function validateEditableMetadata(array $metadata): array {
         if (ScannerMetadataFields::rejected($metadata)!==[]) throw new \InvalidArgumentException('Metadata exceeds supported field limits.');
         if (array_key_exists('authors', $metadata)) AuthorNames::normalize($metadata['authors']);
@@ -1831,7 +1849,7 @@ final class ItemService {
         if (!$ids) return [];
         if (count($ids)>50 || array_filter($ids,static fn($id)=>!is_int($id) || $id<1)) throw new \InvalidArgumentException('item_ids');
         $qb = $this->db->getQueryBuilder();
-        $result = $qb->select('i.id', 'i.library_file_id', 'i.publication_type', 'i.title', 'i.subtitle', 'i.creators', 'i.authors_json', 'i.author_sync_status', 'i.series_sync_status', 'i.publication', 'i.series_name', 'i.series_number', 'i.genre', 'i.publication_date', 'i.language', 'i.publisher', 'i.description', 'i.subjects_json', 'i.classifications_json', 'i.personal_rating', 'i.cover_override_url', 'i.cover_override_mime_type', 'i.cover_revision', 'f.etag', 'i.starred', 'i.marked_for_deletion_at', 'i.workflow_status', 'i.last_opened_at', 'i.metadata_source', 'i.field_sources', 'i.field_values', 'i.user_edited', 'f.file_id', 'f.cached_path', 'f.mime_type', 'f.size', 'f.extension', 'f.scan_status', 'f.scan_error', 'r.label', 'r.path')
+        $result = $qb->select('i.id', 'i.library_file_id', 'i.publication_type', 'i.title', 'i.subtitle', 'i.creators', 'i.authors_json', 'i.author_sync_status', 'i.series_sync_status', 'i.publication', 'i.series_name', 'i.series_number', 'i.genre', 'i.printed_issue', 'i.cover_date_end', 'i.cover_date_label', 'i.publication_date', 'i.language', 'i.publisher', 'i.description', 'i.subjects_json', 'i.classifications_json', 'i.personal_rating', 'i.cover_override_url', 'i.cover_override_mime_type', 'i.cover_revision', 'f.etag', 'i.starred', 'i.marked_for_deletion_at', 'i.workflow_status', 'i.last_opened_at', 'i.metadata_source', 'i.field_sources', 'i.field_values', 'i.user_edited', 'f.file_id', 'f.cached_path', 'f.mime_type', 'f.size', 'f.extension', 'f.scan_status', 'f.scan_error', 'r.label', 'r.path')
             ->from('library_items', 'i')
             ->innerJoin('i', 'library_files', 'f', $qb->expr()->andX(
                 $qb->expr()->eq('i.library_file_id', 'f.id'), $qb->expr()->eq('i.user_id', 'f.user_id')
@@ -1852,7 +1870,7 @@ final class ItemService {
 
     public function findItem(string $userId, int $itemId): ?array {
         $qb = $this->db->getQueryBuilder();
-        $result = $qb->select('i.id', 'i.library_file_id', 'i.publication_type', 'i.title', 'i.subtitle', 'i.creators', 'i.authors_json', 'i.author_sync_status', 'i.series_sync_status', 'i.publication', 'i.series_name', 'i.series_number', 'i.genre', 'i.publication_date', 'i.language', 'i.publisher', 'i.description', 'i.subjects_json', 'i.classifications_json', 'i.personal_rating', 'i.cover_override_url', 'i.cover_override_data', 'i.cover_override_mime_type', 'i.cover_revision', 'f.etag', 'i.starred', 'i.marked_for_deletion_at', 'i.workflow_status', 'i.last_opened_at', 'i.metadata_source', 'i.field_sources', 'i.field_values', 'i.user_edited', 'f.file_id', 'f.cached_path', 'f.mime_type', 'f.size', 'f.extension', 'f.scan_status', 'f.scan_error', 'r.label', 'r.path')
+        $result = $qb->select('i.id', 'i.library_file_id', 'i.publication_type', 'i.title', 'i.subtitle', 'i.creators', 'i.authors_json', 'i.author_sync_status', 'i.series_sync_status', 'i.publication', 'i.series_name', 'i.series_number', 'i.genre', 'i.printed_issue', 'i.cover_date_end', 'i.cover_date_label', 'i.publication_date', 'i.language', 'i.publisher', 'i.description', 'i.subjects_json', 'i.classifications_json', 'i.personal_rating', 'i.cover_override_url', 'i.cover_override_data', 'i.cover_override_mime_type', 'i.cover_revision', 'f.etag', 'i.starred', 'i.marked_for_deletion_at', 'i.workflow_status', 'i.last_opened_at', 'i.metadata_source', 'i.field_sources', 'i.field_values', 'i.user_edited', 'f.file_id', 'f.cached_path', 'f.mime_type', 'f.size', 'f.extension', 'f.scan_status', 'f.scan_error', 'r.label', 'r.path')
             ->from('library_items', 'i')
             ->innerJoin('i', 'library_files', 'f', $qb->expr()->andX(
                 $qb->expr()->eq('i.library_file_id', 'f.id'), $qb->expr()->eq('i.user_id', 'f.user_id')
@@ -1886,7 +1904,7 @@ final class ItemService {
     /** The browser's edit snapshot, independent of stars, reading activity and covers. */
     private function metadataRevisionForItem(array $item): string {
         $fields = ['publicationType', 'title', 'subtitle', 'creators', 'authors', 'publication',
-            'series', 'seriesNumber', 'genre', 'publicationDate', 'language', 'publisher',
+            'series', 'seriesNumber', 'genre', 'publicationDate', 'printedIssue', 'coverDateLabel', 'coverDateEnd', 'language', 'publisher',
             'description', 'subjects', 'classifications', 'personalRating', 'identifiers',
             'metadataSource', 'fieldSources', 'fieldValues', 'userEdited'];
         $snapshot = [];
@@ -1896,7 +1914,7 @@ final class ItemService {
 
     public function exportCorrectedMetadata(string $userId): array {
         $qb = $this->db->getQueryBuilder();
-        $result = $qb->select('i.id', 'i.library_file_id', 'i.publication_type', 'i.title', 'i.subtitle', 'i.creators', 'i.authors_json', 'i.publication', 'i.series_name', 'i.series_number', 'i.genre', 'i.publication_date', 'i.language', 'i.publisher', 'i.description', 'i.subjects_json', 'i.classifications_json', 'i.personal_rating', 'i.cover_override_url', 'i.cover_override_data', 'i.cover_override_mime_type', 'i.cover_revision', 'f.etag', 'i.starred', 'i.workflow_status', 'i.last_opened_at', 'i.metadata_source', 'i.field_sources', 'i.field_values', 'i.user_edited', 'f.file_id', 'f.cached_path', 'f.mime_type', 'f.extension', 'f.scan_status', 'f.scan_error', 'r.label', 'r.path')
+        $result = $qb->select('i.id', 'i.library_file_id', 'i.publication_type', 'i.title', 'i.subtitle', 'i.creators', 'i.authors_json', 'i.publication', 'i.series_name', 'i.series_number', 'i.genre', 'i.printed_issue', 'i.cover_date_end', 'i.cover_date_label', 'i.publication_date', 'i.language', 'i.publisher', 'i.description', 'i.subjects_json', 'i.classifications_json', 'i.personal_rating', 'i.cover_override_url', 'i.cover_override_data', 'i.cover_override_mime_type', 'i.cover_revision', 'f.etag', 'i.starred', 'i.workflow_status', 'i.last_opened_at', 'i.metadata_source', 'i.field_sources', 'i.field_values', 'i.user_edited', 'f.file_id', 'f.cached_path', 'f.mime_type', 'f.extension', 'f.scan_status', 'f.scan_error', 'r.label', 'r.path')
             ->from('library_items', 'i')
             ->innerJoin('i', 'library_files', 'f', $qb->expr()->eq('i.library_file_id', 'f.id'))
             ->innerJoin('f', 'library_roots', 'r', $qb->expr()->eq('f.root_id', 'r.id'))
@@ -2347,7 +2365,7 @@ final class ItemService {
         $cachedPath = trim((string)($importItem['cachedPath'] ?? ''));
 
         $qb = $this->db->getQueryBuilder();
-        $qb->select('i.id', 'i.library_file_id', 'i.publication_type', 'i.title', 'i.subtitle', 'i.creators', 'i.authors_json', 'i.publication', 'i.series_name', 'i.series_number', 'i.genre', 'i.publication_date', 'i.language', 'i.publisher', 'i.description', 'i.subjects_json', 'i.classifications_json', 'i.personal_rating', 'i.cover_override_url', 'i.cover_override_data', 'i.cover_override_mime_type', 'i.cover_revision', 'f.etag', 'i.starred', 'i.workflow_status', 'i.last_opened_at', 'i.metadata_source', 'i.field_sources', 'i.field_values', 'i.user_edited', 'f.file_id', 'f.cached_path', 'f.mime_type', 'f.extension', 'f.scan_status', 'f.scan_error', 'r.label', 'r.path')
+        $qb->select('i.id', 'i.library_file_id', 'i.publication_type', 'i.title', 'i.subtitle', 'i.creators', 'i.authors_json', 'i.publication', 'i.series_name', 'i.series_number', 'i.genre', 'i.printed_issue', 'i.cover_date_end', 'i.cover_date_label', 'i.publication_date', 'i.language', 'i.publisher', 'i.description', 'i.subjects_json', 'i.classifications_json', 'i.personal_rating', 'i.cover_override_url', 'i.cover_override_data', 'i.cover_override_mime_type', 'i.cover_revision', 'f.etag', 'i.starred', 'i.workflow_status', 'i.last_opened_at', 'i.metadata_source', 'i.field_sources', 'i.field_values', 'i.user_edited', 'f.file_id', 'f.cached_path', 'f.mime_type', 'f.extension', 'f.scan_status', 'f.scan_error', 'r.label', 'r.path')
             ->from('library_items', 'i')
             ->innerJoin('i', 'library_files', 'f', $qb->expr()->eq('i.library_file_id', 'f.id'))
             ->innerJoin('f', 'library_roots', 'r', $qb->expr()->eq('f.root_id', 'r.id'))
@@ -2614,7 +2632,7 @@ final class ItemService {
      */
     private function publicationIssueRows(string $userId, string $publication): array {
         $qb = $this->db->getQueryBuilder();
-        $result = $qb->select('i.id', 'i.title', 'i.subtitle', 'i.publication_type', 'i.publication_date', 'f.cached_path', 'f.extension')
+        $result = $qb->select('i.id', 'i.title', 'i.subtitle', 'i.publication_type', 'i.printed_issue', 'i.cover_date_end', 'i.cover_date_label', 'i.publication_date', 'f.cached_path', 'f.extension')
             ->from('library_items', 'i')
             ->innerJoin('i', 'library_files', 'f', $qb->expr()->eq('i.library_file_id', 'f.id'))
             ->where($qb->expr()->eq('i.user_id', $qb->createNamedParameter($userId)))
@@ -2630,7 +2648,13 @@ final class ItemService {
             $title = (string)($row['title'] ?? '');
             $subtitle = (string)($row['subtitle'] ?? '');
             $path = (string)($row['cached_path'] ?? '');
+            $printed = (string)($row['printed_issue'] ?? '');
+            $wording = (string)($row['cover_date_label'] ?? '');
             $sequence = $this->deriveIssueSequence($title, $subtitle, $path);
+            if ($printed !== '' || $wording !== '') {
+                $key = \OCA\Library\Metadata\MagazineIssue::searchKey($printed);
+                $sequence = $key !== null && ctype_digit($key) ? (int)$key : null;
+            }
             $date = (string)($row['publication_date'] ?? '');
             $rows[] = [
                 'itemId' => (int)($row['id'] ?? 0),
@@ -2638,10 +2662,11 @@ final class ItemService {
                 'publicationType' => (string)($row['publication_type'] ?? 'other'),
                 'publicationDate' => $date,
                 'issueNumber' => $sequence,
-                'issueLabel' => $sequence !== null ? '#' . $sequence : ($date !== '' ? $date : 'Unknown issue/date'),
+                'issueLabel' => $printed ?: ($wording ?: ($sequence !== null ? '#' . $sequence : ($date !== '' ? $date : 'Unknown issue/date'))),
+                'coverDateLabel' => $wording,
                 'volumeLabel' => $this->deriveVolumeLabel($title, $subtitle, $path),
                 'monthLabel' => strlen($date) >= 7 ? substr($date, 0, 7) : ($date !== '' ? substr($date, 0, 4) : 'Unknown issue/date'),
-                'unknownIssueDate' => $sequence === null && $date === '', // unknown issue/date rows remain visible instead of disappearing
+                'unknownIssueDate' => $printed === '' && $sequence === null && $date === '', // unknown issue/date rows remain visible instead of disappearing
             ];
         }
         $result->closeCursor();
@@ -3409,6 +3434,15 @@ final class ItemService {
             $searchGrams = $this->searchGramsForQuery($query);
             $identifierSearch = IdentifierService::normalizeSearchQuery($query);
             $searchPredicates = [];
+            $issueKey = \OCA\Library\Metadata\MagazineIssue::searchKey($query);
+            if ($issueKey !== null) $searchPredicates[] = $qb->expr()->eq('i.issue_search_key',$qb->createNamedParameter($issueKey));
+            $parsed = \OCA\Library\Metadata\MagazineIssue::read($query . '.pdf')['values'];
+            if (isset($parsed['publicationDate']) && mb_strtolower($parsed['coverDateLabel']) === mb_strtolower($query)) {
+                $iso = $parsed['publicationDate'];
+                $searchPredicates[] = $qb->expr()->eq('i.publication_date',$qb->createNamedParameter($iso));
+                $searchPredicates[] = $qb->expr()->like('i.publication_date',$qb->createNamedParameter($iso . '-%'));
+                $searchPredicates[] = $qb->expr()->andX($qb->expr()->lte('i.publication_date',$qb->createNamedParameter($iso)), $qb->expr()->gte('i.cover_date_end',$qb->createNamedParameter($iso)));
+            }
             if ($exactTitleItemIds !== []) {
                 $searchPredicates[] = $qb->expr()->in('i.id', $qb->createNamedParameter($exactTitleItemIds, IQueryBuilder::PARAM_INT_ARRAY));
             }
@@ -3523,7 +3557,7 @@ final class ItemService {
 
     private function refreshReviewFilterFlags(string $userId, int $itemId): void {
         $qb = $this->db->getQueryBuilder();
-        $result = $qb->select('i.creators', 'i.authors_json', 'i.publication', 'i.series_name', 'i.series_number', 'i.genre', 'i.publication_date', 'i.description', 'i.metadata_source', 'i.field_sources', 'i.user_edited', 'i.cover_override_url', 'i.cover_override_data', 'f.scan_status', 'f.extension')
+        $result = $qb->select('i.creators', 'i.authors_json', 'i.publication', 'i.series_name', 'i.series_number', 'i.genre', 'i.printed_issue', 'i.cover_date_end', 'i.cover_date_label', 'i.publication_date', 'i.description', 'i.metadata_source', 'i.field_sources', 'i.user_edited', 'i.cover_override_url', 'i.cover_override_data', 'f.scan_status', 'f.extension')
             ->from('library_items', 'i')
             ->innerJoin('i', 'library_files', 'f', $qb->expr()->eq('i.library_file_id', 'f.id'))
             ->where($qb->expr()->eq('i.id', $qb->createNamedParameter($itemId)))
@@ -3635,6 +3669,9 @@ final class ItemService {
             'genre' => (string)($row['genre'] ?? ''),
             'seriesNumber' => (string)($row['series_number'] ?? ''),
             'series' => (string)($row['series_name'] ?? ''),
+            'printedIssue' => $row['printed_issue'] ?? null,
+            'coverDateEnd' => $row['cover_date_end'] ?? null,
+            'coverDateLabel' => $row['cover_date_label'] ?? null,
             'publicationDate' => PublicationDate::forEditor($row['publication_date'] ?? ''),
             'language' => $row['language'] !== null ? (string)$row['language'] : '',
             'publisher' => $row['publisher'] !== null ? (string)$row['publisher'] : '',
@@ -3894,7 +3931,7 @@ final class ItemService {
 
     private function searchIndexSourceRow(string $userId, int $itemId): ?array {
         $qb = $this->db->getQueryBuilder();
-        $result = $qb->select('i.title', 'i.subtitle', 'i.creators', 'i.authors_json', 'i.publication', 'i.publisher', 'i.description', 'i.subjects_json', 'i.classifications_json', 'f.cached_path')
+        $result = $qb->select('i.title', 'i.subtitle', 'i.creators', 'i.authors_json', 'i.publication', 'i.printed_issue', 'i.cover_date_label', 'i.publisher', 'i.description', 'i.subjects_json', 'i.classifications_json', 'f.cached_path')
             ->from('library_items', 'i')
             ->innerJoin('i', 'library_files', 'f', $qb->expr()->eq('i.library_file_id', 'f.id'))
             ->where($qb->expr()->eq('i.id', $qb->createNamedParameter($itemId)))
@@ -3922,6 +3959,8 @@ final class ItemService {
             (string)($row['description'] ?? ''),
             (string)($row['subjects_json'] ?? ''),
             (string)($row['classifications_json'] ?? ''),
+            (string)($row['printed_issue'] ?? ''),
+            (string)($row['cover_date_label'] ?? ''),
             (string)($row['cached_path'] ?? ''),
             (string)($row['identifiers'] ?? ''),
         ]);
@@ -4270,7 +4309,7 @@ final class ItemService {
         try { $fields = json_decode($value, true, 32, JSON_THROW_ON_ERROR); }
         catch (\JsonException) { return null; }
         if (!is_array($fields) || !array_is_list($fields)) return null;
-        foreach ($fields as $field) if (!is_string($field) || !in_array($field, [...self::PUBLICATION_FIELDS, 'identifiers'], true)) return null;
+        foreach ($fields as $field) if (!is_string($field) || !in_array($field, [...self::PUBLICATION_FIELDS, ...array_keys(self::ISSUE_FIELDS), 'identifiers'], true)) return null;
         return array_values(array_unique($fields));
     }
 

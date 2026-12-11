@@ -34,7 +34,7 @@ def test_template_prefers_real_cover_img_and_uses_cover_route_fallback():
     vue = (ROOT / "src" / "App.vue").read_text()
     assert "item.coverUrl" in vue
     assert "library-cover-image" in vue
-    assert ":src=\"item.coverUrl\"" in vue
+    assert ":src=\"catalogueCoverUrl(item.coverUrl)\"" in vue
     assert "class=\"library-cover-placeholder" not in vue
 
 

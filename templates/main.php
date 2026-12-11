@@ -11,7 +11,7 @@
       role="status"
       aria-live="polite"
       aria-atomic="true"
-     data-library-main-script="library-main-0-5-0-rc-1-compact-list-table-cover-96-fit-v18"
+     data-library-main-script="library-main-0-5-0-rc-1-magazine-issues-v20"
       data-library-startup-timeout="10000"
       hidden>
     <section class="library-panel" aria-labelledby="library-startup-heading">
