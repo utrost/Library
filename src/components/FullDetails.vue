@@ -694,12 +694,13 @@ async function markBookForDeletion(marked) {
   finally { busy.value = false }
 }
 
-async function saveMetadata(forReview = false, writeFile = false) {
+async function saveMetadata(forReview = false, writeFile = false, queueFileSync = false) {
   const body = new FormData()
   body.set('requesttoken', props.requestToken)
   body.set('metadataAutosave', '1')
   body.set('metadataRevision', item.value?.metadataRevision || '')
   body.set('simpleEditor', '1')
+  if (queueFileSync) body.set('queueFileSync', '1')
   if (forReview === true) body.set('reviewRevision', item.value.reviewRevision)
   if (lookupApproval.value) body.set('lookupApproval', JSON.stringify({ ...lookupApproval.value, writeFile }))
   body.set('editorLinks', JSON.stringify({
@@ -743,7 +744,16 @@ async function saveMetadata(forReview = false, writeFile = false) {
       savedDraft.value = JSON.stringify(draft)
     }
     if (!await load({ silent: true })) throw new Error(t('library', 'Metadata was saved, but details could not be reloaded.'))
-    feedback.value = writeFile ? t('library', 'Catalogue saved. The file write is queued in lookup history.') : t('library', 'Book details saved')
+    if (queueFileSync) {
+      const outcomes = {
+        queued: t('library', 'Book details saved. The file update is queued in Recent file syncs.'),
+        unchanged: t('library', 'Book details saved. There are no file changes to queue.'),
+        unavailable: t('library', 'Book details saved. File sync is unavailable for this book.'),
+      }
+      feedback.value = outcomes[result.fileSyncStatus] || outcomes.unavailable
+    } else {
+      feedback.value = writeFile ? t('library', 'Catalogue saved. The file write is queued in lookup history.') : t('library', 'Book details saved')
+    }
     if (forReview === true && result.reviewRevision !== item.value.reviewRevision)
       throw new Error(t('library', 'The book changed. Review its current details before continuing.'))
     return result.reviewRevision
@@ -928,6 +938,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
           <button v-if="dirty" type="button" class="button secondary" :disabled="busy || reviewing" @click="discardBookChanges">{{ t('library', 'Discard changes') }}</button>
           <button v-if="lookupApproval?.fileEligible && lookupApproval.fields.some(key => ['title','publisher','isbn','ggkey','language','publicationDate','subjects','classifications'].includes(key))" type="submit" form="library-full-details-metadata-form" name="writeFile" :disabled="busy || reviewing">{{ t('library', 'Save to catalogue and file') }}</button>
           <button v-if="dirty" type="submit" form="library-full-details-metadata-form" class="button" :class="incoming ? 'secondary' : 'primary'" :disabled="busy || reviewing">{{ busy ? t('library', 'Saving…') : t('library', 'Save book details') }}</button>
+          <button v-if="dirty && !lookupApproval && ['epub', 'pdf'].includes(item.extension?.toLowerCase())" type="submit" form="library-full-details-metadata-form" name="queueFileSync" class="button secondary" :disabled="busy || reviewing">{{ t('library', 'Save and queue file sync') }}</button>
           <button v-if="incoming" type="button" class="button primary" :disabled="busy || reviewing" @click="finishReview">{{ reviewing ? t('library', 'Updating…') : dirty ? t('library', 'Save, mark reviewed and next') : t('library', 'Mark reviewed and next') }}</button>
         </div>
       </div>
@@ -935,7 +946,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
       <div v-if="editingDetails" class="library-full-details-main" :inert="reviewing">
         <section class="library-full-details-card" aria-labelledby="library-full-details-metadata">
           <h2 id="library-full-details-metadata">{{ t('library', 'Book details') }}</h2>
-          <form id="library-full-details-metadata-form" @submit.prevent="saveMetadata(false, $event.submitter?.name === 'writeFile')">
+          <form id="library-full-details-metadata-form" @submit.prevent="saveMetadata(false, $event.submitter?.name === 'writeFile', $event.submitter?.name === 'queueFileSync')">
             <div class="library-full-details-fields">
               <label>{{ t('library', 'Title') }}<input v-model="draft.title" required></label>
               <label>{{ t('library', 'Subtitle') }}<input v-model="draft.subtitle"></label>

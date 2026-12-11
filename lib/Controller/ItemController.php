@@ -40,6 +40,7 @@ final class ItemController extends Controller {
         private ?IFactory $l10nFactory = null,
         ?SecurityAuditLogger $securityAudit = null,
         private ?\OCA\Library\Service\MetadataBatchService $lookups = null,
+        private ?\OCA\Library\Service\FileSyncRuns $fileSync = null,
     ) {
         parent::__construct($appName, $request);
         $this->securityAudit = $securityAudit;
@@ -119,6 +120,8 @@ final class ItemController extends Controller {
     public function update(int $itemId): RedirectResponse|JSONResponse|TemplateResponse {
         $user = $this->userSession->getUser();
         $metadataAutosave = (string)$this->request->getParam('metadataAutosave', '0') === '1';
+        $queueFileSync = $metadataAutosave && (string)$this->request->getParam('queueFileSync', '0') === '1';
+        $fileSyncStatus = null;
         if ($user === null) {
             return $metadataAutosave
                 ? new JSONResponse(['saved' => false, 'error' => 'Sign in to edit this publication.'], 401, ['Cache-Control' => 'private, no-store'])
@@ -189,7 +192,15 @@ final class ItemController extends Controller {
                     if (!is_array($approval)) throw new \InvalidArgumentException('lookup_approval');
                     $savedReviewRevision = ($this->lookups ?? \OC::$server->get(\OCA\Library\Service\MetadataBatchService::class))->saveEditor($user->getUID(),$itemId,$approval,$draft,$revision,$links,$reviewRevision);
                 } else {
-                    $saved = $this->itemService->updateItem($user->getUID(), $itemId, $draft, $revision, $links, reviewRevision: $reviewRevision);
+                    $afterSave = $queueFileSync ? function (array $before, array $after) use ($user, $itemId, &$fileSyncStatus): void {
+                        $sync = $this->fileSync ??= \OC::$server->get(\OCA\Library\Service\FileSyncRuns::class);
+                        try {
+                            $fileSyncStatus = $sync->queueEdit($user->getUID(), $itemId, $before, $after) ? 'queued' : 'unchanged';
+                        } catch (\DomainException|\LengthException|\OutOfBoundsException|\OCP\Files\NotFoundException|\OCP\Files\NotPermittedException|\OCP\Files\StorageNotAvailableException|\OCP\Files\ConnectionLostException) {
+                            $fileSyncStatus = 'unavailable';
+                        }
+                    } : null;
+                    $saved = $this->itemService->updateItem($user->getUID(), $itemId, $draft, $revision, $links, reviewRevision: $reviewRevision, afterSave: $afterSave);
                     $savedReviewRevision = $saved ? \OCA\Library\Service\CurationInboxService::revision($saved) : null;
                 }
             } catch (\OutOfBoundsException $e) {
@@ -236,7 +247,9 @@ final class ItemController extends Controller {
         $returnTo = (string)$this->request->getParam('returnTo', '');
         if ($metadataAutosave) {
             $saved = $this->itemService->findItem($user->getUID(), $itemId);
-            return new JSONResponse(['saved' => true, 'reviewRevision' => $savedReviewRevision, 'metadataRevision' => $saved['metadataRevision'] ?? null], 200, [
+            $payload = ['saved' => true, 'reviewRevision' => $savedReviewRevision, 'metadataRevision' => $saved['metadataRevision'] ?? null];
+            if ($queueFileSync) $payload['fileSyncStatus'] = $fileSyncStatus;
+            return new JSONResponse($payload, 200, [
                 'Cache-Control' => 'private, no-store',
             ]);
         }

@@ -1,5 +1,18 @@
 {
     "translations": {
+        "Approve writing original files": "Approve writing original files",
+        "Book details saved. File sync is unavailable for this book.": "Book details saved. File sync is unavailable for this book.",
+        "Book details saved. The file update is queued in Recent file syncs.": "Book details saved. The file update is queued in Recent file syncs.",
+        "Book details saved. There are no file changes to queue.": "Book details saved. There are no file changes to queue.",
+        "Estimated original backups": "Estimated original backups",
+        "Fields to sync": "Fields to sync",
+        "Include reviewed replacements and deletions": "Include reviewed replacements and deletions",
+        "Largest staging estimate": "Largest staging estimate",
+        "Prepare file comparison": "Prepare file comparison",
+        "Preview the fields actually changed by this naming run for each book.": "Preview the fields actually changed by this naming run for each book.",
+        "Recent file syncs": "Recent file syncs",
+        "Save and queue file sync": "Save and queue file sync",
+        "Sync metadata to files": "Sync metadata to files",
         "This book is unavailable.": "This book is unavailable.",
         "This book could not be paired.": "This book could not be paired.",
         "KOReader has synced this edition.": "KOReader has synced this edition.",
