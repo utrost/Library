@@ -1,0 +1,169 @@
+<?php
+declare(strict_types=1);
+// Only on a disposable Nextcloud. Creates two fixture roots and never selects other files.
+use OCP\{Server,IDBConnection,IConfig};
+use OCP\Files\IRootFolder;
+use OCA\Library\Service\{FileSyncRuns,RootService,LibraryScanner,ItemService,AuthorStorageService,FileSyncDocuments};
+use OCA\Library\WriteBack\EpubMetadataWriter;
+
+define('OC_CONSOLE',true);
+require '/var/www/html/lib/base.php';
+set_exception_handler(static function(Throwable $e){fwrite(STDERR,$e->getMessage().' at '.$e->getFile().':'.$e->getLine().PHP_EOL);exit(1);});
+$uid=getenv('LIBRARY_FIXTURE_USER') ?: throw new RuntimeException('fixture user required');
+function check(bool $ok,string $label): void { if (!$ok) throw new RuntimeException($label);echo "PASS $label\n"; }
+$files=Server::get(IRootFolder::class)->getUserFolder($uid);
+$items=Server::get(ItemService::class);$db=Server::get(IDBConnection::class);$runs=Server::get(FileSyncRuns::class);
+function finish(string $id): array {
+    global $uid,$runs;
+    for ($i=0;$i<15;$i++) {
+        $runs->advance($uid,$id);$d=$runs->detail($uid,$id,1);
+        if ($d['paused'] || !in_array($d['phase'],['edit_queued','previewing','applying','restoring'])) return $d;
+    }
+    throw new RuntimeException('Fixture run stuck');
+}
+function scanRoot($folder): array {
+    global $uid,$db;
+    $root=Server::get(RootService::class)->saveRoot($uid,'/'.$folder->getName());
+    Server::get(LibraryScanner::class)->scan($uid,$root['id']);
+    $rows=$db->executeQuery('SELECT i.id,f.extension FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE i.user_id=? AND f.root_id=?',[$uid,$root['id']])->fetchAllAssociative();
+    return array_map('intval',array_column($rows,'id','extension'));
+}
+$folder=$files->newFolder('Sync fixtures '.bin2hex(random_bytes(5)));
+$meta='<package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="uid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="uid">urn:fixture:unique</dc:identifier><dc:title>Old title</dc:title><dc:language>en</dc:language><dc:creator>First Author</dc:creator><dc:creator>Second Author</dc:creator><dc:identifier>ISBN:9780306406157</dc:identifier><meta name="fixture:untouched" content="preserve"/></metadata><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>';
+$tmp=tempnam(sys_get_temp_dir(),'sync-');
+$zip=new ZipArchive();$zip->open($tmp,ZipArchive::OVERWRITE);$zip->addFromString('mimetype','application/epub+zip');$zip->setCompressionName('mimetype',ZipArchive::CM_STORE);
+$zip->addFromString('META-INF/container.xml','<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="package.opf"/></rootfiles></container>');
+$zip->addFromString('package.opf',$meta);$zip->addFromString('c.xhtml','<html xmlns="http://www.w3.org/1999/xhtml"><body>Fixture</body></html>');$zip->close();
+$folder->newFile('book.epub',file_get_contents($tmp));unlink($tmp);
+$pdf="%PDF-1.4\n";$offsets=[];
+foreach (['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Count 1 /Kids [3 0 R] >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>'] as $i=>$obj) {
+    $offsets[]=strlen($pdf);$pdf.=($i+1)." 0 obj\n$obj\nendobj\n";
+}
+$start=strlen($pdf);$pdf.="xref\n0 4\n0000000000 65535 f \n";foreach ($offsets as $off) $pdf.=sprintf("%010d 00000 n \n",$off);
+$pdf.="trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n$start\n%%EOF\n";
+$folder->newFile('journal.pdf',$pdf);$folder->newFile('journal.opf',$meta);
+$ids=scanRoot($folder);
+$fields=EpubMetadataWriter::syncFields();
+$values=['title'=>'Reviewed title','publication'=>'Journal','publicationDate'=>'2017-03','printedIssue'=>'No. 064',
+    'coverDateLabel'=>'März–April 2017','coverDateEnd'=>'2017-04','seriesNumber'=>'67','language'=>'en','publisher'=>'Publisher','description'=>'Review text','subjects'=>['Science','Art']];
+foreach ($ids as $id) {
+    $old=$items->findItem($uid,$id);
+    $items->updateItem($uid,$id,array_merge($old,$values));
+    Server::get(AuthorStorageService::class)->synchronize($uid,$id);
+}
+$selection=['ids'=>array_values($ids),'fields'=>$fields];
+$before=[];foreach ($folder->getDirectoryListing() as $file) $before[$file->getName()]=hash('sha256',$file->getContent());
+$run=$runs->create($uid,[],$selection);$review=finish($run);
+check(($review['counts']['conflict']??0)===2,'two reviewed collisions '.json_encode(array_column($review['rows'],'reason')));
+check(count(array_filter($review['rows'],fn($r)=>count($r['destinations'])===2))===1,'paired OPF appears in preview');
+try { $runs->command($uid,$run,'approve'); throw new RuntimeException('implicit collision approval'); } catch (DomainException) {}
+foreach ($before as $name=>$hash) check(hash('sha256',$folder->get($name)->getContent())===$hash,'preview preserved '.$name);
+$runs->command($uid,$run,'approve',true);
+$runs->command($uid,$run,'pause');check(finish($run)['paused'],'pause before writing');$runs->command($uid,$run,'resume');
+$config=Server::get(IConfig::class);$config->setAppValue('library','file_sync_backup_bytes','1');
+try { check(finish($run)['reason']==='backup_budget','low budget pauses work'); } finally { $config->deleteAppValue('library','file_sync_backup_bytes'); }
+$runs->command($uid,$run,'resume');
+$config->setAppValue('library','file_sync_min_free_bytes',(string)(PHP_INT_MAX-10737418240));
+try { check(finish($run)['reason']==='insufficient_space','insufficient free disk pauses before source writes'); }
+finally { $config->deleteAppValue('library','file_sync_min_free_bytes'); }
+$runs->command($uid,$run,'resume');
+$done=finish($run);
+check(($done['counts']['applied']??0)===2,'paired apply '.json_encode(array_column($done['rows'],'reason')));
+check(str_contains($folder->get('journal.opf')->getContent(),'fixture:untouched'),'unrelated sidecar XML preserved');
+$again=finish($runs->create($uid,[],$selection));
+check(($again['counts']['unchanged']??0)===2,'second preview has zero file writes '.json_encode(array_column($again['rows'],'reason')));
+$fresh=$files->newFolder('Sync fresh '.bin2hex(random_bytes(5)));
+foreach ($folder->getDirectoryListing() as $file) $fresh->newFile($file->getName(),$file->getContent());
+// Also import the PDF without its OPF so sidecar precedence cannot hide XMP defects.
+$bare=$files->newFolder('Sync bare '.bin2hex(random_bytes(5)));$bare->newFile('bare.pdf',$folder->get('journal.pdf')->getContent());
+foreach ([...array_values(scanRoot($fresh)),...array_values(scanRoot($bare))] as $id) {
+    $got=$items->findItem($uid,$id);
+    foreach ($values as $key=>$v) {
+        if ($key==='subjects') { $v=$values[$key];sort($v);sort($got[$key]); }
+        check($got[$key]===$v,'fresh '.$got['extension'].' import '.$key.' '.json_encode($got[$key]));
+    }
+    check($got['authors']===['First Author','Second Author'],'fresh author order');
+    check(in_array('9780306406157',array_column($got['identifiers'],'normalizedValue'),true),'fresh ISBN');
+}
+$runs->command($uid,$run,'restore');$restored=finish($run);
+check(($restored['counts']['restored']??0)===2,'group restoration');
+foreach ($before as $name=>$hash) check(hash('sha256',$folder->get($name)->getContent())===$hash,'restored exact '.$name);
+$run=$runs->create($uid,[],['ids'=>[$ids['pdf']],'fields'=>['title']]);
+finish($run);$runs->command($uid,$run,'approve',true);$folder->get('journal.opf')->putContent(str_replace('Old title','External edit',$meta));
+$d=finish($run);
+check(($d['counts']['changed']??0)===1 && $folder->get('journal.pdf')->getContent()===$pdf,'stale companion prevents primary write');
+$folder->get('journal.opf')->putContent($meta);
+$id=$ids['pdf'];
+$run=$runs->create($uid,[],['ids'=>[$id],'fields'=>['title']]);
+finish($run);$runs->command($uid,$run,'approve',true);
+$row=json_decode($db->executeQuery('SELECT payload FROM *PREFIX*library_file_sync_rows WHERE run_id=? AND item_id=?',[$run,$id])->fetchOne(),true,64,JSON_THROW_ON_ERROR);
+$docs=Server::get(FileSyncDocuments::class);
+[$item,$targets]=(new ReflectionMethod($docs,'layout'))->invoke($docs,$uid,$id);
+foreach ($targets as $format=>$node) {
+    $key=substr(hash('sha256',$run.':'.$id.':'.$format),0,32);
+    (new ReflectionMethod($docs,'stage'))->invoke($docs,$uid,$id,$item,$node,$format,$row['values'],$key,$row['destinations'][$format],$run);
+    if ($format==='pdf') $primary=$key;
+}
+$writer=Server::get(\OCA\Library\Service\WriteBackService::class);
+$writer->apply($uid,$primary,false,true);
+$interrupted=$folder->get('journal.pdf')->getContent();
+check($interrupted!==$pdf && $folder->get('journal.opf')->getContent()===$meta,'interruption after document before companion');
+check((finish($run)['counts']['applied']??0)===1 && $folder->get('journal.pdf')->getContent()===$interrupted && str_contains($folder->get('journal.opf')->getContent(),'Reviewed title'),'restart resumes and verifies both destinations');
+$runs->command($uid,$run,'restore');check((finish($run)['counts']['restored']??0)===1,'restore resumed pair');
+$folder->newFile('metadata.opf',$meta);
+$d=finish($runs->create($uid,[],['ids'=>[$id],'fields'=>['title']]));
+check(($d['counts']['unsupported']??0)===1 && $d['rows'][0]['reason']==='ambiguous_sidecar','ambiguous companion held');
+$folder->get('metadata.opf')->delete();
+$naming=bin2hex(random_bytes(16));
+$db->executeStatement('INSERT INTO *PREFIX*library_naming_runs (id,user_id,status,spec,enabled,created_at) VALUES (?,?,?,?,0,?)',[$naming,$uid,'applied','{}',time()]);
+$db->executeStatement('INSERT INTO *PREFIX*library_naming_rows (run_id,item_id,status,payload) VALUES (?,?,?,?)',[$naming,$ids['epub'],'applied',json_encode(['changes'=>['printedIssue'=>['before'=>'','after'=>'No. 064']]])]);
+$d=finish($runs->create($uid,[],['namingRun'=>$naming]));
+check(count($d['rows'])===1 && array_keys($d['rows'][0]['values'])===['printedIssue'],'completed naming run selects only changed fields');
+$folder->get('journal.opf')->putContent(str_replace('</metadata>','<Signature xmlns="http://www.w3.org/2000/09/xmldsig#"/></metadata>',$meta));
+$d=finish($runs->create($uid,[],['ids'=>[$ids['pdf']],'fields'=>['title']]));
+check(($d['counts']['unsupported']??0)===1 && $d['rows'][0]['reason']==='protected_opf','signed companion holds document');
+
+function queueSavedEdit(int $id, array $metadata): bool {
+    global $uid, $items, $runs;
+    $current = $items->findItem($uid, $id);
+    $queued = false;
+    $items->updateItem($uid, $id, $metadata, $current['metadataRevision'], afterSave: function (array $before, array $after) use ($uid, $id, $runs, &$queued): void {
+        $queued = $runs->queueEdit($uid, $id, $before, $after);
+    });
+    return $queued;
+}
+
+function editRun(): array {
+    global $uid, $runs;
+    return array_values(array_filter($runs->recent($uid), static fn (array $run): bool => $run['phase'] === 'edit_queued'));
+}
+
+$epubId = $ids['epub'];
+$source = $folder->get('book.epub');
+$original = $source->getContent();
+$items->updateItem($uid, $epubId, ['title' => 'Old title']);
+check(!queueSavedEdit($epubId, ['personalRating' => 3]) && editRun() === [], 'personal metadata leaves the write-back queue empty');
+check(queueSavedEdit($epubId, ['title' => 'First queued title']), 'saved title enters queue');
+$editId = editRun()[0]['id'];
+check(queueSavedEdit($epubId, ['title' => 'Latest queued title', 'publisher' => 'Queued Publisher']), 'second approved edit enters queue');
+check(array_column(editRun(), 'id') === [$editId] && $source->getContent() === $original, 'pending edits coalesce without writing during save');
+$queued = finish($editId);
+check(($queued['counts']['applied'] ?? 0) === 1 && count($queued['rows'][0]['destinations']) === 1, 'matching catalogue and file baseline applies automatically '.json_encode(array_column($queued['rows'], 'reason')));
+$content = $folder->get('book.epub')->getContent();
+check($content !== $original && $queued['rows'][0]['destinations'][0]['after']['title'] === ['Latest queued title'], 'worker writes the latest approved value');
+
+check(queueSavedEdit($epubId, ['title' => 'Stale queued title']), 'another edit enters queue');
+$stale = editRun()[0]['id'];
+$folder->get('book.epub')->putContent($original);
+$result = finish($stale);
+check(($result['counts']['changed'] ?? 0) === 1 && $result['rows'][0]['reason'] === 'source_changed' && $folder->get('book.epub')->getContent() === $original, 'external edit after queueing keeps its bytes');
+
+check(queueSavedEdit($epubId, ['title' => 'Conflicting queued title']), 'different embedded value is eligible for comparison');
+$conflict = finish(editRun()[0]['id']);
+check($conflict['phase'] === 'review' && ($conflict['counts']['conflict'] ?? 0) === 1 && $folder->get('book.epub')->getContent() === $original, 'different embedded value requires explicit replacement review');
+check(queueSavedEdit($epubId, ['title' => 'Pending catalogue title']), 'catalogue-stale test enters queue');
+$stale = editRun()[0]['id'];
+$items->updateItem($uid, $epubId, ['title' => 'Later catalogue edit']);
+$result = finish($stale);
+check(($result['counts']['changed'] ?? 0) === 1 && $result['rows'][0]['reason'] === 'metadata_changed' && $folder->get('book.epub')->getContent() === $original, 'later catalogue edit remains outside the approval');
+echo "file_sync_fixture_passed\n";

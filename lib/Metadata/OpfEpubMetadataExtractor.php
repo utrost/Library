@@ -204,6 +204,14 @@ public function parseOpfMetadata(string $opfXml, string $source): array {
         }
     }
 
+    foreach (\OCA\Library\WriteBack\EpubMetadataWriter::PERIODICAL as $field=>$name) {
+        $nodes=$xml->xpath('/pkg:package/pkg:metadata/pkg:meta[@name="'.$name.'" or @property="'.$name.'"]') ?: [];
+        if (count($nodes)===1) {
+            $value=trim((string)($nodes[0]['content'] ?? $nodes[0]));
+            if ($value!=='') $metadata[$field]=$value;
+        }
+    }
+
     $publicationType = $this->normalizePublicationType($this->firstXmlValue($dc->type ?? null));
     if ($publicationType !== null) {
         $metadata['publicationType'] = $publicationType;

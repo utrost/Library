@@ -467,6 +467,13 @@ def normalized(record, package=None):
             "subject": "subjects",
             "date": "publicationDate",
         }.get(local, local)
+        key = {
+            "{http://prismstandard.org/namespaces/basic/2.0/}number": "printedIssue",
+            "{http://prismstandard.org/namespaces/basic/2.0/}publicationName": "publication",
+            "{https://github.com/utrost/Library/ns/metadata/1/}coverDateLabel": "coverDateLabel",
+            "{https://github.com/utrost/Library/ns/metadata/1/}coverDateEnd": "coverDateEnd",
+            "{https://github.com/utrost/Library/ns/metadata/1/}collectionPosition": "seriesNumber",
+        }.get(field,key)
         if field.startswith("/"):
             key = {
                 "/Title": "title",
@@ -520,7 +527,7 @@ def catalogue(record):
         "publisher",
         "publicationDate",
         "language",
-        "description",
+        "description", "printedIssue", "publication", "coverDateLabel", "coverDateEnd", "seriesNumber",
     )
     output = {key: normal[key][0]["value"] for key in simple if normal.get(key)}
     for key in ("authors", "subjects", "classifications"):
@@ -578,6 +585,15 @@ def catalogue(record):
                     )
         if not identifiers:
             del output["identifiers"]
+    if normal.get("language"):
+        output["language"] = "; ".join(v["value"] for v in normal["language"])
+    for value in normal.get("identifier", []):
+        match = re.fullmatch(r"(ASIN|GGKEY|ISSN|ISBN):(.+)",value["value"],re.I)
+        if match:
+            scheme, code = match[1].lower(), match[2]
+            ids = output.setdefault("identifiers", [])
+            if not any(i["scheme"]==scheme and i["displayValue"]==code for i in ids):
+                ids.append({"scheme":scheme,"displayValue":code,"userEdited":False})
     if normal.get("genres"):
         output["genre"] = normal["genres"][0]["value"]
     return output

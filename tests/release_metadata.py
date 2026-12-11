@@ -8,5 +8,5 @@ CURRENT_ASSET_VERSION = re.sub(r'[^a-zA-Z0-9]+', '-', CURRENT_VERSION)
 STABLE_VERSION = '0.3.0'
 
 # Keep a single independent expectation for the release assets wired into PHP, JS and the archive.
-ASSET_REVISION = 'shelf-count-cache-v30'
+ASSET_REVISION = 'shelf-count-edit-sync-v31'
 CURRENT_ASSET_BASENAME = f"{CURRENT_ASSET_VERSION}-{ASSET_REVISION}"
