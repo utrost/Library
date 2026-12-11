@@ -13,7 +13,7 @@ from document import DC, RDF, SORTER, XML, elements, text, xml
 from pypdf import PdfReader, PdfWriter
 from pypdf.generic import DecodedStreamObject, NameObject
 
-SHAPES = {"title": ("title", "Alt"), "publisher": ("publisher", "Bag"),
+SHAPES = {"authors": ("creator", "Seq"), "description": ("description", "Alt"), "title": ("title", "Alt"), "publisher": ("publisher", "Bag"),
           "language": ("language", "Bag"), "publicationDate": ("date", "Seq"),
           "subjects": ("subject", "Bag"), "identifiers": ("identifier", "Bag")}
 EMPTY = f'<rdf:RDF xmlns:rdf="{RDF}"><rdf:Description rdf:about=""/></rdf:RDF>'.encode()
@@ -88,10 +88,12 @@ def update(doc, patch):
                 li.setAttributeNS(XML, "xml:lang", "x-default")
             li.appendChild(doc.createTextNode(value))
         for li in items[len(values):]:
-            if li.hasAttributes():
+            if any(a.namespaceURI != "http://www.w3.org/2000/xmlns/" and (kind != "Alt" or a.namespaceURI != XML or a.localName != "lang") for a in li.attributes.values()):
                 raise ValueError("complex_metadata")
             container.removeChild(li)
         after[key] = values
+    if patch.get("catalogue"):
+        return before, after
     bib = find_property(desc, SORTER, "bibliography")
     if bib is None:
         bib = child(desc[0], SORTER, "ebooksorter:bibliography")
