@@ -4,6 +4,8 @@
 
 - Generate first-page PDF covers on demand, including large local scans. Administrators can limit server rendering to one or two requests, test a specific book, and enable a bounded browser fallback for installations without a PDF preview provider.
 
+- Open a book’s containing folder from Book details. Browse the indexed publications in that folder and its subfolders, and use the folder path to navigate up to its shelf.
+
 - Discover suggested magazine naming rules from indexed filenames in a catalogue selection. Review examples and ambiguous names before previewing and approving a rule. Reuse approved search rules for future imports or undo their changes as a group.
 
 - Open, edit or look up a book from the compact phone header. Edit details starts with the form and keeps View details in reach. Authors, series and genres follow the title fields.
