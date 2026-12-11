@@ -112,6 +112,8 @@ final class FileIndexService {
                 $updated = [...$existing, ...$file, 'rootId' => $rootId, 'fileId' => $fileId, 'scanStatus' => 'indexed',
                     'scanError' => null, 'lastScannedAt' => $now, 'updatedAt' => $now];
                 $updated['changeStatus'] = $relinked ? 'relinked' : ($pathChanged ? 'path_updated' : 'unchanged');
+                $updated['sourceChanged'] = $existing['etag'] !== $file['etag']
+                    || (int)$existing['mtime'] !== (int)$file['mtime'] || (int)$existing['size'] !== (int)$file['size'];
                 $updated['previousScanStatus'] = $previousScanStatus;
                 $updated['previousScanError'] = $previousScanError;
                 $updated['previousMetadataInputFingerprint'] = $previousMetadataInputFingerprint;

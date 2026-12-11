@@ -460,7 +460,7 @@ final class ItemService {
     }
 
     /** Called inside InferenceBatchService's transaction after locking and snapshot validation. */
-    public function writeInferenceState(string $userId, int $itemId, array $values): void {
+    public function writeInferenceState(string $userId, int $itemId, array $values, ?string $protectedFieldsJson = null): void {
         $before=$this->changeHistory ? $this->findItem($userId,$itemId) : null;
         $allowed = ['creators', 'metadata_source', 'user_edited', 'field_sources', 'identifiers_json'];
         foreach (InferenceChangeSet::FIELDS as [$column]) $allowed[] = $column;
@@ -475,7 +475,7 @@ final class ItemService {
         foreach ($values as $column => $value) if ($column !== 'identifiers_json') $qb->set($column, $qb->createNamedParameter($value));
         // Inference Apply/Undo has its own snapshot contract. Keep the older,
         // conservative whole-item protection until it records per-field intent.
-        if (array_key_exists('user_edited', $values)) $qb->set('protected_fields_json', $qb->createNamedParameter(null));
+        if (array_key_exists('user_edited', $values)) $qb->set('protected_fields_json', $qb->createNamedParameter($protectedFieldsJson));
         $qb->executeStatement();
         if (array_key_exists('identifiers_json', $values)) {
             $identifiers = json_decode($values['identifiers_json'], true, 32, JSON_THROW_ON_ERROR);
@@ -1587,6 +1587,39 @@ final class ItemService {
     }
 
     /** Freeze membership using the same joins and conflict test as the visible catalogue. */
+    public function namingSelection(string $uid, array $filters, string $filename, ?array $ids = null): array {
+        if ($ids === []) return [];
+        if ($ids !== null && count($ids) > 400) {
+            $matches = [];
+            foreach (array_chunk($ids, 400) as $chunk) {
+                array_push($matches, ...$this->namingSelection($uid, $filters, $filename, $chunk));
+            }
+            return $matches;
+        }
+        $conflicts = ($filters['scannerConflicts'] ?? '') === '1';
+        unset($filters['scannerConflicts']);
+        if ($conflicts) {
+            $qb = $this->catalogueQueryBuilder($uid, $filters, true);
+            $this->applyScannerConflictCandidateFilter($qb);
+        } else {
+            $qb = $this->catalogueFilteredQueryBuilder($uid, $filters);
+            $qb->selectDistinct(['i.id', 'f.cached_path']);
+        }
+        if ($ids !== null) {
+            $qb->andWhere($qb->expr()->in('i.id', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)));
+        }
+        $matches = [];
+        $result = $qb->executeQuery();
+        try {
+            while ($row = $result->fetch()) {
+                if ($filename !== '' && mb_stripos(basename($row['cached_path']), $filename) === false) continue;
+                if ($conflicts && !$this->itemHasScannerConflict($this->normalizeJoinedItemRow($row))) continue;
+                $matches[(int)$row['id']] = true;
+            }
+        } finally { $result->closeCursor(); }
+        return array_keys($matches);
+    }
+
     public function filingSelection(string $userId, array $filters): array {
         if (($filters['scannerConflicts'] ?? '') === '1') {
             unset($filters['scannerConflicts']);

@@ -39,6 +39,7 @@ final class LibraryScanner {
         ?MonotonicClock $clock = null,
         private ?ScanChangeJournal $changeJournal = null,
         private ?IncrementalScanPlanner $targetPlanner = null,
+        private ?NamingRunService $namingRuns = null,
     ) {
         $this->clock = $clock ?? new MonotonicClock();
     }
@@ -699,6 +700,9 @@ final class LibraryScanner {
             try { $this->itemService->ensureItemForFile($userId, $indexedFile, $metadata); }
             finally { $this->metrics['itemRefreshDurationMs'] += $this->clock->elapsedMs($itemStarted); }
             $this->metrics['itemRefreshes']++;
+            if (($indexedFile['changeStatus'] ?? '') !== 'unchanged' || !empty($indexedFile['sourceChanged'])) {
+                $this->namingRuns?->scanned($userId, (int)$indexedFile['id']);
+            }
 
             $fingerprintStarted = $this->clock->now();
             try { $postExtractionFingerprint = $this->metadataService->metadataInputFingerprint($node, $rootId); }

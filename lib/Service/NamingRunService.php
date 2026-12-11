@@ -1,0 +1,244 @@
+<?php
+declare(strict_types=1);
+namespace OCA\Library\Service;
+
+use OCP\{IDBConnection, IUserManager};
+
+/** Frozen catalogue selections and their private, grouped undo journals. */
+final class NamingRunService {
+    private const RUN = '*PREFIX*library_naming_runs';
+    private const ROW = '*PREFIX*library_naming_rows';
+    private const EVENTS = '*PREFIX*library_naming_events';
+    private const PAGE = 25;
+
+    public function __construct(private IDBConnection $db, private ItemService $items,
+        private InferenceBatchService $batches, private FileTagService $tags, private IUserManager $users) {}
+
+    private function query(string $sql, array $params = []): array {
+        return $this->db->executeQuery($sql, $params)->fetchAllAssociative();
+    }
+
+    private function transaction(callable $fn): mixed {
+        $this->db->beginTransaction();
+        try { $result = $fn(); $this->db->commit(); return $result; }
+        catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
+    }
+
+    private function run(string $uid, string $id, bool $lock = false): array {
+        if ($lock) $this->db->executeStatement('UPDATE '.self::RUN.' SET enabled=enabled WHERE user_id=? AND id=?', [$uid,$id]);
+        $row = $this->query('SELECT * FROM '.self::RUN.' WHERE user_id=? AND id=?', [$uid,$id])[0] ?? throw new \OutOfBoundsException();
+        $row['spec'] = json_decode($row['spec'], true, 64, JSON_THROW_ON_ERROR);
+        return $row;
+    }
+
+    private function matches(string $uid, array $spec, ?array $ids): array {
+        $filters = $spec['filters'];
+        if (!empty($filters['tag'])) {
+            $owner = $this->users->get($uid);
+            if (!$owner) return [];
+            $filters['taggedFileIds'] = $this->tags->fileIdsForExactVisibleTag($filters['tag'], $owner);
+        }
+        return $this->items->namingSelection($uid, $filters, $spec['filename'], $ids);
+    }
+
+    public function start(string $uid, array $filters, array $input): string {
+        unset($filters['view'], $filters['sort']);
+        $filters = array_filter($filters, static fn($v)=>$v !== '' && $v !== [] && $v !== null);
+        $spec = MagazineNamingRule::definition($input);
+        $ids = $input['ids'] ?? null;
+        if ($ids !== null && (!is_array($ids) || !$ids || !array_is_list($ids)
+            || array_filter($ids, static fn($id)=>!is_int($id) || $id < 1))) throw new \InvalidArgumentException('Invalid checked selection');
+        if (!$filters && $ids === null && $spec['filename'] === '') throw new \InvalidArgumentException('Choose a filter, filename or checked books first');
+        $spec += ['filters'=>$filters, 'checked'=>$ids !== null];
+        $id = bin2hex(random_bytes(16));
+        return $this->transaction(function () use ($uid,$spec,$ids,$id) {
+            $matches = $this->matches($uid, $spec, $ids === null ? null : array_values(array_unique($ids)));
+            if (!$matches) throw new \DomainException('No matching books');
+            $this->db->executeStatement('INSERT INTO '.self::RUN.' (id,user_id,status,spec,enabled,created_at) VALUES (?,?,?,?,0,?)',
+                [$id,$uid,'previewing',json_encode($spec,JSON_THROW_ON_ERROR),time()]);
+            // Seed compact chunks of IDs. Later files can never join this approval.
+            foreach (array_chunk($matches, self::PAGE) as $i=>$chunk) $this->insertRow($id, -1-$i, 'seed', $chunk);
+            return $id;
+        });
+    }
+
+    private function insertRow(string $run, int $item, string $status, array $payload): void {
+        $this->db->executeStatement('INSERT INTO '.self::ROW.' (run_id,item_id,status,payload) VALUES (?,?,?,?)',
+            [$run,$item,$status,json_encode($payload,JSON_THROW_ON_ERROR)]);
+    }
+
+    private function updateRow(string $run, int $item, string $status, array $payload): void {
+        $this->db->executeStatement('UPDATE '.self::ROW.' SET status=?,payload=? WHERE run_id=? AND item_id=?',
+            [$status,json_encode($payload,JSON_THROW_ON_ERROR),$run,$item]);
+    }
+
+    public function recent(string $uid): array {
+        $runs = $this->query('SELECT id,status,spec,enabled,created_at FROM '.self::RUN.' WHERE user_id=? ORDER BY created_at DESC,id DESC', [$uid]);
+        foreach ($runs as &$run) $run['spec'] = json_decode($run['spec'],true,64,JSON_THROW_ON_ERROR);
+        return $runs;
+    }
+
+    public function detail(string $uid, string $id, int $page, string $status): array {
+        $run = $this->run($uid,$id);
+        $counts = $this->query('SELECT status,COUNT(*) AS n FROM '.self::ROW.' WHERE run_id=? GROUP BY status', [$id]);
+        $page = max(1,min(10000000,$page));
+        $params = [$id];
+        $where = 'run_id=? AND item_id>0';
+        if ($status !== '') { $where .= ' AND status=?'; $params[] = $status; }
+        $rows = $this->query('SELECT item_id,status,payload FROM '.self::ROW.' WHERE '.$where.' ORDER BY item_id LIMIT 26 OFFSET '.(($page-1)*self::PAGE),$params);
+        $more = count($rows)>self::PAGE;
+        $rows = array_slice($rows,0,self::PAGE);
+        $live = $this->batches->snapshots($uid,array_map('intval',array_column($rows,'item_id')));
+        $view = [];
+        foreach ($rows as $row) {
+            $item = (int)$row['item_id'];
+            $data = json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
+            $view[] = isset($live[$item]) ? ['id'=>$item,'path'=>$live[$item]['file']['path'],'status'=>$row['status'],
+                'changes'=>$data['changes'] ?? [], 'evidence'=>$data['evidence'] ?? ''] : ['id'=>$item,'status'=>'unavailable','path'=>'','changes'=>[]];
+        }
+        return ['id'=>$id,'status'=>$run['status'],'spec'=>$run['spec'],'enabled'=>(bool)$run['enabled'],
+            'counts'=>array_map('intval',array_column($counts,'n','status')),'rows'=>$view,'more'=>$more];
+    }
+
+    public function command(string $uid, string $id, string $action, int $item, bool $remember): void {
+        $this->transaction(function () use ($uid,$id,$action,$item,$remember) {
+            $run = $this->run($uid,$id,true);
+            $state = $run['status'];
+            if (in_array($action,['exclude','include'],true) && $state === 'review') {
+                [$from,$to] = $action === 'exclude' ? ['ready','excluded'] : ['excluded','ready'];
+                $this->db->executeStatement('UPDATE '.self::ROW.' SET status=? WHERE run_id=? AND item_id=? AND status=?',[$to,$id,$item,$from]);
+                return;
+            }
+            if ($action === 'disable') {
+                $this->db->executeStatement('UPDATE '.self::RUN.' SET enabled=0 WHERE id=?',[$id]);
+                return;
+            }
+            if ($action === 'approve' && $state === 'review') {
+                if ($remember && $run['spec']['checked']) throw new \DomainException('Future rules require a search selection');
+                $this->db->executeStatement('UPDATE '.self::RUN.' SET status=?,enabled=? WHERE id=?',['applying',(int)$remember,$id]);
+            } elseif ($action === 'undo' && $state === 'applied') {
+                $this->db->executeStatement('UPDATE '.self::RUN.' SET status=?,enabled=0 WHERE id=?',['undoing',$id]);
+            } else throw new \DomainException('This run has already changed. Refresh the preview.');
+        });
+    }
+
+    /** One bounded transaction, also usable by the review screen while waiting for cron. */
+    public function advance(string $uid, string $id): void {
+        $this->transaction(function () use ($uid,$id) {
+            $run = $this->run($uid,$id,true);
+            $state = $run['status'];
+            if ($state === 'previewing') {
+                $seed = $this->query('SELECT item_id,payload FROM '.self::ROW.' WHERE run_id=? AND status=? ORDER BY item_id DESC LIMIT 1',[$id,'seed'])[0] ?? null;
+                if ($seed) {
+                    $ids = json_decode($seed['payload'],true,32,JSON_THROW_ON_ERROR);
+                    $live = $this->batches->snapshots($uid,$ids);
+                    foreach ($ids as $item) {
+                        $result = isset($live[$item]) ? MagazineNamingRule::evaluate($run['spec'],$live[$item]) : ['status'=>'unavailable'];
+                        $this->insertRow($id,$item,$result['status'],$result);
+                    }
+                    $this->db->executeStatement('DELETE FROM '.self::ROW.' WHERE run_id=? AND item_id=?',[$id,$seed['item_id']]);
+                    return;
+                }
+                $next = 'review';
+            } elseif ($state === 'applying' || $state === 'undoing') {
+                $undo = $state === 'undoing';
+                $rows = $this->query('SELECT item_id,payload FROM '.self::ROW.' WHERE run_id=? AND status=? ORDER BY item_id LIMIT 10',[$id,$undo?'applied':'ready']);
+                if ($rows) {
+                    $members = $undo ? [] : array_flip($this->matches($uid,$run['spec'],array_map('intval',array_column($rows,'item_id'))));
+                    foreach ($rows as $row) {
+                        $item = (int)$row['item_id'];
+                        $data = json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
+                        if (!$undo && !isset($members[$item])) $status = 'left_search';
+                        else $status = $this->write($uid,$run,$item,$data,$undo);
+                        $this->updateRow($id,$item,$status,$data);
+                    }
+                    return;
+                }
+                $next = $undo ? 'undone' : 'applied';
+            } else return;
+            $this->db->executeStatement('UPDATE '.self::RUN.' SET status=? WHERE id=?',[$next,$id]);
+        });
+    }
+
+    private function write(string $uid, array $run, int $item, array &$data, bool $undo): string {
+        try { $live = $this->batches->snapshot($uid,$item,true); }
+        catch (\OutOfBoundsException) { return 'unavailable'; }
+        $expected = $undo ? $data['afterRevision'] : $data['revision'];
+        if (!hash_equals($expected,InferenceChangeSet::fingerprint($live))) return 'changed';
+        $protection = $this->query('SELECT protected_fields_json FROM *PREFIX*library_items WHERE user_id=? AND id=?',[$uid,$item])[0]['protected_fields_json'];
+        if ($undo) {
+            if ($protection !== $data['afterProtection']) return 'changed';
+            $this->items->writeInferenceState($uid,$item,$data['restore'],$data['priorProtection']);
+            return 'undone';
+        }
+        foreach ($this->active($uid) as $other) {
+            if ($other['id'] === $run['id'] || !$this->matches($uid,$other['spec'],[$item])) continue;
+            $otherRow = $this->query('SELECT status FROM '.self::ROW.' WHERE run_id=? AND item_id=?',[$other['id'],$item])[0] ?? [];
+            if (($otherRow['status'] ?? '') === 'excluded') continue;
+            $otherResult = MagazineNamingRule::evaluate($other['spec'],$live);
+            if (MagazineNamingRule::disagree($data['values'],$otherResult['values'])) return 'overlap';
+        }
+        $sources = json_decode($live['state']['field_sources'] ?: '{}',true,64,JSON_THROW_ON_ERROR);
+        $write = [];
+        foreach ($data['changes'] as $field=>$change) {
+            $write[InferenceChangeSet::FIELDS[$field][0]] = $change['after'];
+            $sources[$field] = 'path-inference';
+        }
+        $write += ['metadata_source'=>'user','user_edited'=>'1','field_sources'=>json_encode($sources,JSON_THROW_ON_ERROR)];
+        $data['restore'] = array_intersect_key($live['state'],$write);
+        $data['priorProtection'] = $protection;
+        $data['afterProtection'] = json_encode(array_keys($data['changes']),JSON_THROW_ON_ERROR);
+        $this->items->writeInferenceState($uid,$item,$write,$data['afterProtection']);
+        $data['afterRevision'] = InferenceChangeSet::fingerprint($this->batches->snapshot($uid,$item,true));
+        return 'applied';
+    }
+
+    private function active(string $uid): array {
+        $rows = $this->query('SELECT id,spec FROM '.self::RUN.' WHERE user_id=? AND enabled=1 ORDER BY id',[$uid]);
+        foreach ($rows as &$row) $row['spec'] = json_decode($row['spec'],true,64,JSON_THROW_ON_ERROR);
+        return $rows;
+    }
+
+    /** Only actual scanner refreshes enqueue work, including a changed file's new path. */
+    public function scanned(string $uid, int $libraryFileId): void {
+        $rules = $this->query('SELECT id FROM '.self::RUN.' WHERE user_id=? AND enabled=1',[$uid]);
+        foreach ($rules as $rule) {
+            $this->db->insertIgnoreConflict('library_naming_events',['user_id'=>$uid,'run_id'=>$rule['id'],'file_id'=>$libraryFileId]);
+        }
+    }
+
+    private function consume(string $uid, string $id, int $file): void {
+        $this->transaction(function () use ($uid,$id,$file) {
+            if (!$this->db->executeStatement('DELETE FROM '.self::EVENTS.' WHERE user_id=? AND run_id=? AND file_id=?',[$uid,$id,$file])) return;
+            $run = $this->run($uid,$id,true);
+            if (!(int)$run['enabled']) return;
+            $item = (int)($this->query('SELECT id FROM *PREFIX*library_items WHERE user_id=? AND library_file_id=?',[$uid,$file])[0]['id'] ?? 0);
+            if (!$item || !$this->matches($uid,$run['spec'],[$item])) return;
+            $prior = $this->query('SELECT status FROM '.self::ROW.' WHERE run_id=? AND item_id=?',[$id,$item])[0]['status'] ?? '';
+            if (in_array($prior,['excluded','applied','ready'],true)) return;
+            try { $live = $this->batches->snapshot($uid,$item,true); }
+            catch (\OutOfBoundsException) { return; }
+            $data = MagazineNamingRule::evaluate($run['spec'],$live);
+            $status = $data['status'];
+            if ($status === 'ready') $status = $this->write($uid,$run,$item,$data,false);
+            if ($prior === '') $this->insertRow($id,$item,$status,$data);
+            else $this->updateRow($id,$item,$status,$data);
+        });
+    }
+
+    public function background(): void {
+        $deadline = microtime(true)+15;
+        do {
+            $runs = $this->query('SELECT id,user_id FROM '.self::RUN." WHERE status IN ('previewing','applying','undoing') ORDER BY created_at,id LIMIT 10");
+            foreach ($runs as $run) {
+                $this->advance($run['user_id'],$run['id']);
+                if (microtime(true)>=$deadline) return;
+            }
+            $events = $this->query('SELECT user_id,run_id,file_id FROM '.self::EVENTS.' ORDER BY user_id,file_id LIMIT 10');
+            foreach ($events as $event) {
+                $this->consume($event['user_id'],$event['run_id'],(int)$event['file_id']);
+                if (microtime(true)>=$deadline) return;
+            }
+        } while ($runs || $events);
+    }
+}
