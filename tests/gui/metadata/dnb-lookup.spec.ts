@@ -19,6 +19,7 @@ async function journey(page, testInfo) {
   await page.route(`**${base}/metadata-lookup/edition`, route => route.fulfill({ json: fixture.edition }))
   await page.goto(`/apps/library/?details=${fixture.itemId}&edit=1`)
   const lookup = page.locator('.library-metadata-lookup')
+  await lookup.locator('.library-lookup-options summary').click()
   await lookup.getByRole('combobox', { name: 'Provider', exact: true }).selectOption('dnb')
   expect(searches).toBe(0)
   await lookup.getByRole('button', { name: 'Search DNB (German National Library)', exact: true }).click()

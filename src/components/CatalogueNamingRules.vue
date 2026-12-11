@@ -136,7 +136,8 @@ onBeforeUnmount(() => { closed=true; clearTimeout(timer) })
     </template>
     <template v-else>
       <p><strong>{{ labels[run.status] }}</strong> · {{ run.spec.convention }} · {{ run.spec.fields }}
-        <template v-if="run.spec.groupLabel"> · {{ run.spec.groupLabel }}</template>\n        <template v-if="run.spec.filename"> · {{ t('library','Filename contains') }} “{{ run.spec.filename }}”</template>
+        <template v-if="run.spec.groupLabel"> · {{ run.spec.groupLabel }}</template>
+        <template v-if="run.spec.filename"> · {{ t('library','Filename contains') }} “{{ run.spec.filename }}”</template>
         <template v-if="run.spec.placeholder"> · {{ t('library','Placeholder') }} {{ run.spec.placeholder }}</template>
       </p>
       <p><span v-for="(count,status) in run.counts" :key="status"><template v-if="status!=='seed'">{{ labels[status] }} ({{ count }}) · </template></span></p>
