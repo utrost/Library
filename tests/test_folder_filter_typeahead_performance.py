@@ -28,7 +28,7 @@ def test_folder_filter_remains_a_sargable_exact_or_escaped_prefix_lookup():
     assert "`*PREFIX*library_files` `folder_filter`" in method
     assert "`folder_filter`.`user_id`" in method
     assert "`folder_filter`.`cached_path` =" in method
-    assert "`folder_filter`.`cached_path` LIKE" in method
+    assert "->like('folder_filter.cached_path', $prefixParameter)" in method
     assert "escapeLikeParameter($folderPrefix) . '%'" in method
     assert "LOWER(folder_filter.cached_path)" not in method
     assert "CONCAT(" not in method

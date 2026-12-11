@@ -33,6 +33,13 @@ const props = defineProps({
 })
 
 const item = ref(null)
+const folderPath = computed(() => {
+  const filePath = item.value?.cachedPath
+  if (!filePath?.startsWith('/') || filePath.endsWith('/')) return ''
+  return filePath.slice(0, filePath.lastIndexOf('/')) || '/'
+})
+const folderName = computed(() => folderPath.value.split('/').at(-1) || folderPath.value)
+const folderUrl = computed(() => `${props.catalogueUrl}?${new URLSearchParams({ folder: folderPath.value })}`)
 const context = ref(null)
 const nativeReaderUrl = computed(() => rustreaderLink(item.value, context.value?.file?.fileId, window.location.origin))
 const fileSize = computed(() => formatFileSize(item.value?.fileSize, document.documentElement.lang || 'en'))
@@ -888,6 +895,10 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
               </div>
             </details>
           </div>
+          <p v-if="!editingDetails && folderPath" class="library-full-details-folder">
+            <strong>{{ t('library', 'Folder') }}</strong>
+            <a :href="folderUrl" :title="folderPath"><bdi dir="auto">{{ folderName }}</bdi></a>
+          </p>
           <div v-if="!editingDetails && subjects.length" class="library-full-details-chips">
             <strong>{{ t('library', 'Subjects') }}</strong>
             <a v-for="subject in (expandedSubjects ? subjects : subjects.slice(0, 3))" :key="subject"
@@ -1115,6 +1126,8 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
 .library-title-review { border-inline-start: 3px solid var(--color-border); padding-inline-start: 12px; }
 .library-full-details-summary h1 { margin: 4px 0; overflow-wrap: anywhere; }
 .library-full-details-actions, .library-full-details-personal, .library-full-details-links { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0; }
+.library-full-details-folder { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 0 0.75rem; }
+.library-full-details-folder a { text-decoration: underline; }
 .library-full-details-lookup { margin-bottom: 20px; }
 .library-full-details-columns { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 20px; align-items: start; }
 .library-full-details-main { margin-bottom: 20px; min-width: 0; }

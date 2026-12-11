@@ -95,3 +95,37 @@ test('opens the exact subject from expanded book details @catalogue @detail', as
   await expect(page).toHaveURL(url => url.searchParams.get('subject') === subject && !url.searchParams.has('details'))
   await expect(page.locator('#library-subject-search')).toHaveValue(subject)
 })
+
+
+test('browses the containing folder from Book details @catalogue @detail', async ({ page }) => {
+  const itemId = requiredPositiveIntegerEnvironment('PW_ITEM_ID')
+  await login(page)
+  const response = await page.request.get(`/apps/library/items/${itemId}/sidebar`)
+  expect(response.ok()).toBe(true)
+  const { item } = await response.json() as { item: { title: string; cachedPath: string } }
+  const path = item.cachedPath.slice(0, item.cachedPath.lastIndexOf('/')) || '/'
+  const name = path.split('/').at(-1) || path
+  await page.goto(`/apps/library/?details=${itemId}`)
+  const folder = page.locator('.library-full-details-folder').getByRole('link', { name, exact: true })
+  await expect(folder).toHaveAttribute('title', path)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(folder).toBeInViewport()
+  await folder.click()
+
+  await expect(page).toHaveURL(url => url.searchParams.get('folder') === path && !url.searchParams.has('details'))
+  const trail = page.getByRole('navigation', { name: 'Folder path' })
+  await expect(trail.getByRole('link', { name: 'Shelves' })).toHaveAttribute('href', /[?&]shelves=1$/)
+  await expect(trail.locator('[aria-current="location"]')).toBeVisible()
+  await expect(page.locator('#library-catalogue').getByRole('link', { name: item.title, exact: true })).toBeAttached()
+
+  const ancestors = trail.getByRole('link')
+  if (await ancestors.count() > 1) {
+    const parent = path.slice(0, path.lastIndexOf('/')) || '/'
+    await ancestors.last().click()
+    await expect(page).toHaveURL(url => url.searchParams.get('folder') === parent)
+  }
+
+  await trail.getByRole('link', { name: 'Shelves' }).click()
+  await expect(page.locator('#library-shelves-landing')).toBeVisible()
+  await expect(page.locator('.library-shelf-tree-node').first()).toBeVisible()
+})
