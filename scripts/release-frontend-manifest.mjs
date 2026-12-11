@@ -24,6 +24,7 @@ export function releaseFrontendFiles(_version) {
     'css/ui-contract.css',
     `css/${styleAsset}.css`,
     'js/library-help.js',
+    'js/pdf-covers-v1.js',
     `js/${scriptAsset}.mjs`,
     'js/library-shell.js',
     'js/scan-progress-worker.js',

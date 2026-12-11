@@ -40,6 +40,7 @@ final class CoverThumbnailService {
     /** Bound concurrent cold PDF covers across all Library users and web workers. */
     public function acquirePdfRenderSlot(): ?string {
         $keys = [hash('sha256','library-pdf-render:0'), hash('sha256','library-pdf-render:1')];
+        if ($this->config?->getAppValue('library','pdf_render_slots','2') === '1') array_pop($keys);
         $deadline = hrtime(true) + 20_000_000_000;
         do {
             foreach ($keys as $key) {
