@@ -1357,6 +1357,7 @@ final class ItemService {
                 $qb->expr()->eq('f.root_id', 'r.id'), $qb->expr()->eq('f.user_id', 'r.user_id')
             ))
             ->where($qb->expr()->eq('i.user_id', $qb->createNamedParameter($userId)))
+            ->andWhere($qb->expr()->eq('r.enabled', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
             ->andWhere($qb->expr()->isNull('i.marked_for_deletion_at'))
             ->andWhere($qb->expr()->neq('f.scan_status', $qb->createNamedParameter('sidecar')))
             ->groupBy($shelfExpression)
@@ -1437,6 +1438,7 @@ final class ItemService {
                 $qb->expr()->isNull('i.marked_for_deletion_at'),
             ))
             ->where($qb->expr()->eq('r.user_id', $qb->createNamedParameter($userId)))
+            ->andWhere($qb->expr()->eq('r.enabled', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
             ->groupBy('r.id', 'r.path', $shelfExpression)
             ->orderBy('shelf', 'ASC')
             ->setMaxResults($limit)
@@ -1474,6 +1476,7 @@ final class ItemService {
         $root = $rootQb->select('r.path')->from('library_roots', 'r')
             ->where($rootQb->expr()->eq('r.id', $rootQb->createNamedParameter($rootId)))
             ->andWhere($rootQb->expr()->eq('r.user_id', $rootQb->createNamedParameter($userId)))
+            ->andWhere($rootQb->expr()->eq('r.enabled', $rootQb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
             ->executeQuery()->fetch();
         if ($root === false) return ['nodes' => [], 'hasMore' => false, 'nextOffset' => $offset];
         $rootPath = $this->normalizeShelfPath((string)$root['path']);
