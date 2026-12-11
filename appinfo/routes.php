@@ -244,6 +244,7 @@ return [
         ['name' => 'item#personalRating', 'url' => '/items/{itemId}/rating', 'verb' => 'POST'],
         ['name' => 'item#workflowStatus', 'url' => '/items/{itemId}/workflow-status', 'verb' => 'POST'],
         ['name' => 'item#forgetMissing', 'url' => '/items/{itemId}/forget-missing', 'verb' => 'POST'],
+        ['name' => 'cover#browser', 'url' => '/items/{itemId}/cover/browser', 'verb' => 'POST'],
         ['name' => 'cover#show', 'url' => '/items/{itemId}/cover', 'verb' => 'GET'],
         ['name' => 'cover#override', 'url' => '/items/{itemId}/cover/override', 'verb' => 'POST'],
         ['name' => 'cover#revert', 'url' => '/items/{itemId}/cover/revert', 'verb' => 'POST'],
