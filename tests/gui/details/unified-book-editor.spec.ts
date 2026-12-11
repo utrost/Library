@@ -227,11 +227,14 @@ test('compact identities wrap, select directly and discard on phones @details @m
   let searches = 0
   await page.route('**/apps/library/**', async route => {
     const request = route.request(), url = new URL(request.url())
+    if (url.pathname.endsWith('/metadata-lookup/last-run')) return route.fulfill({ json: { run: null } })
     if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method())) { writes++; return route.abort() }
     if (url.pathname.endsWith(`/items/${itemId}/sidebar`)) {
       const response = await route.fetch()
       const data = await response.json()
       Object.assign(data.item, {
+        title: `A long paperback title with several words about ${longName}`,
+        classifications: populated ? ['DDC: 823.92', 'Legacy notation'] : [],
         authorSyncStatus: 0, seriesSyncStatus: 0,
         publicationType: populated ? 'magazine' : 'other',
         printedIssue: populated ? 'No. 64' : '',
@@ -251,7 +254,24 @@ test('compact identities wrap, select directly and discard on phones @details @m
     }
     return route.continue()
   })
-  await page.goto(`/apps/library/?details=${itemId}&edit=1`)
+  await page.goto(`/apps/library/?details=${itemId}`)
+  const hero = page.locator('.library-full-details-hero')
+  const edit = hero.getByRole('button', { name: 'Edit details', exact: true })
+  await expect(hero.locator('h1')).toBeInViewport({ ratio: 1 })
+  await expect(hero.getByRole('link', { name: /^(Open|Resume reading)$/ })).toBeInViewport({ ratio: 1 })
+  await expect(edit).toBeInViewport({ ratio: 1 })
+  await expect(hero.getByRole('link', { name: 'Find book details', exact: true })).toBeInViewport({ ratio: 1 })
+  await hero.getByText('More actions', { exact: true }).click()
+  await expect(hero.locator('.library-details-more').getByRole('button', { name: 'Replace cover', exact: true })).toBeVisible()
+  await hero.getByText('More actions', { exact: true }).click()
+  const lookup = page.locator('.library-metadata-lookup')
+  await expect(lookup.locator('.library-lookup-query')).toContainText(longName)
+  await expect(lookup.getByRole('combobox', { name: 'Provider' })).toBeHidden()
+  await lookup.locator('summary').focus()
+  await page.keyboard.press('Enter')
+  await expect(lookup.getByRole('combobox', { name: 'Provider' })).toBeVisible()
+  await edit.focus()
+  await page.keyboard.press('Enter')
   const form = page.locator('#library-full-details-metadata-form')
   const panel = form.locator('.library-identity-panel')
   const coverDates = form.locator('details').filter({ has: page.getByText('Cover date options', { exact: true }) })
@@ -259,7 +279,18 @@ test('compact identities wrap, select directly and discard on phones @details @m
   const series = panel.locator('[aria-labelledby="library-full-details-series-heading"]')
   const genres = panel.locator('.library-genre-picker')
   await expect(panel.getByRole('heading')).toHaveText(['Authors', 'Series', 'Genres'])
+  await expect(form.getByRole('textbox', { name: 'Title', exact: true })).toBeFocused()
+  const view = hero.getByRole('button', { name: 'View details', exact: true })
+  await expect(view).toBeVisible()
+  await view.click()
+  await expect(form).toHaveCount(0)
+  await expect(edit).toBeFocused()
+  await page.goto(`/apps/library/?details=${itemId}&edit=1`)
+  await expect(form.getByRole('textbox', { name: 'Title', exact: true })).toBeInViewport()
+  await expect(form.getByRole('textbox', { name: 'Printed issue', exact: true })).toHaveCount(0)
   await expect(coverDates).toHaveCount(0)
+  const classifications = form.locator('fieldset.classifications')
+  await expect(classifications.getByRole('combobox', { name: 'Classification scheme' })).toHaveCount(0)
   await verifyFileMetadata(page, await snapshot(page, itemId))
   await expect(authors.getByRole('button', { name: 'Add author' })).toBeVisible()
   await expect(series.getByRole('button', { name: 'Choose series' })).toBeVisible()
@@ -269,6 +300,16 @@ test('compact identities wrap, select directly and discard on phones @details @m
   populated = true
   await page.reload()
   await expect(authors.getByRole('link')).toHaveCount(3)
+  await expect(form.getByRole('textbox', { name: 'Title', exact: true })).toBeInViewport()
+  const printedIssue = form.getByRole('textbox', { name: 'Printed issue', exact: true })
+  await expect(printedIssue).toHaveValue('No. 64')
+  await form.getByRole('combobox', { name: 'Type', exact: true }).selectOption('other')
+  await expect(printedIssue).toHaveValue('No. 64')
+  await form.getByRole('combobox', { name: 'Type', exact: true }).selectOption('magazine')
+  await expect(classifications).toContainText('Legacy notation')
+  await classifications.getByRole('button', { name: 'Edit classification: DDC: 823.92' }).click()
+  await expect(classifications.getByRole('textbox', { name: 'Notation', exact: true })).toHaveValue('823.92')
+  await classifications.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(coverDates.locator('summary')).toBeVisible()
   await expect(coverDates).not.toHaveAttribute('open')
   await coverDates.locator('summary').click()

@@ -186,3 +186,23 @@ it('leaves a single result requiring comparison when the candidate ISBN differs'
   expect(wrapper.get('.library-metadata-lookup-results button').text()).toBe('Compare edition')
   expect(wrapper.find('.library-metadata-lookup-review').exists()).toBe(false)
 })
+
+it('previews the complete default query and preserves an explicitly typed author', async () => {
+  const title = 'A long publication title that should remain readable before it is sent to a provider'
+  const item = { id: 1, title, creators: 'Unbekannt' }
+  const fetch = vi.fn().mockResolvedValue(response({ results: [] }))
+  vi.stubGlobal('fetch', fetch)
+  const wrapper = mount(MetadataLookup, { props: {
+    item, draft: { authorLinks: [{ id: 7, name: 'Unbekannt' }] }, baseUrl: '/book', requestToken: 'fixture',
+  } })
+  expect(wrapper.get('.library-lookup-query').text()).toContain(title)
+  expect(wrapper.get('.library-lookup-query').text()).not.toContain('Unbekannt')
+  expect(wrapper.get('details').element.open).toBe(false)
+  expect(fetch).not.toHaveBeenCalled()
+  wrapper.get('details').element.open = true
+  await wrapper.findAll('.library-lookup-inputs input')[1].setValue('Unbekannt')
+  await wrapper.setProps({ item: { ...item, metadataRevision: 'next' } })
+  expect(wrapper.get('.library-lookup-query').text()).toContain('Unbekannt')
+  await wrapper.get('form').trigger('submit')
+  expect(fetch.mock.calls[0][1].body.get('author')).toBe('Unbekannt')
+})
