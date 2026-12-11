@@ -31,8 +31,8 @@ use Throwable;
 
 class PageController extends Controller {
     private const APP_VERSION = '0.5.0-rc.1';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-5-0-rc-1-book-details-v25';
-    public const VUE_STYLE_ASSET = 'library-vue-0-5-0-rc-1-book-details-v25';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-5-0-rc-1-folder-navigation-v26';
+    public const VUE_STYLE_ASSET = 'library-vue-0-5-0-rc-1-folder-navigation-v26';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -686,6 +686,7 @@ class PageController extends Controller {
             'activeFilters' => $activeFilters,
             'rootCount' => count($roots),
             'enabledRootCount' => count(array_filter($roots, static fn (array $root): bool => (bool)($root['enabled'] ?? false))),
+            'folderTrail' => $this->folderTrail($activeFilters['folder'], $roots, $catalogueRootUrl),
             'catalogueRootUrl' => $catalogueRootUrl,
             'homeUrl' => $catalogueRootUrl . '?home=1',
             'shelvesUrl' => $catalogueRootUrl . '?shelves=1',
@@ -751,6 +752,31 @@ class PageController extends Controller {
             $collection['count'] = $this->itemService->countCatalogue($userId, $filters);
             return $collection;
         }, $this->savedCollectionService->listCollections($userId));
+    }
+
+    /** @return list<array{label:string,url:string}> */
+    private function folderTrail(string $folder, array $roots, string $catalogueUrl): array {
+        $folder = str_replace('\\', '/', $folder);
+        $folder = $folder === '/' ? '/' : rtrim($folder, '/');
+        if ($folder === '') return [];
+
+        $shelf = null;
+        foreach ($roots as $root) {
+            $path = (string)$root['path'];
+            if ($folder !== $path && !str_starts_with($folder, rtrim($path, '/') . '/')) continue;
+            if ($shelf === null || strlen($path) > strlen($shelf['path'])) $shelf = $root;
+        }
+
+        $path = $shelf['path'] ?? $folder;
+        $name = $path === '/' ? $path : basename($path);
+        $trail = [['label' => $shelf['label'] ?? $name, 'url' => $catalogueUrl . '?' . http_build_query(['folder' => $path])]];
+        $relative = ltrim(substr($folder, strlen($path)), '/');
+        if ($relative === '') return $trail;
+        foreach (explode('/', $relative) as $segment) {
+            $path = rtrim($path, '/') . '/' . $segment;
+            $trail[] = ['label' => $segment, 'url' => $catalogueUrl . '?' . http_build_query(['folder' => $path])];
+        }
+        return $trail;
     }
 
     /** @return array<int, array<string, mixed>> */

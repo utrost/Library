@@ -646,7 +646,9 @@ const isYearDiscoveryPage = computed(() => catalogueState.discoveryPage === 'yea
 const isCreatorDiscoveryPage = computed(() => catalogueState.discoveryPage === 'creator')
 const isDiscoveryPage = computed(() => isPublicationDiscoveryPage.value || isYearDiscoveryPage.value || isCreatorDiscoveryPage.value)
 const discoveryTitle = computed(() => catalogueState.discoveryTitle || activeFilters.publication || activeFilters.year || activeFilters.creator || '')
-const catalogueHeading = computed(() => isDiscoveryPage.value ? discoveryTitle.value : t('library', 'All publications'))
+const folderTrail = computed(() => catalogueState.folderTrail || [])
+const catalogueHeading = computed(() => isDiscoveryPage.value ? discoveryTitle.value
+  : (folderTrail.value.length ? t('library', 'Folder') : t('library', 'All publications')))
 const discoveryKindLabel = computed(() => isCreatorDiscoveryPage.value ? t('library', 'Author') : (isYearDiscoveryPage.value ? t('library', 'Publication year') : t('library', 'Publication / periodical')))
 const rootCount = computed(() => Number(catalogueState.rootCount || 0))
 const enabledRootCount = computed(() => Number(catalogueState.enabledRootCount || 0))
@@ -1584,6 +1586,7 @@ function applyCatalogueState(nextState) {
       catalogueState[key] = nextState[key]
     }
   }
+  catalogueState.folderTrail = nextState.folderTrail || []
   catalogueState.activeFilters = nextState.activeFilters || {}
   Object.assign(activeFilters, activeFilterDefaults, catalogueState.activeFilters)
   activeFilters.view = normalizeCatalogueView(activeFilters.view)
@@ -2609,6 +2612,17 @@ async function toggleStar(item, event) {
     <header class="library-catalogue-header">
       <p v-if="isDiscoveryPage" class="library-muted library-catalogue-eyebrow">{{ discoveryKindLabel }}</p>
       <h2 id="library-catalogue-heading" ref="catalogueHeadingElement" tabindex="-1">{{ catalogueHeading }}</h2>
+      <nav v-if="folderTrail.length" class="library-folder-trail" :aria-label="t('library', 'Folder path')">
+        <ol>
+          <li><a :href="shelvesUrl">{{ t('library', 'Shelves') }}</a></li>
+          <li v-for="(folder, index) in folderTrail" :key="folder.url">
+            <span aria-hidden="true">/</span>
+            <strong v-if="index === folderTrail.length - 1" aria-current="location"><bdi dir="auto">{{ folder.label }}</bdi></strong>
+            <a v-else :href="folder.url"><bdi dir="auto">{{ folder.label }}</bdi></a>
+          </li>
+        </ol>
+        <small class="library-muted">{{ t('library', 'Includes subfolders') }}</small>
+      </nav>
     </header>
     <form class="library-catalogue-search" role="search" @submit.prevent="applyAllSearchFilters">
       <input v-for="filter in batchHiddenFilters.filter(entry => !['q', 'searchScope'].includes(entry.key))" :key="filter.key" type="hidden" :name="filter.key" :value="filter.value">
@@ -4626,6 +4640,22 @@ async function toggleStar(item, event) {
 .library-catalogue-header {
   gap: 0.25rem 0.75rem;
   margin-bottom: 0.35rem;
+}
+
+.library-folder-trail,
+.library-folder-trail ol,
+.library-folder-trail li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem;
+  overflow-wrap: anywhere;
+}
+
+.library-folder-trail ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 
 .library-catalogue-header h2,
