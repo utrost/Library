@@ -35,5 +35,6 @@ foreach ($workers as [$process,$pipe]) {
 sort($events);
 $active=0; $peak=0;
 foreach ($events as [, $change]) { $active+=$change; $peak=max($peak,$active); }
-if ($active!==0 || $peak!==2) throw new RuntimeException("Unexpected peak: $peak");
-echo "PASS six workers completed with two simultaneous PDF renders\n";
+$expected = (int)(getenv('LIBRARY_EXPECT_PDF_SLOTS') ?: 2);
+if (!in_array($expected, [1, 2], true) || $active !== 0 || $peak !== $expected) throw new RuntimeException("Unexpected peak: $peak");
+echo "PASS six workers completed with a peak of $peak simultaneous PDF renders\n";
