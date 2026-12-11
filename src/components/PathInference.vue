@@ -6,6 +6,7 @@ import { generateUrl } from '@nextcloud/router'
 import { detailsReturnContext } from '../details-return.js'
 import { inferPath } from '../path-inference.js'
 import { inferRule, newRule, pathParts } from '../path-inference-rule.js'
+import MagazineIssues from './MagazineIssues.vue'
 import InferenceAnalysis from './InferenceAnalysis.vue'
 import InferencePart from './InferencePart.vue'
 import InferencePatterns from './InferencePatterns.vue'
@@ -131,6 +132,7 @@ onBeforeUnmount(() => { clearTimeout(folderSearchTimer); folderChoiceGeneration+
       </div>
 
     </section>
+    <MagazineIssues v-if="scope" :key="JSON.stringify([loadedRootId,loadedFolder])" :items="items" :request-token="requestToken" :scope="scope" :disabled="busy || scopePending" @changed="load(page,true)" />
     <section v-if="items.length" class="library-inference-step">
       <details class="library-inference-configuration">
       <summary><h2>{{ t('library', '2. Configure patterns') }}</h2></summary>

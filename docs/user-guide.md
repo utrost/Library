@@ -63,6 +63,7 @@ Library owns:
 - editable publication metadata;
 - field-level scanner candidates and provenance for reset/review workflows;
 - provenance and scan diagnostics;
+- internet metadata lookup with edition review and catalogue save;
 - a database-backed item query for catalogue search, filters, sorting, facets and pagination;
 - bounded server-backed Home and Shelves summaries with lazy shelf-tree children;
 - same-origin cover routes with preview/CBZ/placeholder diagnostics;
@@ -84,7 +85,6 @@ Library does **not** own:
 - built-in PDF or comic reading;
 - named passage bookmarks or annotations;
 - a built-in OCR engine or full-text document search;
-- internet metadata lookup;
 - OPDS, Kobo or Kindle sync;
 - AI classification;
 - a shared global collection manager;
@@ -140,7 +140,9 @@ Beside the cover, you can open the book, edit its details, add it to a list or s
 
 A PDF can carry an ISBN as its embedded document title even after the file has been renamed. Library imports the embedded title in preference to the filename. **Review title** compares that saved value with the current cached filename. **Apply** saves the proposed catalogue correction. **Edit** opens the fields for a manual correction. The original scanner value remains available in **Imported metadata and scan suggestions**. Field coverage counts populated fields. A fully populated book can still need a title correction.
 
-**Find book details** uses a saved ISBN when possible and can suggest a checksum-valid ISBN from the title. Check the editable query and provider before choosing **Search**. Opening the editor preserves your draft and contacts no external provider. Choose an edition, stage the fields you want and save. This works one book at a time without a catalogue scan.
+**Book details** places **Authors**, **Series** and **Genres** below the title and subtitle. For periodicals, expand **Cover date options** to store the words printed on the cover and the end of a date range. For a March–April 2017 issue, use `2017-03` as the publication date and `2017-04` as the cover date end.
+
+**Metadata lookup** is available just below the book summary. Check the prefilled ISBN or title and author, choose a provider, then select **Search**. A single exact ISBN match opens the comparison automatically. For other results, choose **Compare edition**. Missing details are preselected for review. Choose **Save selected details** to update the catalogue, or **Stage selected details** to keep the suggestions in your book draft.
 
 In both Covers and List, **Next** and **Previous** show the first row of the newly loaded page. Keyboard navigation continues from its results bar.
 
@@ -847,7 +849,7 @@ Add `--front-matter` for a separate review of likely EPUB title and copyright me
 
 ### Saving a provider result to the book file
 
-In **Book details → Find book details**, select Google Books or Library of Congress, choose an edition and stage its fields. **Save book details** updates the catalogue. When a staged field can be embedded in the current local EPUB or PDF, **Save to catalogue and file** also queues a file update. It runs with the background jobs. A lookup can finish even if the source is on read-only storage.
+Under **Metadata lookup**, select Google Books or Library of Congress and review an edition. **Save selected details** updates the catalogue directly. To also update an eligible local EPUB or PDF, choose **Stage selected details**, then **Save to catalogue and file**. That queues a file update for the background jobs.
 
 Title, publisher, publication date, language, subjects and newly approved edition identifiers can travel with the file. LoC can also supply Dewey and LC classification codes. The writers merge these into the same embedded bibliography used by import. Existing unrelated bibliography keys and the primary identifier are preserved. Provider descriptions, subtitles and cover art remain catalogue-only in this workflow. Book history and credentials stay on the server.
 

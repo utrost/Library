@@ -90,8 +90,14 @@ final class InferenceController extends Controller {
             } catch (\OCP\Files\NotFoundException|\OCP\Files\NotPermittedException $e) { continue; }
             $snapshot = $snapshots[(int)$row['id']] ?? null; if ($snapshot === null) continue;
             $row = array_replace($row, $snapshot['state']);
-            $items[] = ['revision' => \OCA\Library\Service\InferenceChangeSet::fingerprint($snapshot), 'id' => (int)$row['id'], 'path' => substr($row['cached_path'], strlen($prefix)), 'modifiedAt' => (int)$row['mtime'], 'fileType' => strtoupper((string)$row['extension']), 'current' => [
+            $relative = substr($row['cached_path'], strlen(rtrim($snapshot['file']['rootPath'], '/')) + 1);
+            $magazine = [];
+            foreach (['literal','month','issue'] as $choice) {
+                $magazine[$choice] = \OCA\Library\Metadata\MagazineIssue::read($relative, $choice);
+            }
+            $items[] = ['magazine'=>$magazine,'revision' => \OCA\Library\Service\InferenceChangeSet::fingerprint($snapshot), 'id' => (int)$row['id'], 'path' => substr($row['cached_path'], strlen($prefix)), 'modifiedAt' => (int)$row['mtime'], 'fileType' => strtoupper((string)$row['extension']), 'current' => [
                 'title' => $row['title'], 'subtitle' => $row['subtitle'], 'author' => $row['creators'], 'authors' => \OCA\Library\Service\AuthorNames::read($row['authors_json'] ?? null, $row['creators']),
+                'printedIssue'=>$row['printed_issue'], 'coverDateEnd'=>$row['cover_date_end'], 'coverDateLabel'=>$row['cover_date_label'], 'publicationDate'=>$row['publication_date'],
                 'series' => $row['series_name'], 'seriesNumber' => $row['series_number'], 'genre' => $row['genre'], 'year' => substr((string)$row['publication_date'], 0, 4),
                 'language' => $row['language'], 'publisher' => $row['publisher'],
                 'isbn' => implode('; ', array_column(array_values(array_filter(json_decode($row['identifiers_json'] ?: '[]', true) ?: [], static fn(array $entry): bool => $entry['scheme'] === 'isbn')), 'displayValue')),

@@ -233,6 +233,11 @@ test('compact identities wrap, select directly and discard on phones @details @m
       const data = await response.json()
       Object.assign(data.item, {
         authorSyncStatus: 0, seriesSyncStatus: 0,
+        publicationType: populated ? 'magazine' : 'other',
+        printedIssue: populated ? 'No. 64' : '',
+        publicationDate: populated ? '2017-03' : '2004-04-03',
+        coverDateLabel: populated ? 'March–April 2017' : '',
+        coverDateEnd: populated ? '2017-04' : '',
         canonicalAuthors: populated ? [1, 2, 3].map(id => ({ id, name: `${longName} ${id}` })) : [],
         canonicalSeries: populated ? [{ id: 1, name: longName, part: '1.0' }] : [],
         canonicalGenres: populated ? [1, 2, 3].map(id => ({ id, name: `Long genre classification ${id}` })) : [],
@@ -247,11 +252,14 @@ test('compact identities wrap, select directly and discard on phones @details @m
     return route.continue()
   })
   await page.goto(`/apps/library/?details=${itemId}&edit=1`)
-  const panel = page.locator('.library-identity-panel')
+  const form = page.locator('#library-full-details-metadata-form')
+  const panel = form.locator('.library-identity-panel')
+  const coverDates = form.locator('details').filter({ has: page.getByText('Cover date options', { exact: true }) })
   const authors = panel.locator('[aria-labelledby="library-full-details-authors-heading"]')
   const series = panel.locator('[aria-labelledby="library-full-details-series-heading"]')
   const genres = panel.locator('.library-genre-picker')
   await expect(panel.getByRole('heading')).toHaveText(['Authors', 'Series', 'Genres'])
+  await expect(coverDates).toHaveCount(0)
   await verifyFileMetadata(page, await snapshot(page, itemId))
   await expect(authors.getByRole('button', { name: 'Add author' })).toBeVisible()
   await expect(series.getByRole('button', { name: 'Choose series' })).toBeVisible()
@@ -261,6 +269,12 @@ test('compact identities wrap, select directly and discard on phones @details @m
   populated = true
   await page.reload()
   await expect(authors.getByRole('link')).toHaveCount(3)
+  await expect(coverDates.locator('summary')).toBeVisible()
+  await expect(coverDates).not.toHaveAttribute('open')
+  await coverDates.locator('summary').click()
+  await expect(coverDates.getByRole('textbox', { name: 'Cover date wording' })).toHaveValue('March–April 2017')
+  await expect(coverDates.getByRole('textbox', { name: 'Cover date end' })).toHaveValue('2017-04')
+  await coverDates.locator('summary').click()
   const assertFits = async () => expect(await panel.locator('button,a,input,[role="listbox"]').evaluateAll(nodes => nodes.filter(node => {
     const box = node.getBoundingClientRect()
     return box.width > 0 && (box.left < 0 || box.right > innerWidth + 1)
@@ -285,6 +299,7 @@ test('compact identities wrap, select directly and discard on phones @details @m
   await series.getByRole('option').first().click()
   await series.getByRole('textbox', { name: 'Part in series' }).fill('2.5')
   await expect(series.getByRole('link', { name: 'Selected series', exact: true })).toBeVisible()
+  await series.getByRole('textbox', { name: 'Part in series' }).press('Enter')
   await genres.getByRole('button', { name: 'Remove genre: Long genre classification 1', exact: true }).click()
   const genreSearch = genres.getByRole('combobox', { name: 'Add a genre' })
   await genreSearch.fill('Sel')

@@ -14,7 +14,6 @@ async function journey(page, testInfo) {
   await page.route(`**/api/metadata-batches/${fixture.job.id}/books/${fixture.itemId}/cover-preview`, route => route.fulfill({ json: fixture.job }))
   await page.goto(`/apps/library/?details=${fixture.itemId}&edit=1`)
   const lookup = page.locator('.library-metadata-lookup')
-  await lookup.locator('summary').click()
   await lookup.getByRole('button', { name: 'Search Open Library', exact: true }).click()
   await lookup.getByRole('button', { name: /Compare edition OL1M/ }).click()
   const beforeImage = await (await page.request.get(`${base}/cover?refresh=1`)).body()

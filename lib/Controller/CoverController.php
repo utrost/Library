@@ -68,11 +68,11 @@ class CoverController extends Controller {
     #[NoCSRFRequired]
     public function show(int $itemId): DataDownloadResponse {
         $user = $this->userSession->getUser();
-        return $this->coverForAccount($user?->getUID() ?? '', $itemId, $this->isRefreshRequest());
+        return $this->coverForAccount($user?->getUID() ?? '', $itemId, $this->isRefreshRequest(), $this->request->getParam('cachedOnly') === '1');
     }
 
     /** Called with an authenticated account identity, never a request parameter. */
-    public function coverForAccount(string $userId, int $itemId, bool $refreshRequested = false): DataDownloadResponse {
+    public function coverForAccount(string $userId, int $itemId, bool $refreshRequested = false, bool $cachedOnly = false): DataDownloadResponse {
         $this->coverStartedAt = $this->clock->now();
         $this->thumbnailContext = null;
         $this->thumbnailHit = false;
@@ -92,6 +92,11 @@ class CoverController extends Controller {
         $cacheVersion = in_array(strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)), ['cbz', 'cbr', 'cb7'], true) ? 'v3-comic|' : 'v2|';
         $revision = hash('sha256', $cacheVersion . $file->getId() . '|' . $file->getEtag() . '|' . $source['cover_revision']);
         $this->thumbnailContext = [$userId, $itemId, $revision];
+        if ($cachedOnly) {
+            if ($this->thumbnails?->enabled() && ($response = $this->cachedCover()) !== null) return $response;
+            $this->thumbnailContext = null;
+            return $this->buildCover($userId, $itemId, $file, false, true);
+        }
         if ($this->thumbnails === null || !$this->thumbnails->enabled()) {
             return $this->buildCover($userId, $itemId, $file, $refreshRequested);
         }
@@ -129,7 +134,7 @@ class CoverController extends Controller {
             $cached['reason'], $cached['status'] === 'placeholder' ? 300 : 3600, $this->isRefreshRequest());
     }
 
-    private function buildCover(string $userId, int $itemId, File $file, bool $refreshRequested): DataDownloadResponse {
+    private function buildCover(string $userId, int $itemId, File $file, bool $refreshRequested, bool $cachedOnly = false): DataDownloadResponse {
         $qb = $this->db->getQueryBuilder();
         $result = $qb->select('cover_override_data', 'cover_override_mime_type')->from('library_items')
             ->where($qb->expr()->eq('id', $qb->createNamedParameter($itemId)))
@@ -143,6 +148,8 @@ class CoverController extends Controller {
                 'library-cover-manual-' . $itemId . '.' . $this->coverExtension($mime), $mime,
                 'manual-cover', 'manual-cover-upload', 3600, $refreshRequested);
         }
+
+        if ($cachedOnly) return $this->placeholderResponse($this->coverInitials($file->getName()), 'cover-not-cached');
 
         if (in_array(strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)), ['cbr', 'cb7'], true)) {
             $signature = $this->comicSignature($file);
