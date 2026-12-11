@@ -14,6 +14,7 @@ use OCP\AppFramework\Http\DataDownloadResponse;
 use OCP\AppFramework\Http\RedirectResponse;
 use OCA\Library\Service\ArchiveCoverService;
 use OCA\Library\Service\CoverThumbnailService;
+use OCA\Library\Service\PdfFirstPageCover;
 use OCA\Library\Service\EpubCoverReader;
 use OCA\Library\Service\ItemService;
 use OCA\Library\Service\FileIndexService;
@@ -57,6 +58,7 @@ class CoverController extends Controller {
         ?ManualCoverUploadService $manualCoverUploadService = null,
         ?SecurityAuditLogger $securityAudit = null,
         private ?CoverThumbnailService $thumbnails = null,
+        private ?PdfFirstPageCover $pdfFirstPage = null,
     ) {
         parent::__construct($appName, $request);
         $this->securityAudit = $securityAudit;
@@ -100,7 +102,8 @@ class CoverController extends Controller {
         if ($this->thumbnails === null || !$this->thumbnails->enabled()) {
             return $this->buildCover($userId, $itemId, $file, $refreshRequested);
         }
-        if (!$refreshRequested && ($response = $this->cachedCover()) !== null) {
+        $retryPdf = $this->pdfFirstPage !== null && $file->getMimeType() === 'application/pdf';
+        if (!$refreshRequested && ($response = $this->cachedCover($retryPdf)) !== null) {
             return $response;
         }
 
@@ -115,7 +118,7 @@ class CoverController extends Controller {
             return $response;
         }
         try {
-            if ((!$refreshRequested || $lock['waited']) && ($response = $this->cachedCover()) !== null) {
+            if ((!$refreshRequested || $lock['waited']) && ($response = $this->cachedCover($retryPdf)) !== null) {
                 return $response;
             }
             return $this->buildCover($userId, $itemId, $file, $refreshRequested);
@@ -124,9 +127,9 @@ class CoverController extends Controller {
         }
     }
 
-    private function cachedCover(): ?DataDownloadResponse {
+    private function cachedCover(bool $retryPdf = false): ?DataDownloadResponse {
         $cached = $this->thumbnails->get(...$this->thumbnailContext);
-        if ($cached === null) {
+        if ($cached === null || ($retryPdf && $cached['status'] === 'placeholder' && in_array($cached['reason'], ['preview-error','preview-unavailable'], true))) {
             return null;
         }
         $this->thumbnailHit = true;
@@ -163,8 +166,10 @@ class CoverController extends Controller {
             return $this->rarCover($file, $itemId);
         }
 
+        $previewAvailable = false;
         try {
-            if ($this->previewManager->isAvailable($file)) {
+            $previewAvailable = $this->previewManager->isAvailable($file);
+            if ($previewAvailable) {
                 $preview = $this->previewManager->getPreview($file, 360, 520, true, IPreview::MODE_COVER);
                 return $this->coverResponse(
                     $preview->getContent(),
@@ -179,6 +184,17 @@ class CoverController extends Controller {
         } catch (Throwable $e) {
             // Fall through to CBZ first-image cover or SVG placeholder.
             $previewError = 'preview-error';
+        }
+
+        if ($previewAvailable && $this->pdfFirstPage !== null && $file->getMimeType() === 'application/pdf') {
+            try {
+                $image = $this->pdfFirstPage->render($file);
+                if ($image !== null) return $this->coverResponse($image, 'library-cover-'.$itemId.'.jpg', 'image/jpeg',
+                    'preview', 'pdf-first-page', 3600, $refreshRequested);
+            } catch (Throwable) {
+                // Source access and renderer failures retain the short-lived placeholder.
+            }
+            return $this->placeholderResponse($this->coverInitials($file->getName()), 'pdf-first-page-unavailable');
         }
 
         $epubCover = $this->extractEpubCover($file, $itemId);
