@@ -38,6 +38,7 @@ final class ItemPageController extends Controller {
         private ?IFactory $l10nFactory = null,
         private ?MetadataBatchService $lookup = null,
         private ?\OCA\Library\Reader\ReadingActivity $readingActivity = null,
+        private ?\OCA\Library\Service\BrowserPdfCover $browserPolicy = null,
     ) {
         parent::__construct($appName, $request);
     }
@@ -60,7 +61,7 @@ final class ItemPageController extends Controller {
         $item['readingActivity'] = $item['readingActivities'][0] ?? null;
         $item['reviewRevision'] = \OCA\Library\Service\CurationInboxService::revision($item);
         $item['hasManualCover'] = trim((string)($item['coverOverrideData'] ?? '')) !== '';
-        $item['coverUrl'] = $this->urlGenerator->linkToRoute('library.cover.show', ['itemId' => $id, 'v' => $item['coverCacheRevision'] ?? '']);
+        $item['coverUrl'] = $this->urlGenerator->linkToRoute('library.cover.show', ['itemId' => $id, 'v' => $item['coverCacheRevision'] ?? '', 'portable'=>($this->browserPolicy?->enabled() && strtolower($item['extension']??'')==='pdf') ? '1' : null]);
         $item['detailsUrl'] = $this->urlGenerator->linkToRoute('library.page.index') . '?details=' . $id;
         $item['updateUrl'] = $this->urlGenerator->linkToRoute('library.item.update', ['itemId' => $id]);
         $item['openUrl'] = $this->urlGenerator->linkToRoute('library.item.open', ['itemId' => $id]);

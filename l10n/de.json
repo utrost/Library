@@ -2495,7 +2495,27 @@
         "Some metadata could not be compared.": "Einige Metadaten konnten nicht verglichen werden.",
         "Sparse page": "Seite mit wenig Inhalt",
         "The source has changed since its assessment.": "Die Quelldatei hat sich seit der Bewertung geändert.",
-        "Unchecked": "Ungeprüft"
+        "Unchecked": "Ungeprüft",
+        "Generate missing PDF covers in the browser": "Fehlende PDF-Cover im Browser erzeugen",
+        "Simultaneous server PDF renders": "Gleichzeitige PDF-Vorschauen auf dem Server",
+        "PDF book ID from the details link": "PDF-Buch-ID aus dem Detailseitenlink",
+        "Test PDF covers": "PDF-Cover testen",
+        "A password is required to generate this PDF cover.": "Für dieses PDF-Cover ist ein Passwort erforderlich.",
+        "This storage cannot supply bounded reads for a PDF of this size.": "Dieser Speicher unterstützt für PDFs dieser Größe kein begrenztes Lesen.",
+        "Page one exceeds the browser cover transfer limit.": "Die erste Seite überschreitet das Übertragungslimit für Browser-Cover.",
+        "Page one exceeded the browser rendering time limit.": "Die erste Seite hat das Zeitlimit für die Darstellung im Browser überschritten.",
+        "Browser PDF covers or thumbnail caching are disabled.": "Browser-PDF-Cover oder Vorschauspeicher sind deaktiviert.",
+        "PDF previews are unavailable for this file or mount.": "Für diese Datei oder diesen Speicher sind keine PDF-Vorschauen verfügbar.",
+        "The PDF changed. Reopen this book to try again.": "Die PDF-Datei wurde geändert. Öffnen Sie das Buch erneut.",
+        "The preview service is busy. Reopen the book to retry.": "Der Vorschaudienst ist ausgelastet. Öffnen Sie das Buch erneut.",
+        "The thumbnail cache could not retain this cover.": "Dieses Cover konnte nicht im Vorschauspeicher abgelegt werden.",
+        "The browser could not render the first page of this PDF.": "Der Browser konnte die erste Seite dieses PDFs nicht darstellen.",
+        "PDF cover is ready.": "Das PDF-Cover ist bereit.",
+        "Testing PDF cover…": "PDF-Cover wird getestet…",
+        "This book has a manual cover. Choose another PDF.": "Dieses Buch hat ein manuelles Cover. Wählen Sie ein anderes PDF.",
+        "The server rendered a PDF cover.": "Der Server hat ein PDF-Cover erzeugt.",
+        "Testing the browser fallback…": "Cover-Erzeugung im Browser wird getestet…",
+        "The server could not extract page one within its PDF cover limits.": "Der Server konnte die erste Seite innerhalb der PDF-Cover-Limits nicht extrahieren."
     },
     "pluralForm": "nplurals=2; plural=(n != 1);"
 }

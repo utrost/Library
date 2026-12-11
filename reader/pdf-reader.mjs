@@ -3,20 +3,37 @@ import * as engine from './pdfjs/pdf.mjs'
 const asset = path => new URL('./pdfjs/' + path, import.meta.url).href
 engine.GlobalWorkerOptions.workerSrc = asset('pdf.worker.mjs')
 
-export async function openPdf(config, ui) {
+export async function openPdf(config, ui, options = {}) {
     const controller = new AbortController()
+    let remaining = options.byteBudget ?? Infinity
+    options.signal?.throwIfAborted()
+    const cancel = () => controller.abort()
+    options.signal?.addEventListener('abort', cancel, {once:true})
     async function bytes(begin, end) {
+        if (end - begin > remaining) throw Error('range-budget')
+        remaining -= end - begin
         const response = await fetch(config.bytes, {signal: controller.signal, headers: {Range: 'bytes=' + begin + '-' + (end - 1)}})
         if (response.status !== 206 || response.headers.get('Content-Range') !== 'bytes ' + begin + '-' + (end - 1) + '/' + config.size) {
+            // Cancel an unexpected full response before consuming its body.
+            if (response.ok || (options.byteBudget && !response.headers.get('Content-Type')?.includes('application/json'))) {
+                await response.body?.cancel()
+                throw Error('range')
+            }
             const error = await response.json().catch(() => ({}))
             throw Error(error.error || 'range')
+        }
+        if (options.byteBudget && Number(response.headers.get('Content-Length')) !== end - begin) {
+            await response.body?.cancel()
+            throw Error('range')
         }
         const data = new Uint8Array(await response.arrayBuffer())
         if (data.length !== end - begin) throw Error('range')
         return data
     }
     const chunk = 65536
-    const initial = await bytes(0, Math.min(config.size, chunk))
+    let initial
+    try { if (!options.data) initial = await bytes(0, Math.min(config.size, chunk)) }
+    catch (error) { options.signal?.removeEventListener('abort',cancel); throw error }
     let loading
     let failure
     const failed = new Promise((_, reject) => { failure = reject })
@@ -24,7 +41,7 @@ export async function openPdf(config, ui) {
         async requestDataRange(begin, end) {
             try {
                 // PDF.js expects one response for each requested interval. Cap its allocation too.
-                if (end - begin > 32 * 1024 * 1024) throw Error('range-budget')
+                if (end - begin > remaining || end - begin > 32 * 1024 * 1024) throw Error('range-budget')
                 const result = new Uint8Array(end - begin)
                 for (let offset = begin; offset < end; offset += 524288) {
                     result.set(await bytes(offset, Math.min(end, offset + 524288)), offset - begin)
@@ -39,14 +56,19 @@ export async function openPdf(config, ui) {
         }
         abort() { controller.abort() }
     }
-    loading = engine.getDocument({range: new Transport(config.size, initial, true), rangeChunkSize: chunk,
+    const input = options.data ? {data: options.data} : {range: new Transport(config.size, initial, true)}
+    loading = engine.getDocument({...input, rangeChunkSize: chunk,
         disableAutoFetch: true, disableStream: true, isEvalSupported: false, enableXfa: false,
         wasmUrl: asset('wasm/'), cMapUrl: asset('cmaps/'), cMapPacked: true, standardFontDataUrl: asset('standard_fonts/'),
         iccUrl: asset('iccs/'), maxImageSize: 40000000, canvasMaxAreaInBytes: 32 << 20})
+    const interrupt = () => { failure(Error('cancelled')); void loading.destroy() }
+    options.signal?.addEventListener('abort', interrupt, {once:true})
     loading.onPassword = ui.password
     let doc
     try { doc = await Promise.race([loading.promise, failed]) }
     catch (error) {
+        options.signal?.removeEventListener('abort', interrupt)
+        options.signal?.removeEventListener('abort', cancel)
         await loading.destroy()
         if (/array buffer allocation|invalid typed array length|out of memory/i.test(error.message)) throw Error('pdf-memory')
         throw error
@@ -83,5 +105,9 @@ export async function openPdf(config, ui) {
         await layer.render()
         return {viewport, layer, container, text: layer.textContentItemsStr.join(' ').trim()}
     }
-    return {doc, draw, count: doc.numPages, close: () => loading.destroy()}
+    return {doc, draw, count: doc.numPages, close: () => {
+        options.signal?.removeEventListener('abort', interrupt)
+        options.signal?.removeEventListener('abort', cancel)
+        return loading.destroy()
+    }}
 }

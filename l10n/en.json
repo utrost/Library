@@ -2495,7 +2495,27 @@
         "Some metadata could not be compared.": "Some metadata could not be compared.",
         "Sparse page": "Sparse page",
         "The source has changed since its assessment.": "The source has changed since its assessment.",
-        "Unchecked": "Unchecked"
+        "Unchecked": "Unchecked",
+        "Generate missing PDF covers in the browser": "Generate missing PDF covers in the browser",
+        "Simultaneous server PDF renders": "Simultaneous server PDF renders",
+        "PDF book ID from the details link": "PDF book ID from the details link",
+        "Test PDF covers": "Test PDF covers",
+        "A password is required to generate this PDF cover.": "A password is required to generate this PDF cover.",
+        "This storage cannot supply bounded reads for a PDF of this size.": "This storage cannot supply bounded reads for a PDF of this size.",
+        "Page one exceeds the browser cover transfer limit.": "Page one exceeds the browser cover transfer limit.",
+        "Page one exceeded the browser rendering time limit.": "Page one exceeded the browser rendering time limit.",
+        "Browser PDF covers or thumbnail caching are disabled.": "Browser PDF covers or thumbnail caching are disabled.",
+        "PDF previews are unavailable for this file or mount.": "PDF previews are unavailable for this file or mount.",
+        "The PDF changed. Reopen this book to try again.": "The PDF changed. Reopen this book to try again.",
+        "The preview service is busy. Reopen the book to retry.": "The preview service is busy. Reopen the book to retry.",
+        "The thumbnail cache could not retain this cover.": "The thumbnail cache could not retain this cover.",
+        "The browser could not render the first page of this PDF.": "The browser could not render the first page of this PDF.",
+        "PDF cover is ready.": "PDF cover is ready.",
+        "Testing PDF cover…": "Testing PDF cover…",
+        "This book has a manual cover. Choose another PDF.": "This book has a manual cover. Choose another PDF.",
+        "The server rendered a PDF cover.": "The server rendered a PDF cover.",
+        "Testing the browser fallback…": "Testing the browser fallback…",
+        "The server could not extract page one within its PDF cover limits.": "The server could not extract page one within its PDF cover limits."
     },
     "pluralForm": "nplurals=2; plural=(n != 1);"
 }

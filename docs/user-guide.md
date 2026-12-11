@@ -99,6 +99,7 @@ Open the **Library** app from Nextcloud navigation. The catalogue is the reader-
 Current catalogue capabilities:
 
 - browse publication cards in a paginated cover gallery;
+- view the first page of a PDF as its cover when a server preview is available or the administrator enables browser PDF covers. Scroll a missing cover into view to request it. Open book details for a rendering failure reason or to upload a manual cover. See [on-demand covers](on-demand-covers.md);
 - see title, creator, publication type, file format, shelf/root and Nextcloud tags;
 - open the publication through **Open**;
 - open the original file context through **Show in Files**;

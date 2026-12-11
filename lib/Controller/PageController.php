@@ -71,6 +71,7 @@ class PageController extends Controller {
         ?MonotonicClock $clock = null,
         private ?\OCA\Library\Service\DuplicateIndexService $duplicateIndex = null,
         private ?\OCA\Library\Service\FilingJobs $filingJobs = null,
+        private ?\OCA\Library\Service\BrowserPdfCover $browserPolicy = null,
     ) {
         parent::__construct($appName, $request);
         $this->clock = $clock ?? new MonotonicClock();
@@ -83,6 +84,7 @@ class PageController extends Controller {
         \OCP\Util::addStyle('library', 'ui-contract');
         Util::addStyle(Application::APP_ID, self::VUE_STYLE_ASSET);
         Util::addScript(Application::APP_ID, 'library-shell');
+        if ($this->browserPolicy?->enabled()) Util::addScript(Application::APP_ID, 'pdf-covers-v1');
         Util::addScript(Application::APP_ID, 'library-reader-return-v1');
         Util::addScript(Application::APP_ID, self::VUE_SCRIPT_ASSET);
 
@@ -778,14 +780,16 @@ class PageController extends Controller {
      * @return array<int, array<string, mixed>>
      */
     private function enrichItemsForVue(string $userId, array $items, array $fileTagsByFileId, bool $scannerConflictProjection, array $coverRefreshItemIds = []): array {
+        $portable = $this->browserPolicy?->enabled();
         $coverRefreshItemIdSet = array_fill_keys($coverRefreshItemIds, true);
-        return array_map(function (array $item) use ($fileTagsByFileId, $userId, $scannerConflictProjection, $coverRefreshItemIdSet): array {
+        return array_map(function (array $item) use ($fileTagsByFileId, $userId, $scannerConflictProjection, $coverRefreshItemIdSet, $portable): array {
             $itemId = (string)$item['id'];
             $fileId = (int)$item['fileId'];
             $item['starUrl'] = $this->urlGenerator->linkToRoute('library.item.star', ['itemId' => $itemId]);
             $item['coverUrl'] = $this->urlGenerator->linkToRoute('library.cover.show', [
                 'itemId' => $itemId,
                 'v' => $item['coverCacheRevision'] ?? '',
+                'portable' => $portable && strtolower($item['extension'] ?? '')==='pdf' ? '1' : null,
                 'refresh' => isset($coverRefreshItemIdSet[(int)$itemId]) ? '1' : null,
             ]);
             $item['detailsUrl'] = $this->urlGenerator->linkToRoute('library.page.index') . '?details=' . $itemId;
