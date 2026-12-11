@@ -4,6 +4,8 @@
 
 - Hide disabled shelves from Shelves and the shelf list on Home. Re-enabling a shelf restores its listing with its existing indexed publications.
 
+- Delete one or several selected books from Covers or List. Review the exact files before confirming, see each result, and keep skipped books selected. Quick view also offers single-book deletion.
+
 - Generate first-page PDF covers on demand, including large local scans. Administrators can limit server rendering to one or two requests, test a specific book, and enable a bounded browser fallback for installations without a PDF preview provider.
 
 - Open a book’s containing folder from Book details. Browse the indexed publications in that folder and its subfolders, and use the folder path to navigate up to its shelf.

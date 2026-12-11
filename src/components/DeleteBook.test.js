@@ -40,3 +40,40 @@ it('does not offer confirmation when preview is denied', async () => {
   const w = setup(); await w.get('.library-delete-trigger').trigger('click'); await flushPromises()
   expect(w.get('[role=alert]').text()).toContain('permissions'); expect(w.find('dialog .primary').exists()).toBe(false)
 })
+
+const books = [1, 2, 3].map(id => ({ id, title: 'Book ' + id, url: '/items/' + id + '/deletion' }))
+it('deletes only reviewed, permitted files and keeps failed items selected', async () => {
+  const calls = []
+  const fetch = vi.fn(async (url, opts) => {
+    const id = Number(url.split('/')[2])
+    if (opts.method === 'POST') {
+      calls.push([id, opts.body.get('token'), opts.body.get('requesttoken')])
+      return id === 1 ? response({ deleted: true, warnings: ['folder_retained'] }) : { ok: false, status: 409 }
+    }
+    return id === 2 ? { ok: false, status: 403, json: async () => ({error:'not_permitted'}) }
+      : response({ ...plan, token: 'token-' + id, file: '/Shelf/' + id + '.pdf' })
+  })
+  vi.stubGlobal('fetch', fetch)
+  const finished = vi.fn()
+  const w = mount(DeleteBook, { props: { books, requestToken: 'csrf', onSelectionDeleted: finished } })
+  await w.get('.library-delete-trigger').trigger('click'); await flushPromises()
+  expect(calls).toEqual([])
+  expect(w.get('dialog .primary').text()).toContain('2')
+  await w.setProps({books: [books[1]]})
+  await w.get('dialog .primary').trigger('click'); await flushPromises()
+  expect(calls).toEqual([[1,'token-1','csrf'], [3,'token-3','csrf']])
+  expect(w.get('dialog').text()).toContain('parent folder was kept')
+  expect(w.get('dialog').text()).toContain('permissions')
+  await w.get('dialog .secondary').trigger('click')
+  expect(finished).toHaveBeenCalledExactlyOnceWith([1])
+})
+it('can cancel a pending selection preview without submitting any deletion', async () => {
+  const fetch = vi.fn((_url, {signal}) => new Promise((_resolve,reject) => signal.addEventListener('abort', () => reject(new Error()))))
+  vi.stubGlobal('fetch', fetch)
+  const w = mount(DeleteBook, {props:{books}})
+  await w.get('.library-delete-trigger').trigger('click')
+  await w.get('dialog .secondary').trigger('click')
+  await flushPromises()
+  expect(fetch.mock.calls.every(([, options]) => options.signal.aborted && !options.method)).toBe(true)
+  expect(w.find('dialog .primary').exists()).toBe(false)
+})

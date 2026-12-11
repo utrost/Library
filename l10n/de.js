@@ -2516,7 +2516,17 @@ OC.L10N.register(
         "This book has a manual cover. Choose another PDF.": "Dieses Buch hat ein manuelles Cover. Wählen Sie ein anderes PDF.",
         "The server rendered a PDF cover.": "Der Server hat ein PDF-Cover erzeugt.",
         "Testing the browser fallback…": "Cover-Erzeugung im Browser wird getestet…",
-        "The server could not extract page one within its PDF cover limits.": "Der Server konnte die erste Seite innerhalb der PDF-Cover-Limits nicht extrahieren."
+        "The server could not extract page one within its PDF cover limits.": "Der Server konnte die erste Seite innerhalb der PDF-Cover-Limits nicht extrahieren.",
+        "Delete selected books": "Ausgewählte Bücher löschen",
+        "Delete selected books?": "Ausgewählte Bücher löschen?",
+        "_Delete %n book_::_Delete %n books_": [
+            "%n Buch löschen",
+            "%n Bücher löschen"
+        ],
+        "_%n book deleted_::_%n books deleted_": [
+            "%n Buch gelöscht",
+            "%n Bücher gelöscht"
+        ]
     },
     "nplurals=2; plural=(n != 1);"
 );

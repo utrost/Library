@@ -379,6 +379,8 @@ Forgetting a missing item removes this Library catalogue entry and its app-owned
 
 ### Deleting a present book
 
+In **Covers** or **List**, check one or more books and choose **Delete book** or **Delete selected books** in the selection bar. Quick view also offers **Delete book**. Review the listed source paths, sidecars and any permission messages. The confirmation button counts only the books eligible for deletion. After confirming, review the result for each book and choose **Close**. Successfully deleted books leave the selection. Skipped and failed books stay selected for review.
+
 Choose **More actions → Delete book** on its details page to preview the exact source file and any exclusive OPF sidecar, then confirm. Library deletes through Nextcloud Files, removes the catalogue entry and removes the immediate parent folder only if it is empty. The confirmation discards unsaved Library edits. A shared OPF, another book format, cover image or nonempty folder stays in place.
 
 In the next candidate, if Nextcloud denies deletion, for example on a read-only external mount, choose **Mark for deletion** instead. The book moves to **Review and cleanup → To delete** and disappears from ordinary catalogue search, Home, shelf browsing, author/series/genre book views and duplicate suggestions. The source file, companion files, Library edits and reading-list entry remain. The reading-list entry shows the mark. Open the book from **To delete** and choose **Undo mark** to restore it to browsing. A rescan preserves the mark while the same catalogue row remains. Marking never schedules or performs a file deletion; **Delete book** still requires a separate confirmation and Nextcloud delete permission. Unsaved book edits remain staged when the mark changes.
