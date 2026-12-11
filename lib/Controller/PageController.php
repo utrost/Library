@@ -31,8 +31,8 @@ use Throwable;
 
 class PageController extends Controller {
     private const APP_VERSION = '0.5.0-rc.1';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-5-0-rc-1-book-details-v25';
-    public const VUE_STYLE_ASSET = 'library-vue-0-5-0-rc-1-book-details-v25';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-5-0-rc-1-shelf-folders-v1';
+    public const VUE_STYLE_ASSET = 'library-vue-0-5-0-rc-1-shelf-folders-v1';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -527,7 +527,7 @@ class PageController extends Controller {
         $shelfTree = array_map(static function (array $root) use ($catalogueRootUrl): array {
             $path = (string)$root['path'];
             return ['id' => 'root-' . $root['id'], 'rootId' => (int)$root['id'], 'label' => (string)($root['label'] ?: $path),
-                'path' => $path, 'itemCount' => null, 'childCount' => 0, 'hasChildren' => false,
+                'path' => $path, 'itemCount' => null, 'childCount' => null, 'hasChildren' => null,
                 'url' => $catalogueRootUrl . '?' . http_build_query(['folder' => $path])];
         }, $roots);
         $language = $this->l10nFactory->findLanguage(Application::APP_ID);

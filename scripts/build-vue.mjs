@@ -8,7 +8,7 @@ const buildDir = 'build/vue'
 const jsDir = 'js'
 const cssDir = 'css'
 const packageVersion = JSON.parse(readFileSync('package.json', 'utf8')).version
-const assetBasename = `${packageVersion.replace(/[^a-zA-Z0-9]+/g, '-')}-book-details-v25`
+const assetBasename = `${packageVersion.replace(/[^a-zA-Z0-9]+/g, '-')}-shelf-folders-v1`
 const versionedJsAssetName = `library-main-${assetBasename}.mjs`
 const versionedCssAssetName = `library-vue-${assetBasename}.css`
 rmSync(buildDir, { recursive: true, force: true })

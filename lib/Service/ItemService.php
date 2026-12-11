@@ -1494,7 +1494,7 @@ final class ItemService {
             ->where($qb->expr()->eq('f.user_id', $qb->createNamedParameter($userId)))
             ->andWhere($qb->expr()->eq('f.root_id', $qb->createNamedParameter($rootId)))
             ->andWhere($qb->expr()->neq('f.scan_status', $qb->createNamedParameter('sidecar')))
-            ->andWhere($qb->expr()->like('f.cached_path', $qb->createNamedParameter($this->escapeLikeParameter($parentPath . '/') . '%')))
+            ->andWhere($qb->expr()->like('f.cached_path', $qb->createNamedParameter($this->escapeLikeParameter($prefix) . '%/%')))
             ->groupBy('f.cached_path')->orderBy('f.cached_path', 'ASC')->executeQuery();
         $children = [];
         while ($row = $result->fetch()) {
