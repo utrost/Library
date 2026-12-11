@@ -150,6 +150,10 @@ final class ItemController extends Controller {
                     'personalRating' => (string)$this->request->getParam('personalRating', ''),
                     'identifiers' => $this->normalizeIdentifierRequest($this->request->getParam('identifiers', [])),
                 ];
+                foreach (['printedIssue','coverDateEnd','coverDateLabel'] as $field) {
+                    $value = $this->request->getParam($field);
+                    if ($value !== null) $draft[$field] = (string)$value;
+                }
                 if ($simpleEditor) {
                     // The compact editor sends only changed fields. Preserve imported
                     // values that may need separate review, such as an unknown language.

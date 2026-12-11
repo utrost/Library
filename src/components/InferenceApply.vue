@@ -11,7 +11,7 @@ const props = defineProps({ results: { type: Array, required: true }, labels: { 
 const emit = defineEmits(['changed', 'failed'])
 const selected = ref([]), plan = ref(null), history = ref([]), busy = ref(false), error = ref(''), message = ref(''), confirmation = ref('')
 const lastReceipt = ref(null)
-const supported = new Set(['author', 'title', 'subtitle', 'series', 'seriesNumber', 'genre', 'language', 'publisher', 'subject', 'year', 'isbn'])
+const supported = new Set(['printedIssue','publicationDate','coverDateEnd','coverDateLabel','author', 'title', 'subtitle', 'series', 'seriesNumber', 'genre', 'language', 'publisher', 'subject', 'year', 'isbn'])
 const candidates = computed(() => props.results.filter(item => ['ready', 'conflict'].includes(item.status) && item.revision).map(item => ({ ...item, changes: item.changes.filter(change => supported.has(change.field) && ['ready', 'conflict'].includes(change.status)) })).filter(item => item.changes.length))
 const key = (item, change) => `${item.id}:${change.field}`
 const chosen = computed(() => candidates.value.map(item => ({ id: item.id, revision: item.revision, changes: Object.fromEntries(item.changes.filter(change => selected.value.includes(key(item, change))).map(change => [change.field, change.field === 'author' ? (change.values || [change.value]) : change.value])) })).filter(item => Object.keys(item.changes).length))

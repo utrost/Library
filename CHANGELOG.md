@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Review magazine issue numbers and cover dates from filenames and folders, including month ranges and run-specific numbering conventions. Search and browse the reviewed issues while preserving collection order.
+
 ## 0.5.0-rc.1 — release candidate
 
 - Filter PDFs by text quality, send working copies to FineReader, and compare the returned pages and metadata. Keep a searchable copy or replace an eligible original with a verified backup.

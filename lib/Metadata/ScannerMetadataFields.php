@@ -6,7 +6,7 @@ use OCA\Library\Presentation\PublicationDate;
 
 /** Shared database bounds; scanner rejects fields individually, editors reject the request. */
 final class ScannerMetadataFields {
-    public const LIMITS = ['title'=>512,'subtitle'=>512,'publication'=>512,'series'=>255,'seriesNumber'=>64,'genre'=>255,'publicationDate'=>64,'language'=>64,'publisher'=>512];
+    public const LIMITS = ['title'=>512,'subtitle'=>512,'printedIssue'=>64,'coverDateEnd'=>10,'coverDateLabel'=>128,'publication'=>512,'series'=>255,'seriesNumber'=>64,'genre'=>255,'publicationDate'=>64,'language'=>64,'publisher'=>512];
     public static function invalid(string $field, mixed $value): bool {
         if ($value === null) return false;
         if ($field==='publicationDate' && is_string($value)) $value=PublicationDate::forEditor($value);
