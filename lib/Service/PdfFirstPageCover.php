@@ -38,7 +38,8 @@ final class PdfFirstPageCover {
             $info = @getimagesizefromstring($image);
             return $info && $info[2] === IMAGETYPE_JPEG && $info[0] <= 360 && $info[1] <= 520 ? $image : null;
         } finally {
-            fclose($page);
+            // The HTTP client may already have closed the request stream.
+            if (is_resource($page)) fclose($page);
         }
     }
 
