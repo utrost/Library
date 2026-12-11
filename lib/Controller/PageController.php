@@ -31,8 +31,8 @@ use Throwable;
 
 class PageController extends Controller {
     private const APP_VERSION = '0.5.0-rc.1';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-5-0-rc-1-book-details-v25';
-    public const VUE_STYLE_ASSET = 'library-vue-0-5-0-rc-1-book-details-v25';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-5-0-rc-1-metadata-sync-v26';
+    public const VUE_STYLE_ASSET = 'library-vue-0-5-0-rc-1-metadata-sync-v26';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -429,6 +429,25 @@ class PageController extends Controller {
             return new JSONResponse($result,200,['Cache-Control'=>'private, no-store']);
         } catch (\OutOfBoundsException) { return new JSONResponse([],404); }
         catch (\DomainException|\InvalidArgumentException $e) { return new JSONResponse(['error'=>$e->getMessage()],409); }
+    }
+
+    #[NoAdminRequired]
+    public function fileSync(string $action,string $id='',array $selection=[],int $page=1,string $status='',bool $conflicts=false): JSONResponse {
+        $uid=$this->userSession->getUser()?->getUID();
+        if ($uid===null) return new JSONResponse([],404);
+        $service=\OCP\Server::get(\OCA\Library\Service\FileSyncRuns::class);
+        try {
+            if ($action==='list') $result=['runs'=>$service->recent($uid),'fields'=>\OCA\Library\WriteBack\EpubMetadataWriter::syncFields()];
+            else {
+                if ($action==='preview') $id=$service->create($uid,$this->catalogueFiltersFromRequest(),$selection);
+                elseif ($action==='recheck') $id=$service->reviewChanged($uid,$id);
+                elseif ($action!=='show') $service->command($uid,$id,$action,$conflicts);
+                $result=$service->detail($uid,$id,$page,$status);
+            }
+            return new JSONResponse($result,200,['Cache-Control'=>'private, no-store']);
+        } catch (\OutOfBoundsException) { return new JSONResponse([],404); }
+        catch (\DomainException|\InvalidArgumentException $e) { return new JSONResponse(['error'=>$e->getMessage()],409); }
+        catch (\OCP\Lock\LockedException) { return new JSONResponse(['error'=>'worker_busy'],409); }
     }
 
     private function catalogueFiltersFromRequest(): array {

@@ -1,0 +1,196 @@
+<?php
+declare(strict_types=1);
+namespace OCA\Library\Service;
+
+use OCA\Library\Metadata\PublicationMetadataService;
+use OCA\Library\WriteBack\{EpubMetadataWriter,PdfMetadataWriter};
+use OCP\{IConfig,IDBConnection,ITempManager};
+use OCP\Files\File;
+
+/** Resolve both destinations through Files. Private staging precedes every source write. */
+final class FileSyncDocuments {
+    public const PDF_LIMIT=2147483648;
+    private const PDF_GROWTH=8388608;
+    public function __construct(private BookAccessService $access,private WriteBackService $writer,
+        private EpubMetadataWriter $epub,private PublicationMetadataService $metadata,private IDBConnection $db,
+        private ITempManager $temps,private IConfig $config) {}
+
+    private function limit(string $format): int {
+        return match($format) {'pdf'=>self::PDF_LIMIT+self::PDF_GROWTH,'epub'=>EpubMetadataWriter::MAX_BYTES,'opf'=>2097152,default=>throw new \DomainException('unsupported_format')};
+    }
+
+    private function layout(string $uid,int $id): array {
+        $item=$this->access->require($uid,$id);
+        $book=$this->writer->writableFile($uid,(int)$item['fileId']);
+        $format=strtolower(pathinfo($book->getName(),PATHINFO_EXTENSION));
+        if (!in_array($format,['pdf','epub'],true)) throw new \DomainException('unsupported_format');
+        if ($book->getSize()>$this->limit($format)) throw new \LengthException('file_limit');
+        $files=[$format=>$book];
+        $side=$this->metadata->findOpfSidecar($book);
+        $opfNames=$this->db->executeQuery("SELECT fileid FROM *PREFIX*filecache WHERE parent=? AND LOWER(name) IN (?,?) LIMIT 2",[
+            $book->getParent()->getId(),mb_strtolower(pathinfo($book->getName(),PATHINFO_FILENAME)).'.opf','metadata.opf'
+        ])->fetchFirstColumn();
+        if (count($opfNames)>1 || ($opfNames && (!$side || (int)$opfNames[0]!==$side->getId()))) throw new \DomainException('ambiguous_sidecar');
+        if ($side) {
+            $folder=$book->getParent();
+            $name=mb_strtolower($side->getName());
+            $stem=mb_strtolower(pathinfo($book->getName(),PATHINFO_FILENAME));
+            // Multiple formats of the same book can share even a same-basename OPF.
+            $sql="SELECT fileid,name FROM *PREFIX*filecache WHERE parent=? AND fileid<>? AND (";
+            $params=[$folder->getId(),$book->getId()];
+            $conditions=[];
+            foreach (['pdf','epub','cbz','cbr','cb7'] as $ext) {
+                $conditions[]=$name==='metadata.opf'?'LOWER(name) LIKE ?':'LOWER(name)=?';
+                $params[]=$name==='metadata.opf'?'%.'.$ext:$stem.'.'.$ext;
+            }
+            if ($this->db->executeQuery($sql.implode(' OR ',$conditions).') LIMIT 1',$params)->fetchOne()!==false) throw new \DomainException('shared_sidecar');
+            $writable=$this->writer->writableFile($uid,(int)$side->getId());
+            if ($writable->getPath()!==$side->getPath() || $side->getSize()>$this->limit('opf')) throw new \DomainException('unsupported_sidecar');
+            $files['opf']=$writable;
+        }
+        return [$item,$files];
+    }
+
+    public function estimate(string $uid,int $id): array {
+        [$item,$files]=$this->layout($uid,$id);
+        $sizes=array_map(static fn(File $f)=>(int)$f->getSize(),$files);
+        return ['name'=>$item['title'],'formats'=>array_keys($files),'backupBytes'=>array_sum($sizes),
+            'stagingBytes'=>3*max($sizes)+self::PDF_GROWTH,'budgetBytes'=>$this->budget()];
+    }
+
+    private function budget(): int {
+        return max(0,(int)$this->config->getAppValue('library','file_sync_backup_bytes','17179869184'));
+    }
+
+    private function space(string $temp,int $size,bool $retain): void {
+        $floor=max(0,(int)$this->config->getAppValue('library','file_sync_min_free_bytes','1073741824'));
+        $data=$this->config->getSystemValueString('datadirectory');
+        $available=disk_free_space(dirname($temp));
+        $backupSpace=$retain ? disk_free_space($data) : 0;
+        $need=2*$size+self::PDF_GROWTH;
+        if ($available===false || $available<$need+$floor || ($retain && ($backupSpace===false || $backupSpace<$need+$floor))) throw new \LengthException('insufficient_space');
+        if ($retain && stat($data)['dev']===stat(dirname($temp))['dev'] && $available<2*$need+$floor) throw new \LengthException('insufficient_space');
+    }
+
+    public function inspect(string $uid,int $id,array $fields): array {
+        [$item,$files]=$this->layout($uid,$id);
+        if (in_array('authors',$fields,true) && !in_array($item['authorSyncStatus'],[0,2],true)) throw new \DomainException('authors_not_ready');
+        $values=array_intersect_key($this->epub->proposed($item),array_flip($fields));
+        $result=['name'=>$files[array_key_first($files)]->getName(),'revision'=>$item['metadataRevision'],
+            'primaryId'=>(int)$item['fileId'],'values'=>$values,'destinations'=>[],'bytes'=>0,'stagingBytes'=>0];
+        $status='unchanged';
+        foreach ($files as $format=>$file) {
+            $part=$this->stage($uid,$id,$item,$file,$format,$values,null,null,null);
+            foreach ($part['review']['after'] as $field=>$after) {
+                $before=$part['review']['before'][$field];
+                if ($before===$after) continue;
+                if ($status==='unchanged') $status='ready';
+                if ($before!==[] || $after===[]) $status='conflict';
+            }
+            $result['destinations'][$format]=$part;
+            if ($part['review']['before']!==$part['review']['after']) {
+                $result['bytes']+=$part['size'];
+                $result['stagingBytes']=max($result['stagingBytes'],3*$part['size']+self::PDF_GROWTH);
+            }
+        }
+        return ['status'=>$status]+$result;
+    }
+
+    private function stage(string $uid,int $id,array $item,File $file,string $format,array $values,?string $receipt,?array $expected,?string $run): array {
+        $source=$this->temps->getTemporaryFile('.'.$format);
+        $target=$receipt===null ? $source : $this->temps->getTemporaryFile('.'.$format);
+        try {
+            $size=$file->getSize();$limit=$this->limit($format);
+            if ($size<0 || $size>$limit) throw new \LengthException('file_limit');
+            $this->space($source,$size,$receipt!==null);
+            $etag=$file->getEtag(); $stream=$file->fopen('rb'); $out=fopen($source,'wb');
+            if (!is_resource($stream) || !is_resource($out)) throw new \DomainException('source_unavailable');
+            try { if (stream_copy_to_stream($stream,$out,$limit+1)!==$size) throw new \DomainException('source_changed'); }
+            finally { fclose($stream);fclose($out); }
+            $hash=hash_file('sha256',$source);
+            if ($expected && ($hash!==$expected['hash'] || $etag!==$expected['etag'] || $file->getPath()!==$expected['path'])) throw new \DomainException('source_changed');
+            if ($target!==$source && !copy($source,$target)) throw new \RuntimeException('staging_failed');
+            $fields=array_keys($values);
+            $review=match($format) {
+                'pdf'=>PdfMetadataWriter::prepare($target,['catalogue'=>true,'inspect'=>$receipt===null,'values'=>$values,'classifications'=>[]]),
+                'epub'=>$this->epub->prepare($target,$item,$fields),
+                'opf'=>$this->epub->prepareSidecar($target,$item,$fields)
+            };
+            $part=['fileId'=>(int)$file->getId(),'path'=>$file->getPath(),'name'=>$file->getName(),'etag'=>$etag,'size'=>$size,'hash'=>$hash,'review'=>$review];
+            if ($receipt!==null) {
+                if ($review['before']!==$expected['review']['before'] || $review['after']!==$expected['review']['after']) throw new \DomainException('review_changed');
+                $this->writer->retainSync($uid,$id,$receipt,['sync'=>true,'syncRun'=>$run,'limit'=>$limit,'primaryId'=>(int)$item['fileId'],
+                    'fileId'=>$part['fileId'],'path'=>$part['path'],'etag'=>$etag,'name'=>$part['name'],'sourceBytes'=>$size,
+                    'values'=>$values,'sourceHash'=>$hash,'targetHash'=>hash_file('sha256',$target),'review'=>$review,'revision'=>$item['metadataRevision'],
+                    'confirmUntil'=>time()+604800],$source,$target,$this->budget());
+            }
+            return $part;
+        } finally { if ($target!==$source && is_file($target)) unlink($target); if (is_file($source)) unlink($source); }
+    }
+
+    private function receipt(string $run,int $id,string $format): string {
+        return substr(hash('sha256',$run.':'.$id.':'.$format),0,32);
+    }
+
+    public function execute(string $uid,string $run,int $id,array $row,bool $restore): void {
+        [$item,$files]=$this->layout($uid,$id);
+        if (array_keys($files)!==array_keys($row['destinations']) || (int)$item['fileId']!==$row['primaryId']) throw new \DomainException('source_changed');
+        if (!$restore && ($row['revision']!==$item['metadataRevision'] || array_intersect_key($this->epub->proposed($item),$row['values'])!==$row['values'])) throw new \DomainException('metadata_changed');
+        $receipts=[];
+        foreach ($files as $format=>$file) {
+            $expected=$row['destinations'][$format];
+            if ($file->getId()!==$expected['fileId'] || $file->getPath()!==$expected['path']) throw new \DomainException('source_changed');
+            if ($expected['review']['before']===$expected['review']['after']) {
+                if (!$restore && $expected['etag']!==$file->getEtag()) throw new \DomainException('source_changed');
+                if (!$restore) $this->verifyHash($uid,$expected,$format,$expected['hash']);
+                continue;
+            }
+            $key=$this->receipt($run,$id,$format);
+            $job=$this->writer->syncReceipt($uid,$key);
+            if (!$job && !$restore) $this->stage($uid,$id,$item,$file,$format,$row['values'],$key,$expected,$run);
+            if ($restore && !$job) throw new \DomainException('backup_unavailable');
+            if ($job && $job['status']==='applied') $this->verifyHash($uid,$expected,$format,$job['data']['targetHash']);
+            $receipts[]=$key;
+        }
+        foreach ($restore ? array_reverse($receipts) : $receipts as $key) {
+            $job=$this->writer->syncReceipt($uid,$key);
+            if ($restore && in_array($job['status'],['preview','rolled_back'],true)) continue;
+            [, $current]=$this->layout($uid,$id);
+            if (array_map(static fn(File $f)=>[$f->getId(),$f->getPath()],$current)!==array_map(static fn(File $f)=>[$f->getId(),$f->getPath()],$files)) throw new \DomainException('source_changed');
+            $out=$this->writer->apply($uid,$key,$restore,true);
+            if ($out['status']!==($restore?'restored':'applied')) throw new \DomainException('recovery_required');
+        }
+        // Verify the group before acknowledging success, including retries of completed substeps.
+        foreach ($files as $format=>$file) {
+            $part=$row['destinations'][$format];$target=$part['hash'];
+            $key=$this->receipt($run,$id,$format);
+            if (!$restore && in_array($key,$receipts,true)) $target=$this->writer->syncReceipt($uid,$key)['data']['targetHash'];
+            $this->verifyHash($uid,$part,$format,$target);
+        }
+        foreach ($receipts as $key) $this->writer->releaseSyncCandidate($uid,$key);
+    }
+
+    private function verifyHash(string $uid,array $part,string $format,string $target): void {
+        $fresh=$this->writer->writableFile($uid,$part['fileId']);
+        $stream=$fresh->fopen('rb');
+        if (!is_resource($stream)) throw new \DomainException('source_unavailable');
+        try { $h=hash_init('sha256');hash_update_stream($h,$stream,$this->limit($format)+1);$actual=hash_final($h); }
+        finally { fclose($stream); }
+        if ($fresh->getPath()!==$part['path'] || $actual!==$target) throw new \DomainException('source_changed');
+    }
+
+    public function destinationState(string $uid,string $run,int $id,string $format,int $fileId): ?array {
+        try { $this->writer->writableFile($uid,$fileId); } catch (\DomainException|\OutOfBoundsException|\OCP\Files\NotFoundException|\OCP\Files\NotPermittedException) { return null; }
+        $key=$this->receipt($run,$id,$format);
+        $job=$this->writer->syncReceipt($uid,$key);
+        return $job ? ['receipt'=>$key,'state'=>$job['status'],'expires'=>(int)$job['expires_at']] : [];
+    }
+
+    public function hasWritten(string $uid,string $run,int $item,array $data): bool {
+        foreach (array_keys($data['destinations']??[]) as $format) {
+            $job=$this->writer->syncReceipt($uid,$this->receipt($run,$item,$format));
+            if ($job && in_array($job['status'],['applied','writing','recovery_required','restored'],true)) return true;
+        }
+        return false;
+    }
+}

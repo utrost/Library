@@ -12,6 +12,10 @@ final class EpubMetadataWriter {
     private const OPF='http://www.idpf.org/2007/opf';
     private const DC='http://purl.org/dc/elements/1.1/';
     public const FIELDS=['title','authors','publisher','language','publicationDate','description','subjects','identifiers'];
+    public const PERIODICAL = ['publication'=>'prism:publicationName','printedIssue'=>'prism:number','coverDateLabel'=>'library:coverDateLabel','coverDateEnd'=>'library:coverDateEnd','seriesNumber'=>'library:collectionPosition'];
+    public const DC_NAMES = ['authors'=>'creator','publicationDate'=>'date','subjects'=>'subject','identifiers'=>'identifier'];
+    public static function syncFields(): array { return [...self::FIELDS,...array_keys(self::PERIODICAL)]; }
+
     private function xml(string $content): DOMDocument {
         if (strlen($content)>2097152 || stripos($content,'<!DOCTYPE')!==false || stripos($content,'<!ENTITY')!==false) throw new \DomainException('unsupported_epub');
         $doc=new DOMDocument();$old=libxml_use_internal_errors(true);
@@ -44,7 +48,12 @@ final class EpubMetadataWriter {
         return [$path,$package,$xpath,$metadata->item(0),$entries];
     }
     public function proposed(array $item): array {
-        return ['title'=>[(string)$item['title']],
+        $periodical = [];
+        foreach (self::PERIODICAL as $field=>$name) {
+            $value = (string)($item[$field] ?? '');
+            $periodical[$field] = $value === '' ? [] : [$value];
+        }
+        return $periodical + ['title'=>[(string)$item['title']],
             // A reviewed empty assignment means remove creators; do not resurrect imported names.
             'authors'=>in_array($item['authorSyncStatus'] ?? null,[0,2],true) ? array_column($item['canonicalAuthors'] ?? [],'name') : ($item['authors'] ?? []),
             'publisher'=>array_values(array_filter([(string)($item['publisher'] ?? '')])),
@@ -52,15 +61,46 @@ final class EpubMetadataWriter {
             'publicationDate'=>array_values(array_filter([(string)($item['publicationDate'] ?? '')])),
             'description'=>array_values(array_filter([(string)($item['description'] ?? '')])),
             'subjects'=>$item['subjects'] ?? [],
-            'identifiers'=>array_values(array_filter(array_map(static fn($i)=>(($i['valid'] ?? false) && in_array($i['scheme'] ?? '',['isbn','issn','asin','ggkey'],true)) ? strtoupper($i['scheme']).':'.$i['normalizedValue'] : null,$item['identifiers'] ?? [])))];
+            'identifiers'=>array_values(array_filter(array_map(static fn($i)=>(($i['valid'] ?? false) && in_array($i['scheme'] ?? '',['isbn','issn','asin','ggkey'],true)) ? strtoupper($i['scheme']).':'.($i['scheme']==='ggkey' ? preg_replace('/^GGKEY\\s*:\\s*/i','',$i['displayValue']) : $i['normalizedValue']) : null,$item['identifiers'] ?? [])))];
     }
-    public function prepare(string $path,array $item,array $fields,?array $portable=null): array {
-        if (!array_is_list($fields) || (!$fields && !$portable) || array_diff($fields,self::FIELDS) || count($fields)!==count(array_unique($fields))) throw new \InvalidArgumentException('fields');
-        $zip=new ZipArchive();if ($zip->open($path)!==true) throw new \DomainException('unsupported_epub');
-        try {
-            [$opf,$doc,$xp,$metadata,$entries]=$this->package($zip);$proposed=$portable['values'] ?? $this->proposed($item);$before=[];$after=[];
-            $names=['authors'=>'creator','publicationDate'=>'date','subjects'=>'subject','identifiers'=>'identifier'];
+    private function edit(DOMDocument $doc, DOMXPath $xp, DOMElement $metadata,array $item,array $fields,?array $portable): array {
+        $proposed=$portable['values'] ?? $this->proposed($item);$before=[];$after=[];
+            $names=self::DC_NAMES;
             foreach ($fields as $field) {
+                if (isset(self::PERIODICAL[$field])) {
+                    $name = self::PERIODICAL[$field];
+                    $nodes = $xp->query('/opf:package/opf:metadata/opf:meta[@property="'.$name.'" or @name="'.$name.'"]');
+                    if ($nodes->length > 1) throw new ComplexMetadataException($field);
+                    $node = $nodes->item(0);
+                    $before[$field] = $node ? [$node->hasAttribute('name') ? $node->getAttribute('content') : $node->textContent] : [];
+                    $after[$field] = $proposed[$field];
+                    if (in_array($field,['publication','seriesNumber'],true) && $xp->query('/opf:package/opf:metadata/opf:meta[starts-with(@name,"calibre:series") or starts-with(@property,"calibre:series") or @property="belongs-to-collection"]')->length) {
+                        $imported=(new \OCA\Library\Metadata\OpfEpubMetadataExtractor())->parseOpfMetadata($doc->saveXML(),'opf');
+                        if (!$node && isset($imported[$field])) $before[$field]=[(string)$imported[$field]];
+                        // Clearing an override could resurrect the unrelated collection on import.
+                        if (!$after[$field] && $before[$field]) throw new ComplexMetadataException($field);
+                    }
+                    if ($after[$field] === $before[$field]) continue;
+                    if ($node && ($node->hasAttribute('id') || $node->hasAttribute('refines') || $node->childElementCount)) throw new ComplexMetadataException($field);
+                    if (!$after[$field]) { if ($node) $metadata->removeChild($node); continue; }
+                    if (!$node) {
+                        $node=$doc->createElementNS(self::OPF,'meta');
+                        $key=$doc->documentElement->getAttribute('version')==='3.0' ? 'property' : 'name';
+                        $node->setAttribute($key,$name);
+                        if ($key==='property') {
+                            $prefix=explode(':',$name)[0];
+                            $uri=$prefix==='prism' ? 'http://prismstandard.org/namespaces/basic/2.0/' : 'https://github.com/utrost/Library/ns/metadata/1/';
+                            $decl=$doc->documentElement->getAttribute('prefix');
+                            if (preg_match('/(?:^|\\s)'.preg_quote($prefix,'/').':\\s+(\\S+)/',$decl,$m)) {
+                                if ($m[1]!==$uri) throw new ComplexMetadataException($field);
+                            } else $doc->documentElement->setAttribute('prefix',trim($decl.' '.$prefix.': '.$uri));
+                        }
+                        $metadata->appendChild($node);
+                    }
+                    if ($node->hasAttribute('name')) $node->setAttribute('content',$after[$field][0]);
+                    else $node->textContent=$after[$field][0];
+                    continue;
+                }
                 $local=$names[$field] ?? $field;
                 $nodes=iterator_to_array($xp->query('/opf:package/opf:metadata/dc:'.$local));
                 $before[$field]=array_map(static fn($n)=>$n->textContent,$nodes);
@@ -92,6 +132,34 @@ final class EpubMetadataWriter {
                 }
                 $after[$field]=$values;
             }
+        return [$before,$after];
+    }
+
+    public function prepareSidecar(string $path,array $item,array $fields): array {
+        if (filesize($path)>2097152 || array_diff($fields,self::syncFields())) throw new \DomainException('unsupported_opf');
+        $doc=$this->xml(file_get_contents($path));
+        if ($doc->getElementsByTagNameNS('http://www.w3.org/2000/09/xmldsig#','Signature')->length ||
+            $doc->getElementsByTagNameNS('http://www.w3.org/2001/04/xmlenc#','EncryptedData')->length) throw new \DomainException('protected_opf');
+        $xp=new DOMXPath($doc); $xp->registerNamespace('opf',self::OPF); $xp->registerNamespace('dc',self::DC);
+        $nodes=$xp->query('/opf:package/opf:metadata');
+        if ($nodes->length!==1) throw new \DomainException('unsupported_opf');
+        [$before,$after]=$this->edit($doc,$xp,$nodes->item(0),$item,$fields,null);
+        if ($before!==$after) {
+            $bytes=$doc->saveXML();
+            if (!is_string($bytes) || strlen($bytes)>2097152 || file_put_contents($path,$bytes)!==strlen($bytes)) throw new \RuntimeException('staging_failed');
+            $again=$this->xml(file_get_contents($path));
+            $verify=new DOMXPath($again); $verify->registerNamespace('opf',self::OPF); $verify->registerNamespace('dc',self::DC);
+            [$actual]=$this->edit($again,$verify,$verify->query('/opf:package/opf:metadata')->item(0),$item,$fields,null);
+            if ($actual!==$after) throw new \DomainException('metadata_roundtrip_failed');
+        }
+        return ['entry'=>'OPF sidecar','before'=>$before,'after'=>$after,'modified'=>$before!==$after];
+    }
+
+    public function prepare(string $path,array $item,array $fields,?array $portable=null): array {
+        if (!array_is_list($fields) || (!$fields && !$portable) || array_diff($fields,self::syncFields()) || count($fields)!==count(array_unique($fields))) throw new \InvalidArgumentException('fields');
+        $zip=new ZipArchive();if ($zip->open($path)!==true) throw new \DomainException('unsupported_epub');
+        try {
+            [$opf,$doc,$xp,$metadata,$entries]=$this->package($zip);[$before,$after]=$this->edit($doc,$xp,$metadata,$item,$fields,$portable);
             if ($portable !== null) {
                 $nodes=$xp->query('/opf:package/opf:metadata/opf:meta[@name="ebooksorter:bibliography" or @property="ebooksorter:bibliography"]');
                 if ($nodes->length > 1) throw new ComplexMetadataException('classifications');
@@ -127,7 +195,10 @@ final class EpubMetadataWriter {
                 }
             }
             foreach ($after as $field=>$values) {
-                $actual=array_map(static fn($n)=>$n->textContent,iterator_to_array($xp2->query('/opf:package/opf:metadata/dc:'.($names[$field] ?? $field))));
+                if (isset(self::PERIODICAL[$field])) {
+                    $name=self::PERIODICAL[$field];
+                    $actual=array_map(static fn($n)=>$n->hasAttribute('name') ? $n->getAttribute('content') : $n->textContent,iterator_to_array($xp2->query('/opf:package/opf:metadata/opf:meta[@name="'.$name.'" or @property="'.$name.'"]')));
+                } else                $actual=array_map(static fn($n)=>$n->textContent,iterator_to_array($xp2->query('/opf:package/opf:metadata/dc:'.(self::DC_NAMES[$field] ?? $field))));
                 if ($actual!==$values) throw new \RuntimeException('metadata_roundtrip_failed');
             }
         } finally { $verify->close(); }
