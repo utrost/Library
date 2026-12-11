@@ -857,6 +857,17 @@ In **Book activity → Lookup change history**, inspect search outcomes, cache h
 
 In bulk lookup, use **Previous lookups with this provider** to select unchecked books, changed books or failed searches. Review and select fields before enabling **Also write approved metadata to eligible files**. The counts show how many books will receive each operation. Protected documents, complex conflicting metadata and unsupported storage can still prevent a file update after catalogue approval. Up to five originals are retained per account, normally for seven days. If a batch reaches that limit, resolve older backups and retry the failed writes.
 
+### Sync a reviewed catalogue selection to its files
+
+Filter the catalogue or check individual books, then choose **Sync metadata to files**. Select the fields and choose **Prepare file comparison**. From a completed magazine naming run, the same action selects only the fields that run changed on each item. The selection freezes at preview time. A later import or catalogue edit needs its own review.
+
+Open each destination to compare the catalogue value, embedded value and proposed write. The document and its uniquely paired OPF appear separately. **Ready** fills empty fields. To replace a nonempty value or clear a field, explicitly select **Include reviewed replacements and deletions** before approving. **Already in sync** means the worker can skip the file. Shared or ambiguous OPFs, read-only storage, protected documents and complex metadata appear with a reason.
+
+The preview shows estimated original backup bytes for the selection and the largest staging requirement. The worker processes one book at a time. If space runs short, the run pauses and can resume after space is available. You can leave the page and reopen the run from **Recent file syncs**. If another application edits a source, access changes or the catalogue changes, choose **Review changed files** to prepare a new comparison for those items. If a pair was interrupted, use the per-destination state and backup link to see which write finished.
+
+Use **Restore original files** on the run to restore verified source bytes, including the paired OPF, while the written revisions still match. Catalogue undo is a separate action. Originals are retained for seven days, with unresolved recoveries protected. This workflow has a default 16 GiB account budget and a 1 GiB free-space reserve. The five-backup cap still applies to the older individual/provider workflow.
+
+
 In **Administration → Library → Book metadata lookup**, set the Google Books API key and enable the desired providers. LoC uses its public catalogue without an API key. Enter the daily budget allocated to this instance. Google Books resets on Pacific calendar days and the other local budgets reset at midnight UTC. The values shown cover this instance's outgoing requests. A cached result, local review, save, restore or file retry consumes zero calls. A connection test sends a public fixture query and counts toward the budget. A batch that reaches its cap retains its cursor for the next window.
 
 ### Approve a magazine naming rule for a search

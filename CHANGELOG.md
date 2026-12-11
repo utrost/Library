@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preview and sync approved catalogue fields to selected EPUBs, PDFs and uniquely paired OPFs. Completed magazine naming runs can sync their changed fields, with per-file verification, retained originals and conditional restore.
+
 - Preview and approve magazine naming rules for a catalogue search or checked books. Reuse an approved search rule for future imports and undo its changes as a group.
 
 - Edit authors, series and genres directly under the title fields in Book details. Magazine and journal cover date ranges are available under Cover date options.

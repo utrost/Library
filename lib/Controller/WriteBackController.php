@@ -38,7 +38,7 @@ final class WriteBackController extends Controller {
     public function backup(string $id): FileDisplayResponse|JSONResponse {
         $uid=$this->session->getUser()?->getUID();
         if ($uid===null) return new JSONResponse([],404,['Cache-Control'=>'private, no-store']);
-        try { $format=$this->writer->backupFormat($uid,$id); $response=new FileDisplayResponse($this->writer->backup($uid,$id),200,['Cache-Control'=>'private, no-store','Content-Type'=>$format==='pdf' ? 'application/pdf' : 'application/epub+zip','X-Content-Type-Options'=>'nosniff']);$response->addHeader('Content-Disposition','attachment; filename="original-book.'.$format.'"');return $response; }
-        catch (\OutOfBoundsException|\OCP\Files\NotFoundException) { return new JSONResponse([],404,['Cache-Control'=>'private, no-store']); }
+        try { $format=$this->writer->backupFormat($uid,$id); $response=new FileDisplayResponse($this->writer->backup($uid,$id),200,['Cache-Control'=>'private, no-store','Content-Type'=>match($format) {'pdf'=>'application/pdf','opf'=>'application/oebps-package+xml',default=>'application/epub+zip'},'X-Content-Type-Options'=>'nosniff']);$response->addHeader('Content-Disposition','attachment; filename="original-book.'.$format.'"');return $response; }
+        catch (\DomainException|\OutOfBoundsException|\OCP\Files\NotPermittedException|\OCP\Files\NotFoundException) { return new JSONResponse([],404,['Cache-Control'=>'private, no-store']); }
     }
 }
