@@ -18,7 +18,7 @@ namespace OCP\Files {
     }
 }
 namespace {
-    foreach(['Metadata/OpfEpubMetadataExtractor','Metadata/PublicationMetadataService','Metadata/FilenameMetadataExtractor','Metadata/ScannerMetadataFields','Presentation/PublicationDate','Service/AuthorNames','Service/SafeDiagnostics'] as $file)require_once __DIR__.'/../../lib/'.$file.'.php';
+    foreach(['Metadata/OpfEpubMetadataExtractor','Metadata/PublicationMetadataService','Metadata/FilenameMetadataExtractor','Metadata/ScannerMetadataFields','Presentation/PublicationDate','Service/AuthorNames','Service/SafeDiagnostics','WriteBack/EpubMetadataWriter'] as $file)require_once __DIR__.'/../../lib/'.$file.'.php';
     $count=0;
     function check(bool $ok,string $message):void{global $count;if(!$ok)throw new \RuntimeException($message);$count++;}
     function opf(string $meta):string{return '<package xmlns="http://www.idpf.org/2007/opf" xmlns:dc="http://purl.org/dc/elements/1.1/"><metadata><dc:title>Series fixture</dc:title>'.$meta.'</metadata></package>';}
