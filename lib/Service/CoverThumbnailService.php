@@ -37,20 +37,38 @@ final class CoverThumbnailService {
         return $waited === null ? null : ['key' => $key, 'waited' => $waited];
     }
 
+    /** Bound concurrent cold PDF covers across all Library users and web workers. */
+    public function acquirePdfRenderSlot(): ?string {
+        $keys = [hash('sha256','library-pdf-render:0'), hash('sha256','library-pdf-render:1')];
+        $deadline = hrtime(true) + 20_000_000_000;
+        do {
+            foreach ($keys as $key) {
+                if ($this->tryExclusive($key)) return $key;
+            }
+            usleep(random_int(120000,220000));
+        } while (hrtime(true) < $deadline);
+        return null;
+    }
+
+    private function tryExclusive(string $key): bool {
+        try {
+            $this->locks->acquireLock($key, ILockingProvider::LOCK_EXCLUSIVE);
+            return true;
+        } catch (\OCP\Lock\LockedException) {
+            return false;
+        } catch (DatabaseException $error) {
+            if ($error->getReason() !== DatabaseException::REASON_LOCK_WAIT_TIMEOUT) throw $error;
+            return false;
+        }
+    }
+
     /** Return whether the caller waited, or null on timeout. */
     private function acquireExclusive(string $key): ?bool {
         $deadline = hrtime(true) + self::LOCK_WAIT_NS;
         $delay = 25000;
         $waited = false;
         do {
-            try {
-                $this->locks->acquireLock($key, ILockingProvider::LOCK_EXCLUSIVE);
-                return $waited;
-            } catch (\OCP\Lock\LockedException) {
-                // Another worker owns this derivative.
-            } catch (DatabaseException $error) {
-                if ($error->getReason() !== DatabaseException::REASON_LOCK_WAIT_TIMEOUT) throw $error;
-            }
+            if ($this->tryExclusive($key)) return $waited;
             $waited = true;
             usleep($delay);
             $delay = min(250000, 2 * $delay);
