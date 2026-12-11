@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show saved shelf totals on reload and refresh them after catalogue scans. Expand shelves while counts load and retry a failed folder request in place.
+
 - Hide disabled shelves from Shelves and the shelf list on Home. Re-enabling a shelf restores its listing with its existing indexed publications.
 
 - Delete one or several selected books from Covers or List. Review the exact files before confirming, see each result, and keep skipped books selected. Quick view also offers single-book deletion.

@@ -842,6 +842,7 @@ final class ItemService {
             $this->duplicateIndex?->changed($userId, $itemId);
             $this->changeHistory?->record($userId,$itemId,'personal',$item,$this->findItem($userId,$itemId));
             $this->db->commit();
+            if ($this->config !== null) ShelfCountSnapshot::invalidate($this->config, $userId);
             return $timestamp ?? 0;
         } catch (\OutOfBoundsException) {
             $this->db->rollBack();
@@ -1425,7 +1426,6 @@ final class ItemService {
         $result = $qb->select('r.id', 'r.path')
             ->selectAlias($shelfExpression, 'shelf')
             ->selectAlias($qb->createFunction('COUNT(i.id)'), 'item_count')
-            ->selectAlias($qb->createFunction('COUNT(f.id)'), 'file_count')
             ->from('library_roots', 'r')
             ->leftJoin('r', 'library_files', 'f', $qb->expr()->andX(
                 $qb->expr()->eq('f.root_id', 'r.id'),
@@ -1494,7 +1494,7 @@ final class ItemService {
             ->where($qb->expr()->eq('f.user_id', $qb->createNamedParameter($userId)))
             ->andWhere($qb->expr()->eq('f.root_id', $qb->createNamedParameter($rootId)))
             ->andWhere($qb->expr()->neq('f.scan_status', $qb->createNamedParameter('sidecar')))
-            ->andWhere($qb->expr()->like('f.cached_path', $qb->createNamedParameter($this->escapeLikeParameter($prefix) . '%')))
+            ->andWhere($qb->expr()->like('f.cached_path', $qb->createNamedParameter($this->escapeLikeParameter($prefix) . '%/%')))
             ->groupBy('f.cached_path')->orderBy('f.cached_path', 'ASC')->executeQuery();
         $children = [];
         while ($row = $result->fetch()) {
