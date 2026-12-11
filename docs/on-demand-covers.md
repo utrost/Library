@@ -16,7 +16,8 @@ services:
     image: ghcr.io/nextcloud-releases/aio-imaginary@sha256:b8aac484efe1542ef1312f1eb00e313ac36117329c4dfb56d8734c63f92a1620
     command: ["-concurrency", "2"]
     restart: unless-stopped
-    mem_limit: 768m
+    mem_limit: 1536m
+    memswap_limit: 1536m
     cpus: 2
     networks: [previews]
 
@@ -24,6 +25,8 @@ networks:
   previews:
     internal: true
 ~~~
+
+The example reserves a 1.5 GiB ceiling for high-resolution scans and disables container swap. Size the renderer for the peak resident memory of representative concurrent cover requests. A compressed first-page file can be under 2 MiB while the renderer needs hundreds of MiB to decode it. Imaginary's `-concurrency` flag throttles request arrivals. Library's two render slots bound simultaneous cold PDF cover requests from Library. Other Nextcloud clients can also use the renderer.
 
 1. Save the current preview settings and Compose configuration. Start the renderer and ensure the Nextcloud runtimes have joined its network.
 2. Set `preview_imaginary_url` to `http://imaginary:9000`. Append `OC\Preview\ImaginaryPDF` to `enabledPreviewProviders`. If that setting was absent, explicitly retain the effective defaults for the installed server version. In stock 34.0.6 these are `MarkDown`, `TXT`, `OpenDocument`, `PNG`, `JPEG`, `GIF`, `BMP`, `XBitmap`, `Krita` and `WebP`, all under `OC\Preview`. Preserve any custom provider list and check the defaults again on server upgrades.
