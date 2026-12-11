@@ -2515,7 +2515,8 @@ OC.L10N.register(
         "Testing PDF cover…": "Testing PDF cover…",
         "This book has a manual cover. Choose another PDF.": "This book has a manual cover. Choose another PDF.",
         "The server rendered a PDF cover.": "The server rendered a PDF cover.",
-        "Testing the browser fallback…": "Testing the browser fallback…"
+        "Testing the browser fallback…": "Testing the browser fallback…",
+        "The server could not extract page one within its PDF cover limits.": "The server could not extract page one within its PDF cover limits."
     },
     "nplurals=2; plural=(n != 1);"
 );

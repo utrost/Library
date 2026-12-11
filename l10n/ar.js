@@ -1994,7 +1994,8 @@ OC.L10N.register(
         "Testing PDF cover…": "جارٍ اختبار غلاف PDF…",
         "This book has a manual cover. Choose another PDF.": "لهذا الكتاب غلاف أضيف يدويًا. اختر ملف PDF آخر.",
         "The server rendered a PDF cover.": "أنشأ الخادم غلاف PDF.",
-        "Testing the browser fallback…": "جارٍ اختبار إنشاء الغلاف في المتصفح…"
+        "Testing the browser fallback…": "جارٍ اختبار إنشاء الغلاف في المتصفح…",
+        "The server could not extract page one within its PDF cover limits.": "تعذّر على الخادم استخراج الصفحة الأولى ضمن حدود أغلفة PDF."
     },
     "nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5);"
 );

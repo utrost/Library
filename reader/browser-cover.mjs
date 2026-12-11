@@ -16,6 +16,28 @@ export async function firstPage(config, signal) {
         cancel()
     }, 18000)
     try {
+        let data
+        const byteBudget = 8 * 1024 * 1024
+        if (config.pageUrl) {
+            const response = await fetch(config.pageUrl, {
+                method: 'POST', signal: stop.signal,
+                headers: {'Content-Type': 'application/json', requesttoken: document.head.dataset.requesttoken},
+                body: JSON.stringify({page: true, revision: config.revision})
+            })
+            if (!response.ok) throw Error((await response.json()).error || 'page-extraction')
+            if (response.headers.get('Content-Type')?.includes('application/json')) {
+                const state = await response.json()
+                if (state.ready) return null
+                throw Error('page-extraction')
+            }
+            const length = Number(response.headers.get('Content-Length'))
+            if (length < 1 || length > byteBudget) {
+                await response.body?.cancel()
+                throw Error('range-budget')
+            }
+            data = new Uint8Array(await response.arrayBuffer())
+            if (data.length !== length) throw Error('page-extraction')
+        }
         source = await openPdf(config, {
             error: e => {
                 reason = e.message;
@@ -27,7 +49,7 @@ export async function firstPage(config, signal) {
             }
         }, {
             signal: stop.signal,
-            byteBudget: 8 * 1024 * 1024
+            byteBudget, data
         })
         const page = await source.doc.getPage(1)
         stop.signal.throwIfAborted()

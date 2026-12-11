@@ -32,7 +32,7 @@ export async function openPdf(config, ui, options = {}) {
     }
     const chunk = 65536
     let initial
-    try { initial = await bytes(0, Math.min(config.size, chunk)) }
+    try { if (!options.data) initial = await bytes(0, Math.min(config.size, chunk)) }
     catch (error) { options.signal?.removeEventListener('abort',cancel); throw error }
     let loading
     let failure
@@ -56,7 +56,8 @@ export async function openPdf(config, ui, options = {}) {
         }
         abort() { controller.abort() }
     }
-    loading = engine.getDocument({range: new Transport(config.size, initial, true), rangeChunkSize: chunk,
+    const input = options.data ? {data: options.data} : {range: new Transport(config.size, initial, true)}
+    loading = engine.getDocument({...input, rangeChunkSize: chunk,
         disableAutoFetch: true, disableStream: true, isEvalSupported: false, enableXfa: false,
         wasmUrl: asset('wasm/'), cMapUrl: asset('cmaps/'), cMapPacked: true, standardFontDataUrl: asset('standard_fonts/'),
         iccUrl: asset('iccs/'), maxImageSize: 40000000, canvasMaxAreaInBytes: 32 << 20})
