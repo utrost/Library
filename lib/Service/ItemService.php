@@ -1588,36 +1588,50 @@ final class ItemService {
 
     /** Freeze membership using the same joins and conflict test as the visible catalogue. */
     public function namingSelection(string $uid, array $filters, string $filename, ?array $ids = null): array {
-        if ($ids === []) return [];
+        $matches = [];
+        foreach ($this->namingRows($uid,$filters,$filename,$ids) as $row) $matches[(int)$row['id']] = true;
+        return array_keys($matches);
+    }
+
+    public function namingRows(string $uid, array $filters, string $filename, ?array $ids = null): \Generator {
+        if ($ids === []) return;
         if ($ids !== null && count($ids) > 400) {
-            $matches = [];
             foreach (array_chunk($ids, 400) as $chunk) {
-                array_push($matches, ...$this->namingSelection($uid, $filters, $filename, $chunk));
+                yield from $this->namingRows($uid, $filters, $filename, $chunk);
             }
-            return $matches;
+            return;
         }
         $conflicts = ($filters['scannerConflicts'] ?? '') === '1';
         unset($filters['scannerConflicts']);
         if ($conflicts) {
             $qb = $this->catalogueQueryBuilder($uid, $filters, true);
+            $qb->addSelect('i.user_edited');
             $this->applyScannerConflictCandidateFilter($qb);
         } else {
             $qb = $this->catalogueFilteredQueryBuilder($uid, $filters);
-            $qb->selectDistinct(['i.id', 'f.cached_path']);
+            $columns = ['i.id','f.cached_path','f.scan_status','i.user_edited','i.publication_date','i.printed_issue','i.cover_date_end','i.cover_date_label'];
+            if ($this->catalogueProjectionRequiresDistinct($filters)) $qb->selectDistinct($columns);
+            else $qb->select($columns);
+        }
+        if (!empty($filters['shelf']) && $ids === null) {
+            // Resolve the small shelf list first so the files' owner/root index can bound a large search.
+            $roots = $this->db->executeQuery("SELECT id FROM *PREFIX*library_roots WHERE user_id=? AND COALESCE(NULLIF(label,''),path)=?",
+                [$uid,$filters['shelf']])->fetchFirstColumn();
+            if (!$roots) return;
+            $qb->andWhere($qb->expr()->in('f.root_id',$qb->createNamedParameter(array_map('intval',$roots),IQueryBuilder::PARAM_INT_ARRAY)));
         }
         if ($ids !== null) {
             $qb->andWhere($qb->expr()->in('i.id', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)));
         }
-        $matches = [];
+        $qb->selectAlias('r.path','naming_root');
         $result = $qb->executeQuery();
         try {
             while ($row = $result->fetch()) {
                 if ($filename !== '' && mb_stripos(basename($row['cached_path']), $filename) === false) continue;
                 if ($conflicts && !$this->itemHasScannerConflict($this->normalizeJoinedItemRow($row))) continue;
-                $matches[(int)$row['id']] = true;
+                yield $row;
             }
         } finally { $result->closeCursor(); }
-        return array_keys($matches);
     }
 
     public function filingSelection(string $userId, array $filters): array {
