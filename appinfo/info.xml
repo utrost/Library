@@ -9,7 +9,7 @@
 This release candidate includes optional book-detail lookup through Open Library, Google Books, DNB and Library of Congress, reviewed bulk metadata changes, and read-only sharing of shelves or selected books with other Nextcloud users. Curation tools include incoming-book review, change history, portable curation archives, linked Files notes, genre hierarchies and classification controls. Nextcloud Search, Smart Picker and Dashboard integrations keep books accessible from other apps.
 
 Normal metadata editing stays in Library. A separate, explicitly confirmed workflow can write selected fields into eligible EPUB and PDF files on writable local filesystem storage, with retained originals and guarded recovery. Remote and encrypted source storage is not supported by that write-back workflow. Library includes readers for supported EPUBs, PDFs and comics, a private OPDS catalogue and optional KOReader progress sync. PDF OCR review can send working copies to FineReader and compare returned text and metadata before accepting a searchable copy. This version targets Nextcloud 33–35.]]></description>
-    <version>0.5.0-rc.1</version>
+    <version>0.5.0-rc.2</version>
     <licence>AGPL-3.0-or-later</licence>
     <author>Library contributors</author>
     <namespace>Library</namespace>
