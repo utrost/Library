@@ -26,6 +26,27 @@ describe('ShelfTreeNode lazy pagination', () => {
     expect(wrapper.find('.library-shelf-tree-load-more').exists()).toBe(false)
   })
 
+  it('retries a folder request while the count is still unknown', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce({ ok: false })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ nodes: [
+        { id: 'a', rootId: 1, label: 'Art', path: '/Books/Art', itemCount: 1, hasChildren: false },
+      ] }) }))
+    const wrapper = mount(ShelfTreeNode, { props: { node: { ...node, itemCount: null, hasChildren: null }, childrenUrl: '/children' } })
+
+    await wrapper.get('.library-shelf-tree-toggle').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Counting…')
+    expect(wrapper.text()).toContain('Could not load folders.')
+    await wrapper.get('button.library-shelf-tree-load-more').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Art')
+    expect(wrapper.text()).toContain('Counting…')
+    expect(wrapper.text()).not.toContain('Could not load folders.')
+    expect(fetch.mock.calls.map(([url]) => new URL(url, location.origin).searchParams.get('offset'))).toEqual(['0', '0'])
+  })
+
   it('uses Nextcloud translations for labels and status text', () => {
     const sourceLabels = ['Expand {folder}', 'Collapse {folder}', 'Could not load folders.', 'Load more folders', 'Loading folders…']
     const wrapper = mount(ShelfTreeNode, { props: { node, childrenUrl: '/children' } })
