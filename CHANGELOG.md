@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Hide disabled shelves from Shelves and the shelf list on Home. Re-enabling a shelf restores its listing with its existing indexed publications.
+
 - Generate first-page PDF covers on demand, including large local scans. Administrators can limit server rendering to one or two requests, test a specific book, and enable a bounded browser fallback for installations without a PDF preview provider.
 
 - Discover suggested magazine naming rules from indexed filenames in a catalogue selection. Review examples and ambiguous names before previewing and approving a rule. Reuse approved search rules for future imports or undo their changes as a group.
