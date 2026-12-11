@@ -6,6 +6,9 @@ cd "$root"
 version="$(node -p 'require("./package.json").version')"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-(alpha|rc)\.[0-9]+$ ]] || { echo 'Development packaging requires an alpha or RC version.' >&2; exit 2; }
 [[ -z "$(git status --porcelain)" ]] || { echo 'Commit source and built assets before packaging.' >&2; exit 2; }
+npm ci
+npm run build
+bash scripts/check-release-frontend.sh
 stage="$(mktemp -d -t library-development-package-XXXXXXXX)"
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/library" dist

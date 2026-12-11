@@ -1,5 +1,26 @@
 # Release process
 
+## Build and certify 0.5.0-rc.3
+
+Build from a clean checkout of the merged release commit with the project Node/npm toolchain and Python test dependencies. Set the registered signing certificate and key paths as described below. Run the full release builder:
+
+```bash
+bash scripts/package-release.sh --signed
+bash scripts/audit-release-package.sh 0.5.0-rc.3 --require-signature
+```
+
+Both builders install locked dependencies and check the rebuilt frontend against the commit. The archive audit verifies the embedded DOMPurify version, the runtime SHA-256, the lockfile and SPDX digests, and the archive digest recorded in provenance. If the build reports stale assets, review and commit the regenerated assets, then rebuild from that commit.
+
+For the installed matrix, put the published 0.3.0, 0.5.0-rc.1 and 0.5.0-rc.2 archives and their adjacent checksums in one directory. Supply the newly signed archive, that directory and a fresh evidence path:
+
+```bash
+bash scripts/performance/rc3-package-matrix.sh \
+  dist/library-0.5.0-rc.3.tar.gz /path/to/baselines /path/to/rc3-matrix-evidence
+```
+
+Each fresh or upgrade case uses disposable Nextcloud and database containers. Upgrade fixtures seed a real EPUB, catalogue correction and reading list, plus a reading checkpoint and naming/file-sync jobs when available on the baseline. The verifier checks the source bytes and retained state, then advances the pending sync and naming rule. Each install serves and verifies the versioned catalogue JavaScript over HTTP. The matrix records each case and its archive digest. Run the installed browser journeys with `scripts/performance/compatibility-matrix.sh` and recovery with `scripts/performance/smoke-interrupted-upgrade.sh` using the same signed candidate, a 40-book fixture and the Store baseline. The recovery rehearsal restarts after replacing the app, verifies the upgraded catalogue, restores the matching baseline code, SQLite database, configuration, appdata and original files, and checks their contents before returning to service. Attach the results to [the release checklist](https://github.com/utrost/Library/issues/406) before Store promotion.
+
+
 **0.5.0-rc.2** adds magazine issue and naming-rule review, queued metadata writes, on-demand PDF covers and shelf folder browsing. Upgrading from RC1 applies three database migrations for magazine metadata, naming rules and file-sync jobs. Before upgrading, back up the database, configuration, installed app and Library appdata together. Roll back by restoring the matching backup set. The checksum, detached signature, SBOM, build provenance and exact-package verification record accompany the [signed candidate](https://github.com/utrost/Library/releases/tag/v0.5.0-rc.2).
 
 **0.4.0-rc.2** includes the large external-shelf scan fix, on-demand cover recovery, CBR indexing and book-detail improvements. It uses the RC1 database schema. PDF previews require a configured Nextcloud provider. For RAR and 7z comic covers, use the [comic image recipe](docker/comic-archives/Dockerfile) for web and cron. Back up the database, configuration, Library appdata and installed app together before upgrading. Build from the clean release commit with the prerelease signing procedure below.

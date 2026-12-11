@@ -3,8 +3,8 @@ import { ref, watch, onBeforeUnmount } from 'vue'
 import { t } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
 import GoogleBooksAttribution from './GoogleBooksAttribution.vue'
-const props = defineProps({ itemId: Number, revision: String, requestToken: String, disabled: Boolean })
-const emit = defineEmits(['undone'])
+const props = defineProps({ itemId: Number, revision: String, requestToken: String, disabled: Boolean, initialFile: String })
+const emit = defineEmits(['undone', 'file-retried'])
 const opened = ref(false), busy = ref(false), error = ref(''), receipts = ref([]), runs = ref([]), files = ref([])
 let generation = 0
 onBeforeUnmount(() => { generation++ })
@@ -32,7 +32,7 @@ async function undo(row) {
 const display = value => Array.isArray(value) ? value.map(v => typeof v === 'object' ? `${v.scheme}: ${v.displayValue}` : v).join('; ') : String(value ?? '—')
 async function retryFile(id) {
   busy.value = true
-  try { await request(`/apps/library/items/${props.itemId}/metadata-lookup/retry-file`, { id }); await load() }
+  try { await request(`/apps/library/items/${props.itemId}/metadata-lookup/retry-file`, { id }); await load(); emit('file-retried') }
   catch (cause) { error.value = cause.message } finally { busy.value = false }
 }
 
@@ -41,14 +41,14 @@ const providers = { loc: 'Library of Congress', googlebooks: 'Google Books', dnb
 const labels = { title: t('library', 'Title'), subtitle: t('library', 'Subtitle'), publisher: t('library', 'Publisher'), publicationDate: t('library', 'Publication date'), description: t('library', 'Description'), subjects: t('library', 'Subjects'), classifications: t('library', 'Classifications'), language: t('library', 'Language'), identifiers: t('library', 'Identifiers') }
 </script>
 <template>
-  <details class="library-full-details-card" @toggle="toggle">
-    <summary>{{ t('library', 'Lookup change history') }}</summary>
+  <details class="library-full-details-card" :open="initialFile ? true : undefined" @toggle="toggle">
+    <summary>{{ initialFile ? t('library', 'View receipt') : t('library', 'Lookup change history') }}</summary>
     <p v-if="busy" role="status">{{ t('library', 'Updating…') }}</p><p v-if="error" role="alert">{{ error }}</p>
     <p v-if="disabled">{{ t('library', 'Save or discard your edits before Undo.') }}</p>
-    <p v-if="!busy && !receipts.length">{{ t('library', 'No retained lookup changes for this book.') }}</p>
-    <p v-for="file in files" :key="file.id">{{ providers[file.provider] }} · {{ fileState(file.status) }} <span v-if="file.reason">{{ fileReason(file.reason) }}</span> <button v-if="file.status === 'failed'" :disabled="busy || disabled" @click="retryFile(file.id)">{{ t('library', 'Retry file write') }}</button></p>
-    <ul v-if="runs.length"><li v-for="run in runs" :key="run.started + run.provider">{{ providers[run.provider] }} · {{ new Date(Number(run.started) / 1000).toLocaleString() }} · {{ runLabel(run.outcome) }} <span v-if="Number(run.cached)">({{ t('library', 'Cached result') }})</span> <span v-if="run.record_id">{{ run.record_id }}</span> <a v-if="run.outcome === 'catalogue_saved' && receipts.some(row => row.jobId === run.lookup_id)" :href="'#lookup-receipt-' + run.lookup_id">{{ t('library', 'View receipt') }}</a></li></ul>
-    <article v-for="row in receipts" :id="'lookup-receipt-' + row.jobId" :key="row.jobId"><GoogleBooksAttribution v-if="row.receipt.provider === 'googlebooks'" />
+    <p v-if="!initialFile && !busy && !receipts.length">{{ t('library', 'No retained lookup changes for this book.') }}</p>
+    <p v-for="file in (initialFile ? files.filter(row => row.id === initialFile) : files)" :key="file.id">{{ providers[file.provider] }} · {{ fileState(file.status) }} <span v-if="file.reason">{{ fileReason(file.reason) }}</span> <button v-if="file.status === 'failed'" :disabled="busy || disabled" @click="retryFile(file.id)">{{ t('library', 'Retry file write') }}</button></p>
+    <ul v-if="!initialFile && runs.length"><li v-for="run in runs" :key="run.started + run.provider">{{ providers[run.provider] }} · {{ new Date(Number(run.started) / 1000).toLocaleString() }} · {{ runLabel(run.outcome) }} <span v-if="Number(run.cached)">({{ t('library', 'Cached result') }})</span> <span v-if="run.record_id">{{ run.record_id }}</span> <a v-if="run.outcome === 'catalogue_saved' && receipts.some(row => row.jobId === run.lookup_id)" :href="'#lookup-receipt-' + run.lookup_id">{{ t('library', 'View receipt') }}</a></li></ul>
+    <article v-for="row in (initialFile ? [] : receipts)" :id="'lookup-receipt-' + row.jobId" :key="row.jobId"><GoogleBooksAttribution v-if="row.receipt.provider === 'googlebooks'" />
       <p><a :href="row.receipt.url" target="_blank" rel="noopener noreferrer">{{ row.receipt.provider === 'loc' ? t('library', 'Library of Congress') : row.receipt.provider === 'dnb' ? 'DNB' : row.receipt.provider === 'googlebooks' ? 'Google Books' : 'Open Library' }}</a> · {{ new Date(row.receipt.appliedAt * 1000).toLocaleString() }}</p>
       <dl><template v-for="(value, field) in row.receipt.after" :key="field"><dt>{{ labels[field] || field }}</dt><dd>{{ display(row.receipt.before[field]) }} → {{ display(value) }}</dd></template></dl>
       <p v-if="row.receipt.cover">{{ t('library', 'Cover replaced') }}</p>

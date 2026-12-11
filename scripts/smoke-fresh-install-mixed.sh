@@ -42,7 +42,9 @@ VERSION="$(python3 -c 'import re,pathlib; print(re.search(r"<version>([^<]+)</ve
 ARCHIVE="$ROOT/dist/library-$VERSION.tar.gz"
 CHECKSUM="$ARCHIVE.sha256"
 
-python3 "$ROOT/scripts/generate-mixed-publications.py" "$FIXTURE_DIR" "$COUNT" --language-review
+# Numeric title suffixes can also match the timestamp or sequence in a staged file path.
+GUI_SEARCH_TITLE="Asterism Field Guide"
+python3 "$ROOT/scripts/generate-mixed-publications.py" "$FIXTURE_DIR" "$COUNT" --language-review --search-title "$GUI_SEARCH_TITLE"
 SOURCE_HASH_BEFORE="$(cd "$FIXTURE_DIR" && find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)"
 printf 'source_tree_sha256_before=%s\n' "$SOURCE_HASH_BEFORE"
 
@@ -193,17 +195,12 @@ else:
     raise SystemExit('stage_root marker missing')
 PY
 )"
-GUI_SEARCH_TITLE="$(docker exec -u www-data "$CONTAINER" php -r '
-require "/var/www/html/config/config.php";
-$pdo = new PDO("sqlite:" . $CONFIG["datadirectory"] . "/owncloud.db"); $p = $CONFIG["dbtableprefix"] ?? "oc_";
-$stmt = $pdo->query("SELECT i.title FROM {$p}library_items i INNER JOIN {$p}library_files f ON i.library_file_id=f.id WHERE f.extension=\"epub\" ORDER BY i.title ASC LIMIT 1");
-echo (string)$stmt->fetchColumn();
-')"
-GUI_ITEM_ID="$(docker exec -u www-data "$CONTAINER" php -r '
-require "/var/www/html/config/config.php";
-$pdo = new PDO("sqlite:" . $CONFIG["datadirectory"] . "/owncloud.db"); $p = $CONFIG["dbtableprefix"] ?? "oc_";
-$stmt = $pdo->query("SELECT i.id FROM {$p}library_items i INNER JOIN {$p}library_files f ON i.library_file_id=f.id WHERE f.extension=\"epub\" ORDER BY i.title ASC LIMIT 1");
-echo (string)$stmt->fetchColumn();
+GUI_ITEM_ID="$(docker exec -u www-data -e GUI_SEARCH_TITLE="$GUI_SEARCH_TITLE" -e GUI_USER="$ADMIN_USER" "$CONTAINER" php -r '
+require "/var/www/html/lib/base.php";
+$db = \OCP\Server::get(\OCP\IDBConnection::class);
+$ids = $db->executeQuery("SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id WHERE i.user_id=? AND i.title=? AND f.extension=?", [getenv("GUI_USER"), getenv("GUI_SEARCH_TITLE"), "epub"])->fetchFirstColumn();
+if (count($ids) !== 1) throw new RuntimeException("Expected one indexed search fixture");
+echo $ids[0];
 ')"
 [[ "$GUI_ROOT_PATH" == /* ]] || { echo 'Playwright root fixture path missing' >&2; exit 1; }
 [[ "$GUI_ITEM_ID" =~ ^[1-9][0-9]*$ ]] || { echo 'Playwright item fixture ID missing' >&2; exit 1; }

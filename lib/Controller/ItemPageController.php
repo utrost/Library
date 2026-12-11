@@ -39,6 +39,9 @@ final class ItemPageController extends Controller {
         private ?MetadataBatchService $lookup = null,
         private ?\OCA\Library\Reader\ReadingActivity $readingActivity = null,
         private ?\OCA\Library\Service\BrowserPdfCover $browserPolicy = null,
+        private ?\OCA\Library\Service\FileSyncRuns $fileSync = null,
+        private ?\OCA\Library\Service\ProviderFileQueue $providerFiles = null,
+        private ?\OCA\Library\Service\BookAccessService $bookAccess = null,
     ) {
         parent::__construct($appName, $request);
     }
@@ -110,7 +113,13 @@ final class ItemPageController extends Controller {
         ] as $name => $route) {
             $actions[$name] = $this->urlGenerator->linkToRoute($route, ['itemId' => $id]);
         }
+        $fileWrites = [];
+        if (in_array(strtolower($item['extension'] ?? ''), ['epub', 'pdf'], true) && $this->bookAccess?->find($user->getUID(), (int)$id)) {
+            $fileWrites['sync'] = $this->fileSync?->latestForBook($user->getUID(), (int)$id);
+            $fileWrites['provider'] = $this->providerFiles?->recent($user->getUID(), (int)$id)[0] ?? null;
+        }
         return new JSONResponse([
+            'fileWrites' => $fileWrites,
             'tags' => $currentTags,
             'tagSuggestions' => $this->unassignedTagSuggestions($this->fileTagService->visibleAssignableTagNames(), $currentTags),
             'comments' => $comments[$fileId] ?? ['count' => 0, 'recent' => []],

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0-rc.3 — release candidate preparation
+
+- Review file-write status in Book details and choose individual files when a bulk sync encounters conflicts. Declined companions keep their original bytes through apply and restore.
+- Retry an unavailable inference history while retaining selected fields. Catalogue bulk selection now has a dedicated owner.
+- Build frontend assets from locked dependencies and check the packaged JavaScript against the build and inventory. Release verification includes a populated Store upgrade.
+
 ## 0.5.0-rc.2 — release candidate
 
 - Show saved shelf totals on reload and refresh them after catalogue scans. Expand shelves while counts load and retry a failed folder request in place.

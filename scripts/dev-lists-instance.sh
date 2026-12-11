@@ -108,6 +108,7 @@ case "$action" in
     fi
     if [[ -n "${LIBRARY_BETA_ARCHIVE:-}" ]]; then
       docker cp "$repo_dir/scripts/performance/upgrade-fixture.php" "$instance:/tmp/library-upgrade-fixture.php"
+      docker exec "$instance" chmod 0644 "/tmp/library-upgrade-fixture.php"
       docker exec -u www-data "$instance" php /tmp/library-upgrade-fixture.php seed
       deploy
       docker exec -u www-data "$instance" php /tmp/library-upgrade-fixture.php verify
@@ -126,6 +127,7 @@ case "$action" in
     source "$env_file"
     cd "$repo_dir"
     docker cp tests/php/personal_lists_integration.php "$instance:/tmp/personal_lists_integration.php" >/dev/null
+    docker exec "$instance" chmod 0644 "/tmp/personal_lists_integration.php"
     docker exec -u www-data "$instance" php /tmp/personal_lists_integration.php
     PLAYWRIGHT_HTML_OUTPUT_DIR="$work_dir/reports/$nc_version" npx playwright test tests/gui/lists/personal-lists.spec.ts --output="$work_dir/results/$nc_version"
     ;;

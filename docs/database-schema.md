@@ -1,6 +1,6 @@
 # Database schema reference
 
-Snapshot: **0.4 development source tree**, 2026-11-08. Covers 55 app-owned tables through `Version000400Date20261108100000`. The 0.4 migrations add root-scoped named-user grants, selected-book Library-only snapshots, durable selected-book lookup runs, and a global external-lookup pacing slot. They have not yet passed the exact-package multi-version and physical-schema checks required before release. The 0.3 schema passed NC33–35 certification across SQLite, MariaDB and PostgreSQL; see the release record.
+The 0.5.0-rc.3 reference covers 73 app-owned tables through `Version000500Date20261211190000`. It includes native reader state and device bindings, magazine issue fields, naming rules, queued file-sync rows and retained write-back data. The release checker also reports app-owned tables missing from the reference.
 
 Provider enrichment adds four tables in `Version000400Date20261202090000`. `library_provider_days` holds an instance-wide call count per provider and reset window. `library_provider_calls` records dispatch attempts and their outcomes. Neither table stores book identifiers, queries or credentials. `library_provider_runs` indexes owner-scoped processing events by book and service. `library_provider_files` stores the approved patch, source identity, revision and retry state. Its ID also identifies the retained original in `library_writeback_jobs`.
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, readdirSync } from 'node:fs'
+import { releaseFrontendFiles } from './release-frontend-manifest.mjs'
 import { tmpdir } from 'node:os'
 import { join, relative, basename } from 'node:path'
 import { execFileSync } from 'node:child_process'
@@ -39,6 +40,12 @@ try {
   const files = walk(join(tmp, 'library'))
   const archiveSha = sha256File(archivePath)
   const packageLock = JSON.parse(readFileSync('package-lock.json', 'utf8'))
+  const runtime = releaseFrontendFiles(version).find(name => name.startsWith('js/library-main-'))
+  const shipped = readFileSync(join(tmp, 'library', runtime))
+  const built = readFileSync('build/vue/library-main.mjs')
+  if (!shipped.equals(built)) {
+    throw new Error('Archived catalogue bundle differs from the locked build')
+  }
   const packages = []
   const relationships = []
   const docId = 'SPDXRef-DOCUMENT'

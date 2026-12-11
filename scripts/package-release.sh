@@ -41,9 +41,17 @@ ARCHIVE="$DIST_DIR/${APP_ID}-${VERSION}.tar.gz"
 ARCHIVE_BASENAME="${APP_ID}-${VERSION}.tar.gz"
 
 cd "$ROOT"
+if [[ "$SIGNED" == true && -n "$(git status --porcelain)" ]]; then
+  echo 'Commit the release sources and generated assets before signing.' >&2
+  exit 1
+fi
 npm ci
 npm audit --audit-level=high --omit=dev
+npm run check:translations
+node scripts/test-inference-parser.mjs
+npm test
 npm run build
+bash scripts/check-release-frontend.sh
 PYTHON_BIN="${PYTHON_BIN:-$(command -v python3 || command -v python || true)}"
 if [ -z "$PYTHON_BIN" ]; then
   echo 'Python 3 is required to run release checks' >&2

@@ -119,6 +119,16 @@ final class FileSyncRuns {
         ) > 0;
     }
 
+    public function latestForBook(string $uid, int $item): ?array {
+        $row = $this->db->executeQuery(
+            'SELECT r.id,r.paused,r.created_at,s.status FROM '.self::RUN.' r JOIN '.self::ROW.' s ON s.run_id=r.id
+             WHERE r.user_id=? AND s.item_id=? ORDER BY r.created_at DESC,r.id DESC LIMIT 1',
+            [$uid, $item],
+        )->fetchAssociative();
+        if (!$row) return null;
+        return ['id' => $row['id'], 'status' => $row['paused'] ? 'paused' : $row['status'], 'created' => (int)$row['created_at']];
+    }
+
     public function recent(string $uid): array {
         return $this->db->executeQuery('SELECT id,phase,created_at,paused,reason FROM '.self::RUN.' WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT 50',[$uid])->fetchAllAssociative();
     }
@@ -137,7 +147,7 @@ final class FileSyncRuns {
             foreach ($visible ? ($d['destinations']??[]) : [] as $format=>$part) {
                 $receipt=$this->documents->destinationState($uid,$id,$item,$format,$part['fileId']);
                 if ($receipt===null) continue;
-                $parts[]=$receipt+['name'=>$part['name'],'before'=>$part['review']['before'],'after'=>$part['review']['after']];
+                $parts[]=$receipt+['format'=>$format,'selected'=>!isset($d['approvedFormats']) || in_array($format,$d['approvedFormats'],true),'differs'=>$part['review']['before']!==$part['review']['after'],'name'=>$part['name'],'before'=>$part['review']['before'],'after'=>$part['review']['after']];
             }
             $view[]=['item'=>$item,'name'=>$visible ? ($d['name']??$visible['title']) : '', 'status'=>$row['status'],
                 'values'=>$visible ? ($d['values']??[]) : [],'destinations'=>$parts,'reason'=>$d['reason']??''];
@@ -147,17 +157,15 @@ final class FileSyncRuns {
             'counts'=>array_map('intval',array_column($counts,'n','status')),'backupBytes'=>(int)$space['backup'],'stagingBytes'=>(int)$space['staging']];
     }
 
-    public function command(string $uid,string $id,string $action,bool $conflicts=false): void {
-        $this->exclusive($id,function () use($uid,$id,$action,$conflicts) {
+    public function command(string $uid,string $id,string $action,array $destinations=[]): void {
+        $this->exclusive($id,function () use($uid,$id,$action,$destinations) {
             $run=$this->run($uid,$id);$phase=$run['phase'];
             $this->db->beginTransaction();
             try {
                 if ($action==='pause' || $action==='resume') {
                     $this->db->executeStatement('UPDATE '.self::RUN.' SET paused=?,reason=? WHERE id=?',[(int)($action==='pause'),'',$id]);
                 } elseif ($action==='approve' && $phase==='review') {
-                    $allowed=$conflicts ? "('ready','conflict')" : "('ready')";
-                    $n=$this->db->executeStatement('UPDATE '.self::ROW." SET status='pending' WHERE run_id=? AND status IN ".$allowed,[$id]);
-                    if (!$n) throw new \DomainException('nothing_to_apply');
+                    $this->approveDestinations($id, $destinations);
                     $this->phase($id,'applying');
                 } elseif ($action==='restore' && in_array($phase,['complete','restored'],true)) {
                     $n=$this->db->executeStatement('UPDATE '.self::ROW." SET status='restore_pending' WHERE run_id=? AND status IN ('applied','recovery_required','restore_failed')",[$id]);
@@ -171,6 +179,32 @@ final class FileSyncRuns {
                 $this->db->commit();
             } catch (\Throwable $e) { $this->db->rollBack();throw $e; }
         });
+    }
+
+    /** Called under the run lock and transaction. A selection belongs to this frozen preview. */
+    private function approveDestinations(string $id, array $choices): void {
+        $byItem = [];
+        foreach ($choices as $choice) {
+            if (!is_string($choice) || !preg_match('/^([1-9][0-9]*):(epub|pdf|opf)$/D', $choice, $match)) {
+                throw new \InvalidArgumentException('invalid_destination');
+            }
+            $byItem[(int)$match[1]][$match[2]] = true;
+        }
+
+        $ready = $this->db->executeStatement('UPDATE '.self::ROW." SET status='pending' WHERE run_id=? AND status='ready'", [$id]);
+        foreach ($byItem as $item => $formats) {
+            $json = $this->db->executeQuery('SELECT payload FROM '.self::ROW." WHERE run_id=? AND item_id=? AND status='conflict'", [$id, $item])->fetchOne();
+            if ($json === false) throw new \DomainException('invalid_destination');
+            $data = json_decode($json, true, 64, JSON_THROW_ON_ERROR);
+            foreach (array_keys($formats) as $format) {
+                $part = $data['destinations'][$format] ?? null;
+                if (!$part || $part['review']['before'] === $part['review']['after']) throw new \DomainException('invalid_destination');
+            }
+            $data['approvedFormats'] = array_keys($formats);
+            $this->save($id, $item, 'pending', $data);
+        }
+        if (!$ready && !$byItem) throw new \DomainException('nothing_to_apply');
+        $this->db->executeStatement('UPDATE '.self::ROW." SET status='skipped' WHERE run_id=? AND status='conflict'", [$id]);
     }
 
     private function phase(string $id,string $phase): void {
