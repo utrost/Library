@@ -1,7 +1,7 @@
 <script setup>
 import GoogleBooksAttribution from './GoogleBooksAttribution.vue'
 import { normalizeLanguageCode, validLanguageCode } from '../language-code.js'
-import { validIsbn } from '../path-inference.js'
+import { isbnComparisonKey } from '../path-inference.js'
 import { nextTick, ref, watch } from 'vue'
 import { t } from '@nextcloud/l10n'
 
@@ -38,16 +38,10 @@ function languageSet(value) {
   const codes = String(value || '').split(/[;,\n]/).map(code => code.trim()).filter(Boolean).map(normalizeLanguageCode)
   return codes.length && codes.every(validLanguageCode) ? [...new Set(codes)].sort().join(', ') : ''
 }
-function comparableIsbn(value) {
-  const isbn = String(value).replace(/[\s-]/g, '').toUpperCase()
-  if (!validIsbn(isbn)) return ''
-  // Compare edition identifiers without the check digit, including ISBN-10 equivalents.
-  return isbn.length === 10 ? '978' + isbn.slice(0, 9) : isbn.slice(0, 12)
-}
 function summary(candidate) {
   const parts = []
-  const saved = props.bookIsbns.map(comparableIsbn).filter(Boolean)
-  const offered = (candidate.isbn || []).map(comparableIsbn).filter(Boolean)
+  const saved = props.bookIsbns.map(isbnComparisonKey).filter(Boolean)
+  const offered = (candidate.isbn || []).map(isbnComparisonKey).filter(Boolean)
   if (saved.length && offered.length) {
     parts.push(saved.some(id => offered.includes(id)) ? t('library', 'ISBN matches') : t('library', 'ISBN differs'))
   }
