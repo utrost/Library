@@ -23,8 +23,8 @@ final class DocumentReader {
     }
 
     private static function inspect(File $file, string $mode = 'catalogue', array $pages = []): ?array {
-        $large = $file->getSize() > self::MAX_BYTES;
         if (!function_exists('proc_open') || !method_exists($file,'fopen')) return null;
+        $large = $file->getSize() > self::MAX_BYTES;
         if ($large && ($mode !== 'catalogue' || $file->getSize()>2155872256 || !$file->isReadable()
             || !$file->getStorage()->isLocal() || $file->isEncrypted())) return null;
         $input = $large ? $file->fopen('rb') : tmpfile();
