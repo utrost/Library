@@ -27,9 +27,9 @@ if (vite.status !== 0) {
 // does not change executable tokens and keeps generated diffs deterministic.
 const builtEntry = join(buildDir, 'library-main.mjs')
 // This is the final browser entry, not a published library consumed by another
-// bundler. Compact whitespace after Vite's tree shaking; keep legal notices inline.
+// bundler. Minify syntax and whitespace after Vite's tree shaking while preserving legal notices.
 writeFileSync(builtEntry, transformSync(readFileSync(builtEntry, 'utf8'), {
-  loader: 'js', minifyWhitespace: true, legalComments: 'inline',
+  loader: 'js', minifySyntax: true, minifyWhitespace: true, legalComments: 'inline',
 }).code.replace(/^ +\t/gm, '\t'))
 
 mkdirSync(jsDir, { recursive: true })
