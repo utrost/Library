@@ -303,6 +303,7 @@ describe('Library catalogue Vue app', () => {
       surface: 'shelves',
       items: [{ ...state.items[0], title: 'Catalogue Page Only' }],
       shelfChildrenUrl: '/apps/library/shelves/children',
+      shelfCountsPending: false,
       shelfTree: [
         { id: 'root-4', rootId: 4, label: 'Books', path: '/Books', itemCount: 12, childCount: 1, hasChildren: true, url: '/apps/library/?folder=%2FBooks' },
         { id: 'root-5', rootId: 5, label: 'Empty root', path: '/Empty', itemCount: 0, childCount: 0, hasChildren: false, url: '/apps/library/?folder=%2FEmpty' },
@@ -312,6 +313,7 @@ describe('Library catalogue Vue app', () => {
     expect(wrapper.find('#library-shelves-landing').exists()).toBe(true)
     expect(wrapper.text()).toContain('Books')
     expect(wrapper.text()).toContain('12 items')
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('hydrate=shelves'))).toBe(false)
     expect(wrapper.text()).toContain('Empty root')
     expect(wrapper.text()).not.toContain('Catalogue Page Only')
     expect(wrapper.findAll('.library-shelf-tree-node')).toHaveLength(2)

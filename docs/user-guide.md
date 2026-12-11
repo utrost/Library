@@ -755,7 +755,7 @@ In the publication sidebar, open **Metadata** to edit these fields. They are als
 
 ## Keep the catalogue updated automatically
 
-In **Library settings → Folders and scanning → Automatic scans**, choose hourly, every six hours or daily. Scans discover additions, file/OPF changes and missing books while preserving your corrections. The default is Off; reliable unattended runs need Nextcloud Cron. See [Automatic scans](automatic-scans.md).
+In **Library settings → Folders and scanning → Automatic scans**, choose hourly, every six hours or daily. Scans discover additions, file/OPF changes and missing books while preserving your corrections. A successful manual scan or completed automatic scan refreshes the saved totals in **Shelves**. Library shows those totals when you reopen Shelves and refreshes an older snapshot in the background. You can expand a shelf while its count loads or select **Retry** if its subfolders fail to load. The default is Off; reliable unattended runs need Nextcloud Cron. See [Automatic scans](automatic-scans.md).
 
 
 ## Covers and scan recovery (alpha.22)
