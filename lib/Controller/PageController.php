@@ -13,6 +13,7 @@ use OCA\Library\Service\LibraryHealthService;
 use OCA\Library\Service\RootService;
 use OCA\Library\Service\SavedCollectionService;
 use OCA\Library\Service\ScanJobService;
+use OCA\Library\Service\ShelfCountSnapshot;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Services\IInitialState;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -31,8 +32,8 @@ use Throwable;
 
 class PageController extends Controller {
     private const APP_VERSION = '0.5.0-rc.1';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-5-0-rc-1-edit-sync-v1';
-    public const VUE_STYLE_ASSET = 'library-vue-0-5-0-rc-1-edit-sync-v1';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-5-0-rc-1-shelf-count-edit-sync-v31';
+    public const VUE_STYLE_ASSET = 'library-vue-0-5-0-rc-1-shelf-count-edit-sync-v31';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -72,6 +73,7 @@ class PageController extends Controller {
         private ?\OCA\Library\Service\DuplicateIndexService $duplicateIndex = null,
         private ?\OCA\Library\Service\FilingJobs $filingJobs = null,
         private ?\OCA\Library\Service\BrowserPdfCover $browserPolicy = null,
+        private ?ShelfCountSnapshot $shelfCounts = null,
     ) {
         parent::__construct($appName, $request);
         $this->clock = $clock ?? new MonotonicClock();
@@ -248,7 +250,7 @@ class PageController extends Controller {
         }
         if ((string)$this->request->getParam('hydrate', '0') === 'shelves') {
             $catalogueRootUrl = $this->urlGenerator->linkToRoute('library.page.index');
-            $tree = $userId === '' ? [] : $this->itemService->shelfTree($userId, 200);
+            $tree = $userId === '' ? [] : ($this->shelfCounts?->refresh($userId) ?? $this->itemService->shelfTree($userId, 200));
             foreach ($tree as &$node) $node['url'] = $catalogueRootUrl . '?' . http_build_query(['folder' => $node['path']]);
             unset($node);
             return new JSONResponse(['shelfTree' => $tree]);
@@ -543,10 +545,12 @@ class PageController extends Controller {
         $activeFilters = $this->catalogueFiltersFromRequest();
         $catalogueRootUrl = $this->urlGenerator->linkToRoute('library.page.index');
         $roots = $userId !== '' ? $this->rootService->listEnabledRoots($userId) : [];
-        $shelfTree = array_map(static function (array $root) use ($catalogueRootUrl): array {
+        $snapshot = $this->shelfCounts?->read($userId, $roots) ?? ['counts' => [], 'pending' => $roots !== []];
+        $shelfTree = array_map(static function (array $root) use ($catalogueRootUrl, $snapshot): array {
             $path = (string)$root['path'];
-            return ['id' => 'root-' . $root['id'], 'rootId' => (int)$root['id'], 'label' => (string)($root['label'] ?: $path),
-                'path' => $path, 'itemCount' => null, 'childCount' => 0, 'hasChildren' => false,
+            $count = $snapshot['counts'][$root['id']] ?? null;
+            return ['id' => 'root-' . $root['id'], 'rootId' => (int)$root['id'], 'label' => (string)($root['label'] ?? $path),
+                'path' => $path, 'itemCount' => $count['itemCount'] ?? null, 'hasChildren' => $count['hasChildren'] ?? null,
                 'url' => $catalogueRootUrl . '?' . http_build_query(['folder' => $path])];
         }, $roots);
         $language = $this->l10nFactory->findLanguage(Application::APP_ID);
@@ -560,6 +564,7 @@ class PageController extends Controller {
             'cataloguePagination' => ['page' => 1, 'limit' => 0, 'total' => 0, 'visible' => 0, 'from' => 0, 'to' => 0, 'previousUrl' => '', 'nextUrl' => ''],
             'shelfSummaries' => [],
             'shelfTree' => $shelfTree,
+            'shelfCountsPending' => $snapshot['pending'],
             'shelfChildrenUrl' => $this->urlGenerator->linkToRoute('library.page.shelfChildren'),
             'catalogueRootUrl' => $catalogueRootUrl,
             'homeUrl' => $catalogueRootUrl . '?home=1',

@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace OCA\Library\Service;
 
+use OCP\IConfig;
 use OCP\IDBConnection;
 
 /** Removes catalogue rows and their derived data; reading-list entries remain tombstones. */
@@ -14,7 +15,11 @@ final class ItemDeletionService {
         'library_dup_terms', 'library_dup_index',
     ];
 
-    public function __construct(private IDBConnection $db, private ?DuplicateIndexService $duplicateIndex = null) {}
+    public function __construct(
+        private IDBConnection $db,
+        private ?DuplicateIndexService $duplicateIndex = null,
+        private ?IConfig $config = null,
+    ) {}
 
     public function deleteItem(string $uid, int $itemId, ?string $requiredStatus = null, bool $requireUnedited = false, bool $deleteMissingFile = false): bool {
         $this->db->beginTransaction();
@@ -45,6 +50,7 @@ final class ItemDeletionService {
                 $this->db->executeStatement('DELETE FROM *PREFIX*library_files WHERE user_id=? AND id=? AND scan_status=?', [$uid, (int)$row['library_file_id'], 'missing']);
             }
             $this->db->commit();
+            if ($this->config !== null) ShelfCountSnapshot::invalidate($this->config, $uid);
             return true;
         } catch (\Throwable $error) { $this->db->rollBack(); throw $error; }
     }

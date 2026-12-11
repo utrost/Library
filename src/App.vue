@@ -1384,7 +1384,7 @@ let reviewCountsLoaded = false
 let initialAuxiliaryHydrationFrame = null
 const catalogueRequestState = reactive({ loading: false, error: '', completed: false })
 const catalogueTotalState = reactive({ loading: false, error: '' })
-const landingHydrationState = reactive({ loading: isHome.value || isShelves.value, error: '' })
+const landingHydrationState = reactive({ loading: isHome.value || (isShelves.value && catalogueState.shelfCountsPending !== false), error: '' })
 let landingHydrationController = null
 const catalogueTotalCache = new Map()
 let catalogueTotalController = null
@@ -1455,7 +1455,7 @@ function retryCatalogueRequest() {
 }
 
 async function hydrateLanding() {
-  if (!isHome.value && !isShelves.value) return
+  if (!isHome.value && (!isShelves.value || catalogueState.shelfCountsPending === false)) return
   landingHydrationController?.abort()
   const controller = new AbortController()
   landingHydrationController = controller
@@ -1474,6 +1474,7 @@ async function hydrateLanding() {
       catalogueState.needsAttention = { ...catalogueState.needsAttention, count: Number(payload.needsAttentionCount || 0) }
     } else {
       catalogueState.shelfTree = Array.isArray(payload.shelfTree) ? payload.shelfTree : []
+      catalogueState.shelfCountsPending = false
     }
   } catch (error) {
     if (error?.name !== 'AbortError') landingHydrationState.error = t('library', 'Could not load summary. Try again.')

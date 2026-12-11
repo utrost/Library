@@ -16,6 +16,7 @@ use OCA\Library\Instrumentation\MonotonicClock;
 use OCA\Library\Instrumentation\ScanProgressPolicy;
 use OCA\Library\Service\ScanChangeJournal;
 use OCA\Library\Service\ScheduledScanService;
+use OCA\Library\Service\ShelfCountSnapshot;
 
 class ScanJob extends QueuedJob {
     private MonotonicClock $clock;
@@ -27,6 +28,7 @@ class ScanJob extends QueuedJob {
         ?MonotonicClock $clock = null,
         private ?ScanChangeJournal $changeJournal = null,
         private ?ScheduledScanService $scheduledScans = null,
+        private ?ShelfCountSnapshot $shelfCounts = null,
     ) {
         parent::__construct($time);
         $this->setAllowParallelRuns(false);
@@ -119,14 +121,22 @@ class ScanJob extends QueuedJob {
                         $this->logger->warning('Library scan completed but change-journal acknowledgement failed; changes will be retried', ['exception' => $e]);
                     }
                 }
+                $continued = false;
                 if ($acknowledged && $result['errors'] === [] && !empty($argument['scheduled'])
                     && in_array($scopeType, ['all', 'incremental'], true)) {
                     try {
-                        ($this->scheduledScans ??= \OC::$server->get(ScheduledScanService::class))->continuePending(
+                        $continued = ($this->scheduledScans ??= \OC::$server->get(ScheduledScanService::class))->continuePending(
                             $userId, (string)($result['journalCursor'] ?? ''), (int)($argument['continuationDepth'] ?? 0)
                         );
                     } catch (Throwable $e) {
                         $this->logger->warning('Library scan completed but its next journal page could not be queued', ['exception' => $e]);
+                    }
+                }
+                if (!$continued && $result['errors'] === []) {
+                    try {
+                        $this->shelfCounts?->refresh($userId);
+                    } catch (Throwable $e) {
+                        $this->logger->warning('Library scan finished but shelf totals could not be refreshed', ['exception_class' => get_class($e)]);
                     }
                 }
                 $this->logTerminal($result['errors'] === [] ? 'completed' : 'completed_with_errors', $userId, $jobId, $scopeType, $result, $progressWrites, $cancelChecks, $queueWaitMs);
