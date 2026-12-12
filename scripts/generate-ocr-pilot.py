@@ -78,13 +78,43 @@ def make_case(out, case):
     writer.write(out / (case+".pdf"))
 
 
+def make_review_cases(folder):
+    review = folder / "review"
+    review.mkdir()
+    original = folder / "enriched-scan.pdf"
+
+    def variant(name, info_value, xmp_value, *, malformed=False):
+        writer = PdfWriter(clone_from=original)
+        writer.add_metadata({"/FixtureLabel": info_value})
+        stream = writer.root_object["/Metadata"]
+        packet = stream.get_data()
+        stream.set_data(b"<unclosed-xmp" if malformed else packet.replace(
+            b"</rdf:Description>",
+            b"<e:fixture_label>" + xmp_value + b"</e:fixture_label></rdf:Description>",
+        ))
+        writer.write(review / f"{name}.pdf")
+
+    variant("source", "Original Info value", b"Original XMP value")
+    variant("info-changed", "New Info value", b"Original XMP value")
+    variant("xmp-changed", "Original Info value", b"New XMP value")
+    variant("incomplete-xmp", "Original Info value", b"", malformed=True)
+
+    writer = PdfWriter()
+    writer.append(original, pages=(0, 2), import_outline=False)
+    writer.write(review / "short.pdf")
+
+
 if __name__ == "__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination",type=Path)
-    folder=parser.parse_args().destination
+    parser.add_argument("--review-fixtures", action="store_true", help="Also generate synthetic OCR comparison cases")
+    args = parser.parse_args()
+    folder=args.destination
     folder.mkdir(parents=True,exist_ok=False)
     for case in CASES:
         make_case(folder,case)
     with zipfile.ZipFile(folder.with_suffix(".zip"),"x",zipfile.ZIP_DEFLATED) as archive:
         for path in sorted(folder.glob("*.pdf")):
             archive.write(path,folder.name+"/"+path.name)
+    if args.review_fixtures:
+        make_review_cases(folder)

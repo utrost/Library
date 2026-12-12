@@ -6,10 +6,10 @@ use OCA\Library\Service\OcrWorkflow;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\JSONResponse;
-use OCP\{IRequest,IUserSession};
+use OCP\{IL10N,IRequest,IUserSession};
 
 final class OcrController extends Controller {
-    public function __construct(string $appName,IRequest $request,private IUserSession $session,private OcrWorkflow $ocr) {
+    public function __construct(string $appName,IRequest $request,private IUserSession $session,private OcrWorkflow $ocr,private IL10N $l10n) {
         parent::__construct($appName,$request);
     }
     #[NoAdminRequired]
@@ -29,7 +29,15 @@ final class OcrController extends Controller {
                 default=>throw new \InvalidArgumentException()
             };
             return new JSONResponse($data,200,['Cache-Control'=>'private, no-store']);
-        } catch (\DomainException|\OCA\Library\Exception\MetadataConflictException $e) {return new JSONResponse(['error'=>$e->getMessage()],409);}
+        } catch (\DomainException|\OCA\Library\Exception\MetadataConflictException $e) {
+            $message = match ($e->getMessage()) {
+                'pdf_unreadable' => $this->l10n->t('This PDF could not be read. Wait for sync to finish or export it again.'),
+                'encrypted_pdf' => $this->l10n->t('This PDF is password-protected and cannot be compared.'),
+                'assessment_unavailable' => $this->l10n->t('PDF text assessment is unavailable for this file.'),
+                default => $e->getMessage(),
+            };
+            return new JSONResponse(['error'=>$message],409);
+        }
         catch (\OutOfBoundsException|\OCP\Files\NotFoundException) {return new JSONResponse(['error'=>'File unavailable'],404);}
         catch (\OCP\Files\NotPermittedException) {return new JSONResponse(['error'=>'Permission denied'],403);}
         catch (\OCP\Lock\LockedException) {return new JSONResponse(['error'=>'Operation in progress'],423);}
