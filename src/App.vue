@@ -1,5 +1,9 @@
 <script setup>
 import { useCatalogueSelection } from './catalogue-selection.js'
+import { createCatalogueNavigation, createDrawerFocusRestore, isCatalogueLinkActivation } from './catalogue-navigation.js'
+const navigation = createCatalogueNavigation()
+const drawerFocusRestore = createDrawerFocusRestore()
+const { catalogue: catalogueRequest, sidebar: sidebarRequest } = navigation
 import { useBrowsePosition } from './browse-position.js'
 useBrowsePosition()
 import { confirmAction } from './confirm-action.js'
@@ -874,7 +878,7 @@ const namingRulesOpen = ref(false)
 function closeNamingRules() {
   namingRulesOpen.value = false
   submitFiltersAjax(null, {
-    params: new URLSearchParams(lastCatalogueRequestParams || window.location.search),
+    params: navigation.currentParams(),
     historyMode: 'none',
   })
 }
@@ -888,7 +892,7 @@ function refreshAfterDeletion(ids) {
   const deleted = new Set(ids)
   removeSelection(deleted)
   if (deleted.has(Number(selectedDrawerItem.value?.id))) closeDetailsDrawer({ historyMode: 'replace', restoreFocus: false })
-  const params = new URLSearchParams(lastCatalogueRequestParams || window.location.search)
+  const params = navigation.currentParams()
   if (!pagination.value.nextUrl && pagination.value.previousUrl && items.value.every(item => deleted.has(Number(item.id)))) {
     params.set('page', String(Math.max(1, Number(pagination.value.page) - 1)))
   }
@@ -902,13 +906,12 @@ function refreshAfterDeletion(ids) {
 const topPagination = ref(null)
 
 async function pageCatalogue(event) {
-  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return
+  if (!isCatalogueLinkActivation(event)) return
   event.preventDefault()
-  catalogueRequestController?.abort()
   const keyboardActivation = event.detail === 0
   const committedGeneration = await submitFiltersAjax(null, { params: new URL(event.currentTarget.href).searchParams, historyMode: 'push' })
   await nextTick()
-  if (committedGeneration !== catalogueRequestGeneration || !topPagination.value) return
+  if (!catalogueRequest.isCurrent(committedGeneration) || !topPagination.value) return
   topPagination.value.scrollIntoView({ block: 'start', behavior: 'instant' })
   if (keyboardActivation) topPagination.value.focus({ preventScroll: true })
 }
@@ -940,10 +943,7 @@ let sidebarOpener = null
 let sidebarMobileQuery = null
 let pendingSidebarFocusRestore = null
 let sidebarUnmounting = false
-let sidebarFocusRestoreFrame = null
-let sidebarFocusRestoreGeneration = 0
 const sidebarOpen = computed(() => sidebarRequestedId.value !== null)
-const MAX_ITEM_ID = 2147483647
 const selectedDrawerIndex = computed(() => selectedDrawerItem.value ? items.value.findIndex((item) => item.id === selectedDrawerItem.value.id) : -1)
 const drawerPreviousItem = computed(() => selectedDrawerIndex.value > 0 ? items.value[selectedDrawerIndex.value - 1] : null)
 const drawerNextItem = computed(() => selectedDrawerIndex.value >= 0 && selectedDrawerIndex.value < items.value.length - 1 ? items.value[selectedDrawerIndex.value + 1] : null)
@@ -1007,7 +1007,7 @@ function applyDrawerFacetFilter(event, key, value) {
   closeDetailsDrawer({ historyMode: 'none' })
   void submitFiltersAjax(null, {
     params,
-    generation: ++catalogueRequestGeneration,
+    generation: catalogueRequest.advance(),
     historyMode: 'push',
   })
 }
@@ -1144,12 +1144,12 @@ async function applyReviewSuggestion(item, field) {
     catalogueTotalCache.clear()
     const params = normalizedReviewParams(new URLSearchParams(window.location.search))
     params.delete('cursor')
-    await submitFiltersAjax(null, { params, generation: ++catalogueRequestGeneration, historyMode: 'none' })
+    await submitFiltersAjax(null, { params, generation: catalogueRequest.advance(), historyMode: 'none' })
     if (!catalogueRequestState.completed) throw new Error(t('library', 'The value was applied, but the queue could not be refreshed. Reload this queue.'))
     if (!items.value.length && Number(pagination.value.page || 1) > 1) {
       params.delete('cursor')
       params.set('page', String(Number(pagination.value.page) - 1))
-      await submitFiltersAjax(null, { params, generation: ++catalogueRequestGeneration, historyMode: 'replace' })
+      await submitFiltersAjax(null, { params, generation: catalogueRequest.advance(), historyMode: 'replace' })
       if (!catalogueRequestState.completed) throw new Error(t('library', 'The value was applied, but the queue could not be refreshed. Reload this queue.'))
     }
     reviewApplyState.message = t('library', 'Applied suggested {field} to {title}. Continue with the next item.', { field: reviewFieldLabel(field.field), title: item.title })
@@ -1190,37 +1190,19 @@ function reviewConflictFieldsFor(item) {
     .filter((field) => field.differs)
 }
 
-let sidebarRequestGeneration = 0
-let sidebarRequestController = null
-function canonicalItemIdFromUrl() {
-  const values = new URLSearchParams(window.location.search).getAll('item')
-  if (values.length !== 1 || !/^[1-9][0-9]*$/.test(values[0])) return null
-  const numeric = Number(values[0])
-  return Number.isSafeInteger(numeric) && numeric <= MAX_ITEM_ID ? numeric : null
-}
-
-function updateItemHistory(itemId, mode = 'push') {
-  const url = new URL(window.location.href)
-  url.searchParams.delete('item')
-  if (itemId !== null) url.searchParams.set('item', String(itemId))
-  history[`${mode}State`]({}, '', `${url.pathname}${url.search}${url.hash}`)
-}
-
 async function selectSidebarItem(itemId, { historyMode = 'push', seed = null } = {}) {
-  sidebarRequestController?.abort()
-  const generation = ++sidebarRequestGeneration
-  const controller = new AbortController()
-  sidebarRequestController = controller
+  const generation = sidebarRequest.advance()
+  const signal = sidebarRequest.start()
   sidebarRequestedId.value = itemId
   sidebarSection.value = 'overview'
   selectedDrawerItem.value = seed && Number(seed.id) === itemId ? normalizeSidebarItem(seed) : null
   if (selectedDrawerItem.value) resetSidebarMetadataDraft(selectedDrawerItem.value)
   Object.assign(sidebarState, { loading: true, error: '', missing: false })
-  if (historyMode !== 'none') updateItemHistory(itemId, historyMode)
+  if (historyMode !== 'none') navigation.writeItem(itemId, historyMode)
   try {
     const endpoint = itemSidebarUrlTemplate.value.replace('__ITEM_ID__', encodeURIComponent(String(itemId)))
-    const response = await fetch(endpoint, { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal: controller.signal })
-    if (generation !== sidebarRequestGeneration) return
+    const response = await fetch(endpoint, { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal })
+    if (!sidebarRequest.isCurrent(generation)) return
     if (!response.ok) {
       selectedDrawerItem.value = null
       sidebarState.missing = response.status === 404
@@ -1228,7 +1210,7 @@ async function selectSidebarItem(itemId, { historyMode = 'push', seed = null } =
       return
     }
     const payload = await response.json()
-    if (generation !== sidebarRequestGeneration) return
+    if (!sidebarRequest.isCurrent(generation)) return
     if (typeof payload?.item?.id !== 'number' || !Number.isSafeInteger(payload.item.id) || payload.item.id !== itemId) {
       selectedDrawerItem.value = null
       sidebarState.missing = false
@@ -1239,21 +1221,21 @@ async function selectSidebarItem(itemId, { historyMode = 'push', seed = null } =
     resetSidebarMetadataDraft(selectedDrawerItem.value)
     await nextTick()
   } catch (error) {
-    if (generation === sidebarRequestGeneration && error?.name !== 'AbortError') {
+    if (sidebarRequest.isCurrent(generation) && error?.name !== 'AbortError') {
       selectedDrawerItem.value = null
       sidebarState.missing = false
       sidebarState.error = t('library', 'Could not load publication details. Try again.')
     }
   } finally {
-    if (generation === sidebarRequestGeneration) {
+    if (sidebarRequest.isCurrent(generation)) {
       sidebarState.loading = false
-      sidebarRequestController = null
+      sidebarRequest.finish(generation)
     }
   }
 }
 
 function openDetailsDrawer(item, event) {
-  cancelSidebarFocusRestore()
+  drawerFocusRestore.cancel()
   sidebarOpener = event?.currentTarget instanceof HTMLElement ? event.currentTarget : null
   selectSidebarItem(Number(item.id), { seed: item })
 }
@@ -1261,14 +1243,12 @@ function openDetailsDrawer(item, event) {
 function closeDetailsDrawer({ historyMode = 'push', restoreFocus = true } = {}) {
   pendingSidebarFocusRestore = restoreFocus ? sidebarOpener : null
   sidebarOpener = null
-  sidebarRequestController?.abort()
-  sidebarRequestController = null
-  sidebarRequestGeneration += 1
+  sidebarRequest.advance()
   sidebarRequestedId.value = null
   selectedDrawerItem.value = null
   sidebarSection.value = 'overview'
   Object.assign(sidebarState, { loading: false, error: '', missing: false })
-  if (historyMode !== 'none') updateItemHistory(null, historyMode)
+  if (historyMode !== 'none') navigation.writeItem(null, historyMode)
 }
 
 function handleSidebarOpened() {
@@ -1286,24 +1266,7 @@ function handleSidebarOpened() {
 function handleSidebarClosed() {
   const opener = pendingSidebarFocusRestore
   pendingSidebarFocusRestore = null
-  cancelSidebarFocusRestore()
-  if (sidebarUnmounting || !opener?.isConnected) return
-  const generation = sidebarFocusRestoreGeneration
-  // NcAppSidebar emits `closed` before making its own final focus call. Restore
-  // on the next frame so its transition lifecycle has completely settled.
-  sidebarFocusRestoreFrame = window.requestAnimationFrame(() => {
-    sidebarFocusRestoreFrame = null
-    if (generation !== sidebarFocusRestoreGeneration || sidebarUnmounting || sidebarOpen.value || !opener.isConnected) return
-    opener.focus()
-  })
-}
-
-function cancelSidebarFocusRestore() {
-  sidebarFocusRestoreGeneration += 1
-  if (sidebarFocusRestoreFrame !== null) {
-    window.cancelAnimationFrame(sidebarFocusRestoreFrame)
-    sidebarFocusRestoreFrame = null
-  }
+  drawerFocusRestore.schedule(opener, () => !sidebarUnmounting && !sidebarOpen.value)
 }
 
 function updateSidebarMobileState(event = sidebarMobileQuery) {
@@ -1315,8 +1278,6 @@ function showDrawerItem(item) {
   if (item) selectSidebarItem(Number(item.id), { seed: item })
 }
 const quickSearchInput = ref(null)
-let catalogueRequestGeneration = 0
-let catalogueRequestController = null
 let initialAuxiliaryHydrationController = null
 let reviewCountHydrationController = null
 let reviewCountsLoaded = false
@@ -1329,7 +1290,6 @@ const catalogueTotalCache = new Map()
 let catalogueTotalController = null
 let catalogueTotalRequestKey = ''
 let catalogueTotalTimer = null
-let lastCatalogueRequestParams = null
 const reviewApplyState = reactive({ busy: false, message: '', error: '' })
 
 function catalogueTotalParams() {
@@ -1390,7 +1350,8 @@ function scheduleCatalogueTotal() {
 }
 
 function retryCatalogueRequest() {
-  if (lastCatalogueRequestParams !== null) void submitFiltersAjax(null, { params: new URLSearchParams(lastCatalogueRequestParams) })
+  const params = navigation.lastRequest()
+  if (params !== null) void submitFiltersAjax(null, { params })
 }
 
 async function hydrateLanding() {
@@ -1558,7 +1519,7 @@ function applyCatalogueState(nextState) {
 
 async function hydrateInitialAuxiliaryState() {
   if (catalogueState.surface !== 'index') return
-  const generation = catalogueRequestGeneration
+  const generation = catalogueRequest.generation
   const filterSnapshot = JSON.stringify({ ...activeFilters })
   const params = new URLSearchParams()
   params.set('hydrate', '1')
@@ -1576,7 +1537,7 @@ async function hydrateInitialAuxiliaryState() {
     })
     if (!response.ok) return
     const nextState = await response.json()
-    if (generation !== catalogueRequestGeneration || filterSnapshot !== JSON.stringify({ ...activeFilters })) return
+    if (!catalogueRequest.isCurrent(generation) || filterSnapshot !== JSON.stringify({ ...activeFilters })) return
     for (const key of ['shelves', 'formats', 'publicationTypes', 'publications', 'publicationSummaries', 'publicationIssueContext', 'publicationYears', 'publicationYearLandingUrls', 'scanStatuses', 'workflowStatuses', 'classifications', 'smartViewCounts', 'smartViewCountsPending', 'savedCollections']) {
       if (Object.prototype.hasOwnProperty.call(nextState, key)) catalogueState[key] = nextState[key]
     }
@@ -1650,22 +1611,20 @@ async function submitFiltersAjax(event, scheduled = null) {
   const form = event?.currentTarget?.tagName === 'FORM' ? event.currentTarget : event?.currentTarget?.form
   if (!form && !scheduled?.params) return
   const params = normalizedReviewParams(scheduled?.params ?? buildFilterParams(form))
-  lastCatalogueRequestParams = params.toString()
+  const generation = scheduled?.generation ?? catalogueRequest.advance()
+  if (!catalogueRequest.isCurrent(generation)) return
+  navigation.remember(params)
   if (isHome.value || isShelves.value) {
     submitCapturedFilterFallback(params, catalogueRootUrl.value)
     return
   }
   const query = params.toString()
   const endpointQuery = query ? `?${query}` : ''
-  const generation = scheduled?.generation ?? ++catalogueRequestGeneration
   const requestedReviewDestination = hasCanonicalReviewDestination(params)
   const historyMode = scheduled?.historyMode ?? (requestedReviewDestination ? 'push' : 'replace')
   const historyTraversal = scheduled?.historyTraversal === true
-  if (generation !== catalogueRequestGeneration) return
   abortInitialAuxiliaryHydration()
-  if (scheduled === null) catalogueRequestController?.abort()
-  const controller = new AbortController()
-  catalogueRequestController = controller
+  const signal = catalogueRequest.start()
   catalogueRequestState.loading = true
   catalogueRequestState.error = ''
   catalogueRequestState.completed = false
@@ -1673,9 +1632,9 @@ async function submitFiltersAjax(event, scheduled = null) {
     const response = await fetch(catalogueEndpointUrl.value + endpointQuery, {
       headers: { Accept: 'application/json' },
       credentials: 'same-origin',
-      signal: controller.signal,
+      signal,
     })
-    if (generation !== catalogueRequestGeneration) return
+    if (!catalogueRequest.isCurrent(generation)) return
     if (!response.ok) {
       if (historyTraversal) {
         submitCapturedFilterFallback(params)
@@ -1687,44 +1646,37 @@ async function submitFiltersAjax(event, scheduled = null) {
       return
     }
     const nextState = await response.json()
-    if (generation !== catalogueRequestGeneration) return
+    if (!catalogueRequest.isCurrent(generation)) return
     applyCatalogueState(nextState)
     scheduleCatalogueTotal()
     void hydrateReviewCounts()
     catalogueRequestState.completed = true
     if (historyMode !== 'none') {
-      history[historyMode === 'push' ? 'pushState' : 'replaceState']({}, '', query ? `?${query}` : window.location.pathname)
+      navigation.writeCatalogue(params, historyMode)
       if (sidebarOpen.value) closeDetailsDrawer({ historyMode: 'none' })
     }
     return generation
   } catch (error) {
-    if (generation === catalogueRequestGeneration && error?.name !== 'AbortError') {
+    if (catalogueRequest.isCurrent(generation) && error?.name !== 'AbortError') {
       if (historyTraversal) submitCapturedFilterFallback(params)
       else if (requestedReviewDestination) catalogueRequestState.error = t('library', 'Could not load this review queue. Try again.')
       else catalogueRequestState.error = t('library', 'Could not update the catalogue. Try again.')
     }
   } finally {
-    if (generation === catalogueRequestGeneration) {
-      catalogueRequestController = null
+    if (catalogueRequest.isCurrent(generation)) {
+      catalogueRequest.finish(generation)
       catalogueRequestState.loading = false
     }
   }
 }
 
 function restoreCatalogueFromHistory() {
-  catalogueRequestController?.abort()
-  const params = new URLSearchParams(window.location.search)
-  const requestedId = canonicalItemIdFromUrl()
-  if (params.has('item') && requestedId === null) {
-    params.delete('item')
-    history.replaceState({}, '', `${window.location.pathname}${params.toString() ? `?${params}` : ''}${window.location.hash}`)
-  }
+  const { itemId: requestedId, params } = navigation.readLocation()
   if (requestedId === null) closeDetailsDrawer({ historyMode: 'none' })
   else selectSidebarItem(requestedId, { historyMode: 'none', seed: items.value.find((item) => Number(item.id) === requestedId) || null })
-  params.delete('item')
   submitFiltersAjax(null, {
     params: normalizedReviewParams(params),
-    generation: ++catalogueRequestGeneration,
+    generation: catalogueRequest.advance(),
     historyMode: 'none',
     historyTraversal: true,
   })
@@ -1920,7 +1872,7 @@ function removeFilterChip(key) {
   activeFilters[key] = key === 'sort' ? 'title' : (key === 'view' ? 'compact' : '')
   void submitFiltersAjax(null, {
     params,
-    generation: ++catalogueRequestGeneration,
+    generation: catalogueRequest.advance(),
   })
 }
 
@@ -1943,7 +1895,7 @@ function clearAllFilters() {
   }
   void submitFiltersAjax(null, {
     params,
-    generation: ++catalogueRequestGeneration,
+    generation: catalogueRequest.advance(),
   })
   if (!isHome.value && !isShelves.value) {
     nextTick(() => { catalogueHeadingElement.value?.focus?.() })
@@ -1977,7 +1929,7 @@ function clearFilterGroup(groupKey) {
   for (const key of group.keys) activeFilters[key] = activeFilterDefaults[key]
   void submitFiltersAjax(null, {
     params,
-    generation: ++catalogueRequestGeneration,
+    generation: catalogueRequest.advance(),
   })
 }
 
@@ -1987,7 +1939,7 @@ function selectReviewQueue(queue) {
   const params = new URL(queue.href, window.location.origin).searchParams
   void submitFiltersAjax(null, {
     params,
-    generation: ++catalogueRequestGeneration,
+    generation: catalogueRequest.advance(),
   })
 }
 
@@ -2060,7 +2012,7 @@ function setViewMode(nextMode) {
   params.delete('page')
   void submitFiltersAjax(null, {
     params,
-    generation: ++catalogueRequestGeneration,
+    generation: catalogueRequest.advance(),
   })
 }
 
@@ -2258,12 +2210,8 @@ onMounted(() => {
   updateSidebarMobileState()
   if (sidebarMobileQuery?.addEventListener) sidebarMobileQuery.addEventListener('change', updateSidebarMobileState)
   else sidebarMobileQuery?.addListener?.(updateSidebarMobileState)
-  const params = new URLSearchParams(window.location.search)
-  const initialItemId = canonicalItemIdFromUrl()
-  if (params.has('item') && initialItemId === null) {
-    params.delete('item')
-    history.replaceState({}, '', `${window.location.pathname}${params.toString() ? `?${params}` : ''}${window.location.hash}`)
-  } else if (initialItemId !== null) {
+  const { itemId: initialItemId } = navigation.readLocation()
+  if (initialItemId !== null) {
     selectSidebarItem(initialItemId, { historyMode: 'none', seed: items.value.find((item) => Number(item.id) === initialItemId) || null })
   }
   initialAuxiliaryHydrationFrame = window.requestAnimationFrame(() => {
@@ -2275,7 +2223,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   sidebarUnmounting = true
-  cancelSidebarFocusRestore()
+  drawerFocusRestore.cancel()
   window.removeEventListener('keydown', handleCatalogueKeyboardShortcuts)
   window.removeEventListener('popstate', restoreCatalogueFromHistory)
   window.clearTimeout(publicationSuggestionTimer)
@@ -2286,21 +2234,17 @@ onBeforeUnmount(() => {
   creatorSuggestionController?.abort()
   subjectSuggestionController?.abort()
   yearSuggestionController?.abort()
-  catalogueRequestGeneration += 1
+  catalogueRequest.advance()
   if (initialAuxiliaryHydrationFrame !== null) window.cancelAnimationFrame(initialAuxiliaryHydrationFrame)
   initialAuxiliaryHydrationFrame = null
   initialAuxiliaryHydrationController?.abort()
   reviewCountHydrationController?.abort()
-  catalogueRequestController?.abort()
-  catalogueRequestController = null
   window.clearTimeout(catalogueTotalTimer)
   catalogueTotalController?.abort()
   catalogueTotalController = null
   landingHydrationController?.abort()
   landingHydrationController = null
-  sidebarRequestGeneration += 1
-  sidebarRequestController?.abort()
-  sidebarRequestController = null
+  sidebarRequest.advance()
   if (sidebarMobileQuery?.removeEventListener) sidebarMobileQuery.removeEventListener('change', updateSidebarMobileState)
   else sidebarMobileQuery?.removeListener?.(updateSidebarMobileState)
   sidebarMobileQuery = null
