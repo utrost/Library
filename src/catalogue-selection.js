@@ -8,10 +8,12 @@ export function useCatalogueSelection(items) {
 
   function isSelected(id) { return selection.has(Number(id)) }
 
+  function removeItemSelection(id) { selection.delete(Number(id)) }
+
   function toggleItemSelection(item, checked) {
     const id = Number(item.id)
     if (checked) selection.set(id, item.title)
-    else selection.delete(id)
+    else removeItemSelection(id)
   }
 
   function selectVisibleItems(event) {
@@ -42,13 +44,13 @@ export function useCatalogueSelection(items) {
 
   function removeDeleted(ids, pagination, params) {
     const deleted = new Set(ids.map(Number))
-    for (const id of deleted) selection.delete(id)
+    for (const id of deleted) removeItemSelection(id)
     if (!pagination.nextUrl && pagination.previousUrl && items.value.every(item => deleted.has(Number(item.id)))) {
       params.set('page', String(Math.max(1, Number(pagination.page) - 1)))
     }
     return deleted
   }
 
-  return { selectedItemIds, isSelected, visibleSelectedCount, toggleItemSelection,
+  return { selectedItemIds, isSelected, visibleSelectedCount, toggleItemSelection, removeItemSelection,
     clearSelection, selectVisibleItems, replaceSelection, selectedEntries, appendSelectedItemIds, removeDeleted }
 }
