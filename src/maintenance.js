@@ -1,9 +1,17 @@
 import { createApp, h, ref } from 'vue'
 import MetadataValuePicker from './components/MetadataValuePicker.vue'
+import ReadingCheckpoints from './components/ReadingCheckpoints.vue'
 import ShareRecipientPicker from './components/ShareRecipientPicker.vue'
 
 /** Enhance server-rendered review forms without changing their POST/CSRF contract. */
 export function mountMaintenance() {
+  for (const mount of document.querySelectorAll('[data-library-reading-activity]')) {
+    createApp(ReadingCheckpoints, {
+      state: JSON.parse(mount.dataset.libraryReadingActivity),
+      baseUrl: mount.dataset.itemBase,
+      requestToken: mount.dataset.requestToken,
+    }).mount(mount)
+  }
   const toggle = document.querySelector('[data-library-navigation-open]')
   const menu = document.querySelector('#library-maintenance-menu')
   if (toggle && menu) {

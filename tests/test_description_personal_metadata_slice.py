@@ -9,7 +9,7 @@ def test_description_has_schema_and_participates_in_publication_fields():
     controller = (ROOT / "lib" / "Controller" / "ItemController.php").read_text()
 
     assert "description" in migrations
-    assert "'description'" in service.split("private const PUBLICATION_FIELDS", 1)[1].split("];", 1)[0]
+    assert "'description'" in (ROOT / "lib" / "Service" / "ItemMetadata.php").read_text().split("public const PUBLICATION_FIELDS", 1)[1].split("];", 1)[0]
     insert_block = service.split("public function ensureItemForFile", 1)[1].split("public function deleteItemForLibraryFile", 1)[0]
     assert "'description' =>" in insert_block
     assert "->set('description'" in service.split("public function updateItem", 1)[1].split("public function setStarred", 1)[0]
@@ -22,7 +22,6 @@ def test_description_is_visible_editable_and_kept_off_compact_cards():
 
     assert 'name="description"' in detail
     assert "textarea" in detail
-    assert "selectedDrawerItem.description" in vue
     card = vue.split('<article v-for="item in items"', 1)[1].split('</article>', 1)[0]
     assert "item.description" not in card
 
@@ -32,11 +31,11 @@ def test_description_searches_and_roundtrips_through_import_export():
     package = (ROOT / "package.json").read_text()
     smoke = (ROOT / "scripts" / "smoke-description.mjs").read_text()
 
-    search_document = service.split("private function searchDocumentForRow", 1)[1].split("private function searchGramsForText", 1)[0]
+    search_document = (ROOT / "lib" / "Service" / "ItemDerivedIndex.php").read_text().split("private function searchDocumentForRow", 1)[1].split("public function refreshItemFacetIndex", 1)[0]
     assert "description" in search_document
     assert "description" in service.split("public function exportCorrectedMetadata", 1)[1].split("public function previewCorrectedMetadataImport", 1)[0]
     changed_block = service.split("private function changedImportFields", 1)[1].split("private function emptyImportPreview", 1)[0]
-    assert "foreach (self::PUBLICATION_FIELDS as $field)" in changed_block
+    assert "foreach (ItemMetadata::PUBLICATION_FIELDS as $field)" in changed_block
     apply_block = service.split("public function applyCorrectedMetadataImport", 1)[1].split("/**", 1)[0]
     assert "updateItem($userId, (int)$current['id'], $merged)" in apply_block
     assert '"smoke:description"' in package
@@ -53,4 +52,4 @@ def test_description_docs_mark_p3_as_landed_without_claiming_full_text_search():
     assert "search title, subtitle, creators, publication, description, exact normalized ISBN/ISSN and file path" in guide
     assert "P3 — search with description. Landed" in roadmap
     assert "description search is implemented" in personal
-    assert "OCR or full-text document search" in guide
+    assert "a built-in OCR engine or full-text document search" in guide

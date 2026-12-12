@@ -10,7 +10,14 @@ $settings = $_['thumbnailSettings'];
         <input id="library-thumbnail-budget" type="number" name="budgetMiB" min="0" max="1024" required value="<?php p($settings['budgetMiB']); ?>"></p>
         <p><label for="library-thumbnail-retention"><?php p($l->t('Retention (hours)')); ?></label><span data-library-help><?php p($l->t('Expired thumbnails are regenerated on demand and removed gradually by maintenance. Originals remain intact.')); ?></span>
         <input id="library-thumbnail-retention" type="number" name="retentionHours" min="1" max="720" required value="<?php p($settings['retentionHours']); ?>"></p>
+        <p><label><input type="checkbox" name="browserPdf" value="1" <?php if ($_['browserPdf']) echo 'checked'; ?>> <?php p($l->t('Generate missing PDF covers in the browser')); ?></label></p>
+        <p><label><?php p($l->t('Simultaneous server PDF renders')); ?> <select name="pdfSlots"><option value="1" <?php if ($_['pdfSlots']==='1') echo 'selected'; ?>>1</option><option value="2" <?php if ($_['pdfSlots']!=='1') echo 'selected'; ?>>2</option></select></label></p>
         <button type="submit"><?php p($l->t('Save')); ?></button>
+    </form>
+    <form data-browser-enabled="<?php p($_['browserPdf'] ? '1' : '0'); ?>" data-library-pdf-test="<?php p($_['coverTestUrl']); ?>">
+        <label><?php p($l->t('PDF book ID from the details link')); ?> <input name="book" type="number" min="1" required></label>
+        <button type="submit"><?php p($l->t('Test PDF covers')); ?></button>
+        <output role="status"></output><img alt="" hidden width="100">
     </form>
 </div>
 <div id="library-provider-settings" class="section library-admin-settings library-provider-settings">

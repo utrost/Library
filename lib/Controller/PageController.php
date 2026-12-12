@@ -13,6 +13,7 @@ use OCA\Library\Service\LibraryHealthService;
 use OCA\Library\Service\RootService;
 use OCA\Library\Service\SavedCollectionService;
 use OCA\Library\Service\ScanJobService;
+use OCA\Library\Service\ShelfCountSnapshot;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Services\IInitialState;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -30,9 +31,9 @@ use OCA\Library\Http\ReviewQueryPolicy;
 use Throwable;
 
 class PageController extends Controller {
-    private const APP_VERSION = '0.4.0-alpha.11';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-4-0-alpha-11-compact-list-table-cover-96-fit-v9';
-    public const VUE_STYLE_ASSET = 'library-vue-0-4-0-alpha-11-compact-list-table-cover-96-fit-v9';
+    private const APP_VERSION = '0.5.0-rc.3';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-5-0-rc-3-background-jobs-v33';
+    public const VUE_STYLE_ASSET = 'library-vue-0-5-0-rc-3-background-jobs-v33';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -71,6 +72,8 @@ class PageController extends Controller {
         ?MonotonicClock $clock = null,
         private ?\OCA\Library\Service\DuplicateIndexService $duplicateIndex = null,
         private ?\OCA\Library\Service\FilingJobs $filingJobs = null,
+        private ?\OCA\Library\Service\BrowserPdfCover $browserPolicy = null,
+        private ?ShelfCountSnapshot $shelfCounts = null,
     ) {
         parent::__construct($appName, $request);
         $this->clock = $clock ?? new MonotonicClock();
@@ -83,6 +86,8 @@ class PageController extends Controller {
         \OCP\Util::addStyle('library', 'ui-contract');
         Util::addStyle(Application::APP_ID, self::VUE_STYLE_ASSET);
         Util::addScript(Application::APP_ID, 'library-shell');
+        if ($this->browserPolicy?->enabled()) Util::addScript(Application::APP_ID, 'pdf-covers-v1');
+        Util::addScript(Application::APP_ID, 'library-reader-return-v1');
         Util::addScript(Application::APP_ID, self::VUE_SCRIPT_ASSET);
 
         $user = $this->userSession->getUser();
@@ -158,6 +163,7 @@ class PageController extends Controller {
         \OCP\Util::addStyle('library', 'ui-contract');
         Util::addStyle(Application::APP_ID, self::VUE_STYLE_ASSET);
         Util::addScript(Application::APP_ID, 'library-shell');
+        Util::addScript(Application::APP_ID, 'library-reader-return-v1');
         Util::addScript(Application::APP_ID, self::VUE_SCRIPT_ASSET);
 
         $user = $this->userSession->getUser();
@@ -181,6 +187,7 @@ class PageController extends Controller {
         \OCP\Util::addStyle('library', 'ui-contract');
         Util::addStyle(Application::APP_ID, self::VUE_STYLE_ASSET);
         Util::addScript(Application::APP_ID, 'library-shell');
+        Util::addScript(Application::APP_ID, 'library-reader-return-v1');
         Util::addScript(Application::APP_ID, self::VUE_SCRIPT_ASSET);
 
         $user = $this->userSession->getUser();
@@ -203,6 +210,7 @@ class PageController extends Controller {
         \OCP\Util::addStyle('library', 'ui-contract');
         Util::addStyle(Application::APP_ID, self::VUE_STYLE_ASSET);
         Util::addScript(Application::APP_ID, 'library-shell');
+        Util::addScript(Application::APP_ID, 'library-reader-return-v1');
         Util::addScript(Application::APP_ID, self::VUE_SCRIPT_ASSET);
 
         $user = $this->userSession->getUser();
@@ -242,7 +250,7 @@ class PageController extends Controller {
         }
         if ((string)$this->request->getParam('hydrate', '0') === 'shelves') {
             $catalogueRootUrl = $this->urlGenerator->linkToRoute('library.page.index');
-            $tree = $userId === '' ? [] : $this->itemService->shelfTree($userId, 200);
+            $tree = $userId === '' ? [] : ($this->shelfCounts?->refresh($userId) ?? $this->itemService->shelfTree($userId, 200));
             foreach ($tree as &$node) $node['url'] = $catalogueRootUrl . '?' . http_build_query(['folder' => $node['path']]);
             unset($node);
             return new JSONResponse(['shelfTree' => $tree]);
@@ -396,6 +404,57 @@ class PageController extends Controller {
         catch (\OCP\Files\NotFoundException) { return new JSONResponse(['error'=>'File or shelf unavailable'], 404); }
     }
 
+    #[NoAdminRequired]
+    public function ocrSelection(): JSONResponse {
+        $uid=$this->userSession->getUser()?->getUID();
+        if ($uid===null) return new JSONResponse([],404);
+        $filters=$this->catalogueFiltersFromRequest();
+        if ($filters['format']!=='' && strtolower($filters['format'])!=='pdf') return new JSONResponse(['ids'=>[]]);
+        $filters['format']='pdf';
+        if ($filters['tag']!=='') $filters['taggedFileIds']=$this->fileTagService->fileIdsForExactVisibleTag($filters['tag']);
+        if ($this->itemService->countCatalogue($uid,$filters)>2000) return new JSONResponse(['error'=>'Narrow your search to 2000 PDFs or fewer'],409);
+        return new JSONResponse(['ids'=>$this->itemService->filingSelection($uid,$filters)],200,['Cache-Control'=>'private, no-store']);
+    }
+
+    #[NoAdminRequired]
+    public function namingRun(string $action, string $id='', array $rule=[], int $page=1, string $rowStatus='', int $item=0, bool $remember=false): JSONResponse {
+        $uid = $this->userSession->getUser()?->getUID();
+        if ($uid === null) return new JSONResponse([], 404);
+        $service = \OCP\Server::get(\OCA\Library\Service\NamingRunService::class);
+        try {
+            if ($action === 'list') $result = ['runs'=>$service->recent($uid)];
+            elseif ($action === 'discover') $result = $service->discover($uid,$this->catalogueFiltersFromRequest(),$rule,$page);
+            else {
+                if ($action === 'preview') $id = $service->start($uid,$this->catalogueFiltersFromRequest(),$rule);
+                elseif ($action === 'advance') $service->advance($uid,$id);
+                elseif ($action !== 'show') $service->command($uid,$id,$action,$item,$remember);
+                $result = $service->detail($uid,$id,$page,$rowStatus);
+            }
+            return new JSONResponse($result,200,['Cache-Control'=>'private, no-store']);
+        } catch (\OutOfBoundsException) { return new JSONResponse([],404); }
+        catch (\DomainException|\InvalidArgumentException $e) { return new JSONResponse(['error'=>$e->getMessage()],409); }
+    }
+
+    #[NoAdminRequired]
+    public function fileSync(string $action,string $id='',array $selection=[],int $page=1,string $status='',array $destinations=[],bool $conflicts=false): JSONResponse {
+        $uid=$this->userSession->getUser()?->getUID();
+        if ($uid===null) return new JSONResponse([],404);
+        $service=\OCP\Server::get(\OCA\Library\Service\FileSyncRuns::class);
+        try {
+            if ($action==='list') $result=['runs'=>$service->recent($uid),'fields'=>\OCA\Library\WriteBack\EpubMetadataWriter::syncFields()];
+            else {
+                if ($action==='preview') $id=$service->create($uid,$this->catalogueFiltersFromRequest(),$selection);
+                elseif ($action==='recheck') $id=$service->reviewChanged($uid,$id);
+                elseif ($action==='approve' && $conflicts) throw new \DomainException('select_individual_destinations');
+                elseif ($action!=='show') $service->command($uid,$id,$action,$destinations);
+                $result=$service->detail($uid,$id,$page,$status);
+            }
+            return new JSONResponse($result,200,['Cache-Control'=>'private, no-store']);
+        } catch (\OutOfBoundsException) { return new JSONResponse([],404); }
+        catch (\DomainException|\InvalidArgumentException $e) { return new JSONResponse(['error'=>$e->getMessage()],409); }
+        catch (\OCP\Lock\LockedException) { return new JSONResponse(['error'=>'worker_busy'],409); }
+    }
+
     private function catalogueFiltersFromRequest(): array {
         return [
             'q' => trim((string)$this->request->getParam('q', '')),
@@ -415,6 +474,8 @@ class PageController extends Controller {
             'shelf' => trim((string)$this->request->getParam('shelf', '')),
             'folder' => trim((string)$this->request->getParam('folder', '')),
             'status' => $this->normalizeScalarFilter($this->request->getParam('status', '')),
+            'ocrQuality' => $this->request->getParam('ocrQuality', ''),
+            'ocrDispatch' => $this->request->getParam('ocrDispatch', ''),
             'workflowStatus' => trim((string)$this->request->getParam('workflowStatus', '')),
             'subject' => trim((string)$this->request->getParam('subject', '')),
             'classification' => trim((string)$this->request->getParam('classification', '')),
@@ -439,14 +500,16 @@ class PageController extends Controller {
     private function buildHomeState(string $userId): array {
         $activeFilters = $this->catalogueFiltersFromRequest();
         $rows = $userId !== '' ? $this->itemService->homeRows($userId, 8) : ['continueReading' => [], 'recentlyAdded' => []];
-        $allItems = array_values(array_merge($rows['continueReading'], $rows['recentlyAdded']));
+        $allItems = array_values(array_filter(array_merge($rows['continueReading'], $rows['recentlyAdded']),
+            static fn(array $item): bool => empty($item['shared'])));
         $tags = $this->fileTagService->tagsForItems($allItems);
         $enrichedById = [];
         foreach ($this->enrichItemsForVue($userId, $allItems, $tags, false) as $item) {
             $enrichedById[(int)$item['id']] = $item;
         }
         $enrichRow = static fn (array $row): array => array_values(array_map(
-            static fn (array $item): array => $enrichedById[(int)$item['id']],
+            static fn (array $item): array => !empty($item['shared']) ? $item :
+                $enrichedById[(int)$item['id']] + array_intersect_key($item, ['readingActivity' => true]),
             $row,
         ));
         $catalogueRootUrl = $this->urlGenerator->linkToRoute('library.page.index');
@@ -482,11 +545,13 @@ class PageController extends Controller {
     private function buildShelvesState(string $userId): array {
         $activeFilters = $this->catalogueFiltersFromRequest();
         $catalogueRootUrl = $this->urlGenerator->linkToRoute('library.page.index');
-        $roots = $userId !== '' ? $this->rootService->listRoots($userId) : [];
-        $shelfTree = array_map(static function (array $root) use ($catalogueRootUrl): array {
+        $roots = $userId !== '' ? $this->rootService->listEnabledRoots($userId) : [];
+        $snapshot = $this->shelfCounts?->read($userId, $roots) ?? ['counts' => [], 'pending' => $roots !== []];
+        $shelfTree = array_map(static function (array $root) use ($catalogueRootUrl, $snapshot): array {
             $path = (string)$root['path'];
-            return ['id' => 'root-' . $root['id'], 'rootId' => (int)$root['id'], 'label' => (string)($root['label'] ?: $path),
-                'path' => $path, 'itemCount' => null, 'childCount' => 0, 'hasChildren' => false,
+            $count = $snapshot['counts'][$root['id']] ?? null;
+            return ['id' => 'root-' . $root['id'], 'rootId' => (int)$root['id'], 'label' => (string)($root['label'] ?? $path),
+                'path' => $path, 'itemCount' => $count['itemCount'] ?? null, 'hasChildren' => $count['hasChildren'] ?? null,
                 'url' => $catalogueRootUrl . '?' . http_build_query(['folder' => $path])];
         }, $roots);
         $language = $this->l10nFactory->findLanguage(Application::APP_ID);
@@ -500,6 +565,7 @@ class PageController extends Controller {
             'cataloguePagination' => ['page' => 1, 'limit' => 0, 'total' => 0, 'visible' => 0, 'from' => 0, 'to' => 0, 'previousUrl' => '', 'nextUrl' => ''],
             'shelfSummaries' => [],
             'shelfTree' => $shelfTree,
+            'shelfCountsPending' => $snapshot['pending'],
             'shelfChildrenUrl' => $this->urlGenerator->linkToRoute('library.page.shelfChildren'),
             'catalogueRootUrl' => $catalogueRootUrl,
             'homeUrl' => $catalogueRootUrl . '?home=1',
@@ -552,7 +618,10 @@ class PageController extends Controller {
         $durations['auxiliary_ms'] += $this->clock->elapsedMs($phaseStarted);
         $phaseStarted = $this->clock->now();
         $fastCatalogueApi = $surface === 'catalogue_api' && (string)$this->request->getParam('hydrate', '0') !== '1';
-        $leanHydration = $surface === 'catalogue_api' && (string)$this->request->getParam('hydrate', '0') === '1';
+        // The issue contents already summarize this publication. Avoid loading
+        // catalogue-wide discovery rankings and sidebar counts on its critical path.
+        $leanHydration = $surface === 'publication'
+            || ($surface === 'catalogue_api' && (string)$this->request->getParam('hydrate', '0') === '1');
         $includeFacets = $surface !== 'index' && !$fastCatalogueApi && !$leanHydration;
         $catalogue = $userId !== '' ? $this->itemService->queryCatalogue($userId, $activeFilters, $pagination, $includeFacets) : [
             'items' => [],
@@ -642,6 +711,7 @@ class PageController extends Controller {
             'activeFilters' => $activeFilters,
             'rootCount' => count($roots),
             'enabledRootCount' => count(array_filter($roots, static fn (array $root): bool => (bool)($root['enabled'] ?? false))),
+            'folderTrail' => $this->folderTrail($activeFilters['folder'], $roots, $catalogueRootUrl),
             'catalogueRootUrl' => $catalogueRootUrl,
             'homeUrl' => $catalogueRootUrl . '?home=1',
             'shelvesUrl' => $catalogueRootUrl . '?shelves=1',
@@ -709,6 +779,31 @@ class PageController extends Controller {
         }, $this->savedCollectionService->listCollections($userId));
     }
 
+    /** @return list<array{label:string,url:string}> */
+    private function folderTrail(string $folder, array $roots, string $catalogueUrl): array {
+        $folder = str_replace('\\', '/', $folder);
+        $folder = $folder === '/' ? '/' : rtrim($folder, '/');
+        if ($folder === '') return [];
+
+        $shelf = null;
+        foreach ($roots as $root) {
+            $path = (string)$root['path'];
+            if ($folder !== $path && !str_starts_with($folder, rtrim($path, '/') . '/')) continue;
+            if ($shelf === null || strlen($path) > strlen($shelf['path'])) $shelf = $root;
+        }
+
+        $path = $shelf['path'] ?? $folder;
+        $name = $path === '/' ? $path : basename($path);
+        $trail = [['label' => $shelf['label'] ?? $name, 'url' => $catalogueUrl . '?' . http_build_query(['folder' => $path])]];
+        $relative = ltrim(substr($folder, strlen($path)), '/');
+        if ($relative === '') return $trail;
+        foreach (explode('/', $relative) as $segment) {
+            $path = rtrim($path, '/') . '/' . $segment;
+            $trail[] = ['label' => $segment, 'url' => $catalogueUrl . '?' . http_build_query(['folder' => $path])];
+        }
+        return $trail;
+    }
+
     /** @return array<int, array<string, mixed>> */
     private function savedCollectionsPending(string $userId): array {
         return array_map(static function (array $collection): array {
@@ -736,14 +831,16 @@ class PageController extends Controller {
      * @return array<int, array<string, mixed>>
      */
     private function enrichItemsForVue(string $userId, array $items, array $fileTagsByFileId, bool $scannerConflictProjection, array $coverRefreshItemIds = []): array {
+        $portable = $this->browserPolicy?->enabled();
         $coverRefreshItemIdSet = array_fill_keys($coverRefreshItemIds, true);
-        return array_map(function (array $item) use ($fileTagsByFileId, $userId, $scannerConflictProjection, $coverRefreshItemIdSet): array {
+        return array_map(function (array $item) use ($fileTagsByFileId, $userId, $scannerConflictProjection, $coverRefreshItemIdSet, $portable): array {
             $itemId = (string)$item['id'];
             $fileId = (int)$item['fileId'];
             $item['starUrl'] = $this->urlGenerator->linkToRoute('library.item.star', ['itemId' => $itemId]);
             $item['coverUrl'] = $this->urlGenerator->linkToRoute('library.cover.show', [
                 'itemId' => $itemId,
                 'v' => $item['coverCacheRevision'] ?? '',
+                'portable' => $portable && strtolower($item['extension'] ?? '')==='pdf' ? '1' : null,
                 'refresh' => isset($coverRefreshItemIdSet[(int)$itemId]) ? '1' : null,
             ]);
             $item['detailsUrl'] = $this->urlGenerator->linkToRoute('library.page.index') . '?details=' . $itemId;
@@ -796,7 +893,7 @@ class PageController extends Controller {
      */
     private function paginationUrl(array $activeFilters, array $pagination, int $page, string $cursor = ''): string {
         $query = [];
-        foreach (['q', 'searchScope', 'view', 'type', 'publisher', 'publication', 'year', 'creator', 'authorId', 'seriesId', 'genreId', 'format', 'tag', 'shelf', 'folder', 'status', 'workflowStatus', 'subject', 'classification', 'scannerConflicts', 'starred', 'recentlyOpened', 'markedForDeletion', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'sort'] as $param) {
+        foreach (['q', 'searchScope', 'view', 'type', 'publisher', 'publication', 'year', 'creator', 'authorId', 'seriesId', 'genreId', 'format', 'tag', 'shelf', 'folder', 'status', 'ocrQuality', 'ocrDispatch', 'workflowStatus', 'subject', 'classification', 'scannerConflicts', 'starred', 'recentlyOpened', 'markedForDeletion', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'sort'] as $param) {
             $value = trim((string)($activeFilters[$param] ?? ''));
             if ($value !== '' && !($param === 'sort' && $value === 'title') && !($param === 'view' && $value === 'compact')) {
                 $query[$param] = $value;
