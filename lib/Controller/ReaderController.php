@@ -114,9 +114,6 @@ final class ReaderController extends Controller {
         } catch (\OCA\Library\Exception\ProtectedEpubException $e) {
             $status = 422;
             $params['error'] = $this->l10n->t('This EPUB is encrypted. Open an authorized copy in a reader that supports its protection.');
-        } catch (\OCA\Library\Exception\FixedLayoutEpubException $e) {
-            $status = 422;
-            $params['error'] = $this->l10n->t('This EPUB uses fixed pages. Open it in a fixed-layout reader.');
         } catch (\OCP\Files\StorageNotAvailableException $e) {
             $status = 503;
             $params['error'] = $this->l10n->t('Book storage is temporarily unavailable. Try again when it is online.');
@@ -124,7 +121,10 @@ final class ReaderController extends Controller {
             $status = 422;
             $params['error'] = $this->l10n->t('This section could not be read. The reader supports unprotected, reflowable EPUB files.');
         }
-        if (!empty($params['protected'])) {
+        if (!empty($params['unsupportedFixed'])) {
+            $status = 422;
+            $params['sectionMessage'] = $this->l10n->t('This EPUB uses fixed pages. Open it in a fixed-layout reader.');
+        } elseif (!empty($params['protected'])) {
             $params['sectionMessage']=$this->l10n->t('This section is encrypted. Open an authorized copy in a reader that supports its protection.');
         }
         Util::addStyle('library', 'library-reader-v4');
@@ -135,7 +135,7 @@ final class ReaderController extends Controller {
     }
 
     private function chapter(array $source,int $itemId,int $index,string $read,string $image,?string $resource): array {
-        $key = ['spine-layout-v1', $this->uid(), $itemId, $source['revision'], $read, $image, $index, $resource];
+        $key = ['spine-layout-v3', $this->uid(), $itemId, $source['revision'], $read, $image, $index, $resource];
         return $this->cache->remember($key, false, fn () => $this->sources->withBook($source['file'],
             static function (EpubBook $book) use ($index, $read, $image, $resource) {
                 $book->load();
@@ -166,7 +166,7 @@ final class ReaderController extends Controller {
     public function image(int $itemId, string $resource = '', int $grant = 0): DataDisplayResponse {
         try {
             $source = $this->sources->find($this->uid(), $itemId,$grant);
-            $key = ['spine-layout-v1', $this->uid(), $itemId, $source['revision'], $grant, $resource];
+            $key = ['spine-layout-v3', $this->uid(), $itemId, $source['revision'], $grant, $resource];
             [$bytes, $mime] = $this->cache->remember($key, true, fn () => $this->sources->withBook($source['file'],
                 static function (EpubBook $book) use ($resource) {
                     $book->load();

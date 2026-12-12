@@ -34,6 +34,7 @@
 .lr-step a { display: grid; place-items: center; min-width: 36px; min-height: 36px; border-radius: .5rem; background: var(--color-background-hover); }
 .lr-size { display: flex; align-items: center; gap: .35rem; }
 .lr-appearance[hidden], .lr-status[hidden] { display: none; }
+.lr-settings [hidden] { display: none; }
 .lr-controls summary, .lr-size button { cursor: pointer; min-height: 36px; line-height: 36px; }
 .lr-contents ol {
     position: absolute;
@@ -150,3 +151,11 @@
 ::highlight(reading-marks) {background:#ffe9a8;color:#241900}
 @media (max-width:600px) {.lr-controls {flex-wrap:wrap;gap:.25rem}}
 dialog.reader-tools-dialog:not([open]) {display:none}
+
+.lr-shell #reader-text.lr-fixed-page { max-width: none; width: min(100% - 1.5rem, 46rem); padding: 0; margin: .75rem auto; }
+#reader-text.lr-fixed-page img { width: 100%; height: auto; max-height: none; margin: 0; }
+.lr-fixed-zoom:not([hidden]) { display: flex; align-items: center; gap: .35rem; }
+#reader-text .lr-table-scroll { max-width: 100%; overflow-x: auto; }
+#reader-text table { border-collapse: collapse; }
+#reader-text :is(th,td) { border: 1px solid var(--color-border); padding: .3em .65em; }
+#reader-text [role=doc-footnote] { border-inline-start: 2px solid var(--color-border); padding-inline-start: .8em; }
