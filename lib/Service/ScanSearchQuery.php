@@ -7,7 +7,10 @@ use OCP\Files\Search\ISearchOrder;
 use OCP\Files\FileInfo;
 /** Public Files search interfaces; compatible with NC33 and the NC34 select-fields addition. */
 final class ScanSearchQuery implements ISearchQuery {
-    public function __construct(private int $offset, private int $limit = 200) {}
+    public const PAGE_SIZE = 200;
+    public const ARCHIVE_EXTENSIONS = ['rar', 'zip', '7z', 'cb7', 'tar', 'gz', 'bz2', 'xz', 'tgz'];
+
+    public function __construct(private int $offset, private int $limit = self::PAGE_SIZE) {}
     private function comparison(string $field, string|array $value, string $type): ISearchComparison {
         return new class($field,$value,$type) implements ISearchComparison {
             private array $hints=[];
@@ -23,7 +26,7 @@ final class ScanSearchQuery implements ISearchQuery {
     }
     public function getSearchOperation() {
         $arguments = [$this->comparison('mimetype', ['application/pdf','application/epub+zip','application/comicbook+zip','application/x-cbz','application/oebps-package+xml'], ISearchComparison::COMPARE_IN)];
-        foreach (['pdf','epub','cbz','opf'] as $extension) $arguments[]=$this->comparison('name','%.' . $extension,ISearchComparison::COMPARE_LIKE);
+        foreach (['pdf','epub','cbz','cbr','opf', ...self::ARCHIVE_EXTENSIONS] as $extension) $arguments[]=$this->comparison('name','%.' . $extension,ISearchComparison::COMPARE_LIKE);
         return new class($arguments) implements \OCP\Files\Search\ISearchBinaryOperator {
             private array $hints=[];
             public function __construct(private array $arguments) {}

@@ -27,7 +27,7 @@ def test_migration_adds_field_level_metadata_provenance_storage_without_replacin
 def test_item_service_populates_field_provenance_for_scanner_and_preserves_it_on_user_updates():
     service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
 
-    assert "private const PUBLICATION_FIELDS" in service
+    assert "public const PUBLICATION_FIELDS" in (ROOT / "lib" / "Service" / "ItemMetadata.php").read_text()
     for field in PUBLICATION_FIELDS:
         assert f"'{field}'" in service
     assert "field_sources" in service
@@ -45,11 +45,11 @@ def test_item_service_populates_field_provenance_for_scanner_and_preserves_it_on
 
 
 def test_item_payload_and_detail_page_expose_field_level_provenance_read_only():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     detail = (ROOT / "templates" / "item-detail.php").read_text()
 
-    assert "'fieldSources' => $this->decodeJsonMap" in service
-    assert "'fieldValues' => $this->decodeJsonMap" in service
+    assert "'fieldSources' => ItemMetadata::decodeJsonMap" in service
+    assert "'fieldValues' => ItemMetadata::decodeJsonMap" in service
     assert "library-field-provenance" in detail
     assert "fieldSources" in detail
     assert "fieldValues" in detail

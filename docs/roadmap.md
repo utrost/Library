@@ -1,10 +1,14 @@
 # Library Roadmap
 
-**Current replacement candidate: 0.3.0-rc.3.** RC1 was published but will be withdrawn after the sanitized replacement is certified and available. Previous package checks do not certify RC3.
+**Current stable release: 0.3.0.** The accepted RC3 functionality is unchanged. The exact signed package passed NC33–35 certification and is published in the App Store Stable channel; see the [release verification record](release-verification.md).
 
-Previous deployment checkpoint: signed **0.3.0-alpha.36** added the mixed filename/path worklist. Its verification and deployment record remains historical; alpha.43 is now installed.
+**Next stable release: 0.5.0.** The 0.4 builds form the prerelease history for this upgrade from Store-stable 0.3.0. See the [stable release and acceptance plan](#05-stable-release-and-carried-forward-acceptance).
 
-Prior checkpoint: alpha.32 introduced the first UI consistency pass. Its verification record is retained as historical evidence; alpha.43 is now installed.
+**Developer instance, signed 0.4.0-alpha.9.** Incoming review, scan reports, edition comparison and the seven browsing and curation improvements are available for testing. See the [implementation ledger](0.4-implementation-status.md) and the [alpha.9 deployment record](ux-alpha9-verification.md).
+
+Previous deployment checkpoint: signed **0.3.0-alpha.36** added the mixed filename/path worklist. Its verification and deployment record remains historical; those features are retained in stable 0.3.0.
+
+Prior checkpoint: alpha.32 introduced the first UI consistency pass. Its verification record is retained as historical evidence; those features are retained in stable 0.3.0.
 
 Alpha.31 introduced confirmed book-file deletion with shared-OPF protection and empty-folder cleanup, retained in alpha.32. Historical verification: alpha.31 record.
 
@@ -12,26 +16,34 @@ Alpha.30 adds a shared compact browser for Authors, Series and Genres, with disp
 
 Alpha.29 fixes selective content-search performance and surname searches in the **Author** filter. See the search verification record. The alpha.29 search verification is historical and remains covered by alpha.30 regression checks; that search change required no migration.
 
-Alpha.28 adds direct destination-author typeahead for merge/reassign, starting after three letters and offering creation after an empty search. See the alpha.28 verification record. The alpha.28 deployment is historical; alpha.43 is now installed.
+Alpha.28 adds direct destination-author typeahead for merge/reassign, starting after three letters and offering creation after an empty search. See the alpha.28 verification record. The alpha.28 deployment is historical; those features are retained in stable 0.3.0.
 
 Pre-release architecture: [review](pre-release-architecture-review.md) and [implementation/acceptance plan](pre-release-architecture-plan.md). Account isolation, atomic editing, deletion, authority and recovery contracts, declared database engines, schema parity checks and paged change-journal processing are merged. Disposable NC34 acceptance and the nine-combination fresh database matrix passed for the earlier candidate. The signed alpha.9 fresh and upgrade matrix passed on NC33–35. The alpha.11 populated NC34 deployment is complete; owner acceptance remains.
 
-Status: **0.3.0-rc.3** is the signed, certified privacy replacement prerelease. RC1 and the older public GitHub release archives were withdrawn. The preserved private **0.2.0-beta.3** package remains an upgrade-test baseline.
+Status: **0.3.0** is available in the App Store Stable channel. The preserved private **0.2.0-beta.3** package remains an upgrade-test baseline.
 
-Last updated: 2026-10-24
+Last updated: 2026-12-12
+
+## Current implementation expansion
+
+The user approved the remaining 0.4 work plus classification pickers, optional genre hierarchy/starter vocabulary and explicit in-file metadata write-back. Signed alpha.9 includes these first slices, the Nextcloud integrations and DNB/Library of Congress lookup on developer NC34; focused delivery checks pass, with broader functional and release acceptance still open. See the [scope ledger](0.4-implementation-status.md) and [source contract](curation-alpha6.md). New Arabic translation/UI work is excluded.
+
+The earlier blanket source-write deferral below is historical. The current boundary permits **separately reviewed EPUB 2/3 metadata write-back on writable local filesystem storage**, with retained originals and guarded recovery. Remote/encrypted source writes are refused before opening a writable stream; Library-only editing remains available. Ordinary metadata Save and scans remain Library-only. Adjacent OPF/JSON, PDF and comic-archive write-back remain outside this implementation.
 
 ## Product direction
 
 Direction approved for roadmap planning on 2026-10-20: grow Library into a personal reading and knowledge environment that helps people organise what they own, choose what to read, resume reading and recover what they learned. Nextcloud Files remains canonical storage; accepted corrections, provenance and personal activity must remain private and recoverable.
 
-The release themes below guide sequencing. They are not delivery dates or claims that future features exist. **Target scope** is the intended release core; **experimental** work can ship separately or move later without blocking that core. Detailed outcomes and acceptance criteria live in the [post-v0.1 roadmap](post-v0.1-roadmap.md#current-direction--2026-10-20).
+The release themes below guide sequencing. They are not delivery dates or claims that future features exist. **Target scope** is the intended release core; **experimental** work can ship separately or move later without blocking that core. Detailed outcomes and acceptance criteria live in the [post-v0.1 roadmap](post-v0.1-roadmap.md#current-direction--2026-11-05).
 
 | Release | Theme | Target scope | Experimental or optional scope |
 | --- | --- | --- | --- |
 | **0.3** | Reliable personal catalogue | Finish acceptance and release certification for the existing catalogue, editor, author/series/genre organisation, scans, lists and deletion. The reversible **To delete** state for read-only mounts is deployed in alpha.38. | Freeze feature expansion until release gates close. |
-| **0.4** | Enrich and discover | **Improve book details** with optional provider adapters and reviewable evidence; complete Library export/restore; bulk organisation; incoming-books and cleanup inbox with visible change history; useful Home and library-health dashboards. | Citation export after metadata completion is reliable; bounded front-matter/OCR/LLM extraction; a narrow reader progress/resume bridge. |
-| **0.5** | Read and remember | Reliable reader progress/resume, reading history, bookmarks/highlights and portable personal activity; reviewed work/edition/file grouping; wishlists/books without files; reading-copy quality checks; reading dashboards based on actual reader events. | Offline/cross-device integration, text-to-speech and a maintained reader fork if upstream integration proves unsuitable. |
+| **0.4 prereleases** | Enrich and share | **Improve book details** with optional provider adapters and reviewable evidence; a first read-only, named-user shared-library slice; complete Library export/restore; bulk organisation; incoming-books and cleanup inbox with visible change history; useful Home and library-health dashboards. | Citation export after metadata completion is reliable; bounded front-matter/OCR/LLM extraction; a narrow reader progress/resume bridge. |
+| **0.5 next stable** | Read and remember | Built-in EPUB reading and cross-device resume, authenticated OPDS, device settings, KOReader sync, Continue reading and portable personal activity. | EPUB Viewer uses Files handoff. Moon+ supports tested OPDS acquisition. Moon+ WebDAV progress and BOOX NeoReader locations have no verified Library adapter. Highlights, reading notes and insights have separate follow-up issues. |
 | **0.6** | Explore your knowledge | Article/chapter discovery; optional full-text and semantic discovery, questions grounded in cited passages, reading paths and connections between books, highlights and notes. | Broader synthesis and personal recommendations, subject to corpus coverage, retrieval quality, permissions and resource limits. |
+
+**0.5 reader delivery (2026-12-10).** The development build opens owned and shared reflowable EPUBs, saves an individual passage and restores it on a second device. The client matrix records the tested versions and access paths for KOReader, Foliate, Moon+ and the optional Nextcloud EPUB Viewer. PDF and comic page reading, research tools, offline use and RustReader interchange follow the EPUB milestone. The published stable release and signed candidates have their own acceptance records. [Built-in reader roadmap](built-in-reader-roadmap.md) · [Client compatibility](reader-device-compatibility.md) · [Integrated reader acceptance](reader-accessibility.md#integrated-reading-journey)
 
 **First post-release feature slice:** one-book **Improve book details**. Start with existing metadata and identifiers, consult optional Google Books/Open Library adapters, preview field-level suggestions with evidence, and apply only accepted changes. Follow with bounded batch execution. Provider availability and terms must be checked during implementation; Goodreads and Amazon are optional investigations, not dependencies.
 
@@ -39,13 +51,23 @@ The release themes below guide sequencing. They are not delivery dates or claims
 
 **Foundation before edition grouping:** distinguish work, edition, file and personal activity through a reviewed design and additive migrations. Preserve existing file IDs, relationships and corrections. Progress remains tied to a specific file/version until a verified mapping exists; no automatic cross-edition position conversion or destructive duplicate consolidation.
 
-**Shared/admin-managed libraries:** retained as a separate, unassigned future release. The earlier assignment to 0.4 is superseded. Shared ownership, access revocation and personal versus shared corrections need their own design and multi-user acceptance; sharing is not a prerequisite for reader integration.
+**Read-only sharing:** 0.4 includes the first owner-controlled grant of one Library shelf to a named Nextcloud user, with either existing read-only Files access or a fixed list of selected books served through Library. Selected-book grants require current owner read/share permission and core sharing policy; the first slice offers downloads without an integrated reader. Shared corrections, groups, public links and admin-managed roots remain later work. Sharing is not a prerequisite for reader integration.
 
-**Nextcloud integration across releases:** stage book-linked Notes/Text documents, Unified Search, Smart Picker/link previews and a native Nextcloud Dashboard widget in 0.4; connect reader highlights and passage links to notes in 0.5; explore permission-aware links to Collectives and knowledge retrieval in 0.6. These are optional, independently deliverable integration slices, not a requirement to install every companion app. Notes remain user-owned documents with one authoritative copy; Library owns book/note relationships and reading anchors. Existing list notes and file comments retain their current meaning. See the [integration track](post-v0.1-roadmap.md#nextcloud-integration-across-releases).
+**Nextcloud integration across releases:** stage book-linked Notes/Text documents, Unified Search, Smart Picker/link previews and a native Nextcloud Dashboard widget in 0.4; track highlights and passage links to notes as optional follow-ups after the 0.5 core; explore permission-aware links to Collectives and knowledge retrieval in 0.6. These are optional, independently deliverable integration slices, not a requirement to install every companion app. Notes remain user-owned documents with one authoritative copy; Library owns book/note relationships and reading anchors. Existing list notes and file comments retain their current meaning. See the [integration track](post-v0.1-roadmap.md#nextcloud-integration-across-releases).
 
-### Remaining 0.3 release gates
+### 0.5 stable release and carried-forward acceptance
 
-Before starting the new release track:
+The [0.4 implementation ledger](0.4-implementation-status.md) records the enrichment, sharing and curation work carried into the 0.5 line. The stable release decision supersedes the 0.4 delivery and release-preparation trackers ([#220](https://github.com/utrost/Library/issues/220), [#231](https://github.com/utrost/Library/issues/231)). Open acceptance remains with the feature issues. Reader integration delivery is recorded in [#235](https://github.com/utrost/Library/issues/235).
+
+- Metadata lookup and batch review are tracked in [#179](https://github.com/utrost/Library/issues/179) and [#186](https://github.com/utrost/Library/issues/186). Provider policy, edition selection, signed-package acceptance and batch verification remain in [#181](https://github.com/utrost/Library/issues/181), [#183](https://github.com/utrost/Library/issues/183), [#187](https://github.com/utrost/Library/issues/187) and [#211](https://github.com/utrost/Library/issues/211).
+- Read-only sharing is tracked in [#180](https://github.com/utrost/Library/issues/180). Multi-user certification and legacy Files-share recovery remain in [#194](https://github.com/utrost/Library/issues/194) and [#197](https://github.com/utrost/Library/issues/197).
+- Curation archive limits, bulk organisation, Incoming and change-history acceptance remain in [#221](https://github.com/utrost/Library/issues/221), [#222](https://github.com/utrost/Library/issues/222), [#223](https://github.com/utrost/Library/issues/223) and [#224](https://github.com/utrost/Library/issues/224).
+
+Before Store promotion, certify the exact signed archive, including fresh installs, direct upgrades from 0.3.0 and recovery. Use the same candidate for the [public pilot](https://github.com/utrost/Library/issues/47), [manual screen-reader pass](https://github.com/utrost/Library/issues/48) and [listing screenshots](https://github.com/utrost/Library/issues/44). Review the [Snap enablement report](https://github.com/utrost/Library/issues/253) as part of the promotion decision. The [signed RC3 verification](0.5.0-rc.3-verification.md) records the completed checks for that candidate.
+
+### Historical 0.3 release gates (completed release; retained for context)
+
+The published stable 0.3.0 verification supersedes this pre-release checklist. It is retained as historical planning, not as outstanding 0.4 work:
 
 - Commit the current documentation/test maintenance and close or explicitly retire unique legacy diagnostic coverage gaps; see the [maintenance audit](testing-maintenance-audit-2026-10-20.md).
 - Build, sign and audit one final candidate from committed source. Certify that exact archive on NC33–35 fresh and upgraded installations, with current schema and critical-operation checks across the declared SQLite, MariaDB and PostgreSQL engines.
@@ -56,7 +78,7 @@ Before starting the new release track:
 
 These are acceptance gates, not newly discovered implementation defects. The [App Store checklist](app-store-readiness.md) and [human handbook](human-test-handbook.md#current-03-human-cases) retain the operational detail.
 
-## Active 0.3 track
+## Historical 0.3 development track
 
 | Area | State | Next decision or work |
 | --- | --- | --- |
@@ -110,7 +132,7 @@ Delivery remains incremental as the product ambition grows:
 - Nextcloud Files remains the source of truth.
 - Library starts with catalogue and reader handoff; deeper reading integration follows the 0.4–0.5 capability and maintenance decisions above.
 - Per-user behaviour comes before shared/global library management.
-- External metadata and bounded OCR/LLM extraction enter the 0.4 plan. They remain optional and are not prerequisites for 0.3 or basic catalogue use. OPDS and device sync remain later candidates.
+- External metadata and bounded OCR/LLM extraction enter the 0.4 plan. They remain optional and are not prerequisites for 0.3 or basic catalogue use. OPDS and supported reader/device synchronization now belong to the 0.5 integration track; see #235.
 - Nextcloud system tags are the preferred cross-archive classification layer for interests, projects, collections and statuses.
 
 ## Historical v0.1 baseline
@@ -525,7 +547,7 @@ First feature: [Infer metadata from filenames and paths](v0.2-inference.md), wit
 
 First 0.2 implementation: [Personal book lists and notes](v0.2-personal-lists.md), with explicit membership, list descriptions, per-book notes and manual ordering. Lists checks pass on NC33–35 with the 40 English Gutenberg books; user UX review is next. Existing custom collections remain saved filter combinations. Lists do not depend on inference.
 
-New direction: [metadata from filenames/paths, portable metadata and filing](v0.2-metadata-and-filing.md). Start with reviewable inference and selected-field apply; add explicit OPF sidecar writing and approved physical filing through queued operations, then consider embedded metadata writers. This proposal revisits the earlier external-tool-only boundary for future releases.
+New direction: [metadata from filenames/paths, portable metadata and filing](v0.2-metadata-and-filing.md). Start with reviewable inference and selected-field apply; add explicit OPF sidecar writing and approved physical filing through queued operations, then consider embedded metadata writers. This proposal revisits the earlier external-tool-only boundary for future releases. The alpha.10 [manual re-filing workflow](v0.2-metadata-and-filing.md#manual-re-filing-from-a-catalogue-result) lets a user move some or all books matching a catalogue search into a chosen shelf, an existing subfolder or a new folder created as part of the move. The first version includes destinations on another writable storage mount.
 
 The beta already includes a detail metadata workbench, custom collections, conservative filename/directory inference, and read-only publication issue/date coverage. The 0.2 scope is provisional while beta feedback and new ideas are gathered. Remaining candidates:
 
@@ -589,7 +611,7 @@ Current priority order:
 3. **P2 — Discovery by publication structure.** Series and periodicals UX is the next common-use priority. Search/filter/pagination are implemented, and Catalogue supports filtering and sorting by series or periodical title through the existing publication field. A top series and periodicals panel lists item counts and links to the dedicated publication discovery page, with empty-state guidance when no series metadata exists. **Publication contents** provides read-only issue/date grouping, including stable order, year/month and volume buckets, conservative gap hints, and an **Unknown issue/date** bucket. The publication year filter has landed as read-only discovery, and Creator filtering supports indexed individual authors and compatible full-field saved filters. Active filter chips have landed as read-only navigation so users can remove one filter. Built-in useful views now cover daily destinations and cleanup queues, while cleanup presentation is owned by Review's five groups: **Suggested updates**, **Needs details**, **File problems**, **Cover problems**, and **Imported changes**. In-app custom collections remain named Catalogue filter combinations. Richer issue grouping polish, issue-level metadata editing, and next/previous issue routes remain future work.
 4. **P3 — Scan lifecycle repair controls.** Queued per-root scans and progress/history exist, metadata-error retry works from Library settings, missing-file recheck works from the same repair surface, and **Cancel queued scan** can stop jobs before they start. Cooperative running-job cancellation has landed and stops at scan progress checkpoints. Scan jobs now summarize added, moved/renamed, unchanged, missing and metadata-error counts and Settings shows a post-scan **Changes found** panel with links to changed, missing and errored review views. Missing pieces are scheduled/resumable scans and completion/failure notifications.
 5. **P4 — Cover quality path.** Preview/CBZ/placeholder covers are good enough for browsing, first EPUB cover extraction from package manifests has landed, the per-detail cover refresh affordance can retry the cover route with no-store response headers while the detail page keeps the cover-source explanation on the refresh action, uploaded manual cover override/revert can fix individual bad covers, and batch cover refresh can request fresh no-store cover previews for selected visible catalogue items. Alpha.158 makes legacy remote URL values inert and keeps rendering same-origin. Missing pieces are an app-owned cover cache and crop/rebuild workflows.
-6. **P5 — Metadata portability.** Corrected metadata export exists, **Metadata import preview** landed, the first apply flow applies matched corrected metadata to existing Library items, a read-only sidecar manifest maps corrected rows to suggested `.library.json` paths, sidecar manifest restore can preview/apply those manifest metadata rows back onto matched scanned items, and a sidecar ZIP can download those proposed JSON files without touching source folders. Source-folder OPF/JSON sidecar write-back and full fresh-install restore are intentionally outside the app roadmap; external file-first tooling should own that workflow.
+6. **P5 — Metadata portability.** Corrected metadata export exists, **Metadata import preview** landed, the first apply flow applies matched corrected metadata to existing Library items, a read-only sidecar manifest maps corrected rows to suggested `.library.json` paths, sidecar manifest restore can preview/apply those manifest metadata rows back onto matched scanned items, and a sidecar ZIP can download those proposed JSON files without touching source folders. Historical boundary: source-folder OPF/JSON sidecar write-back was deferred. The approved alpha.6 expansion adds reviewed curation restore and a separate EPUB in-file write-back workflow; adjacent sidecars remain deferred. See the current source contract above.
 7. **P6 — Root/onboarding/shared-library polish.** Root lifecycle works, typed root-delete confirmation is in place for destructive app-row cleanup, recovery copy now explains export/backup/rescan consequences before deleting a root, and first-run/empty-state guidance explains the add-root → scan → browse path. Remaining release polish is richer validation and eventually admin-managed shared-root provisioning.
 
 Tag result feedback has landed, and one-click suggested tag buttons have landed for the existing detail-page Nextcloud tag workflow: after add attempts, Library reports added, already assigned, empty and not-assignable outcomes while keeping catalogue cards browse-only and tags separate from Library-native subjects/classifications. The picker only offers currently unassigned visible/assignable tags. Batch tagging now applies or removes a Nextcloud tag from selected visible items up to the safety cap; batch tag removal reports requested/removed/not-tagged/skipped counts. Batch metadata reset has landed for selected visible scanner-conflict items. Batch cover refresh has landed as a read-only no-store retry for selected visible cover URLs. Richer batch metadata changes, app-owned batch cover cache/rebuild and bulk taxonomy workflows remain future work.
@@ -612,7 +634,7 @@ Immediate slices:
 
 ## Rough post-v0.1 roadmap
 
-The [current post-v0.1 roadmap](post-v0.1-roadmap.md#current-direction--2026-10-20) develops the release themes above: **0.4 Enrich and discover**, **0.5 Read and remember**, and **0.6 Explore your knowledge**. It includes acceptance criteria, provider and AI boundaries, reader integration/fork decisions, portability and edition modelling. Shared/admin-managed libraries have no assigned release. The earlier version allocations are retained there as explicitly superseded historical proposals.
+The [post-v0.1 roadmap](post-v0.1-roadmap.md#current-direction--2026-11-05) develops the release themes above: **0.4 Enrich and share**, **0.5 Read and remember**, and **0.6 Explore your knowledge**. It includes acceptance criteria, provider and AI boundaries, reader integration/fork decisions, portability and edition modelling. The first read-only sharing slice is assigned to 0.4; admin-managed roots remain later work. Earlier version allocations are retained there as historical proposals.
 
 ## Combined missing operational processes, 2026-09-06
 

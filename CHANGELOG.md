@@ -1,5 +1,207 @@
 # Changelog
 
+## Unreleased
+
+- Library Settings lists all recurring and on-demand jobs, including queued metadata writes, provider file writes and single-book write-back. Administrators can adjust each recurring worker’s minimum interval. Each account sees its own work and failures. See [Jobs and schedules](docs/user-guide.md#authors-03-development).
+
+## 0.5.0-rc.3 — release candidate preparation
+
+- Generate covers from large non-solid comics with per-image limits, read local ZIP-based books in place, and send page one first for large local PDF previews.
+
+- Review file-write status in Book details and choose individual files when a bulk sync encounters conflicts. Declined companions keep their original bytes through apply and restore.
+- Retry an unavailable inference history while retaining selected fields. Catalogue bulk selection now has a dedicated owner.
+- Build frontend assets from locked dependencies and check the packaged JavaScript against the build and inventory. Release verification includes a populated Store upgrade.
+
+## 0.5.0-rc.2 — release candidate
+
+- Show saved shelf totals on reload and refresh them after catalogue scans. Expand shelves while counts load and retry a failed folder request in place.
+
+- Queue writable metadata changes directly from Book details. The background file-sync worker combines compatible pending edits and sends conflicting file values for review.
+
+- Hide disabled shelves from Shelves and the shelf list on Home. Re-enabling a shelf restores its listing with its existing indexed publications.
+
+- Preview and sync approved catalogue fields to selected EPUBs, PDFs and uniquely paired OPFs. Completed magazine naming runs can sync their changed fields, with per-file verification, retained originals and conditional restore.
+
+- Delete one or several selected books from Covers or List. Review the exact files before confirming, see each result, and keep skipped books selected. Quick view also offers single-book deletion.
+
+- Generate first-page PDF covers on demand, including large local scans. Administrators can limit server rendering to one or two requests, test a specific book, and enable a bounded browser fallback for installations without a PDF preview provider.
+
+- Open a book’s containing folder from Book details. Browse the indexed publications in that folder and its subfolders, and use the folder path to navigate up to its shelf.
+
+- Discover suggested magazine naming rules from indexed filenames in a catalogue selection. Review examples and ambiguous names before previewing and approving a rule. Reuse approved search rules for future imports or undo their changes as a group.
+
+- Open, edit or look up a book from the compact phone header. Edit details starts with the form and keeps View details in reach. Authors, series and genres follow the title fields.
+
+- Search a metadata provider from a compact query preview, with Edit search available to change it. A single exact ISBN match opens the comparison automatically, and reviewed suggestions can be saved directly to the catalogue.
+
+- Show Printed issue and Cover date options for periodicals and records with existing issue metadata. Review saved classifications as compact entries and open the scheme-aware fields when adding or editing a classification.
+
+- Review magazine issue numbers and cover dates from filenames and folders, including month ranges and run-specific numbering conventions. Search and browse the reviewed issues while preserving collection order.
+
+## 0.5.0-rc.1 — release candidate
+
+- Filter PDFs by text quality, send working copies to FineReader, and compare the returned pages and metadata. Keep a searchable copy or replace an eligible original with a verified backup.
+
+- Select a subject on a book’s details page to open the catalogue filtered to that exact subject.
+
+- Added trusted-device offline reading, verified RustReader passage exchange, local dictionaries and speech, range search, selected-page PDF OCR, figure capture and annotated PDF export.
+
+- Find a passage in an EPUB, keep private bookmarks, highlights and notes, copy an attributed quotation, and switch between recently read books. The reader can preview an addition to a linked Nextcloud note and detects concurrent edits. Personal curation archives include annotations from Reading tools.
+
+- Read PDFs and ZIP, RAR or 7z comics in Library. Resume a page or spread, switch reading direction, search PDF text across pages and save private highlights and notes.
+
+- Read and jump between chapters in local, reflowable EPUBs up to 2 GiB using the authorized open file. Remote or temporary-copy sources retain the 256 MiB limit.
+
+- Preserve the accessible names of SVG-wrapped EPUB illustrations, including a book that opens on a single image.
+
+- Speed up OPDS searches on large indexed libraries and return one acquisition entry per edition when its title and identifiers match the same ISBN.
+
+- Search within a selected shared shelf, page through received shelves in OPDS and use Moon+ Reader’s search button to find and download books.
+
+- See private Library and KOReader positions in Book details, Home and the Nextcloud Dashboard. Recover an earlier checkpoint for either reader and see when a source replacement prevents exact resume.
+
+- Make chapter, passage and navigation links readable when following the Nextcloud theme, including under keyboard focus.
+
+- Check the last request and successful position sync for individual reading devices. Personal settings now show which installed readers can resume a book.
+
+- Reuse rendered EPUB chapters and illustrations after checking file access. Simultaneous requests for the same resource share the first render.
+
+- Read shared EPUBs with current file permissions, return to the same filtered book, and see an explanation for protected or fixed-layout publications.
+
+- Transfer personal EPUB and KOReader checkpoints with curation archives, review file identity before restore and clear your reading history from personal settings.
+
+- Sync a book’s exact reading position between KOReader devices using a separate login per device. Enable the books you want to sync in personal settings.
+
+- Connect a reading app to a private OPDS catalogue. Browse books, authors, series, genres, lists and shared shelves, search, download by byte range and disconnect each device from personal settings.
+
+- Resume at the same passage across different screen widths and text sizes. Library retains prior reading checkpoints and safely retries an interrupted save. Existing preview positions carry forward on the first new save.
+
+- Read illustrated, reflowable EPUB 2 and EPUB 3 books inside Library. Open a chapter from the contents and continue at your saved passage on another device. Reading appearance offers adjustable type size, line spacing and light or dark themes, with passage retention during reflow.
+- Retry thumbnail locks after brief database contention so a completed cover can still reach the reader and the next request can use it.
+- Preserve the PDF document information dictionary for Poppler readers when an approved provider edit changes only XMP, including publisher and classification updates.
+
+## 0.4.0-rc.2 — release candidate
+
+- Show first-page covers on demand for 7z comics stored with a CBZ or CBR extension. The comic Docker image includes 7-Zip.
+
+- Catalogue CBR comics, read bounded ComicInfo metadata and cache first-page covers on demand. Local CBZ files read metadata directly from their ZIP directory, including on wrapped external mounts. Comic archives with exchanged CBR and CBZ suffixes use the actual container format.
+
+- Book details now shows bibliographic facts beside the cover and offers reviewed filename corrections for ISBN-like PDF titles. Open a single-book metadata lookup from the header, compare editions and save selected fields.
+- Scanner differences, reading notes and history have dedicated disclosures. Next and Previous return the catalogue to the first result on the new page.
+
+- Recover EPUB covers referenced by an opening page and generate PDF first-page thumbnails through a configured Nextcloud preview provider. Cover requests use an owner-scoped cache and coalesce concurrent misses.
+
+- Fixed large external shelves stopping after the first 200 files when Nextcloud refreshed a folder ETag. Root scans now verify membership before marking files missing and retain indexed publications for retry if the shelf changes.
+
+## 0.4.0-rc.1 — release candidate
+
+- Promote the alpha.11 feature set for release testing. Users upgrading from alpha.11 retain their catalogue, sharing grants and provider history. This version uses the same database schema and API.
+
+## 0.4.0-alpha.11 — prerelease
+
+- Import embedded EPUB package and PDF document metadata, including Calibre fields, Dewey and Library of Congress classifications. PDF extraction and reviewed PDF writes use the bundled reader on servers with Python 3.10+ and PHP process execution enabled.
+
+- Review Google Books or Library of Congress suggestions and save eligible fields to EPUB or PDF. The catalogue receipt and queued file write are recorded together. Source updates retain a verified original for conditional restore.
+- Look up Library of Congress and Dewey class codes, inspect per-book provider history, and select previously unchecked, changed or failed books for bulk lookup.
+- Configure instance-wide daily provider budgets, test connections and view local usage in Administration → Library. Google Books credentials use sensitive Nextcloud app configuration.
+
+## 0.4.0-alpha.10 — development
+
+- Re-file selected books or an entire catalogue search into an existing or newly created folder. Preview collisions, exclusive OPFs and changes in shelf access. Writable cross-mount transfers verify file contents, retain Library book identity and record retry and conditional Undo.
+
+## 0.4.0-alpha.9 — development
+
+- Browse a book in reading mode or open it for editing from Incoming. Resume the pending queue from Home and save, mark reviewed and advance from Details.
+- See scan outcomes and edition matches before making a selection. Compare proposed corrections, inspect a selection across pages and open an eligible Undo from the result.
+- Preview recipient access before sharing and pin saved searches for quick access. Additional focused checks cover backup, Home health, Notes and Unified Search.
+
+## 0.4.0-alpha.8 — development
+
+- Add Library of Congress as a fourth metadata provider with reviewed individual/bulk lookup, administrator controls and source-labelled receipts. Share bounded SRU/MARC parsing with DNB while retaining separate identities, caches and pacing. Live LoC verification remains pending endpoint availability.
+
+- Add DNB (German National Library) ISBN/title-author lookup without an API key, including administrator controls, batch lookup, source-labelled receipts and the existing reviewed Save/Apply/Undo workflow.
+- Parse bounded MARC21 XML with safe CQL literals and shared request pacing; keep covers and linked external descriptions outside this adapter.
+
+- Preserve the path-extraction worklist while refreshed proposals load after applying changes.
+
+## 0.4.0-alpha.7 — development
+
+- Preserve incoming shelf, filter, page history and checked books across reload, Details, provider lookup and path extraction.
+- Add an independent shelf selector and a scoped path-extraction shortcut with return navigation.
+- Skip empty filtered windows with a bounded 200-record search and an explicit continuation when older books remain.
+- Keep organisation-job polling on its active tab; retain page and selection after failed navigation requests.
+- Start incoming and provider workbenches without a blocking catalogue query. No database migration.
+- Add focused desktop/mobile intake journeys and a real-life working handbook; document the 0.5 reader-integration roadmap.
+
+## 0.4.0-alpha.6 — development
+
+- Add durable incoming-book review and reviewed background organisation with per-book conflicts, progress and conditional Undo.
+- Add private change history and versioned curation archives with destination-owned restore matching, bounded background work and resumable uploads.
+- Add linked Files notes, Unified Search, Smart Picker and native Dashboard integration; configurable Home cards and background health counts.
+- Add optional genre hierarchy/starter vocabulary and scheme-aware classifications.
+- Add separately confirmed EPUB 2/3 metadata write-back with staged originals, guarded source writes, restore and recovery evidence.
+- Add Open Library edition browsing and Google attribution/quota refinements.
+- Update English/German strings and the schema/reference documentation. Existing Arabic remains available; new Arabic UI work is excluded.
+- Fix the migration cursor name and PostgreSQL boolean predicates found by populated source-upgrade tests; add missing write-back and classification routes.
+- Reduce incoming-review and Home query cost on a synthetic 100k-book catalogue; keep catalogue ownership checks and bounded result pages.
+- Refuse remote/encrypted source write-back before opening writable streams; seekable temporary streams do not establish safe commit/rollback. Library-only metadata edits remain available.
+- Validate staged originals before EPUB writes and rollback; retain unresolved recovery copies and reject stale or replaced source files.
+- Identify the selected field when complex EPUB metadata prevents write-back; let users preserve it and preview other fields without changing the source.
+- Make archive restore resumable after worker failure, preserve validated source evidence, explain conflicts, and show named relationships and cover removal before approval.
+- Improve keyboard typeahead, accessible labels, independent notes/history failures, native Dashboard layout and mobile review tables.
+- Require exact recovery markers and unchanged permissions before removing a legacy managed Files share; retain changed shares with manual recovery guidance.
+- Check live source revisions before history Undo, isolate background-worker failures and discard late editor responses after navigating to another book.
+- Preserve archive quota retries, include framing in size budgets, bound review responses and accept empty archives without errors.
+- Refuse incomplete relationship exports and explain indexing-related restore pauses; escape imported titles in generated reading notes.
+- Restore edition-browser keyboard focus and fall back to To-read books when Home's selected list is deleted.
+- Add focused populated-upgrade, cross-database restore, concurrency, source-byte recovery and browser fixtures. Focused signed-package upgrade and rollback checks pass on NC34/MariaDB; broader release certification remains separate.
+
+- Reuse current catalogue assets on maintenance pages and align the startup watchdog. Package audits reject stale asset references and version markers.
+
+## 0.4.0-alpha.5 — development
+
+- Add per-book query/provider refinement, review filters, selected-field counts and conservative missing-field selection to bulk metadata lookup.
+- Bind approvals to review versions, reject stale selections and submit browser bulk applies in groups of ten with progress.
+- Preserve applied-change receipts and conditional Undo for 90 days after application, independently of 30-day suggestions; allow explicit receipt deletion.
+- Honor provider Retry-After cooldowns and expose normalized language suggestions in one-book and batch review.
+- Add deterministic provider fault checks, SQLite/MariaDB integration, focused desktop/mobile journeys and a synthetic 100k-book scale fixture. No new migration or full release certification.
+
+- Unify single-book and batch provider receipts, verified provenance and conditional Undo while retaining one editor Save/Discard transaction.
+- Add explicit Open Library cover comparison and approval, bounded private preview storage and atomic text/cover Save with original-cover restoration. Google Books cover saving remains unsupported.
+
+## 0.4.0-alpha.4 — development
+
+- Add explicit background lookup for up to 50 selected owned books, with catalogue and personal-list entry points, provider selection and a missing-fields default.
+- Persist edition review and field choices; support per-book and selected-book Apply, partial conflicts, source receipts and conditional Undo.
+- Add bounded retries, worker leases, pause/resume/cancel, account-scoped history and 30-day retention through an additive migration.
+- Add focused disposable SQLite/MariaDB and desktop/mobile browser checks. Large-catalogue acceptance and broader provider checks remain pending.
+
+## 0.4.0-alpha.3 — development
+
+- Add selected-book sharing for a fixed list of up to 100 books without granting folder-wide Files access. Review exact titles and paths before confirming.
+- Protect downloads and covers with current grant checks, source identity checks and shared file locks. Existing Files-backed shares retain their behavior.
+- Handle single-byte download ranges explicitly, including suffix ranges, unsatisfiable ranges and stale If-Range requests, without buffering large files.
+- Keep sharing lock keys within Nextcloud's 64-character database limit so repeated grants and revocation work on MariaDB.
+- Add populated MariaDB upgrade, large-catalogue and streaming checks; keep verification local for this development deployment.
+
+## 0.4.0-alpha.2 — development, unreleased
+
+- Add optional Google Books volume lookup beside Open Library in Book Details. A server-side API key is required; owners explicitly choose the provider and review selected fields and ISBN/GGKEY identifiers before Save.
+- Add administrator settings for enabling metadata providers, entering or removing the Google Books API key, and following the setup steps. The stored key is never shown in the browser.
+- Keep requests account-scoped, bounded, paced and separate from scans and shared-library browsing. Goodreads and Amazon remain feasibility investigations.
+
+## 0.4.0-alpha.1 — 2026-11-05, developer instance
+
+- Add explicit one-book Open Library lookup and comparison in Book Details. Selected suggestions enter the existing draft and require Save. ISBN edition matching, account-scoped caching and cross-worker request pacing guard the external requests.
+- Add an additive grant schema and a separate read-only shared-library surface for named Nextcloud users. Owners review the recipient and Files access mode before confirming. Recipients browse/search a permission-filtered shelf, view guarded covers and open readable files; owners can revoke access.
+- The signed package passed source and schema checks and was installed on developer NC34. Full multi-user release certification, provider provenance, conditional reversal and selected-book batch work remain open.
+
+## 0.3.0 — 2026-11-04
+
+- Publish the accepted 0.3 feature set as the first stable Library release for Nextcloud 33–35.
+- Retain RC3 functionality, including bounded title/description search on large catalogues.
+- Update release identity, package signatures and public documentation; no database migration.
+
 ## 0.3.0-rc.3 — replacement candidate
 
 - Replace the first RC after removing private test evidence, local infrastructure references and real-catalogue imagery from the public Git history.

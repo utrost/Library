@@ -1,4 +1,4 @@
-from release_metadata import CURRENT_VERSION, CURRENT_ASSET_VERSION
+from release_metadata import CURRENT_VERSION, CURRENT_ASSET_BASENAME
 import json
 import re
 import shutil
@@ -17,10 +17,10 @@ def read(path: str) -> str:
 def test_alpha165_exact_versions_assets_and_package_contract():
     assert f'<version>{CURRENT_VERSION}</version>' in read('appinfo/info.xml')
     assert f'"version": "{CURRENT_VERSION}"' in read('package.json')
-    assert f"appVersion: JSON.stringify('{CURRENT_VERSION}')" in read('vite.config.js')
+    assert "appVersion: JSON.stringify(packageInfo.version)" in read('vite.config.js')
     controller = read('lib/Controller/PageController.php')
-    assert f'library-main-{CURRENT_ASSET_VERSION}-compact-list-table-cover-96-fit-v8' in controller
-    assert f'library-vue-{CURRENT_ASSET_VERSION}-compact-list-table-cover-96-fit-v8' in controller
+    assert f'library-main-{CURRENT_ASSET_BASENAME}' in controller
+    assert f'library-vue-{CURRENT_ASSET_BASENAME}' in controller
     assert 'EXPECTED_VERSION="$(python3 - "$ROOT/appinfo/info.xml"' in read('scripts/smoke-release-package.sh')
 
 
@@ -39,8 +39,11 @@ def test_php_and_vue_inventory_is_complete_and_generated_catalogues_are_current(
     assert result.returncode == 0, result.stderr
     assert f"keys={len(json.loads(read('l10n/en.json'))['translations'])}" in result.stdout
     assert 'generated_catalogues_current=true' in result.stdout
-    for locale in ['de', 'ar']:
-        assert set(json.loads(read(f'l10n/{locale}.json'))['translations']) == set(json.loads(read('l10n/en.json'))['translations'])
+    english = json.loads(read('l10n/en.json'))['translations']
+    assert set(json.loads(read('l10n/de.json'))['translations']) == set(english)
+    arabic = json.loads(read('l10n/ar.json'))['translations']
+    for key, translation in json.loads(read('scripts/translation-semantic-sentinels.json'))['ar'].items():
+        assert arabic[key] == translation
 
 
 def test_php_inventory_mutations_fail_closed():
@@ -113,7 +116,7 @@ def test_fragment_and_ui_semantic_mutations_fail_closed_without_flagging_paths()
         ('de', 'Point Library at a Nextcloud folder; it becomes a browsable shelf after scanning.', 'Point Bibliothek at a Nextcloud folder; it becomes a browsable shelf after scanning.', 'untranslated_fragment'),
         ('de', 'Personal rating', 'Persönlich rating', 'untranslated_fragment'),
         ('de', 'Review recently changed files', 'Kürzlich recently geänderte Dateien prüfen', 'untranslated_fragment'),
-        ('ar', 'Useful views', 'عروض rogue', 'untranslated_fragment'),
+        ('ar', 'File metadata', 'عروض rogue', 'untranslated_fragment'),
         ('de', 'Remove shelf', 'Löschen Stammverzeichnis', 'semantic_sentinel_mismatch'),
         ('ar', 'Escape closes; arrow keys browse neighbouring visible items.', 'الهروب يغلق. مفاتيح الأسهم تصفح العناصر المرئية المجاورة.', 'semantic_sentinel_mismatch'),
         ('ar', 'Recently opened', 'آخر افتتاح', 'semantic_sentinel_mismatch'),

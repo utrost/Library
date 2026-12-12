@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\Library\BackgroundJob;
 
 use OCA\Library\Service\LibraryScanner;
+use OCA\Library\Service\WorkerActivity;
 use OCA\Library\Service\ScanJobService;
 use OCA\Library\Service\SafeDiagnostics;
 use OCA\Library\Exception\ScanCancelledException;
@@ -16,6 +17,7 @@ use OCA\Library\Instrumentation\MonotonicClock;
 use OCA\Library\Instrumentation\ScanProgressPolicy;
 use OCA\Library\Service\ScanChangeJournal;
 use OCA\Library\Service\ScheduledScanService;
+use OCA\Library\Service\ShelfCountSnapshot;
 
 class ScanJob extends QueuedJob {
     private MonotonicClock $clock;
@@ -27,6 +29,8 @@ class ScanJob extends QueuedJob {
         ?MonotonicClock $clock = null,
         private ?ScanChangeJournal $changeJournal = null,
         private ?ScheduledScanService $scheduledScans = null,
+        private ?ShelfCountSnapshot $shelfCounts = null,
+        private ?WorkerActivity $activity = null,
     ) {
         parent::__construct($time);
         $this->setAllowParallelRuns(false);
@@ -35,6 +39,7 @@ class ScanJob extends QueuedJob {
 
     #[\Override]
     public function run($argument): void {
+        $run = $this->activity?->start('scans');
         $userId = (string)($argument['userId'] ?? '');
         $jobId = (int)($argument['jobId'] ?? 0);
         if ($userId === '' || $jobId <= 0) {
@@ -60,6 +65,17 @@ class ScanJob extends QueuedJob {
         $policy = new ScanProgressPolicy($this->clock);
         $progressWrites = 0;
         $latestProgress = [];
+        $reported = 0;
+        $traversed = 0;
+        $record = function (array $progress) use ($userId, $run, &$reported, &$traversed): void {
+            $indexed = (int)($progress['indexed'] ?? 0);
+            $units = (int)($progress['traversalUnits'] ?? 0);
+            if ($run !== null && ($indexed > $reported || $units > $traversed)) {
+                $this->activity->record('scans', $userId, $run, $indexed, true);
+                $reported = $indexed;
+                $traversed = max($traversed, $units);
+            }
+        };
         try {
             if (!$this->scanJobService->markRunning($userId, $jobId)) {
                 return;
@@ -79,7 +95,7 @@ class ScanJob extends QueuedJob {
                 || ($scopeType === 'root' && $rootId <= 0)) {
                 throw new \RuntimeException('Invalid persisted scan scope');
             }
-            $progress = function (array $progress) use ($userId, $jobId, $policy, &$progressWrites, &$cancelChecks, &$latestProgress): void {
+            $progress = function (array $progress) use ($userId, $jobId, $policy, $record, &$progressWrites, &$cancelChecks, &$latestProgress): void {
                 $latestProgress = $progress;
                 if (!$policy->shouldPersist((int)($progress['traversalUnits'] ?? $progress['indexed'] ?? 0))) { return; }
                 $cancelChecks++;
@@ -87,6 +103,7 @@ class ScanJob extends QueuedJob {
                     throw new ScanCancelledException();
                 }
                 $this->scanJobService->updateProgress($userId, $jobId, $progress);
+                $record($progress);
                 $progressWrites++;
             };
             $result = match (true) {
@@ -97,9 +114,17 @@ class ScanJob extends QueuedJob {
                 ),
                 default => $this->scanner->scan($userId, $rootId, $progress),
             };
+            $record($result);
             $result['scannerDurationMs'] = max((int)($result['scannerDurationMs'] ?? 0), $this->clock->elapsedMs($startedAt));
             $cancelChecks++;
             if ($this->scanJobService->isCancelled($userId, $jobId)) {
+                return;
+            }
+            if ($scopeType === 'root' && $result['errors'] !== []) {
+                $metrics = [...$result, 'errors' => count($result['errors'])];
+                if ($this->scanJobService->failJob($userId, $jobId, implode("\n", $result['errors']), $metrics)) {
+                    $this->logTerminal('failed', $userId, $jobId, $scopeType, $metrics, $progressWrites, $cancelChecks, $queueWaitMs);
+                }
                 return;
             }
             if ($this->scanJobService->finishJob($userId, $jobId, $result)) {
@@ -112,14 +137,22 @@ class ScanJob extends QueuedJob {
                         $this->logger->warning('Library scan completed but change-journal acknowledgement failed; changes will be retried', ['exception' => $e]);
                     }
                 }
+                $continued = false;
                 if ($acknowledged && $result['errors'] === [] && !empty($argument['scheduled'])
                     && in_array($scopeType, ['all', 'incremental'], true)) {
                     try {
-                        ($this->scheduledScans ??= \OC::$server->get(ScheduledScanService::class))->continuePending(
+                        $continued = ($this->scheduledScans ??= \OC::$server->get(ScheduledScanService::class))->continuePending(
                             $userId, (string)($result['journalCursor'] ?? ''), (int)($argument['continuationDepth'] ?? 0)
                         );
                     } catch (Throwable $e) {
                         $this->logger->warning('Library scan completed but its next journal page could not be queued', ['exception' => $e]);
+                    }
+                }
+                if (!$continued && $result['errors'] === []) {
+                    try {
+                        $this->shelfCounts?->refresh($userId);
+                    } catch (Throwable $e) {
+                        $this->logger->warning('Library scan finished but shelf totals could not be refreshed', ['exception_class' => get_class($e)]);
                     }
                 }
                 $this->logTerminal($result['errors'] === [] ? 'completed' : 'completed_with_errors', $userId, $jobId, $scopeType, $result, $progressWrites, $cancelChecks, $queueWaitMs);

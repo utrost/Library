@@ -3,8 +3,10 @@ import OperationStatus from './OperationStatus.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { t } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
+import { detailsReturnContext } from '../details-return.js'
 import { inferPath } from '../path-inference.js'
 import { inferRule, newRule, pathParts } from '../path-inference-rule.js'
+import MagazineIssues from './MagazineIssues.vue'
 import InferenceAnalysis from './InferenceAnalysis.vue'
 import InferencePart from './InferencePart.vue'
 import InferencePatterns from './InferencePatterns.vue'
@@ -15,7 +17,10 @@ import LabelHelp from './LabelHelp.vue'
 import InferenceSuggestions from './InferenceSuggestions.vue'
 import InferenceWorklist from './InferenceWorklist.vue'
 defineProps({ requestToken: { type: String, default: '' } })
-const roots = ref([]), rootId = ref(''), folder = ref(''), recursive = ref(true), sort = ref('name'), folders = ref([]), childFolder = ref(''), folderSearch = ref(''), hasMoreFolders = ref(false), folderChoiceError = ref('')
+const routeParams = new URLSearchParams(window.location.search)
+const incomingContext = detailsReturnContext(generateUrl('/apps/library/'), window.location.href)
+const incomingReturn = incomingContext.hasSource && new URL(incomingContext.url, window.location.origin).searchParams.get('curation') === '1' ? incomingContext.url : ''
+const roots = ref([]), rootId = ref(/^[1-9][0-9]{0,14}$/.test(routeParams.get('rootId') || '') ? routeParams.get('rootId') : ''), folder = ref(''), recursive = ref(true), sort = ref('name'), folders = ref([]), childFolder = ref(''), folderSearch = ref(''), hasMoreFolders = ref(false), folderChoiceError = ref('')
 const items = ref([]), page = ref(1), hasNext = ref(false), busy = ref(false), error = ref('')
 const scope = ref(''), example = ref(''), loadedRootId = ref(''), loadedFolder = ref(''), folderRules = ref([])
 const rule = ref(null), editorMode = ref('guided'), ruleGeneration = ref(0)
@@ -62,9 +67,12 @@ function resetAssignments() { rule.value = newRule(example.value); ruleGeneratio
 function useRule(value) { rule.value = value; ruleGeneration.value++; editorMode.value = 'guided' }
 function useSuggestedRule(value) { useRule(value); editorOpen.value = false }
 function usePattern(value, underscores = false) { pattern.value = value; replaceUnderscores.value = underscores; editorMode.value = 'pattern' }
-async function load(nextPage = 1) {
+async function load(nextPage = 1, preserveRows = false) {
   const current = ++generation
-  busy.value = true; error.value = ''; items.value = []
+  busy.value = true; error.value = ''
+  // Keep the worklist mounted after Apply/Undo so its row feedback and other
+  // pending selections survive. Navigation still starts with a fresh worklist.
+  if (!preserveRows) items.value = []
   try {
     const params = new URLSearchParams()
     if (rootId.value) { params.set('rootId', rootId.value); params.set('folder', folder.value); params.set('folderSearch', folderSearch.value); params.set('recursive', recursive.value ? '1' : '0'); params.set('sort', sort.value); params.set('page', String(nextPage)) }
@@ -80,7 +88,7 @@ async function load(nextPage = 1) {
     loadedFolder.value = data.scope.slice(rootPath.length).replace(/^\//, '')
     folders.value = data.folders || []; hasMoreFolders.value = Boolean(data.hasMoreFolders); items.value = data.items || []; page.value = data.page || 1; hasNext.value = Boolean(data.hasNext); scope.value = data.scope || ''
     example.value = items.value[0]?.path || ''; selectExample()
-  } catch (e) { if (current === generation) error.value = e.message } finally { if (current === generation) busy.value = false }
+  } catch (e) { if (current === generation) { error.value = e.message; items.value = [] } } finally { if (current === generation) busy.value = false }
 }
 function rulesLoaded(value) { if (value.rootId === loadedRootId.value) folderRules.value = value.assignments }
 function rootChanged() { folder.value = ''; folderSearch.value = ''; load() }
@@ -104,6 +112,7 @@ onBeforeUnmount(() => { clearTimeout(folderSearchTimer); folderChoiceGeneration+
 
 <template>
   <section class="library-inference" :aria-label="t('library', 'Extract metadata from paths')" :aria-busy="busy ? 'true' : 'false'">
+    <p v-if="incomingReturn"><a :href="incomingReturn">{{ t('library', 'Back to incoming books') }}</a></p>
     <h1><LabelHelp :text="t('library', 'Preview a naming rule, select fields and review before applying. Source files are never changed.')">{{ t('library', 'Extract metadata from paths') }}</LabelHelp></h1>
     <OperationStatus :loading="busy" :error="error" @retry="load" />
     <section class="library-inference-step">
@@ -123,6 +132,7 @@ onBeforeUnmount(() => { clearTimeout(folderSearchTimer); folderChoiceGeneration+
       </div>
 
     </section>
+    <MagazineIssues v-if="scope" :key="JSON.stringify([loadedRootId,loadedFolder])" :items="items" :request-token="requestToken" :scope="scope" :disabled="busy || scopePending" @changed="load(page,true)" />
     <section v-if="items.length" class="library-inference-step">
       <details class="library-inference-configuration">
       <summary><h2>{{ t('library', '2. Configure patterns') }}</h2></summary>
@@ -187,7 +197,7 @@ onBeforeUnmount(() => { clearTimeout(folderSearchTimer); folderChoiceGeneration+
     </section>
     <section v-if="items.length" class="library-inference-step">
       <h2>{{ t('library', '3. Assign patterns and review files') }}</h2>
-      <InferenceWorklist :items="items" :labels="labels" :statuses="statusLabels" :root-id="loadedRootId" :folder="loadedFolder" :current="editorMode === 'guided' ? {mode:'guided',rule} : editorMode === 'pattern' ? {mode:'pattern',pattern,replaceUnderscores} : null" :request-token="requestToken" :disabled="busy || scopePending" :patterns-version="patternsVersion" @changed="load(page)" />
+      <InferenceWorklist :items="items" :labels="labels" :statuses="statusLabels" :root-id="loadedRootId" :folder="loadedFolder" :current="editorMode === 'guided' ? {mode:'guided',rule} : editorMode === 'pattern' ? {mode:'pattern',pattern,replaceUnderscores} : null" :request-token="requestToken" :disabled="busy || scopePending" :patterns-version="patternsVersion" @changed="load(page, true)" />
       <nav class="library-inference-presets" :aria-label="t('library', 'Sample pages')"><button class="button secondary" :disabled="busy || page === 1" @click="load(page - 1)">{{ t('library', 'Previous page') }}</button><span>{{ page }}</span><button class="button secondary" :disabled="busy || !hasNext" @click="load(page + 1)">{{ t('library', 'Next page') }}</button></nav>
     </section>
     <InferenceAnalysis v-if="items.length" :definition="{ mode:editorMode, pattern, replaceUnderscores, rule, rootId:loadedRootId, folder:loadedFolder, recursive }" :labels="labels" :statuses="statusLabels" :request-token="requestToken" :disabled="busy || scopePending || !loadedRootId" />

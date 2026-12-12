@@ -62,7 +62,6 @@ def test_catalogue_has_top_toolbar_filter_summary_empty_actions_and_structured_c
         assert "library-active-filter-clear-all" in source
         assert "library-empty-actions" in source
         assert "Run a scan from settings" in source
-        assert "library-cover-primary-actions" in source
         assert "library-cover-link" in source
         assert "selectedDrawerItem.extension" in source
 

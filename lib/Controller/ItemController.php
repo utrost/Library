@@ -39,6 +39,8 @@ final class ItemController extends Controller {
         private IRootFolder $rootFolder,
         private ?IFactory $l10nFactory = null,
         ?SecurityAuditLogger $securityAudit = null,
+        private ?\OCA\Library\Service\MetadataBatchService $lookups = null,
+        private ?\OCA\Library\Service\FileSyncRuns $fileSync = null,
     ) {
         parent::__construct($appName, $request);
         $this->securityAudit = $securityAudit;
@@ -60,7 +62,7 @@ final class ItemController extends Controller {
                     try {
                         foreach ($folder->getById((int)$item['fileId']) as $node) {
                             if ($node instanceof File && $node->isReadable() && $node->getStorage()->file_exists($node->getInternalPath())) {
-                                return new RedirectResponse($this->urlGenerator->getAbsoluteURL('/f/' . (int)$item['fileId']));
+                                return $this->openFile($itemId, $node);
                             }
                         }
                     } catch (\Throwable) {
@@ -71,7 +73,7 @@ final class ItemController extends Controller {
                         // Resolve the indexed path without changing Library's metadata or lists.
                         $node = $folder->get((string)$item['cachedPath']);
                         if ($node instanceof File && $node->isReadable() && $node->getStorage()->file_exists($node->getInternalPath())) {
-                            return new RedirectResponse($this->urlGenerator->getAbsoluteURL('/f/' . $node->getId()));
+                            return $this->openFile($itemId, $node);
                         }
                     } catch (\Throwable) {
                         // A missing or inaccessible source should stay on this publication.
@@ -83,6 +85,20 @@ final class ItemController extends Controller {
         }
 
         return new RedirectResponse($this->urlGenerator->linkToRoute('library.page.index'));
+    }
+
+    private function openFile(int $itemId, File $file): RedirectResponse {
+        $format = strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION));
+        if (($format === 'epub' && \OCA\Library\Reader\ReaderSource::supports($file))
+            || in_array($format, \OCA\Library\Reader\FixedPageSource::FORMATS, true)) {
+            $params = ['itemId' => $itemId];
+            $readerReturnTo=$this->request->getParam('readerReturnTo','');
+            if (is_string($readerReturnTo) && strlen($readerReturnTo)<=4096 && str_starts_with($readerReturnTo,'/') && !str_starts_with($readerReturnTo,'//')) {
+                $params['readerReturnTo']=$readerReturnTo;
+            }
+            return new RedirectResponse($this->urlGenerator->linkToRoute($format === 'epub' ? 'library.reader.show' : 'library.fixed_reader.show', $params));
+        }
+        return new RedirectResponse($this->urlGenerator->getAbsoluteURL('/f/' . $file->getId()));
     }
 
     #[NoAdminRequired]
@@ -104,6 +120,8 @@ final class ItemController extends Controller {
     public function update(int $itemId): RedirectResponse|JSONResponse|TemplateResponse {
         $user = $this->userSession->getUser();
         $metadataAutosave = (string)$this->request->getParam('metadataAutosave', '0') === '1';
+        $queueFileSync = $metadataAutosave && (string)$this->request->getParam('queueFileSync', '0') === '1';
+        $fileSyncStatus = null;
         if ($user === null) {
             return $metadataAutosave
                 ? new JSONResponse(['saved' => false, 'error' => 'Sign in to edit this publication.'], 401, ['Cache-Control' => 'private, no-store'])
@@ -135,6 +153,10 @@ final class ItemController extends Controller {
                     'personalRating' => (string)$this->request->getParam('personalRating', ''),
                     'identifiers' => $this->normalizeIdentifierRequest($this->request->getParam('identifiers', [])),
                 ];
+                foreach (['printedIssue','coverDateEnd','coverDateLabel'] as $field) {
+                    $value = $this->request->getParam($field);
+                    if ($value !== null) $draft[$field] = (string)$value;
+                }
                 if ($simpleEditor) {
                     // The compact editor sends only changed fields. Preserve imported
                     // values that may need separate review, such as an unknown language.
@@ -161,7 +183,26 @@ final class ItemController extends Controller {
                     $links = json_decode($rawLinks, true);
                     if (!is_array($links) || array_is_list($links)) throw new \InvalidArgumentException('editor_links');
                 }
-                $this->itemService->updateItem($user->getUID(), $itemId, $draft, $revision, $links);
+                $rawApproval=$this->request->getParam('lookupApproval','');
+                if (!is_string($rawApproval) || strlen($rawApproval)>4096) throw new \InvalidArgumentException('lookup_approval');
+                $reviewRevision = $this->request->getParam('reviewRevision');
+                if ($reviewRevision !== null && !is_string($reviewRevision)) throw new \InvalidArgumentException('review_revision');
+                if ($rawApproval!=='') {
+                    $approval=json_decode($rawApproval,true);
+                    if (!is_array($approval)) throw new \InvalidArgumentException('lookup_approval');
+                    $savedReviewRevision = ($this->lookups ?? \OC::$server->get(\OCA\Library\Service\MetadataBatchService::class))->saveEditor($user->getUID(),$itemId,$approval,$draft,$revision,$links,$reviewRevision);
+                } else {
+                    $afterSave = $queueFileSync ? function (array $before, array $after) use ($user, $itemId, &$fileSyncStatus): void {
+                        $sync = $this->fileSync ??= \OC::$server->get(\OCA\Library\Service\FileSyncRuns::class);
+                        try {
+                            $fileSyncStatus = $sync->queueEdit($user->getUID(), $itemId, $before, $after) ? 'queued' : 'unchanged';
+                        } catch (\DomainException|\LengthException|\OutOfBoundsException|\OCP\Files\NotFoundException|\OCP\Files\NotPermittedException|\OCP\Files\StorageNotAvailableException|\OCP\Files\ConnectionLostException) {
+                            $fileSyncStatus = 'unavailable';
+                        }
+                    } : null;
+                    $saved = $this->itemService->updateItem($user->getUID(), $itemId, $draft, $revision, $links, reviewRevision: $reviewRevision, afterSave: $afterSave);
+                    $savedReviewRevision = $saved ? \OCA\Library\Service\CurationInboxService::revision($saved) : null;
+                }
             } catch (\OutOfBoundsException $e) {
                 return $metadataAutosave
                     ? new JSONResponse(['saved' => false, 'error' => 'Publication not found.'], 404, ['Cache-Control' => 'private, no-store'])
@@ -183,6 +224,8 @@ final class ItemController extends Controller {
                 ], 'user', 409);
                 $response->addHeader('Cache-Control', 'private, no-store');
                 return $response;
+            } catch (\DomainException $e) {
+                return new JSONResponse(['saved'=>false,'error'=>'The lookup approval or cover has expired. Compare the edition again before saving.'],409,['Cache-Control'=>'private, no-store']);
             } catch (\InvalidArgumentException $e) {
                 $safeError = $this->safeValidationError($e);
                 if ($metadataAutosave) {
@@ -204,7 +247,9 @@ final class ItemController extends Controller {
         $returnTo = (string)$this->request->getParam('returnTo', '');
         if ($metadataAutosave) {
             $saved = $this->itemService->findItem($user->getUID(), $itemId);
-            return new JSONResponse(['saved' => true, 'metadataRevision' => $saved['metadataRevision'] ?? null], 200, [
+            $payload = ['saved' => true, 'reviewRevision' => $savedReviewRevision, 'metadataRevision' => $saved['metadataRevision'] ?? null];
+            if ($queueFileSync) $payload['fileSyncStatus'] = $fileSyncStatus;
+            return new JSONResponse($payload, 200, [
                 'Cache-Control' => 'private, no-store',
             ]);
         }

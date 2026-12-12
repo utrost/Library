@@ -14,6 +14,11 @@ foreach ($roots as $root) {
 }
 ?>
 <div id="library-settings" class="library-app library-settings" lang="<?php p($_['language'] ?? 'en'); ?>" dir="<?php p($_['direction'] ?? 'ltr'); ?>">
+    <?php if ((string)filter_input(INPUT_GET, 'notice') === 'shareCleanupError'): ?>
+        <p class="library-warning" role="alert"><?php p($l->t('The Files share could not be removed. The shelf was left unchanged. Retry removing access from Shared libraries.')); ?></p>
+    <?php elseif ((string)filter_input(INPUT_GET, 'notice') === 'rootPathConflict'): ?>
+        <p class="library-warning" role="alert"><?php p($l->t('Another Library shelf already uses that folder. No sharing changes were made.')); ?></p>
+    <?php endif; ?>
     <?php if ((string)filter_input(INPUT_GET, 'batchLimitError') === '1'): ?>
         <p class="library-warning library-batch-limit-error"><?php p($l->t('This batch matches more than 5,000 items. Narrow the selection and try again.')); ?></p>
     <?php endif; ?>
@@ -29,6 +34,8 @@ foreach ($roots as $root) {
             </p>
         </div>
     </section>
+
+    <?php include __DIR__ . '/background-jobs.php'; ?>
 
     <div class="library-panel library-operation-status" data-library-operation-status data-running-text="<?php p($l->t('Settings operation in progress')); ?>" data-completed-text="<?php p($l->t('Scan completed')); ?>" data-failed-text="<?php p($l->t('Scan failed')); ?>" role="status" aria-live="polite" aria-atomic="true" hidden>
         <span class="icon-loading-small" aria-hidden="true"></span>
@@ -48,6 +55,7 @@ foreach ($roots as $root) {
             <?php p($l->t('Folders and scanning')); ?>
             <span class="library-settings-count-badge"><?php p($l->n('%n shelf', '%n shelves', count($roots))); ?></span>
         </summary>
+        <p><a class="library-text-link" href="<?php p((string)$_['sharedLibrariesUrl']); ?>"><?php p($l->t('Manage shared libraries')); ?></a></p>
         <section class="library-add-shelf-card" aria-label="<?php p($l->t('Add Library shelf')); ?>">
             <h3><?php p($l->t('Add a shelf')); ?></h3>
             <p data-library-help class="library-muted"><?php p($l->t('Point Library at a Nextcloud folder; it becomes a browsable shelf after scanning.')); ?></p>
@@ -204,7 +212,7 @@ foreach ($roots as $root) {
                 <p data-library-scan-state-message aria-live="polite"><?php p($scanStateMessage); ?></p>
                 <section class="library-scan-completion-summary <?php if (in_array($scanStatus, ['completed', 'failed'], true)) p('library-scan-completion-summary--' . $scanStatus); ?>" data-library-scan-completion-summary aria-live="polite" <?php if (!in_array($scanStatus, ['completed', 'failed'], true)) print_unescaped('hidden'); ?>>
                         <h4 data-library-scan-completion-title><?php p(($latestScanJob['status'] ?? '') === 'failed' ? $l->t('Scan failed') : $l->t('Scan completed')); ?></h4>
-                        <p data-library-help class="library-muted"><?php p($l->t('This post-scan completion summary survives page reloads and links each counter to the safest next review view.')); ?></p>
+                        <?php $scanResult = $latestScanJob; include __DIR__ . '/scan-result.php'; ?>
                         <p class="library-muted"><?php p($l->t('Finished at')); ?> <time data-library-scan-finished-at <?php if (($latestScanJob['finishedAt'] ?? null) !== null): ?>datetime="<?php p(date('c', (int)$latestScanJob['finishedAt'])); ?>"<?php endif; ?>><?php p($formatScanTimestamp($latestScanJob['finishedAt'] ?? null)); ?></time></p>
                 </section>
                 <span data-library-field="scanJobStatus" data-library-scan-status hidden><?php p((string)$latestScanJob['status']); ?></span>
@@ -241,26 +249,26 @@ foreach ($roots as $root) {
                             <span class="library-settings-count-badge"><?php p($l->t('safe review')); ?></span>
                         </div>
                         <dl class="library-scan-change-grid">
-                            <a class="library-scan-change-card library-scan-change-card-link library-scan-change-card--attention" href="<?php p($_['scanAddedFilesUrl']); ?>">
+                            <div class="library-scan-change-card library-scan-change-card--attention">
                                 <dt><?php p($l->t('Added')); ?></dt>
                                 <dd data-library-scan-files-added><?php p((string)($latestScanJob['filesAdded'] ?? 0)); ?></dd>
-                            </a>
-                            <a class="library-scan-change-card library-scan-change-card-link library-scan-change-card--attention" href="<?php p($_['scanMovedFilesUrl']); ?>">
+                            </div>
+                            <div class="library-scan-change-card library-scan-change-card--attention">
                                 <dt><?php p($l->t('Moved, renamed or reconnected')); ?></dt>
                                 <dd data-library-scan-paths-updated><?php p((string)($latestScanJob['pathsUpdated'] ?? 0)); ?></dd>
-                            </a>
+                            </div>
                             <div class="library-scan-change-card library-scan-change-card--calm">
                                 <dt><?php p($l->t('Unchanged')); ?></dt>
                                 <dd data-library-scan-files-unchanged><?php p((string)($latestScanJob['filesUnchanged'] ?? 0)); ?></dd>
                             </div>
-                            <a class="library-scan-change-card library-scan-change-card-link library-scan-change-card--attention" href="<?php p($_['scanMissingFilesUrl']); ?>">
+                            <div class="library-scan-change-card library-scan-change-card--attention">
                                 <dt><?php p($l->t('Missing')); ?></dt>
                                 <dd data-library-scan-files-missing><?php p((string)($latestScanJob['filesMissing'] ?? 0)); ?></dd>
-                            </a>
-                            <a class="library-scan-change-card library-scan-change-card-link library-scan-change-card--attention" href="<?php p($_['scanMetadataErrorsUrl']); ?>">
+                            </div>
+                            <div class="library-scan-change-card library-scan-change-card--attention">
                                 <dt><?php p($l->t('Metadata errors')); ?></dt>
                                 <dd data-library-scan-metadata-errors><?php p((string)($latestScanJob['metadataErrors'] ?? 0)); ?></dd>
-                            </a>
+                            </div>
                         </dl>
                         <p class="library-detail-actions library-scan-change-actions">
                             <a href="<?php p($_['scanChangedFilesUrl']); ?>" class="button secondary"><?php p($l->t('Review recently changed files')); ?></a>
@@ -299,6 +307,7 @@ foreach ($roots as $root) {
                                 <dt data-library-field="historyDurationSeconds"><?php p($l->t('Duration in seconds')); ?></dt>
                                 <dd><?php p((string)$historyJob['durationSeconds']); ?></dd>
                             </dl>
+                            <?php $scanResult = $historyJob; include __DIR__ . '/scan-result.php'; ?>
                             <?php if (($historyJob['summary'] ?? '') !== ''): ?>
                                 <p class="library-muted"><?php p((string)$historyJob['summary']); ?></p>
                             <?php endif; ?>
@@ -313,21 +322,6 @@ foreach ($roots as $root) {
                 </ol>
             <?php endif; ?>
         </details>
-    </section>
-    </details>
-
-    <section class="library-panel library-duplicate-settings" aria-labelledby="library-duplicate-settings-heading">
-        <h3 id="library-duplicate-settings-heading"><?php p($l->t('Automatic duplicate suggestions')); ?></h3>
-        <p data-library-help class="library-muted"><?php p($l->t('Build a private metadata index in the background. Suggestions check the whole library without reading book contents.')); ?></p>
-        <form method="post" action="<?php p($_['duplicateSettingsUrl'] ?? ''); ?>" class="library-duplicate-settings-form">
-            <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
-            <label class="library-duplicate-switch">
-                <input type="checkbox" name="enabled" value="1" <?php if ($_['duplicateSuggestions'] ?? false) print_unescaped('checked'); ?>>
-                <span class="library-duplicate-switch-track" aria-hidden="true"></span>
-                <span><?php p($l->t('Show possible duplicates while browsing')); ?></span>
-            </label>
-            <button type="submit" class="button primary"><?php p($l->t('Save')); ?></button>
-        </form>
     </section>
     <details class="library-panel"><summary><?php p($l->t('Automatic scans')); ?></summary>
         <section class="library-scan-schedule" aria-labelledby="library-scan-schedule-heading">
@@ -352,9 +346,25 @@ foreach ($roots as $root) {
             <?php endif; ?>
         </section>
     </details>
+    </details>
+
+
     <details class="library-panel library-settings-section library-settings-section-metadata" aria-labelledby="library-settings-metadata-heading">
         <summary id="library-settings-metadata-heading" class="library-settings-summary-row"><?php p($l->t('Metadata and covers')); ?></summary>
         <p data-library-help class="library-muted"><?php p($l->t('Metadata review and cover maintenance are available from publication details and Review.')); ?></p>
+    <section class="library-panel library-duplicate-settings" aria-labelledby="library-duplicate-settings-heading">
+        <h3 id="library-duplicate-settings-heading"><?php p($l->t('Automatic duplicate suggestions')); ?></h3>
+        <p data-library-help class="library-muted"><?php p($l->t('Build a private metadata index in the background. Suggestions check the whole library without reading book contents.')); ?></p>
+        <form method="post" action="<?php p($_['duplicateSettingsUrl'] ?? ''); ?>" class="library-duplicate-settings-form">
+            <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
+            <label class="library-duplicate-switch">
+                <input type="checkbox" name="enabled" value="1" <?php if ($_['duplicateSuggestions'] ?? false) print_unescaped('checked'); ?>>
+                <span class="library-duplicate-switch-track" aria-hidden="true"></span>
+                <span><?php p($l->t('Show possible duplicates while browsing')); ?></span>
+            </label>
+            <button type="submit" class="button primary"><?php p($l->t('Save')); ?></button>
+        </form>
+    </section>
     </details>
 
     <details class="library-panel library-settings-section library-settings-section-portability" aria-labelledby="library-settings-portability-heading">

@@ -4,7 +4,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_item_service_provides_top_publication_summaries_with_counts():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     controller = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
 
     assert "publicationSummaries:array<int, array{publication:string,itemCount:int}>" in service

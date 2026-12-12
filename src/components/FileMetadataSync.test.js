@@ -1,0 +1,34 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import FileMetadataSync from './FileMetadataSync.vue'
+
+enableAutoUnmount(afterEach)
+afterEach(() => vi.unstubAllGlobals())
+
+it('starts conflicts unchecked and submits only the chosen destination across pages', async () => {
+  const calls = []
+  vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
+    const command = JSON.parse(init.body)
+    calls.push(command)
+    const page = command.page
+    const destinations = ['pdf', 'opf'].map(format => ({ name: 'journal.' + format, format, differs: true, before: {}, after: {} }))
+    return { ok: true, json: async () => ({ id: 'run', phase: 'review', counts: { conflict: 2, ready: 1 },
+      rows: [{ item: page, name: 'Journal', status: 'conflict', destinations }], more: page === 1 }) }
+  }))
+  const wrapper = mount(FileMetadataSync, { props: { initialRun: 'run', requestToken: 'test' } })
+  await flushPromises()
+  expect(calls[0]).toMatchObject({ action: 'show', id: 'run' })
+  const boxes = () => wrapper.findAll('input[type=checkbox]')
+  expect(boxes().every(box => !box.element.checked)).toBe(true)
+  await boxes()[1].setValue(true)
+  const click = async name => {
+    await wrapper.findAll('button').find(button => button.text() === name).trigger('click')
+    await flushPromises()
+  }
+  await click('Next')
+  expect(boxes().every(box => !box.element.checked)).toBe(true)
+  await click('Previous')
+  expect(boxes()[1].element.checked).toBe(true)
+  await click('Approve writing original files')
+  expect(calls.at(-1)).toMatchObject({ action: 'approve', destinations: ['1:opf'] })
+})

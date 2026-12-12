@@ -6,7 +6,15 @@ Library is an open-source Nextcloud app ([AGPL-3.0-or-later](LICENSE)) with a se
 
 ![Library catalogue with English Project Gutenberg books](docs/images/appstore-catalogue.png)
 
-Current prerelease: [`0.3.0-rc.3`](https://github.com/utrost/Library/releases/tag/v0.3.0-rc.3). This signed replacement follows the public-history cleanup and speeds up title/description search on large catalogues. It supports Nextcloud 33–35. See [release status](RELEASE.md) and the [verification record](docs/release-verification.md).
+Current release: [`0.3.0`](https://github.com/utrost/Library/releases/tag/v0.3.0). It supports Nextcloud 33–35 and includes responsive title/description search on large catalogues. See [release status](RELEASE.md) and the [verification record](docs/release-verification.md).
+
+## Development status
+
+The stable App Store release is **0.3.0**. The **0.5.0-rc.3** source prepares selective file approvals and file-write status in Book details. RC2 is the preceding signed candidate. [Download signed RC2](https://github.com/utrost/Library/releases/tag/v0.5.0-rc.2)
+
+The 0.5 candidate includes built-in EPUB, PDF and comic readers. Choose **Open** on an owned EPUB or **Read in Library** on a shared EPUB, then **Reading appearance** to adjust type, spacing or theme. Reopen the book with the same account to continue at your saved passage. Personal settings include OPDS access for external readers and optional KOReader progress sync. [Reader guide](docs/reader-compatibility.md) · [Tested reading apps](docs/reader-device-compatibility.md)
+
+See the [implementation and acceptance ledger](docs/0.4-implementation-status.md), [feature limits and recovery contract](docs/curation-alpha6.md), and [human test handbook](docs/human-test-handbook.md). Release screenshots describe their tagged package; development screenshots use disposable data.
 
 ## What it does
 
@@ -18,7 +26,7 @@ Current prerelease: [`0.3.0-rc.3`](https://github.com/utrost/Library/releases/ta
 - browse authors, series and genres with sorting and linked book previews; edit author profiles and review reassignment, merges and imported relationship changes;
 - infer metadata from paths and filenames with a pattern per file, bulk matching, one reviewed Apply and Undo;
 - schedule scans, review optional potential-duplicate suggestions and reopen saved filter collections;
-- open books in a new tab through the installed Nextcloud viewer, show them in Files or use **Download**;
+- open supported books in the built-in reader on 0.5 or use the installed Nextcloud viewer on 0.3, show them in Files or use **Download**;
 - edit book details with a single Save/Discard workflow, preserve corrected fields during scans, and manage favorites, ratings, reading status and file comments;
 - review weak metadata, scanner conflicts, missing files and metadata extraction errors;
 - export corrected metadata and preview imports before applying them;
@@ -39,18 +47,18 @@ The app has safe user-facing diagnostics for scan and metadata problems. Server 
 
 ![Per-file filename metadata extraction worklist](docs/images/appstore-inference-worklist.png)
 
-Screenshots show the release candidate on an isolated Nextcloud 34 instance, using the [English Gutenberg examples](docs/gutenberg-example-books.md) and a synthetic filename-extraction example. [Capture details and reproduction](docs/images/first-library/README.md).
+Screenshots were captured on an isolated Nextcloud 34 instance, using the [English Gutenberg examples](docs/gutenberg-example-books.md) and a synthetic filename-extraction example. [Capture details and reproduction](docs/images/first-library/README.md).
 
 ## Your first library
 
 1. Upload a few EPUB, PDF or CBZ files to a folder in Nextcloud Files.
 2. Open **Library → Settings → Folders and scanning**, choose **Add a shelf**, select the folder and click **Save shelf**.
 3. Click **Scan this shelf** and wait for the background scan to finish.
-4. Open **All publications**. Click a cover/title for Book details or **Quick view** for the sidebar; **Open** hands the file to your installed viewer.
+4. Open **All publications**. Click a cover/title for Book details or **Quick view** for the sidebar; **Open** starts the built-in reader for supported publications on 0.5. On Store-stable 0.3.0 it opens the installed Nextcloud viewer.
 
-Follow [Your first library](docs/first-library.md) for a screenshot walkthrough. EPUB/comic reading depends on the viewer apps installed on your server; downloading the source remains available.
+Follow [Your first library](docs/first-library.md) for a screenshot walkthrough. The walkthrough covers reader and storage limits, magazine naming rules and returning to a saved passage.
 
-## Current scope
+## Stable 0.3 scope
 
 Library keeps source files in place. Scans and edits write to Library-owned tables and metadata records. Metadata import has a preview step before anything is applied.
 
@@ -81,13 +89,13 @@ scripts/package-release.sh
 
 Install `dist/library-<version>.tar.gz` with the archive commands above. Verify a packaged candidate with its adjacent `.sha256` artifact; detailed release evidence stays in the excluded `RELEASE.md`.
 
-Checks: `npm run check` and `npm run smoke:release-package`. For GUI workflows, install the pinned browsers with `npx playwright install chromium firefox`, then run `npm run test:gui` against a configured disposable instance. [Browser setup and coverage](docs/playwright-journeys.md).
+Checks: `npm run check` and `npm run smoke:release-package`. For GUI workflows, install the pinned browsers with `npx playwright install chromium firefox`, then run `npm run test:gui` against a configured disposable instance. [Browser setup and coverage](docs/playwright-journeys.md). For workstation checks, packaging and test deployment, use the [local CI/CD workflow](docs/local-ci-cd.md).
 
 `bin/nextcloud-background-worker.sh` runs the general Nextcloud background worker for a bounded development pass.
 
 ## What's next
 
-The [Active roadmap](docs/roadmap.md) keeps 0.3 focused on release readiness. Planned later themes are **0.4 Enrich and discover**, **0.5 Read and remember**, and **0.6 Explore your knowledge**, including optional metadata providers, deeper Nextcloud/reader integration and grounded content discovery. These are future plans, not features of this candidate.
+Library’s development reader includes EPUB, PDF and comics, trusted-device offline reading and opt-in reading-place exchange with RustReader. [Usage and limits](docs/rustreader-parity.md) Each phase has its own acceptance issues. [Reader roadmap](docs/built-in-reader-roadmap.md) · [Project roadmap](docs/roadmap.md)
 
 ## More documentation
 
@@ -96,5 +104,5 @@ The [Active roadmap](docs/roadmap.md) keeps 0.3 focused on release readiness. Pl
 - [Current state and risk register](docs/current-state-and-risk-register.md), [Active roadmap](docs/roadmap.md), [Post-v0.1 roadmap](docs/post-v0.1-roadmap.md), [Personal top features scope](docs/personal-top-features.md)
 - [Product concept](docs/product-concept.md), [UX concept](docs/ux-concept.md), [Usefulness and UX feature list](docs/usefulness-and-ux-feature-list.md)
 - [Reusable Nextcloud UI starter](docs/nextcloud-ui-starter.md) and [app architecture guidelines](docs/nextcloud-app-guidelines.md) — lessons for new apps.
-- [Release process](RELEASE.md), [Changelog](CHANGELOG.md), [App Store listing draft](docs/app-store-listing.md), [App Store readiness roadmap](docs/app-store-readiness.md)
+- [Release process](RELEASE.md), [Changelog](CHANGELOG.md), [App Store listing](docs/app-store-listing.md), [App Store readiness roadmap](docs/app-store-readiness.md)
 - [Database schema reference](docs/database-schema.md), [Metadata storage and Nextcloud integration](docs/metadata-storage.md), [Human architecture review notes](docs/architecture-review.md)

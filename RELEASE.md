@@ -1,5 +1,38 @@
 # Release process
 
+## Build and certify 0.5.0-rc.3
+
+Build from a clean checkout of the merged release commit with the project Node/npm toolchain and Python test dependencies. Set the registered signing certificate and key paths as described below. Run the full release builder:
+
+```bash
+bash scripts/package-release.sh --signed
+bash scripts/audit-release-package.sh 0.5.0-rc.3 --require-signature
+```
+
+Both builders install locked dependencies and check the rebuilt frontend against the commit. The archive audit verifies the embedded DOMPurify version, the runtime SHA-256, the lockfile and SPDX digests, and the archive digest recorded in provenance. If the build reports stale assets, review and commit the regenerated assets, then rebuild from that commit.
+
+For the installed matrix, put the published 0.3.0, 0.5.0-rc.1 and 0.5.0-rc.2 archives and their adjacent checksums in one directory. Supply the newly signed archive, that directory and a fresh evidence path:
+
+```bash
+bash scripts/performance/rc3-package-matrix.sh \
+  dist/library-0.5.0-rc.3.tar.gz /path/to/baselines /path/to/rc3-matrix-evidence
+```
+
+Each fresh or upgrade case uses disposable Nextcloud and database containers. Upgrade fixtures seed a real EPUB, catalogue correction and reading list, plus a reading checkpoint and naming/file-sync jobs when available on the baseline. The verifier checks the source bytes and retained state, then advances the pending sync and naming rule. Each install serves and verifies the versioned catalogue JavaScript over HTTP. The matrix records each case and its archive digest. Run the installed browser journeys with `scripts/performance/compatibility-matrix.sh` and recovery with `scripts/performance/smoke-interrupted-upgrade.sh` using the same signed candidate, a 40-book fixture and the Store baseline. The recovery rehearsal restarts after replacing the app, verifies the upgraded catalogue, restores the matching baseline code, SQLite database, configuration, appdata and original files, and checks their contents before returning to service. Attach the results to [the release checklist](https://github.com/utrost/Library/issues/406) before Store promotion.
+
+
+**0.5.0-rc.2** adds magazine issue and naming-rule review, queued metadata writes, on-demand PDF covers and shelf folder browsing. Upgrading from RC1 applies three database migrations for magazine metadata, naming rules and file-sync jobs. Before upgrading, back up the database, configuration, installed app and Library appdata together. Roll back by restoring the matching backup set. The checksum, detached signature, SBOM, build provenance and exact-package verification record accompany the [signed candidate](https://github.com/utrost/Library/releases/tag/v0.5.0-rc.2).
+
+**0.4.0-rc.2** includes the large external-shelf scan fix, on-demand cover recovery, CBR indexing and book-detail improvements. It uses the RC1 database schema. PDF previews require a configured Nextcloud provider. For RAR and 7z comic covers, use the [comic image recipe](docker/comic-archives/Dockerfile) for web and cron. Back up the database, configuration, Library appdata and installed app together before upgrading. Build from the clean release commit with the prerelease signing procedure below.
+
+**0.4.0-rc.1** is the first 0.4 GitHub release candidate. It carries forward alpha.11 with new versioned frontend assets. Before upgrading, back up the database, configuration, Library appdata and installed app together. Use the signed archive attached to the [RC release](https://github.com/utrost/Library/releases/tag/v0.4.0-rc.1). Its verification record accompanies the archive. To reproduce the package, build the assets, check out the clean release commit and run `bash scripts/package-development.sh` with the signing variables documented below.
+
+**0.4.0-alpha.11 development prerelease.** This signed GitHub build includes catalogue re-filing, embedded EPUB/PDF metadata extraction and reviewed provider enrichment. Its additive migration adds provider usage, book history and pending file writes, and migrates an existing Google Books key into sensitive app configuration. Back up the database, configuration, appdata and installed app together before upgrading. The [implementation record](docs/provider-enrichment-design.md) covers the focused Nextcloud 34 checks and field-level write restrictions. [Release downloads](https://github.com/utrost/Library/releases/tag/v0.4.0-alpha.11)
+
+**0.3.0 stable release.** The accepted RC3 functionality is unchanged. The exact signed package from sanitized public main passed NC33–35 fresh-install and populated-upgrade certification across SQLite, MariaDB and PostgreSQL. It is published as a [regular GitHub release](https://github.com/utrost/Library/releases/tag/v0.3.0) and appears in the [Nextcloud App Store Stable channel](https://apps.nextcloud.com/apps/library) for NC33–35. A fresh NC34 installation through the normal Store feed passed, and RC3 was removed from the Store; see [release verification](docs/release-verification.md). RC3 evidence remains historical.
+
+The disposable CI GUI rehearsal uses a temporary test certificate and still runs the standard signed-package audit. Only the archive signed with the registered release certificate may be published.
+
 **0.3.0-rc.3 is the published replacement prerelease.** RC1 was withdrawn after the privacy rewrite. RC2 passed compatibility checks but failed the large-catalogue search target and was never published. RC3 includes the search fix and passed exact-package certification. See the [release verification record](docs/release-verification.md).
 
 Earlier alpha.38 passed 79 browser journeys and introduced additive migrations for deletion markers and file worklists; see its deployment record.
@@ -22,7 +55,7 @@ Historical editor checkpoint **0.3.0-alpha.33** consolidates book navigation on 
 
 The alpha.33 verification and deployment record tracks that historical checkpoint. The exact signed NC33–35 fresh/upgrade matrix is complete, and the owner accepted the RC on 2026-10-29. The owner chose 0.3 as the first App Store release; the 0.2 archive remains an upgrade baseline. Historical baselines below remain preserved.
 
-Current publication status: [RC3 is on GitHub](https://github.com/utrost/Library/releases/tag/v0.3.0-rc.3) and its [App Store release page](https://apps.nextcloud.com/apps/library/releases) lists it for Nextcloud 33–35. The Store accepted its non-nightly signature and the RC1 deletion. The Store installation API still served a cached RC1 entry immediately after withdrawal; verify feed propagation before relying on in-app installation. Old GitHub release archives were removed. GitHub-owned pull-request refs and cached old commit views still need a [GitHub Support cleanup](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository).
+Current publication status: `0.3.0` is public on GitHub and in the Store Stable column. The Store accepted the signed archive with `nightly: false`; after the all-apps feed refreshed, a clean NC34 `occ app:install` selected stable 0.3.0 with clean integrity. RC3 was then removed from the Store while its GitHub prerelease remains available as history. GitHub-owned pull-request refs and cached old commit views still need a [GitHub Support cleanup](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository).
 
 ## Preserved 0.2 beta release baseline
 

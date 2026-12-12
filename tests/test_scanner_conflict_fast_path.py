@@ -7,7 +7,7 @@ MIGRATION = ROOT / "lib" / "Migration" / "Version000100Date20260916150000.php"
 
 
 def test_scanner_conflict_catalogue_uses_indexed_candidate_prefilter_before_php_comparison():
-    service = SERVICE.read_text()
+    service = SERVICE.with_name("CatalogueQueryService.php").read_text()
 
     assert "private function applyScannerConflictCandidateFilter" in service
     query_block = service.split("private function queryScannerConflictCatalogue", 1)[1].split("private function itemHasScannerConflict", 1)[0]

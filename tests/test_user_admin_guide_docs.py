@@ -44,8 +44,10 @@ def test_user_guide_names_implemented_workflows_and_non_goals():
         "metadata_error",
         "missing",
         "Manual Library metadata edits set provenance to `user`",
-        "custom EPUB/PDF/CBZ reader",
-        "OCR or full-text document search",
+        "built-in reader for EPUBs on supported personal shelves",
+        "built-in PDF or comic reading",
+        "Reading appearance",
+        "a built-in OCR engine or full-text document search",
         "internet metadata lookup",
     ]:
         assert phrase in guide
@@ -77,7 +79,7 @@ def test_user_guide_reflects_current_implemented_query_export_download_and_pdf_h
         "DB-backed catalogue query path is implemented",
         "read-only corrected-metadata JSON export is implemented",
         "PDF Subject-as-subtitle",
-        "normalized PDF CreationDate/ModDate",
+        "file history for PDF CreationDate/ModDate",
         "nested PDF literal parentheses",
         "metadata_error",
         "sidecar OPFs are hidden from the catalogue query",

@@ -96,7 +96,7 @@ test('stages book fields and linked names, saves once, and rejects a stale tab @
   assertKnownNextcloudLoginFailuresAndClear(failures)
 
   const itemId = requiredPositiveIntegerEnvironment('PW_ITEM_ID')
-  const detailsUrl = `/apps/library/?details=${itemId}`
+  const detailsUrl = `/apps/library/?details=${itemId}&edit=1`
   const response = await page.goto(detailsUrl)
   expect(response?.ok(), `Full details returned ${response?.status()}`).toBeTruthy()
   await expect(page.getByRole('heading', { name: 'Book details' })).toBeVisible()
@@ -202,8 +202,12 @@ test('stages book fields and linked names, saves once, and rejects a stale tab @
     expect((await snapshot(page, itemId)).title).toBe(editedTitle)
 
     await provenance.locator('summary').first().click()
-    await expect(provenance.locator('.library-full-details-source-values dt').filter({ hasText: 'Creator credit in file' })).toBeVisible()
-    await expect(provenance.locator('.library-full-details-source-values')).toContainText(before.creators || '—')
+    await provenance.getByText('Show all scanner provenance', { exact: true }).click()
+    const credit = provenance.locator('.library-scanner-evidence').filter({
+      has: page.getByRole('heading', { name: 'Creator credit in file', exact: true }),
+    })
+    await expect(credit).toBeVisible()
+    await expect(credit).toContainText(before.creators || '—')
     failures.assertNone()
   } finally {
     await restoreBook(page, itemId, before)
@@ -223,12 +227,20 @@ test('compact identities wrap, select directly and discard on phones @details @m
   let searches = 0
   await page.route('**/apps/library/**', async route => {
     const request = route.request(), url = new URL(request.url())
+    if (url.pathname.endsWith('/metadata-lookup/last-run')) return route.fulfill({ json: { run: null } })
     if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method())) { writes++; return route.abort() }
     if (url.pathname.endsWith(`/items/${itemId}/sidebar`)) {
       const response = await route.fetch()
       const data = await response.json()
       Object.assign(data.item, {
+        title: `A long paperback title with several words about ${longName}`,
+        classifications: populated ? ['DDC: 823.92', 'Legacy notation'] : [],
         authorSyncStatus: 0, seriesSyncStatus: 0,
+        publicationType: populated ? 'magazine' : 'other',
+        printedIssue: populated ? 'No. 64' : '',
+        publicationDate: populated ? '2017-03' : '2004-04-03',
+        coverDateLabel: populated ? 'March–April 2017' : '',
+        coverDateEnd: populated ? '2017-04' : '',
         canonicalAuthors: populated ? [1, 2, 3].map(id => ({ id, name: `${longName} ${id}` })) : [],
         canonicalSeries: populated ? [{ id: 1, name: longName, part: '1.0' }] : [],
         canonicalGenres: populated ? [1, 2, 3].map(id => ({ id, name: `Long genre classification ${id}` })) : [],
@@ -243,11 +255,42 @@ test('compact identities wrap, select directly and discard on phones @details @m
     return route.continue()
   })
   await page.goto(`/apps/library/?details=${itemId}`)
-  const panel = page.locator('.library-identity-panel')
+  const hero = page.locator('.library-full-details-hero')
+  const edit = hero.getByRole('button', { name: 'Edit details', exact: true })
+  await expect(hero.locator('h1')).toBeInViewport({ ratio: 1 })
+  await expect(hero.getByRole('link', { name: /^(Open|Resume reading)$/ })).toBeInViewport({ ratio: 1 })
+  await expect(edit).toBeInViewport({ ratio: 1 })
+  await expect(hero.getByRole('link', { name: 'Find book details', exact: true })).toBeInViewport({ ratio: 1 })
+  await hero.getByText('More actions', { exact: true }).click()
+  await expect(hero.locator('.library-details-more').getByRole('button', { name: 'Replace cover', exact: true })).toBeVisible()
+  await hero.getByText('More actions', { exact: true }).click()
+  const lookup = page.locator('.library-metadata-lookup')
+  await expect(lookup.locator('.library-lookup-query')).toContainText(longName)
+  await expect(lookup.getByRole('combobox', { name: 'Provider' })).toBeHidden()
+  await lookup.locator('summary').focus()
+  await page.keyboard.press('Enter')
+  await expect(lookup.getByRole('combobox', { name: 'Provider' })).toBeVisible()
+  await edit.focus()
+  await page.keyboard.press('Enter')
+  const form = page.locator('#library-full-details-metadata-form')
+  const panel = form.locator('.library-identity-panel')
+  const coverDates = form.locator('details').filter({ has: page.getByText('Cover date options', { exact: true }) })
   const authors = panel.locator('[aria-labelledby="library-full-details-authors-heading"]')
   const series = panel.locator('[aria-labelledby="library-full-details-series-heading"]')
   const genres = panel.locator('.library-genre-picker')
   await expect(panel.getByRole('heading')).toHaveText(['Authors', 'Series', 'Genres'])
+  await expect(form.getByRole('textbox', { name: 'Title', exact: true })).toBeFocused()
+  const view = hero.getByRole('button', { name: 'View details', exact: true })
+  await expect(view).toBeVisible()
+  await view.click()
+  await expect(form).toHaveCount(0)
+  await expect(edit).toBeFocused()
+  await page.goto(`/apps/library/?details=${itemId}&edit=1`)
+  await expect(form.getByRole('textbox', { name: 'Title', exact: true })).toBeInViewport()
+  await expect(form.getByRole('textbox', { name: 'Printed issue', exact: true })).toHaveCount(0)
+  await expect(coverDates).toHaveCount(0)
+  const classifications = form.locator('fieldset.classifications')
+  await expect(classifications.getByRole('combobox', { name: 'Classification scheme' })).toHaveCount(0)
   await verifyFileMetadata(page, await snapshot(page, itemId))
   await expect(authors.getByRole('button', { name: 'Add author' })).toBeVisible()
   await expect(series.getByRole('button', { name: 'Choose series' })).toBeVisible()
@@ -257,6 +300,22 @@ test('compact identities wrap, select directly and discard on phones @details @m
   populated = true
   await page.reload()
   await expect(authors.getByRole('link')).toHaveCount(3)
+  await expect(form.getByRole('textbox', { name: 'Title', exact: true })).toBeInViewport()
+  const printedIssue = form.getByRole('textbox', { name: 'Printed issue', exact: true })
+  await expect(printedIssue).toHaveValue('No. 64')
+  await form.getByRole('combobox', { name: 'Type', exact: true }).selectOption('other')
+  await expect(printedIssue).toHaveValue('No. 64')
+  await form.getByRole('combobox', { name: 'Type', exact: true }).selectOption('magazine')
+  await expect(classifications).toContainText('Legacy notation')
+  await classifications.getByRole('button', { name: 'Edit classification: DDC: 823.92' }).click()
+  await expect(classifications.getByRole('textbox', { name: 'Notation', exact: true })).toHaveValue('823.92')
+  await classifications.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(coverDates.locator('summary')).toBeVisible()
+  await expect(coverDates).not.toHaveAttribute('open')
+  await coverDates.locator('summary').click()
+  await expect(coverDates.getByRole('textbox', { name: 'Cover date wording' })).toHaveValue('March–April 2017')
+  await expect(coverDates.getByRole('textbox', { name: 'Cover date end' })).toHaveValue('2017-04')
+  await coverDates.locator('summary').click()
   const assertFits = async () => expect(await panel.locator('button,a,input,[role="listbox"]').evaluateAll(nodes => nodes.filter(node => {
     const box = node.getBoundingClientRect()
     return box.width > 0 && (box.left < 0 || box.right > innerWidth + 1)
@@ -281,6 +340,7 @@ test('compact identities wrap, select directly and discard on phones @details @m
   await series.getByRole('option').first().click()
   await series.getByRole('textbox', { name: 'Part in series' }).fill('2.5')
   await expect(series.getByRole('link', { name: 'Selected series', exact: true })).toBeVisible()
+  await series.getByRole('textbox', { name: 'Part in series' }).press('Enter')
   await genres.getByRole('button', { name: 'Remove genre: Long genre classification 1', exact: true }).click()
   const genreSearch = genres.getByRole('combobox', { name: 'Add a genre' })
   await genreSearch.fill('Sel')

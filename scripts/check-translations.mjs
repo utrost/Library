@@ -21,6 +21,12 @@ function addKey(value) {
   if (typeof value === 'string' && value.trim()) keys.add(value)
 }
 
+function readerLabel(node) {
+  if (node?.type === 'StringLiteral') addKey(node.value)
+  if (node?.type === 'ConditionalExpression') { readerLabel(node.consequent); readerLabel(node.alternate) }
+  if (node?.type === 'LogicalExpression') readerLabel(node.right)
+}
+
 function walkJavaScript(node) {
   if (!node || typeof node !== 'object') return
   if (node.type === 'CallExpression' && node.callee?.type === 'Identifier' && ['t', 'n'].includes(node.callee.name)) {
@@ -30,10 +36,11 @@ function walkJavaScript(node) {
       addKey(node.arguments[1].value)
     }
   }
+  if (node.type === 'CallExpression' && ['tr', 'feedback'].includes(node.callee?.name)) readerLabel(node.arguments[0])
   if (node.type === 'ObjectProperty' && !node.computed
     && ['label', 'description'].includes(node.key?.name || node.key?.value)
     && node.value?.type === 'StringLiteral') addKey(node.value.value)
-  if (node.type === 'VariableDeclarator' && node.id?.name === 'filterLabels' && node.init?.type === 'ObjectExpression') {
+  if (node.type === 'VariableDeclarator' && ['filterLabels', 'fixedReaderErrors', 'pdfCoverReasons'].includes(node.id?.name) && node.init?.type === 'ObjectExpression') {
     for (const property of node.init.properties) if (property.value?.type === 'StringLiteral') addKey(property.value.value)
   }
   for (const value of Object.values(node)) {
@@ -89,6 +96,7 @@ walkJavaScript(parseJavaScript(fs.readFileSync(path.join(root, 'src/personal-lis
 const phpFiles = [
   ...fs.readdirSync(path.join(root, 'templates')).filter((name) => name.endsWith('.php')).map((name) => `templates/${name}`),
   ...fs.readdirSync(path.join(root, 'lib/Controller')).filter((name) => name.endsWith('.php')).map((name) => `lib/Controller/${name}`),
+  ...['Search','Reference','Dashboard','Reader'].flatMap(dir=>fs.readdirSync(path.join(root, 'lib',dir)).filter(name=>name.endsWith('.php')).map(name=>`lib/${dir}/${name}`)),
   ...fs.readdirSync(path.join(root, 'lib/Settings')).filter((name) => name.endsWith('.php')).map((name) => `lib/Settings/${name}`),
 ]
 
@@ -109,9 +117,9 @@ function validatePhpTemplate(source, relative) {
   }
 }
 
-for (const relative of [...fs.readdirSync(path.join(root, 'src')).filter(file => file.endsWith('.js') && !file.endsWith('.test.js')).map(file => `src/${file}`), ...phpFiles]) {
+for (const relative of ['js/fixed-page-v2.js', 'reader/cover-gallery.mjs', 'reader/fixed-v2.mjs', 'reader/pdf-tools-v2.mjs', 'reader/reading-tools.mjs', 'reader/rustreader-import.mjs', 'reader/epub-tools.mjs', 'reader/passage-tools.mjs', 'reader/passage-exchange.mjs', 'reader/offline.mjs', 'reader/research.mjs', 'reader/range-tools.mjs', 'js/library-dashboard.js', 'js/reading-apps.js', 'js/reading-app-check-v1.js', ...fs.readdirSync(path.join(root, 'src')).filter(file => file.endsWith('.js') && !file.endsWith('.test.js')).map(file => `src/${file}`), ...phpFiles]) {
   const source = fs.readFileSync(path.join(root, relative), 'utf8')
-  if (relative.endsWith('.js')) walkJavaScript(parseJavaScript(source, { sourceType: 'module' }))
+  if (/\.m?js$/.test(relative)) walkJavaScript(parseJavaScript(source, { sourceType: 'module' }))
   else {
     for (const match of source.matchAll(/(?:\$l->(?:t|n)\(\s*|\$this->(?:l10n->t|translate)\(\s*)'((?:\\'|[^'])*)'(?:\s*,\s*'((?:\\'|[^'])*)')?/g)) {
       const singular = match[1].replaceAll("\\'", "'")
@@ -136,6 +144,8 @@ for (const [key, reason] of Object.entries(allowlist)) {
   if (!keys.has(key) || typeof reason !== 'string' || reason.trim().length < 8) fail('invalid_allowlist_entry', key)
 }
 
+if (process.argv.includes('--list-keys')) { process.stdout.write(JSON.stringify([...keys].sort(), null, 2)); process.exit(0) }
+
 const catalogues = {}
 for (const locale of ['en', 'de', 'ar']) {
   const cataloguePath = path.join(root, 'l10n', `${locale}.json`)
@@ -147,6 +157,8 @@ for (const locale of ['en', 'de', 'ar']) {
   const translations = catalogues[locale]?.translations
   if (!translations || Array.isArray(translations) || typeof translations !== 'object') fail('malformed_catalogue', locale)
   for (const key of keys) {
+    // Arabic is frozen for 0.4: retain shipped strings and allow English fallback.
+    if (locale === 'ar' && !Object.hasOwn(translations, key)) continue
     const value = translations[key]
     if (!Object.hasOwn(translations, key) || value === '' || value == null) fail('missing_translation', `${locale}:${key}`)
     const values = Array.isArray(value) ? value : [value]
@@ -155,7 +167,7 @@ for (const locale of ['en', 'de', 'ar']) {
       fail('placeholder_mismatch', `${locale}:${key}`)
     }
   }
-  for (const key of Object.keys(translations)) if (!keys.has(key)) fail('stale_translation', `${locale}:${key}`)
+  for (const key of Object.keys(translations)) if (locale !== 'ar' && !keys.has(key)) fail('stale_translation', `${locale}:${key}`)
 }
 
 for (const locale of ['de', 'ar']) {
@@ -187,17 +199,19 @@ try {
 // source token preserved by its translation must be in this set. Arabic permits
 // no other Latin content token at all.
 const permittedLatinTokens = new Set([
-  'nextcloud', 'files', 'library', 'javascript', 'json', 'zip', 'tsv', 'cbz',
+  'rustreader', 'stardict','utf', 'dnb', 'text', 'notes', 'nextcloud', 'files', 'library', 'open', 'google', 'books', 'cloud', 'javascript', 'json', 'zip', 'tsv', 'cbz',
   'epub', 'pdf', 'pdfs', 'jpeg', 'png', 'webp', 'mime', 'isbn', 'issn', 'asin', 'ggkey', 'opds', 'api',
-  'rar', 'mib', 'px', 'yyyy', 'mm', 'dd', 'ctrl', 'delete', 'enter', 'esc', 'escape',
+  'rar', 'kib', 'mib', 'gib', 'utc', 'drm', 'px', 'yyyy', 'mm', 'dd', 'ctrl', 'delete', 'enter', 'esc', 'escape',
   'eco', 'rolleiflex', 'ocr', 'opf', 'cron', 'id', 'ids', 'url', 'urls',
 ])
 const permittedGermanSourceTokens = new Set([
+  'finereader',
   ...permittedLatinTokens,
-  'admin', 'app', 'batch', 'chip', 'chips', 'comic', 'comics', 'container',
+  'offline', 'koreader', 'https', 'internet', 'reader', 'editor', 'upload', 'original', 'version', 'optional', 'exports', 'congress',
+  'admin', 'app', 'batch', 'browser', 'chip', 'chips', 'comic', 'comics', 'container',
   'cover', 'details', 'export', 'fiction', 'genre', 'genres', 'name', 'filter', 'subjects', 'index', 'limit',
-  'manifest', 'plugin', 'plugins', 'private', 'route', 'scan', 'scans', 'scanner', 'science',
-  'sidecar', 'status', 'store', 'tag', 'tags', 'tools', 'workflow',
+  'manifest', 'moment', 'plugin', 'plugins', 'private', 'route', 'scan', 'scans', 'scanner', 'science',
+  'sidecar', 'server', 'status', 'store', 'tag', 'tags', 'tools', 'workflow',
 ])
 const latinTokens = (value) => value.match(/[A-Za-z][A-Za-z'-]*/g) || []
 const stripNonContentLatin = (value) => value
@@ -229,6 +243,7 @@ for (const locale of ['de', 'ar']) {
     if (!keys.has(key) || typeof reason !== 'string' || reason.length < 16) fail('invalid_fragment_allowlist_entry', `${locale}:${key}`)
   }
   for (const [key, raw] of Object.entries(catalogues[locale].translations)) {
+    if (locale === 'ar' && !keys.has(key)) continue
     for (const value of Array.isArray(raw) ? raw : [raw]) {
       const sourceValues = Array.isArray(catalogues.en.translations[key]) ? catalogues.en.translations[key] : [catalogues.en.translations[key]]
       const sourceTokens = new Set(sourceValues.flatMap(latinTokens).map((token) => token.toLowerCase()))
@@ -281,8 +296,9 @@ for (const locale of ['de', 'ar']) {
 for (const pluralKey of [...keys].filter((key) => key.startsWith('_') && key.includes('_::_'))) {
   if (!Array.isArray(catalogues.en.translations[pluralKey]) || catalogues.en.translations[pluralKey].length !== 2) fail('malformed_plural', `en:${pluralKey}`)
   if (!Array.isArray(catalogues.de.translations[pluralKey]) || catalogues.de.translations[pluralKey].length !== 2) fail('malformed_plural', `de:${pluralKey}`)
-  if (!Array.isArray(catalogues.ar.translations[pluralKey]) || catalogues.ar.translations[pluralKey].length !== 6) fail('malformed_plural', `ar:${pluralKey}`)
+  if (Object.hasOwn(catalogues.ar.translations, pluralKey) && (!Array.isArray(catalogues.ar.translations[pluralKey]) || catalogues.ar.translations[pluralKey].length !== 6)) fail('malformed_plural', `ar:${pluralKey}`)
   for (const locale of ['en', 'de', 'ar']) {
+    if (locale === 'ar' && !Object.hasOwn(catalogues.ar.translations, pluralKey)) continue
     const integrity = evaluatePluralPlaceholderIntegrity(pluralKey, catalogues[locale].translations[pluralKey])
     if (!integrity.pass) fail('plural_placeholder_mismatch', `${locale}:${pluralKey}`)
   }

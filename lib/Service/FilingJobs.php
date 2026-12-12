@@ -1,0 +1,237 @@
+<?php
+declare(strict_types=1);
+namespace OCA\Library\Service;
+
+use OCP\{IDBConnection, IUserManager};
+use OCP\Lock\ILockingProvider;
+use OCP\Files\{NotFoundException, NotPermittedException};
+use Psr\Log\LoggerInterface;
+
+/** The preview and execution share immutable item IDs and per-file checkpoints. */
+final class FilingJobs {
+    public function __construct(private IDBConnection $db,private FilingTransfer $transfer,private ILockingProvider $locks,
+        private IUserManager $users, private LoggerInterface $logger,private ScanChangeJournal $changes, private DuplicateIndexService $duplicates) {}
+
+    private function rows(string $sql,array $args): array {
+        $result=$this->db->executeQuery($sql,$args);
+        try { return $result->fetchAll(); } finally { $result->closeCursor(); }
+    }
+    private function job(string $uid,string $id): array {
+        $j=$this->rows('SELECT * FROM *PREFIX*library_filing_jobs WHERE user_id=? AND id=?',[$uid,$id])[0] ?? null;
+        if (!$j) throw new \OutOfBoundsException();
+        $j['dest']=json_decode($j['destination'],true,32,JSON_THROW_ON_ERROR);
+        return $j;
+    }
+    private function status(string $id,string $status): void {
+        $this->db->executeStatement('UPDATE *PREFIX*library_filing_jobs SET status=? WHERE id=?',[$status,$id]);
+    }
+    public function recent(string $uid): array {
+        return $this->rows('SELECT id,status,created_at FROM *PREFIX*library_filing_jobs WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT 50',[$uid]);
+    }
+    public function preview(string $uid,callable $selection,int $rootId,string $path,string $name): array {
+        $dest=$this->transfer->destination($uid,$rootId,$path,$name);
+        return $this->create($uid,$selection(),$dest);
+    }
+    public function create(string $uid,array $ids,array $dest,array $initial=[]): array {
+        if (!$ids) throw new \DomainException('No books selected');
+        $ids=array_unique($ids); $job=bin2hex(random_bytes(16));
+        $this->db->beginTransaction();
+        try {
+            $this->db->executeStatement('INSERT INTO *PREFIX*library_filing_jobs (id,user_id,status,created_at,destination) VALUES (?,?,?,?,?)',
+                [$job,$uid,'preparing',time(),json_encode($dest,JSON_THROW_ON_ERROR)]);
+            foreach (array_chunk($ids,100) as $chunk) {
+                $values=[];
+                foreach ($chunk as $id) {
+                    if (!is_int($id) || $id<1) throw new \InvalidArgumentException();
+                    array_push($values,$job,$id,'waiting',json_encode($initial,JSON_THROW_ON_ERROR));
+                }
+                $this->db->executeStatement('INSERT INTO *PREFIX*library_filing_rows (job_id,item_id,status,payload) VALUES '.implode(',',array_fill(0,count($chunk),'(?,?,?,?)')),$values);
+            }
+            $this->db->commit();
+        } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
+        return $this->show($uid,$job);
+    }
+    public function show(string $uid,string $id,int $page=1): array {
+        $j=$this->job($uid,$id); $page=max(1,$page);
+        $counts=[];
+        foreach ($this->rows('SELECT status,COUNT(*) AS n FROM *PREFIX*library_filing_rows WHERE job_id=? GROUP BY status',[$id]) as $r) $counts[$r['status']]=(int)$r['n'];
+        $rows=[];
+        foreach ($this->rows('SELECT item_id,status,payload FROM *PREFIX*library_filing_rows WHERE job_id=? ORDER BY item_id LIMIT 40 OFFSET '.(40*($page-1)),[$id]) as $r) {
+            $p=json_decode($r['payload'],true,32,JSON_THROW_ON_ERROR);
+            $rows[]=['id'=>(int)$r['item_id'],'status'=>$r['status'],'source'=>$p['source']??null,'title'=>$p['title']??null,
+                'target'=>$p['target']??null,'gains'=>$p['gains']??[],'losses'=>$p['losses']??[],
+                'atDestination'=>isset($p['parts']['book']['dest']),'linked'=>!empty($p['linked']),
+                'staging'=>array_merge($p['parts']['book']['unverified']??[],$p['parts']['opf']['unverified']??[]),'opf'=>$p['parts']['opf']['source']['path']??null,'crossMount'=>$p['crossMount']??false,'error'=>$p['error']??null];
+        }
+        return ['id'=>$id,'status'=>$j['status'],'counts'=>$counts,'rows'=>$rows,'page'=>$page,'pages'=>(int)ceil(array_sum($counts)/40),
+            'destination'=>$j['dest']['path'],'newFolder'=>$j['dest']['name']!=='','error'=>$j['dest']['error']??null];
+    }
+    private function saveRow(string $job,int $item,string $status,array $p): void {
+        $this->db->executeStatement('UPDATE *PREFIX*library_filing_rows SET status=?,payload=? WHERE job_id=? AND item_id=?',
+            [$status,json_encode($p,JSON_THROW_ON_ERROR),$job,$item]);
+    }
+    private function locked(string $id,callable $fn): mixed {
+        $key='library-filing:'.$id;
+        $this->locks->acquireLock($key,ILockingProvider::LOCK_EXCLUSIVE);
+        try { return $fn(); } finally { $this->locks->releaseLock($key,ILockingProvider::LOCK_EXCLUSIVE); }
+    }
+    public function control(string $uid,string $id,string $action,int $item,int $page): array {
+        return $this->locked($id,function() use($uid,$id,$action,$item,$page) {
+            $j=$this->job($uid,$id);
+            if ($action==='advance') {
+                // A browser may accelerate preview. File I/O belongs to the background worker.
+                if ($j['status']==='preparing') $this->step($uid,$j);
+            }
+            elseif ($action==='confirm' && $j['status']==='review') {
+                $ready=$this->rows("SELECT item_id FROM *PREFIX*library_filing_rows WHERE job_id=? AND status='ready' LIMIT 1",[$id]);
+                if (!$ready) throw new \DomainException('No eligible books');
+                $this->status($id,'moving');
+            } elseif ($action==='exclude' && $j['status']==='review') {
+                $this->db->executeStatement("UPDATE *PREFIX*library_filing_rows SET status='excluded' WHERE job_id=? AND item_id=? AND status='ready'",[$id,$item]);
+            } elseif ($action==='cancel' && in_array($j['status'],['review','preparing','moving','paused'],true)) {
+                $this->db->executeStatement("UPDATE *PREFIX*library_filing_rows SET status='excluded' WHERE job_id=? AND status IN ('waiting','ready')",[$id]);
+                $this->db->executeStatement("UPDATE *PREFIX*library_filing_rows SET status='attention' WHERE job_id=? AND status='active'",[$id]);
+                $this->status($id,'finished');
+            } elseif ($action==='retry' && in_array($j['status'],['finished','paused'],true)) {
+                $this->db->executeStatement("UPDATE *PREFIX*library_filing_rows SET status='active' WHERE job_id=? AND status IN ('attention','cleanup')",[$id]);
+                $this->status($id,'moving');
+            } elseif ($action==='undo' && $j['status']==='finished') {
+                $row=$this->rows("SELECT payload FROM *PREFIX*library_filing_rows WHERE job_id=? AND item_id=? AND status='moved'",[$id,$item])[0]??null;
+                if (!$row) throw new \DomainException('Undo unavailable');
+                $p=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
+                $dest=$this->transfer->destination($uid,$p['srcRoot'],$p['srcParent'],'');
+                if ($dest['id']!==$p['srcParentId']) throw new \DomainException('Original folder changed');
+                return $this->create($uid,[$item],$dest,['undoParts'=>$p['parts']]);
+            } else throw new \DomainException('Action unavailable');
+            return $this->show($uid,$id,$page);
+        });
+    }
+    public function background(): void {
+        // Drain more than one batch per cron tick while giving other jobs a turn.
+        // A single large file may outlast the time budget and still finishes its checkpoint.
+        $deadline = hrtime(true) + 20_000_000_000;
+        $cursor = '';
+        $progress = false;
+        while (hrtime(true) < $deadline) {
+            $jobs = $this->rows("SELECT id,user_id FROM *PREFIX*library_filing_jobs WHERE status IN ('preparing','moving') AND id>? ORDER BY id LIMIT 10", [$cursor]);
+            if (!$jobs) {
+                if (!$progress) return;
+                $cursor = '';
+                $progress = false;
+                continue;
+            }
+            foreach ($jobs as $job) {
+                $cursor = $job['id'];
+                $uid = $job['user_id'];
+                if (!$this->users->get($uid)?->isEnabled()) continue;
+                try {
+                    $this->locked($cursor, fn() => $this->step($uid, $this->job($uid, $cursor)));
+                    $progress = true;
+                } catch (\OCP\Lock\LockedException) {
+                    // Another worker or preview request is handling this job.
+                } catch (\Throwable $error) {
+                    $this->logger->error('Filing worker failed', ['exception'=>$error, 'app'=>'library']);
+                }
+                if (hrtime(true) >= $deadline) return;
+            }
+        }
+    }
+    private function reason(\Throwable $e): string {
+        if ($e instanceof \DomainException) return $e->getMessage();
+        if ($e instanceof NotFoundException || $e instanceof \OutOfBoundsException) return 'File or shelf unavailable';
+        if ($e instanceof NotPermittedException) return 'Permission denied';
+        $this->logger->warning('Filing operation requires review',['exception'=>$e,'app'=>'library']);
+        return 'Storage or catalogue operation failed';
+    }
+    private function step(string $uid,array $j): void {
+        $id=$j['id']; $dest=$j['dest'];
+        if ($j['status']==='preparing') {
+            $rows=$this->rows("SELECT item_id,payload FROM *PREFIX*library_filing_rows WHERE job_id=? AND status='waiting' ORDER BY item_id LIMIT 25",[$id]);
+            foreach ($rows as $row) {
+                $item=(int)$row['item_id']; $p=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
+                try {
+                    $plan=$this->transfer->plan($uid,$item,$dest,$p);
+                    $p=array_merge($p,$plan);
+                    if (isset($p['undoParts'])) {
+                        foreach ($p['undoParts'] as $kind=>$original) {
+                            if (($p['parts'][$kind]['source']??null)!==$original['dest']) throw new \DomainException('Moved file changed');
+                            $p['parts'][$kind]['name']=basename($original['source']['path']);
+                        }
+                        if (array_keys($p['parts'])!==array_keys($p['undoParts'])) throw new \DomainException('Sidecars changed');
+                    }
+                    $key=hash('sha256',mb_strtolower($p['target']));
+                    $this->db->executeStatement('UPDATE *PREFIX*library_filing_rows SET target_key=?,stem_key=?,has_opf=? WHERE job_id=? AND item_id=?',
+                        [$key,hash('sha256',mb_strtolower(dirname($p['target']).'/'.pathinfo($p['target'],PATHINFO_FILENAME))),isset($p['parts']['opf'])?1:0,$id,$item]);
+                    $this->saveRow($id,$item,'ready',$p);
+                } catch (\Throwable $e) {
+                    $p['error']=$this->reason($e);
+                    $this->saveRow($id,$item,$p['error']==='Already here'?'already':'blocked',$p);
+                }
+            }
+            if (count($rows)<25) {
+                foreach ($this->rows("SELECT target_key FROM *PREFIX*library_filing_rows WHERE job_id=? AND status='ready' GROUP BY target_key HAVING COUNT(*)>1",[$id]) as $r)
+                    $this->db->executeStatement("UPDATE *PREFIX*library_filing_rows SET status='collision' WHERE job_id=? AND target_key=?",[$id,$r['target_key']]);
+                foreach ($this->rows("SELECT stem_key FROM *PREFIX*library_filing_rows WHERE job_id=? AND status IN ('ready','collision') GROUP BY stem_key HAVING COUNT(*)>1 AND MAX(has_opf)>0",[$id]) as $r) {
+                    $this->db->executeStatement("UPDATE *PREFIX*library_filing_rows SET status='collision' WHERE job_id=? AND stem_key=?",[$id,$r['stem_key']]);
+                }
+                $this->status($id,'review');
+            }
+            return;
+        }
+        if ($j['status']!=='moving') return;
+        try {
+            $folder=$this->transfer->openDestination($uid,$dest,true);
+            if ($dest['id']===null || isset($dest['error'])) {
+                $dest['id']=$folder->getId(); unset($dest['error']);
+                $this->db->executeStatement('UPDATE *PREFIX*library_filing_jobs SET destination=? WHERE id=?',[json_encode($dest,JSON_THROW_ON_ERROR),$id]);
+            }
+        } catch (\Throwable $e) {
+            $dest['error']=$this->reason($e);
+            $this->db->executeStatement("UPDATE *PREFIX*library_filing_jobs SET destination=?,status='paused' WHERE id=?",[json_encode($dest,JSON_THROW_ON_ERROR),$id]);
+            return;
+        }
+        $rows=$this->rows("SELECT item_id,payload FROM *PREFIX*library_filing_rows WHERE job_id=? AND status IN ('ready','active') ORDER BY item_id LIMIT 5",[$id]);
+        foreach ($rows as $row) {
+            $item=(int)$row['item_id']; $p=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
+            unset($p['error']);
+            try {
+                $this->reserve($uid,$id,$item,$p,$dest);
+                $save=fn(array $plan)=>$this->saveRow($id,$item,'active',$plan);
+                $save($p);
+                $this->transfer->execute($uid,$item,$dest,$p,$save);
+                $this->duplicates->changed($uid,$item);
+                $this->db->beginTransaction();
+                try {
+                    $this->saveRow($id,$item,'moved',$p);
+                    $this->release($id,$item);
+                    foreach ([$p['source'],$p['target']] as $path) $this->changes->recordNodePath('/'.$uid.'/files'.$path);
+                    $this->db->commit();
+                } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
+            } catch (\Throwable $e) {
+                $p['error']=$this->reason($e);
+                if (empty($p['started'])) $this->release($id,$item);
+                $this->saveRow($id,$item,empty($p['linked'])?'attention':'cleanup',$p);
+            }
+        }
+        if (count($rows)<5) $this->status($id,'finished');
+    }
+    private function release(string $id,int $item): void {
+        $this->db->executeStatement('DELETE FROM *PREFIX*library_filing_paths WHERE job_id=? AND item_id=?',[$id,$item]);
+    }
+    private function reserve(string $uid,string $job,int $item,array $p,array $dest): void {
+        $this->db->beginTransaction();
+        try {
+            $roots=array_unique([$p['srcRoot'],$dest['root']]); sort($roots);
+            foreach ($roots as $root) RootLifetimeGuard::lock($this->db,$uid,$root);
+            foreach ($p['parts'] as $part) foreach ([$part['source']['path'],rtrim($dest['path'],'/').'/'.$part['name']] as $path) {
+                $key=hash('sha256',$path);
+                $held=$this->rows('SELECT job_id,item_id FROM *PREFIX*library_filing_paths WHERE user_id=? AND path_hash=?',[$uid,$key]);
+                if ($held) {
+                    if ($held[0]['job_id']!==$job || (int)$held[0]['item_id']!==$item) throw new \DomainException('Another move is in progress');
+                } else $this->db->executeStatement('INSERT INTO *PREFIX*library_filing_paths (user_id,path_hash,job_id,item_id,library_file_id) VALUES (?,?,?,?,?)',
+                    [$uid,$key,$job,$item,$p['fileRow']]);
+            }
+            $this->db->commit();
+        } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
+    }
+}

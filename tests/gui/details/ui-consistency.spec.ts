@@ -26,9 +26,10 @@ async function catalogueJourney(page: Page, info: TestInfo) {
   await expect(page.locator('#app-sidebar-vue')).toBeHidden()
   await attachCheckpoint(page, info, 'consistent-catalogue-search-and-links')
   await page.goto('/apps/library/?home=1')
-  const covers = page.locator('.library-home-row .library-cover-image')
+  const covers = page.locator('.personal-home article img')
   await expect(covers.first()).toBeVisible()
-  await expect.poll(() => covers.first().evaluate(el => getComputedStyle(el).opacity)).toBe('1')
+  await expect(covers.first()).toHaveCSS('opacity', '1')
+  await expect.poll(() => covers.first().evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
   await attachCheckpoint(page, info, 'home-visible-covers')
   failures.assertNone()
 }
@@ -83,6 +84,7 @@ test('failed author lookup offers Retry without claiming no matches @ux @details
   await login(page)
   const itemId = Number(requiredEnvironment('PW_ITEM_ID'))
   await page.goto(`/apps/library/?details=${itemId}`)
+  await page.getByRole('button', { name: 'Edit details', exact: true }).click()
   await expect(page.locator('.library-identity-panel')).toBeVisible()
   let attempts = 0
   await page.route('**/apps/library/api/authors?*', async route => {

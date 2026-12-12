@@ -71,6 +71,7 @@ namespace OCA\Library\Service {
 namespace {
     require_once __DIR__ . '/../../lib/Exception/BatchLimitExceededException.php';
     require_once __DIR__ . '/../../lib/Service/SelectedItemIds.php';
+    require_once __DIR__ . '/../../lib/Controller/PageController.php';
     require_once __DIR__ . '/../../lib/Service/UiAssets.php';
     require_once __DIR__ . '/../../lib/Controller/ItemController.php';
     require_once __DIR__ . '/../../lib/Controller/TagController.php';

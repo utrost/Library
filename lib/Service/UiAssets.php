@@ -3,10 +3,11 @@ declare(strict_types=1);
 namespace OCA\Library\Service;
 
 use OCP\Util;
+use OCA\Library\Controller\PageController;
 
 final class UiAssets {
     public static function maintenance(): void {
-        Util::addStyle('library', 'library-vue-0-3-0-rc-3-compact-list-table-cover-96-fit-v8');
-        Util::addScript('library', 'library-main-0-3-0-rc-3-compact-list-table-cover-96-fit-v8');
+        Util::addStyle('library', PageController::VUE_STYLE_ASSET);
+        Util::addScript('library', PageController::VUE_SCRIPT_ASSET);
     }
 }

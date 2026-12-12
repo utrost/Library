@@ -1,6 +1,119 @@
 # Library human test handbook
 
-**Current acceptance target: 0.3.0-rc.3.** The signed replacement archive, checksum and certification are recorded in the [release verification record](release-verification.md). The RC1 checksum and certification do not identify or certify RC3.
+For PDF assessment, read-only shelves and FineReader return review, follow the [OCR operator guide](pdf-ocr-workflow.md).
+
+**Working through a real incoming collection in 0.4?** Use the [real-life intake and curation handbook](v0.4-field-test-handbook.md): connect the actual folder to your normal account, index it, work through Review and organise, keep useful corrections and check results as you go. The isolated regression and technical acceptance checks remain below.
+
+## Current developer checkpoint
+
+The signed development build at `8a8b3058` (`0.4.0-rc.2`) passed the Nextcloud 34 upgrade and PDF OCR round trip. To repeat the sync check, send a small batch, compare the returns, then open a kept copy from Book Details and check it again on the Mac. Use a disposable duplicate for replacement and restoration. [Installed sync verification](pdf-ocr-workflow.md#installed-sync-verification)
+
+Start in All publications to check the reading summary, or open a pending book from Incoming to review and advance. Use Home to resume that queue. The [field handbook](v0.4-field-test-handbook.md) covers selections, pins, review and sharing.
+
+When repeating browser checks after restarting disposable containers, refresh their assigned port and trusted-domain configuration. Seed at least one **To read** book before asserting a populated native Dashboard. New test accounts may show Nextcloud's welcome dialog; dismiss it for those accounts and use Library as their landing page, leaving instance-wide settings unchanged. For repeated EPUB restores, wait for the active operation to finish and compare original bytes; an older “Original restored” entry is insufficient.
+
+## Development: selected-book metadata lookup
+
+See the
+[alpha.9 signed-package verification record](ux-alpha9-verification.md) and the
+[workflow and limitations](bulk-metadata-lookup.md). On a disposable catalogue,
+select two books and open **Find book details**; repeat from a personal list.
+Verify the default is **Fill missing fields**, providers reflect configuration,
+and no provider search happens before **Find matches**. Pause/resume, leave and
+reopen the saved run, choose editions, select fields and reload. Choices should
+persist. Apply one row without leaving the queue, then Undo. Apply selected rows
+with one book edited elsewhere: the stale row must fail while other rows succeed.
+Confirm Undo refuses to overwrite a later manual edit. Cancel a run, delete it,
+and check the retention explanation. Check 51-book rejection, keyboard focus,
+long descriptions, mobile wrapping, dark mode and RTL. Use synthetic books only.
+
+For the next source package, check the provider setup with no preferred provider:
+no provider is selected until you choose one. Switching providers changes the
+available field checkboxes; Cover appears only where supported and starts clear.
+When Google Books has no server key, its unavailable message should explain why.
+Select 50 books across catalogue pages, then try an empty, duplicate or forged
+selection through the API fixture. None may create a job or send provider data.
+Review a candidate whose language differs from the selected edition: the strong
+match shortcut must leave Language clear. An explicit language choice remains
+reviewable with the saved value and original evidence visible. In Home, check
+duplicate and stalled-job counts after the background snapshot completes; each
+link should lead to its matching review view. In Nextcloud Unified Search, check
+owned-book and author results, pagination and account isolation with Text both
+enabled and disabled. These refinements are included in alpha.9. The linked record describes the focused source checks.
+
+
+### Lookup refinements retained in alpha.6
+
+These checks target the installed alpha.9 build; the stable App Store release remains 0.3.0.
+
+- Refine one row’s title/author/ISBN and switch an enabled provider; check no
+  request until Search, old approvals cleared only for that row, and stale-tab
+  Apply rejected. Cancel the inline form and verify its approvals survive.
+- Change status filters. Book/field selection counts cover all filters. Apply
+  eleven selected synthetic books: two requests (ten plus one), visible progress,
+  durable outcomes, no redirect. Interrupt/fail a request and refresh before retry.
+- Choose an exact-ISBN edition with matching title/author; select missing fields
+  using the shortcut. Ambiguous editions, replacements and conflicting language
+  evidence must remain unselected. Selection alone must not edit a book.
+- Compare raw language evidence with normalized suggestions in one-book and batch
+  review. Check aliases, regional codes, multiple languages and an unknown code.
+  Existing language sets survive Fill missing fields; explicitly approved language
+  replacement remains reversible until a later edit.
+- Delete lookup suggestions after Apply; reopen the retained receipt and Undo.
+  Delete receipts only after the separate confirmation. Test expiry using the
+  disposable backend fixture, never by changing the developer instance’s clock.
+- Check keyboard focus after Apply, mobile refinement form wrapping, source links,
+  retry timing, and readable light/dark states. Manual assistive technology and
+  linguistic review remain human acceptance work.
+
+**Stable release record: 0.3.0.** The signed stable archive, checksum and certification are recorded in the [release verification record](release-verification.md). Earlier RC checksums and results do not certify 0.3.0.
+
+### Single-book provenance and optional covers
+
+- Compare an Open Library edition in Book Details. Stage a publisher, edit the
+  description manually, then Save once. Lookup change history should attribute
+  only the accepted publisher. Undo restores it and keeps the manual description.
+- Select only one of several suggested ISBNs. Its source should identify the
+  provider; manually changed suggestions must remain user edits.
+- Choose **Preview cover from Open Library**, compare the current and suggested
+  images, and explicitly select the replacement. Staging alone changes nothing.
+  Discard preserves the current cover; Save commits approved text and cover together.
+- Repeat in bulk review with Cover enabled. Cover is never automatically checked
+  by the strong-match shortcut, even under Fill missing fields. Text-only Apply
+  must preserve a custom cover. Undo restores original cover bytes and source.
+- Edit text or replace the cover in another tab after review. Stale Apply/Undo must
+  refuse the whole operation. Expired, oversized, unsupported or unavailable
+  images must leave the book unchanged and permit retry.
+- Preview storage is private and bounded. Suggestions expire after 30 days;
+  image approval expires after 30 minutes. Retained receipts and original cover
+  backups expire 90 days after Apply. Explicit receipt deletion removes Undo.
+- Google Books text lookup remains available when configured; permanent Google
+  cover saving is unsupported pending provider-policy acceptance. No provider
+  fallback or automatic external image requests should occur.
+
+### 0.4 provider lookup preview
+
+On the alpha.9 development build, open **Administration settings → Library → Book metadata lookup**. Confirm Open Library needs no key, Google Books shows whether a key is configured without showing it, a blank Save preserves a stored key, and explicit removal disables keyed lookup. Enter a disposable restricted key to try Google Books; never put it in screenshots or notes. Then open a disposable book's **Find book details** section. Select Open Library, search by a valid ISBN, compare an edition and stage one field, then Discard. Repeat with Google Books; check that the query is sent only after Search, the volume link identifies Google Books, and a matching ISBN is shown for an ISBN search. Select the GGKEY separately, Save on a disposable book and confirm it survives reload. Try a wrong ISBN, missing Google key, provider switch during a pending search, sparse results and provider failure; none should change saved book data. Check keyboard, mobile and screen-reader labels. These checks do not certify provider terms, attribution or the full NC33–35 matrix.
+
+#### DNB lookup — alpha.8 addition
+
+In Administration settings → Library, confirm DNB is available without a key and can be disabled. In a disposable book, explicitly choose **DNB (German National Library)**, search first by ISBN and then by title/author. Compare the source record at `d-nb.info`; inspect title, subtitle, publisher, publication year, languages and available subjects/description. Missing fields must not be invented. Covers and Open Library’s edition paging should not be offered.
+
+Stage a field, Discard, then stage and Save. Reload to confirm the value and DNB source evidence; Undo should restore the previous value. Repeat through a small bulk run: search, choose, select, Apply, Undo. Check stale book/review protection, empty results, a disabled provider, unavailable service, and preserved DNB preference. Inspect desktop/mobile wrapping and keyboard labels. No lookup should happen merely by opening the editor or changing the provider.
+
+#### Library of Congress lookup — alpha.8 addition
+
+Repeat the DNB review workflow with **Library of Congress**, individually and in a small bulk run. In administrator settings, check the independent enable/disable control and no-key explanation. Verify ISBN search and title/author search; try both given-name-first and surname-first author input. Compare publication details and language before approving. Source links must open the matching LCCN page, and saved evidence must identify Library of Congress. Covers and Open Library’s edition browsing are not available here.
+
+If the catalogue is unreachable, expect a Library of Congress unavailable message with existing book details unchanged. Explicitly retry or choose another provider. The source implementation has fixture coverage; live LoC lookup is not yet verified because its HTTPS endpoint timed out during development.
+
+### 0.4 read-only sharing preview
+
+Alpha.3 introduced selected-book sharing, retained in alpha.4. Create a personal list of 1–100 books from one shelf, then choose **Shared libraries → Selected books only — no Files share**. See the [focused upgrade and performance record](sharing-alpha3-verification.md) for measured coverage and remaining release acceptance.
+
+Use disposable owner, recipient, outsider and second Files-recipient accounts. Enable an owner shelf with an indexed book and a cover. Share its folder read-only in Nextcloud Files with both recipients and have them accept it. In **Shared libraries**, choose the shelf and first recipient, type at least three letters of the recipient's name, select the result, review the folder-wide Files disclosure, then grant. As that recipient, browse, search by a corrected author name, inspect the cover and open the file. Confirm there are no metadata editing controls and neither the outsider nor the Files-only second recipient can open the shared shelf, book or cover URL. Revoke Library access and verify the recipient loses the shared view while the original Files share stays in place. Then remove the Files share separately. Repeat with a long shelf/user name, a missing cover, 390 px mobile width, keyboard focus, light/dark themes and a Files share whose permissions or acceptance state changes. The disposable NC34 browser script covers the basic permission boundary; it does not certify the full NC33–35, database, policy or large-catalogue matrix.
+
+For **Selected books only — no Files share**, use a recipient with no Files access and a shelf containing at least two disposable books. Put only one in a personal list, select this access mode and list, then expand **Review selected books**, check the titles/paths and confirm. Verify that the recipient sees and downloads only the selected book; direct URLs for the other book, its cover and download return 404. Add the second book to the original list and confirm it is still excluded. Test an empty list, a list spanning shelves, stale confirmation, replacement at the same file path, disabled sharing policy and revocation. No Files share should be created. Revocation must deny new downloads, and account cleanup must remove the snapshot rows.
 
 This is the current working checklist. H03-01–H03-26 are arranged by case number, not release history. Record one result per case. The [v0.1 archive](human-test-handbook-v0.1-archive.md) preserves older A16x and LIB-HARDEN evidence; it is not an additional acceptance checklist.
 
@@ -308,7 +421,7 @@ The three covers are stable examples, not a complete bibliography. Open the auth
 
 Use disposable files in an isolated test account. Do not use valuable library books for this case.
 
-1. Open a fixture through a filtered catalogue or author/series directory. Stage a title edit, then choose **Delete book**. Check the exact file paths in the confirmation. Cancel or press Escape: the file and unsaved draft must remain.
+1. Open a fixture through a filtered catalogue or author/series directory. Stage a title edit, then expand **More actions** and choose **Delete book**. Check the exact file paths in the confirmation. Cancel or press Escape: the file and unsaved draft must remain.
 2. Confirm deletion. The source file and exclusive OPF should disappear; an empty immediate parent should disappear too. Return to the original list/search and expect **Book deleted.** No metadata Save request should occur.
 3. With EPUB and PDF sharing an OPF, delete one format. The remaining format and shared OPF must survive, and the dialog must explain that the OPF is retained.
 4. Leave `cover.jpg`, a hidden file or any other file in the parent. The folder and companion file must survive. Configured shelf/root folders and mount roots are always retained.
@@ -464,3 +577,111 @@ Notes/privacy concerns:
 - Release-package change: H03-01, H03-03, H03-05 and H03-09 on the exact installed package, plus checksum and installed-version evidence. H03-17–H03-26 cover the current editor and browsing controls. Historical cases live in the separate archive.
 - Book deletion: H03-23 using disposable files only.
 - Shared controls/layout: H03-09 and H03-24–H03-26 in both themes.
+
+## Alpha.6 development: alternative editions
+
+Tracked in [#183](https://github.com/utrost/Library/issues/183). In one-book Find book details and bulk lookup, search Open Library, choose **Other editions**, page forwards/backwards, inspect language/format/ISBN, then compare an edition and explicitly select fields. Original candidates remain available. Confirm changing a bulk edition clears only that row's previous approvals; Save/Discard, Apply and conditional Undo retain their existing behavior. ISBN matches and related-work editions must have distinct explanations. See [bounds and pending acceptance](lookup-edition-browsing.md).
+
+## Alpha.6 expanded curation — remaining acceptance
+
+The following is the complete acceptance checklist, not a claim that every item has passed. Completed focused runs are recorded separately in [alpha.6 verification](curation-alpha6-verification.md). Stable remains 0.3.0 and the installed development checkpoint is alpha.8; see [provider delivery](providers-alpha8-verification.md). Read [scope, limits and recovery](curation-alpha6.md) before enabling source-write trials. Do not use personal books for destructive or failure-injection journeys. New Arabic translation/UI work is outside this slice.
+
+### Upgrade and ownership
+
+- Preserve a populated alpha.5 database/appdata/Files backup. Upgrade with alpha.6; check the ten new tables, nullable unavailable list references, genre parent/closure and indexes against the XML reference. Rerun migration registration and verify existing books, lists, grants and file bytes remain unchanged.
+- Delete a disposable catalogue entry: curation/history/note links must disappear, list entries become unavailable, and source/note Files stay intact. Delete a disposable account through Nextcloud: private records and recovery files must disappear without changing another account. Repeat cleanup safely.
+- Repeat relevant schema/transaction cases on SQLite, MariaDB and PostgreSQL. Do not infer database compatibility from PHP lint.
+- Use two unrelated accounts and a named-user sharing recipient. Guess other owners' book, note, hierarchy, job, archive and backup IDs; each must reveal no private data. Recipients must not see owner notes/history/private dashboard activity or gain write access.
+
+### Incoming books and organisation
+
+- Import books into two shelves across known indexing dates. Open Incoming books, filter one shelf/day, mark Done, defer a row, reload and return from Details. Confirm shelf, date, filter, cursor history and checked rows remain. Repeat reload while inside provider lookup, return to the queue, and follow the shelf-scoped path-extraction link back. A newly opened default queue link need not restore a previously bookmarked view. A later source or canonical relationship change must reopen review; a no-change rescan must not.
+- Exercise empty 50-record filtered windows with older matching records. Up to four windows are skipped automatically; after 200 examined records, Continue to older books must remain usable. Distinguish that bounded search from reaching the end. Failed Next must retain the prior page and selection. Open existing metadata/duplicate review controls and return; completed inbox decisions must survive.
+- From catalogue, collection and a personal list, select exact IDs and prepare author add/remove/replace, series/part, genre, language and publisher jobs. Check names and before/after values, ordering and empty replacement. Skip/include a row; no writes before approval.
+- Apply with one stale revision and one unavailable source. Other rows may succeed; conflicts must remain visible. Pause/reload/resume, cancel midway and Undo applied rows. A later edit, cover/source change or file replacement must block Undo. Race two workers and review tabs; inspect atomic metadata/index/history outcomes and lease recovery.
+
+### Portable curation
+
+- With author/series indexing pending or failed, export must explain why it cannot start. A restore that encounters pending author indexing must pause without creating a partial author; resume after indexing and check exactly one author is created.
+- Export profiles/portraits, redirects, hierarchy, multiple authors, a cover override, removed genres, languages, list order/notes, unavailable entries, saved searches, extraction patterns/rules and retained history. Inspect the version/coverage/exclusion manifest. Confirm no API key, sharing grant, provider cache, source bytes or note body.
+- Restore source Files into an isolated account, configure matching shelves and scan. Upload the archive, reload halfway and resume with the same file. Different content under an existing archive key must fail. Check record/total limits, malformed UTF-8/JSON/version, missing/ambiguous destination files and cross-owner references.
+- Upload an empty archive: completion must explicitly report no changes. Test an identical retry at quota, framing/manifest allowance, a 15 MB record, 128 KiB review and 512 KiB imported-history bounds. Oversized review records must show a conflict without expanding the whole review response.
+- Inspect book and non-book review details. Skip records and observe dependent conflicts. Approve explicitly; repeat requests and interrupt the worker without duplicating lists/profiles or applying a row twice. Preserve destination custom genre parents and report missing shelf/changed settings rather than broadening filters.
+- Modify a matched book after preview. Restore must refuse its stale row. Verify folder rules contain destination file IDs, unavailable list entries do not bind old numeric IDs, and note links never create/delete note files. Download/archive deletion/expiry must remain bounded. A restore is not a replacement for Files/database backup.
+
+### Genre hierarchy, classifications and history
+
+- Create custom genres, opt into starter labels, move/rename a subtree, reject a cycle and stale tree revision, and reject deleting a used parent. Browse a parent containing a book assigned to both parent and child; count it once. Child assignment must not add a parent chip. Race assignment/removal with hierarchy deletion.
+- Keep imported untyped classifications unchanged. Add/remove multiple LCC/DDC/UDC/RVK/BK/ASB/custom values, select existing suggestions, use raw editing, Save/Discard and stale-edit rejection. Keyboard/mobile layout must keep the scheme and notation usable.
+- Change a source file directly in Files before the scanner notices, then attempt history Undo: it must reject the stale source and preserve the newer metadata.
+- Inspect manual, import, scanner acceptance, path, personal, cover, provider and entity events. Check before/after labels and private retention. Exercise ordinary and provider Undo; imported history must never execute old source-account Undo authorization.
+
+### EPUB source-write trials
+
+- For complex metadata, verify that the error names the affected field. Deselect it and preview an ordinary field; both the refused attempt and preview must leave source bytes unchanged. `tests/gui/details/writeback-complex.spec.ts` uses the `complex` mode of the disposable HTTP fixture.
+- `tests/php/epub_conformance_fixtures.php` generates EPUB 2/3 originals, reviewed copies and cleared-author copies for an independent EPUBCheck run. Set `LIBRARY_EPUBCHECK_OUTPUT` to a private existing directory and run the generated six files through the official validator. Validation does not replace the reader checks below.
+
+- Use disposable EPUB 2 and 3 files with independent original hashes and a reader. Preview and apply each supported field; compare OPF and every content/image entry, reopen in the reader and verify source reconciliation. Cancel or expire a preview without changing bytes.
+- Reject remote/encrypted storage before opening any writable stream, even if its temporary stream is seekable. Verify scanning, reading and Library-only editing still work. Change a supported mount to unsupported/read-only after preview and confirm Apply also refuses it.
+- Reject read-only/nonseekable storage, stale source ID/etag, replaced paths, malformed/oversized ZIP/XML, unsafe names, encrypted/signed/rights-managed books, multiple renditions and complex selected refinements. Other formats and sidecars remain unchanged.
+- Interrupt before first write, during write and after final bytes but before status persistence. Verify retained originals, same-stream rollback, explicit recovery state and no retry overwriting unrelated replacement bytes. Unresolved originals must remain downloadable and protected from deletion/expiry.
+- Restore an unchanged written file; refuse a newer edited version. Delete a resolved backup explicitly. Verify 15-minute preview, seven-day resolved-backup retention, five-job limit, source-write history and partial reconciliation messages. Repeat these source-write checks with disposable files on each newly supported storage configuration before using it. Remote/encrypted source writes remain unsupported.
+
+### Nextcloud and Home
+
+- Use a book title containing Markdown image/link syntax and HTML. A generated reading-note heading must show literal title text and make no remote requests when opened in Text. Text may normalize the Markdown itself when opening it; check visible content and links, not byte identity after handing the document to Text. Without an editor, Files navigation must not rewrite it.
+- Create, attach, rename/move, unlink and delete/revoke a note; the stable link must follow current file permission and never delete its document. Try Text/Notes enabled and disabled, a subdirectory Nextcloud install and a large note folder.
+- Test Unified Search with short/valid/empty/identifier queries, multiple pages and revoked Files access. It must use no external provider. Smart Picker previews must be private to the viewer; copying a URL must not grant access or return a cached private preview to another user.
+- Enable the native Dashboard widget, change Up next list, delete/hide a listed book, simulate unavailable cover/API and use keyboard/mobile navigation. Recently opened is not reader-position progress.
+- Delete the selected Up next list: Home and the native Dashboard must fall back to To-read books.
+- Configure Home cards, empty lists, long names, dark/light themes and errors/retry. Health counts must appear asynchronously with a timestamp; review links must retain their intended filters. Record latency and payload/query counts on synthetic 100k data before claiming the two-second target.
+- Capture replacement screenshots only from reproducible disposable data after these journeys pass. Record package hash/version, exact environment and outstanding failures separately from source build/lint evidence.
+
+### Focused local alpha.6 harnesses
+
+These commands create or require labelled disposable containers. Use a preserved alpha.5 archive and a private evidence directory excluded from version control. They do not deploy to the developer catalogue, sign a package or run GitHub Actions.
+
+```bash
+LIBRARY_UPGRADE_FROM_ARCHIVE=/private/fixtures/library-alpha5.tar.gz \
+LIBRARY_LISTS_DATABASE=mysql \
+bash scripts/smoke-curation-upgrade.sh
+```
+
+Repeat with `sqlite` and `pgsql`; use `NC_VERSION` for the Nextcloud version under test. The harness keeps evidence private and removes its fixture unless `LIBRARY_KEEP_FIXTURE=1` is set. `scripts/smoke-curation-concurrency.sh` requires `LIBRARY_LISTS_CONTAINER`; `scripts/smoke-curation-transfer.sh` requires distinct labelled `LIBRARY_TRANSFER_SOURCE` and `LIBRARY_TRANSFER_TARGET` containers. Both use synthetic files only.
+
+The fresh-install rehearsal runs the journeys supported by its four-format catalogue. Tests tagged `@dedicated-fixture` require the accounts, worker scripts, publication variants or optional apps described below. Running those specs directly checks their prerequisites.
+
+CI creates separate Nextcloud instances for Incoming and curation. Run `bash scripts/smoke-dedicated-browser.sh incoming` to exercise a 60-PDF review queue, or `bash scripts/smoke-dedicated-browser.sh curation` to exercise linked reading notes, multiple-title EPUB writeback and German layouts. Each command seeds its own instance, runs desktop and mobile browsers, and removes its generated accounts and files with the container.
+
+For the scale rehearsal, open **Actions → CI → Run workflow** and select the large-catalogue option, or run `bash scripts/smoke-dedicated-browser.sh scale` locally. The first fixture measures Incoming, filtering and Home on 100,000 metadata records. The second fixture indexes 5,000 generated EPUBs, applies and undoes an organisation job, and opens page 100 of the review with 50 rows per page. Browser timing samples and screenshots are retained in the Playwright reports. The standalone boundary script defaults to PDF for the original PDF rehearsal.
+
+The focused GUI suites include `tests/gui/details/curation-alpha6.spec.ts` and `curation-scale.spec.ts`. The former requires the fixture's explicit Playwright environment and installed PHP worker helper; the latter requires the synthetic scale account and `PW_SCALE_FIXTURE=1`. Do not point either at a personal catalogue. Provider browser tests require their deterministic seeded receipts and must not make live provider calls by accident.
+
+Additional repeatable fixtures:
+
+- `scripts/smoke-writeback-permissions.sh` requires `LIBRARY_LISTS_CONTAINER`. It previews a writable named-user share, revokes write permission, checks refused Apply and retained originals, restores permission, then verifies Apply/Restore and removes both accounts.
+- `scripts/smoke-writeback-storage.sh` requires distinct labelled `LIBRARY_STORAGE_SOURCE` and `LIBRARY_STORAGE_TARGET` Nextcloud containers, with Files external enabled on the target. It creates isolated accounts and a temporary DAV mount, checks writable/read-only refusal, and removes its mounts, accounts and network. `tests/php/writeback_storage_integration.php encrypted` additionally checks a disposable encryption-enabled instance; never enable encryption on a developer or personal instance for this test.
+- `tests/php/curation_lifecycle_integration.php` creates and deletes a 52-book owner for review pagination, rescans, defer/hidden state, catalogue deletion and account-deletion cleanup.
+- `scripts/smoke-curation-boundary.sh` creates 5,000 actual source PDFs and runs prepare/Apply/Undo. It requires `LIBRARY_LISTS_CONTAINER`, enforces the disposable label, and deletes its fixture by default. Set `LIBRARY_KEEP_BOUNDARY_FIXTURE=1` only when continuing with the archive scale or browser checks.
+- `tests/php/curation_archive_scale.php` streams the retained 5,000-book fixture through export/upload/review/restore and hashes all source files. `tests/php/writeback_large_integration.php` creates a 127 MiB EPUB, verifies streaming and exact restoration, then tests rejection above 128 MiB. Both require `LIBRARY_DISPOSABLE_FIXTURE=1`.
+- `tests/php/curation_http_fixture.php` seeds disposable owner/outsider accounts for `curation-access.spec.ts`; `german` adds long translated names for `curation-german.spec.ts`, `text` prepares literal-title notes for `curation-notes-text.spec.ts`, and `complex` adds a multiple-title EPUB for `writeback-complex.spec.ts`. Supply its private JSON via `PW_CURATION_HTTP_FIXTURE`. The Text suite toggles Text only on the labelled container and restores it enabled in `finally`. Run these suites serially and clean up their accounts afterward.
+- `tests/php/epub_reader_fixture.php` imports the six generated conformance EPUBs into a new disposable account. It requires `LIBRARY_DISPOSABLE_FIXTURE=1` and `LIBRARY_EPUBCHECK_OUTPUT`. With EPUB Viewer installed, pass its private JSON as `PW_EPUB_READER_FIXTURE` to `epub-reader.spec.ts`, along with that fixture's `PW_USER`/`PW_PASSWORD`. Run `cleanup` afterward. Keep companion-app console diagnostics separate from Library failures and do not claim general reader certification from one reader/version.
+- `curation-boundary.spec.ts` requires `PW_CURATION_BOUNDARY_FIXTURE` pointing to the retained boundary fixture. It records cold navigation and repeated page timings without pixel-match assertions. `metadata/lookup-editions.spec.ts` requires deterministic receipts from `tests/php/lookup_editions_browser_fixture.php`, never live provider traffic.
+
+Keep source-install evidence separate from release-package hashes, integrity checks and deployment evidence. A future signed candidate must repeat its required acceptance checks; these development runs do not replace that step.
+
+### Standalone reader and reading-app acceptance
+
+Use synthetic accounts and the EPUB 2 and EPUB 3 fixtures. Record the Nextcloud, database, browser and reader versions with the tested build. For a release candidate, rerun these journeys on the exact packaged archive and record its SHA-256. A development-build result applies to that build.
+
+1. Run `bash scripts/smoke-reader-journey.sh`. The harness creates a disposable installation with companion readers disabled, a read-only Local mount and two different grants. It tests opening, desktop-to-phone resume, filtering, return to the same results, checkpoint conflicts and revocation. Check all seven original EPUB checksums and the initial scan-job count at the end. On the two image-only opening pages, use a screen reader to locate the named graphic and use the keyboard to turn to the next chapter and back. `NC_VERSION`, `LIBRARY_LISTS_IMAGE`, `LIBRARY_LISTS_DATABASE` and `LIBRARY_READER_RESULT_DIR` select the host version, image, database and screenshot directory.
+2. Open **Bridge** on desktop and stop at passage 50. Wait for the save, close the reader, and open the same book in another signed-in browser or Android emulator. Check the first visible passage. Rotate Android, change line spacing, and use the network inspector to check that reflow alone sends zero chapter or position requests. Check keyboard focus, zoom and spoken labels at the settings and chapter controls. [Accessibility checks and results](reader-accessibility.md)
+3. Give each disposable OPDS client its own registered app password. Browse, search for a fixture title and an absent title, download the EPUB and compare its SHA-256. As the recipient, revoke a grant while the client is open and repeat the feed, cover and acquisition requests. Test large transfers and ranges with the OPDS fixture. [Client instructions and evidence](reader-device-compatibility.md) · [Reading apps setup](reading-apps.md)
+4. Pair two synthetic copies in stock KOReader under the same account. Read on one device, pull on the other, then advance both while disconnected. Reconnect, review a conflict, restore an earlier place and pull again. Repeat after moving the file, replacing the edition, removing the grant and clearing activity. Transfer a curation archive between two disposable databases. Compare the recovered locations and confirm that device credentials and grants require fresh setup. [State and restore](reading-state.md)
+5. Measure first readable paint, illustration readiness, source streams and authenticated OPDS browse/search on separate small and large catalogues. Keep room for unavailable source files, unsupported formats and cached rendering. Record sample counts, outliers, the working set and database backend. [Measurement procedure](reader-performance.md)
+
+### Provider enrichment and file recovery
+
+Use a writable local EPUB and PDF with disposable content. Record the originals' checksums. Enable the provider under Administration → Library and note today's request count. In Book details, choose an edition, stage a publisher or LoC classification and choose **Save to catalogue and file**. Once cron runs, verify the file result under **Lookup change history**. Reopen the source from Files or import a copy and compare the embedded fields. Restore the original and compare its checksum.
+
+Repeat with an account that can read a source but cannot update it. Confirm catalogue editing is available. For a bulk selection, compare the eligible-file and catalogue-only counts before applying. With a small provider budget, observe the scheduled retry time and confirm that cache hits and file retries leave usage unchanged.
