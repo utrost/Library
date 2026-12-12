@@ -106,14 +106,40 @@ document.addEventListener('DOMContentLoaded', () => {
         setText('[data-library-scan-files-unchanged]', job.filesUnchanged);
         setText('[data-library-scan-files-missing]', job.filesMissing);
         setText('[data-library-scan-metadata-errors]', job.metadataErrors);
+        for (const scope of [panel, historyJob]) {
+            const result = scope?.querySelector('[data-library-scan-result]');
+            if (!result) continue;
+            result.hidden = job.status !== 'completed';
+            const examples = result.nextElementSibling;
+            if (examples?.matches('[data-library-scan-error-files]')) {
+                const files = job.errorSamples || [];
+                examples.hidden = job.status !== 'completed' || files.length === 0;
+                examples.querySelector('ul').replaceChildren(...files.map(file => {
+                    const item = document.createElement('li');
+                    const link = document.createElement('a');
+                    link.href = examples.dataset.fileBase + Number(file.fileId);
+                    link.textContent = file.name;
+                    item.append(link);
+                    return item;
+                }));
+            }
+            const counts = [job.filesAdded, Number(job.pathsUpdated || 0) + Number(job.filesUnchanged || 0), job.metadataErrors, job.unsupportedArchives];
+            result.querySelectorAll('dd').forEach((cell, index) => {
+                cell.textContent = counts[index] ?? result.dataset.unknown;
+            });
+        }
         renderCompletionSummary(job);
 
         return ['completed', 'failed'].includes(job.status);
     };
 
     let pollCount = 0;
+    let timer, pending = false;
 
     const poll = () => {
+        clearTimeout(timer);
+        if (document.hidden || pending) return;
+        pending = true;
         pollCount += 1;
         const url = new URL(progressUrl, window.location.href);
         if (pollCount % 5 === 0) {
@@ -132,17 +158,22 @@ document.addEventListener('DOMContentLoaded', () => {
                     setText('[data-library-total-publications]', payload.totalPublications);
                 }
                 const done = renderJob(payload.job);
-                if (!done) {
-                    setTimeout(poll, 2000);
+                if (!done && !document.hidden && ['running', 'queued'].includes(payload.job?.status)) {
+                    timer = setTimeout(poll, 2000);
                 }
             })
             .catch(() => {
-                setTimeout(poll, 5000);
-            });
+                if (!document.hidden) timer = setTimeout(poll, 5000);
+            }).finally(() => { pending = false; });
     };
 
     const currentStatus = panel.querySelector('[data-library-scan-status]')?.textContent.trim() || '';
-    if (!['completed', 'failed'].includes(currentStatus)) {
-        setTimeout(poll, 2000);
-    }
+    if (['queued', 'running'].includes(currentStatus)) timer = setTimeout(poll, 2000);
+    document.addEventListener('visibilitychange', () => {
+        clearTimeout(timer);
+        if (!document.hidden) poll();
+    });
+    document.addEventListener('library-scan-state', event => {
+        if (event.detail !== 'idle' && panel.dataset.libraryScanState !== event.detail) poll();
+    });
 });

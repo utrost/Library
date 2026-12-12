@@ -13,13 +13,25 @@ export function releaseFrontendFiles(_version) {
   const styleAsset = wiredAsset('VUE_STYLE_ASSET')
   return [
     'css/style.css',
+    'css/fixed-page-v2.css',
+    'css/reader-parity-v2.css',
+    'js/fixed-page-v2.js',
+    'css/library-reader-v4.css',
+    'js/library-reader-v5.js',
+    'js/library-reader-return-v1.js',
+    'css/dashboard.css',
+    'js/library-dashboard.js',
     'css/ui-contract.css',
     `css/${styleAsset}.css`,
     'js/library-help.js',
+    'js/pdf-covers-v1.js',
     `js/${scriptAsset}.mjs`,
     'js/library-shell.js',
     'js/scan-progress-worker.js',
     'js/settings-operations.js',
+    'js/background-jobs.js',
+    'js/reading-apps.js',
+    'js/reading-app-check-v1.js',
     'js/settings-folder-picker-dialog.js',
   ]
 }

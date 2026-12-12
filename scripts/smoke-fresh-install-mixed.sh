@@ -8,6 +8,7 @@ CONTAINER="${LIBRARY_FRESH_CONTAINER:-library-nc34-mixed-$$}"
 ADMIN_USER="${LIBRARY_FRESH_USER:-library-smoke}"
 ADMIN_PASS="${LIBRARY_FRESH_PASSWORD:-library-disposable-password-$$}"
 FIXTURE_DIR="$(mktemp -d -t library-mixed-XXXXXX)"
+SIGN_DIR="$(mktemp -d -t library-test-sign-XXXXXX)"
 RUN_LOG="$(mktemp -t library-real-scale-XXXXXX.log)"
 PORT=""
 CONTAINER_CREATED=0
@@ -17,7 +18,7 @@ cleanup() {
     if [[ "$CONTAINER_CREATED" == 1 ]]; then
         docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
     fi
-    rm -rf "$FIXTURE_DIR" "$RUN_LOG"
+    rm -rf "$FIXTURE_DIR" "$SIGN_DIR" "$RUN_LOG"
     if [[ $status -ne 0 ]]; then
         printf 'fresh_install_mixed_smoke_ok=false\n' >&2
     fi
@@ -28,7 +29,7 @@ trap cleanup EXIT
 require_command() {
     command -v "$1" >/dev/null 2>&1 || { echo "required command missing: $1" >&2; exit 1; }
 }
-for command in docker node npm python3 curl sha256sum tar; do require_command "$command"; done
+for command in docker node npm python3 curl sha256sum tar openssl; do require_command "$command"; done
 [[ "$COUNT" =~ ^[0-9]+$ ]] && (( COUNT >= 4 && COUNT % 4 == 0 )) || {
     echo "LIBRARY_FRESH_MIXED_COUNT must be a positive multiple of four" >&2
     exit 1
@@ -41,18 +42,9 @@ VERSION="$(python3 -c 'import re,pathlib; print(re.search(r"<version>([^<]+)</ve
 ARCHIVE="$ROOT/dist/library-$VERSION.tar.gz"
 CHECKSUM="$ARCHIVE.sha256"
 
-npm run package:release
-(
-    cd "$ROOT/dist"
-    sha256sum -c "$(basename "$CHECKSUM")"
-)
-npm run audit:release-package
-ARCHIVE_SHA256="$(sha256sum "$ARCHIVE" | cut -d' ' -f1)"
-printf 'release_package_version=%s\n' "$VERSION"
-printf 'release_package_sha256=%s\n' "$ARCHIVE_SHA256"
-printf 'nextcloud_image=%s\n' "$IMAGE"
-
-python3 "$ROOT/scripts/generate-mixed-publications.py" "$FIXTURE_DIR" "$COUNT" --language-review
+# Numeric title suffixes can also match the timestamp or sequence in a staged file path.
+GUI_SEARCH_TITLE="Asterism Field Guide"
+python3 "$ROOT/scripts/generate-mixed-publications.py" "$FIXTURE_DIR" "$COUNT" --language-review --search-title "$GUI_SEARCH_TITLE"
 SOURCE_HASH_BEFORE="$(cd "$FIXTURE_DIR" && find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)"
 printf 'source_tree_sha256_before=%s\n' "$SOURCE_HASH_BEFORE"
 
@@ -92,6 +84,27 @@ curl --fail --silent --show-error "$BASE_URL/status.php" >/dev/null
 NC_VERSION="$(docker exec -u www-data "$CONTAINER" php occ status --output=json | python3 -c 'import json,sys; print(json.load(sys.stdin)["versionstring"])')"
 [[ "$NC_VERSION" == 34.* ]] || { echo "expected Nextcloud 34, got $NC_VERSION" >&2; exit 1; }
 printf 'nextcloud_version=%s\n' "$NC_VERSION"
+
+# The GUI rehearsal signs with a disposable certificate. Stable archives still
+# pass the ordinary signature-required package audit. Never publish this archive.
+chmod 0700 "$SIGN_DIR"
+openssl req -x509 -newkey rsa:4096 -nodes \
+    -keyout "$SIGN_DIR/library.key" -out "$SIGN_DIR/library.crt" \
+    -days 1 -subj '/CN=library' > "$SIGN_DIR/openssl.log" 2>&1
+chmod 0600 "$SIGN_DIR/library.key"
+NEXTCLOUD_CONTAINER="$CONTAINER" \
+NEXTCLOUD_SIGNING_PRIVATE_KEY="$SIGN_DIR/library.key" \
+NEXTCLOUD_SIGNING_CERTIFICATE="$SIGN_DIR/library.crt" \
+    npm run package:release -- --signed
+(
+    cd "$ROOT/dist"
+    sha256sum -c "$(basename "$CHECKSUM")"
+)
+npm run audit:release-package
+ARCHIVE_SHA256="$(sha256sum "$ARCHIVE" | cut -d' ' -f1)"
+printf 'release_package_version=%s\n' "$VERSION"
+printf 'release_package_sha256=%s\n' "$ARCHIVE_SHA256"
+printf 'nextcloud_image=%s\n' "$IMAGE"
 
 docker cp "$ARCHIVE" "$CONTAINER:/tmp/library.tar.gz"
 docker exec -u root "$CONTAINER" sh -eu -c '
@@ -182,17 +195,12 @@ else:
     raise SystemExit('stage_root marker missing')
 PY
 )"
-GUI_SEARCH_TITLE="$(docker exec -u www-data "$CONTAINER" php -r '
-require "/var/www/html/config/config.php";
-$pdo = new PDO("sqlite:" . $CONFIG["datadirectory"] . "/owncloud.db"); $p = $CONFIG["dbtableprefix"] ?? "oc_";
-$stmt = $pdo->query("SELECT i.title FROM {$p}library_items i INNER JOIN {$p}library_files f ON i.library_file_id=f.id WHERE f.extension=\"epub\" ORDER BY i.title ASC LIMIT 1");
-echo (string)$stmt->fetchColumn();
-')"
-GUI_ITEM_ID="$(docker exec -u www-data "$CONTAINER" php -r '
-require "/var/www/html/config/config.php";
-$pdo = new PDO("sqlite:" . $CONFIG["datadirectory"] . "/owncloud.db"); $p = $CONFIG["dbtableprefix"] ?? "oc_";
-$stmt = $pdo->query("SELECT i.id FROM {$p}library_items i INNER JOIN {$p}library_files f ON i.library_file_id=f.id WHERE f.extension=\"epub\" ORDER BY i.title ASC LIMIT 1");
-echo (string)$stmt->fetchColumn();
+GUI_ITEM_ID="$(docker exec -u www-data -e GUI_SEARCH_TITLE="$GUI_SEARCH_TITLE" -e GUI_USER="$ADMIN_USER" "$CONTAINER" php -r '
+require "/var/www/html/lib/base.php";
+$db = \OCP\Server::get(\OCP\IDBConnection::class);
+$ids = $db->executeQuery("SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id WHERE i.user_id=? AND i.title=? AND f.extension=?", [getenv("GUI_USER"), getenv("GUI_SEARCH_TITLE"), "epub"])->fetchFirstColumn();
+if (count($ids) !== 1) throw new RuntimeException("Expected one indexed search fixture");
+echo $ids[0];
 ')"
 [[ "$GUI_ROOT_PATH" == /* ]] || { echo 'Playwright root fixture path missing' >&2; exit 1; }
 [[ "$GUI_ITEM_ID" =~ ^[1-9][0-9]*$ ]] || { echo 'Playwright item fixture ID missing' >&2; exit 1; }
@@ -220,6 +228,7 @@ docker exec -d -u www-data "$CONTAINER" php occ --no-warnings --quiet background
 # Exercise series title search/order across pages in an owned, isolated account.
 docker cp "$ROOT/tests/php/author_directory_fixture.php" "$CONTAINER:/tmp/author_directory_fixture.php" >/dev/null
 docker cp "$ROOT/tests/php/series_profile_browse_integration.php" "$CONTAINER:/tmp/series_profile_browse_integration.php" >/dev/null
+docker exec -u root "$CONTAINER" chmod 0644 /tmp/author_directory_fixture.php /tmp/series_profile_browse_integration.php
 docker exec -u www-data "$CONTAINER" php /tmp/author_directory_fixture.php setup >/dev/null
 docker exec -u www-data "$CONTAINER" php /tmp/series_profile_browse_integration.php
 docker exec -u www-data "$CONTAINER" php /tmp/author_directory_fixture.php cleanup >/dev/null
@@ -231,7 +240,7 @@ PW_TOTAL_CARDS="$EXPECTED_BROWSER_CARDS" \
 PW_ROOT_PATH="$GUI_ROOT_PATH" \
 PW_ITEM_ID="$GUI_ITEM_ID" \
 PW_SEARCH_TITLE="$GUI_SEARCH_TITLE" \
-npm run test:gui | tee -a "$RUN_LOG"
+npm run test:gui -- --grep-invert @dedicated-fixture | tee -a "$RUN_LOG"
 echo 'playwright_gui_ok=true' | tee -a "$RUN_LOG"
 
 SOURCE_HASH_AFTER_GUI="$(cd "$FIXTURE_DIR" && find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)"
@@ -267,7 +276,8 @@ grep -q 'browser_basic_sidebar_closed=true' "$RUN_LOG"
 
 NC_CONTAINER="$CONTAINER" NC_URL="$BASE_URL" node scripts/smoke-author-preferred-suggestions.mjs
 
-echo 'fresh_install_mixed_smoke_ok=true'
 NC_CONTAINER="$CONTAINER" NC_URL="$BASE_URL" node scripts/smoke-author-directory.mjs
 
 NC_CONTAINER="$CONTAINER" NC_URL="$BASE_URL" node scripts/smoke-book-deletion.mjs
+
+echo 'fresh_install_mixed_smoke_ok=true'

@@ -25,6 +25,7 @@ class Personal implements ISettings {
         private ?\OCA\Library\Service\DuplicateIndexService $duplicateIndex = null,
         private ?\OCA\Library\Service\ScheduledScanService $scheduledScans = null,
         private ?\OCP\IConfig $config = null,
+        private ?\OCP\IGroupManager $groups = null,
     ) {
     }
 
@@ -35,12 +36,16 @@ class Personal implements ISettings {
         Util::addScript(Application::APP_ID, 'library-help');
         Util::addScript(Application::APP_ID, 'scan-progress-worker');
         Util::addScript(Application::APP_ID, 'settings-operations');
+        Util::addScript(Application::APP_ID, 'background-jobs');
         Util::addScript(Application::APP_ID, 'settings-folder-picker-dialog');
 
         $language = $this->l10nFactory?->findLanguage(Application::APP_ID) ?? 'en';
         $publicationCountsByRoot = $this->fileIndexService->publicationCountsByRoot($this->userId);
         $roots = $this->rootsWithActionUrls($this->rootService->listRoots($this->userId), $publicationCountsByRoot);
         return new TemplateResponse(Application::APP_ID, 'settings-personal', [
+            'backgroundJobsUrl' => $this->urlGenerator->linkToRoute('library.background_jobs.index', ['inventory' => 1]),
+            'jobIntervalUrl' => $this->urlGenerator->linkToRoute('library.background_jobs.configure'),
+            'canScheduleJobs' => $this->groups?->isAdmin($this->userId) ?? false,
             'scanSchedule' => $this->scheduledScans?->status($this->userId) ?? ['interval' => 0, 'nextRunAt' => 0, 'lastJobId' => 0],
             'scanScheduleUrl' => $this->urlGenerator->linkToRoute('library.scan_schedule.save'),
             'scanScheduleCron' => $this->config?->getAppValue('core', 'backgroundjobs_mode', 'ajax') === 'cron',
@@ -52,6 +57,7 @@ class Personal implements ISettings {
             'totalPublications' => array_sum($publicationCountsByRoot),
             'fileStatusCounts' => $this->fileIndexService->fileStatusCounts($this->userId),
             'latestScanJob' => $this->prepareJob($this->scanJobService->latestJob($this->userId), $roots),
+            'scanFileBaseUrl' => $this->urlGenerator->getAbsoluteURL('/f/'),
             'scanJobHistory' => array_map(fn (array $job): array => $this->prepareJob($job, $roots) ?? $job, $this->scanJobService->recentJobs($this->userId, 5)),
             'rootSaveUrl' => $this->urlGenerator->linkToRoute('library.root.save'),
             'scanRunUrl' => $this->urlGenerator->linkToRoute('library.scan.run'),
@@ -71,6 +77,7 @@ class Personal implements ISettings {
             'metadataImportPreviewUrl' => $this->urlGenerator->linkToRoute('library.import.preview'),
             'metadataImportApplyUrl' => $this->urlGenerator->linkToRoute('library.import.apply'),
             'catalogueUrl' => $this->urlGenerator->linkToRoute('library.page.index'),
+            'sharedLibrariesUrl' => $this->urlGenerator->linkToRoute('library.root_share.index'),
         ], '');
     }
 

@@ -1,6 +1,8 @@
 # Database schema reference
 
-Snapshot: **0.3 development source tree**, 2026-10-24. Covers 41 app-owned tables through `Version000300Date20261024110000`. The latest forward migration adds indexed catalogue sort orders and a backfilled `format_sort` value; earlier migrations added reading-status ordering, per-shelf worklist indexes and a reversible deletion marker. Earlier physical-schema comparisons passed on Nextcloud 33.0.9, 34.0.4 and 35.0.0 with SQLite, MariaDB and PostgreSQL; an alpha.9-to-candidate upgrade passed on NC34 with all three engines. The new migrations still need exact-package multi-version and physical-schema checks.
+The 0.5.0-rc.3 reference covers 73 app-owned tables through `Version000500Date20261211190000`. It includes native reader state and device bindings, magazine issue fields, naming rules, queued file-sync rows and retained write-back data. The release checker also reports app-owned tables missing from the reference.
+
+Provider enrichment adds four tables in `Version000400Date20261202090000`. `library_provider_days` holds an instance-wide call count per provider and reset window. `library_provider_calls` records dispatch attempts and their outcomes. Neither table stores book identifiers, queries or credentials. `library_provider_runs` indexes owner-scoped processing events by book and service. `library_provider_files` stores the approved patch, source identity, revision and retry state. Its ID also identifies the retained original in `library_writeback_jobs`.
 
 ## Schema ownership
 
@@ -27,7 +29,7 @@ The [Nextcloud database XSD](https://apps.nextcloud.com/schema/apps/database.xsd
 | `library_item_series` | 9 | 2 | Book-to-series slots with source name, part number and assignment provenance. |
 | `library_series_state` | 2 | 1 | Per-user series backfill and edit coordination. |
 | `library_series_operations` | 9 | 2 | Account-private move/merge snapshots and conditional Undo history. |
-| `library_genres` | 4 | 3 | Account-owned curated genre names and comparison keys. |
+| `library_genres` | 5 | 4 | Account-owned curated genre names and comparison keys. |
 | `library_item_genres` | 5 | 2 | Book-to-genre assignments, including inactive manually removed links. |
 | `library_genre_candidates` | 5 | 2 | Per-book source, subject and folder suggestion evidence. |
 | `library_genre_mappings` | 3 | 2 | Account-wide accepted or ignored suggestion decisions. |
@@ -35,6 +37,9 @@ The [Nextcloud database XSD](https://apps.nextcloud.com/schema/apps/database.xsd
 | `library_language_mappings` | 3 | 1 | Account-wide language mapping or ignore decisions. |
 | `library_value_mappings` | 6 | 2 | Reversible account-wide publisher and subject spelling groups; publication metadata stays unchanged. |
 | `library_roots` | 8 | 3 | User-selected source folders and scan configuration. |
+| `library_root_shares` | 11 | 4 | Named-user grants for one owned root, its Files identity, access mode and optional selected-list label. Legacy recovery marker remains for interrupted Files-share creation. |
+| `library_share_books` | 3 | 1 | Fixed selected-book snapshot for Library-only grants, bound to the source file ID. No publication or personal metadata is copied. |
+| `library_lookup_quota` | 2 | 1 | One global next-request slot per external metadata provider; no user queries or identifiers. |
 | `library_files` | 17 | 10 | Nextcloud file identity, observed paths/revisions, scan diagnostics and shelf/date/type worklist ordering. |
 | `library_items` | 48 | 31 | Catalogue metadata, ordered authors, series migration status, genre/language discovery markers, search-index version, provenance, field protection, review flags, reversible deletion mark and cover revision. |
 | `library_scan_jobs` | 24 | 2 | Scan history, counters, heartbeat and current progress. |
@@ -44,6 +49,7 @@ The [Nextcloud database XSD](https://apps.nextcloud.com/schema/apps/database.xsd
 | `library_item_search_grams` | 4 | 3 | Materialized substring-search keys. |
 | `library_lists` | 7 | 2 | Private list owners, names, descriptions and revision tokens. |
 | `library_list_entries` | 7 | 3 | List membership, source file IDs, order and private book notes. |
+| `library_lookup_jobs` | 9 | 4 | Private selected-book lookup runs, worker leases, review choices and conditional Undo receipts; 30-day retention. |
 | `library_inference_batches` | 6 | 3 | Prepared/applied review snapshots and conditional Undo history. |
 | `library_infer_jobs` | 12 | 3 | Frozen whole-folder rule definitions, scope, progress and expiry. |
 | `library_infer_results` | 5 | 3 | Saved per-book extraction proposals and review status. |
@@ -119,3 +125,38 @@ A reviewed book with the same incoming credit hash stays synchronized without ch
 ## Author directory ordering (alpha.30)
 
 `Version000300Date20261020120000` adds `library_authors_display` on `(user_id, merged_into, display_name, id)`. Active authors use this index for displayed-name ordering in either direction. The existing surname index remains. Preview queries read at most three distinct item IDs per displayed author using `library_author_books`, then join owned items/files in one batch. No identities or book metadata are rewritten. Rollback to alpha.29 can leave this additive index in place.
+
+### Bulk lookup development migration
+
+`Version000400Date20261107120000` adds `library_lookup_jobs` without changing existing book rows. Re-running the migration is safe. An application rollback must stop the new worker; retaining the additive table preserves outstanding review receipts. A database restore is required to restore already changed book values after their receipts expire. See [bulk lookup](bulk-metadata-lookup.md).
+
+## Alpha.6 curation additions (source only)
+
+The additive `Version000400Date20261108100000` migration adds ten tables:
+
+| Table | Purpose / important constraints |
+| --- | --- |
+| `library_change_history` | Private item/time evidence, 180-day expiry; no source binaries. |
+| `library_book_notes` | Unique owner/book/file relationships; no note bodies. |
+| `library_inbox_state` | Unique owner/book decision and saved revision; deferred-until timestamp. |
+| `library_curation_jobs` | Durable reviewed selections/specifications, worker lease and expiry. |
+| `library_curation_rows` | Unique job/book before/after evidence and apply/Undo outcomes. |
+| `library_writeback_jobs` | Owner/book recovery state and file hashes; original/candidate bytes live in private appdata. |
+| `library_portable_jobs` | Versioned export/restore progress, byte budget, stage/cursor and expiry. |
+| `library_portable_rows` | Unique job/kind/source-key archive records and destination review/mapping. |
+| `library_genre_tree` | Owner-scoped ancestor/descendant closure with depth; no self edges. |
+| `library_genre_tree_state` | Owner revision and serialization for hierarchy mutations. |
+
+`library_genres.parent_id` is nullable; the owner/parent/id index supports child lookup. `library_files` gains an owner/first-indexed/id index. `library_items` gains an owner/user-edited/updated-at/id index. `library_list_entries` gains nullable `unavailable_title` and permits null item/file references for restored unavailable entries; original IDs never identify an unrelated destination book.
+
+The XML reference includes these fields/indexes. Physical schema checks and a populated alpha.5 upgrade have **not** run for this checkpoint. Rollback requires the old package plus its database/appdata backup; explicit source writes additionally require Files/original backups. See [curation recovery](curation-alpha6.md#upgrade-and-rollback).
+
+Completed full scans store the count of unsupported archives in the nullable `library_scan_jobs.unsupported_archives` column. Older or targeted scans leave this count unknown. Metadata errors can overlap with new and existing books. The nullable `error_samples` field holds up to ten filenames and Nextcloud file IDs from the job for the owner to inspect.
+
+### Book filing jobs (0.4.0-alpha.10)
+
+`library_filing_jobs` records the account, reviewed destination and job state. `library_filing_rows` freezes membership by Library item ID and records the source, OPF, destination, verification and cleanup checkpoints. `library_filing_paths` reserves source and destination paths by account while a transfer is active, so indexing cannot create a second catalogue book during recovery. The account cleanup service removes all three types of record.
+
+## PDF OCR assessments and batches
+
+`library_ocr_state` stores the owner's manual or automatic decision, file ID, etag and sampled evidence per catalogue item. The catalogue joins on the current indexed revision. `library_ocr_tasks` stores individual assessment or handoff tasks grouped by batch. Dispatch and review records include the source and result identities and checksums, working folder IDs, requested languages and decision. Accepted copies live in the owner's Files. Source replacement and conditional recovery reuse the write-back job and retained original.

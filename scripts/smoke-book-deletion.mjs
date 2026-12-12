@@ -11,7 +11,10 @@ const docker = args => execFileSync('docker', args, { encoding: 'utf8', stdio: [
 let created = false, browser
 const fixture = action => JSON.parse(docker(['exec', '-u', 'www-data', container, 'php', '/tmp/library-book-deletion-fixture.php', action]))
 try {
+  docker(['exec', '-u', 'root', container, 'rm', '-rf', '/tmp/library-book-deletion-fixture.php'])
   docker(['cp', 'tests/php/book_deletion_fixture.php', `${container}:/tmp/library-book-deletion-fixture.php`])
+  docker(['exec', '-u', 'root', container, 'chmod', '0644', '/tmp/library-book-deletion-fixture.php'])
+  docker(['exec', '-u', 'www-data', container, 'test', '-f', '/tmp/library-book-deletion-fixture.php'])
   // setup writes its account identity before creating files, so partial setup is recoverable.
   docker(['exec', container, 'test', '!', '-e', '/tmp/library-book-deletion-fixture.json'])
   created = true
@@ -29,11 +32,12 @@ try {
     page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') consoleErrors.push(m.text()) })
     page.on('request', r => { if (r.method() === 'POST' && /\/items\/\d+(?:\/(?:update|metadata))?$/.test(new URL(r.url()).pathname)) metadataWrites++ })
     const id = state.items[`browser-${engine}`], returnTo = '/apps/library/?q=Deletion&sort=title'
-    await page.goto(`${base}/apps/library/?details=${id}&returnTo=${encodeURIComponent(returnTo)}`)
+    await page.goto(`${base}/apps/library/?details=${id}&edit=1&returnTo=${encodeURIComponent(returnTo)}`)
     await expect(page.locator('.library-full-details #library-full-details-metadata')).toBeVisible()
     await page.waitForLoadState('networkidle')
     const title = page.locator('#library-full-details-metadata-form').getByLabel('Title', { exact: true })
     await title.fill('Unsaved deletion draft')
+    await page.locator('.library-full-details-actions').getByText('More actions', { exact: true }).click()
     await page.getByRole('button', { name: 'Delete book', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'Delete book?' })
     await expect(dialog.getByRole('button', { name: 'Delete book', exact: true })).toBeEnabled()

@@ -15,7 +15,7 @@ final class ScanChangeJournal {
         $relative = '/' . ($matches[2] ?? '');
         $directory = dirname($relative);
         if ($directory === '.' || $directory === '\\') $directory = '/';
-        if (!$folder && !in_array(strtolower(pathinfo($relative, PATHINFO_EXTENSION)), ['pdf','epub','cbz','opf'], true)
+        if (!$folder && !in_array(strtolower(pathinfo($relative, PATHINFO_EXTENSION)), ['pdf','epub','cbz','cbr', 'cb7','opf'], true)
             && !in_array($mimeType, ['application/pdf','application/epub+zip','application/comicbook+zip','application/x-cbz','application/oebps-package+xml'], true)) return;
         if ($folder || basename($relative) === 'metadata.opf') $this->recordDirectory($uid, $directory);
         else $this->recordTarget($uid, $relative, false);
@@ -29,7 +29,7 @@ final class ScanChangeJournal {
         if ($uid === '' || $directory === '' || $directory[0] !== '/') return;
         // A path too long for the journal safely degrades to the owner's root.
         if (mb_strlen($directory) > 1024) { $directory = '/'; $folder = true; }
-        $r = $this->db->executeQuery('SELECT path FROM *PREFIX*library_roots WHERE user_id = ? AND enabled = 1', [$uid]);
+        $r = $this->db->executeQuery('SELECT path FROM *PREFIX*library_roots WHERE user_id = ? AND enabled = TRUE', [$uid]);
         $relevant = false;
         while ($row = $r->fetch()) {
             $root = rtrim((string)$row['path'], '/') ?: '/';

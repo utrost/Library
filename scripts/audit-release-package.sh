@@ -72,6 +72,10 @@ required = {
     f"{top}/appinfo/info.xml",
     f"{top}/appinfo/database.xml",
     f"{top}/appinfo/routes.php",
+    *(f"{top}/reader/{path}" for path in ["fixed-v2.mjs","epub-tools.mjs","reading-tools.mjs","rustreader-import.mjs","passage-exchange.mjs","passage-tools.mjs","offline.mjs","research.mjs","range-tools.mjs","pattern-worker.mjs","dictionary.mjs","pdf-reader.mjs","browser-cover.mjs","cover-gallery.mjs","pdf-tools-v2.mjs","pdfjs/pdf.mjs","pdfjs/pdf.worker.mjs","pdfjs/LICENSE","pdfjs/wasm/openjpeg.wasm"]),
+    f"{top}/css/reader-parity-v2.css",
+    f"{top}/lib/Metadata/reader/research.py",
+    f"{top}/lib/Metadata/reader/pdf_cover_page.py",
     f"{top}/lib/AppInfo/Application.php",
     f"{top}/templates/main.php",
     f"{top}/js/{vue_script_asset}.mjs",
@@ -117,15 +121,27 @@ forbidden_files = {
 forbidden_suffixes = (".pyc", ".pyo", ".key", ".pem")
 allowed_root_files = {"README.md", "LICENSE", "CHANGELOG.md"}
 allowed_frontend_files = {
-    "css/style.css", "css/ui-contract.css", f"css/{vue_style_asset}.css",
-    "js/library-help.js", f"js/{vue_script_asset}.mjs",
-    "js/library-shell.js", "js/scan-progress-worker.js", "js/settings-operations.js", "js/settings-folder-picker-dialog.js",
+    "css/fixed-page-v2.css", "css/reader-parity-v2.css", "js/fixed-page-v2.js",
+    "css/library-reader-v4.css", "js/library-reader-v5.js", "js/library-reader-return-v1.js",
+    "css/style.css", "css/ui-contract.css", "css/dashboard.css", "js/library-dashboard.js", f"css/{vue_style_asset}.css",
+    "js/library-help.js", "js/pdf-covers-v1.js", f"js/{vue_script_asset}.mjs",
+    "js/library-shell.js", "js/scan-progress-worker.js", "js/settings-operations.js", "js/background-jobs.js", "js/reading-apps.js", "js/reading-app-check-v1.js", "js/settings-folder-picker-dialog.js",
 }
 max_package_frontend_bytes = 1_320_000
 errors: list[str] = []
 with tarfile.open(archive, "r:gz") as tar:
     members = tar.getmembers()
     names = [member.name for member in members]
+    # Server-rendered pages must request the same immutable assets as the catalogue.
+    for member in members:
+        if member.isfile() and member.name.endswith('.php'):
+            source = tar.extractfile(member).read().decode('utf-8')
+            for marker in re.findall(r'data-library-version="([^"]+)"', source):
+                if marker != version:
+                    errors.append(f"stale frontend version marker in {member.name}: {marker}")
+            for asset in re.findall(r'library-(?:main|vue)-[0-9][A-Za-z0-9-]+', source):
+                if asset not in {vue_script_asset, vue_style_asset}:
+                    errors.append(f"stale frontend asset reference in {member.name}: {asset}")
     normalized_names: dict[str, str] = {}
     for member in members:
         name = member.name
@@ -201,6 +217,9 @@ with tarfile.open(archive, "r:gz") as tar:
         if member.isfile() and len(PurePosixPath(member.name).parts) >= 3
         and PurePosixPath(member.name).parts[1] in {"js", "css"}
     )
+    reader_bytes = sum(member.size for member in members if member.isfile() and member.name.startswith(top + "/reader/"))
+    if reader_bytes > 8 * 1024 * 1024:
+        errors.append(f"fixed-page reader asset budget exceeded: {reader_bytes}")
     if frontend_bytes > max_package_frontend_bytes:
         errors.append(f"package frontend budget exceeded: {frontend_bytes}/{max_package_frontend_bytes}")
 if errors:
@@ -270,3 +289,5 @@ if errors:
 print("release_sbom_audit_ok=true")
 print("release_provenance_audit_ok=true")
 PY
+
+python3 "$ROOT/scripts/audit-runtime-inventory.py" "$ARCHIVE" "$TOP/js/${VUE_SCRIPT_ASSET}.mjs" "$ROOT/package-lock.json"

@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-// Source-harness marker: keeps catalogue workspace panels collapsed so the cover shelf stays central
-import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation'
 import NcAppNavigationItem from '@nextcloud/vue/components/NcAppNavigationItem'
@@ -15,10 +14,11 @@ vi.mock('./personal-lists-api.js', () => ({ listRequest: vi.fn(async () => ({ li
 enableAutoUnmount(afterEach)
 
 // Keep the historical destination order while reading Review links from their
-// current disclosure menu. Series and Genres have their own navigation checks.
+// current disclosure menu. Series, Genres and the new Shared libraries link
+// have separate navigation behavior and are outside the historical set.
 function existingNavigationItems(wrapper) {
   const items = wrapper.findAllComponents(NcAppNavigationItem)
-    .filter(item => !['Series', 'Genres'].includes(item.props('name')))
+    .filter(item => !['Series', 'Genres', 'Shared libraries'].includes(item.props('name')))
   const tools = wrapper.findAll('.library-navigation-tools nav a')
   const badge = wrapper.find('.library-navigation-tools-count')
   const count = badge.exists() ? badge.text() : ''
@@ -143,6 +143,13 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
+// Home widgets have their own endpoint and tests. Give App a representative dashboard response.
+vi.mock('./curation-api.js', async importOriginal => {
+  const original = await importOriginal()
+  return { ...original, curationRequest: (path, ...args) => path === '/dashboard'
+    ? Promise.resolve({ rows: { recent: [] }, jobs: [], lists: [], preferences: { widgets: ['recent'], listId: 0 } })
+    : original.curationRequest(path, ...args) }
+})
 describe('Library catalogue Vue app', () => {
   it('shows a dedicated Series destination', () => {
     const wrapper = mount(App, { props: { state } })
@@ -246,7 +253,8 @@ describe('Library catalogue Vue app', () => {
     expect(deleteAction.attributes('aria-label')).toContain('Delete collection')
   })
 
-  it('renders server-backed Home rows independently from catalogue items', () => {
+  it('renders server-backed Home rows independently from catalogue items', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ needsAttentionCount: 3, homeShelves: [] }) }))
     const homeItem = {
       ...state.items[0],
       id: 41,
@@ -270,12 +278,34 @@ describe('Library catalogue Vue app', () => {
     expect(wrapper.text()).toContain('Server Home Publication')
     expect(wrapper.text()).not.toContain('Catalogue Page Only')
     expect(wrapper.text()).toContain('Continue reading')
-    expect(wrapper.text()).toContain('Recently added')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Recently added'))
     expect(wrapper.text()).toContain('Shelves')
     expect(wrapper.text()).toContain('Needs attention')
     expect(wrapper.find('[aria-labelledby="library-home-shelves-heading"] > header a').attributes('href')).toBe(state.shelvesUrl)
     expect(existingNavigationItems(wrapper)[0].props('active')).toBe(true)
     expect(existingNavigationItems(wrapper)[0].props('href')).toBe('/apps/library/?home=1')
+  })
+
+  it('keeps the expanded folder when the pending counts reorder the shelves', async () => {
+    let finishCounts
+    const counts = new Promise(resolve => { finishCounts = resolve })
+    const root = { id: 'root-4', rootId: 4, path: '/Books', label: 'Books', url: '/apps/library/?folder=%2FBooks' }
+    const empty = { id: 'root-5', rootId: 5, label: 'Empty', path: '/Empty', itemCount: 0, hasChildren: false }
+    const fetchMock = vi.fn(url => String(url).includes('hydrate=shelves') ? counts : Promise.resolve({
+      ok: true, json: async () => ({ nodes: [{ id: 'art', rootId: 4, label: 'Art', path: '/Books/Art', itemCount: 3, hasChildren: false }] }),
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = mount(App, { props: { state: {
+      ...state, surface: 'shelves', shelfCountsPending: true, shelfChildrenUrl: '/children',
+      shelfTree: [{ ...root, itemCount: null, hasChildren: null }, empty],
+    } } })
+    await wrapper.get('.library-shelf-tree-toggle').trigger('click')
+    await vi.waitFor(() => expect(wrapper.get('.library-shelf-tree .library-shelf-tree').text()).toContain('Art'))
+    finishCounts({ ok: true, json: async () => ({ shelfTree: [empty, { ...root, itemCount: 12, hasChildren: true }] }) })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('12 items'))
+    expect(wrapper.get('.library-shelf-tree-toggle').attributes('aria-expanded')).toBe('true')
+    expect(wrapper.get('.library-shelf-tree .library-shelf-tree').text()).toContain('Art')
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/children'))).toHaveLength(1)
   })
 
   it('renders collapsed shelf roots and fetches bounded children once on expansion', async () => {
@@ -294,6 +324,7 @@ describe('Library catalogue Vue app', () => {
       surface: 'shelves',
       items: [{ ...state.items[0], title: 'Catalogue Page Only' }],
       shelfChildrenUrl: '/apps/library/shelves/children',
+      shelfCountsPending: false,
       shelfTree: [
         { id: 'root-4', rootId: 4, label: 'Books', path: '/Books', itemCount: 12, childCount: 1, hasChildren: true, url: '/apps/library/?folder=%2FBooks' },
         { id: 'root-5', rootId: 5, label: 'Empty root', path: '/Empty', itemCount: 0, childCount: 0, hasChildren: false, url: '/apps/library/?folder=%2FEmpty' },
@@ -303,6 +334,7 @@ describe('Library catalogue Vue app', () => {
     expect(wrapper.find('#library-shelves-landing').exists()).toBe(true)
     expect(wrapper.text()).toContain('Books')
     expect(wrapper.text()).toContain('12 items')
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('hydrate=shelves'))).toBe(false)
     expect(wrapper.text()).toContain('Empty root')
     expect(wrapper.text()).not.toContain('Catalogue Page Only')
     expect(wrapper.findAll('.library-shelf-tree-node')).toHaveLength(2)
@@ -786,7 +818,6 @@ describe('Library catalogue Vue app', () => {
     const coverButtons = wrapper.findAll('.library-home-card .library-cover-link')
     expect(coverButtons.map((button) => button.attributes('aria-label'))).toEqual([
       'Details: Example Book',
-      'Details: New Book',
     ])
   })
 
@@ -2008,7 +2039,7 @@ describe('Library catalogue Vue app', () => {
     expect(wrapper.find('.library-cover-card').exists()).toBe(false)
     const selectVisible = wrapper.get('.library-select-visible')
     expect(selectVisible.get('input[type="checkbox"]').exists()).toBe(true)
-    expect(selectVisible.get('span').text()).toBe('Select all')
+    expect(selectVisible.get('span').text()).toBe('Select this page')
     const thumbnail = wrapper.get('.library-catalogue-list-cover')
     expect(thumbnail.attributes('aria-label')).toBe('Details: Example Book')
     expect(thumbnail.get('img').attributes()).toEqual(expect.objectContaining({ src: '/apps/library/items/7/cover', alt: '', loading: 'lazy' }))
@@ -2082,6 +2113,32 @@ describe('Library catalogue Vue app', () => {
     expect(button.text()).toBe('☆')
     expect(wrapper.find('[data-library-star-error="7"]').attributes('role')).toBe('alert')
     expect(wrapper.text()).toContain('Could not update star. Try again.')
+  })
+
+  it('scrolls only for the pagination request that successfully replaced the results', async () => {
+    const requests = []
+    globalThis.fetch = vi.fn(() => new Promise(resolve => requests.push(resolve)))
+    const pageOne = { ...state, cataloguePagination: { ...state.cataloguePagination, nextUrl: '?page=2' } }
+    const wrapper = mount(App, { props: { state: pageOne } })
+    const top = wrapper.get('.library-pagination--top').element
+    const scroll = vi.spyOn(top, 'scrollIntoView')
+    const next = wrapper.get('.library-pagination--bottom a')
+    await next.trigger('click', { button: 0 })
+    requests[0]({ ok: false })
+    await flushPromises()
+    expect(scroll).not.toHaveBeenCalled()
+
+    await next.trigger('click', { button: 0 })
+    await next.trigger('click', { button: 0 })
+    const pageTwo = { ...state, cataloguePagination: { ...state.cataloguePagination, page: 2 } }
+    requests[2]({ ok: true, json: async () => pageTwo })
+    await flushPromises()
+    expect(top.textContent).toContain('Page 2')
+    expect(scroll).toHaveBeenCalledTimes(1)
+    requests[1]({ ok: true, json: async () => pageOne })
+    await flushPromises()
+    expect(top.textContent).toContain('Page 2')
+    expect(scroll).toHaveBeenCalledTimes(1)
   })
 
   it('only applies the latest catalogue response and aborts superseded requests', async () => {
@@ -2284,6 +2341,25 @@ describe('Library catalogue Vue app', () => {
     expect(window.location.search).toContain('item=7')
   })
 
+  it('keeps Quick view closed when its outstanding request resolves after close', async () => {
+    window.history.replaceState({}, '', '/nc/index.php/apps/library/')
+    let respond
+    globalThis.fetch = vi.fn(url => url.endsWith('/sidebar')
+      ? new Promise(resolve => { respond = resolve })
+      : Promise.resolve({ ok: true, json: async () => ({}) }))
+    const wrapper = mount(App, { props: { state } })
+    await wrapper.get('.library-quick-view').trigger('click')
+    const request = globalThis.fetch.mock.calls.find(([url]) => url.endsWith('/sidebar'))
+    expect(request[1].signal.aborted).toBe(false)
+    wrapper.findComponent(NcAppSidebar).vm.$emit('close')
+    expect(request[1].signal.aborted).toBe(true)
+    respond({ ok: true, json: async () => ({ item: state.items[0] }) })
+    await flushPromises()
+    expect(wrapper.findComponent(NcAppSidebar).props('open')).toBe(false)
+    expect(wrapper.get('.library-quick-view').attributes('aria-expanded')).toBe('false')
+    expect(new URL(window.location.href).searchParams.has('item')).toBe(false)
+  })
+
   it('turns drawer metadata facts into catalogue filter links', async () => {
     window.history.replaceState({}, '', '/nc/index.php/apps/library/?format=epub&page=3')
     const item = {
@@ -2354,7 +2430,7 @@ describe('Library catalogue Vue app', () => {
 
   it('keeps Open primary and groups file and legacy maintenance actions', async () => {
     globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ item: state.items[0] }) }))
-    const wrapper = mount(App, { props: { state } })
+    const wrapper = mount(App, { attachTo: document.body, props: { state } })
 
     await wrapper.find('.library-quick-view').trigger('click')
     await waitForSidebarEvent(wrapper, 'opened')
@@ -2366,7 +2442,15 @@ describe('Library catalogue Vue app', () => {
     expect(primary.attributes('target')).toBe('_blank')
     expect(primary.attributes('rel')).toBe('noopener')
     expect(primary.classes()).toEqual(expect.arrayContaining(['button', 'primary']))
-    expect(actions.find('button').exists()).toBe(true)
+    const details = actions.findAll('a').find(link => link.text() === 'Full details')
+    expect(new URL(details.attributes('href'), window.location.origin).pathname).toBe(state.items[0].detailsUrl)
+    expect(wrapper.get('.library-sidebar-publication-summary .library-catalogue-eyebrow bdi').attributes('dir')).toBe('auto')
+    await actions.get('button[aria-label="File actions"]').trigger('click')
+    await vi.waitFor(() => {
+      const renderedLinks = [...document.querySelectorAll('a')].map(link => [link.textContent.trim(), link.getAttribute('href')])
+      expect(renderedLinks).toContainEqual(['Show in Files', state.items[0].filesUrl])
+      expect(renderedLinks).toContainEqual(['Download', state.items[0].downloadUrl])
+    })
   })
 
   it('makes Overview, Metadata, and Activity canonical sidebar sections', async () => {
@@ -2389,6 +2473,8 @@ describe('Library catalogue Vue app', () => {
     await wrapper.find('.library-quick-view').trigger('click')
     await waitForSidebarEvent(wrapper, 'opened')
     await wrapper.findAll('.library-sidebar-sections button')[2].trigger('click')
+    const source = wrapper.findAll('.library-detail-drawer-facts dd bdi').find(value => value.text() === state.items[0].metadataSource)
+    expect(source.attributes('dir')).toBe('ltr')
 
     const fileValue = wrapper.get('.library-detail-drawer-file')
     expect(fileValue.text()).toBe(state.items[0].cachedPath)
@@ -2879,4 +2965,23 @@ describe('Library catalogue Vue app', () => {
     expect(wrapper.find(`a[href="${state.catalogueRootUrl}?format=pdf"]`).exists()).toBe(true)
     expect(wrapper.find('.library-filter-empty-state .button.primary').exists()).toBe(false)
   })
+})
+
+it('preserves an explicit selection across pages and removes one off-page exception', async () => {
+  const first = state.items[0], second = { ...first, id: 8, title: 'Second book' }
+  const pageTwo = { ...state, items: [second], cataloguePagination: { ...state.cataloguePagination, page: 2 } }
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => pageTwo }))
+  const wrapper = mount(App, { props: { state: {
+    ...state, cataloguePagination: { ...state.cataloguePagination, nextUrl: '/apps/library/?page=2' },
+  } } })
+  await wrapper.get('.library-item-selection input').setValue(true)
+  await wrapper.get('.library-pagination--top a').trigger('click', { button: 0 })
+  await vi.waitFor(() => expect(wrapper.get('.library-item-selection input').attributes('aria-label')).toContain(second.title))
+  expect(wrapper.get('.library-select-visible input').element.checked).toBe(false)
+  await wrapper.get('.library-select-visible input').setValue(true)
+  const tray = wrapper.get('.library-list-selection details')
+  expect(tray.findAll('li').map(row => row.get('bdi').text())).toEqual([first.title, second.title])
+  await tray.get('li button').trigger('click')
+  expect(tray.findAll('li').map(row => row.get('bdi').text())).toEqual([second.title])
+  expect(wrapper.get('.library-select-visible input').element.checked).toBe(true)
 })

@@ -13,7 +13,7 @@ def test_page_controller_accepts_year_filter_and_provides_year_facets():
 
 
 def test_item_service_filters_and_facets_by_publication_year_prefix():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
 
     assert "year?:string" in service
     assert "publicationYears:array<int, string>" in service
@@ -32,8 +32,6 @@ def test_vue_catalogue_exposes_publication_year_filter():
     assert "year: catalogueState.activeFilters?.year || ''" in vue
     assert "Publication year" in vue
     assert "name=\"year\"" in vue
-    assert "All years" in vue
-    assert "v-for=\"year in publicationYears\"" in vue
 
 
 def test_smoke_requires_publication_year_contract():

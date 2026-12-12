@@ -18,7 +18,7 @@ public function extract(File $file): array {
     $extension = strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION));
     $basename = pathinfo($file->getName(), PATHINFO_FILENAME);
     $folderNames = $this->folderNames($file);
-    $defaultPublicationType = $extension === 'cbz' ? 'comic' : 'other';
+    $defaultPublicationType = in_array($extension, ['cbz', 'cbr', 'cb7'], true) ? 'comic' : 'other';
 
     $parsers = [
         $this->parseComicNumberTitlePattern($basename, $extension),
@@ -79,8 +79,8 @@ private function parseMagazineDatePattern(string $basename, array $folderNames, 
 
     $folderPublication = $this->nearestTextFolder($folderNames);
     $folderYear = $this->nearestYearFolder($folderNames);
-    if ($folderPublication !== null && $folderYear !== null && preg_match('/(?<month>\d{1,2})(?:\D|$)/', $normalized, $matches)) {
-        $date = sprintf('%04d-%02d', (int)$folderYear, max(1, min(12, (int)$matches['month'])));
+    if ($folderPublication !== null && $folderYear !== null && preg_match('/^(?<month>0?[1-9]|1[0-2])$/D', $normalized, $matches)) {
+        $date = sprintf('%04d-%02d', (int)$folderYear, (int)$matches['month']);
         return $this->filenameCandidate($folderPublication . ' ' . $date, $folderPublication, $date, $date, $defaultPublicationType === 'comic' ? 'comic' : 'magazine');
     }
 
@@ -108,7 +108,7 @@ private function parseYearIssuePattern(string $basename, array $folderNames, str
  * @return array<string, string>
  */
 private function parseComicNumberTitlePattern(string $basename, string $extension): array {
-    if ($extension !== 'cbz') {
+    if (!in_array($extension, ['cbz', 'cbr', 'cb7'], true)) {
         return [];
     }
 

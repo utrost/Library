@@ -1,8 +1,17 @@
 import { createApp, h, ref } from 'vue'
 import MetadataValuePicker from './components/MetadataValuePicker.vue'
+import ReadingCheckpoints from './components/ReadingCheckpoints.vue'
+import ShareRecipientPicker from './components/ShareRecipientPicker.vue'
 
 /** Enhance server-rendered review forms without changing their POST/CSRF contract. */
 export function mountMaintenance() {
+  for (const mount of document.querySelectorAll('[data-library-reading-activity]')) {
+    createApp(ReadingCheckpoints, {
+      state: JSON.parse(mount.dataset.libraryReadingActivity),
+      baseUrl: mount.dataset.itemBase,
+      requestToken: mount.dataset.requestToken,
+    }).mount(mount)
+  }
   const toggle = document.querySelector('[data-library-navigation-open]')
   const menu = document.querySelector('#library-maintenance-menu')
   if (toggle && menu) {
@@ -45,5 +54,36 @@ export function mountMaintenance() {
     field.closest('label').hidden = true
     mount.hidden = false
     apply.disabled = !field.value
+  }
+  for (const mount of document.querySelectorAll('[data-library-share-recipient-picker]')) {
+    const form = mount.closest('form')
+    const recipientField = form?.querySelector('input[name="recipient"]')
+    const rootSelect = form?.querySelector('select[name="rootId"]')
+    if (!form || !recipientField || !rootSelect) continue
+    const app = createApp(ShareRecipientPicker, {
+      url: mount.dataset.url, form, recipientField, rootSelect,
+    })
+    app.config.idPrefix = 'library-share-recipient'
+    app.mount(mount)
+    recipientField.value = ''
+    recipientField.required = false
+    recipientField.type = 'hidden'
+    recipientField.closest('label').hidden = true
+    mount.hidden = false
+  }
+  for (const form of document.querySelectorAll('form.library-shared-form')) {
+    const mode = form.querySelector('[data-library-share-mode]')
+    const list = form.querySelector('[data-library-share-list]')
+    const label = form.querySelector('[data-library-share-list-label]')
+    const help = form.querySelector('[data-library-share-list-help]')
+    if (!mode || !list || !label || !help) continue
+    const update = () => {
+      const selected = mode.value === 'library_only'
+      label.hidden = !selected
+      help.hidden = !selected
+      list.required = selected
+    }
+    mode.addEventListener('change', update)
+    update()
   }
 }

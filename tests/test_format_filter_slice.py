@@ -5,16 +5,16 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_page_controller_accepts_format_filter_and_builds_available_formats():
     controller = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     assert "getParam('format'" in controller
     assert "queryCatalogue($userId, $activeFilters, $pagination, $includeFacets)" in controller
     assert "catalogueFacets" in service
     assert "formats" in controller
-    assert "array{q?:string,type?:string,publication?:string,year?:string,creator?:string,format?:string" in service
+    assert "array{q?:string,type?:string,publication?:string,year?:string,language?:string,creator?:string,format?:string" in service
 
 
 def test_page_controller_filters_catalogue_items_by_file_extension():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     assert "$filters['format']" in service
     assert "LOWER(f.extension)" in service
     assert "createNamedParameter($format)" in service

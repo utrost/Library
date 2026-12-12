@@ -1,11 +1,12 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import packageInfo from './package.json'
 
 export default defineConfig({
   plugins: [vue()],
   define: {
     appName: JSON.stringify('library'),
-    appVersion: JSON.stringify('0.3.0-rc.3'),
+    appVersion: JSON.stringify(packageInfo.version),
     'process.env.NODE_ENV': JSON.stringify('production'),
     'process.env': '{}',
   },

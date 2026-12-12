@@ -16,11 +16,11 @@ def test_subjects_classifications_have_schema_and_publication_field_model():
     assert "renameColumn" not in migrations
     assert "subjects_json = genres_json" in migrations
     assert "classifications_json" in migrations
-    fields_block = service.split("private const PUBLICATION_FIELDS", 1)[1].split("];", 1)[0]
+    fields_block = (ROOT / "lib" / "Service" / "ItemMetadata.php").read_text().split("public const PUBLICATION_FIELDS", 1)[1].split("];", 1)[0]
     assert "'subjects'" in fields_block
     assert "'genres'" not in fields_block
     assert "'classifications'" in fields_block
-    assert "private function normalizeMultiValueField" in service
+    assert "public static function normalizeMultiValueField" in (ROOT / "lib" / "Service" / "ItemMetadata.php").read_text()
     insert_block = service.split("public function ensureItemForFile", 1)[1].split("public function deleteItemForLibraryFile", 1)[0]
     assert "'subjects_json' =>" in insert_block
     assert "'genres_json' =>" not in insert_block
@@ -36,7 +36,7 @@ def test_subjects_classifications_have_schema_and_publication_field_model():
 
 def test_subjects_classifications_are_visible_editable_filterable_and_not_genres():
     page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     detail = (ROOT / "templates" / "item-detail.php").read_text()
     vue = (ROOT / "src" / "App.vue").read_text()
     packaged_css = (ROOT / "css" / "style.css").read_text()
@@ -85,9 +85,10 @@ def test_subjects_classifications_roundtrip_through_import_export_and_filter_fac
     assert "normalizeMultiValueField" in changed_block
     apply_block = service.split("public function applyCorrectedMetadataImport", 1)[1].split("/**", 1)[0]
     assert "updateItem($userId, (int)$current['id'], $merged)" in apply_block
-    assert "indexedFacetValues" in service
-    assert "genreFacetValues" not in service
-    assert "library_item_facets" in service
+    catalogue = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
+    assert "indexedFacetValues" in catalogue
+    assert "genreFacetValues" not in catalogue
+    assert "library_item_facets" in catalogue
     assert '"smoke:subjects"' in package
     assert "subjects_classifications_smoke_ok=true" in smoke
     assert "genres_json" not in smoke

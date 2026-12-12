@@ -4,7 +4,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_item_service_exposes_db_backed_catalogue_query_result():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
 
     assert "public function queryCatalogue(string $userId, array $filters, array $pagination, bool $includeFacets = true): array" in service
     assert "private function catalogueQueryBuilder(string $userId" in service
@@ -14,7 +14,7 @@ def test_item_service_exposes_db_backed_catalogue_query_result():
     assert "->setMaxResults($limit)" in service
     assert "COUNT(DISTINCT i.id)" in service
     assert "searchGramCandidateIds" in service
-    assert "searchDocumentForRow" in service
+    assert "searchDocumentForRow" in (ROOT / "lib" / "Service" / "ItemDerivedIndex.php").read_text()
     assert "(string)($row['cached_path'] ?? '')" in service
     assert "f.file_id" in service
     assert "taggedFileIds" in service
@@ -36,7 +36,8 @@ def test_page_controller_no_longer_filters_sorts_or_slices_catalogue_in_memory()
 def test_file_tag_service_can_reduce_exact_visible_tag_filter_to_file_ids():
     service = (ROOT / "lib" / "Service" / "FileTagService.php").read_text()
 
-    assert "public function fileIdsForExactVisibleTag(string $tagName): array" in service
+    assert r"public function fileIdsForExactVisibleTag(string $tagName, ?\OCP\IUser $owner = null): array" in service
+    assert "$user = $owner ?? $this->userSession->getUser();" in service
     assert "systemtag_object_mapping" in service
     assert "systemtag" in service
     assert "objecttype" in service

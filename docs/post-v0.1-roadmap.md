@@ -1,20 +1,24 @@
 # Rough roadmap after v0.1
 
-Updated 2026-10-20. Developer NC34 runs `0.3.0-alpha.34`; 0.3 remains the first planned App Store release. The [official roadmap](roadmap.md#product-direction) owns the release sequence and outstanding 0.3 gates. This companion defines future feature outcomes and acceptance. Future work described below is planned, not implemented or certified.
+Updated 2026-11-09. Library 0.3.0 is published in the App Store Stable channel. The [official roadmap](roadmap.md#product-direction) owns the release sequence. This companion defines future feature outcomes and acceptance. Signed development alpha.7 is installed; see the [0.4 implementation ledger](0.4-implementation-status.md) for delivered features and outstanding acceptance. Stable 0.4 is not yet certified or released. See the [delivery tracker](https://github.com/utrost/Library/issues/220) for original targets, optional integrations and the scope decision.
 
-## Current direction — 2026-10-20
+## Current direction — 2026-11-05
 
 Each release has one major feature family, delivered in small usable slices. Version assignments express priority, not dates or a promise to include every experiment. Keep catalogue use possible without external services, an LLM or a particular reader.
 
 | Release | Theme | Intended outcome |
 | --- | --- | --- |
-| 0.4 | Enrich and discover | Improve messy metadata, organise many books efficiently, preserve curation and make Home useful every day. |
-| 0.5 | Read and remember | Resume reliably, keep personal reading activity and annotations, and organise related editions/copies. |
+| 0.4 | Enrich and share | Improve messy metadata, introduce named-user read-only library sharing, organise many books efficiently, preserve curation and make Home useful every day. |
+| 0.5 | Read and remember — built-in reading and synchronization | Read EPUBs directly in Library, resume on another device, and exchange reading activity with supported external readers. |
 | 0.6 | Explore your knowledge | Find passages, connect notes and ask grounded questions across the accessible collection. |
 
-### 0.4 — Enrich and discover
+### 0.4 — Enrich and share
 
-**Target core:** provider-assisted metadata completion, complete Library export/restore, bulk organisation, an incoming-books/cleanup inbox, visible change history and useful dashboards. Citation export is optional after metadata completion is reliable. Front-matter AI extraction and the first reader bridge are explicitly experimental; their readiness does not block the core. These additions do not expand 0.3, which remains focused on acceptance fixes and release readiness.
+**Target core:** provider-assisted metadata completion, a first named-user read-only shared-library slice, complete Library export/restore, bulk organisation, an incoming-books/cleanup inbox, visible change history and useful dashboards. Citation export is optional after metadata completion is reliable. Front-matter AI extraction and the first reader bridge are experimental; their readiness does not block the core. These additions do not change the published 0.3 release.
+
+#### First read-only sharing slice
+
+An owner first shares one enabled, owned Library shelf read-only with a named local Nextcloud user in Files. Once the recipient accepts the Files share, the owner grants Library access. Alternatively, selected-book sharing grants a fixed list of up to 100 books without a Files folder share; recipients can download those books through Library. Recipients browse and search a permission-filtered catalogue, open files through Nextcloud, and see only publication metadata and covers from files they can currently read. Paths, ratings, reading status, lists, notes and diagnostics remain private. Revoking a Library grant hides the catalogue; the owner removes the separate Files share in Nextcloud Files if file access should end too. Groups, public links, shared corrections and admin-managed roots are later work. See [the first-iteration contract](v0.4-first-iteration.md) and [the tracking epic](https://github.com/utrost/Library/issues/180).
 
 #### First slice: Improve book details
 
@@ -81,16 +85,55 @@ Inspect the installed reader's capabilities and prototype a small versioned inte
 
 ### 0.5 — Read and remember
 
-**Target core:** reliable reading progress/resume, reading history, bookmarks/highlights/notes, portable personal activity and reviewed edition grouping. Shared libraries are not a dependency.
+**Direction updated 2026-12-09.** The first-party [built-in reader roadmap](built-in-reader-roadmap.md) and [delivery tracker #307](https://github.com/utrost/Library/issues/307) cover standalone EPUB reading, personal resume and subsequent format and research work. The native reader and the optional external integrations share file identity, personal reading state, Continue reading and activity portability.
 
-- Define a capability contract and adapters for supported readers. Store locations against the specific file/version, including format-specific anchors and enough context to detect invalid positions. [Readium locators](https://readium.org/architecture/models/locators/) are a design reference for progression, bookmarks and annotations; adoption requires actual reader interoperability testing.
-- Define conflict handling for concurrent devices and offline updates, including rereading and intentional backward navigation. A greater percentage is not automatically the newest position. Retain separate state when editions cannot be mapped safely.
-- Export/import Library-owned reading state and annotations; document what remains in an external reader. Surface reader disconnects and failed synchronisation without silently losing state.
-- Add the activity-based dashboard described above. Offline reading, device synchronisation and text-to-speech are optional integrations with separate capability checks.
+**External integrations.** [Delivery tracker #235](https://github.com/utrost/Library/issues/235) retains authenticated OPDS, device connections, KOReader and EPUB Viewer bridges, and the Moon+ and BOOX investigations. These can proceed independently of browser rendering. Keep Open in Files and Download available according to permissions. The table below describes the external track and the shared services.
+
+#### Delivery slices and dependencies
+
+| Slice | Outcome and boundary | Tracking |
+| --- | --- | --- |
+| Personal state and identity | User/file/revision-specific positions, native locators, device/source, explicit status, offline reconciliation and recoverable history. Minimal identity work precedes adapters; full work/edition grouping is not required. | [#236](https://github.com/utrost/Library/issues/236) |
+| Reading apps settings | Setup URLs/instructions, validated authentication, scoped credentials where supported, connection checks, capability labels, last sync, Retry and revocation. | [#237](https://github.com/utrost/Library/issues/237) |
+| OPDS | Bounded, authenticated catalogue/search/cover/download access for owned and authorized shared books. Validate actual client/version support; OPDS acquisition does not itself synchronize progress. | [#238](https://github.com/utrost/Library/issues/238) |
+| Nextcloud EPUB Viewer | First complete browser open → read → close → progress → resume journey through a supported, versioned integration boundary. | [#239](https://github.com/utrost/Library/issues/239) |
+| Moon+ Reader | Bounded WebDAV-format and identity investigation, then opt-in read-only progress import if safe. Never modify its sync files until a separately proven write contract exists. | [#240](https://github.com/utrost/Library/issues/240) |
+| KOReader | Compatible personal progress synchronization, native position preservation and explicit document matching. Assess existing maintained companion integrations before duplicating an authority. | [#241](https://github.com/utrost/Library/issues/241) |
+| BOOX NeoReader | Bounded assessment of supported exports/APIs and an optional companion; deliver a reproducible import prototype or a concrete blocker. BOOX-to-BOOX sync is not evidence of cross-reader interoperability. | [#242](https://github.com/utrost/Library/issues/242) |
+| Continue reading | Extend Home, Book details and the native widget with supported Resume, source/time, progress and understandable failure/conflict states. | [#243](https://github.com/utrost/Library/issues/243) |
+| Activity portability | Versioned export/restore, reviewed file matching, bounded retention and user-controlled deletion; exclude credentials and avoid replaying restored positions to devices automatically. | [#244](https://github.com/utrost/Library/issues/244) |
+| Compatibility and acceptance | Versioned reader matrix, physical-device versus simulated evidence, local focused checks, scale timings and setup/troubleshooting handbook. | [#247](https://github.com/utrost/Library/issues/247) |
+
+Design state and authentication first. OPDS can ship usable acquisition while adapters are developed. Begin Moon+/NeoReader feasibility work early with explicit experiment budgets and go/no-go reports. Nextcloud EPUB Viewer is the first browser bridge; Moon+ is import-first, KOReader provides a dedicated sync adapter, and NeoReader implementation depends on evidence. Continue reading and portability consume the common state contract. No reader-specific investigation holds core delivery indefinitely; an unavailable core bridge requires an explicit scope decision.
+
+#### Synchronization contract
+
+- Store exact positions against a specific file/version with a reader-native locator and capability/version context. [Readium locators](https://readium.org/architecture/models/locators/) are a design reference, not evidence that readers share a location format.
+- Treat rename, move, identical copy, source replacement and EPUB metadata write-back separately. Titles/ISBNs cannot prove exact-location compatibility. A protocol document hash is matching evidence, never permission to access a book.
+- Handle duplicate/replayed events, offline updates, concurrent devices, clock skew, intentional backward navigation and rereading. The highest percentage is not automatically the correct current position; retain bounded recoverable prior positions.
+- Keep personal state per user, including recipients of shared books. Revalidate grants and file access on acquisition and sync operations. Owner notes/history never flow into another reader's account; previously downloaded bytes cannot be recalled by revocation.
+- Report catalogue access, downloads, progress import, exact resume and annotations independently. Show last successful synchronization and source/device; distinguish errors from offline/stale data and unsupported functionality.
+- Opening or downloading is not proof of reading, completion or time spent. Exact cross-format or cross-edition resume needs independently verified mapping; otherwise keep separate positions and explain the limitation.
+- Prefer supported APIs and upstream extensions. Authentication must fit actual clients without silently storing the main Nextcloud password in a legacy protocol. Keep credentials and raw private device data out of logs, archives and public evidence.
+
+#### Reader evidence and acceptance
+
+The [Moon+ Reader FAQ](https://www.moondownload.com/faq.html) describes OPDS and WebDAV position synchronization. Library still needs a verified adapter to interpret its private state format. [EPUB Viewer](https://github.com/devnoname120/epubviewer) retains server-side reading positions; integration must validate a stable boundary. [BOOX documentation](https://booxsupport.zendesk.com/hc/en-us/articles/10991555917204-Reading-Data-Syncing) describes synchronization within its ecosystem, not a proven Library API. [KOReader's protocol](https://github.com/koreader/koreader-sync-server) provides a dedicated progress-sync starting point. [OPDS](https://specs.opds.io/opds-1.2) covers discovery/acquisition. Recheck versions and capabilities during implementation.
+
+Acceptance uses synthetic books and disposable accounts with EPUB Viewer, KOReader, Moon+ Reader, NeoReader and another independent OPDS client. Record supported and unavailable capabilities rather than implying uniform support. Verify offline/reconnect, exact supported resume, conflicting positions, changed files, write-back, sharing/revocation, archive recovery, malformed events and per-user isolation. Measure bounded browsing/search against a synthetic 100k-book catalogue, aiming for usable responses under two seconds with immediate feedback and recorded outliers. Keep physical-device/manual accessibility results distinct from automated browser/protocol checks. Work runs locally without depending on GitHub Actions; release certification/publication remains a separate task.
+
+#### Follow-ups after core acceptance
+
+- **Annotations and notes** ([#245](https://github.com/utrost/Library/issues/245)): import supported bookmarks/highlights/notes with attribution and anchors; preview deliberate append to an existing Nextcloud note. Protect concurrent edits and shared destinations. A progress connection does not imply annotation support.
+- **Reading insights** ([#246](https://github.com/utrost/Library/issues/246)): private history, recent actual activity and optional goals/yearly summaries, with honest coverage and retention. Sparse progress events cannot establish precise reading duration.
+
+These follow-ups are linked to the epic but outside its core milestone. Reviewed full work/edition grouping, wishlists/books without files, reading-copy quality checks, text-to-speech and additional series organization remain candidates described below, not 0.5 release requirements. Their minimal identity concepts inform synchronization without requiring a catalogue redesign.
 
 **Reader fork decision:** first inspect capabilities, attempt a narrow upstream extension/API and assess collaboration. A maintained fork is a valid option if the project is abandoned, necessary integration is blocked, or its direction is incompatible. Before choosing it, assign ownership for rendering correctness, accessibility, security updates, browser compatibility, licensing and upstream synchronisation. A fork is not assumed or required by the roadmap.
 
 #### Work, edition, file and personal activity
+
+Later candidate; not a 0.5 core release requirement.
 
 Design these boundaries before cross-format grouping or shared reading state:
 
@@ -105,11 +148,15 @@ This also supports better duplicate review: explain evidence, show identifier/se
 
 #### Wishlist and books without files
 
+Later candidate; not a 0.5 core release requirement.
+
 Once the work/edition model is in place, allow records added by ISBN, title or a supported link without requiring a local publication file. Store Want to read, Borrowed or Looking for a copy status plus a recommendation/research note. Keep possession and reading status distinct. When a matching file arrives, suggest a reviewed link to the existing record rather than silently creating or merging identities. Series views can distinguish owned, read and missing-from-collection entries when series membership is known.
 
 Acceptance checks: records without files remain usable and exportable; file matching handles ambiguous editions explicitly; attaching or removing a file preserves wishlist notes and reading state; bibliographic records never imply that a file is available to open.
 
 #### Reading-copy quality checks
+
+Later candidate; not a 0.5 core release requirement.
 
 Alongside duplicate/edition review, show evidence useful for choosing a preferred reading copy: searchable text versus scanned images, table-of-contents availability, missing fonts or structural problems, language mismatches and suspected incomplete/damaged files. Treat uncertain findings as reviewable observations; file size alone is not a quality ranking. Checks are bounded and cached by file revision, and do not rewrite or delete publications.
 
@@ -117,7 +164,7 @@ Acceptance checks: known-good and damaged fixtures produce explainable findings;
 
 **Additional organisation candidates:** multiple series memberships, ordering for prequels/short stories/omnibus editions/nonnumeric parts, larger series merges and convenient position editing. These can move forward after core acceptance if capacity permits.
 
-Acceptance checks: resume works across supported sessions/devices; stale/offline events do not lose later activity; changed files and unmappable editions give understandable recovery; annotations retain usable anchors; export/restore preserves personal activity; reviewed grouping neither deletes files nor merges unrelated editions automatically.
+Acceptance for these later candidates: reviewed grouping neither deletes files nor merges unrelated editions automatically; annotations retain usable anchors where supported; export/restore preserves personal activity. Core synchronization acceptance is defined above and in #247.
 
 ### 0.6 — Explore your knowledge
 
@@ -146,7 +193,7 @@ Library should participate in the user's Nextcloud workspace. These optional sli
 | 0.4 | Unified Search | Find accessible Library books and canonical authors from Nextcloud's global search, using bounded existing catalogue queries. |
 | 0.4 | Smart Picker and link previews | Insert a book reference into supported Notes, Text, Talk or Collectives surfaces; show a permitted title/cover preview and a link to Library. |
 | 0.4 | Native Nextcloud Dashboard | Offer Up next/recently opened books, then genuine Continue reading when the reader bridge is available. Reuse Library Home data and respect widget resource budgets. |
-| 0.5 | Reader → notes | Send a selected highlight with attribution and a stable passage link to a chosen reading note; associate one note with multiple books when useful. |
+| After 0.5 core (optional) | Reader → notes | Send a selected highlight with attribution and a stable passage link to a chosen reading note; associate one note with multiple books when useful. |
 | 0.6 | Connected knowledge | Retrieve linked notes and passages together; explore references to Collectives research pages while preserving each application's access boundaries. |
 
 **Notes workflow:** Book details → Create reading note / Link existing note → choose destination → edit in Notes or Text → return through the book reference. A note may contain the user's thoughts, quotations and links to several sources. Later, the reader can offer Add highlight to note with a preview. Copying a quotation is a deliberate write to the chosen document, not a side effect of opening a book.
@@ -165,7 +212,7 @@ Interface references, checked 2026-10-20: [Notes REST API](https://github.com/ne
 
 ### Unassigned future tracks and boundaries
 
-- **Shared libraries and admin-managed roots:** the previous 0.4 allocation is superseded. Retain as a focused future release with a design for shared corrections, ownership, access revocation, personal overlays and backups. No delivery version is assigned.
+- **Expanded sharing and admin-managed roots:** groups, public links, shared corrections, personal overlays and administrator-managed roots follow the first read-only 0.4 slice. No delivery version is assigned to these expansions.
 - OPDS/device integrations, public publishing, contributor-role expansion and further provider families remain candidates. Prioritise them using actual usage and interoperability evidence.
 - **Non-goals for 0.3:** provider/LLM enrichment, full Library export, true reader progress and semantic discovery. The future roadmap must not expand the current release gate.
 - Release each slice only with migrations, recovery, ownership, performance and human workflow acceptance appropriate to its new responsibilities. The first implementation after 0.3 is the one-book metadata-completion preview; experiments may proceed separately without turning into hidden release dependencies.
@@ -372,3 +419,7 @@ Prefer this order unless testing says otherwise:
 That keeps Library faithful to its core idea: files stay in Nextcloud, metadata improvements stay inspectable, and user corrections stay safe.
 
 Latest author assignment implementation and developer verification: 0.3-alpha.2 report.
+
+## Alpha.6 source checkpoint — 2026-11-08
+
+The expanded user-approved 0.4 scope includes the Nextcloud integrations and previously deferred classifications, genre hierarchy/starter vocabulary and reviewed EPUB write-back. Source implementation and remaining acceptance are listed in [0.4 implementation status](0.4-implementation-status.md). This supersedes earlier deferral language for these features only. Installed development is alpha.7; no stable 0.4 publication or functional acceptance is claimed.

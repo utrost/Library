@@ -1,0 +1,249 @@
+<?php
+declare(strict_types=1);
+namespace OCA\Library\Service;
+use OCA\Library\WriteBack\EpubMetadataWriter;
+use OCP\Files\{File,IAppData,IRootFolder,NotFoundException};
+use OCP\Files\SimpleFS\{ISimpleFolder,ISimpleFile};
+use OCP\{IDBConnection,ITempManager,IURLGenerator};
+use OCP\Lock\ILockingProvider;
+use OCA\Library\Exception\MetadataConflictException;
+
+/** Reviewed source writes with retained originals and identity checks on a locked r+ stream. */
+final class WriteBackService {
+    public function __construct(private IDBConnection $db,private IAppData $appData,private IRootFolder $root,private ITempManager $temps,private BookAccessService $access,private ItemService $items,private EpubMetadataWriter $writer,private ILockingProvider $locks,private ScanChangeJournal $journal,private IURLGenerator $urls,private ChangeHistoryService $history) {}
+    private function rows(string $sql,array $params=[]): array { $r=$this->db->executeQuery($sql,$params);try { return $r->fetchAll(); } finally { $r->closeCursor(); } }
+    private function folder(string $uid): ISimpleFolder {
+        $name='writeback-'.hash('sha256',$uid);
+        try { return $this->appData->getFolder($name); } catch (NotFoundException) { try { return $this->appData->newFolder($name); } catch (\Throwable) { return $this->appData->getFolder($name); } }
+    }
+    public function writableFile(string $uid,int $id): File {
+        foreach ($this->root->getUserFolder($uid)->getById($id) as $file) if ($file instanceof File && $file->isReadable() && $file->isUpdateable()) {
+            // Seekability alone is insufficient: DAV/object-store/encryption wrappers can
+            // buffer locally and commit on fclose, after verification/rollback has ended.
+            // Refuse them before even opening r+ (which itself may upload on close).
+            if (!$file->getStorage()->isLocal() || $file->isEncrypted()) throw new \DomainException('storage_not_supported');
+            return $file;
+        }
+        throw new \OutOfBoundsException('not_found');
+    }
+    private function job(string $uid,string $id): array {
+        if (!preg_match('/^[a-f0-9]{32}$/D',$id)) throw new \OutOfBoundsException();
+        $row=$this->rows('SELECT * FROM *PREFIX*library_writeback_jobs WHERE user_id=? AND id=?',[$uid,$id])[0] ?? null;
+        if (!$row) throw new \OutOfBoundsException();$row['data']=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);return $row;
+    }
+    private function save(array $job,string $status,array $data): void {
+        $this->db->beginTransaction();
+        try {
+            $this->db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET id=id WHERE user_id=? AND id=?',[$job['user_id'],$job['id']]);
+            $current=$this->job($job['user_id'],$job['id']);
+            $this->db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET status=?,payload=?,expires_at=? WHERE user_id=? AND id=?',[$status,json_encode($data,JSON_THROW_ON_ERROR),time()+604800,$job['user_id'],$job['id']]);
+            if ($status==='restored') $this->db->executeStatement("UPDATE *PREFIX*library_provider_files SET status='restored',reason='' WHERE id=? AND user_id=?",[$job['id'],$job['user_id']]);
+            if ($current['status']!==$status && in_array($status,['applied','restored','rolled_back','recovery_required'],true)) $this->history->sourceWrite($job['user_id'],(int)$job['item_id'],$job['id'],$status,$data['review']);
+            $this->db->commit();
+        } catch (\Throwable $e) { $this->db->rollBack();throw $e; }
+    }
+    /** Copy an already-authorized stream; never buffer an entire book in PHP memory. */
+    private function copy($source,$target,int $limit=EpubMetadataWriter::MAX_BYTES): int {
+        if (!is_resource($source) || !is_resource($target)) throw new \RuntimeException('stream_unavailable');
+        $bytes=stream_copy_to_stream($source,$target,$limit+1);
+        if ($bytes===false) throw new \RuntimeException('read_failed');
+        if ($bytes>$limit) throw new \LengthException('file_limit');
+        // Optimized file-to-file copies need not set EOF until another read.
+        $tail=fread($source,1);
+        if ($tail===false) throw new \RuntimeException('read_failed');
+        if ($tail!=='' || !feof($source)) throw new \LengthException('file_limit');
+        if (!fflush($target)) throw new \RuntimeException('write_failed');return $bytes;
+    }
+    private function keep(string $uid,string $name,string $path,int $limit=EpubMetadataWriter::MAX_BYTES): void {
+        $file=$this->folder($uid)->newFile($name);$source=fopen($path,'rb');$target=$file->write();
+        try { $this->copy($source,$target,$limit); } finally { if (is_resource($source)) fclose($source);if (is_resource($target)) fclose($target); }
+    }
+    public function eligible(string $uid,int $fileId): bool {
+        try {
+            $file=$this->writableFile($uid,$fileId);
+            return in_array(strtolower(pathinfo($file->getName(),PATHINFO_EXTENSION)),['epub','pdf'],true)
+                && $file->getSize()<=EpubMetadataWriter::MAX_BYTES;
+        } catch (\OutOfBoundsException|\DomainException|\OCP\Files\NotFoundException|\OCP\Files\NotPermittedException) { return false; }
+    }
+
+    public function preview(string $uid,int $itemId,array $fields,?array $intent=null): array {
+        $lock='library-writeback:'.substr(hash('sha256',$uid),0,46);$this->locks->acquireLock($lock,ILockingProvider::LOCK_EXCLUSIVE);
+        $id=$intent['id'] ?? bin2hex(random_bytes(16));$original=$this->temps->getTemporaryFile('.epub');$candidate=$this->temps->getTemporaryFile('.epub');
+        $stagingStarted=false; $insertStarted=false;
+        try {
+            if ($intent !== null) {
+                try { return $this->publicJob($this->job($uid,$id)); } catch (\OutOfBoundsException) {
+                    // A worker can stop after staging but before inserting its job. Only
+                    // a confirmed missing job authorizes removing its private staging files.
+                    foreach (['original','candidate'] as $kind) {
+                        try { $this->folder($uid)->getFile($id.'-'.$kind.'.epub')->delete(); } catch (NotFoundException) {}
+                    }
+                }
+            }
+            // Five retained originals bound per-account staging to 1.25 GiB.
+            if ((int)$this->rows('SELECT COUNT(*) AS n FROM *PREFIX*library_writeback_jobs WHERE user_id=? AND sync_run_id IS NULL',[$uid])[0]['n']>=5) throw new \DomainException('backup_limit');
+            $item=$this->access->require($uid,$itemId);$file=$this->writableFile($uid,(int)$item['fileId']);
+            if (in_array('authors',$fields,true) && !in_array($item['authorSyncStatus'],[0,2],true)) throw new \DomainException('authors_not_ready');
+            $format=strtolower(pathinfo($file->getName(),PATHINFO_EXTENSION));
+            if ($intent !== null && ($item['metadataRevision']!==$intent['revision'] || (int)$file->getId()!==$intent['fileId'] || $file->getEtag()!==$intent['etag'])) throw new MetadataConflictException('source_changed');
+            if (!($format==='epub' || ($intent !== null && $format==='pdf')) || $file->getSize()>EpubMetadataWriter::MAX_BYTES) throw new \DomainException('unsupported_epub');
+            $etag=$file->getEtag();
+            if ($intent !== null && $etag!==$intent['etag']) throw new MetadataConflictException('source_changed');
+            $source=$file->fopen('rb');$target=fopen($original,'wb');
+            try { $this->copy($source,$target); } finally { if (is_resource($source)) fclose($source);fclose($target); }
+            if (!copy($original,$candidate)) throw new \RuntimeException('staging_failed');
+            $patch=$intent['patch'] ?? null;
+            if (isset($intent['ocrResult'])) {
+                $returned = $intent['ocrResult'];
+                if (!$returned instanceof File || $format !== 'pdf' || !hash_equals($intent['sourceHash'],hash_file('sha256',$original))) throw new MetadataConflictException('source_changed');
+                $input=$returned->fopen('rb'); $output=fopen($candidate,'wb');
+                try { $this->copy($input,$output); } finally { if (is_resource($input)) fclose($input); fclose($output); }
+                if (!hash_equals($intent['targetHash'],hash_file('sha256',$candidate))) throw new MetadataConflictException('return_changed');
+                $review=['ocr'=>['before'=>'Original PDF','after'=>'Reviewed searchable PDF']];
+            } else $review=$format==='pdf' ? \OCA\Library\WriteBack\PdfMetadataWriter::prepare($candidate,$patch) : $this->writer->prepare($candidate,$item,$fields,$patch);
+            $stagingStarted=true;
+            try {
+                $this->keep($uid,$id.'-original.epub',$original);$this->keep($uid,$id.'-candidate.epub',$candidate);
+                $payload=['fileId'=>(int)$file->getId(),'name'=>$file->getName(),'etag'=>$etag,'revision'=>$item['metadataRevision'],'sourceHash'=>hash_file('sha256',$original),'targetHash'=>hash_file('sha256',$candidate),'review'=>$review,'confirmUntil'=>time()+($intent ? 604800 : 900)];
+                $insertStarted=true;
+                $q=$this->db->getQueryBuilder();$q->insert('library_writeback_jobs')->values(array_map(fn($v)=>$q->createNamedParameter($v),['id'=>$id,'user_id'=>$uid,'item_id'=>$itemId,'status'=>'preview','payload'=>json_encode($payload,JSON_THROW_ON_ERROR),'created_at'=>time(),'expires_at'=>time()+604800]))->executeStatement();
+                return $this->publicJob($this->job($uid,$id));
+            } catch (\Throwable $e) {
+                if ($stagingStarted && $insertStarted) {
+                    try { $this->job($uid,$id); }
+                    catch (\OutOfBoundsException) { $insertStarted=false; }
+                    catch (\Throwable) { /* An uncertain commit must retain its recovery copy. */ }
+                }
+                if ($stagingStarted && !$insertStarted) foreach (['original','candidate'] as $kind) try { $this->folder($uid)->getFile($id.'-'.$kind.'.epub')->delete(); } catch (NotFoundException) {}
+                throw $e;
+            } catch (\Throwable $e) {
+                if (!$this->syncReceipt($uid,$id)) foreach (['original','candidate'] as $kind) {
+                    try { $this->folder($uid)->getFile($id.'-'.$kind.'.epub')->delete(); } catch (NotFoundException) {}
+                }
+                throw $e;
+            }
+        } finally { @unlink($original);@unlink($candidate);$this->locks->releaseLock($lock,ILockingProvider::LOCK_EXCLUSIVE); }
+    }
+    private function publicJob(array $job): array {
+        $p=$job['data'];return ['id'=>$job['id'],'status'=>$job['status'],'name'=>$p['name'],'review'=>$p['review'],'confirmUntil'=>$p['confirmUntil'],'reconciliationPending'=>$p['reconciliationPending'] ?? false,'itemId'=>(int)$job['item_id'],'expiresAt'=>(int)$job['expires_at'],'backupUrl'=>$this->urls->linkToRoute('library.write_back.backup',['id'=>$job['id']])];
+    }
+    public function list(string $uid,int $itemId): array {
+        if ($itemId>0 && !$this->items->findItem($uid,$itemId)) throw new \OutOfBoundsException();
+        $rows=$this->rows('SELECT * FROM *PREFIX*library_writeback_jobs WHERE user_id=? AND sync_run_id IS NULL'.($itemId>0 ? ' AND item_id=?' : '').' ORDER BY created_at DESC LIMIT 5',$itemId>0 ? [$uid,$itemId] : [$uid]);
+        return array_map(function($row) { $row['data']=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);return $this->publicJob($row); },$rows);
+    }
+    private function digest($stream,int $limit=EpubMetadataWriter::MAX_BYTES): string { if (fseek($stream,0)!==0) throw new \DomainException('storage_not_seekable');$hash=hash_init('sha256');$count=hash_update_stream($hash,$stream,$limit+1);if ($count>$limit || !feof($stream)) throw new \LengthException('file_limit');return hash_final($hash); }
+    /** Both Apply and recovery keep one exclusive file stream open through compare/write/verification. */
+    public function apply(string $uid,string $id,bool $restore=false,bool $batch=false): array {
+        $lock='library-writeback:'.substr(hash('sha256',$uid),0,46);$this->locks->acquireLock($lock,ILockingProvider::LOCK_EXCLUSIVE);$stream=null;$file=null;$mutated=false;
+        try {
+            $job=$this->job($uid,$id);$p=$job['data'];$status=$job['status'];
+            if (isset($p['sync']) && !$batch) throw new \DomainException('use_sync_run');
+            $limit=$p['limit'] ?? EpubMetadataWriter::MAX_BYTES;
+            if (!$restore && $status==='applied' || $restore && $status==='restored') return $batch ? ['id'=>$id,'status'=>$status] : $this->publicJob($job);
+            if ($batch && !$restore && $status==='rolled_back' && $p['confirmUntil']>=time()) $status='writing';
+            if ($restore ? !in_array($status,['applied','writing','recovery_required'],true) : !in_array($status,['preview','writing'],true)) throw new \DomainException('invalid_transition');
+            if (!$restore && $status==='preview' && $p['confirmUntil']<time()) throw new MetadataConflictException('preview_expired');
+            $item=$this->access->require($uid,(int)$job['item_id']);
+            if ((int)$item['fileId']!==($p['primaryId'] ?? $p['fileId']) || (!$restore && $status==='preview' && !hash_equals($item['metadataRevision'],$p['revision']))) throw new MetadataConflictException('metadata_changed');
+            $file=$this->writableFile($uid,$p['fileId']);
+            if (!$restore && $status==='preview' && $file->getEtag()!==$p['etag']) throw new MetadataConflictException('source_changed');
+            // Nextcloud holds an exclusive mandatory lock for the lifetime of r+.
+            // r+ does not truncate, so all checks precede the first changed byte.
+            $stream=$file->fopen('r+');if (!is_resource($stream) || !stream_get_meta_data($stream)['seekable']) throw new \DomainException('storage_not_seekable');
+            $fresh=$this->writableFile($uid,$p['fileId']);
+            if ((isset($p['path']) && $p['path']!==$fresh->getPath()) || $fresh->getId()!==$file->getId() || $fresh->getPath()!==$file->getPath()) throw new MetadataConflictException('source_changed');
+            $actual=$this->digest($stream,$limit);$desired=$restore ? $p['sourceHash'] : $p['targetHash'];
+            if ($actual===$desired && $status!=='preview') { $mutated=true;$this->save($job,$restore ? 'restored' : 'applied',$p);return $batch ? ['id'=>$id,'status'=>$this->job($uid,$id)['status']] : $this->publicJob($this->job($uid,$id)); }
+            if (!$restore && $status==='writing' && !hash_equals($item['metadataRevision'],$p['revision'])) throw new MetadataConflictException('metadata_changed');
+            $expected=$restore ? $p['targetHash'] : $p['sourceHash'];
+            // Interrupted writes never authorize overwriting unexplained bytes; backup download remains available.
+            if (!hash_equals($expected,$actual)) throw new MetadataConflictException('source_changed');
+            $input=$this->folder($uid)->getFile($id.($restore ? '-original.epub' : '-candidate.epub'))->read();
+            if (!is_resource($input)) throw new \RuntimeException('backup_unavailable');
+            try {
+                // Verify retained bytes before touching the live source, including our recovery copy.
+                if (!hash_equals($desired,$this->digest($input,$limit))) throw new \DomainException('backup_changed');
+                if (fseek($input,0)!==0) throw new \DomainException('backup_changed');
+                if (!$restore) {
+                    $original=$this->folder($uid)->getFile($id.'-original.epub')->read();
+                    try { if (!is_resource($original) || !hash_equals($p['sourceHash'],$this->digest($original,$limit))) throw new \DomainException('backup_changed'); }
+                    finally { if (is_resource($original)) fclose($original); }
+                }
+                if (!$restore && isset($p['sync'])) {
+                    $current=$this->access->require($uid,(int)$job['item_id']);
+                    if ($current['metadataRevision']!==$p['revision'] ||
+                        array_intersect_key($this->writer->proposed($current),$p['values'])!==$p['values']) throw new MetadataConflictException('metadata_changed');
+                    $this->writableFile($uid,$p['fileId']);
+                }
+                $this->save($job,'writing',$p);
+                if (fseek($stream,0)!==0) throw new \DomainException('storage_not_seekable');
+                $mutated=true;$bytes=$this->copy($input,$stream,$limit);
+                if (!ftruncate($stream,$bytes) || !fflush($stream) || !hash_equals($desired,$this->digest($stream,$limit))) throw new \RuntimeException('write_failed');
+            } finally { fclose($input); }
+            $this->save($job,$restore ? 'restored' : 'applied',$p);
+            return $batch ? ['id'=>$id,'status'=>$this->job($uid,$id)['status']] : $this->publicJob($this->job($uid,$id));
+        } catch (\Throwable $e) {
+            if ($mutated && isset($job,$p)) {
+                // Best-effort rollback uses the same locked stream, never a path-based replacement.
+                try {
+                    $backup=$this->folder($uid)->getFile($id.'-original.epub')->read();
+                    try { if (!is_resource($backup) || !hash_equals($p['sourceHash'],$this->digest($backup,$limit)) || fseek($backup,0)!==0 || fseek($stream,0)!==0) throw new \RuntimeException();$bytes=$this->copy($backup,$stream,$limit);if (!ftruncate($stream,$bytes) || !fflush($stream) || $this->digest($stream,$limit)!==$p['sourceHash']) throw new \RuntimeException(); }
+                    finally { if (is_resource($backup)) fclose($backup); }
+                    $this->save($job,'rolled_back',$p);
+                } catch (\Throwable) { $this->save($job,'recovery_required',$p); }
+                return $batch ? ['id'=>$id,'status'=>$this->job($uid,$id)['status']] : $this->publicJob($this->job($uid,$id));
+            }
+            throw $e;
+        } finally {
+            try {
+            if (is_resource($stream)) fclose($stream);
+            if ($file && $mutated) {
+                try { $file->getStorage()->getUpdater()->update($file->getInternalPath());$this->journal->recordNodePath($file->getPath(),false,$file->getMimeType()); }
+                catch (\Throwable) { if (isset($job,$p)) { $current=$this->job($uid,$id);$p['reconciliationPending']=true;$this->save($job,$current['status'],$p); } }
+            }
+            } finally { $this->locks->releaseLock($lock,ILockingProvider::LOCK_EXCLUSIVE); }
+        }
+    }
+    public function syncReceipt(string $uid,string $id): ?array {
+        try { $job=$this->job($uid,$id); } catch (\OutOfBoundsException) { return null; }
+        return $job;
+    }
+
+    /** Serialize staging and budget decisions with all other writes for this owner. */
+    public function retainSync(string $uid,int $item,string $id,array $payload,string $original,string $candidate,int $budget): void {
+        $lock='library-writeback:'.substr(hash('sha256',$uid),0,46);
+        $this->locks->acquireLock($lock,ILockingProvider::LOCK_EXCLUSIVE);
+        try {
+            if ($this->syncReceipt($uid,$id)) return;
+            $bytes=filesize($original)+filesize($candidate);
+            $used=(int)$this->rows('SELECT SUM(COALESCE(retained_bytes,268435456)) AS n FROM *PREFIX*library_writeback_jobs WHERE user_id=?',[$uid])[0]['n'];
+            if ($bytes+$used>$budget) throw new \LengthException('backup_budget');
+            foreach (['original','candidate'] as $kind) {
+                try { $this->folder($uid)->getFile($id.'-'.$kind.'.epub')->delete(); } catch (NotFoundException) {}
+            }
+            $this->keep($uid,$id.'-original.epub',$original,$payload['limit']);
+            $this->keep($uid,$id.'-candidate.epub',$candidate,$payload['limit']);
+            $this->db->executeStatement('INSERT INTO *PREFIX*library_writeback_jobs (id,user_id,item_id,status,payload,created_at,expires_at,retained_bytes,sync_run_id) VALUES (?,?,?,?,?,?,?,?,?)',
+                [$id,$uid,$item,'preview',json_encode($payload,JSON_THROW_ON_ERROR),time(),time()+604800,$bytes,$payload['syncRun']]);
+        } finally { $this->locks->releaseLock($lock,ILockingProvider::LOCK_EXCLUSIVE); }
+    }
+
+    public function releaseSyncCandidate(string $uid,string $id): void {
+        $job=$this->job($uid,$id);
+        if (!isset($job['data']['sync']) || !in_array($job['status'],['applied','restored'],true)) return;
+        try { $this->folder($uid)->getFile($id.'-candidate.epub')->delete(); } catch (NotFoundException) {}
+        $this->db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET retained_bytes=? WHERE id=? AND user_id=?',
+            [$job['data']['sourceBytes'],$id,$uid]);
+    }
+
+    public function backupFormat(string $uid,string $id): string { $ext=strtolower(pathinfo($this->job($uid,$id)['data']['name'],PATHINFO_EXTENSION));return in_array($ext,['pdf','opf'],true)?$ext:'epub'; }
+    public function backup(string $uid,string $id): ISimpleFile { $job=$this->job($uid,$id);if (isset($job['data']['sync'])) $this->writableFile($uid,$job['data']['fileId']);return $this->folder($uid)->getFile($id.'-original.epub'); }
+    public function delete(string $uid,string $id,bool $expired=false): void {
+        $lock='library-writeback:'.substr(hash('sha256',$uid),0,46);$this->locks->acquireLock($lock,ILockingProvider::LOCK_EXCLUSIVE);
+        try { $job=$this->job($uid,$id);if (isset($job['data']['sync']) && !$expired) throw new \DomainException('use_sync_run');if (in_array($job['status'],['writing','recovery_required'],true)) throw new \DomainException('recovery_required');foreach (['original','candidate'] as $kind) try { $this->folder($uid)->getFile($id.'-'.$kind.'.epub')->delete(); } catch (NotFoundException) {}$this->db->executeStatement('DELETE FROM *PREFIX*library_writeback_jobs WHERE user_id=? AND id=?',[$uid,$id]); }
+        finally { $this->locks->releaseLock($lock,ILockingProvider::LOCK_EXCLUSIVE); }
+    }
+    public function expire(): void { foreach ($this->rows("SELECT id,user_id FROM *PREFIX*library_writeback_jobs WHERE expires_at<? AND status NOT IN ('writing','recovery_required') AND (sync_run_id IS NULL OR NOT EXISTS (SELECT 1 FROM *PREFIX*library_file_sync_rows sr WHERE sr.run_id=sync_run_id AND sr.item_id=*PREFIX*library_writeback_jobs.item_id AND sr.status IN ('recovery_required','restore_failed','restore_pending','pending'))) ORDER BY expires_at LIMIT 5",[time()]) as $job) $this->delete($job['user_id'],$job['id'],true); }
+    public function deleteAccount(string $uid): void { try { $this->folder($uid)->delete(); } catch (NotFoundException) {} }
+}

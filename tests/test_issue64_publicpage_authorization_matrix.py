@@ -45,9 +45,11 @@ def test_representative_app_surfaces_delegate_authorization_to_user_scoped_servi
     matrix = {
         "roots": [
             "saveRoot(\n                    $user->getUID()",
-            "updateRoot(\n                $user->getUID()",
-            "setRootEnabled($user->getUID(), $rootId, $enabled)",
-            "deleteRoot($user->getUID(), $rootId)",
+            "$uid = $user->getUID()",
+            "withRootLock($uid, $rootId",
+            "updateRoot($uid, $rootId, $path",
+            "setRootEnabled($uid, $rootId, $enabled)",
+            "deleteRoot($uid, $rootId)",
         ],
         "collections": [
             "saveCollection(\n                $user->getUID()",
@@ -90,9 +92,9 @@ def test_representative_app_surfaces_delegate_authorization_to_user_scoped_servi
             "forgetMissingItem($user->getUID(), $itemId)",
         ],
         "covers": [
-            "findItem($userId, $itemId)",
-            "findFileIdForItem($userId, $itemId)",
-            "findUserFileById($userId, $fileId)",
+            "findCoverSource($userId, $itemId)",
+            "findUserFileById($userId, (int)$source['file_id'])",
+            "$file->isReadable()",
             "setManualCoverOverride($user->getUID(), $itemId",
             "clearManualCoverOverride($user->getUID(), $itemId)",
             "coverRefreshItemIds(\n                    $user->getUID()",
