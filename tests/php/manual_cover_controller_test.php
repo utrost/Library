@@ -42,11 +42,14 @@ namespace OCA\Library\Service {
     class ItemService {
         public array $calls = [];
         public array $clearCalls = [];
-        public function setManualCoverOverride(string $userId, int $itemId, ?string $data, ?string $mime): void {
+        public bool $itemAvailable = true;
+        public function setManualCoverOverride(string $userId, int $itemId, ?string $data, ?string $mime): bool {
             $this->calls[] = compact('userId', 'itemId', 'data', 'mime');
+            return $this->itemAvailable;
         }
-        public function clearManualCoverOverride(string $userId, int $itemId): void {
+        public function clearManualCoverOverride(string $userId, int $itemId): bool {
             $this->clearCalls[] = compact('userId', 'itemId');
+            return $this->itemAvailable;
         }
     }
     class ArchiveCoverService {}
@@ -140,6 +143,10 @@ namespace {
         $revertResponse = $controller->revert(7);
         expectController($itemService->clearCalls === [['userId' => 'example-user', 'itemId' => 7]], 'revert clears the manual cover once');
         expectController($revertResponse->url === '/items/?details=7&coverRefresh=1', 'revert redirects through a cache-busting detail render');
+
+        $itemService->itemAvailable = false;
+        expectController($controller->override(7)->url === '/items/?details=7', 'unavailable item skips upload cache refresh');
+        expectController($controller->revert(7)->url === '/items/?details=7', 'unavailable item skips revert cache refresh');
     } finally {
         unset($_FILES['coverOverrideFile']);
         @unlink($tmp);
