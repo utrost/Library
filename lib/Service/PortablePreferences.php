@@ -30,7 +30,7 @@ final class PortablePreferences {
             $v=json_decode($raw,true,32,JSON_THROW_ON_ERROR);if (!is_array($v) || ($v['version'] ?? null)!==1) throw new \InvalidArgumentException('pattern_version');
             if (str_starts_with($key,'inference_folder_rule_')) {
                 $this->definition($v['definition'] ?? null);$folder=InferenceFolderRuleStore::folder($v['folder'] ?? null);if ($folder===null || !is_string($data['rootPath'] ?? null)) throw new \InvalidArgumentException('folder_rule');
-                $r=$this->db->executeQuery('SELECT id FROM *PREFIX*library_roots WHERE user_id=? AND path=? ORDER BY id LIMIT 2',[$uid,$data['rootPath']]);$roots=$r->fetchAll();$r->closeCursor();if (count($roots)!==1) throw new \DomainException('destination_shelf_required');
+                $r=$this->db->executeQuery('SELECT id FROM *PREFIX*library_roots WHERE user_id=? AND path_hash=? ORDER BY id LIMIT 2',[$uid,hash('sha256',$data['rootPath'])]);$roots=$r->fetchAll();$r->closeCursor();if (count($roots)!==1) throw new \DomainException('destination_shelf_required');
                 $home=$this->files->getUserFolder($uid);$rootPath=ltrim($data['rootPath'],'/');
                 $root=$rootPath==='' ? $home : $home->get($rootPath);
                 if (!$root instanceof \OCP\Files\Folder) throw new \DomainException('destination_folder_required');
