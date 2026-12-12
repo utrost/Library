@@ -6,6 +6,8 @@
 
 ## 0.5.0-rc.3 — release candidate preparation
 
+- Generate covers from large non-solid comics with per-image limits, read local ZIP-based books in place, and send page one first for large local PDF previews.
+
 - Review file-write status in Book details and choose individual files when a bulk sync encounters conflicts. Declined companions keep their original bytes through apply and restore.
 - Retry an unavailable inference history while retaining selected fields. Catalogue bulk selection now has a dedicated owner.
 - Build frontend assets from locked dependencies and check the packaged JavaScript against the build and inventory. Release verification includes a populated Store upgrade.
