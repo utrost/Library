@@ -23,19 +23,19 @@ def test_folder_filter_has_a_user_scoped_safe_prefix_index():
 
 
 def test_folder_filter_remains_a_sargable_exact_or_escaped_prefix_lookup():
-    service = read("lib/Service/ItemService.php")
+    service = read("lib/Service/CatalogueQueryService.php")
     method = service.split("private function folderFileIdSubquery", 1)[1].split("private function applyCatalogueFilters", 1)[0]
     assert "`*PREFIX*library_files` `folder_filter`" in method
     assert "`folder_filter`.`user_id`" in method
     assert "`folder_filter`.`cached_path` =" in method
-    assert "`folder_filter`.`cached_path` LIKE" in method
+    assert "->like('folder_filter.cached_path', $prefixParameter)" in method
     assert "escapeLikeParameter($folderPrefix) . '%'" in method
     assert "LOWER(folder_filter.cached_path)" not in method
     assert "CONCAT(" not in method
 
 
 def test_folder_filter_constrains_items_with_a_file_id_subquery_to_avoid_title_scan():
-    service = read("lib/Service/ItemService.php")
+    service = read("lib/Service/CatalogueQueryService.php")
     filters = service.split("private function applyCatalogueFilters", 1)[1].split("if (array_key_exists('taggedFileIds'", 1)[0]
     assert "$this->folderFileIdSubquery($qb, $userId, $folder)" in filters
     assert "$qb->createFunction($this->folderFileIdSubquery($qb, $userId, $folder))" in filters
@@ -58,7 +58,7 @@ def test_folder_suggestions_route_controller_state_and_minimum_contract():
 
 
 def test_folder_suggestions_use_the_path_index_and_return_directories():
-    service = read("lib/Service/ItemService.php")
+    service = read("lib/Service/CatalogueQueryService.php")
     method = service.split("public function folderSuggestions", 1)[1].split("public function yearSuggestions", 1)[0]
     assert "mb_strlen($query) < 3" in method
     assert "->from('library_files', 'folder_suggestion')" in method

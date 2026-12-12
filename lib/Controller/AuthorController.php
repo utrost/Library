@@ -28,7 +28,9 @@ final class AuthorController extends Controller {
     public function update(int $authorId): JSONResponse {
         return $this->respond(function ($uid) use ($authorId) {
             $fields = [];
-            foreach (['display_name','sort_name','given_name','family_name'] as $field) $fields[$field] = $this->text($field);
+            foreach (['display_name','sort_name','given_name','family_name'] as $field) {
+                if ($this->request->getParam($field) !== null) $fields[$field] = $this->text($field);
+            }
             $this->authors->profile($uid, $authorId); // Authorize before decoding an upload.
             if ($this->request->getParam('biography', null) !== null) $fields['biography'] = $this->text('biography');
             $upload = $_FILES['photo'] ?? null;

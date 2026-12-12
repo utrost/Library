@@ -380,9 +380,14 @@ if ($mode==='genres') {
  $genres->assign($uid,$id,$nodes[0],true);$genres->assign($uid,$id,$nodes[7],true);
  $catalogue=$items->queryCatalogue($uid,['genreId'=>(string)$nodes[0]],['page'=>1,'limit'=>50,'deferTotal'=>true],false);
  check(count(array_filter($catalogue['items'],fn($book)=>$book['id']===$id))===1,'parent genre browsing does not duplicate multiply assigned books');
+ $counts=fn()=>array_map('intval',array_column($genres->directory($uid,$prefix)['genres'],'book_count','id'));
+ check($counts()[$nodes[0]]===1,'directory counts a book assigned to both ancestor and descendant once');
  $genres->assign($uid,$id,$nodes[0],false);$previews=service('DirectoryPreviewService')->books($uid,[$nodes[0]],'genre');check(count($previews[$nodes[0]] ?? [])===1 && (int)$previews[$nodes[0]][0]['id']===$id,'parent previews include books assigned only to a subgenre');
+ check($counts()[$nodes[0]]===1,'directory includes descendant-only assignments');
  $branch=$genres->genre($uid,$nodes[3]);$genres->updateHierarchy($uid,$nodes[3],$branch['display_name'],null,(int)$branch['treeRevision']);
  check(count($genres->descendants($uid,$nodes[0])['genres'])===2,'moving a branch removes old ancestor links');check(count($genres->descendants($uid,$nodes[3])['genres'])===4,'moving a branch retains internal descendants');
+ $movedCounts=$counts();
+ check($movedCounts[$nodes[0]]===0 && $movedCounts[$nodes[3]]===1,'directory counts follow a branch move and include empty genres');
  $custom=$genres->create($uid,'Space opera');$customParent=$genres->create($uid,$prefix.' custom parent');$genres->updateHierarchy($uid,(int)$custom['id'],$custom['display_name'],(int)$customParent['id'],(int)$genres->genre($uid,(int)$custom['id'])['treeRevision']);
  $starter=$genres->starter($uid,'space-opera');check((int)$starter['id']===(int)$custom['id'] && (int)$starter['parent_id']===(int)$customParent['id'],'starter reuses custom identity without moving it');
  $starter=$genres->starter($uid,'cozy-mystery');$again=$genres->starter($uid,'cozy-mystery');check($starter['id']===$again['id'],'starter creation is idempotent');check($genres->genre($uid,(int)$starter['parent_id'])['display_name']==='Mystery','starter includes its parent');exit;

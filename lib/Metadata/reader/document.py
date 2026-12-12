@@ -1,6 +1,7 @@
 """Read document-level evidence, then derive catalogue values. All processing is local."""
 
 import argparse
+from datetime import date
 import hashlib
 import json
 import posixpath
@@ -381,6 +382,13 @@ def pdf(record, path, inspect_pages):
 
 
 def pdf_history_date(value):
+    # Some PDF Info dictionaries use compact calendar dates without the PDF prefix.
+    if re.fullmatch(r"[0-9]{4}(?:[0-9]{2}){0,2}", value):
+        try:
+            date(int(value[:4]), int(value[4:6] or 1), int(value[6:8] or 1))
+        except ValueError:
+            return value
+        value = "D:" + value
     match = re.fullmatch(
         r"D:(\d{4})(\d{2})?(\d{2})?(\d{2})?(\d{2})?(\d{2})?(Z|[+-]\d{2}(?:'?\d{2}'?)?)?",
         value,
@@ -459,6 +467,13 @@ def normalized(record, package=None):
             "subject": "subjects",
             "date": "publicationDate",
         }.get(local, local)
+        key = {
+            "{http://prismstandard.org/namespaces/basic/2.0/}number": "printedIssue",
+            "{http://prismstandard.org/namespaces/basic/2.0/}publicationName": "publication",
+            "{https://github.com/utrost/Library/ns/metadata/1/}coverDateLabel": "coverDateLabel",
+            "{https://github.com/utrost/Library/ns/metadata/1/}coverDateEnd": "coverDateEnd",
+            "{https://github.com/utrost/Library/ns/metadata/1/}collectionPosition": "seriesNumber",
+        }.get(field,key)
         if field.startswith("/"):
             key = {
                 "/Title": "title",
@@ -488,7 +503,7 @@ def normalized(record, package=None):
                 if (
                     key == "fileHistory"
                     and isinstance(value, str)
-                    and value.startswith("D:")
+                    and (value.startswith("D:") or field in ("/CreationDate", "/ModDate"))
                 ):
                     value = pdf_history_date(value)
                 put(key, value, idx)
@@ -512,7 +527,7 @@ def catalogue(record):
         "publisher",
         "publicationDate",
         "language",
-        "description",
+        "description", "printedIssue", "publication", "coverDateLabel", "coverDateEnd", "seriesNumber",
     )
     output = {key: normal[key][0]["value"] for key in simple if normal.get(key)}
     for key in ("authors", "subjects", "classifications"):
@@ -570,6 +585,15 @@ def catalogue(record):
                     )
         if not identifiers:
             del output["identifiers"]
+    if normal.get("language"):
+        output["language"] = "; ".join(v["value"] for v in normal["language"])
+    for value in normal.get("identifier", []):
+        match = re.fullmatch(r"(ASIN|GGKEY|ISSN|ISBN):(.+)",value["value"],re.I)
+        if match:
+            scheme, code = match[1].lower(), match[2]
+            ids = output.setdefault("identifiers", [])
+            if not any(i["scheme"]==scheme and i["displayValue"]==code for i in ids):
+                ids.append({"scheme":scheme,"displayValue":code,"userEdited":False})
     if normal.get("genres"):
         output["genre"] = normal["genres"][0]["value"]
     return output

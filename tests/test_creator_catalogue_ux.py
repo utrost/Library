@@ -21,7 +21,7 @@ def test_page_controller_accepts_creator_filter_without_eager_creator_payload():
 
 
 def test_item_service_filters_exact_creator_without_building_eager_creator_facets():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
 
     assert "creator?:string" in service
     assert "creators:array<int, string>" in service
@@ -40,8 +40,6 @@ def test_vue_exposes_individual_creator_filter():
     assert "creator: catalogueState.activeFilters?.creator || ''" in app
     assert "Creator" in app
     assert "name=\"creator\"" in app
-    assert "All creators" in app
-    assert "v-for=\"creator in creators\"" in app
     assert "Search by author name or surname (at least 3 characters), or choose a suggested author." in app
     assert "const creatorSearch = ref(activeFilters.creator)" in app
     assert "const creatorSuggestions = computed(() => remoteCreatorSuggestions.value || [])" in app

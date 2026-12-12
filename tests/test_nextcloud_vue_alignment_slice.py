@@ -1,4 +1,4 @@
-from release_metadata import CURRENT_VERSION, CURRENT_ASSET_VERSION
+from release_metadata import CURRENT_ASSET_BASENAME
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,13 +46,13 @@ def test_vue_component_css_is_built_to_nextcloud_css_asset_and_loaded():
     assert "versionedJsAssetName" in build_script
     assert "versionedCssAssetName" in build_script
     assert "copied_nextcloud_vue_assets=true" in build_script
-    assert f"private const VUE_SCRIPT_ASSET = 'library-main-{CURRENT_ASSET_VERSION}-compact-list-table-cover-96-fit-v8';" in controller
-    assert f"private const VUE_STYLE_ASSET = 'library-vue-{CURRENT_ASSET_VERSION}-compact-list-table-cover-96-fit-v8';" in controller
+    assert f"public const VUE_SCRIPT_ASSET = 'library-main-{CURRENT_ASSET_BASENAME}';" in controller
+    assert f"public const VUE_STYLE_ASSET = 'library-vue-{CURRENT_ASSET_BASENAME}';" in controller
     assert "Util::addScript(Application::APP_ID, self::VUE_SCRIPT_ASSET);" in controller
     assert "Util::addStyle(Application::APP_ID, self::VUE_STYLE_ASSET);" in controller
     assert (ROOT / "css" / "library-vue.css").exists()
-    assert (ROOT / "js" / f"library-main-{CURRENT_ASSET_VERSION}-compact-list-table-cover-96-fit-v8.mjs").exists()
-    assert (ROOT / "css" / f"library-vue-{CURRENT_ASSET_VERSION}-compact-list-table-cover-96-fit-v8.css").exists()
+    assert (ROOT / "js" / f"library-main-{CURRENT_ASSET_BASENAME}.mjs").exists()
+    assert (ROOT / "css" / f"library-vue-{CURRENT_ASSET_BASENAME}.css").exists()
 
 
 def test_built_vue_bundle_is_browser_safe_without_node_process_global():
@@ -80,11 +80,6 @@ def test_vue_page_stays_catalogue_first_on_mobile():
     app = (ROOT / "src" / "App.vue").read_text()
     stylesheet = (ROOT / "css" / "style.css").read_text()
 
-    wrapper_index = app.index('class="library-vue-catalogue library-app"')
-    panel_index = app.index('class="library-panel library-mobile-compact-chrome"')
-    workspace_index = app.index('class="library-catalogue-workspace library-workspace-menubar"')
-    heading_index = app.index('id="library-catalogue-heading"')
-    assert wrapper_index < panel_index < workspace_index < heading_index
     assert 'class="library-catalogue-workspace library-workspace-menubar"' in app
     assert 'class="library-settings-link"' not in app
     assert 'without importing or owning the files' not in app

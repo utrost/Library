@@ -15,10 +15,7 @@ export function requiredPositiveIntegerEnvironment(name: string): number {
   return value
 }
 
-export async function login(page: Page): Promise<void> {
-  const user = requiredEnvironment('PW_USER')
-  const password = requiredEnvironment('PW_PASSWORD')
-
+export async function login(page: Page, user = requiredEnvironment('PW_USER'), password = requiredEnvironment('PW_PASSWORD')): Promise<void> {
   const response = await page.goto('/login')
   expect(response?.ok(), `login page returned ${response?.status()}`).toBeTruthy()
 
@@ -26,7 +23,7 @@ export async function login(page: Page): Promise<void> {
   await page.locator('#password').fill(password)
   await Promise.all([
     page.waitForURL((url) => !url.pathname.endsWith('/login')),
-    page.locator('button[type="submit"]').click(),
+    page.locator('button[type="submit"]').click({ noWaitAfter: true }),
   ])
   await page.waitForLoadState('networkidle')
 }

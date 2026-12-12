@@ -11,12 +11,19 @@ import MetadataValuePicker from './MetadataValuePicker.vue'
 import GenrePicker from './GenrePicker.vue'
 import IdentityAction from './IdentityAction.vue'
 import BookActivity from './BookActivity.vue'
+import OcrWorkbench from './OcrWorkbench.vue'
 import WriteBack from './WriteBack.vue'
 import ClassificationPicker from './ClassificationPicker.vue'
+import { metadataLines, metadataSaveBody, useMetadataDraft } from '../metadata-draft.js'
+import { reviewPdfTitle } from '../book-title-review.js'
+import { rustreaderLink } from '../rustreader-link.js'
+import ScannerEvidence from './ScannerEvidence.vue'
 import MetadataLookup from './MetadataLookup.vue'
 import { formatFileSize } from '../file-size.js'
 import { curationRequest } from '../curation-api.js'
+import ReadingCheckpoints from './ReadingCheckpoints.vue'
 import { readCurationContext } from '../curation-context.js'
+import BookFileStatus from './BookFileStatus.vue'
 import { bookDetailsUrl, detailsReturnContext } from '../details-return.js'
 import { bookNeighbors } from '../details-neighbors.js'
 import { confirmAction } from '../confirm-action.js'
@@ -28,10 +35,23 @@ const props = defineProps({
 })
 
 const item = ref(null)
+const folderPath = computed(() => {
+  const filePath = item.value?.cachedPath
+  if (!filePath?.startsWith('/') || filePath.endsWith('/')) return ''
+  return filePath.slice(0, filePath.lastIndexOf('/')) || '/'
+})
+const folderName = computed(() => folderPath.value.split('/').at(-1) || folderPath.value)
+const folderUrl = computed(() => `${props.catalogueUrl}?${new URLSearchParams({ folder: folderPath.value })}`)
 const context = ref(null)
+const nativeReaderUrl = computed(() => rustreaderLink(item.value, context.value?.file?.fileId, window.location.origin))
 const fileSize = computed(() => formatFileSize(item.value?.fileSize, document.documentElement.lang || 'en'))
 const exactFileSize = computed(() => formatFileSize(item.value?.fileSize, document.documentElement.lang || 'en', true))
 const draft = reactive({})
+const hasIssueMetadata = computed(() => ['magazine', 'journal'].includes(draft.publicationType)
+  || [draft, item.value].some(source => source?.printedIssue || source?.coverDateLabel || source?.coverDateEnd))
+const canDownload = computed(() => item.value?.downloadUrl && item.value.scanStatus !== 'missing')
+const canSyncReading = computed(() => item.value && !item.value.markedForDeletionAt && item.value.scanStatus !== 'missing'
+  && ['epub', 'pdf', 'cbz', 'cbr', 'cb7'].includes(item.value.extension?.toLowerCase()))
 async function searchPublishers(query, signal) {
   const url = new URL(generateUrl('/apps/library/catalogue/publisher-suggestions'), location.origin)
   url.searchParams.set('publisherSearch', query)
@@ -81,9 +101,7 @@ let seriesSearchTimer = null
 let seriesSearchController = null
 let seriesSearchRequest = 0
 const openUnavailable = new URLSearchParams(window.location.search).get('openUnavailable') === '1'
-const savedDraft = ref('')
-const lookupApproval = ref(null)
-const dirty = computed(() => savedDraft.value !== '' && (JSON.stringify(draft) !== savedDraft.value || lookupApproval.value !== null))
+const { lookupApproval, dirty, needsReload, markSaved, original: originalDraft } = useMetadataDraft(draft)
 const itemId = computed(() => /^[1-9]\d{0,9}$/.test(props.itemId) && Number(props.itemId) <= 2147483647 ? props.itemId : '')
 const itemBase = computed(() => `${props.catalogueUrl.replace(/\/$/, '')}/items/${itemId.value}`)
 const returnContext = computed(() => detailsReturnContext(props.catalogueUrl, window.location.href))
@@ -94,13 +112,47 @@ const incoming = computed(() => {
 })
 const originParams = new URL(returnContext.value.url, window.location.origin).searchParams
 const editingDetails = ref(originParams.get('curation') === '1' || new URLSearchParams(window.location.search).get('edit') === '1')
-async function openEditor() {
+const titleFinding = computed(() => reviewPdfTitle(item.value))
+const expandedSubjects = ref(false)
+const requestedList = new URLSearchParams(location.search).has('addToList')
+const listsOpened = ref(requestedList)
+const subjects = computed(() => {
+  const seen = new Set()
+  return reviewList(item.value?.subjects).map(entry => String(entry).trim()).filter(entry => {
+    const key = entry.toLocaleLowerCase()
+    if (!key || seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+})
+const headerFacts = computed(() => {
+  const book = item.value
+  const languages = metadataLines(languageText(book.language)).map(code => {
+    try { return new Intl.DisplayNames([document.documentElement.lang || 'en'], { type: 'language' }).of(code) }
+    catch { return code }
+  })
+  return [book.publisher, book.printedIssue, book.coverDateLabel || (book.coverDateEnd ? [book.publicationDate, book.coverDateEnd].join(' – ') : (book.printedIssue || book.publicationType === 'magazine' ? book.publicationDate : book.publicationDate?.slice(0, 4))), ...languages,
+    book.publicationType === 'other' ? '' : book.publicationType, book.extension?.toUpperCase()].filter(Boolean)
+})
+async function applyFilenameTitle() {
+  const candidate = titleFinding.value
+  if (!candidate?.title || busy.value || dirty.value) return
+  await openEditor(false)
+  draft.title = candidate.title
+  if (!draft.subtitle && candidate.subtitle) draft.subtitle = candidate.subtitle
+  await saveMetadata()
+}
+function keepIdentityInputInDraft(event) {
+  // Search and series position inputs previously sat outside the form.
+  if (event.target instanceof HTMLInputElement) event.preventDefault()
+}
+async function openEditor(focus = true) {
   editingDetails.value = true
   const url = new URL(window.location.href)
   url.searchParams.set('edit', '1')
   window.history.replaceState(window.history.state, '', url)
   await nextTick()
-  document.querySelector('#library-full-details-metadata-form input')?.focus()
+  if (focus) document.querySelector('#library-full-details-metadata-form input')?.focus()
 }
 async function readSummary() {
   if (dirty.value || busy.value) return
@@ -112,16 +164,18 @@ async function readSummary() {
   document.getElementById('library-edit-details')?.focus()
 }
 const reviewing = ref(false)
+const editorBlocked = computed(() => reviewing.value || needsReload.value)
+const editorBusy = computed(() => busy.value || editorBlocked.value)
 const reviewController = new AbortController()
 onBeforeUnmount(() => reviewController.abort())
 
 async function finishReview() {
-  if (!incoming.value || busy.value || reviewing.value) return
+  if (!incoming.value || editorBusy.value) return
   if (dirty.value && !document.getElementById('library-full-details-metadata-form')?.reportValidity()) return
   reviewing.value = true
   error.value = ''
   try {
-    const revision = dirty.value ? await saveMetadata(true) : item.value.reviewRevision
+    const revision = dirty.value ? await saveMetadata('review') : item.value.reviewRevision
     if (!revision) return
     const { signal } = reviewController
     await curationRequest(`/inbox/${itemId.value}`, props.requestToken, { revision, state: 'done' }, signal)
@@ -199,7 +253,7 @@ const publicationTypes = [
 ]
 const fieldNames = {
   publicationType: t('library', 'Type'), title: t('library', 'Title'), subtitle: t('library', 'Subtitle'), creators: t('library', 'Creator credit in file'),
-  series: t('library', 'Series'), seriesNumber: t('library', 'Part in series'), genre: t('library', 'Genre'), publication: t('library', 'Publication / periodical'),
+  series: t('library', 'Series in file'), seriesNumber: t('library', 'Part in series'), genre: t('library', 'Genre in file'), publication: t('library', 'Publication / periodical'),
   publicationDate: t('library', 'Publication date'), language: t('library', 'Language'), publisher: t('library', 'Publisher'),
   description: t('library', 'Description'), subjects: t('library', 'Subjects'), classifications: t('library', 'Classifications'),
 }
@@ -242,24 +296,21 @@ const provenance = computed(() => Object.entries(fieldNames).map(([field, label]
     rejected: rejectedFields.value.includes(field),
   }
 }))
-const differences = computed(() => provenance.value.filter(row => row.hasCandidate && row.changed))
+const differences = computed(() => provenance.value.filter(row => (row.hasCandidate && row.changed) || row.rejected))
 const metadataStatus = computed(() => context.value?.metadataStatus)
 const confidenceLabels = {
   'user-edited': t('library', 'User edited'), mixed: t('library', 'Mixed sources'),
   inferred: t('library', 'Filename/path inferred'), extracted: t('library', 'Extracted'),
 }
 const attentionLabels = {
-  'file-status': t('library', 'File status needs attention'), 'scan-error': t('library', 'Metadata extraction problem'),
+  'weak-title': t('library', 'Review title'), 'file-status': t('library', 'File status needs attention'), 'scan-error': t('library', 'Metadata extraction problem'),
   suggestions: t('library', 'Suggested updates available'), 'identifier-problems': t('library', 'Invalid identifier checksum'),
 }
 const statusAttention = computed(() => {
   const entries = (metadataStatus.value?.attention || []).filter(key => key !== 'suggestions')
   if (differences.value.length) entries.push('suggestions')
+  if (titleFinding.value) entries.push('weak-title')
   return entries.map(key => attentionLabels[key]).filter(Boolean).join(' · ') || t('library', 'No current problems')
-})
-const completenessPercent = computed(() => {
-  const value = metadataStatus.value?.completeness
-  return value?.total ? Math.round(value.complete / value.total * 100) : 100
 })
 let redirectFeedbackPending = true
 function applyRedirectFeedback() {
@@ -290,7 +341,6 @@ function listText(value) {
 function languageText(value) {
   return Array.isArray(value) ? value.join('\n') : String(value || '').split(/[;,\n]+/).map(v => v.trim()).filter(Boolean).join('\n')
 }
-function lines(value) { return String(value || '').split('\n').map(v => v.trim()).filter(Boolean) }
 
 const authorsApi = generateUrl('/apps/library/api/authors')
 async function authorRequest(path, body = null, signal = null) {
@@ -520,7 +570,7 @@ async function createSeries() {
 
 function setDraft(source) {
   lookupApproval.value = null
-  for (const key of ['publicationType', 'title', 'subtitle', 'publication', 'publicationDate', 'publisher', 'description']) draft[key] = source[key] || ''
+  for (const key of ['publicationType', 'title', 'subtitle', 'publication', 'publicationDate', 'printedIssue', 'coverDateEnd', 'coverDateLabel', 'publisher', 'description']) draft[key] = source[key] || ''
   draft.authorLinks = (source.canonicalAuthors || []).map(author => ({ id: Number(author.id), name: author.name }))
   draft.seriesLink = source.canonicalSeries?.[0] ? { id: Number(source.canonicalSeries[0].id), name: source.canonicalSeries[0].name } : null
   draft.seriesPart = String(source.canonicalSeries?.[0]?.part || '')
@@ -530,7 +580,7 @@ function setDraft(source) {
   draft.classifications = listText(source.classifications)
   draft.personalRating = source.personalRating ?? ''
   draft.identifiers = Array.isArray(source.identifiers) ? source.identifiers.map(row => ({ scheme: row.scheme, displayValue: row.displayValue || '', valid: row.valid, originalScheme: row.scheme, originalDisplayValue: row.displayValue || '' })) : []
-  savedDraft.value = JSON.stringify(draft)
+  markSaved()
 }
 
 function discardBookChanges() {
@@ -542,7 +592,9 @@ function discardBookChanges() {
   feedback.value = t('library', 'Book changes discarded')
 }
 
-function stageLookup(fields, approval) {
+async function stageLookup(fields, approval, save = false) {
+  if (busy.value || reviewing.value) return
+  const saveNow = save && !dirty.value
   lookupApproval.value = lookupApproval.value?.jobId === approval.jobId ? { ...approval, fields: [...new Set([...lookupApproval.value.fields, ...approval.fields])] } : approval
   for (const [key, value] of Object.entries(fields)) {
     if (['title', 'subtitle', 'publisher', 'publicationDate', 'description', 'subjects', 'classifications', 'language'].includes(key)) draft[key] = value
@@ -565,6 +617,10 @@ function stageLookup(fields, approval) {
     }
   }
   feedback.value = t('library', 'Suggested details staged. Review them and save your book changes.')
+  await openEditor(false)
+  if (saveNow && document.getElementById('library-full-details-metadata-form')?.reportValidity()) {
+    await saveMetadata()
+  }
 }
 
 async function load({ silent = false } = {}) {
@@ -581,6 +637,7 @@ async function load({ silent = false } = {}) {
     context.value = await contextResponse.json()
     if (!item.value || !context.value) throw new Error(t('library', 'Publication not found.'))
     setDraft(item.value)
+    needsReload.value = false
     coverRevision.value++
     coverRefreshRequested.value = false
     applyRedirectFeedback()
@@ -639,42 +696,15 @@ async function markBookForDeletion(marked) {
   finally { busy.value = false }
 }
 
-async function saveMetadata(forReview = false, writeFile = false) {
-  const body = new FormData()
-  body.set('requesttoken', props.requestToken)
-  body.set('metadataAutosave', '1')
-  body.set('metadataRevision', item.value?.metadataRevision || '')
-  body.set('simpleEditor', '1')
-  if (forReview === true) body.set('reviewRevision', item.value.reviewRevision)
-  if (lookupApproval.value) body.set('lookupApproval', JSON.stringify({ ...lookupApproval.value, writeFile }))
-  body.set('editorLinks', JSON.stringify({
-    beforeAuthors: (item.value.canonicalAuthors || []).map(author => Number(author.id)),
-    authors: draft.authorLinks.map(author => Number(author.id)),
-    beforeSeries: item.value.canonicalSeries?.[0] ? Number(item.value.canonicalSeries[0].id) : null,
-    series: draft.seriesLink ? Number(draft.seriesLink.id) : null,
-    beforePart: String(item.value.canonicalSeries?.[0]?.part || ''),
-    part: draft.seriesPart,
-    beforeGenres: (item.value.canonicalGenres || []).map(genre => Number(genre.id)),
-    genres: draft.genres.map(genre => Number(genre.id)),
-  }))
-  const original = JSON.parse(savedDraft.value || '{}')
-  for (const key of ['publicationType', 'title', 'subtitle', 'publication', 'publicationDate', 'publisher', 'description', 'personalRating']) {
-    if (draft[key] !== original[key]) body.set(key, String(draft[key] ?? ''))
-  }
-  for (const key of ['language', 'subjects', 'classifications']) {
-    if (draft[key] === original[key]) continue
-    const entries = lines(draft[key])
-    if (entries.length === 0) body.set(key, '')
-    else entries.forEach(entry => body.append(`${key}[]`, entry))
-  }
-  const identifierValues = rows => (rows || []).map(row => [row.scheme, row.displayValue])
-  if (JSON.stringify(identifierValues(draft.identifiers)) !== JSON.stringify(identifierValues(original.identifiers))) {
-    body.set('identifiersPresent', '1')
-    draft.identifiers.forEach((identifier, index) => {
-      body.set(`identifiers[${index}][scheme]`, identifier.scheme)
-      body.set(`identifiers[${index}][displayValue]`, identifier.displayValue)
-    })
-  }
+function saveIntent(submitter) {
+  if (submitter === 'writeFile') return 'providerFile'
+  if (submitter === 'queueFileSync') return 'fileSync'
+  return 'catalogue'
+}
+
+async function saveMetadata(intent = 'catalogue') {
+  if (busy.value || needsReload.value || !item.value) return
+  const body = metadataSaveBody({ requestToken: props.requestToken, item: item.value, draft, original: originalDraft(), approval: lookupApproval.value, intent })
   busy.value = true
   error.value = ''
   feedback.value = ''
@@ -682,18 +712,34 @@ async function saveMetadata(forReview = false, writeFile = false) {
     const response = await fetch(item.value.updateUrl, { method: 'POST', body, credentials: 'same-origin' })
     const result = await response.json()
     if (!response.ok || !result.saved) throw new Error(result.error || t('library', 'Metadata was not saved.'))
-    if (forReview === true) {
-      // The write succeeded even if refreshing or marking the book later fails.
-      lookupApproval.value = null
-      savedDraft.value = JSON.stringify(draft)
-    }
+    // The mutation is committed even if the follow-up read fails. Re-enable
+    // writes only after the current revision has been fetched.
+    markSaved()
+    needsReload.value = true
     if (!await load({ silent: true })) throw new Error(t('library', 'Metadata was saved, but details could not be reloaded.'))
-    feedback.value = writeFile ? t('library', 'Catalogue saved. The file write is queued in lookup history.') : t('library', 'Book details saved')
-    if (forReview === true && result.reviewRevision !== item.value.reviewRevision)
+    if (intent === 'fileSync') {
+      const outcomes = {
+        queued: t('library', 'Book details saved. The file update is queued.'),
+        unchanged: t('library', 'Book details saved. There are no file changes to queue.'),
+        unavailable: t('library', 'Book details saved. File sync is unavailable for this book.'),
+      }
+      feedback.value = outcomes[result.fileSyncStatus] || outcomes.unavailable
+    } else {
+      feedback.value = intent === 'providerFile' ? t('library', 'Book details saved. The file update is queued.') : t('library', 'Book details saved')
+    }
+    if (intent === 'review' && result.reviewRevision !== item.value.reviewRevision)
       throw new Error(t('library', 'The book changed. Review its current details before continuing.'))
     return result.reviewRevision
   } catch (cause) { error.value = cause.message || t('library', 'Metadata was not saved.') }
   finally { busy.value = false }
+}
+
+async function retryDetails() {
+  if (busy.value || !needsReload.value) return
+  busy.value = true
+  try {
+    await load({ silent: true })
+  } finally { busy.value = false }
 }
 
 async function uploadCover() {
@@ -759,12 +805,12 @@ async function addComment() {
 async function forgetMissing() {
   if (!window.confirm(t('library', 'Forget this missing publication?'))) return
   if (await post(context.value.actions.forgetMissing, {}, null, { reload: false })) {
-    savedDraft.value = JSON.stringify(draft)
+    markSaved()
     window.location.assign(returnContext.value.url)
   }
 }
 function bookDeleted(result) {
-  savedDraft.value = JSON.stringify(draft)
+  markSaved()
   try { sessionStorage.setItem('library-deletion-result', JSON.stringify(result)) } catch { /* Navigation still succeeds without storage. */ }
   window.location.assign(returnContext.value.url)
 }
@@ -792,10 +838,11 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
     <p v-if="feedback" role="status" class="library-full-details-feedback">{{ feedback }}</p>
     <p v-if="item?.markedForDeletionAt" role="status" class="library-full-details-feedback">{{ t('library', 'Marked for deletion in Library. The file remains in Nextcloud Files.') }} <button type="button" class="button secondary" :disabled="busy" @click="markBookForDeletion(false)">{{ t('library', 'Undo mark') }}</button></p>
     <template v-if="item && context">
-      <header class="library-full-details-hero" :inert="reviewing">
+      <header class="library-full-details-hero" :class="{ 'is-editing': editingDetails }" :inert="editorBlocked">
         <div class="library-full-details-cover" @paste="pastedCover">
           <div class="library-full-details-cover-frame">
-            <button type="button" class="library-full-details-cover-paste-target" :disabled="busy" :title="t('library', 'Paste a copied image as cover')" :aria-label="t('library', 'Paste a copied image as cover')" @click="prepareCoverPaste"><img :src="`${item.coverUrl}${item.coverUrl.includes('?') ? '&' : '?'}view=${coverRevision}${coverRefreshRequested ? '&refresh=1' : ''}`" alt=""><span class="library-full-details-cover-paste-cue" aria-hidden="true">⎘</span></button>
+            <img :src="`${item.coverUrl}${item.coverUrl.includes('?') ? '&' : '?'}view=${coverRevision}${coverRefreshRequested ? '&refresh=1' : ''}`" alt="">
+            <button type="button" class="library-full-details-cover-paste-target" :disabled="busy" :title="t('library', 'Paste a copied image as cover')" :aria-label="t('library', 'Paste a copied image as cover')" @click="prepareCoverPaste"><span class="library-full-details-cover-paste-cue" aria-hidden="true">⎘</span></button>
             <div class="library-full-details-cover-tools">
               <button v-if="item.hasManualCover" type="button" :disabled="busy" :title="t('library', 'Revert cover')" :aria-label="t('library', 'Revert cover')" @click="post(context.actions.coverRevert)"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
               <button type="button" :disabled="busy" :title="t('library', 'Refresh cover preview')" :aria-label="t('library', 'Refresh cover preview')" @click="refreshCoverPreview"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6.1 9A7 7 0 0 1 19 7l1 5M4 12l1 5a7 7 0 0 0 12.9-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -804,117 +851,220 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
               <button type="button" class="library-cover-primary-action" :disabled="busy" @click="coverInput?.click()"><span aria-hidden="true">✎</span> {{ t('library', 'Replace cover') }}</button>
             </div>
           </div>
-          <input ref="coverInput" class="library-cover-file-input" type="file" tabindex="-1" accept="image/jpeg,image/png,image/webp" :aria-label="t('library', 'Replace cover')" @change="chooseCover">
-          <p v-if="coverPasteStatus" class="library-cover-paste-guide" role="status">{{ coverPasteStatus }}</p>
+          <input ref="coverInput" class="library-cover-file-input" type="file" tabindex="-1" aria-hidden="true" accept="image/jpeg,image/png,image/webp" :aria-label="t('library', 'Replace cover')" @change="chooseCover">
         </div>
-        <div class="library-full-details-summary"><p class="library-muted">{{ item.publicationType || t('library', 'Publication / periodical') }} · {{ (item.extension || '').toUpperCase() }}</p><h1><bdi dir="auto">{{ item.title || t('library', 'Untitled publication') }}</bdi></h1><p v-if="!item.canonicalAuthors?.length"><bdi dir="auto">{{ item.creators }}</bdi></p><p v-if="item.canonicalAuthors?.length" class="library-full-details-links"><a v-for="author in item.canonicalAuthors" :key="author.id" :href="`${catalogueUrl}?authors=1&authorId=${author.id}`">{{ author.name }}</a></p><p v-if="item.canonicalSeries?.length" class="library-full-details-links"><a v-for="series in item.canonicalSeries" :key="series.id" :href="`${catalogueUrl}?series=1&seriesId=${series.id}`">{{ series.name }}<span v-if="series.part"> · {{ series.part }}</span></a></p><div class="library-full-details-actions"><a class="button primary" :href="item.openUrl" target="_blank" rel="noopener" @click="recordOpen">{{ t('library', 'Open') }}</a><a class="button secondary" :href="item.filesUrl">{{ t('library', 'Show in Files') }}</a><a class="button secondary" :href="item.downloadUrl">{{ t('library', 'Download source') }}</a><DeleteBook v-if="item.scanStatus !== 'missing'" :url="`${itemBase}/deletion`" :request-token="requestToken" :disabled="busy" :marked="!!item.markedForDeletionAt" @deleted="bookDeleted" @mark-requested="markBookForDeletion(true)" /><button v-if="!item.markedForDeletionAt" type="button" class="button secondary" :disabled="busy" @click="markBookForDeletion(true)">{{ t('library', 'Mark for deletion') }}</button></div><div class="library-full-details-personal"><button type="button" class="button secondary" :aria-pressed="!!item.starred" :disabled="busy" @click="post(context.actions.star, { starred: item.starred ? '0' : '1' })">{{ item.starred ? '★' : '☆' }} {{ t('library', 'Favorite') }}</button><label>{{ t('library', 'Reading status') }} <select :value="item.workflowStatus || ''" :disabled="busy" @change="post(context.actions.workflowStatus, { workflowStatus: $event.target.value })"><option v-for="status in workflowOptions" :key="status.value" :value="status.value">{{ status.label }}</option></select></label></div><AddToList :item-ids="[Number(itemId)]" :request-token="requestToken" :lists-url="`${catalogueUrl}?lists=1`" /></div>
+        <div class="library-full-details-summary">
+          <div class="library-full-details-identity">
+            <h1><bdi dir="auto">{{ item.title || t('library', 'Untitled publication') }}</bdi></h1>
+            <p v-if="!editingDetails && item.subtitle">{{ item.subtitle }}</p>
+            <p v-if="!editingDetails && !item.canonicalAuthors?.length && item.creators"><bdi dir="auto">{{ item.creators }}</bdi></p>
+            <p v-if="!editingDetails && item.canonicalAuthors?.length" class="library-full-details-links"><a v-for="author in item.canonicalAuthors" :key="author.id" :href="`${catalogueUrl}?authors=1&authorId=${author.id}`">{{ author.name }}</a></p>
+            <p v-if="!editingDetails && item.canonicalSeries?.length" class="library-full-details-links"><a v-for="series in item.canonicalSeries" :key="series.id" :href="`${catalogueUrl}?series=1&seriesId=${series.id}`">{{ series.name }}<span v-if="series.part"> · {{ series.part }}</span></a></p>
+            <p v-if="!editingDetails && headerFacts.length">{{ headerFacts.join(' · ') }}</p>
+          </div>
+          <div class="library-full-details-actions">
+            <a v-if="!editingDetails" class="button primary" :href="item.readingActivity?.resumeUrl || item.openUrl" target="_blank" rel="noopener" @click="recordOpen">{{ item.readingActivity?.resumeUrl ? t('library', 'Resume reading') : t('library', 'Open') }}</a>
+            <button v-if="editingDetails" type="button" class="button secondary" :disabled="busy || dirty" @click="readSummary">{{ t('library', 'View details') }}</button>
+            <button v-else id="library-edit-details" type="button" @click="openEditor()">{{ t('library', 'Edit details') }}</button>
+            <a class="button secondary" href="#library-book-metadata-lookup">{{ t('library', 'Find book details') }}</a>
+            <a v-if="!editingDetails && canDownload" class="button secondary library-details-wide-action" :href="item.downloadUrl" download>{{ t('library', 'Download source') }}</a>
+            <a v-if="!editingDetails && canSyncReading" class="button secondary library-details-wide-action" :href="generateUrl('/apps/library/reading-apps/books/{id}', { id: item.id })">{{ t('library', 'KOReader progress sync') }}</a>
+            <a v-if="!editingDetails && nativeReaderUrl" class="button secondary library-details-wide-action" :href="nativeReaderUrl">{{ t('library', 'Open in {reader}', { reader: 'RustReader' }) }}</a>
+            <details v-if="!editingDetails" :open="requestedList" @toggle="listsOpened ||= $event.target.open"><summary>{{ t('library', 'Add to list') }}</summary><AddToList v-if="listsOpened" :item-ids="[Number(itemId)]" :request-token="requestToken" :lists-url="`${catalogueUrl}?lists=1`" /></details>
+            <details><summary>{{ t('library', 'More actions') }}</summary>
+              <div class="library-details-more">
+                <a v-if="canDownload" class="button secondary library-details-compact-action" :href="item.downloadUrl" download>{{ t('library', 'Download source') }}</a>
+                <a v-if="canSyncReading" class="button secondary library-details-compact-action" :href="generateUrl('/apps/library/reading-apps/books/{id}', { id: item.id })">{{ t('library', 'KOReader progress sync') }}</a>
+                <a v-if="nativeReaderUrl" class="button secondary library-details-compact-action" :href="nativeReaderUrl">{{ t('library', 'Open in {reader}', { reader: 'RustReader' }) }}</a>
+                <button type="button" class="button secondary library-details-compact-action" :disabled="busy" @click="coverInput?.click()">{{ t('library', 'Replace cover') }}</button>
+                <button type="button" class="button secondary library-details-compact-action" :disabled="busy" @paste="pastedCover" @click="prepareCoverPaste">{{ t('library', 'Paste a copied image as cover') }}</button>
+                <button type="button" class="button secondary library-details-compact-action" :disabled="busy" @click="refreshCoverPreview">{{ t('library', 'Refresh cover preview') }}</button>
+                <button v-if="item.hasManualCover" type="button" class="button secondary library-details-compact-action" :disabled="busy" @click="post(context.actions.coverRevert)">{{ t('library', 'Revert cover') }}</button>
+                <a class="button secondary" :href="item.filesUrl">{{ t('library', 'Show in Files') }}</a>
+                <DeleteBook v-if="item.scanStatus !== 'missing'" :url="`${itemBase}/deletion`" :request-token="requestToken" :disabled="busy" :marked="!!item.markedForDeletionAt" @deleted="bookDeleted" @mark-requested="markBookForDeletion(true)" />
+                <button v-if="!item.markedForDeletionAt" type="button" class="button secondary" :disabled="busy" @click="markBookForDeletion(true)">{{ t('library', 'Mark for deletion') }}</button>
+              </div>
+            </details>
+          </div>
+          <p v-if="!editingDetails && folderPath" class="library-full-details-folder">
+            <strong>{{ t('library', 'Folder') }}</strong>
+            <a :href="folderUrl" :title="folderPath"><bdi dir="auto">{{ folderName }}</bdi></a>
+          </p>
+          <div v-if="!editingDetails && subjects.length" class="library-full-details-chips">
+            <strong>{{ t('library', 'Subjects') }}</strong>
+            <a v-for="subject in (expandedSubjects ? subjects : subjects.slice(0, 3))" :key="subject"
+              :href="`${catalogueUrl}?subject=${encodeURIComponent(subject)}`" class="library-full-details-chip"><bdi dir="auto">{{ subject }}</bdi></a>
+            <button v-if="subjects.length > 3" type="button" :aria-expanded="expandedSubjects" @click="expandedSubjects = !expandedSubjects">{{ expandedSubjects ? t('library', 'Show less') : t('library', 'Show all ({count})', { count: subjects.length }) }}</button>
+          </div>
+          <p v-if="!editingDetails && reviewList(item.classifications).length"><strong>{{ t('library', 'Classifications') }}</strong> {{ reviewList(item.classifications).join(' · ') }}</p>
+          <template v-if="!editingDetails">
+            <ReadingCheckpoints v-for="activity in item.readingActivities || (item.readingActivity ? [item.readingActivity] : [])" :key="item.id + activity.reader" :show-resume-link="activity !== item.readingActivity && item.readingActivity?.adapter !== activity.adapter" :state="activity" :base-url="itemBase" :request-token="requestToken" />
+          </template>
+          <p v-if="coverPasteStatus" class="library-cover-paste-guide" role="status">{{ coverPasteStatus }}</p>
+          <div v-if="!editingDetails" class="library-full-details-personal"><button type="button" class="button secondary" :aria-pressed="!!item.starred" :disabled="busy" @click="post(context.actions.star, { starred: item.starred ? '0' : '1' })">{{ item.starred ? '★' : '☆' }} {{ t('library', 'Favorite') }}</button><label>{{ t('library', 'Reading status') }} <select :value="item.workflowStatus || ''" :disabled="busy" @change="post(context.actions.workflowStatus, { workflowStatus: $event.target.value })"><option v-for="status in workflowOptions" :key="status.value" :value="status.value">{{ status.label }}</option></select></label></div>
+          <section v-if="!editingDetails && titleFinding" class="library-title-review">
+            <h2>{{ t('library', 'Review title') }}</h2>
+            <p>{{ t('library', 'The embedded PDF title looks like an ISBN.') }} <bdi>{{ item.title }}</bdi></p>
+            <p>{{ t('library', 'Filename') }} · <bdi>{{ titleFinding.basename }}</bdi></p>
+            <p v-if="titleFinding.title">{{ t('library', 'Suggested title') }} · <bdi>{{ titleFinding.title }}</bdi><span v-if="titleFinding.subtitle && !item.subtitle"> · {{ titleFinding.subtitle }}</span></p>
+            <button v-if="titleFinding.title" type="button" :disabled="busy || dirty" @click="applyFilenameTitle">{{ t('library', 'Apply') }}</button>
+            <button type="button" @click="openEditor()">{{ t('library', 'Edit') }}</button>
+          </section>
+        </div>
       </header>
+      <BookFileStatus v-if="item && context?.fileWrites" :key="item.id" :item-id="item.id" :writes="context.fileWrites"
+      :catalogue-url="catalogueUrl" :request-token="requestToken" :revision="item.metadataRevision" :disabled="busy || dirty" />
 
-      <div v-if="dirty || incoming" class="library-full-details-savebar" role="group" :aria-label="t('library', 'Book changes')">
+
+      <div v-if="dirty || incoming || needsReload" class="library-full-details-savebar" role="group" :aria-label="t('library', 'Book changes')">
         <span v-if="dirty" role="status">{{ t('library', 'Unsaved book changes') }}</span>
         <div class="library-full-details-savebar-actions">
-          <button v-if="dirty" type="button" class="button secondary" :disabled="busy || reviewing" @click="discardBookChanges">{{ t('library', 'Discard changes') }}</button>
-          <button v-if="lookupApproval?.fileEligible && lookupApproval.fields.some(key => ['title','publisher','isbn','ggkey','language','publicationDate','subjects','classifications'].includes(key))" type="submit" form="library-full-details-metadata-form" name="writeFile" :disabled="busy || reviewing">{{ t('library', 'Save to catalogue and file') }}</button>
-          <button v-if="dirty" type="submit" form="library-full-details-metadata-form" class="button" :class="incoming ? 'secondary' : 'primary'" :disabled="busy || reviewing">{{ busy ? t('library', 'Saving…') : t('library', 'Save book details') }}</button>
-          <button v-if="incoming" type="button" class="button primary" :disabled="busy || reviewing" @click="finishReview">{{ reviewing ? t('library', 'Updating…') : dirty ? t('library', 'Save, mark reviewed and next') : t('library', 'Mark reviewed and next') }}</button>
+          <button v-if="needsReload" type="button" class="button secondary" :disabled="busy" @click="retryDetails">{{ t('library', 'Retry') }}</button>
+          <button v-if="dirty" type="button" class="button secondary" :disabled="editorBusy" @click="discardBookChanges">{{ t('library', 'Discard changes') }}</button>
+          <button v-if="lookupApproval?.fileEligible && lookupApproval.fields.some(key => ['title','publisher','isbn','ggkey','language','publicationDate','subjects','classifications'].includes(key))" type="submit" form="library-full-details-metadata-form" name="writeFile" :disabled="editorBusy">{{ t('library', 'Save and queue file sync') }}</button>
+          <button v-if="dirty" type="submit" form="library-full-details-metadata-form" class="button" :class="incoming ? 'secondary' : 'primary'" :disabled="editorBusy">{{ busy ? t('library', 'Saving…') : t('library', 'Save book details') }}</button>
+          <button v-if="dirty && !lookupApproval && ['epub', 'pdf'].includes(item.extension?.toLowerCase())" type="submit" form="library-full-details-metadata-form" name="queueFileSync" class="button secondary" :disabled="editorBusy">{{ t('library', 'Save and queue file sync') }}</button>
+          <button v-if="incoming" type="button" class="button primary" :disabled="editorBusy" @click="finishReview">{{ reviewing ? t('library', 'Updating…') : dirty ? t('library', 'Save, mark reviewed and next') : t('library', 'Mark reviewed and next') }}</button>
         </div>
       </div>
 
-      <div class="library-full-details-columns" :inert="reviewing">
-        <section v-if="!editingDetails" class="library-full-details-card">
-          <h2>{{ t('library', 'Book details') }}</h2>
-          <p v-if="item.subtitle"><strong>{{ item.subtitle }}</strong></p>
-          <p v-if="item.description" style="white-space: pre-line">{{ item.description }}</p>
-          <p v-if="item.publisher || item.publicationDate">{{ [item.publisher, item.publicationDate].filter(Boolean).join(' · ') }}</p>
-          <button id="library-edit-details" type="button" @click="openEditor">{{ t('library', 'Edit details') }}</button>
+      <div v-if="editingDetails" class="library-full-details-main" :inert="editorBlocked">
+        <section class="library-full-details-card" aria-labelledby="library-full-details-metadata">
+          <h2 id="library-full-details-metadata">{{ t('library', 'Book details') }}</h2>
+          <form id="library-full-details-metadata-form" @submit.prevent="saveMetadata(saveIntent($event.submitter?.name))">
+            <div class="library-full-details-fields">
+              <label>{{ t('library', 'Title') }}<input v-model="draft.title" required></label>
+              <label>{{ t('library', 'Subtitle') }}<input v-model="draft.subtitle"></label>
+              <div class="library-identity-panel library-full-details-wide" @keydown.enter="keepIdentityInputInDraft">
+                <section class="library-identity-row" aria-labelledby="library-full-details-authors-heading">
+                  <h2 id="library-full-details-authors-heading">{{ t('library', 'Authors') }}</h2>
+                  <div class="library-identity-content">
+                    <div class="library-identity-values">
+                      <template v-if="draft.authorLinks?.length">
+                        <div v-for="author in draft.authorLinks" :key="author.id" class="library-full-details-author-row">
+                          <a :href="`${catalogueUrl}?authors=1&authorId=${author.id}`"><bdi dir="auto">{{ author.name }}</bdi></a>
+                          <span class="library-identity-controls"><IdentityAction v-if="item.authorSyncStatus === 0" icon="edit" :disabled="busy" :label="`${t('library', 'Change author')}: ${author.name}`" @click="editAuthor(author)" /><IdentityAction v-if="item.authorSyncStatus === 0" :disabled="busy" :label="`${t('library', 'Remove author')}: ${author.name}`" @click="draft.authorLinks = draft.authorLinks.filter(entry => entry.id !== author.id)" /></span>
+                        </div>
+                        <p v-if="item.authorSyncStatus === 2"><a :href="`${catalogueUrl}?authors=1&authorConflicts=1`">{{ t('library', 'Review imported author changes') }}</a></p>
+                        <p v-else-if="item.authorSyncStatus !== 0" class="library-muted">{{ t('library', 'Author migration must finish before editing. Refresh to check progress.') }}</p>
+                      </template>
+                      <p v-else class="library-muted">{{ t('library', 'No authors assigned yet.') }}</p>
+                      <button v-if="item.authorSyncStatus === 0 && !editingAuthor" type="button" class="button secondary" :disabled="busy" @click="editAuthor({ id: 0, name: '' })">{{ t('library', 'Add author') }}</button>
+                    </div>
+                    <div v-if="editingAuthor" class="library-full-details-author-picker">
+                      <p v-if="editingAuthor.id">{{ t('library', 'Replace {author} for this publication', { author: editingAuthor.name }) }}</p>
+                      <div class="library-full-details-author-search">
+                        <label for="library-details-author-search" :title="t('library', 'Type at least 3 letters to search authors.')">{{ t('library', 'Choose an author') }}</label>
+                        <input id="library-details-author-search" ref="authorInput" v-model="authorSearch" type="search" maxlength="255" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="library-details-author-suggestions" :aria-expanded="authorSuggestionsOpen && authorResults.length > 0 ? 'true' : 'false'" :aria-activedescendant="authorActiveIndex >= 0 && authorSuggestionsOpen ? `library-details-author-option-${authorResults[authorActiveIndex]?.id}` : undefined" :placeholder="t('library', 'Search authors')" :disabled="busy" @focus="authorSuggestionsOpen = authorSearchReady" @keydown="authorPickerKeydown">
+                        <p v-if="authorLookupError" role="alert">{{ authorLookupError }} <button type="button" :disabled="authorSearchBusy" @click="findAuthors()">{{ t('library', 'Retry') }}</button></p>
+                        <span v-if="authorSearchBusy" class="library-muted" role="status">{{ t('library', 'Searching…') }}</span>
+                        <ul v-if="authorSuggestionsOpen && authorResults.length" id="library-details-author-suggestions" class="library-full-details-author-suggestions" role="listbox">
+                          <li v-for="(candidate, index) in authorResults" :id="`library-details-author-option-${candidate.id}`" :key="candidate.id" role="option" :aria-selected="authorActiveIndex === index"><button type="button" :class="{ 'is-active': authorActiveIndex === index }" @mousedown.prevent @click="selectAuthor(candidate)"><strong>{{ candidate.display_name }}</strong><small>{{ candidate.sort_name }} · {{ n('library', '%n book', '%n books', Number(candidate.book_count || 0)) }}</small></button></li>
+                        </ul>
+                        <p v-if="authorSuggestionsOpen && authorHasNext" class="library-muted">{{ t('library', 'More matches. Keep typing to narrow the list.') }}</p>
+                        <p v-if="authorSuggestionsOpen && authorLookupCompleted && !authorLookupError && !authorSearchBusy && !authorResults.length" class="library-muted">{{ t('library', 'No matching author. You can create a separate author below.') }}</p>
+                      </div>
+                      <div class="library-full-details-author-actions">
+                        <button v-if="authorSearch.trim() && authorLookupCompleted && !authorLookupError" type="button" class="button secondary" :disabled="busy || authorSearchBusy" :title="t('library', 'Creates a separate author identity, even if the name already exists.')" @click="createAuthor">{{ t('library', 'Create and add author') }}</button>
+                        <button type="button" class="button secondary" :disabled="busy" @click="cancelAuthorEdit">{{ t('library', 'Cancel') }}</button>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+                <section class="library-identity-row" aria-labelledby="library-full-details-series-heading">
+                  <h2 id="library-full-details-series-heading">{{ t('library', 'Series') }}</h2>
+                  <div class="library-identity-content">
+                    <div class="library-identity-values">
+                      <div v-if="draft.seriesLink" class="library-identity-series">
+                        <a :href="`${catalogueUrl}?series=1&seriesId=${draft.seriesLink.id}`"><bdi dir="auto">{{ draft.seriesLink.name }}</bdi></a>
+                        <span v-if="item.seriesSyncStatus === 0" class="library-identity-controls"><IdentityAction v-if="!editingSeries" icon="edit" :disabled="busy" :label="t('library', 'Change series')" @click="editSeries" /><IdentityAction :disabled="busy" :label="t('library', 'Remove series')" @click="removeSeries" /></span>
+                      </div>
+                      <button v-else-if="item.seriesSyncStatus === 0 && !editingSeries" type="button" class="button secondary" :disabled="busy" @click="editSeries">{{ t('library', 'Choose series') }}</button>
+                      <label v-if="draft.seriesLink && item.seriesSyncStatus === 0" class="library-full-details-series-part">{{ t('library', 'Part in series') }}<input v-model="draft.seriesPart" maxlength="64"></label>
+                    </div>
+                    <p v-if="item.seriesSyncStatus === 3"><a :href="`${catalogueUrl}?series=1&seriesConflicts=1`">{{ t('library', 'Review imported series changes') }}</a></p>
+                    <p v-else-if="item.seriesSyncStatus !== 0" class="library-muted">{{ t('library', 'Series migration must finish before editing. Refresh to check progress.') }}</p>
+                    <div v-if="editingSeries" class="library-full-details-author-picker">
+                      <div class="library-full-details-author-search">
+                        <label for="library-details-series-search" :title="t('library', 'Type at least 3 letters to search series.')">{{ t('library', 'Choose a series') }}</label>
+                        <input id="library-details-series-search" ref="seriesInput" v-model="seriesSearch" type="search" maxlength="255" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="library-details-series-suggestions" :aria-expanded="seriesSuggestionsOpen && seriesResults.length > 0 ? 'true' : 'false'" :aria-activedescendant="seriesActiveIndex >= 0 && seriesSuggestionsOpen ? `library-details-series-option-${seriesResults[seriesActiveIndex]?.id}` : undefined" :placeholder="t('library', 'Search series')" :disabled="busy" @focus="seriesSuggestionsOpen = seriesSearchReady" @keydown="seriesPickerKeydown">
+                        <p v-if="seriesLookupError" role="alert">{{ seriesLookupError }} <button type="button" :disabled="seriesSearchBusy" @click="findSeries()">{{ t('library', 'Retry') }}</button></p>
+                          <span v-if="seriesSearchBusy" class="library-muted" role="status">{{ t('library', 'Searching…') }}</span>
+                        <ul v-if="seriesSuggestionsOpen && seriesResults.length" id="library-details-series-suggestions" class="library-full-details-author-suggestions" role="listbox">
+                          <li v-for="(candidate, index) in seriesResults" :id="`library-details-series-option-${candidate.id}`" :key="candidate.id" role="option" :aria-selected="seriesActiveIndex === index"><button type="button" :class="{ 'is-active': seriesActiveIndex === index }" @mousedown.prevent @click="selectSeries(candidate)"><strong>{{ candidate.display_name }}</strong><small>{{ n('library', '%n book', '%n books', Number(candidate.book_count || 0)) }}</small></button></li>
+                        </ul>
+                        <p v-if="seriesSuggestionsOpen && seriesHasNext" class="library-muted">{{ t('library', 'More matches. Keep typing to narrow the list.') }}</p>
+                        <p v-if="seriesSuggestionsOpen && seriesLookupCompleted && !seriesLookupError && !seriesSearchBusy && !seriesResults.length" class="library-muted">{{ currentSeriesMatchesSearch ? t('library', 'The matching series is already assigned to this book. Search another name to change it.') : t('library', 'No matching series. You can create one below.') }}</p>
+                      </div>
+                      <div class="library-full-details-author-actions">
+                        <button v-if="seriesSearch.trim() && seriesLookupCompleted && !seriesLookupError" type="button" class="button secondary" :disabled="busy || seriesSearchBusy" @click="createSeries">{{ t('library', 'Create and choose series') }}</button>
+                        <button type="button" class="button secondary" :disabled="busy" @click="cancelSeriesEdit">{{ t('library', 'Cancel') }}</button>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+                <GenrePicker class="library-full-details-genres" :item-id="Number(itemId)" :genres="draft.genres || []" :request-token="requestToken" :catalogue-url="catalogueUrl" :disabled="busy" draft-mode @update:genres="draft.genres = $event" />
+              </div>
+              <label>{{ t('library', 'Type') }}
+                <select v-model="draft.publicationType">
+                  <option v-for="type in publicationTypes" :key="type.value" :value="type.value">{{ type.label }}</option>
+                </select>
+              </label>
+              <label>{{ t('library', 'Publication / periodical') }}<input v-model="draft.publication"></label>
+              <label :title="t('library', 'Use YYYY, YYYY-MM, or YYYY-MM-DD.')">{{ t('library', 'Publication date') }}<input v-model="draft.publicationDate"></label>
+              <label v-if="hasIssueMetadata">{{ t('library', 'Printed issue') }}<input v-model="draft.printedIssue" maxlength="64"></label>
+              <details v-if="hasIssueMetadata" class="library-full-details-wide library-full-details-cover-date">
+                <summary>{{ t('library', 'Cover date options') }}</summary>
+                <div class="library-full-details-fields">
+                  <label>{{ t('library', 'Cover date wording') }}<input v-model="draft.coverDateLabel" maxlength="128"></label>
+                  <label :title="t('library', 'Use YYYY, YYYY-MM, or YYYY-MM-DD.')">{{ t('library', 'Cover date end') }}<input v-model="draft.coverDateEnd" maxlength="10"></label>
+                </div>
+              </details>
+              <EntityPicker v-model="draft.publisher" :label="t('library', 'Publisher')" :search="searchPublishers" :disabled="busy" @choose="draft.publisher = $event.label" />
+              <MetadataValuePicker v-model="draft.language" kind="language" :disabled="busy" />
+              <MetadataValuePicker v-model="draft.subjects" kind="subject" :disabled="busy" />
+              <ClassificationPicker v-model="draft.classifications" :request-token="requestToken" :disabled="busy" />
+              <StarRating :model-value="draft.personalRating" :disabled="busy" @update:model-value="draft.personalRating = $event" />
+              <label class="library-full-details-wide">{{ t('library', 'Description') }}<textarea v-model="draft.description" rows="8"></textarea></label>
+            </div>
+            <fieldset>
+              <legend>{{ t('library', 'Identifiers') }}</legend>
+              <div v-for="(identifier, index) in draft.identifiers" :key="index" class="library-full-details-identifier">
+                <select v-model="identifier.scheme" :aria-label="t('library', 'Scheme')">
+                  <option value="isbn">{{ t('library', 'ISBN') }}</option>
+                  <option value="issn">{{ t('library', 'ISSN') }}</option>
+                  <option value="asin">{{ t('library', 'ASIN') }}</option>
+                  <option value="ggkey">{{ t('library', 'GGKEY') }}</option>
+                </select>
+                <input v-model="identifier.displayValue" :aria-label="t('library', 'Identifier value')">
+                <span v-if="identifier.displayValue && identifier.valid === false && identifier.scheme === identifier.originalScheme && identifier.displayValue === identifier.originalDisplayValue" role="status">{{ ['isbn', 'issn'].includes(identifier.scheme) ? t('library', 'Invalid identifier checksum') : t('library', 'Invalid identifier format') }}</span>
+                <button type="button" class="button secondary" :aria-label="t('library', 'Remove identifier')" @click="draft.identifiers.splice(index, 1)">×</button>
+              </div>
+              <button type="button" class="button secondary" @click="draft.identifiers.push({ scheme: 'isbn', displayValue: '' })">{{ t('library', 'Add identifier') }}</button>
+            </fieldset>
+          </form>
         </section>
-        <div v-else class="library-full-details-main">
-          <section class="library-full-details-card" aria-labelledby="library-full-details-metadata"><h2 id="library-full-details-metadata">{{ t('library', 'Book details') }}</h2><form id="library-full-details-metadata-form" @submit.prevent="saveMetadata(false, $event.submitter?.name === 'writeFile')"><div class="library-full-details-fields"><label>{{ t('library', 'Title') }}<input v-model="draft.title" required></label><label>{{ t('library', 'Subtitle') }}<input v-model="draft.subtitle"></label><label>{{ t('library', 'Type') }}<select v-model="draft.publicationType"><option v-for="type in publicationTypes" :key="type.value" :value="type.value">{{ type.label }}</option></select></label><label>{{ t('library', 'Publication / periodical') }}<input v-model="draft.publication"></label><label :title="t('library', 'Use YYYY, YYYY-MM, or YYYY-MM-DD.')">{{ t('library', 'Publication date') }}<input v-model="draft.publicationDate"></label><EntityPicker v-model="draft.publisher" :label="t('library', 'Publisher')" :search="searchPublishers" :disabled="busy" @choose="draft.publisher = $event.label" /><MetadataValuePicker v-model="draft.language" kind="language" :disabled="busy" /><MetadataValuePicker v-model="draft.subjects" kind="subject" :disabled="busy" /><ClassificationPicker v-model="draft.classifications" :request-token="requestToken" :disabled="busy" /><StarRating :model-value="draft.personalRating" :disabled="busy" @update:model-value="draft.personalRating = $event" /><label class="library-full-details-wide">{{ t('library', 'Description') }}<textarea v-model="draft.description" rows="8"></textarea></label></div><fieldset><legend>{{ t('library', 'Identifiers') }}</legend><div v-for="(identifier, index) in draft.identifiers" :key="index" class="library-full-details-identifier"><select v-model="identifier.scheme" :aria-label="t('library', 'Scheme')"><option value="isbn">{{ t('library', 'ISBN') }}</option><option value="issn">{{ t('library', 'ISSN') }}</option><option value="asin">{{ t('library', 'ASIN') }}</option><option value="ggkey">{{ t('library', 'GGKEY') }}</option></select><input v-model="identifier.displayValue" :aria-label="t('library', 'Identifier value')"><span v-if="identifier.displayValue && identifier.valid === false && identifier.scheme === identifier.originalScheme && identifier.displayValue === identifier.originalDisplayValue" role="status">{{ ['isbn', 'issn'].includes(identifier.scheme) ? t('library', 'Invalid identifier checksum') : t('library', 'Invalid identifier format') }}</span><button type="button" class="button secondary" :aria-label="t('library', 'Remove identifier')" @click="draft.identifiers.splice(index, 1)">×</button></div><button type="button" class="button secondary" @click="draft.identifiers.push({ scheme: 'isbn', displayValue: '' })">{{ t('library', 'Add identifier') }}</button></fieldset></form></section>
-          <button v-if="!originParams.has('curation') && !dirty" type="button" :disabled="busy" @click="readSummary">{{ t('library', 'Reading summary') }}</button>
-          <MetadataLookup :item="item" :draft="draft" :base-url="itemBase" :request-token="requestToken" :disabled="busy" :staged="lookupApproval !== null" @stage="stageLookup" />
-          <div class="library-full-details-card library-identity-panel">
-          <section class="library-identity-row" aria-labelledby="library-full-details-authors-heading">
-            <h2 id="library-full-details-authors-heading">{{ t('library', 'Authors') }}</h2>
-            <div class="library-identity-content">
-            <div class="library-identity-values">
-            <template v-if="draft.authorLinks?.length">
-              <div v-for="author in draft.authorLinks" :key="author.id" class="library-full-details-author-row">
-                <a :href="`${catalogueUrl}?authors=1&authorId=${author.id}`"><bdi dir="auto">{{ author.name }}</bdi></a>
-                <span class="library-identity-controls"><IdentityAction v-if="item.authorSyncStatus === 0" icon="edit" :disabled="busy" :label="`${t('library', 'Change author')}: ${author.name}`" @click="editAuthor(author)" /><IdentityAction v-if="item.authorSyncStatus === 0" :disabled="busy" :label="`${t('library', 'Remove author')}: ${author.name}`" @click="draft.authorLinks = draft.authorLinks.filter(entry => entry.id !== author.id)" /></span>
-              </div>
-              <p v-if="item.authorSyncStatus === 2"><a :href="`${catalogueUrl}?authors=1&authorConflicts=1`">{{ t('library', 'Review imported author changes') }}</a></p>
-              <p v-else-if="item.authorSyncStatus !== 0" class="library-muted">{{ t('library', 'Author migration must finish before editing. Refresh to check progress.') }}</p>
-            </template>
-            <p v-else class="library-muted">{{ t('library', 'No authors assigned yet.') }}</p>
-            <button v-if="item.authorSyncStatus === 0 && !editingAuthor" type="button" class="button secondary" :disabled="busy" @click="editAuthor({ id: 0, name: '' })">{{ t('library', 'Add author') }}</button>
-            </div>
-              <div v-if="editingAuthor" class="library-full-details-author-picker">
-                <p v-if="editingAuthor.id">{{ t('library', 'Replace {author} for this publication', { author: editingAuthor.name }) }}</p>
-                <div class="library-full-details-author-search">
-                  <label for="library-details-author-search" :title="t('library', 'Type at least 3 letters to search authors.')">{{ t('library', 'Choose an author') }}</label>
-                  <input id="library-details-author-search" ref="authorInput" v-model="authorSearch" type="search" maxlength="255" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="library-details-author-suggestions" :aria-expanded="authorSuggestionsOpen && authorResults.length > 0 ? 'true' : 'false'" :aria-activedescendant="authorActiveIndex >= 0 && authorSuggestionsOpen ? `library-details-author-option-${authorResults[authorActiveIndex]?.id}` : undefined" :placeholder="t('library', 'Search authors')" :disabled="busy" @focus="authorSuggestionsOpen = authorSearchReady" @keydown="authorPickerKeydown">
-                  <p v-if="authorLookupError" role="alert">{{ authorLookupError }} <button type="button" :disabled="authorSearchBusy" @click="findAuthors()">{{ t('library', 'Retry') }}</button></p>
-                  <span v-if="authorSearchBusy" class="library-muted" role="status">{{ t('library', 'Searching…') }}</span>
-                  <ul v-if="authorSuggestionsOpen && authorResults.length" id="library-details-author-suggestions" class="library-full-details-author-suggestions" role="listbox">
-                    <li v-for="(candidate, index) in authorResults" :id="`library-details-author-option-${candidate.id}`" :key="candidate.id" role="option" :aria-selected="authorActiveIndex === index"><button type="button" :class="{ 'is-active': authorActiveIndex === index }" @mousedown.prevent @click="selectAuthor(candidate)"><strong>{{ candidate.display_name }}</strong><small>{{ candidate.sort_name }} · {{ n('library', '%n book', '%n books', Number(candidate.book_count || 0)) }}</small></button></li>
-                  </ul>
-                  <p v-if="authorSuggestionsOpen && authorHasNext" class="library-muted">{{ t('library', 'More matches. Keep typing to narrow the list.') }}</p>
-                  <p v-if="authorSuggestionsOpen && authorLookupCompleted && !authorLookupError && !authorSearchBusy && !authorResults.length" class="library-muted">{{ t('library', 'No matching author. You can create a separate author below.') }}</p>
-                </div>
-                <div class="library-full-details-author-actions">
-                  <button v-if="authorSearch.trim() && authorLookupCompleted && !authorLookupError" type="button" class="button secondary" :disabled="busy || authorSearchBusy" :title="t('library', 'Creates a separate author identity, even if the name already exists.')" @click="createAuthor">{{ t('library', 'Create and add author') }}</button>
-                  <button type="button" class="button secondary" :disabled="busy" @click="cancelAuthorEdit">{{ t('library', 'Cancel') }}</button>
-                </div>
-              </div>
-            </div>
-          </section>
-          <section class="library-identity-row" aria-labelledby="library-full-details-series-heading">
-            <h2 id="library-full-details-series-heading">{{ t('library', 'Series') }}</h2>
-            <div class="library-identity-content">
-            <div class="library-identity-values">
-              <div v-if="draft.seriesLink" class="library-identity-series">
-                <a :href="`${catalogueUrl}?series=1&seriesId=${draft.seriesLink.id}`"><bdi dir="auto">{{ draft.seriesLink.name }}</bdi></a>
-                <span v-if="item.seriesSyncStatus === 0" class="library-identity-controls"><IdentityAction v-if="!editingSeries" icon="edit" :disabled="busy" :label="t('library', 'Change series')" @click="editSeries" /><IdentityAction :disabled="busy" :label="t('library', 'Remove series')" @click="removeSeries" /></span>
-              </div>
-              <button v-else-if="item.seriesSyncStatus === 0 && !editingSeries" type="button" class="button secondary" :disabled="busy" @click="editSeries">{{ t('library', 'Choose series') }}</button>
-              <label v-if="draft.seriesLink && item.seriesSyncStatus === 0" class="library-full-details-series-part">{{ t('library', 'Part in series') }}<input v-model="draft.seriesPart" maxlength="64"></label>
-            </div>
-            <p v-if="item.seriesSyncStatus === 3"><a :href="`${catalogueUrl}?series=1&seriesConflicts=1`">{{ t('library', 'Review imported series changes') }}</a></p>
-            <p v-else-if="item.seriesSyncStatus !== 0" class="library-muted">{{ t('library', 'Series migration must finish before editing. Refresh to check progress.') }}</p>
-            <div v-if="editingSeries" class="library-full-details-author-picker">
-              <div class="library-full-details-author-search">
-                <label for="library-details-series-search" :title="t('library', 'Type at least 3 letters to search series.')">{{ t('library', 'Choose a series') }}</label>
-                <input id="library-details-series-search" ref="seriesInput" v-model="seriesSearch" type="search" maxlength="255" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="library-details-series-suggestions" :aria-expanded="seriesSuggestionsOpen && seriesResults.length > 0 ? 'true' : 'false'" :aria-activedescendant="seriesActiveIndex >= 0 && seriesSuggestionsOpen ? `library-details-series-option-${seriesResults[seriesActiveIndex]?.id}` : undefined" :placeholder="t('library', 'Search series')" :disabled="busy" @focus="seriesSuggestionsOpen = seriesSearchReady" @keydown="seriesPickerKeydown">
-                <p v-if="seriesLookupError" role="alert">{{ seriesLookupError }} <button type="button" :disabled="seriesSearchBusy" @click="findSeries()">{{ t('library', 'Retry') }}</button></p>
-                  <span v-if="seriesSearchBusy" class="library-muted" role="status">{{ t('library', 'Searching…') }}</span>
-                <ul v-if="seriesSuggestionsOpen && seriesResults.length" id="library-details-series-suggestions" class="library-full-details-author-suggestions" role="listbox">
-                  <li v-for="(candidate, index) in seriesResults" :id="`library-details-series-option-${candidate.id}`" :key="candidate.id" role="option" :aria-selected="seriesActiveIndex === index"><button type="button" :class="{ 'is-active': seriesActiveIndex === index }" @mousedown.prevent @click="selectSeries(candidate)"><strong>{{ candidate.display_name }}</strong><small>{{ n('library', '%n book', '%n books', Number(candidate.book_count || 0)) }}</small></button></li>
-                </ul>
-                <p v-if="seriesSuggestionsOpen && seriesHasNext" class="library-muted">{{ t('library', 'More matches. Keep typing to narrow the list.') }}</p>
-                <p v-if="seriesSuggestionsOpen && seriesLookupCompleted && !seriesLookupError && !seriesSearchBusy && !seriesResults.length" class="library-muted">{{ currentSeriesMatchesSearch ? t('library', 'The matching series is already assigned to this book. Search another name to change it.') : t('library', 'No matching series. You can create one below.') }}</p>
-              </div>
-              <div class="library-full-details-author-actions">
-                <button v-if="seriesSearch.trim() && seriesLookupCompleted && !seriesLookupError" type="button" class="button secondary" :disabled="busy || seriesSearchBusy" @click="createSeries">{{ t('library', 'Create and choose series') }}</button>
-                <button type="button" class="button secondary" :disabled="busy" @click="cancelSeriesEdit">{{ t('library', 'Cancel') }}</button>
-              </div>
-            </div>
-            </div>
-          </section>
-          <GenrePicker class="library-full-details-genres" :item-id="Number(itemId)" :genres="draft.genres || []" :request-token="requestToken" :catalogue-url="catalogueUrl" :disabled="busy" draft-mode @update:genres="draft.genres = $event" />
-          </div>
-        </div>
+      </div>
 
+      <MetadataLookup class="library-full-details-lookup" :inert="editorBlocked" :options="context.lookupOptions" :item="item" :draft="draft"
+        :base-url="itemBase" :request-token="requestToken" :disabled="busy" :staged="lookupApproval !== null" :can-save="!dirty" @stage="stageLookup" />
+
+      <div class="library-full-details-columns" :inert="editorBlocked">
+        <section v-if="!editingDetails && item.description" class="library-full-details-card">
+          <h2>{{ t('library', 'Description') }}</h2>
+          <p style="white-space: pre-line">{{ item.description }}</p>
+        </section>
         <div class="library-full-details-aside">
 
-          <section class="library-full-details-card"><h2>{{ t('library', 'Nextcloud tags') }}</h2><div class="library-full-details-chips"><span v-for="tag in context.tags" :key="tag.id" class="library-full-details-chip"><bdi dir="auto">{{ tag.name }}</bdi><button type="button" :disabled="busy" :aria-label="`${t('library', 'Remove tag')}: ${tag.name}`" @click="post(tag.removeUrl)">×</button></span></div><form @submit.prevent="addTag()"><label>{{ t('library', 'Add Nextcloud tag') }}<input v-model="tagName" list="library-full-details-tag-suggestions"></label><datalist id="library-full-details-tag-suggestions"><option v-for="name in context.tagSuggestions" :key="name" :value="name"></option></datalist><button type="submit" class="button secondary" :disabled="busy || !tagName.trim()">{{ t('library', 'Add tag') }}</button></form></section>
-          <section class="library-full-details-card"><h2>{{ t('library', 'Nextcloud comments') }}</h2><p class="library-muted">{{ n('library', '%n comment', '%n comments', context.comments.count || 0) }}</p><ul v-if="context.comments.recent?.length" class="library-full-details-comments"><li v-for="comment in context.comments.recent" :key="comment.id"><small>{{ comment.actorId }} · {{ comment.createdAt }}</small><p>{{ comment.message }}</p></li></ul><form @submit.prevent="addComment"><label>{{ t('library', 'Add Nextcloud comment') }}<textarea v-model="commentMessage" rows="3"></textarea></label><button type="submit" class="button secondary" :disabled="busy || !commentMessage.trim()">{{ t('library', 'Add comment') }}</button></form></section>
+          <section class="library-full-details-card"><h2>{{ t('library', 'Nextcloud tags') }}</h2><div class="library-full-details-chips"><span v-for="tag in context.tags" :key="tag.id" class="library-full-details-chip"><bdi dir="auto">{{ tag.name }}</bdi><button type="button" :disabled="busy" :aria-label="`${t('library', 'Remove tag')}: ${tag.name}`" @click="post(tag.removeUrl)">×</button></span></div><details><summary>{{ t('library', 'Add tag') }}</summary><form @submit.prevent="addTag()"><label>{{ t('library', 'Add Nextcloud tag') }}<input v-model="tagName" list="library-full-details-tag-suggestions"></label><datalist id="library-full-details-tag-suggestions"><option v-for="name in context.tagSuggestions" :key="name" :value="name"></option></datalist><button type="submit" class="button secondary" :disabled="busy || !tagName.trim()">{{ t('library', 'Add tag') }}</button></form></details></section>
+          <section class="library-full-details-card"><h2>{{ t('library', 'Nextcloud comments') }}</h2><p class="library-muted">{{ n('library', '%n comment', '%n comments', context.comments.count || 0) }}</p><ul v-if="context.comments.recent?.length" class="library-full-details-comments"><li v-for="comment in context.comments.recent" :key="comment.id"><small>{{ comment.actorId }} · {{ comment.createdAt }}</small><p>{{ comment.message }}</p></li></ul><details><summary>{{ t('library', 'Add comment') }}</summary><form @submit.prevent="addComment"><label>{{ t('library', 'Add Nextcloud comment') }}<textarea v-model="commentMessage" rows="3"></textarea></label><button type="submit" class="button secondary" :disabled="busy || !commentMessage.trim()">{{ t('library', 'Add comment') }}</button></form></details></section>
         </div>
       </div>
       <details v-if="metadataStatus" class="library-full-details-card library-full-details-status">
         <summary>{{ t('library', 'Metadata status') }}</summary>
         <dl class="library-full-details-source-values">
           <dt>{{ t('library', 'Completeness') }}</dt>
-          <dd>{{ completenessPercent }}% · {{ metadataStatus.completeness.complete }}/{{ metadataStatus.completeness.total }}
+          <dd>{{ t('library', '{complete} of {total} fields present', metadataStatus.completeness) }}
             <span v-if="metadataStatus.completeness.missing.length" class="library-status-missing">{{ t('library', 'Missing details') }} {{ metadataStatus.completeness.missing.map(field => field === 'creators' ? t('library', 'Authors') : fieldNames[field] || field).join(', ') }}</span>
           </dd>
           <dt>{{ t('library', 'Confidence') }}</dt><dd>{{ confidenceLabels[metadataStatus.confidence] || '—' }}</dd>
@@ -922,9 +1072,22 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
           <dt>{{ t('library', 'Personal') }}</dt><dd>{{ t('library', 'Favorite') }}: {{ metadataStatus.personal.starred ? t('library', 'Yes') : t('library', 'No') }} · {{ metadataStatus.personal.rating ? `${metadataStatus.personal.rating}/5` : t('library', 'Not rated') }} · {{ workflowOptions.find(option => option.value === metadataStatus.personal.workflow)?.label || t('library', 'No reading status') }}</dd>
         </dl>
       </details>
-      <details class="library-full-details-card library-full-details-provenance"><summary>{{ t('library', 'Imported metadata and scan suggestions') }}</summary><dl class="library-full-details-source-values"><dt>{{ t('library', 'Creator credit in file') }}</dt><dd>{{ item.creators || '—' }}</dd><dt>{{ t('library', 'Series in file') }}</dt><dd>{{ item.series || '—' }}<span v-if="item.seriesNumber"> · {{ item.seriesNumber }}</span></dd><dt>{{ t('library', 'Genre in file') }}</dt><dd>{{ item.genre || '—' }}</dd></dl><p class="library-muted">{{ t('library', 'Scanner suggestions never replace your edits automatically.') }}</p><div v-if="differences.length" class="library-full-details-differences"><article v-for="row in differences" :key="row.field"><h3>{{ row.label }}</h3><p>{{ t('library', 'Current') }}: <bdi dir="auto">{{ row.current || '—' }}</bdi></p><p>{{ t('library', 'Scanner candidate') }}: <bdi dir="auto">{{ row.candidate || '—' }}</bdi></p><button type="button" class="button secondary" :disabled="busy || row.rejected" :title="row.rejected ? t('library', 'This source value exceeds field limits. Edit the field instead.') : ''" @click="post(context.actions.resetField, { field: row.field })">{{ t('library', 'Reset to scanner') }}</button></article></div><p v-else>{{ t('library', 'No scanner differences for this item.') }}</p><details><summary>{{ t('library', 'Show all scanner provenance') }}</summary><div class="library-full-details-differences"><article v-for="row in provenance" :key="row.field"><h3>{{ row.label }}</h3><p>{{ t('library', 'Scanner source') }}: {{ row.source || '—' }}</p><p>{{ t('library', 'Current') }}: <bdi dir="auto">{{ row.current || '—' }}</bdi></p><p>{{ t('library', 'Scanner candidate') }}: <bdi dir="auto">{{ row.candidate || '—' }}</bdi></p><p v-if="row.sourceOriginal">{{ t('library', 'Original source value') }}: <bdi dir="auto">{{ row.sourceOriginal }}</bdi></p></article></div></details><button v-if="differences.length" type="button" class="button secondary" :disabled="busy || rejectedFields.length > 0" :title="rejectedFields.length ? t('library', 'This source value exceeds field limits. Edit the field instead.') : ''" @click="post(context.actions.resetFields)">{{ t('library', 'Reset all fields to scanner') }}</button></details>
+      <details class="library-full-details-card library-full-details-provenance"><summary>{{ t('library', 'Imported metadata and scan suggestions') }}</summary>
+        <p>{{ t('library', 'Scanner suggestions never replace your edits automatically.') }}</p>
+        <div v-if="differences.length" class="library-full-details-differences">
+          <article v-for="row in differences" :key="row.field">
+            <ScannerEvidence :row="row" />
+            <button type="button" :disabled="busy || row.rejected" :title="row.rejected ? t('library', 'This source value exceeds field limits. Edit the field instead.') : ''" @click="post(context.actions.resetField, { field: row.field })">{{ t('library', 'Reset to scanner') }}</button>
+          </article>
+        </div>
+        <p v-else>{{ t('library', 'No scanner differences for this item.') }}</p>
+        <details><summary>{{ t('library', 'Show all scanner provenance') }}</summary>
+          <div class="library-full-details-differences"><ScannerEvidence v-for="row in provenance.filter(entry => !differences.includes(entry))" :key="row.field" :row="row" /></div>
+        </details>
+        <button v-if="differences.length" type="button" class="button secondary" :disabled="busy || rejectedFields.length > 0" :title="rejectedFields.length ? t('library', 'This source value exceeds field limits. Edit the field instead.') : ''" @click="post(context.actions.resetFields)">{{ t('library', 'Reset all fields to scanner') }}</button></details>
+      <OcrWorkbench v-if="item.extension?.toLowerCase() === 'pdf'" :key="item.id" :book-id="item.id" :request-token="requestToken" />
       <WriteBack v-if="editingDetails" :extension="item.extension?.toLowerCase()" :item-id="item.id" :revision="item.metadataRevision" :request-token="requestToken" :disabled="busy || dirty" @changed="load({ silent: true })" />
-      <BookActivity :item-id="item.id" :revision="item.metadataRevision" :request-token="requestToken" :disabled="busy || dirty" @changed="load({ silent: true })" />
+      <BookActivity v-for="section in ['notes', 'history']" :key="section" :section="section" :item-id="item.id" :revision="item.metadataRevision" :request-token="requestToken" :disabled="busy || dirty" @changed="load({ silent: true })" />
       <details class="library-full-details-card library-full-details-file"><summary>{{ t('library', 'File metadata') }}</summary><dl class="library-full-details-source-values"><dt>{{ t('library', 'Location') }}</dt><dd><a v-if="item.filesUrl" :href="item.filesUrl" :title="t('library', 'Show in Files')"><bdi dir="ltr">{{ item.cachedPath }}</bdi></a><bdi v-else dir="ltr">{{ item.cachedPath }}</bdi></dd><dt>{{ t('library', 'File size') }}</dt><dd :title="exactFileSize">{{ fileSize }}</dd><dt>{{ t('library', 'Format') }}</dt><dd>{{ (item.extension || '').toUpperCase() }}</dd><dt>{{ t('library', 'Scan status') }}</dt><dd>{{ item.scanStatus || '—' }}</dd><dt>{{ t('library', 'Metadata source') }}</dt><dd>{{ item.metadataSource || '—' }}</dd><dt v-if="item.scanError">{{ t('library', 'Scan error') }}</dt><dd v-if="item.scanError">{{ item.scanError }}</dd><dt>{{ t('library', 'File ID') }}</dt><dd>{{ context.file.fileId || '—' }}</dd><dt>{{ t('library', 'MIME type') }}</dt><dd>{{ context.file.mimeType || '—' }}</dd><dt v-if="item.shelf">{{ t('library', 'Shelf') }}</dt><dd v-if="item.shelf">{{ item.shelf }}</dd></dl><button v-if="item.scanStatus === 'missing'" type="button" class="button secondary" :disabled="busy" @click="forgetMissing">{{ t('library', 'Forget missing publication') }}</button></details>
     </template>
   </main>
@@ -938,7 +1101,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
 .library-full-details-hero { display: grid; grid-template-columns: minmax(150px, 220px) 1fr; gap: 24px; margin-bottom: 24px; }
 .library-full-details-cover-frame { background: var(--color-background-dark); border: 1px solid var(--color-border); border-radius: 12px; isolation: isolate; overflow: hidden; position: relative; }
 .library-full-details-cover-frame img { display: block; width: 100%; max-height: 330px; min-height: 220px; object-fit: contain; }
-.library-full-details-cover-paste-target { background: transparent; border: 0; color: #fff; cursor: copy; display: block; padding: 0; position: relative; width: 100%; }
+.library-full-details-cover-paste-target { background: transparent; border: 0; color: #fff; cursor: copy; display: block; padding: 0; position: absolute; inset: 0; width: 100%; }
 .library-full-details-cover-paste-target:disabled { cursor: wait; }
 .library-full-details-cover-paste-target:focus-visible { outline: 3px solid var(--color-primary-element, #0082c9); outline-offset: -3px; }
 .library-full-details-cover-paste-cue { align-items: center; backdrop-filter: blur(7px); background: #10182099; border: 1px solid #ffffffa0; border-radius: 9px; bottom: 8px; display: flex; font-size: 1.2rem; height: 38px; justify-content: center; pointer-events: none; position: absolute; right: 8px; width: 38px; }
@@ -955,10 +1118,15 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
 .library-cover-primary-action:hover, .library-cover-primary-action:focus-visible { background: #101820eb; }
 .library-cover-file-input { clip-path: inset(50%); height: 1px; overflow: hidden; position: absolute; width: 1px; }
 .library-cover-paste-guide { background: var(--color-background-hover); border-radius: 8px; font-size: .85rem; margin: 8px 0 0; padding: 7px 9px; }
+.library-full-details-summary { min-width: 0; overflow-wrap: anywhere; }
+.library-title-review { border-inline-start: 3px solid var(--color-border); padding-inline-start: 12px; }
 .library-full-details-summary h1 { margin: 4px 0; overflow-wrap: anywhere; }
 .library-full-details-actions, .library-full-details-personal, .library-full-details-links { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0; }
+.library-full-details-folder { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 0 0.75rem; }
+.library-full-details-folder a { text-decoration: underline; }
+.library-full-details-lookup { margin-bottom: 20px; }
 .library-full-details-columns { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 20px; align-items: start; }
-.library-full-details-main { display: grid; gap: 20px; min-width: 0; }
+.library-full-details-main { margin-bottom: 20px; min-width: 0; }
 .library-full-details-savebar { align-items: center; background: var(--color-main-background); border: 2px solid var(--color-primary-element, #0082c9); border-radius: 12px; box-shadow: 0 10px 28px #0003; display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; margin-bottom: 20px; padding: 12px 16px; position: sticky; top: 12px; z-index: 20; }
 .library-details-neighbors, .library-details-neighbor-buttons { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
 .library-details-neighbors { justify-content:space-between; margin-bottom:12px; }
@@ -990,6 +1158,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
 .library-full-details-identifier select { max-width: 100px; }
 .library-full-details-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
 .library-full-details-chip { display: inline-flex; gap: 5px; align-items: center; border-radius: 18px; padding: 3px 8px; background: var(--color-background-dark); }
+a.library-full-details-chip { text-decoration: underline; }
 .library-full-details-chip button { border: 0; background: transparent; cursor: pointer; }
 .library-full-details-comments { list-style: none; padding: 0; }
 .library-full-details-comments li { border-bottom: 1px solid var(--color-border); padding: 8px 0; overflow-wrap: anywhere; }
@@ -1000,7 +1169,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
 .library-full-details-source-values dt, .library-full-details-source-values dd { float: none; width: auto; min-width: 0; padding: 0; margin: 0; text-align: start; }
 .library-full-details-source-values dt { font-weight: 600; }
 .library-full-details-source-values dd { margin: 0; overflow-wrap: anywhere; }
-.library-full-details-differences { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin: 16px 0; }
+.library-full-details-differences { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 16px 0; }
 .library-full-details-differences article { border: 1px solid var(--color-border); border-radius: 8px; padding: 12px; min-width: 0; overflow-wrap: anywhere; }
 .library-full-details-differences h3 { margin: 0 0 8px; }
 @container (max-width: 1100px) { .library-full-details-columns { grid-template-columns: minmax(0, 1fr); } }
@@ -1008,11 +1177,33 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
 .library-status-missing { display: block; }
 .library-full-details-status dt { font-weight: 600; }
 @container (max-width: 560px) { .library-full-details-file .library-full-details-source-values { grid-template-columns: minmax(0, 1fr); } .library-full-details-file .library-full-details-source-values dd { margin-bottom: 8px; } .library-full-details-savebar { align-items: stretch; flex-direction: column; } .library-full-details-savebar-actions > button { flex: 1 1 auto; } }
-@media (max-width: 600px) { .library-full-details { padding: 16px; } .library-full-details-hero { grid-template-columns: 1fr; } .library-full-details-cover { max-width: 200px; } }
+.library-full-details-hero.is-editing { grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: start; margin-bottom: 16px; }
+.is-editing .library-full-details-cover-frame img { min-height: 0; max-height: 96px; }
+.library-details-more { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.library-details-compact-action,
+.is-editing :is(.library-full-details-cover-paste-target, .library-full-details-cover-tools, .library-full-details-cover-actions) { display: none; }
+.is-editing .library-details-compact-action { display: inline-flex; }
+.library-full-details-actions :is(a, button, summary) { max-width: 100%; white-space: normal; }
+@container (max-width: 550px) {
+  .library-full-details-hero { grid-template-columns: 76px minmax(0, 1fr); gap: 10px 12px; align-items: start; }
+  .library-full-details-cover-frame img { min-height: 0; max-height: 112px; }
+  .library-full-details-summary { display: contents; }
+  .library-full-details-summary > :not(.library-full-details-identity) { grid-column: 1 / -1; min-width: 0; }
+  .library-full-details-identity { min-width: 0; overflow-wrap: anywhere; }
+  .library-full-details-identity h1 { font-size: 1.25rem; line-height: 1.25; }
+  .library-full-details-links, .library-full-details-actions, .library-full-details-personal { margin: 4px 0; }
+  .library-details-neighbors { gap: 4px; }
+  .library-full-details-back { margin-bottom: 6px; }
+  .library-details-wide-action, .library-full-details-cover-paste-target,
+  .library-full-details-cover-tools, .library-full-details-cover-actions { display: none; }
+  .library-details-compact-action { display: inline-flex; }
+}
+@media (max-width: 600px) { .library-full-details { padding: 16px; } }
 </style>
 
 <style>
-.library-full-details-card.library-identity-panel { padding: 0 16px; }
+.library-full-details-cover-date > summary { cursor: pointer; }
+.library-full-details-cover-date[open] > summary { margin-bottom: 8px; }
 .library-identity-panel .library-identity-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px 16px; padding: 12px 0; min-width: 0; }
 .library-identity-panel .library-identity-row + .library-identity-row { border-top: 1px solid var(--color-border); }
 .library-identity-panel .library-identity-row > h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: 6px 0 0; }

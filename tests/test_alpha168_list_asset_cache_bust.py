@@ -1,4 +1,4 @@
-from release_metadata import CURRENT_VERSION, CURRENT_ASSET_VERSION
+from release_metadata import CURRENT_VERSION, CURRENT_ASSET_BASENAME
 from pathlib import Path
 import json
 import re
@@ -11,12 +11,12 @@ def read(path: str) -> str:
     return (ROOT / path).read_text()
 
 
-def test_main_template_and_vite_define_report_the_alpha170_app_version():
+def test_main_template_and_built_script_report_the_package_version():
     assert f'data-library-version="{CURRENT_VERSION}"' in read("templates/main.php")
-    assert f"appVersion: JSON.stringify('{CURRENT_VERSION}')" in read("vite.config.js")
+    assert json.dumps(CURRENT_VERSION) in read("js/library-main.mjs")
 
 
-def test_list_view_asset_path_is_cache_busted_after_alpha170_deploy():
+def test_list_view_assets_are_versioned_and_wired_to_the_template():
     """The active asset basename stays fresh while preserving the typeaheads suffix."""
     controller = read("lib/Controller/PageController.php")
     app = read("src/App.vue")
@@ -27,8 +27,8 @@ def test_list_view_asset_path_is_cache_busted_after_alpha170_deploy():
 
     assert script != "library-main-0-1-0-alpha-169"
     assert style != "library-vue-0-1-0-alpha-169"
-    assert script == f"library-main-{CURRENT_ASSET_VERSION}-compact-list-table-cover-96-fit-v8"
-    assert style == f"library-vue-{CURRENT_ASSET_VERSION}-compact-list-table-cover-96-fit-v8"
+    assert script == f"library-main-{CURRENT_ASSET_BASENAME}"
+    assert style == f"library-vue-{CURRENT_ASSET_BASENAME}"
     assert f'data-library-main-script="{script}"' in read("templates/main.php")
     assert (ROOT / f"js/{script}.mjs").exists()
     assert (ROOT / f"css/{style}.css").exists()
@@ -80,7 +80,7 @@ def test_release_packaging_uses_page_controller_wired_assets(tmp_path):
     for relative in frontend_files:
         path = stage / relative
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("release asset", encoding="utf-8")
+        path.write_text("/* release asset */", encoding="utf-8")
     stale_script = stage / "js/library-main-0-1-0-alpha-169.mjs"
     stale_style = stage / "css/library-vue-0-1-0-alpha-169.css"
     stale_script.write_text("Genre", encoding="utf-8")

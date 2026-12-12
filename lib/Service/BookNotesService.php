@@ -4,12 +4,23 @@ namespace OCA\Library\Service;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\App\IAppManager;
+use OCP\IConfig;
 use OCP\IDBConnection;
 use OCP\IURLGenerator;
+use OCP\IUserManager;
 
 /** Relationships only: notes remain normal user-owned Files documents. */
 final class BookNotesService {
-    public function __construct(private IDBConnection $db,private IRootFolder $root,private BookAccessService $books,private IURLGenerator $urls) {}
+    public function __construct(
+        private IDBConnection $db,
+        private IRootFolder $root,
+        private BookAccessService $books,
+        private IURLGenerator $urls,
+        private IConfig $config,
+        private IAppManager $apps,
+        private IUserManager $users,
+    ) {}
     public function capabilities(\OCP\IUser $user,\OCP\App\IAppManager $apps): array { return ['text'=>$apps->isEnabledForUser('text',$user),'notes'=>$apps->isEnabledForUser('notes',$user)]; }
     private function file(string $uid,int $id): ?File {
         try {
@@ -23,9 +34,16 @@ final class BookNotesService {
         $this->books->require($uid,$itemId);
         $r=$this->db->executeQuery('SELECT file_id FROM *PREFIX*library_book_notes WHERE user_id=? AND item_id=? ORDER BY id LIMIT 100',[$uid,$itemId]);$rows=$r->fetchAll();$r->closeCursor();
         $out=[];
+        $notesPath = $this->preferredNotesPath($uid);
         foreach ($rows as $row) {
             $file=$this->file($uid,(int)$row['file_id']);
-            $out[]=['id'=>(int)$row['file_id'],'name'=>$file?->getName(),'url'=>$file ? $this->urls->getAbsoluteURL('/f/'.$file->getId()) : null,'available'=>$file!==null];
+            $url = null;
+            if ($file !== null) {
+                $relative = $this->root->getUserFolder($uid)->getRelativePath($file->getPath());
+                $inNotes = $notesPath !== null && is_string($relative) && str_starts_with(ltrim($relative, '/'), $notesPath.'/');
+                $url = $this->urls->getAbsoluteURL(($inNotes ? '/index.php/apps/notes/note/' : '/f/').$file->getId());
+            }
+            $out[]=['id'=>(int)$row['file_id'],'name'=>$file?->getName(),'url'=>$url,'available'=>$file!==null,'writable'=>$file?->isUpdateable() ?? false];
         }
         return $out;
     }
@@ -62,7 +80,13 @@ final class BookNotesService {
         $item=$this->books->require($uid,$itemId);
         if (count($this->list($uid,$itemId))>=100) throw new \DomainException('note_limit');
         $home=$this->root->getUserFolder($uid);
-        $folder=$home->nodeExists('Library notes') ? $home->get('Library notes') : $home->newFolder('Library notes');
+        $path = $this->preferredNotesPath($uid) ?? 'Library notes';
+        try {
+            $folder = $home->nodeExists($path) ? $home->get($path) : $home->newFolder($path);
+        } catch (\OCP\Files\NotFoundException|\OCP\Files\NotPermittedException $e) {
+            if ($path === 'Library notes') throw $e;
+            $folder = $home->nodeExists('Library notes') ? $home->get('Library notes') : $home->newFolder('Library notes');
+        }
         if (!$folder instanceof Folder || !$folder->isCreatable()) throw new \OCP\Files\NotPermittedException();
         $title=trim(preg_replace('/[\r\n]+/u',' ',(string)$item['title']) ?? 'Book');
         $name=mb_substr(preg_replace('/[\\\\\/:*?"<>|\p{Cc}]/u','_',$title) ?? 'Book',0,100).' - '.bin2hex(random_bytes(6)).'.md';
@@ -74,6 +98,79 @@ final class BookNotesService {
         // If relationship storage fails, the document is retained in Files; never delete user content as cleanup.
         return $this->attach($uid,$itemId,$file->getId());
     }
+
+    private function preferredNotesPath(string $uid): ?string {
+        $user = $this->users->get($uid);
+        if ($user === null) return null;
+        $capabilities = $this->capabilities($user, $this->apps);
+        if ($capabilities['text'] || !$capabilities['notes']) return null;
+        $settings = json_decode($this->config->getUserValue($uid, 'notes', 'settings', '{}'), true);
+        $path = $settings['notesPath'] ?? $this->config->getAppValue('notes', 'defaultFolder', 'Notes');
+        if (!is_string($path) || strlen($path) > 1024 || preg_match('/[\\\\\x00-\x1f]/', $path)) return null;
+        $path = trim($path, '/');
+        if ($path === '' || array_intersect(['.', '..', ''], explode('/', $path))) return null;
+        return $path;
+    }
+    public function linkedQuotation(string $uid,int $itemId,int $noteId,array $passage,string $text,string $digest): array {
+        if (trim($text)==='' || strlen($text)>24000 || !mb_check_encoding($text,'UTF-8')
+            || preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/',$text)) throw new \InvalidArgumentException();
+        $book=$this->books->require($uid,$itemId);
+        $point=$passage['point'];
+        $epub=$point['kind']==='epub';
+        $ref=$epub ? 'Section '.($point['section']+1) : 'Page '.$point['page'];
+        $citation=implode(' · ',array_filter([$book['title'],$book['creators'],$ref]));
+        $url=$this->urls->linkToRouteAbsolute($epub?'library.reader.show':'library.fixed_reader.show',['itemId'=>$itemId])
+            .'#library-place='.rawurlencode(json_encode($passage,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));
+        // Indent source material as literal Markdown. Only the server-generated return link is active.
+        $literal=str_replace(["\r\n","\r"],"\n",$text."\n\n".$citation);
+        $addition='    '.str_replace("\n","\n    ",$literal)."\n\n<".$url.'>';
+        return $this->quotation($uid,$itemId,$noteId,$addition,$digest)+['citation'=>$citation,'url'=>$url];
+    }
+
+    /** Bind confirmation to the destination bytes and the exact reviewed addition. */
+    public function quotation(string $uid,int $itemId,int $fileId,string $text,string $digest): array {
+        if ($text==='' || strlen($text)>48000) throw new \LengthException();
+        $this->books->require($uid,$itemId);
+        $r=$this->db->executeQuery('SELECT file_id FROM *PREFIX*library_book_notes WHERE user_id=? AND item_id=? AND file_id=?',[$uid,$itemId,$fileId]);
+        try { $linked=$r->fetchOne(); } finally { $r->closeCursor(); }
+        $file=$linked ? $this->file($uid,$fileId) : null;
+        if (!$file || !$file->isUpdateable()) throw new \OCP\Files\NotPermittedException();
+        if ($file->getSize()>2097152) throw new \LengthException();
+        // Files holds its write lock until the writable stream is closed. Check the
+        // bytes on that handle before extending it, including on a retried POST.
+        $stream=$file->fopen($digest==='' ? 'rb' : 'rb+');
+        if (!is_resource($stream)) throw new \OCP\Files\NotPermittedException();
+        try {
+            $before=stream_get_contents($stream,2097153);
+            if ($before===false || strlen($before)>2097152 || !feof($stream)) throw new \LengthException();
+            $token=hash('sha256',json_encode([$uid,$itemId,$fileId,$text,hash('sha256',$before)],JSON_THROW_ON_ERROR));
+            $addition="\n\n".$text."\n";
+            if ($digest==='') {
+                if (strlen($before)+strlen($addition)>2097152) throw new \LengthException();
+                return ['digest'=>strlen($before).':'.$token,'name'=>$file->getName()];
+            }
+            if (preg_match('/^(0|[1-9]\d{0,6}):([0-9a-f]{64})$/D',$digest,$parts)) {
+                $size=(int)$parts[1];
+                $digest=$parts[2];
+                if ($size<strlen($before)) {
+                    $original=substr($before,0,$size);
+                    $prior=hash('sha256',json_encode([$uid,$itemId,$fileId,$text,hash('sha256',$original)],JSON_THROW_ON_ERROR));
+                    if (hash_equals($prior,$digest) && substr($before,$size,strlen($addition))===$addition)
+                        return ['appended'=>true];
+                }
+                if ($size!==strlen($before)) throw new \DomainException();
+            }
+            if (!hash_equals($token,$digest)) throw new \DomainException();
+            if (strlen($before)+strlen($addition)>2097152) throw new \LengthException();
+            if (fseek($stream,0,SEEK_END)!==0) throw new \OCP\Files\NotPermittedException();
+            if (fwrite($stream,$addition)!==strlen($addition) || !fflush($stream)) {
+                ftruncate($stream,strlen($before));
+                throw new \RuntimeException('note_write_failed');
+            }
+            return ['appended'=>true];
+        } finally { fclose($stream); }
+    }
+
     public function detach(string $uid,int $itemId,int $fileId): array {
         $this->books->require($uid,$itemId);
         $this->db->executeStatement('DELETE FROM *PREFIX*library_book_notes WHERE user_id=? AND item_id=? AND file_id=?',[$uid,$itemId,$fileId]);
