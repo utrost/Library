@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_type_is_eager_and_publisher_filter_remains_exact_without_eager_facet():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
 
     assert "'publicationTypes' => ['type']" in service
     assert "'publishers' => ['publisher']" in service
@@ -21,7 +21,7 @@ def test_type_is_eager_and_publisher_filter_remains_exact_without_eager_facet():
 
 
 def test_dropdown_facets_are_declared_in_one_exclusion_map():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     vue = (ROOT / "src" / "App.vue").read_text()
     match = re.search(
         r"private const FACET_FILTER_EXCLUSIONS = \[(.*?)\n    \];",

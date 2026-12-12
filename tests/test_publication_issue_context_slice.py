@@ -4,7 +4,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_item_service_exposes_publication_issue_context_summary():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
 
     assert "public function publicationIssueContext(string $userId, string $publication): array" in service
     assert "itemCount:int,datedCount:int,undatedCount:int,earliestYear:string,latestYear:string" in service

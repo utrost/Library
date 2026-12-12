@@ -62,7 +62,7 @@ def test_review_filter_migration_adds_and_backfills_flags_idempotently():
 
 
 def test_review_filters_use_materialized_plain_boolean_columns():
-    service = SERVICE.read_text()
+    service = SERVICE.with_name("CatalogueQueryService.php").read_text()
     filter_block = service.split("private function applySmartCollectionFilters", 1)[1].split("private function indexedFacetFilter", 1)[0]
 
     expected_filters = {

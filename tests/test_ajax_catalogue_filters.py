@@ -4,7 +4,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_catalogue_search_contract_includes_description_and_cached_path():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "ItemDerivedIndex.php").read_text()
 
     assert "searchDocumentForRow" in service
     assert "(string)($row['description'] ?? '')" in service

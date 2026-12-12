@@ -34,7 +34,7 @@ def test_server_normalizes_every_review_queue_against_the_same_exact_map_and_rej
 
 
 def test_projection_uses_only_canonical_review_values():
-    service = read("lib/Service/ItemService.php")
+    service = read("lib/Service/CatalogueQueryService.php")
     assert "($filters['weakMetadata'] ?? '') === 'filename'" in service
     controller = read("lib/Controller/PageController.php")
     assert "($activeFilters['weakMetadata'] ?? '') === 'filename'" in controller

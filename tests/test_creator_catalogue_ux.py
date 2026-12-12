@@ -21,7 +21,7 @@ def test_page_controller_accepts_creator_filter_without_eager_creator_payload():
 
 
 def test_item_service_filters_exact_creator_without_building_eager_creator_facets():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
 
     assert "creator?:string" in service
     assert "creators:array<int, string>" in service

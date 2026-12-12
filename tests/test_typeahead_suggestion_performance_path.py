@@ -22,7 +22,7 @@ def suggestion_method(source: str, name: str, next_name: str) -> str:
 
 
 def test_scalar_suggestions_use_normalized_facet_prefix_index_without_wrapping_item_columns():
-    source = SERVICE.read_text()
+    source = SERVICE.with_name("CatalogueQueryService.php").read_text()
     methods = {
         "publication": suggestion_method(source, "publication", "creator"),
         "creator": suggestion_method(source, "creator", "publisher").split("private function preferredCreatorSuggestions", 1)[0],
@@ -47,7 +47,7 @@ def test_scalar_suggestions_use_normalized_facet_prefix_index_without_wrapping_i
 
 
 def test_empty_filter_suggestions_read_the_facet_lookup_without_catalogue_joins():
-    source = SERVICE.read_text()
+    source = SERVICE.with_name("CatalogueQueryService.php").read_text()
     helper = source.split("private function indexedSuggestionValues", 1)[1].split("private function indexedFacetValues", 1)[0]
     direct = source.split("private function unfilteredIndexedSuggestionValues", 1)[1].split("private function indexedFacetValues", 1)[0]
 
@@ -67,7 +67,7 @@ def test_empty_filter_suggestions_read_the_facet_lookup_without_catalogue_joins(
 
 
 def test_non_empty_filter_suggestions_keep_the_self_excluding_catalogue_path():
-    source = SERVICE.read_text()
+    source = SERVICE.with_name("CatalogueQueryService.php").read_text()
     helper = source.split("private function indexedSuggestionValues", 1)[1].split("private function unfilteredIndexedSuggestionValues", 1)[0]
 
     assert "catalogueFilteredQueryBuilder($userId, $filters)" in helper
@@ -87,7 +87,7 @@ def test_non_empty_filter_suggestions_keep_the_self_excluding_catalogue_path():
 
 
 def test_suggestion_prefix_and_limits_remain_bounded():
-    source = SERVICE.read_text()
+    source = SERVICE.with_name("CatalogueQueryService.php").read_text()
     scalar = source.split("private function indexedSuggestionValues", 1)[1].split("private function indexedFacetValues", 1)[0]
     subject = suggestion_method(source, "subject", "year")
 
@@ -99,13 +99,13 @@ def test_suggestion_prefix_and_limits_remain_bounded():
 
 def test_all_suggestion_paths_use_the_user_scoped_normalized_facet_index():
     facets = (ROOT / "lib" / "Migration" / "Version000100Date20260914120000.php").read_text()
-    service = SERVICE.read_text()
+    service = SERVICE.with_name("ItemDerivedIndex.php").read_text()
 
     assert "addIndex(['user_id', 'facet_type', 'normalized_value'], 'library_facets_lookup')" in facets
     assert "'publication' => [(string)($metadata['publication'] ?? '')]" in service
     assert "'creator' => isset($metadata['authors'])" in service
     assert "'publisher' => [(string)($metadata['publisher'] ?? '')]" in service
-    assert "'classification' => $this->normalizeMultiValueField($metadata['classifications'] ?? [])" in service
+    assert "'classification' => ItemMetadata::normalizeMultiValueField($metadata['classifications'] ?? [])" in service
     assert "'year' => preg_match" in service
     assert "select('id', 'subjects_json', 'classifications_json', 'publication', 'creators', 'authors_json', 'publisher', 'publication_date')" in service
 
@@ -131,7 +131,7 @@ def test_typeahead_slice_does_not_add_an_unsafe_creator_column_index():
 
 
 def test_subject_suggestions_keep_the_normalized_prefix_index_path():
-    source = SERVICE.read_text()
+    source = SERVICE.with_name("CatalogueQueryService.php").read_text()
     method = suggestion_method(source, "subject", "year")
     helper = source.split("private function indexedSuggestionValues", 1)[1].split("private function indexedFacetValues", 1)[0]
 
