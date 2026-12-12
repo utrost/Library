@@ -173,19 +173,19 @@ final class OcrWorkflow {
                 $before=DocumentReader::quality($source,true);
                 $after=DocumentReader::quality($returned,true,array_column($before['samples'],'page'));
                 if (!hash_equals($before['sha256'],$p['sha256'])) throw new \DomainException('Original no longer matches export');
-                $changes=[];
-                foreach (array_unique(array_merge(array_keys($before['fields']),array_keys($after['fields']))) as $key) {
-                    if (($before['fields'][$key] ?? null)!==($after['fields'][$key] ?? null)) $changes[]=$key;
-                }
-                $originalFields=array_keys($before['fields']);
-                $resultFields=array_keys($after['fields']);
+                $originalFields = $before['fields'];
+                $resultFields = $after['fields'];
+                // A field absent from an incomplete extraction cannot be confirmed missing.
+                $removed = $after['incomplete'] ? [] : array_keys(array_diff_key($originalFields, $resultFields));
+                $added = $before['incomplete'] ? [] : array_keys(array_diff_key($resultFields, $originalFields));
+                $changed = array_keys(array_diff_assoc(array_intersect_key($originalFields, $resultFields), $resultFields));
                 unset($before['fields'],$after['fields']);
                 $p['target']=$after['sha256']; $p['returnedId']=$returned->getId();
                 $p['returnedRevision']=$returned->getEtag();
                 $p['canReplace']=$this->config->getSystemValueBool('filelocking.enabled',true) && !$before['protected'] && !$after['protected'] && !$before['incomplete'] && !$after['incomplete'] && $before['pages']===$after['pages'] && $this->writer->eligible($uid,$source->getId());
                 $p['reviewId']=bin2hex(random_bytes(16));
                 $this->save($r,'review',$p);
-                return ['before'=>$before,'after'=>$after,'changed'=>$changes,'canReplace'=>$p['canReplace'],'reviewId'=>$p['reviewId'],'removed'=>array_values(array_diff($originalFields,$resultFields))];
+                return ['before'=>$before,'after'=>$after,'changed'=>array_merge($changed,$removed,$added),'canReplace'=>$p['canReplace'],'reviewId'=>$p['reviewId'],'removed'=>$removed];
             }
             if ($status!=='review' || !hash_equals($p['reviewId'],$reviewId) || $returned->getId()!==$p['returnedId'] ||
                 $p['target']!==$this->workspace::digest($returned) || $p['sha256']!==$this->workspace::digest($source)) throw new \DomainException('Review the current files again');
