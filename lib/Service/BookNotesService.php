@@ -4,12 +4,23 @@ namespace OCA\Library\Service;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\App\IAppManager;
+use OCP\IConfig;
 use OCP\IDBConnection;
 use OCP\IURLGenerator;
+use OCP\IUserManager;
 
 /** Relationships only: notes remain normal user-owned Files documents. */
 final class BookNotesService {
-    public function __construct(private IDBConnection $db,private IRootFolder $root,private BookAccessService $books,private IURLGenerator $urls) {}
+    public function __construct(
+        private IDBConnection $db,
+        private IRootFolder $root,
+        private BookAccessService $books,
+        private IURLGenerator $urls,
+        private IConfig $config,
+        private IAppManager $apps,
+        private IUserManager $users,
+    ) {}
     public function capabilities(\OCP\IUser $user,\OCP\App\IAppManager $apps): array { return ['text'=>$apps->isEnabledForUser('text',$user),'notes'=>$apps->isEnabledForUser('notes',$user)]; }
     private function file(string $uid,int $id): ?File {
         try {
@@ -23,9 +34,16 @@ final class BookNotesService {
         $this->books->require($uid,$itemId);
         $r=$this->db->executeQuery('SELECT file_id FROM *PREFIX*library_book_notes WHERE user_id=? AND item_id=? ORDER BY id LIMIT 100',[$uid,$itemId]);$rows=$r->fetchAll();$r->closeCursor();
         $out=[];
+        $notesPath = $this->preferredNotesPath($uid);
         foreach ($rows as $row) {
             $file=$this->file($uid,(int)$row['file_id']);
-            $out[]=['id'=>(int)$row['file_id'],'name'=>$file?->getName(),'url'=>$file ? $this->urls->getAbsoluteURL('/f/'.$file->getId()) : null,'available'=>$file!==null,'writable'=>$file?->isUpdateable() ?? false];
+            $url = null;
+            if ($file !== null) {
+                $relative = $this->root->getUserFolder($uid)->getRelativePath($file->getPath());
+                $inNotes = $notesPath !== null && is_string($relative) && str_starts_with(ltrim($relative, '/'), $notesPath.'/');
+                $url = $this->urls->getAbsoluteURL(($inNotes ? '/index.php/apps/notes/note/' : '/f/').$file->getId());
+            }
+            $out[]=['id'=>(int)$row['file_id'],'name'=>$file?->getName(),'url'=>$url,'available'=>$file!==null,'writable'=>$file?->isUpdateable() ?? false];
         }
         return $out;
     }
@@ -62,7 +80,13 @@ final class BookNotesService {
         $item=$this->books->require($uid,$itemId);
         if (count($this->list($uid,$itemId))>=100) throw new \DomainException('note_limit');
         $home=$this->root->getUserFolder($uid);
-        $folder=$home->nodeExists('Library notes') ? $home->get('Library notes') : $home->newFolder('Library notes');
+        $path = $this->preferredNotesPath($uid) ?? 'Library notes';
+        try {
+            $folder = $home->nodeExists($path) ? $home->get($path) : $home->newFolder($path);
+        } catch (\OCP\Files\NotFoundException|\OCP\Files\NotPermittedException $e) {
+            if ($path === 'Library notes') throw $e;
+            $folder = $home->nodeExists('Library notes') ? $home->get('Library notes') : $home->newFolder('Library notes');
+        }
         if (!$folder instanceof Folder || !$folder->isCreatable()) throw new \OCP\Files\NotPermittedException();
         $title=trim(preg_replace('/[\r\n]+/u',' ',(string)$item['title']) ?? 'Book');
         $name=mb_substr(preg_replace('/[\\\\\/:*?"<>|\p{Cc}]/u','_',$title) ?? 'Book',0,100).' - '.bin2hex(random_bytes(6)).'.md';
@@ -73,6 +97,19 @@ final class BookNotesService {
         $file=$folder->newFile($name,"# ".$heading."\n\n[Library](".$url.")\n\n");
         // If relationship storage fails, the document is retained in Files; never delete user content as cleanup.
         return $this->attach($uid,$itemId,$file->getId());
+    }
+
+    private function preferredNotesPath(string $uid): ?string {
+        $user = $this->users->get($uid);
+        if ($user === null) return null;
+        $capabilities = $this->capabilities($user, $this->apps);
+        if ($capabilities['text'] || !$capabilities['notes']) return null;
+        $settings = json_decode($this->config->getUserValue($uid, 'notes', 'settings', '{}'), true);
+        $path = $settings['notesPath'] ?? $this->config->getAppValue('notes', 'defaultFolder', 'Notes');
+        if (!is_string($path) || strlen($path) > 1024 || preg_match('/[\\\\\x00-\x1f]/', $path)) return null;
+        $path = trim($path, '/');
+        if ($path === '' || array_intersect(['.', '..', ''], explode('/', $path))) return null;
+        return $path;
     }
     public function linkedQuotation(string $uid,int $itemId,int $noteId,array $passage,string $text,string $digest): array {
         if (trim($text)==='' || strlen($text)>24000 || !mb_check_encoding($text,'UTF-8')

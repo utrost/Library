@@ -72,6 +72,7 @@ Disposable EPUB round-trip, stale/replaced-source, competing-lock and injected r
 ## Nextcloud integrations
 
 - Linked notes are ordinary readable `.md`/`.txt` Files documents, with stable file IDs. Create a reading note or browse to attach one; unlinking or deleting the book never deletes the document. Text/Notes enablement is detected, with Files as the opening fallback. History and notes load independently: a note failure does not hide history, and unavailable notes reveal no stale file name or URL. At most 100 links/book and 200 displayed picker entries; the current Files API directory listing can still enumerate a large directory internally.
+- When Notes is enabled and Text is disabled, Library creates notes in the account's configured Notes folder and opens links to files in that folder in Notes. Linked files outside that folder open in Files.
 - Unified Search provides owned books and canonical authors after three characters, at most 20 results/page. It uses local catalogue data and never calls metadata providers.
 - Smart Picker uses that search and resolves same-instance current-editor links. Title/cover previews recheck the current user's live source access and use account/revision-specific cache keys. Copying a link grants no access. Recipient/shared-library selection and public previews are not included.
 - The native Dashboard widget combines Up next with recent Open events, with live source checks and a 12-book maximum. Open events are not reading progress or a saved reading position.
