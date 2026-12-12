@@ -69,5 +69,7 @@ def test_expensive_diagnostics_are_post_only_and_bounded_while_cached_reads_rema
     cover_probe = method_block(controller, "coverProbe")
     cover_attrs = attributes_before(controller, "coverProbe")
     assert "#[NoCSRFRequired]" not in cover_attrs
-    assert "min(30, max(1," in cover_probe
+    assert 'if ($requested > 30)' in cover_probe
+    assert "['error' => 'probe_limit'], 400" in cover_probe
+    assert 'max(1, $requested)' in cover_probe
     assert "coverProbeReport(string $userId, int $limit = 30)" in service
