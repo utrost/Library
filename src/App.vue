@@ -2353,7 +2353,7 @@ async function toggleStar(item, event) {
   <MetadataBatchLookup v-else-if="batchLookupOpen" :item-ids="selectedItemIds.length ? selectedItemIds : readCurationContext().selected" :return-to-incoming="returningToIncoming()" :request-token="requestToken" @changed="batchLookupChanged = true" @close="closeBatchLookup" />
   <PossibleDuplicates v-else-if="isDuplicates" :request-token="requestToken" :review-url="reviewUrl" />
   <PathInference v-else-if="isInference" :request-token="requestToken" />
-  <Authors v-else-if="isAuthors" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
+  <Authors v-else-if="isAuthors" :settings-url="settingsUrl" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
   <Series v-else-if="isSeries" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
   <Genres v-else-if="isGenres" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
   <PersonalLists @organise="ids => { replaceSelection(ids); curationOpen = true }" @lookup="ids => { replaceSelection(ids); batchLookupOpen = true }" @changed="refreshPersonalListNavigation" v-else-if="isLists" :request-token="requestToken" :catalogue-url="catalogueRootUrl" :lists-url="listsUrl" />

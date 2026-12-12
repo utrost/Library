@@ -245,7 +245,6 @@
         "Author folder / Title": "Verfasserordner / Titel",
         "Author matches a folder name": "Autor stimmt mit einem Ordnernamen überein",
         "Author migration must finish before editing. Refresh to check progress.": "Die Autorenmigration muss vor der Bearbeitung abgeschlossen sein. Aktualisiere die Ansicht, um den Fortschritt zu prüfen.",
-        "Author migration: {pending} pending, {failed} failed, {conflict} need review.": "Autorenmigration: {pending} ausstehend, {failed} fehlgeschlagen, {conflict} zu prüfen.",
         "Author order is preserved and exact duplicates are removed. Commas are only separators if you specify them.": "Die Autorenreihenfolge bleibt erhalten, identische Duplikate werden entfernt. Kommas trennen Namen nur, wenn Sie dies festlegen.",
         "Author pages": "Autorenseiten",
         "Author photo": "Autorenfoto",
@@ -2546,6 +2545,41 @@
         "_%n book deleted_::_%n books deleted_": [
             "%n Buch gelöscht",
             "%n Bücher gelöscht"
+        ],
+        "Shelf scans": "Regalscans",
+        "Finds new, changed and missing files in your shelves.": "Erkennt neue, geänderte und fehlende Dateien in deinen Regalen.",
+        "Author linking": "Autorenverknüpfung",
+        "Links book credits to author profiles.": "Verknüpft die Autorenangaben der Bücher mit Autorenprofilen.",
+        "Open Authors": "Autoren öffnen",
+        "Series linking": "Reihenverknüpfung",
+        "Links books to their series and reading order.": "Ordnet Bücher ihrer Reihe und Lesereihenfolge zu.",
+        "Open Series": "Reihen öffnen",
+        "No run recorded yet": "Noch kein Lauf erfasst",
+        "No progress recorded yet": "Noch kein Fortschritt erfasst",
+        "Total still being discovered": "Gesamtzahl wird noch ermittelt",
+        "Could not refresh job status.": "Der Auftragsstatus konnte nicht aktualisiert werden.",
+        "Last successful refresh": "Letzte erfolgreiche Aktualisierung",
+        "Background jobs": "Hintergrundaufträge",
+        "Nextcloud runs these jobs in the background. Counts and progress below are for your library.": "Nextcloud führt diese Aufträge im Hintergrund aus. Die Zahlen und der Fortschritt beziehen sich auf deine Bibliothek.",
+        "Files remaining": "Verbleibende Dateien",
+        "Books remaining": "Verbleibende Bücher",
+        "Failures": "Fehler",
+        "Last worker run": "Letzter Lauf des Hintergrunddienstes",
+        "Your files processed this run": "In diesem Lauf verarbeitete Dateien deines Kontos",
+        "Your books processed this run": "In diesem Lauf verarbeitete Bücher deines Kontos",
+        "Last progress for your account": "Letzter Fortschritt für dein Konto",
+        "Inspect the scan details and retry the affected files.": "Prüfe die Scandetails und versuche es mit den betroffenen Dateien erneut.",
+        "Ask your administrator to retry with your Nextcloud user ID.": "Bitte die Administration, den Vorgang mit deiner Nextcloud-Benutzer-ID zu wiederholen.",
+        "Ask your administrator to check the series linking errors in the server log.": "Bitte die Administration, die Fehler der Reihenverknüpfung im Serverprotokoll zu prüfen.",
+        "Name changes, merges and reassignments are paused. You can edit biographies and portraits.": "Namensänderungen, Zusammenführungen und Neuzuordnungen sind pausiert. Biografien und Porträts kannst du bearbeiten.",
+        "See why merging and reassignment are paused": "Grund für die Pause bei Zusammenführung und Neuzuordnung anzeigen",
+        "_Library is linking %n book to author profiles._::_Library is linking %n books to author profiles._": [
+            "Library verknüpft %n Buch mit Autorenprofilen.",
+            "Library verknüpft %n Bücher mit Autorenprofilen."
+        ],
+        "_Author linking failed for %n book._::_Author linking failed for %n books._": [
+            "Die Autorenverknüpfung ist bei %n Buch fehlgeschlagen.",
+            "Die Autorenverknüpfung ist bei %n Büchern fehlgeschlagen."
         ]
     },
     "pluralForm": "nplurals=2; plural=(n != 1);"
