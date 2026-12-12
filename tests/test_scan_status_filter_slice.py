@@ -4,7 +4,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_item_service_exposes_scan_status_for_catalogue_filters():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     assert "f.scan_status" in service
     assert "f.scan_error" in service
     assert "'scanStatus' => (string)$row['scan_status']" in service
@@ -13,7 +13,7 @@ def test_item_service_exposes_scan_status_for_catalogue_filters():
 
 def test_catalogue_supports_scan_status_filter():
     page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     vue = (ROOT / "src" / "App.vue").read_text()
     assert "'status' => $this->normalizeScalarFilter($this->request->getParam('status', ''))" in page
     assert "scanStatusFacetValues" in service

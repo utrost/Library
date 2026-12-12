@@ -22,8 +22,8 @@ def test_item_service_has_safe_existing_provenance_reader_for_manual_edits():
 
     assert "private function existingFieldProvenance(string $userId, int $itemId): array" in service
     assert "select('field_sources', 'field_values')" in service
-    assert "$this->decodeJsonMap($row['field_sources'] ?? null)" in service
-    assert "$this->decodeJsonMap($row['field_values'] ?? null)" in service
+    assert "ItemMetadata::decodeJsonMap($row['field_sources'] ?? null)" in service
+    assert "ItemMetadata::decodeJsonMap($row['field_values'] ?? null)" in service
     assert "return ['fieldSources' => [], 'fieldValues' => []];" in service
 
 

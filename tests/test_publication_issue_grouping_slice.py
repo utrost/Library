@@ -4,7 +4,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_publication_issue_context_returns_read_only_issue_groups_and_unknown_bucket():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
 
     assert "issueGroups:array" in service
     assert "unknownIssueItems:array" in service
@@ -19,7 +19,7 @@ def test_publication_issue_context_returns_read_only_issue_groups_and_unknown_bu
 
 def test_publication_pages_use_stable_issue_order_without_hiding_unknowns():
     controller = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
 
     assert "'sort' => 'publicationIssue'" in controller
     assert "'publicationIssue' => $qb->orderBy('i.publication_date', 'ASC')" in service

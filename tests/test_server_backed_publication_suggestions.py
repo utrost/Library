@@ -22,7 +22,7 @@ def test_publication_suggestions_route_controller_and_state_contract():
 
 
 def test_item_service_searches_publications_beyond_seed_with_self_exclusion_and_limit():
-    service = read("lib/Service/ItemService.php")
+    service = read("lib/Service/CatalogueQueryService.php")
 
     assert "public function publicationSuggestions(string $userId, array $filters, string $query, int $limit = 20): array" in service
     publication_method = service.split("public function publicationSuggestions", 1)[1].split("public function creatorSuggestions", 1)[0]
@@ -72,7 +72,7 @@ def test_server_suggestion_endpoints_enforce_facet_specific_trimmed_minimums():
 
 
 def test_item_service_searches_creators_publishers_and_years_beyond_seed_with_self_exclusion_and_limit():
-    service = read("lib/Service/ItemService.php")
+    service = read("lib/Service/CatalogueQueryService.php")
     helper = service.split("private function indexedSuggestionValues", 1)[1].split("private function indexedFacetValues", 1)[0]
 
     boundaries = {

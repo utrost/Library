@@ -37,7 +37,7 @@ def test_database_xml_declares_type_filter_indexes_in_measured_order():
 
 
 def test_type_filter_remains_an_exact_sargable_predicate():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     filters = service.split("private function applyCatalogueFilters", 1)[1].split(
         "private function applySmartCollectionFilters", 1
     )[0]

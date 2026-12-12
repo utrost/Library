@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_batch_tag_route_and_controller_use_current_catalogue_filters():
     routes = (ROOT / "appinfo" / "routes.php").read_text()
     controller = (ROOT / "lib" / "Controller" / "TagController.php").read_text()
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
 
     assert "'name' => 'tag#batchassign'" in routes
     assert "'url' => '/bulk/tags'" in routes

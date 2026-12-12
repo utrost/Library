@@ -12,7 +12,7 @@ def test_page_controller_accepts_publication_filter_and_provides_publication_fac
 
 
 def test_item_service_filters_and_sorts_by_publication_series_periodical_title():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
 
     assert "publication?:string" in service
     assert "publications:array<int, string>" in service
@@ -38,7 +38,7 @@ def test_vue_catalogue_exposes_series_periodical_filter_and_metadata_on_cards():
 
 
 def test_publication_facet_payload_has_a_named_server_side_limit():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
 
     assert "private const PUBLICATION_FACET_LIMIT = 100;" in service
     assert "'publication', self::PUBLICATION_FACET_LIMIT" in service

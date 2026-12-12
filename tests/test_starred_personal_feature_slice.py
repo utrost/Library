@@ -13,14 +13,14 @@ def test_starred_metadata_has_schema_route_and_service_boundary():
     assert "item#star" in routes
     assert "/items/{itemId}/star" in routes
     assert "public function setStarred(string $userId, int $itemId, bool $starred): bool" in service
-    assert "'starred' => (bool)$row['starred']" in service
+    assert "'starred' => (bool)$row['starred']" in (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     assert "public function star(int $itemId): RedirectResponse" in controller
     assert "setStarred($user->getUID(), $itemId" in controller
 
 
 def test_catalogue_supports_starred_filter_and_active_chip():
     page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     app = (ROOT / "src" / "App.vue").read_text()
 
     assert "'starred' => trim((string)$this->request->getParam('starred', ''))" in page

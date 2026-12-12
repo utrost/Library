@@ -30,7 +30,7 @@ def test_catalogue_page_is_distinct_when_one_item_has_multiple_identifiers():
     assert len(joined_rows) == 3
     assert distinct_rows == [(29486, "Der letzte Wunsch")]
 
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text(encoding="utf-8")
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text(encoding="utf-8")
     catalogue_builder = service.split(
         "private function catalogueQueryBuilder", 1
     )[1].split("private function catalogueFilteredQueryBuilder", 1)[0]
@@ -49,7 +49,7 @@ def test_catalogue_page_is_distinct_when_one_item_has_multiple_identifiers():
 
 
 def test_identifier_search_keeps_normalized_isbn_issn_predicate():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text(encoding="utf-8")
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text(encoding="utf-8")
 
     assert "idn.scheme" in service
     assert "idn.normalized_value" in service
@@ -57,7 +57,7 @@ def test_identifier_search_keeps_normalized_isbn_issn_predicate():
 
 
 def test_catalogue_projection_only_uses_distinct_for_one_to_many_filter_paths():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text(encoding="utf-8")
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text(encoding="utf-8")
     distinct_guard = service.split(
         "private function catalogueProjectionRequiresDistinct", 1
     )[1].split("private function catalogueFilteredQueryBuilder", 1)[0]

@@ -9,11 +9,11 @@ def read(path: str) -> str:
 
 
 def test_catalogue_text_search_includes_cached_filename_and_folder_path():
-    service = read("lib/Service/ItemService.php")
-    search_document = service.split("private function searchDocumentForRow", 1)[1].split("private function searchGramsForText", 1)[0]
+    service = read("lib/Service/ItemDerivedIndex.php")
+    search_document = service.split("private function searchDocumentForRow", 1)[1].split("public function refreshItemFacetIndex", 1)[0]
 
     assert "cached_path" in search_document
-    assert "searchGramCandidateIds" in service
+    assert "searchGramCandidateIds" in read("lib/Service/CatalogueQueryService.php")
 
 
 def test_vue_search_copy_explains_filename_and_folder_search():

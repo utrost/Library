@@ -10,7 +10,7 @@ def read(path: str) -> str:
 
 def test_shelves_uses_reliable_index_entrypoint_and_summary_query():
     controller = read("lib/Controller/PageController.php")
-    service = read("lib/Service/ItemService.php")
+    service = read("lib/Service/CatalogueQueryService.php")
 
     index_method = controller.split("public function index()", 1)[1].split("public function publication", 1)[0]
     shelves_method = service.split("public function shelfSummaries", 1)[1].split("private function", 1)[0]
@@ -59,7 +59,7 @@ def test_shelves_preserves_request_filters_without_becoming_a_catalogue_surface(
 
 def test_shelves_initial_payload_is_roots_only_and_exposes_lazy_child_metadata():
     controller = read("lib/Controller/PageController.php")
-    service = read("lib/Service/ItemService.php")
+    service = read("lib/Service/CatalogueQueryService.php")
 
     tree_method = service.split("public function shelfTree", 1)[1].split("private function", 1)[0]
     shelves_state = controller.split("private function buildShelvesState", 1)[1].split("private function buildCatalogueState", 1)[0]
@@ -80,7 +80,7 @@ def test_shelves_initial_payload_is_roots_only_and_exposes_lazy_child_metadata()
 def test_shelf_children_api_is_bounded_root_scoped_and_segment_safe():
     routes = read("appinfo/routes.php")
     controller = read("lib/Controller/PageController.php")
-    service = read("lib/Service/ItemService.php")
+    service = read("lib/Service/CatalogueQueryService.php")
 
     assert "page#shelfChildren" in routes
     endpoint = controller.split("public function shelfChildren", 1)[1].split("public function", 1)[0]
@@ -109,7 +109,7 @@ def test_shelf_children_api_is_bounded_root_scoped_and_segment_safe():
 
 def test_shelf_children_aggregates_before_paging_and_excludes_sidecars_everywhere():
     controller = read("lib/Controller/PageController.php")
-    service = read("lib/Service/ItemService.php")
+    service = read("lib/Service/CatalogueQueryService.php")
 
     tree_method = service.split("public function shelfTree", 1)[1].split("public function shelfChildren", 1)[0]
     children_method = service.split("public function shelfChildren", 1)[1].split("private function", 1)[0]
@@ -149,7 +149,7 @@ def test_shelf_tree_node_localizes_all_new_controls_and_statuses():
 
 def test_folder_filter_is_parsed_preserved_and_segment_safe():
     page = read("lib/Controller/PageController.php")
-    service = read("lib/Service/ItemService.php")
+    service = read("lib/Service/CatalogueQueryService.php")
     item = read("lib/Controller/ItemController.php")
     tag = read("lib/Controller/TagController.php")
     cover = read("lib/Controller/CoverController.php")

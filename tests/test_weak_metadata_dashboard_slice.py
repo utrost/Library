@@ -40,7 +40,7 @@ def test_vue_catalogue_renders_weak_metadata_dashboard_with_stable_filter_links(
 
 def test_catalogue_accepts_weak_metadata_dashboard_filter_parameters_everywhere():
     page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     cover = (ROOT / "lib" / "Controller" / "CoverController.php").read_text()
     item = (ROOT / "lib" / "Controller" / "ItemController.php").read_text()
     tag = (ROOT / "lib" / "Controller" / "TagController.php").read_text()
@@ -59,12 +59,12 @@ def test_catalogue_accepts_weak_metadata_dashboard_filter_parameters_everywhere(
     assert "i.publication_date" in service
     assert "i.description" in service
     assert "LOWER(f.extension)" in service
-    assert "filename-pattern" in service
+    assert "filename-pattern" in (ROOT / "lib" / "Service" / "ItemService.php").read_text()
 
 
 def test_weak_metadata_dashboard_keeps_cards_browse_first_and_uses_counts_from_catalogue():
     source = (ROOT / "src" / "App.vue").read_text()
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
 
     assert "weakMetadataDashboardRows" in source
     assert "reviewQueueCount(queue.countKey)" in source

@@ -39,7 +39,7 @@ def test_review_workbench_actions_are_explicit_per_field_and_non_source_writing(
 
 def test_description_search_copy_and_backend_query_are_protected_together():
     component = read("src/App.vue")
-    service = read("lib/Service/ItemService.php")
+    service = read("lib/Service/ItemDerivedIndex.php")
     smoke = read("scripts/smoke-vue-page.mjs")
 
     assert "Title, author, description, filename or folder" in component

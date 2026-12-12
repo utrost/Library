@@ -41,7 +41,7 @@ def test_migration_creates_search_gram_table_without_install_time_backfill():
 
 
 def test_q_filter_uses_search_gram_candidates_not_broad_lower_like_scan():
-    service = SERVICE.read_text()
+    service = SERVICE.with_name("CatalogueQueryService.php").read_text()
     filters = service.split("private function applyCatalogueFilters", 1)[1].split("private function applySmartCollectionFilters", 1)[0]
 
     assert "$searchGrams = $this->searchGramsForQuery($query)" in filters
@@ -65,13 +65,15 @@ def test_q_filter_uses_search_gram_candidates_not_broad_lower_like_scan():
 def test_item_writes_refresh_substring_search_index():
     service = SERVICE.read_text()
 
-    assert "private function refreshItemSearchIndex(string $userId, int $itemId, ?array $sourceRow = null, bool $invalidate = true, bool $notifyDuplicates = true): void" in service
-    assert "private function searchDocumentForRow(array $row): string" in service
-    assert "private function searchGramsForText(string $text): array" in service
-    assert "$this->refreshItemSearchIndex($userId, $itemId);" in service
-    assert "delete('library_item_search_grams')" in service
-    assert "INSERT INTO " in service
-    assert "array_chunk($this->searchGramsForText" in service
+    indexes = SERVICE.with_name("ItemDerivedIndex.php").read_text()
+    grams = SERVICE.with_name("ItemSearchGrams.php").read_text()
+    assert "public function refreshItemSearchIndex(string $userId, int $itemId, ?array $sourceRow = null, bool $invalidate = true, bool $notifyDuplicates = true): void" in indexes
+    assert "private function searchDocumentForRow(array $row): string" in indexes
+    assert "public static function forText(string $text): array" in grams
+    assert "$this->indexes->refreshItemSearchIndex($userId, $itemId);" in service
+    assert "delete('library_item_search_grams')" in indexes
+    assert "INSERT INTO " in indexes
+    assert "array_chunk(ItemSearchGrams::forText" in indexes
 
 
 def test_performance_smoke_covers_representative_substring_query():
