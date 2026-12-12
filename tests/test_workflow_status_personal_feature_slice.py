@@ -13,7 +13,7 @@ def test_workflow_status_has_schema_route_and_scoped_service_boundary():
     assert "item#workflowStatus" in routes
     assert "/items/{itemId}/workflow-status" in routes
     assert "public function setWorkflowStatus(string $userId, int $itemId, string $workflowStatus): bool" in service
-    assert "private function normalizeWorkflowStatus" in service
+    assert "public static function normalizeWorkflowStatus" in (ROOT / "lib" / "Service" / "ItemMetadata.php").read_text()
     assert "public function workflowStatus(int $itemId): RedirectResponse" in controller
     workflow_method = controller.split("public function workflowStatus", 1)[1].split("public function", 1)[0]
     assert "setWorkflowStatus" in workflow_method

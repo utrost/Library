@@ -19,7 +19,7 @@ def test_normalized_facet_table_has_lookup_and_uniqueness_indexes():
 
 
 def test_indexed_facet_values_queries_the_index_without_catalogue_joins():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     method = service.split("private function indexedFacetValues", 1)[1].split(
         "private function publicationYearFacetValues", 1
     )[0]
@@ -44,12 +44,13 @@ def test_facet_index_is_refreshed_on_all_multi_value_metadata_writes():
     assert "refreshItemFacetIndex(" in update
     assert "$userId," in update and "$itemId," in update
     assert scan.count("refreshItemFacetIndex(") >= 2
-    assert "delete('library_item_facets')" in service
-    assert "insertIfNotExist('*PREFIX*library_item_facets'" in service
+    derived = (ROOT / "lib" / "Service" / "ItemDerivedIndex.php").read_text()
+    assert "delete('library_item_facets')" in derived
+    assert "insertIfNotExist('*PREFIX*library_item_facets'" in derived
 
 
 def test_explicit_bounded_rebuild_exists_without_migration_backfill():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "ItemDerivedIndex.php").read_text()
     migration = (ROOT / "lib" / "Migration" / "Version000100Date20260914120000.php").read_text()
     command = (ROOT / "lib" / "Command" / "RebuildFacetIndex.php").read_text()
     info = (ROOT / "appinfo" / "info.xml").read_text()
@@ -83,11 +84,12 @@ def test_facet_search_keys_are_case_insensitive_bounded_and_deduplicated():
 
 
 def test_facet_rows_keep_full_value_while_suggestions_deduplicate_by_canonical_value():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "ItemDerivedIndex.php").read_text()
+    catalogue = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     refresh = service.split("public function refreshItemFacetIndex", 1)[1].split(
         "private function deleteItemFacetIndex", 1
     )[0]
-    suggestion = service.split("private function unfilteredIndexedSuggestionValues", 1)[1].split(
+    suggestion = catalogue.split("private function unfilteredIndexedSuggestionValues", 1)[1].split(
         "private function suggestionFiltersAreEmpty", 1
     )[0]
 
@@ -104,7 +106,7 @@ def test_facet_rows_keep_full_value_while_suggestions_deduplicate_by_canonical_v
 
 
 def test_exact_facet_filter_compares_the_full_canonical_value_not_search_keys():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     method = service.split("private function indexedFacetFilter", 1)[1].split(
         "private function applyCatalogueSort", 1
     )[0]

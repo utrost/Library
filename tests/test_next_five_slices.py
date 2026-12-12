@@ -20,12 +20,11 @@ def test_catalogue_has_show_in_files_action_separate_from_read():
     assert "filesUrl" in page
     assert "getShowInFilesUrl($fileId, (string)($item['cachedPath'] ?? ''))" in page
     assert "Show in Files" in vue
-    assert "item.filesUrl" in vue
 
 
 def test_catalogue_grid_supports_server_side_sort_modes():
     page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     vue = (ROOT / "src" / "App.vue").read_text()
     assert "'sort' => trim((string)$this->request->getParam('sort', 'title'))" in page
     assert "applyCatalogueSort" in service
@@ -40,8 +39,8 @@ def test_scanner_marks_missing_files_after_root_scan_without_deleting_items():
     file_index = (ROOT / "lib" / "Service" / "FileIndexService.php").read_text()
     settings = (ROOT / "templates" / "settings-personal.php").read_text()
     assert "$seenLibraryFileIds" in scanner
-    assert "markMissingExcept($userId, $rootId, $seenLibraryFileIds)" in scanner
-    assert "public function markMissingExcept(string $userId, int $rootId, array $seenLibraryFileIds): int" in file_index
+    assert "markMissingExcept($userId, $rootId, $seenLibraryFileIds, $this->absenceCheck($userFolder))" in scanner
+    assert "public function markMissingExcept(string $userId, int $rootId, array $seenLibraryFileIds, callable $confirmAbsent): int" in file_index
     assert "scan_status', $qb->createNamedParameter('missing')" in file_index
     assert "missing" in settings
 

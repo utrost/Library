@@ -18,7 +18,7 @@ def test_database_declares_user_starred_title_index_for_catalogue_filter():
 
 
 def test_starred_filter_remains_sargable_and_uses_plain_column_equality():
-    service = SERVICE.read_text()
+    service = SERVICE.with_name("CatalogueQueryService.php").read_text()
     filter_block = service.split("$starred = trim((string)($filters['starred'] ?? ''));", 1)[1].split("$this->applySmartCollectionFilters", 1)[0]
 
     assert "$qb->expr()->eq('i.starred', $qb->createNamedParameter(1))" in filter_block

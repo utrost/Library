@@ -35,6 +35,8 @@ foreach ($roots as $root) {
         </div>
     </section>
 
+    <?php include __DIR__ . '/background-jobs.php'; ?>
+
     <div class="library-panel library-operation-status" data-library-operation-status data-running-text="<?php p($l->t('Settings operation in progress')); ?>" data-completed-text="<?php p($l->t('Scan completed')); ?>" data-failed-text="<?php p($l->t('Scan failed')); ?>" role="status" aria-live="polite" aria-atomic="true" hidden>
         <span class="icon-loading-small" aria-hidden="true"></span>
         <span data-library-operation-status-text><?php p($l->t('Settings operation in progress')); ?></span>
@@ -321,21 +323,6 @@ foreach ($roots as $root) {
             <?php endif; ?>
         </details>
     </section>
-    </details>
-
-    <section class="library-panel library-duplicate-settings" aria-labelledby="library-duplicate-settings-heading">
-        <h3 id="library-duplicate-settings-heading"><?php p($l->t('Automatic duplicate suggestions')); ?></h3>
-        <p data-library-help class="library-muted"><?php p($l->t('Build a private metadata index in the background. Suggestions check the whole library without reading book contents.')); ?></p>
-        <form method="post" action="<?php p($_['duplicateSettingsUrl'] ?? ''); ?>" class="library-duplicate-settings-form">
-            <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
-            <label class="library-duplicate-switch">
-                <input type="checkbox" name="enabled" value="1" <?php if ($_['duplicateSuggestions'] ?? false) print_unescaped('checked'); ?>>
-                <span class="library-duplicate-switch-track" aria-hidden="true"></span>
-                <span><?php p($l->t('Show possible duplicates while browsing')); ?></span>
-            </label>
-            <button type="submit" class="button primary"><?php p($l->t('Save')); ?></button>
-        </form>
-    </section>
     <details class="library-panel"><summary><?php p($l->t('Automatic scans')); ?></summary>
         <section class="library-scan-schedule" aria-labelledby="library-scan-schedule-heading">
             <h3 id="library-scan-schedule-heading"><?php p($l->t('Automatic scans')); ?></h3>
@@ -359,9 +346,25 @@ foreach ($roots as $root) {
             <?php endif; ?>
         </section>
     </details>
+    </details>
+
+
     <details class="library-panel library-settings-section library-settings-section-metadata" aria-labelledby="library-settings-metadata-heading">
         <summary id="library-settings-metadata-heading" class="library-settings-summary-row"><?php p($l->t('Metadata and covers')); ?></summary>
         <p data-library-help class="library-muted"><?php p($l->t('Metadata review and cover maintenance are available from publication details and Review.')); ?></p>
+    <section class="library-panel library-duplicate-settings" aria-labelledby="library-duplicate-settings-heading">
+        <h3 id="library-duplicate-settings-heading"><?php p($l->t('Automatic duplicate suggestions')); ?></h3>
+        <p data-library-help class="library-muted"><?php p($l->t('Build a private metadata index in the background. Suggestions check the whole library without reading book contents.')); ?></p>
+        <form method="post" action="<?php p($_['duplicateSettingsUrl'] ?? ''); ?>" class="library-duplicate-settings-form">
+            <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
+            <label class="library-duplicate-switch">
+                <input type="checkbox" name="enabled" value="1" <?php if ($_['duplicateSuggestions'] ?? false) print_unescaped('checked'); ?>>
+                <span class="library-duplicate-switch-track" aria-hidden="true"></span>
+                <span><?php p($l->t('Show possible duplicates while browsing')); ?></span>
+            </label>
+            <button type="submit" class="button primary"><?php p($l->t('Save')); ?></button>
+        </form>
+    </section>
     </details>
 
     <details class="library-panel library-settings-section library-settings-section-portability" aria-labelledby="library-settings-portability-heading">

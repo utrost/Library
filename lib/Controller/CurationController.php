@@ -24,11 +24,20 @@ final class CurationController extends Controller {
     #[NoAdminRequired]
     public function classifications(): JSONResponse { return $this->respond(function($uid) {
         $scheme=$this->text('scheme',16);$term=trim($this->text('query',220));
-        if (!in_array($scheme,['','LCC','DDC','UDC','RVK','BK','ASB'],true)) throw new \InvalidArgumentException();
+        $schemes = ['LCC', 'DDC', 'UDC', 'RVK', 'BK', 'ASB'];
+        if ($scheme !== '' && !in_array($scheme, $schemes, true)) throw new \InvalidArgumentException();
         if (mb_strlen($term)<2) return ['values'=>[]];
         $prefix=mb_strtolower(($scheme!=='' ? $scheme.': ' : '').$term);
         $pattern=str_replace(['!','%','_'],['!!','!%','!_'],$prefix).'%';
-        $r=$this->db->executeQuery("SELECT DISTINCT facet_value FROM *PREFIX*library_item_facets WHERE user_id=? AND facet_type='classification' AND normalized_value LIKE ? ESCAPE '!' ORDER BY facet_value LIMIT 12",[$uid,$pattern]);
+        $sql = "SELECT DISTINCT facet_value FROM *PREFIX*library_item_facets WHERE user_id=? AND facet_type='classification' AND normalized_value LIKE ? ESCAPE '!'";
+        $params = [$uid, $pattern];
+        if ($scheme === '') {
+            foreach ($schemes as $knownScheme) {
+                $sql .= ' AND normalized_value NOT LIKE ?';
+                $params[] = strtolower($knownScheme).': %';
+            }
+        }
+        $r = $this->db->executeQuery($sql.' ORDER BY facet_value LIMIT 12', $params);
         try { return ['values'=>array_column($r->fetchAll(),'facet_value')]; } finally { $r->closeCursor(); }
     }); }
     #[NoAdminRequired]

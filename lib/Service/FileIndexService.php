@@ -112,6 +112,8 @@ final class FileIndexService {
                 $updated = [...$existing, ...$file, 'rootId' => $rootId, 'fileId' => $fileId, 'scanStatus' => 'indexed',
                     'scanError' => null, 'lastScannedAt' => $now, 'updatedAt' => $now];
                 $updated['changeStatus'] = $relinked ? 'relinked' : ($pathChanged ? 'path_updated' : 'unchanged');
+                $updated['sourceChanged'] = $existing['etag'] !== $file['etag']
+                    || (int)$existing['mtime'] !== (int)$file['mtime'] || (int)$existing['size'] !== (int)$file['size'];
                 $updated['previousScanStatus'] = $previousScanStatus;
                 $updated['previousScanError'] = $previousScanError;
                 $updated['previousMetadataInputFingerprint'] = $previousMetadataInputFingerprint;
@@ -247,58 +249,59 @@ final class FileIndexService {
             ->executeStatement();
     }
 
-    /**
-     * @param array<int, int> $seenLibraryFileIds
-     */
-    public function markMissingExcept(string $userId, int $rootId, array $seenLibraryFileIds): int {
-        $seen = array_flip(array_map('intval', $seenLibraryFileIds));
-        $missing = 0;
-        foreach ($this->libraryFileIdsForRoot($userId, $rootId) as $libraryFileId) {
-            if (isset($seen[$libraryFileId])) {
-                continue;
-            }
-
-            $qb = $this->db->getQueryBuilder();
-            $qb->update('library_files')
-                ->set('scan_status', $qb->createNamedParameter('missing'))
-                ->set('scan_error', $qb->createNamedParameter('File was not found during the latest root scan'))
-                ->set('updated_at', $qb->createNamedParameter(time()))
-                ->where($qb->expr()->eq('id', $qb->createNamedParameter($libraryFileId)))
-                ->andWhere($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
-                ->andWhere($qb->expr()->neq('scan_status', $qb->createNamedParameter('sidecar')))
-                ->executeStatement();
-            $missing++;
-        }
-        return $missing;
+    /** Verify all unseen rows before applying any missing transitions. */
+    public function markMissingExcept(string $userId, int $rootId, array $seenLibraryFileIds, callable $confirmAbsent): int {
+        return $this->markMissingUnderPathExcept($userId, $rootId, '/', $seenLibraryFileIds, $confirmAbsent);
     }
 
-    /** Mark only the changed subtree; never infer deletion outside the scanned directory. */
-    public function markMissingUnderPathExcept(string $userId, int $rootId, string $directory, array $seenLibraryFileIds): int {
-        $seen = array_flip(array_map('intval', $seenLibraryFileIds));
+    public function markMissingUnderPathExcept(string $userId, int $rootId, string $directory, array $seenLibraryFileIds, callable $confirmAbsent): int {
+        $seen = array_fill_keys($seenLibraryFileIds, true);
+        $prefix = rtrim($directory, '/') . '/';
         $qb = $this->db->getQueryBuilder();
-        $result = $qb->select('id', 'cached_path')->from('library_files')
+        $qb->select('id', 'file_id', 'cached_path', 'scan_status')->from('library_files')
             ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
             ->andWhere($qb->expr()->eq('root_id', $qb->createNamedParameter($rootId)))
-            ->andWhere($qb->expr()->neq('scan_status', $qb->createNamedParameter('sidecar')))
-            ->andWhere($qb->expr()->like('cached_path', $qb->createNamedParameter(($directory === '/' ? '/' : rtrim($directory, '/') . '/') . '%')))
-            ->executeQuery();
-        $missing = 0;
-        $prefix = $directory === '/' ? '/' : rtrim($directory, '/') . '/';
-        while ($row = $result->fetch()) {
-            $id = (int)$row['id'];
-            // LIKE metacharacters in real filenames may broaden the SQL read, never the update.
-            if (!str_starts_with((string)$row['cached_path'], $prefix) || isset($seen[$id])) continue;
-            $update = $this->db->getQueryBuilder();
-            $missing += $update->update('library_files')
-                ->set('scan_status', $update->createNamedParameter('missing'))
-                ->set('scan_error', $update->createNamedParameter('File was not found during the latest directory scan'))
-                ->set('updated_at', $update->createNamedParameter(time()))
-                ->where($update->expr()->eq('id', $update->createNamedParameter($id)))
-                ->andWhere($update->expr()->eq('user_id', $update->createNamedParameter($userId)))
-                ->andWhere($update->expr()->neq('scan_status', $update->createNamedParameter('missing')))
-                ->executeStatement();
+            ->andWhere($qb->expr()->notIn('scan_status', $qb->createNamedParameter(['missing','sidecar','filing'], IQueryBuilder::PARAM_STR_ARRAY)));
+        if ($prefix !== '/') $qb->andWhere($qb->expr()->like('cached_path', $qb->createNamedParameter($this->db->escapeLikeParameter($prefix) . '%')));
+        $rows = $qb->executeQuery();
+        $candidates = [];
+        try {
+            while ($row = $rows->fetch()) {
+                if (!isset($seen[(int)$row['id']]) && str_starts_with($row['cached_path'], $prefix)) $candidates[] = $row;
+            }
+        } finally {
+            $rows->closeCursor();
         }
-        $result->closeCursor();
+        foreach ($candidates as $row) {
+            if (!$confirmAbsent((int)$row['file_id'], $row['cached_path'])) {
+                throw new \RuntimeException('Unvisited catalogue file is still present or its absence could not be verified');
+            }
+        }
+        if ($candidates === []) return 0;
+        $missing = 0;
+        $this->db->beginTransaction();
+        try {
+            foreach ($candidates as $row) {
+                $qb = $this->db->getQueryBuilder();
+                $changed = $qb->update('library_files')
+                    ->set('scan_status', $qb->createNamedParameter('missing'))
+                    ->set('scan_error', $qb->createNamedParameter('Source absence verified during scan'))
+                    ->set('updated_at', $qb->createNamedParameter(time()))
+                    ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+                    ->andWhere($qb->expr()->eq('root_id', $qb->createNamedParameter($rootId)))
+                    ->andWhere($qb->expr()->eq('id', $qb->createNamedParameter($row['id'])))
+                    ->andWhere($qb->expr()->eq('file_id', $qb->createNamedParameter($row['file_id'])))
+                    ->andWhere($qb->expr()->eq('cached_path', $qb->createNamedParameter($row['cached_path'])))
+                    ->andWhere($qb->expr()->eq('scan_status', $qb->createNamedParameter($row['scan_status'])))
+                    ->executeStatement();
+                if ($changed !== 1) throw new \RuntimeException('Catalogue identity changed during missing-file reconciliation');
+                ++$missing;
+            }
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
         return $missing;
     }
 
@@ -314,26 +317,6 @@ final class FileIndexService {
             ->andWhere($qb->expr()->neq('scan_status', $qb->createNamedParameter('missing')))
             ->andWhere($qb->expr()->neq('scan_status', $qb->createNamedParameter('sidecar')))
             ->executeStatement();
-    }
-
-    /**
-     * @return array<int, int>
-     */
-    private function libraryFileIdsForRoot(string $userId, int $rootId): array {
-        $qb = $this->db->getQueryBuilder();
-        $result = $qb->select('id')
-            ->from('library_files')
-            ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
-            ->andWhere($qb->expr()->eq('root_id', $qb->createNamedParameter($rootId)))
-            ->andWhere($qb->expr()->neq('scan_status', $qb->createNamedParameter('sidecar')))
-            ->executeQuery();
-
-        $ids = [];
-        while ($row = $result->fetch()) {
-            $ids[] = (int)$row['id'];
-        }
-        $result->closeCursor();
-        return $ids;
     }
 
     /**
@@ -439,8 +422,8 @@ final class FileIndexService {
     /**
      * @return array<int, array<string, mixed>>
      */
-    public function metadataErrorFiles(string $userId): array {
-        return $this->filesWithScanStatus($userId, 'metadata_error');
+    public function metadataErrorFiles(string $userId, ?int $rootId = null, array $reasons = []): array {
+        return $this->filesWithScanStatus($userId, 'metadata_error', $rootId, $reasons);
     }
 
     /**
@@ -468,14 +451,16 @@ final class FileIndexService {
     /**
      * @return array<int, array<string, mixed>>
      */
-    private function filesWithScanStatus(string $userId, string $scanStatus): array {
+    private function filesWithScanStatus(string $userId, string $scanStatus, ?int $rootId = null, array $reasons = []): array {
         $rootLabels = $this->rootLabelsById($userId);
         $qb = $this->db->getQueryBuilder();
-        $result = $qb->select('id', 'root_id', 'file_id', 'cached_path', 'mime_type', 'extension', 'scan_status', 'scan_error', 'last_scanned_at')
+        $qb->select('id', 'root_id', 'file_id', 'cached_path', 'mime_type', 'extension', 'scan_status', 'scan_error', 'last_scanned_at')
             ->from('library_files')
             ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
-            ->andWhere($qb->expr()->eq('scan_status', $qb->createNamedParameter($scanStatus)))
-            ->orderBy('last_scanned_at', 'ASC')
+            ->andWhere($qb->expr()->eq('scan_status', $qb->createNamedParameter($scanStatus)));
+        if ($rootId !== null) $qb->andWhere($qb->expr()->eq('root_id', $qb->createNamedParameter($rootId)));
+        if ($reasons !== []) $qb->andWhere($qb->expr()->in('scan_error', $qb->createNamedParameter($reasons, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_STR_ARRAY)));
+        $result = $qb->orderBy('last_scanned_at', 'ASC')
             ->executeQuery();
 
         $files = [];
