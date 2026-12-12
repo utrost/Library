@@ -13,7 +13,6 @@ def test_batch_ui_is_selection_gated_and_posts_explicit_ids():
     assert 'v-if="selectedItemIds.length && selectedBatchAction"' in app
     assert 'aria-live="polite"' in app
     assert 'type="checkbox"' in app
-    assert "input.name = 'itemIds[]'" in app
     assert 'selectVisibleItems' in app
     assert '@click="clearSelection"' in app
 

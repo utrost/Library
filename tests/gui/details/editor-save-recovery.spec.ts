@@ -7,7 +7,7 @@ test('retries a committed book save by reloading without reposting the write', {
   const id = requiredEnvironment('PW_EDITOR_ITEM_ID')
   const details = `/apps/library/?details=${id}&edit=1`
   await page.goto(details)
-  const publisher = page.getByRole('textbox', { name: 'Publisher', exact: true })
+  const publisher = page.getByRole('combobox', { name: 'Publisher', exact: true })
   const value = 'Recovery verification ' + Date.now()
   await publisher.fill(value)
 
@@ -42,7 +42,7 @@ test('retries only the incoming decision if details saved before the decision fa
   const id = new URL(page.url()).searchParams.get('details')
   expect(id).toMatch(/^\d+$/)
   const value = 'Review verification ' + Date.now()
-  const publisher = page.getByRole('textbox', { name: 'Publisher', exact: true })
+  const publisher = page.getByRole('combobox', { name: 'Publisher', exact: true })
   await publisher.fill(value)
   let writes = 0
   let decisions = 0
