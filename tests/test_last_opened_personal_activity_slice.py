@@ -45,7 +45,7 @@ def test_catalogue_supports_recently_opened_sort_and_filter_preservation():
     item_controller = (ROOT / "lib" / "Controller" / "ItemController.php").read_text()
     tag_controller = (ROOT / "lib" / "Controller" / "TagController.php").read_text()
     cover_controller = (ROOT / "lib" / "Controller" / "CoverController.php").read_text()
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     vue = (ROOT / "src" / "App.vue").read_text()
     package = (ROOT / "package.json").read_text()
     smoke = (ROOT / "scripts" / "smoke-last-opened.mjs").read_text()

@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_query_catalogue_supports_a_core_path_that_does_not_call_facets():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     query = service.split("public function queryCatalogue", 1)[1].split(
         "private function countScannerConflictCatalogueItems", 1
     )[0]

@@ -47,11 +47,12 @@ def test_item_edit_persists_identifiers_and_searches_exact_normalized_values():
     controller = read(CONTROLLER)
     assert "'identifiers' => $this->normalizeIdentifierRequest" in controller
     assert "syncItemIdentifiers($userId, $itemId" in service
-    assert "identifierSearch = IdentifierService::normalizeSearchQuery($query)" in service
+    catalogue = read(SERVICE.with_name("CatalogueQueryService.php"))
+    assert "identifierSearch = IdentifierService::normalizeSearchQuery($query)" in catalogue
     assert "library_item_identifiers" in service
-    assert "idn.normalized_value" in service
-    assert "idn.scheme" in service
-    assert "ISBN/ISSN exact normalized search" in service or "IdentifierService::normalizeSearchQuery($query)" in service
+    assert "idn.normalized_value" in catalogue
+    assert "idn.scheme" in catalogue
+    assert "IdentifierService::normalizeSearchQuery($query)" in catalogue
 
 
 def test_scanner_identifier_refresh_does_not_clobber_user_edited_items():

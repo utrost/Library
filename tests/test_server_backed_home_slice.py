@@ -10,7 +10,7 @@ def read(path: str) -> str:
 
 def test_home_uses_the_reliable_index_entrypoint_and_bounded_queries():
     routes = read("appinfo/routes.php")
-    service = read("lib/Service/ItemService.php")
+    service = read("lib/Service/CatalogueQueryService.php")
     controller = read("lib/Controller/PageController.php")
 
     index_method = controller.split("public function index()", 1)[1].split("public function publication", 1)[0]

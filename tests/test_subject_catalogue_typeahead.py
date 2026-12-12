@@ -24,7 +24,7 @@ def test_subject_suggestions_route_controller_and_lazy_state_contract():
 
 
 def test_subject_suggestions_use_normalized_index_and_do_not_eager_load_all_subjects():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     facets = service.split("private function catalogueFacets", 1)[1].split("private function facetFiltersFor", 1)[0]
     method = service.split("public function subjectSuggestions", 1)[1].split("public function yearSuggestions", 1)[0]
     helper = service.split("private function indexedSuggestionValues", 1)[1].split("private function indexedFacetValues", 1)[0]

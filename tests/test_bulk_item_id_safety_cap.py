@@ -15,7 +15,8 @@ def test_bulk_item_normalization_uses_the_filter_batch_cap_without_silent_trunca
     assert "array_slice(array_values(array_unique($ids)), 0, 100)" not in helper
     assert "return $ids;" in helper
 
-    collector = service.split("public function itemIdsForCatalogueFilters", 1)[1].split("public function queryCatalogue", 1)[0]
+    catalogue = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
+    collector = catalogue.split("public function itemIdsForCatalogueFilters", 1)[1].split("public function queryCatalogue", 1)[0]
     assert "min(self::BULK_ITEM_LIMIT, $limit)" in collector
     assert "if ($total > $limit)" in collector
     assert "throw new BatchLimitExceededException" in collector
@@ -32,7 +33,7 @@ def test_bulk_cap_is_checked_after_deduplication_at_the_5000_5001_boundary():
 
 
 def test_scanner_conflict_collection_bounds_the_base_candidate_universe():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     collector = service.split("public function itemIdsForCatalogueFilters", 1)[1].split("public function queryCatalogue", 1)[0]
 
     assert "scannerConflicts" in collector

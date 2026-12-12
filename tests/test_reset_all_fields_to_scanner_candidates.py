@@ -31,9 +31,9 @@ def test_item_service_resets_all_available_candidates_and_keeps_item_user_edited
     service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
 
     assert "public function resetAllFieldsToScannerCandidates(string $userId, int $itemId): bool" in service
-    assert "$candidateValues = $this->decodeJsonMap" in service
-    assert "$candidateSources = $this->decodeJsonMap" in service
-    assert "foreach (self::PUBLICATION_FIELDS as $field)" in service
+    assert "$candidateValues = ItemMetadata::decodeJsonMap" in service
+    assert "$candidateSources = ItemMetadata::decodeJsonMap" in service
+    assert "foreach (ItemMetadata::PUBLICATION_FIELDS as $field)" in service
     assert "$column = $this->databaseColumnForField($field)" in service
     assert "if (!array_key_exists($field, $candidateValues))" in service
     assert "->set($column, $qb->createNamedParameter($this->databaseValueForField" in service
