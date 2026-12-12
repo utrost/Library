@@ -34,3 +34,9 @@ An independent handoff used Chrome 134.0.6998.135 on an Android 16 emulator. Aft
 ![The synthetic EPUB on the read-only shelf, showing its heading, river illustration and chapter links](screenshots/reader/desktop-epub.png)
 
 ![A recipient opens the same reading interface at phone width through an existing Files share](screenshots/reader/phone-epub.png)
+
+## Nextcloud Dashboard widget
+
+The Library widget exposes its refresh result as a status message and keeps keyboard focus on Refresh while the request runs. A temporary failure leaves the last successful list visible. A denied request clears it. Missing covers have a decorative placeholder so they do not add a redundant name to the book link.
+
+Installed Chromium, Firefox and mobile Chromium tests exercised refresh, a failed request, account access loss, an empty result and successful recovery. On an isolated X11 display with Firefox 155 and Orca 46.1, the speech log recorded “Refresh push button” and “Could not load books. Use Refresh to try again.” A second keyboard activation recovered the list. The check used Speech Dispatcher and eSpeak NG with null audio output.
