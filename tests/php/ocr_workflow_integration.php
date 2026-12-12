@@ -15,12 +15,19 @@ if (($argv[1] ?? '') === '--verify-revoked') {
     $reader = Server::get(IUserManager::class)->get($argv[2]);
     verify($reader !== null, 'recipient exists');
     Server::get(IUserSession::class)->setUser($reader);
-    try {
-        Server::get(OcrWorkflow::class)->detail($reader->getUID(), (int)$argv[3]);
-    } catch (\OutOfBoundsException $e) {
-        exit(0);
+    $workflow = Server::get(OcrWorkflow::class);
+    foreach ([
+        fn() => $workflow->detail($reader->getUID(), (int)$argv[3]),
+        fn() => $workflow->decision($reader->getUID(), $argv[4], 'review'),
+    ] as $request) {
+        try {
+            $request();
+        } catch (\OutOfBoundsException $e) {
+            continue;
+        }
+        throw new RuntimeException('Revoked book remained visible on the next request');
     }
-    throw new RuntimeException('Revoked book remained visible on the next request');
+    exit(0);
 }
 $uid='ocr-'.bin2hex(random_bytes(5));
 $password=bin2hex(random_bytes(16));
@@ -75,6 +82,7 @@ foreach ($show['rows'] as $k=>$row) {
     $review=$service->decision($uid,$task,'review');
     verify(in_array('Bookmarks',$review['changed'],true),'lost bookmark shown');
     verify(in_array('Dewey',$review['removed'],true) && in_array('Library of Congress',$review['removed'],true),'lost classifications identified');
+    verify(in_array('documentXmp {http://purl.org/dc/elements/1.1/}identifier',$review['removed'],true),'lost bibliographic identifier shown');
     verify(str_contains($review['before']['examples']['Dewey'],'401'),'original Dewey value shown');
     verify(in_array('Annotations',$review['changed'],true),'lost annotation shown');
     verify($review['before']['pages']===$review['after']['pages'],'same physical pages');
@@ -137,7 +145,7 @@ $service->decision($recipient,$row['id'],'keep',$review['reviewId']);
 Server::get(IUserSession::class)->setUser($user);
 $manager->deleteShare($share);
 // A new Nextcloud request rebuilds the recipient's Files mount cache.
-$check = proc_open([PHP_BINARY, __FILE__, '--verify-revoked', $recipient, (string)$readerIds[0]],
+$check = proc_open([PHP_BINARY, __FILE__, '--verify-revoked', $recipient, (string)$readerIds[0], $row['id']],
     [0 => STDIN, 1 => STDOUT, 2 => STDERR], $pipes);
 verify(is_resource($check) && proc_close($check) === 0, 'next recipient request rejected');
 Server::get(IUserSession::class)->setUser($user);
@@ -149,6 +157,44 @@ $files[0]->putContent($returned);
 conflict(fn()=>$service->decision($uid,$row['id'],'review'));
 $service->decision($uid,$row['id'],'reject');
 verify($service->detail($uid,$ids[0])['stale'],'assessment became stale');
+if (is_dir($argv[1].'/review')) {
+    $reviewDir = $argv[1].'/review';
+    $reviewSource = file_get_contents($reviewDir.'/source.pdf');
+    $shelf = $home->newFolder('Review fixtures');
+    $original = $shelf->newFile('Review fixture.pdf', $reviewSource);
+    $root = Server::get(RootService::class)->saveRoot($uid, '/Review fixtures', 'Review fixtures', true);
+    Server::get(LibraryScanner::class)->scan($uid, $root['id']);
+    $reviewBook = (int)Server::get(IDBConnection::class)->executeQuery(
+        'SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id WHERE i.user_id=? AND f.file_id=?',
+        [$uid, $original->getId()],
+    )->fetchOne();
+    verify($reviewBook > 0, 'review original indexed');
+    $job = $service->start($uid, [$reviewBook], 'export', 'OCR', '');
+    while ($service->advance()) {}
+    $task = $service->show($uid, $job['batch'])['rows'][0]['id'];
+    $results = $work->get('OCR-'.$job['batch'])->get('Results');
+    $result = $results->newFile($task.'.pdf', file_get_contents($reviewDir.'/short.pdf'));
+    $compare = fn()=> $service->decision($uid, $task, 'review');
+    $review = $compare();
+    verify($review['before']['pages'] === 3 && $review['after']['pages'] === 2, 'physical page mismatch shown');
+    verify(array_column($review['before']['samples'], 'page') === [1,2,3], 'original sampled pages shown');
+    verify(array_column($review['after']['samples'], 'page') === [1,2], 'short return compares the same available pages');
+    verify(!$review['canReplace'], 'short return cannot replace the original');
+    foreach (['info-changed'=>'pdfInfo /FixtureLabel', 'xmp-changed'=>'documentXmp {urn:ebook-sorter:metadata:}fixture_label'] as $fixture=>$key) {
+        $result->putContent(file_get_contents($reviewDir.'/'.$fixture.'.pdf'));
+        verify($compare()['changed'] === [$key], 'PDF Info and XMP are compared independently: '.$fixture);
+    }
+    $result->putContent(file_get_contents($reviewDir.'/incomplete-xmp.pdf'));
+    $review = $compare();
+    verify($review['after']['incomplete'] && !$review['canReplace'], 'incomplete XMP is unavailable for comparison and blocks replacement');
+    verify($review['removed'] === [] && $review['changed'] === [], 'unreadable fields are not reported as missing or changed');
+    $reopened = $service->show($uid, $job['batch']);
+    verify((int)$reopened['counts']['review'] === 1, 'deferred review stays available');
+    $service->decision($uid, $task, 'reject');
+    verify($service->detail($uid, $reviewBook)['quality'] === 'unchecked', 'rejecting a return does not mark the book usable');
+    verify($original->getContent() === $reviewSource, 'review, deferral and rejection preserve the original bytes');
+    echo "ocr_review=passed page_count=1 independent_metadata=2 incomplete_metadata=1 deferred_and_rejected=1\n";
+}
 if (getenv('LIBRARY_OCR_BROWSER_FIXTURE')==='1') {
     $filename='/tmp/ocr-browser-fixture.json';
     file_put_contents($filename,json_encode(['user'=>$uid,'password'=>$password,'book'=>$ids[1]]));
