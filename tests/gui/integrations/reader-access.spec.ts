@@ -64,7 +64,8 @@ test('image-only opening pages expose their illustration and turn by keyboard @r
 test('fixed, damaged and protected books preserve the current reading history @reader', async ({page}) => {
   await login(page)
   for (const [file, text, status] of [
-    ['Fixed','This EPUB uses fixed pages',422],['Damaged','This section could not be read',422],
+    ['Fixed','This EPUB uses fixed pages',422],['Mixed','This EPUB uses fixed pages',422],
+    ['Damaged','This section could not be read',422],
     ['Protected','This section is encrypted',200],
   ] as const) {
     const url=path(fixture[file])
