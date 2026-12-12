@@ -57,7 +57,11 @@ final class EpubBook extends EpubResources {
         $tocId = $package->evaluate('string(' . $root . '/*[local-name()="spine"]/@toc)');
         if (isset($items[$tocId])) $this->navigation['ncx'] = $items[$tocId][0];
         foreach ($package->query($root . '/*[local-name()="spine"]/*[local-name()="itemref"]') as $ref) {
+            $this->checkTime();
             $entry = $items[$ref->getAttribute('idref')] ?? null;
+            if ($entry && in_array('rendition:layout-pre-paginated', preg_split('/\s+/', trim($ref->getAttribute('properties'))), true)) {
+                throw new \OCA\Library\Exception\FixedLayoutEpubException();
+            }
             if (!$entry || !in_array($entry[1], self::XHTML, true)) continue;
             $this->chapterByPath[$entry[0]] = count($this->spine);
             $this->spine[] = $entry[0];

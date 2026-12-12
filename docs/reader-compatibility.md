@@ -14,7 +14,7 @@ Each request verifies access to the selected book. The native reader can open a 
 
 A cache miss reads the package and requested chapter or illustration. Warm resources reuse a bounded private cache. Browsing the catalogue queues no reader work. The reader saves positions in private account records and carries forward existing preview positions. [Measurements at 200 and 250,000 publications](reader-performance.md) · [Personal reading positions](reading-state.md)
 
-Fixed-layout publications and encrypted sections show a reason and a link to the original when permitted. A failed open leaves the saved position intact. [Engine comparison and fixture results](reader-engine-decision.md)
+Fixed-layout publications, including EPUBs that declare fixed layout on individual spine items, use the Files fallback. Encrypted sections show an explanation. The reader offers the original file when access permits, and a failed open leaves the saved position intact. [Engine comparison and fixture results](reader-engine-decision.md)
 
 The keyboard, phone and screen-reader checks cover link contrast, focus order, browser zoom and right-to-left passages. [Accessibility checks and screenshots](reader-accessibility.md)
 
