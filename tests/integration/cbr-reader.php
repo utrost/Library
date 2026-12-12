@@ -29,6 +29,17 @@ namespace {
         if (!str_contains($metadata['content'] ?? '', '<Title>Fixture Adventures</Title>')) throw new \RuntimeException('Missing ComicInfo');
         $cover = $reader->readCbr($comic, true);
         if (!str_starts_with($cover['content'] ?? '', "\x89PNG")) throw new \RuntimeException('Expected PNG cover');
+        $limitedExpansion = new ArchiveCoverService(limits: ['maxUncompressedBytes' => 1]);
+        if (($limitedExpansion->readCbr($comic, true)['content'] ?? null) !== $cover['content']) {
+            throw new \RuntimeException('An independently compressed cover must ignore unrelated declared expansion');
+        }
+        if ($limitedExpansion->readCbr($comic, false)['status'] !== 'blocked-resource-limit') {
+            throw new \RuntimeException('Metadata retains its aggregate expansion budget');
+        }
+        $limitedOutput = new ArchiveCoverService(limits: ['maxExtractedBytes' => 1]);
+        if ($limitedOutput->readCbr($comic, true)['status'] !== 'blocked-resource-limit') {
+            throw new \RuntimeException('Selected cover must fit the output budget');
+        }
         $large = new Comic($path, ArchiveCoverService::MAX_SOURCE_BYTES + 1);
         if ($reader->readCbr($large, false)['status'] !== 'blocked-resource-limit' || $large->opens !== 0) throw new \RuntimeException('Oversized source opened');
     }
