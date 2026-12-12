@@ -16,15 +16,15 @@ final class MetadataBatchController extends Controller {
     #[NoAdminRequired]
     public function index(): JSONResponse { return $this->respond(fn($uid)=>['options'=>$this->batches->options($uid),'jobs'=>$this->batches->history($uid)]); }
     #[NoAdminRequired]
-    public function create(): JSONResponse { return $this->respond(fn($uid)=>$this->batches->create($uid,$this->list('ids'),$this->text('provider'),$this->list('fields'),$this->text('policy'),$this->text('requestId') ?: null)); }
+    public function create(): JSONResponse { return $this->respond(fn($uid)=>$this->batches->create($uid,$this->list('ids'),$this->text('provider'),$this->list('fields'),$this->text('policy'),$this->text('requestId') ?: null,'batch',$this->text('historyFilter') ?: 'all')); }
     #[NoAdminRequired]
     public function show(string $id): JSONResponse { return $this->respond(fn($uid)=>$this->batches->get($uid,$id)); }
     #[NoAdminRequired]
     public function control(string $id): JSONResponse { return $this->respond(fn($uid)=>$this->batches->control($uid,$id,$this->text('action'))); }
     #[NoAdminRequired]
-    public function review(string $id,int $itemId): JSONResponse { return $this->respond(fn($uid)=>$this->batches->review($uid,$id,$itemId,$this->text('action'),['workId'=>$this->text('workId'),'offset'=>$this->request->getParam('offset',0),'fields'=>$this->list('fields'),'editionId'=>$this->text('editionId'),'provider'=>$this->text('provider'),'isbn'=>$this->text('isbn'),'title'=>$this->text('title',800),'author'=>$this->text('author',800),'reviewVersion'=>$this->request->getParam('reviewVersion',0)])); }
+    public function review(string $id,int $itemId): JSONResponse { return $this->respond(fn($uid)=>$this->batches->review($uid,$id,$itemId,$this->text('action'),['writeFile'=>$this->request->getParam('writeFile') === true,'workId'=>$this->text('workId'),'offset'=>$this->request->getParam('offset',0),'fields'=>$this->list('fields'),'editionId'=>$this->text('editionId'),'provider'=>$this->text('provider'),'isbn'=>$this->text('isbn'),'title'=>$this->text('title',800),'author'=>$this->text('author',800),'reviewVersion'=>$this->request->getParam('reviewVersion',0)])); }
     #[NoAdminRequired]
-    public function apply(string $id): JSONResponse { return $this->respond(fn($uid)=>$this->batches->applySelected($uid,$id,$this->selectedRows())); }
+    public function apply(string $id): JSONResponse { return $this->respond(fn($uid)=>$this->batches->applySelected($uid,$id,$this->selectedRows(),$this->request->getParam('writeFiles') === true)); }
     #[NoAdminRequired]
     public function previewCover(string $id,int $itemId): JSONResponse { return $this->respond(fn($uid)=>$this->batches->fetchCover($uid,$id,$itemId,(int)$this->request->getParam('reviewVersion',-1))); }
     #[NoAdminRequired]

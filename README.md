@@ -10,7 +10,9 @@ Current release: [`0.3.0`](https://github.com/utrost/Library/releases/tag/v0.3.0
 
 ## Development status
 
-The public stable release remains **0.3.0**. The **0.4 development source** adds reviewed curation/restore, bulk organisation, book history, Nextcloud integrations, genre hierarchy, classification controls and explicit EPUB write-back. Alpha.7 is installed on developer NC34 with resumable incoming review, following focused signed-package upgrade and rollback checks. It is a development build, not release certification; see [verification and remaining acceptance](docs/intake-alpha7-verification.md).
+The stable App Store release is **0.3.0**. The **0.5.0-rc.3** source prepares selective file approvals and file-write status in Book details. RC2 is the preceding signed candidate. [Download signed RC2](https://github.com/utrost/Library/releases/tag/v0.5.0-rc.2)
+
+The 0.5 candidate includes built-in EPUB, PDF and comic readers. Choose **Open** on an owned EPUB or **Read in Library** on a shared EPUB, then **Reading appearance** to adjust type, spacing or theme. Reopen the book with the same account to continue at your saved passage. Personal settings include OPDS access for external readers and optional KOReader progress sync. [Reader guide](docs/reader-compatibility.md) · [Tested reading apps](docs/reader-device-compatibility.md)
 
 See the [implementation and acceptance ledger](docs/0.4-implementation-status.md), [feature limits and recovery contract](docs/curation-alpha6.md), and [human test handbook](docs/human-test-handbook.md). Release screenshots describe their tagged package; development screenshots use disposable data.
 
@@ -24,7 +26,7 @@ See the [implementation and acceptance ledger](docs/0.4-implementation-status.md
 - browse authors, series and genres with sorting and linked book previews; edit author profiles and review reassignment, merges and imported relationship changes;
 - infer metadata from paths and filenames with a pattern per file, bulk matching, one reviewed Apply and Undo;
 - schedule scans, review optional potential-duplicate suggestions and reopen saved filter collections;
-- open books in a new tab through the installed Nextcloud viewer, show them in Files or use **Download**;
+- open supported books in the built-in reader on 0.5 or use the installed Nextcloud viewer on 0.3, show them in Files or use **Download**;
 - edit book details with a single Save/Discard workflow, preserve corrected fields during scans, and manage favorites, ratings, reading status and file comments;
 - review weak metadata, scanner conflicts, missing files and metadata extraction errors;
 - export corrected metadata and preview imports before applying them;
@@ -52,9 +54,9 @@ Screenshots were captured on an isolated Nextcloud 34 instance, using the [Engli
 1. Upload a few EPUB, PDF or CBZ files to a folder in Nextcloud Files.
 2. Open **Library → Settings → Folders and scanning**, choose **Add a shelf**, select the folder and click **Save shelf**.
 3. Click **Scan this shelf** and wait for the background scan to finish.
-4. Open **All publications**. Click a cover/title for Book details or **Quick view** for the sidebar; **Open** hands the file to your installed viewer.
+4. Open **All publications**. Click a cover/title for Book details or **Quick view** for the sidebar; **Open** starts the built-in reader for supported publications on 0.5. On Store-stable 0.3.0 it opens the installed Nextcloud viewer.
 
-Follow [Your first library](docs/first-library.md) for a screenshot walkthrough. EPUB/comic reading depends on the viewer apps installed on your server; downloading the source remains available.
+Follow [Your first library](docs/first-library.md) for a screenshot walkthrough. The walkthrough covers reader and storage limits, magazine naming rules and returning to a saved passage.
 
 ## Stable 0.3 scope
 
@@ -93,7 +95,7 @@ Checks: `npm run check` and `npm run smoke:release-package`. For GUI workflows, 
 
 ## What's next
 
-The [Active roadmap](docs/roadmap.md) keeps 0.3 focused on release readiness. Planned later themes are **0.4 Enrich and discover**, **0.5 Read and remember**, and **0.6 Explore your knowledge**, including optional metadata providers, deeper Nextcloud/reader integration and grounded content discovery. These are future plans, not features of this candidate.
+Library’s development reader includes EPUB, PDF and comics, trusted-device offline reading and opt-in reading-place exchange with RustReader. [Usage and limits](docs/rustreader-parity.md) Each phase has its own acceptance issues. [Reader roadmap](docs/built-in-reader-roadmap.md) · [Project roadmap](docs/roadmap.md)
 
 ## More documentation
 

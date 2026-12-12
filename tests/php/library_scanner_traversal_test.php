@@ -1,6 +1,9 @@
 <?php
 declare(strict_types=1);
 
+namespace OCP\Files\Search {
+    interface ISearchQuery {}
+}
 namespace OCP\Files {
     abstract class Node {}
     class File extends Node {
@@ -53,6 +56,7 @@ namespace {
     require_once __DIR__ . '/../../lib/Exception/ScanCancelledException.php';
     require_once __DIR__ . '/../../lib/Service/SafeDiagnostics.php';
     require_once __DIR__ . '/../../lib/Instrumentation/MonotonicClock.php';
+    require_once __DIR__ . '/../../lib/Service/ScanSearchQuery.php';
     require_once __DIR__ . '/../../lib/Service/LibraryScanner.php';
     use OCA\Library\Instrumentation\MonotonicClock; use OCA\Library\Service\{LibraryScanner,RootService,FileIndexService,ItemService}; use OCP\Files\{File,Folder,IRootFolder};
     function traversalExpect(bool $condition,string $message): void { if(!$condition) throw new RuntimeException($message); }
@@ -61,13 +65,13 @@ namespace {
     $nested = new Folder([new Folder([], $listing), new Folder([new File('ignored.txt')], $listing)], $listing);
     $scanner = new LibraryScanner(new RootService(), new FileIndexService(), new ItemService(), new \OCA\Library\Metadata\PublicationMetadataService(), new RootFolderStub($nested), new MonotonicClock(static function () use (&$now): int { return $now; }));
     $progress = []; $result = $scanner->scan('example-user', null, static function(array $p) use (&$progress): void { $progress[]=$p; });
-    traversalExpect($result['indexed'] === 0, 'unsupported and empty traversal does not alter indexed count');
+    traversalExpect($result['indexed'] === 0 && $result['errors'] === [], 'unsupported and empty traversal completes successfully without indexing');
     traversalExpect(count(array_filter($progress, static fn(array $p): bool => ($p['traversalUnits'] ?? 0) > 0)) >= 1, 'traversal checkpoints occur through nested or empty folders');
     $now = 0; $files = []; for($i=0;$i<205;$i++) $files[]=new File("ignored-$i.txt");
     $scanner = new LibraryScanner(new RootService(), new FileIndexService(), new ItemService(), new \OCA\Library\Metadata\PublicationMetadataService(), new RootFolderStub(new Folder($files)), new MonotonicClock(static fn(): int => $now));
     $progress=[]; $result = $scanner->scan('example-user', null, static function(array $p) use (&$progress): void { $progress[]=$p; });
     $units=array_column($progress,'traversalUnits');
-    traversalExpect($result['indexed'] === 0, 'unsupported-node traversal preserves zero indexed count');
+    traversalExpect($result['indexed'] === 0 && $result['errors'] === [], 'unsupported-node traversal succeeds with zero indexed count');
     traversalExpect(max(array_column($progress,'indexed')) === 0, 'checkpoint payload preserves indexed count');
 
     $metadata = new \OCA\Library\Metadata\PublicationMetadataService(); $metadata->failExtraction = true;

@@ -19,6 +19,7 @@ final class GoogleBooksLookupService {
         private ICacheFactory $caches,
         private IDBConnection $db,
         private IConfig $config,
+        private ?ProviderUsage $usage=null,
     ) {
     }
 
@@ -194,7 +195,7 @@ final class GoogleBooksLookupService {
         if ($this->config->getAppValue('library', 'google_books_lookup_enabled', 'yes') !== 'yes') {
             throw new \RuntimeException('provider_disabled');
         }
-        $key = trim($this->config->getAppValue('library', 'google_books_api_key', ''));
+        $key = trim(\OCP\Server::get(\OCP\IAppConfig::class)->getValueString('library','google_books_api_key',''));
         if ($key === '' || strlen($key) > 256 || preg_match('/[^A-Za-z0-9_-]/D', $key)) {
             throw new \RuntimeException('provider_unconfigured');
         }
@@ -206,8 +207,19 @@ final class GoogleBooksLookupService {
     }
 
     /** @return array<string, mixed> */
-    private function fetchJson(string $url, string $key): array {
+    public function requestCount(): int { return $this->usage?->dispatched() ?? 0; }
+
+    public function testConnection(): void {
+        $this->fetchJson(self::BASE.'?q=isbn%3A9780140327243&maxResults=1',$this->apiKey(),'test');
+    }
+
+    private function fetchJson(string $url, string $key, ?string $operation=null): array {
         $this->reserveRequestSlot();
+        $send = fn() => $this->readResponse($url,$key);
+        return ($this->usage ??= new ProviderUsage($this->db,$this->config))->request('googlebooks',$operation ?? (str_contains($url,'?') ? 'search' : 'edition'),$send);
+    }
+
+    private function readResponse(string $url, string $key): array {
         try {
             $response = $this->clients->newClient()->get($url, [
                 'timeout' => 6,
@@ -263,7 +275,8 @@ final class GoogleBooksLookupService {
                 throw new \RuntimeException('provider_unavailable');
             }
             $data = json_decode($body, true, 64, JSON_THROW_ON_ERROR);
-            if (!is_array($data)) {
+            $expectedKind=str_contains($url,'?') ? 'books#volumes' : 'books#volume';
+            if (!is_array($data) || ($data['kind'] ?? '')!==$expectedKind || ($expectedKind==='books#volumes' && isset($data['items']) && !is_array($data['items']))) {
                 throw new \RuntimeException('provider_unavailable');
             }
             return $data;

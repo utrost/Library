@@ -4,17 +4,17 @@ namespace OCA\Library\BackgroundJob;
 
 use OCA\Library\Service\SeriesStorageService;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCA\Library\Service\JobSchedules;
 use OCP\BackgroundJob\TimedJob;
+use OCA\Library\Service\WorkerActivity;
 
 final class SeriesBackfillJob extends TimedJob {
-    public function __construct(ITimeFactory $time, private SeriesStorageService $series) {
+    public function __construct(ITimeFactory $time, private SeriesStorageService $series, private WorkerActivity $activity, JobSchedules $jobSchedules) {
         parent::__construct($time);
-        $this->setInterval(60);
+        $this->setInterval($jobSchedules->interval(self::class));
         $this->setAllowParallelRuns(false);
     }
     public function run($argument): void {
-        $deadline = microtime(true) + 5;
-        do { $processed = $this->series->advance(null, 500, max(0.1, $deadline - microtime(true))); }
-        while ($processed === 500 && microtime(true) < $deadline);
+        $this->activity->link('series', $this->series);
     }
 }

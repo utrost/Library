@@ -12,9 +12,19 @@ Status: reference guide with historical v0.1 development notes. Navigation and t
 Audience: early users, household admins, Nextcloud admins and product reviewers  
 Scope: detailed workflows, administrative reference and historical product-review notes
 
-Library is a Nextcloud-native catalogue for publication-like files that already live in Nextcloud Files. It does not import, move or render the original documents. Nextcloud Files remains the canonical storage layer; Library adds discovery, metadata, covers, browsing, search, diagnostics and reader handoff.
+Library is a Nextcloud-native catalogue for publication-like files that already live in Nextcloud Files. Nextcloud Files remains the canonical storage layer for the originals. Library indexes them for browsing and search. The development preview can also open a reflowable EPUB from a personal shelf in the built-in reader.
 
 For the current release status, see the [roadmap](roadmap.md). The historical review sections preserve earlier design discussions.
+
+## Move books to another shelf or folder
+
+From a catalogue search, choose **Move to shelf or folder…**. To move only certain books, check them first, including on other pages. Choose **All books matching this search** to review the entire result. Books indexed after the selection was collected are excluded.
+
+Choose the destination shelf. You can use its top level, open an existing subfolder or select **New folder** and enter a name. Choose **Preview move**, inspect the paths, OPFs and shelf-access changes, and use **Exclude** for exceptions. A read-only source, shared OPF or conflicting filename is flagged for review. Cancelling the preview leaves the files and folders untouched.
+
+**Move N books** approves the ready rows. Nextcloud's background worker processes them and creates the requested folder. Return to the catalogue while it works. Open **Move to shelf or folder… → Recent moves** to check progress later. The book keeps its Library ID, edits and list memberships across writable mounts. Nextcloud file IDs, direct Files links and progress in external readers can change on a storage transfer.
+
+A **Source cleanup pending** result means the destination was verified and linked. Inspect the paths before choosing **Retry**. **Review undo** prepares a move back to the original folder for a completed book and checks for later changes or collisions. Removing a book from the move or undoing it leaves its folder in place.
 
 ## Fresh install and first scan
 
@@ -22,7 +32,7 @@ Library currently supports Nextcloud 33–35. Runtime smoke coverage used versio
 
 For the first catalogue:
 
-1. Upload or synchronize publication files into Nextcloud Files. Supported primary formats are PDF, EPUB, CBZ and standalone OPF.
+1. Upload or synchronize publication files into Nextcloud Files. Supported primary formats are PDF, EPUB, CBZ, CBR and standalone OPF.
 2. Open **Library settings** from the Library catalogue.
 3. Add a root using the same path shown in Nextcloud Files, give it a useful label, and leave it enabled.
 4. Select **Scan this shelf**. The request is queued; a working background-job runner must execute the scan.
@@ -53,6 +63,7 @@ Library owns:
 - editable publication metadata;
 - field-level scanner candidates and provenance for reset/review workflows;
 - provenance and scan diagnostics;
+- internet metadata lookup with edition review and catalogue save;
 - a database-backed item query for catalogue search, filters, sorting, facets and pagination;
 - bounded server-backed Home and Shelves summaries with lazy shelf-tree children;
 - same-origin cover routes with preview/CBZ/placeholder diagnostics;
@@ -65,14 +76,15 @@ Library owns:
 
 For the next personal-library direction, see [Personal top features](personal-top-features.md): multi-root confidence, starring/bookmarking, last-opened activity, description search and Library-native workflow status now have checked implementation/smoke coverage; next priority is subjects/classifications.
 
+For PDFs with missing or damaged text, use the [PDF OCR and FineReader workflow](pdf-ocr-workflow.md).
+
 Library does **not** own:
 
 - the binary files themselves;
 - folder permissions, shares or WebDAV storage;
-- a custom EPUB/PDF/CBZ reader;
-- page-position bookmarks, annotations or reader-owned reading position; Library-native star/bookmark support and last-opened activity exist for catalogue items;
-- OCR or full-text document search;
-- internet metadata lookup;
+- built-in PDF or comic reading;
+- named passage bookmarks or annotations;
+- a built-in OCR engine or full-text document search;
 - OPDS, Kobo or Kindle sync;
 - AI classification;
 - a shared global collection manager;
@@ -87,6 +99,7 @@ Open the **Library** app from Nextcloud navigation. The catalogue is the reader-
 Current catalogue capabilities:
 
 - browse publication cards in a paginated cover gallery;
+- view the first page of a PDF as its cover when a server preview is available or the administrator enables browser PDF covers. Scroll a missing cover into view to request it. Open book details for a rendering failure reason or to upload a manual cover. See [on-demand covers](on-demand-covers.md);
 - see title, creator, publication type, file format, shelf/root and Nextcloud tags;
 - open the publication through **Open**;
 - open the original file context through **Show in Files**;
@@ -123,6 +136,19 @@ Implementation note for reviewers: the catalogue is no longer an app-layer filte
 ### Item details page
 
 Select a cover or title to open **Book details** directly. **Quick view** opens the contextual sidebar, where **Full details** opens the same editor. This is the item workbench.
+
+Beside the cover, you can open the book, edit its details, add it to a list or start **Find book details**. Publisher, year, language, format and classification appear when available. Select a subject to see books with that subject across your library. **Show all** reveals the remaining subjects. **More actions** contains the file and deletion controls. On phones it also contains **Download source**, eligible KOReader sync and the cover controls. Choose **Add tag** or **Add comment** to expand the corresponding form. **Book notes** opens linked notes. **Change history** includes provider receipts and eligible Undo actions.
+
+Select the **Folder** link to browse publications stored alongside the book and in its subfolders. The folder path above the results links to parent folders and to the expandable tree under **Shelves**. You can expand a shelf while its book count is loading. When the count arrives, the open folder stays expanded. An empty folder shows **No subfolders**.
+
+A PDF can carry an ISBN as its embedded document title even after the file has been renamed. Library imports the embedded title in preference to the filename. **Review title** compares that saved value with the current cached filename. **Apply** saves the proposed catalogue correction. **Edit** opens the fields for a manual correction. The original scanner value remains available in **Imported metadata and scan suggestions**. Field coverage counts populated fields. A fully populated book can still need a title correction.
+
+**Edit details** opens the fields below a compact book heading. Use **View details** to return to the reading summary. **Authors**, **Series** and **Genres** follow the title and subtitle. Choose **Add classification** to open the scheme-aware fields or use **Edit raw values** for imported classifications. **Printed issue** and **Cover date options** appear for magazines, journals and records with saved issue metadata. Expand **Cover date options** to store the words printed on the cover and the end of a date range. For a March–April 2017 issue, use `2017-03` as the publication date and `2017-04` as the cover date end.
+
+**Metadata lookup** shows the provider and complete search query. Select **Search** to check the prefilled ISBN or title and author, or open **Edit search** to change what you send. In edit mode, lookup appears below the book fields. A single exact ISBN match opens the comparison automatically. For other results, choose **Compare edition**. Missing details are preselected for review. Choose **Save selected details** to update the catalogue, or **Stage selected details** to keep the suggestions in your book draft.
+
+In both Covers and List, **Next** and **Previous** show the first row of the newly loaded page. Keyboard navigation continues from its results bar.
+
 
 When you open full details from a filtered catalogue, search, review result, or reading list, **Back to results** returns to that view with its query, sort, page, and display mode. A direct link without a source view returns to **All publications**.
 
@@ -194,6 +220,8 @@ Current settings capabilities:
 - inspect bounded aggregate file counts and collapsed recent scan history;
 - open metadata exports and honest metadata-error diagnostics.
 
+Under **Folders and scanning**, choose **Disable shelf** to pause scans of that shelf and hide it from **Shelves** and the shelf list on **Home**. Library keeps its indexed publications and metadata. Choose **Enable shelf** to show the shelf again.
+
 Deleting a Library root removes Library catalogue/index data for that root, but never deletes the source files from Nextcloud Files. The current confirmation is still minimal: the settings form includes a delete action and explanatory copy, but there is not yet a richer typed confirmation or recovery wizard.
 
 ## Supported file and metadata behaviour
@@ -204,8 +232,12 @@ The scanner currently considers these publication files:
 
 - PDF;
 - EPUB;
-- CBZ;
+- CBZ and CBR comics;
 - standalone OPF.
+
+CBR files appear as comics and can be filtered by format. With the optional RAR reader installed, Library reads ComicInfo.xml and generates a cover from the first naturally sorted JPEG, PNG or WebP when requested. A manual cover takes priority. Open uses Nextcloud Files. Library checks the archive signature when a CBR contains ZIP data or a CBZ contains RAR data. RAR archives exceeding the 256 MiB source limit retain filename metadata and a scan warning. Large non-solid RARs within that limit can still provide a cover when the first image fits the cover budget. Library can read ZIP-based comics and EPUBs up to 2 GiB in place on supported local storage. The original remains available through Files. See [on-demand cover limits](on-demand-covers.md).
+
+For Docker, build the image from `docker/comic-archives` with `NEXTCLOUD_IMAGE` set to the digest of the installed Debian Nextcloud image, then use that image for both the web service and cron. The image includes Python rarfile, UnRAR and 7-Zip. For a CBZ or CBR that contains 7z data, a cover request reads the first naturally sorted JPEG, PNG or WebP under the archive limits. Results use the thumbnail cache. A 7z comic can show its cover while carrying a warning about embedded metadata. A local shelf can be bind-mounted read-only in both services using long bind syntax with `create_host_path: false`. Restrict the Local external storage to its intended user, populate the file cache for that mount, and scan that Library shelf.
 
 Paired OPF sidecars are treated specially: a same-basename `.opf` or folder-level `metadata.opf` can provide metadata for a primary PDF/EPUB/CBZ and is suppressed as a separate catalogue item when paired. Scanner-created sidecar items can be removed on rescan. Manually edited OPF sidecar items stay visible as standalone records until a deliberate merge/migration workflow exists. In normal catalogue browsing, sidecar OPFs are hidden from the catalogue query by `scan_status = sidecar` filtering.
 
@@ -226,7 +258,7 @@ Current PDF Info hardening includes:
 - `/Title` mapped to title;
 - `/Author` mapped to creators;
 - `/Subject` mapped as PDF Subject-as-subtitle;
-- normalized PDF CreationDate/ModDate values mapped to publication date;
+- PDF creation and modification dates appear in file history. Embedded bibliographic dates can populate the publication date;
 - UTF-16 BOM strings;
 - PDF hex Info strings;
 - PDF literal octal escapes;
@@ -261,17 +293,15 @@ Library serves covers through its own item cover route:
 - returns a stable SVG placeholder when no cover provider succeeds, while the catalogue itself shows cover loading shimmer and a broken-cover fallback if an image request fails;
 - includes diagnostic response headers so smokes can distinguish preview, CBZ first-image and placeholder outcomes.
 
-Private, bounded cover thumbnails are generated on demand and reused. **Refresh cover preview** retries a cover request; it is not a crop or rebuild editor. **Manual cover override** is available on item details for upload fixes, with revert back to extracted or preview covers. Uploaded covers must be structurally complete JPEG, PNG, or WebP files no larger than 10 MiB, 10,000 pixels on either side, or 40 megapixels; the server-detected MIME type is authoritative and invalid uploads leave the current override untouched.
+Private, bounded cover thumbnails are generated on demand and reused. See [EPUB cover discovery and PDF preview setup](on-demand-covers.md). **Refresh cover preview** retries a cover request; it is not a crop or rebuild editor. **Manual cover override** is available on item details for upload fixes, with revert back to extracted or preview covers. Uploaded covers must be structurally complete JPEG, PNG, or WebP files no larger than 10 MiB, 10,000 pixels on either side, or 40 megapixels; the server-detected MIME type is authoritative and invalid uploads leave the current override untouched.
 
 ### Reader and source-file actions
 
-Library exposes three separate source-file actions:
+- **Open** starts the built-in reader for EPUBs on supported personal shelves in the development preview. Other formats and incoming shares use Nextcloud’s Files viewer.
+- **Show in Files** opens the containing folder.
+- **Download** retrieves the original file.
 
-- **Open:** opens Nextcloud's stable short file route `/f/{fileId}` and lets the installed Nextcloud viewer/reader stack decide how to render the file.
-- **Show in Files:** opens the source file's containing folder context in the Files app, with `openfile=false` so the user sees the folder/file context rather than forcing the reader.
-- **Download:** uses the user's WebDAV path under `/remote.php/dav/files/{user}/{path}` to download the original file.
-
-Library does not implement a reader in v0.1.
+In the EPUB reader, use **Contents** to jump to a chapter. **Reading appearance** controls text size, line spacing and theme for this browser. Library saves your reading position for your account, so you can continue on another device. [Reader controls and supported formats](reader-compatibility.md)
 
 ## Everyday user processes
 
@@ -291,7 +321,7 @@ Library does not implement a reader in v0.1.
 
 1. Open **Library**.
 2. Search or filter by shelf, type, format, exact Nextcloud tag or scan status.
-3. Use **Open** to hand the file to Nextcloud's viewer stack via the stable file route.
+3. Select **Open** to read the publication. For reader controls and format support, see [Reader and source-file actions](#reader-and-source-file-actions).
 4. Use **Show in Files** when you need the source folder context, sharing UI, file actions or ordinary Nextcloud metadata.
 5. Use **Download** when you need the original file bytes.
 6. When visible card metadata is wrong or incomplete, select its cover or title to open **Book details**. Use **Quick view** for the contextual sidebar.
@@ -349,7 +379,9 @@ Forgetting a missing item removes this Library catalogue entry and its app-owned
 
 ### Deleting a present book
 
-Choose **Delete book** on its details page to preview the exact source file and any exclusive OPF sidecar, then confirm. Library deletes through Nextcloud Files, removes the catalogue entry and removes the immediate parent folder only if it is empty. The confirmation discards unsaved Library edits. A shared OPF, another book format, cover image or nonempty folder stays in place.
+In **Covers** or **List**, check one or more books and choose **Delete book** or **Delete selected books** in the selection bar. Quick view also offers **Delete book**. Review the listed source paths, sidecars and any permission messages. The confirmation button counts only the books eligible for deletion. After confirming, review the result for each book and choose **Close**. Successfully deleted books leave the selection. Skipped and failed books stay selected for review.
+
+Choose **More actions → Delete book** on its details page to preview the exact source file and any exclusive OPF sidecar, then confirm. Library deletes through Nextcloud Files, removes the catalogue entry and removes the immediate parent folder only if it is empty. The confirmation discards unsaved Library edits. A shared OPF, another book format, cover image or nonempty folder stays in place.
 
 In the next candidate, if Nextcloud denies deletion, for example on a read-only external mount, choose **Mark for deletion** instead. The book moves to **Review and cleanup → To delete** and disappears from ordinary catalogue search, Home, shelf browsing, author/series/genre book views and duplicate suggestions. The source file, companion files, Library edits and reading-list entry remain. The reading-list entry shows the mark. Open the book from **To delete** and choose **Undo mark** to restore it to browsing. A rescan preserves the mark while the same catalogue row remains. Marking never schedules or performs a file deletion; **Delete book** still requires a separate confirmation and Nextcloud delete permission. Unsaved book edits remain staged when the mark changes.
 
@@ -493,7 +525,7 @@ Acceptance checks:
 - Saved edits set provenance to user-edited.
 - Rescan does not overwrite user-edited metadata.
 - Scanner candidates refresh on rescan, while current user-edited values stay untouched.
-- PDF Info extraction handles current hardened cases including PDF Subject-as-subtitle, normalized PDF CreationDate/ModDate, plain PDF Info dates, hex strings, octal escapes, literal line continuations and nested PDF literal parentheses.
+- PDF Info extraction handles current hardened cases including PDF Subject-as-subtitle, file history for PDF CreationDate/ModDate, hex strings, octal escapes, literal line continuations and nested PDF literal parentheses.
 
 Implemented correction helpers:
 
@@ -723,7 +755,7 @@ In the publication sidebar, open **Metadata** to edit these fields. They are als
 
 ## Keep the catalogue updated automatically
 
-In **Library settings → Folders and scanning → Automatic scans**, choose hourly, every six hours or daily. Scans discover additions, file/OPF changes and missing books while preserving your corrections. The default is Off; reliable unattended runs need Nextcloud Cron. See [Automatic scans](automatic-scans.md).
+In **Library settings → Folders and scanning → Automatic scans**, choose hourly, every six hours or daily. Scans discover additions, file/OPF changes and missing books while preserving your corrections. A successful manual scan or completed automatic scan refreshes the saved totals in **Shelves**. Library shows those totals when you reopen Shelves and refreshes an older snapshot in the background. You can expand a shelf while its count loads or select **Retry** if its subfolders fail to load. The default is Off; reliable unattended runs need Nextcloud Cron. See [Automatic scans](automatic-scans.md).
 
 
 ## Covers and scan recovery (alpha.22)
@@ -753,7 +785,13 @@ Open **Authors** in the left navigation. Search matches the beginning of a prefe
 
 Choose **Edit author** to set the preferred name, sort name and optional given/family names. A sort name such as “Doe, John” controls directory ordering; it does not automatically change the preferred name. Help is available from the label's help control. Save updates the shared identity; original credits and ebook files are preserved. If another tab changed the author, your draft stays available while you reload the latest revision.
 
-The initial author migration runs in background batches. Progress and failures appear in the directory; editing becomes available once pending work and failures are resolved. Administrators can inspect or retry using `occ library:authors:migrate USER_ID` (see the [migration commands](v0.3-author-management.md#storage-slice--030-alpha1)).
+Library links credits on each book to author profiles in the background. The Authors directory and author pages show how many books are pending, failed, or waiting for review. While linking is pending or failed you can edit biographies and portraits. Name changes, merges and reassignments become available when pending and failed counts reach zero. Review imported author changes separately. An administrator can retry failures with `occ library:authors:migrate USER_ID --retry-failed --run`. [Author maintenance commands](v0.3-author-management.md#storage-slice--030-alpha1)
+
+**Library Settings → Background jobs → Jobs and schedules** lists every recurring and on-demand Library worker. Administrators can set each recurring worker’s minimum interval for the whole instance. Nextcloud runs eligible jobs when its background scheduler gets a turn. Use **Automatic shelf scan frequency** on the same page to choose how often your shelves are scanned.
+
+**Write metadata to files** shows queued edits and batch file sync runs, including paused runs, reviews and failed book entries. **Metadata lookup and provider file writes** shows writes requested when accepting provider metadata. **Single-book write-back** shows retained previews, writes and recovery records for actions started from a book. Each account sees its own records.
+
+**Library Settings → Background jobs** also shows detailed progress for shelf scans, author linking and series linking. **Last worker run** records when Nextcloud invoked the worker. **Last progress for your account** records when it advanced your library. A run can process zero books for your account, including when it served another account. Scan totals can be unknown while folders are being discovered. The section updates while visible and offers a manual refresh. Linking workers are eligible every minute and take about five seconds per invocation. Actual start times depend on the Nextcloud background runner.
 
 Preferred names appear on catalogue cards, Home, list entries, publication headings and creator suggestions. Author chips in the publication sidebar open the corresponding identity. Original credits remain in the metadata editor and are not written back to ebook files. Identity-aware creator matching and duplicate suggestions are available; source credits remain stored and can still matter to text search and metadata review. A changed source credit for a manually corrected author is flagged for review instead of silently replacing that identity.
 
@@ -807,3 +845,58 @@ If a later scan imports a different series name or part for a manually organized
 ### Search by author or surname
 
 The main **Search** field searches titles, authors, descriptions, filenames and folders. The **Author** field restricts results to author credits: type at least three characters of a name or surname, then press Enter or Apply author, or select a suggestion. Canonical display and sort names are searched immediately after an author rename. Existing exact full-name and full-field saved filters keep their membership. Other active filters still apply to both searches and suggestions.
+
+### Embedded EPUB and PDF metadata
+
+Library reads the package inside an EPUB. It also reads the active PDF Info dictionary and document XMP packet on hosts with Python 3.10+ and PHP process execution enabled. The PDF reader dependency ships with Library. Each scan runs locally. If the structured PDF reader is unavailable, the scanner retains its basic PDF text extraction. Files larger than 256 MiB also use that fallback.
+
+The importer recognizes the embedded `ebooksorter:bibliography` JSON field in both formats. Its `dewey_decimal_class` and `lc_classifications` arrays become values such as `DDC: 005.133` and `LCC: QA76.73`. Search for them using the catalogue **Classification** filter. Ordinary EPUB subjects stay in **Subjects**. A PDF file modification date can differ from an edition date. Only bibliographic dates populate the publication date from PDF metadata. Rescanning uses the updated extractor revision and retains Library's existing protections for manual edits.
+
+For a detailed, private inspection, run the following command from the source checkout. It writes one JSON record per file, with zero-based occurrence references and separate normalized candidates. The catalogue stores the mapped fields. Full evidence reports are generated on demand.
+
+```sh
+python3 -I -B lib/Metadata/reader/document.py book.epub book.pdf > records.jsonl
+```
+
+Add `--front-matter` for a separate review of likely EPUB title and copyright members and the first eight physical PDF pages. Add `--ocr` to read EPUB title-page images and PDF pages with missing text or private-use glyphs. These local inspection options require Poppler for PDF text/rendering and Tesseract for OCR. Review the cited page before accepting an edition, contributor role or ISBN. Routine catalogue scans use embedded metadata only.
+
+### Saving a provider result to the book file
+
+Under **Metadata lookup**, select Google Books or Library of Congress and review an edition. **Save selected details** updates the catalogue directly. To also update an eligible local EPUB or PDF, choose **Stage selected details**, then **Save and queue file sync**. That queues a file update for the background jobs.
+
+Title, publisher, publication date, language, subjects and newly approved edition identifiers can travel with the file. LoC can also supply Dewey and LC classification codes. The writers merge these into the same embedded bibliography used by import. Existing unrelated bibliography keys and the primary identifier are preserved. Provider descriptions, subtitles and cover art remain catalogue-only in this workflow. Book history and credentials stay on the server.
+
+In **Book activity → Lookup change history**, inspect search outcomes, cache hits, edition IDs, catalogue receipts and file results. A failed file operation can be retried after resolving its cause. A changed book requires a fresh review. For a verified write, open **File writes and backups** (on EPUB, **Write metadata to EPUB**) to download the original or restore it while the file still matches. Catalogue Undo and file restore are separate actions.
+
+In bulk lookup, use **Previous lookups with this provider** to select unchecked books, changed books or failed searches. Review and select fields before enabling **Also write approved metadata to eligible files**. The counts show how many books will receive each operation. Protected documents, complex conflicting metadata and unsupported storage can still prevent a file update after catalogue approval. Up to five originals are retained per account, normally for seven days. If a batch reaches that limit, resolve older backups and retry the failed writes.
+
+### Sync a reviewed catalogue selection to its files
+
+Filter the catalogue or check individual books, then choose **Sync metadata to files**. Select the fields and choose **Prepare file comparison**. From a completed magazine naming run, the same action selects only the fields that run changed on each item. The selection freezes at preview time. A later import or catalogue edit needs its own review.
+
+Open each destination to compare the catalogue value, embedded value and proposed write. The document and its uniquely paired OPF appear separately. **Ready** fills empty fields. For a book with conflicts, expand each destination you want to change and check **Approve changes to** that file. Your choices persist when paging and filtering. The confirmation shows ready books and selected files in conflicting books. Unchecked conflicting destinations keep their original bytes. **Already in sync** means the worker can skip the file. Shared or ambiguous OPFs, read-only storage, protected documents and complex metadata appear with a reason.
+
+The preview shows estimated original backup bytes for the selection and the largest staging requirement. The worker processes one book at a time. If space runs short, the run pauses and can resume after space is available. You can leave the page and reopen the run from **Recent file syncs**. If another application edits a source, access changes or the catalogue changes, choose **Review changed files** to prepare a new comparison for those items. If a pair was interrupted, use the per-destination state and backup link to see which write finished.
+
+Use **Restore original files** on the run to restore verified source bytes, including the paired OPF, while the written revisions still match. Catalogue undo is a separate action. Originals are retained for seven days, with unresolved recoveries protected. This workflow has a default 16 GiB account budget and a 1 GiB free-space reserve. The five-backup cap still applies to the older individual/provider workflow.
+
+On an EPUB or PDF in **Book details**, **Save and queue file sync** saves the catalogue edit and queues just the writable fields changed by that save. Consecutive queued edits to the same book can share one run if the source and catalogue revisions still match. The existing background worker processes the queue. Reopen the book and check **File write status**. **View file sync** opens the run, including any conflicts, and **View receipt** opens the provider write record. Choose **Refresh** to check background progress.
+
+The worker can fill empty fields or replace values that match the catalogue before your edit. A differing source value or a proposed deletion requires review. If the file, paired OPF, or catalogue changes after queueing, review the changed item before writing. **Save book details** saves the edit to Library.
+
+
+In **Administration → Library → Book metadata lookup**, set the Google Books API key and enable the desired providers. LoC uses its public catalogue without an API key. Enter the daily budget allocated to this instance. Google Books resets on Pacific calendar days and the other local budgets reset at midnight UTC. The values shown cover this instance's outgoing requests. A cached result, local review, save, restore or file retry consumes zero calls. A connection test sends a public fixture query and counts toward the budget. A batch that reaches its cap retains its cursor for the next window.
+
+### Approve a magazine naming rule for a search
+
+Filter the catalogue to the issues you want to organise. Open **Magazine naming rules** and optionally narrow the results with **Filename contains**. This tests the filename itself, case-insensitively. You can also limit a one-time run to the checked books. Choose printed issue, cover date, or both. For names such as 11-2006, choose the interpretation used by that selection.
+
+**Preview matching books** freezes the matching IDs. Review the counts, page through proposals or select a status to see just the exceptions. Exclude individual proposals before approval. Dates and issues already in the catalogue are preserved. To replace a known placeholder, enter its exact date in the rule. Manually edited records stay protected.
+
+**Approve naming rule** applies the ready proposals. Select **Also apply to future imports matching this search** to reuse the same filters and convention after a scanner refresh. Checked-book selections are one-time only. When saved rules propose different values for a field, the book appears under **Rules disagree**. The rule uses filenames and folder names without opening document contents or running OCR.
+
+Reopen a run under **Previous naming rules** to inspect exceptions, stop future matches or undo the group. Undo includes changes made by that rule to later imports and skips records changed since application. Preview, apply and undo progress in bounded batches through Nextcloud background jobs or while you have the run open.
+
+Choose **Suggest naming rules** to group an entire catalogue selection by its indexed filenames and folders. The report ranks groups by how many records have fillable fields, shows examples and matched text, and gives separate counts for manual edits, differing values and ambiguous names. Expand a number/year group to compare interpretations. Previewing a group carries its naming pattern and the original search into the approval screen. A remembered rule uses both criteria for future files.
+
+Discovery only reads catalogue data. Counts are estimates until Library verifies the live files during preview and checks for later edits or competing rules during application. Annuals, supplements, conflicting names and unmatched files stay visible for review. A placeholder date affects the report only when you enter its exact value.
