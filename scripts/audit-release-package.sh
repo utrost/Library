@@ -72,7 +72,7 @@ required = {
     f"{top}/appinfo/info.xml",
     f"{top}/appinfo/database.xml",
     f"{top}/appinfo/routes.php",
-    *(f"{top}/reader/{path}" for path in ["fixed-v2.mjs","epub-tools.mjs","reading-tools.mjs","passage-exchange.mjs","passage-tools.mjs","offline.mjs","research.mjs","range-tools.mjs","pattern-worker.mjs","dictionary.mjs","pdf-reader.mjs","browser-cover.mjs","cover-gallery.mjs","pdf-tools-v2.mjs","pdfjs/pdf.mjs","pdfjs/pdf.worker.mjs","pdfjs/LICENSE","pdfjs/wasm/openjpeg.wasm"]),
+    *(f"{top}/reader/{path}" for path in ["fixed-v2.mjs","epub-tools.mjs","reading-tools.mjs","rustreader-import.mjs","passage-exchange.mjs","passage-tools.mjs","offline.mjs","research.mjs","range-tools.mjs","pattern-worker.mjs","dictionary.mjs","pdf-reader.mjs","browser-cover.mjs","cover-gallery.mjs","pdf-tools-v2.mjs","pdfjs/pdf.mjs","pdfjs/pdf.worker.mjs","pdfjs/LICENSE","pdfjs/wasm/openjpeg.wasm"]),
     f"{top}/css/reader-parity-v2.css",
     f"{top}/lib/Metadata/reader/research.py",
     f"{top}/lib/Metadata/reader/pdf_cover_page.py",

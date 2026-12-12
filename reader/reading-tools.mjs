@@ -75,7 +75,12 @@ export function readingTools(config, reader) {
         url.pathname = url.pathname.replace(/\/marks$/,'/'+action)
         return url
     }
-    const reference = point => (config.epub ? tr('Section') : tr('Page')) + ' ' + (point.section + 1)
+    const reference = point => {
+        if (!point.external) return (config.epub ? tr('Section') : tr('Page')) + ' ' + (point.section + 1)
+        const {anchor, location, label} = point.external
+        const source = location || (anchor.page !== undefined ? tr('Page') + ' ' + (anchor.page + 1) : anchor.spine + ' · ' + anchor.offset)
+        return ['RustReader', source, label === source ? '' : label].filter(Boolean).join(' · ')
+    }
     function quote(point, cite) {
         const authors = Array.isArray(meta.author) ? meta.author.join(', ') : meta.author
         return [point.quote, point.note, cite && [meta.title,authors,reference(point)].filter(Boolean).join(' · ')].filter(Boolean).join('\n\n')
@@ -94,16 +99,27 @@ export function readingTools(config, reader) {
         } catch (error) { report(error); return false }
         finally { saving = false }
     }
+    let refreshRustReader = () => {}
     function render() {
-        reader.paint?.(entries.filter(m=>m.revision === config.revision))
+        reader.paint?.(entries.filter(m=>m.revision === config.revision && !m.external))
+        refreshRustReader()
         saved.replaceChildren()
         for (const mark of entries) {
             const row = node('li')
             const label = reference(mark) + ' · ' + (mark.note || mark.quote || tr('Bookmark')).slice(0,120)
             const jump = button(label, () => { panel.close(); reader.jump(mark) })
             jump.disabled = mark.revision !== config.revision
-            row.append(jump)
-            if (jump.disabled) row.append(node('span',tr('Earlier edition')))
+            if (mark.external) {
+                row.append(node('span', label), button(tr('Preview imported quotation'), () => {
+                    importedPreview = mark
+                    exports.open = true
+                    show(quote(mark, cite.checked))
+                    preview.focus()
+                }))
+            } else {
+                row.append(jump)
+                if (jump.disabled) row.append(node('span',tr('Earlier edition')))
+            }
             row.append(button(tr('Edit'), () => { editing = mark.id; input.value = mark.note; input.focus(); edit.hidden = false }),
                 button(tr('Remove'), async () => { if (await write(entries.filter(m=>m.id !== mark.id)) && editing === mark.id) reset() }))
             saved.append(row)
@@ -148,8 +164,8 @@ export function readingTools(config, reader) {
     function invalidate() { digest = ''; confirm.disabled = true; details.textContent = '' }
     function show(value) { preview.value = value; invalidate() }
     const selectedPreview = () => show(selected ? quote({...selected,note:''},cite.checked) : '')
-    cite.onchange = selectedPreview
-    exports.append(button(tr('Preview selection'),selectedPreview),button(tr('Preview all notes'),()=>show(entries.map(m=>quote(m,cite.checked)).join('\n\n——\n\n'))),
+    cite.onchange = () => importedPreview ? show(quote(importedPreview, cite.checked)) : selectedPreview()
+    exports.append(button(tr('Preview selection'),()=>{importedPreview=null; selectedPreview()}),button(tr('Preview all notes'),()=>{importedPreview=null; show(entries.map(m=>quote(m,cite.checked)).join('\n\n——\n\n'))}),
         preview,button(tr('Copy'),async () => {
             if (!preview.value) return
             try {
@@ -179,9 +195,10 @@ export function readingTools(config, reader) {
         }),details,confirm)
         destination.onchange=invalidate
     }
+    let importedPreview = null
     exports.ontoggle=async () => {
         if (!exports.open) return
-        selectedPreview()
+        if (!importedPreview) selectedPreview()
         if (Number(config.grant)!==0) return
         try {
             destination.replaceChildren()
@@ -189,6 +206,12 @@ export function readingTools(config, reader) {
         } catch(e) { report(e) }
     }
 
+    if (Number(config.grant)===0) {
+        const area = section(tr('Import RustReader annotations'))
+        import('./rustreader-import.mjs?v=8').then(({importRustReader}) => {
+            refreshRustReader = importRustReader(area, endpoint('rustreader-import'), () => entries, () => !!version, write, reference)
+        }).catch(report)
+    }
     import('./passage-exchange.mjs?v=7').then(({exchange})=>exchange(config,reader,section,panel)).catch(report)
     if(reader.rangeText) import('./range-tools.mjs?v=7').then(({rangeTools})=>rangeTools(config,reader,section,panel)).catch(report)
     if(config.pdf) import('./research.mjs?v=7').then(({research})=>research(config,reader,section)).catch(report)
@@ -234,12 +257,12 @@ export function readingTools(config, reader) {
             const data=await json(marksUrl)
             if (seq!==generation || saving) return
             version=data.version; entries=data.entries; meta=data; render()
-            if (exports.open) selectedPreview()
+            if (exports.open && !importedPreview) selectedPreview()
         } catch(e) { report(e) }
     }
     launcher.onclick=()=>{
         selected=reader.selection()
-        version=null; message.textContent=''; invalidate()
+        version=null; importedPreview=null; message.textContent=''; invalidate()
         panel.showModal()
         void load()
     }

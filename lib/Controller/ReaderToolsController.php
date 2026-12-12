@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace OCA\Library\Controller;
 
-use OCA\Library\Reader\{ReadingActivity,ReadingFileAccess,ReadingStateStore,ReaderAnnotations,FixedPageSource};
+use OCA\Library\Reader\{ReadingActivity,ReadingFileAccess,ReadingStateStore,ReaderAnnotations,RustReaderAnnotationImport,FixedPageSource};
 use OCA\Library\Service\{BookNotesService,RootShareService};
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\{NoAdminRequired,NoCSRFRequired};
@@ -75,7 +75,7 @@ final class ReaderToolsController extends Controller {
             $lease=$this->pdfLease($itemId,$revision);
             if ($lease->file->getSize()>67108864) throw new \LengthException();
             $entries=ReaderAnnotations::read($this->states,$this->uid(),$itemId,$revision,true)['entries'];
-            $marks=array_values(array_filter($entries,static fn ($e) => $e['revision']===$revision && $e['kind']!=='bookmark'));
+            $marks=array_values(array_filter($entries,static fn ($e) => $e['revision']===$revision && $e['kind']!=='bookmark' && !isset($e['external'])));
             if (!$marks) throw new \LengthException();
             $input=$lease->file->fopen('rb'); $source=tmpfile(); $notes=tmpfile(); $output=tmpfile();
             if (!is_resource($input) || !$source || !$notes || !$output) throw new \LengthException();
@@ -118,6 +118,19 @@ final class ReaderToolsController extends Controller {
             $lease=$this->access->lease($uid,$grant,$itemId) ?? throw new NotFoundException();
             if ($revision !== FixedPageSource::revision($lease->file)) throw new \DomainException();
             return $this->metadata($uid,$itemId,$grant)+ReaderAnnotations::read($this->states,$uid,$itemId,$revision,FixedPageSource::isPdf($lease->file));
+        });
+    }
+
+    #[NoAdminRequired]
+    public function previewRustReader(int $itemId, string $revision, array $records): JSONResponse {
+        return $this->response(function () use ($itemId, $revision, $records) {
+            $lease = $this->access->lease($this->uid(), 0, $itemId) ?? throw new NotFoundException();
+            try {
+                if ($revision !== FixedPageSource::revision($lease->file)) throw new \DomainException();
+                return ['entries' => RustReaderAnnotationImport::entries($records, $revision)];
+            } finally {
+                $lease->close();
+            }
         });
     }
 

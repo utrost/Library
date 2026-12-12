@@ -284,7 +284,7 @@ export async function start(config) {
         selection=s?.rangeCount && !s.isCollapsed && viewport.contains(s.anchorNode)
             ? {...point(),section:Number(s.anchorNode.parentElement?.closest('[data-page]')?.dataset.page || state.page)-1,quote:s.toString().slice(0,4000)} : null
     })
-    const {readingTools}=await import('./reading-tools.mjs?v=7')
+    const {readingTools}=await import('./reading-tools.mjs?v=8')
     readingTools(config,{selection:()=>{
         const part=tools?.selection()
         return part ? {...point(),section:part.page-1,quote:part.text,rects:part.rects}
