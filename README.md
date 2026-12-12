@@ -10,7 +10,7 @@ Current release: [`0.3.0`](https://github.com/utrost/Library/releases/tag/v0.3.0
 
 ## Development status
 
-The stable App Store release is **0.3.0**. The **0.5.0-rc.3** source prepares selective file approvals and file-write status in Book details. RC2 is the preceding signed candidate. [Download signed RC2](https://github.com/utrost/Library/releases/tag/v0.5.0-rc.2)
+The stable App Store release is **0.3.0**. The **0.5.0-rc.4** GitHub candidate adds support for selected fixed-layout EPUB pages, reviewed RustReader annotation import, and background job status and scheduling. [Download the signed candidate](https://github.com/utrost/Library/releases/tag/v0.5.0-rc.4)
 
 The 0.5 candidate includes built-in EPUB, PDF and comic readers. Choose **Open** on an owned EPUB or **Read in Library** on a shared EPUB, then **Reading appearance** to adjust type, spacing or theme. Reopen the book with the same account to continue at your saved passage. Personal settings include OPDS access for external readers and optional KOReader progress sync. [Reader guide](docs/reader-compatibility.md) · [Tested reading apps](docs/reader-device-compatibility.md)
 

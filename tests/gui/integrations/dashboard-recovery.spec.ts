@@ -32,7 +32,7 @@ for (const suffix of ['', ' @mobile']) test('Dashboard retains books on transien
 
     await expect(refresh).toBeFocused()
     await expect(books.getByRole('link').first()).toHaveAttribute('href', href!)
-    await expect(books.getByRole('link').first()).toContainText(title.trim())
+    await expect(books.getByRole('link').first()).toHaveText(title, { useInnerText: true })
   }
 
   response = 'forbidden'

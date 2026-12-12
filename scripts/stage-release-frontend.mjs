@@ -15,13 +15,16 @@ for (const directory of ['js', 'css']) {
 }
 const missing = [...allowed].filter((name) => !existsSync(join(stage, name)))
 if (missing.length) throw new Error(`Missing release frontend assets: ${missing.join(', ')}`)
-// Keep the checked-in stylesheet readable and ship the minified version in the archive.
-const mainStyle = join(stage, 'css/style.css')
-const style = transformSync(readFileSync(mainStyle, 'utf8'), { loader: 'css', minify: true, legalComments: 'inline' })
-writeFileSync(mainStyle, style.code)
+// Keep source styles readable. The versioned Vue stylesheet is already minified by Vite.
+for (const name of readdirSync(join(stage, 'css'))) {
+  if (!name.endsWith('.css') || name.startsWith('library-vue-')) continue
+  const path = join(stage, 'css', name)
+  const style = transformSync(readFileSync(path, 'utf8'), { loader: 'css', minify: true, legalComments: 'inline' })
+  writeFileSync(path, style.code)
+}
 
 // Keep standalone scripts readable in source and minify them in the archive.
-for (const name of ['library-reader-v5', 'library-dashboard', 'library-help', 'background-jobs', 'scan-progress-worker', 'settings-operations', 'settings-folder-picker-dialog']) {
+for (const name of ['reading-apps', 'library-shell', 'library-reader-v5', 'library-dashboard', 'library-help', 'background-jobs', 'scan-progress-worker', 'settings-operations', 'settings-folder-picker-dialog']) {
   const script = join(stage, 'js', name + '.js')
   const result = transformSync(readFileSync(script, 'utf8'), { loader: 'js', minify: true, legalComments: 'inline' })
   writeFileSync(script, result.code)

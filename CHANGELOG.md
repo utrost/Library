@@ -1,12 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.5.0-rc.4 — release candidate
 
 - Library Settings lists all recurring and on-demand jobs, including queued metadata writes, provider file writes and single-book write-back. Administrators can adjust each recurring worker’s minimum interval. Each account sees its own work and failures. See [Jobs and schedules](docs/user-guide.md#authors-03-development).
 
-## 0.5.0-rc.3 — release candidate preparation
-
 - Generate covers from large non-solid comics with per-image limits, read local ZIP-based books in place, and send page one first for large local PDF previews.
+
+- Read supported fixed raster pages in mixed-layout EPUBs and review RustReader bookmarks and annotations before importing them.
+- Keep Dashboard books available after a failed refresh, show descendant-aware genre counts and report incomplete OCR comparisons.
+
+## 0.5.0-rc.3 — release candidate preparation
 
 - Review file-write status in Book details and choose individual files when a bulk sync encounters conflicts. Declined companions keep their original bytes through apply and restore.
 - Retry an unavailable inference history while retaining selected fields. Catalogue bulk selection now has a dedicated owner.

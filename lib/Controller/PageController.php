@@ -31,9 +31,9 @@ use OCA\Library\Http\ReviewQueryPolicy;
 use Throwable;
 
 class PageController extends Controller {
-    private const APP_VERSION = '0.5.0-rc.3';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-5-0-rc-3-background-jobs-v33';
-    public const VUE_STYLE_ASSET = 'library-vue-0-5-0-rc-3-background-jobs-v33';
+    private const APP_VERSION = '0.5.0-rc.4';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-5-0-rc-4-catalogue-vite8-v35';
+    public const VUE_STYLE_ASSET = 'library-vue-0-5-0-rc-4-catalogue-vite8-v35';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];

@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
-import packageInfo from './package.json'
+import packageInfo from './package.json' with { type: 'json' }
 
 export default defineConfig({
   plugins: [vue()],
@@ -19,8 +19,11 @@ export default defineConfig({
       formats: ['es'],
       fileName: () => 'library-main.mjs',
     },
-    rollupOptions: {
+    cssMinify: 'esbuild',
+    rolldownOptions: {
       output: {
+        // Keep Nextcloud's injected app identity in the distributable module.
+        minify: { compress: { unused: false } },
         entryFileNames: 'library-main.mjs',
         chunkFileNames: 'library-[name]-[hash].chunk.mjs',
         assetFileNames: (assetInfo) => {

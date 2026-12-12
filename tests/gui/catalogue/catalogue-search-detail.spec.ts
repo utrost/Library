@@ -30,6 +30,8 @@ test('searches for a deterministic publication and opens and closes its details 
   await expect(card).toHaveCount(1)
   await attachCheckpoint(page, testInfo, 'catalogue-search-results', '#library-catalogue')
   // Quick view opens the drawer; cover/title navigation is checked separately.
+  const desktopViewport = page.viewportSize()!
+  await page.setViewportSize({ width: 390, height: desktopViewport.height })
   const opener = card.locator('.library-quick-view')
   const sidebarResponse = page.waitForResponse((response) => /\/apps\/library\/items\/\d+\/sidebar$/.test(new URL(response.url()).pathname))
   await opener.click()
@@ -38,6 +40,9 @@ test('searches for a deterministic publication and opens and closes its details 
   await expect(page).toHaveURL((url) => Boolean(url.searchParams.get('item')))
   const sidebar = page.locator('#app-sidebar-vue')
   await expect(sidebar).toBeVisible()
+  await expect(sidebar.locator('.app-sidebar__close')).toBeFocused()
+  await page.setViewportSize(desktopViewport)
+  await expect(sidebar.locator('#library-detail-drawer-heading')).toBeFocused()
   await expect(sidebar.locator('header').getByRole('heading', { name: title })).toBeVisible()
   await expect(sidebar.getByRole('navigation', { name: 'Publication detail sections' })).toBeVisible()
   await expect(sidebar.getByRole('link', { name: 'Open', exact: true })).toBeVisible()

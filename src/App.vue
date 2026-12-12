@@ -923,6 +923,7 @@ const sidebarComponent = ref(null)
 const sidebarIsMobile = ref(false)
 let sidebarOpener = null
 let sidebarMobileQuery = null
+let sidebarViewportFocusTimer = null
 let pendingSidebarFocusRestore = null
 let sidebarUnmounting = false
 const sidebarOpen = computed(() => sidebarRequestedId.value !== null)
@@ -1223,6 +1224,7 @@ function openDetailsDrawer(item, event) {
 }
 
 function closeDetailsDrawer({ historyMode = 'push', restoreFocus = true } = {}) {
+  clearTimeout(sidebarViewportFocusTimer)
   pendingSidebarFocusRestore = restoreFocus ? sidebarOpener : null
   sidebarOpener = null
   sidebarRequest.advance()
@@ -1253,7 +1255,27 @@ function handleSidebarClosed() {
 
 function updateSidebarMobileState(event = sidebarMobileQuery) {
   sidebarIsMobile.value = Boolean(event?.matches)
-  if (sidebarOpen.value) nextTick(handleSidebarOpened)
+  clearTimeout(sidebarViewportFocusTimer)
+  if (!sidebarOpen.value) return
+  const heading = sidebarHeading.value
+  const opener = sidebarOpener
+  nextTick(() => {
+    if (!sidebarOpen.value || sidebarUnmounting || sidebarHeading.value !== heading) return
+    if (sidebarIsMobile.value) {
+      handleSidebarOpened()
+      return
+    }
+    // NcAppSidebar releases its mobile focus trap after rendering. Its deferred
+    // return to the opener must finish before focus moves into the desktop panel.
+    sidebarViewportFocusTimer = setTimeout(() => {
+      if (!sidebarOpen.value || sidebarIsMobile.value || sidebarHeading.value !== heading || !heading?.isConnected) return
+      const active = document.activeElement
+      const sidebar = sidebarComponent.value?.$refs?.sidebar
+      if (active === opener || active === document.body || active === heading || active === sidebar?.querySelector('.app-sidebar__close')) {
+        heading.focus()
+      }
+    }, 0)
+  })
 }
 
 function showDrawerItem(item) {
@@ -2205,6 +2227,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   sidebarUnmounting = true
+  clearTimeout(sidebarViewportFocusTimer)
   drawerFocusRestore.cancel()
   window.removeEventListener('keydown', handleCatalogueKeyboardShortcuts)
   window.removeEventListener('popstate', restoreCatalogueFromHistory)
