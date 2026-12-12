@@ -882,20 +882,16 @@ function closeNamingRules() {
     historyMode: 'none',
   })
 }
-const { selectedItemIds, selectedItemIdSet, selectionTitles, visibleSelectedCount, toggleItemSelection,
-  clearSelection, selectVisibleItems, removeSelection, replaceSelection } = useCatalogueSelection(items)
+const { selectedItemIds, selectedItemIdSet, selectedEntries, visibleSelectedCount, toggleItemSelection,
+  clearSelection, selectVisibleItems, removeDeleted, replaceSelection, appendSelectedItemIds } = useCatalogueSelection(items)
 function deletionTarget(id, title) {
   return { id: Number(id), title, url: generateUrl('/apps/library/items/{id}/deletion', { id }) }
 }
-const selectedDeletionTargets = computed(() => selectedItemIds.value.map(id => deletionTarget(id, selectionTitles.get(id))))
+const selectedDeletionTargets = computed(() => selectedEntries.value.map(({ id, title }) => deletionTarget(id, title)))
 function refreshAfterDeletion(ids) {
-  const deleted = new Set(ids)
-  removeSelection(deleted)
-  if (deleted.has(Number(selectedDrawerItem.value?.id))) closeDetailsDrawer({ historyMode: 'replace', restoreFocus: false })
   const params = navigation.currentParams()
-  if (!pagination.value.nextUrl && pagination.value.previousUrl && items.value.every(item => deleted.has(Number(item.id)))) {
-    params.set('page', String(Math.max(1, Number(pagination.value.page) - 1)))
-  }
+  const deleted = removeDeleted(ids, pagination.value, params)
+  if (deleted.has(Number(selectedDrawerItem.value?.id))) closeDetailsDrawer({ historyMode: 'replace', restoreFocus: false })
   for (let i = catalogueItems.length - 1; i >= 0; i--) {
     if (deleted.has(Number(catalogueItems[i].id))) catalogueItems.splice(i, 1)
   }
@@ -914,20 +910,6 @@ async function pageCatalogue(event) {
   if (!catalogueRequest.isCurrent(committedGeneration) || !topPagination.value) return
   topPagination.value.scrollIntoView({ block: 'start', behavior: 'instant' })
   if (keyboardActivation) topPagination.value.focus({ preventScroll: true })
-}
-
-function appendSelectedItemIds(event) {
-  const form = event.target
-  if (!(form instanceof HTMLFormElement)) return
-  form.querySelectorAll('input[data-library-selected-id]').forEach((input) => input.remove())
-  for (const id of selectedItemIds.value) {
-    const input = document.createElement('input')
-    input.type = 'hidden'
-    input.name = 'itemIds[]'
-    input.value = String(id)
-    input.dataset.librarySelectedId = '1'
-    form.appendChild(input)
-  }
 }
 
 const selectedDrawerItem = ref(null)
@@ -2718,8 +2700,8 @@ async function toggleStar(item, event) {
 
         <template v-if="selectedItemIds.length">
           <details><summary><span aria-live="polite">{{ n('library', '%n publication selected', '%n publications selected', selectedItemIds.length) }}</span></summary>
-            <ul><li v-for="id in selectedItemIds" :key="id"><bdi>{{ selectionTitles.get(id) || id }}</bdi>
-              <button type="button" :aria-label="t('library', 'Remove {book} from selection', { book: selectionTitles.get(id) || id })" @click="toggleItemSelection(id, false)">×</button>
+            <ul><li v-for="{ id, title } in selectedEntries" :key="id"><bdi>{{ title || id }}</bdi>
+              <button type="button" :aria-label="t('library', 'Remove {book} from selection', { book: title || id })" @click="toggleItemSelection(id, false)">×</button>
             </li></ul>
             <button type="button" @click="clearSelection">{{ t('library', 'Clear selection') }}</button>
           </details>
