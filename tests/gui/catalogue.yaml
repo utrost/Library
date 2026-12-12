@@ -215,6 +215,11 @@ scripts:
     file: tests/gui/details/curation-access.spec.ts
     command: npm run test:gui -- tests/gui/details/curation-access.spec.ts
 
+  private-book-references:
+    description: Insert a link in Nextcloud Text and check that another account and a removed source cannot resolve its warmed preview.
+    tags: [integrations, sharing, privacy, mutation]
+    file: tests/gui/integrations/private-book-references.spec.ts
+    command: npm run test:gui:desktop -- tests/gui/integrations/private-book-references.spec.ts
   curation-alpha6:
     description: 'Archive upload resumes after an acknowledged chunk loses its response.'
     tags: [details, regression]
