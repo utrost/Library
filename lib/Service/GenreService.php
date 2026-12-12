@@ -46,7 +46,10 @@ final class GenreService {
     public function directory(string $uid, string $search = '', int $page = 1, string $sort = 'name', bool $previews = false): array {
         if (mb_strlen($search) > 255 || $page < 1 || $page > 100000) throw new \InvalidArgumentException('search_or_page');
         $order = match ($sort) { 'name' => 'g.display_name,g.id', 'name_desc' => 'g.display_name DESC,g.id DESC', default => throw new \InvalidArgumentException('sort') };
-        $sql = 'SELECT g.id,g.display_name,g.parent_id,p.display_name AS parent_name,(SELECT COUNT(DISTINCT l.item_id) FROM *PREFIX*library_item_genres l INNER JOIN *PREFIX*library_items i ON i.id=l.item_id AND i.user_id=l.user_id AND i.marked_for_deletion_at IS NULL WHERE l.user_id=g.user_id AND (l.genre_id=g.id OR EXISTS (SELECT 1 FROM *PREFIX*library_genre_tree gt WHERE gt.user_id=g.user_id AND gt.ancestor_id=g.id AND gt.descendant_id=l.genre_id)) AND l.active=1) AS book_count FROM *PREFIX*library_genres g LEFT JOIN *PREFIX*library_genres p ON p.id=g.parent_id AND p.user_id=g.user_id WHERE g.user_id=?';
+        $sql = 'SELECT g.id,g.display_name,g.parent_id,p.display_name AS parent_name
+                FROM *PREFIX*library_genres g
+                LEFT JOIN *PREFIX*library_genres p ON p.id=g.parent_id AND p.user_id=g.user_id
+                WHERE g.user_id=?';
         $params = [$uid];
         if (trim($search) !== '') {
             $sql .= " AND LOWER(g.display_name) LIKE ? ESCAPE '!'";
@@ -54,12 +57,39 @@ final class GenreService {
         }
         $list = $this->rows($sql . ' ORDER BY ' . $order . ' LIMIT 51 OFFSET ' . (($page - 1) * 50), $params);
         $entries = array_slice($list, 0, 50);
+        $ids = array_column($entries, 'id');
+        $counts = $this->bookCounts($uid, $ids);
+        foreach ($entries as &$entry) $entry['book_count'] = $counts[$entry['id']] ?? 0;
+        unset($entry);
         if ($previews) {
-            $books = (new DirectoryPreviewService($this->db))->books($uid, array_column($entries, 'id'), 'genre');
+            $books = (new DirectoryPreviewService($this->db))->books($uid, $ids, 'genre');
             foreach ($entries as &$entry) $entry['books'] = $books[(int)$entry['id']] ?? [];
             unset($entry);
         }
         return ['treeRevision'=>(int)($this->rows('SELECT revision FROM *PREFIX*library_genre_tree_state WHERE user_id=?',[$uid])[0]['revision'] ?? 0),'genres' => $entries, 'page' => $page, 'hasNext' => count($list) > 50];
+    }
+
+    private function bookCounts(string $uid, array $ids): array {
+        if ($ids === []) return [];
+
+        // Start with the page's genres and their descendants so the join can seek by genre ID.
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $rows = $this->rows(
+            "SELECT members.entry_id, COUNT(DISTINCT links.item_id) AS book_count
+             FROM (
+                 SELECT id AS entry_id, id AS genre_id FROM *PREFIX*library_genres
+                 WHERE user_id=? AND id IN ($placeholders)
+                 UNION ALL
+                 SELECT ancestor_id AS entry_id, descendant_id AS genre_id FROM *PREFIX*library_genre_tree
+                 WHERE user_id=? AND ancestor_id IN ($placeholders)
+             ) members
+             INNER JOIN *PREFIX*library_item_genres links ON links.genre_id=members.genre_id AND links.user_id=? AND links.active=1
+             INNER JOIN *PREFIX*library_items items ON items.id=links.item_id AND items.user_id=links.user_id
+                 AND items.marked_for_deletion_at IS NULL
+             GROUP BY members.entry_id",
+            array_merge([$uid], $ids, [$uid], $ids, [$uid]),
+        );
+        return array_column($rows, 'book_count', 'entry_id');
     }
     public function create(string $uid, string $name): array {
         $name = $this->name($name); $key = $this->key($name);

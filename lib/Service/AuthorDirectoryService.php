@@ -62,7 +62,7 @@ final class AuthorDirectoryService {
         $count = trim($search) === '' ? $total : $this->rows('SELECT COUNT(*) AS n' . $from, $params)[0];
         $rows = $this->rows('SELECT i.id,i.title,i.creators,i.series_name,i.series_number,i.publication_date,i.cover_revision,f.etag,f.extension,f.scan_status' . $from . ' ORDER BY ' . $order . ' LIMIT 51 OFFSET ' . (($page - 1) * 50), $params);
         $migration = $this->storage->status($uid);
-        return ['canEdit' => $author['merged_into'] === null && $migration['pending'] === 0 && $migration['failed'] === 0, 'author' => $author, 'books' => array_slice($rows, 0, 50), 'bookCount' => (int)$total['n'], 'matchingCount' => (int)$count['n'], 'hasNext' => count($rows) > 50, 'page' => $page];
+        return ['migration' => $migration, 'canEditProfile' => $author['merged_into'] === null, 'canEdit' => $author['merged_into'] === null && $migration['pending'] === 0 && $migration['failed'] === 0, 'author' => $author, 'books' => array_slice($rows, 0, 50), 'bookCount' => (int)$total['n'], 'matchingCount' => (int)$count['n'], 'hasNext' => count($rows) > 50, 'page' => $page];
     }
     /** Explicit creation allows homonyms; no automatic name-based reuse. */
     public function create(string $uid, string $name): array {
@@ -80,12 +80,11 @@ final class AuthorDirectoryService {
         return $this->page($uid, $id)['author'];
     }
     public function update(string $uid, int $id, int $revision, array $fields, ?string $photo = null, bool $removePhoto = false): void {
-        $migration = $this->storage->status($uid);
-        if ($migration['pending'] > 0 || $migration['failed'] > 0) throw new \OCA\Library\Exception\AuthorMigrationPendingException();
         if ($revision < 1) throw new \InvalidArgumentException('revision');
         $values = [];
         foreach (['display_name', 'sort_name', 'given_name', 'family_name'] as $field) {
-            $value = $fields[$field] ?? null;
+            if (!array_key_exists($field, $fields)) continue;
+            $value = $fields[$field];
             if (!is_string($value)) throw new \InvalidArgumentException($field);
             $value = trim($value);
             if ($value !== '') AuthorNames::normalize([$value]);
@@ -100,9 +99,6 @@ final class AuthorDirectoryService {
         $portrait = $photo === null ? null : $this->photos?->thumbnail($photo);
         if ($photo !== null && $portrait === null) throw new \RuntimeException('photo_storage_unavailable');
         $newPhoto = null; $oldPhoto = null;
-        $normalized = AuthorIdentity::name($values['display_name']);
-        $values['comparison_key'] = $normalized['comparison_key'];
-        $values['normalization_version'] = AuthorIdentity::VERSION;
         $values['revision'] = $revision + 1;
         $this->db->beginTransaction();
         try {
@@ -114,8 +110,19 @@ final class AuthorDirectoryService {
             $oldPhoto = $old['photo_key'];
             $sources = json_decode($old['field_sources'] ?: '{}', true);
             if (!is_array($sources)) $sources = [];
+            $changedNames = [];
             foreach (['display_name', 'sort_name', 'given_name', 'family_name'] as $field) {
-                if ($values[$field] !== $old[$field]) $sources[$field] = 'manual';
+                if (array_key_exists($field, $values) && $values[$field] !== $old[$field]) $changedNames[$field] = $values[$field];
+            }
+            if ($changedNames !== []) {
+                $migration = $this->storage->status($uid);
+                if ($migration['pending'] || $migration['failed']) throw new \OCA\Library\Exception\AuthorMigrationPendingException();
+                foreach ($changedNames as $field => $value) $sources[$field] = 'manual';
+                if (isset($changedNames['display_name'])) {
+                    $identity = AuthorIdentity::name($values['display_name']);
+                    $values['comparison_key'] = $identity['comparison_key'];
+                    $values['normalization_version'] = AuthorIdentity::VERSION;
+                }
             }
             $values['field_sources'] = json_encode($sources, JSON_THROW_ON_ERROR);
             if ($portrait !== null) $values['photo_key'] = $newPhoto = $this->photos->store($uid, $portrait);

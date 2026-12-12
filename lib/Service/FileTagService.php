@@ -87,13 +87,13 @@ final class FileTagService {
     /**
      * @return array<int, int> Nextcloud file IDs that have an exact visible tag name.
      */
-    public function fileIdsForExactVisibleTag(string $tagName): array {
+    public function fileIdsForExactVisibleTag(string $tagName, ?\OCP\IUser $owner = null): array {
         $tagName = trim($tagName);
         if ($tagName === '') {
             return [];
         }
 
-        $user = $this->userSession->getUser();
+        $user = $owner ?? $this->userSession->getUser();
         try {
             $tag = $this->tagManager->getTag($tagName, true, true);
         } catch (TagNotFoundException) {

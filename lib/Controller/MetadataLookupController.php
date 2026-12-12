@@ -51,18 +51,17 @@ final class MetadataLookupController extends Controller {
             $this->audit->warning('library.metadata_lookup.search', $userId, 'search', 'item', 'rejected', ['target_id' => $itemId, 'reason' => 'invalid_query']);
             return $this->response(['error' => 'invalid_query'], 400);
         } catch (\RuntimeException $error) {
-            $this->audit->warning('library.metadata_lookup.search', $userId, 'search', 'item', 'failure', ['target_id' => $itemId, 'reason' => $error->getMessage()]);
-            if ($error->getMessage() === 'rate_limited') return $this->response(['error' => 'rate_limited'], 429);
-            if ($error->getMessage() === 'provider_disabled') return $this->response(['error' => 'provider_disabled'], 503);
-            if ($error->getMessage() === 'provider_unconfigured') return $this->response(['error' => 'provider_unconfigured'], 503);
-            return $this->response(['error' => 'provider_unavailable'], 502);
+            return $this->providerFailure('library.metadata_lookup.search', $userId, 'search', $itemId, $error);
         }
     }
 
     #[NoAdminRequired]
     public function editions(int $itemId): JSONResponse {
         $uid = $this->ownedItemUserId($itemId);
-        if ($uid === null) return $this->response(['error' => 'not_found'], 404);
+        if ($uid === null) {
+            $this->audit->warning('library.metadata_lookup.editions', $this->session->getUser()?->getUID() ?? '', 'view', 'item', 'not_authorized', ['target_id' => $itemId]);
+            return $this->response(['error' => 'not_found'], 404);
+        }
         try {
             if ($this->provider() !== $this->lookup) throw new \InvalidArgumentException('invalid_provider');
             $offset = $this->request->getParam('offset', '0');
@@ -71,11 +70,10 @@ final class MetadataLookupController extends Controller {
             $this->audit->info('library.metadata_lookup.editions', $uid, 'view', 'item', 'success', ['target_id' => $itemId, 'target_count' => count($page['results'])]);
             return $this->response($page);
         } catch (\InvalidArgumentException) {
+            $this->audit->warning('library.metadata_lookup.editions', $uid, 'view', 'item', 'rejected', ['target_id' => $itemId, 'reason' => 'invalid_edition_page']);
             return $this->response(['error' => 'invalid_edition_page'], 400);
         } catch (\RuntimeException $error) {
-            $code = $error->getMessage();
-            return $this->response(['error' => in_array($code, ['rate_limited', 'provider_disabled'], true) ? $code : 'provider_unavailable'],
-                $code === 'rate_limited' ? 429 : ($code === 'provider_disabled' ? 503 : 502));
+            return $this->providerFailure('library.metadata_lookup.editions', $uid, 'view', $itemId, $error);
         }
     }
 
@@ -97,11 +95,7 @@ final class MetadataLookupController extends Controller {
         } catch (\DomainException $error) {
             return $this->response(['error' => $error->getMessage() === 'job_limit' ? 'job_limit' : 'lookup_changed'], 409);
         } catch (\RuntimeException $error) {
-            $this->audit->warning('library.metadata_lookup.edition', $userId, 'view', 'item', 'failure', ['target_id' => $itemId, 'reason' => $error->getMessage()]);
-            if ($error->getMessage() === 'rate_limited') return $this->response(['error' => 'rate_limited'], 429);
-            if ($error->getMessage() === 'provider_disabled') return $this->response(['error' => 'provider_disabled'], 503);
-            if ($error->getMessage() === 'provider_unconfigured') return $this->response(['error' => 'provider_unconfigured'], 503);
-            return $this->response(['error' => 'provider_unavailable'], 502);
+            return $this->providerFailure('library.metadata_lookup.edition', $userId, 'view', $itemId, $error);
         }
     }
 
@@ -110,6 +104,23 @@ final class MetadataLookupController extends Controller {
         $uid=$this->ownedItemUserId($itemId);
         if ($uid===null) return $this->response(['error'=>'not_found'],404);
         return $this->response(['files'=>$this->files->recent($uid,$itemId),'runs'=>$this->history->recent($uid,$itemId),'receipts'=>$this->batches->receiptsForItem($uid,$itemId)]);
+    }
+
+    private function providerFailure(string $event, string $uid, string $operation, int $itemId, \RuntimeException $error): JSONResponse {
+        $code = $error->getMessage();
+        if ($event === 'library.metadata_lookup.editions' && $code === 'provider_unconfigured') $code = 'provider_unavailable';
+        [$reason, $status] = match ($code) {
+            'rate_limited' => ['rate_limited', 429],
+            'provider_disabled' => ['provider_disabled', 503],
+            'provider_unconfigured' => ['provider_unconfigured', 503],
+            default => ['provider_unavailable', 502],
+        };
+        $this->audit->warning($event, $uid, $operation, 'item', $status === 429 ? 'rejected' : 'failure', [
+            'target_id' => $itemId,
+            'reason' => $reason,
+            'http_status' => $status,
+        ]);
+        return $this->response(['error' => $reason], $status);
     }
 
     #[NoAdminRequired]

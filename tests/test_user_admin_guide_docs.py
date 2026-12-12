@@ -44,8 +44,10 @@ def test_user_guide_names_implemented_workflows_and_non_goals():
         "metadata_error",
         "missing",
         "Manual Library metadata edits set provenance to `user`",
-        "custom EPUB/PDF/CBZ reader",
-        "OCR or full-text document search",
+        "built-in reader for EPUBs on supported personal shelves",
+        "built-in PDF or comic reading",
+        "Reading appearance",
+        "a built-in OCR engine or full-text document search",
         "internet metadata lookup",
     ]:
         assert phrase in guide

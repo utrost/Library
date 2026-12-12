@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# Explicit development packaging only; release certification stays in package-release.sh.
+# Focused prerelease packaging only; release certification stays in package-release.sh.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 version="$(node -p 'require("./package.json").version')"
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]] || { echo 'Development packaging requires an alpha version.' >&2; exit 2; }
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-(alpha|rc)\.[0-9]+$ ]] || { echo 'Development packaging requires an alpha or RC version.' >&2; exit 2; }
 [[ -z "$(git status --porcelain)" ]] || { echo 'Commit source and built assets before packaging.' >&2; exit 2; }
+npm ci
+npm run build
+bash scripts/check-release-frontend.sh
 stage="$(mktemp -d -t library-development-package-XXXXXXXX)"
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/library" dist
-for entry in appinfo lib templates css js l10n img bin README.md CHANGELOG.md LICENSE; do
+for entry in appinfo lib templates reader css js l10n img bin README.md CHANGELOG.md LICENSE; do
     git archive HEAD -- "$entry" | tar -xf - -C "$stage/library"
 done
 rm -f "$stage/library/appinfo/signature.json"

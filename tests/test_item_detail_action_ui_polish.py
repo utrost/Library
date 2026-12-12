@@ -58,7 +58,7 @@ def test_detail_actions_are_grouped_and_ordered_with_star_icon_and_autosave_stat
     assert "aria-label=\"<?php p($l->t('Workflow status')); ?>\"" in workflow_form
 
     actionbar = template.split('class="library-detail-actionbar"', 1)[1].split('class="library-detail-secondary-actions"', 1)[0]
-    assert actionbar.index("Open") < actionbar.index("Show in Files") < actionbar.index("Download source") < actionbar.index("Refresh cover preview")
+    assert actionbar.index("Open") < actionbar.index("Download source") < actionbar.index("More actions") < actionbar.index("Show in Files") < actionbar.index("Refresh cover preview")
 
     assert ".library-detail-actionbar" in css
     assert ".library-star-button" in css

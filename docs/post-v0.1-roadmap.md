@@ -9,7 +9,7 @@ Each release has one major feature family, delivered in small usable slices. Ver
 | Release | Theme | Intended outcome |
 | --- | --- | --- |
 | 0.4 | Enrich and share | Improve messy metadata, introduce named-user read-only library sharing, organise many books efficiently, preserve curation and make Home useful every day. |
-| 0.5 | Read and remember — integrations and synchronization | Access Library from supported readers, synchronize personal progress, resume reliably in tested combinations and recover reading state. |
+| 0.5 | Read and remember — built-in reading and synchronization | Read EPUBs directly in Library, resume on another device, and exchange reading activity with supported external readers. |
 | 0.6 | Explore your knowledge | Find passages, connect notes and ask grounded questions across the accessible collection. |
 
 ### 0.4 — Enrich and share
@@ -85,9 +85,9 @@ Inspect the installed reader's capabilities and prototype a small versioned inte
 
 ### 0.5 — Read and remember
 
-**Direction updated 2026-11-08:** focus 0.5 on integrations and synchronization. The user outcome is **access your library from supported reading apps and bring your reading activity together in Nextcloud**. Exact cross-reader resume is promised only for tested reader/file combinations. Tracking epic: [#235](https://github.com/utrost/Library/issues/235); milestone: **0.5 — Read anywhere, resume reliably**.
+**Direction updated 2026-12-09.** The first-party [built-in reader roadmap](built-in-reader-roadmap.md) and [delivery tracker #307](https://github.com/utrost/Library/issues/307) cover standalone EPUB reading, personal resume and subsequent format and research work. The native reader and the optional external integrations share file identity, personal reading state, Continue reading and activity portability.
 
-**Core:** authenticated OPDS catalogue/acquisition, reader-independent personal state and file identity, connection/device management, Nextcloud EPUB Viewer and KOReader progress bridges, usable Continue reading and portable activity. Start bounded Moon+ Reader and BOOX NeoReader investigations early; their reports determine safe implementation scope. They do not imply that bidirectional or universal resume is already feasible. Keep ordinary Open/Files/Download usable without integrations.
+**External integrations.** [Delivery tracker #235](https://github.com/utrost/Library/issues/235) retains authenticated OPDS, device connections, KOReader and EPUB Viewer bridges, and the Moon+ and BOOX investigations. These can proceed independently of browser rendering. Keep Open in Files and Download available according to permissions. The table below describes the external track and the shared services.
 
 #### Delivery slices and dependencies
 

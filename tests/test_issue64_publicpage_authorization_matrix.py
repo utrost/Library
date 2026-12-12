@@ -92,9 +92,9 @@ def test_representative_app_surfaces_delegate_authorization_to_user_scoped_servi
             "forgetMissingItem($user->getUID(), $itemId)",
         ],
         "covers": [
-            "findItem($userId, $itemId)",
-            "findFileIdForItem($userId, $itemId)",
-            "findUserFileById($userId, $fileId)",
+            "findCoverSource($userId, $itemId)",
+            "findUserFileById($userId, (int)$source['file_id'])",
+            "$file->isReadable()",
             "setManualCoverOverride($user->getUID(), $itemId",
             "clearManualCoverOverride($user->getUID(), $itemId)",
             "coverRefreshItemIds(\n                    $user->getUID()",
