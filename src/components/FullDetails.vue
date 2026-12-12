@@ -14,6 +14,7 @@ import BookActivity from './BookActivity.vue'
 import OcrWorkbench from './OcrWorkbench.vue'
 import WriteBack from './WriteBack.vue'
 import ClassificationPicker from './ClassificationPicker.vue'
+import { metadataSaveBody, useMetadataDraft } from '../metadata-draft.js'
 import { reviewPdfTitle } from '../book-title-review.js'
 import { rustreaderLink } from '../rustreader-link.js'
 import ScannerEvidence from './ScannerEvidence.vue'
@@ -100,9 +101,7 @@ let seriesSearchTimer = null
 let seriesSearchController = null
 let seriesSearchRequest = 0
 const openUnavailable = new URLSearchParams(window.location.search).get('openUnavailable') === '1'
-const savedDraft = ref('')
-const lookupApproval = ref(null)
-const dirty = computed(() => savedDraft.value !== '' && (JSON.stringify(draft) !== savedDraft.value || lookupApproval.value !== null))
+const { lookupApproval, dirty, needsReload, markSaved, original: originalDraft } = useMetadataDraft(draft)
 const itemId = computed(() => /^[1-9]\d{0,9}$/.test(props.itemId) && Number(props.itemId) <= 2147483647 ? props.itemId : '')
 const itemBase = computed(() => `${props.catalogueUrl.replace(/\/$/, '')}/items/${itemId.value}`)
 const returnContext = computed(() => detailsReturnContext(props.catalogueUrl, window.location.href))
@@ -169,12 +168,12 @@ const reviewController = new AbortController()
 onBeforeUnmount(() => reviewController.abort())
 
 async function finishReview() {
-  if (!incoming.value || busy.value || reviewing.value) return
+  if (!incoming.value || busy.value || reviewing.value || needsReload.value) return
   if (dirty.value && !document.getElementById('library-full-details-metadata-form')?.reportValidity()) return
   reviewing.value = true
   error.value = ''
   try {
-    const revision = dirty.value ? await saveMetadata(true) : item.value.reviewRevision
+    const revision = dirty.value ? await saveMetadata('review') : item.value.reviewRevision
     if (!revision) return
     const { signal } = reviewController
     await curationRequest(`/inbox/${itemId.value}`, props.requestToken, { revision, state: 'done' }, signal)
@@ -580,7 +579,7 @@ function setDraft(source) {
   draft.classifications = listText(source.classifications)
   draft.personalRating = source.personalRating ?? ''
   draft.identifiers = Array.isArray(source.identifiers) ? source.identifiers.map(row => ({ scheme: row.scheme, displayValue: row.displayValue || '', valid: row.valid, originalScheme: row.scheme, originalDisplayValue: row.displayValue || '' })) : []
-  savedDraft.value = JSON.stringify(draft)
+  markSaved()
 }
 
 function discardBookChanges() {
@@ -637,6 +636,7 @@ async function load({ silent = false } = {}) {
     context.value = await contextResponse.json()
     if (!item.value || !context.value) throw new Error(t('library', 'Publication not found.'))
     setDraft(item.value)
+    needsReload.value = false
     coverRevision.value++
     coverRefreshRequested.value = false
     applyRedirectFeedback()
@@ -695,43 +695,15 @@ async function markBookForDeletion(marked) {
   finally { busy.value = false }
 }
 
-async function saveMetadata(forReview = false, writeFile = false, queueFileSync = false) {
-  const body = new FormData()
-  body.set('requesttoken', props.requestToken)
-  body.set('metadataAutosave', '1')
-  body.set('metadataRevision', item.value?.metadataRevision || '')
-  body.set('simpleEditor', '1')
-  if (queueFileSync) body.set('queueFileSync', '1')
-  if (forReview === true) body.set('reviewRevision', item.value.reviewRevision)
-  if (lookupApproval.value) body.set('lookupApproval', JSON.stringify({ ...lookupApproval.value, writeFile }))
-  body.set('editorLinks', JSON.stringify({
-    beforeAuthors: (item.value.canonicalAuthors || []).map(author => Number(author.id)),
-    authors: draft.authorLinks.map(author => Number(author.id)),
-    beforeSeries: item.value.canonicalSeries?.[0] ? Number(item.value.canonicalSeries[0].id) : null,
-    series: draft.seriesLink ? Number(draft.seriesLink.id) : null,
-    beforePart: String(item.value.canonicalSeries?.[0]?.part || ''),
-    part: draft.seriesPart,
-    beforeGenres: (item.value.canonicalGenres || []).map(genre => Number(genre.id)),
-    genres: draft.genres.map(genre => Number(genre.id)),
-  }))
-  const original = JSON.parse(savedDraft.value || '{}')
-  for (const key of ['publicationType', 'title', 'subtitle', 'publication', 'publicationDate', 'printedIssue', 'coverDateEnd', 'coverDateLabel', 'publisher', 'description', 'personalRating']) {
-    if (draft[key] !== original[key]) body.set(key, String(draft[key] ?? ''))
-  }
-  for (const key of ['language', 'subjects', 'classifications']) {
-    if (draft[key] === original[key]) continue
-    const entries = lines(draft[key])
-    if (entries.length === 0) body.set(key, '')
-    else entries.forEach(entry => body.append(`${key}[]`, entry))
-  }
-  const identifierValues = rows => (rows || []).map(row => [row.scheme, row.displayValue])
-  if (JSON.stringify(identifierValues(draft.identifiers)) !== JSON.stringify(identifierValues(original.identifiers))) {
-    body.set('identifiersPresent', '1')
-    draft.identifiers.forEach((identifier, index) => {
-      body.set(`identifiers[${index}][scheme]`, identifier.scheme)
-      body.set(`identifiers[${index}][displayValue]`, identifier.displayValue)
-    })
-  }
+function saveIntent(submitter) {
+  if (submitter === 'writeFile') return 'providerFile'
+  if (submitter === 'queueFileSync') return 'fileSync'
+  return 'catalogue'
+}
+
+async function saveMetadata(intent = 'catalogue') {
+  if (busy.value || needsReload.value || !item.value) return
+  const body = metadataSaveBody({ requestToken: props.requestToken, item: item.value, draft, original: originalDraft(), approval: lookupApproval.value, intent })
   busy.value = true
   error.value = ''
   feedback.value = ''
@@ -739,13 +711,12 @@ async function saveMetadata(forReview = false, writeFile = false, queueFileSync 
     const response = await fetch(item.value.updateUrl, { method: 'POST', body, credentials: 'same-origin' })
     const result = await response.json()
     if (!response.ok || !result.saved) throw new Error(result.error || t('library', 'Metadata was not saved.'))
-    if (forReview === true) {
-      // The write succeeded even if refreshing or marking the book later fails.
-      lookupApproval.value = null
-      savedDraft.value = JSON.stringify(draft)
-    }
+    // The mutation is committed even if the follow-up read fails. Re-enable
+    // writes only after the current revision has been fetched.
+    markSaved()
+    needsReload.value = true
     if (!await load({ silent: true })) throw new Error(t('library', 'Metadata was saved, but details could not be reloaded.'))
-    if (queueFileSync) {
+    if (intent === 'fileSync') {
       const outcomes = {
         queued: t('library', 'Book details saved. The file update is queued.'),
         unchanged: t('library', 'Book details saved. There are no file changes to queue.'),
@@ -753,13 +724,21 @@ async function saveMetadata(forReview = false, writeFile = false, queueFileSync 
       }
       feedback.value = outcomes[result.fileSyncStatus] || outcomes.unavailable
     } else {
-      feedback.value = writeFile ? t('library', 'Book details saved. The file update is queued.') : t('library', 'Book details saved')
+      feedback.value = intent === 'providerFile' ? t('library', 'Book details saved. The file update is queued.') : t('library', 'Book details saved')
     }
-    if (forReview === true && result.reviewRevision !== item.value.reviewRevision)
+    if (intent === 'review' && result.reviewRevision !== item.value.reviewRevision)
       throw new Error(t('library', 'The book changed. Review its current details before continuing.'))
     return result.reviewRevision
   } catch (cause) { error.value = cause.message || t('library', 'Metadata was not saved.') }
   finally { busy.value = false }
+}
+
+async function retryDetails() {
+  if (busy.value || !needsReload.value) return
+  busy.value = true
+  try {
+    await load({ silent: true })
+  } finally { busy.value = false }
 }
 
 async function uploadCover() {
@@ -825,12 +804,12 @@ async function addComment() {
 async function forgetMissing() {
   if (!window.confirm(t('library', 'Forget this missing publication?'))) return
   if (await post(context.value.actions.forgetMissing, {}, null, { reload: false })) {
-    savedDraft.value = JSON.stringify(draft)
+    markSaved()
     window.location.assign(returnContext.value.url)
   }
 }
 function bookDeleted(result) {
-  savedDraft.value = JSON.stringify(draft)
+  markSaved()
   try { sessionStorage.setItem('library-deletion-result', JSON.stringify(result)) } catch { /* Navigation still succeeds without storage. */ }
   window.location.assign(returnContext.value.url)
 }
@@ -858,7 +837,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
     <p v-if="feedback" role="status" class="library-full-details-feedback">{{ feedback }}</p>
     <p v-if="item?.markedForDeletionAt" role="status" class="library-full-details-feedback">{{ t('library', 'Marked for deletion in Library. The file remains in Nextcloud Files.') }} <button type="button" class="button secondary" :disabled="busy" @click="markBookForDeletion(false)">{{ t('library', 'Undo mark') }}</button></p>
     <template v-if="item && context">
-      <header class="library-full-details-hero" :class="{ 'is-editing': editingDetails }" :inert="reviewing">
+      <header class="library-full-details-hero" :class="{ 'is-editing': editingDetails }" :inert="reviewing || needsReload">
         <div class="library-full-details-cover" @paste="pastedCover">
           <div class="library-full-details-cover-frame">
             <img :src="`${item.coverUrl}${item.coverUrl.includes('?') ? '&' : '?'}view=${coverRevision}${coverRefreshRequested ? '&refresh=1' : ''}`" alt="">
@@ -936,21 +915,22 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
       :catalogue-url="catalogueUrl" :request-token="requestToken" :revision="item.metadataRevision" :disabled="busy || dirty" />
 
 
-      <div v-if="dirty || incoming" class="library-full-details-savebar" role="group" :aria-label="t('library', 'Book changes')">
+      <div v-if="dirty || incoming || needsReload" class="library-full-details-savebar" role="group" :aria-label="t('library', 'Book changes')">
         <span v-if="dirty" role="status">{{ t('library', 'Unsaved book changes') }}</span>
         <div class="library-full-details-savebar-actions">
-          <button v-if="dirty" type="button" class="button secondary" :disabled="busy || reviewing" @click="discardBookChanges">{{ t('library', 'Discard changes') }}</button>
-          <button v-if="lookupApproval?.fileEligible && lookupApproval.fields.some(key => ['title','publisher','isbn','ggkey','language','publicationDate','subjects','classifications'].includes(key))" type="submit" form="library-full-details-metadata-form" name="writeFile" :disabled="busy || reviewing">{{ t('library', 'Save and queue file sync') }}</button>
-          <button v-if="dirty" type="submit" form="library-full-details-metadata-form" class="button" :class="incoming ? 'secondary' : 'primary'" :disabled="busy || reviewing">{{ busy ? t('library', 'Saving…') : t('library', 'Save book details') }}</button>
-          <button v-if="dirty && !lookupApproval && ['epub', 'pdf'].includes(item.extension?.toLowerCase())" type="submit" form="library-full-details-metadata-form" name="queueFileSync" class="button secondary" :disabled="busy || reviewing">{{ t('library', 'Save and queue file sync') }}</button>
-          <button v-if="incoming" type="button" class="button primary" :disabled="busy || reviewing" @click="finishReview">{{ reviewing ? t('library', 'Updating…') : dirty ? t('library', 'Save, mark reviewed and next') : t('library', 'Mark reviewed and next') }}</button>
+          <button v-if="needsReload" type="button" class="button secondary" :disabled="busy" @click="retryDetails">{{ t('library', 'Retry') }}</button>
+          <button v-if="dirty" type="button" class="button secondary" :disabled="busy || reviewing || needsReload" @click="discardBookChanges">{{ t('library', 'Discard changes') }}</button>
+          <button v-if="lookupApproval?.fileEligible && lookupApproval.fields.some(key => ['title','publisher','isbn','ggkey','language','publicationDate','subjects','classifications'].includes(key))" type="submit" form="library-full-details-metadata-form" name="writeFile" :disabled="busy || reviewing || needsReload">{{ t('library', 'Save and queue file sync') }}</button>
+          <button v-if="dirty" type="submit" form="library-full-details-metadata-form" class="button" :class="incoming ? 'secondary' : 'primary'" :disabled="busy || reviewing || needsReload">{{ busy ? t('library', 'Saving…') : t('library', 'Save book details') }}</button>
+          <button v-if="dirty && !lookupApproval && ['epub', 'pdf'].includes(item.extension?.toLowerCase())" type="submit" form="library-full-details-metadata-form" name="queueFileSync" class="button secondary" :disabled="busy || reviewing || needsReload">{{ t('library', 'Save and queue file sync') }}</button>
+          <button v-if="incoming" type="button" class="button primary" :disabled="busy || reviewing || needsReload" @click="finishReview">{{ reviewing ? t('library', 'Updating…') : dirty ? t('library', 'Save, mark reviewed and next') : t('library', 'Mark reviewed and next') }}</button>
         </div>
       </div>
 
-      <div v-if="editingDetails" class="library-full-details-main" :inert="reviewing">
+      <div v-if="editingDetails" class="library-full-details-main" :inert="reviewing || needsReload">
         <section class="library-full-details-card" aria-labelledby="library-full-details-metadata">
           <h2 id="library-full-details-metadata">{{ t('library', 'Book details') }}</h2>
-          <form id="library-full-details-metadata-form" @submit.prevent="saveMetadata(false, $event.submitter?.name === 'writeFile', $event.submitter?.name === 'queueFileSync')">
+          <form id="library-full-details-metadata-form" @submit.prevent="saveMetadata(saveIntent($event.submitter?.name))">
             <div class="library-full-details-fields">
               <label>{{ t('library', 'Title') }}<input v-model="draft.title" required></label>
               <label>{{ t('library', 'Subtitle') }}<input v-model="draft.subtitle"></label>
@@ -1065,10 +1045,10 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
         </section>
       </div>
 
-      <MetadataLookup class="library-full-details-lookup" :inert="reviewing" :options="context.lookupOptions" :item="item" :draft="draft"
+      <MetadataLookup class="library-full-details-lookup" :inert="reviewing || needsReload" :options="context.lookupOptions" :item="item" :draft="draft"
         :base-url="itemBase" :request-token="requestToken" :disabled="busy" :staged="lookupApproval !== null" :can-save="!dirty" @stage="stageLookup" />
 
-      <div class="library-full-details-columns" :inert="reviewing">
+      <div class="library-full-details-columns" :inert="reviewing || needsReload">
         <section v-if="!editingDetails && item.description" class="library-full-details-card">
           <h2>{{ t('library', 'Description') }}</h2>
           <p style="white-space: pre-line">{{ item.description }}</p>
