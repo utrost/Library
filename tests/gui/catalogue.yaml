@@ -1,4 +1,10 @@
 scripts:
+  security-audit-events:
+    description: Verify structured Library audit events in the installed Nextcloud file log.
+    tags: [security, audit, regression]
+    file: tests/gui/details/security-audit-events.spec.ts
+    command: PW_AUDIT_FIXTURE=1 npm run test:gui:desktop -- tests/gui/details/security-audit-events.spec.ts
+
   reader-capabilities:
     description: Verify optional EPUB Viewer detection, Files handoff and independent private Library progress.
     tags: [reader, settings, ownership, regression]

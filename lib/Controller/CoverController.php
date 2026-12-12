@@ -372,12 +372,16 @@ class CoverController extends Controller {
                 return new RedirectResponse(BookDetailsUrl::forItem($this->urlGenerator, ['itemId' => $itemId]) . '&coverUploadError=remote-url-disabled');
             }
             if ($data !== null) {
-                $this->itemService->setManualCoverOverride($user->getUID(), $itemId, $data, $mimeType);
-                $this->securityAudit?->warning('library.manual_cover.replace', $user->getUID(), 'replace', 'manual_cover', 'success', [
+                try {
+                    $changed = $this->itemService->setManualCoverOverride($user->getUID(), $itemId, $data, $mimeType);
+                } catch (\OutOfBoundsException) {
+                    $changed = false;
+                }
+                $this->securityAudit?->warning('library.manual_cover.replace', $user->getUID(), 'replace', 'manual_cover', $changed ? 'success' : 'rejected', [
                     'target_id' => $itemId,
-                    'reason' => 'validated_upload',
+                    'reason' => $changed ? 'validated_upload' : 'item_unavailable',
                 ]);
-                return new RedirectResponse(BookDetailsUrl::forItem($this->urlGenerator, ['itemId' => $itemId]) . '&coverRefresh=1');
+                return new RedirectResponse(BookDetailsUrl::forItem($this->urlGenerator, ['itemId' => $itemId]) . ($changed ? '&coverRefresh=1' : ''));
             }
         }
 
@@ -388,12 +392,16 @@ class CoverController extends Controller {
     public function revert(int $itemId): RedirectResponse {
         $user = $this->userSession->getUser();
         if ($user !== null) {
-            $this->itemService->clearManualCoverOverride($user->getUID(), $itemId);
-            $this->securityAudit?->warning('library.manual_cover.revert', $user->getUID(), 'revert', 'manual_cover', 'success', [
+            try {
+                $changed = $this->itemService->clearManualCoverOverride($user->getUID(), $itemId);
+            } catch (\OutOfBoundsException) {
+                $changed = false;
+            }
+            $this->securityAudit?->warning('library.manual_cover.revert', $user->getUID(), 'revert', 'manual_cover', $changed ? 'success' : 'rejected', [
                 'target_id' => $itemId,
-                'reason' => 'manual_cover_cleared',
+                'reason' => $changed ? 'manual_cover_cleared' : 'item_unavailable',
             ]);
-            return new RedirectResponse(BookDetailsUrl::forItem($this->urlGenerator, ['itemId' => $itemId]) . '&coverRefresh=1');
+            return new RedirectResponse(BookDetailsUrl::forItem($this->urlGenerator, ['itemId' => $itemId]) . ($changed ? '&coverRefresh=1' : ''));
         }
 
         return new RedirectResponse(BookDetailsUrl::forItem($this->urlGenerator, ['itemId' => $itemId]));
@@ -413,10 +421,16 @@ class CoverController extends Controller {
                 );
                 $requested = count($selectedItemIds);
             } catch (BatchLimitExceededException $e) {
+                $this->securityAudit?->warning('library.cover_refresh.limit_rejected', $user->getUID(), 'refresh', 'cover_batch', 'rejected', [
+                    'reason' => 'selection_limit',
+                ]);
                 $query = array_filter($filters, static fn (string $value): bool => $value !== '');
                 $query['batchLimitError'] = '1';
                 return new RedirectResponse($this->urlGenerator->linkToRoute('library.page.index') . '?' . http_build_query($query));
             } catch (\InvalidArgumentException $e) {
+                $this->securityAudit?->warning('library.cover_refresh.selection_rejected', $user->getUID(), 'refresh', 'cover_batch', 'rejected', [
+                    'reason' => 'invalid_selection',
+                ]);
                 $query = array_filter($filters, static fn (string $value): bool => $value !== '');
                 $query['batchSelectionError'] = '1';
                 return new RedirectResponse($this->urlGenerator->linkToRoute('library.page.index') . '?' . http_build_query($query));
@@ -472,11 +486,13 @@ class CoverController extends Controller {
 
             if ($zip->numFiles > ArchiveCoverService::MAX_ENTRY_COUNT) {
                 $zip->close();
+                $this->auditArchiveBlock($itemId, 'blocked-resource-limit');
                 return null;
             }
             $sourceBytes = max(1, (int)filesize($temporaryPath));
             if (!$this->zipArchiveWithinBudget($zip, $sourceBytes)) {
                 $zip->close();
+                $this->auditArchiveBlock($itemId, 'blocked-resource-limit');
                 return null;
             }
             try {
@@ -521,6 +537,9 @@ class CoverController extends Controller {
     private function rarCover(File $file, int $itemId, bool $allowLegacyReader = false): ?DataDownloadResponse {
         $result = $this->archiveCoverService->readCbr($file, true);
         if ($allowLegacyReader && $result['status'] === 'blocked-missing-archive-extractor') return null;
+        if (in_array($result['status'], ['blocked-extractor-timeout', 'blocked-resource-limit'], true)) {
+            $this->auditArchiveBlock($itemId, $result['status']);
+        }
         $image = $result['status'] === 'ok' ? $this->archiveCoverService->validateExtractedCover($result['content']) : null;
         if ($image !== null) {
             return $this->coverResponse($image['content'], 'library-cover-' . $itemId . '.' . $this->coverExtension($image['mimeType']),
@@ -551,11 +570,13 @@ class CoverController extends Controller {
 
             if ($zip->numFiles > ArchiveCoverService::MAX_ENTRY_COUNT) {
                 $zip->close();
+                $this->auditArchiveBlock($itemId, 'blocked-resource-limit');
                 return null;
             }
             $sourceBytes = max(1, (int)filesize($temporaryPath));
             if (!$this->zipArchiveWithinBudget($zip, $sourceBytes)) {
                 $zip->close();
+                $this->auditArchiveBlock($itemId, 'blocked-resource-limit');
                 return null;
             }
 
@@ -572,6 +593,7 @@ class CoverController extends Controller {
                 $stat = $zip->statIndex($index);
                 if (!$this->zipEntryAllowed($stat, $sourceBytes, ArchiveCoverService::MAX_UNCOMPRESSED_BYTES)) {
                     $zip->close();
+                    $this->auditArchiveBlock($itemId, 'blocked-resource-limit');
                     return null;
                 }
                 $mimeType = $this->coverMimeType($name);
@@ -590,6 +612,7 @@ class CoverController extends Controller {
             $firstName = $zip->getNameIndex((int)$first['index']);
             if (!is_string($firstName) || !$this->zipEntryAllowed($first['stat'], $sourceBytes, ArchiveCoverService::MAX_EXTRACTED_BYTES)) {
                 $zip->close();
+                $this->auditArchiveBlock($itemId, 'blocked-resource-limit');
                 return null;
             }
             $content = $this->archiveCoverService->readZipEntryBounded($zip, $firstName, ArchiveCoverService::MAX_EXTRACTED_BYTES);
@@ -640,11 +663,7 @@ class CoverController extends Controller {
             if (($archiveCover['content'] ?? null) === null || ($archiveCover['mimeType'] ?? null) === null) {
                 $reason = (string)($archiveCover['status'] ?? 'blocked-archive-cover');
                 if (in_array($reason, ['blocked-extractor-timeout', 'blocked-resource-limit'], true)) {
-                    $user = $this->userSession->getUser();
-                    $this->securityAudit?->warning('library.archive_cover.blocked', $user !== null ? $user->getUID() : '', 'extract', 'archive_cover', 'blocked', [
-                        'target_id' => $itemId,
-                        'reason' => $reason,
-                    ]);
+                    $this->auditArchiveBlock($itemId, $reason);
                 }
                 return null;
             }
@@ -663,6 +682,13 @@ class CoverController extends Controller {
         } finally {
             @unlink($temporaryPath);
         }
+    }
+
+    private function auditArchiveBlock(int $itemId, string $reason): void {
+        $this->securityAudit?->warning('library.archive_cover.blocked', $this->userSession->getUser()?->getUID() ?? '', 'extract', 'archive_cover', 'blocked', [
+            'target_id' => $itemId,
+            'reason' => $reason,
+        ]);
     }
 
     private function actualContainerType(string $temporaryPath): string {
