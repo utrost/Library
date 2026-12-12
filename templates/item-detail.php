@@ -468,7 +468,7 @@ $scanStatusLabels = [
                             <?php $fieldDiffersFromScanner = trim($candidateValue) !== '' && $candidateValue !== $currentValue; ?>
                             <tr class="<?php p($fieldDiffersFromScanner ? 'library-field-conflict' : ''); ?>">
                                 <th scope="row"><?php p($label); ?></th>
-                                <td><bdi class="library-bidi-human" dir="auto"><?php p((string)($fieldSources[$field] ?? ($item['metadataSource'] ?? ''))); ?></bdi></td>
+                                <td><bdi class="library-bidi-human" dir="auto"><?php p(\OCA\Library\Service\ItemMetadata::scannerFieldSource($field, $fieldSources, $fieldValues, (string)($item['metadataSource'] ?? ''))); ?></bdi></td>
                                 <td>
                                     <bdi class="library-bidi-human" dir="auto"><?php p(trim($currentValue) !== '' ? $currentValue : '—'); ?></bdi>
                                     <?php if ($fieldDiffersFromScanner): ?>

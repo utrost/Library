@@ -11,7 +11,7 @@
       role="status"
       aria-live="polite"
       aria-atomic="true"
-     data-library-main-script="library-main-0-5-0-rc-4-background-jobs-v34"
+     data-library-main-script="library-main-0-5-0-rc-4-background-jobs-v35"
       data-library-startup-timeout="10000"
       hidden>
     <section class="library-panel" aria-labelledby="library-startup-heading">

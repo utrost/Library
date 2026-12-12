@@ -116,12 +116,34 @@ foreach (array_slice($ids,0,3) as $id) {
     check($service->advance(),'edition worker');
     review($service,$uid,$job['id'],$id,'select',['fields'=>['publisher','isbn']]);
 }
+$source = $home->get('LookupFixtures/book-01.epub');
+$sourceHash = hash('sha256', $source->getContent());
 $items->updateItem($uid,$ids[1],['description'=>'A later manual edit']);
 $result=$service->applySelected($uid,$job['id']);
 check(array_column($result['outcomes'],'status')===['applied','conflict','applied'],'partial success preserves successful rows');
 check($items->findItem($uid,$ids[0])['publisher']==='Example Press','applied publisher');
 check(count($items->findItem($uid,$ids[0])['identifiers'])===1,'explicit ISBN added');
 check($items->findItem($uid,$ids[0])['fieldSources']['publisher']==='provider:openlibrary','provider provenance');
+$conflicted = $items->findItem($uid, $ids[1]);
+check($conflicted['publisher'] === '' && $conflicted['description'] === 'A later manual edit',
+    'stale batch row keeps its newer correction and receives no provider value');
+
+// Simulate an extractor revision change so the normal scanner re-reads this EPUB.
+$db->executeStatement('UPDATE *PREFIX*library_files SET metadata_extractor_revision=? WHERE user_id=? AND file_id=?',
+    ['lookup-fixture-previous', $uid, $source->getId()]);
+$lookupRoot = array_values(array_filter(\OC::$server->get(RootService::class)->listRoots($uid),
+    static fn (array $candidate): bool => $candidate['path'] === '/LookupFixtures'))[0] ?? null;
+check($lookupRoot !== null, 'lookup fixture root exists');
+$rescan = \OC::$server->get(LibraryScanner::class)->scan($uid, (int)$lookupRoot['id']);
+check($rescan['errors'] === [] && $rescan['metadataExtractions'] === 1,
+    'rescan re-extracts the one EPUB whose extractor revision is stale');
+$rescanned = $items->findItem($uid, $ids[0]);
+check($rescanned['publisher'] === 'Example Press', 'rescan preserves the accepted publisher');
+check(($rescanned['fieldSources']['publisher'] ?? '') === 'provider:openlibrary', 'rescan preserves publisher provenance');
+check(array_column($rescanned['identifiers'], 'displayValue') === ['9780306406157']
+    && $rescanned['identifiers'][0]['source'] === 'provider:openlibrary',
+    'rescan preserves the accepted ISBN and its provenance');
+check(hash('sha256', $source->getContent()) === $sourceHash, 'Apply and rescan leave the source EPUB unchanged');
 review($service,$uid,$job['id'],$ids[0],'apply',[]);
 check(count($items->findItem($uid,$ids[0])['identifiers'])===1,'apply retry idempotent');
 review($service,$uid,$job['id'],$ids[0],'undo',[]);
@@ -135,6 +157,13 @@ try {
     $reason = $e->getPrevious();
     check($reason instanceof \OCA\Library\Exception\UndoConflict && $reason->bookId === $ids[2] && in_array('description',$reason->fields,true),'Undo identifies the later description edit');
 }
+$later = $items->findItem($uid, $ids[2]);
+check($later['description'] === 'Keep later correction' && $later['publisher'] === 'Example Press',
+    'rejected Undo leaves the later manual correction and the applied publisher intact');
+check($items->resetFieldToScannerCandidate($uid, $ids[2], 'publisher'), 'publisher can explicitly be reset to the scanner candidate');
+$reset = $items->findItem($uid, $ids[2]);
+check($reset['publisher'] === '' && $reset['fieldSources']['publisher'] === 'epub-opf'
+    && $reset['description'] === 'Keep later correction', 'scanner reset restores the scanner source and preserves unrelated edits');
 review($service,$uid,$job['id'],$ids[3],'skip',[]);
 check($service->get($uid,$job['id'])['rows'][3]['status']==='skipped','skip persists');
 $service->control($uid,$job['id'],'cancel'); check(!$service->advance(),'cancel stops new work');

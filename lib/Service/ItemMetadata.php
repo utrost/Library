@@ -92,6 +92,14 @@ final class ItemMetadata {
         return self::normalizeMultiValueField(is_array($decoded) ? $decoded : []);
     }
 
+    /** The source of a scanner candidate can differ from the accepted value's source. */
+    public static function scannerFieldSource(string $field, array $sources, array $values, string $fallback = 'scanner'): string {
+        $source = (string)($sources[$field] ?? $fallback);
+        return $field === 'creators' || str_starts_with($source, 'provider:')
+            ? (string)($values['authorsSource'] ?? 'scanner')
+            : $source;
+    }
+
     /**
      * @return array<string, string>
      */
