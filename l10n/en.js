@@ -2282,6 +2282,7 @@ OC.L10N.register(
         "Left to right": "Left to right",
         "Right to left": "Right to left",
         "Zoom": "Zoom",
+        "Page zoom": "Page zoom",
         "Fit page": "Fit page",
         "Fit width": "Fit width",
         "Rotate": "Rotate",
