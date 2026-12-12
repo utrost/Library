@@ -135,7 +135,7 @@ final class ReaderController extends Controller {
     }
 
     private function chapter(array $source,int $itemId,int $index,string $read,string $image,?string $resource): array {
-        $key = [$this->uid(), $itemId, $source['revision'], $read, $image, $index, $resource];
+        $key = ['spine-layout-v1', $this->uid(), $itemId, $source['revision'], $read, $image, $index, $resource];
         return $this->cache->remember($key, false, fn () => $this->sources->withBook($source['file'],
             static function (EpubBook $book) use ($index, $read, $image, $resource) {
                 $book->load();
@@ -166,7 +166,7 @@ final class ReaderController extends Controller {
     public function image(int $itemId, string $resource = '', int $grant = 0): DataDisplayResponse {
         try {
             $source = $this->sources->find($this->uid(), $itemId,$grant);
-            $key = [$this->uid(), $itemId, $source['revision'], $grant, $resource];
+            $key = ['spine-layout-v1', $this->uid(), $itemId, $source['revision'], $grant, $resource];
             [$bytes, $mime] = $this->cache->remember($key, true, fn () => $this->sources->withBook($source['file'],
                 static function (EpubBook $book) use ($resource) {
                     $book->load();

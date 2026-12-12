@@ -30,7 +30,7 @@ if ($mode==='seed') {
     $books=$db->executeQuery('SELECT f.cached_path,i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id WHERE i.user_id=? AND f.root_id=?',[$owner,$root['id']])->fetchAll();
     $state=[];
     foreach ($books as $row) $state[pathinfo($row['cached_path'],PATHINFO_FILENAME)]=(int)$row['id'];
-    foreach (['Reader-2','Reader-3','Protected','Fixed','Damaged'] as $key) {
+    foreach (['Reader-2','Reader-3','Protected','Fixed','Mixed','Damaged'] as $key) {
         if (empty($state[$key])) throw new RuntimeException('Missing synthetic fixture '.$key);
     }
     $rootId=(int)$db->executeQuery('SELECT id FROM *PREFIX*library_roots WHERE user_id=? AND path=?',[$owner,'/LibraryLists'])->fetchOne();
