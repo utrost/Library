@@ -57,9 +57,10 @@ def test_indexed_sort_pages_keep_format_in_sync_with_scanned_files():
     assert "LOWER(f.extension)" in migration
     assert "'format_sort' => $qb->createNamedParameter(strtolower((string)($file['extension'] ?? '')))" in service
     assert "SET format_sort=? WHERE user_id=? AND id=?" in service
-    assert "'format' => $qb->orderBy('i.format_sort', 'ASC')" in service
-    assert "'i.format_sort'," in service
-    assert "$sort !== 'title'" in service
+    catalogue = (ROOT / 'lib' / 'Service' / 'CatalogueQueryService.php').read_text()
+    assert "'format' => $qb->orderBy('i.format_sort', 'ASC')" in catalogue
+    assert "'i.format_sort'," in catalogue
+    assert "$sort !== 'title'" in catalogue
 
 
 def test_main_template_is_vue_mount_only_for_the_native_component_shell():

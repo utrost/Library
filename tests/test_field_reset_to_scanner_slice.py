@@ -35,8 +35,8 @@ def test_item_service_resets_only_known_field_from_stored_candidate_and_keeps_it
         assert f"'{field}'" in service
     assert "field_values" in service
     assert "field_sources" in service
-    assert "$candidateValues = $this->decodeJsonMap" in service
-    assert "$candidateSources = $this->decodeJsonMap" in service
+    assert "$candidateValues = ItemMetadata::decodeJsonMap" in service
+    assert "$candidateSources = ItemMetadata::decodeJsonMap" in service
     assert "$column = $this->databaseColumnForField($field)" in service
     assert "if ($column === null" in service
     assert "if (!array_key_exists($field, $candidateValues))" in service

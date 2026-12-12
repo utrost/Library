@@ -10,7 +10,7 @@ def method_body(source: str, signature: str, next_signature: str) -> str:
 
 
 def test_q_filter_uses_indexed_exact_title_candidates_before_broad_scan():
-    source = SERVICE.read_text()
+    source = SERVICE.with_name("CatalogueQueryService.php").read_text()
 
     filters = method_body(
         source,
@@ -34,16 +34,16 @@ def test_q_filter_uses_indexed_exact_title_candidates_before_broad_scan():
 
 
 def test_q_filter_uses_indexed_description_and_path_fallback():
-    source = SERVICE.read_text()
+    source = SERVICE.with_name("CatalogueQueryService.php").read_text()
     filters = method_body(
         source,
         "private function applyCatalogueFilters(",
         "private function applySmartCollectionFilters",
     )
     search_document = method_body(
-        source,
+        SERVICE.with_name("ItemDerivedIndex.php").read_text(),
         "private function searchDocumentForRow(array $row): string",
-        "private function searchGramsForText",
+        "public function refreshItemFacetIndex",
     )
 
     fallback = filters.split("if ($exactTitleItemIds !== [])", 1)[1]
@@ -55,7 +55,7 @@ def test_q_filter_uses_indexed_description_and_path_fallback():
 
 
 def test_exact_title_fast_path_only_applies_to_specific_queries():
-    source = SERVICE.read_text()
+    source = SERVICE.with_name("CatalogueQueryService.php").read_text()
     candidates = method_body(
         source,
         "private function exactTitleCandidateIds(",

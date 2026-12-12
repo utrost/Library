@@ -13,7 +13,7 @@ def test_page_controller_accepts_year_filter_and_provides_year_facets():
 
 
 def test_item_service_filters_and_facets_by_publication_year_prefix():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
 
     assert "year?:string" in service
     assert "publicationYears:array<int, string>" in service

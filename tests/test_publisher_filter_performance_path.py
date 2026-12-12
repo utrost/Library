@@ -19,7 +19,7 @@ def test_exact_publisher_filter_has_a_dedicated_user_scoped_lookup_index():
 
 
 def test_publisher_filter_remains_an_exact_sargable_predicate():
-    source = SERVICE.read_text()
+    source = SERVICE.with_name("CatalogueQueryService.php").read_text()
     filters = source.split("private function applyCatalogueFilters", 1)[1].split(
         "private function applySmartCollectionFilters", 1
     )[0]

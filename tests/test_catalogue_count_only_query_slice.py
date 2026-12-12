@@ -9,7 +9,7 @@ def method_body(source: str, signature: str, next_signature: str) -> str:
 
 
 def test_item_service_exposes_a_count_only_catalogue_path_without_facets_or_page_fetches():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
 
     count_path = method_body(
         service,
@@ -22,7 +22,7 @@ def test_item_service_exposes_a_count_only_catalogue_path_without_facets_or_page
 
 
 def test_smart_views_and_saved_collections_use_only_the_count_path():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
 
     smart_counts = method_body(
@@ -43,7 +43,7 @@ def test_smart_views_and_saved_collections_use_only_the_count_path():
 
 
 def test_count_only_scanner_conflicts_retain_visible_catalogue_conflict_semantics():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
 
     count_path = method_body(
         service,
@@ -75,7 +75,7 @@ def test_count_only_scanner_conflicts_retain_visible_catalogue_conflict_semantic
 
 
 def test_ordinary_catalogue_state_skips_expensive_scanner_conflict_badge_count():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
 
     smart_counts = method_body(

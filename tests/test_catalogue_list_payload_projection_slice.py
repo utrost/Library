@@ -63,7 +63,7 @@ def test_projection_happens_after_internal_file_fields_feed_tags_and_urls():
 
 
 def test_normal_catalogue_sql_uses_compact_structural_projection_without_cover_blob():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     builder = method_body(
         service,
         "private function catalogueQueryBuilder(",
@@ -84,7 +84,7 @@ def test_normal_catalogue_sql_uses_compact_structural_projection_without_cover_b
 
 
 def test_scanner_conflict_visible_and_count_paths_request_rich_internal_projection():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     conflict_count = method_body(
         service,
         "private function countScannerConflictCatalogueItems(",
@@ -101,7 +101,7 @@ def test_scanner_conflict_visible_and_count_paths_request_rich_internal_projecti
 
 
 def test_weak_metadata_filter_requests_rich_review_internal_projection():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     query = method_body(
         service,
         "public function queryCatalogue(",

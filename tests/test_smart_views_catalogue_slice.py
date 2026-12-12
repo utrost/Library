@@ -5,7 +5,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_catalogue_accepts_smart_collection_query_parameters():
     page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     cover = (ROOT / "lib" / "Controller" / "CoverController.php").read_text()
     tag = (ROOT / "lib" / "Controller" / "TagController.php").read_text()
 
@@ -17,7 +17,7 @@ def test_catalogue_accepts_smart_collection_query_parameters():
 
     assert "applySmartCollectionFilters" in service
     assert "metadata_source" in service
-    assert "filename-pattern" in service
+    assert "filename-pattern" in (ROOT / "lib" / "Service" / "ItemService.php").read_text()
     assert "i.creators" in service
     assert "i.publication" in service
     assert "cover_override" in service
