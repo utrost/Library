@@ -5,7 +5,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_catalogue_queries_pass_active_filters_to_facets():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
 
     query = service.split("public function queryCatalogue", 1)[1].split(
         "private function countScannerConflictCatalogueItems", 1
@@ -19,7 +19,7 @@ def test_catalogue_queries_pass_active_filters_to_facets():
 
 
 def test_each_catalogue_facet_uses_a_self_excluding_filter_context():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     facets = service.split("private function catalogueFacets", 1)[1].split(
         "public function publicationIssueContext", 1
     )[0]
@@ -52,7 +52,7 @@ def test_each_catalogue_facet_uses_a_self_excluding_filter_context():
 
 
 def test_ordinary_catalogue_facets_use_normalized_multi_value_index():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     facets = service.split("private function catalogueFacets", 1)[1].split(
         "private function facetFiltersFor", 1
     )[0]

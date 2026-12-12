@@ -78,3 +78,10 @@ export function validIsbn(value) {
   if (/^\d{13}$/.test(code)) return [...code].reduce((sum, digit, index) => sum + Number(digit) * (index % 2 ? 3 : 1), 0) % 10 === 0
   return false
 }
+
+export function isbnComparisonKey(value) {
+  const isbn = String(value).replace(/[\s-]/g, '').toUpperCase()
+  if (!validIsbn(isbn)) return ''
+  // Compare the edition identifier without its check digit.
+  return isbn.length === 10 ? '978' + isbn.slice(0, 9) : isbn.slice(0, 12)
+}

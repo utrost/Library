@@ -167,12 +167,14 @@ $scanStatusLabels = [
                     <div class="library-detail-actionbar">
                         <div class="library-detail-primary-actions">
                             <a href="<?php p($item['openUrl'] ?? '#'); ?>" class="button primary" target="_blank" rel="noopener"><?php p($l->t('Open')); ?></a>
+                            <?php if (!empty($item['downloadUrl']) && ($item['scanStatus'] ?? '') !== 'missing'): ?>
+                                <a download href="<?php p($item['downloadUrl']); ?>" class="button secondary"><?php p($l->t('Download source')); ?></a>
+                            <?php endif; ?>
                             <a href="<?php p($item['listsUrl'] ?? '#'); ?>" class="button secondary"><?php p($l->t('Add to list')); ?></a>
                             <details class="library-detail-more-actions">
                                 <summary><?php p($l->t('More actions')); ?></summary>
                                 <div>
                                     <a href="<?php p($item['filesUrl'] ?? '#'); ?>" class="button secondary"><?php p($l->t('Show in Files')); ?></a>
-                                    <a href="<?php p($item['downloadUrl'] ?? '#'); ?>" class="button secondary"><?php p($l->t('Download source')); ?></a>
                                     <span id="library-item-cover-explanation" class="hidden-visually"><bdi class="library-bidi-human" dir="auto"><?php p((string)($item['coverQualityExplanation'] ?? '')); ?></bdi></span>
                                     <a href="<?php p($item['coverRefreshPageUrl'] ?? ($item['coverUrl'] ?? '#')); ?>" class="button secondary library-cover-refresh-action" title="<?php p((string)($item['coverQualityExplanation'] ?? $l->t('Library asks Nextcloud preview first, then format-specific cover fallbacks, and finally shows a stable placeholder.'))); ?>" aria-label="<?php p($l->t('Refresh cover preview')); ?>" aria-describedby="library-item-cover-explanation"><?php p($l->t('Refresh cover preview')); ?></a>
                                 </div>

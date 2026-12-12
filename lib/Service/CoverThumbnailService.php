@@ -5,6 +5,7 @@ namespace OCA\Library\Service;
 use OCP\Files\IAppData;
 use OCP\Files\SimpleFS\ISimpleFolder;
 use OCP\Files\NotFoundException;
+use OCP\DB\Exception as DatabaseException;
 use OCP\Lock\ILockingProvider;
 use OCP\IConfig;
 use OCP\IDBConnection;
@@ -14,6 +15,7 @@ final class CoverThumbnailService {
     public const MAX_BYTES = 102400;
     private const MAX_PIXELS = 16000000;
     private const PER_SHARD = 16;
+    private const LOCK_WAIT_NS = 5_000_000_000;
     public function __construct(private IAppData $appData, private ILockingProvider $locks, private ?IConfig $config = null, private ?IDBConnection $db = null) {}
 
     public function settings(): array {
@@ -25,6 +27,77 @@ final class CoverThumbnailService {
         $this->config?->setAppValue('library', 'thumbnail_budget_mib', (string)$budgetMiB);
         $this->config?->setAppValue('library', 'thumbnail_retention_hours', (string)$retentionHours);
     }
+    public function enabled(): bool {
+        return $this->shardBudget() > 0;
+    }
+
+    public function acquireBuildLock(string $uid, int $itemId): ?array {
+        $key = hash('sha256', 'library-cover-build:' . $uid . ':' . $itemId);
+        $waited = $this->acquireExclusive($key);
+        return $waited === null ? null : ['key' => $key, 'waited' => $waited];
+    }
+
+    /** Bound concurrent cold PDF covers across all Library users and web workers. */
+    public function acquirePdfRenderSlot(): ?string {
+        $keys = [hash('sha256','library-pdf-render:0'), hash('sha256','library-pdf-render:1')];
+        if ($this->config?->getAppValue('library','pdf_render_slots','2') === '1') array_pop($keys);
+        $deadline = hrtime(true) + 20_000_000_000;
+        do {
+            foreach ($keys as $key) {
+                if ($this->tryExclusive($key)) return $key;
+            }
+            usleep(random_int(120000,220000));
+        } while (hrtime(true) < $deadline);
+        return null;
+    }
+
+    private function tryExclusive(string $key): bool {
+        try {
+            $this->locks->acquireLock($key, ILockingProvider::LOCK_EXCLUSIVE);
+            return true;
+        } catch (\OCP\Lock\LockedException) {
+            return false;
+        } catch (DatabaseException $error) {
+            if ($error->getReason() !== DatabaseException::REASON_LOCK_WAIT_TIMEOUT) throw $error;
+            return false;
+        }
+    }
+
+    /** Return whether the caller waited, or null on timeout. */
+    private function acquireExclusive(string $key): ?bool {
+        $deadline = hrtime(true) + self::LOCK_WAIT_NS;
+        $delay = 25000;
+        $waited = false;
+        do {
+            if ($this->tryExclusive($key)) return $waited;
+            $waited = true;
+            usleep($delay);
+            $delay = min(250000, 2 * $delay);
+        } while (hrtime(true) < $deadline);
+        return null;
+    }
+
+    public function releaseBuildLock(string $key): void {
+        $this->releaseExclusive($key);
+    }
+
+    private function releaseExclusive(string $key): void {
+        // A timed-out database UPDATE did not release our lock. Retry that
+        // specific failure; a lost connection can leave the outcome unknown.
+        $deadline = hrtime(true) + self::LOCK_WAIT_NS;
+        $delay = 25000;
+        while (true) {
+            try {
+                $this->locks->releaseLock($key, ILockingProvider::LOCK_EXCLUSIVE);
+                return;
+            } catch (DatabaseException $error) {
+                if ($error->getReason() !== DatabaseException::REASON_LOCK_WAIT_TIMEOUT || hrtime(true) >= $deadline) throw $error;
+                usleep($delay);
+                $delay = min(250000, 2 * $delay);
+            }
+        }
+    }
+
     private function shardBudget(): int { return (int)floor($this->settings()['budgetMiB'] * 1048576 / 256); }
     private function expired(array $value): bool {
         $expires = min((int)($value['expires'] ?? 0), (int)($value['createdAt'] ?? 0) + $this->settings()['retentionHours'] * 3600);
@@ -58,15 +131,20 @@ final class CoverThumbnailService {
         foreach ($users as $row) {
             for ($offset = 0; $offset < 4; $offset++) {
                 $name = 'cover-v1-' . hash('sha256', $row['user_id']) . '-' . sprintf('%02x', ($shard + $offset) % 256);
-                $lock = 'library-cover-cache:' . hash('sha256', $row['user_id']) . ':' . sprintf('%02x', ($shard + $offset) % 256);
+                $lock = $this->shardLock($row['user_id'], sprintf('%02x', ($shard + $offset) % 256));
                 $locked = false;
                 try { $this->locks->acquireLock($lock, ILockingProvider::LOCK_EXCLUSIVE); $locked = true; $this->trim($this->appData->getFolder($name)); }
                 catch (\Throwable) { /* Disposable cache cleanup must not block other maintenance. */ }
-                finally { if ($locked) { try { $this->locks->releaseLock($lock, ILockingProvider::LOCK_EXCLUSIVE); } catch (\Throwable) {} } }
+                finally { if ($locked) { try { $this->releaseExclusive($lock); } catch (\Throwable) {} } }
             }
         }
         $this->config->setAppValue('library', 'thumbnail_cleanup_user', count($users) === 20 ? (string)$users[array_key_last($users)]['user_id'] : '');
         if (count($users) < 20) $this->config->setAppValue('library', 'thumbnail_cleanup_shard', (string)(($shard + 4) % 256));
+    }
+
+    private function shardLock(string $uid, string $shard): string {
+        // NC's database locking provider stores at most 64 characters.
+        return hash('sha256', 'library-cover-cache:' . $uid . ':' . $shard);
     }
 
     private function folder(string $uid, int $itemId, bool $create): ISimpleFolder {
@@ -95,10 +173,11 @@ final class CoverThumbnailService {
 
     public function put(string $uid, int $id, string $revision, array $value): void {
         if (strlen($value['content']) > self::MAX_BYTES || $this->shardBudget() === 0) return;
-        $lock = 'library-cover-cache:' . hash('sha256', $uid) . ':' . substr(hash('sha256', (string)$id), 0, 2);
+        $lock = $this->shardLock($uid, substr(hash('sha256', (string)$id), 0, 2));
         $locked = false;
         try {
-            $this->locks->acquireLock($lock, ILockingProvider::LOCK_EXCLUSIVE); $locked = true;
+            $locked = $this->acquireExclusive($lock) !== null;
+            if (!$locked) return;
             $folder = $this->folder($uid, $id, true);
             $name = $id . '.json';
             $value['revision'] = $revision;
@@ -112,7 +191,7 @@ final class CoverThumbnailService {
             else $folder->newFile($name, $content);
             $this->db?->insertIfNotExist('*PREFIX*library_thumbnail_users',['user_id'=>$uid],['user_id']);
         } catch (\Throwable) { /* Cache failure must not prevent a cover response. */ }
-        finally { if ($locked) { try { $this->locks->releaseLock($lock, ILockingProvider::LOCK_EXCLUSIVE); } catch (\Throwable) {} } }
+        finally { if ($locked) { try { $this->releaseExclusive($lock); } catch (\Throwable) {} } }
     }
 
     /** Bound decoding before allocating a raster; normalize originals and oversized previews. */

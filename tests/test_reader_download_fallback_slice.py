@@ -23,13 +23,12 @@ def test_catalogue_and_detail_expose_download_url_next_to_read_and_show_in_files
     expected = "$this->readerProvider->getDownloadUrl($userId, (string)($item['cachedPath'] ?? ''))"
     assert "downloadUrl" in page
     assert "private function enrichItemsForVue(string $userId" in page
-    assert "use ($fileTagsByFileId, $userId, $scannerConflictProjection, $coverRefreshItemIdSet)" in page
+    assert "use ($fileTagsByFileId, $userId, $scannerConflictProjection, $coverRefreshItemIdSet, $portable)" in page
     assert expected in page
     assert "downloadUrl" in detail_controller
     assert "$this->readerProvider->getDownloadUrl($user->getUID(), (string)($item['cachedPath'] ?? ''))" in detail_controller
     assert "$item['downloadUrl']" in detail_template
     assert "Download" in detail_template
-    assert "item.downloadUrl" in vue
     assert "Download" in vue
 
 

@@ -11,6 +11,7 @@ use OCA\Library\Reader\DefaultNextcloudFileProvider;
 use OCA\Library\Service\FileCommentService;
 use OCA\Library\Service\FileTagService;
 use OCA\Library\Service\ItemService;
+use OCA\Library\Service\MetadataBatchService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
@@ -35,6 +36,12 @@ final class ItemPageController extends Controller {
         private IURLGenerator $urlGenerator,
         private ?IL10N $l10n = null,
         private ?IFactory $l10nFactory = null,
+        private ?MetadataBatchService $lookup = null,
+        private ?\OCA\Library\Reader\ReadingActivity $readingActivity = null,
+        private ?\OCA\Library\Service\BrowserPdfCover $browserPolicy = null,
+        private ?\OCA\Library\Service\FileSyncRuns $fileSync = null,
+        private ?\OCA\Library\Service\ProviderFileQueue $providerFiles = null,
+        private ?\OCA\Library\Service\BookAccessService $bookAccess = null,
     ) {
         parent::__construct($appName, $request);
     }
@@ -53,9 +60,11 @@ final class ItemPageController extends Controller {
         }
         $id = (string)$item['id'];
         $fileId = (int)$item['fileId'];
+        $item['readingActivities'] = $this->readingActivity?->readersForItem($user->getUID(), (int)$id, 0, (string)$item['extension']) ?? [];
+        $item['readingActivity'] = $item['readingActivities'][0] ?? null;
         $item['reviewRevision'] = \OCA\Library\Service\CurationInboxService::revision($item);
         $item['hasManualCover'] = trim((string)($item['coverOverrideData'] ?? '')) !== '';
-        $item['coverUrl'] = $this->urlGenerator->linkToRoute('library.cover.show', ['itemId' => $id, 'v' => $item['coverCacheRevision'] ?? '']);
+        $item['coverUrl'] = $this->urlGenerator->linkToRoute('library.cover.show', ['itemId' => $id, 'v' => $item['coverCacheRevision'] ?? '', 'portable'=>($this->browserPolicy?->enabled() && strtolower($item['extension']??'')==='pdf') ? '1' : null]);
         $item['detailsUrl'] = $this->urlGenerator->linkToRoute('library.page.index') . '?details=' . $id;
         $item['updateUrl'] = $this->urlGenerator->linkToRoute('library.item.update', ['itemId' => $id]);
         $item['openUrl'] = $this->urlGenerator->linkToRoute('library.item.open', ['itemId' => $id]);
@@ -67,7 +76,7 @@ final class ItemPageController extends Controller {
             'language', 'publisher', 'description', 'subjects', 'classifications', 'personalRating',
             'extension', 'shelf', 'cachedPath', 'fileSize', 'scanStatus', 'scanError', 'workflowStatus', 'starred', 'markedForDeletionAt',
             'identifiers', 'reviewRevision', 'metadataRevision', 'metadataSource', 'fieldSources', 'fieldValues', 'userEdited', 'coverUrl', 'hasManualCover',
-            'detailsUrl', 'updateUrl', 'openUrl', 'recordOpenUrl', 'filesUrl', 'downloadUrl',
+            'readingActivities', 'readingActivity', 'detailsUrl', 'updateUrl', 'openUrl', 'recordOpenUrl', 'filesUrl', 'downloadUrl',
         ]))]);
     }
 
@@ -104,11 +113,18 @@ final class ItemPageController extends Controller {
         ] as $name => $route) {
             $actions[$name] = $this->urlGenerator->linkToRoute($route, ['itemId' => $id]);
         }
+        $fileWrites = [];
+        if (in_array(strtolower($item['extension'] ?? ''), ['epub', 'pdf'], true) && $this->bookAccess?->find($user->getUID(), (int)$id)) {
+            $fileWrites['sync'] = $this->fileSync?->latestForBook($user->getUID(), (int)$id);
+            $fileWrites['provider'] = $this->providerFiles?->recent($user->getUID(), (int)$id)[0] ?? null;
+        }
         return new JSONResponse([
+            'fileWrites' => $fileWrites,
             'tags' => $currentTags,
             'tagSuggestions' => $this->unassignedTagSuggestions($this->fileTagService->visibleAssignableTagNames(), $currentTags),
             'comments' => $comments[$fileId] ?? ['count' => 0, 'recent' => []],
             'actions' => $actions,
+            'lookupOptions' => array_intersect_key($this->lookup?->options($user->getUID()) ?? [], array_flip(['providers', 'unavailable', 'defaultProvider'])),
             'metadataStatus' => MetadataStatus::forItem($item),
             'file' => array_intersect_key($item, array_flip(['fileId', 'libraryFileId', 'mimeType'])),
         ], 200, ['Cache-Control' => 'private, no-store']);

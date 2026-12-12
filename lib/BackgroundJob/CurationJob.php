@@ -2,11 +2,12 @@
 declare(strict_types=1);
 namespace OCA\Library\BackgroundJob;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCA\Library\Service\JobSchedules;
 use OCP\BackgroundJob\TimedJob;
 use OCA\Library\Service\{CurationJobService,ChangeHistoryService};
 use Psr\Log\LoggerInterface;
 final class CurationJob extends TimedJob {
-    public function __construct(ITimeFactory $time,private CurationJobService $jobs,private ChangeHistoryService $history,private LoggerInterface $logger,private \OCA\Library\Service\WriteBackService $writeBack,private \OCA\Library\Service\CurationPortabilityService $portability,private \OCA\Library\Service\HomeHealthSnapshot $homeHealth) { parent::__construct($time);$this->setInterval(30);$this->setAllowParallelRuns(false); }
+    public function __construct(ITimeFactory $time,private CurationJobService $jobs,private ChangeHistoryService $history,private LoggerInterface $logger,private \OCA\Library\Service\WriteBackService $writeBack,private \OCA\Library\Service\CurationPortabilityService $portability,private \OCA\Library\Service\HomeHealthSnapshot $homeHealth, JobSchedules $jobSchedules) { parent::__construct($time);$this->setInterval($jobSchedules->interval(self::class));$this->setAllowParallelRuns(false); }
     public function run($argument): void {
         // One unavailable storage or cleanup task must not stall unrelated reviewed work.
         foreach ([

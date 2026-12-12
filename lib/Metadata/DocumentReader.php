@@ -11,27 +11,54 @@ final class DocumentReader {
     private const MAX_OUTPUT_BYTES = 1048576;
 
     public static function pdf(File $file): ?array {
-        if (!function_exists('proc_open') || !method_exists($file, 'fopen') || $file->getSize() > self::MAX_BYTES) {
-            return null;
+        return self::inspect($file);
+    }
+
+    public static function quality(File $file, bool $review = false, array $pages = []): array {
+        $profile = self::inspect($file, $review ? 'review' : 'quality', $pages);
+        if (!$profile || isset($profile['error']) || !isset($profile['samples'])) {
+            throw new \DomainException($profile['error'] ?? 'assessment_unavailable');
         }
-        $input = tmpfile();
-        if ($input === false) return null;
+        return $profile;
+    }
+
+    private static function inspect(File $file, string $mode = 'catalogue', array $pages = []): ?array {
+        if (!function_exists('proc_open') || !method_exists($file,'fopen')) return null;
+        $large = $file->getSize() > self::MAX_BYTES;
+        if ($large && ($mode !== 'catalogue' || $file->getSize()>2155872256 || !$file->isReadable()
+            || !$file->getStorage()->isLocal() || $file->isEncrypted())) return null;
+        $input = $large ? $file->fopen('rb') : tmpfile();
+        if (!is_resource($input)) return null;
+        $native=null;
         try {
-            $source = $file->fopen('rb');
-            if (!is_resource($source)) return null;
-            try {
-                $bytes = stream_copy_to_stream($source, $input, self::MAX_BYTES + 1);
-                if ($bytes === false || $bytes > self::MAX_BYTES || !fflush($input)) return null;
-            } finally {
-                fclose($source);
+            if ($large) {
+                $archives=\OCP\Server::get(\OCA\Library\Service\ArchiveCoverService::class);
+                $native=$archives->openLocalEquivalent($file,$input,existingDescriptorOnly:true);
+                if (!$native && stream_get_meta_data($input)['wrapper_type']!=='plainfile') return null;
+                $stat=fstat($input);
+                if (!$stat || $stat['size']!==$file->getSize() || !stream_get_meta_data($input)['seekable']) return null;
+                $path='/proc/self/fd/3';
+            } else {
+                $source=$file->fopen('rb');
+                if (!is_resource($source)) return null;
+                try {
+                    $bytes=stream_copy_to_stream($source,$input,self::MAX_BYTES+1);
+                    if ($bytes===false || $bytes>self::MAX_BYTES || !fflush($input)) return null;
+                } finally { fclose($source); }
+                $path=stream_get_meta_data($input)['uri'];
             }
-            $command = ['python3', '-I', '-B', __DIR__ . '/reader/document.py', '--catalogue', '--format', 'pdf', stream_get_meta_data($input)['uri']];
-            $process = proc_open($command, [0=>['file','/dev/null','r'], 1=>['pipe','w'], 2=>['file','/dev/null','w']], $pipes);
+            $command = ['python3','-I','-B',__DIR__.'/reader/document.py','--catalogue','--format','pdf',$path];
+            if ($mode !== 'catalogue') {
+                $path = stream_get_meta_data($input)['uri'];
+                $command = ['python3','-I','-B',__DIR__.'/reader/ocr_quality.py',$path,$mode];
+                if ($pages) $command[] = implode(',', array_map('intval',$pages));
+            }
+            $process = proc_open($command, [0=>['file','/dev/null','r'], 1=>['pipe','w'], 2=>['file','/dev/null','w']] + ($large ? [3=>$native ?? $input] : []), $pipes);
             if (!is_resource($process)) return null;
             try {
                 stream_set_blocking($pipes[1], false);
                 $output = '';
-                $deadline = microtime(true) + 15;
+                $deadline = microtime(true) + ($mode === 'catalogue' ? 15 : 30);
                 while (!feof($pipes[1])) {
                     $read = [$pipes[1]];
                     $write = $except = null;
@@ -41,6 +68,7 @@ final class DocumentReader {
                     $output .= $chunk;
                 }
                 $result = json_decode($output, true);
+                if ($mode !== 'catalogue' && is_array($result)) $result['sha256'] = hash_file('sha256',$path);
                 return is_array($result) ? $result : null;
             } finally {
                 fclose($pipes[1]);
@@ -48,6 +76,7 @@ final class DocumentReader {
                 proc_close($process);
             }
         } finally {
+            if (is_resource($native)) fclose($native);
             fclose($input);
         }
     }

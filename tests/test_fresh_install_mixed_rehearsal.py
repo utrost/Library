@@ -116,10 +116,18 @@ def test_basic_smoke_uses_pinned_playwright_chrome():
     assert 'CHROME_BIN="${CHROME_BIN:-$playwright_chrome_bin}"' in script
 
 
-def test_mixed_fixture_explicitly_seeds_unresolved_language(tmp_path):
+def test_mixed_fixture_seeds_language_review_and_one_searchable_epub(tmp_path):
+    import zipfile
     from xml.etree import ElementTree
     generator = ROOT / "scripts/generate-mixed-publications.py"
-    subprocess.run(["python3", str(generator), str(tmp_path), "8", "--language-review"], check=True)
+    title = "Asterism Field Guide"
+    subprocess.run(["python3", str(generator), str(tmp_path), "8", "--language-review", "--search-title", title], check=True)
     languages = [ElementTree.parse(path).findtext(".//{http://purl.org/dc/elements/1.1/}language") for path in sorted(tmp_path.glob("*.opf"))]
     assert languages.count("3ng") == 1
     assert len(languages) == 2
+    titles = []
+    for path in tmp_path.glob("*.epub"):
+        with zipfile.ZipFile(path) as book:
+            package = ElementTree.fromstring(book.read("OEBPS/content.opf"))
+            titles.append(package.findtext(".//{http://purl.org/dc/elements/1.1/}title"))
+    assert titles.count(title) == 1

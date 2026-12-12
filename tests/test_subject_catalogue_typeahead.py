@@ -1,4 +1,4 @@
-from release_metadata import CURRENT_VERSION, CURRENT_ASSET_VERSION
+from release_metadata import CURRENT_ASSET_BASENAME, ASSET_REVISION
 from pathlib import Path
 import re
 
@@ -24,7 +24,7 @@ def test_subject_suggestions_route_controller_and_lazy_state_contract():
 
 
 def test_subject_suggestions_use_normalized_index_and_do_not_eager_load_all_subjects():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     facets = service.split("private function catalogueFacets", 1)[1].split("private function facetFiltersFor", 1)[0]
     method = service.split("public function subjectSuggestions", 1)[1].split("public function yearSuggestions", 1)[0]
     helper = service.split("private function indexedSuggestionValues", 1)[1].split("private function indexedFacetValues", 1)[0]
@@ -64,7 +64,7 @@ def test_current_typeahead_bundle_uses_the_cache_busted_asset_basename():
     controller = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
     template = (ROOT / "templates" / "main.php").read_text()
 
-    assert "-compact-list-table-cover-96-fit-v8`" in build
-    assert f"library-main-{CURRENT_ASSET_VERSION}-compact-list-table-cover-96-fit-v8" in controller
-    assert f"library-vue-{CURRENT_ASSET_VERSION}-compact-list-table-cover-96-fit-v8" in controller
-    assert f'data-library-main-script="library-main-{CURRENT_ASSET_VERSION}-compact-list-table-cover-96-fit-v8"' in template
+    assert f"-{ASSET_REVISION}`" in build
+    assert f"library-main-{CURRENT_ASSET_BASENAME}" in controller
+    assert f"library-vue-{CURRENT_ASSET_BASENAME}" in controller
+    assert f'data-library-main-script="library-main-{CURRENT_ASSET_BASENAME}"' in template

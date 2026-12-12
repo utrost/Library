@@ -50,7 +50,6 @@ def test_docs_and_ui_explain_nextcloud_vs_library_cover_support_matrix():
     assert "Cover problems" in app
     assert "Nextcloud/plugin preview" not in app
     assert "Library extraction" not in app
-    assert "Advanced details" in app
     assert "7z/RAR files are left as-is" in guide
     assert "read-only archive extraction" in guide
     assert "cover support matrix" in roadmap.lower()

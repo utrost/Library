@@ -13,7 +13,7 @@ use Throwable;
 final class PublicationMetadataService {
     // Bump for any output-affecting extractor or normalization change, sidecar precedence
     // change, filename/folder interpretation change, or ItemService candidate mapping change.
-    public const PIPELINE_REVISION = 'metadata-pipeline-v13';
+    public const PIPELINE_REVISION = 'metadata-pipeline-v14';
 
     // realistic fixture notes: encoded PDF info dictionaries, CBZ without ComicInfo.xml, nested ComicInfo.xml, sidecar collisions.
     private ?string $lastError = null;
@@ -29,6 +29,8 @@ final class PublicationMetadataService {
                 $this->observeNode($file, $rootId),
                 $sidecar === null ? null : $this->observeNode($sidecar, $rootId),
             );
+        } catch (\OCP\Files\StorageNotAvailableException|\OCP\Files\ConnectionLostException|\OCP\DB\Exception $e) {
+            throw $e;
         } catch (Throwable) {
             return null;
         }
@@ -81,6 +83,8 @@ final class PublicationMetadataService {
                 if (!isset($sidecarMetadata['authors'])) unset($embeddedMetadata['authors']);
             }
             return $this->validateScannerFields($this->validateScannerAuthors(array_merge($filenameMetadata, $embeddedMetadata, $sidecarMetadata), $file), $file);
+        } catch (\OCP\Files\StorageNotAvailableException|\OCP\Files\ConnectionLostException|\OCP\DB\Exception $e) {
+            throw $e;
         } catch (Throwable $e) {
             $this->lastError = $this->safeMetadataExtractionError($e, $file);
             return [];
@@ -113,12 +117,14 @@ final class PublicationMetadataService {
             if ($extension === 'pdf' || $mimeType === 'application/pdf') {
                 return (new PdfInfoMetadataExtractor())->extract($file);
             }
-            if ($extension === 'cbz' || $mimeType === 'application/comicbook+zip' || $mimeType === 'application/x-cbz') {
+            if (in_array($extension, ['cbr', 'cbz'], true) || $mimeType === 'application/comicbook+zip' || $mimeType === 'application/x-cbz') {
                 $extractor = new CbzComicInfoMetadataExtractor();
                 $metadata = $extractor->extract($file);
                 $this->lastError = $extractor->getLastError();
                 return $metadata;
             }
+        } catch (\OCP\Files\StorageNotAvailableException|\OCP\Files\ConnectionLostException|\OCP\DB\Exception $e) {
+            throw $e;
         } catch (Throwable $e) {
             $this->lastError = $this->safeMetadataExtractionError($e, $file);
             return [];
@@ -165,7 +171,7 @@ final class PublicationMetadataService {
         $metadata['_rejectedFields']=$rejected;
         $diagnostic=SafeDiagnostics::fromThrowable('metadata_fields_invalid',
             'Some source metadata exceeds field limits. Other fields were retained. Review the rejected fields.',
-            new \InvalidArgumentException('Unsupported scanner fields: '.implode(', ',array_keys($rejected))),
+            new \InvalidArgumentException('Source metadata failed field validation: '.implode(', ',array_keys($rejected))),
             ['fileId'=>$file->getId(),'path'=>$file->getPath(),'extension'=>strtolower(pathinfo($file->getName(),PATHINFO_EXTENSION))]);
         SafeDiagnostics::log($diagnostic);
         $this->lastError ??= SafeDiagnostics::publicText($diagnostic);

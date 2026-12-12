@@ -6,6 +6,7 @@ namespace OCA\Library\Controller;
 
 use OCA\Library\Http\SharedBookDownloadResponse;
 use OCA\Library\Reader\DefaultNextcloudFileProvider;
+use OCA\Library\Reader\ReadingActivity;
 use OCA\Library\Service\CoverThumbnailService;
 use OCA\Library\Service\RootService;
 use OCA\Library\Service\RootShareService;
@@ -39,6 +40,8 @@ final class RootShareController extends Controller {
         private SecurityAuditLogger $audit,
         private IPreview $preview,
         private CoverThumbnailService $thumbnails,
+        private ReadingActivity $readingActivity,
+        private \OCP\Files\IRootFolder $root,
     ) {
         parent::__construct($appName, $request);
     }
@@ -129,8 +132,9 @@ final class RootShareController extends Controller {
             $this->audit->info('library.root_share.grant', $uid, 'grant', 'root_share', 'success', ['target_id' => (int)$grant['id']]);
             return $this->redirect('shared');
         } catch (\InvalidArgumentException $error) {
-            $this->audit->warning('library.root_share.grant', $uid, 'grant', 'root_share', 'rejected', ['reason' => $error->getMessage()]);
-            return $this->redirect($this->grantErrorCode($error->getMessage()));
+            $reason = $this->grantErrorCode($error->getMessage());
+            $this->audit->warning('library.root_share.grant', $uid, 'grant', 'root', 'rejected', ['target_id' => $rootId, 'reason' => $reason]);
+            return $this->redirect($reason);
         } catch (\Throwable $error) {
             $this->logger->error('Could not grant Library access', ['exception_class' => get_class($error)]);
             if ($error instanceof \RuntimeException && $error->getMessage() === 'file_share_cleanup_pending') {
@@ -208,13 +212,23 @@ final class RootShareController extends Controller {
             && preg_match('/[\p{Cc}]/u', $search) !== 1
             && mb_strlen($search) <= 100 && ($search === '' || mb_strlen($search) >= 3) ? $search : '';
         $libraryOnly = ($grant['access_mode'] ?? 'files') === 'library_only';
+        $format = strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION));
         return $this->page([
             'view' => 'book', 'grantId' => $grantId, 'book' => $book,
+            'readingActivities' => $this->readingActivity->readersForItem($uid, $itemId, $grantId, $book['format']),
+            'itemBase' => $this->urls->linkToRoute('library.item.update', ['itemId'=>$itemId]),
             'backUrl' => $this->shelfUrl($grantId, $this->cursor(), $search),
             'coverUrl' => $this->urls->linkToRoute('library.root_share.cover', ['grantId' => $grantId, 'itemId' => $itemId]),
+            'pairingUrl' => isset(\OCA\Library\Reader\ReadingFileAccess::FORMATS[$format])
+                ? $this->urls->linkToRoute('library.reader_connection.pairing', ['itemId' => $itemId, 'grant' => $grantId]) : null,
+            'downloadUrl' => $libraryOnly ? null : $this->files->getDownloadUrl(
+                $uid, $this->root->getUserFolder($uid)->getRelativePath($file->getPath())),
             'openUrl' => $libraryOnly
                 ? $this->urls->linkToRoute('library.root_share.content', ['grantId' => $grantId, 'itemId' => $itemId])
                 : $this->files->getOpenUrl((int)$file->getId()),
+            'readUrl' => ($format === 'epub' || in_array($format, \OCA\Library\Reader\FixedPageSource::FORMATS, true))
+                ? $this->urls->linkToRoute($format === 'epub' ? 'library.reader.show' : 'library.fixed_reader.show',['itemId'=>$itemId,'grant'=>$grantId,
+                    'readerReturnTo'=>$this->shelfUrl($grantId,$this->cursor(),$search) . '#library-result-' . $itemId]) : null,
             'libraryOnly' => $libraryOnly,
         ]);
     }
@@ -240,7 +254,10 @@ final class RootShareController extends Controller {
     #[NoAdminRequired]
     #[NoCSRFRequired]
     public function cover(int $grantId, int $itemId): DataDownloadResponse {
-        $uid = $this->session->getUser()?->getUID() ?? '';
+        return $this->coverForRecipient($this->session->getUser()?->getUID() ?? '', $grantId, $itemId);
+    }
+
+    public function coverForRecipient(string $uid, int $grantId, int $itemId): DataDownloadResponse {
         $lease = $this->sharing->leaseBookFile($uid, $grantId, $itemId);
         if ($lease === null) {
             return new DataDownloadResponse('', 'unavailable', 'application/octet-stream', 404, ['Cache-Control' => 'private, no-store']);

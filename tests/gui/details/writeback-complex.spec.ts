@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { login, collectBrowserFailures, assertKnownNextcloudLoginFailuresAndClear, attachCheckpoint, requiredEnvironment } from '../fixtures/nextcloud'
 
-for (const suffix of ['', ' @mobile']) test('complex EPUB fields identify the conflict and allow another field preview' + suffix, async ({ page }, info) => {
+for (const suffix of ['', ' @mobile']) test('complex EPUB fields identify the conflict and allow another field preview' + suffix, { tag: '@dedicated-fixture' }, async ({ page }, info) => {
   const fixture = JSON.parse(readFileSync(requiredEnvironment('PW_CURATION_HTTP_FIXTURE'), 'utf8'))
   expect(requiredEnvironment('PW_USER')).toBe(fixture.owner)
   expect(fixture.owner).toMatch(/^library-http-owner-/)
@@ -12,8 +12,13 @@ for (const suffix of ['', ' @mobile']) test('complex EPUB fields identify the co
   await login(page)
   assertKnownNextcloudLoginFailuresAndClear(failures)
   await page.goto(`/apps/library/?details=${fixture.complexBookId}&edit=1`)
+  const moreActions = page.locator('.library-full-details-actions').getByText('More actions', { exact: true })
+  await moreActions.click()
   const source = page.getByRole('link', { name: 'Download source', exact: true })
+  await expect(source).toBeVisible()
+  await expect(source).toHaveAttribute('download', '')
   const sourceURL = (await source.getAttribute('href'))!
+  await moreActions.click()
   const sourceHash = async () => {
     const response = await page.request.get(sourceURL)
     expect(response.status()).toBe(200)

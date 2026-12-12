@@ -12,6 +12,7 @@ namespace OCP\Files {
 namespace {
     require_once __DIR__ . '/../../lib/Metadata/OpfEpubMetadataExtractor.php';
     require_once __DIR__ . '/../../lib/Metadata/PdfInfoMetadataExtractor.php';
+    require_once __DIR__ . '/../../lib/WriteBack/EpubMetadataWriter.php';
 
     use OCA\Library\Metadata\OpfEpubMetadataExtractor;
     use OCA\Library\Metadata\PdfInfoMetadataExtractor;

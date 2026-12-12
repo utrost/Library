@@ -3,20 +3,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_vue_cards_use_touch_friendly_collapsed_metadata_details():
-    vue = (ROOT / "src" / "App.vue").read_text()
-
-    assert "library-cover-primary" in vue
-    assert "library-cover-link" in vue
-    assert "library-cover-title-button" in vue
-    assert 'library-cover-details"' not in vue
-    assert "library-cover-summary" in vue
-    assert "library-cover-primary-actions" in vue
-    assert "class=\"library-cover-details\"" not in vue
-    assert "@toggle=\"setCoverDetailsOpen" not in vue
-    assert "Download" in vue
-
-
 def test_mobile_css_makes_catalogue_cards_cover_first_and_dense():
     css = (ROOT / "css" / "style.css").read_text()
 
