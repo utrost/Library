@@ -14,7 +14,7 @@ import BookActivity from './BookActivity.vue'
 import OcrWorkbench from './OcrWorkbench.vue'
 import WriteBack from './WriteBack.vue'
 import ClassificationPicker from './ClassificationPicker.vue'
-import { metadataSaveBody, useMetadataDraft } from '../metadata-draft.js'
+import { metadataLines, metadataSaveBody, useMetadataDraft } from '../metadata-draft.js'
 import { reviewPdfTitle } from '../book-title-review.js'
 import { rustreaderLink } from '../rustreader-link.js'
 import ScannerEvidence from './ScannerEvidence.vue'
@@ -127,7 +127,7 @@ const subjects = computed(() => {
 })
 const headerFacts = computed(() => {
   const book = item.value
-  const languages = lines(languageText(book.language)).map(code => {
+  const languages = metadataLines(languageText(book.language)).map(code => {
     try { return new Intl.DisplayNames([document.documentElement.lang || 'en'], { type: 'language' }).of(code) }
     catch { return code }
   })
@@ -164,11 +164,13 @@ async function readSummary() {
   document.getElementById('library-edit-details')?.focus()
 }
 const reviewing = ref(false)
+const editorBlocked = computed(() => reviewing.value || needsReload.value)
+const editorBusy = computed(() => busy.value || editorBlocked.value)
 const reviewController = new AbortController()
 onBeforeUnmount(() => reviewController.abort())
 
 async function finishReview() {
-  if (!incoming.value || busy.value || reviewing.value || needsReload.value) return
+  if (!incoming.value || editorBusy.value) return
   if (dirty.value && !document.getElementById('library-full-details-metadata-form')?.reportValidity()) return
   reviewing.value = true
   error.value = ''
@@ -339,7 +341,6 @@ function listText(value) {
 function languageText(value) {
   return Array.isArray(value) ? value.join('\n') : String(value || '').split(/[;,\n]+/).map(v => v.trim()).filter(Boolean).join('\n')
 }
-function lines(value) { return String(value || '').split('\n').map(v => v.trim()).filter(Boolean) }
 
 const authorsApi = generateUrl('/apps/library/api/authors')
 async function authorRequest(path, body = null, signal = null) {
@@ -837,7 +838,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
     <p v-if="feedback" role="status" class="library-full-details-feedback">{{ feedback }}</p>
     <p v-if="item?.markedForDeletionAt" role="status" class="library-full-details-feedback">{{ t('library', 'Marked for deletion in Library. The file remains in Nextcloud Files.') }} <button type="button" class="button secondary" :disabled="busy" @click="markBookForDeletion(false)">{{ t('library', 'Undo mark') }}</button></p>
     <template v-if="item && context">
-      <header class="library-full-details-hero" :class="{ 'is-editing': editingDetails }" :inert="reviewing || needsReload">
+      <header class="library-full-details-hero" :class="{ 'is-editing': editingDetails }" :inert="editorBlocked">
         <div class="library-full-details-cover" @paste="pastedCover">
           <div class="library-full-details-cover-frame">
             <img :src="`${item.coverUrl}${item.coverUrl.includes('?') ? '&' : '?'}view=${coverRevision}${coverRefreshRequested ? '&refresh=1' : ''}`" alt="">
@@ -919,15 +920,15 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
         <span v-if="dirty" role="status">{{ t('library', 'Unsaved book changes') }}</span>
         <div class="library-full-details-savebar-actions">
           <button v-if="needsReload" type="button" class="button secondary" :disabled="busy" @click="retryDetails">{{ t('library', 'Retry') }}</button>
-          <button v-if="dirty" type="button" class="button secondary" :disabled="busy || reviewing || needsReload" @click="discardBookChanges">{{ t('library', 'Discard changes') }}</button>
-          <button v-if="lookupApproval?.fileEligible && lookupApproval.fields.some(key => ['title','publisher','isbn','ggkey','language','publicationDate','subjects','classifications'].includes(key))" type="submit" form="library-full-details-metadata-form" name="writeFile" :disabled="busy || reviewing || needsReload">{{ t('library', 'Save and queue file sync') }}</button>
-          <button v-if="dirty" type="submit" form="library-full-details-metadata-form" class="button" :class="incoming ? 'secondary' : 'primary'" :disabled="busy || reviewing || needsReload">{{ busy ? t('library', 'Saving…') : t('library', 'Save book details') }}</button>
-          <button v-if="dirty && !lookupApproval && ['epub', 'pdf'].includes(item.extension?.toLowerCase())" type="submit" form="library-full-details-metadata-form" name="queueFileSync" class="button secondary" :disabled="busy || reviewing || needsReload">{{ t('library', 'Save and queue file sync') }}</button>
-          <button v-if="incoming" type="button" class="button primary" :disabled="busy || reviewing || needsReload" @click="finishReview">{{ reviewing ? t('library', 'Updating…') : dirty ? t('library', 'Save, mark reviewed and next') : t('library', 'Mark reviewed and next') }}</button>
+          <button v-if="dirty" type="button" class="button secondary" :disabled="editorBusy" @click="discardBookChanges">{{ t('library', 'Discard changes') }}</button>
+          <button v-if="lookupApproval?.fileEligible && lookupApproval.fields.some(key => ['title','publisher','isbn','ggkey','language','publicationDate','subjects','classifications'].includes(key))" type="submit" form="library-full-details-metadata-form" name="writeFile" :disabled="editorBusy">{{ t('library', 'Save and queue file sync') }}</button>
+          <button v-if="dirty" type="submit" form="library-full-details-metadata-form" class="button" :class="incoming ? 'secondary' : 'primary'" :disabled="editorBusy">{{ busy ? t('library', 'Saving…') : t('library', 'Save book details') }}</button>
+          <button v-if="dirty && !lookupApproval && ['epub', 'pdf'].includes(item.extension?.toLowerCase())" type="submit" form="library-full-details-metadata-form" name="queueFileSync" class="button secondary" :disabled="editorBusy">{{ t('library', 'Save and queue file sync') }}</button>
+          <button v-if="incoming" type="button" class="button primary" :disabled="editorBusy" @click="finishReview">{{ reviewing ? t('library', 'Updating…') : dirty ? t('library', 'Save, mark reviewed and next') : t('library', 'Mark reviewed and next') }}</button>
         </div>
       </div>
 
-      <div v-if="editingDetails" class="library-full-details-main" :inert="reviewing || needsReload">
+      <div v-if="editingDetails" class="library-full-details-main" :inert="editorBlocked">
         <section class="library-full-details-card" aria-labelledby="library-full-details-metadata">
           <h2 id="library-full-details-metadata">{{ t('library', 'Book details') }}</h2>
           <form id="library-full-details-metadata-form" @submit.prevent="saveMetadata(saveIntent($event.submitter?.name))">
@@ -1045,10 +1046,10 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
         </section>
       </div>
 
-      <MetadataLookup class="library-full-details-lookup" :inert="reviewing || needsReload" :options="context.lookupOptions" :item="item" :draft="draft"
+      <MetadataLookup class="library-full-details-lookup" :inert="editorBlocked" :options="context.lookupOptions" :item="item" :draft="draft"
         :base-url="itemBase" :request-token="requestToken" :disabled="busy" :staged="lookupApproval !== null" :can-save="!dirty" @stage="stageLookup" />
 
-      <div class="library-full-details-columns" :inert="reviewing || needsReload">
+      <div class="library-full-details-columns" :inert="editorBlocked">
         <section v-if="!editingDetails && item.description" class="library-full-details-card">
           <h2>{{ t('library', 'Description') }}</h2>
           <p style="white-space: pre-line">{{ item.description }}</p>

@@ -882,7 +882,7 @@ function closeNamingRules() {
     historyMode: 'none',
   })
 }
-const { selectedItemIds, selectedItemIdSet, selectedEntries, visibleSelectedCount, toggleItemSelection,
+const { selectedItemIds, isSelected, selectedEntries, visibleSelectedCount, toggleItemSelection,
   clearSelection, selectVisibleItems, removeDeleted, replaceSelection, appendSelectedItemIds } = useCatalogueSelection(items)
 function deletionTarget(id, title) {
   return { id: Number(id), title, url: generateUrl('/apps/library/items/{id}/deletion', { id }) }
@@ -2747,8 +2747,8 @@ async function toggleStar(item, event) {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="item in items" :key="item.id" class="library-catalogue-list-row" :class="{ 'library-catalogue-list-row--selected': selectedItemIdSet.has(Number(item.id)), 'library-catalogue-list-row--open': sidebarOpen && Number(sidebarRequestedId) === Number(item.id) }">
-            <td class="library-catalogue-list-selection"><label class="library-item-selection"><input type="checkbox" :checked="selectedItemIdSet.has(Number(item.id))" :aria-label="`${t('library', 'Select publication')}: ${item.title}`" @change="toggleItemSelection(item.id, $event.currentTarget.checked)"></label></td>
+          <tr v-for="item in items" :key="item.id" class="library-catalogue-list-row" :class="{ 'library-catalogue-list-row--selected': isSelected(item.id), 'library-catalogue-list-row--open': sidebarOpen && Number(sidebarRequestedId) === Number(item.id) }">
+            <td class="library-catalogue-list-selection"><label class="library-item-selection"><input type="checkbox" :checked="isSelected(item.id)" :aria-label="`${t('library', 'Select publication')}: ${item.title}`" @change="toggleItemSelection(item, $event.currentTarget.checked)"></label></td>
             <td class="library-catalogue-list-cover-cell"><a class="library-catalogue-list-cover" :href="detailsLink(item.detailsUrl)" :aria-label="`${t('library', 'Details')}: ${item.title}`"><img :src="catalogueCoverUrl(item.coverUrl)" alt="" loading="lazy" decoding="async"></a></td>
             <th scope="row" class="library-catalogue-list-title-cell"><a class="library-cover-title-button library-catalogue-list-title" :href="detailsLink(item.detailsUrl)"><bdi class="library-bidi-human" dir="auto">{{ item.title }}</bdi></a><a v-if="duplicateHints[item.id]?.count" class="library-duplicate-badge" :href="`${catalogueRootUrl}?duplicates=1&bookId=${item.id}`">{{ t('library', 'Possible duplicates') }} · {{ duplicateHints[item.id].count }}{{ duplicateHints[item.id].status === 'partial' ? '+' : '' }}</a></th>
             <td class="library-catalogue-list-creators"><bdi v-if="item.creators" class="library-bidi-human" dir="auto">{{ item.displayCreators ?? item.creators }}</bdi><span v-else :aria-label="t('library', 'Unknown')">—</span></td>
@@ -2762,8 +2762,8 @@ async function toggleStar(item, event) {
       </table>
     </div>
     <div v-else-if="items.length > 0" class="library-cover-gallery" :class="coverGalleryClasses">
-      <article v-for="item in items" :key="item.id" class="library-cover-card" :class="{ 'library-cover-card--selected': selectedItemIdSet.has(Number(item.id)), 'library-cover-card--open': sidebarOpen && Number(sidebarRequestedId) === Number(item.id) }">
-        <label class="library-item-selection"><input type="checkbox" :checked="selectedItemIdSet.has(Number(item.id))" :aria-label="`${t('library', 'Select publication')}: ${item.title}`" @change="toggleItemSelection(item.id, $event.currentTarget.checked)"></label>
+      <article v-for="item in items" :key="item.id" class="library-cover-card" :class="{ 'library-cover-card--selected': isSelected(item.id), 'library-cover-card--open': sidebarOpen && Number(sidebarRequestedId) === Number(item.id) }">
+        <label class="library-item-selection"><input type="checkbox" :checked="isSelected(item.id)" :aria-label="`${t('library', 'Select publication')}: ${item.title}`" @change="toggleItemSelection(item, $event.currentTarget.checked)"></label>
         <a :href="detailsLink(item.detailsUrl)" class="library-cover-link" :aria-labelledby="`library-details-action-${item.id} library-card-title-${item.id}`">
           <span :id="`library-details-action-${item.id}`" class="hidden-visually">{{ t('library', 'Details') }}</span>
           <CatalogueCover :src="catalogueCoverUrl(item.coverUrl)" />

@@ -1,49 +1,30 @@
 import { computed, reactive, ref } from 'vue'
 
 export function useCatalogueSelection(items) {
-  const selectedItemIds = ref([])
-  const selectedItemIdSet = computed(() => new Set(selectedItemIds.value))
-  const selectionTitles = reactive(new Map())
-  const selectedEntries = computed(() => selectedItemIds.value.map(id => ({ id, title: selectionTitles.get(id) })))
-  const visibleSelectedCount = computed(() => items.value.filter(item => selectedItemIdSet.value.has(Number(item.id))).length)
+  const selection = reactive(new Map())
+  const selectedItemIds = computed(() => [...selection.keys()])
+  const selectedEntries = computed(() => Array.from(selection, ([id, title]) => ({ id, title })))
+  const visibleSelectedCount = computed(() => items.value.filter(item => isSelected(item.id)).length)
 
-  function setChecked(selected, id, checked, title) {
-    if (checked) {
-      selected.add(id)
-      if (title !== undefined) selectionTitles.set(id, title)
-    } else {
-      selected.delete(id)
-      selectionTitles.delete(id)
-    }
-  }
+  function isSelected(id) { return selection.has(Number(id)) }
 
-  function toggleItemSelection(itemId, checked) {
-    const id = Number(itemId)
-    const selected = new Set(selectedItemIds.value)
-    setChecked(selected, id, checked, items.value.find(item => Number(item.id) === id)?.title)
-    selectedItemIds.value = [...selected]
+  function toggleItemSelection(item, checked) {
+    const id = Number(item.id)
+    if (checked) selection.set(id, item.title)
+    else selection.delete(id)
   }
 
   function selectVisibleItems(event) {
-    const selected = new Set(selectedItemIds.value)
-    for (const item of items.value) setChecked(selected, Number(item.id), event.currentTarget.checked, item.title)
-    selectedItemIds.value = [...selected]
-  }
-
-  function removeSelection(ids) {
-    selectedItemIds.value = selectedItemIds.value.filter(id => !ids.has(id))
-    for (const id of ids) selectionTitles.delete(id)
+    for (const item of items.value) toggleItemSelection(item, event.currentTarget.checked)
   }
 
   function replaceSelection(ids) {
-    selectedItemIds.value = [...new Set(ids.map(Number))]
-    selectionTitles.clear()
-    for (const item of items.value) {
-      if (selectedItemIdSet.value.has(Number(item.id))) selectionTitles.set(Number(item.id), item.title)
-    }
+    const titles = new Map(items.value.map(item => [Number(item.id), item.title]))
+    selection.clear()
+    for (const id of ids.map(Number)) selection.set(id, titles.get(id))
   }
 
-  function clearSelection() { replaceSelection([]) }
+  function clearSelection() { selection.clear() }
 
   function appendSelectedItemIds(event) {
     const form = event.target
@@ -61,13 +42,13 @@ export function useCatalogueSelection(items) {
 
   function removeDeleted(ids, pagination, params) {
     const deleted = new Set(ids.map(Number))
-    removeSelection(deleted)
+    for (const id of deleted) selection.delete(id)
     if (!pagination.nextUrl && pagination.previousUrl && items.value.every(item => deleted.has(Number(item.id)))) {
       params.set('page', String(Math.max(1, Number(pagination.page) - 1)))
     }
     return deleted
   }
 
-  return { selectedItemIds, selectedItemIdSet, selectionTitles, visibleSelectedCount, toggleItemSelection,
-    clearSelection, selectVisibleItems, removeSelection, replaceSelection, selectedEntries, appendSelectedItemIds, removeDeleted }
+  return { selectedItemIds, isSelected, visibleSelectedCount, toggleItemSelection,
+    clearSelection, selectVisibleItems, replaceSelection, selectedEntries, appendSelectedItemIds, removeDeleted }
 }
