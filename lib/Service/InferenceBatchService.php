@@ -99,6 +99,11 @@ final class InferenceBatchService {
                 $write[$column] = $value;
                 if ($field === 'author') $write['creators'] = InferenceChangeSet::display('author', $value);
             }
+            if (array_intersect(['publication_date','cover_date_end'], array_keys($write))) {
+                $combined = $write + $after;
+                $end = $combined['cover_date_end'] ?? '';
+                if ($end !== '' && (empty($combined['publication_date']) || $end < $combined['publication_date'])) throw new \InvalidArgumentException('invalid_proposals');
+            }
             if (!$write) continue;
             $sources = json_decode($after['field_sources'] ?: '{}', true) ?: [];
             foreach ($review as $change) $sources[InferenceChangeSet::sourceField($change['field'])] = 'path-inference';

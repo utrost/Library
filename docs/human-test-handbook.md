@@ -1,17 +1,21 @@
 # Library human test handbook
 
+For PDF assessment, read-only shelves and FineReader return review, follow the [OCR operator guide](pdf-ocr-workflow.md).
+
 **Working through a real incoming collection in 0.4?** Use the [real-life intake and curation handbook](v0.4-field-test-handbook.md): connect the actual folder to your normal account, index it, work through Review and organise, keep useful corrections and check results as you go. The isolated regression and technical acceptance checks remain below.
 
 ## Current developer checkpoint
 
-**0.4.0-alpha.9** is installed on developer NC34. Start in All publications to check the reading summary, or open a pending book from Incoming to review and advance. Use Home to resume that queue. The [field handbook](v0.4-field-test-handbook.md) covers selections, pins, review and sharing. The [signed-package verification record](ux-alpha9-verification.md) lists the exact build and checks. Use disposable local files for write-back trials.
+The signed development build at `8a8b3058` (`0.4.0-rc.2`) passed the Nextcloud 34 upgrade and PDF OCR round trip. To repeat the sync check, send a small batch, compare the returns, then open a kept copy from Book Details and check it again on the Mac. Use a disposable duplicate for replacement and restoration. [Installed sync verification](pdf-ocr-workflow.md#installed-sync-verification)
+
+Start in All publications to check the reading summary, or open a pending book from Incoming to review and advance. Use Home to resume that queue. The [field handbook](v0.4-field-test-handbook.md) covers selections, pins, review and sharing.
 
 When repeating browser checks after restarting disposable containers, refresh their assigned port and trusted-domain configuration. Seed at least one **To read** book before asserting a populated native Dashboard. New test accounts may show Nextcloud's welcome dialog; dismiss it for those accounts and use Library as their landing page, leaving instance-wide settings unchanged. For repeated EPUB restores, wait for the active operation to finish and compare original bytes; an older “Original restored” entry is insufficient.
 
 ## Development: selected-book metadata lookup
 
-Alpha.9 is installed on developer NC34. See the
-[current signed-package verification record](ux-alpha9-verification.md) and the
+See the
+[alpha.9 signed-package verification record](ux-alpha9-verification.md) and the
 [workflow and limitations](bulk-metadata-lookup.md). On a disposable catalogue,
 select two books and open **Find book details**; repeat from a personal list.
 Verify the default is **Fill missing fields**, providers reflect configuration,
@@ -417,7 +421,7 @@ The three covers are stable examples, not a complete bibliography. Open the auth
 
 Use disposable files in an isolated test account. Do not use valuable library books for this case.
 
-1. Open a fixture through a filtered catalogue or author/series directory. Stage a title edit, then choose **Delete book**. Check the exact file paths in the confirmation. Cancel or press Escape: the file and unsaved draft must remain.
+1. Open a fixture through a filtered catalogue or author/series directory. Stage a title edit, then expand **More actions** and choose **Delete book**. Check the exact file paths in the confirmation. Cancel or press Escape: the file and unsaved draft must remain.
 2. Confirm deletion. The source file and exclusive OPF should disappear; an empty immediate parent should disappear too. Return to the original list/search and expect **Book deleted.** No metadata Save request should occur.
 3. With EPUB and PDF sharing an OPF, delete one format. The remaining format and shared OPF must survive, and the dialog must explain that the OPF is retained.
 4. Leave `cover.jpg`, a hidden file or any other file in the parent. The folder and companion file must survive. Configured shelf/root folders and mount roots are always retained.
@@ -645,6 +649,12 @@ bash scripts/smoke-curation-upgrade.sh
 
 Repeat with `sqlite` and `pgsql`; use `NC_VERSION` for the Nextcloud version under test. The harness keeps evidence private and removes its fixture unless `LIBRARY_KEEP_FIXTURE=1` is set. `scripts/smoke-curation-concurrency.sh` requires `LIBRARY_LISTS_CONTAINER`; `scripts/smoke-curation-transfer.sh` requires distinct labelled `LIBRARY_TRANSFER_SOURCE` and `LIBRARY_TRANSFER_TARGET` containers. Both use synthetic files only.
 
+The fresh-install rehearsal runs the journeys supported by its four-format catalogue. Tests tagged `@dedicated-fixture` require the accounts, worker scripts, publication variants or optional apps described below. Running those specs directly checks their prerequisites.
+
+CI creates separate Nextcloud instances for Incoming and curation. Run `bash scripts/smoke-dedicated-browser.sh incoming` to exercise a 60-PDF review queue, or `bash scripts/smoke-dedicated-browser.sh curation` to exercise linked reading notes, multiple-title EPUB writeback and German layouts. Each command seeds its own instance, runs desktop and mobile browsers, and removes its generated accounts and files with the container.
+
+For the scale rehearsal, open **Actions → CI → Run workflow** and select the large-catalogue option, or run `bash scripts/smoke-dedicated-browser.sh scale` locally. The first fixture measures Incoming, filtering and Home on 100,000 metadata records. The second fixture indexes 5,000 generated EPUBs, applies and undoes an organisation job, and opens page 100 of the review with 50 rows per page. Browser timing samples and screenshots are retained in the Playwright reports. The standalone boundary script defaults to PDF for the original PDF rehearsal.
+
 The focused GUI suites include `tests/gui/details/curation-alpha6.spec.ts` and `curation-scale.spec.ts`. The former requires the fixture's explicit Playwright environment and installed PHP worker helper; the latter requires the synthetic scale account and `PW_SCALE_FIXTURE=1`. Do not point either at a personal catalogue. Provider browser tests require their deterministic seeded receipts and must not make live provider calls by accident.
 
 Additional repeatable fixtures:
@@ -659,3 +669,19 @@ Additional repeatable fixtures:
 - `curation-boundary.spec.ts` requires `PW_CURATION_BOUNDARY_FIXTURE` pointing to the retained boundary fixture. It records cold navigation and repeated page timings without pixel-match assertions. `metadata/lookup-editions.spec.ts` requires deterministic receipts from `tests/php/lookup_editions_browser_fixture.php`, never live provider traffic.
 
 Keep source-install evidence separate from release-package hashes, integrity checks and deployment evidence. A future signed candidate must repeat its required acceptance checks; these development runs do not replace that step.
+
+### Standalone reader and reading-app acceptance
+
+Use synthetic accounts and the EPUB 2 and EPUB 3 fixtures. Record the Nextcloud, database, browser and reader versions with the tested build. For a release candidate, rerun these journeys on the exact packaged archive and record its SHA-256. A development-build result applies to that build.
+
+1. Run `bash scripts/smoke-reader-journey.sh`. The harness creates a disposable installation with companion readers disabled, a read-only Local mount and two different grants. It tests opening, desktop-to-phone resume, filtering, return to the same results, checkpoint conflicts and revocation. Check all seven original EPUB checksums and the initial scan-job count at the end. On the two image-only opening pages, use a screen reader to locate the named graphic and use the keyboard to turn to the next chapter and back. `NC_VERSION`, `LIBRARY_LISTS_IMAGE`, `LIBRARY_LISTS_DATABASE` and `LIBRARY_READER_RESULT_DIR` select the host version, image, database and screenshot directory.
+2. Open **Bridge** on desktop and stop at passage 50. Wait for the save, close the reader, and open the same book in another signed-in browser or Android emulator. Check the first visible passage. Rotate Android, change line spacing, and use the network inspector to check that reflow alone sends zero chapter or position requests. Check keyboard focus, zoom and spoken labels at the settings and chapter controls. [Accessibility checks and results](reader-accessibility.md)
+3. Give each disposable OPDS client its own registered app password. Browse, search for a fixture title and an absent title, download the EPUB and compare its SHA-256. As the recipient, revoke a grant while the client is open and repeat the feed, cover and acquisition requests. Test large transfers and ranges with the OPDS fixture. [Client instructions and evidence](reader-device-compatibility.md) · [Reading apps setup](reading-apps.md)
+4. Pair two synthetic copies in stock KOReader under the same account. Read on one device, pull on the other, then advance both while disconnected. Reconnect, review a conflict, restore an earlier place and pull again. Repeat after moving the file, replacing the edition, removing the grant and clearing activity. Transfer a curation archive between two disposable databases. Compare the recovered locations and confirm that device credentials and grants require fresh setup. [State and restore](reading-state.md)
+5. Measure first readable paint, illustration readiness, source streams and authenticated OPDS browse/search on separate small and large catalogues. Keep room for unavailable source files, unsupported formats and cached rendering. Record sample counts, outliers, the working set and database backend. [Measurement procedure](reader-performance.md)
+
+### Provider enrichment and file recovery
+
+Use a writable local EPUB and PDF with disposable content. Record the originals' checksums. Enable the provider under Administration → Library and note today's request count. In Book details, choose an edition, stage a publisher or LoC classification and choose **Save to catalogue and file**. Once cron runs, verify the file result under **Lookup change history**. Reopen the source from Files or import a copy and compare the embedded fields. Restore the original and compare its checksum.
+
+Repeat with an account that can read a source but cannot update it. Confirm catalogue editing is available. For a bulk selection, compare the eligible-file and catalogue-only counts before applying. With a small provider budget, observe the scheduled retry time and confirm that cache hits and file retries leave usage unchanged.

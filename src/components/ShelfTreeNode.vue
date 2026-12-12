@@ -26,11 +26,11 @@ async function loadChildren() {
     const response = await fetch(`${props.childrenUrl}?${params}`, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
     if (!response.ok) throw new Error('Shelf children request failed')
     const payload = await response.json()
-    const nodes = Array.isArray(payload?.nodes) ? payload.nodes : []
-    children.value.push(...nodes)
+    if (!Array.isArray(payload?.nodes)) throw new Error('Invalid shelf children response')
+    children.value.push(...payload.nodes)
     hasMore.value = payload?.hasMore === true
     nextOffset.value = Number.isInteger(payload?.nextOffset) ? payload.nextOffset : children.value.length
-    loaded.value = !hasMore.value
+    loaded.value = true
   } catch {
     loadFailed.value = true
   } finally {
@@ -41,16 +41,20 @@ async function loadChildren() {
 
 <template>
   <li class="library-shelf-tree-node">
-    <button v-if="node.hasChildren" type="button" class="library-shelf-tree-toggle" :aria-expanded="String(expanded)" :aria-label="expanded ? t('library', 'Collapse {folder}', { folder: node.label }) : t('library', 'Expand {folder}', { folder: node.label })" @click="toggle">{{ expanded ? '−' : '+' }}</button>
+    <button v-if="expanded || children.length || (!loaded && node.hasChildren !== false)" type="button" class="library-shelf-tree-toggle" :aria-expanded="String(expanded)" :aria-label="expanded ? t('library', 'Collapse {folder}', { folder: node.label }) : t('library', 'Expand {folder}', { folder: node.label })" @click="toggle">{{ expanded ? '−' : '+' }}</button>
     <a class="library-shelf-summary-card" :href="node.url">
       <span class="library-shelf-summary-title"><strong><bdi dir="auto">{{ node.label }}</bdi></strong><span>{{ node.itemCount === null ? t('library', 'Counting…') : n('library', '%n item', '%n items', Number(node.itemCount || 0)) }}</span></span>
       <small class="library-muted"><bdi dir="auto">{{ node.path }}</bdi></small>
     </a>
     <small v-if="loading" role="status" class="library-muted">{{ t('library', 'Loading folders…') }}</small>
-    <small v-else-if="loadFailed" role="status" class="library-muted">{{ t('library', 'Could not load folders.') }}</small>
+    <p v-else-if="expanded && loadFailed" class="library-muted">
+      <small role="status">{{ t('library', 'Could not load folders.') }}</small>
+      <button type="button" class="library-shelf-tree-load-more" @click="loadChildren">{{ t('library', 'Retry') }}</button>
+    </p>
+    <small v-else-if="expanded && loaded && !children.length" role="status" class="library-muted">{{ t('library', 'No subfolders') }}</small>
     <ul v-if="expanded && children.length" class="library-shelf-tree">
       <ShelfTreeNode v-for="child in children" :key="child.id" :node="child" :children-url="childrenUrl" />
     </ul>
-    <button v-if="expanded && hasMore" type="button" class="library-shelf-tree-load-more" :disabled="loading" @click="loadChildren">{{ t('library', 'Load more folders') }}</button>
+    <button v-if="expanded && hasMore && !loadFailed" type="button" class="library-shelf-tree-load-more" :disabled="loading" @click="loadChildren">{{ t('library', 'Load more folders') }}</button>
   </li>
 </template>

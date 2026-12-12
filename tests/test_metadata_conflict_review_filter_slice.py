@@ -17,7 +17,7 @@ def test_scanner_conflict_review_filter_is_exposed_in_catalogue_state_and_vue():
 
 
 def test_item_service_marks_and_filters_items_with_stored_scanner_candidate_conflicts():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
 
     assert "scannerConflicts" in service
     assert "private function itemHasScannerConflict(array $item): bool" in service

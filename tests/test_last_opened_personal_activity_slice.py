@@ -21,7 +21,7 @@ def test_last_opened_has_schema_route_and_service_boundary():
     assert "markOpened" not in open_method
     record_method = controller.split("public function recordOpen", 1)[1].split("public function update", 1)[0]
     assert "markOpened" in record_method
-    assert "getAbsoluteURL('/f/' . (int)$item['fileId'])" in open_method
+    assert "getAbsoluteURL('/f/' . $file->getId())" in open_method
 
 
 def test_read_links_route_through_library_but_files_and_download_do_not_mark_opened():
@@ -45,7 +45,7 @@ def test_catalogue_supports_recently_opened_sort_and_filter_preservation():
     item_controller = (ROOT / "lib" / "Controller" / "ItemController.php").read_text()
     tag_controller = (ROOT / "lib" / "Controller" / "TagController.php").read_text()
     cover_controller = (ROOT / "lib" / "Controller" / "CoverController.php").read_text()
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     vue = (ROOT / "src" / "App.vue").read_text()
     package = (ROOT / "package.json").read_text()
     smoke = (ROOT / "scripts" / "smoke-last-opened.mjs").read_text()

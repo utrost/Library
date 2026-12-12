@@ -12,15 +12,9 @@ def test_pdf_info_extractor_maps_subject_to_subtitle_without_reclassifying_pdf()
     assert "PDF subject maps to Library subtitle" in service
 
 
-def test_pdf_info_extractor_normalizes_creation_and_mod_dates_for_publication_date():
+def test_pdf_file_dates_are_never_used_as_publication_dates():
     service = (ROOT / "lib" / "Metadata" / "PdfInfoMetadataExtractor.php").read_text()
-
-    assert "extractPdfInfoDate($content, 'CreationDate')" in service
-    assert "extractPdfInfoDate($content, 'ModDate')" in service
-    assert "normalizePdfInfoDate" in service
-    assert "D:YYYYMMDDHHmmSS" in service
-    assert "preg_match('/^D?:(?<year>\\d{4})" in service
-    assert "metadata['publicationDate'] = $date" in service
+    assert "extractPdfInfoDate(" not in service
 
 
 def test_pdf_info_extractor_does_not_promote_software_or_keywords_as_publication_truth():

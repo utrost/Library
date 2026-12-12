@@ -15,7 +15,7 @@ async function noOverflow(page: Page) {
   expect(widths.actual).toBeLessThanOrEqual(widths.viewport + 1)
 }
 
-for (const suffix of ['', ' @mobile']) test('archive upload resumes after an acknowledged chunk loses its response' + suffix, async ({ page }, info) => {
+for (const suffix of ['', ' @mobile']) test('archive upload resumes after an acknowledged chunk loses its response' + suffix, { tag: '@dedicated-fixture' }, async ({ page }, info) => {
   test.setTimeout(180000)
   worker('browser-reset')
   worker()
@@ -94,7 +94,7 @@ for (const suffix of ['', ' @mobile']) test('archive upload resumes after an ack
   failures.assertNone()
 })
 
-for (const suffix of ['', ' @mobile']) test('review, organise, notes and EPUB recovery on disposable books' + suffix, async ({ page }, info) => {
+for (const suffix of ['', ' @mobile']) test('review, organise, notes and EPUB recovery on disposable books' + suffix, { tag: '@dedicated-fixture' }, async ({ page }, info) => {
   test.setTimeout(150000)
   const failures = collectBrowserFailures(page)
   worker()
@@ -144,7 +144,7 @@ for (const suffix of ['', ' @mobile']) test('review, organise, notes and EPUB re
   worker()
   await expect(curation.getByRole('heading', { name: 'Publisher · Undone' })).toBeVisible({ timeout: 15000 })
   await page.goto(detailsURL!)
-  const activity = page.locator('details').filter({ has: page.locator('summary', { hasText: /^Notes and change history$/ }) }).first()
+  const activity = page.locator('details').filter({ has: page.locator('summary', { hasText: /^Book notes$/ }) }).first()
   await activity.locator('summary').first().focus()
   await page.keyboard.press('Enter')
   await expect(activity.getByRole('button', { name: 'Create reading note' })).toBeEnabled()
@@ -180,7 +180,7 @@ for (const suffix of ['', ' @mobile']) test('review, organise, notes and EPUB re
   failures.assertNone()
 })
 
-for (const suffix of ['', ' @mobile']) test('classifications, Home, archive export and native integrations' + suffix, async ({ page }, info) => {
+for (const suffix of ['', ' @mobile']) test('classifications keep raw values and scope suggestions to their scheme' + suffix, { tag: '@dedicated-fixture' }, async ({ page }, info) => {
   test.setTimeout(150000)
   worker()
   const failures = collectBrowserFailures(page)
@@ -191,6 +191,13 @@ for (const suffix of ['', ' @mobile']) test('classifications, Home, archive expo
   const detailsURL = await page.locator('.inbox-row a').filter({ hasText: /\S/ }).first().getAttribute('href')
   await page.goto(detailsURL!)
   const picker = page.locator('fieldset.classifications')
+  const raw = 'Unknown scheme value from fixture'
+  await picker.getByText('Edit raw values', { exact: true }).click()
+  const rawValues = picker.getByRole('textbox', { name: 'One classification per line.' })
+  const originalValues = await rawValues.inputValue()
+  await rawValues.fill([originalValues, raw].filter(Boolean).join('\n'))
+  await picker.getByText('Edit raw values', { exact: true }).click()
+  await picker.getByRole('button', { name: 'Add classification', exact: true }).click()
   await picker.getByRole('combobox', { name: 'Classification scheme', exact: true }).selectOption('DDC')
   await picker.getByLabel('Notation', { exact: true }).fill('823.92')
   const classification = `Browser fixture ${Date.now()}`
@@ -200,15 +207,54 @@ for (const suffix of ['', ' @mobile']) test('classifications, Home, archive expo
   await picker.getByRole('button', { name: 'Add classification', exact: true }).click()
   await page.getByRole('button', { name: 'Save book details', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Discard changes', exact: true })).toHaveCount(0)
+  await expect(picker.getByText(raw, { exact: true })).toBeVisible()
   // Match this run's value precisely; suggestions deliberately return only twelve prefixes.
+  await picker.getByRole('button', { name: 'Add classification', exact: true }).click()
+  await picker.getByRole('combobox', { name: 'Classification scheme' }).selectOption('DDC')
   await picker.getByLabel('Notation', { exact: true }).fill(`823.92 — ${classification}`)
   await expect(picker.getByRole('button', { name: `DDC: 823.92 — ${classification}`, exact: true })).toBeVisible()
+  const lookup = (scheme: string) => page.waitForResponse(response => {
+    if (!response.url().endsWith('/api/curation/classifications')) return false
+    return response.request().postDataJSON().scheme === scheme
+  })
+  let suggestionResponse = lookup('UDC')
+  await picker.getByRole('combobox', { name: 'Classification scheme' }).selectOption('UDC')
+  expect((await (await suggestionResponse).json()).values).not.toContain(`DDC: 823.92 — ${classification}`)
+  await picker.getByRole('combobox', { name: 'Classification scheme' }).selectOption('')
+  suggestionResponse = lookup('')
+  await picker.getByLabel('Notation', { exact: true }).fill(`DDC: 823.92 — ${classification}`)
+  expect((await (await suggestionResponse).json()).values).not.toContain(`DDC: 823.92 — ${classification}`)
+  suggestionResponse = lookup('')
+  await picker.getByLabel('Notation', { exact: true }).fill(raw)
+  expect((await (await suggestionResponse).json()).values).toContain(raw)
   await noOverflow(page)
   await attachCheckpoint(page, info, 'classification-suggestions')
+  const filter = new URLSearchParams({ classification: raw, limit: '50' })
+  const catalogue = await page.request.get('/apps/library/catalogue?' + filter)
+  expect(catalogue.ok()).toBeTruthy()
+  const id = Number(new URL(detailsURL!, page.url()).searchParams.get('details'))
+  expect((await catalogue.json()).items.map((item: { id: number }) => item.id)).toContain(id)
+  const exported = await page.request.get('/apps/library/export/metadata')
+  expect(exported.ok()).toBeTruthy()
+  expect((await exported.json()).items.some((item: { classifications: string[] }) => item.classifications.includes(raw))).toBeTruthy()
   await picker.getByLabel('Notation', { exact: true }).fill('')
   await picker.getByRole('button', { name: `Remove classification: DDC: 823.92 — ${classification}`, exact: true }).click()
+  await picker.getByRole('button', { name: `Remove classification: ${raw}`, exact: true }).click()
   await page.getByRole('button', { name: 'Save book details', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Discard changes', exact: true })).toHaveCount(0)
+  failures.assertNone()
+})
+
+for (const suffix of ['', ' @mobile']) test('Home, archive export and native integrations' + suffix, { tag: '@dedicated-fixture' }, async ({ page }, info) => {
+  test.setTimeout(150000)
+  worker()
+  const failures = collectBrowserFailures(page)
+  await login(page)
+  assertKnownNextcloudLoginFailuresAndClear(failures)
+  await page.goto('/apps/library/?curation=1')
+  await ready(page)
+  const detailsURL = await page.locator('.inbox-row a').filter({ hasText: /\S/ }).first().getAttribute('href')
+  await page.goto(detailsURL!)
   const requestToken = await page.evaluate(() => document.head.getAttribute('data-requesttoken') || '')
   const headers = { 'OCS-APIRequest': 'true', requesttoken: requestToken }
   const details = new URL(detailsURL!, page.url()).toString()
@@ -264,6 +310,38 @@ for (const suffix of ['', ' @mobile']) test('classifications, Home, archive expo
   await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click()
   await expect(download).toHaveCount(0)
   failures.assertNone()
+})
+
+for (const suffix of ['', ' @mobile']) test('selecting the same starter twice leaves one book genre' + suffix, { tag: '@dedicated-fixture' }, async ({ page }) => {
+  worker()
+  await login(page)
+  await page.goto('/apps/library/?curation=1')
+  await ready(page)
+  const detailsURL = await page.locator('.inbox-row a').filter({ hasText: /\S/ }).first().getAttribute('href')
+  await page.goto(detailsURL!)
+  const picker = page.locator('.library-genre-picker')
+  await picker.getByText('Choose a starter genre', { exact: true }).press('Enter')
+  await picker.getByLabel('Find a starter genre').fill('cozy')
+  const starter = picker.getByRole('button', { name: /Mystery → Cozy mystery/ })
+  const selectStarter = async () => {
+    const saved = page.waitForResponse(r => r.url().endsWith('/api/genres/starters') && r.request().method() === 'POST')
+    await starter.press('Enter')
+    expect((await saved).ok()).toBeTruthy()
+    await expect(starter).toBeEnabled()
+  }
+  await selectStarter()
+  const chip = picker.locator('.library-genre-chip').getByRole('link', { name: 'Cozy mystery', exact: true })
+  await expect(chip).toHaveCount(1)
+  await selectStarter()
+  await expect(chip).toHaveCount(1)
+  await page.getByRole('button', { name: 'Save book details', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Discard changes', exact: true })).toHaveCount(0)
+  await page.reload()
+  await expect(chip).toHaveCount(1)
+  await expect(picker.locator('.library-genre-chip').getByRole('link', { name: 'Mystery', exact: true })).toHaveCount(0)
+  await picker.getByRole('button', { name: 'Remove genre: Cozy mystery', exact: true }).click()
+  await page.getByRole('button', { name: 'Save book details', exact: true }).click()
+  await expect(chip).toHaveCount(0)
 })
 
 for (const suffix of ['', ' @mobile']) test('starter genres and parent selection use the shared keyboard controls' + suffix, async ({ page }, info) => {

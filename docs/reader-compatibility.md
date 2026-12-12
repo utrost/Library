@@ -1,6 +1,46 @@
 # Reader compatibility
 
-Library opens indexed EPUB, PDF and CBZ files through Nextcloud's stable file route, `/f/{fileId}`. Nextcloud Files then selects an installed viewer. This keeps Library independent of private routes in EPUB and PDF viewer apps.
+See [offline reading, passage exchange and research tools](rustreader-parity.md) for trusted-device retention, privacy and resource limits.
+
+## Built-in EPUB reader preview
+
+Choose **Open** on an EPUB in the catalogue or on its book details page. Use **Contents** to jump to a chapter and the arrows to turn sections. Open **Reading appearance** to adjust text size, choose line spacing, or switch between light, dark and your Nextcloud theme. Your browser remembers these settings. Changing them or rotating your phone keeps the current passage in view. The left and right arrow keys also change sections. **Back to results** restores the catalogue filters, page and focused book. **Book details** returns to the publication.
+
+Library saves your place privately after you navigate or pause scrolling. Open the same book using the same Nextcloud account on another device to continue at that passage. A changed file revision starts at the beginning. An older tab warns you if a newer visit has already saved a different place.
+
+The preview supports reflowable EPUB 2 and EPUB 3 on personal shelves, including read-only Local external Files mounts. Recipients can use **Read in Library** on a shared book. A selected-book grant gives access to just the selected files. An existing Files share also allows **Open in Files**. Each chapter, image and position request checks access again. Chapters retain headings, lists, emphasis, internal links and local JPEG, PNG, GIF or WebP illustrations. An opening page may consist entirely of an illustration. For SVG-wrapped raster art, the reader preserves the author’s SVG title or explicit accessible name for screen readers. Library supplies the typography. Embedded scripts, remote media, DRM and publisher styles fall outside the preview.
+
+Each request verifies access to the selected book. The native reader can open a supported EPUB up to **2 GiB** when Nextcloud supplies an authorized, unencrypted local file with a matching open file descriptor. This includes supported read-only Local mounts on Linux. For books above 256 MiB it checks the actual file size and bounds the ZIP directory to 8 MiB before opening it. Sources that require a temporary copy have a **256 MiB** limit. Library removes the copy at the end of the request. The reader accepts up to 10,000 entries, 2 MiB of chapter markup and 10 MiB per illustration. Archive copying, decompression and document traversal check a ten-second processing budget between steps. [Large-document measurements](large-document-reading.md)
+
+A cache miss reads the package and requested chapter or illustration. Warm resources reuse a bounded private cache. Browsing the catalogue queues no reader work. The reader saves positions in private account records and carries forward existing preview positions. [Measurements at 200 and 250,000 publications](reader-performance.md) · [Personal reading positions](reading-state.md)
+
+Library also displays fixed EPUB sections built from one local raster image, including raster art wrapped in SVG inside XHTML. A fixed page uses its bounded viewport or SVG view box to fit a portrait page or an illustrated spread. Use **Page zoom** to enlarge the page and the usual section controls to navigate. Mixed EPUBs can switch between reflowable chapters and fixed pages. Tables retain their caption and header scope. Footnote links retain their text order and destination.
+
+Fixed pages with positioned text, vector art, multiple images or unsupported viewport declarations show a Files fallback for that section. Adjacent supported sections remain navigable. Encrypted sections show an explanation. The reader offers the original file when access permits, and a failed open leaves the saved position intact. [EPUB 3.3 viewport behavior](https://www.w3.org/TR/epub-rs-33/#fxl-viewport) · [Engine comparison and fixture results](reader-engine-decision.md)
+
+The keyboard, phone and screen-reader checks cover link contrast, focus order, browser zoom and right-to-left passages. [Accessibility checks and screenshots](reader-accessibility.md)
+
+## Fixed pages
+
+Library opens PDF, CBZ, CBR and CB7 with its built-in fixed-page reader. Shared books offer **Read in Library**. [Controls, limits and measurements](fixed-page-reader.md)
+
+## Reading tools
+
+Open **Reading tools** inside an EPUB, PDF or comic. **Reading workspace** lists up to six books opened in the current tab and up to eight recently read titles from the account. Switching opens one reader at a time. EPUB appearance is remembered for the 24 most recently customized books in this browser. Reading positions sync through the existing private checkpoints.
+
+- In an EPUB, open **Find** or press Ctrl+F. Search the current section or the whole book. Select **Match case** or **Whole words** if needed. Results appear as each chapter arrives. Choose a result to see its passage, or **Return to passage** to go back. A phrase may span adjacent chapters. For PDFs, use **Find** in the PDF toolbar. Image-only comics and scanned pages have no searchable text layer.
+- Select a passage, open **Bookmarks and notes**, and choose **Save highlight**. Use **Add bookmark** at your current position or enter a personal note. Each entry can be reopened, edited or removed. An entry marked **Earlier edition** keeps its quotation and note. Its jump is disabled because its location could refer to a different passage. PDF highlights retain page coordinates as the page rotates.
+- Under **Quotations and export**, choose **Preview selection** or **Preview all notes**. Include attribution to add the catalogue title, author when available, and section or page number. Copy the preview or download it as plain text. On an owned book with a linked, writable Markdown or text note, choose the destination and **Preview append**. **Confirm append** adds the reviewed text. A concurrent change requires a fresh preview. Anyone who can read the destination note can read the addition.
+
+For an owned book, open **Reading tools → Import RustReader annotations** and choose its native `mark-*.json` files from RustReader’s per-book `.bookmarks` folder. Choose files for the book currently open in Library. RustReader’s Markdown export leaves out plain bookmarks. The native files include bookmarks, notes, highlights and locations.
+
+Review the new entries before importing. A repeat import of the same files leaves the saved copies in place. If RustReader edits a previously imported file, Library reports a conflict and keeps the existing copy. Missing files leave saved annotations in place. Imported locations remain RustReader citations because these files do not establish an edition hash or a matching Library text position. To add one to a linked note, choose **Preview imported quotation**, review the destination and confirm the append. Curation archives preserve the imported attribution, text and location.
+
+The private annotation collection holds up to 128 entries and 48,000 encoded bytes per book. Use a curation archive to transfer the annotations and their anchors between installations. Clearing reading positions preserves annotations. [Archive matching and retention](reading-state.md#export-restore-and-clear-positions)
+
+## Nextcloud Files handoff
+
+For other formats and **Open in Files**, Library uses Nextcloud's stable file route, `/f/{fileId}`. Nextcloud Files then selects an installed viewer.
 
 The reader-relevant apps in a typical setup are `files`, `viewer`, `files_pdfviewer` and, for EPUB or CBZ, an optional reader such as `epubviewer`. The default provider is `DefaultNextcloudFileProvider`. This reader-provider boundary keeps handoff behavior in one place.
 
@@ -14,8 +54,8 @@ Direct reader routes may need a user-relative path and full MIME type. They shou
 
 If a direct reader route is required, use a user-relative path, not WebDAV URL.
 
-## Planned 0.5 integrations (not current capabilities)
+## External reading apps
 
-The [0.5 tracking epic](https://github.com/utrost/Library/issues/235) and [roadmap](post-v0.1-roadmap.md#05--read-and-remember) define authenticated OPDS, an EPUB Viewer bridge, KOReader synchronization and bounded Moon+ Reader/NeoReader investigations. The existing handoff above remains the fallback.
+Connect an OPDS reader to browse and download books with a dedicated Nextcloud app password. [Reading apps setup and tested clients](reading-apps.md)
 
-Compatibility will be recorded per tested reader version for catalogue access, download, progress import, exact resume and annotations. A reader's own cloud/WebDAV synchronization does not establish cross-reader compatibility. Exact positions remain reader/file/revision-specific until a mapping is verified; no current Library progress-sync support is claimed by this document.
+Library saves exact places in its built-in EPUB reader and between paired KOReader devices. See the [device compatibility matrix](reader-device-compatibility.md) for tested versions, setup, and the Moon+ and BOOX investigations.

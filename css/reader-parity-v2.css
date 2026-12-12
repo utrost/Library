@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+.reader-tools-dialog [hidden] { display: none !important; }
+.reader-tools-dialog input[type="number"] { width: 5.2em; max-width: 100%; }
+.reader-tools-dialog input[type="file"], .reader-tools-dialog canvas { max-width: 100%; }
+.reader-tools-dialog output { overflow-wrap: anywhere; }
+::highlight(reading-match) { background: #ffe580; color: #141414; }
+
+.lr-screen-turns { display: none; }
+#library-reader[data-turns="screen"] .lr-screen-turns { display: inline-flex; gap: .25rem; }
+#library-reader[data-theme="sepia"] {
+    color-scheme: light;
+    --color-main-background: #f2e7cb;
+    --color-main-text: #33291e;
+    --color-background-hover: #e8d8ae;
+    --lr-link: #684011;
+}
+#library-reader[data-theme="contrast"] {
+    color-scheme: dark;
+    --color-main-background: #000;
+    --color-main-text: #fff;
+    --color-background-hover: #161616;
+    --lr-link: #ffed75;
+}

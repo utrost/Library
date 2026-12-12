@@ -23,6 +23,15 @@ it('accepts an empty archive as a no-op without uploading records', async () => 
   expect(request.mock.calls[2][2]).toEqual({ action: 'finish', count: 0 })
 })
 
+it('accepts version 3 reader history in the same reviewed upload flow', async () => {
+  request.mockResolvedValueOnce({jobs:[]}).mockResolvedValueOnce(job('uploading')).mockResolvedValueOnce(job('uploading')).mockResolvedValueOnce(job('validating'))
+  const wrapper = mount(CurationArchives, {props:{requestToken:'fixture'}}); await flushPromises()
+  const record = {kind:'reader_epub', key:'1', data:{schema:1, adapter:'library-epub', unavailable:'file_not_found'}}
+  await upload(wrapper, encode([JSON.stringify({format:'library-curation', version:3, records:1}),JSON.stringify(record)].join('\n')))
+  expect(request.mock.calls[2][2]).toEqual({records:[record]})
+  expect(request.mock.calls[3][2]).toEqual({action:'finish',count:1})
+})
+
 it('retains an incomplete upload for resume and never finishes it', async () => {
   request.mockResolvedValueOnce({ jobs: [] }).mockResolvedValueOnce(job('uploading')).mockResolvedValueOnce(job('uploading'))
   const wrapper = mount(CurationArchives, { props: { requestToken: 'fixture' } }); await flushPromises()
