@@ -13,6 +13,11 @@ require_once __DIR__.'/../../lib/Metadata/ScannerMetadataFields.php';
     $valid=['title'=>'A useful title','language'=>'en','publisher'=>'Fixture press','authors'=>['Abercrombie, Joe','Ada Quill'],'creators'=>'Abercrombie, Joe; Ada Quill'];
     $count=0;
     function authorCheck(bool $ok,string $message):void{global $count;if(!$ok)throw new RuntimeException($message);$count++;}
+    $sorts = static fn(array $map) => \OCA\Library\Service\AuthorNames::sourceSortNames(
+        ['authorSortNames' => json_encode($map)], ['Ada Quill', 'Joe Finch']);
+    authorCheck($sorts(['Joe Finch'=>'Finch', 'Ada Quill'=>' Quill ', 'Other'=>'Ignored']) ===
+        $sorts(['Ada Quill'=>'Quill', 'Joe Finch'=>'Finch']), 'effective sort names ignore map order and unrelated keys');
+    authorCheck($sorts(['Ada Quill'=>'Quill']) !== $sorts([]), 'removal of an applicable sort name is a linking change');
     $service=new \OCA\Library\Metadata\PublicationMetadataService();
     authorCheck($method->invoke($service,$valid,new \OCP\Files\File())===$valid,'valid ordered/comma names unchanged');
     authorCheck($service->getLastError()===null,'no warning for valid authors');

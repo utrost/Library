@@ -29,6 +29,10 @@ final class AuthorAssignmentService {
     }
     private function snapshot(string $uid, int $source, int $target, array $selected, bool $lock = false): array {
         if ($source === $target || $source < 1 || $target < 1) throw new \InvalidArgumentException('authors');
+        if ($this->rows('SELECT id FROM *PREFIX*library_items WHERE user_id=? AND author_sync_status IN (?,?) LIMIT 1',
+            [$uid, AuthorStorageService::PENDING, AuthorStorageService::FAILED])) {
+            throw new \OCA\Library\Exception\AuthorMigrationPendingException();
+        }
         $ids = $this->ids($uid, $source, $selected);
         // Same lock order as backfill: ascending items, then account state, then authors/links.
         $items = [];

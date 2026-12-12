@@ -12,7 +12,7 @@ import { t, n } from '@nextcloud/l10n'
 import AuthorConflicts from './AuthorConflicts.vue'
 import DirectoryBrowser from './DirectoryBrowser.vue'
 import LabelHelp from './LabelHelp.vue'
-const props = defineProps({ requestToken: { type: String, default: '' }, catalogueUrl: { type: String, required: true } })
+const props = defineProps({ requestToken: { type: String, default: '' }, catalogueUrl: { type: String, required: true }, settingsUrl: { type: String, default: '' } })
 const data = ref(null), busy = ref(false), error = ref(''), notice = ref(''), editing = ref(false)
 const selected = ref([]), targetSearch = ref(''), targets = ref([]), target = ref(''), review = ref(null), assigning = ref(false), history = ref([]), tasks = ref([])
 const visibleTasks = computed(() => tasks.value.filter(task => task.status !== 'completed' && task.status !== 'cancelled'))
@@ -20,6 +20,35 @@ const targetSearching = ref(false), targetSearched = ref(false), targetError = r
 const targetHasLetters = computed(() => (targetSearch.value.match(/\p{L}/gu) || []).length >= 3)
 const targetCanCreate = computed(() => targetSearched.value && !targetSearching.value && !targetError.value && !target.value && targets.value.length === 0)
 let targetTimer = null, targetController = null, targetSequence = 0
+let linkingTimer, linkingRequest
+async function refreshLinking() {
+  clearTimeout(linkingTimer)
+  linkingRequest?.abort()
+  const counts = data.value?.migration
+  if (document.hidden || !counts || !(counts.pending || counts.failed)) return
+  const controller = new AbortController()
+  linkingRequest = controller
+  try {
+    const response = await fetch(generateUrl('/apps/library/api/background-jobs'), {
+      credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
+    })
+    if (!response.ok) return
+    const { authors } = await response.json()
+    if (!authors || controller.signal.aborted) return
+    data.value.migration = { ...counts, pending: authors.remaining, failed: authors.failed, conflict: authors.review }
+    if (data.value.author) data.value.canEdit = !data.value.author.merged_into && !authors.remaining && !authors.failed
+  } catch {
+    // The existing counts remain visible. Manual refresh also reloads the author.
+  } finally {
+    if (!controller.signal.aborted) scheduleLinking()
+  }
+}
+function scheduleLinking() {
+  clearTimeout(linkingTimer)
+  if (!document.hidden && (data.value?.migration?.pending || data.value?.migration?.failed)) {
+    linkingTimer = setTimeout(refreshLinking, data.value.migration.pending ? 5000 : 30000)
+  }
+}
 let taskTimer = null
 const directory = ref(null), page = ref(1)
 let loadController, loadSequence = 0, auxiliaryLoaded = false
@@ -28,6 +57,7 @@ const id = ref(Number(new URLSearchParams(location.search).get('authorId')) || n
 const viewQuery = new URLSearchParams(location.search)
 const appliedBookSearch = ref((viewQuery.get('bookSearch') || '').slice(0, 255))
 const bookSearch = ref((viewQuery.get('bookDraft') ?? appliedBookSearch.value).slice(0, 255)), bookSort = ref(['title', 'newest', 'series'].includes(viewQuery.get('bookSort')) ? viewQuery.get('bookSort') : 'title'), bookView = ref(viewQuery.get('bookView') === 'list' ? 'list' : 'grid'), bioExpanded = ref(false), photoFailed = ref(false)
+const draftRevision = ref(0)
 const photoFile = ref(null), removePhoto = ref(false)
 const draft = reactive({ display_name: '', sort_name: '', given_name: '', family_name: '', biography: '' })
 useUnsavedChanges(() => editing.value && (photoFile.value !== null || removePhoto.value || Object.keys(draft).some(key => draft[key] !== (data.value?.author?.[key] || ''))))
@@ -63,7 +93,7 @@ function directoryUrl() {
 }
 function choosePhoto(event) { photoFile.value = event.target.files?.[0] || null; if (photoFile.value) removePhoto.value = false }
 
-function directoryLoaded(result) { data.value = result; page.value = result.page }
+function directoryLoaded(result) { data.value = result; page.value = result.page; scheduleLinking() }
 async function request(path, body = null, signal = undefined) {
   const response = await fetch(generateUrl('/apps/library/api/authors') + path, {
     signal, credentials: 'same-origin', cache: 'no-store', method: body === null ? 'GET' : 'POST',
@@ -71,7 +101,7 @@ async function request(path, body = null, signal = undefined) {
     ...(body === null ? {} : { body: body instanceof FormData ? body : JSON.stringify(body) }),
   })
   if (!response.ok && (await response.clone().json().catch(() => ({}))).error === 'invalid_photo') throw new Error(t('library', 'Choose a valid JPEG, PNG or WebP image up to 10 MiB.'))
-  if (!response.ok) throw new Error(response.status === 413 ? t('library', 'This change exceeds the supported size. Reassign books in smaller groups.') : response.status === 503 ? t('library', 'Author migration must finish before editing. Refresh to check progress.') : response.status === 409
+  if (!response.ok) throw new Error(response.status === 413 ? t('library', 'This change exceeds the supported size. Reassign books in smaller groups.') : response.status === 503 ? t('library', 'Name changes, merges and reassignments are paused. You can edit biographies and portraits.') : response.status === 409
     ? t('library', 'The author or affected books changed. Reload and review again. Your draft is preserved.')
     : t('library', 'Could not load or save the author. Check the fields and reload before retrying.'))
   if (body !== null) auxiliaryLoaded = false
@@ -84,6 +114,7 @@ async function loadAuxiliary(signal) {
   auxiliaryLoaded = true; scheduleTaskPoll()
 }
 async function load(next = 1, search = appliedBookSearch.value) {
+  linkingRequest?.abort(); clearTimeout(linkingTimer)
   const sequence = ++loadSequence
   loadController?.abort()
   const controller = new AbortController(); loadController = controller
@@ -93,6 +124,7 @@ async function load(next = 1, search = appliedBookSearch.value) {
     const result = await request(`/${id.value}?page=${next}&search=${encodeURIComponent(search)}&sort=${bookSort.value}`, null, controller.signal)
     if (sequence !== loadSequence) return
     data.value = result
+    scheduleLinking()
     appliedBookSearch.value = search
     page.value = next; rememberBooks(); review.value = null; selected.value = []; photoFailed.value = false
     if (!auxiliaryLoaded) await loadAuxiliary(controller.signal)
@@ -123,13 +155,15 @@ function taskStatus(task) {
   if (task.status === 'conflict') return t('library', 'Needs review')
   return t('library', 'Failed')
 }
-function edit() { for (const key of Object.keys(draft)) draft[key] = data.value.author[key] || ''; editing.value = true; notice.value = ''; photoFile.value = null; removePhoto.value = false }
+function edit() { draftRevision.value = data.value.author.revision; for (const key of Object.keys(draft)) draft[key] = data.value.author[key] || ''; editing.value = true; notice.value = ''; photoFile.value = null; removePhoto.value = false }
 async function save() {
   busy.value = true; error.value = ''
   try {
     const body = new FormData()
-    for (const [key, value] of Object.entries(draft)) body.set(key, value)
-    body.set('revision', String(data.value.author.revision))
+    for (const [key, value] of Object.entries(draft)) {
+      if (data.value.canEdit || key === 'biography') body.set(key, value)
+    }
+    body.set('revision', String(draftRevision.value))
     body.set('remove_photo', removePhoto.value ? '1' : '0')
     if (photoFile.value) body.set('photo', photoFile.value)
     await request(`/${id.value}`, body); editing.value = false; photoFailed.value = false; await load(1); notice.value = t('library', 'Author saved. Original book credits are preserved.') }
@@ -226,13 +260,14 @@ async function removeUnused(author) {
   catch (e) { error.value = e.message } finally { busy.value = false }
 }
 onMounted(async () => {
+  document.addEventListener('visibilitychange', refreshLinking)
   if (!showConflicts && id.value) await load(Math.max(1, Math.min(100000, Number(viewQuery.get('bookPage')) || 1)))
   if (!showConflicts && !id.value) {
     try { await loadAuxiliary() } catch (e) { error.value = e.message }
   }
   if (id.value && location.hash === '#author-books') { await nextTick(); document.getElementById('author-books')?.scrollIntoView() }
 })
-onUnmounted(() => { loadController?.abort(); loadSequence++; stopTargetSearch(); if (taskTimer !== null) clearTimeout(taskTimer) })
+onUnmounted(() => { document.removeEventListener('visibilitychange', refreshLinking); clearTimeout(linkingTimer); linkingRequest?.abort(); loadController?.abort(); loadSequence++; stopTargetSearch(); if (taskTimer !== null) clearTimeout(taskTimer) })
 </script>
 <template>
   <AuthorConflicts v-if="showConflicts" :request-token="requestToken" :catalogue-url="catalogueUrl" />
@@ -248,17 +283,26 @@ onUnmounted(() => { loadController?.abort(); loadSequence++; stopTargetSearch();
     <p v-if="error" role="alert">{{ error }} <button :disabled="busy" @click="load(page)">{{ t('library', 'Reload') }}</button></p>
     <p v-if="notice" role="status">{{ notice }}</p>
     <p v-if="busy && id" role="status">{{ t('library', 'Loading') }}</p>
+    <section v-if="data?.migration && (data.migration.pending || data.migration.failed || data.migration.conflict)" id="author-linking-status" :aria-label="t('library', 'Author linking')">
+      <div role="status">
+        <p v-if="data.migration.pending">{{ n('library', 'Library is linking %n book to author profiles.', 'Library is linking %n books to author profiles.', data.migration.pending) }}</p>
+        <p v-if="data.migration.failed">{{ n('library', 'Author linking failed for %n book.', 'Author linking failed for %n books.', data.migration.failed) }}
+          {{ t('library', 'Ask your administrator to retry with your Nextcloud user ID.') }}
+          <code>{{ 'occ library:authors:migrate USER_ID --retry-failed --run' }}</code>
+        </p>
+        <p v-if="data.migration.pending || data.migration.failed">{{ t('library', 'Name changes, merges and reassignments are paused. You can edit biographies and portraits.') }}</p>
+      </div>
+      <p v-if="data.migration.conflict"><a :href="`${catalogueUrl}?authors=1&amp;authorConflicts=1`">{{ t('library', 'Review imported author changes') }} ({{ data.migration.conflict }})</a></p>
+      <a :href="`${settingsUrl}#library-background-jobs`">{{ t('library', 'Background jobs') }}</a>
+      <button type="button" :disabled="busy" @click="load(page)">{{ t('library', 'Refresh') }}</button>
+    </section>
     <template v-if="!id">
       <DirectoryBrowser ref="directory" kind="author" collection="authors" :request="request" :catalogue-url="catalogueUrl" :search-label="t('library', 'Search authors')" :search-help="t('library', 'Matches the beginning of the preferred name or sort name.')" :empty-label="t('library', 'No authors found.')" surname unused-filter @loaded="directoryLoaded" @busy="busy = $event">
         <template #actions="{ entry, unused }">
           <button v-if="unused && Number(entry.book_count) === 0" :disabled="busy || data?.migration.pending || data?.migration.failed" @click="removeUnused(entry)">{{ t('library', 'Remove unused author') }}</button>
         </template>
       </DirectoryBrowser>
-      <p v-if="data?.migration && (data.migration.pending || data.migration.failed || data.migration.conflict)" role="status">
-        {{ t('library', 'Author migration: {pending} pending, {failed} failed, {conflict} need review.', data.migration) }}
-        <a v-if="data.migration.conflict" :href="`${catalogueUrl}?authors=1&amp;authorConflicts=1`">{{ t('library', 'Review imported author changes') }}</a>
-        <button :disabled="busy" @click="load(page)">{{ t('library', 'Refresh') }}</button>
-      </p>
+
     </template>
     <template v-else-if="data?.author">
       <p>{{ n('library', '%n book', '%n books', data.bookCount) }}</p>
@@ -269,18 +313,18 @@ onUnmounted(() => { loadController?.abort(); loadSequence++; stopTargetSearch();
         <button v-if="data.author.biography.length > 320" :aria-expanded="bioExpanded" @click="bioExpanded = !bioExpanded">{{ bioExpanded ? t('library', 'Show less') : t('library', 'Show more') }}</button>
       </section>
       <p v-if="data.author.merged_into"><a :href="`${catalogueUrl}?authors=1&authorId=${data.author.merged_into}`">{{ t('library', 'Open merged author') }}</a></p>
-      <p v-if="!data.canEdit && !data.author.merged_into" role="status">{{ t('library', 'Author migration must finish before editing. Refresh to check progress.') }} <button :disabled="busy" @click="load(page)">{{ t('library', 'Refresh') }}</button></p>
-      <button v-if="!editing && !assigning" :disabled="busy || !data.canEdit" @click="edit">{{ t('library', 'Edit author') }}</button>
+
+      <button v-if="!editing && !assigning" :disabled="busy || !(data.canEditProfile ?? data.canEdit)" @click="edit">{{ t('library', 'Edit author') }}</button>
       <form v-if="editing" class="author-editor" @submit.prevent="save">
         <p>{{ t('library', 'This edits the shared author record. Book credits and files stay unchanged.') }}</p>
         <label for="author-display">{{ t('library', 'Preferred name') }}</label>
-        <input id="author-display" v-model="draft.display_name" maxlength="255" required :disabled="busy" />
+        <input id="author-display" v-model="draft.display_name" maxlength="255" required :disabled="busy || !data.canEdit" :aria-describedby="!data.canEdit ? 'author-linking-status' : undefined" />
         <label for="author-sort">{{ t('library', 'Sort name') }} <LabelHelp :text="t('library', 'For example: Doe, John. Used for surname sorting.')" /></label>
-        <input id="author-sort" v-model="draft.sort_name" maxlength="255" required :disabled="busy" />
+        <input id="author-sort" v-model="draft.sort_name" maxlength="255" required :disabled="busy || !data.canEdit" :aria-describedby="!data.canEdit ? 'author-linking-status' : undefined" />
         <label for="author-given">{{ t('library', 'Given name') }} <LabelHelp :text="t('library', 'Optional. Leave empty for organisations or names you cannot safely split.')" /></label>
-        <input id="author-given" v-model="draft.given_name" maxlength="255" :disabled="busy" />
+        <input id="author-given" v-model="draft.given_name" maxlength="255" :disabled="busy || !data.canEdit" :aria-describedby="!data.canEdit ? 'author-linking-status' : undefined" />
         <label for="author-family">{{ t('library', 'Family name') }}</label>
-        <input id="author-family" v-model="draft.family_name" maxlength="255" :disabled="busy" />
+        <input id="author-family" v-model="draft.family_name" maxlength="255" :disabled="busy || !data.canEdit" :aria-describedby="!data.canEdit ? 'author-linking-status' : undefined" />
         <label for="author-bio">{{ t('library', 'Biography') }} <LabelHelp :text="t('library', 'Optional plain text, up to 10,000 characters. This profile is private to your account.')" /></label>
         <textarea id="author-bio" v-model="draft.biography" maxlength="10000" rows="5" :disabled="busy"></textarea>
         <label for="author-photo">{{ t('library', 'Author photo') }} <LabelHelp :text="t('library', 'JPEG, PNG or WebP, up to 10 MiB. Saved as a small square portrait; the original upload is discarded.')" /></label>
@@ -290,7 +334,8 @@ onUnmounted(() => { loadController?.abort(); loadSequence++; stopTargetSearch();
       </form>
       <details v-if="!editing && !assigning" class="author-actions">
         <summary>{{ t('library', 'More actions') }}</summary>
-        <button :disabled="busy || !data.canEdit" @click="assigning = true">{{ t('library', 'Merge or reassign') }}</button>
+        <p v-if="!data.canEdit && !data.author.merged_into"><a href="#author-linking-status">{{ t('library', 'See why merging and reassignment are paused') }}</a></p>
+        <button :aria-describedby="!data.canEdit ? 'author-linking-status' : undefined" :disabled="busy || !data.canEdit" @click="assigning = true">{{ t('library', 'Merge or reassign') }}</button>
       </details>
       <section v-if="assigning" class="author-assignment" :aria-label="t('library', 'Merge or reassign')">
         <label>{{ t('library', 'Books to change') }} <LabelHelp :text="t('library', 'Leave all books unselected to merge this author. Select individual books below to reassign only those credits, keeping both authors.')" /></label>
