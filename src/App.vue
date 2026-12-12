@@ -904,7 +904,7 @@ const topPagination = ref(null)
 async function pageCatalogue(event) {
   if (!isCatalogueLinkActivation(event)) return
   event.preventDefault()
-  const keyboardActivation = event.detail === 0
+  const keyboardActivation = event.type === 'keydown' || event.detail === 0
   const committedGeneration = await submitFiltersAjax(null, { params: new URL(event.currentTarget.href).searchParams, historyMode: 'push' })
   await nextTick()
   if (!catalogueRequest.isCurrent(committedGeneration) || !topPagination.value) return
@@ -2667,9 +2667,9 @@ async function toggleStar(item, event) {
       <p class="library-muted library-filter-result-summary"><span class="hidden-visually">{{ t('library', 'Showing') }}{{ ' ' }}</span>{{ pagination.from }}–{{ pagination.to }}<template v-if="pagination.total !== null">{{ ' ' }}{{ t('library', 'of') }}{{ ' ' }}{{ pagination.total }}</template>{{ ' ' }}<span class="hidden-visually">{{ t('library', 'catalogue items') }}</span></p>
       <nav ref="topPagination" tabindex="-1" class="library-pagination library-pagination--top" :aria-label="t('library', 'Catalogue pagination')">
         <span class="library-pagination-range">{{ t('library', 'Page') }} {{ pagination.page }}</span>
-        <a v-if="pagination.previousUrl" :href="pagination.previousUrl" @click="pageCatalogue">{{ t('library', 'Previous') }}</a>
+        <a v-if="pagination.previousUrl" :href="pagination.previousUrl" @click="pageCatalogue" @keydown.enter="pageCatalogue">{{ t('library', 'Previous') }}</a>
         <span v-else class="library-muted">{{ t('library', 'Previous') }}</span>
-        <a v-if="pagination.nextUrl" :href="pagination.nextUrl" @click="pageCatalogue">{{ t('library', 'Next') }}</a>
+        <a v-if="pagination.nextUrl" :href="pagination.nextUrl" @click="pageCatalogue" @keydown.enter="pageCatalogue">{{ t('library', 'Next') }}</a>
         <span v-else class="library-muted">{{ t('library', 'Next') }}</span>
       </nav>
     </div>
@@ -2801,9 +2801,9 @@ async function toggleStar(item, event) {
     <p v-if="duplicateSuggestionsEnabled && (duplicateHintStatus === 'building' || Object.values(duplicateHints).some(entry => entry.status === 'partial'))" class="library-duplicate-page-status" role="status"><LabelHelp :text="t('library', 'Suggestions are incomplete while indexing or when candidate limits are reached.')">{{ t('library', 'Duplicate suggestions updating') }}</LabelHelp></p>
     <nav v-if="items.length > 0" class="library-pagination library-pagination--bottom" :aria-label="t('library', 'Catalogue pagination')">
       <span class="library-pagination-range">{{ t('library', 'Page') }} {{ pagination.page }}<span v-if="pagination.visible > 0"> · {{ pagination.from }}–{{ pagination.to }}</span></span>
-      <a v-if="pagination.previousUrl" :href="pagination.previousUrl" @click="pageCatalogue">{{ t('library', 'Previous') }}</a>
+      <a v-if="pagination.previousUrl" :href="pagination.previousUrl" @click="pageCatalogue" @keydown.enter="pageCatalogue">{{ t('library', 'Previous') }}</a>
       <span v-else class="library-muted">{{ t('library', 'Previous') }}</span>
-      <a v-if="pagination.nextUrl" :href="pagination.nextUrl" @click="pageCatalogue">{{ t('library', 'Next') }}</a>
+      <a v-if="pagination.nextUrl" :href="pagination.nextUrl" @click="pageCatalogue" @keydown.enter="pageCatalogue">{{ t('library', 'Next') }}</a>
       <span v-else class="library-muted">{{ t('library', 'Next') }}</span>
     </nav>
 

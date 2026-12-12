@@ -68,7 +68,8 @@ export function createCatalogueNavigation(browser = window) {
 }
 
 export function isCatalogueLinkActivation(event) {
-  return event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey
+  const primary = event.type === 'keydown' ? event.key === 'Enter' : event.button === 0
+  return primary && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey
 }
 
 export function createDrawerFocusRestore(browser = window) {
