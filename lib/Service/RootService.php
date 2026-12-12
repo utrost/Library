@@ -65,6 +65,7 @@ final class RootService {
             ->values([
                 'user_id' => $qb->createNamedParameter($userId),
                 'path' => $qb->createNamedParameter($normalizedPath),
+                'path_hash' => $qb->createNamedParameter(hash('sha256', $normalizedPath)),
                 'label' => $qb->createNamedParameter($this->normalizeLabel($label)),
                 'enabled' => $qb->createNamedParameter($enabled ? 1 : 0),
                 'last_scan_at' => $qb->createNamedParameter(null),
@@ -84,9 +85,11 @@ final class RootService {
     }
 
     public function updateRoot(string $userId, int $rootId, string $path, ?string $label = null): void {
+        $normalizedPath = $this->normalizePath($path);
         $qb = $this->db->getQueryBuilder();
         $qb->update('library_roots')
-            ->set('path', $qb->createNamedParameter($this->normalizePath($path)))
+            ->set('path', $qb->createNamedParameter($normalizedPath))
+            ->set('path_hash', $qb->createNamedParameter(hash('sha256', $normalizedPath)))
             ->set('label', $qb->createNamedParameter($this->normalizeLabel($label)))
             ->set('updated_at', $qb->createNamedParameter(time()))
             ->where($qb->expr()->eq('id', $qb->createNamedParameter($rootId)))
@@ -139,7 +142,7 @@ final class RootService {
         $result = $qb->select('*')
             ->from('library_roots')
             ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
-            ->andWhere($qb->expr()->eq('path', $qb->createNamedParameter($path)))
+            ->andWhere($qb->expr()->eq('path_hash', $qb->createNamedParameter(hash('sha256', $path))))
             ->executeQuery();
 
         $row = $result->fetch();

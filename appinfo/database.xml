@@ -78,6 +78,12 @@
                 <notnull>true</notnull>
             </field>
             <field>
+                <name>path_hash</name>
+                <type>string</type>
+                <length>64</length>
+                <notnull>true</notnull>
+            </field>
+            <field>
                 <name>label</name>
                 <type>string</type>
                 <length>255</length>
@@ -122,13 +128,13 @@
                 </field>
             </index>
             <index>
-                <name>library_roots_user_path_unique</name>
+                <name>library_roots_usr_path_hash</name>
                 <unique>true</unique>
                 <field>
                     <name>user_id</name>
                 </field>
                 <field>
-                    <name>path</name>
+                    <name>path_hash</name>
                 </field>
             </index>
         </declaration>
