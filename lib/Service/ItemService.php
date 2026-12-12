@@ -137,15 +137,28 @@ final class ItemService {
             }
             if ((bool)$existing['user_edited']) {
                 $protected = $this->decodeProtectedFields($existing['protected_fields_json'] ?? null);
+                $columns = ['field_sources'];
+                if ($protected !== null) {
+                    foreach (['description', 'subjects', 'classifications'] as $field) {
+                        if (in_array($field, $protected, true) || in_array($field, $metadataCandidate['invalidFields'] ?? [], true)) {
+                            $columns[] = $this->databaseColumnForField($field);
+                        }
+                    }
+                }
+                $existing = $this->loadScannerLargeColumns($userId, $existing, $columns);
+                $acceptedSources = array_filter(
+                    ItemMetadata::decodeJsonMap($existing['field_sources'] ?? null),
+                    static fn (string $source): bool => str_starts_with($source, 'provider:'),
+                );
+                if ($protected !== null) {
+                    $acceptedSources = array_intersect_key($acceptedSources, array_fill_keys($protected, true));
+                }
+                // Scanner proposals can change while accepted provider values retain their attribution.
+                $metadataCandidate['fieldSources'] = array_replace($metadataCandidate['fieldSources'], $acceptedSources);
                 if ($protected === null) {
                     $this->refreshScannerCandidatesForUserEditedItem($userId, (int)$existing['id'], $metadataCandidate);
                     return;
                 }
-                $largeColumns = [];
-                foreach (['description', 'subjects', 'classifications'] as $field) {
-                    if (in_array($field, $protected, true) || in_array($field, $metadataCandidate['invalidFields'] ?? [], true)) $largeColumns[] = $this->databaseColumnForField($field);
-                }
-                $existing = $this->loadScannerLargeColumns($userId, $existing, $largeColumns);
                 foreach ($protected as $field) {
                     if ($field === 'identifiers') {
                         $metadataCandidate['identifiers'] = $this->identifiers->itemIdentifiers((int)$existing['id']);
@@ -844,7 +857,7 @@ final class ItemService {
         }
 
         if ($field === 'creators') $candidateValues['authors'] = $candidateValues['authors'] ?? AuthorNames::encode(AuthorNames::fromText($candidateValues[$field]));
-        $candidateSources[$field] = $field === 'creators' ? ($candidateValues['authorsSource'] ?? 'scanner') : ($candidateSources[$field] ?? 'scanner');
+        $candidateSources[$field] = ItemMetadata::scannerFieldSource($field, $candidateSources, $candidateValues);
         $candidateValues[$field] = (string)$candidateValues[$field];
 
         $qb = $this->db->getQueryBuilder();
@@ -909,7 +922,7 @@ final class ItemService {
             if ($column === null) {
                 continue;
             }
-            $candidateSources[$field] = $field === 'creators' ? ($candidateValues['authorsSource'] ?? 'scanner') : ($candidateSources[$field] ?? 'scanner');
+            $candidateSources[$field] = ItemMetadata::scannerFieldSource($field, $candidateSources, $candidateValues);
             $candidateValues[$field] = (string)$candidateValues[$field];
             $update->set($column, $qb->createNamedParameter($this->databaseValueForField($field, $candidateValues[$field])));
             if ($field === 'creators') $update->set('author_sync_status', $update->createNamedParameter(AuthorStorageService::PENDING, IQueryBuilder::PARAM_INT))->set('authors_json', $qb->createNamedParameter($candidateValues['authors'] ?? AuthorNames::encode(AuthorNames::fromText($candidateValues[$field]))));
