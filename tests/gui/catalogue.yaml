@@ -221,6 +221,12 @@ scripts:
     file: tests/gui/details/curation-notes-text.spec.ts
     command: npm run test:gui -- tests/gui/details/curation-notes-text.spec.ts
 
+  curation-notes-companion:
+    description: Open, unlink and reattach a linked note in a Notes-only Nextcloud setup.
+    tags: [details, notes, compatibility, regression]
+    file: tests/gui/details/curation-notes-companion.spec.ts
+    command: PW_NOTES_COMPANION=1 npm run test:gui -- tests/gui/details/curation-notes-companion.spec.ts
+
   curation-scale:
     description: 'Curation remains responsive with the synthetic 100k catalogue.'
     tags: [details, regression]
