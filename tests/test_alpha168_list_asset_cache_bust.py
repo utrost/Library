@@ -80,7 +80,7 @@ def test_release_packaging_uses_page_controller_wired_assets(tmp_path):
     for relative in frontend_files:
         path = stage / relative
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("release asset", encoding="utf-8")
+        path.write_text("/* release asset */", encoding="utf-8")
     stale_script = stage / "js/library-main-0-1-0-alpha-169.mjs"
     stale_style = stage / "css/library-vue-0-1-0-alpha-169.css"
     stale_script.write_text("Genre", encoding="utf-8")
