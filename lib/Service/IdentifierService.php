@@ -41,6 +41,9 @@ final class IdentifierService {
             return null;
         }
         $compact = strtoupper((string)preg_replace('/[\s-]+/u', '', $displayValue));
+        if (in_array($scheme,['isbn','issn'],true)) {
+            $compact = preg_replace('/^(?:URN:)?'.strtoupper($scheme).':/','',$compact);
+        }
         if ($scheme === '') {
             // A bare eight-character ID in an ebook or PDF is usually not
             // evidence of an ISSN. Importers and the editor must label it.

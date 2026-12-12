@@ -1,6 +1,8 @@
 # Database schema reference
 
-Snapshot: **0.4 development source tree**, 2026-11-08. Covers 55 app-owned tables through `Version000400Date20261108100000`. The 0.4 migrations add root-scoped named-user grants, selected-book Library-only snapshots, durable selected-book lookup runs, and a global external-lookup pacing slot. They have not yet passed the exact-package multi-version and physical-schema checks required before release. The 0.3 schema passed NC33–35 certification across SQLite, MariaDB and PostgreSQL; see the release record.
+The 0.5.0-rc.3 reference covers 73 app-owned tables through `Version000500Date20261211190000`. It includes native reader state and device bindings, magazine issue fields, naming rules, queued file-sync rows and retained write-back data. The release checker also reports app-owned tables missing from the reference.
+
+Provider enrichment adds four tables in `Version000400Date20261202090000`. `library_provider_days` holds an instance-wide call count per provider and reset window. `library_provider_calls` records dispatch attempts and their outcomes. Neither table stores book identifiers, queries or credentials. `library_provider_runs` indexes owner-scoped processing events by book and service. `library_provider_files` stores the approved patch, source identity, revision and retry state. Its ID also identifies the retained original in `library_writeback_jobs`.
 
 ## Schema ownership
 
@@ -150,3 +152,11 @@ The additive `Version000400Date20261108100000` migration adds ten tables:
 The XML reference includes these fields/indexes. Physical schema checks and a populated alpha.5 upgrade have **not** run for this checkpoint. Rollback requires the old package plus its database/appdata backup; explicit source writes additionally require Files/original backups. See [curation recovery](curation-alpha6.md#upgrade-and-rollback).
 
 Completed full scans store the count of unsupported archives in the nullable `library_scan_jobs.unsupported_archives` column. Older or targeted scans leave this count unknown. Metadata errors can overlap with new and existing books. The nullable `error_samples` field holds up to ten filenames and Nextcloud file IDs from the job for the owner to inspect.
+
+### Book filing jobs (0.4.0-alpha.10)
+
+`library_filing_jobs` records the account, reviewed destination and job state. `library_filing_rows` freezes membership by Library item ID and records the source, OPF, destination, verification and cleanup checkpoints. `library_filing_paths` reserves source and destination paths by account while a transfer is active, so indexing cannot create a second catalogue book during recovery. The account cleanup service removes all three types of record.
+
+## PDF OCR assessments and batches
+
+`library_ocr_state` stores the owner's manual or automatic decision, file ID, etag and sampled evidence per catalogue item. The catalogue joins on the current indexed revision. `library_ocr_tasks` stores individual assessment or handoff tasks grouped by batch. Dispatch and review records include the source and result identities and checksums, working folder IDs, requested languages and decision. Accepted copies live in the owner's Files. Source replacement and conditional recovery reuse the write-back job and retained original.

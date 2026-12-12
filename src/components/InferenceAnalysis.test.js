@@ -1,14 +1,19 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils'
 import InferenceAnalysis from './InferenceAnalysis.vue'
 vi.mock('@nextcloud/router',()=>({generateUrl:path=>path}))
 enableAutoUnmount(afterEach)
-afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals()})
+let loggedError
+beforeEach(() => { loggedError = vi.spyOn(console, 'error') })
+afterEach(() => {
+  try { expect(loggedError).not.toHaveBeenCalled() }
+  finally { loggedError.mockRestore(); vi.useRealTimers(); vi.unstubAllGlobals() }
+})
 const response=data=>({ok:true,json:async()=>data})
 const props={definition:{rootId:'1',folder:'',recursive:true,mode:'pattern',pattern:'%title%.epub'},labels:{title:'Title'},statuses:{ready:'Ready',conflict:'Conflict'},requestToken:'csrf'}
 const job={id:'j',status:'completed',scope:'/Books',total:83,processed:83,counts:{conflict:83},definition:{mode:'pattern',pattern:'%title%.epub'},items:[],page:1,hasNext:true}
 it('starts with a rule snapshot and pages saved results without changing the rule',async()=>{
- const fetch=vi.fn().mockResolvedValue(response({jobs:[]}));vi.stubGlobal('fetch',fetch)
+ const fetch=vi.fn().mockImplementation(async url => response(url.endsWith('/batches') ? {batches:[]} : {jobs:[]}));vi.stubGlobal('fetch',fetch)
  const wrapper=mount(InferenceAnalysis,{props,global:{stubs:{InferenceApply:true}}});await flushPromises()
  fetch.mockResolvedValueOnce(response(job))
  await wrapper.findAll('button').find(b=>b.text()==='Analyse whole folder').trigger('click');await flushPromises()
@@ -23,7 +28,7 @@ it('starts with a rule snapshot and pages saved results without changing the rul
 })
 it('cancels polling and leaves partial results reviewable',async()=>{
  vi.useFakeTimers()
- const fetch=vi.fn().mockResolvedValue(response({jobs:[]}));vi.stubGlobal('fetch',fetch)
+ const fetch=vi.fn().mockImplementation(async url => response(url.endsWith('/batches') ? {batches:[]} : {jobs:[]}));vi.stubGlobal('fetch',fetch)
  const wrapper=mount(InferenceAnalysis,{props,global:{stubs:{InferenceApply:true}}});await flushPromises()
  fetch.mockResolvedValueOnce(response({...job,status:'running',processed:20}))
  await wrapper.findAll('button').find(b=>b.text()==='Analyse whole folder').trigger('click');await flushPromises()
@@ -37,7 +42,7 @@ it('cancels polling and leaves partial results reviewable',async()=>{
 })
 it('shows quota errors and stops polling on unmount',async()=>{
  vi.useFakeTimers()
- const fetch=vi.fn().mockResolvedValue(response({jobs:[]}));vi.stubGlobal('fetch',fetch)
+ const fetch=vi.fn().mockImplementation(async url => response(url.endsWith('/batches') ? {batches:[]} : {jobs:[]}));vi.stubGlobal('fetch',fetch)
  const wrapper=mount(InferenceAnalysis,{props,global:{stubs:{InferenceApply:true}}});await flushPromises()
  fetch.mockResolvedValueOnce({ok:false,status:422,json:async()=>({error:'analysis_history_limit'})})
  await wrapper.findAll('button').find(b=>b.text()==='Analyse whole folder').trigger('click');await flushPromises()

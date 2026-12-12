@@ -1,64 +1,123 @@
 <script setup>
-import { nextTick, ref } from 'vue'
-import { t } from '@nextcloud/l10n'
-const props = defineProps({ url: String, requestToken: String, disabled: Boolean, marked: Boolean })
-const emit = defineEmits(['deleted', 'mark-requested'])
-const dialog = ref(null), plan = ref(null), error = ref(''), busy = ref(false), canMark = ref(false)
-const permissionMessage = () => t('library', 'Nextcloud does not allow you to delete this file. Check its storage or share permissions in Files.')
-const lockingMessage = () => t('library', 'Book deletion requires transactional file locking to be enabled by the server administrator.')
-function markForDeletion() { dialog.value.close(); emit('mark-requested') }
+import { computed, nextTick, onBeforeUnmount, ref, useId } from 'vue'
+import { n, t } from '@nextcloud/l10n'
+import { deletionWarnings } from '../book-deletion.js'
+
+const props = defineProps({ url: String, books: Array, requestToken: String, disabled: Boolean, marked: Boolean })
+const emit = defineEmits(['deleted', 'mark-requested', 'selection-deleted'])
+const dialog = ref(null), rows = ref([]), phase = ref('idle')
+const heading = useId()
+const ready = computed(() => rows.value.filter(row => row.plan && !row.error && !row.result))
+const completed = computed(() => rows.value.filter(row => row.result))
+const label = computed(() => (props.books?.length || 0) > 1 ? t('library', 'Delete selected books') : t('library', 'Delete book'))
+let controller
+onBeforeUnmount(() => controller?.abort())
+
 async function responseMessage(response, fallback) {
   const code = (await response.json().catch(() => ({})))?.error
-  if (code === 'not_permitted') return permissionMessage()
-  if (code === 'locking_disabled') return lockingMessage()
+  if (code === 'not_permitted') return t('library', 'Nextcloud does not allow you to delete this file. Check its storage or share permissions in Files.')
+  if (code === 'locking_disabled') return t('library', 'Book deletion requires transactional file locking to be enabled by the server administrator.')
   if (code === 'not_found') return t('library', 'This file is unavailable in Nextcloud Files. Check its storage connection or rescan the folder.')
   return fallback
 }
+
 async function preview() {
-  error.value = ''; plan.value = null; canMark.value = false; busy.value = true
+  if (dialog.value.open) return
+  const targets = props.books || [{ url: props.url }]
+  if (!targets.length) return
+  rows.value = targets.map(({ id, title, url }) => ({ id, title, url, plan: null, error: '', result: null, canMark: false }))
+  const queue = rows.value.values()
+  phase.value = 'preview'
+  controller = new AbortController()
+  const { signal } = controller
   dialog.value.showModal()
-  try {
-    const response = await fetch(props.url, { credentials: 'same-origin' })
-    if (!response.ok) { canMark.value = response.status === 403; error.value = await responseMessage(response, t('library', 'The file is unavailable or cannot be deleted. Refresh the book and check its permissions.')); return }
-    plan.value = await response.json()
-  } catch { error.value = t('library', 'The file is unavailable or cannot be deleted. Refresh the book and check its permissions.') }
-  finally { busy.value = false; await nextTick(); dialog.value.querySelector('button')?.focus() }
-}
-async function remove() {
-  busy.value = true; error.value = ''
-  try {
-    const body = new FormData(); body.set('token', plan.value.token); body.set('requesttoken', props.requestToken)
-    const response = await fetch(props.url, { method: 'POST', credentials: 'same-origin', body })
-    if (!response.ok) {
-      plan.value = null
-      error.value = await responseMessage(response, t('library', 'Deletion could not be completed. Close this dialog and refresh the book before trying again.'))
-      return
+  const fallback = t('library', 'The file is unavailable or cannot be deleted. Refresh the book and check its permissions.')
+  async function worker() {
+    for (const row of queue) {
+      if (signal.aborted) return
+      try {
+        const response = await fetch(row.url, { credentials: 'same-origin', cache: 'no-store', signal })
+        if (!response.ok) {
+          row.canMark = response.status === 403 && !props.books
+          row.error = await responseMessage(response, fallback)
+          continue
+        }
+        const plan = await response.json()
+        if (!plan?.token || !plan.file) throw new Error()
+        row.plan = plan
+      } catch { if (!signal.aborted) row.error = fallback }
     }
-    const result = await response.json()
-    if (!result.deleted) throw new Error()
-    emit('deleted', result)
-    dialog.value.close()
-  } catch { error.value = t('library', 'Deletion could not be completed. Close this dialog and refresh the book before trying again.') }
-  finally { busy.value = false }
+  }
+  await Promise.all(Array.from({ length: Math.min(3, targets.length) }, worker))
+  if (!signal.aborted) phase.value = 'review'
 }
+
+async function remove() {
+  if (phase.value !== 'review' || !ready.value.length) return
+  const approved = [...ready.value]
+  phase.value = 'deleting'
+  const fallback = t('library', 'Deletion could not be completed. Close this dialog and refresh the book before trying again.')
+  for (const row of approved) {
+    if (controller.signal.aborted) return
+    try {
+      const body = new FormData()
+      body.set('token', row.plan.token)
+      body.set('requesttoken', props.requestToken)
+      const response = await fetch(row.url, { method: 'POST', credentials: 'same-origin', body, signal: controller.signal })
+      if (!response.ok) { row.error = await responseMessage(response, fallback); continue }
+      const result = await response.json()
+      if (!result.deleted) throw new Error()
+      row.result = result
+    } catch { row.error = fallback }
+  }
+  phase.value = 'done'
+  if (!props.books && completed.value.length) {
+    emit('deleted', completed.value[0].result)
+    dialog.value?.close()
+  } else {
+    await nextTick()
+    dialog.value?.querySelector('button')?.focus()
+  }
+}
+function close() {
+  if (phase.value === 'deleting') return
+  controller?.abort()
+  dialog.value.close()
+  if (props.books && completed.value.length) emit('selection-deleted', completed.value.map(row => row.id))
+}
+function markForDeletion() { close(); emit('mark-requested') }
 </script>
 <template>
-  <button type="button" class="button secondary library-delete-trigger" :disabled="disabled" @click="preview"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" /></svg>{{ t('library', 'Delete book') }}</button>
-  <dialog ref="dialog" class="library-delete-dialog" aria-labelledby="library-delete-heading" :aria-busy="busy" @cancel="busy && $event.preventDefault()" @keydown.escape.stop.prevent="!busy && dialog.close()">
-    <h2 id="library-delete-heading">{{ t('library', 'Delete book?') }}</h2>
-    <p v-if="busy" role="status">{{ t('library', 'Please wait…') }}</p>
-    <p v-if="error" role="alert">{{ error }}</p>
-    <template v-if="plan">
-      <p>{{ t('library', 'These files will be deleted:') }}</p>
-      <ul><li><bdi dir="ltr">{{ plan.file }}</bdi></li><li v-if="plan.opf && !plan.keepOpf"><bdi dir="ltr">{{ plan.opf }}</bdi></li></ul>
-      <p v-if="plan.keepOpf === 'shared'">{{ t('library', 'The OPF is shared with another publication and will be kept.') }}</p>
-      <p v-if="plan.keepOpf === 'permission'">{{ t('library', 'The OPF cannot be deleted with your permissions and will be kept.') }}</p>
-      <p v-if="plan.parent">{{ t('library', 'The immediate parent folder will be removed only if empty:') }} <bdi dir="ltr">{{ plan.parent }}</bdi></p>
+  <button type="button" class="button secondary library-delete-trigger" :disabled="disabled" @click="preview"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" /></svg>{{ label }}</button>
+  <dialog ref="dialog" class="library-delete-dialog" :aria-labelledby="heading" @cancel.prevent="close" @keydown.escape.stop.prevent="close">
+    <h2 :id="heading">{{ rows.length > 1 ? t('library', 'Delete selected books?') : t('library', 'Delete book?') }}</h2>
+    <p v-if="phase === 'preview' || phase === 'deleting'" role="status">{{ t('library', 'Please wait…') }}</p>
+    <p v-if="phase === 'done' && books" role="status">{{ n('library', '%n book deleted', '%n books deleted', completed.length) }}</p>
+    <div v-for="row in rows" :key="row.url">
+      <strong v-if="books"><bdi>{{ row.title || row.id }}</bdi></strong>
+      <p v-if="row.error" role="alert">{{ row.error }}</p>
+      <template v-else-if="row.result">
+        <p>{{ t('library', 'Book deleted.') }}</p>
+        <p v-for="warning in row.result.warnings" :key="warning">{{ deletionWarnings[warning] }}</p>
+      </template>
+      <template v-else-if="row.plan">
+        <p>{{ t('library', 'These files will be deleted:') }}</p>
+        <ul><li><bdi dir="ltr">{{ row.plan.file }}</bdi></li><li v-if="row.plan.opf && !row.plan.keepOpf"><bdi dir="ltr">{{ row.plan.opf }}</bdi></li></ul>
+        <p v-if="row.plan.keepOpf === 'shared'">{{ t('library', 'The OPF is shared with another publication and will be kept.') }}</p>
+        <p v-if="row.plan.keepOpf === 'permission'">{{ t('library', 'The OPF cannot be deleted with your permissions and will be kept.') }}</p>
+        <p v-if="row.plan.parent">{{ t('library', 'The immediate parent folder will be removed only if empty:') }} <bdi dir="ltr">{{ row.plan.parent }}</bdi></p>
+      </template>
+      <p v-if="row.canMark && !marked">{{ t('library', 'You can mark this book for deletion in Library. It will be hidden from browsing; the file will remain in Nextcloud Files.') }}</p>
+    </div>
+    <template v-if="phase === 'review' && ready.length">
       <p>{{ t('library', 'Library-only edits and unsaved changes will be removed. Restoring the source file does not restore those edits.') }}</p>
       <p>{{ t('library', 'Recovery through Nextcloud Deleted files depends on your storage and retention settings.') }}</p>
     </template>
-    <p v-if="canMark && error && !marked">{{ t('library', 'You can mark this book for deletion in Library. It will be hidden from browsing; the file will remain in Nextcloud Files.') }}</p>
-    <div class="library-delete-actions"><button type="button" class="button secondary" :disabled="busy" @click="dialog.close()">{{ t('library', 'Cancel') }}</button><button v-if="canMark && error && !marked" type="button" class="button secondary" :disabled="busy" @click="markForDeletion">{{ t('library', 'Mark for deletion') }}</button><button v-if="plan" type="button" class="button primary" :disabled="busy" @click="remove">{{ t('library', 'Delete book') }}</button></div>
+    <div class="library-delete-actions">
+      <button type="button" class="button secondary" :disabled="phase === 'deleting'" @click="close">{{ phase === 'done' ? t('library', 'Close') : t('library', 'Cancel') }}</button>
+      <button v-if="rows[0]?.canMark && !marked" type="button" class="button secondary" @click="markForDeletion">{{ t('library', 'Mark for deletion') }}</button>
+      <button v-if="phase === 'review' && ready.length" type="button" class="button primary" @click="remove">{{ books ? n('library', 'Delete %n book', 'Delete %n books', ready.length) : t('library', 'Delete book') }}</button>
+    </div>
   </dialog>
 </template>
 <style scoped>

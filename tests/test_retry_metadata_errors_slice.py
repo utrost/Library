@@ -22,7 +22,7 @@ def test_scan_retry_metadata_errors_route_queues_scoped_background_job():
 def test_file_index_service_lists_only_metadata_error_rows_for_retry():
     service = (ROOT / "lib" / "Service" / "FileIndexService.php").read_text()
 
-    assert "public function metadataErrorFiles(string $userId): array" in service
+    assert "public function metadataErrorFiles(string $userId, ?int $rootId = null, array $reasons = []): array" in service
     assert "scan_status" in service
     assert "metadata_error" in service
     assert "orderBy('last_scanned_at', 'ASC')" in service
@@ -32,9 +32,9 @@ def test_file_index_service_lists_only_metadata_error_rows_for_retry():
 def test_library_scanner_retries_metadata_error_files_without_missing_sweep():
     scanner = (ROOT / "lib" / "Service" / "LibraryScanner.php").read_text()
 
-    assert "public function retryMetadataErrors(string $userId, ?callable $progress = null): array" in scanner
+    assert "public function retryMetadataErrors(string $userId, ?callable $progress = null, ?int $rootId = null, array $reasons = []): array" in scanner
     retry_body = scanner.split("public function retryMetadataErrors", 1)[1].split("public function recheckMissingFiles", 1)[0]
-    assert "metadataErrorFiles($userId)" in retry_body
+    assert "metadataErrorFiles($userId, $rootId, $reasons)" in retry_body
     assert "listEnabledRoots($userId)" in retry_body
     assert "scanFile($userId, (int)$file['rootId'], $node, $seenLibraryFileIds, true, (int)$file['rootId'])" in retry_body
     scan_file = scanner.split("private function scanFile", 1)[1].split("private function cleanupSuppressedOpfSidecar", 1)[0]

@@ -46,5 +46,5 @@ def test_classification_typeahead_replaces_eager_classification_dropdown():
     assert "library-classification-suggestions" in app
     assert "select v-model=\"activeFilters.classification\"" not in app
     assert "params.delete('classificationSearch')" in app
-    assert "'classifications' => []" in (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    assert "'classifications' => []" in (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     assert "'classificationSuggestionsUrl'" in page

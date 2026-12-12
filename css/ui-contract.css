@@ -101,7 +101,6 @@
 #library-app .library-catalogue-status-row p { margin: 0; }
 #library-app .library-result-selection { order: 3; margin-inline-start: auto; }
 #library-app .library-pagination--top { margin: 0; gap: 8px; }
-#library-app .library-pagination--top .library-pagination-range { display: none; }
 #library-app .library-duplicate-page-status { font-size: 13px; margin-block: 8px; }
 #library-app .library-cover-gallery .library-cover-card { overflow: hidden; gap: 8px; }
 #library-app .library-cover-gallery .library-cover-link { position: relative; flex: none; aspect-ratio: 2 / 3; width: 100%; }

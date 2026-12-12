@@ -46,14 +46,16 @@ function findGenres(value) {
 watch(search, findGenres)
 async function assign(genre, action = 'add') {
   if (busy.value || props.disabled) return
+  const id = Number(genre.id)
+  if (action === 'add' && props.genres.some(entry => Number(entry.id) === id)) return
   if (props.draftMode) {
-    emit('update:genres', action === 'remove' ? props.genres.filter(entry => Number(entry.id) !== Number(genre.id)) : [...props.genres, { id: Number(genre.id), name: genre.display_name || genre.name }])
+    emit('update:genres', action === 'remove' ? props.genres.filter(entry => Number(entry.id) !== id) : [...props.genres, { id, name: genre.display_name || genre.name }])
     search.value = ''; focused.value = false; results.value = []
     return
   }
   busy.value = true; error.value = ''
   try {
-    await request(`/items/${props.itemId}`, { genreId: Number(genre.id), action })
+    await request(`/items/${props.itemId}`, { genreId: id, action })
     search.value = ''; focused.value = false; results.value = []
     emit('changed')
   } catch (cause) { error.value = cause.message }

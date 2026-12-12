@@ -8,6 +8,7 @@ final class InferenceChangeSet {
         'title' => ['title', 512], 'subtitle' => ['subtitle', 512],
         'series' => ['series_name', 255], 'seriesNumber' => ['series_number', 64], 'genre' => ['genre', 255],
         'language' => ['language', 64], 'publisher' => ['publisher', 512], 'subject' => ['subjects_json', 2048],
+        'printedIssue'=>['printed_issue',64], 'publicationDate'=>['publication_date',10], 'coverDateEnd'=>['cover_date_end',10], 'coverDateLabel'=>['cover_date_label',128],
         'year' => ['publication_date', 4], 'author' => ['authors_json', 1024], 'isbn' => ['identifiers_json', 17],
     ];
     public static function normalize(mixed $changes): array {
@@ -22,7 +23,8 @@ final class InferenceChangeSet {
             }
             if (!isset(self::FIELDS[$field]) || !is_string($value) || !mb_check_encoding($value, 'UTF-8') || mb_strlen($value) > self::FIELDS[$field][1] || preg_match('/[\x00-\x1f\x7f]/u', $value)) throw new \InvalidArgumentException('invalid_proposals');
             $value = trim($value);
-            if ($value === '') throw new \InvalidArgumentException('invalid_proposals');
+            if (in_array($field, ['publicationDate','coverDateEnd'], true) && $value !== '' && !\OCA\Library\Metadata\MagazineIssue::validDate($value)) throw new \InvalidArgumentException('invalid_proposals');
+            if ($value === '' && !in_array($field,['publicationDate','coverDateEnd','coverDateLabel'],true)) throw new \InvalidArgumentException('invalid_proposals');
             if ($field === 'year' && (!preg_match('/^[0-9]{4}$/D', $value) || (int)$value < 1)) throw new \InvalidArgumentException('invalid_proposals');
             if ($field === 'language') {
                 // Match the editor's canonical language convention (en, en-US).
@@ -40,6 +42,10 @@ final class InferenceChangeSet {
         return $result;
     }
     public static function fingerprint(array $state): string {
+        // Old receipts predate these nullable fields. An actual new edit still invalidates them.
+        foreach (['printed_issue','cover_date_end','cover_date_label'] as $column) {
+            if (isset($state['state']) && ($state['state'][$column] ?? null) === null) unset($state['state'][$column]);
+        }
         ksort($state);
         return hash('sha256', json_encode($state, JSON_THROW_ON_ERROR));
     }

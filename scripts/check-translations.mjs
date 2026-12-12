@@ -21,6 +21,12 @@ function addKey(value) {
   if (typeof value === 'string' && value.trim()) keys.add(value)
 }
 
+function readerLabel(node) {
+  if (node?.type === 'StringLiteral') addKey(node.value)
+  if (node?.type === 'ConditionalExpression') { readerLabel(node.consequent); readerLabel(node.alternate) }
+  if (node?.type === 'LogicalExpression') readerLabel(node.right)
+}
+
 function walkJavaScript(node) {
   if (!node || typeof node !== 'object') return
   if (node.type === 'CallExpression' && node.callee?.type === 'Identifier' && ['t', 'n'].includes(node.callee.name)) {
@@ -30,10 +36,11 @@ function walkJavaScript(node) {
       addKey(node.arguments[1].value)
     }
   }
+  if (node.type === 'CallExpression' && ['tr', 'feedback'].includes(node.callee?.name)) readerLabel(node.arguments[0])
   if (node.type === 'ObjectProperty' && !node.computed
     && ['label', 'description'].includes(node.key?.name || node.key?.value)
     && node.value?.type === 'StringLiteral') addKey(node.value.value)
-  if (node.type === 'VariableDeclarator' && node.id?.name === 'filterLabels' && node.init?.type === 'ObjectExpression') {
+  if (node.type === 'VariableDeclarator' && ['filterLabels', 'fixedReaderErrors', 'pdfCoverReasons'].includes(node.id?.name) && node.init?.type === 'ObjectExpression') {
     for (const property of node.init.properties) if (property.value?.type === 'StringLiteral') addKey(property.value.value)
   }
   for (const value of Object.values(node)) {
@@ -89,7 +96,7 @@ walkJavaScript(parseJavaScript(fs.readFileSync(path.join(root, 'src/personal-lis
 const phpFiles = [
   ...fs.readdirSync(path.join(root, 'templates')).filter((name) => name.endsWith('.php')).map((name) => `templates/${name}`),
   ...fs.readdirSync(path.join(root, 'lib/Controller')).filter((name) => name.endsWith('.php')).map((name) => `lib/Controller/${name}`),
-  ...['Search','Reference','Dashboard'].flatMap(dir=>fs.readdirSync(path.join(root, 'lib',dir)).filter(name=>name.endsWith('.php')).map(name=>`lib/${dir}/${name}`)),
+  ...['Search','Reference','Dashboard','Reader'].flatMap(dir=>fs.readdirSync(path.join(root, 'lib',dir)).filter(name=>name.endsWith('.php')).map(name=>`lib/${dir}/${name}`)),
   ...fs.readdirSync(path.join(root, 'lib/Settings')).filter((name) => name.endsWith('.php')).map((name) => `lib/Settings/${name}`),
 ]
 
@@ -110,9 +117,9 @@ function validatePhpTemplate(source, relative) {
   }
 }
 
-for (const relative of ['js/library-dashboard.js', ...fs.readdirSync(path.join(root, 'src')).filter(file => file.endsWith('.js') && !file.endsWith('.test.js')).map(file => `src/${file}`), ...phpFiles]) {
+for (const relative of ['js/fixed-page-v2.js', 'reader/cover-gallery.mjs', 'reader/fixed-v2.mjs', 'reader/pdf-tools-v2.mjs', 'reader/reading-tools.mjs', 'reader/rustreader-import.mjs', 'reader/epub-tools.mjs', 'reader/passage-tools.mjs', 'reader/passage-exchange.mjs', 'reader/offline.mjs', 'reader/research.mjs', 'reader/range-tools.mjs', 'js/library-dashboard.js', 'js/reading-apps.js', 'js/reading-app-check-v1.js', ...fs.readdirSync(path.join(root, 'src')).filter(file => file.endsWith('.js') && !file.endsWith('.test.js')).map(file => `src/${file}`), ...phpFiles]) {
   const source = fs.readFileSync(path.join(root, relative), 'utf8')
-  if (relative.endsWith('.js')) walkJavaScript(parseJavaScript(source, { sourceType: 'module' }))
+  if (/\.m?js$/.test(relative)) walkJavaScript(parseJavaScript(source, { sourceType: 'module' }))
   else {
     for (const match of source.matchAll(/(?:\$l->(?:t|n)\(\s*|\$this->(?:l10n->t|translate)\(\s*)'((?:\\'|[^'])*)'(?:\s*,\s*'((?:\\'|[^'])*)')?/g)) {
       const singular = match[1].replaceAll("\\'", "'")
@@ -192,14 +199,15 @@ try {
 // source token preserved by its translation must be in this set. Arabic permits
 // no other Latin content token at all.
 const permittedLatinTokens = new Set([
-  'dnb', 'text', 'notes', 'nextcloud', 'files', 'library', 'open', 'google', 'books', 'cloud', 'javascript', 'json', 'zip', 'tsv', 'cbz',
+  'rustreader', 'stardict','utf', 'dnb', 'text', 'notes', 'nextcloud', 'files', 'library', 'open', 'google', 'books', 'cloud', 'javascript', 'json', 'zip', 'tsv', 'cbz',
   'epub', 'pdf', 'pdfs', 'jpeg', 'png', 'webp', 'mime', 'isbn', 'issn', 'asin', 'ggkey', 'opds', 'api',
   'rar', 'kib', 'mib', 'gib', 'utc', 'drm', 'px', 'yyyy', 'mm', 'dd', 'ctrl', 'delete', 'enter', 'esc', 'escape',
   'eco', 'rolleiflex', 'ocr', 'opf', 'cron', 'id', 'ids', 'url', 'urls',
 ])
 const permittedGermanSourceTokens = new Set([
+  'finereader',
   ...permittedLatinTokens,
-  'editor', 'upload', 'original', 'version', 'optional', 'exports', 'congress',
+  'offline', 'koreader', 'https', 'internet', 'reader', 'editor', 'upload', 'original', 'version', 'optional', 'exports', 'congress',
   'admin', 'app', 'batch', 'browser', 'chip', 'chips', 'comic', 'comics', 'container',
   'cover', 'details', 'export', 'fiction', 'genre', 'genres', 'name', 'filter', 'subjects', 'index', 'limit',
   'manifest', 'moment', 'plugin', 'plugins', 'private', 'route', 'scan', 'scans', 'scanner', 'science',

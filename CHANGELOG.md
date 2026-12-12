@@ -1,5 +1,114 @@
 # Changelog
 
+## Unreleased
+
+- Library Settings lists all recurring and on-demand jobs, including queued metadata writes, provider file writes and single-book write-back. Administrators can adjust each recurring worker’s minimum interval. Each account sees its own work and failures. See [Jobs and schedules](docs/user-guide.md#authors-03-development).
+
+## 0.5.0-rc.3 — release candidate preparation
+
+- Generate covers from large non-solid comics with per-image limits, read local ZIP-based books in place, and send page one first for large local PDF previews.
+
+- Review file-write status in Book details and choose individual files when a bulk sync encounters conflicts. Declined companions keep their original bytes through apply and restore.
+- Retry an unavailable inference history while retaining selected fields. Catalogue bulk selection now has a dedicated owner.
+- Build frontend assets from locked dependencies and check the packaged JavaScript against the build and inventory. Release verification includes a populated Store upgrade.
+
+## 0.5.0-rc.2 — release candidate
+
+- Show saved shelf totals on reload and refresh them after catalogue scans. Expand shelves while counts load and retry a failed folder request in place.
+
+- Queue writable metadata changes directly from Book details. The background file-sync worker combines compatible pending edits and sends conflicting file values for review.
+
+- Hide disabled shelves from Shelves and the shelf list on Home. Re-enabling a shelf restores its listing with its existing indexed publications.
+
+- Preview and sync approved catalogue fields to selected EPUBs, PDFs and uniquely paired OPFs. Completed magazine naming runs can sync their changed fields, with per-file verification, retained originals and conditional restore.
+
+- Delete one or several selected books from Covers or List. Review the exact files before confirming, see each result, and keep skipped books selected. Quick view also offers single-book deletion.
+
+- Generate first-page PDF covers on demand, including large local scans. Administrators can limit server rendering to one or two requests, test a specific book, and enable a bounded browser fallback for installations without a PDF preview provider.
+
+- Open a book’s containing folder from Book details. Browse the indexed publications in that folder and its subfolders, and use the folder path to navigate up to its shelf.
+
+- Discover suggested magazine naming rules from indexed filenames in a catalogue selection. Review examples and ambiguous names before previewing and approving a rule. Reuse approved search rules for future imports or undo their changes as a group.
+
+- Open, edit or look up a book from the compact phone header. Edit details starts with the form and keeps View details in reach. Authors, series and genres follow the title fields.
+
+- Search a metadata provider from a compact query preview, with Edit search available to change it. A single exact ISBN match opens the comparison automatically, and reviewed suggestions can be saved directly to the catalogue.
+
+- Show Printed issue and Cover date options for periodicals and records with existing issue metadata. Review saved classifications as compact entries and open the scheme-aware fields when adding or editing a classification.
+
+- Review magazine issue numbers and cover dates from filenames and folders, including month ranges and run-specific numbering conventions. Search and browse the reviewed issues while preserving collection order.
+
+## 0.5.0-rc.1 — release candidate
+
+- Filter PDFs by text quality, send working copies to FineReader, and compare the returned pages and metadata. Keep a searchable copy or replace an eligible original with a verified backup.
+
+- Select a subject on a book’s details page to open the catalogue filtered to that exact subject.
+
+- Added trusted-device offline reading, verified RustReader passage exchange, local dictionaries and speech, range search, selected-page PDF OCR, figure capture and annotated PDF export.
+
+- Find a passage in an EPUB, keep private bookmarks, highlights and notes, copy an attributed quotation, and switch between recently read books. The reader can preview an addition to a linked Nextcloud note and detects concurrent edits. Personal curation archives include annotations from Reading tools.
+
+- Read PDFs and ZIP, RAR or 7z comics in Library. Resume a page or spread, switch reading direction, search PDF text across pages and save private highlights and notes.
+
+- Read and jump between chapters in local, reflowable EPUBs up to 2 GiB using the authorized open file. Remote or temporary-copy sources retain the 256 MiB limit.
+
+- Preserve the accessible names of SVG-wrapped EPUB illustrations, including a book that opens on a single image.
+
+- Speed up OPDS searches on large indexed libraries and return one acquisition entry per edition when its title and identifiers match the same ISBN.
+
+- Search within a selected shared shelf, page through received shelves in OPDS and use Moon+ Reader’s search button to find and download books.
+
+- See private Library and KOReader positions in Book details, Home and the Nextcloud Dashboard. Recover an earlier checkpoint for either reader and see when a source replacement prevents exact resume.
+
+- Make chapter, passage and navigation links readable when following the Nextcloud theme, including under keyboard focus.
+
+- Check the last request and successful position sync for individual reading devices. Personal settings now show which installed readers can resume a book.
+
+- Reuse rendered EPUB chapters and illustrations after checking file access. Simultaneous requests for the same resource share the first render.
+
+- Read shared EPUBs with current file permissions, return to the same filtered book, and see an explanation for protected or fixed-layout publications.
+
+- Transfer personal EPUB and KOReader checkpoints with curation archives, review file identity before restore and clear your reading history from personal settings.
+
+- Sync a book’s exact reading position between KOReader devices using a separate login per device. Enable the books you want to sync in personal settings.
+
+- Connect a reading app to a private OPDS catalogue. Browse books, authors, series, genres, lists and shared shelves, search, download by byte range and disconnect each device from personal settings.
+
+- Resume at the same passage across different screen widths and text sizes. Library retains prior reading checkpoints and safely retries an interrupted save. Existing preview positions carry forward on the first new save.
+
+- Read illustrated, reflowable EPUB 2 and EPUB 3 books inside Library. Open a chapter from the contents and continue at your saved passage on another device. Reading appearance offers adjustable type size, line spacing and light or dark themes, with passage retention during reflow.
+- Retry thumbnail locks after brief database contention so a completed cover can still reach the reader and the next request can use it.
+- Preserve the PDF document information dictionary for Poppler readers when an approved provider edit changes only XMP, including publisher and classification updates.
+
+## 0.4.0-rc.2 — release candidate
+
+- Show first-page covers on demand for 7z comics stored with a CBZ or CBR extension. The comic Docker image includes 7-Zip.
+
+- Catalogue CBR comics, read bounded ComicInfo metadata and cache first-page covers on demand. Local CBZ files read metadata directly from their ZIP directory, including on wrapped external mounts. Comic archives with exchanged CBR and CBZ suffixes use the actual container format.
+
+- Book details now shows bibliographic facts beside the cover and offers reviewed filename corrections for ISBN-like PDF titles. Open a single-book metadata lookup from the header, compare editions and save selected fields.
+- Scanner differences, reading notes and history have dedicated disclosures. Next and Previous return the catalogue to the first result on the new page.
+
+- Recover EPUB covers referenced by an opening page and generate PDF first-page thumbnails through a configured Nextcloud preview provider. Cover requests use an owner-scoped cache and coalesce concurrent misses.
+
+- Fixed large external shelves stopping after the first 200 files when Nextcloud refreshed a folder ETag. Root scans now verify membership before marking files missing and retain indexed publications for retry if the shelf changes.
+
+## 0.4.0-rc.1 — release candidate
+
+- Promote the alpha.11 feature set for release testing. Users upgrading from alpha.11 retain their catalogue, sharing grants and provider history. This version uses the same database schema and API.
+
+## 0.4.0-alpha.11 — prerelease
+
+- Import embedded EPUB package and PDF document metadata, including Calibre fields, Dewey and Library of Congress classifications. PDF extraction and reviewed PDF writes use the bundled reader on servers with Python 3.10+ and PHP process execution enabled.
+
+- Review Google Books or Library of Congress suggestions and save eligible fields to EPUB or PDF. The catalogue receipt and queued file write are recorded together. Source updates retain a verified original for conditional restore.
+- Look up Library of Congress and Dewey class codes, inspect per-book provider history, and select previously unchecked, changed or failed books for bulk lookup.
+- Configure instance-wide daily provider budgets, test connections and view local usage in Administration → Library. Google Books credentials use sensitive Nextcloud app configuration.
+
+## 0.4.0-alpha.10 — development
+
+- Re-file selected books or an entire catalogue search into an existing or newly created folder. Preview collisions, exclusive OPFs and changes in shelf access. Writable cross-mount transfers verify file contents, retain Library book identity and record retry and conditional Undo.
+
 ## 0.4.0-alpha.9 — development
 
 - Browse a book in reading mode or open it for editing from Incoming. Resume the pending queue from Home and save, mark reviewed and advance from Details.

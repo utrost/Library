@@ -106,5 +106,5 @@ def test_docs_mark_metadata_import_preview_and_apply_landed_but_sidecars_still_f
     assert "first apply flow applies matched corrected metadata" in roadmap
     assert "sidecar manifest imports" in guide.lower()
     assert "sidecar manifest restore" in roadmap.lower()
-    assert "Source-folder OPF/JSON sidecar write-back" in roadmap
-    assert "outside the app roadmap" in roadmap
+    assert "source-folder opf/json sidecar write-back" in roadmap.lower()
+    assert "adjacent sidecars remain deferred" in roadmap.lower()

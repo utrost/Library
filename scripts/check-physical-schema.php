@@ -88,6 +88,12 @@ foreach ($xml->table as $declaredTable) {
         if (!isset($expectedIndexes[$key])) $errors[] = "$name.{$index->getName()}: undeclared index";
     }
 }
+foreach ($schema->getTables() as $table) {
+    $name = $table->getName();
+    if (str_starts_with($name, $prefix . 'library_') && !in_array($name, $expectedTables, true)) {
+        $errors[] = "$name: undeclared table";
+    }
+}
 echo json_encode(['engine' => $engine, 'tables' => count($expectedTables),
     'errors' => $errors], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), PHP_EOL;
 exit($errors === [] ? 0 : 1);

@@ -4,19 +4,21 @@ declare(strict_types=1);
 
 namespace OCA\Library\Service;
 
+use OCA\Library\Reader\LargeEpubDirectory;
+use OCP\Files\File;
 use Throwable;
+use ZipArchive;
 
 /**
  * Read-only archive inspection with one shared resource and image policy.
  *
- * Limits intentionally apply before an image decoder is invoked: archives are at
- * most 256 MiB, contain at most 10,000 entries, emit at most 2 MiB of listing
- * metadata, and may return at most the manual-cover 10 MiB byte limit. Declared
- * uncompressed entries are capped at 100 MiB and 200 times their compressed
- * archive/source size.
+ * Whole-source staging is capped at 256 MiB. Seekable local ZIPs can be
+ * larger. Solid and external archive extraction also bounds total declared
+ * expansion. Individual cover reads and image decoding have separate limits.
  */
 final class ArchiveCoverService {
     public const MAX_SOURCE_BYTES = 256 * 1024 * 1024;
+    public const MAX_LOCAL_ZIP_BYTES = 2147483648;
     public const MAX_ENTRY_COUNT = 10_000;
     public const MAX_METADATA_BYTES = 2 * 1024 * 1024;
     public const MAX_EXTRACTED_BYTES = ManualCoverValidator::MAX_BYTES;
@@ -59,7 +61,189 @@ final class ArchiveCoverService {
         return $this->blocked('unsupported-container', 'Read-only archive cover extraction only handles 7z/RAR containers after the ZIP fallback.');
     }
 
+    public function localDescriptorPath($source): ?string {
+        if (stream_get_meta_data($source)['wrapper_type'] !== 'plainfile') return null;
+        return $this->descriptorForStat(fstat($source));
+    }
+
+    private function descriptorForStat(array|false $file): ?string {
+        if (!$file || ($file['mode'] & 0170000) !== 0100000 || !$file['ino']) return null;
+        foreach (glob('/proc/self/fd/[0-9]*') ?: [] as $path) {
+            clearstatcache(true, $path);
+            $stat = @stat($path);
+            if ($stat && $file['dev'] === $stat['dev'] && $file['ino'] === $stat['ino']
+                && $file['size'] === $stat['size']) return $path;
+        }
+        return null;
+    }
+
+    /** Obtain an owned native handle for a Files-wrapped local stream, retaining its original access lock. */
+    public function openLocalEquivalent(\OCP\Files\File $file, mixed $source, bool $existingDescriptorOnly = false): mixed {
+        if (stream_get_meta_data($source)['wrapper_type'] === 'plainfile') return null;
+        $expected = fstat($source);
+        if (!$expected || ($expected['mode'] & 0170000) !== 0100000 || !$expected['ino']) return null;
+        $storage = $file->getStorage();
+        if (!$storage->isLocal() || $file->isEncrypted()) return null;
+        // A storage implementation may materialize getLocalFile(). The reader can use only an already-open inode.
+        $path = $existingDescriptorOnly ? $this->descriptorForStat($expected) : $storage->getLocalFile($file->getInternalPath());
+        if (!is_string($path) || !str_starts_with($path, '/')) return null;
+        $local = @fopen($path, 'rb');
+        if (!$local) return null;
+        $actual = fstat($local);
+        if ($actual && $actual['dev'] === $expected['dev'] && $actual['ino'] === $expected['ino']
+            && $actual['size'] === $expected['size']) return $local;
+        fclose($local);
+        return null;
+    }
+
+    /** Open the ZIP from the authorized local handle, or from a bounded temporary copy. */
+    public function withZip(File $file, callable $read, bool $checkDirectory = false): mixed {
+        $reported = $file->getSize();
+        $copyLimit = self::MAX_SOURCE_BYTES;
+        if ($reported > self::MAX_LOCAL_ZIP_BYTES) throw new \LengthException();
+        if ($reported > $copyLimit && (!$file->getStorage()->isLocal() || $file->isEncrypted())) throw new \LengthException();
+        $deadline = hrtime(true) + 10_000_000_000;
+        $source = $file->fopen('rb');
+        if (!is_resource($source)) throw new \UnexpectedValueException();
+        $local = $temporary = $staged = null;
+        $zip = new ZipArchive();
+        $opened = false;
+        try {
+            $local = $this->openLocalEquivalent($file, $source, existingDescriptorOnly: true);
+            $path = $this->localDescriptorPath($local ?? $source);
+            if ($path === null) {
+                if ($reported > $copyLimit) throw new \LengthException();
+                $temporary = tempnam(sys_get_temp_dir(), 'library-read-');
+                if (!$temporary || !$this->copyArchiveSource($source, $temporary,$deadline)) throw new \UnexpectedValueException();
+                $path = $temporary;
+            }
+            clearstatcache(true, $path);
+            $bytes = filesize($path);
+            if ($bytes === false || $bytes <= 0 || $bytes > self::MAX_LOCAL_ZIP_BYTES) throw new \LengthException();
+            $large = $bytes > $copyLimit || $reported > $copyLimit;
+            if ($large) {
+                if ($temporary !== null || $bytes != $reported) {
+                    throw new \LengthException();
+                }
+            }
+            if ($large || $checkDirectory) {
+                if ($temporary !== null) {
+                    $staged = fopen($temporary, 'rb');
+                    if (!is_resource($staged)) throw new \UnexpectedValueException();
+                }
+                LargeEpubDirectory::check($staged ?? $local ?? $source, $bytes);
+            }
+            $opened = $zip->open($path, ZipArchive::RDONLY) === true;
+            if (!$opened) throw new \UnexpectedValueException();
+            if ($zip->numFiles > self::MAX_ENTRY_COUNT) throw new \LengthException();
+            if (hrtime(true) >= $deadline) throw new \LengthException();
+            if ($checkDirectory) $this->checkZipNames($zip, $deadline);
+            return $read($zip, $bytes, $deadline);
+        } finally {
+            if ($opened) $zip->close();
+            if (is_resource($staged)) fclose($staged);
+            if (is_resource($local)) fclose($local);
+            fclose($source);
+            if (is_string($temporary)) unlink($temporary);
+        }
+    }
+
+    /** Bound member names before consulting cover metadata or decompressing an image. */
+    private function checkZipNames(ZipArchive $zip, int $deadline): void {
+        $remaining = self::MAX_METADATA_BYTES;
+        for ($index = 0; $index < $zip->numFiles; $index++) {
+            $name = $zip->getNameIndex($index);
+            if (!is_string($name) || !$this->isSafeZipMemberName($name)) {
+                throw new \UnexpectedValueException();
+            }
+            $remaining -= strlen($name);
+            if ($remaining < 0 || hrtime(true) >= $deadline) {
+                throw new \LengthException();
+            }
+        }
+    }
+
     /** @return array<string,mixed> */
+    public function readCbr(\OCP\Files\File $file, bool $cover): array {
+        $limit = (int)$this->limits['maxSourceBytes'];
+        if ($file->getSize() > $limit) {
+            return $this->blocked('blocked-resource-limit', 'CBR exceeds archive limits');
+        }
+        $source = $file->fopen('rb');
+        if (!is_resource($source)) {
+            return $this->blocked('blocked-read', 'Could not open CBR archive');
+        }
+        $temporary = null;
+        $local = null;
+        try {
+            // Pass local streams by descriptor. Spool other backends with the same byte ceiling.
+            $stat = fstat($source);
+            if (($stat['size'] ?? 0) > $limit) return $this->blocked('blocked-resource-limit', 'CBR exceeds archive limits');
+            $local = $this->openLocalEquivalent($file, $source);
+            if ($local === null && (stream_get_meta_data($source)['wrapper_type'] !== 'plainfile' || (($stat['mode'] ?? 0) & 0170000) !== 0100000)) {
+                $temporary = tempnam(sys_get_temp_dir(), 'library-cbr-');
+                if ($temporary === false || !$this->copyArchiveSource($source, $temporary)) return $this->blocked('blocked-read', 'Could not stage bounded CBR archive');
+                fclose($source);
+                $source = fopen($temporary, 'rb');
+                if (!is_resource($source)) return $this->blocked('blocked-read', 'Could not open CBR archive');
+            }
+            $outputLimit = (int)$this->limits[$cover ? 'maxExtractedBytes' : 'maxMetadataBytes'];
+            $result = $this->runCommand(['/usr/bin/python3', '-I', __DIR__ . '/../Metadata/reader/cbr.py', $cover ? 'cover' : 'metadata',
+                (string)$limit, (string)$this->limits['maxEntries'], (string)$this->limits['maxMetadataBytes'], (string)$outputLimit,
+                (string)$this->limits['maxExpansionRatio'], (string)$this->limits['maxUncompressedBytes']], $outputLimit, $local ?? $source);
+            if ($result['timedOut']) return $this->blocked('blocked-extractor-timeout', 'CBR extractor timed out');
+            if ($result['limitExceeded'] || $result['exitCode'] === 3) return $this->blocked('blocked-resource-limit', 'CBR exceeds archive limits');
+            if ($result['exitCode'] === 4 || $result['exitCode'] === 127) return $this->blocked('blocked-missing-archive-extractor', 'CBR extractor unavailable');
+            if ($result['exitCode'] !== 0) return $this->blocked('blocked-invalid-archive', 'Unreadable or unsupported CBR archive');
+            return ['status' => 'ok', 'content' => $result['stdout']];
+        } finally {
+            if (is_resource($local)) fclose($local);
+            if (is_resource($source)) fclose($source);
+            if (is_string($temporary)) @unlink($temporary);
+        }
+    }
+
+    /** Return a bounded index or one validated raster page from the current file. */
+    public function comicResource(\OCP\Files\File $file, ?array $member): array {
+        $size = (int)$file->getSize();
+        if ($size <= 0 || $size > 2147483648) throw new \LengthException('archive-size');
+        if ($size > self::MAX_SOURCE_BYTES && (!$file->getStorage()->isLocal() || $file->isEncrypted())) throw new \LengthException('archive-size');
+        $source = $file->fopen('rb');
+        if (!is_resource($source)) throw new \UnexpectedValueException('source');
+        $native = $temp = $copy = null;
+        try {
+            $native = $this->openLocalEquivalent($file, $source, existingDescriptorOnly: true);
+            $handle = $native ?? $source;
+            if ($this->localDescriptorPath($handle) === null) {
+                if ($size > self::MAX_SOURCE_BYTES) throw new \LengthException('archive-size');
+                $temp = tempnam(sys_get_temp_dir(), 'library-comic-');
+                if (!$temp || !$this->copyArchiveSource($source, $temp, hrtime(true) + 10_000_000_000)) throw new \UnexpectedValueException('source');
+                $copy = fopen($temp, 'rb');
+                if (!$copy) throw new \UnexpectedValueException('source');
+                $handle = $copy;
+            }
+            if (fstat($handle)['size'] !== $size) throw new \DomainException('edition');
+            if (fread($handle, 4) === "PK\x03\x04") LargeEpubDirectory::check($handle, $size);
+            rewind($handle);
+            $command = ['/usr/bin/python3', '-I', __DIR__ . '/../Metadata/reader/comic_pages.py'];
+            if ($member !== null) $command[] = base64_encode(json_encode($member, JSON_THROW_ON_ERROR));
+            $result = $this->runCommand($command, $member === null ? self::MAX_METADATA_BYTES : self::MAX_EXTRACTED_BYTES, $handle);
+            if ($result['timedOut'] || $result['limitExceeded'] || $result['exitCode'] === 3) throw new \LengthException('archive-budget');
+            if ($result['exitCode'] === 4) throw new \UnexpectedValueException('decoder-unavailable');
+            if ($result['exitCode'] !== 0) throw new \UnexpectedValueException('damaged');
+            if ($member === null) return json_decode($result['stdout'], true, 12, JSON_THROW_ON_ERROR);
+            $image = $this->validateExtractedCover($result['stdout']);
+            if ($image === null) throw new \UnexpectedValueException('damaged-page');
+            return [$image['content'], $image['mimeType']];
+        } finally {
+            if (is_resource($copy)) fclose($copy);
+            if (is_string($temp)) unlink($temp);
+            if (is_resource($native)) fclose($native);
+            fclose($source);
+        }
+    }
+
+
     public function environmentCapabilities(): array {
         return [
             'phpZipArchive' => class_exists(\ZipArchive::class),
@@ -75,7 +259,7 @@ final class ArchiveCoverService {
     }
 
     /** Copy a Nextcloud source stream without ever creating an oversized temporary archive. */
-    public function copyArchiveSource(mixed $source, string $destination): bool {
+    public function copyArchiveSource(mixed $source, string $destination, ?int $deadline = null): bool {
         if (!is_resource($source)) {
             @unlink($destination);
             return false;
@@ -89,10 +273,11 @@ final class ArchiveCoverService {
         $ok = true;
         try {
             while (!feof($source)) {
+                if ($deadline !== null && hrtime(true)>=$deadline) throw new \LengthException();
                 $remaining = (int)$this->limits['maxSourceBytes'] - $written;
                 $chunk = fread($source, min(65536, max(1, $remaining + 1)));
                 if ($chunk === false) { $ok = false; break; }
-                if ($chunk === '') { if (feof($source)) { break; } continue; }
+                if ($chunk === '') { $ok = feof($source); break; }
                 $written += strlen($chunk);
                 if ($written > (int)$this->limits['maxSourceBytes'] || fwrite($target, $chunk) !== strlen($chunk)) {
                     $ok = false;
@@ -108,7 +293,13 @@ final class ArchiveCoverService {
         return $ok;
     }
 
+    /** External extractors can interpret brackets as pattern syntax, even after --. */
     public function isSafeEntryName(string $name): bool {
+        return strpbrk($name, '[]') === false && $this->isSafeZipMemberName($name);
+    }
+
+    /** ZipArchive stats and opens literal member names. Square brackets have no special meaning. */
+    public function isSafeZipMemberName(string $name): bool {
         if ($name === '' || strlen($name) > 4096 || str_starts_with($name, '-') || str_starts_with($name, '/') || str_starts_with($name, '\\')) {
             return false;
         }
@@ -117,7 +308,7 @@ final class ArchiveCoverService {
         // treated as drive/stream syntax. Archive member names never need them here.
         if (preg_match('//u', $name) !== 1
             || preg_match('/[\p{Cc}\p{Cf}]/u', $name) === 1
-            || preg_match('/[*?\[\]]/u', $name) === 1
+            || strpbrk($name, '*?') !== false
             || str_contains($name, ':')
             || str_contains($name, '\\')) {
             return false;
@@ -160,16 +351,17 @@ final class ArchiveCoverService {
     }
 
     /** Read a ZIP member through a bounded stream rather than ZipArchive::getFromName(). */
-    public function readZipEntryBounded(\ZipArchive $zip, string $name, int $limit): ?string {
-        if (!$this->isSafeEntryName($name)) { return null; }
+    public function readZipEntryBounded(\ZipArchive $zip, string $name, int $limit, ?int $deadline = null): ?string {
+        if (!$this->isSafeZipMemberName($name)) { return null; }
         $stream = $zip->getStream($name);
         if (!is_resource($stream)) { return null; }
         $content = '';
         try {
             while (!feof($stream) && strlen($content) <= $limit) {
+                if ($deadline !== null && hrtime(true)>=$deadline) throw new \LengthException();
                 $chunk = fread($stream, min(65536, $limit + 1 - strlen($content)));
                 if ($chunk === false) { return null; }
-                if ($chunk === '' && !feof($stream)) { continue; }
+                if ($chunk === '' && !feof($stream)) { return null; }
                 $content .= $chunk;
             }
         } finally { fclose($stream); }
@@ -298,8 +490,16 @@ final class ArchiveCoverService {
         return ['status' => 'ok', 'reason' => '', 'content' => $result['stdout']];
     }
 
+    /** Reuse the bounded process group and inherited input handle for page tools. */
+    public function research(string $operation,array $arguments,mixed $source): array {
+        if (!in_array($operation,['ocr','annotate'],true)) throw new \InvalidArgumentException();
+        $result=$this->runCommand(['python3','-I','-B',dirname(__DIR__).'/Metadata/reader/research.py',$operation,...$arguments],1048576,$source);
+        if ($result['exitCode']!==0) throw new \LengthException('research-unavailable');
+        return json_decode($result['stdout'],true,16,JSON_THROW_ON_ERROR);
+    }
+
     /** @param array<int,string> $command @return array{exitCode:int,stdout:string,stderr:string,timedOut:bool,limitExceeded:bool} */
-    private function runCommand(array $command, int $stdoutLimit): array {
+    private function runCommand(array $command, int $stdoutLimit, mixed $source = null): array {
         $empty = ['exitCode' => 127, 'stdout' => '', 'stderr' => '', 'timedOut' => false, 'limitExceeded' => false];
         $process = null;
         $pipes = [];
@@ -311,7 +511,9 @@ final class ArchiveCoverService {
                 return $empty;
             }
             $spawnCommand = [$setsid, '--', ...$command];
-            $process = proc_open($spawnCommand, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, null, ['bypass_shell' => true]);
+            $descriptors = [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
+            if (is_resource($source)) $descriptors[3] = $source;
+            $process = proc_open($spawnCommand, $descriptors, $pipes, null, null, ['bypass_shell' => true]);
             if (!is_resource($process)) { return $empty; }
             $initialStatus = proc_get_status($process);
             $processGroup = (int)($initialStatus['pid'] ?? 0);
