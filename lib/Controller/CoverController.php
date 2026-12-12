@@ -134,7 +134,9 @@ class CoverController extends Controller {
     }
 
     private function coverRevision(File $file,array $source): string {
-        $cacheVersion = in_array(strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)), ['cbz', 'cbr', 'cb7'], true) ? 'v3-comic|' : 'v2|';
+        $extension = strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION));
+        $archive = in_array($extension, ['cbr', 'cb7'], true) || $this->isCbzFile($file) || $this->isEpubFile($file);
+        $cacheVersion = $archive ? 'v4-archive|' : 'v2|';
         return hash('sha256', $cacheVersion . $file->getId() . '|' . $file->getEtag() . '|' . $source['cover_revision']);
     }
 
@@ -288,9 +290,13 @@ class CoverController extends Controller {
         }
 
         $previewAvailable = false;
+        $preferPdfPage = $this->pdfFirstPage?->prefers($file) ?? false;
         try {
             $previewAvailable = $this->previewManager->isAvailable($file);
             if ($previewAvailable) {
+                if ($preferPdfPage && ($page = $this->renderPdfPage($file, $itemId, $refreshRequested)) !== null) {
+                    return $page;
+                }
                 $preview = $this->previewManager->getPreview($file, 360, 520, true, IPreview::MODE_COVER);
                 return $this->coverResponse(
                     $preview->getContent(),
@@ -308,17 +314,8 @@ class CoverController extends Controller {
         }
 
         if ($previewAvailable && $this->pdfFirstPage !== null && $file->getMimeType() === 'application/pdf') {
-            try {
-                $image = $this->pdfFirstPage->render($file);
-                if ($image !== null) return $this->coverResponse($image, 'library-cover-'.$itemId.'.jpg', 'image/jpeg',
-                    'preview', 'pdf-first-page', 3600, $refreshRequested);
-            } catch (\GuzzleHttp\Exception\TransferException $error) {
-                $status = (int)$error->getCode();
-                if ($status === 0 || $status === 408 || $status === 429 || $status >= 500) return $this->busyCover('pdf-render-unavailable');
-            } catch (Throwable) {
-                // A missing or unreadable source has no usable page.
-            }
-            return $this->placeholderResponse($this->coverInitials($file->getName()), 'pdf-page-unavailable');
+            return ($preferPdfPage ? null : $this->renderPdfPage($file, $itemId, $refreshRequested))
+                ?? $this->placeholderResponse($this->coverInitials($file->getName()), 'pdf-page-unavailable');
         }
 
         $epubCover = $this->extractEpubCover($file, $itemId);
@@ -341,6 +338,24 @@ class CoverController extends Controller {
             }
         }
         return $this->placeholderResponse($this->coverInitials($file->getName()), $previewError ?? ($this->isCbzFile($file) ? 'cbz-cover-unavailable' : 'preview-unavailable'));
+    }
+
+    private function renderPdfPage(File $file, int $itemId, bool $refreshRequested): ?DataDownloadResponse {
+        try {
+            $image = $this->pdfFirstPage?->render($file);
+            if ($image !== null) {
+                return $this->coverResponse($image, 'library-cover-' . $itemId . '.jpg', 'image/jpeg',
+                    'preview', 'pdf-first-page', 3600, $refreshRequested);
+            }
+        } catch (\GuzzleHttp\Exception\TransferException $error) {
+            $status = (int)$error->getCode();
+            if ($status === 0 || $status === 408 || $status === 429 || $status >= 500) {
+                return $this->busyCover('pdf-render-unavailable');
+            }
+        } catch (Throwable) {
+            // An unreadable source has no usable page derivative.
+        }
+        return null;
     }
 
     #[NoAdminRequired]
@@ -470,47 +485,20 @@ class CoverController extends Controller {
             return null;
         }
 
-        $temporaryPath = tempnam(sys_get_temp_dir(), 'library-epub-cover-');
-        if ($temporaryPath === false) {
-            return null;
-        }
-
         try {
-            if (!$this->copyFileToTemporaryPath($file, $temporaryPath)) {
-                return null;
+            $cover = $this->archiveCoverService->withZip($file, fn (ZipArchive $zip, int $bytes, int $deadline): ?array =>
+                (new EpubCoverReader($this->archiveCoverService, $zip, $bytes, $deadline))->cover(), checkDirectory: true);
+            if ($cover !== null) {
+                return $this->coverResponse($cover['content'],
+                    'library-cover-' . $itemId . '.' . $this->coverExtension($cover['mimeType']),
+                    $cover['mimeType'], 'epub-cover', $cover['reason'], 3600, $this->isRefreshRequest());
             }
-            $zip = new ZipArchive();
-            if ($zip->open($temporaryPath) !== true) {
-                return null;
-            }
-
-            if ($zip->numFiles > ArchiveCoverService::MAX_ENTRY_COUNT) {
-                $zip->close();
-                $this->auditArchiveBlock($itemId, 'blocked-resource-limit');
-                return null;
-            }
-            $sourceBytes = max(1, (int)filesize($temporaryPath));
-            if (!$this->zipArchiveWithinBudget($zip, $sourceBytes)) {
-                $zip->close();
-                $this->auditArchiveBlock($itemId, 'blocked-resource-limit');
-                return null;
-            }
-            try {
-                $cover = (new EpubCoverReader($this->archiveCoverService, $zip, $sourceBytes))->cover();
-            } finally {
-                $zip->close();
-            }
-            if ($cover === null) {
-                return null;
-            }
-            return $this->coverResponse($cover['content'],
-                'library-cover-' . $itemId . '.' . $this->coverExtension($cover['mimeType']),
-                $cover['mimeType'], 'epub-cover', $cover['reason'], 3600, $this->isRefreshRequest());
+        } catch (\LengthException) {
+            $this->auditArchiveBlock($itemId, 'blocked-resource-limit');
         } catch (Throwable) {
-            return null;
-        } finally {
-            @unlink($temporaryPath);
+            // Invalid or unreadable ZIP.
         }
+        return null;
     }
 
     private function isCbzFile(File $file): bool {
@@ -520,7 +508,7 @@ class CoverController extends Controller {
     }
 
     private function comicSignature(File $file): string {
-        if ($file->getSize() > ArchiveCoverService::MAX_SOURCE_BYTES) return '';
+        if ($file->getSize() > ArchiveCoverService::MAX_LOCAL_ZIP_BYTES) return '';
         try {
             $stream = $file->fopen('rb');
             if (!is_resource($stream)) return '';
@@ -554,91 +542,39 @@ class CoverController extends Controller {
             return null;
         }
 
-        $temporaryPath = tempnam(sys_get_temp_dir(), 'library-cbz-cover-');
-        if ($temporaryPath === false) {
-            return null;
-        }
-
         try {
-            if (!$this->copyFileToTemporaryPath($file, $temporaryPath)) {
-                return null;
-            }
-            $zip = new ZipArchive();
-            if ($zip->open($temporaryPath) !== true) {
-                return null;
-            }
-
-            if ($zip->numFiles > ArchiveCoverService::MAX_ENTRY_COUNT) {
-                $zip->close();
-                $this->auditArchiveBlock($itemId, 'blocked-resource-limit');
-                return null;
-            }
-            $sourceBytes = max(1, (int)filesize($temporaryPath));
-            if (!$this->zipArchiveWithinBudget($zip, $sourceBytes)) {
-                $zip->close();
-                $this->auditArchiveBlock($itemId, 'blocked-resource-limit');
-                return null;
-            }
-
-            $imageEntries = [];
-            for ($index = 0; $index < $zip->numFiles; $index++) {
-                $name = $zip->getNameIndex($index);
-                if (!is_string($name) || !$this->archiveCoverService->isSafeEntryName($name)) {
-                    $zip->close();
+            $content = $this->archiveCoverService->withZip($file, function (ZipArchive $zip, int $bytes, int $deadline): ?string {
+                $first = null;
+                for ($index = 0; $index < $zip->numFiles; $index++) {
+                    if (hrtime(true) >= $deadline) throw new \LengthException();
+                    $name = $zip->getNameIndex($index);
+                    if (is_string($name) && !str_ends_with($name, '/') && $this->coverMimeType($name) !== null
+                        && ($first === null || strnatcasecmp($name, $first) < 0)) {
+                        $first = $name;
+                    }
+                }
+                if ($first === null) {
                     return null;
                 }
-                if (str_ends_with($name, '/')) {
-                    continue;
+                $stat = $zip->statName($first);
+                if (!$stat || $stat['size'] > ArchiveCoverService::MAX_EXTRACTED_BYTES
+                    || !$this->archiveCoverService->entryWithinBudget($stat['size'], $stat['comp_size'], $bytes)) {
+                    throw new \LengthException();
                 }
-                $stat = $zip->statIndex($index);
-                if (!$this->zipEntryAllowed($stat, $sourceBytes, ArchiveCoverService::MAX_UNCOMPRESSED_BYTES)) {
-                    $zip->close();
-                    $this->auditArchiveBlock($itemId, 'blocked-resource-limit');
-                    return null;
-                }
-                $mimeType = $this->coverMimeType($name);
-                if ($mimeType !== null) {
-                    $imageEntries[$name] = ['index' => $index, 'mimeType' => $mimeType, 'stat' => $stat];
-                }
+                return $this->archiveCoverService->readZipEntryBounded($zip, $first, ArchiveCoverService::MAX_EXTRACTED_BYTES, $deadline);
+            }, checkDirectory: true);
+            $validated = $content === null ? null : $this->archiveCoverService->validateExtractedCover($content);
+            if ($validated !== null) {
+                return $this->coverResponse($validated['content'],
+                    'library-cover-' . $itemId . '.' . $this->coverExtension($validated['mimeType']),
+                    $validated['mimeType'], 'cbz-first-image', 'cbz-first-image', 3600, $this->isRefreshRequest());
             }
-
-            if ($imageEntries === []) {
-                $zip->close();
-                return null;
-            }
-
-            uksort($imageEntries, 'strnatcasecmp');
-            $first = reset($imageEntries);
-            $firstName = $zip->getNameIndex((int)$first['index']);
-            if (!is_string($firstName) || !$this->zipEntryAllowed($first['stat'], $sourceBytes, ArchiveCoverService::MAX_EXTRACTED_BYTES)) {
-                $zip->close();
-                $this->auditArchiveBlock($itemId, 'blocked-resource-limit');
-                return null;
-            }
-            $content = $this->archiveCoverService->readZipEntryBounded($zip, $firstName, ArchiveCoverService::MAX_EXTRACTED_BYTES);
-            $zip->close();
-            if (!is_string($content) || $content === '') {
-                return null;
-            }
-            $validated = $this->archiveCoverService->validateExtractedCover($content);
-            if ($validated === null) {
-                return null;
-            }
-
-            return $this->coverResponse(
-                $validated['content'],
-                'library-cover-' . $itemId . '.' . $this->coverExtension($validated['mimeType']),
-                $validated['mimeType'],
-                'cbz-first-image',
-                'cbz-first-image',
-                3600,
-                $this->isRefreshRequest()
-            );
+        } catch (\LengthException) {
+            $this->auditArchiveBlock($itemId, 'blocked-resource-limit');
         } catch (Throwable) {
-            return null;
-        } finally {
-            @unlink($temporaryPath);
+            // Invalid or unreadable ZIP.
         }
+        return null;
     }
 
     private function externalComicCover(File $file, int $itemId, string $containerType): DataDownloadResponse {
@@ -721,43 +657,6 @@ class CoverController extends Controller {
         } finally {
             fclose($source);
         }
-    }
-
-    private function zipEntryAllowed(mixed $stat, int $sourceBytes, int $maximumBytes): bool {
-        if (!is_array($stat)) {
-            return false;
-        }
-        $size = (int)($stat['size'] ?? -1);
-        $compressedSize = (int)($stat['comp_size'] ?? 0);
-        return $size >= 0 && $size <= $maximumBytes
-            && $this->archiveCoverService->entryWithinBudget($size, $compressedSize, $sourceBytes);
-    }
-
-    /** Validate the whole ZIP while member sizes are available, not only the selected cover. */
-    private function zipArchiveWithinBudget(ZipArchive $zip, int $sourceBytes): bool {
-        $metadataBytes = 0;
-        $totalUncompressed = 0;
-        for ($index = 0; $index < $zip->numFiles; $index++) {
-            $name = $zip->getNameIndex($index);
-            $stat = $zip->statIndex($index);
-            if (!is_string($name) || !$this->archiveCoverService->isSafeZipMemberName($name) || !is_array($stat)) {
-                return false;
-            }
-            $nameBytes = strlen($name);
-            if ($nameBytes > ArchiveCoverService::MAX_METADATA_BYTES - $metadataBytes) {
-                return false;
-            }
-            $metadataBytes += $nameBytes;
-            $size = $stat['size'] ?? null;
-            if (!is_int($size) || $size < 0) {
-                return false;
-            }
-            $totalUncompressed = $this->archiveCoverService->addUncompressedToAggregate($totalUncompressed, $size, $sourceBytes);
-            if ($totalUncompressed === null) {
-                return false;
-            }
-        }
-        return true;
     }
 
     private function coverMimeType(string $name): ?string {
