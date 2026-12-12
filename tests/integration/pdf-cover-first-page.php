@@ -14,6 +14,7 @@ function check(bool $ok, string $test): void {
     echo "PASS $test\n";
 }
 
+// Below the provider's 50 MiB limit, so only a page-first implementation returns pdf-first-page.
 // A large unreferenced stream makes whole-document copies visible. Page one is red, page two blue.
 $source = tmpfile();
 fwrite($source,"%PDF-1.4\n");
@@ -32,7 +33,7 @@ foreach (['1 0 0','0 0 1'] as $i=>$color) {
     object($source,$id+1,'<< /Length '.strlen($content)." >>\nstream\n".$content.'endstream');
 }
 $offsets[] = ftell($source);
-fwrite($source,"7 0 obj\n<< /Length 67108864 >>\nstream\n"); fseek($source,67108864,SEEK_CUR);
+fwrite($source,"7 0 obj\n<< /Length 41943040 >>\nstream\n"); fseek($source,41943040,SEEK_CUR);
 fwrite($source,"\nendstream\nendobj\n"); $xref=ftell($source);
 fwrite($source,"xref\n0 8\n0000000000 65535 f \n");
 foreach (array_slice($offsets,1) as $offset) fwrite($source,sprintf("%010d 00000 n \n",$offset));
@@ -50,7 +51,7 @@ function fetchCover(): array {
     return [array_change_key_case($r->getHeaders()),$r->render()];
 }
 [$h,$body]=fetchCover();
-check($h['x-library-cover-reason']==='pdf-first-page','page fallback '.$h['x-library-cover-reason']);
+check($h['x-library-cover-reason']==='pdf-first-page','large local PDF uses page one before the normal preview '.$h['x-library-cover-reason']);
 $img=imagecreatefromstring($body); $rgb=imagecolorat($img,intdiv(imagesx($img),2),intdiv(imagesy($img),2));
 check((($rgb>>16)&255)>220 && ($rgb&255)<20,'red first page with inherited media box');
 [$h,$again]=fetchCover();
