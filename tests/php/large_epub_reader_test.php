@@ -53,8 +53,9 @@ namespace {
         rejects(fn()=>checkDirectory(substr_replace($data, pack('V',9*1024*1024), $end+12, 4)), LengthException::class);
         rejects(fn()=>checkDirectory(substr($data,0,-1)), UnexpectedValueException::class);
 
+        $archives = new ArchiveCoverService();
         $reader = new ReaderSource(new class implements \OCP\IDBConnection {}, new class implements \OCP\Files\IRootFolder {},
-            new ArchiveCoverService(), new RootShareService());
+            $archives, new RootShareService());
         $file = new class($path) implements \OCP\Files\File {
             public bool $local = true, $encrypted = false, $wrapped = false;
             public int $opens = 0;
@@ -94,6 +95,30 @@ namespace {
         $before = glob(sys_get_temp_dir().'/library-read-*');
         rejects(fn()=>$reader->withBook($file, static function(){ throw new LogicException('Cancel'); }), LogicException::class);
         check(!is_resource($file->last) && $before===glob(sys_get_temp_dir().'/library-read-*'), 'Cancellation must release source and temporary copy');
+        $readCoverEntry = fn () => $archives->withZip($file, fn (ZipArchive $zip): string =>
+            $archives->readZipEntryBounded($zip, 'chapter.xhtml', 32), checkDirectory: true);
+        check($readCoverEntry() === '<html/>', 'Small wrapped ZIPs can stage the source for cover reads');
+        $filler = tmpfile();
+        try {
+            check(ftruncate($filler, ArchiveCoverService::MAX_SOURCE_BYTES + 1), 'Create sparse appendix');
+            $zip->open($path);
+            $zip->addFile(stream_get_meta_data($filler)['uri'], 'appendix.bin');
+            $zip->setCompressionName('appendix.bin', ZipArchive::CM_STORE);
+            check($zip->close(), 'Write ZIP with a large unrelated entry');
+        } finally {
+            fclose($filler);
+        }
+        clearstatcache(true, $path);
+        $file->bytes = filesize($path);
+        check($file->bytes > ArchiveCoverService::MAX_SOURCE_BYTES, 'ZIP exceeds the staging limit');
+        $file->wrapped = false;
+        check($readCoverEntry() === '<html/>', 'Local ZIP cover reads can seek past the staging limit');
+        $file->local = false;
+        $opens = $file->opens;
+        rejects($readCoverEntry, LengthException::class);
+        check($file->opens === $opens, 'Over-limit remote ZIP must not be opened or staged');
+        $file->local = true;
+        $file->bytes = strlen($data);
         // A stale small file-cache entry cannot grant a larger budget to the real descriptor.
         $sparse = fopen($path, 'r+');
         try { check(ftruncate($sparse, ReaderSource::MAX_LOCAL_BYTES+1), 'Create sparse over-limit fixture'); }
