@@ -2341,6 +2341,25 @@ describe('Library catalogue Vue app', () => {
     expect(window.location.search).toContain('item=7')
   })
 
+  it('keeps Quick view closed when its outstanding request resolves after close', async () => {
+    window.history.replaceState({}, '', '/nc/index.php/apps/library/')
+    let respond
+    globalThis.fetch = vi.fn(url => url.endsWith('/sidebar')
+      ? new Promise(resolve => { respond = resolve })
+      : Promise.resolve({ ok: true, json: async () => ({}) }))
+    const wrapper = mount(App, { props: { state } })
+    await wrapper.get('.library-quick-view').trigger('click')
+    const request = globalThis.fetch.mock.calls.find(([url]) => url.endsWith('/sidebar'))
+    expect(request[1].signal.aborted).toBe(false)
+    wrapper.findComponent(NcAppSidebar).vm.$emit('close')
+    expect(request[1].signal.aborted).toBe(true)
+    respond({ ok: true, json: async () => ({ item: state.items[0] }) })
+    await flushPromises()
+    expect(wrapper.findComponent(NcAppSidebar).props('open')).toBe(false)
+    expect(wrapper.get('.library-quick-view').attributes('aria-expanded')).toBe('false')
+    expect(new URL(window.location.href).searchParams.has('item')).toBe(false)
+  })
+
   it('turns drawer metadata facts into catalogue filter links', async () => {
     window.history.replaceState({}, '', '/nc/index.php/apps/library/?format=epub&page=3')
     const item = {

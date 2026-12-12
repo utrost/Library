@@ -4,6 +4,7 @@ export function useCatalogueSelection(items) {
   const selectedItemIds = ref([])
   const selectedItemIdSet = computed(() => new Set(selectedItemIds.value))
   const selectionTitles = reactive(new Map())
+  const selectedEntries = computed(() => selectedItemIds.value.map(id => ({ id, title: selectionTitles.get(id) })))
   const visibleSelectedCount = computed(() => items.value.filter(item => selectedItemIdSet.value.has(Number(item.id))).length)
 
   function setChecked(selected, id, checked, title) {
@@ -43,6 +44,30 @@ export function useCatalogueSelection(items) {
   }
 
   function clearSelection() { replaceSelection([]) }
+
+  function appendSelectedItemIds(event) {
+    const form = event.target
+    if (!(form instanceof HTMLFormElement)) return
+    form.querySelectorAll('input[data-library-selected-id]').forEach(input => input.remove())
+    for (const id of selectedItemIds.value) {
+      const input = form.ownerDocument.createElement('input')
+      input.type = 'hidden'
+      input.name = 'itemIds[]'
+      input.value = String(id)
+      input.dataset.librarySelectedId = '1'
+      form.appendChild(input)
+    }
+  }
+
+  function removeDeleted(ids, pagination, params) {
+    const deleted = new Set(ids.map(Number))
+    removeSelection(deleted)
+    if (!pagination.nextUrl && pagination.previousUrl && items.value.every(item => deleted.has(Number(item.id)))) {
+      params.set('page', String(Math.max(1, Number(pagination.page) - 1)))
+    }
+    return deleted
+  }
+
   return { selectedItemIds, selectedItemIdSet, selectionTitles, visibleSelectedCount, toggleItemSelection,
-    clearSelection, selectVisibleItems, removeSelection, replaceSelection }
+    clearSelection, selectVisibleItems, removeSelection, replaceSelection, selectedEntries, appendSelectedItemIds, removeDeleted }
 }
