@@ -22,13 +22,16 @@ def read_member(source, purpose, max_source, max_entries, max_names, max_output,
     if size > max_source:
         raise ArchiveLimit
     count = names_size = expanded = 0
+    expansion_limit = min(max_expanded, max(1, size) * ratio)
 
     def check_header(info):
         nonlocal count, names_size, expanded
         count += 1
         names_size += len((info.filename or "").encode("utf-8", "replace"))
         expanded += info.file_size or 0
-        if count > max_entries or names_size > max_names or expanded > min(max_expanded, max(1, size) * ratio):
+        if count > max_entries or names_size > max_names:
+            raise ArchiveLimit
+        if purpose == "metadata" and expanded > expansion_limit:
             raise ArchiveLimit
 
     with rarfile.RarFile(source, errors="strict", part_only=True, info_callback=check_header) as archive:
@@ -50,6 +53,9 @@ def read_member(source, purpose, max_source, max_entries, max_names, max_output,
         if not choices:
             return b""
         info = min(choices, key=lambda row: row[:2])[2]
+        # A solid member can require decoding earlier data in its block.
+        if (archive.is_solid() or info.flags & rarfile.RAR_FILE_SOLID) and expanded > expansion_limit:
+            raise ArchiveLimit
         if info.file_size > min(max_output, max(1, info.compress_size) * ratio):
             raise ArchiveLimit
         if info.flags & (rarfile.RAR_FILE_SPLIT_BEFORE | rarfile.RAR_FILE_SPLIT_AFTER):

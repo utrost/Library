@@ -9,10 +9,16 @@ use OCP\IConfig;
 
 /** Render a bounded page derivative using the administrator's configured PDF preview service. */
 final class PdfFirstPageCover {
+    private const LARGE_PDF_BYTES = 32 * 1024 * 1024;
     private const PAGE_LIMIT = 16777216;
     private const IMAGE_LIMIT = 524288;
 
     public function __construct(private IConfig $config, private IClientService $clients, private ArchiveCoverService $archives) {}
+
+    public function prefers(File $file): bool {
+        return $file->getMimeType() === 'application/pdf' && $file->getSize() >= self::LARGE_PDF_BYTES
+            && $file->getStorage()->isLocal() && !$file->isEncrypted();
+    }
 
     public function render(File $file): ?string {
         $url = $this->config->getSystemValueString('preview_imaginary_url', '');
