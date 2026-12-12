@@ -7,13 +7,13 @@ it('retains off-page checks and the title of a skipped deletion', () => {
   const selection = useCatalogueSelection(page)
   selection.selectVisibleItems({ currentTarget: { checked: true } })
   page.value = [{id: 5, title: 'Five'}]
-  selection.toggleItemSelection(5, true)
-  selection.removeSelection(new Set([3,5]))
+  selection.toggleItemSelection(page.value[0], true)
+  selection.removeDeleted([3, 5], {}, new URLSearchParams())
   expect(selection.selectedItemIds.value).toEqual([4])
-  expect(selection.selectionTitles.get(4)).toBe('Four')
+  expect(selection.selectedEntries.value).toEqual([{ id: 4, title: 'Four' }])
   expect(selection.visibleSelectedCount.value).toBe(0)
   selection.clearSelection()
-  expect(selection.selectionTitles.size).toBe(0)
+  expect(selection.selectedEntries.value).toEqual([])
 })
 
 it('submits only checked books and keeps skipped books when the final page empties', () => {
@@ -21,7 +21,7 @@ it('submits only checked books and keeps skipped books when the final page empti
   const selection = useCatalogueSelection(page)
   selection.selectVisibleItems({ currentTarget: { checked: true } })
   page.value = [{ id: 9, title: 'Deleted book' }, { id: 10, title: 'Unchecked book' }]
-  selection.toggleItemSelection(9, true)
+  selection.toggleItemSelection(page.value[0], true)
   const form = document.createElement('form')
   const scope = document.createElement('input')
   scope.name = 'q'

@@ -14,7 +14,7 @@ export function useMetadataDraft(draft) {
   return { lookupApproval, needsReload, dirty, markSaved, original: () => JSON.parse(snapshot.value || '{}') }
 }
 
-function lines(value) { return String(value || '').split('\n').map(line => line.trim()).filter(Boolean) }
+export function metadataLines(value) { return String(value || '').split('\n').map(line => line.trim()).filter(Boolean) }
 
 export function metadataSaveBody({ requestToken, item, draft, original, approval, intent }) {
   const body = new FormData()
@@ -40,7 +40,7 @@ export function metadataSaveBody({ requestToken, item, draft, original, approval
   }
   for (const key of ['language', 'subjects', 'classifications']) {
     if (draft[key] === original[key]) continue
-    const entries = lines(draft[key])
+    const entries = metadataLines(draft[key])
     if (entries.length === 0) body.set(key, '')
     else entries.forEach(entry => body.append(`${key}[]`, entry))
   }
