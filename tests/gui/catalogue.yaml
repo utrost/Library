@@ -95,6 +95,12 @@ scripts:
     file: tests/gui/catalogue/catalogue-history-navigation.spec.ts
     command: npm run test:gui:desktop -- tests/gui/catalogue/catalogue-history-navigation.spec.ts
 
+  catalogue-refactor:
+    description: Verify paginated keyboard return and the IDs submitted after cross-page selection.
+    tags: [catalogue, navigation, selection, regression]
+    file: tests/gui/catalogue/catalogue-refactor.spec.ts
+    command: PW_CATALOGUE_REFACTOR_FIXTURE=1 npm run test:gui:desktop -- tests/gui/catalogue/catalogue-refactor.spec.ts
+
   catalogue-loading-state:
     description: Delay one catalogue response and verify pending aria-busy/status behavior, stale results, and the final cleared loading state.
     tags: [catalogue, loading, timing, regression]
@@ -106,6 +112,12 @@ scripts:
     tags: [details, metadata, smoke, mutation]
     file: tests/gui/details/metadata-edit-persistence.spec.ts
     command: npm run test:gui:desktop -- tests/gui/details/metadata-edit-persistence.spec.ts
+
+  editor-save-recovery:
+    description: Verify a committed book save and a failed subsequent decision can be recovered without a second write.
+    tags: [details, metadata, regression, mutation]
+    file: tests/gui/details/editor-save-recovery.spec.ts
+    command: PW_EDITOR_RECOVERY_FIXTURE=1 npm run test:gui:desktop -- tests/gui/details/editor-save-recovery.spec.ts
 
   details-unified-book-editor:
     description: Stage title, rating, author, series, and genre changes; save once; reject a stale tab; and restore the fixture.

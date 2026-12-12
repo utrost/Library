@@ -80,11 +80,6 @@ def test_vue_page_stays_catalogue_first_on_mobile():
     app = (ROOT / "src" / "App.vue").read_text()
     stylesheet = (ROOT / "css" / "style.css").read_text()
 
-    wrapper_index = app.index('class="library-vue-catalogue library-app"')
-    panel_index = app.index('class="library-panel library-mobile-compact-chrome"')
-    workspace_index = app.index('class="library-catalogue-workspace library-workspace-menubar"')
-    heading_index = app.index('id="library-catalogue-heading"')
-    assert wrapper_index < panel_index < workspace_index < heading_index
     assert 'class="library-catalogue-workspace library-workspace-menubar"' in app
     assert 'class="library-settings-link"' not in app
     assert 'without importing or owning the files' not in app

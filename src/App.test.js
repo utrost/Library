@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-// Source-harness marker: keeps catalogue workspace panels collapsed so the cover shelf stays central
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation'
@@ -2342,6 +2341,25 @@ describe('Library catalogue Vue app', () => {
     expect(window.location.search).toContain('item=7')
   })
 
+  it('keeps Quick view closed when its outstanding request resolves after close', async () => {
+    window.history.replaceState({}, '', '/nc/index.php/apps/library/')
+    let respond
+    globalThis.fetch = vi.fn(url => url.endsWith('/sidebar')
+      ? new Promise(resolve => { respond = resolve })
+      : Promise.resolve({ ok: true, json: async () => ({}) }))
+    const wrapper = mount(App, { props: { state } })
+    await wrapper.get('.library-quick-view').trigger('click')
+    const request = globalThis.fetch.mock.calls.find(([url]) => url.endsWith('/sidebar'))
+    expect(request[1].signal.aborted).toBe(false)
+    wrapper.findComponent(NcAppSidebar).vm.$emit('close')
+    expect(request[1].signal.aborted).toBe(true)
+    respond({ ok: true, json: async () => ({ item: state.items[0] }) })
+    await flushPromises()
+    expect(wrapper.findComponent(NcAppSidebar).props('open')).toBe(false)
+    expect(wrapper.get('.library-quick-view').attributes('aria-expanded')).toBe('false')
+    expect(new URL(window.location.href).searchParams.has('item')).toBe(false)
+  })
+
   it('turns drawer metadata facts into catalogue filter links', async () => {
     window.history.replaceState({}, '', '/nc/index.php/apps/library/?format=epub&page=3')
     const item = {
@@ -2412,7 +2430,7 @@ describe('Library catalogue Vue app', () => {
 
   it('keeps Open primary and groups file and legacy maintenance actions', async () => {
     globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ item: state.items[0] }) }))
-    const wrapper = mount(App, { props: { state } })
+    const wrapper = mount(App, { attachTo: document.body, props: { state } })
 
     await wrapper.find('.library-quick-view').trigger('click')
     await waitForSidebarEvent(wrapper, 'opened')
@@ -2424,7 +2442,15 @@ describe('Library catalogue Vue app', () => {
     expect(primary.attributes('target')).toBe('_blank')
     expect(primary.attributes('rel')).toBe('noopener')
     expect(primary.classes()).toEqual(expect.arrayContaining(['button', 'primary']))
-    expect(actions.find('button').exists()).toBe(true)
+    const details = actions.findAll('a').find(link => link.text() === 'Full details')
+    expect(new URL(details.attributes('href'), window.location.origin).pathname).toBe(state.items[0].detailsUrl)
+    expect(wrapper.get('.library-sidebar-publication-summary .library-catalogue-eyebrow bdi').attributes('dir')).toBe('auto')
+    await actions.get('button[aria-label="File actions"]').trigger('click')
+    await vi.waitFor(() => {
+      const renderedLinks = [...document.querySelectorAll('a')].map(link => [link.textContent.trim(), link.getAttribute('href')])
+      expect(renderedLinks).toContainEqual(['Show in Files', state.items[0].filesUrl])
+      expect(renderedLinks).toContainEqual(['Download', state.items[0].downloadUrl])
+    })
   })
 
   it('makes Overview, Metadata, and Activity canonical sidebar sections', async () => {
@@ -2447,6 +2473,8 @@ describe('Library catalogue Vue app', () => {
     await wrapper.find('.library-quick-view').trigger('click')
     await waitForSidebarEvent(wrapper, 'opened')
     await wrapper.findAll('.library-sidebar-sections button')[2].trigger('click')
+    const source = wrapper.findAll('.library-detail-drawer-facts dd bdi').find(value => value.text() === state.items[0].metadataSource)
+    expect(source.attributes('dir')).toBe('ltr')
 
     const fileValue = wrapper.get('.library-detail-drawer-file')
     expect(fileValue.text()).toBe(state.items[0].cachedPath)
