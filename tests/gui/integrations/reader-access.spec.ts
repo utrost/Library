@@ -167,6 +167,10 @@ for (const suffix of ['', ' @mobile']) test('fixed raster pages fit, zoom and re
   const view = page.locator('.lr-scroll')
   const portrait = view.getByRole('img', {name:'Portrait illustration'})
   await expect(portrait).toBeVisible()
+  await page.getByText('Reading appearance',{exact:true}).click()
+  await expect(page.getByLabel('Theme',{exact:true})).toBeVisible()
+  await expect(page.getByRole('group',{name:'Text size'})).toHaveCount(0)
+  await page.keyboard.press('Escape')
   const portraitBox = await portrait.boundingBox()
   expect(portraitBox!.height).toBeGreaterThan(portraitBox!.width)
 

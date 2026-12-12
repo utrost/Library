@@ -34,6 +34,7 @@
 .lr-step a { display: grid; place-items: center; min-width: 36px; min-height: 36px; border-radius: .5rem; background: var(--color-background-hover); }
 .lr-size { display: flex; align-items: center; gap: .35rem; }
 .lr-appearance[hidden], .lr-status[hidden] { display: none; }
+.lr-settings [hidden] { display: none; }
 .lr-controls summary, .lr-size button { cursor: pointer; min-height: 36px; line-height: 36px; }
 .lr-contents ol {
     position: absolute;
