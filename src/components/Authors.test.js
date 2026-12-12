@@ -149,3 +149,30 @@ it('debounces directory searches, aborts obsolete requests and restores all auth
   expect(directoryRequests().at(-1)[0]).toContain('search=&')
   expect(location.search).not.toContain('authorSearch')
 })
+
+it('refreshes linking status beside a partial editor while keeping its draft and original revision', async () => {
+  let pending = 2
+  fetchMock.mockImplementation(async url => {
+    if (url.endsWith('/api/background-jobs')) return response({ authors: { remaining: pending, failed: 0, review: 1 } })
+    if (url.includes('/1?')) return response({
+      author: { id: 1, revision: 3, display_name: 'Sample Author' }, books: [], bookCount: 0,
+      canEdit: false, canEditProfile: true, migration: { pending, failed: 0, conflict: 1 },
+    })
+    return response([])
+  })
+  const w = mount(Authors, { props: { catalogueUrl: '/apps/library/', settingsUrl: '/settings/user/library' } })
+  await flushPromises()
+  expect(w.get('#author-linking-status').text()).toContain('2 books')
+  expect(w.get('a[href="/settings/user/library#library-background-jobs"]').exists()).toBe(true)
+  expect(button(w, 'Merge or reassign').element.disabled).toBe(true)
+  await button(w, 'Edit author').trigger('click')
+  expect(w.get('#author-display').element.disabled).toBe(true)
+  await w.get('#author-bio').setValue('Draft biography')
+  pending = 0
+  await vi.advanceTimersByTimeAsync(5000)
+  await flushPromises()
+  expect(w.get('#author-bio').element.value).toBe('Draft biography')
+  expect(w.get('#author-display').element.disabled).toBe(false)
+  expect(w.get('#author-linking-status').text()).toContain('Review imported author changes')
+  expect(w.get('#author-linking-status').text()).not.toContain('paused')
+})
