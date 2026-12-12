@@ -1,5 +1,9 @@
 # Release process
 
+## 0.5.0-rc.4 GitHub candidate
+
+RC4 uses the same database migrations as RC3. Before testing an upgrade, back up the database, configuration, installed app and Library appdata together. The release includes the signed archive, checksum, detached signature, software inventory, provenance and verification record. [RC4 downloads](https://github.com/utrost/Library/releases/tag/v0.5.0-rc.4)
+
 ## Build and certify 0.5.0-rc.3
 
 Build from a clean checkout of the merged release commit with the project Node/npm toolchain and Python test dependencies. Set the registered signing certificate and key paths as described below. Run the full release builder:
