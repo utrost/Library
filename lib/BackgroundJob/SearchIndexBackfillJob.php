@@ -4,12 +4,13 @@ namespace OCA\Library\BackgroundJob;
 
 use OCA\Library\Service\ItemService;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCA\Library\Service\JobSchedules;
 use OCP\BackgroundJob\TimedJob;
 
 final class SearchIndexBackfillJob extends TimedJob {
-    public function __construct(ITimeFactory $time, private ItemService $items) {
+    public function __construct(ITimeFactory $time, private ItemService $items, JobSchedules $jobSchedules) {
         parent::__construct($time);
-        $this->setInterval(60);
+        $this->setInterval($jobSchedules->interval(self::class));
         $this->setAllowParallelRuns(false);
     }
     public function run($argument): void {
