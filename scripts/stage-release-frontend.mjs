@@ -21,7 +21,7 @@ const style = transformSync(readFileSync(mainStyle, 'utf8'), { loader: 'css', mi
 writeFileSync(mainStyle, style.code)
 
 // Keep standalone scripts readable in source and minify them in the archive.
-for (const name of ['library-dashboard', 'library-help', 'background-jobs', 'scan-progress-worker', 'settings-operations', 'settings-folder-picker-dialog']) {
+for (const name of ['library-reader-v5', 'library-dashboard', 'library-help', 'background-jobs', 'scan-progress-worker', 'settings-operations', 'settings-folder-picker-dialog']) {
   const script = join(stage, 'js', name + '.js')
   const result = transformSync(readFileSync(script, 'utf8'), { loader: 'js', minify: true, legalComments: 'inline' })
   writeFileSync(script, result.code)

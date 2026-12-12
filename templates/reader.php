@@ -32,6 +32,16 @@
                 <?php if ($_['chapter'] + 1 < $_['total']): ?><a href="<?php p($_['chapterUrl'] . ($_['chapter'] + 1)); ?>" aria-label="<?php p($l->t('Next section')); ?>">→</a><?php endif; ?>
             </div>
             <button type="button" id="reading-tools" hidden><?php p($l->t('Reading tools')); ?></button>
+            <?php if (!empty($_['fixedPage'])): ?>
+                <label class="lr-fixed-zoom" hidden><?php p($l->t('Page zoom')); ?>
+                    <select>
+                        <option value="1"><?php p($l->t('Fit page')); ?></option>
+                        <option value="1.5">150%</option>
+                        <option value="2">200%</option>
+                        <option value="3">300%</option>
+                    </select>
+                </label>
+            <?php endif; ?>
             <details class="lr-appearance" hidden>
                 <summary><?php p($l->t('Reading appearance')); ?></summary>
                 <div class="lr-settings">

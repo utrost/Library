@@ -7,6 +7,8 @@
         if (!view) return
         const article = view.querySelector('article')
         if (!article) return
+        const fixed = article.classList.contains('lr-fixed-page')
+        const zoom = shell.querySelector('.lr-fixed-zoom')
         const state = view.dataset
         const status = shell.querySelector('.lr-status')
         const contents = shell.querySelector('details')
@@ -35,7 +37,7 @@
             shell.dataset.theme = theme.value
             shell.dataset.turns=turns.value
             article.style.fontFamily={serif:"Georgia, serif",sans:"system-ui, sans-serif",mono:"ui-monospace, monospace"}[font.value]
-            article.style.maxWidth={narrow:"48ch",standard:"68ch",wide:"90ch"}[measure.value]
+            if (!fixed) article.style.maxWidth={narrow:"48ch",standard:"68ch",wide:"90ch"}[measure.value]
             article.style.setProperty('--lr-size', size + 'px')
             article.style.setProperty('--lr-spacing', {compact: 1.35, standard: 1.62, relaxed: 1.95}[spacing.value])
             appearance.querySelector('output').value = size + ' px'
@@ -45,6 +47,28 @@
         choices.forEach(selectStored)
         applyAppearance()
         appearance.hidden = false
+        if (fixed && zoom) {
+            const scale = zoom.querySelector('select')
+            const ratio = Number(article.dataset.pageWidth) / Number(article.dataset.pageHeight)
+            scale.name = 'fixedZoom'
+            selectStored(scale)
+            function fit() {
+                const width = Math.max(1, Math.min(view.clientWidth - 24, (view.clientHeight - 24) * ratio))
+                article.style.width = width * Number(scale.value) + 'px'
+            }
+            scale.addEventListener('change', () => {
+                const oldHeight = article.offsetHeight
+                const top = view.scrollTop
+                changeAppearance('fixedZoom', scale.value)
+                fit()
+                if (oldHeight) view.scrollTop = top * article.offsetHeight / oldHeight
+            })
+            if (typeof ResizeObserver === 'function') new ResizeObserver(fit).observe(view)
+            fit()
+            zoom.hidden = false
+            for (const control of [spacing, font, measure, turns]) control.closest('label').hidden = true
+            appearance.querySelector('.lr-size').hidden = true
+        }
 
         function place() {
             if (view.scrollTop <= 1) return [0, 0]
@@ -308,6 +332,7 @@
             }
             if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || opened
                 || !shell.contains(document.activeElement) && document.activeElement !== document.body) return
+            if (event.target.closest('input,select,textarea,[contenteditable=true]')) return
             const rel = {ArrowLeft: 'prev', ArrowRight: 'next'}[event.key]
             if (rel && !event.repeat) {
                 const link = shell.querySelector('.lr-turn a[rel=' + rel + ']')
