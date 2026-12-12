@@ -70,11 +70,15 @@ test('fixed, damaged and protected books preserve the current reading history @r
   ] as const) {
     const url=path(fixture[file])
     const history=await (await page.request.get(url+'/history')).json()
-    expect((await page.goto(url))?.status()).toBe(status)
+    expect((await page.goto(file === 'Mixed' ? url + '?chapter=1' : url))?.status()).toBe(status)
     await expect(page.getByText(text,{exact:false})).toBeVisible()
     await expect(page.getByRole('link',{name:'Open in Files'})).toBeVisible()
     expect((await page.request.get(await page.getByRole('link',{name:'Download source'}).getAttribute('href') || '')).status()).toBe(200)
     expect(await (await page.request.get(url+'/history')).json()).toEqual(history)
+    if (file === 'Mixed') {
+      await page.getByRole('link',{name:'Previous section',exact:true}).click()
+      await expect(page.getByRole('heading',{name:'Opening',exact:true})).toBeVisible()
+    }
   }
 })
 
@@ -152,4 +156,56 @@ test('selected shared book shows only the recipient’s external progress @reade
     await expect(owned.locator('.library-reading-activity').filter({hasText:'Recipient device'})).toHaveCount(0)
     expect((await owned.request.get(base+'/history?adapter=koreader')).status()).toBe(404)
   } finally { await owner.close() }
+})
+
+for (const suffix of ['', ' @mobile']) test('fixed raster pages fit, zoom and resume across orientations @reader' + suffix, async ({page}) => {
+  await login(page)
+  const id = fixture['Raster-pages']
+  expect(id).toBeGreaterThan(0)
+  const url = path(id)
+  await page.goto(url + '?chapter=0')
+  const view = page.locator('.lr-scroll')
+  const portrait = view.getByRole('img', {name:'Portrait illustration'})
+  await expect(portrait).toBeVisible()
+  const portraitBox = await portrait.boundingBox()
+  expect(portraitBox!.height).toBeGreaterThan(portraitBox!.width)
+
+  await page.getByRole('link', {name:'Next section', exact:true}).click()
+  const spread = view.getByRole('img', {name:'Illustrated river spread'})
+  await expect(spread).toBeVisible()
+  const fit = await spread.boundingBox()
+  expect(fit!.width).toBeGreaterThan(fit!.height)
+  await page.getByLabel('Page zoom').selectOption('2')
+  await expect.poll(async () => (await spread.boundingBox())!.width).toBeGreaterThan(fit!.width * 1.8)
+  await expect(view).toHaveAttribute('data-chapter','1')
+  await page.getByLabel('Page zoom').selectOption('1')
+
+  const current = page.viewportSize()!
+  await page.setViewportSize({width: current.height, height: current.width})
+  await expect(spread).toBeVisible()
+  await expect(view).toHaveAttribute('data-chapter','1')
+  await expect.poll(async () => {
+    const response = await page.request.get(url + '/history')
+    const data = await response.json()
+    return data.checkpoints?.[0]?.section === 2
+  }).toBeTruthy()
+  await page.goto('/apps/library/')
+  await page.goto(url)
+  await expect(view).toHaveAttribute('data-chapter','1')
+  await expect(spread).toBeVisible()
+})
+
+test('mixed EPUB preserves table and footnote semantics before its fixed spread @reader', async ({page}) => {
+  await login(page)
+  await page.goto(path(fixture['Mixed-pages']) + '?chapter=0')
+  await expect(page.getByRole('table', {name:'River distances'})).toBeVisible()
+  await expect(page.getByRole('columnheader', {name:'Distance'})).toBeVisible()
+  const note = page.locator('[role="doc-noteref"]')
+  await expect(note).toBeVisible()
+  await note.click()
+  await expect(page.locator('[role="doc-footnote"]')).toContainText('A dated map note.')
+  await expect(page).toHaveURL(/#ep-/)
+  await page.getByRole('link', {name:'Next section', exact:true}).click()
+  await expect(page.getByRole('img', {name:'Illustrated river spread'})).toBeVisible()
+  await expect(page.getByLabel('Page zoom')).toBeVisible()
 })

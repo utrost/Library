@@ -17,6 +17,7 @@ tar -czf "$work/home.tgz" -C "$work/books" Reader-2.epub Reader-3.epub
 export LIBRARY_BOOK_FIXTURE_ARCHIVE="$work/home.tgz"
 python3 tests/gui/fixtures/reader-epubs.py "$work/books" --image-openings
 python3 tests/gui/fixtures/reader-unsupported.py "$work/books"
+python3 tests/gui/fixtures/reader-complex-layout.py "$work/books"
 chmod 0755 "$work/books"
 chmod 0644 "$work/books/"*.epub
 sha256sum "$work/books/"*.epub > "$work/sources"
@@ -45,6 +46,7 @@ export PW_READER_OTHER_USER=reader-visitor PW_READER_OTHER_PASSWORD=Disposable-r
 # Persist successful screenshots in Playwright's output directory across the two runs.
 run=(npm run test:gui -- --project=desktop-chromium --workers=1)
 "${run[@]}" --output="${LIBRARY_READER_RESULT_DIR:-test-results}" tests/gui/integrations/{builtin-reader,reader-access,reader-appearance}.spec.ts
+npm run test:gui -- --project=mobile-chromium --workers=1 --output="$work/mobile" tests/gui/integrations/reader-access.spec.ts -g "fixed raster pages"
 fixture revoke >/dev/null
 PW_READER_REVOKED=1 "${run[@]}" --output="$work/revoked" tests/gui/integrations/reader-access.spec.ts -g 'after revocation'
 [[ "$(field jobs)" == "$(fixture inspect | python3 -c 'import json,sys;print(json.load(sys.stdin)["jobs"])')" ]]
