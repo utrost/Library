@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace OCA\Library\Controller;
 
 use OCA\Library\Service\AuthorStorageService;
+use OCA\Library\Service\JobSchedules;
 use OCA\Library\Service\ScanJobService;
 use OCA\Library\Service\SeriesStorageService;
 use OCA\Library\Service\WorkerActivity;
@@ -17,13 +18,13 @@ use OCP\IUserSession;
 final class BackgroundJobsController extends Controller {
     public function __construct(string $appName, IRequest $request, private IUserSession $session,
         private WorkerActivity $activity, private ScanJobService $scans,
-        private AuthorStorageService $authors, private SeriesStorageService $series) {
+        private AuthorStorageService $authors, private SeriesStorageService $series, private JobSchedules $schedules) {
         parent::__construct($appName, $request);
     }
 
     #[NoAdminRequired]
     #[NoCSRFRequired]
-    public function index(): JSONResponse {
+    public function index(bool $inventory = false): JSONResponse {
         $uid = $this->session->getUser()?->getUID();
         if ($uid === null) return new JSONResponse([], 401);
         $scan = $this->scans->latestJob($uid);
@@ -39,6 +40,17 @@ final class BackgroundJobsController extends Controller {
                 'review' => $counts['conflict'], 'unit' => 'books',
             ];
         }
+        if ($inventory) $jobs['inventory'] = $this->schedules->inventory($uid, $status);
         return new JSONResponse($jobs, 200, ['Cache-Control' => 'private, no-store']);
+    }
+
+    /** Nextcloud enforces administrator access and CSRF on this action. */
+    public function configure(string $job, int $seconds): JSONResponse {
+        try {
+            $this->schedules->configure($job, $seconds);
+        } catch (\InvalidArgumentException) {
+            return new JSONResponse(['error' => 'invalid_job_interval'], 422);
+        }
+        return new JSONResponse(['seconds' => $seconds]);
     }
 }

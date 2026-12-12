@@ -25,6 +25,7 @@ class Personal implements ISettings {
         private ?\OCA\Library\Service\DuplicateIndexService $duplicateIndex = null,
         private ?\OCA\Library\Service\ScheduledScanService $scheduledScans = null,
         private ?\OCP\IConfig $config = null,
+        private ?\OCP\IGroupManager $groups = null,
     ) {
     }
 
@@ -42,7 +43,9 @@ class Personal implements ISettings {
         $publicationCountsByRoot = $this->fileIndexService->publicationCountsByRoot($this->userId);
         $roots = $this->rootsWithActionUrls($this->rootService->listRoots($this->userId), $publicationCountsByRoot);
         return new TemplateResponse(Application::APP_ID, 'settings-personal', [
-            'backgroundJobsUrl' => $this->urlGenerator->linkToRoute('library.background_jobs.index'),
+            'backgroundJobsUrl' => $this->urlGenerator->linkToRoute('library.background_jobs.index', ['inventory' => 1]),
+            'jobIntervalUrl' => $this->urlGenerator->linkToRoute('library.background_jobs.configure'),
+            'canScheduleJobs' => $this->groups?->isAdmin($this->userId) ?? false,
             'scanSchedule' => $this->scheduledScans?->status($this->userId) ?? ['interval' => 0, 'nextRunAt' => 0, 'lastJobId' => 0],
             'scanScheduleUrl' => $this->urlGenerator->linkToRoute('library.scan_schedule.save'),
             'scanScheduleCron' => $this->config?->getAppValue('core', 'backgroundjobs_mode', 'ajax') === 'cron',
