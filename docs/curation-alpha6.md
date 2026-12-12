@@ -87,3 +87,7 @@ All new application controls have English/German strings. New Arabic translation
 `Version000400Date20261108100000` adds curation/history/note/inbox/write-back/archive tables, genre ancestry and indexes. It adds nullable unavailable titles and nullable book/file references for imported unavailable list entries. The XML reference is updated. Focused populated source-upgrade, physical-schema and idempotent migration checks have run on disposable installations; see the [environment matrix](curation-alpha6-verification.md). These checks do not certify an exact signed release archive.
 
 Back up the database, appdata and Files before installing a candidate. Nextcloud app downgrades are not a rollback strategy. A rollback restores the pre-upgrade database and appdata with the matching old package. Explicit EPUB writes additionally require retained originals or Files backup; restoring only the database cannot undo file bytes. No migration rollback removes new personal data automatically.
+
+### Private reference verification
+
+On Nextcloud 34.0.4 with Text 8.0.0, Chromium and Firefox inserted a Library book from the Text workspace's Smart Picker. An independent account could neither resolve the warmed preview nor retrieve its cover. Removing the generated source also blocked the former owner's preview and returned a generic cover. The authorized book link opened directly in Library with Text disabled. Public or unauthorized viewers can use the plain link and have to obtain access separately.
