@@ -32,7 +32,7 @@ final class ReaderAnnotations {
         }
         $ids = [];
         foreach ($entries as $entry) {
-            if (!is_array($entry) || count($entry) !== (isset($entry['rects']) ? 9 : 8)
+            if (!is_array($entry) || count($entry) !== 8 + (int)isset($entry['rects']) + (int)array_key_exists('external', $entry)
                 || !is_string($entry['id'] ?? null) || !preg_match('/^[a-f0-9]{32}$/D', $entry['id']) || isset($ids[$entry['id']])
                 || !in_array($entry['kind'] ?? '', ['bookmark', 'highlight', 'note'], true)
                 || !is_string($entry['revision'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D', $entry['revision'])
@@ -42,6 +42,12 @@ final class ReaderAnnotations {
                 || !is_string($entry['quote'] ?? null) || mb_strlen($entry['quote']) > 4000
                 || !is_string($entry['note'] ?? null) || mb_strlen($entry['note']) > 2000) {
                 throw new \InvalidArgumentException();
+            }
+            if (array_key_exists('external', $entry)) {
+                RustReaderAnnotationImport::validateProvenance($entry['external']);
+                if (isset($entry['rects']) || $entry['start'] !== 0 || $entry['end'] !== 0) {
+                    throw new \InvalidArgumentException();
+                }
             }
             if (isset($entry['rects'])) {
                 $rects=$entry['rects'];
