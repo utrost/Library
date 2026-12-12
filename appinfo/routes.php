@@ -230,6 +230,7 @@ return [
         ['name'=>'reader_tools#publish','url'=>'/items/{itemId}/tools/places','verb'=>'POST'],
         ['name'=>'reader_tools#edition','url'=>'/items/{itemId}/tools/edition','verb'=>'POST'],
         ['name'=>'reader_tools#marks','url'=>'/items/{itemId}/tools/marks','verb'=>'GET'],
+        ['name'=>'reader_tools#previewRustReader','url'=>'/items/{itemId}/tools/rustreader-import','verb'=>'POST'],
         ['name'=>'reader_tools#save','url'=>'/items/{itemId}/tools/marks','verb'=>'POST'],
         ['name'=>'reader_tools#notes','url'=>'/items/{itemId}/tools/notes','verb'=>'GET'],
         ['name'=>'reader_tools#append','url'=>'/items/{itemId}/tools/append','verb'=>'POST'],
