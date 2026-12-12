@@ -90,11 +90,19 @@ final class RootController extends Controller {
             try {
                 return $this->rootShares->withRootLock($uid, $rootId, function () use ($uid, $rootId): RedirectResponse {
                     $enabled = (string)$this->request->getParam('enabled', '1') === '1';
+                    $operation = $enabled ? 'enable' : 'disable';
+                    if ($this->rootService->findRoot($uid, $rootId) === null) {
+                        $this->securityAudit?->warning('library.root.enabled', $uid, $operation, 'root', 'not_authorized', [
+                            'target_id' => $rootId,
+                            'reason' => 'root_unavailable',
+                        ]);
+                        return $this->redirectToSettings();
+                    }
                     if (!$enabled) {
                         $this->rootShares->revokeRootUnderLock($uid, $rootId);
                     }
                     $this->rootService->setRootEnabled($uid, $rootId, $enabled);
-                    $this->securityAudit?->info('library.root.enabled', $uid, $enabled ? 'enable' : 'disable', 'root', 'success', [
+                    $this->securityAudit?->info('library.root.enabled', $uid, $operation, 'root', 'success', [
                         'target_id' => $rootId,
                         'reason' => $enabled ? 'enabled' : 'disabled',
                     ]);
@@ -116,6 +124,13 @@ final class RootController extends Controller {
             $uid = $user->getUID();
             try {
                 return $this->rootShares->withRootLock($uid, $rootId, function () use ($uid, $rootId): RedirectResponse {
+                    if ($this->rootService->findRoot($uid, $rootId) === null) {
+                        $this->securityAudit?->warning('library.root.delete', $uid, 'delete', 'root', 'not_authorized', [
+                            'target_id' => $rootId,
+                            'reason' => 'root_unavailable',
+                        ]);
+                        return $this->redirectToSettings();
+                    }
                     $this->rootShares->revokeRootUnderLock($uid, $rootId);
                     $this->rootService->deleteRoot($uid, $rootId);
                     $this->folderRules?->deleteRoot($uid, $rootId);
