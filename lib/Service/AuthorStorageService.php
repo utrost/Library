@@ -20,7 +20,7 @@ final class AuthorStorageService {
     }
 
     /** Each item commits independently. A crash resumes from indexed pending rows. */
-    public function advance(?string $uid = null, int $limit = 200, float $seconds = 5): int {
+    public function advance(?string $uid = null, int $limit = 200, float $seconds = 5, ?callable $report = null): int {
         $limit = max(1, min(500, $limit));
         $deadline = microtime(true) + max(0.1, min(30, $seconds));
         $sql = 'SELECT id,user_id,authors_json,creators FROM *PREFIX*library_items WHERE author_sync_status = ?';
@@ -31,7 +31,8 @@ final class AuthorStorageService {
         foreach ($rows as $row) {
             if (microtime(true) >= $deadline) break;
             try {
-                $this->synchronize((string)$row['user_id'], (int)$row['id']);
+                $changed = $this->synchronize((string)$row['user_id'], (int)$row['id']);
+                $handled = $changed;
             } catch (\Throwable $error) {
                 // A bad record must not block every subsequent book. Retry is explicit via occ.
                 $qb = $this->db->getQueryBuilder();
@@ -43,27 +44,29 @@ final class AuthorStorageService {
                 foreach (['authors_json', 'creators'] as $column) {
                     $qb->andWhere($row[$column] === null ? $qb->expr()->isNull($column) : $qb->expr()->eq($column, $qb->createNamedParameter($row[$column])));
                 }
-                $qb->executeStatement();
+                $handled = $qb->executeStatement() > 0;
+                $changed = false;
                 $this->logger->error('Library author migration failed for item {itemId}', ['itemId' => (int)$row['id'], 'exception' => $error]);
             }
+            if ($report !== null && $handled) $report((string)$row['user_id'], 1, $changed);
             $processed++;
         }
         return $processed;
     }
 
     /** Item lock first, then per-user identity lock, for all relationship writers. */
-    public function synchronize(string $uid, int $itemId): void {
+    public function synchronize(string $uid, int $itemId): bool {
         $this->db->beginTransaction();
         try {
             $sqlite = $this->db->getDatabaseProvider() === 'sqlite';
             if ($sqlite) $this->db->executeStatement('UPDATE *PREFIX*library_items SET id=id WHERE user_id = ? AND id = ?', [$uid, $itemId]);
             $item = $this->rows('SELECT authors_json,creators,field_values,author_sync_status,author_source_hash FROM *PREFIX*library_items WHERE user_id = ? AND id = ?' . ($sqlite ? '' : ' FOR UPDATE'), [$uid, $itemId])[0] ?? null;
-            if ($item === null || (int)$item['author_sync_status'] !== self::PENDING) { $this->db->commit(); return; }
+            if ($item === null || (int)$item['author_sync_status'] !== self::PENDING) { $this->db->commit(); return false; }
             // Legacy parsing must not turn corrupt data into a successful empty author migration.
             $names = $item['authors_json'] !== null
                 ? AuthorNames::normalize(json_decode($item['authors_json'], true, 64, JSON_THROW_ON_ERROR))
                 : AuthorNames::fromText($item['creators']);
-            $sortNames = $this->sourceSortNames($item['field_values'], $names);
+            $sortNames = AuthorNames::sourceSortNames(json_decode($item['field_values'] ?: '{}', true), $names);
             $this->db->insertIfNotExist('*PREFIX*library_author_state', ['user_id' => $uid, 'updated_at' => 0], ['user_id']);
             // Serialize exact-name reuse across workers without a unique constraint on names.
             $this->db->executeStatement('UPDATE *PREFIX*library_author_state SET updated_at = ? WHERE user_id = ?', [time(), $uid]);
@@ -72,7 +75,7 @@ final class AuthorStorageService {
             if ($item['author_source_hash'] !== null) {
                 $this->setStatus($uid, $itemId, $item['author_source_hash'] === $this->sourceHash($names) ? self::SYNCED : self::CONFLICT);
                 $this->db->commit();
-                return;
+                return true;
             }
             if ($oldNames === $names) {
                 foreach ($links as $link) {
@@ -84,14 +87,14 @@ final class AuthorStorageService {
                 }
                 $this->setStatus($uid, $itemId, self::SYNCED);
                 $this->db->commit();
-                return;
+                return true;
             }
             foreach ($links as $link) {
                 if ($link['assignment_source'] !== 'import' || in_array('manual', json_decode($link['author_sources'] ?: '{}', true) ?: [], true)) {
                     // Future manual merges/reassignments must survive changed source metadata.
                     $this->setStatus($uid, $itemId, self::CONFLICT);
                     $this->db->commit();
-                    return;
+                    return true;
                 }
             }
             $byCredit = [];
@@ -113,23 +116,12 @@ final class AuthorStorageService {
             }
             $this->setStatus($uid, $itemId, self::SYNCED);
             $this->db->commit();
+            return true;
         } catch (\Throwable $error) { $this->db->rollBack(); throw $error; }
     }
 
     private function sourceHash(array $names): string {
         return hash('sha256', json_encode($names, JSON_THROW_ON_ERROR));
-    }
-    private function sourceSortNames(?string $fieldValues, array $names): array {
-        $values = json_decode($fieldValues ?: '{}', true);
-        if (!is_array($values) || !is_string($values['authorSortNames'] ?? null)) return [];
-        $sorts = json_decode($values['authorSortNames'], true);
-        if (!is_array($sorts) || count($sorts) > 32) return [];
-        $valid = [];
-        foreach ($sorts as $credit => $sort) {
-            if (!is_string($credit) || !in_array($credit, $names, true) || !is_string($sort)) continue;
-            try { $valid[$credit] = AuthorNames::normalize([$sort])[0]; } catch (\InvalidArgumentException) {}
-        }
-        return $valid;
     }
     private function applySourceSort(string $uid, int $authorId, string $sort): void {
         $author = $this->rows('SELECT display_name,sort_name,field_sources FROM *PREFIX*library_authors WHERE user_id=? AND id=?', [$uid, $authorId])[0] ?? null;

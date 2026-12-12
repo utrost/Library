@@ -245,7 +245,6 @@
         "Author folder / Title": "Author folder / Title",
         "Author matches a folder name": "Author matches a folder name",
         "Author migration must finish before editing. Refresh to check progress.": "Author migration must finish before editing. Refresh to check progress.",
-        "Author migration: {pending} pending, {failed} failed, {conflict} need review.": "Author migration: {pending} pending, {failed} failed, {conflict} need review.",
         "Author order is preserved and exact duplicates are removed. Commas are only separators if you specify them.": "Author order is preserved and exact duplicates are removed. Commas are only separators if you specify them.",
         "Author pages": "Author pages",
         "Author photo": "Author photo",
@@ -2546,6 +2545,41 @@
         "_%n book deleted_::_%n books deleted_": [
             "%n book deleted",
             "%n books deleted"
+        ],
+        "Shelf scans": "Shelf scans",
+        "Finds new, changed and missing files in your shelves.": "Finds new, changed and missing files in your shelves.",
+        "Author linking": "Author linking",
+        "Links book credits to author profiles.": "Links book credits to author profiles.",
+        "Open Authors": "Open Authors",
+        "Series linking": "Series linking",
+        "Links books to their series and reading order.": "Links books to their series and reading order.",
+        "Open Series": "Open Series",
+        "No run recorded yet": "No run recorded yet",
+        "No progress recorded yet": "No progress recorded yet",
+        "Total still being discovered": "Total still being discovered",
+        "Could not refresh job status.": "Could not refresh job status.",
+        "Last successful refresh": "Last successful refresh",
+        "Background jobs": "Background jobs",
+        "Nextcloud runs these jobs in the background. Counts and progress below are for your library.": "Nextcloud runs these jobs in the background. Counts and progress below are for your library.",
+        "Files remaining": "Files remaining",
+        "Books remaining": "Books remaining",
+        "Failures": "Failures",
+        "Last worker run": "Last worker run",
+        "Your files processed this run": "Your files processed this run",
+        "Your books processed this run": "Your books processed this run",
+        "Last progress for your account": "Last progress for your account",
+        "Inspect the scan details and retry the affected files.": "Inspect the scan details and retry the affected files.",
+        "Ask your administrator to retry with your Nextcloud user ID.": "Ask your administrator to retry with your Nextcloud user ID.",
+        "Ask your administrator to check the series linking errors in the server log.": "Ask your administrator to check the series linking errors in the server log.",
+        "Name changes, merges and reassignments are paused. You can edit biographies and portraits.": "Name changes, merges and reassignments are paused. You can edit biographies and portraits.",
+        "See why merging and reassignment are paused": "See why merging and reassignment are paused",
+        "_Library is linking %n book to author profiles._::_Library is linking %n books to author profiles._": [
+            "Library is linking %n book to author profiles.",
+            "Library is linking %n books to author profiles."
+        ],
+        "_Author linking failed for %n book._::_Author linking failed for %n books._": [
+            "Author linking failed for %n book.",
+            "Author linking failed for %n books."
         ]
     },
     "pluralForm": "nplurals=2; plural=(n != 1);"
