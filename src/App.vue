@@ -882,7 +882,7 @@ function closeNamingRules() {
     historyMode: 'none',
   })
 }
-const { selectedItemIds, isSelected, selectedEntries, visibleSelectedCount, toggleItemSelection,
+const { selectedItemIds, isSelected, selectedEntries, visibleSelectedCount, toggleItemSelection, removeItemSelection,
   clearSelection, selectVisibleItems, removeDeleted, replaceSelection, appendSelectedItemIds } = useCatalogueSelection(items)
 function deletionTarget(id, title) {
   return { id: Number(id), title, url: generateUrl('/apps/library/items/{id}/deletion', { id }) }
@@ -2701,7 +2701,7 @@ async function toggleStar(item, event) {
         <template v-if="selectedItemIds.length">
           <details><summary><span aria-live="polite">{{ n('library', '%n publication selected', '%n publications selected', selectedItemIds.length) }}</span></summary>
             <ul><li v-for="{ id, title } in selectedEntries" :key="id"><bdi>{{ title || id }}</bdi>
-              <button type="button" :aria-label="t('library', 'Remove {book} from selection', { book: title || id })" @click="toggleItemSelection(id, false)">×</button>
+              <button type="button" :aria-label="t('library', 'Remove {book} from selection', { book: title || id })" @click="removeItemSelection(id)">×</button>
             </li></ul>
             <button type="button" @click="clearSelection">{{ t('library', 'Clear selection') }}</button>
           </details>
