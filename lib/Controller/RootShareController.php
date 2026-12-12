@@ -132,8 +132,9 @@ final class RootShareController extends Controller {
             $this->audit->info('library.root_share.grant', $uid, 'grant', 'root_share', 'success', ['target_id' => (int)$grant['id']]);
             return $this->redirect('shared');
         } catch (\InvalidArgumentException $error) {
-            $this->audit->warning('library.root_share.grant', $uid, 'grant', 'root_share', 'rejected', ['reason' => $error->getMessage()]);
-            return $this->redirect($this->grantErrorCode($error->getMessage()));
+            $reason = $this->grantErrorCode($error->getMessage());
+            $this->audit->warning('library.root_share.grant', $uid, 'grant', 'root', 'rejected', ['target_id' => $rootId, 'reason' => $reason]);
+            return $this->redirect($reason);
         } catch (\Throwable $error) {
             $this->logger->error('Could not grant Library access', ['exception_class' => get_class($error)]);
             if ($error instanceof \RuntimeException && $error->getMessage() === 'file_share_cleanup_pending') {
