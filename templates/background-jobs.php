@@ -39,6 +39,7 @@ $jobs = [
         </section>
         <?php endforeach; ?>
     </div>
+    <?php include __DIR__ . '/job-schedules.php'; ?>
     <button type="button" data-refresh><?php p($l->t('Refresh')); ?></button>
     <span data-connection role="status"></span>
 </section>

@@ -4,12 +4,13 @@ namespace OCA\Library\BackgroundJob;
 
 use OCA\Library\Service\OcrWorkflow;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCA\Library\Service\JobSchedules;
 use OCP\BackgroundJob\TimedJob;
 
 final class OcrJob extends TimedJob {
-    public function __construct(ITimeFactory $time, private OcrWorkflow $ocr) {
+    public function __construct(ITimeFactory $time, private OcrWorkflow $ocr, JobSchedules $jobSchedules) {
         parent::__construct($time);
-        $this->setInterval(30);
+        $this->setInterval($jobSchedules->interval(self::class));
         $this->setAllowParallelRuns(false);
     }
     protected function run($argument): void {

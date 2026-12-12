@@ -72,6 +72,7 @@ return [
         ['name' => 'scan#retryMetadataErrors', 'url' => '/scan/retry-metadata-errors', 'verb' => 'POST'],
         ['name' => 'scan#recheckMissingFiles', 'url' => '/scan/recheck-missing-files', 'verb' => 'POST'],
         ['name' => 'scan#cancel', 'url' => '/scan/jobs/{jobId}/cancel', 'verb' => 'POST'],
+        ['name' => 'background_jobs#configure', 'url' => '/api/background-jobs/interval', 'verb' => 'POST'],
         ['name' => 'background_jobs#index', 'url' => '/api/background-jobs', 'verb' => 'GET'],
         ['name' => 'scan#progress', 'url' => '/scan/progress', 'verb' => 'GET'],
         ['name' => 'export#metadata', 'url' => '/export/metadata', 'verb' => 'GET'],

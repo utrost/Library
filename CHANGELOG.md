@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Library Settings lists all recurring and on-demand jobs, including queued metadata writes, provider file writes and single-book write-back. Administrators can adjust each recurring worker’s minimum interval. Each account sees its own work and failures. See [Jobs and schedules](docs/user-guide.md#authors-03-development).
+
 ## 0.5.0-rc.3 — release candidate preparation
 
 - Review file-write status in Book details and choose individual files when a bulk sync encounters conflicts. Declined companions keep their original bytes through apply and restore.
