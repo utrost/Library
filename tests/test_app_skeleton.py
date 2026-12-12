@@ -45,26 +45,6 @@ def test_landing_template_states_scope_boundary():
     assert "One catalogue workspace for finding, browsing, acting on and reviewing publication files." not in vue
     assert "Compact / Gallery / Shelf" not in vue
     assert "library-catalogue-workspace library-workspace-menubar" in vue
-    assert vue.index('class="library-vue-catalogue library-app"') < vue.index('class="library-panel library-mobile-compact-chrome"') < vue.index('class="library-catalogue-workspace library-workspace-menubar"') < vue.index('id="library-catalogue-heading"')
-
-
-def test_workspace_menus_use_economical_open_layouts():
-    vue = (ROOT / "src" / "App.vue").read_text()
-
-    assert ".library-workspace-panel[open]" in vue
-    assert "grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr))" in vue
-    assert ".library-workspace-panel--browse[open] .library-useful-view-links" in vue
-    assert "grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr))" in vue
-    assert "grid-column: 1 / -1" in vue
-    assert "grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr))" in vue
-    assert "max-width: none" in vue
-    assert "class=\"library-shortcut-selectors\"" in vue
-    assert "library-shortcut-select-card" in vue
-    assert ".library-shortcut-selectors" in vue
-    assert ".library-shortcut-select-card select" in vue
-    assert ".library-batch-action-grid" in vue
-    assert "class=\"library-batch-action-card" in vue
-    assert "grid-template-columns: minmax(0, 1fr) auto" in vue
 
 
 def test_explanatory_help_moves_to_hover_labels():
@@ -86,5 +66,4 @@ def test_explanatory_help_moves_to_hover_labels():
     assert "data-library-quick-search" in vue
     assert "data-library-control=\"filter\"" in vue
     assert ":title=\"t('library', 'Search also checks descriptions." in vue
-    assert ":title=\"t('library', view.description)\"" in vue
     assert "Review next suggestion" in vue

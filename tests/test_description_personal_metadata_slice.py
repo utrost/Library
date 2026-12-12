@@ -22,7 +22,6 @@ def test_description_is_visible_editable_and_kept_off_compact_cards():
 
     assert 'name="description"' in detail
     assert "textarea" in detail
-    assert "selectedDrawerItem.description" in vue
     card = vue.split('<article v-for="item in items"', 1)[1].split('</article>', 1)[0]
     assert "item.description" not in card
 

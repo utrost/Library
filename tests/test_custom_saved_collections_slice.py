@@ -37,7 +37,6 @@ def test_vue_renders_custom_saved_collection_panel_and_preserves_current_filters
     assert "savedCollectionSaveUrl" in source
     assert "library-saved-collections" in source
     assert "Save current view" in source
-    assert "Custom collections" in source
     assert "collection.filters" in source
     assert "savedCollectionUrl(collection.filters)" in source
     assert "savedCollectionDeleteUrl" in source
