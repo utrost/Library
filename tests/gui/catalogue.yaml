@@ -54,7 +54,7 @@ scripts:
     command: NC_VERSIONS=34.0.4 bash scripts/smoke-shared-lifecycle.sh
 
   shared-access-change:
-    description: Removing the underlying Files share hides the recipient shelf and denies book and cover URLs.
+    description: Removing the underlying Files share hides the recipient shelf and denies previously opened books, covers and source downloads.
     tags: [sharing, ownership, security, smoke]
     file: tests/gui/sharing/shared-access-change.spec.ts
     command: NC_VERSIONS=34.0.4 bash scripts/smoke-shared-lifecycle.sh

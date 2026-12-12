@@ -60,8 +60,9 @@ for version in ${NC_VERSIONS:-33.0.9 34.0.4 35.0.0}; do
     docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php inspect |
         python3 -c 'import json,sys; d=json.load(sys.stdin); assert not d["grants"] and not d["rootShares"] and len(d["manual"])==1, d'
 
-    docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php share-root |
-        python3 -c 'import json,sys; d=json.load(sys.stdin); assert len(d["rootShares"])==1 and d["rootShares"][0]["permissions"]==1, d'
+    docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php share-root > "$work_dir/root-share-$version.json"
+    python3 -c 'import json,sys; d=json.load(sys.stdin); assert len(d["rootShares"])==1 and d["rootShares"][0]["permissions"]==1, d' \
+        < "$work_dir/root-share-$version.json"
     docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php seed |
         python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["review"]["filesMode"]=="reuse" and d["grant"]["status"]=="ready" and d["grant"]["managedFilesShare"] is False and len(d["rootShares"])==1, d'
     docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php search |
@@ -80,17 +81,15 @@ for version in ${NC_VERSIONS:-33.0.9 34.0.4 35.0.0}; do
         docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php inspect |
             python3 -c 'import json,sys; d=json.load(sys.stdin); assert len(d["grants"])==1 and len(d["rootShares"])==1 and len(d["manual"])==1, d'
     fi
-    docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php unshare-root |
-        python3 -c 'import json,sys; d=json.load(sys.stdin); assert not d["rootShares"] and len(d["manual"])==1 and not d["libraryVisible"], d'
     if [[ "$version" == 34.0.4 && "${RUN_SHARING_PLAYWRIGHT:-1}" == 1 && "${RUN_FILES_PLAYWRIGHT:-1}" == 1 ]]; then
-        export PW_SHARE_GRANT_ID PW_SHARE_BOOK_ID
-        PW_SHARE_GRANT_ID="$(docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php inspect |
-            python3 -c 'import json,sys; print(json.load(sys.stdin)["grants"][0]["id"])')"
-        PW_SHARE_BOOK_ID="$(docker exec -u www-data "$container" php -r 'require "/var/www/html/lib/base.php"; $db=\OC::$server->get(\OCP\IDBConnection::class); echo $db->executeQuery("SELECT id FROM *PREFIX*library_items WHERE user_id=? ORDER BY id LIMIT 1", ["library-smoke"])->fetchOne();')"
+        export PW_FILES_SHARE_ID
+        PW_FILES_SHARE_ID="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["filesShareId"])' < "$work_dir/root-share-$version.json")"
         (cd "$repo_dir" && PLAYWRIGHT_HTML_OUTPUT_DIR="$work_dir/reports/access-$version" \
             npx playwright test tests/gui/sharing/shared-access-change.spec.ts --project=desktop-chromium \
                 --output="$work_dir/results/access-$version")
     fi
+    docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php unshare-root |
+        python3 -c 'import json,sys; d=json.load(sys.stdin); assert not d["rootShares"] and len(d["manual"])==1 and not d["libraryVisible"], d'
     docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php share-root |
         python3 -c 'import json,sys; d=json.load(sys.stdin); assert len(d["rootShares"])==1 and d["rootShares"][0]["permissions"]==1, d'
     docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php revoke |
