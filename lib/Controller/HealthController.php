@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\Library\Controller;
 
 use OCA\Library\Service\LibraryHealthService;
+use OCA\Library\Service\SecurityAuditLogger;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
@@ -19,6 +20,7 @@ class HealthController extends Controller {
         IRequest $request,
         private LibraryHealthService $libraryHealthService,
         private IUserSession $userSession,
+        private ?SecurityAuditLogger $audit = null,
     ) {
         parent::__construct($appName, $request);
     }
@@ -92,12 +94,20 @@ class HealthController extends Controller {
     public function coverProbe(): JSONResponse {
         $user = $this->userSession->getUser();
         $userId = $user !== null ? $user->getUID() : '';
-        $limit = min(30, max(1, (int)$this->request->getParam('limit', 30)));
+        $requested = (int)$this->request->getParam('limit', 30);
+        $headers = ['Cache-Control' => 'private, no-store'];
+        if ($requested > 30) {
+            $this->audit?->warning('library.diagnostics.limit_rejected', $userId, 'cover_probe', 'diagnostic', 'rejected', [
+                'target_count' => $requested,
+                'limit_value' => 30,
+                'reason' => 'probe_limit',
+                'http_status' => 400,
+            ]);
+            return new JSONResponse(['error' => 'probe_limit'], 400, $headers);
+        }
         return new JSONResponse($this->libraryHealthService->coverProbeReport(
             $userId,
-            $limit,
-        ), 200, [
-            'Cache-Control' => 'private, no-store',
-        ]);
+            max(1, $requested),
+        ), 200, $headers);
     }
 }

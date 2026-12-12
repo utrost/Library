@@ -49,7 +49,7 @@ def test_user_story_ux_concept_covers_gallery_metadata_shelves_and_filtering():
 
 def test_page_controller_passes_filter_state_and_shelves_to_template():
     controller = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     assert "getParam('q'" in controller
     assert "getParam('type'" in controller
     assert "getParam('tag'" in controller
@@ -69,7 +69,7 @@ def test_template_renders_cover_gallery_metadata_detail_and_filter_controls():
     assert "name=\"shelf\"" in vue
     assert "class=\"library-cover-gallery\"" in vue
     assert "class=\"library-cover-card\"" in vue
-    assert '<CatalogueCover :src="item.coverUrl"' in vue
+    assert '<CatalogueCover :src="catalogueCoverUrl(item.coverUrl)"' in vue
     assert "class=\"library-cover-placeholder\"" not in vue
     assert "Details" in vue
     assert "class=\"library-item-metadata\"" not in vue

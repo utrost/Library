@@ -12,7 +12,7 @@ use OCP\IURLGenerator;
 
 /** Administrator and CSRF checks use Nextcloud's controller defaults. */
 final class ProviderSettingsController extends Controller {
-    public function __construct(string $appName, IRequest $request, private IConfig $config, private IURLGenerator $urls) {
+    public function __construct(string $appName, IRequest $request, private IConfig $config, private IURLGenerator $urls, private \OCP\IAppConfig $appConfig) {
         parent::__construct($appName, $request);
     }
 
@@ -39,16 +39,43 @@ final class ProviderSettingsController extends Controller {
             return $this->redirectWithResult('invalid-request');
         }
 
+        $budgets = [];
+        foreach (array_keys(\OCA\Library\Service\ProviderUsage::PROVIDERS) as $provider) {
+            $value = $this->request->getParam($provider.'Budget');
+            if ($value === null) continue;
+            if (!is_string($value) || !preg_match('/^[0-9]{1,8}$/D',$value)) return $this->redirectWithResult('invalid-request');
+            $budgets[$provider] = (string)(int)$value;
+        }
+        foreach ($budgets as $provider=>$value) $this->config->setAppValue('library',$provider.'_daily_budget',$value);
         $this->config->setAppValue('library', 'openlibrary_lookup_enabled', $openLibrary === '1' ? 'yes' : 'no');
         $this->config->setAppValue('library', 'google_books_lookup_enabled', $googleBooks === '1' ? 'yes' : 'no');
         $this->config->setAppValue('library', 'dnb_lookup_enabled', $dnb === '1' ? 'yes' : 'no');
         $this->config->setAppValue('library', 'loc_lookup_enabled', $loc === '1' ? 'yes' : 'no');
         if ($removeKey === '1') {
-            $this->config->deleteAppValue('library', 'google_books_api_key');
+            $this->appConfig->deleteKey('library','google_books_api_key');
         } elseif ($key !== '') {
-            $this->config->setAppValue('library', 'google_books_api_key', $key);
+            $this->appConfig->setValueString('library', 'google_books_api_key', $key, false, true);
         }
         return $this->redirectWithResult('saved');
+    }
+
+    public function test(string $provider): RedirectResponse {
+        $class = match ($provider) {
+            'googlebooks' => \OCA\Library\Service\GoogleBooksLookupService::class,
+            'loc' => \OCA\Library\Service\LocLookupService::class,
+            'dnb' => \OCA\Library\Service\DnbLookupService::class,
+            'openlibrary' => \OCA\Library\Service\OpenLibraryLookupService::class,
+            default => null,
+        };
+        if ($class === null) return $this->redirectWithResult('invalid-request');
+        try {
+            \OCP\Server::get($class)->testConnection();
+            return $this->redirectWithResult('test-ok');
+        } catch (\OCA\Library\Exception\MetadataProviderRetryException) {
+            return $this->redirectWithResult('rate-limited');
+        } catch (\RuntimeException) {
+            return $this->redirectWithResult('test-failed');
+        }
     }
 
     private function redirectWithResult(string $result): RedirectResponse {

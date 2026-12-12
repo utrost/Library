@@ -32,6 +32,7 @@ abstract class SruLookupService {
         private ICacheFactory $caches,
         private IDBConnection $db,
         private IConfig $config,
+        private ?ProviderUsage $usage=null,
     ) {}
 
     public function search(string $userId, string $isbn, string $title, string $author): array {
@@ -140,6 +141,12 @@ abstract class SruLookupService {
             // Controlled topical/geographic subjects; do not confuse form/genre or publisher keywords with these.
             'subjects' => $values('m:datafield[@tag="650" or @tag="651"]/m:subfield[@code="a"]', 150),
         ];
+        if (static::PROVIDER === 'loc') {
+            $fields['classifications'] = [];
+            foreach (['082'=>'DDC','050'=>'LCC'] as $tag=>$scheme) {
+                foreach ($values($field((string)$tag,'a'),120) as $code) $fields['classifications'][] = $scheme.': '.$code;
+            }
+        }
         $language = LanguageNormalizer::normalize(implode('; ', array_slice($languages, 0, 4)));
         if ($language !== null) $fields['language'] = $language;
         $fields = array_filter($fields, static fn($value) => is_array($value) ? $value !== [] : $value !== '');
@@ -153,8 +160,20 @@ abstract class SruLookupService {
         ];
     }
 
-    private function fetchRecords(string $query, int $limit): array {
+    public function requestCount(): int { return $this->usage?->dispatched() ?? 0; }
+
+    public function testConnection(): void {
+        $this->ensureEnabled();
+        $this->fetchRecords(static::ISBN_INDEX.'='.$this->quote('9780140327243'),1,'test');
+    }
+
+    private function fetchRecords(string $query, int $limit, ?string $operation=null): array {
         $this->reserveRequestSlot();
+        $send = fn() => $this->readResponse($query,$limit);
+        return ($this->usage ??= new ProviderUsage($this->db,$this->config))->request(static::PROVIDER,$operation ?? ($limit === 1 ? 'edition' : 'search'),$send);
+    }
+
+    private function readResponse(string $query, int $limit): array {
         try {
             $url = static::BASE . '?' . http_build_query(['version' => '1.1', 'operation' => 'searchRetrieve',
                 'query' => $query, 'recordSchema' => static::SCHEMA, 'recordPacking' => 'xml', 'maximumRecords' => $limit], '', '&', PHP_QUERY_RFC3986);

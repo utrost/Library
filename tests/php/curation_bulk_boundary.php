@@ -9,8 +9,10 @@ function check(bool $ok,string $message):void{if(!$ok)throw new RuntimeException
 $db=\OC::$server->get(\OCP\IDBConnection::class);$users=\OC::$server->get(\OCP\IUserManager::class);$session=\OC::$server->get(\OCP\IUserSession::class);$state='/tmp/library-curation-bulk.json';$mode=$argv[1] ?? 'seed';
 if($mode==='seed'){
  $uid='library-bulk-boundary-'.bin2hex(random_bytes(4));$user=$users->createUser($uid,'Disposable-boundary-2026');$session->setUser($user);file_put_contents($state,json_encode(['uid'=>$uid]));
- $folder=\OC::$server->get(\OCP\Files\IRootFolder::class)->getUserFolder($uid)->newFolder('Boundary books');$root=service('RootService')->saveRoot($uid,'/Boundary books','Boundary fixture',true);$pdf=file_get_contents('/tmp/library-fixture.pdf');$start=microtime(true);
- for($n=1;$n<=5000;$n++){$folder->newFile(sprintf('Book %04d.pdf',$n),$pdf);if($n%500===0)echo "seeded_files=$n\n";}
+ $format=getenv('LIBRARY_BOUNDARY_FORMAT') ?: 'pdf';
+ if(!in_array($format,['pdf','epub'],true))throw new InvalidArgumentException('Unsupported boundary fixture format');
+ $folder=\OC::$server->get(\OCP\Files\IRootFolder::class)->getUserFolder($uid)->newFolder('Boundary books');$root=service('RootService')->saveRoot($uid,'/Boundary books','Boundary fixture',true);$publication=file_get_contents('/tmp/library-fixture.'.$format);$start=microtime(true);
+ for($n=1;$n<=5000;$n++){$folder->newFile(sprintf('Book %04d.%s',$n,$format),$publication);if($n%500===0)echo "seeded_files=$n\n";}
  service('LibraryScanner')->scan($uid,$root['id']);
  foreach(['AuthorStorageService','SeriesStorageService'] as $storage){for($n=0;$n<100 && service($storage)->status($uid)['pending']>0;$n++)service($storage)->advance($uid,500,30);$status=service($storage)->status($uid);check($status['pending']===0 && $status['failed']===0,'all generated relationships finish indexing');}
  $r=$db->executeQuery('SELECT id FROM *PREFIX*library_items WHERE user_id=? ORDER BY id',[$uid]);$ids=array_map('intval',array_column($r->fetchAll(),'id'));$r->closeCursor();check(count($ids)===5000,'five thousand generated books are indexed');

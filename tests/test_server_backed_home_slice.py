@@ -10,7 +10,7 @@ def read(path: str) -> str:
 
 def test_home_uses_the_reliable_index_entrypoint_and_bounded_queries():
     routes = read("appinfo/routes.php")
-    service = read("lib/Service/ItemService.php")
+    service = read("lib/Service/CatalogueQueryService.php")
     controller = read("lib/Controller/PageController.php")
 
     index_method = controller.split("public function index()", 1)[1].split("public function publication", 1)[0]
@@ -24,6 +24,8 @@ def test_home_uses_the_reliable_index_entrypoint_and_bounded_queries():
     home_method = service.split("public function homeRows", 1)[1].split("public function homeShelfSummaries", 1)[0]
     assert "queryCatalogue(" not in home_method
     assert "public function homeShelfSummaries" in service
+    shelf_method = service.split("public function homeShelfSummaries", 1)[1].split("public function shelfSummaries", 1)[0]
+    assert "eq('r.enabled'" in shelf_method
     assert "setMaxResults($limit)" in service
     assert "buildHomeState($userId)" in controller
 
@@ -47,7 +49,8 @@ def test_home_payload_and_navigation_are_distinct_from_catalogue_page_items():
     assert 'href: homeUrl.value' in vue
     assert 'v-else-if="isHome"' in vue
     assert "homeRows.continueReading" in vue
-    assert "homeRows.recentlyAdded" in vue
+    assert 'v-if="homeShelves.length"' in vue
+    assert 'v-for="shelf in homeShelves"' in vue
 
 
 def test_home_preserves_request_filters_without_becoming_a_catalogue_surface():

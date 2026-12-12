@@ -1,47 +1,12 @@
 <script setup>
+import { useCatalogueSelection } from './catalogue-selection.js'
+import { createCatalogueNavigation, createDrawerFocusRestore, isCatalogueLinkActivation } from './catalogue-navigation.js'
+const navigation = createCatalogueNavigation()
+const drawerFocusRestore = createDrawerFocusRestore()
+const { catalogue: catalogueRequest, sidebar: sidebarRequest } = navigation
 import { useBrowsePosition } from './browse-position.js'
 useBrowsePosition()
 import { confirmAction } from './confirm-action.js'
-/*
-Source-harness compatibility markers for historical alpha contract tests.
-These comments are not rendered; current runtime behavior is covered by Vitest and smoke gates.
-class="library-vue-catalogue library-app"
-class="library-panel library-mobile-compact-chrome"
-class="library-catalogue-workspace library-workspace-menubar"
-id="library-catalogue-heading"
-class="library-shortcut-selectors"
-library-workspace-panel--refine library-filter-panel
-class="library-shortcut-select-card library-creator-groups"
-<details class="library-workspace-panel library-workspace-panel--refine library-filter-panel" data-workspace-panel="refine">
-<form method="get" class="library-filter-bar"
-<select @change="navigateToSelected">
-v-for="creator in creators"
-v-for="year in publicationYears"
-openCoverDetails
-Needs metadata
-Weak filename metadata
-<bdi class="library-bidi-human" dir="auto">{{ selectedDrawerItem.metadataSource
-<bdi class="library-bidi-human" dir="auto">{{ selectedDrawerItem.publicationType
-<bdi class="library-bidi-human" dir="auto">{{ selectedDrawerItem.language
-<bdi class="library-bidi-machine" dir="ltr">{{ source
-class="library-shortcut-select-card library-year-groups"
-library-year-groups
-library-creator-groups
-Advanced details
-Metadata provenance
-All creators
-All years
-Custom collections
-Useful views
-:title="t('library', view.description)"
-selectedDrawerItem.description
-:href="item.detailsUrl"
-library-cover-primary-actions
-item.filesUrl
-item.downloadUrl
-grid-template-columns: repeat(auto-fill, minmax(120px, 1fr))
-keeps catalogue workspace panels collapsed so the cover shelf stays central
-*/
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { n, t as translate, getLanguage, getLocale } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
@@ -58,21 +23,33 @@ import NcActions from '@nextcloud/vue/components/NcActions'
 import NcActionLink from '@nextcloud/vue/components/NcActionLink'
 import NcContent from '@nextcloud/vue/components/NcContent'
 import MetadataBatchLookup from './components/MetadataBatchLookup.vue'
+import OcrWorkbench from './components/OcrWorkbench.vue'
+import OcrFilters from './components/OcrFilters.vue'
+const ocrOpen = ref(false)
+import FileMetadataSync from './components/FileMetadataSync.vue'
+import CatalogueNamingRules from './components/CatalogueNamingRules.vue'
+import FilingWorkbench from './components/FilingWorkbench.vue'
 import CurationWorkbench from './components/CurationWorkbench.vue'
 import HomeDashboard from './components/HomeDashboard.vue'
+const filingOpen = ref(new URLSearchParams(window.location.search).has('filing'))
+function closeOcr() { ocrOpen.value=false; window.location.reload() }
+function closeFiling(refresh) {
+  filingOpen.value = false
+  if (refresh) window.location.reload()
+}
 const curationOpen = ref(new URLSearchParams(window.location.search).get('curation') === '1' && new URLSearchParams(window.location.search).get('metadataLookup') !== '1')
 function closeCuration() { if (new URLSearchParams(window.location.search).get('curation') === '1') window.location.href = withoutCuration(window.location.href).href; else curationOpen.value = false }
 function returningToIncoming() { return new URLSearchParams(window.location.search).get('curation') === '1' }
 function openIncomingLookup(ids) {
   const url = new URL(window.location.href); url.searchParams.set('metadataLookup', '1'); url.searchParams.delete('lookupJob')
   window.history.replaceState(window.history.state, '', url)
-  selectedItemIds.value = ids; curationOpen.value = false; batchLookupOpen.value = true
+  replaceSelection(ids); curationOpen.value = false; batchLookupOpen.value = true
 }
 let batchLookupChanged = false
 function closeBatchLookup() {
   batchLookupOpen.value = false
   if (new URLSearchParams(window.location.search).get('curation') === '1') {
-    selectedItemIds.value = []; curationOpen.value = true
+    clearSelection(); curationOpen.value = true
     if (batchLookupChanged) catalogueTotalCache.clear()
     batchLookupChanged = false
     return
@@ -100,6 +77,7 @@ import PathInference from './components/PathInference.vue'
 import LabelHelp from './components/LabelHelp.vue'
 import AddToList from './components/AddToList.vue'
 import FullDetails from './components/FullDetails.vue'
+import DeleteBook from './components/DeleteBook.vue'
 import DeletionNotice from './components/DeletionNotice.vue'
 import { listRequest } from './personal-lists-api.js'
 
@@ -211,6 +189,8 @@ const activeFilters = reactive({
   shelf: catalogueState.activeFilters?.shelf || '',
   folder: catalogueState.activeFilters?.folder || '',
   status: catalogueState.activeFilters?.status || '',
+  ocrQuality: catalogueState.activeFilters?.ocrQuality || '',
+  ocrDispatch: catalogueState.activeFilters?.ocrDispatch || '',
   workflowStatus: catalogueState.activeFilters?.workflowStatus || '',
   subject: catalogueState.activeFilters?.subject || '',
   classification: catalogueState.activeFilters?.classification || '',
@@ -622,11 +602,20 @@ const coverSupportMatrix = computed(() => importHealthSummary.value.coverSupport
 const environmentCapabilities = computed(() => importHealthSummary.value.environmentCapabilities || {})
 const hasImportHealthFindings = computed(() => Number(metadataErrorReview.value.total || 0) > 0 || Number(archiveMagicSummary.value.mismatches || 0) > 0 || (coverHealthSummary.value.byFormat || []).some((row) => row.nextcloudPreview !== 'expected-ok' || row.libraryCoverRoute !== 'expected-ok'))
 const isPublicationDiscoveryPage = computed(() => catalogueState.discoveryPage === 'publication')
+function catalogueCoverUrl(url) {
+  if (!url || !isPublicationDiscoveryPage.value) return url
+  const cover = new URL(url, window.location.href)
+  cover.searchParams.set('cachedOnly', '1')
+  return cover.toString()
+}
+
 const isYearDiscoveryPage = computed(() => catalogueState.discoveryPage === 'year')
 const isCreatorDiscoveryPage = computed(() => catalogueState.discoveryPage === 'creator')
 const isDiscoveryPage = computed(() => isPublicationDiscoveryPage.value || isYearDiscoveryPage.value || isCreatorDiscoveryPage.value)
 const discoveryTitle = computed(() => catalogueState.discoveryTitle || activeFilters.publication || activeFilters.year || activeFilters.creator || '')
-const catalogueHeading = computed(() => isDiscoveryPage.value ? discoveryTitle.value : t('library', 'All publications'))
+const folderTrail = computed(() => catalogueState.folderTrail || [])
+const catalogueHeading = computed(() => isDiscoveryPage.value ? discoveryTitle.value
+  : (folderTrail.value.length ? t('library', 'Folder') : t('library', 'All publications')))
 const discoveryKindLabel = computed(() => isCreatorDiscoveryPage.value ? t('library', 'Author') : (isYearDiscoveryPage.value ? t('library', 'Publication year') : t('library', 'Publication / periodical')))
 const rootCount = computed(() => Number(catalogueState.rootCount || 0))
 const enabledRootCount = computed(() => Number(catalogueState.enabledRootCount || 0))
@@ -654,6 +643,7 @@ const filterLabels = {
   shelf: 'Shelf',
   folder: 'Folder',
   status: 'Scan status',
+  ocrQuality: 'OCR status', ocrDispatch: 'FineReader batch',
   workflowStatus: 'Reading status',
   subject: 'Subject',
   classification: 'Classification',
@@ -698,6 +688,8 @@ const chipValueLabels = {
     format: 'Format',
     workflowStatus: 'Reading status',
   },
+  ocrQuality: { unchecked:'Unchecked', needs_ocr:'Needs OCR', needs_review:'Needs review', looks_usable:'Looks usable' },
+  ocrDispatch: { sent:'Sent and awaiting review', unsent:'Not awaiting review' },
   view: {
     compact: 'Covers',
     list: 'List',
@@ -791,7 +783,7 @@ const activeFilterCount = computed(() => activeFilterChips.value.length)
 const filterGroups = Object.freeze([
   { key: 'content', label: 'Content', keys: ['q', 'searchScope', 'type', 'publisher', 'publication', 'year', 'language', 'creator', 'authorId', 'seriesId', 'genreId', 'format', 'subject', 'classification', 'tag'] },
   { key: 'location', label: 'Location', keys: ['shelf', 'folder'] },
-  { key: 'review', label: 'Review', keys: ['scannerConflicts', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'markedForDeletion', 'status'] },
+  { key: 'review', label: 'Review', keys: ['ocrQuality', 'ocrDispatch', 'scannerConflicts', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'markedForDeletion', 'status'] },
   { key: 'personal', label: 'Personal / display', keys: ['starred', 'recentlyOpened', 'workflowStatus'] },
 ])
 function activeGroupChips(group) {
@@ -852,7 +844,7 @@ function handleMobileFilterToggle(event) {
 
 const sidebarVisibleFilterKeys = new Set([
   'q', 'searchScope', 'sort', 'view', 'type', 'publisher', 'publication', 'year', 'creator', 'genreId', 'tag', 'format', 'shelf', 'folder',
-  'status', 'workflowStatus', 'subject', 'classification', 'scannerConflicts',
+  'status', 'ocrQuality', 'ocrDispatch', 'workflowStatus', 'subject', 'classification', 'scannerConflicts',
 ])
 const sidebarHiddenFilters = computed(() => Object.entries(canonicalReviewFilters(activeFilters))
   .filter(([key, value]) => !sidebarVisibleFilterKeys.has(key) && String(value || '').trim() !== '')
@@ -869,59 +861,55 @@ const homeShelves = computed(() => catalogueState.homeShelves || [])
 const shelfSummaries = computed(() => catalogueState.shelfSummaries || [])
 const shelfTree = computed(() => catalogueState.shelfTree || [])
 const needsAttention = computed(() => catalogueState.needsAttention || { count: 0, url: `${catalogueRootUrl.value}?needsMetadata=1` })
-const selectedItemIds = ref([])
-const selectedItemIdSet = computed(() => new Set(selectedItemIds.value))
+const requestedSyncRun = new URLSearchParams(location.search).get('fileSyncRun') || ''
+const initialSyncRun = ref(/^[0-9a-f]{32}$/.test(requestedSyncRun) ? requestedSyncRun : '')
+const syncOpen = ref(Boolean(initialSyncRun.value)), syncNamingRun = ref('')
+function closeFileSync() {
+  syncOpen.value = false
+  if (initialSyncRun.value) {
+    initialSyncRun.value = ''
+    const url = new URL(location.href)
+    url.searchParams.delete('fileSyncRun')
+    window.history.replaceState(window.history.state, '', url)
+  }
+}
+function openFileSync(id='') { syncNamingRun.value=id; syncOpen.value=true }
+const namingRulesOpen = ref(false)
+function closeNamingRules() {
+  namingRulesOpen.value = false
+  submitFiltersAjax(null, {
+    params: navigation.currentParams(),
+    historyMode: 'none',
+  })
+}
+const { selectedItemIds, isSelected, selectedEntries, visibleSelectedCount, toggleItemSelection, removeItemSelection,
+  clearSelection, selectVisibleItems, removeDeleted, replaceSelection, appendSelectedItemIds } = useCatalogueSelection(items)
+function deletionTarget(id, title) {
+  return { id: Number(id), title, url: generateUrl('/apps/library/items/{id}/deletion', { id }) }
+}
+const selectedDeletionTargets = computed(() => selectedEntries.value.map(({ id, title }) => deletionTarget(id, title)))
+function refreshAfterDeletion(ids) {
+  const params = navigation.currentParams()
+  const deleted = removeDeleted(ids, pagination.value, params)
+  if (deleted.has(Number(selectedDrawerItem.value?.id))) closeDetailsDrawer({ historyMode: 'replace', restoreFocus: false })
+  for (let i = catalogueItems.length - 1; i >= 0; i--) {
+    if (deleted.has(Number(catalogueItems[i].id))) catalogueItems.splice(i, 1)
+  }
+  catalogueTotalController?.abort()
+  catalogueTotalCache.clear()
+  void submitFiltersAjax(null, { params, historyMode: 'replace' })
+}
+const topPagination = ref(null)
 
-const selectionTitles = reactive(new Map())
-const visibleSelectedCount = computed(() => items.value.filter(item => selectedItemIdSet.value.has(Number(item.id))).length)
-function toggleItemSelection(itemId, checked) {
-  const id = Number(itemId)
-  if (checked) {
-    const item = items.value.find(item => Number(item.id) === id)
-    if (item) selectionTitles.set(id, item.title)
-    if (!selectedItemIdSet.value.has(id)) selectedItemIds.value.push(id)
-  } else {
-    selectedItemIds.value = selectedItemIds.value.filter(value => value !== id)
-    selectionTitles.delete(id)
-  }
-}
-function clearSelection() {
-  selectedItemIds.value = []
-  selectionTitles.clear()
-}
-function selectVisibleItems(event) {
-  const selected = new Set(selectedItemIds.value)
-  for (const item of items.value) {
-    const id = Number(item.id)
-    if (event.currentTarget.checked) {
-      selected.add(id)
-      selectionTitles.set(id, item.title)
-    } else {
-      selected.delete(id)
-      selectionTitles.delete(id)
-    }
-  }
-  selectedItemIds.value = [...selected]
-}
-function pageCatalogue(event) {
-  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return
+async function pageCatalogue(event) {
+  if (!isCatalogueLinkActivation(event)) return
   event.preventDefault()
-  catalogueRequestController?.abort()
-  submitFiltersAjax(null, { params: new URL(event.currentTarget.href).searchParams, historyMode: 'push' })
-}
-
-function appendSelectedItemIds(event) {
-  const form = event.target
-  if (!(form instanceof HTMLFormElement)) return
-  form.querySelectorAll('input[data-library-selected-id]').forEach((input) => input.remove())
-  for (const id of selectedItemIds.value) {
-    const input = document.createElement('input')
-    input.type = 'hidden'
-    input.name = 'itemIds[]'
-    input.value = String(id)
-    input.dataset.librarySelectedId = '1'
-    form.appendChild(input)
-  }
+  const keyboardActivation = event.type === 'keydown' || event.detail === 0
+  const committedGeneration = await submitFiltersAjax(null, { params: new URL(event.currentTarget.href).searchParams, historyMode: 'push' })
+  await nextTick()
+  if (!catalogueRequest.isCurrent(committedGeneration) || !topPagination.value) return
+  topPagination.value.scrollIntoView({ block: 'start', behavior: 'instant' })
+  if (keyboardActivation) topPagination.value.focus({ preventScroll: true })
 }
 
 const selectedDrawerItem = ref(null)
@@ -937,10 +925,7 @@ let sidebarOpener = null
 let sidebarMobileQuery = null
 let pendingSidebarFocusRestore = null
 let sidebarUnmounting = false
-let sidebarFocusRestoreFrame = null
-let sidebarFocusRestoreGeneration = 0
 const sidebarOpen = computed(() => sidebarRequestedId.value !== null)
-const MAX_ITEM_ID = 2147483647
 const selectedDrawerIndex = computed(() => selectedDrawerItem.value ? items.value.findIndex((item) => item.id === selectedDrawerItem.value.id) : -1)
 const drawerPreviousItem = computed(() => selectedDrawerIndex.value > 0 ? items.value[selectedDrawerIndex.value - 1] : null)
 const drawerNextItem = computed(() => selectedDrawerIndex.value >= 0 && selectedDrawerIndex.value < items.value.length - 1 ? items.value[selectedDrawerIndex.value + 1] : null)
@@ -1004,7 +989,7 @@ function applyDrawerFacetFilter(event, key, value) {
   closeDetailsDrawer({ historyMode: 'none' })
   void submitFiltersAjax(null, {
     params,
-    generation: ++catalogueRequestGeneration,
+    generation: catalogueRequest.advance(),
     historyMode: 'push',
   })
 }
@@ -1141,12 +1126,12 @@ async function applyReviewSuggestion(item, field) {
     catalogueTotalCache.clear()
     const params = normalizedReviewParams(new URLSearchParams(window.location.search))
     params.delete('cursor')
-    await submitFiltersAjax(null, { params, generation: ++catalogueRequestGeneration, historyMode: 'none' })
+    await submitFiltersAjax(null, { params, generation: catalogueRequest.advance(), historyMode: 'none' })
     if (!catalogueRequestState.completed) throw new Error(t('library', 'The value was applied, but the queue could not be refreshed. Reload this queue.'))
     if (!items.value.length && Number(pagination.value.page || 1) > 1) {
       params.delete('cursor')
       params.set('page', String(Number(pagination.value.page) - 1))
-      await submitFiltersAjax(null, { params, generation: ++catalogueRequestGeneration, historyMode: 'replace' })
+      await submitFiltersAjax(null, { params, generation: catalogueRequest.advance(), historyMode: 'replace' })
       if (!catalogueRequestState.completed) throw new Error(t('library', 'The value was applied, but the queue could not be refreshed. Reload this queue.'))
     }
     reviewApplyState.message = t('library', 'Applied suggested {field} to {title}. Continue with the next item.', { field: reviewFieldLabel(field.field), title: item.title })
@@ -1187,37 +1172,19 @@ function reviewConflictFieldsFor(item) {
     .filter((field) => field.differs)
 }
 
-let sidebarRequestGeneration = 0
-let sidebarRequestController = null
-function canonicalItemIdFromUrl() {
-  const values = new URLSearchParams(window.location.search).getAll('item')
-  if (values.length !== 1 || !/^[1-9][0-9]*$/.test(values[0])) return null
-  const numeric = Number(values[0])
-  return Number.isSafeInteger(numeric) && numeric <= MAX_ITEM_ID ? numeric : null
-}
-
-function updateItemHistory(itemId, mode = 'push') {
-  const url = new URL(window.location.href)
-  url.searchParams.delete('item')
-  if (itemId !== null) url.searchParams.set('item', String(itemId))
-  history[`${mode}State`]({}, '', `${url.pathname}${url.search}${url.hash}`)
-}
-
 async function selectSidebarItem(itemId, { historyMode = 'push', seed = null } = {}) {
-  sidebarRequestController?.abort()
-  const generation = ++sidebarRequestGeneration
-  const controller = new AbortController()
-  sidebarRequestController = controller
+  const generation = sidebarRequest.advance()
+  const signal = sidebarRequest.start()
   sidebarRequestedId.value = itemId
   sidebarSection.value = 'overview'
   selectedDrawerItem.value = seed && Number(seed.id) === itemId ? normalizeSidebarItem(seed) : null
   if (selectedDrawerItem.value) resetSidebarMetadataDraft(selectedDrawerItem.value)
   Object.assign(sidebarState, { loading: true, error: '', missing: false })
-  if (historyMode !== 'none') updateItemHistory(itemId, historyMode)
+  if (historyMode !== 'none') navigation.writeItem(itemId, historyMode)
   try {
     const endpoint = itemSidebarUrlTemplate.value.replace('__ITEM_ID__', encodeURIComponent(String(itemId)))
-    const response = await fetch(endpoint, { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal: controller.signal })
-    if (generation !== sidebarRequestGeneration) return
+    const response = await fetch(endpoint, { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal })
+    if (!sidebarRequest.isCurrent(generation)) return
     if (!response.ok) {
       selectedDrawerItem.value = null
       sidebarState.missing = response.status === 404
@@ -1225,7 +1192,7 @@ async function selectSidebarItem(itemId, { historyMode = 'push', seed = null } =
       return
     }
     const payload = await response.json()
-    if (generation !== sidebarRequestGeneration) return
+    if (!sidebarRequest.isCurrent(generation)) return
     if (typeof payload?.item?.id !== 'number' || !Number.isSafeInteger(payload.item.id) || payload.item.id !== itemId) {
       selectedDrawerItem.value = null
       sidebarState.missing = false
@@ -1236,21 +1203,21 @@ async function selectSidebarItem(itemId, { historyMode = 'push', seed = null } =
     resetSidebarMetadataDraft(selectedDrawerItem.value)
     await nextTick()
   } catch (error) {
-    if (generation === sidebarRequestGeneration && error?.name !== 'AbortError') {
+    if (sidebarRequest.isCurrent(generation) && error?.name !== 'AbortError') {
       selectedDrawerItem.value = null
       sidebarState.missing = false
       sidebarState.error = t('library', 'Could not load publication details. Try again.')
     }
   } finally {
-    if (generation === sidebarRequestGeneration) {
+    if (sidebarRequest.isCurrent(generation)) {
       sidebarState.loading = false
-      sidebarRequestController = null
+      sidebarRequest.finish(generation)
     }
   }
 }
 
 function openDetailsDrawer(item, event) {
-  cancelSidebarFocusRestore()
+  drawerFocusRestore.cancel()
   sidebarOpener = event?.currentTarget instanceof HTMLElement ? event.currentTarget : null
   selectSidebarItem(Number(item.id), { seed: item })
 }
@@ -1258,14 +1225,12 @@ function openDetailsDrawer(item, event) {
 function closeDetailsDrawer({ historyMode = 'push', restoreFocus = true } = {}) {
   pendingSidebarFocusRestore = restoreFocus ? sidebarOpener : null
   sidebarOpener = null
-  sidebarRequestController?.abort()
-  sidebarRequestController = null
-  sidebarRequestGeneration += 1
+  sidebarRequest.advance()
   sidebarRequestedId.value = null
   selectedDrawerItem.value = null
   sidebarSection.value = 'overview'
   Object.assign(sidebarState, { loading: false, error: '', missing: false })
-  if (historyMode !== 'none') updateItemHistory(null, historyMode)
+  if (historyMode !== 'none') navigation.writeItem(null, historyMode)
 }
 
 function handleSidebarOpened() {
@@ -1283,24 +1248,7 @@ function handleSidebarOpened() {
 function handleSidebarClosed() {
   const opener = pendingSidebarFocusRestore
   pendingSidebarFocusRestore = null
-  cancelSidebarFocusRestore()
-  if (sidebarUnmounting || !opener?.isConnected) return
-  const generation = sidebarFocusRestoreGeneration
-  // NcAppSidebar emits `closed` before making its own final focus call. Restore
-  // on the next frame so its transition lifecycle has completely settled.
-  sidebarFocusRestoreFrame = window.requestAnimationFrame(() => {
-    sidebarFocusRestoreFrame = null
-    if (generation !== sidebarFocusRestoreGeneration || sidebarUnmounting || sidebarOpen.value || !opener.isConnected) return
-    opener.focus()
-  })
-}
-
-function cancelSidebarFocusRestore() {
-  sidebarFocusRestoreGeneration += 1
-  if (sidebarFocusRestoreFrame !== null) {
-    window.cancelAnimationFrame(sidebarFocusRestoreFrame)
-    sidebarFocusRestoreFrame = null
-  }
+  drawerFocusRestore.schedule(opener, () => !sidebarUnmounting && !sidebarOpen.value)
 }
 
 function updateSidebarMobileState(event = sidebarMobileQuery) {
@@ -1312,21 +1260,18 @@ function showDrawerItem(item) {
   if (item) selectSidebarItem(Number(item.id), { seed: item })
 }
 const quickSearchInput = ref(null)
-let catalogueRequestGeneration = 0
-let catalogueRequestController = null
 let initialAuxiliaryHydrationController = null
 let reviewCountHydrationController = null
 let reviewCountsLoaded = false
 let initialAuxiliaryHydrationFrame = null
 const catalogueRequestState = reactive({ loading: false, error: '', completed: false })
 const catalogueTotalState = reactive({ loading: false, error: '' })
-const landingHydrationState = reactive({ loading: isHome.value || isShelves.value, error: '' })
+const landingHydrationState = reactive({ loading: isHome.value || (isShelves.value && catalogueState.shelfCountsPending !== false), error: '' })
 let landingHydrationController = null
 const catalogueTotalCache = new Map()
 let catalogueTotalController = null
 let catalogueTotalRequestKey = ''
 let catalogueTotalTimer = null
-let lastCatalogueRequestParams = null
 const reviewApplyState = reactive({ busy: false, message: '', error: '' })
 
 function catalogueTotalParams() {
@@ -1387,11 +1332,12 @@ function scheduleCatalogueTotal() {
 }
 
 function retryCatalogueRequest() {
-  if (lastCatalogueRequestParams !== null) void submitFiltersAjax(null, { params: new URLSearchParams(lastCatalogueRequestParams) })
+  const params = navigation.lastRequest()
+  if (params !== null) void submitFiltersAjax(null, { params })
 }
 
 async function hydrateLanding() {
-  if (!isHome.value && !isShelves.value) return
+  if (!isHome.value && (!isShelves.value || catalogueState.shelfCountsPending === false)) return
   landingHydrationController?.abort()
   const controller = new AbortController()
   landingHydrationController = controller
@@ -1410,6 +1356,7 @@ async function hydrateLanding() {
       catalogueState.needsAttention = { ...catalogueState.needsAttention, count: Number(payload.needsAttentionCount || 0) }
     } else {
       catalogueState.shelfTree = Array.isArray(payload.shelfTree) ? payload.shelfTree : []
+      catalogueState.shelfCountsPending = false
     }
   } catch (error) {
     if (error?.name !== 'AbortError') landingHydrationState.error = t('library', 'Could not load summary. Try again.')
@@ -1546,13 +1493,15 @@ function applyCatalogueState(nextState) {
       catalogueState[key] = nextState[key]
     }
   }
-  Object.assign(activeFilters, activeFilterDefaults, nextState.activeFilters || {})
+  catalogueState.folderTrail = nextState.folderTrail || []
+  catalogueState.activeFilters = nextState.activeFilters || {}
+  Object.assign(activeFilters, activeFilterDefaults, catalogueState.activeFilters)
   activeFilters.view = normalizeCatalogueView(activeFilters.view)
 }
 
 async function hydrateInitialAuxiliaryState() {
   if (catalogueState.surface !== 'index') return
-  const generation = catalogueRequestGeneration
+  const generation = catalogueRequest.generation
   const filterSnapshot = JSON.stringify({ ...activeFilters })
   const params = new URLSearchParams()
   params.set('hydrate', '1')
@@ -1570,7 +1519,7 @@ async function hydrateInitialAuxiliaryState() {
     })
     if (!response.ok) return
     const nextState = await response.json()
-    if (generation !== catalogueRequestGeneration || filterSnapshot !== JSON.stringify({ ...activeFilters })) return
+    if (!catalogueRequest.isCurrent(generation) || filterSnapshot !== JSON.stringify({ ...activeFilters })) return
     for (const key of ['shelves', 'formats', 'publicationTypes', 'publications', 'publicationSummaries', 'publicationIssueContext', 'publicationYears', 'publicationYearLandingUrls', 'scanStatuses', 'workflowStatuses', 'classifications', 'smartViewCounts', 'smartViewCountsPending', 'savedCollections']) {
       if (Object.prototype.hasOwnProperty.call(nextState, key)) catalogueState[key] = nextState[key]
     }
@@ -1644,22 +1593,20 @@ async function submitFiltersAjax(event, scheduled = null) {
   const form = event?.currentTarget?.tagName === 'FORM' ? event.currentTarget : event?.currentTarget?.form
   if (!form && !scheduled?.params) return
   const params = normalizedReviewParams(scheduled?.params ?? buildFilterParams(form))
-  lastCatalogueRequestParams = params.toString()
+  const generation = scheduled?.generation ?? catalogueRequest.advance()
+  if (!catalogueRequest.isCurrent(generation)) return
+  navigation.remember(params)
   if (isHome.value || isShelves.value) {
     submitCapturedFilterFallback(params, catalogueRootUrl.value)
     return
   }
   const query = params.toString()
   const endpointQuery = query ? `?${query}` : ''
-  const generation = scheduled?.generation ?? ++catalogueRequestGeneration
   const requestedReviewDestination = hasCanonicalReviewDestination(params)
   const historyMode = scheduled?.historyMode ?? (requestedReviewDestination ? 'push' : 'replace')
   const historyTraversal = scheduled?.historyTraversal === true
-  if (generation !== catalogueRequestGeneration) return
   abortInitialAuxiliaryHydration()
-  if (scheduled === null) catalogueRequestController?.abort()
-  const controller = new AbortController()
-  catalogueRequestController = controller
+  const signal = catalogueRequest.start()
   catalogueRequestState.loading = true
   catalogueRequestState.error = ''
   catalogueRequestState.completed = false
@@ -1667,9 +1614,9 @@ async function submitFiltersAjax(event, scheduled = null) {
     const response = await fetch(catalogueEndpointUrl.value + endpointQuery, {
       headers: { Accept: 'application/json' },
       credentials: 'same-origin',
-      signal: controller.signal,
+      signal,
     })
-    if (generation !== catalogueRequestGeneration) return
+    if (!catalogueRequest.isCurrent(generation)) return
     if (!response.ok) {
       if (historyTraversal) {
         submitCapturedFilterFallback(params)
@@ -1681,43 +1628,37 @@ async function submitFiltersAjax(event, scheduled = null) {
       return
     }
     const nextState = await response.json()
-    if (generation !== catalogueRequestGeneration) return
+    if (!catalogueRequest.isCurrent(generation)) return
     applyCatalogueState(nextState)
     scheduleCatalogueTotal()
     void hydrateReviewCounts()
     catalogueRequestState.completed = true
     if (historyMode !== 'none') {
-      history[historyMode === 'push' ? 'pushState' : 'replaceState']({}, '', query ? `?${query}` : window.location.pathname)
+      navigation.writeCatalogue(params, historyMode)
       if (sidebarOpen.value) closeDetailsDrawer({ historyMode: 'none' })
     }
+    return generation
   } catch (error) {
-    if (generation === catalogueRequestGeneration && error?.name !== 'AbortError') {
+    if (catalogueRequest.isCurrent(generation) && error?.name !== 'AbortError') {
       if (historyTraversal) submitCapturedFilterFallback(params)
       else if (requestedReviewDestination) catalogueRequestState.error = t('library', 'Could not load this review queue. Try again.')
       else catalogueRequestState.error = t('library', 'Could not update the catalogue. Try again.')
     }
   } finally {
-    if (generation === catalogueRequestGeneration) {
-      catalogueRequestController = null
+    if (catalogueRequest.isCurrent(generation)) {
+      catalogueRequest.finish(generation)
       catalogueRequestState.loading = false
     }
   }
 }
 
 function restoreCatalogueFromHistory() {
-  catalogueRequestController?.abort()
-  const params = new URLSearchParams(window.location.search)
-  const requestedId = canonicalItemIdFromUrl()
-  if (params.has('item') && requestedId === null) {
-    params.delete('item')
-    history.replaceState({}, '', `${window.location.pathname}${params.toString() ? `?${params}` : ''}${window.location.hash}`)
-  }
+  const { itemId: requestedId, params } = navigation.readLocation()
   if (requestedId === null) closeDetailsDrawer({ historyMode: 'none' })
   else selectSidebarItem(requestedId, { historyMode: 'none', seed: items.value.find((item) => Number(item.id) === requestedId) || null })
-  params.delete('item')
   submitFiltersAjax(null, {
     params: normalizedReviewParams(params),
-    generation: ++catalogueRequestGeneration,
+    generation: catalogueRequest.advance(),
     historyMode: 'none',
     historyTraversal: true,
   })
@@ -1913,7 +1854,7 @@ function removeFilterChip(key) {
   activeFilters[key] = key === 'sort' ? 'title' : (key === 'view' ? 'compact' : '')
   void submitFiltersAjax(null, {
     params,
-    generation: ++catalogueRequestGeneration,
+    generation: catalogueRequest.advance(),
   })
 }
 
@@ -1936,7 +1877,7 @@ function clearAllFilters() {
   }
   void submitFiltersAjax(null, {
     params,
-    generation: ++catalogueRequestGeneration,
+    generation: catalogueRequest.advance(),
   })
   if (!isHome.value && !isShelves.value) {
     nextTick(() => { catalogueHeadingElement.value?.focus?.() })
@@ -1970,7 +1911,7 @@ function clearFilterGroup(groupKey) {
   for (const key of group.keys) activeFilters[key] = activeFilterDefaults[key]
   void submitFiltersAjax(null, {
     params,
-    generation: ++catalogueRequestGeneration,
+    generation: catalogueRequest.advance(),
   })
 }
 
@@ -1980,7 +1921,7 @@ function selectReviewQueue(queue) {
   const params = new URL(queue.href, window.location.origin).searchParams
   void submitFiltersAjax(null, {
     params,
-    generation: ++catalogueRequestGeneration,
+    generation: catalogueRequest.advance(),
   })
 }
 
@@ -2053,7 +1994,7 @@ function setViewMode(nextMode) {
   params.delete('page')
   void submitFiltersAjax(null, {
     params,
-    generation: ++catalogueRequestGeneration,
+    generation: catalogueRequest.advance(),
   })
 }
 
@@ -2251,12 +2192,8 @@ onMounted(() => {
   updateSidebarMobileState()
   if (sidebarMobileQuery?.addEventListener) sidebarMobileQuery.addEventListener('change', updateSidebarMobileState)
   else sidebarMobileQuery?.addListener?.(updateSidebarMobileState)
-  const params = new URLSearchParams(window.location.search)
-  const initialItemId = canonicalItemIdFromUrl()
-  if (params.has('item') && initialItemId === null) {
-    params.delete('item')
-    history.replaceState({}, '', `${window.location.pathname}${params.toString() ? `?${params}` : ''}${window.location.hash}`)
-  } else if (initialItemId !== null) {
+  const { itemId: initialItemId } = navigation.readLocation()
+  if (initialItemId !== null) {
     selectSidebarItem(initialItemId, { historyMode: 'none', seed: items.value.find((item) => Number(item.id) === initialItemId) || null })
   }
   initialAuxiliaryHydrationFrame = window.requestAnimationFrame(() => {
@@ -2268,7 +2205,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   sidebarUnmounting = true
-  cancelSidebarFocusRestore()
+  drawerFocusRestore.cancel()
   window.removeEventListener('keydown', handleCatalogueKeyboardShortcuts)
   window.removeEventListener('popstate', restoreCatalogueFromHistory)
   window.clearTimeout(publicationSuggestionTimer)
@@ -2279,21 +2216,17 @@ onBeforeUnmount(() => {
   creatorSuggestionController?.abort()
   subjectSuggestionController?.abort()
   yearSuggestionController?.abort()
-  catalogueRequestGeneration += 1
+  catalogueRequest.advance()
   if (initialAuxiliaryHydrationFrame !== null) window.cancelAnimationFrame(initialAuxiliaryHydrationFrame)
   initialAuxiliaryHydrationFrame = null
   initialAuxiliaryHydrationController?.abort()
   reviewCountHydrationController?.abort()
-  catalogueRequestController?.abort()
-  catalogueRequestController = null
   window.clearTimeout(catalogueTotalTimer)
   catalogueTotalController?.abort()
   catalogueTotalController = null
   landingHydrationController?.abort()
   landingHydrationController = null
-  sidebarRequestGeneration += 1
-  sidebarRequestController?.abort()
-  sidebarRequestController = null
+  sidebarRequest.advance()
   if (sidebarMobileQuery?.removeEventListener) sidebarMobileQuery.removeEventListener('change', updateSidebarMobileState)
   else sidebarMobileQuery?.removeListener?.(updateSidebarMobileState)
   sidebarMobileQuery = null
@@ -2397,6 +2330,7 @@ async function toggleStar(item, event) {
             </fieldset><fieldset class="library-filter-group" data-library-filter-group="location"><legend>{{ t('library', 'Location') }}</legend><label>{{ t('library', 'Shelf') }}<select v-model="activeFilters.shelf" name="shelf" @change="submitFiltersNow($event)"><option value="">{{ t('library', 'All shelves') }}</option><option v-for="shelf in shelves" :key="shelf" :value="shelf">{{ shelf }}</option></select></label>
             <div class="library-folder-filter"><label for="library-folder-search">{{ t('library', 'Folder') }}</label><input id="library-folder-search" v-model="folderSearch" type="search" name="folderSearch" autocomplete="off" :placeholder="t('library', 'Type at least 3 path characters')" :title="t('library', 'Select an exact folder path')" role="combobox" aria-autocomplete="list" :aria-activedescendant="activeSuggestionId('desktop', 'folder')" aria-controls="library-folder-suggestions" :aria-expanded="folderSearchFocused && folderSuggestions.length > 0 ? 'true' : 'false'" @focus="openSuggestionFacet('folder')" @input="openSuggestionFacet('folder')" @blur="setFacetSuggestionFocus('folder', false)" @keydown="handleSuggestionKeydown($event, 'folder')"><ul v-if="folderSearchFocused && folderSuggestions.length > 0" id="library-folder-suggestions" class="library-folder-suggestions" role="listbox"><li v-for="(folder, index) in folderSuggestions" :id="suggestionOptionId('desktop', 'folder', index)" :key="folder" role="option" :aria-selected="suggestionActiveIndexes.folder === index"><button type="button" class="library-folder-suggestion" @mousedown.prevent @click="selectFolderSuggestion(folder, $event)">{{ folder }}</button></li></ul><small v-if="folderSearchFocused && folderSearch.trim() && folderSearch.trim().length < 3" role="status">{{ t('library', 'Type at least {count} characters.', { count: 3 }) }}</small><small v-else-if="suggestionStatus.folder.loading" role="status">{{ t('library', 'Searching…') }}</small><p v-else-if="suggestionStatus.folder.error" role="alert">{{ suggestionStatus.folder.error }} <button type="button" @click="retryFacet('folder')">{{ t('library', 'Retry') }}</button></p><small v-else-if="folderSearchFocused && folderSearch.trim().length >= 3 && !folderSuggestions.length" role="status">{{ t('library', 'No matches found.') }}</small><button type="submit" class="button secondary library-folder-apply" :class="pendingApplyClass('folder')">{{ t('library', 'Apply folder') }}</button></div>
             </fieldset><fieldset class="library-filter-group" data-library-filter-group="review"><legend>{{ t('library', 'Review') }}</legend><label>{{ t('library', 'Scan status') }}<select v-model="activeFilters.status" name="status" @change="submitFiltersNow($event)"><option value="">{{ t('library', 'All scan statuses') }}</option><option v-for="status in scanStatuses" :key="status" :value="status">{{ status }}</option></select></label>
+            <OcrFilters v-model:quality="activeFilters.ocrQuality" v-model:dispatch="activeFilters.ocrDispatch" @change="submitFiltersNow($event)" />
             <label>{{ t('library', 'Reading status') }}<select v-model="activeFilters.workflowStatus" name="workflowStatus" @change="submitFiltersNow($event)"><option value="">{{ t('library', 'All reading statuses') }}</option><option v-for="status in workflowStatuses" :key="status.value" :value="status.value">{{ t('library', status.label) }}</option></select></label>
             <label>{{ t('library', 'Suggested updates') }}<select v-model="activeFilters.scannerConflicts" name="scannerConflicts" @change="submitFiltersNow($event)"><option value="">{{ t('library', 'All metadata') }}</option><option value="1">{{ t('library', 'Suggested updates') }}</option></select></label>
             </fieldset><fieldset class="library-filter-group" data-library-filter-group="personal"><legend>{{ t('library', 'Personal / display') }}</legend></fieldset><button type="submit" class="button primary">{{ t('library', 'Apply filters') }}</button>
@@ -2411,14 +2345,18 @@ async function toggleStar(item, event) {
     <NcAppContent>
       <DeletionNotice />
   <div id="library-app" class="library-vue-catalogue library-app" :lang="catalogueState.language || 'en'" :dir="catalogueState.direction || 'ltr'" tabindex="-1">
-  <CurationWorkbench v-if="curationOpen" :request-token="requestToken" :item-ids="selectedItemIds" @close="closeCuration()" @lookup="openIncomingLookup" @changed="batchLookupChanged = true" />
+  <FileMetadataSync v-if="syncOpen" :filters="catalogueState.activeFilters" :ids="selectedItemIds" :naming-run="syncNamingRun" :initial-run="initialSyncRun" :request-token="requestToken" @close="closeFileSync" />
+  <CatalogueNamingRules v-else-if="namingRulesOpen" @sync="openFileSync" :filters="catalogueState.activeFilters" :ids="selectedItemIds" :request-token="requestToken" @close="closeNamingRules" />
+  <OcrWorkbench v-else-if="ocrOpen" :item-ids="selectedItemIds" :filters="activeFilters" :request-token="requestToken" @close="closeOcr" />
+  <FilingWorkbench v-else-if="filingOpen" :item-ids="selectedItemIds" :filters="activeFilters" :request-token="requestToken" @close="closeFiling" />
+  <CurationWorkbench v-else-if="curationOpen" :request-token="requestToken" :item-ids="selectedItemIds" @close="closeCuration()" @lookup="openIncomingLookup" @changed="batchLookupChanged = true" />
   <MetadataBatchLookup v-else-if="batchLookupOpen" :item-ids="selectedItemIds.length ? selectedItemIds : readCurationContext().selected" :return-to-incoming="returningToIncoming()" :request-token="requestToken" @changed="batchLookupChanged = true" @close="closeBatchLookup" />
   <PossibleDuplicates v-else-if="isDuplicates" :request-token="requestToken" :review-url="reviewUrl" />
   <PathInference v-else-if="isInference" :request-token="requestToken" />
-  <Authors v-else-if="isAuthors" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
+  <Authors v-else-if="isAuthors" :settings-url="settingsUrl" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
   <Series v-else-if="isSeries" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
   <Genres v-else-if="isGenres" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
-  <PersonalLists @organise="ids => { selectedItemIds = ids; curationOpen = true }" @lookup="ids => { selectedItemIds = ids; batchLookupOpen = true }" @changed="refreshPersonalListNavigation" v-else-if="isLists" :request-token="requestToken" :catalogue-url="catalogueRootUrl" :lists-url="listsUrl" />
+  <PersonalLists @organise="ids => { replaceSelection(ids); curationOpen = true }" @lookup="ids => { replaceSelection(ids); batchLookupOpen = true }" @changed="refreshPersonalListNavigation" v-else-if="isLists" :request-token="requestToken" :catalogue-url="catalogueRootUrl" :lists-url="listsUrl" />
   <FullDetails v-else-if="isDetails" :item-id="String(catalogueState.detailsId || '')" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
   <template v-else>
   <nav v-if="activeFilterChips.length > 0" class="library-active-filter-chips" :aria-label="t('library', 'Active filters')">
@@ -2478,7 +2416,7 @@ async function toggleStar(item, event) {
     </div>
     <div v-else class="library-review-results" role="region" :aria-label="t('library', 'Review results')">
       <article v-for="item in items" :key="item.id" class="library-review-result-card">
-        <div class="library-review-result-main"><a class="library-review-cover-link" :href="detailsLink(item.detailsUrl)" :aria-label="`${t('library', 'Details')}: ${item.title}`"><CatalogueCover :src="item.coverUrl" /></a><div><h3><a class="library-cover-title-button" :href="detailsLink(item.detailsUrl)"><bdi class="library-bidi-human" dir="auto">{{ item.title }}</bdi></a></h3><p v-if="item.creators" class="library-muted"><bdi class="library-bidi-human" dir="auto">{{ item.displayCreators ?? item.creators }}</bdi></p><p v-if="item.scanError" class="library-scan-error"><bdi class="library-bidi-human" dir="auto">{{ item.scanError }}</bdi></p></div></div>
+        <div class="library-review-result-main"><a class="library-review-cover-link" :href="detailsLink(item.detailsUrl)" :aria-label="`${t('library', 'Details')}: ${item.title}`"><CatalogueCover :src="catalogueCoverUrl(item.coverUrl)" /></a><div><h3><a class="library-cover-title-button" :href="detailsLink(item.detailsUrl)"><bdi class="library-bidi-human" dir="auto">{{ item.title }}</bdi></a></h3><p v-if="item.creators" class="library-muted"><bdi class="library-bidi-human" dir="auto">{{ item.displayCreators ?? item.creators }}</bdi></p><p v-if="item.scanError" class="library-scan-error"><bdi class="library-bidi-human" dir="auto">{{ item.scanError }}</bdi></p></div></div>
         <p><button type="button" class="button secondary" @click="openDetailsDrawer(item, $event)">{{ t('library', 'Quick view') }}</button><a class="button primary" :href="item.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(item, $event)">{{ t('library', 'Open') }}</a></p>
       </article>
     </div>
@@ -2511,8 +2449,8 @@ async function toggleStar(item, event) {
       <header><div><h3 id="library-continue-heading"><LabelHelp :text="t('library', 'Pick up publications you opened recently.')">{{ t('library', 'Continue reading') }}</LabelHelp></h3></div><a :href="`${catalogueRootUrl}?recentlyOpened=1&sort=lastOpened`">{{ t('library', 'View all') }}</a></header>
       <div v-if="homeRows.continueReading.length" class="library-home-card-row">
         <article v-for="item in homeRows.continueReading" :key="`continue-${item.id}`" class="library-cover-card library-home-card">
-          <a class="library-cover-link" :href="detailsLink(item.detailsUrl)" :aria-label="`${t('library', 'Details')}: ${item.title}`"><CatalogueCover :src="item.coverUrl" /></a>
-          <div class="library-cover-summary"><h4><a class="library-cover-title-button" :href="detailsLink(item.detailsUrl)"><bdi dir="auto">{{ item.title }}</bdi></a></h4><p v-if="item.creators" class="library-cover-creator"><bdi dir="auto">{{ item.displayCreators ?? item.creators }}</bdi></p><a class="library-cover-read" :href="item.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(item, $event)">{{ t('library', 'Open') }}</a></div>
+          <a class="library-cover-link" :href="detailsLink(item.detailsUrl)" :aria-label="`${t('library', 'Details')}: ${item.title}`"><CatalogueCover :src="catalogueCoverUrl(item.coverUrl)" /></a>
+          <div class="library-cover-summary"><h4><a class="library-cover-title-button" :href="detailsLink(item.detailsUrl)"><bdi dir="auto">{{ item.title }}</bdi></a></h4><p v-if="item.creators" class="library-cover-creator"><bdi dir="auto">{{ item.displayCreators ?? item.creators }}</bdi></p><p v-if="item.readingActivity" class="library-muted">{{ item.readingActivity.reader }} · {{ item.readingActivity.summary }}<template v-if="item.readingActivity.paired"> · {{ t('library', 'Resume in KOReader') }}</template><template v-if="item.readingActivity.receivedAt"> · {{ new Date(item.readingActivity.receivedAt * 1000).toLocaleString() }}</template><template v-if="item.readingActivity.device"> · {{ t('library', 'Device {device}', { device: item.readingActivity.device }) }}</template><template v-if="!item.readingActivity.sameRevision"> · {{ t('library', 'Earlier file revision') }}</template></p><p v-else class="library-muted">{{ t('library', 'Recently opened') }}</p><a class="library-cover-read" :href="item.readingActivity?.resumeUrl || item.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(item, $event)">{{ item.readingActivity?.resumeUrl ? t('library', 'Resume reading') : t('library', 'Open') }}</a></div>
         </article>
       </div>
       <p v-else class="library-muted library-home-row-empty">{{ t('library', 'Publications you open will appear here.') }}</p>
@@ -2565,6 +2503,17 @@ async function toggleStar(item, event) {
     <header class="library-catalogue-header">
       <p v-if="isDiscoveryPage" class="library-muted library-catalogue-eyebrow">{{ discoveryKindLabel }}</p>
       <h2 id="library-catalogue-heading" ref="catalogueHeadingElement" tabindex="-1">{{ catalogueHeading }}</h2>
+      <nav v-if="folderTrail.length" class="library-folder-trail" :aria-label="t('library', 'Folder path')">
+        <ol>
+          <li><a :href="shelvesUrl">{{ t('library', 'Shelves') }}</a></li>
+          <li v-for="(folder, index) in folderTrail" :key="folder.url">
+            <span aria-hidden="true">/</span>
+            <strong v-if="index === folderTrail.length - 1" aria-current="location"><bdi dir="auto">{{ folder.label }}</bdi></strong>
+            <a v-else :href="folder.url"><bdi dir="auto">{{ folder.label }}</bdi></a>
+          </li>
+        </ol>
+        <small class="library-muted">{{ t('library', 'Includes subfolders') }}</small>
+      </nav>
     </header>
     <form class="library-catalogue-search" role="search" @submit.prevent="applyAllSearchFilters">
       <input v-for="filter in batchHiddenFilters.filter(entry => !['q', 'searchScope'].includes(entry.key))" :key="filter.key" type="hidden" :name="filter.key" :value="filter.value">
@@ -2603,7 +2552,8 @@ async function toggleStar(item, event) {
         <fieldset class="library-mobile-filter-group">
           <legend>{{ t('library', 'Review') }}</legend>
           <label>{{ t('library', 'Scan status') }}<select v-model="activeFilters.status" name="status" @change="submitFiltersNow($event)"><option value="">{{ t('library', 'All scan statuses') }}</option><option v-for="status in scanStatuses" :key="`mobile-scan-${status}`" :value="status">{{ status }}</option></select></label>
-          <label>{{ t('library', 'Reading status') }}<select v-model="activeFilters.workflowStatus" name="workflowStatus" @change="submitFiltersNow($event)"><option value="">{{ t('library', 'All reading statuses') }}</option><option v-for="status in workflowStatuses" :key="`mobile-workflow-${status.value}`" :value="status.value">{{ t('library', status.label) }}</option></select></label>
+          <OcrFilters v-model:quality="activeFilters.ocrQuality" v-model:dispatch="activeFilters.ocrDispatch" @change="submitFiltersNow($event)" />
+            <label>{{ t('library', 'Reading status') }}<select v-model="activeFilters.workflowStatus" name="workflowStatus" @change="submitFiltersNow($event)"><option value="">{{ t('library', 'All reading statuses') }}</option><option v-for="status in workflowStatuses" :key="`mobile-workflow-${status.value}`" :value="status.value">{{ t('library', status.label) }}</option></select></label>
           <label>{{ t('library', 'Suggested updates') }}<select v-model="activeFilters.scannerConflicts" name="scannerConflicts" @change="submitFiltersNow($event)"><option value="">{{ t('library', 'All metadata') }}</option><option value="1">{{ t('library', 'Suggested updates') }}</option></select></label>
         </fieldset>
         <fieldset class="library-mobile-filter-group">
@@ -2696,7 +2646,7 @@ async function toggleStar(item, event) {
             <li v-for="(issue, index) in group.items" :key="issue.itemId">
               <span class="library-publication-issue-label">{{ issue.issueLabel }}</span>
               <a :href="detailsLink(issue.detailsUrl || '#')">{{ issue.title }}</a>
-              <small>{{ issue.publicationType }}<template v-if="issue.publicationDate"> · {{ issue.publicationDate }}</template></small>
+              <small>{{ issue.publicationType }}<template v-if="issue.publicationDate && issue.issueLabel !== (issue.coverDateLabel || issue.publicationDate)"> · {{ issue.coverDateLabel || issue.publicationDate }}</template></small>
               <small class="library-muted"><template v-if="index > 0">{{ t('library', 'Previous issue') }}</template><template v-if="index > 0 && index < group.items.length - 1"> · </template><template v-if="index < group.items.length - 1">{{ t('library', 'Next issue') }}</template></small>
             </li>
           </ol>
@@ -2709,13 +2659,17 @@ async function toggleStar(item, event) {
     </section>
 
     <div class="library-catalogue-status-row">
-      <div v-if="items.length" class="library-result-selection"><label class="library-select-visible"><input type="checkbox" :checked="visibleSelectedCount === items.length" :indeterminate="visibleSelectedCount > 0 && visibleSelectedCount < items.length" @change="selectVisibleItems"><span :title="t('library', 'Select all publications on this page')">{{ t('library', 'Select all') }}</span></label></div>
+      <button type="button" :disabled="catalogueRequestState.loading" @click="openFileSync()">{{ t('library','Sync metadata to files') }}</button>
+      <button type="button" :disabled="catalogueRequestState.loading" @click="namingRulesOpen = true">{{ t('library', 'Magazine naming rules') }}</button>
+      <button type="button" @click="ocrOpen = true">{{ t('library','PDF OCR') }}</button>
+      <button type="button" @click="filingOpen = true">{{ t('library', 'Move to shelf or folder…') }}</button>
+      <div v-if="items.length" class="library-result-selection"><label class="library-select-visible"><input type="checkbox" :checked="visibleSelectedCount === items.length" :indeterminate="visibleSelectedCount > 0 && visibleSelectedCount < items.length" @change="selectVisibleItems"><span :title="t('library', 'Select all publications on this page')">{{ t('library', 'Select this page') }}</span></label></div>
       <p class="library-muted library-filter-result-summary"><span class="hidden-visually">{{ t('library', 'Showing') }}{{ ' ' }}</span>{{ pagination.from }}–{{ pagination.to }}<template v-if="pagination.total !== null">{{ ' ' }}{{ t('library', 'of') }}{{ ' ' }}{{ pagination.total }}</template>{{ ' ' }}<span class="hidden-visually">{{ t('library', 'catalogue items') }}</span></p>
-      <nav class="library-pagination library-pagination--top" :aria-label="t('library', 'Catalogue pagination')">
-        <span class="library-pagination-range">{{ t('library', 'Page') }} {{ pagination.page }}<span v-if="pagination.visible > 0"> · {{ pagination.from }}–{{ pagination.to }}</span></span>
-        <a v-if="pagination.previousUrl" :href="pagination.previousUrl" @click="pageCatalogue">{{ t('library', 'Previous') }}</a>
+      <nav ref="topPagination" tabindex="-1" class="library-pagination library-pagination--top" :aria-label="t('library', 'Catalogue pagination')">
+        <span class="library-pagination-range">{{ t('library', 'Page') }} {{ pagination.page }}</span>
+        <a v-if="pagination.previousUrl" :href="pagination.previousUrl" @click="pageCatalogue" @keydown.enter="pageCatalogue">{{ t('library', 'Previous') }}</a>
         <span v-else class="library-muted">{{ t('library', 'Previous') }}</span>
-        <a v-if="pagination.nextUrl" :href="pagination.nextUrl" @click="pageCatalogue">{{ t('library', 'Next') }}</a>
+        <a v-if="pagination.nextUrl" :href="pagination.nextUrl" @click="pageCatalogue" @keydown.enter="pageCatalogue">{{ t('library', 'Next') }}</a>
         <span v-else class="library-muted">{{ t('library', 'Next') }}</span>
       </nav>
     </div>
@@ -2746,8 +2700,8 @@ async function toggleStar(item, event) {
 
         <template v-if="selectedItemIds.length">
           <details><summary><span aria-live="polite">{{ n('library', '%n publication selected', '%n publications selected', selectedItemIds.length) }}</span></summary>
-            <ul><li v-for="id in selectedItemIds" :key="id"><bdi>{{ selectionTitles.get(id) || id }}</bdi>
-              <button type="button" :aria-label="t('library', 'Remove {book} from selection', { book: selectionTitles.get(id) || id })" @click="toggleItemSelection(id, false)">×</button>
+            <ul><li v-for="{ id, title } in selectedEntries" :key="id"><bdi>{{ title || id }}</bdi>
+              <button type="button" :aria-label="t('library', 'Remove {book} from selection', { book: title || id })" @click="removeItemSelection(id)">×</button>
             </li></ul>
             <button type="button" @click="clearSelection">{{ t('library', 'Clear selection') }}</button>
           </details>
@@ -2755,6 +2709,7 @@ async function toggleStar(item, event) {
         <button type="button" @click="curationOpen = true">{{ t('library', 'Organise selected books') }}</button>
         <button type="button" @click="batchLookupOpen = true">{{ t('library', 'Find book details') }}</button>
         <AddToList v-show="selectedItemIds.length" :item-ids="selectedItemIds" :request-token="requestToken" :lists-url="listsUrl" :preferred-list-id="addingToListId" />
+        <DeleteBook :books="selectedDeletionTargets" :request-token="requestToken" @selection-deleted="refreshAfterDeletion" />
         <select v-if="selectedItemIds.length" v-model="selectedBatchAction" :aria-label="t('library', 'More actions')">
           <option value="">{{ t('library', 'More actions') }}</option>
           <option value="tag">{{ t('library', 'Add tag') }}</option>
@@ -2792,9 +2747,9 @@ async function toggleStar(item, event) {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="item in items" :key="item.id" class="library-catalogue-list-row" :class="{ 'library-catalogue-list-row--selected': selectedItemIdSet.has(Number(item.id)), 'library-catalogue-list-row--open': sidebarOpen && Number(sidebarRequestedId) === Number(item.id) }">
-            <td class="library-catalogue-list-selection"><label class="library-item-selection"><input type="checkbox" :checked="selectedItemIdSet.has(Number(item.id))" :aria-label="`${t('library', 'Select publication')}: ${item.title}`" @change="toggleItemSelection(item.id, $event.currentTarget.checked)"></label></td>
-            <td class="library-catalogue-list-cover-cell"><a class="library-catalogue-list-cover" :href="detailsLink(item.detailsUrl)" :aria-label="`${t('library', 'Details')}: ${item.title}`"><img :src="item.coverUrl" alt="" loading="lazy" decoding="async"></a></td>
+          <tr v-for="item in items" :key="item.id" class="library-catalogue-list-row" :class="{ 'library-catalogue-list-row--selected': isSelected(item.id), 'library-catalogue-list-row--open': sidebarOpen && Number(sidebarRequestedId) === Number(item.id) }">
+            <td class="library-catalogue-list-selection"><label class="library-item-selection"><input type="checkbox" :checked="isSelected(item.id)" :aria-label="`${t('library', 'Select publication')}: ${item.title}`" @change="toggleItemSelection(item, $event.currentTarget.checked)"></label></td>
+            <td class="library-catalogue-list-cover-cell"><a class="library-catalogue-list-cover" :href="detailsLink(item.detailsUrl)" :aria-label="`${t('library', 'Details')}: ${item.title}`"><img :src="catalogueCoverUrl(item.coverUrl)" alt="" loading="lazy" decoding="async"></a></td>
             <th scope="row" class="library-catalogue-list-title-cell"><a class="library-cover-title-button library-catalogue-list-title" :href="detailsLink(item.detailsUrl)"><bdi class="library-bidi-human" dir="auto">{{ item.title }}</bdi></a><a v-if="duplicateHints[item.id]?.count" class="library-duplicate-badge" :href="`${catalogueRootUrl}?duplicates=1&bookId=${item.id}`">{{ t('library', 'Possible duplicates') }} · {{ duplicateHints[item.id].count }}{{ duplicateHints[item.id].status === 'partial' ? '+' : '' }}</a></th>
             <td class="library-catalogue-list-creators"><bdi v-if="item.creators" class="library-bidi-human" dir="auto">{{ item.displayCreators ?? item.creators }}</bdi><span v-else :aria-label="t('library', 'Unknown')">—</span></td>
             <td><time v-if="item.publicationDate" :datetime="item.publicationDate">{{ item.publicationDate }}</time><span v-else :aria-label="t('library', 'Unknown')">—</span></td>
@@ -2807,11 +2762,11 @@ async function toggleStar(item, event) {
       </table>
     </div>
     <div v-else-if="items.length > 0" class="library-cover-gallery" :class="coverGalleryClasses">
-      <article v-for="item in items" :key="item.id" class="library-cover-card" :class="{ 'library-cover-card--selected': selectedItemIdSet.has(Number(item.id)), 'library-cover-card--open': sidebarOpen && Number(sidebarRequestedId) === Number(item.id) }">
-        <label class="library-item-selection"><input type="checkbox" :checked="selectedItemIdSet.has(Number(item.id))" :aria-label="`${t('library', 'Select publication')}: ${item.title}`" @change="toggleItemSelection(item.id, $event.currentTarget.checked)"></label>
+      <article v-for="item in items" :key="item.id" class="library-cover-card" :class="{ 'library-cover-card--selected': isSelected(item.id), 'library-cover-card--open': sidebarOpen && Number(sidebarRequestedId) === Number(item.id) }">
+        <label class="library-item-selection"><input type="checkbox" :checked="isSelected(item.id)" :aria-label="`${t('library', 'Select publication')}: ${item.title}`" @change="toggleItemSelection(item, $event.currentTarget.checked)"></label>
         <a :href="detailsLink(item.detailsUrl)" class="library-cover-link" :aria-labelledby="`library-details-action-${item.id} library-card-title-${item.id}`">
           <span :id="`library-details-action-${item.id}`" class="hidden-visually">{{ t('library', 'Details') }}</span>
-          <CatalogueCover :src="item.coverUrl" />
+          <CatalogueCover :src="catalogueCoverUrl(item.coverUrl)" />
         </a>
         <form method="post" :action="item.starUrl" class="library-cover-star-form" @submit.prevent="toggleStar(item, $event)">
           <input type="hidden" name="requesttoken" :value="requestToken">
@@ -2846,9 +2801,9 @@ async function toggleStar(item, event) {
     <p v-if="duplicateSuggestionsEnabled && (duplicateHintStatus === 'building' || Object.values(duplicateHints).some(entry => entry.status === 'partial'))" class="library-duplicate-page-status" role="status"><LabelHelp :text="t('library', 'Suggestions are incomplete while indexing or when candidate limits are reached.')">{{ t('library', 'Duplicate suggestions updating') }}</LabelHelp></p>
     <nav v-if="items.length > 0" class="library-pagination library-pagination--bottom" :aria-label="t('library', 'Catalogue pagination')">
       <span class="library-pagination-range">{{ t('library', 'Page') }} {{ pagination.page }}<span v-if="pagination.visible > 0"> · {{ pagination.from }}–{{ pagination.to }}</span></span>
-      <a v-if="pagination.previousUrl" :href="pagination.previousUrl" @click="pageCatalogue">{{ t('library', 'Previous') }}</a>
+      <a v-if="pagination.previousUrl" :href="pagination.previousUrl" @click="pageCatalogue" @keydown.enter="pageCatalogue">{{ t('library', 'Previous') }}</a>
       <span v-else class="library-muted">{{ t('library', 'Previous') }}</span>
-      <a v-if="pagination.nextUrl" :href="pagination.nextUrl" @click="pageCatalogue">{{ t('library', 'Next') }}</a>
+      <a v-if="pagination.nextUrl" :href="pagination.nextUrl" @click="pageCatalogue" @keydown.enter="pageCatalogue">{{ t('library', 'Next') }}</a>
       <span v-else class="library-muted">{{ t('library', 'Next') }}</span>
     </nav>
 
@@ -2889,6 +2844,7 @@ async function toggleStar(item, event) {
               <div class="library-detail-drawer-actions"><a class="button primary" :href="selectedDrawerItem.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(selectedDrawerItem, $event)">{{ t('library', 'Open') }}</a><a class="button secondary" :href="detailsLink(selectedDrawerItem.detailsUrl)">{{ t('library', 'Full details') }}</a><NcActions :aria-label="t('library', 'File actions')"><NcActionLink :href="selectedDrawerItem.filesUrl">{{ t('library', 'Show in Files') }}</NcActionLink><NcActionLink :href="selectedDrawerItem.downloadUrl">{{ t('library', 'Download') }}</NcActionLink></NcActions></div>
             </div>
           </div>
+          <DeleteBook v-if="selectedDrawerItem.scanStatus !== 'missing'" :books="[deletionTarget(selectedDrawerItem.id, selectedDrawerItem.title)]" :request-token="requestToken" @selection-deleted="refreshAfterDeletion" />
           <AddToList :key="selectedDrawerItem.id" :item-ids="[Number(selectedDrawerItem.id)]" :request-token="requestToken" :lists-url="listsUrl" />
           <nav class="library-sidebar-sections" :aria-label="t('library', 'Publication detail sections')">
             <button v-for="section in sidebarSections" :key="section.key" type="button" :class="{ active: sidebarSection === section.key }" :aria-current="sidebarSection === section.key ? 'page' : undefined" @click="sidebarSection = section.key">{{ t('library', section.label) }}</button>
@@ -2913,7 +2869,7 @@ async function toggleStar(item, event) {
             </form>
             <section v-if="reviewConflictFieldsFor(selectedDrawerItem).length" class="library-sidebar-review" aria-labelledby="library-sidebar-suggestions-heading"><h4 id="library-sidebar-suggestions-heading"><LabelHelp :text="t('library', 'Suggestions are optional and never replace your edits automatically.')">{{ t('library', 'Scanner suggestions') }}</LabelHelp></h4><dl><div v-for="field in reviewConflictFieldsFor(selectedDrawerItem)" :key="field.field"><dt>{{ field.field }} · {{ field.sourceProvenance }}</dt><dd>{{ t('library', 'Current') }}: {{ field.currentValue || '—' }}<br>{{ t('library', 'Suggestion') }}: {{ field.scannerCandidate || '—' }}</dd></div></dl></section>
           </section>
-          <section v-else class="library-sidebar-section" aria-labelledby="library-sidebar-activity-heading"><h3 id="library-sidebar-activity-heading">{{ t('library', 'Activity') }}</h3><dl class="library-detail-drawer-facts"><div><dt>{{ t('library', 'Scan status') }}</dt><dd>{{ selectedDrawerItem.scanStatus || '—' }}</dd></div><div v-if="selectedDrawerItem.workflowStatus"><dt>{{ t('library', 'Reading status') }}</dt><dd>{{ selectedDrawerItem.workflowStatus }}</dd></div><div v-if="selectedDrawerItem.metadataSource"><dt>{{ t('library', 'Metadata source') }}</dt><dd>{{ selectedDrawerItem.metadataSource }}</dd></div><div v-if="selectedDrawerItem.cachedPath"><dt>{{ t('library', 'File') }}</dt><dd class="library-detail-drawer-file"><a v-if="selectedDrawerItem.openUrl" :href="selectedDrawerItem.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(selectedDrawerItem, $event)"><bdi dir="ltr">{{ selectedDrawerItem.cachedPath }}</bdi></a><bdi v-else dir="ltr">{{ selectedDrawerItem.cachedPath }}</bdi></dd></div></dl></section>
+          <section v-else class="library-sidebar-section" aria-labelledby="library-sidebar-activity-heading"><h3 id="library-sidebar-activity-heading">{{ t('library', 'Activity') }}</h3><dl class="library-detail-drawer-facts"><div><dt>{{ t('library', 'Scan status') }}</dt><dd>{{ selectedDrawerItem.scanStatus || '—' }}</dd></div><div v-if="selectedDrawerItem.workflowStatus"><dt>{{ t('library', 'Reading status') }}</dt><dd>{{ selectedDrawerItem.workflowStatus }}</dd></div><div v-if="selectedDrawerItem.metadataSource"><dt>{{ t('library', 'Metadata source') }}</dt><dd><bdi class="library-bidi-machine" dir="ltr">{{ selectedDrawerItem.metadataSource }}</bdi></dd></div><div v-if="selectedDrawerItem.cachedPath"><dt>{{ t('library', 'File') }}</dt><dd class="library-detail-drawer-file"><a v-if="selectedDrawerItem.openUrl" :href="selectedDrawerItem.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(selectedDrawerItem, $event)"><bdi dir="ltr">{{ selectedDrawerItem.cachedPath }}</bdi></a><bdi v-else dir="ltr">{{ selectedDrawerItem.cachedPath }}</bdi></dd></div></dl></section>
           <nav v-if="selectedDrawerItem.canonicalAuthors?.length" class="library-author-links" :aria-label="t('library', 'Authors')"><a v-for="author in selectedDrawerItem.canonicalAuthors" :key="author.id" class="button secondary" :href="`${catalogueRootUrl}?authors=1&authorId=${author.id}`"><bdi dir="auto">{{ author.name }}</bdi></a></nav>
           <nav v-else-if="selectedDrawerItem.authors?.length" class="library-author-links" :aria-label="t('library', 'Authors')"><a v-for="author in selectedDrawerItem.authors" :key="author" class="button secondary" :href="creatorLandingUrl(author)"><bdi dir="auto">{{ author }}</bdi></a></nav>
           <nav v-if="selectedDrawerItem.canonicalSeries?.length" class="library-author-links" :aria-label="t('library', 'Series')"><a v-for="series in selectedDrawerItem.canonicalSeries" :key="series.id" class="button secondary" :href="`${catalogueRootUrl}?series=1&seriesId=${series.id}`"><bdi dir="auto">{{ series.name }}<template v-if="series.part"> · {{ series.part }}</template></bdi></a></nav>
@@ -4578,6 +4534,22 @@ async function toggleStar(item, event) {
 .library-catalogue-header {
   gap: 0.25rem 0.75rem;
   margin-bottom: 0.35rem;
+}
+
+.library-folder-trail,
+.library-folder-trail ol,
+.library-folder-trail li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem;
+  overflow-wrap: anywhere;
+}
+
+.library-folder-trail ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 
 .library-catalogue-header h2,

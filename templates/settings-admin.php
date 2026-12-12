@@ -10,12 +10,22 @@ $settings = $_['thumbnailSettings'];
         <input id="library-thumbnail-budget" type="number" name="budgetMiB" min="0" max="1024" required value="<?php p($settings['budgetMiB']); ?>"></p>
         <p><label for="library-thumbnail-retention"><?php p($l->t('Retention (hours)')); ?></label><span data-library-help><?php p($l->t('Expired thumbnails are regenerated on demand and removed gradually by maintenance. Originals remain intact.')); ?></span>
         <input id="library-thumbnail-retention" type="number" name="retentionHours" min="1" max="720" required value="<?php p($settings['retentionHours']); ?>"></p>
+        <p><label><input type="checkbox" name="browserPdf" value="1" <?php if ($_['browserPdf']) echo 'checked'; ?>> <?php p($l->t('Generate missing PDF covers in the browser')); ?></label></p>
+        <p><label><?php p($l->t('Simultaneous server PDF renders')); ?> <select name="pdfSlots"><option value="1" <?php if ($_['pdfSlots']==='1') echo 'selected'; ?>>1</option><option value="2" <?php if ($_['pdfSlots']!=='1') echo 'selected'; ?>>2</option></select></label></p>
         <button type="submit"><?php p($l->t('Save')); ?></button>
+    </form>
+    <form data-browser-enabled="<?php p($_['browserPdf'] ? '1' : '0'); ?>" data-library-pdf-test="<?php p($_['coverTestUrl']); ?>">
+        <label><?php p($l->t('PDF book ID from the details link')); ?> <input name="book" type="number" min="1" required></label>
+        <button type="submit"><?php p($l->t('Test PDF covers')); ?></button>
+        <output role="status"></output><img alt="" hidden width="100">
     </form>
 </div>
 <div id="library-provider-settings" class="section library-admin-settings library-provider-settings">
     <h2><?php p($l->t('Book metadata lookup')); ?></h2>
     <p><?php p($l->t('In Book Details, people choose a provider and Search. Only then is the ISBN or title and author sent to that provider. Suggestions must be reviewed and saved manually.')); ?></p>
+    <?php if (in_array($_['providerResult'], ['test-ok','test-failed','rate-limited'],true)): ?>
+        <p role="status"><?php p(match($_['providerResult']) {'test-ok'=>$l->t('Connection succeeded.'),'rate-limited'=>$l->t('Provider request limit reached.'), default=>$l->t('Connection failed. Check the provider settings.')}); ?></p>
+    <?php endif; ?>
     <?php if ($_['providerResult'] === 'saved'): ?>
         <p class="library-settings-success" role="status"><?php p($l->t('Metadata provider settings saved.')); ?></p>
     <?php elseif ($_['providerResult'] === 'invalid-key'): ?>
@@ -47,6 +57,7 @@ $settings = $_['thumbnailSettings'];
                 <input id="library-googlebooks-remove-key" type="checkbox" name="removeGoogleBooksKey" value="1">
                 <?php p($l->t('Remove stored Google Books API key')); ?>
             </label>
+            <p><a href="https://console.cloud.google.com/apis/api/books.googleapis.com/quotas" target="_blank" rel="noopener noreferrer"><?php p($l->t('View project quota in Google Cloud')); ?></a></p>
             <div class="library-provider-instructions">
                 <h3><?php p($l->t('Set up Google Books')); ?></h3>
                 <ol>
@@ -73,6 +84,18 @@ $settings = $_['thumbnailSettings'];
             </label>
             <p class="library-provider-note"><?php p($l->t('No API key is needed.')); ?> <?php p($l->t('Search the Library of Congress catalogue by ISBN or title and author. Covers are not included.')); ?></p>
         </fieldset>
+        <h3><?php p($l->t('Provider usage on this instance')); ?></h3>
+        <p><?php p($l->t('Library spaces requests to each provider at least one second apart. Set a daily budget, or enter zero for no local ceiling.')); ?></p>
+        <?php foreach ($_['usage'] as $provider=>$usage): ?>
+            <p><label><?php p($usage['name'].' · '.$l->t('Daily budget')); ?> <input type="number" min="0" max="99999999" required name="<?php p($provider.'Budget'); ?>" value="<?php p($usage['budget']); ?>"></label>
+            <?php p($l->t('%1$s today, %2$s in the last 30 days',[$usage['today'],$usage['month']])); ?> · <?php p($l->t('Resets at %s',[gmdate('Y-m-d H:i T',$usage['reset'])])); ?>
+            <?php if ($usage['lastError']) p(' · '.$l->t('Last failed request at %s',[gmdate('Y-m-d H:i T',$usage['lastError'])])); ?></p>
+        <?php endforeach; ?>
         <button type="submit" class="primary"><?php p($l->t('Save provider settings')); ?></button>
+    </form>
+    <form method="post" action="<?php p($_['testUrl']); ?>">
+        <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
+        <label><?php p($l->t('Test provider')); ?><select name="provider"><?php foreach ($_['usage'] as $provider=>$usage): ?><option value="<?php p($provider); ?>"><?php p($usage['name']); ?></option><?php endforeach; ?></select></label>
+        <button type="submit"><?php p($l->t('Test connection (uses one request)')); ?></button>
     </form>
 </div>
