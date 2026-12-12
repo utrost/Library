@@ -222,7 +222,7 @@ final class ItemService {
             $this->db->executeStatement('UPDATE *PREFIX*library_items SET id=id WHERE user_id=? AND library_file_id=?', [$uid,$libraryFileId]);
         }
         $qb=$this->db->getQueryBuilder();
-        $qb->select('id','user_edited','protected_fields_json','scanner_index_hash','format_sort','creators','authors_json','publication_type','title','subtitle','publication','series_name','series_number','genre','publication_date','printed_issue','cover_date_end','cover_date_label','language','publisher')
+        $qb->select('id','user_edited','protected_fields_json','scanner_index_hash','format_sort','creators','authors_json','field_values','publication_type','title','subtitle','publication','series_name','series_number','genre','publication_date','printed_issue','cover_date_end','cover_date_label','language','publisher')
             ->addSelect($qb->createFunction("CASE WHEN (cover_override_url IS NOT NULL AND cover_override_url <> '') OR (cover_override_data IS NOT NULL AND cover_override_data <> '') THEN 1 ELSE 0 END AS has_cover_override"))
             ->from('library_items')->where($qb->expr()->eq('user_id',$qb->createNamedParameter($uid)))
             ->andWhere($qb->expr()->eq('library_file_id',$qb->createNamedParameter($libraryFileId)));
@@ -1902,7 +1902,12 @@ final class ItemService {
         $before=$this->changeHistory && $existing['scanner_index_hash']!==$historyHash ? $this->findItem($userId,$itemId) : null;
         $qb = $this->db->getQueryBuilder();
         $qb->update('library_items');
-        if (AuthorNames::read($existing['authors_json'], $existing['creators']) !== $metadataCandidate['authors'] || in_array($metadataCandidate['metadataSource'], ['epub-opf', 'opf', 'sidecar-opf'], true)) $qb->set('author_sync_status', $qb->createNamedParameter(AuthorStorageService::PENDING, IQueryBuilder::PARAM_INT));
+        $names = $metadataCandidate['authors'];
+        $previousFields = json_decode($existing['field_values'] ?: '{}', true);
+        if (AuthorNames::read($existing['authors_json'], $existing['creators']) !== $names
+            || AuthorNames::sourceSortNames($previousFields, $names) !== AuthorNames::sourceSortNames($metadataCandidate['fieldValues'], $names)) {
+            $qb->set('author_sync_status', $qb->createNamedParameter(AuthorStorageService::PENDING, IQueryBuilder::PARAM_INT));
+        }
         if ((string)$existing['series_name'] !== (string)$metadataCandidate['series'] || (string)$existing['series_number'] !== (string)$metadataCandidate['seriesNumber']) $qb->set('series_sync_status', $qb->createNamedParameter(SeriesStorageService::PENDING, IQueryBuilder::PARAM_INT));
         $qb
             ->set('publication_type', $qb->createNamedParameter($metadataCandidate['publicationType']))

@@ -20,6 +20,13 @@ const mainStyle = join(stage, 'css/style.css')
 const style = transformSync(readFileSync(mainStyle, 'utf8'), { loader: 'css', minify: true, legalComments: 'inline' })
 writeFileSync(mainStyle, style.code)
 
+// The personal settings scripts ship together and stay readable in the source tree.
+for (const name of ['background-jobs', 'scan-progress-worker', 'settings-operations', 'settings-folder-picker-dialog']) {
+  const script = join(stage, 'js', name + '.js')
+  const result = transformSync(readFileSync(script, 'utf8'), { loader: 'js', minify: true, legalComments: 'inline' })
+  writeFileSync(script, result.code)
+}
+
 const bytes = [...allowed].reduce((total, name) => total + statSync(join(stage, name)).size, 0)
 if (bytes > MAX_PACKAGE_FRONTEND_BYTES) throw new Error(`Package frontend budget exceeded: ${bytes}/${MAX_PACKAGE_FRONTEND_BYTES}`)
 console.log(`package_frontend_bytes=${bytes}`)

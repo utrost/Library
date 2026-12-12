@@ -68,7 +68,7 @@ final class SeriesStorageService {
         return $before === '' || $current === '' ? $before === $current : $this->key($before) === $this->key($current);
     }
     /** One item per transaction; a stopped worker resumes from the indexed pending queue. */
-    public function advance(?string $uid = null, int $limit = 200, float $seconds = 5): int {
+    public function advance(?string $uid = null, int $limit = 200, float $seconds = 5, ?callable $report = null): int {
         $limit = max(1, min(500, $limit));
         $deadline = microtime(true) + max(0.1, min(30, $seconds));
         $sql = 'SELECT id,user_id,series_name,series_number FROM *PREFIX*library_items WHERE series_sync_status=?';
@@ -86,35 +86,40 @@ final class SeriesStorageService {
             $eligible = array_values(array_diff($ids, $linked));
             if (!$eligible) continue;
             $eligibleMarks = implode(',', array_fill(0, count($eligible), '?'));
-            $this->db->executeStatement('UPDATE *PREFIX*library_items SET series_sync_status=? WHERE user_id=? AND series_sync_status=? AND id IN (' . $eligibleMarks . ') AND (series_name IS NULL OR series_name=?) AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_item_series l WHERE l.user_id=*PREFIX*library_items.user_id AND l.item_id=*PREFIX*library_items.id AND l.slot=0)',
+            $updated = $this->db->executeStatement('UPDATE *PREFIX*library_items SET series_sync_status=? WHERE user_id=? AND series_sync_status=? AND id IN (' . $eligibleMarks . ') AND (series_name IS NULL OR series_name=?) AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_item_series l WHERE l.user_id=*PREFIX*library_items.user_id AND l.item_id=*PREFIX*library_items.id AND l.slot=0)',
                 [self::SYNCED, $account, self::PENDING, ...$eligible, '']);
+            if ($report !== null && $updated > 0) $report((string)$account, $updated, true);
             foreach ($eligible as $id) $fast[$id] = true;
         }
         $processed = 0;
         foreach ($pending as $item) {
             if (isset($fast[(int)$item['id']])) { $processed++; continue; }
             if (microtime(true) >= $deadline) break;
-            try { $this->synchronize((string)$item['user_id'], (int)$item['id']); }
-            catch (\Throwable $error) {
+            try {
+                $changed = $this->synchronize((string)$item['user_id'], (int)$item['id']);
+                $handled = $changed;
+            } catch (\Throwable $error) {
                 // Do not overwrite a concurrent correction made after the failed attempt.
-                $this->db->executeStatement('UPDATE *PREFIX*library_items SET series_sync_status=? WHERE user_id=? AND id=? AND series_sync_status=? AND ' .
+                $handled = $this->db->executeStatement('UPDATE *PREFIX*library_items SET series_sync_status=? WHERE user_id=? AND id=? AND series_sync_status=? AND ' .
                     ($item['series_name'] === null ? 'series_name IS NULL' : 'series_name=?') . ' AND ' .
                     ($item['series_number'] === null ? 'series_number IS NULL' : 'series_number=?'),
                     [self::FAILED, $item['user_id'], (int)$item['id'], self::PENDING,
-                        ...($item['series_name'] === null ? [] : [$item['series_name']]), ...($item['series_number'] === null ? [] : [$item['series_number']])]);
+                        ...($item['series_name'] === null ? [] : [$item['series_name']]), ...($item['series_number'] === null ? [] : [$item['series_number']])]) > 0;
+                $changed = false;
                 $this->logger->error('Library series migration failed for item {itemId}', ['itemId' => (int)$item['id'], 'exception' => $error]);
             }
+            if ($report !== null && $handled) $report((string)$item['user_id'], 1, $changed);
             $processed++;
         }
         return $processed;
     }
-    public function synchronize(string $uid, int $itemId): void {
+    public function synchronize(string $uid, int $itemId): bool {
         $this->db->beginTransaction();
         try {
             $sqlite = $this->db->getDatabaseProvider() === 'sqlite';
             if ($sqlite) $this->db->executeStatement('UPDATE *PREFIX*library_items SET id=id WHERE user_id=? AND id=?', [$uid, $itemId]);
             $item = $this->rows('SELECT series_name,series_number,series_sync_status FROM *PREFIX*library_items WHERE user_id=? AND id=?' . ($sqlite ? '' : ' FOR UPDATE'), [$uid, $itemId])[0] ?? null;
-            if ($item === null || (int)$item['series_sync_status'] !== self::PENDING) { $this->db->commit(); return; }
+            if ($item === null || (int)$item['series_sync_status'] !== self::PENDING) { $this->db->commit(); return false; }
             $this->db->insertIfNotExist('*PREFIX*library_series_state', ['user_id' => $uid, 'updated_at' => 0], ['user_id']);
             $this->db->executeStatement('UPDATE *PREFIX*library_series_state SET updated_at=? WHERE user_id=?', [time(), $uid]);
             $old = $this->rows('SELECT * FROM *PREFIX*library_item_series WHERE user_id=? AND item_id=? AND slot=0', [$uid, $itemId])[0] ?? null;
@@ -122,12 +127,12 @@ final class SeriesStorageService {
             if ($old !== null && $this->sourceMatches($old['source_name'], $name) && (string)$old['source_number'] === $number) {
                 $this->db->executeStatement('UPDATE *PREFIX*library_items SET series_sync_status=? WHERE user_id=? AND id=?', [self::SYNCED, $uid, $itemId]);
                 $this->db->commit();
-                return;
+                return true;
             }
             if ($old !== null && $old['assignment_source'] === 'manual') {
                 $this->db->executeStatement('UPDATE *PREFIX*library_items SET series_sync_status=? WHERE user_id=? AND id=?', [self::CONFLICT, $uid, $itemId]);
                 $this->db->commit();
-                return;
+                return true;
             }
             if ($name === '') {
                 $this->db->executeStatement('DELETE FROM *PREFIX*library_item_series WHERE user_id=? AND item_id=? AND slot=0', [$uid, $itemId]);
@@ -147,6 +152,7 @@ final class SeriesStorageService {
             }
             $this->db->executeStatement('UPDATE *PREFIX*library_items SET series_sync_status=? WHERE user_id=? AND id=?', [self::SYNCED, $uid, $itemId]);
             $this->db->commit();
+            return true;
         } catch (\Throwable $error) { $this->db->rollBack(); throw $error; }
     }
     private function conflictSnapshot(string $uid, int $itemId, bool $lock = false): array {

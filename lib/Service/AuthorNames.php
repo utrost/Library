@@ -28,6 +28,18 @@ final class AuthorNames {
         // Unmigrated legacy text has no implicit separator convention.
         try { return self::fromText($fallback); } catch (\InvalidArgumentException) { return []; }
     }
+    public static function sourceSortNames(mixed $values, array $names): array {
+        if (!is_array($values) || !is_string($values['authorSortNames'] ?? null)) return [];
+        $sorts = json_decode($values['authorSortNames'], true);
+        if (!is_array($sorts) || count($sorts) > 32) return [];
+        $valid = [];
+        foreach ($sorts as $credit => $sort) {
+            if (!is_string($credit) || !in_array($credit, $names, true) || !is_string($sort)) continue;
+            try { $valid[$credit] = AuthorNames::normalize([$sort])[0]; } catch (\InvalidArgumentException) {}
+        }
+        ksort($valid);
+        return $valid;
+    }
     public static function encode(array $names): string {
         return json_encode(self::normalize($names), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
     }
