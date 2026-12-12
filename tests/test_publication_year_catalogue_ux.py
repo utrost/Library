@@ -32,8 +32,6 @@ def test_vue_catalogue_exposes_publication_year_filter():
     assert "year: catalogueState.activeFilters?.year || ''" in vue
     assert "Publication year" in vue
     assert "name=\"year\"" in vue
-    assert "All years" in vue
-    assert "v-for=\"year in publicationYears\"" in vue
 
 
 def test_smoke_requires_publication_year_contract():

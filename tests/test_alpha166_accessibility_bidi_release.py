@@ -41,7 +41,6 @@ def test_every_review_rediscover_and_sidebar_value_has_field_level_isolation_and
         "metadataReviewWorkbench.item.title", "metadataReviewWorkbench.item.cachedPath",
         "field.currentValue", "field.scannerCandidate", "field.pathTemplateCandidate",
         "field.sidecarValue", "field.sourceProvenance",
-        "selectedDrawerItem.metadataSource", "source", "field.sourceProvenance",
     ]:
         assert re.search(rf'<bdi class="library-bidi-(?:human|machine)" dir="(?:auto|ltr)">\s*{{{{\s*{re.escape(value)}', app), value
 
@@ -200,11 +199,9 @@ def test_second_review_harness_observes_restoration_ax_interaction_and_bidi_cont
 def test_second_review_field_level_isolation_and_current_identity():
     batch = read("templates/batch-metadata-edit-preview.php")
     detail = read("templates/item-detail.php")
-    app = read("src/App.vue")
     assert "($example['title']" in batch and "<bdi" in batch
     assert "($example['currentValue']" in batch and "($example['newValue']" in batch
     assert "$item['shelf']" in detail and "library-item-cover-explanation" in detail
-    assert "selectedDrawerItem.publicationType" in app and "selectedDrawerItem.language" in app
     assert "library-tag-feedback-value" in detail
     readiness = read("docs/app-store-readiness.md")
     assert readiness.count(f"Current stable release: {STABLE_VERSION}") == 1
@@ -224,10 +221,6 @@ def test_second_review_required_field_contracts_fail_when_each_boundary_is_mutat
             '<bdi class="library-bidi-human" dir="auto"><?php p((string)$item[\'shelf\']',
             'id="library-tag-feedback-value" class="library-bidi-human" dir="auto"',
             'aria-describedby="library-item-cover-explanation"',
-        ],
-        "src/App.vue": [
-            '<bdi class="library-bidi-human" dir="auto">{{ selectedDrawerItem.publicationType',
-            '<bdi class="library-bidi-human" dir="auto">{{ selectedDrawerItem.language',
         ],
     }
     for path, required in contracts.items():

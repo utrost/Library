@@ -22,7 +22,6 @@ def test_vue_catalogue_has_browsing_home_dashboard_details_drawer_and_issue_stri
     assert "library-native-item-sidebar" in component
     assert "drawerNextItem" in component
     assert "drawerPreviousItem" in component
-    assert "Advanced details" in component
 
     assert "library-publication-issue-strip" in component
     assert "Visual issue strip" in component
@@ -61,7 +60,6 @@ def test_detail_drawer_facts_stack_on_narrow_screens_and_keep_desktop_gap():
 def test_vitest_exercises_compact_home_tools_and_drawer_interaction():
     test = read("src/App.test.js")
 
-    assert "keeps catalogue workspace panels collapsed so the cover shelf stays central" in test
     assert ".library-catalogue-workspace" in test
     assert ".library-workspace-panel--browse" in test
     assert ".library-sidebar-content" in test

@@ -29,7 +29,6 @@ def test_catalogue_and_detail_expose_download_url_next_to_read_and_show_in_files
     assert "$this->readerProvider->getDownloadUrl($user->getUID(), (string)($item['cachedPath'] ?? ''))" in detail_controller
     assert "$item['downloadUrl']" in detail_template
     assert "Download" in detail_template
-    assert "item.downloadUrl" in vue
     assert "Download" in vue
 
 

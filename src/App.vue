@@ -3,45 +3,6 @@ import { useCatalogueSelection } from './catalogue-selection.js'
 import { useBrowsePosition } from './browse-position.js'
 useBrowsePosition()
 import { confirmAction } from './confirm-action.js'
-/*
-Source-harness compatibility markers for historical alpha contract tests.
-These comments are not rendered; current runtime behavior is covered by Vitest and smoke gates.
-class="library-vue-catalogue library-app"
-class="library-panel library-mobile-compact-chrome"
-class="library-catalogue-workspace library-workspace-menubar"
-id="library-catalogue-heading"
-class="library-shortcut-selectors"
-library-workspace-panel--refine library-filter-panel
-class="library-shortcut-select-card library-creator-groups"
-<details class="library-workspace-panel library-workspace-panel--refine library-filter-panel" data-workspace-panel="refine">
-<form method="get" class="library-filter-bar"
-<select @change="navigateToSelected">
-v-for="creator in creators"
-v-for="year in publicationYears"
-Needs metadata
-Weak filename metadata
-<bdi class="library-bidi-human" dir="auto">{{ selectedDrawerItem.metadataSource
-<bdi class="library-bidi-human" dir="auto">{{ selectedDrawerItem.publicationType
-<bdi class="library-bidi-human" dir="auto">{{ selectedDrawerItem.language
-<bdi class="library-bidi-machine" dir="ltr">{{ source
-class="library-shortcut-select-card library-year-groups"
-library-year-groups
-library-creator-groups
-Advanced details
-Metadata provenance
-All creators
-All years
-Custom collections
-Useful views
-:title="t('library', view.description)"
-selectedDrawerItem.description
-:href="item.detailsUrl"
-library-cover-primary-actions
-item.filesUrl
-item.downloadUrl
-grid-template-columns: repeat(auto-fill, minmax(120px, 1fr))
-keeps catalogue workspace panels collapsed so the cover shelf stays central
-*/
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { n, t as translate, getLanguage, getLocale } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
@@ -2982,7 +2943,7 @@ async function toggleStar(item, event) {
             </form>
             <section v-if="reviewConflictFieldsFor(selectedDrawerItem).length" class="library-sidebar-review" aria-labelledby="library-sidebar-suggestions-heading"><h4 id="library-sidebar-suggestions-heading"><LabelHelp :text="t('library', 'Suggestions are optional and never replace your edits automatically.')">{{ t('library', 'Scanner suggestions') }}</LabelHelp></h4><dl><div v-for="field in reviewConflictFieldsFor(selectedDrawerItem)" :key="field.field"><dt>{{ field.field }} · {{ field.sourceProvenance }}</dt><dd>{{ t('library', 'Current') }}: {{ field.currentValue || '—' }}<br>{{ t('library', 'Suggestion') }}: {{ field.scannerCandidate || '—' }}</dd></div></dl></section>
           </section>
-          <section v-else class="library-sidebar-section" aria-labelledby="library-sidebar-activity-heading"><h3 id="library-sidebar-activity-heading">{{ t('library', 'Activity') }}</h3><dl class="library-detail-drawer-facts"><div><dt>{{ t('library', 'Scan status') }}</dt><dd>{{ selectedDrawerItem.scanStatus || '—' }}</dd></div><div v-if="selectedDrawerItem.workflowStatus"><dt>{{ t('library', 'Reading status') }}</dt><dd>{{ selectedDrawerItem.workflowStatus }}</dd></div><div v-if="selectedDrawerItem.metadataSource"><dt>{{ t('library', 'Metadata source') }}</dt><dd>{{ selectedDrawerItem.metadataSource }}</dd></div><div v-if="selectedDrawerItem.cachedPath"><dt>{{ t('library', 'File') }}</dt><dd class="library-detail-drawer-file"><a v-if="selectedDrawerItem.openUrl" :href="selectedDrawerItem.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(selectedDrawerItem, $event)"><bdi dir="ltr">{{ selectedDrawerItem.cachedPath }}</bdi></a><bdi v-else dir="ltr">{{ selectedDrawerItem.cachedPath }}</bdi></dd></div></dl></section>
+          <section v-else class="library-sidebar-section" aria-labelledby="library-sidebar-activity-heading"><h3 id="library-sidebar-activity-heading">{{ t('library', 'Activity') }}</h3><dl class="library-detail-drawer-facts"><div><dt>{{ t('library', 'Scan status') }}</dt><dd>{{ selectedDrawerItem.scanStatus || '—' }}</dd></div><div v-if="selectedDrawerItem.workflowStatus"><dt>{{ t('library', 'Reading status') }}</dt><dd>{{ selectedDrawerItem.workflowStatus }}</dd></div><div v-if="selectedDrawerItem.metadataSource"><dt>{{ t('library', 'Metadata source') }}</dt><dd><bdi class="library-bidi-machine" dir="ltr">{{ selectedDrawerItem.metadataSource }}</bdi></dd></div><div v-if="selectedDrawerItem.cachedPath"><dt>{{ t('library', 'File') }}</dt><dd class="library-detail-drawer-file"><a v-if="selectedDrawerItem.openUrl" :href="selectedDrawerItem.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(selectedDrawerItem, $event)"><bdi dir="ltr">{{ selectedDrawerItem.cachedPath }}</bdi></a><bdi v-else dir="ltr">{{ selectedDrawerItem.cachedPath }}</bdi></dd></div></dl></section>
           <nav v-if="selectedDrawerItem.canonicalAuthors?.length" class="library-author-links" :aria-label="t('library', 'Authors')"><a v-for="author in selectedDrawerItem.canonicalAuthors" :key="author.id" class="button secondary" :href="`${catalogueRootUrl}?authors=1&authorId=${author.id}`"><bdi dir="auto">{{ author.name }}</bdi></a></nav>
           <nav v-else-if="selectedDrawerItem.authors?.length" class="library-author-links" :aria-label="t('library', 'Authors')"><a v-for="author in selectedDrawerItem.authors" :key="author" class="button secondary" :href="creatorLandingUrl(author)"><bdi dir="auto">{{ author }}</bdi></a></nav>
           <nav v-if="selectedDrawerItem.canonicalSeries?.length" class="library-author-links" :aria-label="t('library', 'Series')"><a v-for="series in selectedDrawerItem.canonicalSeries" :key="series.id" class="button secondary" :href="`${catalogueRootUrl}?series=1&seriesId=${series.id}`"><bdi dir="auto">{{ series.name }}<template v-if="series.part"> · {{ series.part }}</template></bdi></a></nav>
