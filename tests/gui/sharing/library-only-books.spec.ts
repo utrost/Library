@@ -1,13 +1,21 @@
-import { expect, test, type Browser, type Page, type TestInfo } from '@playwright/test'
+import { expect, test, type Browser, type Locator, type Page, type TestInfo } from '@playwright/test'
 import { attachCheckpoint, requiredEnvironment } from '../fixtures/nextcloud'
 
 test.skip(!process.env.PW_OTHER_USER || !process.env.PW_SHARE_EXCLUDED_ITEM_ID,
   'Requires the disposable Library-only sharing fixture')
 
+// These are full Nextcloud page transitions. Server-rendered links can be ready
+// before the shell finishes its lazy imports, especially in Firefox.
+async function clickNavigation(page: Page, link: Locator): Promise<void> {
+  await page.waitForLoadState('networkidle')
+  await link.click()
+}
+
 async function login(page: Page, user: string, password: string): Promise<void> {
   await page.goto('/login')
   await page.locator('#user').fill(user)
   await page.locator('#password').fill(password)
+  await page.waitForLoadState('networkidle')
   await Promise.all([
     page.waitForURL(url => !url.pathname.endsWith('/login'), { waitUntil: 'domcontentloaded' }),
     page.locator('button[type="submit"]').click({ noWaitAfter: true }),
@@ -17,6 +25,7 @@ async function login(page: Page, user: string, password: string): Promise<void> 
 }
 
 async function selectedBooksJourney(page: Page, browser: Browser, testInfo: TestInfo): Promise<void> {
+  test.setTimeout(90_000)
   const pageErrors: string[] = []
   page.on('pageerror', error => pageErrors.push(error.message))
   const otherUser = requiredEnvironment('PW_OTHER_USER')
@@ -26,14 +35,14 @@ async function selectedBooksJourney(page: Page, browser: Browser, testInfo: Test
   await page.goto('/apps/library/shares')
   await page.getByRole('combobox', { name: 'Shelf', exact: true }).selectOption({ label: 'Lifecycle fixture' })
   const previous = page.getByRole('button', { name: removeAccess })
-  if (await previous.count()) await previous.click()
+  if (await previous.count()) await clickNavigation(page, previous)
   await page.getByRole('combobox', { name: 'Access' }).selectOption('library_only')
   await expect(page.getByRole('combobox', { name: 'Books to share' })).toBeVisible()
   await page.getByRole('combobox', { name: 'Books to share' }).selectOption({ label: 'One selected fixture book (1)' })
   const picker = page.getByRole('combobox', { name: 'Nextcloud user' })
   await picker.fill(otherUser)
   await page.getByRole('option', { name: new RegExp(escapedOtherUser) }).click()
-  await page.getByRole('button', { name: 'Review sharing' }).click()
+  await clickNavigation(page, page.getByRole('button', { name: 'Review sharing' }))
   await expect(page.getByText('Selected books only, without a Nextcloud Files share')).toBeVisible()
   await expect(page.getByText('One selected fixture book')).toBeVisible()
   await expect(page.getByText('Adding books to the list or shelf later', { exact: false })).toBeVisible()
@@ -42,7 +51,7 @@ async function selectedBooksJourney(page: Page, browser: Browser, testInfo: Test
   await expect(page.locator('details').filter({ has: page.getByText('Review selected books', { exact: true }) })).toContainText('/LibraryLifecycle/example.pdf')
   await attachCheckpoint(page, testInfo, 'library-only-confirm')
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)).toBe(false)
-  await page.getByRole('button', { name: 'Share read-only' }).click()
+  await clickNavigation(page, page.getByRole('button', { name: 'Share read-only' }))
   await expect(page.getByRole('status')).toContainText('Library access was shared')
 
   const recipientContext = await browser.newContext({ baseURL: new URL(page.url()).origin,
@@ -55,22 +64,34 @@ async function selectedBooksJourney(page: Page, browser: Browser, testInfo: Test
     await recipient.goto('/apps/library/shares')
     const shelf = recipient.getByRole('link', { name: 'Lifecycle fixture' })
     await expect(shelf).toBeVisible()
-    await shelf.click()
+    await clickNavigation(recipient, shelf)
     const book = recipient.locator('.library-shared-book-row a')
     await expect(book).toHaveCount(1)
     const coverUrl = await book.locator('img').getAttribute('src')
     expect((await recipient.request.get(coverUrl!)).status()).toBe(200)
     const shelfUrl = recipient.url()
-    await book.click()
+    await clickNavigation(recipient, book)
     const pairing = recipient.getByRole('link', { name: 'KOReader progress sync' })
     const pairingUrl = (await pairing.getAttribute('href'))!
-    await pairing.click()
-    await recipient.getByRole('button', { name: 'Enable progress sync for this book' }).click()
+    await clickNavigation(recipient, pairing)
+    await clickNavigation(recipient, recipient.getByRole('button', { name: 'Enable progress sync for this book' }))
     await expect(recipient.getByRole('status')).toContainText('Paired.')
-    await recipient.getByRole('link', { name: 'Book details' }).click()
+    await clickNavigation(recipient, recipient.getByRole('link', { name: 'Book details' }))
     const download = recipient.getByRole('link', { name: 'Download shared file' })
     await expect(download).toBeVisible()
     const contentUrl = await download.getAttribute('href')
+    const itemId = new URL(pairingUrl, recipient.url()).pathname.split('/').pop()
+    const requesttoken = await recipient.locator('head').getAttribute('data-requesttoken')
+    expect(requesttoken).toBeTruthy()
+    for (const [action, form] of [
+      ['rating', { personalRating: '4', metadataRevision: '0'.repeat(64) }],
+      ['mark-for-deletion', { marked: '0' }],
+    ] as const) {
+      const result = await recipient.request.post('/apps/library/items/' + itemId + '/' + action, {
+        headers: { requesttoken: requesttoken! }, form,
+      })
+      expect(result.status()).toBe(404)
+    }
     expect(contentUrl).toMatch(/\/content$/)
     const response = await recipient.request.get(contentUrl!)
     expect(response.status()).toBe(200)
@@ -109,7 +130,7 @@ async function selectedBooksJourney(page: Page, browser: Browser, testInfo: Test
     for (const deniedUrl of [shelfUrl, contentUrl!, coverUrl!, pairingUrl]) {
       expect((await outsider.request.get(deniedUrl)).status()).toBe(404)
     }
-    await page.getByRole('button', { name: removeAccess }).click()
+    await clickNavigation(page, page.getByRole('button', { name: removeAccess }))
     await expect(page.getByRole('status')).toContainText('Library access was removed')
     expect((await recipient.request.get(contentUrl!, { headers: { Range: 'bytes=0-3' } })).status()).toBe(404)
     expect((await recipient.request.get(contentUrl!, { headers: { 'If-None-Match': etag } })).status()).toBe(404)
@@ -119,7 +140,6 @@ async function selectedBooksJourney(page: Page, browser: Browser, testInfo: Test
     await recipient.goto('/settings/user/library')
     const settings = recipient.locator('#library-reading-apps')
     await settings.getByText('Books to sync with KOReader', { exact: true }).click()
-    const itemId = new URL(pairingUrl, recipient.url()).pathname.split('/').pop()
     const binding = settings.locator('[data-documents] li').filter({ hasText: 'Library publication number ' + itemId })
     await binding.getByRole('button', { name: 'Stop syncing this book' }).click()
     await expect(binding).toHaveCount(0)

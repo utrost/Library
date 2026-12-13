@@ -64,7 +64,7 @@ final class FixedReaderController extends Controller {
             $uid = $this->uid();
             $shared = $grant ? $this->sharing->visibleGrant($uid, $grant) : null;
             if ($grant && $shared === null) throw new NotFoundException();
-            $download = ($shared['access_mode'] ?? '') === 'library_only'
+            $download = $grant > 0
                 ? $this->urls->linkToRoute('library.root_share.content', ['grantId'=>$grant, 'itemId'=>$itemId])
                 : $this->files->getDownloadUrl($uid, $this->root->getUserFolder($uid)->getRelativePath($lease->file->getPath()));
             return new TemplateResponse('library', 'fixed-reader', ['download'=>$download, 'back'=>$back, 'name'=>$lease->file->getName(),

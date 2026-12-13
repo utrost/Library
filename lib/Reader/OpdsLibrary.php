@@ -42,8 +42,9 @@ final class OpdsLibrary {
         return $this->files->lease($uid, $grant, $item);
     }
 
-    public function feed(string $uid, string $view, int $group, int $after, string $q): array {
-        if ($after < 0 || $group < 0 || mb_strlen($q) > 100 || !mb_check_encoding($q, 'UTF-8') || preg_match('/[\p{C}]/u',$q)) {
+    public function feed(string $uid, string $view, int $group, int|string $after, string $q): array {
+        if (is_string($after) && ctype_digit($after)) $after = (int)$after;
+        if ((is_string($after) && ($view !== 'shared' || $group < 1 || strlen($after) > 1024)) || (is_int($after) && $after < 0) || $group < 0 || mb_strlen($q) > 100 || !mb_check_encoding($q, 'UTF-8') || preg_match('/[\p{C}]/u',$q)) {
             throw new \InvalidArgumentException();
         }
         $labels = ['root' => $this->l10n->t('Library'), 'books' => $this->l10n->t('Books'),

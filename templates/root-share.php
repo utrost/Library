@@ -16,6 +16,7 @@ $messages = [
     'invalid_root' => $l->t('This shelf cannot be shared. Choose an enabled folder you own.'),
     'invalid_selection' => $l->t('Choose a list with 1–100 available, shareable books from this shelf.'),
     'sharing_not_allowed' => $l->t('Nextcloud sharing policy or source permissions do not allow sharing these books.'),
+    'files_acceptance_pending' => $l->t('Ask the recipient to accept the pending folder invitation in Nextcloud Files, then review Library sharing again.'),
     'files_access_required' => $l->t('Share this folder read-only with the user in Nextcloud Files, ask them to accept it, then review Library sharing again.'),
     'recipient_has_writable_access' => $l->t('This user already has write access to that folder. Read-only Library sharing cannot override Files permissions.'),
     'share_limit_reached' => $l->t('This library has reached the current 100-share limit.'),
@@ -41,6 +42,8 @@ $messages = [
         <section class="library-panel" aria-labelledby="library-received-heading">
             <h2 id="library-received-heading"><?php p($l->t('Shared with me')); ?></h2>
             <p class="library-muted"><?php p($l->t('Browse books that another Nextcloud user has shared with you. Your own reading lists and book details are separate.')); ?></p>
+            <?php if (in_array('access-changed', $_['unavailable'] ?? [], true)): ?><p><?php p($l->t('Access to a shared shelf has changed. Ask the owner to check the Files share and Library access.')); ?></p><?php endif; ?>
+            <?php if (in_array('cleanup-pending', $_['unavailable'] ?? [], true)): ?><p><?php p($l->t('A shelf owner is finishing share cleanup. Access through that Library share has ended.')); ?></p><?php endif; ?>
             <?php if (empty($_['received'])): ?><p><?php p($l->t('No shared libraries yet.')); ?></p><?php endif; ?>
             <ul class="library-shared-list">
                 <?php foreach (($_['received'] ?? []) as $grant): ?>
@@ -51,6 +54,7 @@ $messages = [
                     </li>
                 <?php endforeach; ?>
             </ul>
+            <?php if (isset($_['receivedNext'])): ?><a href="<?php p($indexUrl . '?before=' . (int)$_['receivedNext']); ?>"><?php p($l->t('Next shared shelves')); ?></a><?php endif; ?>
         </section>
         <section class="library-panel" aria-labelledby="library-sharing-heading">
             <h2 id="library-sharing-heading"><?php p($l->t('Share one of my shelves')); ?></h2>
@@ -135,14 +139,27 @@ $messages = [
         <h1><bdi dir="auto"><?php p($displayShelf((string)$_['rootLabel'])); ?></bdi></h1>
         <p class="library-muted"><?php p($l->t('Shared read-only by')); ?> <bdi dir="auto"><?php p((string)$_['ownerName']); ?></bdi></p>
         <section class="library-panel" aria-label="<?php p($l->t('Shared books')); ?>">
-            <form method="get" action="<?php p($indexUrl . '/' . $grantId); ?>" class="library-shared-form"><label><?php p($l->t('Search titles and authors')); ?><input type="search" name="search" value="<?php p((string)($_['search'] ?? '')); ?>" minlength="3" maxlength="100" placeholder="<?php p($l->t('Enter at least three characters')); ?>"></label><button class="button secondary" type="submit"><?php p($l->t('Search')); ?></button><?php if (!empty($_['search'])): ?><a class="button secondary" href="<?php p($indexUrl . '/' . $grantId); ?>"><?php p($l->t('Clear search')); ?></a><?php endif; ?></form>
+            <?php $filters = $_['filters']; $pageQuery = $filters + ['search' => $_['search']]; ?>
+            <form method="get" action="<?php p($indexUrl . '/' . $grantId); ?>" class="library-shared-form">
+                <?php foreach (['author', 'series', 'genre'] as $name): ?>
+                    <?php if (isset($filters[$name])): ?><input type="hidden" name="<?php p($name); ?>" value="<?php p((string)$filters[$name]); ?>"><?php endif; ?>
+                <?php endforeach; ?>
+                <label><?php p($l->t('Search titles and authors')); ?><input type="search" name="search" value="<?php p($_['search']); ?>" minlength="3" maxlength="100" placeholder="<?php p($l->t('Enter at least three characters')); ?>"></label>
+                <label><?php p($l->t('Sort')); ?><select name="sort">
+                    <option value="oldest"><?php p($l->t('First added')); ?></option>
+                    <option value="newest"<?php if (isset($filters['sort'])): ?> selected<?php endif; ?>><?php p($l->t('Recently added')); ?></option>
+                </select></label>
+                <button class="button secondary" type="submit"><?php p($l->t('Search')); ?></button>
+                <?php if ($filters || $_['search'] !== ''): ?><a class="button secondary" href="<?php p($indexUrl . '/' . $grantId); ?>"><?php p($l->t('Clear filters')); ?></a><?php endif; ?>
+            </form>
+            <?php if (!empty($_['books'])): ?><p><?php p($l->t('Readable books on this page: %s', [(string)count($_['books'])])); ?></p><?php endif; ?>
             <?php if (!empty($_['searchError'])): ?><p role="alert"><?php p($l->t('Enter at least three characters to search shared books.')); ?></p><?php elseif (empty($_['books'])): ?><p><?php p($l->t('No readable indexed books on this page.')); ?></p><?php endif; ?>
             <ul class="library-shared-list">
-                <?php foreach (($_['books'] ?? []) as $book): $bookQuery = http_build_query(['after' => (int)($_['after'] ?? 0), 'search' => (string)($_['search'] ?? '')], '', '&', PHP_QUERY_RFC3986); ?>
+                <?php foreach (($_['books'] ?? []) as $book): $bookQuery = http_build_query($pageQuery + ['after' => $_['after']], '', '&', PHP_QUERY_RFC3986); ?>
                     <li class="library-shared-book-row"><a id="library-result-<?php p((int)$book['id']); ?>" href="<?php p($indexUrl . '/' . $grantId . '/books/' . (int)$book['id'] . '?' . $bookQuery); ?>"><img src="<?php p((string)$book['coverUrl']); ?>" alt="" loading="lazy" width="60" height="90"><span><strong><bdi dir="auto"><?php p((string)$book['title']); ?></bdi></strong><small class="library-muted"><bdi dir="auto"><?php p((string)$book['creators']); ?></bdi><?php if (!empty($book['format'])): ?> · <?php p((string)$book['format']); ?><?php endif; ?></small></span></a></li>
                 <?php endforeach; ?>
             </ul>
-            <?php if (!empty($_['nextCursor'])): ?><p><a class="button secondary" href="<?php p($indexUrl . '/' . $grantId . '?after=' . (int)$_['nextCursor'] . '&search=' . rawurlencode((string)($_['search'] ?? ''))); ?>"><?php p($l->t('Next books')); ?></a></p><?php endif; ?>
+            <?php if (!empty($_['nextCursor'])): ?><p><a class="button secondary" href="<?php p($indexUrl . '/' . $grantId . '?' . http_build_query($pageQuery + ['after' => $_['nextCursor']], '', '&', PHP_QUERY_RFC3986)); ?>"><?php p($l->t('Next books')); ?></a></p><?php endif; ?>
         </section>
     <?php elseif ($view === 'book'): $book = $_['book']; ?>
         <h1><bdi dir="auto"><?php p((string)$book['title']); ?></bdi></h1>
@@ -152,7 +169,14 @@ $messages = [
             <div>
             <dl class="library-shared-facts">
                 <?php foreach (['creators' => $l->t('Author'), 'publisher' => $l->t('Publisher'), 'publicationDate' => $l->t('Publication date'), 'language' => $l->t('Language'), 'format' => $l->t('Format')] as $field => $label): ?>
-                    <?php if (!empty($book[$field])): ?><dt><?php p($label); ?></dt><dd><bdi dir="auto"><?php p((string)$book[$field]); ?></bdi></dd><?php endif; ?>
+                    <?php if (!empty($book[$field]) && ($field !== 'creators' || !$book['authors'])): ?><dt><?php p($label); ?></dt><dd><bdi dir="auto"><?php p((string)$book[$field]); ?></bdi></dd><?php endif; ?>
+                <?php endforeach; ?>
+                <?php foreach (['author' => [$l->t('Author'), $book['authors']], 'series' => [$l->t('Series'), $book['series']], 'genre' => [$l->t('Genre'), $book['genres']]] as $facet => [$label, $entries]): ?>
+                    <?php if ($entries): ?><dt><?php p($label); ?></dt>
+                        <?php foreach ($entries as $entry): ?>
+                            <dd><a href="<?php p($indexUrl . '/' . $grantId . '?' . $facet . '=' . (int)$entry['id']); ?>"><bdi dir="auto"><?php p($entry['name']); ?></bdi></a></dd>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
                 <?php endforeach; ?>
                 <?php if (!empty($book['subjects'])): ?><dt><?php p($l->t('Subjects')); ?></dt><dd><bdi dir="auto"><?php p(implode(', ', $book['subjects'])); ?></bdi></dd><?php endif; ?>
             </dl>
@@ -166,6 +190,7 @@ $messages = [
             <?php if (!empty($_['readUrl'])): ?><a class="button primary" href="<?php p($_['readUrl']); ?>"><?php p($l->t('Read in Library')); ?></a><?php endif; ?>
             <?php if (!empty($_['downloadUrl'])): ?><a class="button secondary" download href="<?php p($_['downloadUrl']); ?>"><?php p($l->t('Download source')); ?></a><?php endif; ?>
             <?php if (!empty($_['pairingUrl'])): ?><a class="button secondary" href="<?php p($_['pairingUrl']); ?>"><?php p($l->t('KOReader progress sync')); ?></a><?php endif; ?>
+            <?php if (!empty($_['showInFilesUrl'])): ?><a class="button secondary" href="<?php p($_['showInFilesUrl']); ?>"><?php p($l->t('Show in Files')); ?></a><?php endif; ?>
             <p><a class="button primary" href="<?php p((string)$_['openUrl']); ?>"<?php if (empty($_['libraryOnly'])): ?> target="_blank" rel="noopener"<?php endif; ?>><?php p(!empty($_['libraryOnly']) ? $l->t('Download shared file') : $l->t('Open in Nextcloud')); ?></a></p>
             </div>
         </section>
