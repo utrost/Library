@@ -51,7 +51,7 @@ class Version000100Date20260904190000 extends SimpleMigrationStep {
             ]);
             $table->setPrimaryKey(['id']);
             $table->addIndex(['user_id'], 'library_roots_user_id');
-            $table->addUniqueIndex(['user_id', 'path'], 'library_roots_user_path_unique');
+            // Version000500Date20261212120000 adds uniqueness via a fixed-width path digest.
         }
 
         if (!$schema->hasTable('library_files')) {

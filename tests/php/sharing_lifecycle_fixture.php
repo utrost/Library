@@ -8,6 +8,7 @@ set_exception_handler(static function (Throwable $error): void {
     exit(1);
 });
 
+use OCA\Library\Service\ItemService;
 use OCA\Library\Service\RootService;
 use OCA\Library\Service\RootShareService;
 use OCA\Library\Service\PersonalListService;
@@ -48,6 +49,26 @@ function fileShares(string $folder): array {
     return $found;
 }
 
+function assertPublicProjection(RootShareService $sharing, string $owner, string $recipient, int $grantId, int $itemId): void {
+    $items = \OC::$server->get(ItemService::class);
+    $items->setStarred($owner, $itemId, true);
+    $saved = $items->setPersonalRating($owner, $itemId, 4, $items->findItem($owner, $itemId)['metadataRevision']);
+    if ($saved['rating'] !== 4) throw new RuntimeException('fixture rating missing');
+
+    $shelf = $sharing->books($recipient, $grantId)['items'];
+    $listed = array_values(array_filter($shelf, static fn (array $book): bool => $book['id'] === $itemId))[0] ?? [];
+    $detail = $sharing->book($recipient, $grantId, $itemId) ?? [];
+    $public = ['id', 'title', 'subtitle', 'creators', 'publisher', 'publicationDate', 'format'];
+    foreach ([[$listed, $public], [$detail, [...$public, 'description', 'language', 'subjects']]] as [$book, $allowed]) {
+        $keys = array_keys($book);
+        sort($keys);
+        sort($allowed);
+        if ($keys !== $allowed) {
+            throw new RuntimeException('recipient projection differs from the publication-field allowlist');
+        }
+    }
+}
+
 if ($mode === 'seed') {
     \OC::$server->get(\OCP\IUserSession::class)->setUser(
         \OC::$server->get(\OCP\IUserManager::class)->get($owner));
@@ -79,7 +100,7 @@ if ($mode === 'seed') {
         ->setPermissions(Constants::PERMISSION_READ)->setNote('manual-root-share');
     $created = $shares->createShare($share);
     $shares->acceptShare($created, $recipient);
-    echo json_encode(['manualRootShare' => $created->getFullId(),
+    echo json_encode(['manualRootShare' => $created->getFullId(), 'filesShareId' => (int)$created->getId(),
         'rootShares' => fileShares('LibraryLifecycle')], JSON_THROW_ON_ERROR), "\n";
 } elseif ($mode === 'share-other') {
     $share = $shares->newShare();
@@ -153,6 +174,7 @@ if ($mode === 'seed') {
         || $result['creators'] !== 'Canonical Fixture Name' || $old['items'] !== []) {
         throw new RuntimeException('shared canonical-author search disagrees with displayed author');
     }
+    assertPublicProjection($shared, $owner, $recipient, (int)$grant['id'], (int)$item['id']);
     echo json_encode(['canonicalSearch' => true, 'sourceCreditExcluded' => true,
         'matchingBooks' => count($canonical['items'])], JSON_THROW_ON_ERROR), "\n";
 } elseif ($mode === 'library-only-list') {
@@ -226,6 +248,7 @@ if ($mode === 'seed') {
         throw new RuntimeException('Library-only share broadened or leaked to another user');
     }
     $selectedId = (int)$visible['items'][0]['id'];
+    assertPublicProjection($shared, $owner, $otherRecipient, (int)$grant['id'], $selectedId);
     $selectedFile = $shared->bookFile($otherRecipient, (int)$grant['id'], $selectedId);
     if ($selectedFile === null) throw new RuntimeException('selected source unavailable');
     $lease = $shared->leaseBookFile($otherRecipient, (int)$grant['id'], $selectedId);

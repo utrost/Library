@@ -53,7 +53,13 @@ for($run=0;$run<6;$run++) {
     }
     $result['outcomes']=$outcomes;
     if(count(array_filter($result['outcomes'],fn($r)=>$r['status']==='applied'))!==50) throw new RuntimeException('Batch did not apply 50 rows');
-    $measure('undo_50',function() use($result,$service,$uid,$job): void { foreach($result['job']['rows'] as $row) $service->review($uid,$job['id'],$row['id'],'undo',['reviewVersion'=>$row['reviewVersion']]); });
+    foreach (array_chunk($result['job']['rows'], 10) as $chunk) {
+        $selection = array_map(static fn ($row) => ['id' => $row['id'], 'reviewVersion' => $row['reviewVersion']], $chunk);
+        $undo = $measure('undo_10', fn () => $service->undoSelected($uid, $job['id'], $selection));
+        if (array_column($undo['outcomes'], 'status') !== array_fill(0, count($chunk), 'undone')) {
+            throw new RuntimeException('Grouped Undo did not restore the batch chunk');
+        }
+    }
     $service->control($uid,$job['id'],'delete');$service->control($uid,$job['id'],'delete_receipts');
 }
 echo json_encode(['catalogue'=>100000,'selected'=>50,'externalRequests'=>0,'passed'=>true]),"\n";

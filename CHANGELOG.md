@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0-rc.5 — release candidate
+
+- Enable Library on MySQL-backed Nextcloud Snap installations while preserving existing library roots and long Unicode folder paths.
+- Find Library of Congress editions from current Folio records. Cache Google Books suggestions only when the response permits caching.
+- Preserve accepted provider attribution when Library re-extracts a book’s metadata. Undo applied catalogue changes across a lookup batch while protecting books with later edits.
+
 ## 0.5.0-rc.4 — release candidate
 
 - Library Settings lists all recurring and on-demand jobs, including queued metadata writes, provider file writes and single-book write-back. Administrators can adjust each recurring worker’s minimum interval. Each account sees its own work and failures. See [Jobs and schedules](docs/user-guide.md#authors-03-development).
