@@ -456,8 +456,8 @@ final class RootShareService {
         return $this->receivedPage($recipient, 0, 100)['items'];
     }
 
-    /** @return array{items:array<int,array<string,mixed>>,nextCursor:?int} */
-    public function receivedPage(string $recipient, int $before, int $limit = 24): array {
+    /** @return array{items:array<int,array<string,mixed>>,nextCursor:?int,unavailable:array<int,string>} */
+    public function receivedPage(string $recipient, int $before, int $limit = 24, bool $showAvailability = false): array {
         $limit = max(1, min(100, $limit));
         $parameters = [$recipient];
         $cursor = '';
@@ -466,18 +466,21 @@ final class RootShareService {
             $parameters[] = $before;
         }
         $result = $this->db->executeQuery('SELECT s.*,r.path,r.label,r.enabled FROM *PREFIX*library_root_shares s '
-            . 'INNER JOIN *PREFIX*library_roots r ON r.id=s.root_id AND r.user_id=s.owner_user_id AND r.enabled=TRUE '
-            . 'WHERE s.recipient_user_id=? AND s.revoked_at IS NULL' . $cursor
+            . 'LEFT JOIN *PREFIX*library_roots r ON r.id=s.root_id AND r.user_id=s.owner_user_id '
+            . 'WHERE s.recipient_user_id=?' . ($showAvailability ? '' : ' AND r.enabled=TRUE AND s.revoked_at IS NULL') . $cursor
             . ' ORDER BY s.id DESC LIMIT ' . ($limit + 1), $parameters);
         try { $rows = $result->fetchAll(); } finally { $result->closeCursor(); }
         $visible = [];
+        $unavailable = [];
         foreach (array_slice($rows, 0, $limit) as $row) {
             $grant = $this->presentGrant($row);
             if (in_array($grant['status'], ['ready', 'awaiting-acceptance'], true)) {
                 $visible[] = $grant;
+            } elseif ($showAvailability) {
+                $unavailable[$grant['status']] = true;
             }
         }
-        return ['items'=>$visible, 'nextCursor'=>count($rows) > $limit ? (int)$rows[$limit - 1]['id'] : null];
+        return ['items'=>$visible, 'unavailable'=>array_keys($unavailable), 'nextCursor'=>count($rows) > $limit ? (int)$rows[$limit - 1]['id'] : null];
     }
 
     /** @return array<string, mixed>|null */
@@ -486,7 +489,7 @@ final class RootShareService {
         if ($grant === null || $grant['recipient_user_id'] !== $recipient || $grant['revoked_at'] !== null || !$grant['enabled']) {
             return null;
         }
-        if (!$this->rootStillMatches($grant)) {
+        if ($this->matchingRoot($grant) === null) {
             return null;
         }
         $allowed = ($grant['access_mode'] ?? 'files') === 'library_only'
@@ -555,18 +558,12 @@ final class RootShareService {
             }
         }
         $query = 'SELECT i.id,i.title,i.subtitle,i.creators,i.publisher,i.publication_date,f.file_id,f.cached_path,f.extension' . $from;
-        if ($search !== '') {
-            // The recipient sees canonical author names when a book's author
-            // links are ready. Search those same names; source credits are the
-            // fallback only while links are absent or still pending.
-            // SQLite's LOWER only folds ASCII. Nextcloud registers regexp_substr on
-            // SQLite; a quoted Unicode code point per character keeps the query literal.
-            $unicodeSqlite = $this->db->getDatabaseProvider() === 'sqlite' && preg_match('/[^\x00-\x7f]/', $search);
-            $matches = static fn(string $column): string => $unicodeSqlite
-                ? "REGEXP_SUBSTR($column, ?) <> ''" : "LOWER($column) LIKE ? ESCAPE '!'";
-            $pattern = $unicodeSqlite
-                ? '(*UTF)(*UCP)(?i)' . implode('', array_map(static fn(string $c): string => sprintf('\x{%x}', mb_ord($c)), mb_str_split($search)))
-                : '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($search)) . '%';
+        // SQLite's LOWER only folds ASCII. For non-ASCII input, match the bounded
+        // page in PHP using the same display names the recipient will see.
+        $unicodeSqlite = $this->db->getDatabaseProvider() === 'sqlite' && preg_match('/[^\x00-\x7f]/', $search);
+        if ($search !== '' && !$unicodeSqlite) {
+            $matches = static fn(string $column): string => "LOWER($column) LIKE ? ESCAPE '!'";
+            $pattern = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($search)) . '%';
             $matchedAuthors = 'SELECT l.item_id FROM *PREFIX*library_item_authors l '
                 . 'INNER JOIN *PREFIX*library_authors a ON a.id=l.author_id AND a.user_id=l.user_id '
                 . 'WHERE l.user_id=? AND ' . $matches('a.display_name');
@@ -602,6 +599,11 @@ final class RootShareService {
         } finally {
             $result->closeCursor();
         }
+        if ($unicodeSqlite) {
+            $rows = $this->authorDisplay->decorate((string)$grant['owner_user_id'], $rows);
+            $rows = array_filter($rows, static fn(array $row): bool => mb_stripos((string)$row['title'], $search) !== false
+                || mb_stripos((string)($row['displayCreators'] ?? $row['creators']), $search) !== false);
+        }
         foreach ($rows as $row) {
             $file = $libraryOnly ? $this->ownerFile($grant, $row) : $this->recipientFile($recipient, $grant, $row, $rootNodes);
             if ($file === null) {
@@ -614,7 +616,7 @@ final class RootShareService {
             $authorized[] = $row;
         }
         $items = array_map(fn (array $row): array => $this->bookProjection($row),
-            $this->authorDisplay->decorate((string)$grant['owner_user_id'], $authorized));
+            $unicodeSqlite ? $authorized : $this->authorDisplay->decorate((string)$grant['owner_user_id'], $authorized));
         return ['items' => $items, 'nextCursor' => $next];
     }
 
@@ -792,21 +794,32 @@ final class RootShareService {
         $roots = $this->recipientRootNodes($recipient, (int)$folder->getId());
         $write = Constants::PERMISSION_UPDATE | Constants::PERMISSION_CREATE | Constants::PERMISSION_DELETE;
         if ($roots === []) {
-            // The invitation only explains the next step. Access still needs a mounted folder.
-            foreach ($this->shares->getSharedWith($recipient, IShare::TYPE_USER, $folder) as $share) {
-                if ($share->getShareOwner() === $owner && $share->getSharedBy() === $owner
-                    && $share->getStatus() === IShare::STATUS_PENDING
-                    && ($share->getPermissions() & (Constants::PERMISSION_READ | $write)) === Constants::PERMISSION_READ) {
-                    throw new \InvalidArgumentException('files_acceptance_pending');
-                }
-            }
-            throw new \InvalidArgumentException('files_access_required');
+            throw new \InvalidArgumentException($this->hasPendingInvitation($owner, $recipient, $folder)
+                ? 'files_acceptance_pending' : 'files_access_required');
         }
         foreach ($roots as $root) {
             if (($root->getPermissions() & $write) !== 0) {
                 throw new \InvalidArgumentException('recipient_has_writable_access');
             }
         }
+    }
+
+    /** An invitation explains what to do next. Only an accepted mount grants access. */
+    private function hasPendingInvitation(string $owner, string $recipient, Folder $folder): bool {
+        $write = Constants::PERMISSION_UPDATE | Constants::PERMISSION_CREATE | Constants::PERMISSION_DELETE;
+        try {
+            $invitations = $this->shares->getSharedWith($recipient, IShare::TYPE_USER, $folder);
+        } catch (\Exception) {
+            return false;
+        }
+        foreach ($invitations as $share) {
+            if ($share->getShareOwner() === $owner && $share->getSharedBy() === $owner
+                && $share->getStatus() === IShare::STATUS_PENDING
+                && ($share->getPermissions() & (Constants::PERMISSION_READ | $write)) === Constants::PERMISSION_READ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** @return array<int, Folder> */
@@ -968,21 +981,21 @@ final class RootShareService {
     }
 
     /** @param array<string, mixed> $grant */
-    private function rootStillMatches(array $grant): bool {
+    private function matchingRoot(array $grant): ?Folder {
         if (!is_string($grant['path'] ?? null) || $grant['path'] === '/') {
-            return false;
+            return null;
         }
         $owner = $this->users->get((string)$grant['owner_user_id']);
         if ($owner === null || !$owner->isEnabled()) {
-            return false;
+            return null;
         }
         try {
             $node = $this->files->getUserFolder((string)$grant['owner_user_id'])->get(ltrim($grant['path'], '/'));
             return $node instanceof Folder && (int)$node->getId() === (int)$grant['root_file_id']
                 && (($grant['access_mode'] ?? 'files') !== 'library_only'
-                    || ($node->isReadable() && $node->isShareable() && $node->getMountPoint()->getMountType() !== 'shared'));
+                    || ($node->isReadable() && $node->isShareable() && $node->getMountPoint()->getMountType() !== 'shared')) ? $node : null;
         } catch (\Throwable) {
-            return false;
+            return null;
         }
     }
 
@@ -1011,7 +1024,7 @@ final class RootShareService {
         $status = 'access-changed';
         if ($row['revoked_at'] !== null) {
             $status = 'cleanup-pending';
-        } elseif (($row['enabled'] ?? false) && $this->rootStillMatches($row)) {
+        } elseif (($row['enabled'] ?? false) && ($folder = $this->matchingRoot($row)) !== null) {
             if (($row['access_mode'] ?? 'files') === 'library_only'
                 ? $this->librarySharingAllowed((string)$row['owner_user_id'], $recipient)
                 : $this->recipientReadOnlyRootNodes($recipient, (int)$row['root_file_id']) !== []) {
@@ -1028,6 +1041,9 @@ final class RootShareService {
                 } catch (\Throwable) {
                     // A removed or inaccessible Files share is not ready.
                 }
+            } elseif (($row['access_mode'] ?? 'files') === 'files'
+                && $this->hasPendingInvitation((string)$row['owner_user_id'], $recipient, $folder)) {
+                $status = 'awaiting-acceptance';
             }
         }
         return [
