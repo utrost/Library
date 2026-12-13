@@ -94,7 +94,7 @@ A real Nextcloud-to-Nextcloud WebDAV mount is tested writable and read-only. A s
 
 The current frontend build has one runtime module, no dynamic runtime chunks and a 915,329-byte runtime bundle. The complete frontend asset total is **1,196,399 bytes**, below the unchanged 1,320,000-byte budget. Translation checks cover **1,809 keys**, complete English/German, the existing Arabic fallback exception, nine approved identical translations and 92 semantic sentinels. Focused PHP lint covers 63 changed/new PHP files; shell syntax checks cover eight scripts. XML, diff whitespace and changed-file privacy checks also pass. The privacy scan examines 142 text files for personal paths, infrastructure references and credential patterns; it is not a new public-history audit. No full CI or release gate ran.
 
-Remaining work includes broader release certification; real-catalogue performance measurements; a physically maximum-sized 1 GiB archive; broader reader interoperability and any future remote/encrypted write support; the wider companion editor matrix; remaining mutation-source history coverage; manual accessibility; and current provider policy/retention review. Keep the relevant acceptance issues open. Do not infer completed release certification from this record.
+At that checkpoint, remaining work included broader release certification; real-catalogue performance measurements; a physically maximum-sized 1 GiB archive; broader reader interoperability and any future remote/encrypted write support; the wider companion editor matrix; remaining mutation-source history coverage; manual accessibility; and current provider policy/retention review. Keep the relevant acceptance issues open. Do not infer completed release certification from this record.
 
 ## Original source-quality handoff
 
@@ -137,3 +137,24 @@ Six desktop/mobile live journeys pass using three generated accounts and three g
 Initial live login encountered the Nextcloud welcome overlay and unrelated Dashboard recommendation-preview errors. Only disposable-account preferences were changed to dismiss the welcome dialog and land in Library. The final Library editor checks pass without weakening their console assertions; no instance-wide welcome or landing-page setting was changed.
 
 The package and changed text passed a private-data/credential pattern review. Logs, raw screenshots, fixture credentials and rollback copies are excluded from public commits. Follow-up documentation and test-only commits do not alter the signed archive or its recorded source commit. No full CI, GitHub Actions, full release gate or App Store publication was run. Broader reader/companion acceptance, manual accessibility, provider-policy review and release certification remain open.
+
+## RC5 physical archive and restore
+
+On 2026-12-13, two disposable Nextcloud 34.0.6 installations ran the [published signed RC5](https://github.com/utrost/Library/releases/tag/v0.5.0-rc.5), SHA-256 `7592205f8cbf1c524071f8996829d4414a09c130662e7fc6f1d9a3fe7d19ada7`. Both passed the Nextcloud app integrity check. SQLite exported one account and MariaDB restored into another. All books, notes and history were generated fixtures.
+
+| Measurement | Result |
+| --- | ---: |
+| Serialized record bytes at quota | 1,073,737,728 |
+| Streamed download including its 793-byte manifest | 1,073,738,521 bytes |
+| Physical file after padding the manifest with legal JSON whitespace to its 4,096-byte allowance | 1,073,741,824 bytes |
+| Records applied after explicit approval | 2,196 |
+| History receipts verified by ordered content digest | 2,192 |
+| Peak PHP allocation in the export and restore processes | 56.5 MiB and 58.5 MiB |
+
+The destination verified the transferred file checksum, rejected a final record one byte over its remaining budget and accepted the original final record. Retrying that record at quota preserved the byte and record counts. Review preserved the destination title until approval. After approval and rescan, the corrected title and original PDF bytes matched expectations.
+
+A separate, smaller transfer checked missing-book conflicts, ordered lists, note links, author profiles, genre hierarchies, saved collections, extraction rules and credential exclusion. Desktop Chromium, desktop Firefox and mobile Chromium each resumed an upload after a simulated lost acknowledgement.
+
+The published package also exposed a restore regression when a new author's default sort name already matched the archive. Restore could create the identity while author linking was pending. On the corrected source installation, pending and failed linking both paused the job before creation. When only imported changes needed review, resuming applied the approved author exactly once. That installation also passed the full 1 GiB restore and rescan. Repeat the indexing check on the next signed package containing the fix.
+
+To repeat the capacity check, use two dedicated disposable installations with the `library.disposable=personal-lists` label and a generated PDF at `/tmp/library-fixture.pdf` in the source container. Set `LIBRARY_TRANSFER_SOURCE` and `LIBRARY_TRANSFER_TARGET` to the container names and run `LIBRARY_TRANSFER_CAPACITY=1 bash scripts/smoke-curation-transfer.sh`. Allow several GiB of disk space for the databases and physical copies. Remove the disposable installations and volumes when finished.
