@@ -82,7 +82,7 @@ const mixedDirectionFixtureFields = {
 
 const sidebarExpectedCopy = {
   en: { idleRoot: 'Publication details', loading: 'Loading publication details…', error: 'This publication is unavailable or you do not have access.', successRoot: 'Atlas ثابت 2026', mobileDescription: 'Escape closes; arrow keys browse neighbouring visible items.' },
-  de: { idleRoot: 'Veröffentlichungsdetails', loading: 'Veröffentlichungsdetails werden geladen…', error: 'Diese Veröffentlichung ist nicht verfügbar oder Sie haben keinen Zugriff.', successRoot: 'Atlas ثابت 2026', mobileDescription: 'Escape schließt die Ansicht; mit den Pfeiltasten blättern Sie durch benachbarte sichtbare Einträge.' },
+  de: { idleRoot: 'Publikationsdetails', loading: 'Publikationsdetails werden geladen …', error: 'Diese Publikation ist nicht verfügbar oder Sie haben keinen Zugriff darauf.', successRoot: 'Atlas ثابت 2026', mobileDescription: 'Mit der Esc-Taste schließen Sie die Ansicht. Mit den Pfeiltasten wechseln Sie zwischen benachbarten sichtbaren Einträgen.' },
   ar: { idleRoot: 'تفاصيل المنشور', loading: 'جارٍ تحميل تفاصيل المنشور…', error: 'هذا المنشور غير متوفر أو ليس لديك حق الوصول إليه.', successRoot: 'Atlas ثابت 2026', mobileDescription: 'يغلق مفتاح Esc العرض؛ وتتيح مفاتيح الأسهم تصفح العناصر المرئية المجاورة.' },
 }
 
@@ -1483,7 +1483,7 @@ async function runBrowserSmoke(proxyBase, proxy) {
       await client.send('Page.navigate', { url: `${proxyBase}/apps/library/?browser-locale=de&localization-fixture=1` })
       await new Promise((resolve) => setTimeout(resolve, 2500))
       const german = await client.send('Runtime.evaluate', { returnByValue: true, expression: `(() => {
-        const expected = ['Bibliothek', 'Prüfung', 'Bibliothekseinstellungen öffnen', 'Filter anwenden']
+        const expected = ['Library', 'Prüfung', 'Bibliothekseinstellungen öffnen', 'Filter anwenden']
         const body = document.body.textContent
         return { expected, missing: expected.filter((copy) => !body.includes(copy)) }
       })()` })
