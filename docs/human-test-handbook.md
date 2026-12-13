@@ -44,7 +44,7 @@ enabled and disabled. These refinements are included in alpha.9. The linked reco
 
 ### Lookup refinements retained in alpha.6
 
-These checks target the installed alpha.9 build; the stable App Store release remains 0.3.0.
+These checks target the installed alpha.9 build; 0.3.0 was the stable App Store release at that time.
 
 - Refine one row’s title/author/ISBN and switch an enabled provider; check no
   request until Search, old approvals cleared only for that row, and stale-tab
@@ -66,7 +66,7 @@ These checks target the installed alpha.9 build; the stable App Store release re
   retry timing, and readable light/dark states. Manual assistive technology and
   linguistic review remain human acceptance work.
 
-**Stable release record: 0.3.0.** The signed stable archive, checksum and certification are recorded in the [release verification record](release-verification.md). Earlier RC checksums and results do not certify 0.3.0.
+**Stable release record: 0.5.0.** The signed stable archive, checksum and certification are recorded with the [0.5.0 release](https://github.com/utrost/Library/releases/tag/v0.5.0). For 0.3.0, see the historical [release verification record](release-verification.md).
 
 ### Single-book provenance and optional covers
 

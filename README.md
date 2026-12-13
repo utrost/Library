@@ -4,15 +4,15 @@ Browse, organise and improve the books, comics, magazines and papers you already
 
 Library is an open-source Nextcloud app ([AGPL-3.0-or-later](LICENSE)) with a searchable cover gallery, author/series/genre browsing, private reading lists and tools for reviewing messy metadata. Nextcloud Files remains the canonical storage: a file-ID-based index connects your existing files to the catalogue.
 
-![Library catalogue with English Project Gutenberg books](docs/images/appstore-catalogue.png)
+![Library catalogue with the approved sample books](docs/images/store-0.5.0/catalogue.png)
 
-Current release: [`0.3.0`](https://github.com/utrost/Library/releases/tag/v0.3.0). It supports Nextcloud 33–35 and includes responsive title/description search on large catalogues. See [release status](RELEASE.md) and the [verification record](docs/release-verification.md).
+Current release: [`0.5.0`](https://github.com/utrost/Library/releases/tag/v0.5.0). Library supports Nextcloud 33–35. Browse the [stable listing](https://apps.nextcloud.com/apps/library) or download the signed archive and its verification record from GitHub.
 
-## Development status
+## Release highlights
 
-The stable App Store release is **0.3.0**. The **0.5.0-rc.4** GitHub candidate adds support for selected fixed-layout EPUB pages, reviewed RustReader annotation import, and background job status and scheduling. [Download the signed candidate](https://github.com/utrost/Library/releases/tag/v0.5.0-rc.4)
+The stable App Store release is **0.5.0**. Share shelves or selected books read-only, review provider metadata, and track background jobs from Library Settings.
 
-The 0.5 candidate includes built-in EPUB, PDF and comic readers. Choose **Open** on an owned EPUB or **Read in Library** on a shared EPUB, then **Reading appearance** to adjust type, spacing or theme. Reopen the book with the same account to continue at your saved passage. Personal settings include OPDS access for external readers and optional KOReader progress sync. [Reader guide](docs/reader-compatibility.md) · [Tested reading apps](docs/reader-device-compatibility.md)
+Library includes built-in EPUB, PDF and comic readers. Choose **Open** on an owned EPUB or **Read in Library** on a shared EPUB, then **Reading appearance** to adjust type, spacing or theme. Reopen the book with the same account to continue at your saved passage. Personal settings include OPDS access for external readers and optional KOReader progress sync. [Reader guide](docs/reader-compatibility.md) · [Tested reading apps](docs/reader-device-compatibility.md)
 
 See the [implementation and acceptance ledger](docs/0.4-implementation-status.md), [feature limits and recovery contract](docs/curation-alpha6.md), and [human test handbook](docs/human-test-handbook.md). Release screenshots describe their tagged package; development screenshots use disposable data.
 
@@ -52,19 +52,19 @@ Screenshots were captured on an isolated Nextcloud 34 instance, using the [Engli
 ## Your first library
 
 1. Upload a few EPUB, PDF or CBZ files to a folder in Nextcloud Files.
-2. Open **Library → Settings → Folders and scanning**, choose **Add a shelf**, select the folder and click **Save shelf**.
+2. Open **Library → Settings → Folders and scanning**, choose **Add a shelf** to configure your library roots, select the folder and click **Save shelf**.
 3. Click **Scan this shelf** and wait for the background scan to finish.
-4. Open **All publications**. Click a cover/title for Book details or **Quick view** for the sidebar; **Open** starts the built-in reader for supported publications on 0.5. On Store-stable 0.3.0 it opens the installed Nextcloud viewer.
+4. Open **All publications**. Click a cover/title for Book details or **Quick view** for the sidebar; **Open** starts the built-in reader for supported publications in 0.5.
 
 Follow [Your first library](docs/first-library.md) for a screenshot walkthrough. The walkthrough covers reader and storage limits, magazine naming rules and returning to a saved passage.
 
-## Stable 0.3 scope
+## Stable 0.5 scope
 
 Library keeps source files in place. Scans and edits write to Library-owned tables and metadata records. Metadata import has a preview step before anything is applied.
 
 The explicit **Delete book** action removes the selected source file through Nextcloud; normal scanning and metadata editing do not rewrite it. Corrected-metadata export is a **partial export**, not a backup of lists, author profiles or all relationships. Use the [backup and recovery guide](docs/recovery.md) to preserve the complete Library state.
 
-Outside 0.3: a built-in reader, reading-position sync or annotations, OCR/full-text document search, internet metadata lookup, OPDS/device sync, AI classification and shared/admin-managed roots.
+Use the separate file-sync preview to write approved fields to supported local EPUBs, PDFs and paired OPFs.
 
 ## Install
 

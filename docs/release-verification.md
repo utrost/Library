@@ -1,5 +1,8 @@
 # 0.3.0 release verification
 
+For 0.5.0, use the [verification record for the signed archive](https://github.com/utrost/Library/releases/download/v0.5.0/library-0.5.0.verification.md). Older records below apply to their respective archives.
+
+
 ## Stable package
 
 The signed `0.3.0` archive was built from sanitized public main commit `d0b8c11575048bc852882e4bc710aa6bb6d93d1c` and published as a [regular GitHub release](https://github.com/utrost/Library/releases/tag/v0.3.0). Its SHA-256 is `825e23f048ce8e9c72597f6f5a039afdea52048dcafa9e09adc8ee6ee8b88bd6`; the detached App Store signature SHA-256 is `0139c8faad0303b093ef85b7c14340b806bca589b4182d0d5f8faa9d06e6443c`. The GitHub download matched the signed local archive byte for byte. The release attaches its checksum, signature, SPDX SBOM, privacy-checked provenance and verification summary. All five screenshot URLs in `info.xml` served the tagged PNGs. No database migration was added for stable 0.3.0.

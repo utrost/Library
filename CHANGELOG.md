@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 — stable release
+
+- Read EPUBs, PDFs and comics in Library, sync reading positions, and share shelves or selected books read-only.
+- Review provider suggestions, organise incoming books and write approved metadata changes to eligible files with retained originals.
+- Includes the German localization review and fixes for curation archive review, cleared series parts and Incoming deferrals since RC5. Supports direct upgrades from 0.3.0 on Nextcloud 33–35.
+
 ## 0.5.0-rc.5 — release candidate
 
 - Enable Library on MySQL-backed Nextcloud Snap installations while preserving existing library roots and long Unicode folder paths.
