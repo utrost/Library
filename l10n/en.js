@@ -2657,7 +2657,10 @@ OC.L10N.register(
         "Your lookup runs": "Your lookup runs",
         "Your organisation runs": "Your organisation runs",
         "Your OCR tasks": "Your OCR tasks",
-        "Your archive runs": "Your archive runs"
+        "Your archive runs": "Your archive runs",
+        "First added": "First added",
+        "Readable books on this page: %s": "Readable books on this page: %s",
+        "Clear filters": "Clear filters"
     },
     "nplurals=2; plural=(n != 1);"
 );

@@ -59,7 +59,14 @@ function assertPublicProjection(RootShareService $sharing, string $owner, string
     $listed = array_values(array_filter($shelf, static fn (array $book): bool => $book['id'] === $itemId))[0] ?? [];
     $detail = $sharing->book($recipient, $grantId, $itemId) ?? [];
     $public = ['id', 'title', 'subtitle', 'creators', 'publisher', 'publicationDate', 'format'];
-    foreach ([[$listed, $public], [$detail, [...$public, 'description', 'language', 'subjects']]] as [$book, $allowed]) {
+    foreach (['authors', 'series', 'genres'] as $group) {
+        foreach ($detail[$group] as $entry) {
+            if (array_keys($entry) !== ['id', 'name']) {
+                throw new RuntimeException('unexpected shared navigation fields');
+            }
+        }
+    }
+    foreach ([[$listed, $public], [$detail, [...$public, 'description', 'language', 'subjects', 'authors', 'series', 'genres']]] as [$book, $allowed]) {
         $keys = array_keys($book);
         sort($keys);
         sort($allowed);
@@ -174,9 +181,64 @@ if ($mode === 'seed') {
         || $result['creators'] !== 'Canonical Fixture Name' || $old['items'] !== []) {
         throw new RuntimeException('shared canonical-author search disagrees with displayed author');
     }
+    $filtered = $shared->books($recipient, (int)$grant['id'], 0, '', ['author' => (int)$author['id'], 'sort' => 'newest']);
+    if (array_column($filtered['items'], 'id') !== [(int)$item['id']] || $filtered['nextCursor'] !== null) {
+        throw new RuntimeException('shared author filter disagrees with visible books');
+    }
+    $db->executeStatement('UPDATE *PREFIX*library_items SET series_name=?,series_sync_status=? WHERE user_id=? AND id=?',
+        ['Shared series fixture', \OCA\Library\Service\SeriesStorageService::PENDING, $owner, $item['id']]);
+    \OCP\Server::get(\OCA\Library\Service\SeriesStorageService::class)->advance($owner);
+    $genres = \OCP\Server::get(\OCA\Library\Service\GenreService::class);
+    $genre = $genres->create($owner, 'Shared genre fixture');
+    $genres->assign($owner, (int)$item['id'], (int)$genre['id'], true);
+    $detail = $shared->book($recipient, (int)$grant['id'], (int)$item['id']);
+    foreach (['series' => 'series', 'genre' => 'genres'] as $filter => $field) {
+        $facet = $detail[$field][0] ?? null;
+        if ($facet === null || array_column($shared->books($recipient, (int)$grant['id'], 0, '',
+                [$filter => $facet['id']])['items'], 'id') !== [(int)$item['id']]) {
+            throw new RuntimeException("shared $filter navigation missing");
+        }
+    }
     assertPublicProjection($shared, $owner, $recipient, (int)$grant['id'], (int)$item['id']);
     echo json_encode(['canonicalSearch' => true, 'sourceCreditExcluded' => true,
         'matchingBooks' => count($canonical['items'])], JSON_THROW_ON_ERROR), "\n";
+} elseif ($mode === 'restricted-picker') {
+    $sharing = \OCP\Server::get(RootShareService::class);
+    $rootId = (int)grants()[0]['root_id'];
+    if ($sharing->recipientSuggestions($owner, $rootId, 'library-reci') !== []) {
+        throw new RuntimeException('restricted discovery returned a partial-name match');
+    }
+    echo "restricted_recipient_discovery_verified=true\n";
+} elseif ($mode === 'independent-owners') {
+    $sharing = \OCP\Server::get(RootShareService::class);
+    $firstGrant = (int)grants()[0]['id'];
+    $firstBooks = $sharing->books($recipient, $firstGrant)['items'];
+    $users = \OCP\Server::get(\OCP\IUserManager::class);
+    $second = 'library-second-owner';
+    \OCP\Server::get(\OCP\IUserSession::class)->setUser($users->get($second));
+    $folder = \OCP\Server::get(IRootFolder::class)->getUserFolder($second)->newFolder('SameShelf');
+    $folder->newFile('example.pdf', folder('LibraryLifecycle')->get('example.pdf')->getContent());
+    $root = \OCP\Server::get(RootService::class)->saveRoot($second, '/SameShelf', 'Lifecycle fixture', true);
+    \OCP\Server::get(\OCA\Library\Service\LibraryScanner::class)->scan($second, $root['id']);
+    $id = (int)$db->executeQuery('SELECT id FROM *PREFIX*library_items WHERE user_id=?', [$second])->fetchOne();
+    $lists = \OCP\Server::get(PersonalListService::class);
+    $list = $lists->create($second, 'Second owner selected book', '');
+    $lists->add($second, $list['id'], $list['revision'], [$id]);
+    $preview = $sharing->previewGrant($second, $root['id'], $recipient, 'library_only', $list['id']);
+    $grant = $sharing->grant($second, $root['id'], $recipient, $preview['rootFileId'], 'library_only', $list['id'], $preview['selectionHash']);
+    $secondGrant = (int)$grant['id'];
+    $entries = $sharing->received($recipient);
+    if (count($entries) !== 2 || count(array_unique(array_column($entries, 'ownerId'))) !== 2
+        || array_column($sharing->books($recipient, $secondGrant)['items'], 'id') !== [$id]
+        || $sharing->book($recipient, $firstGrant, $id) !== null
+        || $sharing->book($recipient, $secondGrant, $firstBooks[0]['id']) !== null) {
+        throw new RuntimeException('same-label shelves must stay scoped to their grants');
+    }
+    $sharing->revoke($second, $secondGrant);
+    if ($sharing->visibleGrant($recipient, $secondGrant) !== null || $sharing->books($recipient, $firstGrant)['items'] !== $firstBooks) {
+        throw new RuntimeException('revoking one owner grant changed independent access');
+    }
+    echo "independent_owners_verified=true\n";
 } elseif ($mode === 'library-only-list') {
     $root = array_values(array_filter(\OC::$server->get(RootService::class)->listRoots($owner),
         static fn (array $entry): bool => $entry['path'] === '/LibraryLifecycle'))[0] ?? null;

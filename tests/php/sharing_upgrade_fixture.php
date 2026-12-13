@@ -79,7 +79,7 @@ if ($mode === 'seed') {
     $current = snapshot();
     // Additive alpha.6 field: pre-existing list entries must retain its empty default.
     foreach ($current['entries'] as &$entry) {
-        if (array_key_exists('unavailable_title', $entry)) {
+        if (!array_key_exists('unavailable_title', $state['snapshot']['entries'][0] ?? []) && array_key_exists('unavailable_title', $entry)) {
             check($entry['unavailable_title'] === null, 'upgrade changed unavailable entry title');
             unset($entry['unavailable_title']);
         }
@@ -150,17 +150,32 @@ if ($mode === 'seed') {
     $largeId = (int)rows('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE i.user_id=? AND f.file_id=?', [$owner, $large->getId()])[0]['id'];
     $count = (int)$db->executeQuery('SELECT COUNT(*) FROM *PREFIX*library_items WHERE user_id=?', [$owner])->fetchOne();
     check($count === 100000, 'incorrect scale count');
-    $scale = ['grantId' => $grant['id'], 'rootId' => $state['rootId'], 'largeItemId' => $largeId, 'count' => $count, 'selected' => count($books)];
+    $scale = ['filesGrantId' => $sharing->received('library-recipient')[0]['id'], 'grantId' => $grant['id'], 'rootId' => $state['rootId'], 'largeItemId' => $largeId, 'count' => $count, 'selected' => count($books)];
     file_put_contents('/tmp/library-sharing-scale.json', json_encode($scale, JSON_THROW_ON_ERROR));
     echo json_encode($scale), "\n";
 } elseif ($mode === 'measure') {
     $state = json_decode(file_get_contents('/tmp/library-sharing-scale.json'), true, 512, JSON_THROW_ON_ERROR);
-    foreach (['' => 'listing', 'Mixed' => 'matching_search', 'nonexistent' => 'empty_search'] as $query => $label) {
-        for ($run = 0; $run < 6; $run++) {
-            $start = hrtime(true);
-            $page = $sharing->books('library-other', $state['grantId'], 0, $query);
-            echo json_encode(['case' => $label, 'run' => $run, 'ms' => (hrtime(true) - $start) / 1e6, 'items' => count($page['items']), 'next' => $page['nextCursor'] !== null]), "\n";
+    $reuse = $sharing->received('library-recipient')[0];
+    $modes = ['selected' => ['library-other', $state['grantId']], 'files' => ['library-recipient', $reuse['id']]];
+    $requestedMode = $argv[2] ?? '';
+    foreach ($modes as $name => [$recipient, $grantId]) {
+        if ($requestedMode !== '' && $name !== $requestedMode) continue;
+        foreach (['' => 'listing', 'Mixed' => 'matching_search', 'nonexistent' => 'empty_search'] as $query => $label) {
+            for ($run = 0; $run < 6; $run++) {
+                $start = hrtime(true);
+                $page = $sharing->books($recipient, (int)$grantId, 0, $query);
+                $ms = (hrtime(true) - $start) / 1e6;
+                echo json_encode(['mode' => $name, 'case' => $label, 'run' => $run, 'ms' => $ms,
+                    'items' => count($page['items']), 'next' => $page['nextCursor'] !== null]), "\n";
+                check(count($page['items']) === ($label === 'empty_search' ? 0 : 80), 'unexpected number of readable books');
+            }
         }
+        $first = $sharing->books($recipient, (int)$grantId, 0, '', ['sort' => 'newest']);
+        $second = $sharing->books($recipient, (int)$grantId, $first['nextCursor'], '', ['sort' => 'newest']);
+        $ids = array_column([...$first['items'], ...$second['items']], 'id');
+        $sorted = $ids;
+        rsort($sorted, SORT_NUMERIC);
+        check($ids === $sorted && count(array_unique($ids)) === 100 && $second['nextCursor'] === null, 'descending shared pagination failed');
     }
     $first = $sharing->books('library-other', $state['grantId']);
     $second = $sharing->books('library-other', $state['grantId'], $first['nextCursor']);

@@ -27,6 +27,7 @@ async function browseSharedShelf(page: Page, testInfo: TestInfo): Promise<void> 
   await expect(page.getByRole('heading', { name: 'Lifecycle fixture' })).toBeVisible()
 
   const search = page.getByRole('searchbox', { name: 'Search titles and authors' })
+  await page.getByRole('combobox', { name: 'Sort' }).selectOption('newest')
   await search.fill('Canonical Fixture Name')
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   const book = page.locator('.library-shared-book-row a')
@@ -49,6 +50,16 @@ async function browseSharedShelf(page: Page, testInfo: TestInfo): Promise<void> 
   await attachCheckpoint(page, testInfo, 'shared-book')
 
   const bookUrl = new URL(page.url())
+  const back = page.getByRole('link', { name: 'Shared books' })
+  await expect(back).toHaveAttribute('href', /sort=newest/)
+  await expect(page.getByRole('link', { name: 'Show in Files' })).toBeVisible()
+  await page.getByRole('link', { name: 'Canonical Fixture Name' }).click()
+  await expect(page).toHaveURL(url => url.searchParams.has('author'))
+  await expect(book).toHaveCount(1)
+  await expect(page.getByText('Readable books on this page: 1')).toBeVisible()
+  await book.click()
+  await back.click()
+  await expect(page).toHaveURL(url => url.searchParams.has('author'))
   const grantUrl = new URL(shelfUrl!, bookUrl)
   for (const [user, password] of [
     [requiredEnvironment('PW_OUTSIDER_USER'), requiredEnvironment('PW_OUTSIDER_PASSWORD')],

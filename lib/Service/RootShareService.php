@@ -34,6 +34,8 @@ final class RootShareService {
         private ICollaboratorSearch $collaborators,
         private IEventDispatcher $events,
         private AuthorDisplayService $authorDisplay,
+        private SeriesDisplayService $seriesDisplay,
+        private GenreDisplayService $genreDisplay,
         private IConfig $config,
         private IGroupManager $groups,
     ) {
@@ -507,7 +509,7 @@ final class RootShareService {
     }
 
     /** @return array{items: array<int, array<string, mixed>>, nextCursor: int|null} */
-    public function books(string $recipient, int $grantId, int $cursor = 0, string $search = ''): array {
+    public function books(string $recipient, int $grantId, int $cursor = 0, string $search = '', array $filters = []): array {
         $grant = $this->visibleGrant($recipient, $grantId);
         if ($grant === null) {
             throw new \OutOfBoundsException('share_not_found');
@@ -519,13 +521,14 @@ final class RootShareService {
         }
         $libraryOnly = ($grant['access_mode'] ?? 'files') === 'library_only';
         $query = 'SELECT i.id,i.title,i.subtitle,i.creators,i.publisher,i.publication_date,f.file_id,f.cached_path,f.extension '
-            . 'FROM *PREFIX*library_items i INNER JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id ';
+            . 'FROM *PREFIX*library_items i INNER JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id '
+            . 'INNER JOIN *PREFIX*filecache fc ON fc.fileid=f.file_id ';
         if ($libraryOnly) {
             $query .= 'INNER JOIN *PREFIX*library_share_books sb ON sb.grant_id=? AND sb.item_id=i.id AND sb.file_id=f.file_id ';
         }
-        $query .= 'WHERE i.user_id=? AND f.root_id=? AND i.id>? AND i.marked_for_deletion_at IS NULL AND f.scan_status=? ';
+        $query .= 'WHERE i.user_id=? AND f.root_id=? AND i.marked_for_deletion_at IS NULL AND f.scan_status=? ';
         $params = $libraryOnly ? [$grantId] : [];
-        array_push($params, $grant['owner_user_id'], (int)$grant['root_id'], max(0, $cursor), 'indexed');
+        array_push($params, $grant['owner_user_id'], (int)$grant['root_id'], 'indexed');
         if ($search !== '') {
             // The recipient sees canonical author names when a book's author
             // links are ready. Search those same names; source credits are the
@@ -548,22 +551,55 @@ final class RootShareService {
                 . 'AND ' . $matches('i.creators') . ')) ';
             array_push($params, $pattern, (string)$grant['owner_user_id'], $pattern, $pattern);
         }
-        $result = $this->db->executeQuery($query . 'ORDER BY i.id ASC LIMIT 81', $params);
-        $rows = $result->fetchAll();
-        $result->closeCursor();
-        $authorized = [];
-        $lastId = $cursor;
-        $rootNodes = $libraryOnly ? [] : $this->recipientReadOnlyRootNodes($recipient, (int)$grant['root_file_id']);
-        foreach (array_slice($rows, 0, 80) as $row) {
-            $lastId = (int)$row['id'];
-            if (($libraryOnly ? $this->ownerFile($grant, $row) : $this->recipientFile($recipient, $grant, $row, $rootNodes)) === null) {
-                continue;
-            }
-            $authorized[] = $row;
+        // A facet is always intersected with the owned root and grant snapshot above.
+        if (isset($filters['author'])) {
+            $query .= 'AND i.author_sync_status IN (0,2) AND EXISTS (SELECT 1 FROM *PREFIX*library_item_authors a '
+                . 'WHERE a.user_id=i.user_id AND a.item_id=i.id AND a.author_id=?) ';
+            $params[] = $filters['author'];
         }
+        if (isset($filters['series'])) {
+            $query .= 'AND i.series_sync_status IN (?,?) AND EXISTS (SELECT 1 FROM *PREFIX*library_item_series s '
+                . 'WHERE s.user_id=i.user_id AND s.item_id=i.id AND s.series_id=?) ';
+            array_push($params, SeriesStorageService::SYNCED, SeriesStorageService::CONFLICT, $filters['series']);
+        }
+        if (isset($filters['genre'])) {
+            $query .= 'AND EXISTS (SELECT 1 FROM *PREFIX*library_item_genres g WHERE g.user_id=i.user_id '
+                . 'AND g.item_id=i.id AND g.active=1 AND g.genre_id=?) ';
+            $params[] = $filters['genre'];
+        }
+        $descending = ($filters['sort'] ?? '') === 'newest';
+        $order = $descending ? ' DESC' : ' ASC';
+        $comparison = $descending ? ' < ? ' : ' > ? ';
+        $rootNodes = $libraryOnly ? [] : $this->recipientReadOnlyRootNodes($recipient, (int)$grant['root_file_id']);
+        $authorized = [];
+        $next = null;
+        // A cursor points to a visible book. Unreadable candidates cannot produce
+        // a result count or a "next" link, even when they fill a whole SQL batch.
+        do {
+            $hasCursor = $cursor > 0;
+            $result = $this->db->executeQuery($query . ($hasCursor ? 'AND i.id' . $comparison : '')
+                . 'ORDER BY i.id' . $order . ' LIMIT 81', $hasCursor ? [...$params, $cursor] : $params);
+            try {
+                $rows = $result->fetchAll();
+            } finally {
+                $result->closeCursor();
+            }
+            foreach ($rows as $row) {
+                $cursor = (int)$row['id'];
+                $file = $libraryOnly ? $this->ownerFile($grant, $row) : $this->recipientFile($recipient, $grant, $row, $rootNodes);
+                if ($file === null) {
+                    continue;
+                }
+                if (count($authorized) === 80) {
+                    $next = (int)$authorized[79]['id'];
+                    break 2;
+                }
+                $authorized[] = $row;
+            }
+        } while (count($rows) === 81);
         $items = array_map(fn (array $row): array => $this->bookProjection($row),
             $this->authorDisplay->decorate((string)$grant['owner_user_id'], $authorized));
-        return ['items' => $items, 'nextCursor' => count($rows) > 80 ? $lastId : null];
+        return ['items' => $items, 'nextCursor' => $next];
     }
 
     /** @return array<string, mixed>|null */
@@ -587,8 +623,17 @@ final class RootShareService {
         if (!is_array($row) || ($libraryOnly ? $this->ownerFile($grant, $row) : $this->recipientFile($recipient, $grant, $row)) === null) {
             return null;
         }
-        $row = $this->authorDisplay->decorate((string)$grant['owner_user_id'], [$row])[0];
+        $owner = (string)$grant['owner_user_id'];
+        $rows = $this->authorDisplay->decorate($owner, [$row]);
+        $rows = $this->seriesDisplay->decorate($owner, $rows);
+        $row = $this->genreDisplay->decorate($owner, $rows)[0];
+        $facetLinks = static fn (array $entries): array => array_map(
+            static fn (array $entry): array => ['id' => (int)$entry['id'], 'name' => (string)$entry['name']], $entries
+        );
         return $this->bookProjection($row) + [
+            'authors' => $facetLinks($row['canonicalAuthors'] ?? []),
+            'series' => $facetLinks($row['canonicalSeries'] ?? []),
+            'genres' => $facetLinks($row['canonicalGenres'] ?? []),
             'description' => (string)($row['description'] ?? ''),
             'language' => (string)($row['language'] ?? ''),
             'subjects' => $this->subjects($row['subjects_json'] ?? null),

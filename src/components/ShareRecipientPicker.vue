@@ -97,12 +97,19 @@ function choose(user) {
 }
 
 function keydown(event) {
-  if (event.key === 'Escape') { open.value = false; return }
-  if (!users.value.length || !open.value) return
+  if (event.key === 'Escape' && open.value) {
+    event.preventDefault()
+    open.value = false
+    active.value = -1
+    return
+  }
+  if (!users.value.length) return
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault()
-    active.value = (active.value + (event.key === 'ArrowDown' ? 1 : -1) + users.value.length) % users.value.length
-  } else if (event.key === 'Enter' && active.value >= 0) {
+    open.value = true
+    if (event.key === 'ArrowDown') active.value = (active.value + 1) % users.value.length
+    else active.value = active.value <= 0 ? users.value.length - 1 : active.value - 1
+  } else if (event.key === 'Enter' && open.value && active.value >= 0) {
     event.preventDefault()
     choose(users.value[active.value])
   }
@@ -132,7 +139,7 @@ onBeforeUnmount(() => {
   <div class="library-share-recipient-picker">
     <label for="library-share-recipient-search">{{ t('library', 'Nextcloud user') }}</label>
     <input id="library-share-recipient-search" ref="input" v-model="query" type="search" autocomplete="off" maxlength="160"
-      role="combobox" aria-autocomplete="list" aria-controls="library-share-recipient-options"
+      role="combobox" aria-autocomplete="list" :aria-controls="open && users.length ? 'library-share-recipient-options' : undefined"
       :aria-expanded="open && users.length > 0" :aria-activedescendant="open && active >= 0 ? `library-share-recipient-${active}` : undefined"
       :placeholder="t('library', 'Enter at least three characters')" @input="onInput" @focus="open = true" @blur="onBlur" @keydown="keydown">
     <small v-if="selected" role="status">{{ t('library', 'Nextcloud username') }}: <bdi dir="auto">{{ selected.id }}</bdi></small>
@@ -141,7 +148,7 @@ onBeforeUnmount(() => {
     <small v-if="searched && !busy && !users.length && !recipientField.value" role="status">{{ t('library', 'No shareable users found.') }}</small>
     <ul v-if="open && users.length" id="library-share-recipient-options" role="listbox">
       <li v-for="(user, index) in users" :key="user.id" role="presentation">
-        <button :id="`library-share-recipient-${index}`" type="button" role="option" :aria-selected="active === index" :class="{ 'is-active': active === index }" @pointerdown.prevent="choose(user)" @click="choose(user)"><bdi dir="auto">{{ user.label }}</bdi><small><bdi dir="auto">{{ user.id }}</bdi></small></button>
+        <button :id="`library-share-recipient-${index}`" type="button" role="option" tabindex="-1" :aria-selected="active === index" :class="{ 'is-active': active === index }" @pointerdown.prevent="choose(user)" @click="choose(user)"><bdi dir="auto">{{ user.label }}</bdi><small><bdi dir="auto">{{ user.id }}</bdi></small></button>
       </li>
     </ul>
   </div>
