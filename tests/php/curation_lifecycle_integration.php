@@ -23,7 +23,15 @@ try {
  $items->setStarred($uid,$bookId,true);$items->setWorkflowStatus($uid,$bookId,'to-read');check(count($inbox->page($uid,0,'done')['rows'])===50,'favorite and reading status do not reopen metadata review');
  $current=$items->findItem($uid,$bookId);$items->updateItem($uid,$bookId,['publisher'=>'Lifecycle reviewed publisher'],$current['metadataRevision']);$pending=$inbox->page($uid);check(array_column($pending['rows'],'id')===[$bookId],'metadata edit reopens only its reviewed book');
  $row=$pending['rows'][0];$inbox->decide($uid,$bookId,$row['revision'],'deferred');check(array_column($inbox->page($uid,0,'deferred')['rows'],'id')===[$bookId],'deferred book appears in the deferred filter');
- $db->executeStatement('UPDATE *PREFIX*library_inbox_state SET until_at=? WHERE user_id=? AND item_id=?',[time()-1,$uid,$bookId]);check(array_column($inbox->page($uid)['rows'],'id')===[$bookId],'expired deferral returns to review');
+ $deadline = time()+3600;
+ $db->executeStatement('UPDATE *PREFIX*library_inbox_state SET until_at=? WHERE user_id=? AND item_id=?',[$deadline,$uid,$bookId]);
+ $inbox->decide($uid,$bookId,$row['revision'],'deferred');
+ check($inbox->page($uid,0,'deferred')['rows'][0]['until']===$deadline,'retrying Defer preserves the original review deadline');
+ $db->executeStatement('UPDATE *PREFIX*library_inbox_state SET until_at=? WHERE user_id=? AND item_id=?',[time()-1,$uid,$bookId]);
+ $expired=$inbox->page($uid)['rows'];
+ check(array_column($expired,'id')===[$bookId] && $expired[0]['until']===0,'expired deferral returns to review without an active deadline');
+ $inbox->decide($uid,$bookId,$row['revision'],'deferred');
+ check($inbox->page($uid,0,'deferred')['rows'][0]['until']>$deadline,'an expired book can be deferred again');
  $items->setMarkedForDeletion($uid,$bookId,true);check(!in_array($bookId,array_column($inbox->page($uid,0,'all')['rows'],'id'),true),'hidden book is excluded from all incoming filters');$items->setMarkedForDeletion($uid,$bookId,false);
  check(count($inbox->page($uid,0,'all',$row['batchDay'],(int)$root['id'])['rows'])===50,'batch day and owned shelf filters combine');
  $invalid=false;try{$inbox->page($uid,0,'all','2026-02-31');}catch(InvalidArgumentException){$invalid=true;}check($invalid,'invalid calendar date is rejected');

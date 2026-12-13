@@ -98,8 +98,7 @@ function lookup() { persistContext(); emit('lookup', [...selected.value]) }
 watch([tab, day, rootId, filter, before, pages, selected, () => job.value?.id, () => job.value?.page], persistContext, { deep: true })
 function batch(row) { day.value = row.batchDay; rootId.value = row.rootId; resetInbox() }
 function clearBatch() { day.value = ''; rootId.value = 0; resetInbox() }
-function comparison(row, after) {
-  const key = job.value.spec.field
+function comparison(row, after, key = job.value.spec.field) {
   const values = after ? row.proposed : row.before
   if (!values) return ''
   const raw = entityFieldFor(key) || key === 'part' ? values.links?.[key] : after ? values.metadata?.[key] : values[key]
@@ -145,7 +144,13 @@ onMounted(() => { if (tab.value === 'jobs' && initial.job) loadJob(initial.job, 
         <p v-if="['complete','cancelled','undone'].includes(job.status)">{{ t('library', 'Books changed: {count}', { count: job.counts.filter(row => ['applied','undo_conflict'].includes(row.status)).reduce((sum,row) => sum + Number(row.n), 0) }) }}
           <a href="#organisation-receipt">{{ t('library', 'View receipt') }}</a>
         </p>
-        <div id="organisation-receipt" tabindex="-1" class="table-wrap"><table role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">{{ t('library', 'Book') }}</th><th role="columnheader">{{ fieldLabels[job.spec.field] }}</th><th role="columnheader">{{ t('library', 'Status') }}</th></tr></thead><tbody role="rowgroup"><tr v-for="row in job.rows" :key="row.id" role="row"><td role="cell"><span class="mobile-label" aria-hidden="true">{{ t('library', 'Book') }}</span><a :href="bookUrl(row.id)">{{ row.title || t('library', 'Unavailable book') }}</a></td><td role="cell"><FieldChange v-if="row.proposed" :before="comparison(row, false)" :after="comparison(row, true)" /><span v-else>—</span></td><td role="cell"><span class="mobile-label" aria-hidden="true">{{ t('library', 'Status') }}</span>{{ statuses[row.status] }}<p v-if="row.undoFields">{{ undoConflictText(row.title, row.undoFields, fieldLabels) }}</p><p v-else-if="row.error">{{ rowErrors[row.error] || t('library', 'Could not complete the operation. Check your input and try again.') }}</p> <button v-if="job.status === 'review' && ['ready', 'skipped'].includes(row.status)" type="button" :disabled="busy" @click="control(row.status === 'ready' ? 'skip' : 'include', row.id)">{{ row.status === 'ready' ? t('library', 'Skip') : t('library', 'Include') }}</button></td></tr></tbody></table></div>
+        <div id="organisation-receipt" tabindex="-1" class="table-wrap"><table role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">{{ t('library', 'Book') }}</th><th role="columnheader">{{ fieldLabels[job.spec.field] }}</th><th role="columnheader">{{ t('library', 'Status') }}</th></tr></thead><tbody role="rowgroup"><tr v-for="row in job.rows" :key="row.id" role="row"><td role="cell"><span class="mobile-label" aria-hidden="true">{{ t('library', 'Book') }}</span><a :href="bookUrl(row.id)">{{ row.title || t('library', 'Unavailable book') }}</a></td><td role="cell"><template v-if="row.proposed">
+          <FieldChange :before="comparison(row, false)" :after="comparison(row, true)" />
+          <template v-if="job.spec.field === 'series' && row.before?.links?.part != null && row.before.links.part !== row.proposed.links.part">
+            <strong>{{ fieldLabels.part }}</strong>
+            <FieldChange :before="comparison(row, false, 'part')" :after="comparison(row, true, 'part')" />
+          </template>
+        </template><span v-else>—</span></td><td role="cell"><span class="mobile-label" aria-hidden="true">{{ t('library', 'Status') }}</span>{{ statuses[row.status] }}<p v-if="row.undoFields">{{ undoConflictText(row.title, row.undoFields, fieldLabels) }}</p><p v-else-if="row.error">{{ rowErrors[row.error] || t('library', 'Could not complete the operation. Check your input and try again.') }}</p> <button v-if="job.status === 'review' && ['ready', 'skipped'].includes(row.status)" type="button" :disabled="busy" @click="control(row.status === 'ready' ? 'skip' : 'include', row.id)">{{ row.status === 'ready' ? t('library', 'Skip') : t('library', 'Include') }}</button></td></tr></tbody></table></div>
         <button v-if="job.status === 'review'" type="button" :disabled="busy" @click="control('approve')">{{ t('library', 'Apply reviewed changes') }}</button>
         <nav :aria-label="t('library', 'Pagination')"><button :disabled="busy || job.page === 1" @click="loadJob(job.id, job.page - 1)">{{ t('library', 'Previous') }}</button><span>{{ t('library', 'Page') }} {{ job.page }}</span><button :disabled="busy || !job.hasNext" @click="loadJob(job.id, job.page + 1)">{{ t('library', 'Next') }}</button></nav>
       </template>

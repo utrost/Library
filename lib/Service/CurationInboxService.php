@@ -27,7 +27,7 @@ final class CurationInboxService {
             $revision=self::revision($item);$state=($entry['revision'] ?? '')===$revision ? ($entry['state'] ?? 'pending') : 'pending';
             if ($state==='deferred' && (int)$entry['until_at']<=time()) $state='pending';
             if ($filter!=='all' && $state!==$filter) continue;
-            $rows[]=['id'=>$item['id'],'title'=>$item['title'],'creators'=>$item['creators'],'revision'=>$revision,'state'=>$state,'until'=>(int)($entry['until_at'] ?? 0),
+            $rows[]=['id'=>$item['id'],'title'=>$item['title'],'creators'=>$item['creators'],'revision'=>$revision,'state'=>$state,'until'=>$state==='deferred' ? (int)$entry['until_at'] : 0,
                 'missing'=>array_values(array_filter(['title'=>empty($item['title']) ? 'title' : null,'authors'=>empty($item['canonicalAuthors']) && empty($item['creators']) ? 'authors' : null,'language'=>empty($item['language']) ? 'language' : null,'description'=>empty($item['description']) ? 'description' : null])),
                 'scanStatus'=>$item['scanStatus'],'batchDay'=>gmdate('Y-m-d',(int)$entry['created_at']),'rootId'=>(int)$entry['root_id'],'rootPath'=>$entry['path']];
         }
@@ -41,8 +41,17 @@ final class CurationInboxService {
             $item=$this->items->findItem($uid,$id);
             if (!$item) throw new \OutOfBoundsException('not_found');
             if (!hash_equals(self::revision($item),$revision)) throw new MetadataConflictException('metadata_changed');
-            $this->db->executeStatement('DELETE FROM *PREFIX*library_inbox_state WHERE user_id=? AND item_id=?',[$uid,$id]);
-            $this->db->insertIfNotExist('*PREFIX*library_inbox_state',['user_id'=>$uid,'item_id'=>$id,'revision'=>$revision,'state'=>$state,'until_at'=>$state==='deferred' ? time()+86400 : 0,'created_at'=>time()],['user_id','item_id']);
+            $now = time();
+            // The item lock serializes decisions. Keep the original deadline on a retry.
+            $this->db->executeStatement(
+                'DELETE FROM *PREFIX*library_inbox_state WHERE user_id=? AND item_id=?
+                 AND (revision<>? OR state<>? OR (state=? AND until_at<=?))',
+                [$uid, $id, $revision, $state, 'deferred', $now]
+            );
+            $this->db->insertIfNotExist('*PREFIX*library_inbox_state', [
+                'user_id'=>$uid, 'item_id'=>$id, 'revision'=>$revision, 'state'=>$state,
+                'until_at'=>$state==='deferred' ? $now+86400 : 0, 'created_at'=>$now,
+            ], ['user_id','item_id']);
             $this->db->commit();
         } catch (\Throwable $e) { $this->db->rollBack();throw $e; }
     }
