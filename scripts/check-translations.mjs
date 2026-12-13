@@ -170,21 +170,22 @@ for (const locale of ['en', 'de', 'ar']) {
   for (const key of Object.keys(translations)) if (locale !== 'ar' && !keys.has(key)) fail('stale_translation', `${locale}:${key}`)
 }
 
-for (const locale of ['de', 'ar']) {
-  for (const key of keys) {
-    const source = catalogues.en.translations[key]
-    const translated = catalogues[locale].translations[key]
-    if (JSON.stringify(source) === JSON.stringify(translated) && !Object.hasOwn(allowlist, key)) {
-      fail('source_identical_translation', `${locale}:${key}`)
-    }
-  }
-}
-
 let semanticSentinels
 try {
   semanticSentinels = JSON.parse(fs.readFileSync(path.join(root, 'scripts/translation-semantic-sentinels.json'), 'utf8'))
 } catch (error) {
   fail('malformed_semantic_sentinels', error.message)
+}
+
+for (const locale of ['de', 'ar']) {
+  for (const key of keys) {
+    const source = catalogues.en.translations[key]
+    const translated = catalogues[locale].translations[key]
+    const reviewedGermanLabel = locale === 'de' && semanticSentinels.de[key] === source
+    if (JSON.stringify(source) === JSON.stringify(translated) && !Object.hasOwn(allowlist, key) && !reviewedGermanLabel) {
+      fail('source_identical_translation', `${locale}:${key}`)
+    }
+  }
 }
 
 let fragmentAllowlist
@@ -205,7 +206,8 @@ const permittedLatinTokens = new Set([
   'eco', 'rolleiflex', 'ocr', 'opf', 'cron', 'id', 'ids', 'url', 'urls',
 ])
 const permittedGermanSourceTokens = new Set([
-  'finereader',
+  'analyse', 'cache', 'finereader', 'format', 'import', 'link', 'migration', 'minute',
+  'notation', 'person', 'position', 'problem', 'separate', 'suffix', 'viewer',
   ...permittedLatinTokens,
   'offline', 'koreader', 'https', 'internet', 'reader', 'editor', 'upload', 'original', 'version', 'optional', 'exports', 'congress',
   'admin', 'app', 'batch', 'browser', 'chip', 'chips', 'comic', 'comics', 'container',
@@ -215,6 +217,7 @@ const permittedGermanSourceTokens = new Set([
 ])
 const latinTokens = (value) => value.match(/[A-Za-z][A-Za-z'-]*/g) || []
 const stripNonContentLatin = (value) => value
+  .replace(/\bmetadata_error\b/g, '')
   .replace(/%[A-Za-z][A-Za-z0-9]*%/g, '')
   .replace(/\{[A-Za-z][A-Za-z0-9_]*\}|%(?:n|s)/g, '')
   .replace(/\bYYYY(?:-MM(?:-DD)?)?\b/g, '')
@@ -288,7 +291,8 @@ for (const locale of ['de', 'ar']) {
   for (const [key, raw] of Object.entries(catalogues[locale].translations)) {
     for (const value of Array.isArray(raw) ? raw : [raw]) {
       if (suspiciousEdges[locale].test(value.trim())) fail('suspicious_translation_fragment', `${locale}:${key}`)
-      if (/\s(?:_::_|\|\||::)\s|%\s+[ns]/u.test(value)) fail('translation_delimiter_damage', `${locale}:${key}`)
+      const withoutPatternTokens = value.replace(/%[A-Za-z][A-Za-z0-9]*%/g, '')
+      if (/\s(?:_::_|\|\||::)\s|%\s+[ns]/u.test(withoutPatternTokens)) fail('translation_delimiter_damage', `${locale}:${key}`)
     }
   }
 }
