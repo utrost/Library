@@ -94,3 +94,26 @@ it('reports the end when all books at the saved position have been reviewed', as
   expect(request.mock.calls.map(call => call[2].before)).toEqual([100, 50])
   expect(window.location.search).not.toContain('resumeIncoming')
 })
+
+it('shows the part number cleared by a series change before approval', async () => {
+  const id = 'a'.repeat(32)
+  window.history.replaceState({}, '', '/apps/library/?curation=1&curationTab=jobs&curationJob=' + id)
+  const seriesRow = {
+    ...row(1), status: 'ready', names: { series: { 4: 'Original series', 7: 'New series' } },
+    before: { links: { series: 4, part: '2.5' } },
+    proposed: { links: { series: 7, part: '' } },
+  }
+  request.mockResolvedValue({
+    id, status: 'review', spec: { field: 'series' }, count: 2, prepared: 2, page: 1,
+    counts: [{ status: 'ready', n: 2 }],
+    rows: [seriesRow, { ...seriesRow, id: 2, before: { links: { series: 4, part: '' } } }],
+  })
+  const w = create()
+  await flushPromises()
+  const [changedPart, emptyPart] = w.findAll('#organisation-receipt tbody tr')
+  expect(changedPart.text()).toContain('Part in series')
+  const comparisons = changedPart.findAll('.field-change')
+  expect(comparisons[0].text()).toMatch(/Original series.*New series/)
+  expect(comparisons[1].text()).toMatch(/Clear.*Before: 2.5.*After: —/)
+  expect(emptyPart.findAll('.field-change')).toHaveLength(1)
+})
