@@ -209,7 +209,7 @@ final class CurationPortabilityService {
         $uid=$job['user_id'];$kind=$row['kind'];
         if (isset(ReadingArchive::ADAPTERS[$kind])) return $this->reading->review($uid,$kind,$d,$review)['target'];
         if ($kind==='author') {
-            $author=$this->authors->create($uid,$this->text($d,'display_name',255));
+            $author=$this->authors->create($uid,$this->text($d,'display_name',255), requireLinkedBooks: true);
             $this->authors->update($uid,(int)$author['id'],(int)$author['revision'],['display_name'=>$d['display_name'],'sort_name'=>$this->text($d,'sort_name',255),'given_name'=>$this->text($d,'given_name',255),'family_name'=>$this->text($d,'family_name',255),'biography'=>$this->text($d,'biography',10000)],isset($d['portrait']) ? $this->image($d['portrait']) : null);
             return (int)$author['id'];
         }

@@ -26,6 +26,15 @@ Choose the destination shelf. You can use its top level, open an existing subfol
 
 A **Source cleanup pending** result means the destination was verified and linked. Inspect the paths before choosing **Retry**. **Review undo** prepares a move back to the original folder for a completed book and checks for later changes or collisions. Removing a book from the move or undoing it leaves its folder in place.
 
+## Restore curation into another account or installation
+
+1. On the source account, finish author and series linking. In **Review and organise → Curation archives**, choose **Prepare curation archive**, then **Download archive**. Pause edits during export if you need the records to describe the same point in time.
+2. On the destination, back up Nextcloud before applying changes. Copy the books and linked note documents into Files, recreate the shelf paths and scan them. Library matches books against the destination catalogue using path and file size. Missing or ambiguous matches appear as conflicts.
+3. Choose **Review an archive to restore** and select the downloaded file. An interrupted upload can resume with the same file. Inspect the proposed changes, including covers and assignments. Skip any ready rows you want to keep as they are.
+4. Choose **Restore reviewed records** and confirm. Check the applied, skipped and conflicting rows. To retry a missing book, add it to Files, scan its shelf and review a new restore. For an indexing pause, finish linking in **Library Settings → Background jobs**, then resume the existing job.
+
+The archive carries corrected metadata, author profiles and portraits, ordered lists, saved searches, covered preferences and retained change history. Version 3 also includes supported reading checkpoints. The manifest lists its coverage and exclusions. Keep a full Nextcloud backup for disaster recovery, including publication and note files, sharing configuration and original Undo history. Deleting a restore job removes its staging data; changes already applied remain. [Archive coverage](curation-alpha6.md#portable-curation-archives) · [Reading checkpoints](reading-state.md)
+
 ## Fresh install and first scan
 
 Library currently supports Nextcloud 33–35. Runtime smoke coverage used versions 33.0.9, 34.0.4 and 35.0.0. A Nextcloud administrator installs the packaged archive into the server's `custom_apps` directory and enables it with `occ app:enable library`; the [README install section](../README.md#install) contains the command-line example. Confirm that **Library** appears in the app navigation before asking users to configure folders.

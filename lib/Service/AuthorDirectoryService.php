@@ -65,13 +65,19 @@ final class AuthorDirectoryService {
         return ['migration' => $migration, 'canEditProfile' => $author['merged_into'] === null, 'canEdit' => $author['merged_into'] === null && $migration['pending'] === 0 && $migration['failed'] === 0, 'author' => $author, 'books' => array_slice($rows, 0, 50), 'bookCount' => (int)$total['n'], 'matchingCount' => (int)$count['n'], 'hasNext' => count($rows) > 50, 'page' => $page];
     }
     /** Explicit creation allows homonyms; no automatic name-based reuse. */
-    public function create(string $uid, string $name): array {
+    public function create(string $uid, string $name, bool $requireLinkedBooks = false): array {
         $values = AuthorIdentity::name($name) + ['user_id' => $uid, 'revision' => 1,
             'field_sources' => json_encode(['display_name' => 'manual', 'sort_name' => 'manual'], JSON_THROW_ON_ERROR)];
         $this->db->beginTransaction();
         try {
             $this->db->insertIfNotExist('*PREFIX*library_author_state', ['user_id' => $uid, 'updated_at' => 0], ['user_id']);
             $this->db->executeStatement('UPDATE *PREFIX*library_author_state SET updated_at=? WHERE user_id=?', [time(), $uid]);
+            if ($requireLinkedBooks && $this->rows(
+                'SELECT id FROM *PREFIX*library_items WHERE user_id=? AND author_sync_status IN (?,?) LIMIT 1',
+                [$uid, AuthorStorageService::PENDING, AuthorStorageService::FAILED]
+            )) {
+                throw new \OCA\Library\Exception\AuthorMigrationPendingException();
+            }
             $q = $this->db->getQueryBuilder();
             $q->insert('library_authors')->values(array_map(fn($v) => $q->createNamedParameter($v), $values))->executeStatement();
             $id = (int)$this->db->lastInsertId('library_authors');
