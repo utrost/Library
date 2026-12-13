@@ -1,56 +1,26 @@
 # App Store listing
 
-Status: `0.3.0` is published in the [Nextcloud App Store Stable channel](https://apps.nextcloud.com/apps/library). Its exact signed archive passed the NC33–35 fresh-install and populated-upgrade matrix. The screenshots use disposable fixture data.
-App version: 0.3.0.
-Compatibility: Nextcloud 33–35.
+## Draft for Library 0.5.0
+
+This draft targets Nextcloud 33–35. The current [stable Store listing](https://apps.nextcloud.com/apps/library) is for 0.3.0.
 
 ## Short description
 
-Publication catalogue for EPUB, PDF and CBZ files stored in Nextcloud Files.
+Catalogue, read and organise publications stored in Nextcloud Files.
 
 ## Full description
 
-Library is a Nextcloud app for people who keep books, comics, magazines, papers or other digital publications in ordinary Nextcloud folders and want a catalogue view on top of those files.
+Build a searchable catalogue from the folders where you already keep your books, comics, magazines and papers. Browse covers, switch to a list, follow an author or series, and save filters and private reading lists. Share a shelf or selected books with another Nextcloud user for read-only access.
 
-It indexes selected folders, keeps the original files in Nextcloud Files, extracts and stores useful publication metadata, and presents the collection as a searchable cover-first catalogue. Users can browse by title, author, series, genre, publication or year, edit catalogue metadata, review weak or conflicting scanner results, save custom views, and hand files off to the existing Nextcloud viewer or download action.
+Read supported EPUBs, PDFs and comics in your browser and return to your saved place. Connect an external reader through private OPDS, opt in to KOReader progress sync or open supported books in RustReader.
 
-Library does not replace Nextcloud Files. It adds publication-oriented browsing and cleanup workflows while preserving file ownership and storage in Nextcloud.
-
-## Current scope
-
-Included in the 0.3 stable release:
-
-- user-configured library roots;
-- private reading lists with ordering and notes;
-- account-private author, series and genre identities, author profiles, reviewed book moves and merges, changed-import review and conditional Undo;
-- filename/path metadata suggestions, saved rules, preview, per-book approval and Apply/Undo;
-- optional duplicate suggestions and explicit review decisions;
-- scheduled incremental scans with periodic full reconciliation;
-- private cover thumbnails and catalogue optimizations for large collections;
-- background scanning for EPUB, PDF and CBZ collections;
-- catalogue search, sorting, filters and paginated cover views;
-- one-save book editing for publication fields, linked authors, series, genres, rating, dates, subjects, classifications and descriptions; separate workflow status, favorites and comments;
-- review flows for weak metadata, scanner conflicts, missing files and metadata extraction errors;
-- corrected-metadata export and import preview/apply;
-- safe handoff to existing Nextcloud viewers, Show in Files and Download source actions;
-- confirmed book deletion through Nextcloud, with shared OPF retention and protected-root checks;
-- a reversible To delete state for books on read-only mounts, with a review queue and no source-file change.
-
-Outside the planned 0.3 scope:
-
-- built-in EPUB, PDF or comic reader (Library does not provide a built-in reader);
-- page-position sync, annotations or reading statistics;
-- OCR or full-text document search;
-- internet metadata lookup;
-- OPDS, Kobo or Kindle sync;
-- AI classification;
-- shared/admin-managed library roots.
+Review metadata from the file, its name or a provider lookup. Apply the fields you choose to the catalogue. A separate preview lets you write selected fields to eligible EPUBs and PDFs on writable local storage, with retained originals and guarded recovery. Administrators can monitor scanning and other background jobs. [Reader and storage limits](reader-compatibility.md) · [User and admin guide](user-guide.md)
 
 ## Privacy statement
 
 Library runs inside the user's Nextcloud instance. Source publication files remain in Nextcloud Files. The app stores catalogue indexes, extracted metadata, user edits, scan state and saved collection settings in app-owned Nextcloud database tables.
 
-The app does not contact external metadata services, upload publication files to third-party services, or send telemetry. Any remote access, backups, logging or sharing behavior is governed by the hosting Nextcloud instance and its installed apps.
+When a user runs a metadata lookup, Library sends the search terms to the selected provider. With PDF OCR configured, a user can send a working copy to the configured FineReader workflow. Access to shared publications follows the corresponding Nextcloud permissions.
 
 ## Support URL
 
@@ -60,25 +30,16 @@ https://github.com/utrost/Library/issues
 
 Bug reports are most useful when they include the app version, Nextcloud version, file type, expected behavior, actual behavior and any visible scan or browser-console error.
 
-## Screenshot checklist
+## Approved 0.5.0 screenshots
 
-Prepared screenshots for owner review:
+These English-language captures use six original sample EPUBs on a disposable Nextcloud 34.0.4 instance. The installed signed archive was `library-0.5.0-rc.5.tar.gz` (SHA-256 `7592205f8cbf1c524071f8996829d4414a09c130662e7fc6f1d9a3fe7d19ada7`).
 
-Capture from the exact signed RC on disposable Nextcloud 34.0.4 using the public Gutenberg fixture and a synthetic metadata tutorial file. Verify every refreshed image is below 2 MiB and contains no real-library filenames or credentials:
+| Screenshot | What it shows |
+|---|---|
+| [Catalogue](images/store-0.5.0/catalogue.png) | Cover gallery, active EPUB filter, search and sorting |
+| [Book details](images/store-0.5.0/details.png) | Publication metadata, edit action and reading actions |
+| [Authors](images/store-0.5.0/authors.png) | Author directory with linked book previews |
+| [Settings](images/store-0.5.0/settings.png) | Configured shelf and scan controls |
+| [Mobile filters](images/store-0.5.0/mobile-filters.png) | Expanded filter panel at phone width |
 
-1. [Catalogue](images/appstore-catalogue.png)
-2. [Publication details](images/appstore-details.png)
-3. [Authors and linked book previews](images/appstore-authors.png)
-4. [Metadata extraction and live preview](images/appstore-inference.png)
-5. [Per-file pattern assignment](images/appstore-inference-worklist.png)
-6. [Scan progress and configured shelf](images/first-library/03-scan-complete.png)
-
-[Capture provenance and reproduction](images/first-library/README.md).
-
-Before uploading, verify that no real filenames, private folder names, user names, server names or credentials are visible.
-
-The five screenshot URLs in `appinfo/info.xml` target `v0.3.0`; all were verified against the tagged PNGs after publication.
-
-## Release notes
-
-Library 0.3 is the first stable App Store release for Nextcloud 33–35. It adds reviewed author and series organization to publication catalogue browsing and metadata cleanup for files already stored in Nextcloud. Source files remain in Files, metadata import requires preview before apply, and reader behavior is delegated to the installed Nextcloud viewer stack. The [GitHub release](https://github.com/utrost/Library/releases/tag/v0.3.0) contains the signed archive and verification artifacts.
+The [README gallery](../README.md#a-look-inside) shows four additional screenshots supplied by the reporter. The reporter approved all five Store images on 13 December 2026 for [issue #44](https://github.com/utrost/Library/issues/44). During final packaging, pin the screenshot URLs in `appinfo/info.xml` to the final tag. The published 0.3.0 listing uses its [historical capture set](images/first-library/README.md).

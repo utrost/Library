@@ -4,17 +4,17 @@ Browse, organise and improve the books, comics, magazines and papers you already
 
 Library is an open-source Nextcloud app ([AGPL-3.0-or-later](LICENSE)) with a searchable cover gallery, author/series/genre browsing, private reading lists and tools for reviewing messy metadata. Nextcloud Files remains the canonical storage: a file-ID-based index connects your existing files to the catalogue.
 
-![Library catalogue with English Project Gutenberg books](docs/images/appstore-catalogue.png)
+![A shelf of photography manuals in Covers view, with a folder filter, search and sorting controls](docs/screenshots/0.5.0-rc.5/catalogue.png)
 
-Current release: [`0.3.0`](https://github.com/utrost/Library/releases/tag/v0.3.0). It supports Nextcloud 33–35 and includes responsive title/description search on large catalogues. See [release status](RELEASE.md) and the [verification record](docs/release-verification.md).
+## Library 0.5.0 release preview
 
-## Development status
+Library 0.5.0 is in release preparation for Nextcloud 33–35. The screenshots on this page show **0.5.0-rc.5**. The stable App Store version is **0.3.0**. [Stable download](https://github.com/utrost/Library/releases/tag/v0.3.0) · [GitHub releases and candidates](https://github.com/utrost/Library/releases)
 
-The stable App Store release is **0.3.0**. The **0.5.0-rc.4** GitHub candidate adds support for selected fixed-layout EPUB pages, reviewed RustReader annotation import, and background job status and scheduling. [Download the signed candidate](https://github.com/utrost/Library/releases/tag/v0.5.0-rc.4)
+- **Read in Library.** Open supported EPUBs, PDFs and comics in the browser. Reopen an EPUB to continue at your saved passage. For external readers, use the private OPDS catalogue, optional KOReader progress sync or RustReader integration. [Reader guide](docs/reader-compatibility.md)
+- **Review and apply metadata.** Search providers by title, author or ISBN. Review suggestions before applying them to the catalogue. A separate file-sync preview lets you choose which fields to write to eligible EPUBs and PDFs on writable local storage. [User and admin guide](docs/user-guide.md)
+- **Share a shelf or selected books.** Recipients can browse the shared catalogue by author, series or genre and read books while they have access through Nextcloud Files.
 
-The 0.5 candidate includes built-in EPUB, PDF and comic readers. Choose **Open** on an owned EPUB or **Read in Library** on a shared EPUB, then **Reading appearance** to adjust type, spacing or theme. Reopen the book with the same account to continue at your saved passage. Personal settings include OPDS access for external readers and optional KOReader progress sync. [Reader guide](docs/reader-compatibility.md) · [Tested reading apps](docs/reader-device-compatibility.md)
-
-See the [implementation and acceptance ledger](docs/0.4-implementation-status.md), [feature limits and recovery contract](docs/curation-alpha6.md), and [human test handbook](docs/human-test-handbook.md). Release screenshots describe their tagged package; development screenshots use disposable data.
+[Changelog](CHANGELOG.md) · [Release verification](docs/release-verification.md) · [Tested reading apps](docs/reader-device-compatibility.md)
 
 ## What it does
 
@@ -35,19 +35,17 @@ See the [implementation and acceptance ledger](docs/0.4-implementation-status.md
 The app has safe user-facing diagnostics for scan and metadata problems. Server logs keep the technical detail.
 ## A look inside
 
-**Book details:** title, metadata, cover actions and linked authors in one editor. Changes to book metadata remain a draft until saved.
+**Authors.** Each directory entry shows its book count and linked cover previews. Select an author to browse their books, or open a title directly.
 
-![Current Book details editor for a Gutenberg publication](docs/images/appstore-details.png)
+![Authors directory with counts and linked books beside each author](docs/screenshots/0.5.0-rc.5/authors.png)
 
-**Authors:** browse names and their books, sort the directory and open a profile or book directly.
+**Book details.** Check the edition, publisher, language and format before opening a book. Use **Edit details** to correct its catalogue record or **Find book details** to look up an edition.
 
-![Author directory with linked Gutenberg book previews](docs/images/appstore-authors.png)
+![Book details for The Sufferings of Young Werther with edition information, metadata lookup and reader actions](docs/screenshots/0.5.0-rc.5/book-details.png)
 
-**Extract metadata:** assign a pattern to each file or matching group, then preview and approve selected fields together. See the [extraction guide](docs/extracting-metadata.md).
+**EPUB reader.** Open **Contents** to jump to a section or use the arrows to turn to the next one. **Reading appearance** lets you adjust the text, and **Back to results** returns you to the catalogue.
 
-![Per-file filename metadata extraction worklist](docs/images/appstore-inference-worklist.png)
-
-Screenshots were captured on an isolated Nextcloud 34 instance, using the [English Gutenberg examples](docs/gutenberg-example-books.md) and a synthetic filename-extraction example. [Capture details and reproduction](docs/images/first-library/README.md).
+![The translator’s introduction in the EPUB reader, with contents, section navigation and reading appearance controls](docs/screenshots/0.5.0-rc.5/epub-reader.png)
 
 ## Your first library
 
@@ -58,13 +56,13 @@ Screenshots were captured on an isolated Nextcloud 34 instance, using the [Engli
 
 Follow [Your first library](docs/first-library.md) for a screenshot walkthrough. The walkthrough covers reader and storage limits, magazine naming rules and returning to a saved passage.
 
-## Stable 0.3 scope
+## Your files and backups
 
 Library keeps source files in place. Scans and edits write to Library-owned tables and metadata records. Metadata import has a preview step before anything is applied.
 
 The explicit **Delete book** action removes the selected source file through Nextcloud; normal scanning and metadata editing do not rewrite it. Corrected-metadata export is a **partial export**, not a backup of lists, author profiles or all relationships. Use the [backup and recovery guide](docs/recovery.md) to preserve the complete Library state.
 
-Outside 0.3: a built-in reader, reading-position sync or annotations, OCR/full-text document search, internet metadata lookup, OPDS/device sync, AI classification and shared/admin-managed roots.
+In 0.5, you can separately approve a metadata write to an eligible source file. Review the file-sync preview and retain a backup before applying bulk edits. [File-sync and recovery guidance](docs/user-guide.md)
 
 ## Install
 
