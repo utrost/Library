@@ -83,3 +83,53 @@ concurrency, cross-version/database and manual accessibility acceptance remains
 open in the linked issues; this is not a claim that the bulk epic is complete.
 
 Current status: alpha.5 now includes single-book provenance/Undo and Open Library covers; see [the installed checkpoint](lookup-editor-covers-alpha5.md). Google cover persistence and provider-policy acceptance remain open.
+
+## Signed RC5 acceptance
+
+On 2026-12-13, the published RC5 archive passed SHA-256 verification and
+Nextcloud’s app integrity check.
+
+Archive SHA-256 `7592205f8cbf1c524071f8996829d4414a09c130662e7fc6f1d9a3fe7d19ada7`.
+[Signed RC5 release](https://github.com/utrost/Library/releases/tag/v0.5.0-rc.5).
+
+On Bob, the
+50-book integration, provider fault checks and separate-process worker test
+passed on disposable Nextcloud 34.0.4 with MariaDB. The worker test confirmed
+that a second process respects an active lease, a third process reclaims an
+expired lease and the first process’s late response cannot overwrite its result.
+
+Apply reported conflicts for a replacement at the same path and a deleted EPUB,
+while another approved book applied successfully. The scanner reused the
+catalogue record for the replacement, and the old approval remained invalid.
+The unselected book and remaining source bytes were unchanged. On the SQLite
+sharing instance, a read-only Library recipient could download the shared book.
+One-book lookup, receipt access and batch creation returned private `404`
+responses to that recipient in Chromium, Firefox and mobile Chromium. The
+tests used synthetic data and made zero public provider requests.
+
+In the same three browser projects, setup restored the saved provider, showed
+provider-specific fields and sent no batch request before **Find matches**.
+The intercepted request contained the exact selected book ID and approved
+field choice. The review journeys exercised catalogue, shelf, collection and
+list entry, Back navigation, edition paging and grouped Apply and Undo.
+
+Six instrumented service runs on disposable MariaDB selected 50 synthetic EPUBs
+in a 100,000-book catalogue. The first run starts after Nextcloud boots and the
+catalogue is seeded. The measurements cover time in the service, with SQL
+profiling enabled. Cold database start, HTTP transport and external provider
+latency remain outside this measurement.
+
+| Operation | First run maximum | Repeat median | Overall maximum | Max SQL queries |
+| --- | ---: | ---: | ---: | ---: |
+| Create 50-book run | 259.53 ms | 188.09 ms | 259.53 ms | 464 |
+| Read 50-row status | 5.45 ms | 5.51 ms | 5.74 ms | 2 |
+| History | 0.89 ms | 0.92 ms | 1.01 ms | 2 |
+| Save field selection | 27.34 ms | 28.06 ms | 52.14 ms | 5 |
+| Apply ten approved books | 641.14 ms | 590.19 ms | 663.60 ms | 534 |
+| Undo ten applied books | 569.85 ms | 521.82 ms | 569.85 ms | 463 |
+
+The largest status response was 1,257,658 bytes. Peak PHP allocation was
+52,908,032 bytes. Grouped Apply and Undo each took five service calls for
+50 rows. The browser test sent ten rows and then one to process eleven books. The [lookup handbook](bulk-metadata-lookup.md#local-verification)
+lists the disposable repro steps. Full release acceptance is tracked in
+[#187](https://github.com/utrost/Library/issues/187).

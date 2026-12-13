@@ -194,6 +194,60 @@ $service->control($uid,$job2['id'],'delete');
 rejects(OutOfBoundsException::class,fn()=>$service->get($uid,$job2['id']));
 $service->control($uid,$job['id'],'delete');
 
+// Every reviewed row stays bound to its live Files identity, even for identical editions.
+$mutationFolder = $home->newFolder('LookupMutationFixtures');
+$mutationContent = $source->getContent();
+foreach (['replaced', 'deleted', 'unchanged', 'unselected'] as $name) {
+    $mutationFolder->newFile($name . '.epub', $mutationContent);
+}
+$rootService = \OC::$server->get(RootService::class);
+$scanner = \OC::$server->get(LibraryScanner::class);
+$mutationRoot = $rootService->saveRoot($uid, '/LookupMutationFixtures', 'Lookup file identity fixture', true);
+check($scanner->scan($uid, $mutationRoot['id'])['errors'] === [], 'file identity fixture scans');
+$result = $db->executeQuery('SELECT i.id, f.cached_path FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id WHERE i.user_id=? AND f.root_id=?', [$uid, $mutationRoot['id']]);
+$mutationIds = [];
+foreach ($result->fetchAll() as $row) {
+    $mutationIds[basename($row['cached_path'], '.epub')] = (int)$row['id'];
+}
+$result->closeCursor();
+check(count($mutationIds) === 4, 'identical editions index as independent source files');
+$mutationSelection = [$mutationIds['replaced'], $mutationIds['deleted'], $mutationIds['unchanged']];
+$mutationJob = $service->create($uid, $mutationSelection, 'openlibrary', ['publisher'], 'missing');
+foreach ($mutationSelection as $_) {
+    check($service->advance(), 'file identity fixture searches selected edition');
+}
+foreach ($mutationSelection as $id) {
+    review($service, $uid, $mutationJob['id'], $id, 'choose', ['editionId' => 'OL1M']);
+    check($service->advance(), 'file identity fixture compares selected edition');
+    review($service, $uid, $mutationJob['id'], $id, 'select', ['fields' => ['publisher']]);
+}
+$original = $mutationFolder->get('replaced.epub');
+$originalId = $original->getId();
+$original->delete();
+$replacement = $mutationFolder->newFile('replaced.epub', $mutationContent);
+check($replacement->getId() !== $originalId, 'replacement has the same path and bytes but a different Files identity');
+$mutationFolder->get('deleted.epub')->delete();
+$applied = $service->applySelected($uid, $mutationJob['id']);
+check(array_column($applied['outcomes'], 'status', 'id') === [
+    $mutationIds['replaced'] => 'conflict', $mutationIds['deleted'] => 'conflict', $mutationIds['unchanged'] => 'applied',
+], 'replaced and deleted sources fail closed independently of the unchanged source');
+check($items->findItem($uid, $mutationIds['unchanged'])['publisher'] === 'Example Press'
+    && $items->findItem($uid, $mutationIds['unselected'])['publisher'] === '', 'only the unchanged selected book receives a publisher');
+check($replacement->getContent() === $mutationContent && !$mutationFolder->nodeExists('deleted.epub')
+    && $mutationFolder->get('unchanged.epub')->getContent() === $mutationContent, 'Apply preserves the test files and never recreates a deleted source');
+check($scanner->scan($uid, $mutationRoot['id'])['errors'] === [], 'rescan indexes the replacement');
+$result = $db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id WHERE i.user_id=? AND f.file_id=?', [$uid, $replacement->getId()]);
+$replacementId = (int)$result->fetchOne();
+$result->closeCursor();
+check($replacementId === $mutationIds['replaced'], 'scanner relinks the catalogue record to the replacement at the same path');
+$retryAfterRelink = $service->applySelected($uid, $mutationJob['id']);
+check(array_column($retryAfterRelink['outcomes'], 'status', 'id')[$replacementId] === 'conflict'
+    && $items->findItem($uid, $replacementId)['publisher'] === '', 'the rejected approval stays stale after the scanner relinks the catalogue record');
+$service->control($uid, $mutationJob['id'], 'delete');
+$service->control($uid, $mutationJob['id'], 'delete_receipts');
+$rootService->deleteRoot($uid, $mutationRoot['id']);
+$mutationFolder->delete();
+
 // Retry limits, stale worker recovery and decisions made during provider I/O.
 $retry=$service->create($uid,[$ids[9]],'openlibrary',['publisher'],'missing');
 $cache->failure='rate_limited';
