@@ -21,7 +21,7 @@ New history is private, paginated in groups of 30 and retained for 180 days. New
 
 ## Portable curation archives
 
-**Curation archives** prepares a version 2 NDJSON archive in the background. Source IDs are archive-local references, never destination authorization. Exports capture records as the worker visits them; pause editing during export if a consistent account backup is required. This is not a transactional database snapshot. Export refuses pending or failed author/series indexing so it cannot silently omit assignments. Let background indexing finish and resolve indexing errors before retrying. A restore interrupted by author indexing pauses with an explicit reason and retains completed records.
+**Curation archives** prepares an NDJSON archive in the background. Alpha.6 exports used version 2. RC5 writes version 3 and accepts both versions. Version 3 adds [reading checkpoints](reading-state.md). Source IDs are archive-local references, never destination authorization. Exports capture records as the worker visits them; pause editing during export if a consistent account backup is required. This is not a transactional database snapshot. Export refuses pending or failed author/series indexing so it cannot silently omit assignments. Let background indexing finish and resolve indexing errors before retrying. A restore interrupted by author indexing pauses with an explicit reason and retains completed records.
 
 Included:
 

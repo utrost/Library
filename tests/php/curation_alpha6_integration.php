@@ -73,9 +73,15 @@ if ($mode==='archive-indexing') {
   $paused=$archives->show($uid,$job['id']);check($paused['status']==='paused' && $paused['error']==='catalogue_indexing','unfinished indexing pauses restore with an actionable reason');
   check($paused['rows'][0]['status']==='ready','indexing pause preserves the approved record for retry');
   check((int)$db->executeQuery('SELECT COUNT(*) FROM *PREFIX*library_authors WHERE user_id=? AND display_name=?',[$uid,$name])->fetchOne()===0,'indexing pause rolls back partial author creation');
-  $db->executeStatement('UPDATE *PREFIX*library_items SET author_sync_status=? WHERE user_id=? AND id=?',[$original['author_sync_status'],$uid,$id]);$archives->control($uid,$job['id'],'resume');
+  $db->executeStatement('UPDATE *PREFIX*library_items SET author_sync_status=? WHERE user_id=? AND id=?',[\OCA\Library\Service\AuthorStorageService::FAILED,$uid,$id]);
+  $archives->control($uid,$job['id'],'resume');
   for($n=0;$n<100 && $archives->show($uid,$job['id'])['status']==='applying';$n++)$archives->advance();
-  check($archives->show($uid,$job['id'])['status']==='complete','restore resumes after indexing completes');
+  $paused=$archives->show($uid,$job['id']);
+  check($paused['status']==='paused' && $paused['error']==='catalogue_indexing' && $paused['rows'][0]['status']==='ready','failed linking keeps the reviewed author available for retry');
+  $db->executeStatement('UPDATE *PREFIX*library_items SET author_sync_status=? WHERE user_id=? AND id=?',[\OCA\Library\Service\AuthorStorageService::CONFLICT,$uid,$id]);
+  $archives->control($uid,$job['id'],'resume');
+  for($n=0;$n<100 && $archives->show($uid,$job['id'])['status']==='applying';$n++)$archives->advance();
+  check($archives->show($uid,$job['id'])['status']==='complete','restore resumes when only an imported change needs review');
   check((int)$db->executeQuery('SELECT COUNT(*) FROM *PREFIX*library_authors WHERE user_id=? AND display_name=?',[$uid,$name])->fetchOne()===1,'resumed author is created exactly once');
  }finally{
   foreach($original as $column=>$value)$db->executeStatement('UPDATE *PREFIX*library_items SET '.$column.'=? WHERE user_id=? AND id=?',[$value,$uid,$id]);
