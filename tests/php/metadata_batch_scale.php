@@ -30,8 +30,31 @@ $count=(int)$read('SELECT COUNT(*) AS n FROM *PREFIX*library_items WHERE user_id
 if($count!==100000) throw new RuntimeException('Expected 100k catalogue');
 $service=\OC::$server->get(MetadataBatchService::class);$items=\OC::$server->get(ItemService::class);$ids=array_map('intval',array_column($books,'id'));
 foreach($ids as $id) $items->updateItem($uid,$id,['publisher'=>'','description'=>'']);
+$sqlConfiguration = null;
+if (getenv('LIBRARY_LOOKUP_PROFILE_SQL') === '1') {
+    require_once '/tmp/library-performance-sql-profiler.php';
+    $sqlConfiguration = libraryBenchmarkConnection()->getConfiguration();
+}
 for($run=0;$run<6;$run++) {
-    $measure=static function(string $name,callable $work) use($run): mixed { $start=hrtime(true);$result=$work();echo json_encode(['case'=>$name,'run'=>$run,'ms'=>round((hrtime(true)-$start)/1e6,2),'peakBytes'=>memory_get_peak_usage(true)],JSON_THROW_ON_ERROR),"\n";return $result; };
+    $measure = static function (string $name, callable $work) use ($run, $sqlConfiguration): mixed {
+        $previousLogger = $sqlConfiguration?->getSQLLogger();
+        $logger = $sqlConfiguration === null ? null : new LibraryBenchmarkSql();
+        $sqlConfiguration?->setSQLLogger($logger);
+        memory_reset_peak_usage();
+        $start = hrtime(true);
+        try {
+            $result = $work();
+            $sample = ['case' => $name, 'run' => $run, 'ms' => round((hrtime(true) - $start) / 1e6, 2), 'peakBytes' => memory_get_peak_usage(true)];
+            if ($logger !== null) {
+                $sample['sqlQueries'] = $logger->count;
+                $sample['sqlMs'] = round($logger->ms, 2);
+            }
+            echo json_encode($sample, JSON_THROW_ON_ERROR), "\n";
+            return $result;
+        } finally {
+            $sqlConfiguration?->setSQLLogger($previousLogger);
+        }
+    };
     $job=$measure('create_50',fn()=>$service->create($uid,$ids,'openlibrary',['publisher','description'],'missing'));
     $payload=json_decode($read('SELECT payload FROM *PREFIX*library_lookup_jobs WHERE id=?',[$job['id']])[0]['payload'],true);
     foreach($payload['rows'] as &$row) {
