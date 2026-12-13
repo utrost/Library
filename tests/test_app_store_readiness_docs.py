@@ -123,23 +123,20 @@ def test_published_app_store_listing_has_reviewer_sections_and_public_scope():
     for heading in [
         "## Short description",
         "## Full description",
-        "## Current scope",
         "## Privacy statement",
         "## Support URL",
-        "## Screenshot checklist",
-        "## Release notes",
+        "## Approved 0.5.0 screenshots",
     ]:
         assert heading in listing
 
-    for phrase in [
-        "Nextcloud 33–35",
-        "does not contact external metadata services",
-        "does not provide a built-in reader",
-        "no real filenames, private folder names, user names, server names or credentials",
-    ]:
+    for phrase in ["Nextcloud 33–35", "metadata lookup", "read-only access", "EPUBs, PDFs and comics"]:
         assert phrase in listing
-
-    assert "Library 0.3 is the first stable App Store release for Nextcloud 33–35" in listing
+    screenshots = ET.parse(ROOT / "appinfo/info.xml").getroot().findall("screenshot")
+    assert len(screenshots) == 5
+    for image in screenshots:
+        prefix = "https://raw.githubusercontent.com/utrost/Library/v0.5.0/"
+        assert image.text.startswith(prefix)
+        assert (ROOT / image.text.removeprefix(prefix)).is_file()
 
 
 def test_app_store_public_surfaces_do_not_expose_internal_names_or_paths():
