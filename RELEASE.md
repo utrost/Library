@@ -1,5 +1,9 @@
 # Release process
 
+## 0.5.0 stable
+
+Back up the database, configuration, installed app and Library appdata together before upgrading from 0.3.0 or a release candidate. Keep your source files in the backup set. Rollback requires the matching backup. The regular GitHub release includes the signed archive, checksum, signature, SPDX inventory, provenance and exact-package verification record. [Release downloads](https://github.com/utrost/Library/releases/tag/v0.5.0)
+
 ## 0.5.0-rc.4 GitHub candidate
 
 RC4 uses the same database migrations as RC3. Before testing an upgrade, back up the database, configuration, installed app and Library appdata together. The release includes the signed archive, checksum, detached signature, software inventory, provenance and verification record. [RC4 downloads](https://github.com/utrost/Library/releases/tag/v0.5.0-rc.4)
