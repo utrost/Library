@@ -80,7 +80,27 @@ final class CurationJobService {
         $job=$this->job($uid,$id);$page=max(1,min(100,$page));
         $counts=$this->rows('SELECT status,COUNT(*) AS n FROM *PREFIX*library_curation_rows WHERE job_id=? AND user_id=? GROUP BY status',[$id,$uid]);
         $rows=$this->rows('SELECT id,item_id,status,payload FROM *PREFIX*library_curation_rows WHERE job_id=? AND user_id=? ORDER BY id LIMIT 50 OFFSET '.(($page-1)*50),[$id,$uid]);
-        foreach ($rows as &$row) { $p=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);$row=['id'=>(int)$row['item_id'],'status'=>$row['status'],'title'=>$p['title'] ?? '', 'before'=>isset($p['before']) ? (in_array($job['data']['spec']['field'],['authors','genres','series','part'],true) ? ['links'=>array_intersect_key($p['before']['links'],[$job['data']['spec']['field']=>true])] : array_intersect_key($p['before'],[$job['data']['spec']['field']=>true])) : null,'proposed'=>isset($p['links']) ? ['metadata'=>$p['metadata'],'links'=>array_intersect_key($p['links'],array_flip(['authors','series','part','genres']))] : null,'error'=>$p['error'] ?? null,'undoFields'=>$p['undoFields'] ?? null,'names'=>$p['names'] ?? []]; }
+        $field = $job['data']['spec']['field'];
+        // Replacing a series can also clear the old part number.
+        $beforeFields = $field === 'series' ? ['series'=>true, 'part'=>true] : [$field=>true];
+        foreach ($rows as &$row) {
+            $p = json_decode($row['payload'], true, 64, JSON_THROW_ON_ERROR);
+            $before = null;
+            if (isset($p['before'])) {
+                $before = in_array($field, ['authors','genres','series','part'], true)
+                    ? ['links'=>array_intersect_key($p['before']['links'], $beforeFields)]
+                    : array_intersect_key($p['before'], $beforeFields);
+            }
+            $row = [
+                'id'=>(int)$row['item_id'], 'status'=>$row['status'], 'title'=>$p['title'] ?? '',
+                'before'=>$before,
+                'proposed'=>isset($p['links']) ? [
+                    'metadata'=>$p['metadata'],
+                    'links'=>array_intersect_key($p['links'], array_flip(['authors','series','part','genres'])),
+                ] : null,
+                'error'=>$p['error'] ?? null, 'undoFields'=>$p['undoFields'] ?? null, 'names'=>$p['names'] ?? [],
+            ];
+        }
         return ['id'=>$id,'status'=>$job['status'],'spec'=>$job['data']['spec'],'count'=>count($job['data']['ids']),'prepared'=>(int)$job['work_cursor'],'counts'=>$counts,'rows'=>$rows,'page'=>$page,'hasNext'=>$page*50<(int)$job['work_cursor'],'expiresAt'=>(int)$job['expires_at']];
     }
     public function list(string $uid): array { return $this->rows('SELECT id,status,created_at,expires_at FROM *PREFIX*library_curation_jobs WHERE user_id=? AND expires_at>? ORDER BY created_at DESC LIMIT 20',[$uid,time()]); }
