@@ -316,14 +316,7 @@ final class MetadataBatchService {
     public function applySelected(string $uid,string $id,?array $selection=null,bool $writeFiles=false): array {
         $this->expire();
         $job=$this->read($uid,$id); $outcomes=[];
-        if ($selection!==null) {
-            if (!array_is_list($selection) || count($selection)>50) throw new \InvalidArgumentException('invalid_selection');
-            $versions=[];
-            foreach ($selection as $chosen) {
-                if (!is_array($chosen) || !is_int($chosen['id'] ?? null) || !is_int($chosen['reviewVersion'] ?? null) || isset($versions[$chosen['id']])) throw new \InvalidArgumentException('invalid_selection');
-                $versions[$chosen['id']]=$chosen['reviewVersion'];
-            }
-        }
+        $versions = $selection === null ? null : $this->selectionVersions($selection);
         foreach ($job['payload']['rows'] as $row) {
             if ($selection!==null && !array_key_exists($row['id'],$versions)) continue;
             if ($selection!==null && $versions[$row['id']]!==(int)($row['reviewVersion'] ?? 0)) { $outcomes[]=['id'=>$row['id'],'status'=>'conflict']; continue; }
@@ -333,6 +326,46 @@ final class MetadataBatchService {
             catch (\Throwable) { $outcomes[]=['id'=>$row['id'],'status'=>'failed']; }
         }
         return ['job'=>$this->get($uid,$id),'outcomes'=>$outcomes];
+    }
+
+    /** Reuse the per-book Undo transaction so a conflict cannot block another book. */
+    public function undoSelected(string $uid, string $id, array $selection): array {
+        $versions = $this->selectionVersions($selection);
+        $rows = array_column($this->read($uid, $id)['payload']['rows'], null, 'id');
+        $outcomes = [];
+        foreach ($versions as $itemId => $version) {
+            $row = $rows[$itemId] ?? [];
+            $status = 'skipped';
+            if (($row['status'] ?? '') === 'undone') {
+                $status = 'undone';
+            } elseif (($row['status'] ?? '') === 'applied' && isset($row['receipt'])
+                && ($row['receipt']['expiresAt'] ?? $row['receipt']['appliedAt'] + 7776000) > time()) {
+                try {
+                    $this->review($uid, $id, $itemId, 'undo', ['reviewVersion' => $version]);
+                    $status = 'undone';
+                } catch (MetadataConflictException|\OutOfBoundsException|\DomainException) {
+                    $status = 'conflict';
+                } catch (\Throwable) {
+                    $status = 'failed';
+                }
+            }
+            $outcomes[] = ['id' => $itemId, 'status' => $status];
+        }
+        return ['job' => $this->get($uid, $id), 'outcomes' => $outcomes];
+    }
+
+    private function selectionVersions(array $selection): array {
+        if (!array_is_list($selection) || count($selection) > 50) {
+            throw new \InvalidArgumentException('invalid_selection');
+        }
+        $versions = [];
+        foreach ($selection as $chosen) {
+            if (!is_array($chosen) || !is_int($chosen['id'] ?? null) || !is_int($chosen['reviewVersion'] ?? null) || isset($versions[$chosen['id']])) {
+                throw new \InvalidArgumentException('invalid_selection');
+            }
+            $versions[$chosen['id']] = $chosen['reviewVersion'];
+        }
+        return $versions;
     }
 
     private function adapter(string $provider): OpenLibraryLookupService|GoogleBooksLookupService|DnbLookupService|LocLookupService {

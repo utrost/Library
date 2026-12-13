@@ -19,7 +19,15 @@ final class LocLookupService extends SruLookupService {
     }
 
     protected function recordId(\DOMXPath $xml, \DOMElement $record): ?string {
-        if (trim($xml->evaluate('string(m:controlfield[@tag="003"])', $record)) !== 'DLC') return null;
+        $agency = trim($xml->evaluate('string(m:controlfield[@tag="003"])', $record));
+        if ($agency === '') {
+            // Folio can omit 003 while identifying DLC as the cataloging or transcribing agency.
+            if (!$xml->evaluate('boolean(m:datafield[@tag="040"]/m:subfield[(@code="a" or @code="c") and normalize-space(.)="DLC"])', $record)) {
+                return null;
+            }
+        } elseif ($agency !== 'DLC') {
+            return null;
+        }
         // 001 is the catalogue's local ID; only 010$a supplies the persistent LCCN.
         $id = $xml->evaluate('string(m:datafield[@tag="010"]/m:subfield[@code="a"])', $record);
         return preg_replace('/\s+/', '', trim($id));
