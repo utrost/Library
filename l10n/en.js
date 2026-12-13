@@ -1807,6 +1807,11 @@ OC.L10N.register(
             "Apply selected fields in %n book",
             "Apply selected fields in %n books"
         ],
+        "_Undo catalogue changes in %n book_::_Undo catalogue changes in %n books_": [
+            "Undo catalogue changes in %n book",
+            "Undo catalogue changes in %n books"
+        ],
+        "Could not undo catalogue changes.": "Could not undo catalogue changes.",
         "Change receipt": "Change receipt",
         "An ISBN search takes precedence. Clear it to search by title and author.": "An ISBN search takes precedence. Clear it to search by title and author.",
         "Change receipts": "Change receipts",

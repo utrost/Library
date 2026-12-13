@@ -147,6 +147,8 @@ A PDF can carry an ISBN as its embedded document title even after the file has b
 
 **Metadata lookup** shows the provider and complete search query. Select **Search** to check the prefilled ISBN or title and author, or open **Edit search** to change what you send. In edit mode, lookup appears below the book fields. A single exact ISBN match opens the comparison automatically. For other results, choose **Compare edition**. Missing details are preselected for review. Choose **Save selected details** to update the catalogue, or **Stage selected details** to keep the suggestions in your book draft.
 
+For up to 50 selected books, choose **Find book details** and review the suggestions as the background job completes. You can leave and return to the job, retry a failed book or explicitly choose another provider. **Undo catalogue changes in N books** restores eligible applied receipts and reports each result. Later edits and changed source files can block reversal for a book. **Delete lookup** clears the suggestions. **Delete receipts** removes the Undo history. See [bulk metadata lookup](bulk-metadata-lookup.md) for limits and [provider disclosure](metadata-provider-contract.md#external-requests-and-consent) for what a search sends.
+
 In both Covers and List, **Next** and **Previous** show the first row of the newly loaded page. Keyboard navigation continues from its results bar.
 
 
