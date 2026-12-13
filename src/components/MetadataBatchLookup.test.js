@@ -2,6 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import MetadataBatchLookup from './MetadataBatchLookup.vue'
 
+vi.mock('../confirm-action.js', () => ({ confirmAction: vi.fn(async () => true) }))
+
 enableAutoUnmount(afterEach)
 afterEach(() => vi.unstubAllGlobals())
 
@@ -66,4 +68,37 @@ it('opens a receipt from the apply result and identifies a later edit that block
   expect(wrapper.get('#lookup-receipt-12').element.open).toBe(true)
   await outcome.findAll('button').find(b => b.text() === 'Undo').trigger('click'); await flushPromises()
   expect(wrapper.get('[role=alert]').text()).toContain('Cannot undo changes to Synthetic book. Changed since approval: Publisher.')
+})
+
+it('undoes eligible batch receipts and reports a later edit without hiding restored books', async () => {
+  window.history.replaceState({}, '', '/apps/library/?metadataLookup=1')
+  const id = 'd'.repeat(32)
+  const receipt = { before: { publisher: 'Old' }, after: { publisher: 'New' } }
+  const rows = [
+    { id: 21, title: 'First fixture', status: 'applied', reviewVersion: 3, receipt, selected: [] },
+    { id: 22, title: 'Later correction', status: 'applied', reviewVersion: 4, receipt, selected: [] },
+    { id: 23, title: 'Unapplied fixture', status: 'skipped', reviewVersion: 1, selected: [] },
+  ]
+  const job = { id, status: 'review', provider: 'openlibrary', fields: ['publisher'], rows: rows.map(row => ({ proposals: [], results: [], ...row })) }
+  const [first, second, third] = job.rows
+  const after = { ...job, rows: [{ ...first, status: 'undone' }, { ...second, undoFields: ['publisher'] }, third] }
+  const ok = data => ({ ok: true, json: async () => data })
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(ok({ options: { providers: [], limit: 50 }, jobs: [{ id, status: 'review' }] }))
+    .mockResolvedValueOnce(ok(job))
+    .mockResolvedValueOnce(ok({ job: after, outcomes: [{ id: 21, status: 'undone' }, { id: 22, status: 'conflict' }] }))
+  vi.stubGlobal('fetch', fetch)
+  const changed = vi.fn()
+  const wrapper = mount(MetadataBatchLookup, { attachTo: document.body, props: { requestToken: 'fixture', onChanged: changed } })
+  await flushPromises()
+  await wrapper.get('li button').trigger('click'); await flushPromises()
+  await wrapper.findAll('button').find(button => button.text() === 'Undo catalogue changes in 2 books').trigger('click')
+  await flushPromises()
+  expect(fetch.mock.calls[2][0]).toContain(`/${id}/undo`)
+  expect(JSON.parse(fetch.mock.calls[2][1].body).rows).toEqual([{ id: 21, reviewVersion: 3 }, { id: 22, reviewVersion: 4 }])
+  const results = wrapper.get('#library-batch-undo-results')
+  expect(results.text()).toContain('First fixture · Undone')
+  expect(results.text()).toContain('Cannot undo changes to Later correction. Changed since approval: Publisher.')
+  expect(document.activeElement).toBe(results.element)
+  expect(changed).toHaveBeenCalledOnce()
 })

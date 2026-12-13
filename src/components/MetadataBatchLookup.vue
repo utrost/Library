@@ -24,6 +24,7 @@ const busy = ref(false)
 const error = ref('')
 const notice = ref('')
 const outcomes = ref([])
+const undoOutcomes = ref([])
 const queueFilter = ref('all')
 const pinnedRow = ref(null)
 const searchDraft = ref(null)
@@ -125,6 +126,7 @@ async function poll() {
 function setJob(next) {
   if (disposed) return
   job.value = next
+  outcomes.value = []; undoOutcomes.value = []
   queueFilter.value = 'all'; pinnedRow.value = null; searchDraft.value = null
   const url = new URL(window.location.href)
   url.searchParams.set('metadataLookup', '1'); url.searchParams.set('lookupJob', next.id)
@@ -140,11 +142,21 @@ async function load() {
   })
 }
 function create() { act(async () => { setJob(await request('/create', { requestId: createKey, ids: selectedIds, provider: provider.value, policy: policy.value, historyFilter: historyFilter.value, fields: selectedValidFields.value })); notice.value = t('library', 'Lookup queued. Background processing depends on your server’s cron schedule. You can leave and return here.'); }) }
-function open(id) { act(async () => { outcomes.value = []; setJob(await request(`/${id}`)) }) }
+function open(id) { act(async () => { setJob(await request(`/${id}`)) }) }
 function control(action) { act(async () => { job.value = await request(`/${job.value.id}/control`, { action }) }) }
 function eligibleUndo(row) {
   return row?.status === 'applied' && row.receipt && (!row.receipt.expiresAt || row.receipt.expiresAt * 1000 > Date.now())
 }
+const undoRows = computed(() => (job.value?.rows || []).filter(eligibleUndo))
+const undoLabels = {
+  undone: states.undone,
+  skipped: states.skipped,
+  conflict: t('library', 'Undo blocked by later changes'),
+  failed: t('library', 'Could not undo catalogue changes.'),
+}
+const undoResults = computed(() => undoOutcomes.value.map(outcome => ({
+  ...outcome, book: job.value?.rows.find(row => row.id === outcome.id),
+})))
 const outcomeRows = computed(() => outcomes.value.map(outcome => ({
   ...outcome, book: job.value?.rows.find(row => row.id === outcome.id),
 })))
@@ -182,6 +194,26 @@ function applySelected() {
       if (result.outcomes.some(row => row.status === 'applied')) emit('changed')
     }
     if (!disposed) notice.value = t('library', 'Batch finished. Check each outcome below.')
+  })
+}
+async function undoApplied() {
+  const id = job.value.id
+  const rows = undoRows.value.map(({ id, reviewVersion }) => ({ id, reviewVersion }))
+  if (!await confirmAction(t('library', 'Undo applied rows only where the book and its file have not changed?'), t('library', 'Undo'))) return
+  if (job.value?.id !== id) return
+  await act(async () => {
+    undoOutcomes.value = []
+    for (let offset = 0; offset < rows.length; offset += 10) {
+      if (disposed) break
+      const result = await request(`/${id}/undo`, { rows: rows.slice(offset, offset + 10) })
+      job.value = result.job
+      undoOutcomes.value.push(...result.outcomes)
+      if (result.outcomes.some(row => row.status === 'undone')) emit('changed')
+    }
+    if (!disposed) {
+      await nextTick()
+      document.getElementById('library-batch-undo-results')?.focus({ preventScroll: true })
+    }
   })
 }
 async function remove() {
@@ -255,6 +287,11 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
       <p v-if="job.status !== 'archived'" role="status">{{ n('library', '%n book selected', '%n books selected', selectedCount) }} · {{ n('library', '%n field selected', '%n fields selected', selectedFields) }} — {{ t('library', 'Across all filters') }}</p>
       <p v-if="writeFiles && selectedCount">{{ t('library', '{files} eligible for file write · {catalogue} catalogue only · {skipped} unselected', { files: job.rows.filter(row => row.status === 'ready' && portable(row)).length, catalogue: selectedCount - job.rows.filter(row => row.status === 'ready' && portable(row)).length, skipped: job.rows.length - selectedCount }) }}</p>
       <button v-if="job.status !== 'archived'" type="button" class="button primary" :disabled="busy || !selectedCount" @click="applySelected">{{ n('library', 'Apply selected fields in %n book', 'Apply selected fields in %n books', selectedCount) }}</button>
+      <button v-if="undoRows.length" type="button" :disabled="busy" @click="undoApplied">{{ n('library', 'Undo catalogue changes in %n book', 'Undo catalogue changes in %n books', undoRows.length) }}</button>
+      <section v-if="undoResults.length" id="library-batch-undo-results" tabindex="-1" aria-live="polite">
+        <strong>{{ t('library', 'Batch finished. Check each outcome below.') }}</strong>
+        <ul><li v-for="row in undoResults" :key="row.id">{{ row.book?.title || row.id }} · {{ row.book?.undoFields?.length ? undoConflictText(row.book.title, row.book.undoFields, labels) : undoLabels[row.status] }}</li></ul>
+      </section>
       <section v-if="outcomes.length" aria-live="polite">
         <strong>{{ t('library', 'Books changed: {count}', { count: outcomeRows.filter(row => row.status === 'applied' && row.book?.receipt && row.book.status !== 'undone').length }) }}</strong>
         <ul><li v-for="row in outcomeRows" :key="row.id">{{ row.book?.title }} · {{ row.status === 'applied' ? states[row.book?.status] : t('library', 'Not applied; review this book again.') }}

@@ -1806,6 +1806,11 @@
             "Ausgewählte Felder in %n Buch übernehmen",
             "Ausgewählte Felder in %n Büchern übernehmen"
         ],
+        "_Undo catalogue changes in %n book_::_Undo catalogue changes in %n books_": [
+            "Katalogänderungen in %n Buch rückgängig machen",
+            "Katalogänderungen in %n Büchern rückgängig machen"
+        ],
+        "Could not undo catalogue changes.": "Die Katalogänderungen konnten nicht rückgängig gemacht werden.",
         "Change receipt": "Änderungsbeleg",
         "An ISBN search takes precedence. Clear it to search by title and author.": "Die ISBN-Suche hat Vorrang. Leeren Sie das Feld, um nach Titel und Autor zu suchen.",
         "Change receipts": "Änderungsnachweise",

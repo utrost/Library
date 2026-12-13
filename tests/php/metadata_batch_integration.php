@@ -146,10 +146,16 @@ check(array_column($rescanned['identifiers'], 'displayValue') === ['978030640615
 check(hash('sha256', $source->getContent()) === $sourceHash, 'Apply and rescan leave the source EPUB unchanged');
 review($service,$uid,$job['id'],$ids[0],'apply',[]);
 check(count($items->findItem($uid,$ids[0])['identifiers'])===1,'apply retry idempotent');
-review($service,$uid,$job['id'],$ids[0],'undo',[]);
+$items->updateItem($uid,$ids[2],['description'=>'Keep later correction']);
+$undoSelection = array_map(static fn (array $row): array => ['id' => $row['id'], 'reviewVersion' => $row['reviewVersion']],
+    array_slice($service->get($uid, $job['id'])['rows'], 0, 3));
+rejects(OutOfBoundsException::class, fn () => $service->undoSelected($uid . '-outside', $job['id'], $undoSelection));
+rejects(InvalidArgumentException::class, fn () => $service->undoSelected($uid, $job['id'], [$undoSelection[0], $undoSelection[0]]));
+$undo = $service->undoSelected($uid, $job['id'], $undoSelection);
+check(array_column($undo['outcomes'], 'status') === ['undone', 'skipped', 'conflict'], 'batch Undo restores eligible books independently of skipped rows and newer corrections');
+check($service->undoSelected($uid, $job['id'], $undoSelection)['outcomes'] === $undo['outcomes'], 'batch Undo retry is idempotent');
 check($items->findItem($uid,$ids[0])['publisher']==='' && !$items->findItem($uid,$ids[0])['identifiers'],'undo restores selected values');
 review($service,$uid,$job['id'],$ids[0],'undo',[]);
-$items->updateItem($uid,$ids[2],['description'=>'Keep later correction']);
 try {
     review($service,$uid,$job['id'],$ids[2],'undo',[]);
     throw new RuntimeException('Undo accepted changed metadata');
@@ -379,6 +385,7 @@ $lists=\OC::$server->get(PersonalListService::class);
 $existing=array_values(array_filter($lists->lists($uid),static fn($list)=>$list['name']==='Lookup selection fixture'));
 $list=$existing[0] ?? $lists->create($uid,'Lookup selection fixture','Synthetic books for batch selection');
 if (!$existing) $lists->add($uid,$list['id'],$list['revision'],[$ids[5],$ids[6]]);
+\OC::$server->get(\OCA\Library\Service\SavedCollectionService::class)->saveCollection($uid, 'Lookup verification collection', ['shelf' => 'Lookup fixtures', 'format' => 'epub']);
 $bulkIds=array_slice($ids,30,11);
 $bulkJob=$service->create($uid,$bulkIds,'openlibrary',['publisher'],'missing');
 foreach ($bulkIds as $_) $service->advance();
