@@ -30,7 +30,7 @@ https://github.com/utrost/Library/issues
 
 Bug reports are most useful when they include the app version, Nextcloud version, file type, expected behavior, actual behavior and any visible scan or browser-console error.
 
-## 0.5.0 screenshot review
+## Approved 0.5.0 screenshots
 
 These English-language captures use six original sample EPUBs on a disposable Nextcloud 34.0.4 instance. The installed signed archive was `library-0.5.0-rc.5.tar.gz` (SHA-256 `7592205f8cbf1c524071f8996829d4414a09c130662e7fc6f1d9a3fe7d19ada7`).
 
@@ -42,4 +42,4 @@ These English-language captures use six original sample EPUBs on a disposable Ne
 | [Settings](images/store-0.5.0/settings.png) | Configured shelf and scan controls |
 | [Mobile filters](images/store-0.5.0/mobile-filters.png) | Expanded filter panel at phone width |
 
-The [README gallery](../README.md#a-look-inside) shows four additional screenshots supplied by the reporter. Before Store upload, confirm the listing selection with the reporter and pin the screenshot URLs in `appinfo/info.xml` to the final tag. The published 0.3.0 listing uses its [historical capture set](images/first-library/README.md).
+The [README gallery](../README.md#a-look-inside) shows four additional screenshots supplied by the reporter. The reporter approved all five Store images on 13 December 2026 for [issue #44](https://github.com/utrost/Library/issues/44). During final packaging, pin the screenshot URLs in `appinfo/info.xml` to the final tag. The published 0.3.0 listing uses its [historical capture set](images/first-library/README.md).
