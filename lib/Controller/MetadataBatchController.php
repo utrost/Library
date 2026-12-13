@@ -26,6 +26,8 @@ final class MetadataBatchController extends Controller {
     #[NoAdminRequired]
     public function apply(string $id): JSONResponse { return $this->respond(fn($uid)=>$this->batches->applySelected($uid,$id,$this->selectedRows(),$this->request->getParam('writeFiles') === true)); }
     #[NoAdminRequired]
+    public function undo(string $id): JSONResponse { return $this->respond(fn($uid)=>$this->batches->undoSelected($uid,$id,$this->selectedRows())); }
+    #[NoAdminRequired]
     public function previewCover(string $id,int $itemId): JSONResponse { return $this->respond(fn($uid)=>$this->batches->fetchCover($uid,$id,$itemId,(int)$this->request->getParam('reviewVersion',-1))); }
     #[NoAdminRequired]
     public function coverImage(string $id,int $itemId): \OCP\AppFramework\Http\Response {

@@ -44,10 +44,10 @@ EXPECTED_TABLES = {
     },
     "*dbprefix*library_roots": {
         "fields": {
-            "id", "user_id", "path", "label", "enabled", "last_scan_at", "created_at", "updated_at",
+            "id", "user_id", "path", "path_hash", "label", "enabled", "last_scan_at", "created_at", "updated_at",
         },
         "indexes": {
-            "library_roots_id", "library_roots_user_id", "library_roots_user_path_unique",
+            "library_roots_id", "library_roots_user_id", "library_roots_usr_path_hash",
         },
     },
     "*dbprefix*library_files": {

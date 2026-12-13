@@ -56,6 +56,7 @@ lookup started needs a fresh run with a fresh snapshot.
   outcomes. The browser submits at most ten approved rows per request, showing
   progress between requests; the request includes exact row IDs and review versions.
   A conflict or failure does not undo other successful books.
+- **Undo catalogue changes in N books** reviews the applied receipts for the current batch in groups of up to ten. The result names restored, skipped, conflicted and failed books. Review a file write and its original separately from catalogue Undo.
 - Apply/Undo retries are idempotent. Undo retains manual-edit protection, while
   restoring the selected values and recorded field sources. It conservatively
   refuses reversal after any later metadata revision.

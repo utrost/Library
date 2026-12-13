@@ -278,7 +278,7 @@ final class CurationPortabilityService {
             $filters=json_decode($this->text($d,'filters_json',16384),true,16,JSON_THROW_ON_ERROR);if (!is_array($filters)) throw new \InvalidArgumentException();
             if (!empty($filters['genreId'])) $filters['genreId']=(string)$this->target($job,'genre',$filters['genreId']);
             if (!empty($filters['shelf'])) {
-                $path=$this->text($d,'rootPath',4096);$roots=$this->rows("SELECT COALESCE(NULLIF(label,''),path) AS shelf FROM *PREFIX*library_roots WHERE user_id=? AND path=? ORDER BY id LIMIT 2",[$uid,$path]);
+                $path=$this->text($d,'rootPath',4096);$roots=$this->rows("SELECT COALESCE(NULLIF(label,''),path) AS shelf FROM *PREFIX*library_roots WHERE user_id=? AND path_hash=? ORDER BY id LIMIT 2",[$uid,hash('sha256',$path)]);
                 if ($path==='' || count($roots)!==1) throw new \DomainException('destination_shelf_required');$filters['shelf']=$roots[0]['shelf'];
             }
             $name=mb_substr($this->text($d,'name',120),0,70).' ('.substr($job['id'],0,8).'-'.$row['source_key'].')';

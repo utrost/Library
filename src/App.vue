@@ -1164,7 +1164,10 @@ function reviewConflictFieldsFor(item) {
     .map((field) => {
       const currentValue = normalizedMetadataValue(item[field])
       const scannerCandidate = normalizedMetadataValue(scannerValues[field])
-      const sourceProvenance = normalizedMetadataValue(fieldSources[field] || item['metadata' + 'Source'] || 'scanner')
+      const savedSource = normalizedMetadataValue(fieldSources[field] || item['metadata' + 'Source'] || 'scanner')
+      const sourceProvenance = savedSource.startsWith('provider:')
+        ? normalizedMetadataValue(scannerValues.authorsSource || 'scanner')
+        : savedSource
       const pathTemplateCandidate = sourceProvenance.includes('filename') || sourceProvenance.includes('path') ? scannerCandidate : ''
       const sidecarValue = sourceProvenance.includes('sidecar') ? scannerCandidate : ''
       return { field, currentValue, scannerCandidate, pathTemplateCandidate, sidecarValue, sourceProvenance, rejected: rejectedFields.includes(field), differs: currentValue !== scannerCandidate }
