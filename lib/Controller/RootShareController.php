@@ -378,9 +378,10 @@ final class RootShareController extends Controller {
         }
     }
 
-    private function cursor(): int {
+    private function cursor(): int|string {
         $value = $this->request->getParam('after', '0');
-        return is_string($value) && preg_match('/^[0-9]{1,10}$/D', $value) && (int)$value <= 2147483647 ? (int)$value : 0;
+        if (!is_string($value) || strlen($value) > 1024) return 0;
+        return ctype_digit($value) ? (int)$value : $value;
     }
 
     private function browseFilters(): array {
@@ -400,16 +401,16 @@ final class RootShareController extends Controller {
         return $filters;
     }
 
-    private function shelfUrl(int $grantId, int $after, string $search, array $filters): string {
+    private function shelfUrl(int $grantId, int|string $after, string $search, array $filters): string {
         $url = $this->urls->linkToRoute('library.root_share.show', ['grantId' => $grantId]);
         $query = $filters;
-        if ($after > 0) $query['after'] = $after;
+        if ($after !== 0 && $after !== '') $query['after'] = $after;
         if ($search !== '') $query['search'] = $search;
         return $query === [] ? $url : $url . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
     }
 
     private function grantErrorCode(string $message): string {
-        return in_array($message, ['files_access_required', 'recipient_has_writable_access', 'invalid_root', 'share_limit_reached', 'already_shared', 'existing_share_changed', 'revocation_pending', 'share_changed', 'invalid_selection', 'sharing_not_allowed'], true)
+        return in_array($message, ['files_acceptance_pending', 'files_access_required', 'recipient_has_writable_access', 'invalid_root', 'share_limit_reached', 'already_shared', 'existing_share_changed', 'revocation_pending', 'share_changed', 'invalid_selection', 'sharing_not_allowed'], true)
             ? $message : 'invalid_recipient';
     }
 }

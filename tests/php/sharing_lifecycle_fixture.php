@@ -100,15 +100,23 @@ if ($mode === 'seed') {
         (int)$review['rootFileId'], (string)$review['filesMode']);
     echo json_encode(['review' => $review, 'grant' => $grant, 'rootShares' => fileShares('LibraryLifecycle'),
         'manual' => fileShares('ManualControl')], JSON_THROW_ON_ERROR), "\n";
-} elseif ($mode === 'share-root') {
+} elseif ($mode === 'share-root' || $mode === 'invite-root') {
     $share = $shares->newShare();
     $share->setShareType(IShare::TYPE_USER)->setSharedBy($owner)->setShareOwner($owner)
         ->setSharedWith($recipient)->setNode(folder('LibraryLifecycle'))
         ->setPermissions(Constants::PERMISSION_READ)->setNote('manual-root-share');
     $created = $shares->createShare($share);
-    $shares->acceptShare($created, $recipient);
+    if ($mode === 'share-root') {
+        $shares->acceptShare($created, $recipient);
+    }
     echo json_encode(['manualRootShare' => $created->getFullId(), 'filesShareId' => (int)$created->getId(),
         'rootShares' => fileShares('LibraryLifecycle')], JSON_THROW_ON_ERROR), "\n";
+} elseif ($mode === 'accept-root') {
+    $invitations = $shares->getSharedWith($recipient, IShare::TYPE_USER, folder('LibraryLifecycle'));
+    if (count($invitations) !== 1 || reset($invitations)->getStatus() !== IShare::STATUS_PENDING) {
+        throw new RuntimeException('expected one pending folder invitation');
+    }
+    $shares->acceptShare(reset($invitations), $recipient);
 } elseif ($mode === 'share-other') {
     $share = $shares->newShare();
     $share->setShareType(IShare::TYPE_USER)->setSharedBy($owner)->setShareOwner($owner)
@@ -151,6 +159,52 @@ if ($mode === 'seed') {
     }
     echo json_encode(['removed' => $removed, 'grants' => grants(),
         'rootShares' => fileShares('LibraryLifecycle')], JSON_THROW_ON_ERROR), "\n";
+} elseif ($mode === 'sparse-page') {
+    $grant = grants()[0];
+    $grantId = (int)$grant['id'];
+    $sharing = \OCP\Server::get(RootShareService::class);
+    $moved = $files->newFolder('MovedLibraryPageFixture');
+    try {
+        $now = time();
+        for ($i = 0; $i < 161; $i++) {
+            $name = "moved-$i.pdf";
+            $node = $moved->newFile($name, 'fixture');
+            $db->executeStatement('INSERT INTO *PREFIX*library_files '
+                . '(user_id,root_id,file_id,cached_path,mime_type,extension,scan_status,last_scanned_at,created_at,updated_at) '
+                . 'VALUES (?,?,?,?,?,?,?,?,?,?)', [$owner,$grant['root_id'],$node->getId(),'/LibraryLifecycle/'.$name,
+                    'application/pdf','pdf','indexed',$now,$now,$now]);
+        }
+        $db->executeStatement('INSERT INTO *PREFIX*library_items (user_id,library_file_id,publication_type,title,creators,metadata_source,created_at,updated_at) '
+            . 'SELECT user_id,id,?,?,?,?,?,? FROM *PREFIX*library_files WHERE user_id=? AND cached_path LIKE ?',
+            ['book','Moved fixture title','Fixture author','fixture',$now,$now,$owner,'/LibraryLifecycle/moved-%']);
+        $sort = ['sort' => 'newest'];
+        $page = $sharing->books($recipient, $grantId, 0, '', $sort);
+        if ($page['items'] !== [] || !is_string($page['nextCursor'])) {
+            throw new RuntimeException('expected an empty bounded page with an opaque continuation');
+        }
+        foreach (['Moved fixture title', 'Nonmatching title'] as $term) {
+            $search = $sharing->books($recipient, $grantId, 0, $term, $sort);
+            if ($search['items'] !== [] || !is_string($search['nextCursor'])) {
+                throw new RuntimeException('private title affected continuation');
+            }
+        }
+        $next = $sharing->books($recipient, $grantId, $page['nextCursor'], '', $sort);
+        if (count($next['items']) !== 1 || $next['nextCursor'] !== null) {
+            throw new RuntimeException('visible book after moved files was skipped');
+        }
+        try {
+            $sharing->books($recipient, $grantId, $page['nextCursor'], 'another search', $sort);
+            throw new RuntimeException('cursor reused with different search');
+        } catch (InvalidArgumentException $expected) {
+            if ($expected->getMessage() !== 'invalid_cursor') throw $expected;
+        }
+    } finally {
+        $db->executeStatement('DELETE FROM *PREFIX*library_items WHERE user_id=? AND library_file_id IN '
+            . '(SELECT id FROM *PREFIX*library_files WHERE user_id=? AND cached_path LIKE ?)', [$owner,$owner,'/LibraryLifecycle/moved-%']);
+        $db->executeStatement('DELETE FROM *PREFIX*library_files WHERE user_id=? AND cached_path LIKE ?', [$owner,'/LibraryLifecycle/moved-%']);
+        $moved->delete();
+    }
+    echo "sparse_permission_pagination_verified=true\n";
 } elseif ($mode === 'search') {
     $grant = grants()[0] ?? null;
     if ($grant === null) throw new RuntimeException('missing Library grant');
