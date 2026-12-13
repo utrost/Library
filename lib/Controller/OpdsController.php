@@ -56,7 +56,7 @@ final class OpdsController extends Controller {
     #[PublicPage]
     #[NoCSRFRequired]
     #[BruteForceProtection(action: 'library-reader-connection')]
-    public function index(string $view = 'root', int $group = 0, int $after = 0, string $q = ''): Response {
+    public function index(string $view = 'root', int $group = 0, string $after = '0', string $q = ''): Response {
         return $this->authenticated(function (string $uid) use ($view,$group,$after,$q) {
             $feed = $this->library->feed($uid,$view,$group,$after,$q);
             $scope = $group > 0 ? ['view'=>$view, 'group'=>$group] : [];

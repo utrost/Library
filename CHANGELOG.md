@@ -5,6 +5,7 @@
 - Enable Library on MySQL-backed Nextcloud Snap installations while preserving existing library roots and long Unicode folder paths.
 - Find Library of Congress editions from current Folio records. Cache Google Books suggestions only when the response permits caching.
 - Preserve accepted provider attribution when Library re-extracts a book’s metadata. Undo applied catalogue changes across a lookup batch while protecting books with later edits.
+- Browse shared books by author, series or genre, return to filtered results, and see when a Files invitation needs acceptance. Opening a cover, reader, download or Files link checks current access.
 
 ## 0.5.0-rc.4 — release candidate
 

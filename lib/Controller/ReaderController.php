@@ -74,13 +74,15 @@ final class ReaderController extends Controller {
         try {
             $source = $this->sources->find($this->uid(), $itemId,$grant);
             $params['title'] = $source['title'];
-            if ($source['libraryOnly']) {
+            if ($grant > 0) {
                 $params['download'] = $this->urls->linkToRoute('library.root_share.content',['grantId'=>$grant,'itemId'=>$itemId]);
             } else {
                 $params['download']=$this->files->getDownloadUrl($this->uid(),$source['path']);
             }
             if (!$source['libraryOnly']) {
-                $params['files'] = $this->urls->getAbsoluteURL('/f/' . $source['file']->getId());
+                $params['files'] = $grant > 0
+                    ? $this->urls->linkToRoute('library.root_share.files', ['grantId' => $grant, 'itemId' => $itemId])
+                    : $this->urls->getAbsoluteURL('/f/' . $source['file']->getId());
             }
             $state = $this->positions->read($this->uid(), $itemId, ReadingStateStore::EPUB);
             $last = $state['events'][0] ?? [];

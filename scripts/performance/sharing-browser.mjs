@@ -13,13 +13,13 @@ const state = JSON.parse(readFileSync(`${evidence}/scale.json`, 'utf8'))
 const browser = await chromium.launch()
 const results = { catalogueBooks: state.count, selectedBooks: state.selected, browser: [], downloads: [], pageErrors: [] }
 const contexts = []
-async function login() {
+async function login(user = 'library-other') {
   const context = await browser.newContext({ baseURL: base, viewport: { width: 1365, height: 900 } })
   contexts.push(context)
   const page = await context.newPage()
   page.on('pageerror', error => results.pageErrors.push(error.message))
   await page.goto('/login')
-  await page.locator('#user').fill('library-other')
+  await page.locator('#user').fill(user)
   await page.locator('#password').fill('Disposable-sharing-2026')
   await Promise.all([page.waitForURL(url => !url.pathname.endsWith('/login'), { waitUntil: 'domcontentloaded' }),
     page.locator('button[type="submit"]').click({ noWaitAfter: true })])
@@ -29,12 +29,28 @@ const median = values => [...values].sort((a, b) => a - b)[Math.floor(values.len
 try {
   const { context, page } = await login()
   const url = `/apps/library/shares/${state.grantId}`
-  for (const [name, query, expected] of [['listing', '', 80], ['matching-search', 'Mixed', 80], ['empty-search', 'nonexistent', 0]]) {
-    for (let run = 0; run < 6; run++) {
-      const start = performance.now()
-      await page.goto(`${url}?search=${encodeURIComponent(query)}`, { waitUntil: 'domcontentloaded' })
-      assert.equal(await page.locator('.library-shared-book-row').count(), expected)
-      results.browser.push({ name, run, ms: performance.now() - start })
+  const filesRecipient = await login('library-recipient')
+  const cold = process.env.LIBRARY_SHARING_COLD_DB === '1'
+  const database = container + '-db'
+  if (cold) {
+    assert.equal(execFileSync('docker', ['inspect', '--format', '{{index .Config.Labels "library.disposable"}}', database], {encoding: 'utf8'}).trim(), 'personal-lists')
+    execFileSync('docker', ['exec', '-i', database, 'tee', '/etc/mysql/conf.d/library-benchmark.cnf'], {
+      input: '[mariadb]\ninnodb_buffer_pool_load_at_startup=OFF\ninnodb_buffer_pool_dump_at_shutdown=OFF\n', stdio: ['pipe', 'ignore', 'inherit'],
+    })
+  }
+  for (const [mode, grant, client] of [['selected', state.grantId, page], ['files', state.filesGrantId, filesRecipient.page]]) {
+    for (const [name, query, expected] of [['listing', '', 80], ['matching-search', 'Mixed', 80], ['empty-search', 'nonexistent', 0]]) {
+      if (cold) {
+        execFileSync('docker', ['restart', database], {stdio: 'ignore'})
+        execFileSync('docker', ['exec', database, 'sh', '-ec',
+          'for i in $(seq 1 60); do healthcheck.sh --connect --innodb_initialized && exit 0; sleep 1; done; exit 1'])
+      }
+      for (let run = 0; run < 6; run++) {
+        const start = performance.now()
+        await client.goto('/apps/library/shares/' + grant + '?search=' + encodeURIComponent(query), { waitUntil: 'domcontentloaded' })
+        assert.equal(await client.locator('.library-shared-book-row').count(), expected)
+        results.browser.push({ name: mode + '-' + name, run, coldDatabase: cold && run === 0, ms: performance.now() - start })
+      }
     }
   }
   await page.goto(url)
@@ -86,7 +102,7 @@ try {
     assert.ok(bytes >= 512 * 1024 * 1024)
     results.downloads.push({ name: revoke ? 'revoked-in-flight' : 'complete', bytes, firstByteMs, ms: performance.now() - start })
   }
-  results.summary = Object.fromEntries(['listing', 'matching-search', 'empty-search'].map(name => {
+  results.summary = Object.fromEntries([...new Set(results.browser.map(row => row.name))].map(name => {
     const values = results.browser.filter(row => row.name === name)
     return [name, { firstMs: values[0].ms, medianRepeatedMs: median(values.slice(1).map(row => row.ms)), maxMs: Math.max(...values.map(row => row.ms)) }]
   }))

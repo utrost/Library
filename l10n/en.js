@@ -1711,6 +1711,10 @@ OC.L10N.register(
         "Sharing needs cleanup. Use Remove access below to retry. Check Nextcloud Files if cleanup remains pending.": "Sharing needs cleanup. Use Remove access below to retry. Check Nextcloud Files if cleanup remains pending.",
         "Use the recipient’s existing read-only Files access. Library will not remove that Files share later.": "Use the recipient’s existing read-only Files access. Library will not remove that Files share later.",
         "Library shows only indexed books and their publication details. Existing Files access may also expose every file and subfolder in this shelf, including unindexed files. Personal reading details and lists remain private.": "Library shows only indexed books and their publication details. Existing Files access may also expose every file and subfolder in this shelf, including unindexed files. Personal reading details and lists remain private.",
+        "Ask the recipient to accept the pending folder invitation in Nextcloud Files, then review Library sharing again.": "Ask the recipient to accept the pending folder invitation in Nextcloud Files, then review Library sharing again.",
+        "Access to a shared shelf has changed. Ask the owner to check the Files share and Library access.": "Access to a shared shelf has changed. Ask the owner to check the Files share and Library access.",
+        "A shelf owner is finishing share cleanup. Access through that Library share has ended.": "A shelf owner is finishing share cleanup. Access through that Library share has ended.",
+        "Next shared shelves": "Next shared shelves",
         "Share this folder read-only with the user in Nextcloud Files, ask them to accept it, then review Library sharing again.": "Share this folder read-only with the user in Nextcloud Files, ask them to accept it, then review Library sharing again.",
         "Book metadata lookup": "Book metadata lookup",
         "In Book Details, people choose a provider and Search. Only then is the ISBN or title and author sent to that provider. Suggestions must be reviewed and saved manually.": "In Book Details, people choose a provider and Search. Only then is the ISBN or title and author sent to that provider. Suggestions must be reviewed and saved manually.",
@@ -2662,7 +2666,10 @@ OC.L10N.register(
         "Your lookup runs": "Your lookup runs",
         "Your organisation runs": "Your organisation runs",
         "Your OCR tasks": "Your OCR tasks",
-        "Your archive runs": "Your archive runs"
+        "Your archive runs": "Your archive runs",
+        "First added": "First added",
+        "Readable books on this page: %s": "Readable books on this page: %s",
+        "Clear filters": "Clear filters"
     },
     "nplurals=2; plural=(n != 1);"
 );

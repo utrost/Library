@@ -60,13 +60,27 @@ for version in ${NC_VERSIONS:-33.0.9 34.0.4 35.0.0}; do
     docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php inspect |
         python3 -c 'import json,sys; d=json.load(sys.stdin); assert not d["grants"] and not d["rootShares"] and len(d["manual"])==1, d'
 
-    docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php share-root > "$work_dir/root-share-$version.json"
+    docker exec -u www-data "$container" php occ user:setting library-recipient files_sharing default_accept no
+    docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php invite-root > "$work_dir/root-share-$version.json"
+    if docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php seed > "$work_dir/pending-$version.log" 2>&1; then
+        echo "Unexpected Library access before Files acceptance on NC $version" >&2
+        exit 1
+    fi
+    rg -q 'files_acceptance_pending' "$work_dir/pending-$version.log"
+    docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php accept-root
     python3 -c 'import json,sys; d=json.load(sys.stdin); assert len(d["rootShares"])==1 and d["rootShares"][0]["permissions"]==1, d' \
         < "$work_dir/root-share-$version.json"
     docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php seed |
         python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["review"]["filesMode"]=="reuse" and d["grant"]["status"]=="ready" and d["grant"]["managedFilesShare"] is False and len(d["rootShares"])==1, d'
     docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php search |
         python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["canonicalSearch"] and d["sourceCreditExcluded"] and d["matchingBooks"]==1, d'
+    docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php sparse-page
+    docker exec -u www-data "$container" php occ config:app:set core shareapi_allow_share_dialog_user_enumeration --value=no >/dev/null
+    docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php restricted-picker
+    docker exec -u www-data "$container" php occ config:app:delete core shareapi_allow_share_dialog_user_enumeration >/dev/null
+    docker exec -u www-data -e OC_PASS=Disposable-second-owner-2026 "$container" \
+        php occ user:add --password-from-env library-second-owner >/dev/null
+    docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php independent-owners
     if [[ "$version" == 34.0.4 && "${RUN_SHARING_PLAYWRIGHT:-1}" == 1 && "${RUN_FILES_PLAYWRIGHT:-1}" == 1 ]]; then
         docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php share-other |
             python3 -c 'import json,sys; d=json.load(sys.stdin); assert len(d["rootShares"])==2, d'
@@ -112,6 +126,9 @@ for version in ${NC_VERSIONS:-33.0.9 34.0.4 35.0.0}; do
     docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php library-only-grant >/dev/null
     docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php library-only-account-cleanup |
         python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["accountCleanup"] and len(d["rootShares"])==1, d'
+    docker cp "$repo_dir/tests/php/legacy_share_cleanup.php" "$container:/tmp/library-legacy-cleanup.php"
+    docker exec "$container" chmod 0644 /tmp/library-legacy-cleanup.php
+    docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 "$container" php /tmp/library-legacy-cleanup.php
     docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php seed >/dev/null
     docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php library-only-grant >/dev/null
     docker exec -u www-data "$container" php occ app:disable library >/dev/null

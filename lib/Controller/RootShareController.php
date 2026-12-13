@@ -52,12 +52,16 @@ final class RootShareController extends Controller {
         $uid = $this->session->getUser()?->getUID() ?? '';
         $roots = array_values(array_filter($this->roots->listRoots($uid), static fn (array $root): bool => $root['enabled'] && $root['path'] !== '/'));
         $notice = $this->request->getParam('result', '');
+        $before = $this->request->getParam('before', '');
+        $received = $this->sharing->receivedPage($uid, is_string($before) && ctype_digit($before) ? (int)$before : 0, 100, true);
         return $this->page([
             'view' => 'index',
             'roots' => $roots,
             'shareableLists' => $this->sharing->shareableLists($uid),
             'owned' => $this->sharing->owned($uid),
-            'received' => $this->sharing->received($uid),
+            'received' => $received['items'],
+            'unavailable' => $received['unavailable'],
+            'receivedNext' => $received['nextCursor'],
             'notice' => is_string($notice) ? $notice : '',
         ]);
     }
@@ -177,7 +181,12 @@ final class RootShareController extends Controller {
         if ($searchError) {
             $search = '';
         }
-        $page = $searchError ? ['items' => [], 'nextCursor' => null] : $this->sharing->books($uid, $grantId, $cursor, $search);
+        try {
+            $filters = $this->browseFilters();
+            $page = $searchError ? ['items' => [], 'nextCursor' => null] : $this->sharing->books($uid, $grantId, $cursor, $search, $filters);
+        } catch (\InvalidArgumentException|\OutOfBoundsException) {
+            return $this->notFound();
+        }
         $books = $page['items'];
         foreach ($books as &$book) {
             $book['coverUrl'] = $this->urls->linkToRoute('library.root_share.cover', ['grantId' => $grantId, 'itemId' => (int)$book['id']]);
@@ -188,6 +197,7 @@ final class RootShareController extends Controller {
             'search' => mb_substr($search, 0, 100),
             'after' => $cursor,
             'searchError' => $searchError,
+            'filters' => $filters,
             'ownerName' => (string)$grant['owner_user_id'],
             'rootLabel' => trim((string)($grant['label'] ?? '')) ?: 'Shared shelf',
             'books' => $books, 'nextCursor' => $page['nextCursor'],
@@ -211,43 +221,64 @@ final class RootShareController extends Controller {
         $search = is_string($search) && mb_check_encoding($search, 'UTF-8')
             && preg_match('/[\p{Cc}]/u', $search) !== 1
             && mb_strlen($search) <= 100 && ($search === '' || mb_strlen($search) >= 3) ? $search : '';
+        try {
+            $filters = $this->browseFilters();
+        } catch (\InvalidArgumentException) {
+            return $this->notFound();
+        }
         $libraryOnly = ($grant['access_mode'] ?? 'files') === 'library_only';
+        $contentUrl = $this->urls->linkToRoute('library.root_share.content', ['grantId' => $grantId, 'itemId' => $itemId]);
         $format = strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION));
         return $this->page([
             'view' => 'book', 'grantId' => $grantId, 'book' => $book,
             'readingActivities' => $this->readingActivity->readersForItem($uid, $itemId, $grantId, $book['format']),
             'itemBase' => $this->urls->linkToRoute('library.item.update', ['itemId'=>$itemId]),
-            'backUrl' => $this->shelfUrl($grantId, $this->cursor(), $search),
+            'backUrl' => $this->shelfUrl($grantId, $this->cursor(), $search, $filters),
             'coverUrl' => $this->urls->linkToRoute('library.root_share.cover', ['grantId' => $grantId, 'itemId' => $itemId]),
             'pairingUrl' => isset(\OCA\Library\Reader\ReadingFileAccess::FORMATS[$format])
                 ? $this->urls->linkToRoute('library.reader_connection.pairing', ['itemId' => $itemId, 'grant' => $grantId]) : null,
-            'downloadUrl' => $libraryOnly ? null : $this->files->getDownloadUrl(
-                $uid, $this->root->getUserFolder($uid)->getRelativePath($file->getPath())),
+            'downloadUrl' => $libraryOnly ? null : $contentUrl,
+            'showInFilesUrl' => $libraryOnly ? null : $this->urls->linkToRoute('library.root_share.files',
+                ['grantId' => $grantId, 'itemId' => $itemId, 'folder' => 1]),
             'openUrl' => $libraryOnly
-                ? $this->urls->linkToRoute('library.root_share.content', ['grantId' => $grantId, 'itemId' => $itemId])
-                : $this->files->getOpenUrl((int)$file->getId()),
+                ? $contentUrl
+                : $this->urls->linkToRoute('library.root_share.files', ['grantId' => $grantId, 'itemId' => $itemId]),
             'readUrl' => ($format === 'epub' || in_array($format, \OCA\Library\Reader\FixedPageSource::FORMATS, true))
                 ? $this->urls->linkToRoute($format === 'epub' ? 'library.reader.show' : 'library.fixed_reader.show',['itemId'=>$itemId,'grant'=>$grantId,
-                    'readerReturnTo'=>$this->shelfUrl($grantId,$this->cursor(),$search) . '#library-result-' . $itemId]) : null,
+                    'readerReturnTo'=>$this->shelfUrl($grantId, $this->cursor(), $search, $filters) . '#library-result-' . $itemId]) : null,
             'libraryOnly' => $libraryOnly,
         ]);
     }
 
     #[NoAdminRequired]
     #[NoCSRFRequired]
-    public function content(int $grantId, int $itemId): SharedBookDownloadResponse|DataDownloadResponse {
+    public function files(int $grantId, int $itemId, bool $folder = false): RedirectResponse|TemplateResponse {
         $uid = $this->session->getUser()?->getUID() ?? '';
         $grant = $this->sharing->visibleGrant($uid, $grantId);
-        if ($grant === null || ($grant['access_mode'] ?? 'files') !== 'library_only') {
-            return new DataDownloadResponse('', 'unavailable', 'application/octet-stream', 404,
-                ['Cache-Control' => 'private, no-store']);
+        if ($grant === null || ($grant['access_mode'] ?? 'files') !== 'files') {
+            return $this->notFound();
         }
+        $file = $this->sharing->bookFile($uid, $grantId, $itemId);
+        if ($file === null) {
+            return $this->notFound();
+        }
+        $url = $folder
+            ? $this->files->getShowInFilesUrl((int)$file->getId(), $this->root->getUserFolder($uid)->getRelativePath($file->getPath()))
+            : $this->files->getOpenUrl((int)$file->getId());
+        $response = new RedirectResponse($url);
+        $response->addHeader('Cache-Control', 'private, no-store');
+        return $response;
+    }
+
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function content(int $grantId, int $itemId): SharedBookDownloadResponse|DataDownloadResponse {
+        $uid = $this->session->getUser()?->getUID() ?? '';
         $lease = $this->sharing->leaseBookFile($uid, $grantId, $itemId);
         if ($lease === null) {
             return new DataDownloadResponse('', 'unavailable', 'application/octet-stream', 404,
                 ['Cache-Control' => 'private, no-store']);
         }
-        // Download rather than hand off to Files: the recipient has no Files mount in Library-only mode.
         return new SharedBookDownloadResponse($lease, $this->request);
     }
 
@@ -311,7 +342,7 @@ final class RootShareController extends Controller {
         Util::addStyle('library', 'style');
         Util::addStyle('library', 'ui-contract');
         UiAssets::maintenance();
-        return new TemplateResponse('library', 'root-share', $data + [
+        $response = new TemplateResponse('library', 'root-share', $data + [
             'catalogueUrl' => $this->urls->linkToRoute('library.page.index'),
             'indexUrl' => $this->urls->linkToRoute('library.root_share.index'),
             'grantUrl' => $this->urls->linkToRoute('library.root_share.grant'),
@@ -322,10 +353,14 @@ final class RootShareController extends Controller {
             'settingsUrl' => $this->urls->linkToRoute('settings.PersonalSettings.index', ['section' => 'library']),
             'requesttoken' => Util::callRegister(),
         ]);
+        $response->addHeader('Cache-Control', 'private, no-store');
+        return $response;
     }
 
     private function notFound(): TemplateResponse {
-        return new TemplateResponse('core', '404', [], 'guest', 404);
+        $response = new TemplateResponse('core', '404', [], 'guest', 404);
+        $response->addHeader('Cache-Control', 'private, no-store');
+        return $response;
     }
 
     private function redirect(string $result): RedirectResponse {
@@ -347,21 +382,39 @@ final class RootShareController extends Controller {
         }
     }
 
-    private function cursor(): int {
+    private function cursor(): int|string {
         $value = $this->request->getParam('after', '0');
-        return is_string($value) && preg_match('/^[0-9]{1,10}$/D', $value) && (int)$value <= 2147483647 ? (int)$value : 0;
+        if (!is_string($value) || strlen($value) > 1024) return 0;
+        return ctype_digit($value) ? (int)$value : $value;
     }
 
-    private function shelfUrl(int $grantId, int $after, string $search): string {
+    private function browseFilters(): array {
+        $filters = [];
+        foreach (['author', 'series', 'genre'] as $name) {
+            $value = $this->request->getParam($name, '');
+            if ($value !== '') {
+                $filters[$name] = $this->positiveId($value);
+            }
+        }
+        $sort = $this->request->getParam('sort', '');
+        if ($sort === 'newest') {
+            $filters['sort'] = $sort;
+        } elseif ($sort !== '' && $sort !== 'oldest') {
+            throw new \InvalidArgumentException('invalid_sort');
+        }
+        return $filters;
+    }
+
+    private function shelfUrl(int $grantId, int|string $after, string $search, array $filters): string {
         $url = $this->urls->linkToRoute('library.root_share.show', ['grantId' => $grantId]);
-        $query = [];
-        if ($after > 0) $query['after'] = $after;
+        $query = $filters;
+        if ($after !== 0 && $after !== '') $query['after'] = $after;
         if ($search !== '') $query['search'] = $search;
         return $query === [] ? $url : $url . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
     }
 
     private function grantErrorCode(string $message): string {
-        return in_array($message, ['files_access_required', 'recipient_has_writable_access', 'invalid_root', 'share_limit_reached', 'already_shared', 'existing_share_changed', 'revocation_pending', 'share_changed', 'invalid_selection', 'sharing_not_allowed'], true)
+        return in_array($message, ['files_acceptance_pending', 'files_access_required', 'recipient_has_writable_access', 'invalid_root', 'share_limit_reached', 'already_shared', 'existing_share_changed', 'revocation_pending', 'share_changed', 'invalid_selection', 'sharing_not_allowed'], true)
             ? $message : 'invalid_recipient';
     }
 }
