@@ -67,6 +67,12 @@ for version in ${NC_VERSIONS:-33.0.9 34.0.4 35.0.0}; do
         python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["review"]["filesMode"]=="reuse" and d["grant"]["status"]=="ready" and d["grant"]["managedFilesShare"] is False and len(d["rootShares"])==1, d'
     docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php search |
         python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["canonicalSearch"] and d["sourceCreditExcluded"] and d["matchingBooks"]==1, d'
+    docker exec -u www-data "$container" php occ config:app:set core shareapi_allow_share_dialog_user_enumeration --value=no >/dev/null
+    docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php restricted-picker
+    docker exec -u www-data "$container" php occ config:app:delete core shareapi_allow_share_dialog_user_enumeration >/dev/null
+    docker exec -u www-data -e OC_PASS=Disposable-second-owner-2026 "$container" \
+        php occ user:add --password-from-env library-second-owner >/dev/null
+    docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php independent-owners
     if [[ "$version" == 34.0.4 && "${RUN_SHARING_PLAYWRIGHT:-1}" == 1 && "${RUN_FILES_PLAYWRIGHT:-1}" == 1 ]]; then
         docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php share-other |
             python3 -c 'import json,sys; d=json.load(sys.stdin); assert len(d["rootShares"])==2, d'
@@ -112,6 +118,9 @@ for version in ${NC_VERSIONS:-33.0.9 34.0.4 35.0.0}; do
     docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php library-only-grant >/dev/null
     docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php library-only-account-cleanup |
         python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["accountCleanup"] and len(d["rootShares"])==1, d'
+    docker cp "$repo_dir/tests/php/legacy_share_cleanup.php" "$container:/tmp/library-legacy-cleanup.php"
+    docker exec "$container" chmod 0644 /tmp/library-legacy-cleanup.php
+    docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 "$container" php /tmp/library-legacy-cleanup.php
     docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php seed >/dev/null
     docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php library-only-grant >/dev/null
     docker exec -u www-data "$container" php occ app:disable library >/dev/null

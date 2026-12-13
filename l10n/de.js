@@ -2657,7 +2657,10 @@ OC.L10N.register(
         "Your lookup runs": "Deine Metadatensuchläufe",
         "Your organisation runs": "Deine Organisationsläufe",
         "Your OCR tasks": "Deine Texterkennungsaufgaben",
-        "Your archive runs": "Deine Archivläufe"
+        "Your archive runs": "Deine Archivläufe",
+        "First added": "Zuerst hinzugefügt",
+        "Readable books on this page: %s": "Lesbare Bücher auf dieser Seite: %s",
+        "Clear filters": "Filter zurücksetzen"
     },
     "nplurals=2; plural=(n != 1);"
 );
