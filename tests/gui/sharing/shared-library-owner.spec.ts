@@ -17,10 +17,6 @@ test('owner can revoke and regrant without changing the Files share', async ({ p
   await expect(page.getByRole('heading', { name: 'People with access' })).toBeVisible()
   const remove = page.getByRole('button', { name: /Remove access for.*library-recipient.*Lifecycle fixture/ })
   await expect(remove).toBeVisible()
-  await remove.click()
-  await expect(page.getByRole('status')).toContainText('Library access was removed')
-  await expect(remove).toHaveCount(0)
-
   const recipient = await browser.newContext({ baseURL: new URL(page.url()).origin })
   try {
     const recipientPage = await recipient.newPage()
@@ -31,6 +27,24 @@ test('owner can revoke and regrant without changing the Files share', async ({ p
       recipientPage.waitForURL((url) => !url.pathname.endsWith('/login'), { waitUntil: 'domcontentloaded' }),
       recipientPage.locator('button[type="submit"]').click({ noWaitAfter: true }),
     ])
+    await recipientPage.goto('/apps/library/shares')
+    await recipientPage.getByRole('link', { name: 'Lifecycle fixture' }).click()
+    await recipientPage.locator('.library-shared-book-row a').first().click()
+    const download = await recipientPage.getByRole('link', { name: 'Download source' }).getAttribute('href')
+    const open = await recipientPage.getByRole('link', { name: 'Open in Nextcloud' }).getAttribute('href')
+    const folder = await recipientPage.getByRole('link', { name: 'Show in Files' }).getAttribute('href')
+    expect((await recipientPage.request.get(download!)).status()).toBe(200)
+    for (const url of [open!, folder!]) {
+      const redirect = await recipientPage.request.get(url, { maxRedirects: 0 })
+      expect(redirect.status()).toBe(303)
+      expect(redirect.headers()['cache-control']).toContain('no-store')
+    }
+    await remove.click()
+    await expect(page.getByRole('status')).toContainText('Library access was removed')
+    await expect(remove).toHaveCount(0)
+    for (const url of [download!, open!, folder!]) {
+      expect((await recipientPage.request.get(url, { maxRedirects: 0 })).status()).toBe(404)
+    }
     await recipientPage.goto('/apps/library/shares')
     await expect(recipientPage.getByText('No shared libraries yet.')).toBeVisible()
 
