@@ -16,6 +16,7 @@ $messages = [
     'invalid_root' => $l->t('This shelf cannot be shared. Choose an enabled folder you own.'),
     'invalid_selection' => $l->t('Choose a list with 1–100 available, shareable books from this shelf.'),
     'sharing_not_allowed' => $l->t('Nextcloud sharing policy or source permissions do not allow sharing these books.'),
+    'files_acceptance_pending' => $l->t('Ask the recipient to accept the pending folder invitation in Nextcloud Files, then review Library sharing again.'),
     'files_access_required' => $l->t('Share this folder read-only with the user in Nextcloud Files, ask them to accept it, then review Library sharing again.'),
     'recipient_has_writable_access' => $l->t('This user already has write access to that folder. Read-only Library sharing cannot override Files permissions.'),
     'share_limit_reached' => $l->t('This library has reached the current 100-share limit.'),
@@ -151,11 +152,11 @@ $messages = [
             <?php if (!empty($_['books'])): ?><p><?php p($l->t('Readable books on this page: %s', [(string)count($_['books'])])); ?></p><?php endif; ?>
             <?php if (!empty($_['searchError'])): ?><p role="alert"><?php p($l->t('Enter at least three characters to search shared books.')); ?></p><?php elseif (empty($_['books'])): ?><p><?php p($l->t('No readable indexed books on this page.')); ?></p><?php endif; ?>
             <ul class="library-shared-list">
-                <?php foreach (($_['books'] ?? []) as $book): $bookQuery = http_build_query($pageQuery + ['after' => (int)$_['after']], '', '&', PHP_QUERY_RFC3986); ?>
+                <?php foreach (($_['books'] ?? []) as $book): $bookQuery = http_build_query($pageQuery + ['after' => $_['after']], '', '&', PHP_QUERY_RFC3986); ?>
                     <li class="library-shared-book-row"><a id="library-result-<?php p((int)$book['id']); ?>" href="<?php p($indexUrl . '/' . $grantId . '/books/' . (int)$book['id'] . '?' . $bookQuery); ?>"><img src="<?php p((string)$book['coverUrl']); ?>" alt="" loading="lazy" width="60" height="90"><span><strong><bdi dir="auto"><?php p((string)$book['title']); ?></bdi></strong><small class="library-muted"><bdi dir="auto"><?php p((string)$book['creators']); ?></bdi><?php if (!empty($book['format'])): ?> · <?php p((string)$book['format']); ?><?php endif; ?></small></span></a></li>
                 <?php endforeach; ?>
             </ul>
-            <?php if (!empty($_['nextCursor'])): ?><p><a class="button secondary" href="<?php p($indexUrl . '/' . $grantId . '?' . http_build_query($pageQuery + ['after' => (int)$_['nextCursor']], '', '&', PHP_QUERY_RFC3986)); ?>"><?php p($l->t('Next books')); ?></a></p><?php endif; ?>
+            <?php if (!empty($_['nextCursor'])): ?><p><a class="button secondary" href="<?php p($indexUrl . '/' . $grantId . '?' . http_build_query($pageQuery + ['after' => $_['nextCursor']], '', '&', PHP_QUERY_RFC3986)); ?>"><?php p($l->t('Next books')); ?></a></p><?php endif; ?>
         </section>
     <?php elseif ($view === 'book'): $book = $_['book']; ?>
         <h1><bdi dir="auto"><?php p((string)$book['title']); ?></bdi></h1>
