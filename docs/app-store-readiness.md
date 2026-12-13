@@ -1,6 +1,6 @@
 # App Store readiness roadmap
 
-**Current stable release: 0.3.0.** The signed archive passed exact-package certification on Nextcloud 33–35 and is public on GitHub and in the App Store Stable column. A clean in-app Store installation selected 0.3.0 after feed-cache propagation, and the old RC3 Store entry was withdrawn. RC3 results remain historical.
+**Current stable release: 0.5.0.** The signed stable archive, checksum and certification are recorded with the [0.5.0 release](https://github.com/utrost/Library/releases/tag/v0.5.0). For 0.3.0, see the historical [release verification record](release-verification.md).
 
 Previous deployment checkpoint: signed **0.3.0-alpha.36** added the mixed filename/path worklist. Its verification and deployment record remains historical.
 

@@ -27,7 +27,7 @@ def test_readme_is_external_user_facing_not_a_full_implementation_log():
     readme = README.read_text()
 
     assert "## What it does" in readme
-    assert "## Stable 0.3 scope" in readme
+    assert "## Stable 0.5 scope" in readme
     assert "## Try it" in readme
     assert "## More documentation" in readme
     assert "The current development slice can:" not in readme
