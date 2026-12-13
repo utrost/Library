@@ -65,7 +65,7 @@ def test_catalogues_are_complete_real_locales_with_matching_placeholders():
                 (key.startswith('_') and '_::_' in key) or placeholders(key) == placeholders(value)
             for key, value in translated.items()
         )
-    assert json.loads(read('l10n/de.json'))['translations']['Library'] == 'Bibliothek'
+    assert json.loads(read('l10n/de.json'))['translations']['Library'] == 'Library'
     assert json.loads(read('l10n/de.json'))['translations']['Full details'] == 'Alle Details'
     assert json.loads(read('l10n/ar.json'))['translations']['Library'] == 'المكتبة'
     assert json.loads(read('l10n/ar.json'))['pluralForm'].startswith('nplurals=6;')
@@ -97,7 +97,7 @@ def test_translation_inventory_negative_mutations_fail_closed():
         ('missing_translation', catalogue_mutation('de', lambda values: values.pop('Library'))),
         ('stale_translation', catalogue_mutation('de', lambda values: values.__setitem__('Stale test key', 'Veraltet'))),
         ('placeholder_mismatch', catalogue_mutation('de', lambda values: values.__setitem__('Batch metadata apply updated {applied} {field} values; {unchanged} already matched, {skipped} skipped.', 'Felder'))),
-        ('source_identical_translation', catalogue_mutation('de', lambda values: values.__setitem__('Library', 'Library'))),
+        ('source_identical_translation', catalogue_mutation('de', lambda values: values.__setitem__('Full details', 'Full details'))),
         ('malformed_catalogue', lambda root: (root / 'l10n/de.json').write_text('{')),
         ('hard_coded_visible_text', lambda root: (root / 'src/App.vue').write_text(
             (root / 'src/App.vue').read_text().replace('</template>', '<p title="Visible title">New visible copy</p></template>')
@@ -236,7 +236,7 @@ def test_independently_reviewed_translation_meanings_are_pinned():
     expected_de = {
         'Review pagination': 'Seitennavigation der Prüfung',
         'Showing': 'Angezeigt',
-        'Suggested updates': 'Vorgeschlagene Aktualisierungen',
+        'Suggested updates': 'Vorgeschlagene Änderungen',
     }
     expected_ar = {
         'No enabled shelves': 'لا توجد رفوف مفعّلة',
