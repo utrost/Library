@@ -107,6 +107,14 @@ if ($mode === 'seed') {
         ->setPermissions(Constants::PERMISSION_READ)->setNote('manual-root-share');
     $created = $shares->createShare($share);
     if ($mode === 'share-root') {
+        if (grants() !== []) {
+            $sharing = \OCP\Server::get(RootShareService::class);
+            $overview = $sharing->receivedPage($recipient, 0, 100, true);
+            if (($overview['items'][0]['status'] ?? '') !== 'awaiting-acceptance'
+                || $sharing->visibleGrant($recipient, (int)grants()[0]['id']) !== null) {
+                throw new RuntimeException('expected pending invitation without catalogue access');
+            }
+        }
         $shares->acceptShare($created, $recipient);
     }
     echo json_encode(['manualRootShare' => $created->getFullId(), 'filesShareId' => (int)$created->getId(),
@@ -143,6 +151,10 @@ if ($mode === 'seed') {
     if ($grant === null) throw new RuntimeException('missing Library grant');
     $visible = \OC::$server->get(RootShareService::class)->visibleGrant($recipient, (int)$grant['id']);
     if ($visible !== null) throw new RuntimeException('Library access survived Files share removal');
+    $overview = \OCP\Server::get(RootShareService::class)->receivedPage($recipient, 0, 100, true);
+    if (!in_array('access-changed',$overview['unavailable'],true) || in_array((int)$grant['id'],array_column($overview['items'],'id'),true)) {
+        throw new RuntimeException('recipient did not receive a private access-change notice');
+    }
     echo json_encode(['grantId' => (int)$grant['id'], 'rootShares' => fileShares('LibraryLifecycle'),
         'manual' => fileShares('ManualControl'), 'libraryVisible' => false], JSON_THROW_ON_ERROR), "\n";
 } elseif ($mode === 'inspect') {
@@ -228,6 +240,17 @@ if ($mode === 'seed') {
             'given_name' => '', 'family_name' => '',
         ]);
     $shared = \OC::$server->get(RootShareService::class);
+    $oldTitle = $db->executeQuery('SELECT title FROM *PREFIX*library_items WHERE id=?', [$item['id']])->fetchOne();
+    $db->executeStatement('UPDATE *PREFIX*library_items SET title=? WHERE id=?', ['Étoiles #1 (β)', $item['id']]);
+    try {
+        foreach (['étoiles', '#1 (Β)'] as $term) {
+            if (array_column($shared->books($recipient, (int)$grant['id'], 0, $term)['items'], 'id') !== [(int)$item['id']]) {
+                throw new RuntimeException('shared Unicode search lost the readable book');
+            }
+        }
+    } finally {
+        $db->executeStatement('UPDATE *PREFIX*library_items SET title=? WHERE id=?', [$oldTitle, $item['id']]);
+    }
     $canonical = $shared->books($recipient, (int)$grant['id'], 0, 'Canonical Fixture Name');
     $old = $shared->books($recipient, (int)$grant['id'], 0, 'Original Fixture Credit');
     $result = $canonical['items'][0] ?? null;

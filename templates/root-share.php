@@ -42,6 +42,8 @@ $messages = [
         <section class="library-panel" aria-labelledby="library-received-heading">
             <h2 id="library-received-heading"><?php p($l->t('Shared with me')); ?></h2>
             <p class="library-muted"><?php p($l->t('Browse books that another Nextcloud user has shared with you. Your own reading lists and book details are separate.')); ?></p>
+            <?php if (in_array('access-changed', $_['unavailable'] ?? [], true)): ?><p><?php p($l->t('Access to a shared shelf has changed. Ask the owner to check the Files share and Library access.')); ?></p><?php endif; ?>
+            <?php if (in_array('cleanup-pending', $_['unavailable'] ?? [], true)): ?><p><?php p($l->t('A shelf owner is finishing share cleanup. Access through that Library share has ended.')); ?></p><?php endif; ?>
             <?php if (empty($_['received'])): ?><p><?php p($l->t('No shared libraries yet.')); ?></p><?php endif; ?>
             <ul class="library-shared-list">
                 <?php foreach (($_['received'] ?? []) as $grant): ?>
@@ -52,6 +54,7 @@ $messages = [
                     </li>
                 <?php endforeach; ?>
             </ul>
+            <?php if (isset($_['receivedNext'])): ?><a href="<?php p($indexUrl . '?before=' . (int)$_['receivedNext']); ?>"><?php p($l->t('Next shared shelves')); ?></a><?php endif; ?>
         </section>
         <section class="library-panel" aria-labelledby="library-sharing-heading">
             <h2 id="library-sharing-heading"><?php p($l->t('Share one of my shelves')); ?></h2>

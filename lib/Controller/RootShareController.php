@@ -52,12 +52,16 @@ final class RootShareController extends Controller {
         $uid = $this->session->getUser()?->getUID() ?? '';
         $roots = array_values(array_filter($this->roots->listRoots($uid), static fn (array $root): bool => $root['enabled'] && $root['path'] !== '/'));
         $notice = $this->request->getParam('result', '');
+        $before = $this->request->getParam('before', '');
+        $received = $this->sharing->receivedPage($uid, is_string($before) && ctype_digit($before) ? (int)$before : 0, 100, true);
         return $this->page([
             'view' => 'index',
             'roots' => $roots,
             'shareableLists' => $this->sharing->shareableLists($uid),
             'owned' => $this->sharing->owned($uid),
-            'received' => $this->sharing->received($uid),
+            'received' => $received['items'],
+            'unavailable' => $received['unavailable'],
+            'receivedNext' => $received['nextCursor'],
             'notice' => is_string($notice) ? $notice : '',
         ]);
     }

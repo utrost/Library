@@ -18,7 +18,8 @@ function fixture(string $case,?string $marker='fixture-marker',bool $pendingId=f
  return ['id'=>(int)$db->lastInsertId('library_root_shares'),'share'=>$share,'root'=>$root,'folder'=>$folder];
 }
 function exists(array $f):bool{global $manager;try{$manager->getShareById($f['share']->getFullId());return true;}catch(\OCP\Share\Exceptions\ShareNotFound){return false;}}
-function assertHidden(array $f):void{global $db,$sharing,$recipient;$value=$db->executeQuery('SELECT revoked_at FROM *PREFIX*library_root_shares WHERE id=?',[$f['id']])->fetchOne();check($value!==false && $value!==null && $sharing->visibleGrant($recipient,$f['id'])===null,'pending cleanup hides Library access');}
+function assertHidden(array $f):void{global $db,$sharing,$recipient;$value=$db->executeQuery('SELECT revoked_at FROM *PREFIX*library_root_shares WHERE id=?',[$f['id']])->fetchOne();check($value!==false && $value!==null && $sharing->visibleGrant($recipient,$f['id'])===null, 'pending cleanup hides Library access');
+ $overview=$sharing->receivedPage($recipient,0,100,true);check(in_array('cleanup-pending',$overview['unavailable'],true) && !in_array($f['id'],array_column($overview['items'],'id'),true),'recipient sees cleanup status without shelf details');}
 function manualCleanup(array $f):void{global $manager,$sharing,$owner;if(exists($f))$manager->deleteShare($manager->getShareById($f['share']->getFullId()));check($sharing->revoke($owner,$f['id']),'owner can complete cleanup after removing the fixture share in Files');check(!$sharing->revoke($owner,$f['id']),'completed cleanup retry is idempotent');}
 
 $valid=fixture('valid');check($sharing->revoke($owner,$valid['id']) && !exists($valid),'exact legacy share is removed');check($valid['folder']->nodeExists('keep.txt'),'share cleanup preserves files');
