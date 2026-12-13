@@ -13,6 +13,8 @@ use OCP\IDBConnection;
 final class GoogleBooksLookupService {
     private const BASE = 'https://www.googleapis.com/books/v1/volumes';
     private const MAX_BODY = 524288;
+    private const CACHE_NAMESPACE = 'library-googlebooks-lookup-v2';
+    private const MAX_CACHE_SECONDS = 900;
 
     public function __construct(
         private IClientService $clients,
@@ -51,14 +53,14 @@ final class GoogleBooksLookupService {
         if ($isbn === '' && $author !== '') {
             $query .= ' inauthor:"' . str_replace('"', ' ', $author) . '"';
         }
-        $cache = $this->caches->createDistributed('library-googlebooks-lookup');
+        $cache = $this->caches->createDistributed(self::CACHE_NAMESPACE);
         $cacheKey = hash('sha256', $userId . "\0" . hash('sha256', $key) . "\0search\0" . $query);
         $cached = $cache->get($cacheKey);
         if (is_array($cached)) {
             return $cached;
         }
         $url = self::BASE . '?' . http_build_query(['q' => $query, 'maxResults' => 8, 'printType' => 'books', 'projection' => 'full'], '', '&', PHP_QUERY_RFC3986);
-        $data = $this->fetchJson($url, $key);
+        [$data, $cacheSeconds] = $this->fetchJson($url, $key);
         if (($data['kind'] ?? null) !== 'books#volumes' || (isset($data['items']) && !is_array($data['items']))) {
             throw new \RuntimeException('provider_unavailable');
         }
@@ -86,9 +88,13 @@ final class GoogleBooksLookupService {
                 'match' => $isbn !== '' ? (isset($isbns[$isbn]) ? 'isbn' : 'isbn_mismatch') : 'title_author',
                 'url' => $result['url'],
             ];
-            $cache->set($this->volumeCacheKey($userId, $key, $id), $result, 900);
+            if ($cacheSeconds > 0) {
+                $cache->set($this->volumeCacheKey($userId, $key, $id), $result, $cacheSeconds);
+            }
         }
-        $cache->set($cacheKey, $results, 900);
+        if ($cacheSeconds > 0) {
+            $cache->set($cacheKey, $results, $cacheSeconds);
+        }
         return $results;
     }
 
@@ -99,18 +105,20 @@ final class GoogleBooksLookupService {
         if ($id === null) {
             throw new \InvalidArgumentException('invalid_edition');
         }
-        $cache = $this->caches->createDistributed('library-googlebooks-lookup');
+        $cache = $this->caches->createDistributed(self::CACHE_NAMESPACE);
         $cacheKey = $this->volumeCacheKey($userId, $key, $id);
         $cached = $cache->get($cacheKey);
         if (is_array($cached)) {
             return $cached;
         }
-        $volume = $this->fetchJson(self::BASE . '/' . rawurlencode($id), $key);
+        [$volume, $cacheSeconds] = $this->fetchJson(self::BASE . '/' . rawurlencode($id), $key);
         if (($volume['kind'] ?? null) !== 'books#volume' || $this->volumeId($volume['id'] ?? null) !== $id || !is_array($volume['volumeInfo'] ?? null)) {
             throw new \RuntimeException('provider_unavailable');
         }
         $result = $this->volumeResult($volume, $id);
-        $cache->set($cacheKey, $result, 900);
+        if ($cacheSeconds > 0) {
+            $cache->set($cacheKey, $result, $cacheSeconds);
+        }
         return $result;
     }
 
@@ -213,12 +221,22 @@ final class GoogleBooksLookupService {
         $this->fetchJson(self::BASE.'?q=isbn%3A9780140327243&maxResults=1',$this->apiKey(),'test');
     }
 
+    /** @return array{array, int} */
     private function fetchJson(string $url, string $key, ?string $operation=null): array {
         $this->reserveRequestSlot();
-        $send = fn() => $this->readResponse($url,$key);
-        return ($this->usage ??= new ProviderUsage($this->db,$this->config))->request('googlebooks',$operation ?? (str_contains($url,'?') ? 'search' : 'edition'),$send);
+        $cacheSeconds = 0;
+        $data = ($this->usage ??= new ProviderUsage($this->db,$this->config))->request(
+            'googlebooks',
+            $operation ?? (str_contains($url,'?') ? 'search' : 'edition'),
+            function () use ($url, $key, &$cacheSeconds): array {
+                [$data, $cacheSeconds] = $this->readResponse($url, $key);
+                return $data;
+            },
+        );
+        return [$data, $cacheSeconds];
     }
 
+    /** @return array{array, int} */
     private function readResponse(string $url, string $key): array {
         try {
             $response = $this->clients->newClient()->get($url, [
@@ -279,7 +297,7 @@ final class GoogleBooksLookupService {
             if (!is_array($data) || ($data['kind'] ?? '')!==$expectedKind || ($expectedKind==='books#volumes' && isset($data['items']) && !is_array($data['items']))) {
                 throw new \RuntimeException('provider_unavailable');
             }
-            return $data;
+            return [$data, $this->cacheLifetime($response->getHeader('cache-control'), $response->getHeader('age'), $response->getHeader('date'))];
         } catch (\RuntimeException $error) {
             if ($error->getMessage() === 'rate_limited') {
                 throw $error;
@@ -288,6 +306,34 @@ final class GoogleBooksLookupService {
         } catch (\Throwable $error) {
             throw new \RuntimeException('provider_unavailable', 0, $error);
         }
+    }
+
+    private function cacheLifetime(string $cacheControl, string $age, string $date): int {
+        $lifetimes = [];
+        foreach (explode(',', strtolower($cacheControl)) as $directive) {
+            $parts = array_map('trim', explode('=', trim($directive), 2));
+            [$name, $value] = $parts + [1 => null];
+            if (!preg_match('/^[a-z0-9_-]+$/D', $name)
+                || ($value !== null && !preg_match('/^(?:[a-z0-9_-]+|"[0-9]+")$/D', $value))
+                || in_array($name, ['no-store', 'no-cache', 'private'], true)) {
+                return 0;
+            }
+            if (in_array($name, ['max-age', 's-maxage'], true)) {
+                if (isset($lifetimes[$name]) || !preg_match('/^(?:[0-9]+|"[0-9]+")$/D', $value ?? '')) {
+                    return 0;
+                }
+                $lifetimes[$name] = (int)trim($value, '"');
+            }
+        }
+        if (!isset($lifetimes['max-age']) || ($age !== '' && !ctype_digit($age))) {
+            return 0;
+        }
+        $sentAt = $date === '' ? time() : strtotime($date);
+        if ($sentAt === false) {
+            return 0;
+        }
+        $elapsed = max((int)$age, time() - $sentAt);
+        return max(0, min(self::MAX_CACHE_SECONDS, min($lifetimes) - $elapsed));
     }
 
     private function reserveRequestSlot(): void {

@@ -72,7 +72,7 @@ foreach (['googlebooks'=>$google,'openlibrary'=>$open,'dnb'=>$dnb,'loc'=>$loc] a
 $reset('googlebooks');
 $volume=['kind'=>'books#volume','id'=>'fixtureBook','volumeInfo'=>['title'=>'<script>bad()</script>Example','description'=>'<b>Safe description</b>','language'=>'DEU','industryIdentifiers'=>[['type'=>'ISBN_13','identifier'=>'9780306406157']]]];
 $body=json_encode(['kind'=>'books#volumes','items'=>[$volume]],JSON_THROW_ON_ERROR);
-$client->responses=[[200,$body,[]]];
+$client->responses=[[200,$body,['cache-control'=>'public, max-age=60']]];
 $matches=$google->search('provider-fixture','9780306406157','','');
 check(count($matches)===1 && !str_contains($matches[0]['title'],'<'),'provider HTML rendered as plain text');
 $calls=$client->calls; $edition=$google->edition('provider-fixture','fixtureBook');
@@ -83,6 +83,30 @@ check($client->calls===$calls+1,'provider cache isolated by account');
 $reset('googlebooks'); $client->responses=[[200,$body,[]]];
 $mismatch=$google->search('provider-fixture','9780140328721','','');
 check(count($mismatch)===1 && $mismatch[0]['match']==='isbn_mismatch','Google result order retained with explicit wrong-ISBN warning');
+foreach ([
+    'absent' => [],
+    'no-store' => ['cache-control'=>'max-age=120, no-store'],
+    'no-cache' => ['cache-control'=>'max-age=120, no-cache'],
+    'private' => ['cache-control'=>'private, max-age=120'],
+    'aged' => ['cache-control'=>'max-age=60','age'=>'60'],
+    'date' => ['cache-control'=>'max-age=60','date'=>gmdate(DATE_RFC7231,time()-60)],
+    'duplicate' => ['cache-control'=>'max-age=120, max-age=60'],
+    'malformed' => ['cache-control'=>'ext="value,max-age=120,other"'],
+] as $case=>$headers) {
+    $account='google-cache-'.$case;
+    $calls=$client->calls;
+    for ($i=0;$i<2;$i++) {
+        $reset('googlebooks'); $client->responses=[[200,$body,$headers]];
+        check(count($google->search($account,'9780306406157','',''))===1,'Google uncached search still returns the candidate');
+    }
+    $reset('googlebooks'); $client->responses=[[200,json_encode($volume,JSON_THROW_ON_ERROR),$headers]];
+    check($google->edition($account,'fixtureBook')['editionId']==='fixtureBook','Google uncached edition remains reviewable');
+    check($client->calls===$calls+3,'Google does not reuse disallowed or stale cache entries: '.$case);
+}
+$reset('googlebooks'); $calls=$client->calls;
+$client->responses=[[200,json_encode($volume,JSON_THROW_ON_ERROR),['cache-control'=>'max-age="120"','age'=>'10']]];
+check($google->edition('google-allowed','fixtureBook')===$google->edition('google-allowed','fixtureBook') && $client->calls===$calls+1,
+    'Google standalone edition honours an explicit unexpired cache allowance');
 $config->setAppValue('library','google_books_lookup_enabled','no');
 try { $google->search('provider-fixture','9780306406157','',''); throw new LogicException('expected disabled provider'); }
 catch(RuntimeException $e) { check($e->getMessage()==='provider_disabled','disabled provider cannot serve cache'); }
@@ -168,6 +192,20 @@ $reset('loc');$client->responses=[[200,$body,[]]];$loc->search('loc-fixture','',
 parse_str(parse_url(end($client->urls),PHP_URL_QUERY),$params);check($params['query']==='dc.title="Book\\" or bath.lccn=\\*" and dc.creator="Jane" and dc.creator="Example"','LoC escaped query and order-independent author words');
 $reset('loc');$client->responses=[[200,$body,[]]];check($loc->search('loc-fixture','9780140328721','','')[0]['match']==='isbn_mismatch','LoC ISBN mismatch is explicit');
 $reset('loc');$client->responses=[[200,$body,[]]];$loc->edition('loc-uncached','2025000001');parse_str(parse_url(end($client->urls),PHP_URL_QUERY),$params);check($params['query']==='bath.lccn="2025000001"' && $params['maximumRecords']==='1','LoC exact LCCN retrieval');
+$folio=str_replace('<controlfield tag="003">DLC</controlfield>','<datafield tag="040"><subfield code="a">DLC</subfield><subfield code="c">DLC</subfield></datafield>',$body);
+$reset('loc');$client->responses=[[200,$folio,[]]];
+$matches=$loc->search('loc-folio','9780306406157','','');
+check(count($matches)===1 && $matches[0]['match']==='isbn' && $matches[0]['editionId']==='2025000001','LoC Folio accepts DLC cataloguing evidence when 003 is absent');
+$reset('loc');$client->responses=[[200,$folio,[]]];
+check($loc->edition('loc-folio-uncached','2025000001')['url']==='https://lccn.loc.gov/2025000001','LoC uncached Folio record compares by LCCN');
+foreach ([
+    str_replace('>DLC<','>OCoLC<',$folio),
+    str_replace('tag="001">99999</controlfield>','tag="001">99999</controlfield><controlfield tag="003">OCoLC</controlfield>',$folio),
+    str_replace('<subfield code="a">  2025000001 </subfield>','',$folio),
+] as $index=>$invalid) {
+    $reset('loc');$client->responses=[[200,$invalid,[]]];
+    check($loc->search('loc-folio-invalid-'.$index,'9780306406157','','')===[],'LoC Folio rejects absent LoC agency, conflicting 003 or absent valid LCCN');
+}
 $reset('loc');$client->responses=[[200,$body,[]]];try{$loc->edition('loc-uncached','2025000002');throw new LogicException('wrong LoC record accepted');}catch(RuntimeException $e){check($e->getMessage()==='provider_unavailable','LoC wrong identity rejected');}
 $calls=$client->calls;
 foreach(['https://lccn.loc.gov/2025000001','2025-1','../2025000001','2025000001" or bath.lccn=*'] as $id){try{$loc->edition('loc-fixture',$id);throw new LogicException('unsafe LCCN accepted');}catch(InvalidArgumentException){}}
