@@ -1,14 +1,13 @@
 # Selected-book metadata lookup
 
-Development implementation for [#186](https://github.com/utrost/Library/issues/186).
-The initial workflow is deployed in alpha.4. The refinements described below are
-unreleased source changes; see the [verification record](bulk-metadata-lookup-refinements.md).
+The selected-book workflow ships in [Library 0.5.0-rc.5](https://github.com/utrost/Library/releases/tag/v0.5.0-rc.5).
+Focused acceptance is tracked in [#211](https://github.com/utrost/Library/issues/211).
 
 ## Workflow
 
 1. Select up to **50 books** on a catalogue page (including shelf and collection filters), or select available books on a personal-list page.
 2. Choose **Find book details**. Select an enabled provider, fields and an update policy. **Fill missing fields** is the default. The last provider chosen for a batch is remembered for that account.
-3. Choose **Find matches** to authorize the provider searches. Opening the screen alone sends no provider request.
+3. Choose **Find matches** to send each selected book’s ISBN, or its title and author, to the chosen provider. Opening the screen sends no provider request.
 4. Leave the page if desired. **Review and cleanup → Book detail lookups** reopens saved runs. Background processing uses Nextcloud background jobs; completion depends on the server's cron schedule.
 5. Review edition evidence, then choose **Review this edition**. Select individual before/after fields and choose **Apply now**, or **Apply selected fields** across the reviewed books. Neither searching nor selecting fields writes book metadata.
 6. Use **Refine search** to correct ISBN/title/author or explicitly switch an enabled provider for one book. Submitting clears only that row’s old matches and approvals; typing alone sends nothing. A late old response cannot overwrite the new query.
@@ -16,11 +15,12 @@ unreleased source changes; see the [verification record](bulk-metadata-lookup-re
 8. Applied rows stay in the queue. **Undo** restores the changed values only while the saved book revision and source identity still match the receipt. A later edit causes a conflict, rather than being overwritten.
 
 Supported fields are title, subtitle, publisher, publication date, description,
-subjects, normalized languages and valid ISBNs. Google Books also offers GGKEY. Existing identifiers
-are retained when additional ones are approved. Subjects remain subjects.
-Provider covers are not batch application fields in this iteration. Unknown
-language codes remain evidence only; existing language sets are protected by
-the missing-field policy. Replacing them requires explicit review.
+subjects, normalized languages and valid ISBNs. Google Books also offers GGKEY,
+and the Library of Congress offers classifications. Existing identifiers are
+retained when additional ones are approved. Open Library cover suggestions can
+be compared and approved separately. They update the Library cover. Unknown
+language codes remain evidence, and the missing-field policy protects existing
+language sets. Replacing a language set requires explicit review.
 
 **Review replacements too** makes existing values available for explicit review;
 it does not preselect or automatically replace them. An ISBN match is evidence,
@@ -30,7 +30,11 @@ Pause stops new work until Resume. Cancel stops queued work permanently; an
 already authorized provider request may finish and its result is retained.
 Completed, reviewed suggestions can still be applied. Skip persists a decision.
 Retry is available for failed, unmatched and skipped rows. A book changed since
-lookup started needs a fresh run with a fresh snapshot.
+lookup started needs a fresh review. If the file was moved, replaced or
+deleted, rescan and start a fresh run for any current book you want to update.
+For a queue that stays pending, check Nextcloud’s background job status.
+If a provider is unavailable, check its settings or use **Refine search** to
+choose another enabled provider for that book.
 
 ## Storage, permissions and failure handling
 
@@ -66,27 +70,46 @@ lookup started needs a fresh run with a fresh snapshot.
   runs provide a separate **Delete receipts** action. Applied book values remain.
   Account deletion also removes the jobs. Requests and
   provider errors are not logged with book titles, file paths or credentials.
-- No source file is changed. Deleting a run does not undo applied metadata.
+- Catalogue Apply leaves source files unchanged by default. Eligible Google
+  Books and Library of Congress results can queue a separate file sync only
+  when you explicitly enable it. [Saving a provider result to the book file](user-guide.md#saving-a-provider-result-to-the-book-file).
+- Deleting a run retains previously applied metadata.
 
 ## Local verification
 
-Use only the labelled disposable instance created by
-`scripts/dev-lists-instance.sh`; never use an existing personal collection.
+Use a labelled disposable instance created by `scripts/dev-lists-instance.sh`.
+Set `LIBRARY_TEST_ARCHIVE` to install a downloaded release archive. Set
+`LIBRARY_LISTS_DATABASE=mariadb` for the MariaDB scale run.
 
 `tests/php/metadata_batch_integration.php` requires
 `LIBRARY_DISPOSABLE_FIXTURE=1`. It creates 50 synthetic EPUBs, uses seeded provider
 responses without external calls, and exercises ownership, limits, durable
 results, pause/cancel, bounded retries, crash recovery, decisions during I/O,
-selective/partial Apply, source provenance, idempotency and conditional Undo.
-On SQLite it additionally injects a receipt-write failure to verify rollback of
-the book changes. It leaves a synthetic run for browser tests.
+selective and partial Apply, source provenance, idempotency and conditional Undo.
+It also replaces and deletes files after approval, checks source bytes and
+verifies the stale approval again after the scanner relinks the replacement.
+On SQLite it injects a receipt-write failure to verify rollback of the book
+changes. It leaves synthetic runs for browser tests.
 
 `tests/gui/metadata/bulk-lookup.spec.ts` uses `PW_BASE_URL`, `PW_USER`,
-`PW_PASSWORD`, and `PW_LOOKUP_JOB` from that fixture. Reseed between browser
-projects because the journey intentionally applies, undoes and skips disposable
-rows. Screenshots and environment files belong in ignored/local artifact paths.
+`PW_PASSWORD`, and `PW_LOOKUP_JOB` from that fixture. Set
+`PW_LOOKUP_SETUP_FIXTURE=1` for `tests/gui/metadata/bulk-setup-focused.spec.ts`.
+Reseed between browser projects because the review journey applies, undoes and
+skips disposable rows. Screenshots and environment files belong in ignored/local artifact paths.
 
-Focused results are recorded in [first implementation verification](bulk-metadata-lookup-verification.md).
+After the 50-book seed, run `tests/php/metadata_lookup_worker_race.php` with
+`LIBRARY_DISPOSABLE_FIXTURE=1` on an idle queue. It runs separate workers against
+one database and expires a fixture lease to exercise takeover and late-result
+rejection. The provider response is synthetic.
+
+Run `tests/php/metadata_batch_scale.php` last on MariaDB. For per-operation
+query counts and SQL time, copy `scripts/performance/sql-profiler.php` into the
+container as `/tmp/library-performance-sql-profiler.php`, then set
+`LIBRARY_LOOKUP_PROFILE_SQL=1` for the run. `scripts/smoke-shared-lifecycle.sh`
+checks read-only recipient access through the browser and the lookup API.
+
+See [signed RC5 results](bulk-metadata-lookup-refinements.md#signed-rc5-acceptance)
+and [first implementation verification](bulk-metadata-lookup-verification.md).
 
 ## Remaining acceptance work
 
@@ -97,10 +120,10 @@ Track the remaining work under #181–#186 and #206–#212:
   are installed in alpha.5. Google cover persistence remains unsupported.
 - Broader matching/conflict explanations, Google-specific 403 quota responses,
   provider policy review and real external-service acceptance.
-- Real concurrent-process load, populated upgrades and acceptance across the
-  other supported Nextcloud/database versions. The synthetic MariaDB scale
-  fixture is not a production browser or external-network latency benchmark.
-- Manual screen-reader review and full dark/RTL visual inspection.
+- Sustained concurrent load and cold-start HTTP timings.
+- Additive migration interruption and rollback. Package compatibility is
+  tracked in [#187](https://github.com/utrost/Library/issues/187).
+- Manual screen-reader review, slow networks and full dark/RTL visual inspection.
 
 Normalized language suggestions and single-book provenance are implemented in
 alpha.5; broader acceptance remains tracked in #212/#185. Do not represent

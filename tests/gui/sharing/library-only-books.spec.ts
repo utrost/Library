@@ -92,6 +92,17 @@ async function selectedBooksJourney(page: Page, browser: Browser, testInfo: Test
       })
       expect(result.status()).toBe(404)
     }
+    await expect(recipient.getByText('Find book details', { exact: true })).toHaveCount(0)
+    for (const [url, data] of [
+      [`/apps/library/items/${itemId}/metadata-lookup`, { provider: 'openlibrary', isbn: 'invalid' }],
+      [`/apps/library/items/${itemId}/metadata-lookup/receipts`, {}],
+      ['/apps/library/api/metadata-batches/create', { ids: [Number(itemId)], provider: 'openlibrary', fields: ['publisher'], policy: 'missing' }],
+    ] as const) {
+      const denied = await recipient.request.post(url, { headers: { requesttoken: requesttoken! }, data })
+      expect(denied.status(), url).toBe(404)
+      expect(denied.headers()['cache-control']).toContain('no-store')
+      expect(await denied.json()).toMatchObject({ error: 'not_found' })
+    }
     expect(contentUrl).toMatch(/\/content$/)
     const response = await recipient.request.get(contentUrl!)
     expect(response.status()).toBe(200)
