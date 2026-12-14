@@ -141,6 +141,17 @@ foreach ($targets as $format=>$node) {
     if ($format==='pdf') $primary=$key;
 }
 $writer=Server::get(\OCA\Library\Service\WriteBackService::class);
+$backup = $writer->backup($uid, $primary);
+$bytes = $backup->getContent();
+$backup->putContent('Disposable invalid backup');
+check((finish($run)['counts']['failed'] ?? 0) === 1, 'pre-write verification rejects invalid backup');
+check($folder->get('journal.pdf')->getContent() === $pdf, 'failed preflight leaves source intact');
+$runs->command($uid,$run,'retry');
+check((finish($run)['counts']['failed'] ?? 0) === 1, 'same failed preflight can retry');
+$failures = eventsFor($run,$id,'file_check','failed');
+check(count($failures) === 1 && $failures[0]['changes']['source']['format'] === 'pdf', 'repeated failure is recorded once for the failing destination');
+$backup->putContent($bytes);
+$runs->command($uid,$run,'retry');
 $writer->apply($uid,$primary,false,true);
 $interrupted=$folder->get('journal.pdf')->getContent();
 check($interrupted!==$pdf && $folder->get('journal.opf')->getContent()===$meta,'interruption after document before companion');
