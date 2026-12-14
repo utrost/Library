@@ -66,9 +66,9 @@ final class ProviderUsage {
         }
         return $report;
     }
-    public function prune(): void {
+    public function prune(): int {
         $threshold = time()-32*86400;
-        $this->db->executeStatement('DELETE FROM *PREFIX*library_provider_calls WHERE started<?',[$threshold]);
-        $this->db->executeStatement('DELETE FROM *PREFIX*library_provider_days WHERE window_start<?',[$threshold]);
+        $deleted = $this->db->executeStatement('DELETE FROM *PREFIX*library_provider_calls WHERE started<?',[$threshold]);
+        return $deleted + $this->db->executeStatement('DELETE FROM *PREFIX*library_provider_days WHERE window_start<?',[$threshold]);
     }
 }

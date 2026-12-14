@@ -244,6 +244,10 @@ final class WriteBackService {
         try { $job=$this->job($uid,$id);if (isset($job['data']['sync']) && !$expired) throw new \DomainException('use_sync_run');if (in_array($job['status'],['writing','recovery_required'],true)) throw new \DomainException('recovery_required');foreach (['original','candidate'] as $kind) try { $this->folder($uid)->getFile($id.'-'.$kind.'.epub')->delete(); } catch (NotFoundException) {}$this->db->executeStatement('DELETE FROM *PREFIX*library_writeback_jobs WHERE user_id=? AND id=?',[$uid,$id]); }
         finally { $this->locks->releaseLock($lock,ILockingProvider::LOCK_EXCLUSIVE); }
     }
-    public function expire(): void { foreach ($this->rows("SELECT id,user_id FROM *PREFIX*library_writeback_jobs WHERE expires_at<? AND status NOT IN ('writing','recovery_required') AND (sync_run_id IS NULL OR NOT EXISTS (SELECT 1 FROM *PREFIX*library_file_sync_rows sr WHERE sr.run_id=sync_run_id AND sr.item_id=*PREFIX*library_writeback_jobs.item_id AND sr.status IN ('recovery_required','restore_failed','restore_pending','pending'))) ORDER BY expires_at LIMIT 5",[time()]) as $job) $this->delete($job['user_id'],$job['id'],true); }
+    public function expire(): int {
+        $expired = $this->rows("SELECT id,user_id FROM *PREFIX*library_writeback_jobs WHERE expires_at<? AND status NOT IN ('writing','recovery_required') AND (sync_run_id IS NULL OR NOT EXISTS (SELECT 1 FROM *PREFIX*library_file_sync_rows sr WHERE sr.run_id=sync_run_id AND sr.item_id=*PREFIX*library_writeback_jobs.item_id AND sr.status IN ('recovery_required','restore_failed','restore_pending','pending'))) ORDER BY expires_at LIMIT 5",[time()]);
+        foreach ($expired as $job) $this->delete($job['user_id'],$job['id'],true);
+        return count($expired);
+    }
     public function deleteAccount(string $uid): void { try { $this->folder($uid)->delete(); } catch (NotFoundException) {} }
 }

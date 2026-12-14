@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1-rc.4
+
+- Fill the width beside navigation in the catalogue and shelf Covers views. Columns respond to the available space.
+- Check accepted Files access before offering shelves for read-only sharing and explain how to make individual shelves eligible.
+- Detect same-size edits with unchanged modification times on directly reconciled Local shelves. Preserve Library records across identifiable same-shelf disk renames with a new Nextcloud file ID.
+- Queue requested work and catalogue indexing as changes are saved. Separate interrupted scan recovery from maintenance and show scheduler, queue and maintenance status in Administration → Library.
+
 ## 0.5.1-rc.3
 
 - Rescan an owned folder and its subfolders from the catalogue. Local storage refreshes the Nextcloud Files index first, and the gallery updates after the scan.

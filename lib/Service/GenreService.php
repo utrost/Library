@@ -21,7 +21,7 @@ final class GenreService {
         'Non-fiction' => '/\bnon[\s_-]*fiction\b/iu',
         'Fiction' => '/\bfiction\b/iu',
     ];
-    public function __construct(private IDBConnection $db, private LoggerInterface $logger) {}
+    public function __construct(private IDBConnection $db, private LoggerInterface $logger, private ?WorkerQueue $workQueue = null) {}
 
     private function rows(string $sql, array $params = []): array {
         $result = $this->db->executeQuery($sql, $params);
@@ -193,6 +193,7 @@ final class GenreService {
         $this->db->insertIfNotExist('*PREFIX*library_genre_mappings', ['user_id' => $uid, 'candidate_key' => $key, 'genre_id' => $genreId], ['user_id', 'candidate_key']);
         $this->db->executeStatement('UPDATE *PREFIX*library_genre_mappings SET genre_id=? WHERE user_id=? AND candidate_key=?', [$genreId, $uid, $key]);
         $applied = $genreId === null ? 0 : $this->applyMapped($uid, 200);
+        if ($applied === 200) $this->workQueue?->wake('GenreDiscoveryJob');
         return ['name' => $example['display_name'], 'applied' => $applied, 'queued' => $genreId !== null];
     }
     /** A missing or inactive link is an explicit user decision and is never reactivated by a scan. */

@@ -22,6 +22,7 @@ final class LibraryScanner {
     /** @var array<string,bool> Whether each root had file rows before this scan began. */
     private array $reconciliationRoots = [];
     private int $scanStartedAt = 0;
+    private bool $observeLocal = false;
     private const SUPPORTED_MIME_TYPES = [
         'application/pdf',
         'application/epub+zip',
@@ -41,6 +42,7 @@ final class LibraryScanner {
         private ?IncrementalScanPlanner $targetPlanner = null,
         private ?NamingRunService $namingRuns = null,
         private ?DirectDiskScan $directDiskScan = null,
+        private ?LocalPublicationIdentity $localIdentity = null,
     ) {
         $this->clock = $clock ?? new MonotonicClock();
     }
@@ -387,6 +389,7 @@ final class LibraryScanner {
                     $summary, ++$traversalUnits, $path);
                 $this->directDiskScan->refresh($folder);
                 $folder = $resolve();
+                $this->observeLocal = true;
             }
             $seenLibraryFileIds = [];
             $this->scanFolder($userId, $rootId, $folder, $seenLibraryFileIds, $summary, $indexed, $traversalUnits,
@@ -419,6 +422,8 @@ final class LibraryScanner {
             SafeDiagnostics::log($diagnostic);
             $errors[] = sprintf('%s: %s', $path, SafeDiagnostics::publicText($diagnostic));
             $this->reportProgress($progress, $rootsTotal, $indexed, count($errors), 'Scan error: ' . $path, $summary, $traversalUnits);
+        } finally {
+            $this->observeLocal = false;
         }
     }
 
@@ -687,6 +692,7 @@ final class LibraryScanner {
 
     private function scanFile(string $userId, int $rootId, File $node, array &$seenLibraryFileIds, bool $force = false, ?int $repairOriginalRootId = null, ?array &$summary = null, ?array $observation = null): bool {
         $fileIndexStarted = $this->clock->now();
+        $localObserver = $this->observeLocal ? $this->localIdentity : null;
         try {
             $file = [
                 'fileId' => $node->getId(),
@@ -707,6 +713,15 @@ final class LibraryScanner {
                 $file['cachedPath'] = $this->displayPath($node, $userId);
             }
             $canReconcile = $this->rootHadFilesAtStart($userId, $rootId);
+            if (($local = $localObserver?->observe($node)) !== null) {
+                $observation ??= $this->fileIndexService->findByFileId($userId, $file['fileId']);
+                if (isset($observation['localRevision']) && $observation['localRevision'] !== $local['localRevision']
+                    && $observation['etag'] === $file['etag']) {
+                    $file['etag'] = $localObserver->refreshRevision($node, $local['localRevision'], $file['etag']);
+                    $node = $node->getParent()->get($node->getName());
+                }
+                $file += $local;
+            }
             $indexedFile = $this->fileIndexService->upsertFile(
                 $userId, $rootId, $file, $observation,
                 $canReconcile ? fn (int $oldFileId): bool => $this->oldFileIdUnavailable($userId, $node, $oldFileId) : null,
@@ -722,7 +737,7 @@ final class LibraryScanner {
 
         try {
             $fingerprintStarted = $this->clock->now();
-            try { $fingerprint = $this->metadataService->metadataInputFingerprint($node, $rootId); }
+            try { $fingerprint = $this->metadataService->metadataInputFingerprint($node, $rootId, $localObserver, $local['localRevision'] ?? null); }
             finally { $this->metrics['fingerprintDurationMs'] += $this->clock->elapsedMs($fingerprintStarted); }
             $revision = PublicationMetadataService::PIPELINE_REVISION;
             $isComicArchive = in_array($file['extension'], ['cbz', 'cbr', 'cb7'], true);
@@ -781,7 +796,8 @@ final class LibraryScanner {
             }
 
             $fingerprintStarted = $this->clock->now();
-            try { $postExtractionFingerprint = $this->metadataService->metadataInputFingerprint($node, $rootId); }
+            try { $postExtractionFingerprint = $this->metadataService->metadataInputFingerprint($node, $rootId, $localObserver,
+                $localObserver?->observe($node)['localRevision'] ?? null); }
             finally { $this->metrics['fingerprintDurationMs'] += $this->clock->elapsedMs($fingerprintStarted); }
             $metadataError = $this->metadataService->getLastError();
             if ($metadataError !== null) {

@@ -7,7 +7,7 @@ use Psr\Log\LoggerInterface;
 
 /** Per-account review of source language values that cannot be normalized safely. */
 final class LanguageReviewService {
-    public function __construct(private IDBConnection $db, private LoggerInterface $logger) {}
+    public function __construct(private IDBConnection $db, private LoggerInterface $logger, private ?WorkerQueue $workQueue = null) {}
 
     private function rows(string $sql, array $params = []): array {
         $result = $this->db->executeQuery($sql, $params);
@@ -47,6 +47,7 @@ final class LanguageReviewService {
         if ($codes !== null) $codes = LanguageNormalizer::reviewedCodes($codes);
         $this->db->insertIfNotExist('*PREFIX*library_language_mappings', ['user_id'=>$uid, 'source_key'=>$key, 'language_codes'=>$codes], ['user_id','source_key']);
         $this->db->executeStatement('UPDATE *PREFIX*library_language_mappings SET language_codes=? WHERE user_id=? AND source_key=?', [$codes, $uid, $key]);
+        if ($codes !== null) $this->workQueue?->wake('LanguageReviewJob');
     }
 
     public function discover(ItemService $items, ?string $uid = null, int $limit = 200): int {

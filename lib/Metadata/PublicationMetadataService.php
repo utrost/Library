@@ -8,6 +8,7 @@ use OCP\Files\File;
 use OCP\Files\Folder;
 use OCA\Library\Service\SafeDiagnostics;
 use OCA\Library\Service\AuthorNames;
+use OCA\Library\Service\LocalPublicationIdentity;
 use Throwable;
 
 final class PublicationMetadataService {
@@ -22,13 +23,16 @@ final class PublicationMetadataService {
         return $this->lastError;
     }
 
-    public function metadataInputFingerprint(File $file, int $rootId): ?string {
+    public function metadataInputFingerprint(File $file, int $rootId, ?LocalPublicationIdentity $local = null, ?string $localRevision = null): ?string {
         try {
             $sidecar = $this->findOpfSidecar($file);
-            return MetadataInputFingerprint::fromObservations(
-                $this->observeNode($file, $rootId),
-                $sidecar === null ? null : $this->observeNode($sidecar, $rootId),
-            );
+            $sidecarObservation = $sidecar === null ? null : $this->observeNode($sidecar, $rootId);
+            if ($sidecarObservation !== null && ($revision = $local?->observe($sidecar)['localRevision'] ?? null) !== null) {
+                $sidecarObservation['etag'] = hash('sha256', $sidecarObservation['etag'] . '|' . $revision);
+            }
+            $observation = $this->observeNode($file, $rootId);
+            if ($localRevision !== null) $observation['etag'] = hash('sha256', $observation['etag'] . '|' . $localRevision);
+            return MetadataInputFingerprint::fromObservations($observation, $sidecarObservation);
         } catch (\OCP\Files\StorageNotAvailableException|\OCP\Files\ConnectionLostException|\OCP\DB\Exception $e) {
             throw $e;
         } catch (Throwable) {

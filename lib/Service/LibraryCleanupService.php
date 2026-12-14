@@ -9,6 +9,10 @@ use OCA\Library\BackgroundJob\ScanJob;
 final class LibraryCleanupService {
     public function __construct(private IDBConnection $db, private IConfig $config, private IJobList $jobs, private ?AuthorPhotoService $authorPhotos = null,private ?\OCP\Files\IAppData $appData = null) {}
     /** One-time, bounded repair for index rows left by older deletion and edit paths. */
+    public function orphanRepairPending(): bool {
+        return (int)$this->config->getAppValue('library', 'orphan_index_repair_table', '0') < 3;
+    }
+
     public function repairOrphanIndexes(int $limit = 20000): int {
         $tables = ['library_item_identifiers', 'library_item_facets', 'library_item_search_grams'];
         $tableNumber = (int)$this->config->getAppValue('library', 'orphan_index_repair_table', '0');
@@ -32,7 +36,7 @@ final class LibraryCleanupService {
             $this->db->executeStatement('DELETE FROM *PREFIX*' . $table . ' WHERE id IN (' . implode(',', array_fill(0, count($chunk), '?')) . ')', $chunk);
         }
         $this->config->setAppValue('library', 'orphan_index_repair_cursor', (string)$end);
-        return count($orphans);
+        return count($ids);
     }
     /** At most 500 expired approvals per run. Recheck expiry so concurrent transitions survive. */
     public function expireHistory(int $limit = 500): int {
@@ -50,17 +54,20 @@ final class LibraryCleanupService {
         return $deleted;
     }
     /** Expired folder results are removed in bounded chunks, without touching metadata. */
-    public function expireAnalyses(): void {
+    public function expireAnalyses(): int {
+        $deleted = 0;
         $q=$this->db->getQueryBuilder(); $r=$q->select('id','user_id')->from('library_infer_jobs')->where($q->expr()->lte('expires_at',$q->createNamedParameter(time())))->orderBy('expires_at','ASC')->setMaxResults(5)->executeQuery(); $jobs=$r->fetchAll(); $r->closeCursor();
         foreach ($jobs as $job) {
             $q=$this->db->getQueryBuilder(); $r=$q->select('item_id')->from('library_infer_results')->where($q->expr()->eq('job_id',$q->createNamedParameter($job['id'])))->setMaxResults(400)->executeQuery(); $ids=array_map('intval',array_column($r->fetchAll(),'item_id')); $r->closeCursor();
-            if ($ids) { $q=$this->db->getQueryBuilder(); $q->delete('library_infer_results')->where($q->expr()->eq('job_id',$q->createNamedParameter($job['id'])))->andWhere($q->expr()->in('item_id',$q->createNamedParameter($ids,\OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT_ARRAY)))->executeStatement(); }
+            if ($ids) { $q=$this->db->getQueryBuilder(); $deleted += $q->delete('library_infer_results')->where($q->expr()->eq('job_id',$q->createNamedParameter($job['id'])))->andWhere($q->expr()->in('item_id',$q->createNamedParameter($ids,\OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT_ARRAY)))->executeStatement(); }
             $q=$this->db->getQueryBuilder(); $r=$q->select($q->func()->count('*','total'))->from('library_infer_results')->where($q->expr()->eq('job_id',$q->createNamedParameter($job['id'])))->executeQuery(); $count=$r->fetchOne(); $r->closeCursor();
-            if (!(int)$count) { $q=$this->db->getQueryBuilder(); $q->delete('library_infer_jobs')->where($q->expr()->eq('id',$q->createNamedParameter($job['id'])))->andWhere($q->expr()->lte('expires_at',$q->createNamedParameter(time())))->executeStatement(); }
+            if (!(int)$count) { $q=$this->db->getQueryBuilder(); $deleted += $q->delete('library_infer_jobs')->where($q->expr()->eq('id',$q->createNamedParameter($job['id'])))->andWhere($q->expr()->lte('expires_at',$q->createNamedParameter(time())))->executeStatement(); }
         }
+        return $deleted;
     }
     /** Bounded expiry of private duplicate snapshots. Decisions survive a discarded scan. */
-    public function expireDuplicates(): void {
+    public function expireDuplicates(): int {
+        $deleted = 0;
         $q=$this->db->getQueryBuilder(); $r=$q->select('id')->from('library_dup_jobs')->where($q->expr()->lte('expires_at',$q->createNamedParameter(time())))->orderBy('expires_at','ASC')->setMaxResults(3)->executeQuery(); $jobs=array_column($r->fetchAll(),'id'); $r->closeCursor();
         foreach ($jobs as $id) {
             $this->db->beginTransaction();
@@ -75,12 +82,13 @@ final class LibraryCleanupService {
             $empty=true;
             foreach (['library_dup_keys'=>'item_id','library_dup_books'=>'item_id','library_dup_pairs'=>'pair_id'] as $table=>$column) {
                 $q=$this->db->getQueryBuilder(); $r=$q->selectDistinct($column)->from($table)->where($q->expr()->eq('job_id',$q->createNamedParameter($id)))->setMaxResults(200)->executeQuery(); $ids=array_column($r->fetchAll(),$column); $r->closeCursor();
-                if ($ids) { $empty=false; $q=$this->db->getQueryBuilder(); $q->delete($table)->where($q->expr()->eq('job_id',$q->createNamedParameter($id)))->andWhere($q->expr()->in($column,$q->createNamedParameter($ids,\OCP\DB\QueryBuilder\IQueryBuilder::PARAM_STR_ARRAY)))->executeStatement(); }
+                if ($ids) { $empty=false; $q=$this->db->getQueryBuilder(); $deleted += $q->delete($table)->where($q->expr()->eq('job_id',$q->createNamedParameter($id)))->andWhere($q->expr()->in($column,$q->createNamedParameter($ids,\OCP\DB\QueryBuilder\IQueryBuilder::PARAM_STR_ARRAY)))->executeStatement(); }
             }
-            if ($empty) { $q=$this->db->getQueryBuilder(); $q->delete('library_dup_jobs')->where($q->expr()->eq('id',$q->createNamedParameter($id)))->executeStatement(); }
+            if ($empty) { $q=$this->db->getQueryBuilder(); $deleted += $q->delete('library_dup_jobs')->where($q->expr()->eq('id',$q->createNamedParameter($id)))->executeStatement(); }
             $this->db->commit();
             } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
         }
+        return $deleted;
     }
     /** Account deletion removes app data only; it never touches publication files. */
     public function deleteAccount(string $uid): void {

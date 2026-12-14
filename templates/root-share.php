@@ -16,9 +16,10 @@ $messages = [
     'invalid_root' => $l->t('This shelf cannot be shared. Choose an enabled folder you own.'),
     'invalid_selection' => $l->t('Choose a list with 1–100 available, shareable books from this shelf.'),
     'sharing_not_allowed' => $l->t('Nextcloud sharing policy or source permissions do not allow sharing these books.'),
+    'mount_sharing_disabled' => $l->t('Enable sharing for this mount in Nextcloud External storage or ask an administrator to enable it.'),
     'files_acceptance_pending' => $l->t('Ask the recipient to accept the pending folder invitation in Nextcloud Files, then review Library sharing again.'),
-    'files_access_required' => $l->t('Share this folder read-only with the user in Nextcloud Files, ask them to accept it, then review Library sharing again.'),
-    'recipient_has_writable_access' => $l->t('This user already has write access to that folder. Read-only Library sharing cannot override Files permissions.'),
+    'files_access_required' => $l->t('Share this folder with the user in Nextcloud Files using Can view, then ask them to accept it.'),
+    'recipient_has_writable_access' => $l->t('Change this user’s existing Files access to Can view before sharing in Library.'),
     'share_limit_reached' => $l->t('This library has reached the current 100-share limit.'),
     'already_shared' => $l->t('This shelf is already shared with that user.'),
     'existing_share_changed' => $l->t('This share no longer has the expected access. Remove access below, then review and share again.'),
@@ -62,9 +63,6 @@ $messages = [
             <?php if (empty($_['roots'])): ?><p><?php p($l->t('Add and enable a shelf in Library settings before sharing.')); ?></p><?php else: ?>
                 <form method="post" action="<?php p((string)$_['previewUrl']); ?>" class="library-shared-form">
                     <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
-                    <label><?php p($l->t('Shelf')); ?><select name="rootId" required>
-                        <?php foreach ($_['roots'] as $root): ?><option value="<?php p((string)$root['id']); ?>"<?php if ((int)$root['id'] === (int)($_['selectedRootId'] ?? 0)) print_unescaped(' selected'); ?>><?php p((string)($root['label'] ?: $root['path'])); ?></option><?php endforeach; ?>
-                    </select></label>
                     <label><?php p($l->t('Access')); ?><select name="filesMode" data-library-share-mode>
                         <option value="reuse"><?php p($l->t('Existing read-only Files share')); ?></option>
                         <option value="library_only"><?php p($l->t('Selected books only — no Files share')); ?></option>
@@ -75,7 +73,17 @@ $messages = [
                     </select></label>
                     <p class="library-muted" data-library-share-list-help><?php p($l->t('The list must contain 1–100 available books from this shelf. Only those books will be shared. Later list changes do not change this share. Recipients can download these books; opening them in Nextcloud requires a separate Files share.')); ?></p>
                     <label><?php p($l->t('Nextcloud username')); ?><input name="recipient" maxlength="64" required autocomplete="off"></label>
-                    <div data-library-share-recipient-picker data-url="<?php p((string)$_['recipientSuggestionsUrl']); ?>" hidden></div>
+                    <div data-library-share-recipient-picker data-url="<?php p((string)$_['recipientSuggestionsUrl']); ?>"
+                        data-eligibility-url="<?php p((string)$_['eligibilityUrl']); ?>"
+                        data-messages="<?php p(json_encode($messages, JSON_THROW_ON_ERROR)); ?>" hidden></div>
+                    <label><?php p($l->t('Shelf')); ?><select name="rootId" required>
+                        <?php foreach ($_['roots'] as $root): ?><option value="<?php p((string)$root['id']); ?>"<?php if ((int)$root['id'] === (int)($_['selectedRootId'] ?? 0)) print_unescaped(' selected'); ?>><?php p((string)($root['label'] ?: $root['path'])); ?></option><?php endforeach; ?>
+                    </select></label>
+                    <div class="library-share-eligibility-help" data-library-share-eligibility hidden>
+                        <p role="status" data-library-share-eligibility-status></p>
+                        <ul data-library-share-eligibility-reasons></ul>
+                        <button class="button secondary" type="button" data-library-share-recheck><?php p($l->t('Recheck Files access')); ?></button>
+                    </div>
                     <button class="button primary" type="submit"><?php p($l->t('Review sharing')); ?></button>
                 </form>
             <?php endif; ?>

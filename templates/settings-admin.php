@@ -8,7 +8,7 @@ $settings = $_['thumbnailSettings'];
     <nav class="library-settings-navigation" aria-label="<?php p($l->t('Library administration')); ?>">
         <a href="#library-cover-cache-heading"><?php p($l->t('Cover thumbnail cache')); ?></a>
         <a href="#library-provider-settings"><?php p($l->t('Book metadata lookup')); ?></a>
-        <a href="#library-background-jobs"><?php p($l->t('Server-wide worker intervals')); ?></a>
+        <a href="#library-background-jobs"><?php p($l->t('Background work')); ?></a>
         <a href="<?php p($_['personalSettingsUrl']); ?>"><?php p($l->t('Personal settings')); ?></a>
     </nav>
     <h2 id="library-cover-cache-heading"><?php p($l->t('Cover thumbnail cache')); ?></h2>

@@ -79,3 +79,19 @@
     #library-settings .library-root-list { min-width: 30rem; }
     #library-settings .library-settings-shelf-actions[open] { min-width: 15rem; }
 }
+
+.library-queue-health {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--default-grid-baseline, 8px);
+  margin-block: 1rem;
+}
+
+.library-queue-health > div {
+  padding: .75rem;
+  background: var(--color-background-hover);
+  border-radius: var(--border-radius);
+}
+
+.library-queue-health dt { color: var(--color-text-maxcontrast); }
+.library-queue-health dd { margin: .25rem 0 0; font-weight: 600; }

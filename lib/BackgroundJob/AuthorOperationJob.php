@@ -15,8 +15,12 @@ final class AuthorOperationJob extends TimedJob {
         $this->setInterval($jobSchedules->interval(self::class));
         $this->setAllowParallelRuns(false);
     }
-    public function run($argument): void {
-        try { $this->assignments->advanceTask(); }
-        catch (\Throwable $error) { $this->logger->error('Library author operation worker failed', ['exception' => $error]); }
+    public function run($argument): void { $this->runBatch(); }
+
+    public function runBatch(): int {
+        $total = 0;
+        try { $total = (int)$this->assignments->advanceTask(); }
+        catch (\Throwable $error) { $this->logger->error('Library author operation worker failed', ['exception' => $error]); throw $error; }
+        return $total;
     }
 }

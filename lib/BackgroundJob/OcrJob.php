@@ -13,8 +13,12 @@ final class OcrJob extends TimedJob {
         $this->setInterval($jobSchedules->interval(self::class));
         $this->setAllowParallelRuns(false);
     }
-    protected function run($argument): void {
+    protected function run($argument): void { $this->runBatch(); }
+
+    public function runBatch(): int {
+        $total = 0;
         $until = time()+20;
-        while (time() < $until && $this->ocr->advance()) {}
+        while (time() < $until && $this->ocr->advance()) $total++;
+        return $total;
     }
 }

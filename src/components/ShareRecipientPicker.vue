@@ -27,6 +27,7 @@ function reset() {
   clearTimeout(timer)
   controller?.abort()
   props.recipientField.value = ''
+  props.recipientField.dispatchEvent(new Event('change'))
   query.value = ''
   selected.value = null
   users.value = []
@@ -44,6 +45,7 @@ function changed() {
   clearTimeout(timer)
   controller?.abort()
   props.recipientField.value = ''
+  props.recipientField.dispatchEvent(new Event('change'))
   selected.value = null
   users.value = []
   active.value = -1
@@ -56,7 +58,7 @@ function changed() {
     controller = new AbortController()
     try {
       const url = new URL(props.url, window.location.href)
-      url.searchParams.set('rootId', props.rootSelect.value)
+      if (props.form.elements.filesMode.value === 'library_only') url.searchParams.set('rootId', props.rootSelect.value)
       url.searchParams.set('search', value)
       const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', signal: controller.signal })
       if (!response.ok) throw new Error()
@@ -87,6 +89,7 @@ function choose(user) {
   clearTimeout(timer)
   controller?.abort()
   props.recipientField.value = user.id
+  props.recipientField.dispatchEvent(new Event('change'))
   query.value = user.label
   selected.value = user
   users.value = []
@@ -122,15 +125,19 @@ function submit(event) {
   input.value?.focus()
 }
 
+function resetForList() {
+  if (props.form.elements.filesMode.value === 'library_only') reset()
+}
+
 onMounted(() => {
-  props.rootSelect.addEventListener('change', reset)
+  props.rootSelect.addEventListener('change', resetForList)
   props.form.addEventListener('submit', submit)
 })
 onBeforeUnmount(() => {
   clearTimeout(timer)
   clearTimeout(blurTimer)
   controller?.abort()
-  props.rootSelect.removeEventListener('change', reset)
+  props.rootSelect.removeEventListener('change', resetForList)
   props.form.removeEventListener('submit', submit)
 })
 </script>

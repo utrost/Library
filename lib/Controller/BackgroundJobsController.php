@@ -12,7 +12,11 @@ use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\JSONResponse;
+use OCA\Library\Service\WorkerMeasurements;
+use OCA\Library\Service\WorkerQueue;
+use OCP\IGroupManager;
 use OCP\IRequest;
+use OCP\Server;
 use OCP\IUserSession;
 
 final class BackgroundJobsController extends Controller {
@@ -40,7 +44,12 @@ final class BackgroundJobsController extends Controller {
                 'review' => $counts['conflict'], 'unit' => 'books',
             ];
         }
-        if ($inventory) $jobs['inventory'] = $this->schedules->inventory($uid, $status);
+        if ($inventory) {
+            $jobs['inventory'] = $this->schedules->inventory($uid, $status);
+            if (Server::get(IGroupManager::class)->isAdmin($uid)) {
+                $jobs['queueHealth'] = Server::get(WorkerQueue::class)->health(Server::get(WorkerMeasurements::class));
+            }
+        }
         return new JSONResponse($jobs, 200, ['Cache-Control' => 'private, no-store']);
     }
 

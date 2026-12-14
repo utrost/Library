@@ -12,19 +12,33 @@
         if (element && element.textContent !== String(value)) element.textContent = String(value);
     }
 
-    function showInventory(inventory) {
+    function showQueueHealth(health) {
+        for (const field of schedules.querySelectorAll('[data-queue-value]')) {
+            updateText(field, health[field.dataset.queueValue]);
+        }
+        for (const field of schedules.querySelectorAll('[data-queue-time], [data-worker-time]')) {
+            const stamp = field.dataset.workerTime
+                ? health.workers[field.dataset.workerTime]?.lastFinished : health[field.dataset.queueTime];
+            updateText(field, stamp ? time(stamp) : schedules.dataset.empty);
+        }
+    }
+
+    function showInventory(inventory, workers = {}) {
         let active = false;
         for (const row of schedules.querySelectorAll('[data-worker]')) {
-            const job = inventory[row.dataset.worker];
+            const job = { ...inventory[row.dataset.worker], ...workers[row.dataset.worker] };
+            const lastRun = job.lastFinished || job.lastRun;
             updateText(row.querySelector('[data-state]'), states[job.status] || job.status);
-            updateText(row.querySelector('[data-last-run]'), job.lastRun ? time(job.lastRun) : panel.dataset.never);
-            updateText(row.querySelector('[data-seconds]'), intervals[job.seconds]);
+            updateText(row.querySelector('[data-last-run]'), lastRun ? time(lastRun) : panel.dataset.never);
+            updateText(row.querySelector('[data-seconds]'), intervals[job.seconds] ?? '—');
             updateText(row.querySelector('[data-failed-books]'), job.failedBooks);
+            updateText(row.querySelector('[data-ready]'), job.ready ?? '—');
+            updateText(row.querySelector('[data-processed]'), job.processed ?? '—');
             const busy = ['reserved', 'running', 'building', 'queued', 'edit_queued', 'manual_compare', 'previewing', 'applying',
                 'restoring', 'pending', 'writing', 'preparing', 'moving', 'undoing', 'exporting', 'validating'];
             active ||= busy.includes(job.status);
             for (const field of row.querySelectorAll('[data-counts]')) {
-                const counts = Object.entries(job[field.dataset.counts]);
+                const counts = Object.entries(job[field.dataset.counts] || {});
                 updateText(field, counts.map(([key, count]) =>
                     (states[key] || key) + ' (' + count + ')').join(', ') || schedules.dataset.empty);
                 active ||= counts.some(([key, count]) => count > 0 && busy.includes(key));
@@ -102,7 +116,10 @@
                 }
                 card.querySelector('[data-job-failure]').hidden = !job.failed;
             }
-            if (schedules && jobs.inventory && showInventory(jobs.inventory)) delay = 5000;
+            if (schedules && jobs.inventory) {
+                if (jobs.queueHealth) showQueueHealth(jobs.queueHealth);
+                showInventory(jobs.inventory, jobs.queueHealth?.workers);
+            }
             lastRefresh = Date.now() / 1000;
             connection.textContent = event?.type === 'click' ? panel.dataset.updated + ' ' + time(lastRefresh) : '';
         } catch {

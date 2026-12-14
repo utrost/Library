@@ -77,6 +77,35 @@ function assertPublicProjection(RootShareService $sharing, string $owner, string
     }
 }
 
+if (str_starts_with($mode, 'eligibility-')) {
+    if (getenv('LIBRARY_DISPOSABLE_FIXTURE') !== '1') throw new RuntimeException('Disposable Nextcloud required');
+    $sharing = \OCP\Server::get(RootShareService::class);
+    $roots = \OCP\Server::get(RootService::class);
+    folder('EligibilityOne');
+    folder('EligibilityTwo');
+    $first = $roots->saveRoot($owner, '/EligibilityOne', 'Eligibility shelf one', true);
+    $second = $roots->saveRoot($owner, '/EligibilityTwo', 'Eligibility shelf two', true);
+    $accept = static function (string $name) use ($shares, $recipient): void {
+        $matches = $shares->getSharedWith($recipient, IShare::TYPE_USER, folder($name));
+        $shares->acceptShare(reset($matches), $recipient);
+    };
+    if (in_array($mode, ['eligibility-seed','eligibility-invite'], true)) {
+        $name = $mode === 'eligibility-seed' ? 'EligibilityOne' : 'EligibilityTwo';
+        $share = $shares->newShare()->setShareType(IShare::TYPE_USER)->setSharedBy($owner)->setShareOwner($owner)
+            ->setSharedWith($recipient)->setNode(folder($name))->setPermissions(Constants::PERMISSION_READ);
+        $shares->createShare($share);
+        if ($mode === 'eligibility-seed') $accept($name);
+    }
+    if ($mode === 'eligibility-accept') $accept('EligibilityTwo');
+    if ($mode === 'eligibility-write') {
+        $existing = $shares->getSharesBy($owner, IShare::TYPE_USER, folder('EligibilityTwo'), false, 1, 0);
+        $share = reset($existing);
+        $shares->updateShare($share->setPermissions(Constants::PERMISSION_READ | Constants::PERMISSION_UPDATE));
+    }
+    echo json_encode(['first' => $first['id'], 'second' => $second['id'], 'status' => $sharing->eligibleShelves($owner,$recipient)]);
+    return;
+}
+
 if ($mode === 'seed') {
     \OC::$server->get(\OCP\IUserSession::class)->setUser(
         \OC::$server->get(\OCP\IUserManager::class)->get($owner));
