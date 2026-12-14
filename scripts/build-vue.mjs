@@ -1,7 +1,7 @@
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { transformSync } from 'esbuild'
+import { buildSync } from 'esbuild'
 import { MAX_RUNTIME_BYTES, MAX_RUNTIME_CHUNKS } from './runtime-budget.mjs'
 
 const buildDir = 'build/vue'
@@ -27,10 +27,12 @@ if (vite.status !== 0) {
 // does not change executable tokens and keeps generated diffs deterministic.
 const builtEntry = join(buildDir, 'library-main.mjs')
 // This is the final browser entry, not a published library consumed by another
-// bundler. Minify syntax and whitespace after Vite's tree shaking while preserving legal notices.
-writeFileSync(builtEntry, transformSync(readFileSync(builtEntry, 'utf8'), {
-  loader: 'js', charset: 'utf8', minify: true, legalComments: 'inline',
-}).code.replace(/^ +\t/gm, '\t'))
+// bundler. Drop unused declarations from the final module and keep dynamic chunks separate.
+const optimizedEntry = buildSync({
+  entryPoints: [builtEntry], bundle: true, format: 'esm', external: ['./*.chunk.mjs'],
+  charset: 'utf8', minify: true, legalComments: 'inline', write: false,
+}).outputFiles[0].text
+writeFileSync(builtEntry, optimizedEntry.replace(/^ +\t/gm, '\t'))
 
 mkdirSync(jsDir, { recursive: true })
 mkdirSync(cssDir, { recursive: true })
