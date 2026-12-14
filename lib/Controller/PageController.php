@@ -32,8 +32,8 @@ use Throwable;
 
 class PageController extends Controller {
     private const APP_VERSION = '0.5.0';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-5-0-background-jobs-v35';
-    public const VUE_STYLE_ASSET = 'library-vue-0-5-0-background-jobs-v35';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-5-0-responsive-home-v36';
+    public const VUE_STYLE_ASSET = 'library-vue-0-5-0-responsive-home-v36';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -499,7 +499,7 @@ class PageController extends Controller {
 
     private function buildHomeState(string $userId): array {
         $activeFilters = $this->catalogueFiltersFromRequest();
-        $rows = $userId !== '' ? $this->itemService->homeRows($userId, 8) : ['continueReading' => [], 'recentlyAdded' => []];
+        $rows = $userId !== '' ? $this->itemService->homeRows($userId, 12) : ['continueReading' => [], 'recentlyAdded' => []];
         $allItems = array_values(array_filter(array_merge($rows['continueReading'], $rows['recentlyAdded']),
             static fn(array $item): bool => empty($item['shared'])));
         $tags = $this->fileTagService->tagsForItems($allItems);

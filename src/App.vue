@@ -2886,7 +2886,17 @@ async function toggleStar(item, event) {
 
 <style>
 .library-duplicate-badge { display:inline-block; padding:3px 6px; border-radius:6px; background:var(--color-primary-element-light); font-size:12px; white-space:normal; overflow-wrap:anywhere; }
+/* Both the app wrapper and the Home panel otherwise inherit a desktop width cap. */
+@media (min-width: 1200px) {
+  #library-app.library-app:has(> #library-home),
+  #library-app.library-app > #library-home {
+    max-width: 100%;
+  }
+}
+
 .library-home {
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   gap: 28px;
 }
@@ -2913,6 +2923,10 @@ async function toggleStar(item, event) {
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: 12px;
   margin-top: 12px;
+}
+
+@container (max-width: 72rem) {
+  .library-home-card-row > article:nth-child(n + 9) { display: none; }
 }
 
 .library-home-card-row .library-home-card {

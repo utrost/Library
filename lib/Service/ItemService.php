@@ -13,6 +13,7 @@ use OCP\IDBConnection;
 use OCP\IConfig;
 
 final class ItemService {
+    public const CURATION_ITEMS_LIMIT = 50;
     private const BULK_ITEM_LIMIT = 5000;
     /** Encoded metadata import JSON payloads larger than 1 MiB are rejected before json_decode(). */
     public const METADATA_IMPORT_MAX_JSON_BYTES = 1048576;
@@ -1216,7 +1217,7 @@ final class ItemService {
 
     public function curationItems(string $userId, array $ids): array {
         if (!$ids) return [];
-        if (count($ids)>50 || array_filter($ids,static fn($id)=>!is_int($id) || $id<1)) throw new \InvalidArgumentException('item_ids');
+        if (count($ids)>self::CURATION_ITEMS_LIMIT || array_filter($ids,static fn($id)=>!is_int($id) || $id<1)) throw new \InvalidArgumentException('item_ids');
         $qb = $this->db->getQueryBuilder();
         $result = $qb->select('i.id', 'i.library_file_id', 'i.publication_type', 'i.title', 'i.subtitle', 'i.creators', 'i.authors_json', 'i.author_sync_status', 'i.series_sync_status', 'i.publication', 'i.series_name', 'i.series_number', 'i.genre', 'i.printed_issue', 'i.cover_date_end', 'i.cover_date_label', 'i.publication_date', 'i.language', 'i.publisher', 'i.description', 'i.subjects_json', 'i.classifications_json', 'i.personal_rating', 'i.cover_override_url', 'i.cover_override_mime_type', 'i.cover_revision', 'f.etag', 'i.starred', 'i.marked_for_deletion_at', 'i.workflow_status', 'i.last_opened_at', 'i.metadata_source', 'i.field_sources', 'i.field_values', 'i.user_edited', 'f.file_id', 'f.cached_path', 'f.mime_type', 'f.size', 'f.extension', 'f.scan_status', 'f.scan_error', 'r.label', 'r.path')
             ->from('library_items', 'i')
