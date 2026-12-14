@@ -13,7 +13,7 @@ def test_scan_background_job_class_runs_existing_scanner_and_marks_job_lifecycle
     assert "LibraryScanner $scanner" in job
     assert "ScanJobService $scanJobService" in job
     assert "$this->scanJobService->markRunning($userId, $jobId)" in job
-    assert "$rootId = $scopeType === 'root' ? (int)($queuedJob['rootId'] ?? 0) : null;" in job
+    assert "$rootId = in_array($scopeType, ['root', 'folder'], true) ? (int)($queuedJob['rootId'] ?? 0) : null;" in job
     assert "isset($argument['rootId'])" not in job
     assert "$progress = function (array $progress) use ($userId, $jobId, $policy" in job
     assert "$this->scanJobService->updateProgress($userId, $jobId, $progress);" in job

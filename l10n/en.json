@@ -1,5 +1,14 @@
 {
     "translations": {
+        "Folder actions": "Folder actions",
+        "Shelf actions": "Shelf actions",
+        "Catalogue actions": "Catalogue actions",
+        "Rescan this folder": "Rescan this folder",
+        "Could not check scan progress.": "Could not check scan progress.",
+        "Could not start the folder scan. Check that the folder is available.": "Could not start the folder scan. Check that the folder is available.",
+        "Folder scan complete. Checked {checked}, added {added}, moved or restored {moved}, refreshed metadata for {refreshed}, missing {missing}, metadata errors {errors}.": "Folder scan complete. Checked {checked}, added {added}, moved or restored {moved}, refreshed metadata for {refreshed}, missing {missing}, metadata errors {errors}.",
+        "Scan cancelled": "Scan cancelled",
+        "Scanning folder. Files checked: {count}": "Scanning folder. Files checked: {count}",
         "Also write my edits to supported book files": "Also write my edits to supported book files",
         "Choose fields for this earlier edit": "Choose fields for this earlier edit",
         "Choose which fields to compare for this earlier edit": "Choose which fields to compare for this earlier edit",

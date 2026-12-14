@@ -1,5 +1,6 @@
 <script setup>
-import SyncEditedBooks from './components/SyncEditedBooks.vue'
+import { useEditedFileSync } from './edited-file-sync.js'
+import { useFolderScan } from './folder-scan.js'
 import { fileSaveFeedback } from './file-save-feedback.js'
 import { useCatalogueSelection } from './catalogue-selection.js'
 import { createCatalogueNavigation, createDrawerFocusRestore, isCatalogueLinkActivation } from './catalogue-navigation.js'
@@ -23,6 +24,7 @@ import NcAppNavigationList from '@nextcloud/vue/components/NcAppNavigationList'
 import NcAppSidebar from '@nextcloud/vue/components/NcAppSidebar'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import NcActionLink from '@nextcloud/vue/components/NcActionLink'
+import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcContent from '@nextcloud/vue/components/NcContent'
 import MetadataBatchLookup from './components/MetadataBatchLookup.vue'
 import OcrWorkbench from './components/OcrWorkbench.vue'
@@ -926,6 +928,29 @@ function deletionTarget(id, title) {
   return { id: Number(id), title, url: generateUrl('/apps/library/items/{id}/deletion', { id }) }
 }
 const canManageSelection = computed(() => canManageCatalogue.value && !selectedEntries.value.some(entry => entry.shared))
+const actionsLabel = computed(() => catalogueState.activeFilters?.folder ? t('library', 'Folder actions')
+  : catalogueState.activeFilters?.shelf ? t('library', 'Shelf actions') : t('library', 'Catalogue actions'))
+const actionSelection = computed(() => selectedItemIds.value.length
+  ? n('library', '%n publication selected', '%n publications selected', selectedItemIds.value.length) : '')
+const scanFolderPath = computed(() => {
+  const path = catalogueState.activeFilters?.folder
+  return canManageCatalogue.value && path && path !== '/' ? path : ''
+})
+const scanFolderState = useFolderScan(scanFolderPath, requestToken, () => {
+  catalogueTotalCache.clear()
+  const params = navigation.currentParams()
+  params.delete('page')
+  params.delete('cursor')
+  void submitFiltersAjax(null, { params, historyMode: 'replace' })
+})
+const { job: folderScanJob, active: folderScanActive, error: folderScanError } = scanFolderState
+const { busy: editedSyncBusy, error: editedSyncError, start: startEditedSync } = useEditedFileSync(showSyncRun)
+const folderMissingUrl = computed(() => {
+  const url = new URL(catalogueRootUrl.value, window.location.href)
+  url.searchParams.set('folder', scanFolderPath.value)
+  url.searchParams.set('status', 'missing')
+  return url.href
+})
 const selectedDeletionTargets = computed(() => selectedEntries.value.map(({ id, title }) => deletionTarget(id, title)))
 function refreshAfterDeletion(ids) {
   const params = navigation.currentParams()
@@ -2558,6 +2583,30 @@ async function toggleStar(item, event) {
     <header class="library-catalogue-header">
       <p v-if="isDiscoveryPage" class="library-muted library-catalogue-eyebrow">{{ discoveryKindLabel }}</p>
       <h2 id="library-catalogue-heading" ref="catalogueHeadingElement" tabindex="-1">{{ catalogueHeading }}</h2>
+      <NcActions v-if="canManageCatalogue && !hasNoEnabledRoots && !hasNoConfiguredRoots" class="library-catalogue-actions"
+        :menu-name="actionsLabel" force-menu>
+        <NcActionButton v-if="scanFolderPath" :disabled="folderScanActive || catalogueRequestState.loading" @click="scanFolderState.start">
+          {{ t('library', 'Rescan this folder') }}
+        </NcActionButton>
+        <NcActionButton v-if="canManageSelection" :description="actionSelection" :disabled="catalogueRequestState.loading" @click="openFileSync()">
+          {{ t('library', 'Sync metadata to files') }}
+        </NcActionButton>
+        <NcActionButton v-if="canManageSelection && selectedItemIds.length" :disabled="editedSyncBusy || catalogueRequestState.loading"
+          @click="startEditedSync(requestToken, { ids: selectedItemIds.map(Number) })">
+          {{ t('library', 'Sync selected books ({count})', { count: selectedItemIds.length }) }}
+        </NcActionButton>
+        <NcActionButton v-if="catalogueState.activeFilters?.manuallyEdited === '1' && pagination.total > 0"
+          :disabled="editedSyncBusy || catalogueRequestState.loading" @click="startEditedSync(requestToken, { filters: catalogueState.activeFilters })">
+          {{ t('library', 'Sync all matching books ({count})', { count: pagination.total }) }}
+        </NcActionButton>
+        <NcActionButton :description="actionSelection" :disabled="catalogueRequestState.loading" @click="namingRulesOpen = true">
+          {{ t('library', 'Magazine naming rules') }}
+        </NcActionButton>
+        <NcActionButton v-if="canManageSelection" :description="actionSelection" @click="ocrOpen = true">{{ t('library', 'PDF OCR') }}</NcActionButton>
+        <NcActionButton v-if="canManageSelection" :description="actionSelection" @click="filingOpen = true">
+          {{ t('library', 'Move to shelf or folder…') }}
+        </NcActionButton>
+      </NcActions>
       <p v-if="activeShare" class="library-muted">{{ t('library', 'Shared read-only by {owner}', { owner: activeShare.owner }) }}</p>
       <p v-if="catalogueState.shareUnavailable" role="status">{{ t('library', 'This shared shelf is unavailable.') }} <a :href="shelvesUrl">{{ t('library', 'Shelves') }}</a></p>
       <nav v-if="folderTrail.length" class="library-folder-trail" :aria-label="t('library', 'Folder path')">
@@ -2575,6 +2624,24 @@ async function toggleStar(item, event) {
         <ShelfTreeNode :key="sharedFolderNode.url" :node="sharedFolderNode" :children-url="shelfChildrenUrl" />
       </ul>
     </header>
+    <p v-if="editedSyncError" role="alert">{{ editedSyncError }}</p>
+    <div v-if="folderScanActive || folderScanJob || folderScanError" class="library-folder-scan" role="status" aria-live="polite">
+      <template v-if="folderScanError === 'progress'">
+        {{ t('library', 'Could not check scan progress.') }}
+        <button type="button" class="button secondary" @click="scanFolderState.retry">{{ t('library', 'Retry') }}</button>
+      </template>
+      <template v-else-if="folderScanError === 'start'">{{ t('library', 'Could not start the folder scan. Check that the folder is available.') }}</template>
+      <template v-else-if="folderScanJob?.status === 'completed'">
+        {{ t('library', 'Folder scan complete. Checked {checked}, added {added}, moved or restored {moved}, refreshed metadata for {refreshed}, missing {missing}, metadata errors {errors}.', { checked: folderScanJob.filesIndexed, added: folderScanJob.filesAdded, moved: folderScanJob.pathsUpdated, refreshed: folderScanJob.itemRefreshes, missing: folderScanJob.filesMissing, errors: folderScanJob.metadataErrors }) }}
+        <a v-if="folderScanJob.filesMissing" :href="folderMissingUrl">{{ t('library', 'Review files missing from disk') }}</a>
+      </template>
+      <template v-else-if="folderScanJob?.status === 'failed'">{{ t('library', 'Scan failed') }}. {{ folderScanJob.summary }}</template>
+      <template v-else-if="folderScanJob?.status === 'cancelled'">{{ t('library', 'Scan cancelled') }}</template>
+      <template v-else-if="folderScanJob?.status === 'running'">
+        {{ t('library', 'Scanning folder. Files checked: {count}', { count: folderScanJob.filesIndexed }) }}
+      </template>
+      <template v-else>{{ t('library', 'Queued — waiting for the Nextcloud background worker.') }}</template>
+    </div>
     <form class="library-catalogue-search" role="search" @submit.prevent="applyAllSearchFilters">
       <input v-for="filter in batchHiddenFilters.filter(entry => !['q', 'searchScope'].includes(entry.key))" :key="filter.key" type="hidden" :name="filter.key" :value="filter.value">
       <label for="library-main-search" :title="t('library', 'Search also checks descriptions. Descriptions, filename and folder names are searchable.')">{{ t('library', 'Search books') }}</label>
@@ -2721,15 +2788,6 @@ async function toggleStar(item, event) {
     </section>
 
     <div class="library-catalogue-status-row">
-      <SyncEditedBooks v-if="canManageSelection && selectedItemIds.length" :ids="selectedItemIds.map(Number)" :request-token="requestToken"
-        :disabled="catalogueRequestState.loading" @started="showSyncRun">{{ t('library','Sync selected books ({count})',{count:selectedItemIds.length}) }}</SyncEditedBooks>
-      <SyncEditedBooks v-if="canManageCatalogue && catalogueState.activeFilters?.manuallyEdited === '1' && pagination.total > 0"
-        :filters="catalogueState.activeFilters" :request-token="requestToken" :disabled="catalogueRequestState.loading"
-        @started="showSyncRun">{{ t('library','Sync all matching books ({count})',{count:pagination.total}) }}</SyncEditedBooks>
-      <button v-if="canManageSelection" type="button" :disabled="catalogueRequestState.loading" @click="openFileSync()">{{ t('library','Sync metadata to files') }}</button>
-      <button v-if="canManageCatalogue" type="button" :disabled="catalogueRequestState.loading" @click="namingRulesOpen = true">{{ t('library', 'Magazine naming rules') }}</button>
-      <button v-if="canManageSelection" type="button" @click="ocrOpen = true">{{ t('library','PDF OCR') }}</button>
-      <button v-if="canManageSelection" type="button" @click="filingOpen = true">{{ t('library', 'Move to shelf or folder…') }}</button>
       <div v-if="items.length" class="library-result-selection"><label class="library-select-visible"><input type="checkbox" :checked="visibleSelectedCount === items.length" :indeterminate="visibleSelectedCount > 0 && visibleSelectedCount < items.length" @change="selectVisibleItems"><span :title="t('library', 'Select all publications on this page')">{{ t('library', 'Select this page') }}</span></label></div>
       <p class="library-muted library-filter-result-summary"><span class="hidden-visually">{{ t('library', 'Showing') }}{{ ' ' }}</span>{{ pagination.from }}–{{ pagination.to }}<template v-if="pagination.total !== null">{{ ' ' }}{{ t('library', 'of') }}{{ ' ' }}{{ pagination.total }}</template>{{ ' ' }}<span class="hidden-visually">{{ t('library', 'catalogue items') }}</span></p>
       <nav ref="topPagination" tabindex="-1" class="library-pagination library-pagination--top" :aria-label="t('library', 'Catalogue pagination')">
@@ -4638,6 +4696,15 @@ async function toggleStar(item, event) {
   list-style: none;
   margin: 0;
   padding: 0;
+}
+
+.library-folder-scan {
+  margin-block: 0.5rem;
+  overflow-wrap: anywhere;
+}
+.library-folder-scan a {
+  margin-inline-start: 0.4rem;
+  text-decoration: underline;
 }
 
 .library-catalogue-header h2,

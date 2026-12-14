@@ -18,11 +18,15 @@ final class DirectDiskScan {
             static fn (string $id): bool => ctype_digit($id) && (int)$id > 0));
     }
 
+    public function supports(Folder $folder): bool {
+        return $folder->getMountPoint()->getMountType() === 'external'
+            && $folder->getStorage()->instanceOfStorage(Local::class);
+    }
+
     public function refresh(Folder $folder): void {
-        $mount = $folder->getMountPoint();
         $storage = $folder->getStorage();
         $path = $folder->getInternalPath();
-        if ($mount->getMountType() !== 'external' || !$storage->instanceOfStorage(Local::class)
+        if (!$this->supports($folder)
             || !$storage->is_dir($path) || !$storage->isReadable($path)) {
             throw new \RuntimeException('Configured Local shelf is unavailable or unreadable');
         }

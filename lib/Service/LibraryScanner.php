@@ -333,17 +333,60 @@ final class LibraryScanner {
         return $normalizedPath === $normalizedRoot || str_starts_with($normalizedPath, $normalizedRoot . '/');
     }
 
-    private function scanRoot(string $userId, Folder $userFolder, array $root, bool $refreshDisk,
-        int $rootsTotal, array &$summary, int &$indexed, int &$traversalUnits, array &$errors, ?callable $progress): void {
-        $rootId = (int)$root['id'];
-        $path = (string)$root['path'];
+    /** Resolve an explicit folder within the most specific enabled shelf of this account. */
+    public function folderScanRoot(string $userId, string $path): ?array {
+        if ($path === '' || $path === '/' || !str_starts_with($path, '/') || mb_strlen($path) > 1024
+            || str_contains($path, '\\') || preg_match('~[\x00-\x1f\x7f]|(?:^|/)\.{1,2}(?:/|$)|//|/$~', $path)) return null;
+        $match = null;
+        foreach ($this->rootService->listEnabledRoots($userId) as $root) {
+            if ($this->pathIsWithinRoot($path, $root['path'])
+                && ($match === null || strlen($root['path']) > strlen($match['path']))) $match = $root;
+        }
+        if ($match === null) return null;
         try {
-            $folder = $this->resolveRootFolder($userFolder, $path);
-            if ($refreshDisk) {
+            $this->resolveScanFolder($userId, $this->rootFolder->getUserFolder($userId), $path);
+            return $match;
+        } catch (NotFoundException|\OCP\Files\StorageNotAvailableException|\RuntimeException) {
+            return null;
+        }
+    }
+
+    public function scanDirectory(string $userId, int $rootId, string $path, ?callable $progress = null): array {
+        $started = $this->beginMetrics();
+        $root = $this->folderScanRoot($userId, $path);
+        if ($root === null || (int)$root['id'] !== $rootId) {
+            throw new \RuntimeException('The folder is outside an enabled shelf or is unavailable');
+        }
+        $indexed = $units = 0;
+        $summary = $this->emptyChangeSummary();
+        $errors = [];
+        $this->scanRoot($userId, $this->rootFolder->getUserFolder($userId), $root, false,
+            1, $summary, $indexed, $units, $errors, $progress, $path);
+        return ['roots' => 1, 'indexed' => $indexed, 'errors' => $errors, ...$summary, ...$this->finishMetrics($started)];
+    }
+
+    private function resolveScanFolder(string $userId, Folder $userFolder, string $path): Folder {
+        $folder = $this->resolveRootFolder($userFolder, $path);
+        if ($this->displayPath($folder, $userId) !== $path || $folder->getMountPoint()->getMountType() === 'shared'
+            || !$folder->isReadable() || !$folder->getStorage()->is_dir($folder->getInternalPath())) {
+            throw new \RuntimeException('The folder is unavailable or is a received Files share');
+        }
+        return $folder;
+    }
+
+    private function scanRoot(string $userId, Folder $userFolder, array $root, bool $refreshDisk,
+        int $rootsTotal, array &$summary, int &$indexed, int &$traversalUnits, array &$errors, ?callable $progress, ?string $folderPath = null): void {
+        $rootId = (int)$root['id'];
+        $path = $folderPath ?? (string)$root['path'];
+        try {
+            $resolve = fn(): Folder => $folderPath === null ? $this->resolveRootFolder($userFolder, $path)
+                : $this->resolveScanFolder($userId, $userFolder, $path);
+            $folder = $resolve();
+            if ($refreshDisk || ($folderPath !== null && $this->directDiskScan?->supports($folder))) {
                 $this->reportProgress($progress, $rootsTotal, $indexed, count($errors), 'Refreshing Nextcloud Files cache',
                     $summary, ++$traversalUnits, $path);
                 $this->directDiskScan->refresh($folder);
-                $folder = $this->resolveRootFolder($userFolder, $path);
+                $folder = $resolve();
             }
             $seenLibraryFileIds = [];
             $this->scanFolder($userId, $rootId, $folder, $seenLibraryFileIds, $summary, $indexed, $traversalUnits,
@@ -352,11 +395,20 @@ final class LibraryScanner {
                 });
             $started = $this->clock->now();
             try {
-                $summary['filesMissing'] += $this->fileIndexService->markMissingExcept($userId, $rootId, $seenLibraryFileIds, $this->absenceCheck($userFolder));
+                // Verify the exact folder and its backing storage remain available before reconciling absences.
+                if ($folderPath !== null) {
+                    $current = $resolve();
+                    if ($folder->getId() !== $current->getId() || $folder->getStorage()->getId() !== $current->getStorage()->getId()) {
+                        throw new \RuntimeException('The folder changed during the scan');
+                    }
+                    $summary['filesMissing'] += $this->fileIndexService->markMissingUnderPathExcept($userId, $rootId, $folderPath, $seenLibraryFileIds, $this->absenceCheck($userFolder));
+                } else {
+                    $summary['filesMissing'] += $this->fileIndexService->markMissingExcept($userId, $rootId, $seenLibraryFileIds, $this->absenceCheck($userFolder));
+                }
             } finally {
                 $this->metrics['missingUpdateDurationMs'] += $this->clock->elapsedMs($started);
             }
-            $this->rootService->markScanned($rootId);
+            if ($folderPath === null) $this->rootService->markScanned($rootId);
             $this->reportProgress($progress, $rootsTotal, $indexed, count($errors), 'Finished ' . $path, $summary, $traversalUnits);
         } catch (ScanCancelledException $e) {
             throw $e;

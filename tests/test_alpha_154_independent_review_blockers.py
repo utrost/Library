@@ -100,7 +100,7 @@ def test_review_runtime_harnesses_and_traversal_authority_contracts():
     scanner = read("lib/Service/LibraryScanner.php")
     job = read("lib/BackgroundJob/ScanJob.php")
     script = read("scripts/run-php-runtime-tests.sh")
-    assert "$rootId = $scopeType === 'root' ? (int)($queuedJob['rootId'] ?? 0) : null;" in job
+    assert "$rootId = in_array($scopeType, ['root', 'folder'], true) ? (int)($queuedJob['rootId'] ?? 0) : null;" in job
     assert "Invalid persisted scan scope" in job
     assert "traversalUnits" in scanner
     assert "library_scanner_traversal_test.php" in script

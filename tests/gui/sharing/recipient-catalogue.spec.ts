@@ -30,7 +30,7 @@ test('finds authorized books and keeps recipient actions private', async ({ page
   await expect(page.getByRole('link', { name: /Campaigns/ }).first()).toHaveAttribute('href', /sharedFolder=Campaigns/)
   await shelf.click()
   await expect(page.getByRole('heading', { name: 'Lifecycle fixture' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Sync metadata to files' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /(?:Folder|Shelf|Catalogue) actions/ })).toHaveCount(0)
 
   const matches = await get(`${query}?q=${encodeURIComponent(title)}&share=${first}`)
   expect(matches.items.map((row: { id: number }) => row.id)).toEqual([target])
