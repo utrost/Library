@@ -52,7 +52,7 @@ if docker container inspect "$CONTAINER" >/dev/null 2>&1; then
     echo "container name already exists: $CONTAINER" >&2
     exit 1
 fi
-docker run -d --name "$CONTAINER" --tmpfs /var/www/html/data:uid=33,gid=33,mode=0770 -p 127.0.0.1::80 "$IMAGE" >/dev/null
+docker run -d --label library.disposable=fresh-mixed --name "$CONTAINER" --tmpfs /var/www/html/data:uid=33,gid=33,mode=0770 -p 127.0.0.1::80 "$IMAGE" >/dev/null
 CONTAINER_CREATED=1
 for _ in $(seq 1 180); do
     if docker exec "$CONTAINER" test -f /var/www/html/version.php >/dev/null 2>&1 \
@@ -208,12 +208,8 @@ echo $ids[0];
 # The ownership/CSRF browser checks require an independent unprivileged account.
 docker exec -u www-data -e OC_PASS=Disposable-lists-other-2026 "$CONTAINER" php occ user:add --password-from-env library-lists-other
 docker exec -u www-data "$CONTAINER" php occ background:cron
-# The fixture was just indexed. Timed backfill jobs may not yet be due, but the
-# unified editor must see completed author and series links before GUI tests.
-for job_class in AuthorBackfillJob SeriesBackfillJob; do
-    job_id="$(docker exec -u www-data "$CONTAINER" php occ background-job:list --output=json | python3 -c 'import json,sys; matches=[job for job in json.load(sys.stdin) if job["class"].endswith(sys.argv[1])]; assert len(matches)==1, matches; print(matches[0]["id"])' "$job_class")"
-    docker exec -u www-data "$CONTAINER" php occ background-job:execute "$job_id" --force-execute >/dev/null
-done
+# The unified editor needs the canonical author and series links from the scan.
+bash "$ROOT/scripts/run-entity-backfill-fixtures.sh" "$CONTAINER" >/dev/null
 MIGRATION_PENDING="$(docker exec -u www-data "$CONTAINER" php -r '
 require "/var/www/html/config/config.php";
 $pdo = new PDO("sqlite:" . $CONFIG["datadirectory"] . "/owncloud.db");
