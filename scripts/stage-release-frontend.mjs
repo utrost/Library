@@ -15,16 +15,13 @@ for (const directory of ['js', 'css']) {
 }
 const missing = [...allowed].filter((name) => !existsSync(join(stage, name)))
 if (missing.length) throw new Error(`Missing release frontend assets: ${missing.join(', ')}`)
-// Keep the checked-in stylesheet readable and ship the minified version in the archive.
-const mainStyle = join(stage, 'css/style.css')
-const style = transformSync(readFileSync(mainStyle, 'utf8'), { loader: 'css', minify: true, legalComments: 'inline' })
-writeFileSync(mainStyle, style.code)
-
-// Keep standalone scripts readable in source and minify them in the archive.
-for (const name of ['library-reader-v5', 'library-dashboard', 'library-help', 'background-jobs', 'scan-progress-worker', 'settings-operations', 'settings-folder-picker-dialog']) {
-  const script = join(stage, 'js', name + '.js')
-  const result = transformSync(readFileSync(script, 'utf8'), { loader: 'js', minify: true, legalComments: 'inline' })
-  writeFileSync(script, result.code)
+// Keep standalone assets readable in source and minify the staged copies.
+for (const name of allowed) {
+  const match = name.match(/\.(css|js)$/)
+  if (!match || name.startsWith('css/library-vue-')) continue
+  const path = join(stage, name)
+  const result = transformSync(readFileSync(path, 'utf8'), { loader: match[1], minify: true, legalComments: 'inline' })
+  writeFileSync(path, result.code)
 }
 
 const bytes = [...allowed].reduce((total, name) => total + statSync(join(stage, name)).size, 0)
