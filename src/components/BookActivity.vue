@@ -141,7 +141,7 @@ const kinds = { file_check: t('library','File comparison or sync check'), source
         <p v-else-if="row.receipt?.sync_run_id">{{ t('library','Restore is managed in the file sync run and can affect the entire batch.') }}</p>
       </template>
       <template v-else>
-        <p v-for="(file, format) in row.changes.fileOutcomes" :key="format">{{ file.name || file.format }} · {{ outcomes[file.outcome] || file.outcome }}
+        <p v-for="(file, format) in row.changes.fileOutcomes" :key="format">{{ file.name || file.format }} · {{ outcomes[file.outcome] || file.outcome }} <span v-if="file.fields?.length">({{ file.fields.map(field => fieldLabels[field] || field).join(', ') }})</span>
           <a v-if="file.runId" :href="runUrl(file.runId,file.format)">{{ t('library','Review file difference') }}</a>
         </p>
         <a v-if="row.changes.requestedRun && !row.changes.fileOutcomes" :href="runUrl(row.changes.requestedRun)">{{ t('library','View file sync') }}</a>
