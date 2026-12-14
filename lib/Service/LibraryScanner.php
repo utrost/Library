@@ -345,14 +345,14 @@ final class LibraryScanner {
                 $this->directDiskScan->refresh($folder);
                 $folder = $this->resolveRootFolder($userFolder, $path);
             }
-            $seen = [];
-            $this->scanFolder($userId, $rootId, $folder, $seen, $summary, $indexed, $traversalUnits,
+            $seenLibraryFileIds = [];
+            $this->scanFolder($userId, $rootId, $folder, $seenLibraryFileIds, $summary, $indexed, $traversalUnits,
                 function (int $count, int $units, string $currentPath) use ($progress, $rootsTotal, &$errors, &$summary, $path): void {
                     $this->reportProgress($progress, $rootsTotal, $count, count($errors), 'Scanning ' . $path, $summary, $units, $currentPath);
                 });
             $started = $this->clock->now();
             try {
-                $summary['filesMissing'] += $this->fileIndexService->markMissingExcept($userId, $rootId, $seen, $this->absenceCheck($userFolder));
+                $summary['filesMissing'] += $this->fileIndexService->markMissingExcept($userId, $rootId, $seenLibraryFileIds, $this->absenceCheck($userFolder));
             } finally {
                 $this->metrics['missingUpdateDurationMs'] += $this->clock->elapsedMs($started);
             }
