@@ -10,7 +10,7 @@ use OCP\Lock\ILockingProvider;
 final class OcrWorkflow {
     public const QUALITIES=['unchecked','needs_ocr','needs_review','looks_usable'];
     public function __construct(private \OCP\IConfig $config,private IDBConnection $db,private BookAccessService $access,private OcrWorkspace $workspace,
-        private WriteBackService $writer,private ILockingProvider $locks) {}
+        private WriteBackService $writer,private ILockingProvider $locks, private ?WorkerQueue $workQueue = null) {}
 
     private function rows(string $sql,array $args): array {
         $r=$this->db->executeQuery($sql,$args);
@@ -72,6 +72,7 @@ final class OcrWorkflow {
             }
             $this->db->commit();
         } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
+        $this->workQueue?->wake('OcrJob');
         return $this->show($uid,$batch);
     }
     public function recent(string $uid): array {

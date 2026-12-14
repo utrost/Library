@@ -87,6 +87,11 @@
 #library-app .library-saved-collection-save-form label { min-width: 0; }
 
 #library-app :is(.library-home, .library-shelves-landing, #library-catalogue) { box-sizing: border-box; max-width: 1200px; padding: var(--library-page-gutter); }
+@media (min-width: 1200px) {
+  #library-app.library-app:has(> #library-catalogue.library-wide-covers),
+  #library-app.library-app > #library-catalogue.library-wide-covers { max-width: 100%; }
+}
+
 #library-app .author-profile-header:not(:has(.author-portrait)) { margin: 0; }
 #library-app :is(.library-home, .library-shelves-landing, .library-personal-lists, .library-authors, .library-series, .library-genres, .library-inference, .library-duplicates) a:not(.button):not(.library-cover-link) { text-decoration: underline; text-underline-offset: 2px; }
 .library-confirm-dialog button { min-height: 44px; min-width: 44px; }

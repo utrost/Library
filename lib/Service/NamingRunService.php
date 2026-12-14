@@ -12,7 +12,7 @@ final class NamingRunService {
     private const PAGE = 25;
 
     public function __construct(private IDBConnection $db, private ItemService $items,
-        private InferenceBatchService $batches, private FileTagService $tags, private IUserManager $users) {}
+        private InferenceBatchService $batches, private FileTagService $tags, private IUserManager $users, private ?WorkerQueue $workQueue = null) {}
 
     private function query(string $sql, array $params = []): array {
         return $this->db->executeQuery($sql, $params)->fetchAllAssociative();
@@ -104,7 +104,7 @@ final class NamingRunService {
     public function start(string $uid, array $filters, array $input): string {
         [$spec,$ids] = $this->selection($filters,$input);
         $id = bin2hex(random_bytes(16));
-        return $this->transaction(function () use ($uid,$spec,$ids,$id) {
+        $result = $this->transaction(function () use ($uid,$spec,$ids,$id) {
             $matches = $this->matches($uid, $spec, $ids);
             if (!$matches) throw new \DomainException('No matching books');
             if ($spec['group'] !== '') {
@@ -118,6 +118,8 @@ final class NamingRunService {
             foreach (array_chunk($matches, self::PAGE) as $i=>$chunk) $this->insertRow($id, -1-$i, 'seed', $chunk);
             return $id;
         });
+        $this->workQueue?->wake('NamingRunJob');
+        return $result;
     }
 
     private function insertRow(string $run, int $item, string $status, array $payload): void {
@@ -178,6 +180,7 @@ final class NamingRunService {
                 $this->db->executeStatement('UPDATE '.self::RUN.' SET status=?,enabled=0 WHERE id=?',['undoing',$id]);
             } else throw new \DomainException('This run has already changed. Refresh the preview.');
         });
+        if (in_array($action, ['approve', 'undo'], true)) $this->workQueue?->wake('NamingRunJob');
     }
 
     /** One bounded transaction, also usable by the review screen while waiting for cron. */
@@ -257,11 +260,17 @@ final class NamingRunService {
         return $rows;
     }
 
+    private array $scanWakeSent = [];
+
     /** Only actual scanner refreshes enqueue work, including a changed file's new path. */
     public function scanned(string $uid, int $libraryFileId): void {
         $rules = $this->query('SELECT id FROM '.self::RUN.' WHERE user_id=? AND enabled=1',[$uid]);
         foreach ($rules as $rule) {
             $this->db->insertIgnoreConflict('library_naming_events',['user_id'=>$uid,'run_id'=>$rule['id'],'file_id'=>$libraryFileId]);
+        }
+        if ($rules && !isset($this->scanWakeSent[$uid])) {
+            $this->scanWakeSent[$uid] = true;
+            $this->workQueue?->wake('NamingRunJob');
         }
     }
 
@@ -284,19 +293,23 @@ final class NamingRunService {
         });
     }
 
-    public function background(): void {
+    public function background(): int {
+        $processed = 0;
         $deadline = microtime(true)+15;
         do {
             $runs = $this->query('SELECT id,user_id FROM '.self::RUN." WHERE status IN ('previewing','applying','undoing') ORDER BY created_at,id LIMIT 10");
             foreach ($runs as $run) {
                 $this->advance($run['user_id'],$run['id']);
-                if (microtime(true)>=$deadline) return;
+                $processed++;
+                if (microtime(true)>=$deadline) return $processed;
             }
             $events = $this->query('SELECT user_id,run_id,file_id FROM '.self::EVENTS.' ORDER BY user_id,file_id LIMIT 10');
             foreach ($events as $event) {
                 $this->consume($event['user_id'],$event['run_id'],(int)$event['file_id']);
-                if (microtime(true)>=$deadline) return;
+                $processed++;
+                if (microtime(true)>=$deadline) return $processed;
             }
         } while ($runs || $events);
+        return $processed;
     }
 }

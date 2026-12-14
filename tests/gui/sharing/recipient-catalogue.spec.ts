@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import { login, requiredEnvironment } from '../fixtures/nextcloud'
@@ -190,4 +191,34 @@ test('combines owned and shared books and keeps editing scoped to owned selectio
   await shared.getByRole('checkbox').check()
   await expect(page.getByText('Remove shared books from the selection to edit your own publications.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Organise selected books' })).toHaveCount(0)
+})
+
+test('offers a second Files shelf after the recipient accepts it', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium' || process.env.PW_SHARE_WORKSPACE_MIXED === '1')
+  const container = requiredEnvironment('LIBRARY_LISTS_CONTAINER')
+  const change = (stage: string) => JSON.parse(execFileSync('docker', [
+    'exec', '-u', 'www-data', '-e', 'LIBRARY_DISPOSABLE_FIXTURE=1', container,
+    'php', '/tmp/library-sharing-lifecycle-fixture.php', 'eligibility-' + stage,
+  ], { encoding: 'utf8' }))
+  const { first, second } = change('seed')
+  await login(page)
+  await page.goto('/apps/library/shares')
+  const shelf = page.getByRole('combobox', { name: 'Shelf', exact: true })
+  const review = page.getByRole('button', { name: 'Review sharing' })
+  await expect(shelf).toBeDisabled()
+  await page.getByRole('combobox', { name: 'Nextcloud user' }).fill('library-recipient')
+  await page.getByRole('option', { name: /library-recipient/ }).click()
+  await expect(shelf).toHaveValue(String(first))
+  await expect(shelf.locator(`option[value="${second}"]`)).toBeDisabled()
+  await expect(page.getByText('Share this folder with the user in Nextcloud Files using Can view, then ask them to accept it.', { exact: false }).last()).toBeVisible()
+  expect(change('invite').status[second]).toBe('files_acceptance_pending')
+  await page.getByRole('button', { name: 'Recheck Files access' }).click()
+  await expect(page.getByText('Ask the recipient to accept the pending folder invitation', { exact: false }).last()).toBeVisible()
+  expect(change('accept').status[second]).toBe('eligible')
+  await page.getByRole('button', { name: 'Recheck Files access' }).click()
+  await expect(shelf.locator(`option[value="${second}"]`)).toBeEnabled()
+  await shelf.selectOption(String(second))
+  await review.click()
+  await expect(page.getByRole('heading', { name: 'Review read-only sharing' })).toBeVisible()
+  expect(change('write').status[second]).toBe('recipient_has_writable_access')
 })

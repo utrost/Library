@@ -20,8 +20,7 @@ final class MetadataBatchService {
     public function __construct(
         private IDBConnection $db, private ItemService $items, private InferenceBatchService $snapshots,
         private OpenLibraryLookupService $openLibrary, private GoogleBooksLookupService $googleBooks,
-        private IConfig $config, private ILockingProvider $locks, private ?LookupCoverService $coverStore=null, private ?DnbLookupService $dnb=null, private ?LocLookupService $loc=null,
-    ) {}
+        private IConfig $config, private ILockingProvider $locks, private ?LookupCoverService $coverStore=null, private ?DnbLookupService $dnb=null, private ?LocLookupService $loc=null, private ?WorkerQueue $workQueue = null) {}
 
     private function files(): ProviderFileQueue { return \OCP\Server::get(ProviderFileQueue::class); }
     private function writable(string $uid,array $item,string $provider): bool {
@@ -87,6 +86,7 @@ final class MetadataBatchService {
             $values=[];
             foreach ($job as $key=>$value) $values[$key]=$qb->createNamedParameter($key==='payload' ? json_encode($value,JSON_THROW_ON_ERROR) : $value);
             $qb->insert('library_lookup_jobs')->values($values)->executeStatement();
+            if ($job['status'] === 'running') $this->workQueue?->wake('MetadataLookupJob');
             $this->config->setUserValue($uid,'library','metadata_lookup_provider',$provider);
             return $this->present($job);
         } finally { $this->locks->releaseLock($lock,ILockingProvider::LOCK_EXCLUSIVE); }
@@ -105,7 +105,6 @@ final class MetadataBatchService {
 
     /** One claimed row per step; a crashed worker's lease can be reclaimed. */
     public function advance(): bool {
-        $this->expire();
         $q=$this->db->getQueryBuilder();
         $r=$q->select('id','user_id')->from('library_lookup_jobs')
             ->where($q->expr()->eq('status',$q->createNamedParameter('running')))
@@ -200,7 +199,9 @@ final class MetadataBatchService {
             $job['status']=match($action) {'pause'=>'paused','cancel'=>'cancelled',default=>'running'};
             // An authorized in-flight request may finish; cancelling never starts another.
             if ($action==='cancel') foreach ($job['payload']['rows'] as &$row) if ($row['status']==='queued') $row['status']='cancelled';
-            unset($row); $job['wake_at']=0; $this->save($job); return $this->present($job);
+            unset($row); $job['wake_at']=0; $this->save($job);
+            if ($action === 'resume') $this->workQueue?->wake('MetadataLookupJob');
+            return $this->present($job);
         });
     }
 
@@ -294,7 +295,9 @@ final class MetadataBatchService {
                 $row['status']='queued'; $row['attempts']=0; $row['retryAt']=0; unset($row['error']); $job['status']='running';
             } else throw new \InvalidArgumentException('invalid_action');
             $row['reviewVersion']=(int)($row['reviewVersion'] ?? 0)+1;
-            unset($row); $this->schedule($job); $this->save($job); return $this->present($job);
+            unset($row); $this->schedule($job); $this->save($job);
+            if ($job['status'] === 'running') $this->workQueue?->wake('MetadataLookupJob', (int)$job['wake_at']);
+            return $this->present($job);
         }); } catch (\Throwable $error) {
             if (in_array($action,['apply','undo'],true)) {
                 try { $this->transaction(function() use($uid,$id,$itemId,$error) {
@@ -705,16 +708,18 @@ final class MetadataBatchService {
         return true;
     }
 
-    private function expire(): void {
+    public function expire(): int {
         // Only due jobs are read; never scan catalogue rows or deserialize every owner's history.
         $q=$this->db->getQueryBuilder();
         $r=$q->select('id','user_id')->from('library_lookup_jobs')->where($q->expr()->lte('expires_at',$q->createNamedParameter(time())))->orderBy('expires_at')->setMaxResults(100)->executeQuery();
         $due=$r->fetchAll(); $r->closeCursor();
+        $processed = 0;
         foreach ($due as $candidate) { try { $this->transaction(function() use($candidate) {
             $job=$this->read($candidate['user_id'],$candidate['id'],true,true);
             if ((int)$job['expires_at']>time()) return;
             if ($this->archiveReceipts($job)) $this->save($job);
             else { $this->covers()->prune($job['user_id'],$job['id']); $this->db->executeStatement('DELETE FROM *PREFIX*library_lookup_jobs WHERE id=? AND user_id=?',[$job['id'],$job['user_id']]); }
-        }); } catch (\OutOfBoundsException) { /* Another worker already removed this expired run. */ } }
+        }); $processed++; } catch (\OutOfBoundsException) { /* Another worker already removed this expired run. */ } }
+        return $processed;
     }
 }

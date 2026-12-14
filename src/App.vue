@@ -2579,7 +2579,7 @@ async function toggleStar(item, event) {
       </p>
     </section>
   </main>
-  <section v-else id="library-catalogue" class="library-panel library-mobile-compact-chrome" :class="{ 'library-catalogue--loading': catalogueRequestState.loading }" aria-labelledby="library-catalogue-heading" :aria-busy="catalogueRequestState.loading ? 'true' : 'false'">
+  <section v-else id="library-catalogue" class="library-panel library-mobile-compact-chrome" :class="{ 'library-catalogue--loading': catalogueRequestState.loading, 'library-wide-covers': viewMode === 'compact' }" aria-labelledby="library-catalogue-heading" :aria-busy="catalogueRequestState.loading ? 'true' : 'false'">
     <header class="library-catalogue-header">
       <p v-if="isDiscoveryPage" class="library-muted library-catalogue-eyebrow">{{ discoveryKindLabel }}</p>
       <h2 id="library-catalogue-heading" ref="catalogueHeadingElement" tabindex="-1">{{ catalogueHeading }}</h2>

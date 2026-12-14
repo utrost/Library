@@ -23,6 +23,8 @@ final class Admin implements ISettings {
             'jobIntervalUrl' => $this->urls->linkToRoute('library.background_jobs.configure'),
             'personalSettingsUrl' => $this->urls->linkToRoute('settings.PersonalSettings.index', ['section' => 'library']) . '#library-scan-schedule-heading',
             'canScheduleJobs' => true,
+            'schedulerMode' => $this->config->getAppValue('core', 'backgroundjobs_mode', 'ajax'),
+            'maintenanceWindow' => (int)$this->config->getSystemValue('maintenance_window_start', 100),
             'browserPdf' => $this->config->getAppValue('library','browser_pdf_covers','0')==='1',
             'pdfSlots' => $this->config->getAppValue('library','pdf_render_slots','2'),
             'coverTestUrl' => $this->urls->linkToRoute('library.cover.show',['itemId'=>123456789]),

@@ -7,6 +7,7 @@ use OCP\Files\SimpleFS\ISimpleFolder;
 use OCP\Files\NotFoundException;
 use OCP\DB\Exception as DatabaseException;
 use OCP\Lock\ILockingProvider;
+use OCP\Lock\LockedException;
 use OCP\IConfig;
 use OCP\IDBConnection;
 
@@ -103,43 +104,58 @@ final class CoverThumbnailService {
         $expires = min((int)($value['expires'] ?? 0), (int)($value['createdAt'] ?? 0) + $this->settings()['retentionHours'] * 3600);
         return $expires <= time();
     }
-    private function trim(ISimpleFolder $folder, int $incoming = 0, ?string $replace = null): void {
+    private function trim(ISimpleFolder $folder, int $incoming = 0, ?string $replace = null): int {
+        $deleted = 0;
         $files = $folder->getDirectoryListing(); $retained = []; $bytes = 0;
         foreach ($files as $file) {
             if ($file->getName() === $replace) continue;
             try { $value = $file->getSize() > 150000 ? [] : json_decode($file->getContent(), true, 16, JSON_THROW_ON_ERROR); }
             catch (\Throwable) { $value = []; }
-            if (!is_array($value) || $this->expired($value)) { $file->delete(); continue; }
+            if (!is_array($value) || $this->expired($value)) { $file->delete(); $deleted++; continue; }
             $retained[] = $file; $bytes += $file->getSize();
         }
         usort($retained, static fn($a,$b) => $a->getMTime() <=> $b->getMTime());
         $slots = $incoming > 0 ? 1 : 0;
         while ($retained !== [] && (count($retained) + $slots > self::PER_SHARD || $bytes + $incoming > $this->shardBudget())) {
-            $old = array_shift($retained); $bytes -= $old->getSize(); $old->delete();
+            $old = array_shift($retained); $bytes -= $old->getSize(); $old->delete(); $deleted++;
         }
+        return $deleted;
     }
 
-    /** Bounded rotating maintenance: 20 accounts × 4 shards per invocation. */
-    public function cleanupExpired(): void {
-        if (!$this->config || !$this->db) return;
+    /** Rotate through cache shards with a cursor and bound the I/O in one invocation. */
+    public function cleanupExpired(): int {
+        if (!$this->config || !$this->db) return 0;
         $cursor = $this->config->getAppValue('library', 'thumbnail_cleanup_user', '');
-        $shard = (int)$this->config->getAppValue('library', 'thumbnail_cleanup_shard', '0') % 256;
+        $shard = max(0, (int)$this->config->getAppValue('library', 'thumbnail_cleanup_shard', '0')) % 256;
         $qb = $this->db->getQueryBuilder();
         $result = $qb->selectDistinct('user_id')->from('library_thumbnail_users')
-            ->where($qb->expr()->gt('user_id', $qb->createNamedParameter($cursor)))->orderBy('user_id','ASC')->setMaxResults(20)->executeQuery();
+            ->where($qb->expr()->gt('user_id', $qb->createNamedParameter($cursor)))
+            ->orderBy('user_id', 'ASC')->setMaxResults(20)->executeQuery();
         $users = $result->fetchAll(); $result->closeCursor();
+        $deadline = microtime(true) + 10;
+        $visited = $deleted = 0;
         foreach ($users as $row) {
-            for ($offset = 0; $offset < 4; $offset++) {
-                $name = 'cover-v1-' . hash('sha256', $row['user_id']) . '-' . sprintf('%02x', ($shard + $offset) % 256);
-                $lock = $this->shardLock($row['user_id'], sprintf('%02x', ($shard + $offset) % 256));
-                $locked = false;
-                try { $this->locks->acquireLock($lock, ILockingProvider::LOCK_EXCLUSIVE); $locked = true; $this->trim($this->appData->getFolder($name)); }
-                catch (\Throwable) { /* Disposable cache cleanup must not block other maintenance. */ }
-                finally { if ($locked) { try { $this->releaseExclusive($lock); } catch (\Throwable) {} } }
+            $uid = $row['user_id'];
+            for (; $shard < 256; $shard++) {
+                if ($visited >= 256 || microtime(true) >= $deadline) break 2;
+                $visited++;
+                $suffix = sprintf('%02x', $shard);
+                $name = 'cover-v1-' . hash('sha256', $uid) . '-' . $suffix;
+                try { $folder = $this->appData->getFolder($name); }
+                catch (NotFoundException) { continue; }
+                $lock = $this->shardLock($uid, $suffix);
+                try { $this->locks->acquireLock($lock, ILockingProvider::LOCK_EXCLUSIVE); }
+                catch (LockedException) { continue; }
+                try { $deleted += $this->trim($folder); }
+                finally { $this->releaseExclusive($lock); }
             }
+            $cursor = $uid;
+            $shard = 0;
         }
-        $this->config->setAppValue('library', 'thumbnail_cleanup_user', count($users) === 20 ? (string)$users[array_key_last($users)]['user_id'] : '');
-        if (count($users) < 20) $this->config->setAppValue('library', 'thumbnail_cleanup_shard', (string)(($shard + 4) % 256));
+        if ($visited < 256 && microtime(true) < $deadline && count($users) < 20) $cursor = '';
+        $this->config->setAppValue('library', 'thumbnail_cleanup_user', $cursor);
+        $this->config->setAppValue('library', 'thumbnail_cleanup_shard', (string)$shard);
+        return $deleted;
     }
 
     private function shardLock(string $uid, string $shard): string {

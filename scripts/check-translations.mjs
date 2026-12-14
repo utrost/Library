@@ -205,7 +205,7 @@ const permittedLatinTokens = new Set([
   'rustreader', 'stardict','utf', 'dnb', 'text', 'notes', 'nextcloud', 'files', 'library', 'open', 'google', 'books', 'cloud', 'javascript', 'json', 'zip', 'tsv', 'cbz',
   'epub', 'pdf', 'pdfs', 'jpeg', 'png', 'webp', 'mime', 'isbn', 'issn', 'asin', 'ggkey', 'opds', 'api',
   'rar', 'kib', 'mib', 'gib', 'utc', 'drm', 'px', 'yyyy', 'mm', 'dd', 'ctrl', 'delete', 'enter', 'esc', 'escape',
-  'eco', 'rolleiflex', 'ocr', 'opf', 'cron', 'id', 'ids', 'url', 'urls',
+  'eco', 'rolleiflex', 'ocr', 'opf', 'cron', 'webcron', 'ajax', 'id', 'ids', 'url', 'urls',
 ])
 const permittedGermanSourceTokens = new Set([
   'analyse', 'cache', 'finereader', 'format', 'import', 'link', 'migration', 'minute',

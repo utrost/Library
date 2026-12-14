@@ -75,7 +75,8 @@ final class RootShareController extends Controller {
     public function recipients(): JSONResponse {
         $uid = $this->session->getUser()?->getUID() ?? '';
         try {
-            $rootId = $this->positiveId($this->request->getParam('rootId', ''));
+            $scope = $this->request->getParam('rootId', '');
+            $rootId = $scope === '' ? 0 : $this->positiveId($scope);
             $search = $this->request->getParam('search', '');
             if (!is_string($search)) {
                 throw new \InvalidArgumentException('invalid_query');
@@ -89,6 +90,19 @@ final class RootShareController extends Controller {
         } catch (\Throwable $error) {
             $this->logger->error('Could not find Library share recipients', ['exception_class' => get_class($error)]);
             return new JSONResponse(['error' => 'lookup_unavailable'], 503, ['Cache-Control' => 'private, no-store']);
+        }
+    }
+
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function eligibility(string $recipient): JSONResponse {
+        $headers = ['Cache-Control' => 'private, no-store'];
+        $uid = $this->session->getUser()?->getUID();
+        if ($uid === null || $recipient === '' || mb_strlen($recipient) > 64) return new JSONResponse(['error' => 'invalid_recipient'], 400, $headers);
+        try {
+            return new JSONResponse(['shelves' => $this->sharing->eligibleShelves($uid, $recipient)], 200, $headers);
+        } catch (\InvalidArgumentException $error) {
+            return new JSONResponse(['error' => 'unavailable'], 400, $headers);
         }
     }
 
@@ -422,6 +436,7 @@ final class RootShareController extends Controller {
             'indexUrl' => $this->urls->linkToRoute('library.root_share.index'),
             'grantUrl' => $this->urls->linkToRoute('library.root_share.grant'),
             'previewUrl' => $this->urls->linkToRoute('library.root_share.preview'),
+            'eligibilityUrl' => $this->urls->linkToRoute('library.root_share.eligibility'),
             'recipientSuggestionsUrl' => $this->urls->linkToRoute('library.root_share.recipients'),
             'languageUrl' => $this->urls->linkToRoute('library.language_review.index'),
             'valueMappingsUrl' => $this->urls->linkToRoute('library.value_mapping.index'),
@@ -490,7 +505,7 @@ final class RootShareController extends Controller {
     }
 
     private function grantErrorCode(string $message): string {
-        return in_array($message, ['files_acceptance_pending', 'files_access_required', 'recipient_has_writable_access', 'invalid_root', 'share_limit_reached', 'already_shared', 'existing_share_changed', 'revocation_pending', 'share_changed', 'invalid_selection', 'sharing_not_allowed'], true)
+        return in_array($message, ['mount_sharing_disabled', 'files_acceptance_pending', 'files_access_required', 'recipient_has_writable_access', 'invalid_root', 'share_limit_reached', 'already_shared', 'existing_share_changed', 'revocation_pending', 'share_changed', 'invalid_selection', 'sharing_not_allowed'], true)
             ? $message : 'invalid_recipient';
     }
 }

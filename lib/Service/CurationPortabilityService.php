@@ -11,7 +11,7 @@ final class CurationPortabilityService {
     private const MANIFEST_ALLOWANCE=4096;
     private const KINDS=['author','series','genre','redirect','hierarchy','book','list','entry','collection','note','preference','mapping','history'];
     private const TABLES=['author'=>'library_authors','series'=>'library_series','genre'=>'library_genres','hierarchy'=>'library_genres','book'=>'library_items','list'=>'library_lists','entry'=>'library_list_entries','collection'=>'library_saved_collections','history'=>'library_change_history','note'=>'library_book_notes'];
-    public function __construct(private IDBConnection $db,private ItemService $items,private BookAccessService $access,private ChangeHistoryService $history,private AuthorDirectoryService $authors,private SeriesStorageService $series,private GenreService $genres,private PersonalListService $lists,private SavedCollectionService $collections,private ManualCoverValidator $covers,private AuthorPhotoService $photos,private PortablePreferences $preferences,private \OCP\Files\IRootFolder $root,private BookNotesService $notes,private \Psr\Log\LoggerInterface $logger,private ReadingArchive $reading) {}
+    public function __construct(private IDBConnection $db,private ItemService $items,private BookAccessService $access,private ChangeHistoryService $history,private AuthorDirectoryService $authors,private SeriesStorageService $series,private GenreService $genres,private PersonalListService $lists,private SavedCollectionService $collections,private ManualCoverValidator $covers,private AuthorPhotoService $photos,private PortablePreferences $preferences,private \OCP\Files\IRootFolder $root,private BookNotesService $notes,private \Psr\Log\LoggerInterface $logger,private ReadingArchive $reading, private ?WorkerQueue $workQueue = null) {}
     private function kinds(array $job): array {
         if ($job['mode']==='export' && (json_decode($job['payload'],true)['formatVersion'] ?? 2)<3) return self::KINDS;
         return [...self::KINDS,...array_keys(ReadingArchive::ADAPTERS)];
@@ -40,6 +40,7 @@ final class CurationPortabilityService {
             $id=bin2hex(random_bytes(16));
             $q=$this->db->getQueryBuilder();$q->insert('library_portable_jobs');foreach(['id'=>$id,'user_id'=>$uid,'mode'=>$mode,'status'=>$mode==='export' ? 'exporting' : 'uploading', 'payload'=>json_encode(['formatVersion'=>3]),'created_at'=>time(),'expires_at'=>time()+604800,'work_cursor'=>0,'stage'=>0,'bytes'=>0] as $k=>$v)$q->setValue($k,$q->createNamedParameter($v));$q->executeStatement();$this->db->commit();
         } catch (\Throwable $e) { $this->db->rollBack();throw $e; }
+        if ($mode === 'export') $this->workQueue?->wake('CurationJob');
         return $this->show($uid,$id);
     }
     private function addRow(array $job,string $kind,string $key,array $payload,string $status): void {
@@ -92,6 +93,7 @@ final class CurationPortabilityService {
             } else throw new \DomainException('invalid_transition');
             $this->db->executeStatement('UPDATE *PREFIX*library_portable_jobs SET status=? WHERE id=?',[$status,$id]);$this->db->commit();
         } catch (\Throwable $e) { $this->db->rollBack();throw $e; }
+        if (in_array($status, ['exporting','validating','applying'], true)) $this->workQueue?->wake('CurationJob');
         return $this->show($uid,$id);
     }
     public function download(string $uid,string $id): \Generator {
@@ -314,16 +316,18 @@ final class CurationPortabilityService {
     private function refs(array $job,string $kind,mixed $ids): array { if (!is_array($ids) || !array_is_list($ids) || count($ids)>128) throw new \InvalidArgumentException();return array_map(fn($id)=>$this->target($job,$kind,$id),$ids); }
     private function text(array $data,string $key,int $max): string { $v=$data[$key] ?? '';if ($v===null) $v='';if (!is_string($v) || !mb_check_encoding($v,'UTF-8') || mb_strlen($v)>$max || str_contains($v,"\0")) throw new \InvalidArgumentException('invalid_field');return $v; }
     private function image(mixed $value): string { if (!is_string($value) || strlen($value)>14000000) throw new \InvalidArgumentException('image');$raw=base64_decode($value,true);if ($raw===false) throw new \InvalidArgumentException('image');return $this->covers->validate($raw)['content']; }
-    public function expire(): void {
+    public function expire(): int {
+        $deleted = 0;
         foreach($this->rows('SELECT id,user_id FROM *PREFIX*library_portable_jobs WHERE expires_at<? ORDER BY expires_at LIMIT 3',[time()]) as $job) {
             $this->db->beginTransaction();try {
                 $this->lock($job['user_id'],$job['id']);
                 $rows=$this->rows('SELECT id FROM *PREFIX*library_portable_rows WHERE job_id=? ORDER BY id LIMIT 100',[$job['id']]);
-                foreach($rows as $row) $this->db->executeStatement('DELETE FROM *PREFIX*library_portable_rows WHERE id=?',[$row['id']]);
-                if (!$rows) $this->db->executeStatement('DELETE FROM *PREFIX*library_portable_jobs WHERE id=? AND expires_at<?',[$job['id'],time()]);
+                foreach($rows as $row) $deleted += $this->db->executeStatement('DELETE FROM *PREFIX*library_portable_rows WHERE id=?',[$row['id']]);
+                if (!$rows) $deleted += $this->db->executeStatement('DELETE FROM *PREFIX*library_portable_jobs WHERE id=? AND expires_at<?',[$job['id'],time()]);
                 $this->db->commit();
             } catch (\Throwable $e) { $this->db->rollBack();throw $e; }
         }
+        return $deleted;
     }
     public function advance(): bool {
         $candidate=$this->rows("SELECT user_id,id FROM *PREFIX*library_portable_jobs WHERE status IN ('exporting','validating','applying') AND expires_at>? ORDER BY created_at LIMIT 1",[time()])[0] ?? null;if (!$candidate) return false;
