@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-use OCA\Library\BackgroundJob\{MaintenanceJob, QueuedWorkerJob, ScanRecoveryJob};
+use OCA\Library\BackgroundJob\{LegacyIndexRepairJob, MaintenanceJob, QueuedWorkerJob, ScanRecoveryJob};
 use OCA\Library\Service\{CoverThumbnailService, OcrWorkflow, ScanJobService, WorkerMeasurements, WorkerQueue};
 use OCP\{IConfig, IDBConnection, Server};
 use OCP\BackgroundJob\IJobList;
@@ -87,5 +87,22 @@ Server::get(MaintenanceJob::class)->start($jobs);
 checkQueue($measurements->last('cover-cache')['processed'] === 119 && $measurements->last('maintenance')['elapsedMs'] >= 0,
     'Maintenance cleared expired entries spread across the actual cover shards');
 checkQueue($covers->get($uid, 120, 'fixture')['content'] === 'cover', 'Maintenance preserves fresh cache entries');
+$start('AuthorBackfillJob');
+checkQueue($queue->state('AuthorBackfillJob')['ready'] === 0, 'Initial canonical author queue drains');
+$db->executeStatement('UPDATE *PREFIX*library_items SET authors_json=NULL WHERE user_id=? AND id=?', [$uid, $item]);
+checkQueue($queue->state('AuthorBackfillJob')['ready'] === 0, 'Ordinary polling depends only on the indexed pending flag');
+$config->setAppValue('library', 'legacy_author_json_done', '0');
+$config->setAppValue('library', 'legacy_author_json_cursor', '0');
+$queue->recover();
+foreach ($jobs->getJobsIterator(LegacyIndexRepairJob::class, null, 0) as $job) {
+    $job->start($jobs);
+    break;
+}
+checkQueue($config->getAppValue('library', 'legacy_author_json_done', '0') === '1', 'One-time author repair checkpoints completion');
+checkQueue($measurements->last('legacy-author-backfill')['processed'] === 1, 'Legacy author row was repaired');
+checkQueue($queue->state('AuthorBackfillJob')['ready'] === 1, 'Repair queues canonical linking for the migrated item');
+$start('AuthorBackfillJob');
+$queue->recover();
+checkQueue(!$jobs->has(LegacyIndexRepairJob::class, null), 'Completed one-time repair stays idle');
 echo json_encode(['ocr' => $sample, 'maintenance' => $measurements->last('maintenance'),
     'covers' => $measurements->last('cover-cache'), 'staleScans' => $measurements->last('stale-scans')], JSON_THROW_ON_ERROR), "\n";
