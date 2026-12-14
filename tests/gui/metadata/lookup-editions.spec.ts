@@ -57,7 +57,7 @@ for (const suffix of ['', ' @mobile']) test('single-book alternative edition pag
   await activity.locator(':scope > summary').click()
   const receipts = activity.locator('details').filter({ has: page.locator(':scope > summary', { hasText: /^Lookup change history$/ }) })
   await receipts.locator(':scope > summary').click()
-  await receipts.getByRole('button', { name: 'Undo', exact: true }).click()
+  await receipts.getByRole('button', { name: 'Undo catalogue edit', exact: true }).click()
   await expect(receipts.getByText('Undone', { exact: true })).toBeVisible()
   expect((await read()).publisher).toBe('')
   expect(offsets).toEqual([0, 8, 0]); failures.assertNone()

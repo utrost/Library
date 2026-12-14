@@ -13,6 +13,7 @@ import LabelHelp from './LabelHelp.vue'
 import EntityPicker from './EntityPicker.vue'
 import DirectoryBrowser from './DirectoryBrowser.vue'
 
+const openOperation = /^#operation-[a-f0-9]{32}$/.test(location.hash)
 const props = defineProps({ requestToken: { type: String, default: '' }, catalogueUrl: { type: String, required: true } })
 const viewQuery = new URLSearchParams(location.search)
 const appliedBookSearch = ref((viewQuery.get('bookSearch') || '').slice(0, 255))
@@ -172,9 +173,9 @@ onMounted(async () => { if (selectedId) { await load(Math.max(1, Math.min(100000
       </li></ul>
       <div><button :disabled="busy || conflictPage === 1" @click="changeConflictPage(conflictPage - 1)">{{ t('library', 'Previous') }}</button> <button :disabled="busy || !conflicts.hasNext" @click="changeConflictPage(conflictPage + 1)">{{ t('library', 'Next') }}</button></div>
     </details>
-    <details v-if="history.length" class="series-history">
+    <details v-if="history.length" class="series-history" :open="openOperation || undefined">
       <summary>{{ t('library', 'Recent changes') }}</summary>
-      <ul><li v-for="operation in history" :key="operation.id" :data-series-operation-id="operation.id">
+      <ul><li v-for="operation in history" :id="'operation-' + operation.id" :key="operation.id" :data-series-operation-id="operation.id">
         <span>{{ operation.source || t('library', 'No series') }} → {{ operation.target }} · {{ n('library', '%n book', '%n books', Number(operation.books)) }}</span>
         <span v-if="Number(operation.undone)">{{ t('library', 'Undone') }}</span>
         <button v-else :disabled="busy" @click="undo(operation)">{{ t('library', 'Undo') }}</button>

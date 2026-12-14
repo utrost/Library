@@ -44,7 +44,7 @@ async function journey(page, testInfo) {
   await expect(history.getByRole('link', { name: 'DNB', exact: true }).first()).toHaveAttribute('href', 'https://d-nb.info/123456789X')
   await history.getByRole('link', { name: 'DNB', exact: true }).first().scrollIntoViewIfNeeded()
   await page.screenshot({ path: testInfo.outputPath('dnb-receipt.png') })
-  await history.getByRole('button', { name: 'Undo', exact: true }).click()
+  await history.getByRole('button', { name: 'Undo catalogue edit', exact: true }).click()
   await expect(history.getByText('Undone', { exact: true }).first()).toBeVisible()
   await expect.poll(async () => (await (await page.request.get(`${base}/sidebar`)).json()).item.publisher).toBe('')
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)).toBe(false)

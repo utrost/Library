@@ -7,7 +7,7 @@ use OCA\Library\Exception\MetadataConflictException;
 
 /** Private, bounded change evidence. Call record inside the mutation transaction. */
 final class ChangeHistoryService {
-    public const FIELDS=['publicationType','title','subtitle','creators','authors','publication','series','seriesNumber','genre','publicationDate','language','publisher','description','subjects','classifications','personalRating','identifiers','starred','workflowStatus','markedForDeletionAt'];
+    public const FIELDS=['publicationType','title','subtitle','creators','authors','publication','series','seriesNumber','genre','publicationDate','printedIssue','coverDateEnd','coverDateLabel','language','publisher','description','subjects','classifications','personalRating','identifiers','starred','workflowStatus','markedForDeletionAt'];
     public function __construct(private IDBConnection $db,private IRootFolder $root) {}
     public function snapshot(array $item): array {
         $data=[];
@@ -32,23 +32,62 @@ final class ChangeHistoryService {
             'revision'=>$after['metadataRevision'] ?? '', 'fileId'=>$after['fileId'] ?? 0,
             'sourceRevision'=>$after['coverCacheRevision'] ?? '', 'beforeSources'=>$before['fieldSources'] ?? [],'source'=>$evidence];
         if (in_array('links',$changed,true)) { $names=static fn(array $item): array=>array_merge(array_column($item['canonicalAuthors'] ?? [],'name'),array_column($item['canonicalSeries'] ?? [],'name'),array_column($item['canonicalGenres'] ?? [],'name'));$payload['linkNames']=['before'=>$names($before),'after'=>$names($after)]; }
-        $json=json_encode($payload,JSON_THROW_ON_ERROR);
-        if (strlen($json)>524288) throw new \LengthException('history_too_large');
-        $q=$this->db->getQueryBuilder();$q->insert('library_change_history')->values([
-            'user_id'=>$q->createNamedParameter($uid),'item_id'=>$q->createNamedParameter($itemId),
-            'kind'=>$q->createNamedParameter($kind),'payload'=>$q->createNamedParameter($json),
-            'created_at'=>$q->createNamedParameter(time()),'expires_at'=>$q->createNamedParameter(time()+15552000),
-            'undone'=>$q->createNamedParameter(0),
-        ])->executeStatement();return (int)$this->db->lastInsertId('library_change_history');
+        return $this->insertEvent($uid, $itemId, $kind, $payload);
     }
-    /** Evidence for operations whose source-file outcome is distinct from saved metadata. */
-    public function sourceWrite(string $uid,int $itemId,string $jobId,string $outcome,array $review): void {
-        $payload=json_encode(['fields'=>[],'before'=>[],'after'=>[],'source'=>['operationId'=>$jobId,'outcome'=>$outcome,'review'=>$review]],JSON_THROW_ON_ERROR);
-        if (strlen($payload)>524288) throw new \LengthException('history_too_large');
-        $q=$this->db->getQueryBuilder();$q->insert('library_change_history');
-        foreach (['user_id'=>$uid,'item_id'=>$itemId,'kind'=>'source_write','payload'=>$payload,'created_at'=>time(),'expires_at'=>time()+15552000,'undone'=>0] as $key=>$value) $q->setValue($key,$q->createNamedParameter($value));
-        $q->executeStatement();
+
+    private function insertEvent(string $uid, int $itemId, string $kind, array $payload): int {
+        $json = json_encode($payload, JSON_THROW_ON_ERROR);
+        if (strlen($json) > 524288) throw new \LengthException('history_too_large');
+        $this->db->executeStatement('INSERT INTO *PREFIX*library_change_history
+            (user_id,item_id,kind,payload,created_at,expires_at,undone) VALUES (?,?,?,?,?,?,FALSE)',
+            [$uid, $itemId, $kind, $json, time(), time()+15552000]);
+        return (int)$this->db->lastInsertId('library_change_history');
     }
+
+    /** The caller owns the transaction that just inserted this catalogue event. */
+    public function linkQueuedEdit(string $uid, int $itemId, array $edit, string $runId): void {
+        $id = $edit['catalogueEventId'] ?? null;
+        if (!$id) return;
+        $params = [$uid, $itemId, $id];
+        $where = 'user_id=? AND item_id=? AND id=?';
+        $raw = $this->db->executeQuery("SELECT payload FROM *PREFIX*library_change_history WHERE $where", $params)->fetchOne();
+        if ($raw === false) return;
+        $payload = json_decode($raw, true, 64, JSON_THROW_ON_ERROR);
+        if ($payload['revision'] !== $edit['revision']) return;
+        $payload['requestedRun'] = $runId;
+        $this->db->executeStatement("UPDATE *PREFIX*library_change_history SET payload=? WHERE $where",
+            [json_encode($payload, JSON_THROW_ON_ERROR), ...$params]);
+    }
+
+    /** Called inside the receipt or comparison transaction. Only an exact revision links an edit. */
+    public function sourceWrite(string $uid, int $itemId, string $jobId, string $outcome, array $review, array $context = [], string $kind = 'source_write'): void {
+        $source = ['operationId'=>$jobId, 'outcome'=>$outcome, 'review'=>$review] + $context;
+        $eventId = $this->insertEvent($uid, $itemId, $kind, ['fields'=>[], 'before'=>[], 'after'=>[], 'source'=>$source]);
+        $revision = $context['revision'] ?? '';
+        if ($revision === '') return;
+        $params = [$uid, $itemId, time()];
+        $where = "user_id=? AND item_id=? AND expires_at>? AND kind IN ('manual','organisation','provider','path','scan','scanner_accept','undo','restore')";
+        if (!empty($context['catalogueEventId'])) {
+            $where .= ' AND id=?';
+            $params[] = $context['catalogueEventId'];
+        }
+        // The latest applicable edit is a candidate only. Recheck the revision under the lock.
+        $id = $this->db->executeQuery("SELECT id FROM *PREFIX*library_change_history WHERE $where ORDER BY id DESC LIMIT 1", $params)->fetchOne();
+        if (!$id) return;
+        $this->db->executeStatement('UPDATE *PREFIX*library_change_history SET id=id WHERE id=?', [$id]);
+        $raw = $this->db->executeQuery('SELECT payload FROM *PREFIX*library_change_history WHERE id=?', [$id])->fetchOne();
+        if ($raw === false) return;
+        $edit = json_decode($raw, true, 64, JSON_THROW_ON_ERROR);
+        if (($edit['revision'] ?? '') !== $revision) return;
+        $fields = array_values(array_intersect($edit['fields'], array_keys($review['after'] ?? []) ?: ($context['fields'] ?? [])));
+        if (!$fields) return;
+        $format = $context['format'] ?? 'book';
+        // Bounded per-destination summary. Each original observation stays in the timeline.
+        $edit['fileOutcomes'][$format] = ['eventId'=>$eventId, 'outcome'=>$outcome, 'fields'=>$fields]
+            + array_intersect_key($context, array_flip(['format','name','runId']));
+        $this->db->executeStatement('UPDATE *PREFIX*library_change_history SET payload=? WHERE id=?', [json_encode($edit, JSON_THROW_ON_ERROR), $id]);
+    }
+
     /** Existing operation journals remain the authority for merge Undo. */
     public function operation(string $uid,int $itemId,string $kind,string $operationId,array $before,array $after): void {
         $this->record($uid,$itemId,$kind,['canonicalAuthors'=>[],'canonicalSeries'=>[],'canonicalGenres'=>[]]+$before,['canonicalAuthors'=>[],'canonicalSeries'=>[],'canonicalGenres'=>[]]+$after,['operationId'=>$operationId]);
@@ -62,7 +101,22 @@ final class ChangeHistoryService {
         $r=$q->orderBy('id','DESC')->setMaxResults(31)->executeQuery();$rows=$r->fetchAll();$r->closeCursor();
         $more=count($rows)>30;$rows=array_slice($rows,0,30);
         foreach ($rows as &$row) { $row['id']=(int)$row['id'];$row['changes']=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);unset($row['payload']);$row['undone']=in_array($row['undone'],[true,1,'1','t','true'],true); }
-        return ['rows'=>$rows,'next'=>$more ? $rows[array_key_last($rows)]['id'] : null];
+        unset($row);
+        $receiptIds = [];
+        foreach ($rows as $row) {
+            if ($row['kind'] === 'source_write') $receiptIds[] = $row['changes']['source']['operationId'];
+        }
+        $receipts = [];
+        if ($receiptIds) {
+            $marks = implode(',', array_fill(0, count($receiptIds), '?'));
+            $receipts = array_column($this->db->executeQuery("SELECT id,status,sync_run_id,expires_at FROM *PREFIX*library_writeback_jobs
+                WHERE user_id=? AND item_id=? AND id IN ($marks)", [$uid, $itemId, ...$receiptIds])->fetchAllAssociative(), null, 'id');
+        }
+        foreach ($rows as &$row) {
+            if ($row['kind'] === 'source_write') $row['receipt'] = $receipts[$row['changes']['source']['operationId']] ?? null;
+        }
+        unset($row);
+        return ['writableFields'=>\OCA\Library\WriteBack\EpubMetadataWriter::syncFields(), 'rows'=>$rows,'next'=>$more ? $rows[array_key_last($rows)]['id'] : null];
     }
     public function undo(string $uid,int $itemId,int $eventId,ItemService $items): void {
         $this->db->beginTransaction();

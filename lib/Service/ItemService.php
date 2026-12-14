@@ -402,7 +402,7 @@ final class ItemService {
         if ($before && $item) $this->changeHistory?->record($userId,$itemId,'path',$before,$item);
     }
 
-    public function updateItem(string $userId, int $itemId, array $metadata, ?string $expectedRevision = null, ?array $editorLinks = null, ?array $acceptedSources = null, string $changeKind = 'manual', ?string $reviewRevision = null, ?callable $afterSave = null): ?array {
+    public function updateItem(string $userId, int $itemId, array $metadata, ?string $expectedRevision = null, ?array $editorLinks = null, ?array $acceptedSources = null, string $changeKind = 'manual', ?string $reviewRevision = null, ?callable $afterSave = null, array $historySource = []): ?array {
         $explicitAuthors = array_key_exists('authors', $metadata);
         $metadata = $this->validateEditableMetadata($metadata);
         $hasIdentifierUpdate = array_key_exists('identifiers', $metadata);
@@ -515,8 +515,8 @@ final class ItemService {
             if (in_array('identifiers', $changedFields, true)) $this->syncItemIdentifiers($userId, $itemId, $identifiers);
             $this->indexes->refreshItemSearchIndex($userId, $itemId);
             $saved = $this->findItem($userId, $itemId);
-            if ($saved !== null) $this->changeHistory?->record($userId, $itemId, $acceptedSources !== null && $changeKind === 'manual' ? 'provider' : $changeKind, $existing, $saved, $acceptedSources ?? []);
-            if ($saved !== null && $afterSave !== null) $afterSave($existing, $saved);
+            $historyId = $saved === null ? null : $this->changeHistory?->record($userId, $itemId, $acceptedSources !== null && $changeKind === 'manual' ? 'provider' : $changeKind, $existing, $saved, $historySource + ($acceptedSources ?? []));
+            if ($saved !== null && $afterSave !== null) $afterSave($existing, $saved + ['catalogueEventId'=>$historyId]);
             $this->db->commit();
             $this->workQueue?->indexing($userId);
             // Queue exact Home counts after an approved edit; scans use the
