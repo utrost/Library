@@ -38,6 +38,26 @@ final class LibraryCleanupService {
         $this->config->setAppValue('library', 'orphan_index_repair_cursor', (string)$end);
         return count($ids);
     }
+    public function legacyAuthorBackfillPending(): bool {
+        return $this->config->getAppValue('library', 'legacy_author_json_done', '0') !== '1';
+    }
+
+    /** Inspect a bounded primary-key range once. Current writers always supply authors_json. */
+    public function backfillLegacyAuthorPage(ItemService $items): int {
+        $cursor = (int)$this->config->getAppValue('library', 'legacy_author_json_cursor', '0');
+        $end = (int)$this->db->executeQuery('SELECT id FROM *PREFIX*library_items WHERE id>? ORDER BY id LIMIT 1 OFFSET 4095', [$cursor])->fetchOne();
+        if ($end === 0) {
+            $end = (int)$this->db->executeQuery('SELECT MAX(id) FROM *PREFIX*library_items')->fetchOne();
+        }
+        if ($end <= $cursor) {
+            $this->config->setAppValue('library', 'legacy_author_json_done', '1');
+            return 0;
+        }
+        $processed = $items->backfillAuthors(200, null, $cursor, $end);
+        if ($processed < 200) $this->config->setAppValue('library', 'legacy_author_json_cursor', (string)$end);
+        return $processed;
+    }
+
     /** At most 500 expired approvals per run. Recheck expiry so concurrent transitions survive. */
     public function expireHistory(int $limit = 500): int {
         $now = time(); $qb = $this->db->getQueryBuilder();
