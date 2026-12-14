@@ -7,6 +7,7 @@ test('administrator can configure thumbnail budget and retention @settings @perf
   await page.goto('/settings/admin/library')
   const budget = page.getByLabel('Cache budget per account (MiB)', { exact: true })
   const retention = page.getByLabel('Retention (hours)', { exact: true })
+  const cacheForm = page.locator('form').filter({ has: budget })
   await expect(budget).toBeVisible()
   const previousBudget = await budget.inputValue()
   const previousRetention = await retention.inputValue()
@@ -15,7 +16,7 @@ test('administrator can configure thumbnail budget and retention @settings @perf
     await retention.fill(hours)
     await Promise.all([
       page.waitForNavigation({waitUntil:'domcontentloaded'}),
-      page.getByRole('button', { name: 'Save', exact: true }).click(),
+      cacheForm.getByRole('button', { name: 'Save', exact: true }).click(),
     ])
     await expect(budget).toHaveValue(bytes)
     await expect(retention).toHaveValue(hours)
