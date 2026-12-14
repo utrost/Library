@@ -9,7 +9,7 @@ use OCP\IConfig;
 final class WorkerActivity {
     public function __construct(private IConfig $config) {}
 
-    public function link(string $job, AuthorStorageService|SeriesStorageService $storage): void {
+    public function link(string $job, AuthorStorageService|SeriesStorageService $storage): int {
         $run = $this->start($job);
         $totals = [];
         $deadline = microtime(true) + 5;
@@ -25,6 +25,7 @@ final class WorkerActivity {
                 foreach ($batch as $uid => $advanced) $this->record($job, (string)$uid, $run, $totals[$uid], $advanced);
             }
         } while ($processed === 500 && microtime(true) < $deadline);
+        return array_sum($totals);
     }
 
     public function start(string $job): string {

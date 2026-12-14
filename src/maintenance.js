@@ -1,6 +1,7 @@
 import { createApp, h, ref } from 'vue'
 import MetadataValuePicker from './components/MetadataValuePicker.vue'
 import ReadingCheckpoints from './components/ReadingCheckpoints.vue'
+import { enhanceShelfEligibility } from './shelf-eligibility.js'
 import ShareRecipientPicker from './components/ShareRecipientPicker.vue'
 
 /** Enhance server-rendered review forms without changing their POST/CSRF contract. */
@@ -70,6 +71,7 @@ export function mountMaintenance() {
     recipientField.type = 'hidden'
     recipientField.closest('label').hidden = true
     mount.hidden = false
+    enhanceShelfEligibility(form, rootSelect, recipientField, mount.dataset)
   }
   for (const form of document.querySelectorAll('form.library-shared-form')) {
     const mode = form.querySelector('[data-library-share-mode]')

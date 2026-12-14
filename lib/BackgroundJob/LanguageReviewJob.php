@@ -14,11 +14,15 @@ final class LanguageReviewJob extends TimedJob {
         $this->setInterval($jobSchedules->interval(self::class));
         $this->setAllowParallelRuns(false);
     }
-    public function run($argument): void {
+    public function run($argument): void { $this->runBatch(); }
+
+    public function runBatch(): int {
+        $total = 0;
         $deadline = microtime(true) + 5;
-        do { $processed = $this->review->discover($this->items, null, 200); }
+        do { $processed = $this->review->discover($this->items, null, 200); $total += $processed; }
         while ($processed === 200 && microtime(true) < $deadline);
-        do { $applied = $this->review->applyMapped($this->items, null, 100); }
+        do { $applied = $this->review->applyMapped($this->items, null, 100); $total += $applied; }
         while ($applied === 100 && microtime(true) < $deadline);
+        return $total;
     }
 }

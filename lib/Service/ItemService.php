@@ -50,8 +50,7 @@ final class ItemService {
         private ?MetadataValueMappingService $valueMappings = null,
         private ?ChangeHistoryService $changeHistory = null,
         private ?IConfig $config = null,
-        ?\OCA\Library\Reader\ReadingActivity $readingActivity = null,
-    ) {
+        ?\OCA\Library\Reader\ReadingActivity $readingActivity = null, private ?WorkerQueue $workQueue = null) {
         $this->identifiers = new ItemIdentifierReader($db);
         $this->indexes = new ItemDerivedIndex($db, $this->identifiers, $duplicateIndex);
         $this->catalogue = new CatalogueQueryService($db, $this->identifiers, $authorDisplay, $seriesDisplay, $genreDisplay, $valueMappings, $readingActivity);
@@ -125,6 +124,7 @@ final class ItemService {
             if (!$fileExists) throw new \OutOfBoundsException('library_file_not_found');
             $this->ensureScannerItem($userId, $file, $candidate, !empty($metadata['_invalidAuthors']));
             $this->db->commit();
+            $this->workQueue?->indexing($userId);
         } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
     }
 
@@ -516,12 +516,14 @@ final class ItemService {
             if ($saved !== null) $this->changeHistory?->record($userId, $itemId, $acceptedSources !== null && $changeKind === 'manual' ? 'provider' : $changeKind, $existing, $saved, $acceptedSources ?? []);
             if ($saved !== null && $afterSave !== null) $afterSave($existing, $saved);
             $this->db->commit();
+            $this->workQueue?->indexing($userId);
             // Queue exact Home counts after an approved edit; scans use the
             // normal snapshot TTL instead of writing a preference per file.
             if ($expectedRevision !== null && $changedFields !== [] && $this->config !== null) {
                 try {
                     if ($this->config->getUserValue($userId,'library','home_health_requested','')==='')
                         $this->config->setUserValue($userId,'library','home_health_requested',(string)time());
+                    $this->workQueue?->wake('CurationJob');
                 } catch (\Throwable) { /* A dashboard failure cannot undo a committed book edit. */ }
             }
             return $saved;

@@ -54,6 +54,15 @@ switch ($action) {
         if (count($missing) !== 1) throw new RuntimeException('Fixture records did not seed');
         echo json_encode(['folder' => $folder, 'shelf' => $shelf, 'rootId' => $root['id'], 'id' => $missing[0][0]]);
         break;
+    case 'wide':
+        for ($i = 1; $i <= 24; $i++) {
+            $put('Magazines/Volume-' . $i . '.pdf', $source . "\n% Volume $i\n", $time);
+        }
+        $root = $roots->saveRoot($uid, $shelf, 'Folder actions fixture', true);
+        $result = $scanner->scanDirectory($uid, $root['id'], $shelf);
+        if ($result['errors']) throw new RuntimeException(implode("\n", $result['errors']));
+        echo json_encode(['folder' => $folder, 'rootId' => $root['id']]);
+        break;
     case 'change':
         if (!unlink("$disk/Magazines/nested/Missing.pdf")) throw new RuntimeException('Could not remove fixture');
         $put('Magazines/Retained.pdf', $source . "\n% New scan revision\n", $time + 60);

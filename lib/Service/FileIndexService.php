@@ -27,10 +27,18 @@ final class FileIndexService {
         $existing = $observation ?? $this->findByFileId($userId, $fileId);
         $relinked = false;
         if ($existing === null && $oldFileIdUnavailable !== null) {
-            // File IDs can change when an external mount is rebuilt. Only reuse an
-            // unambiguous row at the same owner/root/path after the scanner has
-            // established that its former Nextcloud ID is no longer live.
+            // Recover an unambiguous Local rename or an older shelf's same-path entry.
+            // In both cases the scanner must establish that the former ID is gone.
             $candidate = $this->findUniqueByPath($userId, $rootId, (string)$file['cachedPath']);
+            if (isset($candidate['localSample'], $file['localSample'])
+                && !hash_equals($candidate['localSample'], $file['localSample'])) {
+                $candidate = null;
+            }
+            if ($candidate === null && isset($file['localIdentity'])) {
+                $candidates = $this->db->executeQuery('SELECT * FROM *PREFIX*library_files WHERE user_id=? AND root_id=? AND local_identity=? AND scan_status IN (?,?) LIMIT 2',
+                    [$userId, $rootId, $file['localIdentity'], 'indexed', 'missing'])->fetchAllAssociative();
+                if (count($candidates) === 1) $candidate = $this->normalizeIndexRow($candidates[0]);
+            }
             if ($candidate !== null && (int)$candidate['fileId'] !== $fileId
                 && strtolower((string)$candidate['extension']) === strtolower((string)$file['extension'])
                 && $oldFileIdUnavailable((int)$candidate['fileId'])) {
@@ -75,11 +83,16 @@ final class FileIndexService {
                     ->set('updated_at', $qb->createNamedParameter($now))
                     ->where($qb->expr()->eq('id', $qb->createNamedParameter($existing['id'])))
                     ->andWhere($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)));
+                if (array_key_exists('localRevision', $file)) {
+                    $update->set('local_identity', $qb->createNamedParameter($file['localIdentity']))
+                        ->set('local_revision', $qb->createNamedParameter($file['localRevision']))
+                        ->set('local_sample', $qb->createNamedParameter($file['localSample']));
+                }
                 if ($relinked) {
                     $update->set('file_id', $qb->createNamedParameter($fileId))
                         ->andWhere($qb->expr()->eq('file_id', $qb->createNamedParameter((int)$existing['fileId'])))
                         ->andWhere($qb->expr()->eq('root_id', $qb->createNamedParameter($rootId)))
-                        ->andWhere($qb->expr()->eq('cached_path', $qb->createNamedParameter((string)$file['cachedPath'])));
+                        ->andWhere($qb->expr()->eq('cached_path', $qb->createNamedParameter((string)$existing['cachedPath'])));
                 } else {
                     // An observation from before a root move must not move the
                     // same file row back under a root that was just deleted.
@@ -137,6 +150,11 @@ final class FileIndexService {
                     'scan_status' => $qb->createNamedParameter('indexed'),
                     'scan_error' => $qb->createNamedParameter(null),
                     'last_scanned_at' => $qb->createNamedParameter($now),
+                    ...(!isset($file['localRevision']) ? [] : [
+                        'local_identity' => $qb->createNamedParameter($file['localIdentity']),
+                        'local_revision' => $qb->createNamedParameter($file['localRevision']),
+                        'local_sample' => $qb->createNamedParameter($file['localSample']),
+                    ]),
                     'created_at' => $qb->createNamedParameter($now),
                     'updated_at' => $qb->createNamedParameter($now),
                 ])
@@ -161,7 +179,7 @@ final class FileIndexService {
     /** A non-unique path is unsafe to use as an identity recovery key. */
     private function findUniqueByPath(string $userId, int $rootId, string $path): ?array {
         $qb = $this->db->getQueryBuilder();
-        $result = $qb->select('id', 'root_id', 'file_id', 'cached_path', 'mime_type', 'extension', 'etag', 'mtime', 'size', 'scan_status', 'scan_error', 'metadata_input_fingerprint', 'metadata_extractor_revision', 'last_scanned_at')
+        $result = $qb->select('id', 'root_id', 'file_id', 'cached_path', 'mime_type', 'extension', 'etag', 'mtime', 'size', 'scan_status', 'scan_error', 'metadata_input_fingerprint', 'metadata_extractor_revision', 'last_scanned_at', 'local_identity', 'local_revision', 'local_sample')
             ->from('library_files')
             ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
             ->andWhere($qb->expr()->eq('root_id', $qb->createNamedParameter($rootId)))
@@ -511,7 +529,7 @@ final class FileIndexService {
 
     public function findByFileId(string $userId, int $fileId): ?array {
         $qb = $this->db->getQueryBuilder();
-        $result = $qb->select('id', 'root_id', 'file_id', 'cached_path', 'mime_type', 'extension', 'etag', 'mtime', 'size', 'scan_status', 'scan_error', 'metadata_input_fingerprint', 'metadata_extractor_revision', 'last_scanned_at')
+        $result = $qb->select('id', 'root_id', 'file_id', 'cached_path', 'mime_type', 'extension', 'etag', 'mtime', 'size', 'scan_status', 'scan_error', 'metadata_input_fingerprint', 'metadata_extractor_revision', 'last_scanned_at', 'local_identity', 'local_revision', 'local_sample')
             ->from('library_files')
             ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
             ->andWhere($qb->expr()->eq('file_id', $qb->createNamedParameter($fileId)))
@@ -543,6 +561,9 @@ final class FileIndexService {
             'id' => (int)$row['id'],
             'rootId' => (int)$row['root_id'],
             'fileId' => (int)$row['file_id'],
+            'localIdentity' => $row['local_identity'] ?? null,
+            'localRevision' => $row['local_revision'] ?? null,
+            'localSample' => $row['local_sample'] ?? null,
             'cachedPath' => (string)$row['cached_path'],
             'mimeType' => (string)$row['mime_type'],
             'extension' => $row['extension'] !== null ? (string)$row['extension'] : '',

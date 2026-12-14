@@ -9,7 +9,7 @@ use OCP\IDBConnection;
 
 /** Maintains derived rows within the transaction owned by each mutation caller. */
 final class ItemDerivedIndex {
-    private const SEARCH_INDEX_VERSION = 2;
+    public const SEARCH_INDEX_VERSION = 2;
 
     public function __construct(
         private IDBConnection $db,

@@ -97,8 +97,10 @@ final class ChangeHistoryService {
             $this->db->commit();
         } catch (\Throwable $e) { $this->db->rollBack();throw $e; }
     }
-    public function expire(): void {
+    public function expire(): int {
+        $deleted = 0;
         $r=$this->db->executeQuery('SELECT id FROM *PREFIX*library_change_history WHERE expires_at<? ORDER BY id LIMIT 500',[time()]);$ids=$r->fetchAll();$r->closeCursor();
-        foreach ($ids as $row) $this->db->executeStatement('DELETE FROM *PREFIX*library_change_history WHERE id=? AND expires_at<?',[$row['id'],time()]);
+        foreach ($ids as $row) $deleted += $this->db->executeStatement('DELETE FROM *PREFIX*library_change_history WHERE id=? AND expires_at<?',[$row['id'],time()]);
+        return $deleted;
     }
 }

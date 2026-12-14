@@ -9,33 +9,27 @@ use OCP\IDBConnection;
 final class JobSchedules {
     public const JOB_NAMESPACE = 'OCA\\Library\\BackgroundJob\\';
     /** Minimum seconds between runs. On-demand jobs have no polling interval. */
-    public const DEFAULTS = [
-        'FileSyncJob' => 30,
-        'ScheduledScanJob' => 300,
-        'AuthorBackfillJob' => 60,
-        'AuthorOperationJob' => 60,
-        'SeriesBackfillJob' => 60,
-        'MetadataLookupJob' => 30,
-        'OcrJob' => 30,
-        'FilingJob' => 30,
-        'NamingRunJob' => 30,
-        'CurationJob' => 30,
-        'GenreDiscoveryJob' => 60,
-        'LanguageReviewJob' => 60,
-        'SearchIndexBackfillJob' => 60,
-        'MaintenanceJob' => 300,
+    private const FORMER_DEFAULTS = [
+        'FileSyncJob' => 30, 'AuthorBackfillJob' => 60, 'AuthorOperationJob' => 60,
+        'SeriesBackfillJob' => 60, 'MetadataLookupJob' => 30, 'OcrJob' => 30,
+        'FilingJob' => 30, 'NamingRunJob' => 30, 'CurationJob' => 30, 'GenreDiscoveryJob' => 60,
+        'LanguageReviewJob' => 60, 'SearchIndexBackfillJob' => 60,
     ];
+    public const DEFAULTS = ['ScheduledScanJob' => 300, 'WorkerSweepJob' => 900, 'MaintenanceJob' => 21600];
+
     public const INTERVALS = [30, 60, 300, 900, 3600, 21600, 86400];
 
     public function __construct(private IAppConfig $config, private IDBConnection $db) {}
 
     public function interval(string $class): int {
         $job = substr($class, strlen(self::JOB_NAMESPACE));
-        return $this->config->getValueInt('library', 'interval_' . $job, self::DEFAULTS[$job]);
+        $value = $this->config->getValueInt('library', 'interval_' . $job, self::DEFAULTS[$job] ?? self::FORMER_DEFAULTS[$job]);
+        return $job === 'MaintenanceJob' || $job === 'WorkerSweepJob' ? max(900, $value) : $value;
     }
 
     public function configure(string $job, int $seconds): void {
-        if (!isset(self::DEFAULTS[$job]) || !in_array($seconds, self::INTERVALS, true)) {
+        if (!isset(self::DEFAULTS[$job]) || !in_array($seconds, self::INTERVALS, true)
+            || ($job !== 'ScheduledScanJob' && $seconds < 900)) {
             throw new \InvalidArgumentException('invalid_job_interval');
         }
         $this->config->setValueInt('library', 'interval_' . $job, $seconds);
@@ -66,6 +60,8 @@ final class JobSchedules {
                 'seconds' => $this->interval($class),
             ];
         }
+        foreach (WorkerQueue::NAMES as $job) $inventory[$job] = ['status' => 'onDemand'];
+        $inventory['ScanRecoveryJob'] = ['status' => 'scheduled'];
         $inventory['ScanJob'] = ['status' => $scanStatus];
         foreach (['DuplicateJob' => 'library_dup_jobs', 'InferenceAnalysisJob' => 'library_infer_jobs'] as $job => $table) {
             $inventory[$job] = ['status' => 'onDemand', 'counts' => $this->counts($table, $uid, true)];

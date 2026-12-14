@@ -9,7 +9,7 @@ use OCA\Library\Exception\ListConflictException;
 final class AuthorAssignmentService {
     public const MAX_BOOKS = 500;
     public const MAX_LARGE_BOOKS = 5000;
-    public function __construct(private IDBConnection $db, private DuplicateIndexService $duplicateIndex,private ?ChangeHistoryService $history=null) {}
+    public function __construct(private IDBConnection $db, private DuplicateIndexService $duplicateIndex,private ?ChangeHistoryService $history=null, private ?WorkerQueue $workQueue = null) {}
     private function rows(string $sql, array $params = [], bool $lock = false): array {
         $r = $this->db->executeQuery($sql . ($lock && $this->db->getDatabaseProvider() !== 'sqlite' ? ' FOR UPDATE' : ''), $params);
         try { return $r->fetchAll(); } finally { $r->closeCursor(); }
@@ -151,6 +151,7 @@ final class AuthorAssignmentService {
                 'created_at' => $now, 'updated_at' => $now]);
             $this->db->commit();
         } catch (\Throwable $error) { $this->db->rollBack(); throw $error; }
+        $this->workQueue?->wake('AuthorOperationJob');
         return ['id' => $id, 'books' => $count, 'queued' => true];
     }
     public function tasks(string $uid): array {

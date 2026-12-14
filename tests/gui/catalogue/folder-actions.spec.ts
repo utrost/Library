@@ -79,3 +79,43 @@ for (const suffix of ['', ' @mobile']) {
     await expect(page.getByRole('button', { name: 'Shelf actions' })).toBeVisible()
   })
 }
+
+test('wide catalogue and folder covers fill available space', { tag: '@dedicated-fixture' }, async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium')
+  const container = requiredEnvironment('LIBRARY_LISTS_CONTAINER')
+  expect(execFileSync('docker', ['inspect', '-f', '{{index .Config.Labels "library.disposable"}}', container], { encoding: 'utf8' }).trim()).toBe('personal-lists')
+  const run = randomBytes(6).toString('hex')
+  const fixture = (action: string) => JSON.parse(execFileSync('docker', [
+    'exec', '-u', 'www-data', '-e', 'LIBRARY_DISPOSABLE_FIXTURE=1', container,
+    'php', '/tmp/library-folder-scan-fixture.php', action, run,
+  ], { encoding: 'utf8' }))
+  fixture('seed')
+  const seeded = fixture('wide')
+  await page.setViewportSize({ width: 2950, height: 1100 })
+  await login(page)
+  const cards = page.locator('.library-cover-card')
+  const columns = () => cards.evaluateAll(elements => {
+    const top = elements[0]?.getBoundingClientRect().top
+    return elements.filter(el => Math.abs(el.getBoundingClientRect().top - top) < 1).length
+  })
+  for (const search of ['', '?' + new URLSearchParams({ folder: seeded.folder })]) {
+    await page.goto('/apps/library/' + search)
+    await expect.poll(columns).toBeGreaterThan(6)
+  }
+  await page.setViewportSize({ width: 1700, height: 900 })
+  const withNavigation = await columns()
+  await page.getByRole('button', { name: 'Close navigation', exact: true }).click()
+  await expect.poll(columns).toBeGreaterThan(withNavigation)
+  await cards.first().getByRole('button', { name: /Quick view/ }).click()
+  await expect(page.locator('#library-catalogue')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
+  await page.keyboard.press('Escape')
+  const list = page.getByRole('button', { name: 'List', exact: true })
+  await list.click()
+  await expect(list).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('#library-catalogue')).not.toHaveClass(/library-wide-covers/)
+  await page.getByRole('button', { name: 'Covers', exact: true }).click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(columns).toBeLessThan(4)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
+})
