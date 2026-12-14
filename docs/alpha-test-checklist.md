@@ -1,6 +1,6 @@
 # Public alpha test checklist
 
-**Current stable release: 0.5.0.** The signed stable archive, checksum and certification are recorded with the [0.5.0 release](https://github.com/utrost/Library/releases/tag/v0.5.0). For 0.3.0, see the historical [release verification record](release-verification.md).
+**Current stable release: 0.5.1.** The signed stable archive, checksum and certification are recorded with the [0.5.1 release](https://github.com/utrost/Library/releases/tag/v0.5.1). For 0.3.0, see the historical [release verification record](release-verification.md).
 
 Previous deployment checkpoint: signed **0.3.0-alpha.36** added the mixed filename/path worklist. Its verification and deployment record remains historical; 0.3.0 is now installed on the developer instance.
 
