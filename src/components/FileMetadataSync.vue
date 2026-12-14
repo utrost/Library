@@ -5,13 +5,18 @@ import { t } from '@nextcloud/l10n'
 const props=defineProps({filters:Object,ids:Array,initialRun:String,namingRun:String,requestToken:String})
 const emit=defineEmits(['close'])
 const available=ref([]), fields=ref([]), history=ref([]), run=ref(null), busy=ref(false), error=ref('')
+const legacyFields=ref({})
 const checked=ref(Boolean(props.ids?.length)), destinations=ref([]), page=ref(1), status=ref('')
-const working=computed(()=>run.value && !run.value.paused && ['edit_queued','previewing','applying','restoring'].includes(run.value.phase))
+const working=computed(()=>run.value && !run.value.paused && ['edit_queued','manual_compare','previewing','applying','restoring'].includes(run.value.phase))
 const names={authors:'Authors (in order)',publicationDate:'Publication or cover date',publication:'Publication name',
   printedIssue:'Printed issue',coverDateLabel:'Original cover-date wording',coverDateEnd:'Cover date end',seriesNumber:'Collection position',
   unchanged:'Already in sync',conflict:'Conflicting values or deletions',ready:'Ready',changed:'Changed since preview',
   recovery_required:'Recovery required',restore_failed:'Restore needs attention',unsupported:'Unsupported or unavailable',edit_queued:'Queued'}
-function label(key){return t('library',names[key] || key.replace(/_/g,' ').replace(/^./, c=>c.toUpperCase()))}
+function label(key){
+  if (key === 'manual_compare') return t('library', 'Comparing edited fields')
+  if (key === 'fields_needed') return t('library', 'Choose fields for this earlier edit')
+  if (key === 'no_writable_edits') return t('library', 'No edited fields can be written to this file')
+  return t('library',names[key] || key.replace(/_/g,' ').replace(/^./, c=>c.toUpperCase()))}
 const actions=computed(()=>{
   const r=run.value
   if(!r)return []
@@ -40,6 +45,10 @@ async function act(action,extra={}) {
     else run.value=data
   }catch(e){error.value=e.message}
   finally{busy.value=false;if(!closed && working.value) timer=setTimeout(()=>act('show'),3500)}
+}
+function toggleLegacyField(item,field,on) {
+  const values = legacyFields.value[item] || []
+  legacyFields.value[item] = on ? [...values, field] : values.filter(value => value !== field)
 }
 function open(id){page.value=1;status.value='';destinations.value=[];act('show',{id})}
 function list(){run.value=null;page.value=1;status.value='';destinations.value=[];act('list')}
@@ -79,6 +88,15 @@ onMounted(() => props.initialRun ? open(props.initialRun) : list());onBeforeUnmo
       <label>{{tr('Review rows')}} <select v-model="status" @change="pageTo(1)" :disabled="busy"><option value="">{{tr('All')}}</option>
         <option v-for="key in Object.keys(run.counts)" :key="key" :value="key">{{label(key)}}</option></select></label>
       <ul><li v-for="row in run.rows" :key="row.item"><strong>{{row.name}}</strong> · {{label(row.status)}} <span v-if="row.reason"> · {{label(row.reason)}}</span>
+        <form v-if="row.status==='fields_needed' && run.phase==='review'" @submit.prevent="act('chooseFields',{selection:{item:row.item,fields:legacyFields[row.item]}})">
+          <fieldset><legend>{{t('library', 'Choose which fields to compare for this earlier edit')}}</legend>
+            <label v-for="field in run.fields" :key="field">
+              <input type="checkbox" :value="field" :checked="legacyFields[row.item]?.includes(field)"
+                @change="toggleLegacyField(row.item,field,$event.target.checked)"> {{label(field)}}
+            </label>
+          </fieldset>
+          <button :disabled="busy || !legacyFields[row.item]?.length">{{t('library', 'Sync chosen fields')}}</button>
+        </form>
         <details v-for="dest in row.destinations" :key="dest.name"><summary>{{dest.name}}</summary>
           <label v-if="run.phase==='review' && row.status==='conflict' && dest.differs">
             <input v-model="destinations" type="checkbox" :value="row.item+':'+dest.format" :disabled="busy">

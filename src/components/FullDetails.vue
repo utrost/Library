@@ -1,4 +1,6 @@
 <script setup>
+import SyncEditedBooks from './SyncEditedBooks.vue'
+import { fileSaveFeedback } from '../file-save-feedback.js'
 import { pickerIndex } from '../picker-keyboard.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { n, t } from '@nextcloud/l10n'
@@ -728,10 +730,10 @@ async function markBookForDeletion(marked) {
   finally { busy.value = false }
 }
 
-function saveIntent(submitter) {
-  if (submitter === 'writeFile') return 'providerFile'
-  if (submitter === 'queueFileSync') return 'fileSync'
-  return 'catalogue'
+function openSyncRun(id) {
+  const url = new URL(props.catalogueUrl, location.origin)
+  url.searchParams.set('fileSyncRun', id)
+  window.location.assign(url.href)
 }
 
 async function saveMetadata(intent = 'catalogue') {
@@ -749,15 +751,10 @@ async function saveMetadata(intent = 'catalogue') {
     markSaved()
     needsReload.value = true
     if (!await load({ silent: true })) throw new Error(t('library', 'Metadata was saved, but details could not be reloaded.'))
-    if (intent === 'fileSync') {
-      const outcomes = {
-        queued: t('library', 'Book details saved. The file update is queued.'),
-        unchanged: t('library', 'Book details saved. There are no file changes to queue.'),
-        unavailable: t('library', 'Book details saved. File sync is unavailable for this book.'),
-      }
-      feedback.value = outcomes[result.fileSyncStatus] || outcomes.unavailable
+    if (result.fileSyncStatus) {
+      feedback.value = fileSaveFeedback(result.fileSyncStatus)
     } else {
-      feedback.value = intent === 'providerFile' ? t('library', 'Book details saved. The file update is queued.') : t('library', 'Book details saved')
+      feedback.value = t('library', 'Book details saved')
     }
     if (intent === 'review' && result.reviewRevision !== item.value.reviewRevision)
       throw new Error(t('library', 'The book changed. Review its current details before continuing.'))
@@ -903,6 +900,8 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
             <a v-if="!editingDetails && canDownload" class="button secondary library-details-wide-action" :href="item.downloadUrl" download>{{ t('library', 'Download source') }}</a>
             <a v-if="!editingDetails && canSyncReading" class="button secondary library-details-wide-action" :href="generateUrl('/apps/library/reading-apps/books/{id}', { id: item.id })">{{ t('library', 'KOReader progress sync') }}</a>
             <a v-if="!shared && !editingDetails && nativeReaderUrl" class="button secondary library-details-wide-action" :href="nativeReaderUrl">{{ t('library', 'Open in {reader}', { reader: 'RustReader' }) }}</a>
+            <SyncEditedBooks v-if="!editingDetails && !shared && item.userEdited" :ids="[Number(item.id)]" :request-token="requestToken"
+              @started="openSyncRun">{{ t('library', 'Sync this book') }}</SyncEditedBooks>
             <details v-if="!editingDetails" :open="requestedList" @toggle="listsOpened ||= $event.target.open"><summary>{{ t('library', 'Add to list') }}</summary><AddToList v-if="listsOpened" :item-ids="[Number(itemId)]" :request-token="requestToken" :lists-url="`${catalogueUrl}?lists=1`" /></details>
             <a v-if="shared && item.pairingUrl" class="button secondary" :href="item.pairingUrl">{{ t('library', 'KOReader progress sync') }}</a>
             <a v-if="shared && canDownload" class="button secondary library-details-compact-action" :href="item.downloadUrl" download>{{ t('library', 'Download source') }}</a>
@@ -981,9 +980,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
         <div class="library-full-details-savebar-actions">
           <button v-if="needsReload" type="button" class="button secondary" :disabled="busy" @click="retryDetails">{{ t('library', 'Retry') }}</button>
           <button v-if="dirty" type="button" class="button secondary" :disabled="editorBusy" @click="discardBookChanges">{{ t('library', 'Discard changes') }}</button>
-          <button v-if="lookupApproval?.fileEligible && lookupApproval.fields.some(key => ['title','publisher','isbn','ggkey','language','publicationDate','subjects','classifications'].includes(key))" type="submit" form="library-full-details-metadata-form" name="writeFile" :disabled="editorBusy">{{ t('library', 'Save and queue file sync') }}</button>
           <button v-if="dirty" type="submit" form="library-full-details-metadata-form" class="button" :class="incoming ? 'secondary' : 'primary'" :disabled="editorBusy">{{ busy ? t('library', 'Saving…') : t('library', 'Save book details') }}</button>
-          <button v-if="dirty && !lookupApproval && ['epub', 'pdf'].includes(item.extension?.toLowerCase())" type="submit" form="library-full-details-metadata-form" name="queueFileSync" class="button secondary" :disabled="editorBusy">{{ t('library', 'Save and queue file sync') }}</button>
           <button v-if="incoming" type="button" class="button primary" :disabled="editorBusy" @click="finishReview">{{ reviewing ? t('library', 'Updating…') : dirty ? t('library', 'Save, mark reviewed and next') : t('library', 'Mark reviewed and next') }}</button>
         </div>
       </div>
@@ -991,7 +988,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
       <div v-if="editingDetails" class="library-full-details-main" :inert="editorBlocked">
         <section class="library-full-details-card" aria-labelledby="library-full-details-metadata">
           <h2 id="library-full-details-metadata">{{ t('library', 'Book details') }}</h2>
-          <form id="library-full-details-metadata-form" @submit.prevent="saveMetadata(saveIntent($event.submitter?.name))">
+          <form id="library-full-details-metadata-form" @submit.prevent="saveMetadata()">
             <div class="library-full-details-fields">
               <label>{{ t('library', 'Title') }}<input v-model="draft.title" required></label>
               <label>{{ t('library', 'Subtitle') }}<input v-model="draft.subtitle"></label>

@@ -398,6 +398,11 @@ $scanStates = [
 
     <details class="library-panel library-settings-section library-settings-section-metadata" aria-labelledby="library-settings-metadata-heading">
         <summary id="library-settings-metadata-heading" class="library-settings-summary-row"><?php p($l->t('Metadata and covers')); ?></summary>
+        <form method="post" action="<?php p($_['syncManualEditsUrl'] ?? ''); ?>">
+            <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
+            <label><input type="checkbox" name="enabled" value="1" <?php if (!empty($_['syncManualEdits'])) print 'checked'; ?>> <?php p($l->t('Also write my edits to supported book files')); ?></label>
+            <button type="submit"><?php p($l->t('Save preference')); ?></button>
+        </form>
         <p data-library-help class="library-muted"><?php p($l->t('Metadata review and cover maintenance are available from publication details and Review.')); ?></p>
     <section class="library-duplicate-settings" aria-labelledby="library-duplicate-settings-heading">
         <h3 id="library-duplicate-settings-heading"><?php p($l->t('Automatic duplicate suggestions')); ?></h3>
