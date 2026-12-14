@@ -79,7 +79,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
         setText('[data-library-scan-scope]', job.scopeLabel || job.scopeType || 'all');
-        if (job.scopeType === 'root') setText('[data-library-scan-scope-visible]', job.scopeLabel || '—');
+        if (job.scopeType === 'root' || job.scopeType === 'folder') setText('[data-library-scan-scope-visible]', job.scopeLabel || '—');
         setText('[data-library-scan-roots-total]', job.rootsTotal);
         setText('[data-library-scan-files-indexed]', job.filesIndexed);
         setText('[data-library-scan-error-count]', job.errorCount);

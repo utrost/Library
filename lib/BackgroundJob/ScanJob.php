@@ -57,7 +57,7 @@ class ScanJob extends QueuedJob {
             return;
         }
         $scopeType = (string)$queuedJob['scopeType'];
-        $rootId = $scopeType === 'root' ? (int)($queuedJob['rootId'] ?? 0) : null;
+        $rootId = in_array($scopeType, ['root', 'folder'], true) ? (int)($queuedJob['rootId'] ?? 0) : null;
         $retryMetadataErrors = $scopeType === 'metadata_errors';
         $recheckMissingFiles = $scopeType === 'missing_files';
         $queueWaitMs = $queuedJob !== null ? max(0, (time() - (int)$queuedJob['startedAt']) * 1000) : 0;
@@ -91,8 +91,8 @@ class ScanJob extends QueuedJob {
             } catch (Throwable) {
                 // Operational logging must not interrupt the scan.
             }
-            if (!in_array($scopeType, ['all', 'root', 'metadata_errors', 'missing_files', 'incremental'], true)
-                || ($scopeType === 'root' && $rootId <= 0)) {
+            if (!in_array($scopeType, ['all', 'root', 'folder', 'metadata_errors', 'missing_files', 'incremental'], true)
+                || ($rootId !== null && $rootId <= 0)) {
                 throw new \RuntimeException('Invalid persisted scan scope');
             }
             $progress = function (array $progress) use ($userId, $jobId, $policy, $record, &$progressWrites, &$cancelChecks, &$latestProgress): void {
@@ -112,6 +112,7 @@ class ScanJob extends QueuedJob {
                 $scopeType === 'incremental' => $this->scanner->scanIncremental(
                     $userId, $progress, is_string($argument['journalCursor'] ?? null) ? $argument['journalCursor'] : ''
                 ),
+                $scopeType === 'folder' => $this->scanner->scanDirectory($userId, $rootId, (string)$queuedJob['scopePath'], $progress),
                 default => $this->scanner->scan($userId, $rootId, $progress),
             };
             $record($result);
@@ -120,7 +121,7 @@ class ScanJob extends QueuedJob {
             if ($this->scanJobService->isCancelled($userId, $jobId)) {
                 return;
             }
-            if ($scopeType === 'root' && $result['errors'] !== []) {
+            if ($rootId !== null && $result['errors'] !== []) {
                 $metrics = [...$result, 'errors' => count($result['errors'])];
                 if ($this->scanJobService->failJob($userId, $jobId, implode("\n", $result['errors']), $metrics)) {
                     $this->logTerminal('failed', $userId, $jobId, $scopeType, $metrics, $progressWrites, $cancelChecks, $queueWaitMs);
@@ -179,7 +180,7 @@ class ScanJob extends QueuedJob {
     }
 
     private function logTerminal(string $outcome, string $userId, int $jobId, string $scopeType, array $metrics, int $progressWrites, int $cancelChecks, int $queueWaitMs): void {
-        $scope = in_array($scopeType, ['all', 'root', 'metadata_errors', 'missing_files', 'incremental'], true) ? $scopeType : 'all';
+        $scope = in_array($scopeType, ['all', 'root', 'folder', 'metadata_errors', 'missing_files', 'incremental'], true) ? $scopeType : 'all';
         $context = ['event_schema' => 1, 'job_id' => $jobId, 'user_id' => $userId, 'scope_type' => $scope, 'outcome' => $outcome, 'worker_metrics_available' => true,
             'queue_wait_ms' => $queueWaitMs, 'progress_writes' => $progressWrites, 'cancel_checks' => $cancelChecks];
         $metricKeys = [

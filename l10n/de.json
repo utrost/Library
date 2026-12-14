@@ -1,5 +1,14 @@
 {
     "translations": {
+        "Folder actions": "Ordneraktionen",
+        "Shelf actions": "Regalaktionen",
+        "Catalogue actions": "Katalogaktionen",
+        "Rescan this folder": "Diesen Ordner erneut scannen",
+        "Could not check scan progress.": "Der Fortschritt konnte nicht abgerufen werden.",
+        "Could not start the folder scan. Check that the folder is available.": "Der Ordnerscan konnte nicht gestartet werden. Prüfen Sie, ob der Ordner verfügbar ist.",
+        "Folder scan complete. Checked {checked}, added {added}, moved or restored {moved}, refreshed metadata for {refreshed}, missing {missing}, metadata errors {errors}.": "Ordnerscan abgeschlossen. Geprüft: {checked}, hinzugefügt: {added}, verschoben oder wiederhergestellt: {moved}, Metadaten aktualisiert: {refreshed}, fehlend: {missing}, Metadatenfehler: {errors}.",
+        "Scan cancelled": "Scan abgebrochen",
+        "Scanning folder. Files checked: {count}": "Ordner wird gescannt. Geprüfte Dateien: {count}",
         "Also write my edits to supported book files": "Meine Änderungen auch in unterstützte Buchdateien schreiben",
         "Choose fields for this earlier edit": "Felder für diese frühere Bearbeitung auswählen",
         "Choose which fields to compare for this earlier edit": "Zu vergleichende Felder für diese frühere Bearbeitung auswählen",

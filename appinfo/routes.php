@@ -75,6 +75,7 @@ return [
         ['name' => 'root_share#open', 'url' => '/shares/{grantId}/books/{itemId}/open', 'verb' => 'GET', 'requirements' => ['grantId' => '[1-9][0-9]*', 'itemId' => '[1-9][0-9]*']],
         ['name' => 'root_share#book', 'url' => '/shares/{grantId}/books/{itemId}', 'verb' => 'GET', 'requirements' => ['grantId' => '[1-9][0-9]*', 'itemId' => '[1-9][0-9]*']],
         ['name' => 'scan#run', 'url' => '/scan', 'verb' => 'POST'],
+        ['name' => 'scan#runFolder', 'url' => '/scan/folder', 'verb' => 'POST'],
         ['name' => 'scan#runRoot', 'url' => '/scan/roots/{rootId}', 'verb' => 'POST'],
         ['name' => 'scan#retryMetadataErrors', 'url' => '/scan/retry-metadata-errors', 'verb' => 'POST'],
         ['name' => 'scan#recheckMissingFiles', 'url' => '/scan/recheck-missing-files', 'verb' => 'POST'],

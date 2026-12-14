@@ -7,6 +7,7 @@ namespace OCA\Library\Controller;
 use OCA\Library\BackgroundJob\ScanJob;
 use OCA\Library\Service\ScanJobService;
 use OCA\Library\Service\FileIndexService;
+use OCA\Library\Service\LibraryScanner;
 use OCA\Library\Service\RootService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -28,6 +29,7 @@ final class ScanController extends Controller {
         private IURLGenerator $urlGenerator,
         private FileIndexService $fileIndexService,
         private RootService $rootService,
+        private LibraryScanner $scanner,
     ) {
         parent::__construct($appName, $request);
     }
@@ -52,6 +54,17 @@ final class ScanController extends Controller {
         }
 
         return new RedirectResponse($this->urlGenerator->getAbsoluteURL('/settings/user/library'));
+    }
+
+    #[NoAdminRequired]
+    public function runFolder(string $path): JSONResponse {
+        $user = $this->userSession->getUser();
+        $root = $user === null ? null : $this->scanner->folderScanRoot($user->getUID(), $path);
+        if ($root === null) return new JSONResponse(['error' => 'folder-unavailable'], 404);
+        $uid = $user->getUID();
+        $job = $this->scanJobService->queueFolder($uid, (int)$root['id'], $path);
+        $this->jobList->add(ScanJob::class, ['userId' => $uid, 'jobId' => $job['id']]);
+        return new JSONResponse(['job' => $job], 202);
     }
 
     #[NoAdminRequired]
@@ -88,15 +101,20 @@ final class ScanController extends Controller {
 
     #[NoAdminRequired]
     #[NoCSRFRequired]
-    public function progress(): JSONResponse {
+    public function progress(?int $jobId = null): JSONResponse {
         $includeTotal = (bool)$this->request->getParam('includeTotal', false);
         $user = $this->userSession->getUser();
-        $job = $user !== null ? $this->scanJobService->latestJob($user->getUID()) : null;
+        $job = $user === null ? null : ($jobId === null ? $this->scanJobService->latestJob($user->getUID())
+            : $this->scanJobService->getJob($user->getUID(), $jobId));
+        if ($jobId !== null && $job === null) return new JSONResponse(['error' => 'scan-unavailable'], 404);
         $totalPublications = null;
         if ($user !== null) {
             if ($job !== null && ($job['scopeType'] ?? '') === 'root') {
                 $root = $this->rootService->findRoot($user->getUID(), (int)($job['rootId'] ?? 0));
                 $job['scopeLabel'] = $root !== null ? $this->formatRootScopeLabel($root) : 'removed Library folder';
+            }
+            if (($job['scopeType'] ?? '') === 'folder') {
+                $job['scopeLabel'] = $job['scopePath'];
             }
             if ($job !== null && !isset($job['scopeLabel'])) {
                 $job['scopeLabel'] = (string)($job['scopeType'] ?? 'all');
