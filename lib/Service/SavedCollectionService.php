@@ -24,6 +24,7 @@ final class SavedCollectionService {
         'workflowStatus',
         'subject',
         'classification',
+        'manuallyEdited',
         'scannerConflicts',
         'starred',
         'needsMetadata',

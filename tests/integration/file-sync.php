@@ -17,7 +17,7 @@ function finish(string $id): array {
     global $uid,$runs;
     for ($i=0;$i<15;$i++) {
         $runs->advance($uid,$id);$d=$runs->detail($uid,$id,1);
-        if ($d['paused'] || !in_array($d['phase'],['edit_queued','previewing','applying','restoring'])) return $d;
+        if ($d['paused'] || !in_array($d['phase'],['edit_queued','manual_compare','previewing','applying','restoring'])) return $d;
     }
     throw new RuntimeException('Fixture run stuck');
 }
@@ -187,4 +187,56 @@ $stale = editRun()[0]['id'];
 $items->updateItem($uid, $epubId, ['title' => 'Later catalogue edit']);
 $result = finish($stale);
 check(($result['counts']['changed'] ?? 0) === 1 && $result['rows'][0]['reason'] === 'metadata_changed' && $folder->get('book.epub')->getContent() === $original, 'later catalogue edit remains outside the approval');
+
+// Earlier catalogue-only edits on separate books must never share field selections.
+$historyFolder = $files->newFolder('Manual sync '.bin2hex(random_bytes(5)));
+$tmp = tempnam(sys_get_temp_dir(), 'manual-sync-');
+file_put_contents($tmp, $original);
+$zip = new ZipArchive();
+$zip->open($tmp);
+$zip->addFromString('package.opf', str_replace('</metadata>', '<dc:description> </dc:description></metadata>', $meta));
+$zip->close();
+$historyFolder->newFile('manual.epub', file_get_contents($tmp));
+unlink($tmp);
+$historyFolder->newFile('manual.pdf', $pdf);
+$history = scanRoot($historyFolder);
+$items->updateItem($uid, $history['pdf'], ['publisher' => 'Manual PDF Publisher']);
+$items->updateItem($uid, $history['epub'], ['description' => 'Manual EPUB Description']);
+$filters = ['manuallyEdited'=>'1', 'shelf'=>'/' . $historyFolder->getName()];
+$manualId = $runs->syncManualEdits($uid, $filters, null);
+$other = $historyFolder->newFile('later.pdf', $pdf);
+$laterIds = scanRootExisting($historyFolder);
+$items->updateItem($uid, $laterIds['later.pdf'], ['publisher'=>'Outside frozen selection']);
+$done = finish($manualId);
+check(($done['counts']['applied'] ?? 0) === 2, 'filtered selection freezes both edited books');
+foreach ($done['rows'] as $row) {
+    $expectedField = $row['item'] === $history['pdf'] ? 'publisher' : 'description';
+    check(array_keys($row['values']) === [$expectedField], 'only recorded fields reach each file');
+}
+check($other->getContent() === $pdf, 'later match remains byte identical');
+$done = finish($runs->syncManualEdits($uid, [], array_values($history)));
+check(($done['counts']['unchanged'] ?? 0) === 2, 'already-synced edited books remain selectable');
+$items->updateItem($uid, $history['epub'], ['title'=>'Conflicting title']);
+$legacy = $history['pdf'];
+$db->executeStatement('UPDATE *PREFIX*library_items SET protected_fields_json=NULL WHERE user_id=? AND id=?', [$uid,$legacy]);
+$runId = $runs->syncManualEdits($uid, [], array_values($history));
+$review = finish($runId);
+check($review['phase'] === 'review' && $review['counts']['conflict'] === 1 && $review['counts']['fields_needed'] === 1, 'conflicts and unknown fields require decisions');
+$runs->chooseFields($uid, $runId, ['item'=>$legacy,'fields'=>['publisher']]);
+$review = finish($runId);
+check($review['counts']['unchanged'] === 1 && $review['counts']['conflict'] === 1, 'legacy field selection reviews only requested fields');
+try {
+    $runs->syncManualEdits($uid.'-other-account', [], [$legacy]);
+    throw new RuntimeException('foreign book unexpectedly selected');
+} catch (DomainException $e) { check($e->getMessage()==='empty_selection','foreign account cannot select an owned book'); }
+
+function scanRootExisting($folder): array {
+    global $uid, $db;
+    $root = Server::get(RootService::class)->saveRoot($uid, '/'.$folder->getName());
+    Server::get(LibraryScanner::class)->scan($uid, $root['id']);
+    $rows = $db->executeQuery('SELECT i.id,f.cached_path FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE i.user_id=? AND f.root_id=?',[$uid,$root['id']])->fetchAllAssociative();
+    $result = [];
+    foreach ($rows as $row) $result[basename($row['cached_path'])] = (int)$row['id'];
+    return $result;
+}
 echo "file_sync_fixture_passed\n";

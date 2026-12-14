@@ -22,6 +22,7 @@ export function metadataSaveBody({ requestToken, item, draft, original, approval
   body.set('metadataAutosave', '1')
   body.set('metadataRevision', item?.metadataRevision || '')
   body.set('simpleEditor', '1')
+  body.set('useFileSyncPreference', '1')
   if (intent === 'fileSync') body.set('queueFileSync', '1')
   if (intent === 'review') body.set('reviewRevision', item.reviewRevision)
   if (approval) body.set('lookupApproval', JSON.stringify({ ...approval, writeFile: intent === 'providerFile' }))

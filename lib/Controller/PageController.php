@@ -32,8 +32,8 @@ use Throwable;
 
 class PageController extends Controller {
     private const APP_VERSION = '0.5.1-rc.1';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-5-1-rc-1-shared-settings-v37';
-    public const VUE_STYLE_ASSET = 'library-vue-0-5-1-rc-1-shared-settings-v37';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-5-1-rc-1-manual-sync-v38';
+    public const VUE_STYLE_ASSET = 'library-vue-0-5-1-rc-1-manual-sync-v38';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -508,7 +508,9 @@ class PageController extends Controller {
         try {
             if ($action==='list') $result=['runs'=>$service->recent($uid),'fields'=>\OCA\Library\WriteBack\EpubMetadataWriter::syncFields()];
             else {
-                if ($action==='preview') $id=$service->create($uid,$this->catalogueFiltersFromRequest(),$selection);
+                if ($action==='syncEdits') $id=$service->syncManualEdits($uid,$this->catalogueFiltersFromRequest(),$selection['ids'] ?? null);
+                elseif ($action==='chooseFields') $service->chooseFields($uid,$id,$selection);
+                elseif ($action==='preview') $id=$service->create($uid,$this->catalogueFiltersFromRequest(),$selection);
                 elseif ($action==='recheck') $id=$service->reviewChanged($uid,$id);
                 elseif ($action==='approve' && $conflicts) throw new \DomainException('select_individual_destinations');
                 elseif ($action!=='show') $service->command($uid,$id,$action,$destinations);
@@ -546,6 +548,7 @@ class PageController extends Controller {
             'workflowStatus' => trim((string)$this->request->getParam('workflowStatus', '')),
             'subject' => trim((string)$this->request->getParam('subject', '')),
             'classification' => trim((string)$this->request->getParam('classification', '')),
+            'manuallyEdited' => $this->request->getParam('manuallyEdited') === '1' ? '1' : '',
             'scannerConflicts' => $this->normalizeReviewFilter('scannerConflicts', $this->request->getParam('scannerConflicts', '')),
             'starred' => trim((string)$this->request->getParam('starred', '')),
             'recentlyOpened' => trim((string)$this->request->getParam('recentlyOpened', '')),
@@ -1003,7 +1006,7 @@ class PageController extends Controller {
      */
     private function paginationUrl(array $activeFilters, array $pagination, int $page, string $cursor = ''): string {
         $query = [];
-        foreach (['q', 'share', 'sharedFolder', 'searchScope', 'view', 'type', 'publisher', 'publication', 'year', 'creator', 'authorId', 'seriesId', 'genreId', 'format', 'tag', 'shelf', 'folder', 'status', 'ocrQuality', 'ocrDispatch', 'workflowStatus', 'subject', 'classification', 'scannerConflicts', 'starred', 'recentlyOpened', 'markedForDeletion', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'sort'] as $param) {
+        foreach (['q', 'share', 'sharedFolder', 'searchScope', 'view', 'type', 'publisher', 'publication', 'year', 'creator', 'authorId', 'seriesId', 'genreId', 'format', 'tag', 'shelf', 'folder', 'status', 'ocrQuality', 'ocrDispatch', 'workflowStatus', 'subject', 'classification', 'manuallyEdited', 'scannerConflicts', 'starred', 'recentlyOpened', 'markedForDeletion', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'sort'] as $param) {
             $value = trim((string)($activeFilters[$param] ?? ''));
             if ($value !== '' && !($param === 'sort' && $value === 'title') && !($param === 'view' && $value === 'compact')) {
                 $query[$param] = $value;

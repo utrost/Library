@@ -432,11 +432,11 @@ final class CatalogueQueryService {
         unset($filters['scannerConflicts']);
         if ($conflicts) {
             $qb = $this->catalogueQueryBuilder($uid, $filters, true);
-            $qb->addSelect('i.user_edited');
+            $qb->addSelect('i.user_edited', 'i.protected_fields_json');
             $this->applyScannerConflictCandidateFilter($qb);
         } else {
             $qb = $this->catalogueFilteredQueryBuilder($uid, $filters);
-            $columns = ['i.id','f.cached_path','f.scan_status','i.user_edited','i.publication_date','i.printed_issue','i.cover_date_end','i.cover_date_label'];
+            $columns = ['i.id','f.cached_path','f.scan_status','i.user_edited','i.protected_fields_json','i.publication_date','i.printed_issue','i.cover_date_end','i.cover_date_label'];
             if ($this->catalogueProjectionRequiresDistinct($filters)) $qb->selectDistinct($columns);
             else $qb->select($columns);
         }
@@ -1692,6 +1692,9 @@ final class CatalogueQueryService {
     }
 
     private function applyCatalogueFilters(IQueryBuilder $qb, string $userId, array $filters, ?array $window): void {
+        if (($filters['manuallyEdited'] ?? '') === '1') {
+            $qb->andWhere($qb->expr()->eq('i.user_edited', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)));
+        }
         $type = trim((string)($filters['type'] ?? ''));
         if ($type !== '') {
             $qb->andWhere($qb->expr()->eq('i.publication_type', $qb->createNamedParameter(ItemMetadata::normalizePublicationType($type))));

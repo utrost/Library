@@ -91,7 +91,9 @@ for (const file of fs.readdirSync(path.join(root, 'src/components')).filter((nam
   if (component.descriptor.template) validateTemplate(parseTemplate(component.descriptor.template.content))
   if (component.descriptor.scriptSetup) walkJavaScript(parseJavaScript(component.descriptor.scriptSetup.content, { sourceType: 'module' }))
 }
-walkJavaScript(parseJavaScript(fs.readFileSync(path.join(root, 'src/personal-lists-api.js'), 'utf8'), { sourceType: 'module' }))
+for (const file of ['src/personal-lists-api.js', 'src/file-save-feedback.js']) {
+  walkJavaScript(parseJavaScript(fs.readFileSync(path.join(root, file), 'utf8'), { sourceType: 'module' }))
+}
 
 const phpFiles = [
   ...fs.readdirSync(path.join(root, 'templates')).filter((name) => name.endsWith('.php')).map((name) => `templates/${name}`),

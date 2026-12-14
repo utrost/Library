@@ -20,7 +20,7 @@
             updateText(row.querySelector('[data-last-run]'), job.lastRun ? time(job.lastRun) : panel.dataset.never);
             updateText(row.querySelector('[data-seconds]'), intervals[job.seconds]);
             updateText(row.querySelector('[data-failed-books]'), job.failedBooks);
-            const busy = ['reserved', 'running', 'building', 'queued', 'edit_queued', 'previewing', 'applying',
+            const busy = ['reserved', 'running', 'building', 'queued', 'edit_queued', 'manual_compare', 'previewing', 'applying',
                 'restoring', 'pending', 'writing', 'preparing', 'moving', 'undoing', 'exporting', 'validating'];
             active ||= busy.includes(job.status);
             for (const field of row.querySelectorAll('[data-counts]')) {

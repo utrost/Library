@@ -130,7 +130,9 @@ final class FileSyncDocuments {
                 $before=$part['review']['before'][$field];
                 if ($before===$after) continue;
                 if ($status==='unchanged') $status='ready';
-                if ($after===[] || ($before!==[] && $before!==($edit['editBaseline'][$field] ?? null))) $status='conflict';
+                // EPUB metadata can contain an explicit empty element instead of omitting the field.
+                $hasSourceValue = array_filter($before, static fn(string $value): bool => trim($value) !== '') !== [];
+                if ($after === [] || ($hasSourceValue && $before !== ($edit['editBaseline'][$field] ?? null))) $status='conflict';
             }
             $result['destinations'][$format]=$part;
             if ($part['review']['before']!==$part['review']['after']) {
