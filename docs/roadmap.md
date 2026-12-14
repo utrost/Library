@@ -2,7 +2,7 @@
 
 **Current stable release: 0.3.0.** The accepted RC3 functionality is unchanged. The exact signed package passed NC33–35 certification and is published in the App Store Stable channel; see the [release verification record](release-verification.md).
 
-**Next stable release: 0.5.0.** The 0.4 builds form the prerelease history for this upgrade from Store-stable 0.3.0. See the [stable release and acceptance plan](#05-stable-release-and-carried-forward-acceptance).
+**Current stable release: 0.5.1.** See the [stable release and acceptance record](https://github.com/utrost/Library/releases/tag/v0.5.1).
 
 **Developer instance, signed 0.4.0-alpha.9.** Incoming review, scan reports, edition comparison and the seven browsing and curation improvements are available for testing. See the [implementation ledger](0.4-implementation-status.md) and the [alpha.9 deployment record](ux-alpha9-verification.md).
 
