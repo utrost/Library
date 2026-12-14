@@ -184,7 +184,7 @@ final class CatalogueQueryService {
             ->where($qb->expr()->eq('i.user_id', $qb->createNamedParameter($userId)))
             ->andWhere($qb->expr()->eq('r.enabled', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
             ->andWhere($qb->expr()->isNull('i.marked_for_deletion_at'))
-            ->andWhere($qb->expr()->neq('f.scan_status', $qb->createNamedParameter('sidecar')))
+            ->andWhere($qb->expr()->notIn('f.scan_status', $qb->createNamedParameter(['sidecar', 'missing'], IQueryBuilder::PARAM_STR_ARRAY)))
             ->groupBy($shelfExpression)
             ->orderBy('item_count', 'DESC')
             ->addOrderBy('shelf', 'ASC')
@@ -214,7 +214,7 @@ final class CatalogueQueryService {
             ->leftJoin('r', 'library_files', 'f', $qb->expr()->andX(
                 $qb->expr()->eq('f.root_id', 'r.id'),
                 $qb->expr()->eq('f.user_id', $qb->createNamedParameter($userId)),
-                $qb->expr()->neq('f.scan_status', $qb->createNamedParameter('sidecar')),
+                $qb->expr()->notIn('f.scan_status', $qb->createNamedParameter(['sidecar', 'missing'], IQueryBuilder::PARAM_STR_ARRAY)),
             ))
             ->leftJoin('f', 'library_items', 'i', $qb->expr()->andX(
                 $qb->expr()->eq('i.library_file_id', 'f.id'),
@@ -254,7 +254,7 @@ final class CatalogueQueryService {
             ->leftJoin('r', 'library_files', 'f', $qb->expr()->andX(
                 $qb->expr()->eq('f.root_id', 'r.id'),
                 $qb->expr()->eq('f.user_id', $qb->createNamedParameter($userId)),
-                $qb->expr()->neq('f.scan_status', $qb->createNamedParameter('sidecar')),
+                $qb->expr()->notIn('f.scan_status', $qb->createNamedParameter(['sidecar', 'missing'], IQueryBuilder::PARAM_STR_ARRAY)),
             ))
             ->leftJoin('f', 'library_items', 'i', $qb->expr()->andX(
                 $qb->expr()->eq('i.library_file_id', 'f.id'),
@@ -282,7 +282,7 @@ final class CatalogueQueryService {
                 ))
                 ->where($childQb->expr()->eq('f.user_id', $childQb->createNamedParameter($userId)))
                 ->andWhere($childQb->expr()->eq('f.root_id', $childQb->createNamedParameter($rootId)))
-                ->andWhere($childQb->expr()->neq('f.scan_status', $childQb->createNamedParameter('sidecar')))
+                ->andWhere($childQb->expr()->notIn('f.scan_status', $childQb->createNamedParameter(['sidecar', 'missing'], IQueryBuilder::PARAM_STR_ARRAY)))
                 ->andWhere($childQb->expr()->like('f.cached_path', $childQb->createNamedParameter($this->escapeLikeParameter($childPrefix) . '%/%')))
                 ->setMaxResults(1)->executeQuery()->fetch();
             $roots[] = ['id' => 'root-' . $rootId, 'rootId' => $rootId, 'label' => (string)$row['shelf'], 'path' => $rootPath, 'itemCount' => (int)($row['item_count'] ?? 0), 'childCount' => $hasChildren ? 1 : 0, 'hasChildren' => $hasChildren];
@@ -317,7 +317,7 @@ final class CatalogueQueryService {
             ))
             ->where($qb->expr()->eq('f.user_id', $qb->createNamedParameter($userId)))
             ->andWhere($qb->expr()->eq('f.root_id', $qb->createNamedParameter($rootId)))
-            ->andWhere($qb->expr()->neq('f.scan_status', $qb->createNamedParameter('sidecar')))
+            ->andWhere($qb->expr()->notIn('f.scan_status', $qb->createNamedParameter(['sidecar', 'missing'], IQueryBuilder::PARAM_STR_ARRAY)))
             ->andWhere($qb->expr()->like('f.cached_path', $qb->createNamedParameter($this->escapeLikeParameter($prefix) . '%/%')))
             ->groupBy('f.cached_path')->orderBy('f.cached_path', 'ASC')->executeQuery();
         $children = [];
@@ -959,7 +959,7 @@ final class CatalogueQueryService {
 
         if (($filters['markedForDeletion'] ?? '') === '1') {
             $qb->andWhere($qb->expr()->isNotNull('i.marked_for_deletion_at'));
-        } else {
+        } elseif (($filters['status'] ?? '') !== 'missing') {
             $qb->andWhere($qb->expr()->isNull('i.marked_for_deletion_at'));
         }
 
@@ -1113,7 +1113,7 @@ final class CatalogueQueryService {
             ->innerJoin('i', 'library_files', 'f', $qb->expr()->eq('i.library_file_id', 'f.id'))
             ->where($qb->expr()->eq('i.user_id', $qb->createNamedParameter($userId)))
             ->andWhere($qb->expr()->eq('i.publication', $qb->createNamedParameter($publication)))
-            ->andWhere($qb->expr()->neq('f.scan_status', $qb->createNamedParameter('sidecar')))
+            ->andWhere($qb->expr()->notIn('f.scan_status', $qb->createNamedParameter(['sidecar', 'missing'], IQueryBuilder::PARAM_STR_ARRAY)))
             ->orderBy($qb->createFunction("CASE WHEN i.publication_date IS NULL OR i.publication_date = '' THEN 1 ELSE 0 END"), 'ASC')
             ->addOrderBy('i.publication_date', 'ASC')
             ->addOrderBy('i.title', 'ASC')
@@ -1852,6 +1852,8 @@ final class CatalogueQueryService {
         $status = trim((string)($filters['status'] ?? ''));
         if ($status !== '') {
             $qb->andWhere($qb->expr()->eq('f.scan_status', $qb->createNamedParameter($status)));
+        } else {
+            $qb->andWhere($qb->expr()->neq('f.scan_status', $qb->createNamedParameter('missing')));
         }
 
         $starred = trim((string)($filters['starred'] ?? ''));

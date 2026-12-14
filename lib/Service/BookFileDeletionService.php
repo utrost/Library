@@ -2,11 +2,21 @@
 declare(strict_types=1);
 namespace OCA\Library\Service;
 
+use OC\Files\Storage\Wrapper\Wrapper;
+use OCA\Files_Trashbin\Events\MoveToTrashEvent;
+use OCA\Files_Trashbin\Storage as TrashStorage;
+use OCA\Files_Trashbin\Trash\ITrashManager;
 use OCA\Library\Metadata\PublicationMetadataService;
+use OCP\App\IAppManager;
+use OCP\EventDispatcher\IEventDispatcher;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Files\NotPermittedException;
+use OCP\Files\Node;
+use OCP\Files\Storage\IStorage;
+use OCP\IUserManager;
+use OCP\Server;
 use OCP\IConfig;
 use OCP\Lock\ILockingProvider;
 use OCP\Security\ICrypto;
@@ -16,7 +26,6 @@ final class BookFileDeletionService {
     public function __construct(
         private IRootFolder $rootFolder,
         private ItemService $items,
-        private ItemDeletionService $deletion,
         private FileIndexService $files,
         private RootService $roots,
         private PublicationMetadataService $metadata,
@@ -33,6 +42,7 @@ final class BookFileDeletionService {
         if (!$this->config->getSystemValueBool('filelocking.enabled', true)) throw new \DomainException('locking_disabled');
         $file = $this->resolve($uid, (int)$item['fileId']);
         if (!$file->isDeletable()) throw new NotPermittedException();
+        $this->trashStorage($uid, $file->getStorage());
         $plan = $this->snapshot($uid, $item, $file);
         return [
             'file' => $this->relative($uid, $file->getPath()),
@@ -55,11 +65,17 @@ final class BookFileDeletionService {
         $item = $this->items->findItem($uid, $id);
         // A replay can never act on a replacement file, sidecar or folder.
         if ($item === null) return ['deleted' => true, 'alreadyDeleted' => true, 'warnings' => []];
+        if ($item['scanStatus'] === 'missing' && $item['metadataRevision'] === $claim['plan']['revision']
+            && !$this->rootFolder->getUserFolder($uid)->nodeExists(ltrim((string)$item['cachedPath'], '/'))) {
+            return ['deleted' => true, 'alreadyDeleted' => true, 'warnings' => []];
+        }
         $file = $this->resolve($uid, (int)$item['fileId']);
         $parent = $file->getParent();
         $warnings = [];
         $mount = $file->getMountPoint();
         $originalStorage = $mount->getStorage();
+        $trashStorage = $this->trashStorage($uid, $originalStorage);
+        $trashing = [];
         $sourcePath = $file->getInternalPath();
         $mountPath = $mount->getMountPoint();
         $parentPath = $parent->getInternalPath();
@@ -67,17 +83,17 @@ final class BookFileDeletionService {
         // View owns the file/folder lock before it calls this request-local adapter.
         // A Node pre-delete event is too early: other writers may still hold locks then.
         $mount->wrapStorage(fn($mountPath, $storage) => new DeletionStorageGuard($storage,
-            function (string $path, bool $folder, \Closure $operation) use ($uid, $id, $claim, $sourcePath, $mountPath, $parentPath, $opfPath, $parent, $originalStorage): bool {
+            function (string $path, bool $folder, \Closure $operation) use ($uid, $id, $claim, $sourcePath, $mountPath, $parentPath, $opfPath, $parent, $originalStorage, $trashStorage, &$trashing): bool {
                 // Nextcloud trash retention may remove older trash entries in this
                 // same request. Guard only our explicitly confirmed live targets.
-                if (!in_array($path, [$sourcePath, $opfPath, $parentPath], true)) return $operation();
+                if (!in_array($path, [$sourcePath, $opfPath, $parentPath], true) || isset($trashing[$path])) return $operation();
                 if ($folder) {
                     if ($path !== $parent->getInternalPath() || !$this->parentEligible($uid, $parent)) throw new NotPermittedException();
                     $handle = $originalStorage->opendir($path);
                     if (!is_resource($handle)) throw new \RuntimeException('cannot_check_empty');
                     try { while (($name = readdir($handle)) !== false) { if ($name !== '.' && $name !== '..') throw new \DomainException('folder_not_empty'); } }
                     finally { closedir($handle); }
-                    return $operation();
+                    return $this->trash($trashStorage, $path, $parent, $trashing);
                 }
                 $fresh = $this->rootFolder->getUserFolder($uid)->get($this->relative($uid, $mountPath . $path));
                 $expected = $path === $sourcePath ? $claim['plan']['file'] : $claim['plan']['opf'];
@@ -85,14 +101,14 @@ final class BookFileDeletionService {
                 if ($path === $sourcePath) {
                     $saved = $this->items->findItem($uid, $id);
                     if ($saved === null || $saved['metadataRevision'] !== $claim['plan']['revision']) throw new \DomainException('metadata_changed');
-                    return $operation();
+                    return $this->trash($trashStorage, $path, $fresh, $trashing);
                 }
                 // View holds a shared parent lock for child deletion. Upgrade it
                 // while checking OPF consumers and performing the underlying delete.
                 $parent->changeLock(ILockingProvider::LOCK_EXCLUSIVE);
                 try {
                     if ($this->shared($parent, $fresh, $claim['plan']['file']['id'])) throw new \DomainException('opf_shared');
-                    return $operation();
+                    return $this->trash($trashStorage, $path, $fresh, $trashing);
                 } finally { $parent->changeLock(ILockingProvider::LOCK_SHARED); }
             }));
         try {
@@ -130,7 +146,8 @@ final class BookFileDeletionService {
             // truthfully and let the existing missing-file review/reconciliation retry.
             try {
                 $this->files->markMissingAtPath($uid, (int)$current['rootId'], (string)$item['cachedPath']);
-                if (!$this->deletion->deleteItem($uid, $id, 'missing', false, true)) $warnings[] = 'catalogue_cleanup';
+                if (!empty($item['markedForDeletionAt'])) $this->items->setMarkedForDeletion($uid, $id, false);
+                ShelfCountSnapshot::invalidate($this->config, $uid);
             } catch (\Throwable) { $warnings[] = 'catalogue_cleanup'; }
             try {
                 $this->journal->recordNodePath($current['file']['path'], false);
@@ -140,6 +157,36 @@ final class BookFileDeletionService {
             $this->audit->info('book_file_deleted', $uid, 'delete', 'item', $warnings === [] ? 'success' : 'partial', ['target_id' => $id]);
             return ['deleted' => true, 'warnings' => array_values(array_unique($warnings))];
         } finally { $mount->wrapStorage(fn() => $originalStorage); }
+    }
+
+    private function trashStorage(string $uid, IStorage $storage): TrashStorage {
+        $user = Server::get(IUserManager::class)->get($uid);
+        if (!$user || !Server::get(IAppManager::class)->isEnabledForUser('files_trashbin', $user)) {
+            throw new \DomainException('trash_unavailable');
+        }
+        while ($storage instanceof Wrapper && !($storage instanceof TrashStorage)) $storage = $storage->getWrapperStorage();
+        if (!$storage instanceof TrashStorage) throw new \DomainException('trash_unavailable');
+        return $storage;
+    }
+
+    private function trash(TrashStorage $storage, string $path, Node $node, array &$trashing): bool {
+        if (!$node->isDeletable()) throw new NotPermittedException();
+        $event = new MoveToTrashEvent($node);
+        $events = Server::get(IEventDispatcher::class);
+        $events->dispatchTyped($event);
+        $events->dispatch('OCA\Files_Trashbin::moveToTrash', $event);
+        if (!$event->shouldMoveToTrashBin()) throw new \DomainException('trash_unavailable');
+
+        // The trash backend can re-enter storage when it moves the confirmed file.
+        $trashing[$path] = true;
+        try {
+            if (!Server::get(ITrashManager::class)->moveToTrash($storage, $path)) {
+                throw new \DomainException('trash_unavailable');
+            }
+            return true;
+        } finally {
+            unset($trashing[$path]);
+        }
     }
 
     private function resolve(string $uid, int $fileId): File {

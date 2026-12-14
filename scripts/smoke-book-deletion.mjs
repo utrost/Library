@@ -63,7 +63,7 @@ try {
     results.push({ engine, pass: true, cancellation: true, unsavedEditsNotSaved: true, returnContext: true, mobileFits: true })
     await browser.close(); browser = null
   }
-  const after = fixture('status'); for (const name of ['browser-chromium','browser-firefox','browser-mobile']) assert.equal(after.items[name], undefined)
+  const after = fixture('status'); for (const name of ['browser-chromium','browser-firefox','browser-mobile']) assert.ok(after.missing.includes(name))
   console.log(JSON.stringify({ passed: true, results }))
 } finally {
   await browser?.close()
