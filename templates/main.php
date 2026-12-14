@@ -2,7 +2,7 @@
 /** @var array $_ */
 ?>
 <div id="library-vue-root"
-     data-library-version="0.5.1-rc.5"
+     data-library-version="0.5.1-rc.6"
      lang="<?php p($_['language']); ?>"
      dir="<?php p($_['direction']); ?>"
      data-request-token="<?php p($_['requesttoken'] ?? ''); ?>"></div>
@@ -11,7 +11,7 @@
       role="status"
       aria-live="polite"
       aria-atomic="true"
-     data-library-main-script="library-main-0-5-1-rc-5-worker-queues-v41"
+     data-library-main-script="library-main-0-5-1-rc-6-incoming-review-v42"
       data-library-startup-timeout="10000"
       hidden>
     <section class="library-panel" aria-labelledby="library-startup-heading">
