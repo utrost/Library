@@ -15,6 +15,17 @@ try {
  $inbox=service('CurationInboxService');$items=service('ItemService');$first=$inbox->page($uid);check(count($first['rows'])===50 && $first['next']!==null,'incoming scan window is bounded to fifty books');
  $second=$inbox->page($uid,$first['next']);check(count($second['rows'])===2 && $second['next']===null,'incoming cursor reaches the remaining books without duplicates');
  check(count(array_unique(array_column(array_merge($first['rows'],$second['rows']),'id')))===52,'incoming windows contain every fixture book exactly once');
+ // The newest twenty plus these two disjoint shelves span more than one hydration batch.
+ $ids = array_column(array_merge($first['rows'], $second['rows']), 'id');
+ foreach (array_slice($ids, 20) as $index => $id) {
+     $items->setWorkflowStatus($uid, $id, $index < 20 ? 'to-read' : 'finished');
+ }
+ $rows = service('HomeDashboardService')->data($uid)['rows'];
+ check(array_column($rows['recent'], 'id') === array_slice($ids, 0, 20), 'wide Home preserves the twenty most recent books in order');
+ check(count($rows['upNext']) === 20 && count($rows['finished']) === 12, 'Home hydrates all fifty-two distinct books across shelves');
+ foreach (array_slice($ids, 20) as $id) {
+     $items->setWorkflowStatus($uid, $id, '');
+ }
  foreach($first['rows'] as $row)$inbox->decide($uid,$row['id'],$row['revision'],'done');
  $pending=$inbox->page($uid);check($pending['rows']===[] && $pending['next']===$first['next'],'empty filtered scan window retains an older-books cursor');
  $bookId=$first['rows'][0]['id'];$before=$items->findItem($uid,$bookId);$file=$files->getById((int)$before['fileId'])[0];
