@@ -89,7 +89,7 @@ class CoverController extends Controller {
     }
 
     /** Called with an authenticated account identity, never a request parameter. */
-    public function coverForAccount(string $userId, int $itemId, bool $refreshRequested = false, bool $cachedOnly = false): DataDownloadResponse {
+    public function coverForAccount(string $userId, int $itemId, bool $refreshRequested = false, bool $cachedOnly = false, ?int $expectedFileId = null): DataDownloadResponse {
         $this->coverStartedAt = $this->clock->now();
         $this->thumbnailContext = null;
         $this->thumbnailHit = false;
@@ -98,7 +98,7 @@ class CoverController extends Controller {
         }
 
         $source = $this->findCoverSource($userId, $itemId);
-        if ($source === null) {
+        if ($source === null || ($expectedFileId !== null && (int)$source['file_id'] !== $expectedFileId)) {
             return $this->placeholderResponse('LIB', 'item-not-found');
         }
         $file = $this->findUserFileById($userId, (int)$source['file_id']);

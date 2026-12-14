@@ -4,8 +4,8 @@
     const connection = panel.querySelector('[data-connection]');
     const time = stamp => new Date(stamp * 1000).toLocaleString(document.documentElement.lang || undefined);
     const schedules = panel.querySelector('.library-work-schedules');
-    const states = JSON.parse(schedules.dataset.states);
-    const intervals = JSON.parse(schedules.dataset.intervals);
+    const states = JSON.parse(schedules?.dataset.states || '{}');
+    const intervals = JSON.parse(schedules?.dataset.intervals || '{}');
     let timer, request, lastRefresh;
 
     function updateText(element, value) {
@@ -39,14 +39,14 @@
         return active;
     }
 
-    schedules.addEventListener('change', event => {
+    schedules?.addEventListener('change', event => {
         const form = event.target.closest('[data-interval-form]');
         if (!form) return;
         form.dataset.dirty = '1';
         form.querySelector('button').disabled = false;
         form.querySelector('[data-save-result]').textContent = '';
     });
-    schedules.addEventListener('submit', async event => {
+    schedules?.addEventListener('submit', async event => {
         const form = event.target.closest('[data-interval-form]');
         if (!form) return;
         event.preventDefault();
@@ -102,7 +102,7 @@
                 }
                 card.querySelector('[data-job-failure]').hidden = !job.failed;
             }
-            if (showInventory(jobs.inventory)) delay = 5000;
+            if (schedules && jobs.inventory && showInventory(jobs.inventory)) delay = 5000;
             lastRefresh = Date.now() / 1000;
             connection.textContent = event?.type === 'click' ? panel.dataset.updated + ' ' + time(lastRefresh) : '';
         } catch {

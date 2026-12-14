@@ -3,13 +3,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_settings_roots_render_as_shelf_cards_with_collapsed_danger_zone():
+def test_settings_roots_render_as_searchable_rows_with_collapsed_danger_zone():
     template = (ROOT / "templates" / "settings-personal.php").read_text()
     css = (ROOT / "css" / "style.css").read_text()
 
     assert "library-add-shelf-card" in template
     assert "library-root-card" in template
-    assert "library-root-card-header" in template
+    assert 'data-library-shelf-filter' in template
+    assert 'data-library-shelf-row' in template
+    assert '<th scope="row">' in template
     assert "library-root-card-actions" in template
     assert "library-root-danger-zone" in template
     assert "<summary><?php p($l->t('Danger zone')); ?></summary>" in template

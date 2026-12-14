@@ -19,7 +19,7 @@ def test_page_controller_exposes_json_catalogue_endpoint_reusing_catalogue_state
     assert "use OCP\\AppFramework\\Http\\JSONResponse;" in controller
     assert "public function catalogue(): JSONResponse" in controller
     assert "private function buildCatalogueState(string $userId, array $filterOverrides = [], array $pageContext = [], string $surface = 'catalogue_api'): array" in controller
-    assert "return new JSONResponse($this->buildCatalogueState($userId, [], [], 'catalogue_api'));" in controller
+    assert "$state = $this->buildCatalogueState($userId, [], [], 'catalogue_api');" in controller
 
 
 def test_page_controller_preserves_accepted_catalogue_view_in_initial_state_and_pagination():
@@ -27,7 +27,7 @@ def test_page_controller_preserves_accepted_catalogue_view_in_initial_state_and_
 
     assert "'view' => trim((string)$this->request->getParam('view', 'compact'))" in controller
     assert "in_array($activeFilters['view'], ['compact', 'gallery', 'list', 'shelf'], true)" in controller
-    assert "['q', 'searchScope', 'view', 'type'" in controller
+    assert "['q', 'share', 'sharedFolder', 'searchScope', 'view', 'type'" in controller
 
 
 def test_vue_filters_fetch_catalogue_json_without_full_page_reload():

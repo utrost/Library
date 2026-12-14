@@ -42,6 +42,9 @@ final class RootShareController extends Controller {
         private CoverThumbnailService $thumbnails,
         private ReadingActivity $readingActivity,
         private \OCP\Files\IRootFolder $root,
+        private ?\OCA\Library\Service\SharedCatalogue $catalogue = null,
+        private ?\OCA\Library\Service\SharedBookPreferences $preferences = null,
+        private ?CoverController $covers = null,
     ) {
         parent::__construct($appName, $request);
     }
@@ -57,6 +60,7 @@ final class RootShareController extends Controller {
         return $this->page([
             'view' => 'index',
             'roots' => $roots,
+            'selectedRootId' => (int)$this->request->getParam('rootId', 0),
             'shareableLists' => $this->sharing->shareableLists($uid),
             'owned' => $this->sharing->owned($uid),
             'received' => $received['items'],
@@ -252,6 +256,67 @@ final class RootShareController extends Controller {
 
     #[NoAdminRequired]
     #[NoCSRFRequired]
+    public function details(int $grantId, int $itemId): JSONResponse {
+        $uid = $this->session->getUser()?->getUID() ?? '';
+        $item = $this->catalogue?->detail($uid, $grantId, $itemId);
+        return new JSONResponse($item === null ? [] : ['item' => $item], $item === null ? 404 : 200,
+            ['Cache-Control' => 'private, no-store']);
+    }
+
+    #[NoAdminRequired]
+    public function preference(int $grantId, int $itemId): JSONResponse {
+        $uid = $this->session->getUser()?->getUID() ?? '';
+        $lease = $this->sharing->leaseBookFile($uid, $grantId, $itemId);
+        if ($lease === null || $this->preferences === null) return new JSONResponse([], 404);
+        try {
+            $starred = $this->request->getParam('starred');
+            $workflow = $this->request->getParam('workflowStatus');
+            if (in_array($starred, ['0', '1'], true) && $workflow === null) {
+                $this->preferences->save($uid, $itemId, 'starred', (int)$starred);
+            } elseif ($starred === null && is_string($workflow)
+                && ($workflow === '' || in_array($workflow, \OCA\Library\Service\ItemMetadata::WORKFLOW_STATUSES, true))) {
+                $this->preferences->save($uid, $itemId, 'workflow_status', $workflow);
+            } else {
+                return new JSONResponse([], 422);
+            }
+            return new JSONResponse(['saved' => true], 200, ['Cache-Control' => 'private, no-store']);
+        } finally {
+            $lease->close();
+        }
+    }
+
+    #[NoAdminRequired]
+    public function recordOpen(int $grantId, int $itemId): JSONResponse {
+        $uid = $this->session->getUser()?->getUID() ?? '';
+        if ($this->preferences === null || $this->sharing->bookFile($uid, $grantId, $itemId) === null) {
+            return new JSONResponse([], 404);
+        }
+        $this->preferences->save($uid, $itemId, 'last_opened_at', time());
+        return new JSONResponse([], 204, ['Cache-Control' => 'private, no-store']);
+    }
+
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function open(int $grantId, int $itemId): RedirectResponse|TemplateResponse {
+        $uid = $this->session->getUser()?->getUID() ?? '';
+        $grant = $this->sharing->visibleGrant($uid, $grantId);
+        $file = $grant === null ? null : $this->sharing->bookFile($uid, $grantId, $itemId);
+        if ($file === null) return $this->notFound();
+        $format = strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION));
+        $route = match (true) {
+            $format === 'epub' => 'library.reader.show',
+            in_array($format, \OCA\Library\Reader\FixedPageSource::FORMATS, true) => 'library.fixed_reader.show',
+            ($grant['access_mode'] ?? '') === 'library_only' => 'library.root_share.content',
+            default => 'library.root_share.files',
+        };
+        $params = str_starts_with($route, 'library.root_share.') ? ['grantId' => $grantId, 'itemId' => $itemId]
+            : ['grant' => $grantId, 'itemId' => $itemId,
+                'readerReturnTo' => $format === 'epub' ? $this->catalogue?->shelfUrl($grantId) : $this->catalogue?->detailsUrl($grantId, $itemId)];
+        return new RedirectResponse($this->urls->linkToRoute($route, $params));
+    }
+
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
     public function files(int $grantId, int $itemId, bool $folder = false): RedirectResponse|TemplateResponse {
         $uid = $this->session->getUser()?->getUID() ?? '';
         $grant = $this->sharing->visibleGrant($uid, $grantId);
@@ -294,6 +359,16 @@ final class RootShareController extends Controller {
             return new DataDownloadResponse('', 'unavailable', 'application/octet-stream', 404, ['Cache-Control' => 'private, no-store']);
         }
         try {
+            $grant = $this->sharing->visibleGrant($uid, $grantId);
+            if ($grant !== null && $this->covers !== null) {
+                $cover = $this->covers->coverForAccount((string)$grant['owner_user_id'], $itemId, expectedFileId: (int)$lease->file->getId());
+                $headers = array_change_key_case($cover->getHeaders());
+                $mime = $headers['content-type'] ?? '';
+                if ($cover->getStatus() === 200 && in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+                    return new DataDownloadResponse($cover->render(), 'shared-book-cover', $mime, 200,
+                        ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+                }
+            }
             return $this->renderCover($uid, $grantId, $itemId);
         } finally {
             $lease->close();
@@ -351,6 +426,7 @@ final class RootShareController extends Controller {
             'languageUrl' => $this->urls->linkToRoute('library.language_review.index'),
             'valueMappingsUrl' => $this->urls->linkToRoute('library.value_mapping.index'),
             'settingsUrl' => $this->urls->linkToRoute('settings.PersonalSettings.index', ['section' => 'library']),
+            'canManageCatalogue' => $this->roots->listEnabledRoots($this->session->getUser()?->getUID() ?? '') !== [],
             'requesttoken' => Util::callRegister(),
         ]);
         $response->addHeader('Cache-Control', 'private, no-store');

@@ -41,6 +41,18 @@ scripts:
     file: tests/gui/integrations/reader-appearance.spec.ts
     command: npm run test:gui -- tests/gui/integrations/reader-appearance.spec.ts --project=desktop-chromium
 
+  shared-recipient-catalogue:
+    description: Search two received shelves, browse the folder tree, verify covers, and isolate private recipient actions.
+    tags: [sharing, search, ownership, mobile, regression]
+    file: tests/gui/sharing/recipient-catalogue.spec.ts
+    command: bash scripts/smoke-shared-workspace.sh
+
+  personal-settings-workspace:
+    description: Use task navigation and keyboard shelf management with at least 29 shelves.
+    tags: [settings, keyboard, admin, regression]
+    file: tests/gui/settings/settings-workspace.spec.ts
+    command: bash scripts/smoke-shared-workspace.sh
+
   shared-library-browse:
     description: Browse a read-only shared shelf as a recipient, search its canonical author, inspect the cover and deny an outsider on desktop and mobile.
     tags: [sharing, ownership, mobile, smoke]

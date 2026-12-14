@@ -100,7 +100,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: ${{ fromJSON(inputs.large_catalogue && '["scale"]' || '["mixed","incoming","curation"]') }}
+        suite: ${{ fromJSON(inputs.large_catalogue && '["scale"]' || '["mixed","incoming","curation","shared-workspace"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -139,10 +139,14 @@ jobs:
         run: npm run smoke:fresh-install-mixed
 
       - name: Run dedicated browser fixture
-        if: matrix.suite != 'mixed'
+        if: matrix.suite != 'mixed' && matrix.suite != 'shared-workspace'
         env:
           LIBRARY_GUI_SUITE: ${{ matrix.suite }}
         run: bash scripts/smoke-dedicated-browser.sh "$LIBRARY_GUI_SUITE"
+
+      - name: Verify the shared catalogue and settings workspaces
+        if: matrix.suite == 'shared-workspace'
+        run: bash scripts/smoke-shared-workspace.sh
 
       - name: Upload Playwright diagnostics
         if: always()

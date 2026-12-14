@@ -777,6 +777,154 @@ final class CatalogueQueryService {
         try { return $r->fetchAll(); } finally { $r->closeCursor(); }
     }
 
+    /**
+     * Build a globally ordered candidate window with the same bibliographic filters
+     * used by owned views. A caller must authorize each shared row before projection.
+     *
+     * @param array<int, array{owner:string,root?:int,mode?:string,path?:string}> $scopes
+     */
+    /** Fetch candidates only within the given live grant scopes and requested item IDs. */
+    public function listedShareCandidates(array $grants, array $ids): \Generator {
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        foreach ($grants as $grantId => $grant) {
+            $selected = ($grant['access_mode'] ?? '') === 'library_only';
+            $query = 'SELECT i.id, i.title, i.creators, f.file_id, f.cached_path, f.extension, f.root_id FROM *PREFIX*library_items i '
+                . 'JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id ';
+            if ($selected) $query .= 'JOIN *PREFIX*library_share_books b ON b.item_id=i.id AND b.file_id=f.file_id AND b.grant_id=? ';
+            $query .= "WHERE i.user_id=? AND f.root_id=? AND i.marked_for_deletion_at IS NULL AND f.scan_status='indexed' AND i.id IN ($placeholders)";
+            $params = $selected ? [$grantId] : [];
+            array_push($params, $grant['owner_user_id'], (int)$grant['root_id'], ...array_map('intval', $ids));
+            $result = $this->db->executeQuery($query, $params);
+            try {
+                while (($row = $result->fetch()) !== false) yield $row + ['grant_id' => $grantId];
+            } finally {
+                $result->closeCursor();
+            }
+        }
+    }
+
+    public function accessibleCandidates(string $recipient, array $scopes, array $filters, array $seek, bool $backward, int $batch): array {
+        $sort = (string)($filters['sort'] ?? 'title');
+        $descending = in_array($sort, ['recent', 'newest', 'publicationDate', 'lastOpened'], true);
+        $order = ($descending !== $backward) ? 'DESC' : 'ASC';
+        $statement = [];
+        $parameters = [];
+        $types = [];
+        foreach ($scopes as $grantId => $scope) {
+            $shared = $grantId !== 0;
+            $localFilters = $filters;
+            if ($shared) {
+                unset($localFilters['starred'], $localFilters['workflowStatus'], $localFilters['recentlyOpened']);
+                if (!empty($filters['sharedFolder'])) {
+                    $localFilters['folder'] = $scope['path'] . '/' . $filters['sharedFolder'];
+                }
+            }
+            $owner = $scope['owner'];
+            $qb = $this->catalogueFilteredQueryBuilder($owner, $localFilters);
+            if (isset($filters['_suggestionField'], $filters['_suggestionTerm'])) {
+                $like = $qb->createNamedParameter('%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($filters['_suggestionTerm'])) . '%');
+                $field = $filters['_suggestionField'];
+                $expression = match ($field) {
+                    'publication' => 'LOWER(i.publication)',
+                    'publisher' => 'LOWER(i.publisher)',
+                    'year' => 'i.publication_date',
+                    'subject' => 'LOWER(i.subjects_json)',
+                    'classification' => 'LOWER(i.classifications_json)',
+                    default => 'LOWER(i.creators)',
+                };
+                $match = $qb->createFunction("$expression LIKE $like ESCAPE '!'");
+                if ($field === 'genre') {
+                    $match = $qb->createFunction('EXISTS (SELECT 1 FROM *PREFIX*library_item_genres x '
+                        . 'JOIN *PREFIX*library_genres g ON g.id=x.genre_id AND g.user_id=x.user_id '
+                        . "WHERE x.item_id=i.id AND x.user_id=i.user_id AND x.active=1 AND LOWER(g.display_name) LIKE $like ESCAPE '!')");
+                }
+                if ($field === 'creator') {
+                    $canonical = $this->canonicalAuthorSearchPredicate($qb, $owner, $filters['_suggestionTerm']);
+                    if ($canonical !== null) $match = $qb->expr()->orX($match, $canonical);
+                }
+                $qb->andWhere($match);
+            }
+            if ($shared) {
+                $qb->andWhere($qb->expr()->eq('f.root_id', $qb->createNamedParameter($scope['root'], IQueryBuilder::PARAM_INT)))
+                    ->andWhere($qb->expr()->eq('f.scan_status', $qb->createNamedParameter('indexed')))
+                    ->innerJoin('f', 'filecache', 'shared_file', $qb->expr()->eq('shared_file.fileid', 'f.file_id'))
+                    ->leftJoin('i', 'library_shared_preferences', 'preference', $qb->expr()->andX(
+                        $qb->expr()->eq('preference.item_id', 'i.id'),
+                        $qb->expr()->eq('preference.user_id', $qb->createNamedParameter($recipient)),
+                    ));
+                if ($scope['mode'] === 'library_only') {
+                    $qb->innerJoin('i', 'library_share_books', 'selected_book', $qb->expr()->andX(
+                        $qb->expr()->eq('selected_book.item_id', 'i.id'),
+                        $qb->expr()->eq('selected_book.file_id', 'f.file_id'),
+                        $qb->expr()->eq('selected_book.grant_id', $qb->createNamedParameter($grantId, IQueryBuilder::PARAM_INT)),
+                    ));
+                }
+                if (($filters['starred'] ?? '') === '1') $qb->andWhere('preference.starred = TRUE');
+                if (($filters['recentlyOpened'] ?? '') === '1') $qb->andWhere('preference.last_opened_at > 0');
+                $status = ItemMetadata::normalizeWorkflowStatus((string)($filters['workflowStatus'] ?? ''));
+                if (($filters['workflowStatus'] ?? '') === 'not-set') $qb->andWhere("COALESCE(preference.workflow_status, '') = ''");
+                elseif ($status !== '') $qb->andWhere($qb->expr()->eq('preference.workflow_status', $qb->createNamedParameter($status)));
+            }
+            $sortExpressions = match ($sort) {
+                'oldest', 'newest' => ['i.id', "''"],
+                'recent' => ['i.library_file_id', "''"],
+                'publicationDate', 'publicationIssue' => ["COALESCE(i.publication_date, '')", 'i.title'],
+                'publication' => ["COALESCE(i.publication, '')", "COALESCE(i.publication_date, '')"],
+                'lastOpened' => [$shared ? 'COALESCE(preference.last_opened_at, 0)' : 'COALESCE(i.last_opened_at, 0)', 'i.title'],
+                'format' => ["COALESCE(i.format_sort, '')", 'i.title'],
+                'workflowStatus' => [$shared
+                    ? "CASE preference.workflow_status WHEN 'to-read' THEN 1 WHEN 'reading' THEN 2 WHEN 'paused' THEN 3 WHEN 'needs-action' THEN 4 WHEN 'finished' THEN 5 WHEN 'reference' THEN 6 WHEN 'abandoned' THEN 7 ELSE 8 END"
+                    : 'COALESCE(i.workflow_sort_rank, 100)', 'i.title'],
+                default => ['i.title', "''"],
+            };
+            if ($this->catalogueProjectionRequiresDistinct($localFilters)) {
+                $qb->selectDistinct(self::CATALOGUE_INTERNAL_COLUMNS);
+            } else {
+                $qb->select(self::CATALOGUE_INTERNAL_COLUMNS);
+            }
+            $qb->addSelect($qb->createFunction((string)(int)$grantId . ' AS grant_id'))
+                ->addSelect($qb->createFunction($sortExpressions[0] . ' AS sort_primary'))
+                ->addSelect($qb->createFunction($sortExpressions[1] . ' AS sort_secondary'));
+            // Each builder allocates its own parameter names. Give the UNION
+            // unique bindings while keeping all user input in bound parameters.
+            $bindings = $qb->getParameters();
+            $bindingTypes = $qb->getParameterTypes();
+            $prefix = 'scope_' . (int)$grantId . '_';
+            foreach ($bindings as $key => $value) {
+                $parameters[$prefix . $key] = $value;
+                if (isset($bindingTypes[$key])) $types[$prefix . $key] = $bindingTypes[$key];
+            }
+            $statement[] = preg_replace_callback('/:(\w+)/', static fn (array $m): string =>
+                array_key_exists($m[1], $bindings) ? ':' . $prefix . $m[1] : $m[0], $qb->getSQL());
+        }
+        if ($statement === []) return [];
+        $where = '';
+        if ($seek !== []) {
+            $compare = $order === 'DESC' ? '<' : '>';
+            $where = " WHERE (sort_primary $compare :seek_primary_order OR (sort_primary = :seek_primary_equal AND "
+                . "(sort_secondary $compare :seek_secondary_order OR (sort_secondary = :seek_secondary_equal AND id $compare :seek_id))))";
+            $parameters += [
+                'seek_primary_order' => $seek['sort_primary'], 'seek_primary_equal' => $seek['sort_primary'],
+                'seek_secondary_order' => $seek['sort_secondary'], 'seek_secondary_equal' => $seek['sort_secondary'], 'seek_id' => $seek['id'],
+            ];
+            if (in_array($sort, ['oldest', 'newest', 'recent', 'lastOpened', 'workflowStatus'], true)) {
+                $types['seek_primary_order'] = $types['seek_primary_equal'] = IQueryBuilder::PARAM_INT;
+            }
+            $types['seek_id'] = IQueryBuilder::PARAM_INT;
+        }
+        $result = $this->db->executeQuery('SELECT * FROM (' . implode(' UNION ALL ', $statement) . ') visible_candidates'
+            . $where . " ORDER BY sort_primary $order, sort_secondary $order, id $order LIMIT " . max(1, min(160, $batch)),
+            $parameters, $types);
+        try { return $result->fetchAllAssociative(); }
+        finally { $result->closeCursor(); }
+    }
+
+    public function projectAccessibleRows(string $owner, array $rows): array {
+        $identifiers = $this->identifiers->catalogueIdentifiers($owner, array_map('intval', array_column($rows, 'id')));
+        return $this->decorateSharedMetadata($owner, array_map(fn (array $row): array =>
+            $this->normalizeJoinedItemRow($row, $identifiers[(int)$row['id']] ?? []), $rows));
+    }
+
     private function catalogueQueryBuilder(string $userId, array $filters, bool $scannerConflictProjection = false): IQueryBuilder {
         $qb = $this->catalogueFilteredQueryBuilder($userId, $filters);
         $columns = self::CATALOGUE_INTERNAL_COLUMNS;

@@ -66,7 +66,7 @@ final class ReaderConnectionController extends Controller {
             'book' => $book, 'status' => $status, 'grant' => $grant,
             'action' => $this->urls->linkToRoute('library.reader_connection.pairBook', ['itemId' => $itemId]),
             'details' => $grant > 0
-                ? $this->urls->linkToRoute('library.root_share.book', ['itemId' => $itemId, 'grantId' => $grant])
+                ? $this->urls->linkToRoute('library.page.index', ['details' => $itemId, 'grant' => $grant])
                 : $this->urls->linkToRoute('library.item_page.show', ['itemId' => $itemId]),
             'settings' => $this->urls->linkToRoute('settings.PersonalSettings.index', ['section' => 'library']) . '#library-reading-apps',
             'requesttoken' => \OCP\Util::callRegister(),

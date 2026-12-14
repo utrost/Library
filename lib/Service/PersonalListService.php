@@ -20,6 +20,7 @@ final class PersonalListService {
         private IRootFolder $rootFolder,
         private IURLGenerator $urlGenerator,
         private ?AuthorDisplayService $authorDisplay = null,
+        private ?SharedCatalogue $shared = null,
     ) {}
 
     public function lists(string $userId, ?int $itemId = null): array {
@@ -258,12 +259,21 @@ final class PersonalListService {
         $rows = [];
         foreach ($result->fetchAll() as $row) $rows[(int)$row['id']] = $row;
         $result->closeCursor();
-        return $this->authorDisplay?->decorate($userId, $rows) ?? $rows;
+        $rows = $this->authorDisplay?->decorate($userId, $rows) ?? $rows;
+        $missing = array_values(array_diff($ids, array_keys($rows)));
+        foreach ($this->shared?->listBooks($userId, $missing) ?? [] as $id => $book) {
+            $rows[$id] = ['sharedBook' => $book];
+        }
+        return $rows;
     }
 
     /** Resolve current permissions before exposing bibliographic data, including after a share revocation. */
     private function availableBook(string $userId, int $itemId, ?int $expectedFileId = null, ?array $books = null): ?array {
         $row = ($books ?? $this->bookRows($userId, [$itemId]))[$itemId] ?? false;
+        if (isset($row['sharedBook'])) {
+            $book = $row['sharedBook'];
+            return $expectedFileId === null || $book['fileId'] === $expectedFileId ? $book : null;
+        }
         if ($row === false || in_array($row['scan_status'], ['missing', 'sidecar'], true)
             || ($expectedFileId !== null && (int)$row['file_id'] !== $expectedFileId)) return null;
         try {

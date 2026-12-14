@@ -106,7 +106,7 @@ def test_contextual_translation_regressions_are_exact_sentinels():
     assert de['Preview metadata import'] == 'Metadatenimport in der Vorschau anzeigen'
     assert de['Point Library at a Nextcloud folder; it becomes a browsable shelf after scanning.'].startswith('Wählen Sie in Library einen Nextcloud-Ordner aus.')
     assert de['Scan enabled shelves'] == 'Aktivierte Regale scannen'
-    assert de['Folders and scanning'] == 'Ordner und Scans'
+    assert de['Shelves and sharing'] == 'Regale und Freigaben'
     assert ar['Escape closes; arrow keys browse neighbouring visible items.'].startswith('يغلق مفتاح Esc')
     assert ar['Recently opened'] == 'فُتح مؤخرًا'
 

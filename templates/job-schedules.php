@@ -93,9 +93,9 @@ $countLabels = [
     data-empty="<?php p($l->t('No records')); ?>"
     data-saved="<?php p($l->t('Schedule saved.')); ?>"
     data-error="<?php p($l->t('Could not save this schedule.')); ?>">
-    <h4 id="library-work-heading"><?php p($l->t('Jobs and schedules')); ?></h4>
+    <h2 id="library-work-heading"><?php p($l->t('Server-wide worker intervals')); ?></h2>
     <p><?php p($l->t('Administrators can change how often each worker is eligible to run for everyone. Actual run times depend on the Nextcloud background scheduler.')); ?>
-        <a href="#library-scan-interval"><?php p($l->t('Automatic shelf scan frequency')); ?></a>
+        <a href="<?php p($_['personalSettingsUrl']); ?>"><?php p($l->t('Automatic shelf scan frequency')); ?></a>
     </p>
     <?php foreach ($titles as $job => $title):
         $default = JobSchedules::DEFAULTS[$job] ?? null;

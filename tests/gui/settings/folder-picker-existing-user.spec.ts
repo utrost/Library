@@ -13,6 +13,7 @@ test('opens and closes the real folder picker for an existing root @settings @fo
   await expect(settings.getByRole('heading', { name: 'Library settings' })).toBeVisible()
 
   const rootCard = settings.locator('.library-root-card').filter({ hasText: rootPath })
+  await rootCard.locator('.library-settings-shelf-actions > summary').click()
   await expect(rootCard).toHaveCount(1)
   await rootCard.locator('.library-root-edit-details > summary').click()
   const pathInput = rootCard.getByRole('textbox', { name: 'Folder path' })

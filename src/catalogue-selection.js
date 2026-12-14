@@ -3,7 +3,7 @@ import { computed, reactive, ref } from 'vue'
 export function useCatalogueSelection(items) {
   const selection = reactive(new Map())
   const selectedItemIds = computed(() => [...selection.keys()])
-  const selectedEntries = computed(() => Array.from(selection, ([id, title]) => ({ id, title })))
+  const selectedEntries = computed(() => Array.from(selection, ([id, item]) => ({ id, title: item?.title, ...(item?.shared ? { shared: true } : {}) })))
   const visibleSelectedCount = computed(() => items.value.filter(item => isSelected(item.id)).length)
 
   function isSelected(id) { return selection.has(Number(id)) }
@@ -12,7 +12,7 @@ export function useCatalogueSelection(items) {
 
   function toggleItemSelection(item, checked) {
     const id = Number(item.id)
-    if (checked) selection.set(id, item.title)
+    if (checked) selection.set(id, { title: item.title, shared: item.shared === true })
     else removeItemSelection(id)
   }
 
@@ -21,9 +21,9 @@ export function useCatalogueSelection(items) {
   }
 
   function replaceSelection(ids) {
-    const titles = new Map(items.value.map(item => [Number(item.id), item.title]))
+    const visible = new Map(items.value.map(item => [Number(item.id), item]))
     selection.clear()
-    for (const id of ids.map(Number)) selection.set(id, titles.get(id))
+    for (const id of ids.map(Number)) selection.set(id, visible.get(id))
   }
 
   function clearSelection() { selection.clear() }
