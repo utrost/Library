@@ -408,7 +408,10 @@ final class MetadataBatchService {
             if (($job['payload']['mode'] ?? '')!=='editor' || count($job['payload']['rows'])!==1 || $job['payload']['rows'][0]['id']!==$itemId) throw new \OutOfBoundsException('not_found');
             $row=&$job['payload']['rows'][0];
             $hash=hash('sha256',json_encode([$approval,$draft,$revision,$links],JSON_THROW_ON_ERROR));
-            if ($row['status']==='applied' && hash_equals($row['editorHash'] ?? '',$hash)) return $row['editorReviewRevision'] ?? null;
+            if ($row['status']==='applied' && hash_equals($row['editorHash'] ?? '',$hash)) {
+                $fileSyncStatus = $row['editorFileSyncStatus'] ?? null;
+                return $row['editorReviewRevision'] ?? null;
+            }
             if ($row['status']!=='ready' || $approval['reviewVersion']!==$row['reviewVersion']) throw new MetadataConflictException('lookup_changed');
             $current=$this->assertCurrent($uid,$row,null,true);
             if ($reviewRevision !== null && !hash_equals(CurationInboxService::revision($current), $reviewRevision)) throw new MetadataConflictException('metadata_changed');
@@ -452,6 +455,7 @@ final class MetadataBatchService {
             }
             $token = CurationInboxService::revision($after);
             $row['editorReviewRevision'] = $token;
+            $row['editorFileSyncStatus'] = $fileSyncStatus;
             $row['editorHash']=$hash; $row['reviewVersion']++;
             unset($row); $this->save($job);
             return $token;
