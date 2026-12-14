@@ -1,4 +1,4 @@
-from release_metadata import CURRENT_VERSION
+from release_metadata import CURRENT_VERSION, STABLE_VERSION
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -116,7 +116,7 @@ def test_stable_handbook_has_one_version_and_complete_ordered_cases():
     import re
     handbook = (ROOT / "docs/human-test-handbook.md").read_text()
     version = ElementTree.parse(ROOT / "appinfo/info.xml").findtext("version")
-    assert "**Stable release record: 0.5.0.**" in handbook
+    assert f"**Stable release record: {STABLE_VERSION}.**" in handbook
     assert version == CURRENT_VERSION
     assert "signed stable archive, checksum and certification are recorded" in handbook
     assert "release-verification.md" in handbook

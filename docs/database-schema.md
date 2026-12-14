@@ -1,6 +1,6 @@
 # Database schema reference
 
-The 0.5.0-rc.4 reference covers 73 app-owned tables through `Version000500Date20261211190000`. It includes native reader state and device bindings, magazine issue fields, naming rules, queued file-sync rows and retained write-back data. The release checker also reports app-owned tables missing from the reference.
+The 0.5.1 reference covers 74 app-owned tables through `Version000501Date20261214172000`. Recipient preferences are keyed by user and book. Folder scans store their scope on the job, and Local shelves track file identity, revision and sampled content for reconciliation. It includes native reader state and device bindings, magazine issue fields, naming rules, queued file-sync rows and retained write-back data. The release checker also reports app-owned tables missing from the reference.
 
 Provider enrichment adds four tables in `Version000400Date20261202090000`. `library_provider_days` holds an instance-wide call count per provider and reset window. `library_provider_calls` records dispatch attempts and their outcomes. Neither table stores book identifiers, queries or credentials. `library_provider_runs` indexes owner-scoped processing events by book and service. `library_provider_files` stores the approved patch, source identity, revision and retry state. Its ID also identifies the retained original in `library_writeback_jobs`.
 

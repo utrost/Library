@@ -1,5 +1,9 @@
 # Release process
 
+## 0.5.1 stable
+
+This patch includes database migrations for recipient preferences, folder-scoped scans and Local file reconciliation. Back up the database, configuration, installed app, Library appdata and source files before upgrading. Rollback requires the matching backup. [Release downloads and signed-package verification](https://github.com/utrost/Library/releases/tag/v0.5.1)
+
 ## 0.5.0 stable
 
 Back up the database, configuration, installed app and Library appdata together before upgrading from 0.3.0 or a release candidate. Keep your source files in the backup set. Rollback requires the matching backup. The regular GitHub release includes the signed archive, checksum, signature, SPDX inventory, provenance and exact-package verification record. [Release downloads](https://github.com/utrost/Library/releases/tag/v0.5.0)

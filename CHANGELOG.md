@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1 — stable release
+
+- Browse received read-only shelves and authorized books alongside your own. Settings groups scan status, shelf management, reader setup and diagnostics by task.
+- Save metadata with a remembered file-sync preference, sync previously edited books from a filtered selection, and inspect each book’s change history, write results and restore options.
+- Rescan an individual folder and reconcile direct disk changes on eligible Local shelves. Recover a catalogue record when its source is restored from Deleted files.
+- Queue workers when work is requested, inspect queue health, and review Incoming books without one-day deferrals.
+
 ## 0.5.1-rc.6
 
 - Remove one-day deferrals from Incoming books. Previously deferred books return to To review.
