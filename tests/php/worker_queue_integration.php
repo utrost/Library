@@ -5,11 +5,12 @@ use OCA\Library\BackgroundJob\{MaintenanceJob, QueuedWorkerJob, ScanRecoveryJob}
 use OCA\Library\Service\{CoverThumbnailService, OcrWorkflow, ScanJobService, WorkerMeasurements, WorkerQueue};
 use OCP\{IConfig, IDBConnection, Server};
 use OCP\BackgroundJob\IJobList;
-use OCP\Files\IAppData;
+use OCP\Files\AppData\IAppDataFactory;
 
 if (getenv('LIBRARY_DISPOSABLE_FIXTURE') !== '1') throw new RuntimeException('Disposable Nextcloud required');
 define('OC_CONSOLE', true);
 require '/var/www/html/lib/base.php';
+set_exception_handler(static function (Throwable $e): void { fwrite(STDERR, $e . "\n"); exit(1); });
 
 function checkQueue(bool $condition, string $message): void {
     if (!$condition) throw new RuntimeException($message);
@@ -69,11 +70,12 @@ checkQueue($scans->getJob($uid, $healthy['id'])['status'] === 'running', 'Recove
 $scans->cancelJob($uid, $healthy['id']);
 
 $covers = Server::get(CoverThumbnailService::class);
-$appData = Server::get(IAppData::class);
+$appData = Server::get(IAppDataFactory::class)->get("library");
 $coverName = static fn (int $id): string => 'cover-v1-' . hash('sha256', $uid) . '-' . substr(hash('sha256', (string)$id), 0, 2);
 foreach (range(1, 120) as $id) {
     $covers->put($uid, $id, 'fixture', ['content' => 'cover', 'status' => 'ready']);
-    if ($id === 120) continue;
+}
+foreach (range(1, 119) as $id) {
     $node = $appData->getFolder($coverName($id))->getFile($id . '.json');
     $body = json_decode($node->getContent(), true);
     $body['expires'] = time() - 1;
