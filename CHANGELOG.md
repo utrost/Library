@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1-rc.6
+
+- Remove one-day deferrals from Incoming books. Previously deferred books return to To review.
+
 ## 0.5.1-rc.5
 
 - Finish legacy author migration in resumable catalogue ranges. Regular queue checks use the indexed author-linking status.
