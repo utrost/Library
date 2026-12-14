@@ -30,7 +30,7 @@ def test_index_uses_core_catalogue_and_defers_all_badge_counts():
     assert "$surface === 'index' || $fastCatalogueApi" in state
     assert "$this->savedCollectionsPending($userId)" in state
     assert "'smartViewCountsPending' => $smartViewCountsPending" in state
-    assert "'facetsDeferred' => $fastCatalogueApi" in state
+    assert "'facetsDeferred' => $fastCatalogueApi && !$sharedCatalogue" in state
     assert "'surface' => $surface" in state
 
 
@@ -64,8 +64,8 @@ def test_catalogue_api_defers_facets_and_badge_counts_unless_hydrating():
 
     assert "$fastCatalogueApi = $surface === 'catalogue_api' && (string)$this->request->getParam('hydrate', '0') !== '1'" in page
     assert "$includeFacets = $surface !== 'index' && !$fastCatalogueApi" in page
-    assert "'facetsDeferred' => $fastCatalogueApi" in page
-    assert "return new JSONResponse($this->buildCatalogueState($userId, [], [], 'catalogue_api'));" in page
+    assert "'facetsDeferred' => $fastCatalogueApi && !$sharedCatalogue" in page
+    assert "$state = $this->buildCatalogueState($userId, [], [], 'catalogue_api');" in page
     assert "params.set('hydrate', '1')" in app
     assert "nextState.facetsDeferred" in app
 

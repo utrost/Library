@@ -39,4 +39,4 @@ def test_ui_copy_names_live_progress_during_background_scan():
 
     assert "live-ish scan progress" in readme
     assert "live-ish scan progress" in roadmap
-    assert "updates while the background job is running" in template
+    assert "running — scan progress is updating" in template

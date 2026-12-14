@@ -37,7 +37,7 @@ const user = process.env.NC_USER || 'example'
 const container = process.env.NC_CONTAINER || 'nextcloud'
 const tokenName = `library-library-vue-smoke-${Date.now()}`
 const packageVersion = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
-const assetVersion = `${packageVersion.replace(/[^a-zA-Z0-9]+/g, '-')}-responsive-home-v36`
+const assetVersion = `${packageVersion.replace(/[^a-zA-Z0-9]+/g, '-')}-shared-settings-v37`
 
 function runDocker(args) {
   return execFileSync('docker', ['exec', '-u', 'www-data', container, 'php', 'occ', ...args], {
@@ -360,7 +360,7 @@ try {
     const selectionGatedActions = bundleHas('itemIds[]', 'selectedItemIds', 'aria-live', 'checkbox')
     const fiveReviewGroups = ['Suggested updates', 'Needs details', 'File problems', 'Cover problems', 'Imported changes'].every((label) => bundle.includes(label))
     const fourMetadataStatusConcepts = ['Completeness', 'Confidence', 'Attention', 'Personal'].every((label) => bundle.includes(label))
-    const fourSettingsSections = ['Folders and scanning', 'Metadata and covers', 'Import and export', 'Diagnostics'].every((label) => settingsPage.text.includes(label))
+    const taskSettingsSections = ['Scans and jobs', 'Shelves and sharing', 'Reading apps', 'Metadata and covers', 'Import and export', 'Diagnostics'].every((label) => settingsPage.text.includes(label))
     const contextualSidebarActions = bundleHas('library-detail-drawer-actions', 'openUrl', 'filesUrl', 'downloadUrl', 'detailsUrl', 'Open', 'Show in Files', 'Download', 'Advanced details')
     const noTechnicalCatalogueDashboards = !bundle.includes('library-home-dashboard') && !bundle.includes('library-weak-metadata-dashboard') && !bundle.includes('library-import-health-dashboard') && !bundle.includes('Weak metadata cockpit')
     const reviewSuggestionSafety = bundleHas('library-metadata-review-workbench', 'Review next suggestion', 'Use suggested value', 'Skip to next suggestion', 'No source files are changed')
@@ -374,7 +374,7 @@ try {
     console.log(`source_has_selection_gated_actions=${selectionGatedActions}`)
     console.log(`source_has_five_review_groups=${fiveReviewGroups}`)
     console.log(`detail_has_four_metadata_status_concepts=${fourMetadataStatusConcepts}`)
-    console.log(`settings_has_four_product_sections=${fourSettingsSections}`)
+    console.log(`settings_has_task_sections=${taskSettingsSections}`)
     console.log(`source_has_contextual_sidebar_actions=${contextualSidebarActions}`)
     console.log(`source_has_no_technical_catalogue_dashboards=${noTechnicalCatalogueDashboards}`)
     console.log(`review_has_suggestion_workbench_and_source_safety=${reviewSuggestionSafety}`)

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1-rc.1
+
+- Show received read-only shelves in Home and Shelves, and include readable shared items in Library and Nextcloud searches.
+- Use the standard shelf and book views, generated covers, and personal notes, favorites, reading status and lists for shared publications.
+- Organize personal settings around scan status, searchable shelves, reader setup, import and export, and diagnostics. Configure server-wide worker intervals in Administration.
+
 ## 0.5.0 — stable release
 
 - Read EPUBs, PDFs and comics in Library, sync reading positions, and share shelves or selected books read-only.

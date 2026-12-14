@@ -13,8 +13,9 @@ test('scans a configured root and finds its publication in the catalogue @scan @
 
   const settingsResponse = await page.goto('/settings/user/library')
   expect(settingsResponse?.ok(), `Library settings returned ${settingsResponse?.status()}`).toBeTruthy()
-  const root = page.locator('.library-root-card').filter({ has: page.locator('.library-root-card-header p').getByText(rootPath, { exact: true }) })
+  const root = page.locator('[data-library-shelf-row]').filter({ has: page.getByText(rootPath, { exact: true }) })
   await expect(root).toHaveCount(1)
+  await root.locator('.library-settings-shelf-actions > summary').click()
   await expect(root.getByRole('button', { name: 'Scan this shelf' })).toBeVisible()
   await attachCheckpoint(page, testInfo, 'scan-root-before', '.library-root-list')
 

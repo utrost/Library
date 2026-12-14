@@ -23,6 +23,10 @@ async function loadChildren() {
   loadFailed.value = false
   try {
     const params = new URLSearchParams({ rootId: String(props.node.rootId), parent: props.node.path, limit: '100', offset: String(nextOffset.value) })
+    if (props.node.grant) {
+      params.delete('rootId')
+      params.set('grant', String(props.node.grant))
+    }
     const response = await fetch(`${props.childrenUrl}?${params}`, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
     if (!response.ok) throw new Error('Shelf children request failed')
     const payload = await response.json()
@@ -43,8 +47,9 @@ async function loadChildren() {
   <li class="library-shelf-tree-node">
     <button v-if="expanded || children.length || (!loaded && node.hasChildren !== false)" type="button" class="library-shelf-tree-toggle" :aria-expanded="String(expanded)" :aria-label="expanded ? t('library', 'Collapse {folder}', { folder: node.label }) : t('library', 'Expand {folder}', { folder: node.label })" @click="toggle">{{ expanded ? '−' : '+' }}</button>
     <a class="library-shelf-summary-card" :href="node.url">
-      <span class="library-shelf-summary-title"><strong><bdi dir="auto">{{ node.label }}</bdi></strong><span>{{ node.itemCount === null ? t('library', 'Counting…') : n('library', '%n item', '%n items', Number(node.itemCount || 0)) }}</span></span>
-      <small class="library-muted"><bdi dir="auto">{{ node.path }}</bdi></small>
+      <span class="library-shelf-summary-title"><strong><bdi dir="auto">{{ node.label }}</bdi></strong><span v-if="!node.grant">{{ node.itemCount === null ? t('library', 'Counting…') : n('library', '%n item', '%n items', Number(node.itemCount || 0)) }}</span></span>
+      <small v-if="node.owner" class="library-muted">{{ t('library', 'Shared read-only by {owner}', { owner: node.owner }) }}</small>
+      <small v-else-if="node.path" class="library-muted"><bdi dir="auto">{{ node.path }}</bdi></small>
     </a>
     <small v-if="loading" role="status" class="library-muted">{{ t('library', 'Loading folders…') }}</small>
     <p v-else-if="expanded && loadFailed" class="library-muted">

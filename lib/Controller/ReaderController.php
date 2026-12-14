@@ -60,15 +60,15 @@ final class ReaderController extends Controller {
     public function show(int $itemId, ?int $chapter = null, int $grant = 0): TemplateResponse {
         $read=$this->route('show',$itemId,$grant);
         $params = ['itemId'=>$itemId, 'catalogue'=>$grant>0
-                ? $this->urls->linkToRoute('library.root_share.show',['grantId'=>$grant])
-                : $this->urls->linkToRoute('library.page.index'), 'details' => $grant>0 ? $this->urls->linkToRoute('library.root_share.book',['grantId'=>$grant,'itemId'=>$itemId])
+                ? $this->urls->linkToRoute('library.page.index', ['share' => $grant])
+                : $this->urls->linkToRoute('library.page.index'), 'details' => $grant>0 ? $this->urls->linkToRoute('library.page.index', ['details' => $itemId, 'grant' => $grant])
                 : $this->urls->linkToRoute('library.page.index') . '?details=' . $itemId,
             'read' => $read, 'chapterUrl' => $read . (str_contains($read,'?') ? '&' : '?') . 'chapter=',
             'position' => $this->route('position',$itemId,$grant)];
         $return=$this->returnLocation($params['catalogue']);
         if ($return!==null) {
             $params['catalogue']=$return;
-            if ($grant===0) $params['details'].='&returnTo='.rawurlencode($return);
+            $params['details'].='&returnTo='.rawurlencode($return);
         }
         $status = 200;
         try {

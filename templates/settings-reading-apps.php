@@ -1,10 +1,16 @@
 <?php /** @var array $_ */ /** @var \OCP\IL10N $l */ ?>
-<section id="library-reading-apps" class="section" aria-labelledby="library-reading-apps-title">
+<section id="library-reading-apps" class="library-panel library-reader-settings" aria-labelledby="library-reading-apps-title">
     <h2 id="library-reading-apps-title"><?php p($l->t('Reading apps')); ?></h2>
+    <section class="library-reader-setup" aria-labelledby="library-opds-setup-title">
+    <h3 id="library-opds-setup-title"><?php p($l->t('OPDS')); ?></h3>
     <p><?php p($l->t('Use an OPDS reader to browse your catalogue and download books. Library saves reading positions when you use its built-in EPUB reader.')); ?></p>
-    <label><?php p($l->t('OPDS catalogue URL')); ?>
-        <input type="url" readonly size="48" value="<?php p($_['catalogue']); ?>">
-    </label>
+    <div class="library-settings-copy">
+        <label for="library-opds-url"><?php p($l->t('OPDS catalogue URL')); ?></label>
+        <input type="url" id="library-opds-url" readonly value="<?php p($_['catalogue']); ?>">
+        <button type="button" class="button secondary" data-library-copy="library-opds-url" data-copied="<?php p($l->t('Copied')); ?>"
+            data-copy-manual="<?php p($l->t('Select and copy the URL.')); ?>"><?php p($l->t('Copy URL')); ?></button>
+        <span role="status"></span>
+    </div>
     <p><?php p($l->t('Create an app password for this device in Nextcloud Security settings. Use HTTPS when connecting over the internet.')); ?></p>
     <form method="post" action="<?php p($_['create']); ?>">
         <label><?php p($l->t('Device name')); ?>
@@ -17,11 +23,17 @@
         <button type="submit"><?php p($l->t('Connect reader')); ?></button>
     </form>
     <p><?php p($l->t('Disconnecting a device removes its Library access. Revoke its app password in Security settings to disconnect it from Nextcloud.')); ?></p>
-    <h3><?php p($l->t('KOReader progress sync')); ?></h3>
+    </section>
+    <section class="library-reader-setup" aria-labelledby="library-koreader-setup-title">
+    <h3 id="library-koreader-setup-title"><?php p($l->t('KOReader progress sync')); ?></h3>
     <p><?php p($l->t('Use a separate login for each device. In KOReader choose Progress sync, set the custom sync server, then log in. Use binary document matching.')); ?></p>
-    <label><?php p($l->t('Custom sync server')); ?>
-        <input type="url" readonly size="48" value="<?php p($_['syncServer']); ?>">
-    </label>
+    <div class="library-settings-copy">
+        <label for="library-sync-url"><?php p($l->t('Custom sync server')); ?></label>
+        <input type="url" id="library-sync-url" readonly value="<?php p($_['syncServer']); ?>">
+        <button type="button" class="button secondary" data-library-copy="library-sync-url" data-copied="<?php p($l->t('Copied')); ?>"
+            data-copy-manual="<?php p($l->t('Select and copy the URL.')); ?>"><?php p($l->t('Copy URL')); ?></button>
+        <span role="status"></span>
+    </div>
     <form method="post" action="<?php p($_['create']); ?>" data-ko-create>
         <input type="hidden" name="adapter" value="koreader">
         <label><?php p($l->t('KOReader device name')); ?><input name="label" required maxlength="80" autocomplete="off"></label>
@@ -52,6 +64,7 @@
         </ul>
         <?php if ($_['next']): ?><a href="<?php p($_['next']); ?>"><?php p($l->t('More books')); ?></a><?php endif; ?>
     </details>
+    </section>
     <details>
         <summary><?php p($l->t('What each reader can sync')); ?></summary>
         <dl>

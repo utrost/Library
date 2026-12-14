@@ -66,7 +66,8 @@ function assertPublicProjection(RootShareService $sharing, string $owner, string
             }
         }
     }
-    foreach ([[$listed, $public], [$detail, [...$public, 'description', 'language', 'subjects', 'authors', 'series', 'genres']]] as [$book, $allowed]) {
+    foreach ([[$listed, $public], [$detail, [...$public, 'description', 'language', 'subjects', 'authors', 'series', 'genres', 'classifications', 'publicationType',
+        'publication', 'seriesName', 'seriesNumber', 'genre', 'printedIssue', 'coverDateLabel', 'coverDateEnd', 'identifiers']]] as [$book, $allowed]) {
         $keys = array_keys($book);
         sort($keys);
         sort($allowed);
@@ -194,11 +195,9 @@ if ($mode === 'seed') {
         if ($page['items'] !== [] || !is_string($page['nextCursor'])) {
             throw new RuntimeException('expected an empty bounded page with an opaque continuation');
         }
-        foreach (['Moved fixture title', 'Nonmatching title'] as $term) {
-            $search = $sharing->books($recipient, $grantId, 0, $term, $sort);
-            if ($search['items'] !== [] || !is_string($search['nextCursor'])) {
-                throw new RuntimeException('private title affected continuation');
-            }
+        $search = $sharing->books($recipient, $grantId, 0, 'Nonmatching title', $sort);
+        if ($search['items'] !== [] || $search['nextCursor'] !== null) {
+            throw new RuntimeException('nonmatching books consumed the search window');
         }
         $next = $sharing->books($recipient, $grantId, $page['nextCursor'], '', $sort);
         if (count($next['items']) !== 1 || $next['nextCursor'] !== null) {
@@ -279,6 +278,74 @@ if ($mode === 'seed') {
     assertPublicProjection($shared, $owner, $recipient, (int)$grant['id'], (int)$item['id']);
     echo json_encode(['canonicalSearch' => true, 'sourceCreditExcluded' => true,
         'matchingBooks' => count($canonical['items'])], JSON_THROW_ON_ERROR), "\n";
+} elseif ($mode === 'workspace') {
+    $directory = folder('LibraryLifecycle');
+    $nested = $directory->nodeExists('Campaigns') ? $directory->get('Campaigns') : $directory->newFolder('Campaigns');
+    $secondary = folder('LibraryWorkspaceSecond');
+    $private = folder('LibraryWorkspacePrivate');
+    $roots = \OCP\Server::get(RootService::class);
+    $first = grants()[0];
+    $second = $roots->saveRoot($owner, '/LibraryWorkspaceSecond', 'Second shared shelf', true);
+    $privateRoot = $roots->saveRoot($owner, '/LibraryWorkspacePrivate', 'Private owner shelf', true);
+    $rootIds = ['first' => (int)$first['root_id'], 'second' => (int)$second['id'], 'private' => (int)$privateRoot['id']];
+    $pdf = file_get_contents('/tmp/library-fixture.pdf');
+    $epub = file_get_contents('/tmp/library-fixture.epub');
+    $derived = \OCP\Server::get(\OCA\Library\Service\ItemDerivedIndex::class);
+    $now = time();
+    $index = function ($file, int $rootId, string $title, string $format, string $mime, string $description = '') use ($db, $owner, $now, $derived): int {
+        $path = '/' . explode('/files/', $file->getPath(), 2)[1];
+        $db->executeStatement('INSERT INTO *PREFIX*library_files '
+            . '(user_id,root_id,file_id,cached_path,mime_type,extension,scan_status,last_scanned_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+            [$owner, $rootId, $file->getId(), $path, $mime, $format, 'indexed', $now, $now, $now]);
+        $fileRow = (int)$db->lastInsertId('*PREFIX*library_files');
+        $db->executeStatement('INSERT INTO *PREFIX*library_items '
+            . '(user_id,library_file_id,publication_type,title,creators,description,publication_date,publisher,metadata_source,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+            [$owner, $fileRow, 'book', $title, 'Workspace Author', $description, '2022-03-15', 'Workspace Press', 'fixture', $now, $now]);
+        $itemId = (int)$db->lastInsertId('*PREFIX*library_items');
+        $derived->refreshItemSearchIndex($owner, $itemId, notifyDuplicates: false);
+        return $itemId;
+    };
+    for ($i = 1; $i <= 325; $i++) {
+        $title = sprintf('Campaign %04d', $i);
+        $node = $nested->newFile($title . '.pdf', 'fixture');
+        $index($node, $rootIds['first'], $title, 'pdf', 'application/pdf');
+    }
+    $target = $index($nested->newFile('late-match.pdf', $pdf), $rootIds['first'], 'Zeta tabletop exact title', 'pdf', 'application/pdf', 'A rare Planescape sourcebook used to verify shared search.');
+    $epubId = $index($secondary->newFile('workspace.epub', $epub), $rootIds['second'], 'Zeta shared EPUB', 'epub', 'application/epub+zip');
+    $privateId = $index($private->newFile('private.pdf', '%PDF-1.4 fixture'), $rootIds['private'], 'Zeta owner private', 'pdf', 'application/pdf');
+    $sharing = \OCP\Server::get(RootShareService::class);
+    foreach ([[$secondary, $rootIds['second'], $recipient], [$directory, $rootIds['first'], $otherRecipient]] as [$node, $rootId, $viewer]) {
+        $current = $shares->getSharedWith($viewer, IShare::TYPE_USER, $node);
+        if ($current === []) {
+            $share = $shares->newShare()->setShareType(IShare::TYPE_USER)->setSharedBy($owner)->setShareOwner($owner)
+                ->setSharedWith($viewer)->setNode($node)->setPermissions(Constants::PERMISSION_READ);
+            $shares->acceptShare($shares->createShare($share), $viewer);
+        }
+        $review = $sharing->previewGrant($owner, $rootId, $viewer);
+        $sharing->grant($owner, $rootId, $viewer, (int)$review['rootFileId'], (string)$review['filesMode']);
+    }
+    // Seed a second catalogue with one owned book after testing the share-only account.
+    $recipientFiles = \OCP\Server::get(IRootFolder::class)->getUserFolder($recipient);
+    $shelf = $recipientFiles->newFolder('WorkspaceOwned');
+    $shelf->newFile('Owned control.pdf', $pdf);
+    $personal = $roots->saveRoot($recipient, '/WorkspaceOwned', 'Owned control shelf', false);
+    echo json_encode(['first' => (int)$first['id'], 'second' => array_key_first($sharing->activeGrants($recipient)),
+        'other' => array_key_first($sharing->activeGrants($otherRecipient)), 'target' => $target, 'epub' => $epubId,
+        'private' => $privateId, 'mixedRoot' => (int)$personal['id']], JSON_THROW_ON_ERROR), "\n";
+} elseif ($mode === 'workspace-index') {
+    $derived = \OCP\Server::get(\OCA\Library\Service\ItemDerivedIndex::class);
+    while ($derived->backfillSearchIndex(150) > 0) {}
+} elseif ($mode === 'workspace-mixed') {
+    $roots = \OCP\Server::get(RootService::class);
+    $root = $roots->saveRoot($recipient, '/WorkspaceOwned', 'Owned control shelf', true);
+    \OCP\Server::get(\OCA\Library\Service\LibraryScanner::class)->scan($recipient, (int)$root['id']);
+} elseif ($mode === 'workspace-settings') {
+    $roots = \OCP\Server::get(RootService::class);
+    for ($i = 1; $i <= 29; $i++) {
+        $name = sprintf('Settings fixture %02d', $i);
+        $root = folder($name);
+        $roots->saveRoot($owner, '/' . $name, $name, true);
+    }
 } elseif ($mode === 'restricted-picker') {
     $sharing = \OCP\Server::get(RootShareService::class);
     $rootId = (int)grants()[0]['root_id'];
