@@ -39,5 +39,9 @@ onMounted(() => load())
   </section>
 </template>
 <style scoped>
-.health-links { display:flex; flex-wrap:wrap; gap:.75rem; } .personal-home section { margin-block: 1.5rem; } h3 { margin-block: .75rem; } .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 1rem; } article { min-width: 0; overflow-wrap: anywhere; } article a { display:flex; flex-direction:column; gap:.5rem; } article img { height: 150px; max-width: 100%; object-fit: contain; align-self: start; } article p { color: var(--color-text-maxcontrast); font-size: .9em; } a { color:var(--color-primary-element); text-decoration:underline; } form { padding: 1rem; border:1px solid var(--color-border); border-radius:8px; } label { display:inline-flex; align-items:center; gap:.5rem; margin:.5rem; } select { max-width:100%; }
+.health-links { display:flex; flex-wrap:wrap; gap:.75rem; } .personal-home section { margin-block: 1.5rem; } h3 { margin-block: .75rem; } .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 130px), 1fr)); gap: 1rem; } article { min-width: 0; overflow-wrap: anywhere; } article a { display:flex; flex-direction:column; gap:.5rem; } article img { height: 150px; max-width: 100%; object-fit: contain; align-self: start; } article p { color: var(--color-text-maxcontrast); font-size: .9em; } a { color:var(--color-primary-element); text-decoration:underline; } form { padding: 1rem; border:1px solid var(--color-border); border-radius:8px; } label { display:inline-flex; align-items:center; gap:.5rem; margin:.5rem; } select { max-width:100%; }
+/* Keep the compact Home preview on phones and smaller desktops. */
+@container (max-width: 72rem) {
+  .cards > article:nth-child(n + 9) { display: none; }
+}
 </style>

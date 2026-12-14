@@ -167,6 +167,12 @@ scripts:
     file: tests/gui/details/author-browser.spec.ts
     command: npm run test:gui -- tests/gui/details/author-browser.spec.ts
 
+  home-shelf-layout:
+    description: Verify Home cover columns, sidebar reflow and long titles across ultrawide and narrow viewports.
+    tags: [home, layout, desktop, regression]
+    file: tests/gui/catalogue/home-shelf-layout.spec.ts
+    command: npm run test:gui -- tests/gui/catalogue/home-shelf-layout.spec.ts
+
   catalogue-list-layout:
     description: Measure cover proportions and table overflow on desktop and mobile.
     tags: [catalogue, layout, mobile, regression]
