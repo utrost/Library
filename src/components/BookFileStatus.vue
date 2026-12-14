@@ -18,7 +18,7 @@ const syncLink = computed(() => {
   return url.href
 })
 const states = {
-  queued: 'Queued', pending: 'Queued', ready: 'Ready', applied: 'Applied', unchanged: 'Already in sync',
+  fields_needed: 'Choose fields for this earlier edit', queued: 'Queued', pending: 'Queued', ready: 'Ready', applied: 'Applied', unchanged: 'Already in sync',
   conflict: 'Needs review', changed: 'Changed since preview', unsupported: 'Unsupported or unavailable',
   failed: 'Failed', skipped: 'Skipped', paused: 'Paused', restored: 'Original restored',
   restore_pending: 'Restoring', restore_failed: 'Restore needs attention', recovery_required: 'Recovery required',
