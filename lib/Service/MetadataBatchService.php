@@ -231,7 +231,7 @@ final class MetadataBatchService {
                     $original=$row['receipt']['cover']['before'];
                     $content=$original===null ? null : $this->covers()->read($uid,$job['id'],$original);
                 }
-                $this->items->updateItem($uid,$itemId,$row['receipt']['before'],$row['receipt']['afterRevision'],null,$row['receipt']['beforeSources']);
+                $this->items->updateItem($uid,$itemId,$row['receipt']['before'],$row['receipt']['afterRevision'],null,$row['receipt']['beforeSources'], 'undo', historySource: ['operationId'=>$job['id'], 'provider'=>$row['receipt']['provider']]);
                 if (isset($row['receipt']['cover'])) $this->restoreCover($uid,$itemId,$content,$original['mime'] ?? null,$row['receipt']['cover']['beforeSource'] ?? null,$row['receipt']['cover']['beforeUrl'] ?? '');
                 $row['status']='undone'; $row['receipt']['undoneAt']=time();
             } elseif ($action==='apply') {
@@ -484,7 +484,7 @@ final class MetadataBatchService {
                 $identifier['source']='provider:'.$provider; $identifier['userEdited']=true; return $identifier;
             },IdentifierService::normalizeIdentifierList($changes['identifiers'],'user',true));
         }
-        $this->items->updateItem($uid,$row['id'],$changes,$current['metadataRevision'],$links,$sources);
+        $this->items->updateItem($uid,$row['id'],$changes,$current['metadataRevision'],$links,$sources, historySource: ['operationId'=>$job['id'], 'provider'=>$provider]);
         if ($cover) $this->restoreCover($uid,$row['id'],$content,$row['cover']['image']['mime'],'provider:'.$provider);
         $after=$this->items->findItem($uid,$row['id']);
         (new ProviderHistory($this->db))->record($uid,$row['id'],$provider,$row['query'],$before || $cover ? 'catalogue_saved' : 'no_change',false,$row['editionId'],$job['id']);

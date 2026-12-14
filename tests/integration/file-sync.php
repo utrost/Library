@@ -79,6 +79,21 @@ finally { $config->deleteAppValue('library','file_sync_min_free_bytes'); }
 $runs->command($uid,$run,'resume');
 $done=finish($run);
 check(($done['counts']['applied']??0)===2,'paired apply '.json_encode(array_column($done['rows'],'reason')));
+$changeHistory = Server::get(\OCA\Library\Service\ChangeHistoryService::class);
+function eventsFor(string $run, int $item, string $kind, string $outcome): array {
+    global $changeHistory, $uid;
+    return array_values(array_filter($changeHistory->page($uid,$item)['rows'], static function(array $row) use ($run,$kind,$outcome): bool {
+        $source = $row['changes']['source'];
+        return $row['kind'] === $kind && ($source['runId'] ?? null) === $run && $source['outcome'] === $outcome;
+    }));
+}
+$writes = eventsFor($run, $ids['pdf'], 'source_write', 'applied');
+$formats = array_column(array_column(array_column($writes,'changes'),'source'),'format');
+sort($formats);
+check($formats === ['opf','pdf'], 'verified PDF and OPF writes have distinct receipts');
+check(count(eventsFor($run,$ids['pdf'],'file_check','conflict')) >= 1, 'conflict retains observed and proposed values');
+check($runs->detail($uid,$run,1,'',$ids['pdf'])['rows'][0]['item'] === $ids['pdf'], 'focused review opens the affected book');
+check($changeHistory->page('other-history-owner',$ids['pdf'])['rows'] === [], 'other account cannot read file history');
 check(str_contains($folder->get('journal.opf')->getContent(),'fixture:untouched'),'unrelated sidecar XML preserved');
 $again=finish($runs->create($uid,[],$selection));
 check(($again['counts']['unchanged']??0)===2,'second preview has zero file writes '.json_encode(array_column($again['rows'],'reason')));
@@ -168,8 +183,16 @@ check(queueSavedEdit($epubId, ['title' => 'First queued title']), 'saved title e
 $editId = editRun()[0]['id'];
 check(queueSavedEdit($epubId, ['title' => 'Latest queued title', 'publisher' => 'Queued Publisher']), 'second approved edit enters queue');
 check(array_column(editRun(), 'id') === [$editId] && $source->getContent() === $original, 'pending edits coalesce without writing during save');
+$latestEdit = $changeHistory->page($uid,$epubId)['rows'][0];
+check($latestEdit['changes']['requestedRun'] === $editId, 'edit records its requested sync before the worker runs');
 $queued = finish($editId);
 check(($queued['counts']['applied'] ?? 0) === 1 && count($queued['rows'][0]['destinations']) === 1, 'matching catalogue and file baseline applies automatically '.json_encode(array_column($queued['rows'], 'reason')));
+$writes = eventsFor($editId,$epubId,'source_write','applied');
+check(count($writes) === 1,'one verified outcome for a coalesced edit');
+$editEvent = $writes[0]['changes']['source']['catalogueEventId'];
+$rows = array_column($changeHistory->page($uid,$epubId)['rows'],null,'id');
+check($rows[$editEvent]['changes']['after']['title'] === 'Latest queued title'
+    && $rows[$editEvent]['changes']['fileOutcomes']['epub']['eventId'] === $writes[0]['id'], 'verified file write links to exact committed edit');
 $content = $folder->get('book.epub')->getContent();
 check($content !== $original && $queued['rows'][0]['destinations'][0]['after']['title'] === ['Latest queued title'], 'worker writes the latest approved value');
 
@@ -239,4 +262,12 @@ function scanRootExisting($folder): array {
     foreach ($rows as $row) $result[basename($row['cached_path'])] = (int)$row['id'];
     return $result;
 }
+// Keep cursors, expiry and restored evidence independent of file action authority.
+for ($i=0;$i<32;$i++) $changeHistory->record($uid,$epubId,'manual',['title'=>'Earlier'],['title'=>"Revision $i"]);
+$firstPage=$changeHistory->page($uid,$epubId);
+$secondPage=$changeHistory->page($uid,$epubId,$firstPage['next']);
+check(count($firstPage['rows'])===30 && $secondPage['rows'] && !array_intersect(array_column($firstPage['rows'],'id'), array_column($secondPage['rows'],'id')), '30-entry history cursor has no overlap');
+$expired=$firstPage['rows'][0]['id'];
+$db->executeStatement('UPDATE *PREFIX*library_change_history SET expires_at=? WHERE user_id=? AND id=?',[time()-1,$uid,$expired]);
+check(!in_array($expired,array_column($changeHistory->page($uid,$epubId)['rows'],'id'),true), 'expired history is hidden before cleanup');
 echo "file_sync_fixture_passed\n";

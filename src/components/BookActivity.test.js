@@ -47,7 +47,7 @@ it('does not refresh a different book when an earlier Undo finishes late', async
     : Promise.resolve(path.endsWith('/history') ? history : notes))
   const wrapper = mount(BookActivity, { props: { section: 'history', itemId: 1, requestToken: 'fixture', onChanged: changed }, global: { stubs: { LookupReceipts: true } } })
   await open(wrapper)
-  await wrapper.findAll('button').find(button => button.text() === 'Undo').trigger('click')
+  await wrapper.findAll('button').find(button => button.text() === 'Undo catalogue edit').trigger('click')
   await wrapper.setProps({ itemId: 2 })
   finishUndo({ undone: true }); await flushPromises()
   expect(changed).not.toHaveBeenCalled()

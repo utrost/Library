@@ -6,7 +6,7 @@ use OCA\Library\WriteBack\ProviderPatch;
 use OCP\IDBConnection;
 
 final class ProviderFileQueue {
-    public function __construct(private IDBConnection $db,private WriteBackService $writer, private ?WorkerQueue $workQueue = null) {}
+    public function __construct(private IDBConnection $db,private WriteBackService $writer, private ?WorkerQueue $workQueue = null, private ?ChangeHistoryService $history = null) {}
 
     /** Caller holds the transaction committing the catalogue receipt. */
     public function enqueue(string $uid,array $row): string {
@@ -53,7 +53,21 @@ final class ProviderFileQueue {
             $code=$error->getMessage();
             $reason=in_array($code,['backup_limit','source_changed','metadata_changed','protected_epub','protected_pdf','unsupported_epub','unsupported_pdf','complex_metadata','preview_expired','storage_not_supported','not_found','recovery_required'],true) ? $code : 'write_failed';
         }
-        $this->db->executeStatement("UPDATE *PREFIX*library_provider_files SET status=?,reason=? WHERE id=? AND status='pending' AND wake_at=?",[$status,$reason,$row['id'],$lease]);
+        $this->db->beginTransaction();
+        try {
+            $logFailure = $status === 'failed' && isset($intent) && ($intent['historyFailure'] ?? null) !== $reason;
+            if ($logFailure) $intent['historyFailure'] = $reason;
+            $updated = $this->db->executeStatement("UPDATE *PREFIX*library_provider_files SET status=?,reason=?,payload=? WHERE id=? AND status='pending' AND wake_at=?",
+                [$status,$reason,$logFailure ? json_encode($intent,JSON_THROW_ON_ERROR) : $row['payload'],$row['id'],$lease]);
+            if ($updated && $logFailure) {
+                $this->history?->sourceWrite($row['user_id'], (int)$row['item_id'], $row['id'], 'failed', [],
+                    ['provider'=>$row['provider'], 'revision'=>$intent['revision'], 'reason'=>$reason], 'file_check');
+            }
+            $this->db->commit();
+        } catch (\Throwable $error) {
+            $this->db->rollBack();
+            throw $error;
+        }
         return true;
     }
 }
