@@ -45,7 +45,19 @@ final class CurationController extends Controller {
     #[NoAdminRequired]
     public function undo(int $itemId): JSONResponse { return $this->respond(function($uid) use($itemId) { $this->access->require($uid,$itemId);$this->history->undo($uid,$itemId,(int)$this->request->getParam('eventId',0),$this->items);return ['undone'=>true]; }); }
     #[NoAdminRequired]
-    public function notes(int $itemId): JSONResponse { return $this->respond(function($uid) use($itemId) { return ['capabilities'=>$this->notes->capabilities($this->session->getUser(),$this->apps),'notes'=>match($this->text('action',16)) { 'create'=>$this->notes->create($uid,$itemId),'attach'=>$this->notes->attach($uid,$itemId,(int)$this->request->getParam('fileId',0)),'detach'=>$this->notes->detach($uid,$itemId,(int)$this->request->getParam('fileId',0)),default=>$this->notes->list($uid,$itemId) }]; }); }
+    public function notes(int $itemId): JSONResponse {
+        return $this->respond(function (string $uid) use ($itemId): array {
+            $grant = max(0, (int)$this->request->getParam('grant', 0));
+            $fileId = (int)$this->request->getParam('fileId', 0);
+            $notes = match ($this->text('action', 16)) {
+                'create' => $this->notes->create($uid, $itemId, $grant),
+                'attach' => $this->notes->attach($uid, $itemId, $fileId, $grant),
+                'detach' => $this->notes->detach($uid, $itemId, $fileId, $grant),
+                default => $this->notes->list($uid, $itemId, $grant),
+            };
+            return ['capabilities' => $this->notes->capabilities($this->session->getUser(), $this->apps), 'notes' => $notes];
+        });
+    }
     #[NoAdminRequired]
     public function noteFiles(): JSONResponse { return $this->respond(fn($uid)=>$this->notes->browse($uid,$this->text('path'))); }
     #[NoAdminRequired]

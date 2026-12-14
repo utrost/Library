@@ -58,7 +58,7 @@ final class FixedReaderController extends Controller {
     public function show(int $itemId, int $grant = 0, string $readerReturnTo = ''): TemplateResponse|JSONResponse {
         try {
             $lease = $this->sources->lease($this->uid(), $itemId, $grant);
-            $back = $grant ? $this->urls->linkToRoute('library.root_share.show', ['grantId'=>$grant]) : $this->urls->linkToRoute('library.page.index');
+            $back = $grant ? $this->urls->linkToRoute('library.page.index', ['share' => $grant]) : $this->urls->linkToRoute('library.page.index');
             if (str_starts_with($readerReturnTo, '/') && !str_starts_with($readerReturnTo, '//') && strlen($readerReturnTo) <= 4096
                 && !preg_match('/[[:cntrl:]\\\\]/', $readerReturnTo) && parse_url($readerReturnTo, PHP_URL_PATH) === parse_url($back, PHP_URL_PATH)) $back = $readerReturnTo;
             $uid = $this->uid();

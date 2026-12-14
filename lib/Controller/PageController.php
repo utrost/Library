@@ -31,9 +31,9 @@ use OCA\Library\Http\ReviewQueryPolicy;
 use Throwable;
 
 class PageController extends Controller {
-    private const APP_VERSION = '0.5.0';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-5-0-responsive-home-v36';
-    public const VUE_STYLE_ASSET = 'library-vue-0-5-0-responsive-home-v36';
+    private const APP_VERSION = '0.5.1-rc.1';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-5-1-rc-1-shared-settings-v37';
+    public const VUE_STYLE_ASSET = 'library-vue-0-5-1-rc-1-shared-settings-v37';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -74,6 +74,7 @@ class PageController extends Controller {
         private ?\OCA\Library\Service\FilingJobs $filingJobs = null,
         private ?\OCA\Library\Service\BrowserPdfCover $browserPolicy = null,
         private ?ShelfCountSnapshot $shelfCounts = null,
+        private ?\OCA\Library\Service\SharedCatalogue $shared = null,
     ) {
         parent::__construct($appName, $request);
         $this->clock = $clock ?? new MonotonicClock();
@@ -96,6 +97,7 @@ class PageController extends Controller {
         $showHome = (string)$this->request->getParam('home', '0') === '1';
         $showShelves = (string)$this->request->getParam('shelves', '0') === '1';
         $detailsId = (string)$this->request->getParam('details', '');
+        $detailsGrant = max(0, (int)$this->request->getParam('grant', 0));
         if ((string)$this->request->getParam('authors', '0') === '1' || (string)$this->request->getParam('series', '0') === '1' || (string)$this->request->getParam('genres', '0') === '1' || (string)$this->request->getParam('duplicates', '0') === '1' || (string)$this->request->getParam('lists', '0') === '1' || (string)$this->request->getParam('infer', '0') === '1' || $detailsId !== '' || (string)$this->request->getParam('curation', '0') === '1' || (string)$this->request->getParam('metadataLookup', '0') === '1') {
             $catalogueUrl = $this->urlGenerator->linkToRoute('library.page.index');
             $language = $this->l10nFactory->findLanguage(Application::APP_ID);
@@ -114,13 +116,23 @@ class PageController extends Controller {
                 $surface = 'inference';
             }
             $this->initialState->provideInitialState('catalogue', [
-                'surface' => $surface, 'detailsId' => $detailsId, 'items' => [], 'activeFilters' => (object)[], 'cataloguePagination' => (object)[],
+                'surface' => $surface, 'detailsId' => $detailsId, 'detailsGrant' => $detailsGrant,
+                'rootCount' => count($this->rootService->listRoots($userId)),
+                'enabledRootCount' => count($this->rootService->listEnabledRoots($userId)),
+                'sharedShelfCount' => count($this->sharedGrants($userId)), 'items' => [], 'activeFilters' => (object)[], 'cataloguePagination' => (object)[],
                 'language' => $language, 'direction' => $this->l10nFactory->getLanguageDirection($language),
                 'catalogueRootUrl' => $catalogueUrl,
                 'homeUrl' => $catalogueUrl . '?home=1', 'shelvesUrl' => $catalogueUrl . '?shelves=1',
                 'settingsUrl' => $this->urlGenerator->linkToRoute('settings.PersonalSettings.index', ['section' => 'library']),
             ]);
-            return $this->catalogueTemplateResponse();
+            $response = $this->catalogueTemplateResponse();
+            if ($surface === 'details' && $detailsGrant > 0) {
+                $response->addHeader('Cache-Control', 'private, no-store');
+                if (!ctype_digit($detailsId) || !($this->shared?->canReadBook($userId, $detailsGrant, (int)$detailsId) ?? false)) {
+                    $response->setStatus(404);
+                }
+            }
+            return $response;
         }
         $this->initialState->provideInitialState(
             'catalogue',
@@ -141,6 +153,12 @@ class PageController extends Controller {
         $parent = (string)$this->request->getParam('parent', '');
         $limit = max(1, min(100, (int)$this->request->getParam('limit', '100')));
         $offset = max(0, (int)$this->request->getParam('offset', '0'));
+        $grant = max(0, (int)$this->request->getParam('grant', 0));
+        if ($grant > 0) {
+            $page = $this->shared?->folders($userId, $grant, $parent, $limit, $offset) ?? ['items' => [], 'hasMore' => false];
+            return new JSONResponse(['nodes' => $page['items'], 'hasMore' => $page['hasMore'],
+                'nextOffset' => $offset + count($page['items'])], 200, ['Cache-Control' => 'private, no-store']);
+        }
         $page = $userId !== '' && $rootId > 0
             ? $this->itemService->shelfChildren($userId, $rootId, $parent, $limit, $offset)
             : ['nodes' => [], 'hasMore' => false, 'nextOffset' => $offset];
@@ -233,6 +251,9 @@ class PageController extends Controller {
         $userId = $user !== null ? $user->getUID() : '';
         if ((string)$this->request->getParam('hydrate', '0') === 'total') {
             $filters = $this->catalogueFiltersFromRequest();
+            if ($this->usesSharedCatalogue($userId, $filters)) {
+                return new JSONResponse(['total' => null], 200, ['Cache-Control' => 'private, no-store']);
+            }
             if ($filters['tag'] !== '') {
                 $filters['taggedFileIds'] = $this->fileTagService->fileIdsForExactVisibleTag($filters['tag']);
             }
@@ -244,7 +265,7 @@ class PageController extends Controller {
             foreach ($shelves as &$shelf) $shelf['url'] = $catalogueRootUrl . '?' . http_build_query(['shelf' => $shelf['shelf']]);
             unset($shelf);
             return new JSONResponse([
-                'homeShelves' => $shelves,
+                'homeShelves' => [...$this->sharedShelves($userId), ...$shelves],
                 'needsAttentionCount' => $userId === '' ? 0 : $this->itemService->countCatalogue($userId, ['needsMetadata' => '1']),
             ]);
         }
@@ -253,7 +274,7 @@ class PageController extends Controller {
             $tree = $userId === '' ? [] : ($this->shelfCounts?->refresh($userId) ?? $this->itemService->shelfTree($userId, 200));
             foreach ($tree as &$node) $node['url'] = $catalogueRootUrl . '?' . http_build_query(['folder' => $node['path']]);
             unset($node);
-            return new JSONResponse(['shelfTree' => $tree]);
+            return new JSONResponse(['shelfTree' => [...$tree, ...$this->sharedShelves($userId)]]);
         }
         if ((string)$this->request->getParam('hydrate', '0') === 'counts') {
             return new JSONResponse([
@@ -261,7 +282,21 @@ class PageController extends Controller {
                 'smartViewCountsPending' => ['scanner-conflicts'],
             ]);
         }
-        return new JSONResponse($this->buildCatalogueState($userId, [], [], 'catalogue_api'));
+        $state = $this->buildCatalogueState($userId, [], [], 'catalogue_api');
+        return new JSONResponse($state, 200, $state['sharedCatalogue'] ? ['Cache-Control' => 'private, no-store'] : []);
+    }
+
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function genreSuggestions(): JSONResponse {
+        $uid = $this->userSession->getUser()?->getUID() ?? '';
+        $filters = $this->catalogueFiltersFromRequest();
+        $selectedId = max(0, (int)$this->request->getParam('selectedId', 0));
+        $term = trim((string)$this->request->getParam('search', ''));
+        $result = $uid !== '' && $this->shared !== null
+            ? $this->shared->genreSuggestions($uid, $this->sharedGrants($uid), $filters, $term, $selectedId)
+            : ['genres' => [], 'selectedGenre' => null];
+        return new JSONResponse($result, 200, ['Cache-Control' => 'private, no-store']);
     }
 
     #[NoAdminRequired]
@@ -272,6 +307,11 @@ class PageController extends Controller {
         $query = trim((string)$this->request->getParam('publicationSearch', ''));
         $filters = $this->catalogueFiltersFromRequest();
         unset($filters['publication']);
+        if ($this->usesSharedCatalogue($userId, $filters)) {
+            return new JSONResponse(['publications' => $this->shared->suggestions(
+                $userId, $this->sharedGrants($userId), $filters, 'publication', $query,
+            )], 200, ['Cache-Control' => 'private, no-store']);
+        }
 
         return new JSONResponse([
             'publications' => $userId === '' || mb_strlen($query) < 3
@@ -288,6 +328,11 @@ class PageController extends Controller {
         $query = trim((string)$this->request->getParam('creatorSearch', ''));
         $filters = $this->catalogueFiltersFromRequest();
         unset($filters['creator']);
+        if ($this->usesSharedCatalogue($userId, $filters)) {
+            return new JSONResponse(['creators' => $this->shared->suggestions(
+                $userId, $this->sharedGrants($userId), $filters, 'creator', $query,
+            )], 200, ['Cache-Control' => 'private, no-store']);
+        }
 
         return new JSONResponse([
             'creators' => $userId === '' || mb_strlen($query) < 3 ? [] : $this->itemService->creatorSuggestions($userId, $filters, $query, 20),
@@ -302,6 +347,11 @@ class PageController extends Controller {
         $query = trim((string)$this->request->getParam('publisherSearch', ''));
         $filters = $this->catalogueFiltersFromRequest();
         unset($filters['publisher']);
+        if ($this->usesSharedCatalogue($userId, $filters)) {
+            return new JSONResponse(['publishers' => $this->shared->suggestions(
+                $userId, $this->sharedGrants($userId), $filters, 'publisher', $query,
+            )], 200, ['Cache-Control' => 'private, no-store']);
+        }
 
         return new JSONResponse([
             'publishers' => $userId === '' || mb_strlen($query) < 3 ? [] : $this->itemService->publisherSuggestions($userId, $filters, $query, 20),
@@ -316,6 +366,11 @@ class PageController extends Controller {
         $query = trim((string)$this->request->getParam('subjectSearch', ''));
         $filters = $this->catalogueFiltersFromRequest();
         unset($filters['subject']);
+        if ($this->usesSharedCatalogue($userId, $filters)) {
+            return new JSONResponse(['subjects' => $this->shared->suggestions(
+                $userId, $this->sharedGrants($userId), $filters, 'subject', $query,
+            )], 200, ['Cache-Control' => 'private, no-store']);
+        }
 
         return new JSONResponse([
             'subjects' => $userId === '' || mb_strlen($query) < 3 ? [] : $this->itemService->subjectSuggestions($userId, $filters, $query, 20),
@@ -330,6 +385,11 @@ class PageController extends Controller {
         $query = trim((string)$this->request->getParam('classificationSearch', ''));
         $filters = $this->catalogueFiltersFromRequest();
         unset($filters['classification']);
+        if ($this->usesSharedCatalogue($userId, $filters)) {
+            return new JSONResponse(['classifications' => $this->shared->suggestions(
+                $userId, $this->sharedGrants($userId), $filters, 'classification', $query,
+            )], 200, ['Cache-Control' => 'private, no-store']);
+        }
 
         return new JSONResponse([
             'classifications' => $userId === '' || mb_strlen($query) < 3 ? [] : $this->itemService->classificationSuggestions($userId, $filters, $query, 20),
@@ -372,6 +432,11 @@ class PageController extends Controller {
         $query = trim((string)$this->request->getParam('yearSearch', ''));
         $filters = $this->catalogueFiltersFromRequest();
         unset($filters['year']);
+        if ($this->usesSharedCatalogue($userId, $filters)) {
+            return new JSONResponse(['years' => $this->shared->suggestions(
+                $userId, $this->sharedGrants($userId), $filters, 'year', $query,
+            )], 200, ['Cache-Control' => 'private, no-store']);
+        }
 
         return new JSONResponse([
             'years' => $userId === '' || mb_strlen($query) < 2 ? [] : $this->itemService->yearSuggestions($userId, $filters, $query, 20),
@@ -457,6 +522,8 @@ class PageController extends Controller {
 
     private function catalogueFiltersFromRequest(): array {
         return [
+            'share' => trim((string)$this->request->getParam('share', '')),
+            'sharedFolder' => trim((string)$this->request->getParam('sharedFolder', '')),
             'q' => trim((string)$this->request->getParam('q', '')),
             'searchScope' => $this->request->getParam('searchScope', '') === 'title_description' && trim((string)$this->request->getParam('q', '')) !== '' ? 'title_description' : '',
             'view' => trim((string)$this->request->getParam('view', 'compact')),
@@ -499,7 +566,13 @@ class PageController extends Controller {
 
     private function buildHomeState(string $userId): array {
         $activeFilters = $this->catalogueFiltersFromRequest();
+        $received = $this->sharedShelves($userId);
         $rows = $userId !== '' ? $this->itemService->homeRows($userId, 12) : ['continueReading' => [], 'recentlyAdded' => []];
+        if ($received !== []) {
+            $opened = $this->shared->query($userId, $this->sharedGrants($userId),
+                ['recentlyOpened' => '1', 'sort' => 'lastOpened'], ['limit' => 12], false)['items'];
+            $rows['continueReading'] = array_slice(array_values(array_column([...$opened, ...$rows['continueReading']], null, 'id')), 0, 12);
+        }
         $allItems = array_values(array_filter(array_merge($rows['continueReading'], $rows['recentlyAdded']),
             static fn(array $item): bool => empty($item['shared'])));
         $tags = $this->fileTagService->tagsForItems($allItems);
@@ -526,7 +599,7 @@ class PageController extends Controller {
                 'continueReading' => $enrichRow($rows['continueReading']),
                 'recentlyAdded' => $enrichRow($rows['recentlyAdded']),
             ],
-            'homeShelves' => [],
+            'homeShelves' => $received, 'sharedShelfCount' => count($received),
             'needsAttention' => [
                 'count' => null,
                 'url' => $catalogueRootUrl . '?needsMetadata=1',
@@ -564,7 +637,8 @@ class PageController extends Controller {
             'activeFilters' => $activeFilters,
             'cataloguePagination' => ['page' => 1, 'limit' => 0, 'total' => 0, 'visible' => 0, 'from' => 0, 'to' => 0, 'previousUrl' => '', 'nextUrl' => ''],
             'shelfSummaries' => [],
-            'shelfTree' => $shelfTree,
+            'shelfTree' => [...$shelfTree, ...$this->sharedShelves($userId)],
+            'sharedShelfCount' => count($this->sharedGrants($userId)), 'rootCount' => count($roots), 'enabledRootCount' => count($roots),
             'shelfCountsPending' => $snapshot['pending'],
             'shelfChildrenUrl' => $this->urlGenerator->linkToRoute('library.page.shelfChildren'),
             'catalogueRootUrl' => $catalogueRootUrl,
@@ -623,37 +697,45 @@ class PageController extends Controller {
         $leanHydration = $surface === 'publication'
             || ($surface === 'catalogue_api' && (string)$this->request->getParam('hydrate', '0') === '1');
         $includeFacets = $surface !== 'index' && !$fastCatalogueApi && !$leanHydration;
-        $catalogue = $userId !== '' ? $this->itemService->queryCatalogue($userId, $activeFilters, $pagination, $includeFacets) : [
+        $sharedCatalogue = $this->usesSharedCatalogue($userId, $activeFilters);
+        $sharedShelves = $this->sharedShelves($userId);
+        $activeShare = null;
+        if ($sharedCatalogue) {
+            $catalogue = $this->shared->query($userId, $this->sharedGrants($userId), $activeFilters, $pagination);
+            foreach ($sharedShelves as $shelf) {
+                if ((string)$shelf['grant'] === $activeFilters['share']) $activeShare = $shelf;
+            }
+        } else {
+            $catalogue = $userId !== '' ? $this->itemService->queryCatalogue($userId, $activeFilters, $pagination, $includeFacets) : [
             'items' => [],
             'total' => 0,
             'hasNext' => false,
             'facets' => ['publicationTypes' => [], 'publishers' => [], 'shelves' => [], 'formats' => [], 'scanStatuses' => ['indexed', 'metadata_error', 'missing'], 'workflowStatuses' => [], 'subjects' => [], 'classifications' => [], 'publications' => [], 'publicationSummaries' => [], 'publicationYears' => [], 'creators' => []],
         ];
+        }
         $durations['catalogue_query_ms'] = $this->clock->elapsedMs($phaseStarted);
-        if ($leanHydration) $catalogue['facets'] = $this->itemService->catalogueAuxiliaryFacets($userId, $activeFilters);
+        if ($leanHydration && !$sharedCatalogue) $catalogue['facets'] = $this->itemService->catalogueAuxiliaryFacets($userId, $activeFilters);
         $items = $catalogue['items'];
         unset($pagination['deferTotal']);
         $pagination['total'] = $catalogue['total'];
-        $pagination['totalPending'] = $pagination['total'] === null;
+        $pagination['totalPending'] = !$sharedCatalogue && $pagination['total'] === null;
         $pagination['visible'] = count($items);
         $pagination['from'] = $items === [] ? 0 : (($pagination['page'] - 1) * $pagination['limit']) + 1;
         $pagination['to'] = $pagination['from'] === 0 ? 0 : $pagination['from'] + $pagination['visible'] - 1;
-        $pagination['previousUrl'] = $pagination['page'] > 1 ? $this->paginationUrl($activeFilters, $pagination, $pagination['page'] - 1, $catalogue['previousCursor'] ?? '') : '';
-        $pagination['nextUrl'] = ($pagination['totalPending'] ? ($catalogue['hasNext'] ?? false) : $pagination['to'] < $pagination['total']) ? $this->paginationUrl($activeFilters, $pagination, $pagination['page'] + 1, $catalogue['nextCursor'] ?? '') : '';
+        $pagination['previousUrl'] = ($sharedCatalogue ? !empty($catalogue['previousCursor']) : $pagination['page'] > 1) ? $this->paginationUrl($activeFilters, $pagination, $pagination['page'] - 1, $catalogue['previousCursor'] ?? '') : '';
+        $pagination['nextUrl'] = ($pagination['total'] === null ? ($catalogue['hasNext'] ?? false) : $pagination['to'] < $pagination['total']) ? $this->paginationUrl($activeFilters, $pagination, $pagination['page'] + 1, $catalogue['nextCursor'] ?? '') : '';
 
         $phaseStarted = $this->clock->now();
-        $fileTagsByFileId = $this->fileTagService->tagsForItems($items);
+        $ownedItems = array_values(array_filter($items, static fn(array $item): bool => empty($item['shared'])));
+        $fileTagsByFileId = $this->fileTagService->tagsForItems($ownedItems);
         $durations['tag_enrichment_ms'] = $this->clock->elapsedMs($phaseStarted);
         $metadataReviewProjection = ($activeFilters['scannerConflicts'] ?? '') === '1'
             || ($activeFilters['weakMetadata'] ?? '') === 'filename';
         $phaseStarted = $this->clock->now();
-        $items = $this->enrichItemsForVue(
-            $userId,
-            $items,
-            $fileTagsByFileId,
-            $metadataReviewProjection,
-            $coverRefreshItemIds,
-        );
+        $ownedItems = array_column($this->enrichItemsForVue(
+            $userId, $ownedItems, $fileTagsByFileId, $metadataReviewProjection, $coverRefreshItemIds,
+        ), null, 'id');
+        $items = array_map(static fn(array $item): array => !empty($item['shared']) ? $item : $ownedItems[$item['id']], $items);
         $durations['projection_ms'] = $this->clock->elapsedMs($phaseStarted);
 
         $phaseStarted = $this->clock->now();
@@ -673,7 +755,14 @@ class PageController extends Controller {
         $direction = $this->l10nFactory->getLanguageDirection($language);
         $state = [
             'surface' => $surface,
-            'facetsDeferred' => $fastCatalogueApi,
+            'sharedCatalogue' => $sharedCatalogue,
+            'sharedShelfCount' => count($sharedShelves),
+            'sharedShelves' => $sharedShelves,
+            'activeShare' => $activeShare,
+            'shelfChildrenUrl' => $this->urlGenerator->linkToRoute('library.page.shelfChildren'),
+            'shareUnavailable' => $activeFilters['share'] !== '' && $activeShare === null,
+            'permissionWindow' => $catalogue['permissionWindow'] ?? false,
+            'facetsDeferred' => $fastCatalogueApi && !$sharedCatalogue,
             'publicationIssueContext' => null,
             ...$pageContext,
             'language' => $language,
@@ -711,7 +800,9 @@ class PageController extends Controller {
             'activeFilters' => $activeFilters,
             'rootCount' => count($roots),
             'enabledRootCount' => count(array_filter($roots, static fn (array $root): bool => (bool)($root['enabled'] ?? false))),
-            'folderTrail' => $this->folderTrail($activeFilters['folder'], $roots, $catalogueRootUrl),
+            'folderTrail' => $activeShare ? $this->shared->folderTrail($activeShare,
+                \OCA\Library\Service\SharedCatalogue::relativeFolder($activeFilters['sharedFolder']) ?? '')
+                : $this->folderTrail($activeFilters['folder'], $roots, $catalogueRootUrl),
             'catalogueRootUrl' => $catalogueRootUrl,
             'homeUrl' => $catalogueRootUrl . '?home=1',
             'shelvesUrl' => $catalogueRootUrl . '?shelves=1',
@@ -862,6 +953,25 @@ class PageController extends Controller {
         return array_intersect_key($item, array_flip($keys));
     }
 
+    private ?array $grants = null;
+
+    private function sharedGrants(string $userId): array {
+        return $this->grants ??= $this->shared?->grants($userId) ?? [];
+    }
+
+    private function sharedShelves(string $userId): array {
+        return $this->shared?->shelves($this->sharedGrants($userId)) ?? [];
+    }
+
+    private function usesSharedCatalogue(string $userId, array $filters): bool {
+        if ($this->shared === null || $userId === '') return false;
+        if ($filters['share'] !== '') return true;
+        // An owned folder breadcrumb is scoped to the owner's Files namespace.
+        return $filters['folder'] === '' && $filters['status'] !== 'missing'
+            && \OCA\Library\Service\SharedCatalogue::canIncludeShared($filters)
+            && $this->sharedGrants($userId) !== [];
+    }
+
     private function normalizeReviewFilter(string $key, mixed $value): string {
         return ReviewQueryPolicy::normalizeReviewValue($key, $value, $this->invalidReviewKeys);
     }
@@ -893,7 +1003,7 @@ class PageController extends Controller {
      */
     private function paginationUrl(array $activeFilters, array $pagination, int $page, string $cursor = ''): string {
         $query = [];
-        foreach (['q', 'searchScope', 'view', 'type', 'publisher', 'publication', 'year', 'creator', 'authorId', 'seriesId', 'genreId', 'format', 'tag', 'shelf', 'folder', 'status', 'ocrQuality', 'ocrDispatch', 'workflowStatus', 'subject', 'classification', 'scannerConflicts', 'starred', 'recentlyOpened', 'markedForDeletion', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'sort'] as $param) {
+        foreach (['q', 'share', 'sharedFolder', 'searchScope', 'view', 'type', 'publisher', 'publication', 'year', 'creator', 'authorId', 'seriesId', 'genreId', 'format', 'tag', 'shelf', 'folder', 'status', 'ocrQuality', 'ocrDispatch', 'workflowStatus', 'subject', 'classification', 'scannerConflicts', 'starred', 'recentlyOpened', 'markedForDeletion', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'sort'] as $param) {
             $value = trim((string)($activeFilters[$param] ?? ''));
             if ($value !== '' && !($param === 'sort' && $value === 'title') && !($param === 'view' && $value === 'compact')) {
                 $query[$param] = $value;

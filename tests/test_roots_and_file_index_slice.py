@@ -87,4 +87,4 @@ def test_settings_root_dto_and_template_include_publication_count():
     assert "publicationCountsByRoot($this->userId)" in settings
     assert "'publicationCount'" in settings
     assert "$root['publicationCount']" in template
-    assert "'%n publication', '%n publications'" in template
+    assert "<td><?php p((int)$root['publicationCount']); ?></td>" in template

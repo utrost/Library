@@ -30,6 +30,7 @@ import { confirmAction } from '../confirm-action.js'
 
 const props = defineProps({
   itemId: { type: String, required: true },
+  shareGrant: { type: Number, default: 0 },
   requestToken: { type: String, required: true },
   catalogueUrl: { type: String, required: true },
 })
@@ -50,7 +51,7 @@ const draft = reactive({})
 const hasIssueMetadata = computed(() => ['magazine', 'journal'].includes(draft.publicationType)
   || [draft, item.value].some(source => source?.printedIssue || source?.coverDateLabel || source?.coverDateEnd))
 const canDownload = computed(() => item.value?.downloadUrl && item.value.scanStatus !== 'missing')
-const canSyncReading = computed(() => item.value && !item.value.markedForDeletionAt && item.value.scanStatus !== 'missing'
+const canSyncReading = computed(() => item.value && !shared.value && !item.value.markedForDeletionAt && item.value.scanStatus !== 'missing'
   && ['epub', 'pdf', 'cbz', 'cbr', 'cb7'].includes(item.value.extension?.toLowerCase()))
 async function searchPublishers(query, signal) {
   const url = new URL(generateUrl('/apps/library/catalogue/publisher-suggestions'), location.origin)
@@ -104,14 +105,33 @@ const openUnavailable = new URLSearchParams(window.location.search).get('openUna
 const { lookupApproval, dirty, needsReload, markSaved, original: originalDraft } = useMetadataDraft(draft)
 const itemId = computed(() => /^[1-9]\d{0,9}$/.test(props.itemId) && Number(props.itemId) <= 2147483647 ? props.itemId : '')
 const itemBase = computed(() => `${props.catalogueUrl.replace(/\/$/, '')}/items/${itemId.value}`)
-const returnContext = computed(() => detailsReturnContext(props.catalogueUrl, window.location.href))
+const shared = computed(() => props.shareGrant > 0)
+function browse(filters = {}) {
+  const values = shared.value ? { share: String(props.shareGrant), ...filters } : filters
+  return `${props.catalogueUrl}?${new URLSearchParams(values)}`
+}
+const returnContext = computed(() => {
+  const source = detailsReturnContext(props.catalogueUrl, window.location.href)
+  return shared.value && !source.hasSource ? { url: browse(), hasSource: true } : source
+})
+const sharedFields = computed(() => {
+  const book = item.value
+  return [
+    [t('library', 'Publication'), book.publication],
+    [t('library', 'Publication date'), book.publicationDate],
+    [t('library', 'Series'), book.canonicalSeries?.length ? '' : book.series],
+    [t('library', 'Part in series'), book.seriesNumber],
+    [t('library', 'Genre'), book.canonicalGenres?.length ? '' : book.genre],
+    ...(book.identifiers || []).map(({ scheme, displayValue }) => [scheme.toUpperCase(), displayValue]),
+  ].filter(([, value]) => value)
+})
 const incoming = computed(() => {
   const source = new URL(returnContext.value.url, window.location.origin)
   const state = readCurationContext(source.search)
   return source.searchParams.get('curation') === '1' && state.tab === 'inbox' && state.filter === 'pending' ? state : null
 })
 const originParams = new URL(returnContext.value.url, window.location.origin).searchParams
-const editingDetails = ref(originParams.get('curation') === '1' || new URLSearchParams(window.location.search).get('edit') === '1')
+const editingDetails = ref(!shared.value && (originParams.get('curation') === '1' || new URLSearchParams(window.location.search).get('edit') === '1'))
 const titleFinding = computed(() => reviewPdfTitle(item.value))
 const expandedSubjects = ref(false)
 const requestedList = new URLSearchParams(location.search).has('addToList')
@@ -221,6 +241,7 @@ function navigateBook(direction) {
   window.removeEventListener('beforeunload', warnUnsaved)
   const url = new URL(props.catalogueUrl, location.origin)
   url.searchParams.set('details', String(target.id))
+  if (target.shareGrant) url.searchParams.set('grant', String(target.shareGrant))
   if (editingDetails.value) url.searchParams.set('edit', '1')
   url.searchParams.set('returnTo', returnContext.value.url)
   url.searchParams.set('navigationFrom', target.returnTo)
@@ -628,6 +649,17 @@ async function load({ silent = false } = {}) {
   if (!silent) loading.value = true
   error.value = ''
   try {
+    if (shared.value) {
+      const url = generateUrl('/apps/library/shares/{grant}/books/{id}/details', { grant: props.shareGrant, id: itemId.value })
+      const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store' })
+      if (!response.ok) {
+        item.value = null
+        throw new Error(t('library', 'Publication not found.'))
+      }
+      item.value = (await response.json()).item
+      context.value = { actions: { star: item.value.preferenceUrl, workflowStatus: item.value.preferenceUrl } }
+      return true
+    }
     const [itemResponse, contextResponse] = await Promise.all([
       fetch(`${itemBase.value}/sidebar`, { credentials: 'same-origin', cache: 'no-store' }),
       fetch(`${itemBase.value}/details-context`, { credentials: 'same-origin', cache: 'no-store' }),
@@ -839,39 +871,44 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
     <p v-if="item?.markedForDeletionAt" role="status" class="library-full-details-feedback">{{ t('library', 'Marked for deletion in Library. The file remains in Nextcloud Files.') }} <button type="button" class="button secondary" :disabled="busy" @click="markBookForDeletion(false)">{{ t('library', 'Undo mark') }}</button></p>
     <template v-if="item && context">
       <header class="library-full-details-hero" :class="{ 'is-editing': editingDetails }" :inert="editorBlocked">
-        <div class="library-full-details-cover" @paste="pastedCover">
+        <div class="library-full-details-cover" @paste="!shared && pastedCover($event)">
           <div class="library-full-details-cover-frame">
             <img :src="`${item.coverUrl}${item.coverUrl.includes('?') ? '&' : '?'}view=${coverRevision}${coverRefreshRequested ? '&refresh=1' : ''}`" alt="">
-            <button type="button" class="library-full-details-cover-paste-target" :disabled="busy" :title="t('library', 'Paste a copied image as cover')" :aria-label="t('library', 'Paste a copied image as cover')" @click="prepareCoverPaste"><span class="library-full-details-cover-paste-cue" aria-hidden="true">⎘</span></button>
-            <div class="library-full-details-cover-tools">
+            <button type="button" v-if="!shared" class="library-full-details-cover-paste-target" :disabled="busy" :title="t('library', 'Paste a copied image as cover')" :aria-label="t('library', 'Paste a copied image as cover')" @click="prepareCoverPaste"><span class="library-full-details-cover-paste-cue" aria-hidden="true">⎘</span></button>
+            <div v-if="!shared" class="library-full-details-cover-tools">
               <button v-if="item.hasManualCover" type="button" :disabled="busy" :title="t('library', 'Revert cover')" :aria-label="t('library', 'Revert cover')" @click="post(context.actions.coverRevert)"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
               <button type="button" :disabled="busy" :title="t('library', 'Refresh cover preview')" :aria-label="t('library', 'Refresh cover preview')" @click="refreshCoverPreview"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6.1 9A7 7 0 0 1 19 7l1 5M4 12l1 5a7 7 0 0 0 12.9-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             </div>
-            <div class="library-full-details-cover-actions">
+            <div v-if="!shared" class="library-full-details-cover-actions">
               <button type="button" class="library-cover-primary-action" :disabled="busy" @click="coverInput?.click()"><span aria-hidden="true">✎</span> {{ t('library', 'Replace cover') }}</button>
             </div>
           </div>
-          <input ref="coverInput" class="library-cover-file-input" type="file" tabindex="-1" aria-hidden="true" accept="image/jpeg,image/png,image/webp" :aria-label="t('library', 'Replace cover')" @change="chooseCover">
+          <input v-if="!shared" ref="coverInput" class="library-cover-file-input" type="file" tabindex="-1" aria-hidden="true" accept="image/jpeg,image/png,image/webp" :aria-label="t('library', 'Replace cover')" @change="chooseCover">
         </div>
         <div class="library-full-details-summary">
           <div class="library-full-details-identity">
             <h1><bdi dir="auto">{{ item.title || t('library', 'Untitled publication') }}</bdi></h1>
             <p v-if="!editingDetails && item.subtitle">{{ item.subtitle }}</p>
             <p v-if="!editingDetails && !item.canonicalAuthors?.length && item.creators"><bdi dir="auto">{{ item.creators }}</bdi></p>
-            <p v-if="!editingDetails && item.canonicalAuthors?.length" class="library-full-details-links"><a v-for="author in item.canonicalAuthors" :key="author.id" :href="`${catalogueUrl}?authors=1&authorId=${author.id}`">{{ author.name }}</a></p>
-            <p v-if="!editingDetails && item.canonicalSeries?.length" class="library-full-details-links"><a v-for="series in item.canonicalSeries" :key="series.id" :href="`${catalogueUrl}?series=1&seriesId=${series.id}`">{{ series.name }}<span v-if="series.part"> · {{ series.part }}</span></a></p>
+            <p v-if="!editingDetails && item.canonicalAuthors?.length" class="library-full-details-links"><a v-for="author in item.canonicalAuthors" :key="author.id" :href="browse(shared ? { authorId: author.id } : { authors: 1, authorId: author.id })">{{ author.name }}</a></p>
+            <p v-if="!editingDetails && item.canonicalSeries?.length" class="library-full-details-links"><a v-for="series in item.canonicalSeries" :key="series.id" :href="browse(shared ? { seriesId: series.id } : { series: 1, seriesId: series.id })">{{ series.name }}<span v-if="series.part"> · {{ series.part }}</span></a></p>
+            <p v-if="shared" class="library-muted">{{ t('library', 'Shared read-only by {owner}', { owner: item.shareOwner }) }} · <a :href="item.shelfUrl">{{ item.shelf }}</a></p>
             <p v-if="!editingDetails && headerFacts.length">{{ headerFacts.join(' · ') }}</p>
           </div>
           <div class="library-full-details-actions">
             <a v-if="!editingDetails" class="button primary" :href="item.readingActivity?.resumeUrl || item.openUrl" target="_blank" rel="noopener" @click="recordOpen">{{ item.readingActivity?.resumeUrl ? t('library', 'Resume reading') : t('library', 'Open') }}</a>
             <button v-if="editingDetails" type="button" class="button secondary" :disabled="busy || dirty" @click="readSummary">{{ t('library', 'View details') }}</button>
-            <button v-else id="library-edit-details" type="button" @click="openEditor()">{{ t('library', 'Edit details') }}</button>
-            <a class="button secondary" href="#library-book-metadata-lookup">{{ t('library', 'Find book details') }}</a>
+            <button v-else-if="!shared" id="library-edit-details" type="button" @click="openEditor()">{{ t('library', 'Edit details') }}</button>
+            <a v-if="!shared" class="button secondary" href="#library-book-metadata-lookup">{{ t('library', 'Find book details') }}</a>
             <a v-if="!editingDetails && canDownload" class="button secondary library-details-wide-action" :href="item.downloadUrl" download>{{ t('library', 'Download source') }}</a>
             <a v-if="!editingDetails && canSyncReading" class="button secondary library-details-wide-action" :href="generateUrl('/apps/library/reading-apps/books/{id}', { id: item.id })">{{ t('library', 'KOReader progress sync') }}</a>
-            <a v-if="!editingDetails && nativeReaderUrl" class="button secondary library-details-wide-action" :href="nativeReaderUrl">{{ t('library', 'Open in {reader}', { reader: 'RustReader' }) }}</a>
+            <a v-if="!shared && !editingDetails && nativeReaderUrl" class="button secondary library-details-wide-action" :href="nativeReaderUrl">{{ t('library', 'Open in {reader}', { reader: 'RustReader' }) }}</a>
             <details v-if="!editingDetails" :open="requestedList" @toggle="listsOpened ||= $event.target.open"><summary>{{ t('library', 'Add to list') }}</summary><AddToList v-if="listsOpened" :item-ids="[Number(itemId)]" :request-token="requestToken" :lists-url="`${catalogueUrl}?lists=1`" /></details>
-            <details><summary>{{ t('library', 'More actions') }}</summary>
+            <a v-if="shared && item.pairingUrl" class="button secondary" :href="item.pairingUrl">{{ t('library', 'KOReader progress sync') }}</a>
+            <a v-if="shared && canDownload" class="button secondary library-details-compact-action" :href="item.downloadUrl" download>{{ t('library', 'Download source') }}</a>
+            <a v-if="shared && item.filesUrl" class="button secondary" :href="item.filesUrl">{{ t('library', 'Show in Files') }}</a>
+            <a v-if="shared && item.nextcloudUrl && item.readingSupported" class="button secondary" :href="item.nextcloudUrl">{{ t('library', 'Open in Nextcloud') }}</a>
+            <details v-if="!shared"><summary>{{ t('library', 'More actions') }}</summary>
               <div class="library-details-more">
                 <a v-if="canDownload" class="button secondary library-details-compact-action" :href="item.downloadUrl" download>{{ t('library', 'Download source') }}</a>
                 <a v-if="canSyncReading" class="button secondary library-details-compact-action" :href="generateUrl('/apps/library/reading-apps/books/{id}', { id: item.id })">{{ t('library', 'KOReader progress sync') }}</a>
@@ -893,16 +930,23 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
           <div v-if="!editingDetails && subjects.length" class="library-full-details-chips">
             <strong>{{ t('library', 'Subjects') }}</strong>
             <a v-for="subject in (expandedSubjects ? subjects : subjects.slice(0, 3))" :key="subject"
-              :href="`${catalogueUrl}?subject=${encodeURIComponent(subject)}`" class="library-full-details-chip"><bdi dir="auto">{{ subject }}</bdi></a>
+              :href="browse({ subject })" class="library-full-details-chip"><bdi dir="auto">{{ subject }}</bdi></a>
             <button v-if="subjects.length > 3" type="button" :aria-expanded="expandedSubjects" @click="expandedSubjects = !expandedSubjects">{{ expandedSubjects ? t('library', 'Show less') : t('library', 'Show all ({count})', { count: subjects.length }) }}</button>
           </div>
-          <p v-if="!editingDetails && reviewList(item.classifications).length"><strong>{{ t('library', 'Classifications') }}</strong> {{ reviewList(item.classifications).join(' · ') }}</p>
+          <div v-if="shared && item.canonicalGenres?.length" class="library-full-details-chips">
+            <strong>{{ t('library', 'Genres') }}</strong>
+            <a v-for="genre in item.canonicalGenres" :key="genre.id" :href="browse({ genreId: genre.id })" class="library-full-details-chip">{{ genre.name }}</a>
+          </div>
+          <div v-if="!editingDetails && reviewList(item.classifications).length" class="library-full-details-chips">
+            <strong>{{ t('library', 'Classifications') }}</strong>
+            <a v-for="classification in reviewList(item.classifications)" :key="classification" :href="browse({ classification })" class="library-full-details-chip">{{ classification }}</a>
+          </div>
           <template v-if="!editingDetails">
             <ReadingCheckpoints v-for="activity in item.readingActivities || (item.readingActivity ? [item.readingActivity] : [])" :key="item.id + activity.reader" :show-resume-link="activity !== item.readingActivity && item.readingActivity?.adapter !== activity.adapter" :state="activity" :base-url="itemBase" :request-token="requestToken" />
           </template>
           <p v-if="coverPasteStatus" class="library-cover-paste-guide" role="status">{{ coverPasteStatus }}</p>
           <div v-if="!editingDetails" class="library-full-details-personal"><button type="button" class="button secondary" :aria-pressed="!!item.starred" :disabled="busy" @click="post(context.actions.star, { starred: item.starred ? '0' : '1' })">{{ item.starred ? '★' : '☆' }} {{ t('library', 'Favorite') }}</button><label>{{ t('library', 'Reading status') }} <select :value="item.workflowStatus || ''" :disabled="busy" @change="post(context.actions.workflowStatus, { workflowStatus: $event.target.value })"><option v-for="status in workflowOptions" :key="status.value" :value="status.value">{{ status.label }}</option></select></label></div>
-          <section v-if="!editingDetails && titleFinding" class="library-title-review">
+          <section v-if="!shared && !editingDetails && titleFinding" class="library-title-review">
             <h2>{{ t('library', 'Review title') }}</h2>
             <p>{{ t('library', 'The embedded PDF title looks like an ISBN.') }} <bdi>{{ item.title }}</bdi></p>
             <p>{{ t('library', 'Filename') }} · <bdi>{{ titleFinding.basename }}</bdi></p>
@@ -912,6 +956,22 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
           </section>
         </div>
       </header>
+      <template v-if="shared">
+        <div class="library-full-details-columns">
+          <section v-if="item.description" class="library-full-details-card">
+            <h2>{{ t('library', 'Description') }}</h2>
+            <p class="library-full-details-description">{{ item.description }}</p>
+          </section>
+          <section v-if="sharedFields.length" class="library-full-details-card">
+            <h2>{{ t('library', 'Book details') }}</h2>
+            <dl class="library-full-details-source-values">
+              <template v-for="([label, value], index) in sharedFields" :key="index"><dt>{{ label }}</dt><dd>{{ value }}</dd></template>
+            </dl>
+          </section>
+        </div>
+        <BookActivity section="notes" :item-id="item.id" :share-grant="shareGrant" :request-token="requestToken" />
+      </template>
+      <template v-else>
       <BookFileStatus v-if="item && context?.fileWrites" :key="item.id" :item-id="item.id" :writes="context.fileWrites"
       :catalogue-url="catalogueUrl" :request-token="requestToken" :revision="item.metadataRevision" :disabled="busy || dirty" />
 
@@ -1089,6 +1149,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
       <WriteBack v-if="editingDetails" :extension="item.extension?.toLowerCase()" :item-id="item.id" :revision="item.metadataRevision" :request-token="requestToken" :disabled="busy || dirty" @changed="load({ silent: true })" />
       <BookActivity v-for="section in ['notes', 'history']" :key="section" :section="section" :item-id="item.id" :revision="item.metadataRevision" :request-token="requestToken" :disabled="busy || dirty" @changed="load({ silent: true })" />
       <details class="library-full-details-card library-full-details-file"><summary>{{ t('library', 'File metadata') }}</summary><dl class="library-full-details-source-values"><dt>{{ t('library', 'Location') }}</dt><dd><a v-if="item.filesUrl" :href="item.filesUrl" :title="t('library', 'Show in Files')"><bdi dir="ltr">{{ item.cachedPath }}</bdi></a><bdi v-else dir="ltr">{{ item.cachedPath }}</bdi></dd><dt>{{ t('library', 'File size') }}</dt><dd :title="exactFileSize">{{ fileSize }}</dd><dt>{{ t('library', 'Format') }}</dt><dd>{{ (item.extension || '').toUpperCase() }}</dd><dt>{{ t('library', 'Scan status') }}</dt><dd>{{ item.scanStatus || '—' }}</dd><dt>{{ t('library', 'Metadata source') }}</dt><dd>{{ item.metadataSource || '—' }}</dd><dt v-if="item.scanError">{{ t('library', 'Scan error') }}</dt><dd v-if="item.scanError">{{ item.scanError }}</dd><dt>{{ t('library', 'File ID') }}</dt><dd>{{ context.file.fileId || '—' }}</dd><dt>{{ t('library', 'MIME type') }}</dt><dd>{{ context.file.mimeType || '—' }}</dd><dt v-if="item.shelf">{{ t('library', 'Shelf') }}</dt><dd v-if="item.shelf">{{ item.shelf }}</dd></dl><button v-if="item.scanStatus === 'missing'" type="button" class="button secondary" :disabled="busy" @click="forgetMissing">{{ t('library', 'Forget missing publication') }}</button></details>
+      </template>
     </template>
   </main>
 </template>
@@ -1146,6 +1207,8 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
 .library-full-details-author-suggestions button { background: transparent; border: 0; border-radius: 7px; color: var(--color-main-text); cursor: pointer; display: grid; gap: 2px; padding: 8px 10px; text-align: start; width: 100%; }
 .library-full-details-author-suggestions button:hover, .library-full-details-author-suggestions button.is-active { background: var(--color-background-hover); }
 .library-full-details-author-suggestions small { color: var(--color-text-maxcontrast); }
+.library-full-details-description { white-space: pre-line; }
+.library-full-details-columns + .library-full-details-card { margin-top: 20px; }
 .library-full-details-aside { display: grid; gap: 20px; min-width: 0; }
 .library-full-details-card { border: 1px solid var(--color-border); border-radius: 12px; padding: 20px; min-width: 0; }
 .library-full-details-card h2 { margin: 0 0 16px; }

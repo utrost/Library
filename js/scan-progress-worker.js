@@ -46,9 +46,8 @@ document.addEventListener('DOMContentLoaded', () => {
         panel.dataset.libraryScanState = job.status;
         setText('[data-library-scan-status]', job.status);
         const badge = panel.querySelector('[data-library-scan-state-badge]');
-        if (badge) {
-            badge.textContent = panel.dataset[`libraryScanStatus${job.status[0].toUpperCase()}${job.status.slice(1)}`] || job.status;
-        }
+        const statusLabel = panel.dataset[`libraryScanStatus${job.status[0].toUpperCase()}${job.status.slice(1)}`] || job.status;
+        if (badge) badge.textContent = statusLabel;
         const cancelForm = panel.querySelector('[data-library-active-scan-cancel]');
         if (cancelForm) {
             cancelForm.hidden = !['queued', 'running'].includes(job.status);
@@ -69,16 +68,18 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         const historyJob = document.querySelector(`[data-library-scan-history-job-id="${Number(job.id)}"]`);
         if (historyJob) {
-            const historyStatus = historyJob.querySelector('dd');
-            if (historyStatus) {
-                historyStatus.textContent = job.status;
+            for (const historyStatus of historyJob.querySelectorAll('[data-library-history-status], dt[data-library-field="historyScanJobStatus"] + dd')) {
+                historyStatus.textContent = statusLabel;
             }
+            const duration = historyJob.querySelector('[data-library-history-duration]');
+            if (duration) duration.textContent = duration.dataset.template.replace('__duration__', job.durationSeconds);
             const historyCancel = historyJob.querySelector('.library-scan-cancel-form');
             if (historyCancel) {
                 historyCancel.hidden = !['queued', 'running'].includes(job.status);
             }
         }
         setText('[data-library-scan-scope]', job.scopeLabel || job.scopeType || 'all');
+        if (job.scopeType === 'root') setText('[data-library-scan-scope-visible]', job.scopeLabel || '—');
         setText('[data-library-scan-roots-total]', job.rootsTotal);
         setText('[data-library-scan-files-indexed]', job.filesIndexed);
         setText('[data-library-scan-error-count]', job.errorCount);

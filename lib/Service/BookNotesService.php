@@ -20,6 +20,7 @@ final class BookNotesService {
         private IConfig $config,
         private IAppManager $apps,
         private IUserManager $users,
+        private ?RootShareService $sharing = null,
     ) {}
     public function capabilities(\OCP\IUser $user,\OCP\App\IAppManager $apps): array { return ['text'=>$apps->isEnabledForUser('text',$user),'notes'=>$apps->isEnabledForUser('notes',$user)]; }
     private function file(string $uid,int $id): ?File {
@@ -30,8 +31,13 @@ final class BookNotesService {
         } catch (\OCP\Files\NotFoundException|\OCP\Files\NotPermittedException) {}
         return null;
     }
-    public function list(string $uid,int $itemId): array {
-        $this->books->require($uid,$itemId);
+    private function readableBook(string $uid, int $itemId, int $grant): array {
+        if ($grant === 0) return $this->books->require($uid, $itemId);
+        return $this->sharing?->book($uid, $grant, $itemId) ?? throw new \OutOfBoundsException('not_found');
+    }
+
+    public function list(string $uid,int $itemId,int $grant = 0): array {
+        $this->readableBook($uid, $itemId, $grant);
         $r=$this->db->executeQuery('SELECT file_id FROM *PREFIX*library_book_notes WHERE user_id=? AND item_id=? ORDER BY id LIMIT 100',[$uid,$itemId]);$rows=$r->fetchAll();$r->closeCursor();
         $out=[];
         $notesPath = $this->preferredNotesPath($uid);
@@ -63,22 +69,27 @@ final class BookNotesService {
         usort($out,static fn($a,$b)=>($b['folder']<=>$a['folder']) ?: strnatcasecmp($a['name'],$b['name']));
         return ['entries'=>$out,'limited'=>count($out)===200];
     }
-    public function attach(string $uid,int $itemId,int $fileId): array {
-        $this->books->require($uid,$itemId);
+    public function attach(string $uid,int $itemId,int $fileId,int $grant = 0): array {
+        $this->readableBook($uid, $itemId, $grant);
         if (!$this->file($uid,$fileId)) throw new \OutOfBoundsException('not_found');
         $this->db->beginTransaction();
         try {
-            $this->db->executeStatement('UPDATE *PREFIX*library_items SET id=id WHERE user_id=? AND id=?',[$uid,$itemId]);
+            if ($grant === 0) {
+                $this->db->executeStatement('UPDATE *PREFIX*library_items SET id=id WHERE user_id=? AND id=?', [$uid, $itemId]);
+            } else {
+                $this->db->insertIgnoreConflict('library_shared_preferences', ['user_id' => $uid, 'item_id' => $itemId]);
+                $this->db->executeStatement('UPDATE *PREFIX*library_shared_preferences SET item_id=item_id WHERE user_id=? AND item_id=?', [$uid, $itemId]);
+            }
             $r=$this->db->executeQuery('SELECT COUNT(*) FROM *PREFIX*library_book_notes WHERE user_id=? AND item_id=? AND file_id<>?',[$uid,$itemId,$fileId]);$count=(int)$r->fetchOne();$r->closeCursor();
             if ($count>=100) throw new \DomainException('note_limit');
             $this->db->insertIfNotExist('*PREFIX*library_book_notes',['user_id'=>$uid,'item_id'=>$itemId,'file_id'=>$fileId,'created_at'=>time()],['user_id','item_id','file_id']);
             $this->db->commit();
         } catch (\Throwable $e) { $this->db->rollBack();throw $e; }
-        return $this->list($uid,$itemId);
+        return $this->list($uid, $itemId, $grant);
     }
-    public function create(string $uid,int $itemId): array {
-        $item=$this->books->require($uid,$itemId);
-        if (count($this->list($uid,$itemId))>=100) throw new \DomainException('note_limit');
+    public function create(string $uid,int $itemId,int $grant = 0): array {
+        $item = $this->readableBook($uid, $itemId, $grant);
+        if (count($this->list($uid, $itemId, $grant))>=100) throw new \DomainException('note_limit');
         $home=$this->root->getUserFolder($uid);
         $path = $this->preferredNotesPath($uid) ?? 'Library notes';
         try {
@@ -90,13 +101,13 @@ final class BookNotesService {
         if (!$folder instanceof Folder || !$folder->isCreatable()) throw new \OCP\Files\NotPermittedException();
         $title=trim(preg_replace('/[\r\n]+/u',' ',(string)$item['title']) ?? 'Book');
         $name=mb_substr(preg_replace('/[\\\\\/:*?"<>|\p{Cc}]/u','_',$title) ?? 'Book',0,100).' - '.bin2hex(random_bytes(6)).'.md';
-        $url=$this->urls->linkToRouteAbsolute('library.page.index').'?details='.$itemId;
+        $url=$this->urls->linkToRouteAbsolute('library.page.index', ['details' => $itemId] + ($grant ? ['grant' => $grant] : []));
         // Imported titles are text, not Markdown/HTML supplied by the user for this note.
         // Escape syntax so an image/link-shaped title cannot add remote content to the document.
         $heading=strtr($title,array_combine(str_split('\\`*_{}[]()#+-.!<>|'),array_map(static fn($character)=>'\\'.$character,str_split('\\`*_{}[]()#+-.!<>|'))));
         $file=$folder->newFile($name,"# ".$heading."\n\n[Library](".$url.")\n\n");
         // If relationship storage fails, the document is retained in Files; never delete user content as cleanup.
-        return $this->attach($uid,$itemId,$file->getId());
+        return $this->attach($uid, $itemId, $file->getId(), $grant);
     }
 
     private function preferredNotesPath(string $uid): ?string {
@@ -171,9 +182,9 @@ final class BookNotesService {
         } finally { fclose($stream); }
     }
 
-    public function detach(string $uid,int $itemId,int $fileId): array {
-        $this->books->require($uid,$itemId);
+    public function detach(string $uid,int $itemId,int $fileId,int $grant = 0): array {
+        $this->readableBook($uid, $itemId, $grant);
         $this->db->executeStatement('DELETE FROM *PREFIX*library_book_notes WHERE user_id=? AND item_id=? AND file_id=?',[$uid,$itemId,$fileId]);
-        return $this->list($uid,$itemId);
+        return $this->list($uid, $itemId, $grant);
     }
 }

@@ -12,7 +12,7 @@ def test_smoke_targets_alpha167_owning_surfaces():
         "source_has_selection_gated_actions",
         "source_has_five_review_groups",
         "detail_has_four_metadata_status_concepts",
-        "settings_has_four_product_sections",
+        "settings_has_task_sections",
         "source_has_contextual_sidebar_actions",
         "source_has_no_technical_catalogue_dashboards",
     ):

@@ -93,6 +93,8 @@ final class LibraryCleanupService {
             $this->db->executeStatement('DELETE FROM *PREFIX*library_share_books WHERE grant_id IN '
                 . '(SELECT id FROM *PREFIX*library_root_shares WHERE owner_user_id=? OR recipient_user_id=?)', [$uid, $uid]);
             $this->db->executeStatement('DELETE FROM *PREFIX*library_root_shares WHERE owner_user_id=? OR recipient_user_id=?', [$uid, $uid]);
+            $this->db->executeStatement('DELETE FROM *PREFIX*library_shared_preferences WHERE user_id=? OR item_id IN '
+                . '(SELECT id FROM *PREFIX*library_items WHERE user_id=?)', [$uid, $uid]);
             // Entries inherit ownership from their list, not from a user_id column.
             $qb = $this->db->getQueryBuilder();
             $result = $qb->select('id')->from('library_lists')->where($qb->expr()->eq('user_id', $qb->createNamedParameter($uid)))->executeQuery();

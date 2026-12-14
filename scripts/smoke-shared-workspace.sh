@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Verify shared browsing and settings in a private, disposable MariaDB instance.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+
+fixture="$(mktemp -d -t library-shared-workspace-XXXXXXXX)"
+export LIBRARY_LISTS_WORK_DIR="$fixture"
+export LIBRARY_LISTS_PREFIX="${fixture##*/}"
+export LIBRARY_LISTS_DATABASE=mysql
+export NC_VERSION="${NC_VERSION:-34.0.6}"
+container="$LIBRARY_LISTS_PREFIX-${NC_VERSION//./-}"
+imaginary="$container-imaginary"
+cleanup() {
+    local result=$?
+    docker stop "$imaginary" >/dev/null 2>&1 || true
+    bash scripts/dev-lists-instance.sh stop || result=1
+    rm -rf "$fixture"
+    exit "$result"
+}
+trap cleanup EXIT
+bash scripts/dev-lists-instance.sh start
+source "$fixture/$NC_VERSION.env"
+
+export PW_RECIPIENT_USER=library-recipient PW_RECIPIENT_PASSWORD=Disposable-recipient-2026
+export PW_OTHER_USER=library-other PW_OTHER_PASSWORD=Disposable-other-2026
+for name in recipient other; do
+    docker exec -u www-data -e "OC_PASS=Disposable-$name-2026" "$container" php occ user:add --password-from-env "library-$name"
+done
+occ() { docker exec -u www-data "$container" php occ "$@"; }
+seed() { docker exec -u www-data "$container" php /tmp/library-sharing-lifecycle-fixture.php "$@"; }
+
+python3 scripts/generate-mixed-publications.py "$fixture/books" 4
+# Make the EPUB depend on its embedded cover and the PDF on the bounded page-one renderer.
+python3 - "$fixture/books" <<'PYFIXTURE'
+from pathlib import Path
+import sys
+import zipfile
+
+sys.path.insert(0, str(Path('lib/Metadata/reader/pypdf-7.2.0-py3-none-any.whl').resolve()))
+from pypdf import PdfReader, PdfWriter
+
+books = Path(sys.argv[1])
+writer = PdfWriter(clone_from=PdfReader(books / 'mixed-pdf-0001.pdf'))
+writer.add_attachment('fixture-padding.bin', bytes(34 * 1024 * 1024))
+writer.write(books / 'large-cover.pdf')
+with zipfile.ZipFile(books / 'mixed-cbz-0003.cbz') as comic:
+    cover = comic.read('001.png')
+with zipfile.ZipFile(books / 'mixed-epub-0002.epub') as source, zipfile.ZipFile(books / 'illustrated.epub', 'w') as illustrated:
+    for info in source.infolist():
+        content = source.read(info)
+        if info.filename.endswith('.opf'):
+            content = content.replace(b'</manifest>', b'<item id="cover-image" href="cover.png" media-type="image/png" properties="cover-image"/></manifest>')
+            content = content.replace(b'</metadata>', b'<meta name="cover" content="cover-image"/></metadata>')
+        illustrated.writestr(info, content)
+    illustrated.writestr('OEBPS/cover.png', cover)
+PYFIXTURE
+docker exec "$container" sh -ec 'command -v python3 >/dev/null || { apt-get update -qq && apt-get install -y --no-install-recommends python3; }'
+docker cp "$fixture/books/large-cover.pdf" "$container:/tmp/library-fixture.pdf"
+docker cp "$fixture/books/illustrated.epub" "$container:/tmp/library-fixture.epub"
+docker cp tests/php/sharing_lifecycle_fixture.php "$container:/tmp/library-sharing-lifecycle-fixture.php"
+docker exec "$container" chmod 0644 /tmp/library-fixture.pdf /tmp/library-fixture.epub /tmp/library-sharing-lifecycle-fixture.php
+docker run --rm -d --name "$imaginary" --network "$container-net" --network-alias imaginary \
+    ghcr.io/nextcloud-releases/aio-imaginary@sha256:b8aac484efe1542ef1312f1eb00e313ac36117329c4dfb56d8734c63f92a1620 -return-size >/dev/null
+occ config:system:set preview_imaginary_url --value=http://imaginary:9000
+occ config:system:set enabledPreviewProviders 0 --value='OC\Preview\ImaginaryPDF'
+occ config:system:set preview_max_filesize_image --type=integer --value=4
+
+occ user:setting "$PW_RECIPIENT_USER" files_sharing default_accept no
+for stage in invite-root accept-root seed search; do seed "$stage"; done
+export PW_SHARE_WORKSPACE="$fixture/workspace.json"
+seed workspace > "$PW_SHARE_WORKSPACE"
+seed workspace-settings
+node node_modules/playwright/cli.js test --project=desktop-chromium --project=mobile-chromium \
+    tests/gui/sharing/recipient-catalogue.spec.ts tests/gui/settings/settings-workspace.spec.ts
+seed workspace-mixed
+PW_SHARE_WORKSPACE_MIXED=1 node node_modules/playwright/cli.js test --project=desktop-chromium \
+    tests/gui/sharing/recipient-catalogue.spec.ts --grep 'owned and shared'

@@ -7,13 +7,14 @@ The main Playwright suite covers repeatable browser workflows against an explici
 | Journey | Test | What it proves |
 |---|---|---|
 | Search/filter → open | `catalogue-search-detail.spec.ts`, `mobile-catalogue-filters.spec.ts` | Query state, result count, sidebar content, keyboard close/focus return, and phone filter state. |
+| Settings task navigation and shelf management | `settings-workspace.spec.ts` | Keyboard filtering in a 29-shelf catalogue, settings widths, and separation of server-wide scheduling. |
 | Scan → browse | `scan-root-browse.spec.ts` | A newly completed scan for the named root is followed by finding the expected publication in Catalogue. |
 | Destination author | `author-destination.spec.ts` | Three-letter search, direct keyboard selection, creation only after no matches, review cancellation, unchanged assignments and mobile wrapping. Temporary authors are removed. |
 | Editor entry points | `editor-entry-points.spec.ts` | Author/series links, old bookmarks, Back context, authorization, feedback and consistent bottom disclosures. |
 | Edit book details once | `unified-book-editor.spec.ts` | Title, rating, author, series, and genre changes remain drafts until **Save book details**; one save persists them, a stale tab is rejected, and the fixture is restored. |
 | Edit → rescan → review → repair | `metadata-edit-persistence.spec.ts` | A title edited in **Book details** survives a root scan, appears as a scanner conflict, and can be restored through **Suggested updates**. The test then restores the original title. |
 | Export → preview → apply | `metadata-export-import-roundtrip.spec.ts` | One item corrected in **Book details** is exported, its title is changed in a portable JSON copy, preview reports exactly one matched field, apply updates it, and the original title is restored. |
-| Shared shelf → browse → revoke | `shared-library.spec.ts`, `shared-library-owner.spec.ts`, `shared-access-change.spec.ts` | A disposable recipient browses and searches one read-only shelf; an outsider and a second user with Files access but no Library grant are denied the shelf/book/cover. The owner revokes and regrants Library access, and removal of the underlying Files share immediately hides the shelf and cover. |
+| Shared shelf → browse → revoke | `shared-library.spec.ts`, `recipient-catalogue.spec.ts`, `shared-library-owner.spec.ts`, `shared-access-change.spec.ts` | A disposable recipient browses and searches one read-only shelf; an outsider and a second user with Files access but no Library grant are denied the shelf/book/cover. The owner revokes and regrants Library access, and removal of the underlying Files share immediately hides the shelf and cover. |
 
 Journeys assert browser state, layout bounds, focus and selected computed styles; they attach screenshots at useful checkpoints. **There are no active pixel-baseline comparisons.** Four unreferenced pre-overhaul PNG baselines were removed during the handbook audit. Playwright retains a screenshot and video on failure and records a trace on retry. Inspect checkpoint images manually for visual quality; a passing functional assertion is not a design review.
 
@@ -25,7 +26,7 @@ Some browser cases deliberately intercept lookup/profile responses to exercise e
 
 Book deletion uses the separate [`smoke-book-deletion.mjs`](../scripts/smoke-book-deletion.mjs) harness and isolated files; it is not part of `npm run test:gui`. Do not infer deletion coverage from the main suite's pass count. The signed NC33–35 matrix, real-reader quality, screen-reader use and human visual evaluation remain separate gates.
 
-The shared-library specs require the multi-account fixture from `scripts/smoke-shared-lifecycle.sh`. Run `NC_VERSIONS=34.0.4 bash scripts/smoke-shared-lifecycle.sh` for the browser check; the script destroys its loopback-only instance afterward. The lifecycle script can also exercise NC33 and NC35. The owner browser journey mutates only the disposable Library grant, and checks that its pre-existing Files share survives. These specs are registered in the inventory but are not runnable against an ordinary single-account `npm run test:gui` fixture.
+Run `bash scripts/smoke-shared-workspace.sh` for the two-share catalogue, mixed ownership, cover, and settings checks. The legacy sharing journeys use the multi-account fixture from `scripts/smoke-shared-lifecycle.sh`. Run `NC_VERSIONS=34.0.4 bash scripts/smoke-shared-lifecycle.sh` for those browser checks; the script destroys its loopback-only instance afterward. The lifecycle script can also exercise NC33 and NC35. The owner browser journey mutates only the disposable Library grant, and checks that its pre-existing Files share survives. These specs are registered in the inventory but are not runnable against an ordinary single-account `npm run test:gui` fixture.
 
 ## Disposable instance and fixture variables
 

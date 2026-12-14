@@ -31,8 +31,9 @@ test('edits metadata, rescans, then repairs the suggestion and restores the titl
 
     const settingsResponse = await page.goto('/settings/user/library')
     expect(settingsResponse?.ok(), `Library settings returned ${settingsResponse?.status()}`).toBeTruthy()
-    const root = page.locator('.library-root-card').filter({ has: page.locator('.library-root-card-header p').getByText(rootPath, { exact: true }) })
+    const root = page.locator('[data-library-shelf-row]').filter({ has: page.getByText(rootPath, { exact: true }) })
     await expect(root).toHaveCount(1)
+    await root.locator('.library-settings-shelf-actions > summary').click()
     const previousJobId = await latestScanJobId(page)
     await Promise.all([
       // The POST redirects to this same URL; require a new document navigation.

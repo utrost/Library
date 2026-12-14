@@ -48,7 +48,7 @@ $messages = [
             <ul class="library-shared-list">
                 <?php foreach (($_['received'] ?? []) as $grant): ?>
                     <li>
-                        <?php if ($grant['status'] === 'ready'): ?><a href="<?php p($indexUrl . '/' . (int)$grant['id']); ?>"><strong><bdi dir="auto"><?php p($displayShelf((string)$grant['rootLabel'])); ?></bdi></strong></a><?php else: ?><strong><bdi dir="auto"><?php p($displayShelf((string)$grant['rootLabel'])); ?></bdi></strong><?php endif; ?>
+                        <?php if ($grant['status'] === 'ready'): ?><a href="<?php p($catalogue . '?' . http_build_query(['share' => (int)$grant['id']])); ?>"><strong><bdi dir="auto"><?php p($displayShelf((string)$grant['rootLabel'])); ?></bdi></strong></a><?php else: ?><strong><bdi dir="auto"><?php p($displayShelf((string)$grant['rootLabel'])); ?></bdi></strong><?php endif; ?>
                         <span class="library-muted"><?php p($l->t('Shared by')); ?> <bdi dir="auto"><?php p((string)$grant['ownerId']); ?></bdi><?php if ($grant['accessMode'] === 'library_only'): ?> · <?php p($l->t('Selected books')); ?><?php endif; ?></span>
                         <?php if ($grant['status'] === 'awaiting-acceptance'): ?><span class="library-muted"><?php p($l->t('Accept the Files share to browse this shelf.')); ?></span><?php endif; ?>
                     </li>
@@ -63,7 +63,7 @@ $messages = [
                 <form method="post" action="<?php p((string)$_['previewUrl']); ?>" class="library-shared-form">
                     <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
                     <label><?php p($l->t('Shelf')); ?><select name="rootId" required>
-                        <?php foreach ($_['roots'] as $root): ?><option value="<?php p((string)$root['id']); ?>"><?php p((string)($root['label'] ?: $root['path'])); ?></option><?php endforeach; ?>
+                        <?php foreach ($_['roots'] as $root): ?><option value="<?php p((string)$root['id']); ?>"<?php if ((int)$root['id'] === (int)($_['selectedRootId'] ?? 0)) print_unescaped(' selected'); ?>><?php p((string)($root['label'] ?: $root['path'])); ?></option><?php endforeach; ?>
                     </select></label>
                     <label><?php p($l->t('Access')); ?><select name="filesMode" data-library-share-mode>
                         <option value="reuse"><?php p($l->t('Existing read-only Files share')); ?></option>
@@ -187,11 +187,13 @@ $messages = [
                     <p><bdi><?php p($activity['reader']); ?></bdi> · <?php p($activity['summary']); ?></p>
                 </div>
             <?php endforeach; ?>
+            <div class="library-shared-detail-actions">
             <?php if (!empty($_['readUrl'])): ?><a class="button primary" href="<?php p($_['readUrl']); ?>"><?php p($l->t('Read in Library')); ?></a><?php endif; ?>
             <?php if (!empty($_['downloadUrl'])): ?><a class="button secondary" download href="<?php p($_['downloadUrl']); ?>"><?php p($l->t('Download source')); ?></a><?php endif; ?>
             <?php if (!empty($_['pairingUrl'])): ?><a class="button secondary" href="<?php p($_['pairingUrl']); ?>"><?php p($l->t('KOReader progress sync')); ?></a><?php endif; ?>
             <?php if (!empty($_['showInFilesUrl'])): ?><a class="button secondary" href="<?php p($_['showInFilesUrl']); ?>"><?php p($l->t('Show in Files')); ?></a><?php endif; ?>
-            <p><a class="button primary" href="<?php p((string)$_['openUrl']); ?>"<?php if (empty($_['libraryOnly'])): ?> target="_blank" rel="noopener"<?php endif; ?>><?php p(!empty($_['libraryOnly']) ? $l->t('Download shared file') : $l->t('Open in Nextcloud')); ?></a></p>
+            <a class="button <?php p(empty($_['readUrl']) ? 'primary' : 'secondary'); ?>" href="<?php p((string)$_['openUrl']); ?>"<?php if (empty($_['libraryOnly'])): ?> target="_blank" rel="noopener"<?php endif; ?>><?php p(!empty($_['libraryOnly']) ? $l->t('Download shared file') : $l->t('Open in Nextcloud')); ?></a>
+            </div>
             </div>
         </section>
     <?php endif; ?>

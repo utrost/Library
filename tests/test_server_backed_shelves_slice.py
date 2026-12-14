@@ -72,7 +72,7 @@ def test_shelves_initial_payload_is_roots_only_and_exposes_lazy_child_metadata()
     assert "'hasChildren' => $count['hasChildren'] ?? null" in shelves_state
     assert "eq('r.enabled'" in tree_method
     assert "$this->itemService->shelfTree($userId" in controller.split("public function catalogue()", 1)[1].split("public function publicationSuggestions", 1)[0]
-    assert "'shelfTree' => $shelfTree" in shelves_state
+    assert "'shelfTree' => [...$shelfTree, ...$this->sharedShelves($userId)]" in shelves_state
     assert "shelfChildrenUrl" in shelves_state
     assert "$addFolderUrls" not in shelves_state
 

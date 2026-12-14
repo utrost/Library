@@ -19,6 +19,7 @@ $navigationIcon = static function (string $name): void {
     <strong><?php p($l->t('Your lists')); ?></strong>
     <a href="<?php p($catalogue . '?lists=1'); ?>"><?php $navigationIcon('lists'); ?><span><?php p($l->t('Lists')); ?></span></a>
     <a class="library-maintenance-create-list" href="<?php p($catalogue . '?lists=1&new=1'); ?>"><?php $navigationIcon('add'); ?><span><?php p($l->t('Create a new list')); ?></span></a>
+    <?php if ($_["canManageCatalogue"] ?? true): ?>
     <details class="library-maintenance-tools" open>
     <summary><svg class="library-navigation-icon library-navigation-disclosure-icon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="<?php p(image_path('library', 'navigation.svg') . '#chevron'); ?>" /></svg><span><?php p($l->t('Review and cleanup')); ?></span></summary>
     <a href="<?php p($catalogue . '?scannerConflicts=1'); ?>"><?php $navigationIcon('review'); ?><span><?php p($l->t('Review')); ?></span></a>
@@ -27,5 +28,6 @@ $navigationIcon = static function (string $name): void {
     <a href="<?php p($language); ?>"<?php if ($active === 'languages') print_unescaped(' aria-current="page"'); ?>><?php $navigationIcon('languages'); ?><span><?php p($l->t('Review languages')); ?></span></a>
     <a href="<?php p($mappings); ?>"<?php if ($active === 'mappings') print_unescaped(' aria-current="page"'); ?>><?php $navigationIcon('mappings'); ?><span><?php p($l->t('Publisher and subject names')); ?></span></a>
     </details>
+    <?php endif; ?>
     <a class="library-maintenance-settings" href="<?php p($_['settingsUrl']); ?>"><?php $navigationIcon('settings'); ?><span><?php p($l->t('Settings')); ?></span></a>
 </nav>

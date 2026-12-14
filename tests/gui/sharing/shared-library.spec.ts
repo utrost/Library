@@ -11,8 +11,9 @@ async function browseSharedShelf(page: Page, testInfo: TestInfo): Promise<void> 
   const shelf = page.locator('#library-received-heading').locator('..').getByRole('link', { name: 'Lifecycle fixture' })
   await expect(shelf).toBeVisible()
   const shelfUrl = await shelf.getAttribute('href')
-  expect(shelfUrl).toMatch(/\/apps\/library\/shares\/\d+$/)
-  await shelf.click()
+  const grant = new URL(shelfUrl!, page.url()).searchParams.get('share')
+  expect(grant).toMatch(/^\d+$/)
+  await page.goto(`/apps/library/shares/${grant}`)
   await expect(page.getByRole('heading', { name: 'Lifecycle fixture' })).toBeVisible()
 
   const search = page.getByRole('searchbox', { name: 'Search titles and authors' })
@@ -49,7 +50,7 @@ async function browseSharedShelf(page: Page, testInfo: TestInfo): Promise<void> 
   await book.click()
   await back.click()
   await expect(page).toHaveURL(url => url.searchParams.has('author'))
-  const grantUrl = new URL(shelfUrl!, bookUrl)
+  const grantUrl = new URL(`/apps/library/shares/${grant}`, bookUrl)
   for (const [user, password] of [
     [requiredEnvironment('PW_OUTSIDER_USER'), requiredEnvironment('PW_OUTSIDER_PASSWORD')],
     [requiredEnvironment('PW_OTHER_USER'), requiredEnvironment('PW_OTHER_PASSWORD')],

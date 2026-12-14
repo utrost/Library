@@ -35,10 +35,11 @@ async function fetchPage(source, descriptor, signal) {
   const data = await response.json()
   const books = descriptor.kind === 'catalogue' ? data.items || [] : descriptor.kind === 'list' ? (data.entries || []).map(entry => entry.book).filter(Boolean) : data.books || []
   const ids = books.map(book => Number(book.id)).filter(id => Number.isSafeInteger(id) && id > 0)
+  const grants = new Map(books.map(book => [Number(book.id), Number(book.shareGrant) || 0]))
   const titles = new Map(books.map(book => [Number(book.id), String(book.title || '')]))
   const page = Math.max(1, Number(source.searchParams.get(descriptor.key)) || 1)
   const hasNext = descriptor.kind === 'catalogue' ? Boolean(data.cataloguePagination?.nextUrl) : descriptor.kind === 'list' ? page < Number(data.pages || 1) : Boolean(data.hasNext)
-  return { ids, titles, page, hasNext, pagination: data.cataloguePagination || null }
+  return { ids, titles, grants, page, hasNext, pagination: data.cataloguePagination || null }
 }
 
 export async function bookNeighbors(catalogueUrl, returnUrl, itemId, signal) {
@@ -51,13 +52,13 @@ export async function bookNeighbors(catalogueUrl, returnUrl, itemId, signal) {
   if (index < 0) return { previous: null, next: null }
   const nearby = async (direction) => {
     const adjacent = index + (direction === 'previous' ? -1 : 1)
-    if (current.ids[adjacent]) return { id: current.ids[adjacent], title: current.titles.get(current.ids[adjacent]) || '', returnTo: source.pathname + source.search + source.hash }
+    if (current.ids[adjacent]) return { id: current.ids[adjacent], shareGrant: current.grants.get(current.ids[adjacent]), title: current.titles.get(current.ids[adjacent]) || '', returnTo: source.pathname + source.search + source.hash }
     if (direction === 'previous' && current.page <= 1 || direction === 'next' && !current.hasNext) return null
     const targetPage = current.page + (direction === 'previous' ? -1 : 1)
     const targetSource = pageUrl(source, descriptor, targetPage, current.pagination, direction)
     const target = await fetchPage(targetSource, descriptor, signal)
     const id = direction === 'previous' ? target.ids.at(-1) : target.ids[0]
-    return id ? { id, title: target.titles.get(id) || '', returnTo: targetSource.pathname + targetSource.search + targetSource.hash } : null
+    return id ? { id, shareGrant: target.grants.get(id), title: target.titles.get(id) || '', returnTo: targetSource.pathname + targetSource.search + targetSource.hash } : null
   }
   const [previous, next] = await Promise.all([nearby('previous'), nearby('next')])
   return { previous, next }

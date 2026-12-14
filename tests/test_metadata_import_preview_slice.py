@@ -67,7 +67,7 @@ def test_smoke_posts_export_to_import_preview_and_requires_non_mutating_counts()
     smoke = (ROOT / "scripts" / "smoke-vue-page.mjs").read_text()
 
     assert "metadataImportPreviewUrl" in smoke
-    assert "settings_has_four_product_sections" in smoke
+    assert "settings_has_task_sections" in smoke
     assert "import_preview_http" in smoke
     assert "import_preview_csrf_enforced" in smoke
     assert "import_preview_matched_items" in smoke

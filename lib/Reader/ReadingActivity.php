@@ -42,9 +42,11 @@ final class ReadingActivity {
                 $book = $this->sharing->book($uid, $grant, $id);
                 if (!$book) continue;
                 $args = ['grantId'=>$grant, 'itemId'=>$id];
-                $details = $this->urls->linkToRouteAbsolute('library.root_share.book', $args);
+                $details = $this->urls->linkToRouteAbsolute('library.page.index', ['details' => $id, 'grant' => $grant]);
                 $state['sharedCard'] = ['id'=>$id, 'title'=>$book['title'], 'creators'=>$book['creators'],
-                    'shared'=>true, 'detailsUrl'=>$details, 'openUrl'=>$details,
+                    'shared'=>true, 'shareGrant'=>$grant, 'detailsUrl'=>$details,
+                    'openUrl'=>$this->urls->linkToRouteAbsolute('library.root_share.open', $args),
+                    'recordOpenUrl'=>$this->urls->linkToRouteAbsolute('library.root_share.recordOpen', $args),
                     'coverUrl'=>$this->urls->linkToRouteAbsolute('library.root_share.cover', $args)];
             }
             $out[$id] = $state;
