@@ -897,6 +897,9 @@ const shelfSummaries = computed(() => catalogueState.shelfSummaries || [])
 const shelfTree = computed(() => catalogueState.shelfTree || [])
 const needsAttention = computed(() => catalogueState.needsAttention || { count: 0, url: `${catalogueRootUrl.value}?needsMetadata=1` })
 const requestedSyncRun = new URLSearchParams(location.search).get('fileSyncRun') || ''
+const syncQuery = new URLSearchParams(location.search)
+const syncFocusItem = ref(Number(syncQuery.get('fileSyncItem')) || 0)
+const syncFocusFormat = ref(syncQuery.get('fileSyncFormat') || '')
 const initialSyncRun = ref(/^[0-9a-f]{32}$/.test(requestedSyncRun) ? requestedSyncRun : '')
 const syncOpen = ref(Boolean(initialSyncRun.value)), syncNamingRun = ref('')
 function closeFileSync() {
@@ -904,7 +907,9 @@ function closeFileSync() {
   if (initialSyncRun.value) {
     initialSyncRun.value = ''
     const url = new URL(location.href)
-    url.searchParams.delete('fileSyncRun')
+    syncFocusItem.value = 0
+    syncFocusFormat.value = ''
+    for (const key of ['fileSyncRun','fileSyncItem','fileSyncFormat']) url.searchParams.delete(key)
     window.history.replaceState(window.history.state, '', url)
   }
 }
@@ -2425,7 +2430,7 @@ async function toggleStar(item, event) {
     <NcAppContent>
       <DeletionNotice />
   <div id="library-app" class="library-vue-catalogue library-app" :lang="catalogueState.language || 'en'" :dir="catalogueState.direction || 'ltr'" tabindex="-1">
-  <FileMetadataSync v-if="syncOpen" :filters="catalogueState.activeFilters" :ids="selectedItemIds" :naming-run="syncNamingRun" :initial-run="initialSyncRun" :request-token="requestToken" @close="closeFileSync" />
+  <FileMetadataSync v-if="syncOpen" :filters="catalogueState.activeFilters" :ids="selectedItemIds" :naming-run="syncNamingRun" :initial-run="initialSyncRun" :initial-item="syncFocusItem" :initial-format="syncFocusFormat" :request-token="requestToken" @close="closeFileSync" />
   <CatalogueNamingRules v-else-if="namingRulesOpen" @sync="openFileSync" :filters="catalogueState.activeFilters" :ids="selectedItemIds" :request-token="requestToken" @close="closeNamingRules" />
   <OcrWorkbench v-else-if="ocrOpen" :item-ids="selectedItemIds" :filters="activeFilters" :request-token="requestToken" @close="closeOcr" />
   <FilingWorkbench v-else-if="filingOpen" :item-ids="selectedItemIds" :filters="activeFilters" :request-token="requestToken" @close="closeFiling" />

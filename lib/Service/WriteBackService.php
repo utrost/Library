@@ -38,7 +38,10 @@ final class WriteBackService {
             $current=$this->job($job['user_id'],$job['id']);
             $this->db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET status=?,payload=?,expires_at=? WHERE user_id=? AND id=?',[$status,json_encode($data,JSON_THROW_ON_ERROR),time()+604800,$job['user_id'],$job['id']]);
             if ($status==='restored') $this->db->executeStatement("UPDATE *PREFIX*library_provider_files SET status='restored',reason='' WHERE id=? AND user_id=?",[$job['id'],$job['user_id']]);
-            if ($current['status']!==$status && in_array($status,['applied','restored','rolled_back','recovery_required'],true)) $this->history->sourceWrite($job['user_id'],(int)$job['item_id'],$job['id'],$status,$data['review']);
+            if ($current['status']!==$status && in_array($status,['applied','restored','rolled_back','recovery_required'],true)) $this->history->sourceWrite($job['user_id'],(int)$job['item_id'],$job['id'],$status,$data['review'], [
+                'name'=>$data['name'], 'format'=>strtolower(pathinfo($data['name'], PATHINFO_EXTENSION)),
+                'revision'=>$data['revision'], 'runId'=>$data['syncRun'] ?? null, 'catalogueEventId'=>$data['catalogueEventId'] ?? null,
+            ]);
             $this->db->commit();
         } catch (\Throwable $e) { $this->db->rollBack();throw $e; }
     }

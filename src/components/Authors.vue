@@ -12,6 +12,7 @@ import { t, n } from '@nextcloud/l10n'
 import AuthorConflicts from './AuthorConflicts.vue'
 import DirectoryBrowser from './DirectoryBrowser.vue'
 import LabelHelp from './LabelHelp.vue'
+const openOperation = /^#operation-[a-f0-9]{32}$/.test(location.hash)
 const props = defineProps({ requestToken: { type: String, default: '' }, catalogueUrl: { type: String, required: true }, settingsUrl: { type: String, default: '' } })
 const data = ref(null), busy = ref(false), error = ref(''), notice = ref(''), editing = ref(false)
 const selected = ref([]), targetSearch = ref(''), targets = ref([]), target = ref(''), review = ref(null), assigning = ref(false), history = ref([]), tasks = ref([])
@@ -395,9 +396,9 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', refreshLink
         <span v-if="task.status === 'conflict' || task.status === 'failed'">{{ t('library', 'Review the author and try again. No books were changed by this task.') }}</span>
       </li></ul>
     </details>
-    <details v-if="history.length" class="author-history">
+    <details v-if="history.length" class="author-history" :open="openOperation || undefined">
       <summary>{{ t('library', 'Recent changes') }}</summary>
-      <ul><li v-for="operation in history" :key="operation.id" :data-operation-id="operation.id">
+      <ul><li v-for="operation in history" :id="'operation-' + operation.id" :key="operation.id" :data-operation-id="operation.id">
         <span>{{ operation.source }} → {{ operation.target }} · {{ n('library', '%n book', '%n books', Number(operation.books)) }}</span>
         <span v-if="Number(operation.undone)">{{ t('library', 'Undone') }}</span>
         <button v-else :disabled="busy" @click="undo(operation)">{{ t('library', 'Undo') }}</button>

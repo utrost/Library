@@ -139,7 +139,12 @@ final class CurationPortabilityService {
             return;
         }
         $table=self::TABLES[$kind];$sql=$kind==='entry' ? 'SELECT t.* FROM *PREFIX*'.$table.' t INNER JOIN *PREFIX*library_lists l ON l.id=t.list_id WHERE l.user_id=? AND t.id>? ORDER BY t.id LIMIT 1' : 'SELECT * FROM *PREFIX*'.$table.' WHERE user_id=? AND id>? ORDER BY id LIMIT 1';
-        $row=$this->rows($sql,[$uid,$job['work_cursor']])[0] ?? null;
+        $params=[$uid,$job['work_cursor']];
+        if ($kind==='history') {
+            $sql='SELECT * FROM *PREFIX*library_change_history WHERE user_id=? AND id>? AND expires_at>? ORDER BY id LIMIT 1';
+            $params[]=time();
+        }
+        $row=$this->rows($sql,$params)[0] ?? null;
         if (!$row) { $this->db->executeStatement('UPDATE *PREFIX*library_portable_jobs SET stage=stage+1,work_cursor=0 WHERE id=?',[$job['id']]);return; }
         $key=(string)$row['id'];$data=$row;unset($data['user_id'],$data['id']);
         if ($kind==='book') {
