@@ -190,7 +190,14 @@ check(($result['counts']['changed'] ?? 0) === 1 && $result['rows'][0]['reason'] 
 
 // Earlier catalogue-only edits on separate books must never share field selections.
 $historyFolder = $files->newFolder('Manual sync '.bin2hex(random_bytes(5)));
-$historyFolder->newFile('manual.epub', $original);
+$tmp = tempnam(sys_get_temp_dir(), 'manual-sync-');
+file_put_contents($tmp, $original);
+$zip = new ZipArchive();
+$zip->open($tmp);
+$zip->addFromString('package.opf', str_replace('</metadata>', '<dc:description> </dc:description></metadata>', $meta));
+$zip->close();
+$historyFolder->newFile('manual.epub', file_get_contents($tmp));
+unlink($tmp);
 $historyFolder->newFile('manual.pdf', $pdf);
 $history = scanRoot($historyFolder);
 $items->updateItem($uid, $history['pdf'], ['publisher' => 'Manual PDF Publisher']);
