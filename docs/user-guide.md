@@ -879,7 +879,7 @@ Add `--front-matter` for a separate review of likely EPUB title and copyright me
 
 ### Saving a provider result to the book file
 
-Under **Metadata lookup**, select Google Books or Library of Congress and review an edition. **Save selected details** updates the catalogue directly. To also update an eligible local EPUB or PDF, choose **Stage selected details**, then **Save and queue file sync**. That queues a file update for the background jobs.
+Under **Metadata lookup**, select Google Books or Library of Congress and review an edition. **Save selected details** updates the catalogue directly. To also update an eligible local EPUB or PDF, enable **Also write my edits to supported book files** in personal Library Settings, then choose **Stage selected details** and **Save book details**. That queues a file update for the background jobs.
 
 Title, publisher, publication date, language, subjects and newly approved edition identifiers can travel with the file. LoC can also supply Dewey and LC classification codes. The writers merge these into the same embedded bibliography used by import. Existing unrelated bibliography keys and the primary identifier are preserved. Provider descriptions, subtitles and cover art remain catalogue-only in this workflow. Book history and credentials stay on the server.
 
@@ -897,9 +897,11 @@ The preview shows estimated original backup bytes for the selection and the larg
 
 Use **Restore original files** on the run to restore verified source bytes, including the paired OPF, while the written revisions still match. Catalogue undo is a separate action. Originals are retained for seven days, with unresolved recoveries protected. This workflow has a default 16 GiB account budget and a 1 GiB free-space reserve. The five-backup cap still applies to the older individual/provider workflow.
 
-On an EPUB or PDF in **Book details**, **Save and queue file sync** saves the catalogue edit and queues just the writable fields changed by that save. Consecutive queued edits to the same book can share one run if the source and catalogue revisions still match. The existing background worker processes the queue. Reopen the book and check **File write status**. **View file sync** opens the run, including any conflicts, and **View receipt** opens the provider write record. Choose **Refresh** to check background progress.
+In personal **Settings → Library → Metadata and covers**, enable **Also write my edits to supported book files** and save the preference. It starts off. Both the catalogue sidebar and full details editor save your corrections immediately. When this preference is on, saving also queues eligible changed fields. Check **File write status** on the book or **Write metadata to files** in Background jobs.
 
-The worker can fill empty fields or replace values that match the catalogue before your edit. A differing source value or a proposed deletion requires review. If the file, paired OPF, or catalogue changes after queueing, review the changed item before writing. **Save book details** saves the edit to Library.
+For an earlier correction, open **Full details → Sync this book**. In **All publications**, turn on **Manually edited** to find corrected books. Combine it with a title search, shelf or format, then choose **Sync selected books** or **Sync all matching books**. Each book contributes its own edited fields. The matching selection includes all result pages and freezes when you start the run. Books stay searchable after a successful sync.
+
+Library skips matching values, fills empty fields, and asks for review before replacing conflicting file values or deleting metadata. If Library only has a record that the book was edited, choose the fields to compare in the run. Open the run to review the individual files or see why a file could not be written.
 
 
 In **Administration → Library → Book metadata lookup**, set the Google Books API key and enable the desired providers. LoC uses its public catalogue without an API key. Enter the daily budget allocated to this instance. Google Books resets on Pacific calendar days and the other local budgets reset at midnight UTC. The values shown cover this instance's outgoing requests. A cached result, local review, save, restore or file retry consumes zero calls. A connection test sends a public fixture query and counts toward the budget. A batch that reaches its cap retains its cursor for the next window.

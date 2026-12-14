@@ -21,10 +21,10 @@ test('retries a committed book save by reloading without reposting the write', {
     failReload = false
     await route.fulfill({ status: 503, body: 'Fixture follow-up read unavailable' })
   })
-  await page.getByRole('button', { name: 'Save and queue file sync', exact: true }).click()
+  await page.getByRole('button', { name: 'Save book details', exact: true }).click()
   await expect(page.getByRole('alert').filter({ hasText: 'Metadata was saved, but details could not be reloaded.' })).toBeVisible()
   expect(writes).toBe(1)
-  await expect(page.getByRole('button', { name: 'Save and queue file sync', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Save book details', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Discard changes', exact: true })).toHaveCount(0)
   await page.getByRole('group', { name: 'Book changes' }).getByRole('button', { name: 'Retry' }).click()
   await expect(publisher).toHaveValue(value)

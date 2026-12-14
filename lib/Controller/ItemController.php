@@ -41,6 +41,7 @@ final class ItemController extends Controller {
         ?SecurityAuditLogger $securityAudit = null,
         private ?\OCA\Library\Service\MetadataBatchService $lookups = null,
         private ?\OCA\Library\Service\FileSyncRuns $fileSync = null,
+        private ?\OCP\IConfig $config = null,
     ) {
         parent::__construct($appName, $request);
         $this->securityAudit = $securityAudit;
@@ -117,6 +118,15 @@ final class ItemController extends Controller {
     }
 
     #[NoAdminRequired]
+    public function saveFileSyncPreference(string $enabled = '0'): RedirectResponse|JSONResponse {
+        $uid = $this->userSession->getUser()?->getUID();
+        if ($uid === null) return new JSONResponse([], 401);
+        if (!in_array($enabled, ['0', '1'], true)) return new JSONResponse([], 422);
+        $this->config->setUserValue($uid, 'library', 'sync_manual_edits', $enabled);
+        return new RedirectResponse($this->urlGenerator->linkToRoute('settings.PersonalSettings.index', ['section' => 'library']) . '#library-settings-metadata-heading');
+    }
+
+    #[NoAdminRequired]
     public function update(int $itemId): RedirectResponse|JSONResponse|TemplateResponse {
         $user = $this->userSession->getUser();
         $metadataAutosave = (string)$this->request->getParam('metadataAutosave', '0') === '1';
@@ -127,6 +137,9 @@ final class ItemController extends Controller {
                 ? new JSONResponse(['saved' => false, 'error' => 'Sign in to edit this publication.'], 401, ['Cache-Control' => 'private, no-store'])
                 : new RedirectResponse($this->urlGenerator->linkToRoute('library.page.index'));
         }
+        $usePreference = $metadataAutosave && $this->request->getParam('useFileSyncPreference') === '1'
+            && $this->config?->getUserValue($user->getUID(), 'library', 'sync_manual_edits', '0') === '1';
+        $queueFileSync = $queueFileSync || $usePreference;
         if ($user !== null) {
             $draft = [];
             try {
@@ -190,7 +203,7 @@ final class ItemController extends Controller {
                 if ($rawApproval!=='') {
                     $approval=json_decode($rawApproval,true);
                     if (!is_array($approval)) throw new \InvalidArgumentException('lookup_approval');
-                    $savedReviewRevision = ($this->lookups ?? \OC::$server->get(\OCA\Library\Service\MetadataBatchService::class))->saveEditor($user->getUID(),$itemId,$approval,$draft,$revision,$links,$reviewRevision);
+                    $savedReviewRevision = ($this->lookups ?? \OC::$server->get(\OCA\Library\Service\MetadataBatchService::class))->saveEditor($user->getUID(),$itemId,$approval,$draft,$revision,$links,$reviewRevision, $usePreference, $fileSyncStatus);
                 } else {
                     $afterSave = $queueFileSync ? function (array $before, array $after) use ($user, $itemId, &$fileSyncStatus): void {
                         $sync = $this->fileSync ??= \OC::$server->get(\OCA\Library\Service\FileSyncRuns::class);

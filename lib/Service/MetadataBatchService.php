@@ -400,9 +400,9 @@ final class MetadataBatchService {
     }
 
     /** One editor Save, one transaction. Modified staged values become manual edits. */
-    public function saveEditor(string $uid,int $itemId,array $approval,array $draft,string $revision,?array $links, ?string $reviewRevision = null): ?string {
+    public function saveEditor(string $uid,int $itemId,array $approval,array $draft,string $revision,?array $links, ?string $reviewRevision = null, bool $usePreference = false, ?string &$fileSyncStatus = null): ?string {
         $this->expire();
-        return $this->transaction(function() use($uid,$itemId,$approval,$draft,$revision,$links,$reviewRevision) {
+        return $this->transaction(function() use($uid,$itemId,$approval,$draft,$revision,$links,$reviewRevision,$usePreference,&$fileSyncStatus) {
             if (!is_string($approval['jobId'] ?? null) || !is_int($approval['reviewVersion'] ?? null) || !is_array($approval['fields'] ?? null) || !array_is_list($approval['fields']) || count($approval['fields'])>20) throw new \InvalidArgumentException('lookup_approval');
             $job=$this->read($uid,$approval['jobId'],true);
             if (($job['payload']['mode'] ?? '')!=='editor' || count($job['payload']['rows'])!==1 || $job['payload']['rows'][0]['id']!==$itemId) throw new \OutOfBoundsException('not_found');
@@ -436,7 +436,20 @@ final class MetadataBatchService {
                 }
             }
             $after = $this->commitChanges($uid,$job,$row,$current,$draft,$before,$links,$cover);
-            if (($approval['writeFile'] ?? false) === true) $this->queueFile($uid,$row);
+            if (($approval['writeFile'] ?? false) === true) {
+                $this->queueFile($uid,$row);
+            } elseif ($usePreference) {
+                $fileSyncStatus = 'unchanged';
+                if (empty($row['fileEligible'])) $fileSyncStatus = 'unavailable';
+                elseif (array_intersect(array_keys($before), ['title','publisher','identifiers','language','publicationDate','subjects','classifications'])) {
+                    try {
+                        $this->queueFile($uid,$row);
+                        $fileSyncStatus = 'queued';
+                    } catch (\DomainException) {
+                        $fileSyncStatus = 'unavailable';
+                    }
+                }
+            }
             $token = CurationInboxService::revision($after);
             $row['editorReviewRevision'] = $token;
             $row['editorHash']=$hash; $row['reviewVersion']++;
