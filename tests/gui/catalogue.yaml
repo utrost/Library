@@ -47,6 +47,12 @@ scripts:
     file: tests/gui/sharing/recipient-catalogue.spec.ts
     command: bash scripts/smoke-shared-workspace.sh
 
+  folder-actions:
+    description: Rescan a Local folder with a keyboard-accessible menu, reconcile direct disk changes and recover missing publications while preserving sibling scope.
+    tags: [catalogue, folders, scan, keyboard, mobile, regression]
+    file: tests/gui/catalogue/folder-actions.spec.ts
+    command: bash scripts/smoke-shared-workspace.sh
+
   personal-settings-workspace:
     description: Use task navigation and keyboard shelf management with at least 29 shelves.
     tags: [settings, keyboard, admin, regression]

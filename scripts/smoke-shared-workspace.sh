@@ -76,3 +76,12 @@ node node_modules/playwright/cli.js test --project=desktop-chromium --project=mo
 seed workspace-mixed
 PW_SHARE_WORKSPACE_MIXED=1 node node_modules/playwright/cli.js test --project=desktop-chromium \
     tests/gui/sharing/recipient-catalogue.spec.ts --grep 'owned and shared'
+
+occ app:enable files_external
+occ config:system:set files_external_allow_create_new_local --type=boolean --value=true
+docker exec -u www-data "$container" mkdir /tmp/library-folder-actions-fixture
+occ files_external:create FolderActionsFixture local null::null -c datadir=/tmp/library-folder-actions-fixture
+docker cp tests/php/folder_scan_fixture.php "$container:/tmp/library-folder-scan-fixture.php"
+docker exec "$container" chmod 0644 /tmp/library-folder-scan-fixture.php
+node node_modules/playwright/cli.js test --project=desktop-chromium --project=mobile-chromium \
+    tests/gui/catalogue/folder-actions.spec.ts

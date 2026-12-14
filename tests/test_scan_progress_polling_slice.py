@@ -9,7 +9,7 @@ def test_scan_progress_route_returns_latest_job_json():
 
     assert "['name' => 'scan#progress', 'url' => '/scan/progress', 'verb' => 'GET']" in routes
     assert "use OCP\\AppFramework\\Http\\JSONResponse;" in controller
-    assert "public function progress(): JSONResponse" in controller
+    assert "public function progress(?int $jobId = null): JSONResponse" in controller
     assert "return new JSONResponse(['job' => $job, 'totalPublications' => $totalPublications]);" in controller
     assert "$this->scanJobService->latestJob($user->getUID())" in controller
 

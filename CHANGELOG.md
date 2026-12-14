@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1-rc.3
+
+- Rescan an owned folder and its subfolders from the catalogue. Local storage refreshes the Nextcloud Files index first, and the gallery updates after the scan.
+- Group catalogue maintenance in Folder, Shelf or Catalogue actions. Keep browsing controls and pagination visible.
+
 ## 0.5.1-rc.2
 
 - Reconcile selected Local shelves with the on-disk files during scheduled scans.

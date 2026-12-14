@@ -124,6 +124,7 @@ class Personal implements ISettings {
             return null;
         }
         $job['scopeLabel'] = (string)($job['scopeType'] ?? 'all');
+        if ($job['scopeLabel'] === 'folder') $job['scopeLabel'] = (string)($job['scopePath'] ?? '');
         if ($job['scopeLabel'] === 'root' && ($job['rootId'] ?? null) !== null) {
             foreach ($roots as $root) {
                 if ((int)$root['id'] === (int)$job['rootId']) {

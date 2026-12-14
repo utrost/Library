@@ -37,6 +37,11 @@ final class ScanJobService {
         return $this->createJob($userId, 'queued', $scopeType, $rootId);
     }
 
+    public function queueFolder(string $userId, int $rootId, string $path): array {
+        if ($rootId <= 0 || $path === '') throw new \InvalidArgumentException('Folder scope is required');
+        return $this->createJob($userId, 'queued', 'folder', $rootId, $path);
+    }
+
     public function startJob(string $userId, string $scopeType = 'all', ?int $rootId = null): array {
         return $this->createJob($userId, 'running', $scopeType, $rootId);
     }
@@ -250,16 +255,17 @@ final class ScanJobService {
         return array_map(fn (array $row): array => $this->normalizeRow($row), $rows);
     }
 
-    private function createJob(string $userId, string $status, string $scopeType = 'all', ?int $rootId = null): array {
+    private function createJob(string $userId, string $status, string $scopeType = 'all', ?int $rootId = null, ?string $scopePath = null): array {
         $now = time();
         $scopeType = match (true) {
+            $scopeType === 'folder' && $rootId > 0 && $scopePath !== null => 'folder',
             $scopeType === 'root' && $rootId !== null && $rootId > 0 => 'root',
             $scopeType === 'metadata_errors' => 'metadata_errors',
             $scopeType === 'missing_files' => 'missing_files',
             $scopeType === 'incremental' => 'incremental',
             default => 'all',
         };
-        $rootId = $scopeType === 'root' ? $rootId : null;
+        $rootId = in_array($scopeType, ['root', 'folder'], true) ? $rootId : null;
         $qb = $this->db->getQueryBuilder();
         $qb->insert('library_scan_jobs')
             ->values([
@@ -267,6 +273,7 @@ final class ScanJobService {
                 'status' => $qb->createNamedParameter($status),
                 'scope_type' => $qb->createNamedParameter($scopeType),
                 'root_id' => $qb->createNamedParameter($rootId),
+                ...($scopeType === 'folder' ? ['scope_path' => $qb->createNamedParameter($scopePath)] : []),
                 'roots_total' => $qb->createNamedParameter(0),
                 'files_indexed' => $qb->createNamedParameter(0),
                 'error_count' => $qb->createNamedParameter(0),
@@ -364,6 +371,7 @@ final class ScanJobService {
             'status' => $status,
             'scopeType' => isset($row['scope_type']) ? (string)$row['scope_type'] : 'all',
             'rootId' => isset($row['root_id']) && $row['root_id'] !== null ? (int)$row['root_id'] : null,
+            'scopePath' => $row['scope_path'] ?? null,
             'rootsTotal' => (int)$row['roots_total'],
             'filesIndexed' => (int)$row['files_indexed'],
             'errorCount' => (int)$row['error_count'],
@@ -419,7 +427,7 @@ final class ScanJobService {
             'event_schema' => 1,
             'job_id' => (int)($job['id'] ?? 0),
             'user_id' => (string)($job['userId'] ?? ''),
-            'scope_type' => in_array(($job['scopeType'] ?? 'all'), ['all', 'root', 'metadata_errors', 'missing_files', 'incremental'], true) ? $job['scopeType'] : 'all',
+            'scope_type' => in_array(($job['scopeType'] ?? 'all'), ['all', 'root', 'folder', 'metadata_errors', 'missing_files', 'incremental'], true) ? $job['scopeType'] : 'all',
             'outcome' => $outcome,
             'worker_metrics_available' => false,
             'queue_wait_ms' => $queueWaitMs,

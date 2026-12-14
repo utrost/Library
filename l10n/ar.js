@@ -1,6 +1,15 @@
 OC.L10N.register(
     "library",
     {
+        "Folder actions": "إجراءات المجلد",
+        "Shelf actions": "إجراءات الرف",
+        "Catalogue actions": "إجراءات الفهرس",
+        "Rescan this folder": "إعادة فحص هذا المجلد",
+        "Could not check scan progress.": "تعذّر التحقق من تقدّم الفحص.",
+        "Could not start the folder scan. Check that the folder is available.": "تعذّر بدء فحص المجلد. تأكّد من أن المجلد متاح.",
+        "Folder scan complete. Checked {checked}, added {added}, moved or restored {moved}, refreshed metadata for {refreshed}, missing {missing}, metadata errors {errors}.": "اكتمل فحص المجلد. فُحص: {checked}، أُضيف: {added}، نُقل أو استُعيد: {moved}، حُدّثت بياناته الوصفية: {refreshed}، مفقود: {missing}، أخطاء البيانات الوصفية: {errors}.",
+        "Scan cancelled": "أُلغي الفحص",
+        "Scanning folder. Files checked: {count}": "جارٍ فحص المجلد. الملفات التي فُحصت: {count}",
         "View file sync": "عرض مزامنة الملف",
         "File write status": "حالة الكتابة في الملف",
         "Could not load file write status.": "تعذّر تحميل حالة الكتابة في الملف.",
