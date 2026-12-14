@@ -37,6 +37,40 @@ final class FileSyncRuns {
         return $this->freeze($uid,$selection);
     }
 
+    public function syncManualEdits(string $uid, array $filters, mixed $ids): string {
+        if ($ids === null && ($filters['manuallyEdited'] ?? '') !== '1') throw new \InvalidArgumentException('choose_edited_books');
+        $supported = EpubMetadataWriter::syncFields();
+        $selection = (function () use ($uid, $filters, $ids, $supported) {
+            foreach ($this->selections->editedSelection($uid, $filters, $ids) as $item => $fields) {
+                if ($fields !== null && in_array('creators', $fields, true)) $fields[] = 'authors';
+                yield $item => $fields === null ? null : array_values(array_intersect($supported, $fields));
+            }
+        })();
+        return $this->freeze($uid, $selection, 'manual_compare');
+    }
+
+    /** The owner explicitly identifies writable fields on a legacy record. */
+    public function chooseFields(string $uid, string $id, array $selection): void {
+        $item = $selection['item'] ?? null;
+        $fields = $selection['fields'] ?? null;
+        if (!is_int($item) || !is_array($fields) || !array_is_list($fields) || !$fields
+            || array_filter($fields, static fn($f) => !is_string($f)) || array_diff($fields, EpubMetadataWriter::syncFields())) {
+            throw new \InvalidArgumentException('select_fields');
+        }
+        $this->exclusive($id, function () use ($uid, $id, $item, $fields) {
+            if ($this->run($uid, $id)['phase'] !== 'review') throw new \DomainException('invalid_transition');
+            $this->access->require($uid, $item);
+            $this->db->beginTransaction();
+            try {
+                $changed = $this->db->executeStatement('UPDATE '.self::ROW." SET status='queued',payload=? WHERE run_id=? AND item_id=? AND status='fields_needed'",
+                    [json_encode(['fields' => array_values(array_unique($fields))], JSON_THROW_ON_ERROR), $id, $item]);
+                if (!$changed) throw new \DomainException('invalid_transition');
+                $this->phase($id, 'manual_compare');
+                $this->db->commit();
+            } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
+        });
+    }
+
     /** Called inside the catalogue save transaction, with the owned item locked. */
     public function queueEdit(string $uid, int $item, array $before, array $after): bool {
         $edit = $this->documents->captureEdit($uid, $item, $before, $after);
@@ -89,11 +123,11 @@ final class FileSyncRuns {
         return $this->freeze($uid,$selection);
     }
 
-    private function freeze(string $uid,iterable $selection): string {
+    private function freeze(string $uid,iterable $selection,string $phase = 'previewing'): string {
         $id=bin2hex(random_bytes(16));
         $this->db->beginTransaction();
         try {
-            $this->db->executeStatement('INSERT INTO '.self::RUN.' (id,user_id,phase,created_at,paused,reason) VALUES (?,?,?,?,0,?)',[$id,$uid,'previewing',time(),'']);
+            $this->db->executeStatement('INSERT INTO '.self::RUN.' (id,user_id,phase,created_at,paused,reason) VALUES (?,?,?,?,0,?)',[$id,$uid,$phase,time(),'']);
             $chunk=[];$seed=0;
             foreach ($selection as $item=>$chosen) {
                 $chunk[]=[$item,$chosen];
@@ -153,7 +187,7 @@ final class FileSyncRuns {
                 'values'=>$visible ? ($d['values']??[]) : [],'destinations'=>$parts,'reason'=>$d['reason']??''];
         }
         $space=$this->db->executeQuery('SELECT SUM(backup_bytes) AS backup,MAX(stage_bytes) AS staging FROM '.self::ROW.' WHERE run_id=?',[$id])->fetchAssociative();
-        return ['id'=>$id,'phase'=>$run['phase'],'paused'=>(bool)$run['paused'],'reason'=>$run['reason'],'more'=>$more,'rows'=>$view,
+        return ['fields'=>EpubMetadataWriter::syncFields(),'id'=>$id,'phase'=>$run['phase'],'paused'=>(bool)$run['paused'],'reason'=>$run['reason'],'more'=>$more,'rows'=>$view,
             'counts'=>array_map('intval',array_column($counts,'n','status')),'backupBytes'=>(int)$space['backup'],'stagingBytes'=>(int)$space['staging']];
     }
 
@@ -220,30 +254,41 @@ final class FileSyncRuns {
         if ($run['paused']) return;
         $phase=$run['phase'];
         $edit = $phase === 'edit_queued';
-        $status=match($phase){'previewing','edit_queued'=>'queued','applying'=>'pending','restoring'=>'restore_pending',default=>null};
+        $status=match($phase){'previewing','manual_compare','edit_queued'=>'queued','applying'=>'pending','restoring'=>'restore_pending',default=>null};
         if (!$status) return;
         $row=$this->db->executeQuery('SELECT item_id,payload FROM '.self::ROW.' WHERE run_id=? AND status=? ORDER BY item_id LIMIT 1',[$id,$status])->fetchAssociative();
         if (!$row) {
-            if ($phase==='previewing') {
+            if ($phase==='previewing' || $phase==='manual_compare') {
                 $seed=$this->db->executeQuery("SELECT item_id,payload FROM ".self::ROW." WHERE run_id=? AND status='seed' ORDER BY item_id DESC LIMIT 1",[$id])->fetchAssociative();
                 if ($seed) {
                     $this->db->beginTransaction();
                     try {
-                        foreach (json_decode($seed['payload'],true,64,JSON_THROW_ON_ERROR) as [$item,$fields]) $this->insert($id,$item,'queued',['fields'=>$fields]);
+                        foreach (json_decode($seed['payload'],true,64,JSON_THROW_ON_ERROR) as [$item,$fields]) {
+                            $initial = match ($fields) { null => 'fields_needed', [] => 'unsupported', default => 'queued' };
+                            $this->insert($id,$item,$initial,['fields'=>$fields, 'reason'=>$fields === [] ? 'no_writable_edits' : '']);
+                        }
                         $this->db->executeStatement('DELETE FROM '.self::ROW.' WHERE run_id=? AND item_id=?',[$id,$seed['item_id']]);
                         $this->db->commit();
                     } catch (\Throwable $e) { $this->db->rollBack();throw $e; }
                     return;
                 }
             }
-            $this->phase($id,match($phase){'previewing'=>'review','edit_queued','applying'=>'complete','restoring'=>'restored'});
+            $next = match ($phase) {
+                'previewing' => 'review',
+                'manual_compare' => 'applying',
+                'applying' => $this->db->executeQuery('SELECT 1 FROM '.self::ROW." WHERE run_id=? AND status IN ('conflict','fields_needed') LIMIT 1", [$id])->fetchOne() ? 'review' : 'complete',
+                'restoring' => 'restored',
+                default => 'complete',
+            };
+            $this->phase($id, $next);
             return;
         }
         $item=(int)$row['item_id'];$data=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
         try {
-            if ($phase==='previewing' || $edit) {
+            if ($phase==='previewing' || $phase==='manual_compare' || $edit) {
                 $data = array_replace($data, $this->documents->inspect($uid, $item, $data['fields'], $edit ? $data : null));
                 $status=$data['status'];
+                if ($phase === 'manual_compare' && $status === 'ready') $status = 'pending';
                 if (!$edit) $this->db->executeStatement('UPDATE '.self::ROW.' SET backup_bytes=?,stage_bytes=? WHERE run_id=? AND item_id=?',[$data['bytes'],$data['stagingBytes'],$id,$item]);
             } else {
                 $this->documents->execute($uid,$id,$item,$data,$phase==='restoring');
@@ -258,7 +303,7 @@ final class FileSyncRuns {
             }
             $data['reason']=preg_match('/^[a-z_]{1,60}$/D',$reason) ? $reason : 'file_unavailable';
             $status=match(true) {
-                $phase==='previewing'=>'unsupported',$phase==='restoring'=>'restore_failed',
+                in_array($phase, ['previewing','manual_compare'], true)=>'unsupported',$phase==='restoring'=>'restore_failed',
                 $this->documents->hasWritten($uid,$id,$item,$data)=>'recovery_required',
                 in_array($reason,['metadata_changed','source_changed','preview_expired','review_changed','access_changed','ambiguous_sidecar','shared_sidecar','storage_not_supported'],true)=>'changed',
                 $edit=>'unsupported',
@@ -284,7 +329,7 @@ final class FileSyncRuns {
     public function background(): void {
         $deadline=microtime(true)+20;
         do {
-            $runs=$this->db->executeQuery('SELECT id,user_id FROM '.self::RUN." WHERE paused=0 AND phase IN ('edit_queued','previewing','applying','restoring') ORDER BY created_at LIMIT 8")->fetchAllAssociative();
+            $runs=$this->db->executeQuery('SELECT id,user_id FROM '.self::RUN." WHERE paused=0 AND phase IN ('edit_queued','previewing','manual_compare','applying','restoring') ORDER BY created_at LIMIT 8")->fetchAllAssociative();
             foreach ($runs as $run) {
                 try { $this->advance($run['user_id'],$run['id']); }
                 catch (\OCP\Lock\LockedException) { return; }

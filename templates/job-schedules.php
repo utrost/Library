@@ -52,6 +52,7 @@ $states = [
     'complete' => $l->t('Completed'),
     'disabled' => $l->t('Disabled'),
     'building' => $l->t('Building index'),
+    'manual_compare' => $l->t('Comparing edited fields'),
     'edit_queued' => $l->t('Queued edits'),
     'paused' => $l->t('Paused'),
     'previewing' => $l->t('Preparing preview'),

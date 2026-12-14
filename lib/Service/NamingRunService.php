@@ -66,6 +66,21 @@ final class NamingRunService {
         return [$spec,$ids === null ? null : array_values(array_unique($ids))];
     }
 
+    /** Return the owner's edited publications, including legacy rows without a field list. */
+    public function editedSelection(string $uid, array $filters, mixed $ids): iterable {
+        if (!empty($filters['share']) || !empty($filters['sharedFolder'])) throw new \InvalidArgumentException('owned_books_only');
+        $filters = $ids === null ? ['manuallyEdited' => '1'] + $filters : [];
+        [$spec, $checked] = $this->selection($filters, ['ids' => $ids]);
+        foreach ($this->selectionRows($uid, $spec, $checked) as $row) {
+            if (!in_array($row['user_edited'], [true, 1, '1', 't', 'true'], true)) {
+                yield (int)$row['id'] => [];
+                continue;
+            }
+            $fields = json_decode($row['protected_fields_json'] ?? 'null', true);
+            yield (int)$row['id'] => is_array($fields) && array_is_list($fields) ? $fields : null;
+        }
+    }
+
     /** Returns the current selection or the exact applied fields from an owned naming run. */
     public function syncSelection(string $uid,array $filters,mixed $ids,string $naming): iterable {
         if ($naming === '') {
