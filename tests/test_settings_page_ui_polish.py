@@ -42,8 +42,9 @@ def test_settings_polish_version_bump_is_tracked_for_asset_refresh():
     assert f'"version": "{CURRENT_VERSION}"' in package
     assert f'"version": "{CURRENT_VERSION}"' in lock
     assert "readFileSync(new URL('../package.json', import.meta.url), 'utf8')" in smoke
-    assert "library-main-${assetVersion}.mjs" in smoke
-    assert "library-vue-${assetVersion}.css" in smoke
+    assert "releaseFrontendFiles(packageVersion)" in smoke
+    assert "pathname.endsWith(`/${expectedScript}`)" in smoke
+    assert "pathname.endsWith(`/${expectedStyle}`)" in smoke
 
 
 def test_root_add_and_scan_forms_use_global_operation_indicator_hook():

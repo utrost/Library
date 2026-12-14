@@ -107,7 +107,7 @@ def test_shelf_children_api_is_bounded_root_scoped_and_segment_safe():
     assert "setMaxResults($limit + 1)" not in method
 
 
-def test_shelf_children_aggregates_before_paging_and_excludes_sidecars_everywhere():
+def test_shelf_children_aggregates_before_paging_and_excludes_unavailable_files():
     controller = read("lib/Controller/PageController.php")
     service = read("lib/Service/CatalogueQueryService.php")
 
@@ -115,8 +115,10 @@ def test_shelf_children_aggregates_before_paging_and_excludes_sidecars_everywher
     children_method = service.split("public function shelfChildren", 1)[1].split("private function", 1)[0]
     endpoint = controller.split("public function shelfChildren", 1)[1].split("public function", 1)[0]
 
-    assert "neq('f.scan_status'" in tree_method
-    assert "neq('f.scan_status'" in children_method
+    assert tree_method.count("notIn('f.scan_status'") == 2
+    assert "['sidecar', 'missing']" in tree_method
+    assert "notIn('f.scan_status'" in children_method
+    assert "['sidecar', 'missing']" in children_method
     assert "array_slice($children, $offset, $limit)" in children_method
     assert "'hasMore' => $offset + count($nodes) < count($children)" in children_method
     assert "'nextOffset' => $offset + count($nodes)" in children_method

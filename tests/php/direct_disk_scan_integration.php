@@ -1,0 +1,109 @@
+<?php
+declare(strict_types=1);
+
+use OCA\Library\BackgroundJob\ScanJob;
+use OCA\Library\Service\{CatalogueQueryService, ItemService, OcrWorkflow, RootService, ScanChangeJournal, ScanJobService, ScheduledScanService};
+use OCP\{IConfig, IDBConnection, IUserManager, IUserSession, Server};
+use OCP\BackgroundJob\IJobList;
+use OCP\Files\IRootFolder;
+
+if (getenv('LIBRARY_DISPOSABLE_FIXTURE') !== '1') throw new RuntimeException('Disposable Nextcloud required');
+define('OC_CONSOLE', true);
+require '/var/www/html/lib/base.php';
+
+function checkDisk(bool $condition, string $message): void {
+    if (!$condition) throw new RuntimeException($message);
+}
+function diskOpf(string $title): string {
+    return '<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>' . $title . '</dc:title></metadata></package>';
+}
+function diskWrite(string $path, string $bytes, int $mtime): void {
+    checkDisk(file_put_contents($path, $bytes) === strlen($bytes) && touch($path, $mtime), 'Write synthetic file');
+    clearstatcache(true, $path);
+}
+
+set_exception_handler(static function (Throwable $e): void { fwrite(STDERR, $e . "\n"); exit(1); });
+$disk = '/tmp/library-direct-disk';
+$uid = 'library-smoke';
+$mount = 'DiskReconciliation';
+$pdf = file_get_contents('/tmp/library-direct-fixture.pdf');
+checkDisk(str_starts_with($pdf, '%PDF') && is_dir($disk), 'Missing fixture PDF or external storage path');
+$user = Server::get(IUserManager::class)->get($uid);
+Server::get(IUserSession::class)->setUser($user);
+$home = Server::get(IRootFolder::class)->getUserFolder($uid);
+$config = Server::get(IConfig::class);
+$db = Server::get(IDBConnection::class);
+$catalogue = Server::get(CatalogueQueryService::class);
+$items = Server::get(ItemService::class);
+$schedules = Server::get(ScheduledScanService::class);
+$scans = Server::get(ScanJobService::class);
+$journal = Server::get(ScanChangeJournal::class);
+$roots = Server::get(RootService::class);
+$rootId = (int)$roots->saveRoot($uid, '/' . $mount, $mount, true)['id'];
+$config->setAppValue('library', 'direct_disk_root_ids', (string)$rootId);
+$schedules->configure($uid, 21600);
+$run = static function () use ($db, $uid, $schedules, $scans): array {
+    $db->executeStatement('UPDATE *PREFIX*library_scan_schedule SET next_run_at=? WHERE user_id=?', [time() - 1, $uid]);
+    checkDisk($schedules->runDue()['queued'] === 1, 'Expected one due scheduled scan');
+    $id = $schedules->status($uid)['lastJobId'];
+    $args = ['userId' => $uid, 'jobId' => $id, 'scheduled' => true];
+    Server::get(ScanJob::class)->run($args);
+    Server::get(IJobList::class)->remove(ScanJob::class, $args);
+    return $scans->getJob($uid, $id);
+};
+$find = static function (string $file) use ($db, $uid, $rootId, $mount): array {
+    return $db->executeQuery('SELECT i.id,i.title,i.field_values,f.file_id,f.etag,f.scan_status FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id WHERE i.user_id=? AND f.root_id=? AND f.cached_path=?',
+        [$uid, $rootId, '/' . $mount . '/' . $file])->fetchAssociative() ?: [];
+};
+$time = time() - 120;
+mkdir($disk . '/removed');
+foreach (['changed.pdf', 'stable.pdf', 'removed/vanished.pdf'] as $name) diskWrite($disk . '/' . $name, $pdf, $time);
+diskWrite($disk . '/changed.opf', diskOpf('Earlier sidecar title'), $time);
+$first = $run();
+checkDisk($first['scopeType'] === 'all' && $first['errorCount'] === 0 && $first['filesIndexed'] >= 3, 'Initial schedule discovers raw files');
+$changed = $find('changed.pdf');
+$stable = $find('stable.pdf');
+$removed = $find('removed/vanished.pdf');
+checkDisk($changed['title'] === 'Earlier sidecar title' && $removed['scan_status'] === 'indexed', 'Initial source context');
+$changedId = (int)$changed['id'];
+$removedId = (int)$removed['id'];
+$items->updateItem($uid, $changedId, ['title' => 'My saved correction'], $items->findItem($uid, $changedId)['metadataRevision']);
+$ocr = Server::get(OcrWorkflow::class);
+checkDisk($ocr->mark($uid, $changedId, $changed['etag'], 'looks_usable')['manual'], 'OCR decision belongs to the old revision');
+$journal->acknowledge($uid, $journal->snapshot($uid));
+$newPdf = $pdf . "\n% revised PDF bytes\n";
+diskWrite($disk . '/changed.pdf', $newPdf, $time + 60);
+diskWrite($disk . '/changed.opf', diskOpf('New candidate from disk'), $time + 60);
+diskWrite($disk . '/added.pdf', $pdf, $time + 60);
+unlink($disk . '/removed/vanished.pdf');
+rmdir($disk . '/removed');
+checkDisk($journal->snapshot($uid) === [], 'Disk changes bypass Nextcloud node events');
+$updated = $run();
+checkDisk($updated['scopeType'] === 'incremental' && $updated['errorCount'] === 0 && $updated['filesMissing'] === 1, 'Due incremental run reconciles the opted-in shelf');
+$after = $find('changed.pdf');
+checkDisk((int)$after['id'] === $changedId && $after['file_id'] === $changed['file_id'] && $after['etag'] !== $changed['etag'], 'File revision changes while item identity remains');
+checkDisk($after['title'] === 'My saved correction' && str_contains($after['field_values'], 'New candidate from disk'), 'Rescan preserves correction and presents the new sidecar evidence');
+checkDisk($find('stable.pdf')['etag'] === $stable['etag'] && $find('added.pdf')['scan_status'] === 'indexed', 'Unchanged source revision is stable and new publication appears');
+checkDisk($ocr->detail($uid, $changedId)['quality'] === 'unchecked' && $ocr->detail($uid, $changedId)['stale'], 'New PDF revision needs a fresh OCR assessment');
+checkDisk($find('removed/vanished.pdf')['scan_status'] === 'missing', 'Deleted folder contents are retained as missing');
+checkDisk(!in_array($removedId, array_map('intval', array_column($catalogue->listItems($uid), 'id')), true), 'Confirmed absent item is hidden from normal catalogue');
+$review = $catalogue->queryCatalogue($uid, ['status' => 'missing'], ['page' => 1, 'limit' => 30])['items'];
+checkDisk(in_array($removedId, array_map('intval', array_column($review, 'id')), true), 'Missing-file review retains the item');
+$shelf = $catalogue->shelfTree($uid)[0];
+checkDisk($shelf['itemCount'] === 3 && !$shelf['hasChildren'], 'Shelf totals and child markers exclude confirmed missing items');
+checkDisk($catalogue->shelfChildren($uid, $rootId, '/' . $mount)['nodes'] === [], 'Removed folder is absent from shelf navigation');
+checkDisk(hash_file('sha256', $disk . '/changed.pdf') === hash('sha256', $newPdf), 'Scan does not change file content');
+
+rename($disk, $disk . '-offline');
+try {
+    $offline = $run();
+    checkDisk($offline['errorCount'] > 0 && $offline['filesMissing'] === 0 && $find('stable.pdf')['scan_status'] === 'indexed', 'Unavailable mount preserves active catalogue');
+} finally {
+    rename($disk . '-offline', $disk);
+}
+mkdir($disk . '/removed');
+diskWrite($disk . '/removed/vanished.pdf', $pdf, $time + 80);
+$restored = $run();
+$restoredBook = $find('removed/vanished.pdf');
+checkDisk($restored['errorCount'] === 0 && (int)$restoredBook['id'] === $removedId && $restoredBook['scan_status'] === 'indexed', 'Restored source reactivates the original Library record');
+echo "direct_disk_reconciliation=passed\n";
