@@ -8,7 +8,8 @@ for (const suffix of ['', ' @mobile']) test('file all matching books minus one a
   const fixture = JSON.parse(execFileSync('docker',['exec','-u','www-data','-e','LIBRARY_DISPOSABLE_FIXTURE=1',container,'php','/tmp/filing.php','browser'],{encoding:'utf8'}))
   await login(page)
   await page.goto('/apps/library/?limit=1&q='+encodeURIComponent(fixture.query))
-  await page.getByRole('button',{name:'Move to shelf or folder…'}).click()
+  await page.getByRole('button', { name: 'Catalogue actions' }).click()
+  await page.getByRole('menuitem', { name: 'Move to shelf or folder…' }).click()
   const main=page.locator('main.filing')
   await main.getByLabel('Destination shelf').selectOption(String(fixture.ext))
   await main.getByLabel('New folder',{exact:true}).check()
@@ -25,7 +26,7 @@ for (const suffix of ['', ' @mobile']) test('file all matching books minus one a
   await expect(main.locator('.filing-rows li').filter({hasText:'Moved'})).toHaveCount(1)
   await main.getByRole('button',{name:'Back to catalogue'}).click()
   await expect(page).toHaveURL(new RegExp('q='))
-  await expect(page.getByRole('button',{name:'Move to shelf or folder…'})).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Catalogue actions' })).toBeVisible()
 })
 
 test('preview a selection in an existing shelf and cancel', { tag: '@dedicated-fixture' }, async ({ page }) => {
@@ -36,7 +37,8 @@ test('preview a selection in an existing shelf and cancel', { tag: '@dedicated-f
   await page.goto('/apps/library/?q='+encodeURIComponent(fixture.query))
   const selected = page.getByRole('checkbox',{name:'Select publication: '+fixture.query+' A',exact:true})
   await selected.check()
-  await page.getByRole('button',{name:'Move to shelf or folder…'}).click()
+  await page.getByRole('button', { name: 'Catalogue actions' }).click()
+  await page.getByRole('menuitem', { name: 'Move to shelf or folder…' }).click()
   const main=page.locator('main.filing')
   await expect(main.getByLabel('Books to move')).toHaveValue('selected')
   await main.getByLabel('Destination shelf').selectOption(String(fixture.out))

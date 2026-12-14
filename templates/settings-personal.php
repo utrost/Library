@@ -14,6 +14,7 @@ foreach ($roots as $root) {
 }
 $scanScope = static fn (array $job): string => match ($job['scopeType'] ?? 'all') {
     'root' => (string)($job['scopeLabel'] ?? ''),
+    'folder' => (string)($job['scopePath'] ?? ''),
     'metadata_errors' => $l->t('Retry metadata errors'),
     'missing_files' => $l->t('Recheck missing files'),
     default => $l->t('Enabled shelves'),
