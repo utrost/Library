@@ -86,6 +86,7 @@ final class FileSyncDocuments {
             'values' => $values,
             'editBaseline' => array_intersect_key($previous, $values),
             'revision' => $after['metadataRevision'],
+            'catalogueEventId' => $after['catalogueEventId'] ?? null,
             'source' => $this->sourceVersion($files),
         ];
     }
@@ -126,14 +127,17 @@ final class FileSyncDocuments {
                     throw new \DomainException('source_changed');
                 }
             }
+            $destinationStatus = 'unchanged';
             foreach ($part['review']['after'] as $field=>$after) {
                 $before=$part['review']['before'][$field];
                 if ($before===$after) continue;
-                if ($status==='unchanged') $status='ready';
+                if ($destinationStatus==='unchanged') $destinationStatus='ready';
                 // EPUB metadata can contain an explicit empty element instead of omitting the field.
                 $hasSourceValue = array_filter($before, static fn(string $value): bool => trim($value) !== '') !== [];
-                if ($after === [] || ($hasSourceValue && $before !== ($edit['editBaseline'][$field] ?? null))) $status='conflict';
+                if ($after === [] || ($hasSourceValue && $before !== ($edit['editBaseline'][$field] ?? null))) $destinationStatus='conflict';
             }
+            $part['comparison'] = $destinationStatus;
+            if ($status === 'unchanged' || $destinationStatus === 'conflict') $status = $destinationStatus;
             $result['destinations'][$format]=$part;
             if ($part['review']['before']!==$part['review']['after']) {
                 $result['bytes']+=$part['size'];
@@ -166,7 +170,7 @@ final class FileSyncDocuments {
             $part=['fileId'=>(int)$file->getId(),'path'=>$file->getPath(),'name'=>$file->getName(),'etag'=>$etag,'size'=>$size,'hash'=>$hash,'review'=>$review];
             if ($receipt!==null) {
                 if ($review['before']!==$expected['review']['before'] || $review['after']!==$expected['review']['after']) throw new \DomainException('review_changed');
-                $this->writer->retainSync($uid,$id,$receipt,['sync'=>true,'syncRun'=>$run,'limit'=>$limit,'primaryId'=>(int)$item['fileId'],
+                $this->writer->retainSync($uid,$id,$receipt,['sync'=>true,'syncRun'=>$run,'catalogueEventId'=>$expected['catalogueEventId'] ?? null,'limit'=>$limit,'primaryId'=>(int)$item['fileId'],
                     'fileId'=>$part['fileId'],'path'=>$part['path'],'etag'=>$etag,'name'=>$part['name'],'sourceBytes'=>$size,
                     'values'=>$values,'sourceHash'=>$hash,'targetHash'=>hash_file('sha256',$target),'review'=>$review,'revision'=>$item['metadataRevision'],
                     'confirmUntil'=>time()+604800],$source,$target,$this->budget());
@@ -179,7 +183,7 @@ final class FileSyncDocuments {
         return substr(hash('sha256',$run.':'.$id.':'.$format),0,32);
     }
 
-    public function execute(string $uid,string $run,int $id,array $row,bool $restore): void {
+    public function execute(string $uid,string $run,int $id,array $row,bool $restore,?array &$destination=null): void {
         [$item,$files]=$this->layout($uid,$id);
         if (array_keys($files)!==array_keys($row['destinations']) || (int)$item['fileId']!==$row['primaryId']) throw new \DomainException('source_changed');
         if (!$restore && ($row['revision']!==$item['metadataRevision'] || array_intersect_key($this->epub->proposed($item),$row['values'])!==$row['values'])) throw new \DomainException('metadata_changed');
@@ -188,6 +192,7 @@ final class FileSyncDocuments {
         $receipts=[];
         foreach ($approved as $format=>$file) {
             $expected=$row['destinations'][$format];
+            $destination=['format'=>$format, 'name'=>$expected['name']];
             if ($file->getId()!==$expected['fileId'] || $file->getPath()!==$expected['path']) throw new \DomainException('source_changed');
             if ($expected['review']['before']===$expected['review']['after']) {
                 if (!$restore && $expected['etag']!==$file->getEtag()) throw new \DomainException('source_changed');
@@ -196,12 +201,14 @@ final class FileSyncDocuments {
             }
             $key=$this->receipt($run,$id,$format);
             $job=$this->writer->syncReceipt($uid,$key);
+            $expected['catalogueEventId'] = $row['catalogueEventId'] ?? null;
             if (!$job && !$restore) $this->stage($uid,$id,$item,$file,$format,$row['values'],$key,$expected,$run);
             if ($restore && !$job) throw new \DomainException('backup_unavailable');
             if ($job && $job['status']==='applied') $this->verifyHash($uid,$expected,$format,$job['data']['targetHash']);
-            $receipts[]=$key;
+            $receipts[$format]=$key;
         }
-        foreach ($restore ? array_reverse($receipts) : $receipts as $key) {
+        foreach ($restore ? array_reverse($receipts, true) : $receipts as $format=>$key) {
+            $destination=['format'=>$format,'name'=>$row['destinations'][$format]['name']];
             $job=$this->writer->syncReceipt($uid,$key);
             if ($restore && in_array($job['status'],['preview','rolled_back'],true)) continue;
             [, $current]=$this->layout($uid,$id);
@@ -212,6 +219,7 @@ final class FileSyncDocuments {
         // Verify the group before acknowledging success, including retries of completed substeps.
         foreach ($approved as $format=>$file) {
             $part=$row['destinations'][$format];$target=$part['hash'];
+            $destination=['format'=>$format,'name'=>$part['name']];
             $key=$this->receipt($run,$id,$format);
             if (!$restore && in_array($key,$receipts,true)) $target=$this->writer->syncReceipt($uid,$key)['data']['targetHash'];
             $this->verifyHash($uid,$part,$format,$target);

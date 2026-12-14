@@ -11,7 +11,7 @@ final class FileSyncRuns {
     private const RUN='*PREFIX*library_file_sync';
     private const ROW='*PREFIX*library_file_sync_rows';
     public function __construct(private IDBConnection $db,private NamingRunService $selections,
-        private FileSyncDocuments $documents,private BookAccessService $access,private ILockingProvider $locks, private ?WorkerQueue $workQueue = null) {}
+        private FileSyncDocuments $documents,private BookAccessService $access,private ILockingProvider $locks, private ?WorkerQueue $workQueue = null, private ?ChangeHistoryService $history = null) {}
 
     private function run(string $uid,string $id): array {
         return $this->db->executeQuery('SELECT * FROM '.self::RUN.' WHERE user_id=? AND id=?',[$uid,$id])->fetchAssociative() ?: throw new \OutOfBoundsException();
@@ -101,7 +101,10 @@ final class FileSyncRuns {
                     if ($values) $this->workQueue?->wake('FileSyncJob');
                     return $values !== [];
                 });
-                if ($merged !== null) return $merged;
+                if ($merged !== null) {
+                    if ($merged) $this->history?->linkQueuedEdit($uid, $item, $edit, $candidate);
+                    return $merged;
+                }
             } catch (\OCP\Lock\LockedException) {
                 // A worker already took this run. Its saved revision still guards its write.
             }
@@ -110,6 +113,7 @@ final class FileSyncRuns {
         $id = bin2hex(random_bytes(16));
         $this->db->executeStatement('INSERT INTO '.self::RUN.' (id,user_id,phase,created_at,paused,reason) VALUES (?,?,?,?,0,?)', [$id, $uid, 'edit_queued', time(), '']);
         $this->insert($id, $item, 'queued', $edit);
+        $this->history?->linkQueuedEdit($uid, $item, $edit, $id);
         $this->workQueue?->wake('FileSyncJob');
         return true;
     }
@@ -171,10 +175,11 @@ final class FileSyncRuns {
         return $this->db->executeQuery('SELECT id,phase,created_at,paused,reason FROM '.self::RUN.' WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT 50',[$uid])->fetchAllAssociative();
     }
 
-    public function detail(string $uid,string $id,int $page,string $status=''): array {
+    public function detail(string $uid,string $id,int $page,string $status='',int $focusItem=0): array {
         $run=$this->run($uid,$id);
         $counts=$this->db->executeQuery('SELECT status,COUNT(*) AS n FROM '.self::ROW.' WHERE run_id=? GROUP BY status',[$id])->fetchAllAssociative();
         $params=[$id];$where='run_id=? AND item_id>0';
+        if ($focusItem > 0) { $where .= ' AND item_id=?'; $params[] = $focusItem; }
         if ($status!=='') { $where.=' AND status=?';$params[]=$status; }
         $rows=$this->db->executeQuery('SELECT item_id,status,payload FROM '.self::ROW.' WHERE '.$where.' ORDER BY item_id LIMIT 21 OFFSET '.(20*(max(1,min(10000000,$page))-1)),$params)->fetchAllAssociative();
         $more=count($rows)>20;$view=[];
@@ -296,7 +301,7 @@ final class FileSyncRuns {
                 if ($phase === 'manual_compare' && $status === 'ready') $status = 'pending';
                 if (!$edit) $this->db->executeStatement('UPDATE '.self::ROW.' SET backup_bytes=?,stage_bytes=? WHERE run_id=? AND item_id=?',[$data['bytes'],$data['stagingBytes'],$id,$item]);
             } else {
-                $this->documents->execute($uid,$id,$item,$data,$phase==='restoring');
+                $this->documents->execute($uid,$id,$item,$data,$phase==='restoring',$destination);
                 $status=$phase==='restoring'?'restored':'applied';
             }
             unset($data['reason']);
@@ -315,20 +320,35 @@ final class FileSyncRuns {
                 default=>'failed'
             };
         }
-        if ($edit) {
-            $this->db->beginTransaction();
-            try {
-                if ($this->replaceQueuedEdit($id, $item, $row['payload'], $status === 'ready' ? 'pending' : $status, $data)) {
-                    $this->phase($id, match ($status) { 'ready' => 'applying', 'conflict' => 'review', default => 'complete' });
+        $this->db->beginTransaction();
+        try {
+            if ($edit) {
+                if (!$this->replaceQueuedEdit($id, $item, $row['payload'], $status === 'ready' ? 'pending' : $status, $data)) {
+                    $this->db->rollBack();
+                    return;
                 }
-                $this->db->commit();
-            } catch (\Throwable $error) {
-                $this->db->rollBack();
-                throw $error;
+                $this->phase($id, match ($status) { 'ready' => 'applying', 'conflict' => 'review', default => 'complete' });
             }
-            return;
+            $context = ['runId'=>$id, 'fields'=>$data['fields'] ?? [], 'revision'=>$data['revision'] ?? '', 'catalogueEventId'=>$data['catalogueEventId'] ?? null];
+            if (isset($data['reason'])) {
+                // Keep a group-level failure when destination checks have not started.
+                $failureKey = $phase.':'.$status.':'.($destination['format'] ?? 'book');
+                if (($data['historyFailures'][$failureKey] ?? null) !== $data['reason']) {
+                    $this->history?->sourceWrite($uid, $item, $id, $status, [], $context + ($destination ?? []) + ['reason'=>$data['reason']], 'file_check');
+                    $data['historyFailures'][$failureKey] = $data['reason'];
+                }
+            } elseif (in_array($phase, ['previewing','manual_compare','edit_queued'], true)) {
+                foreach ($data['destinations'] as $format=>$part) {
+                    $this->history?->sourceWrite($uid, $item, $id, $part['comparison'], $part['review'],
+                        $context + ['format'=>$format, 'name'=>$part['name']], 'file_check');
+                }
+            }
+            $this->save($id,$item,$edit && $status === 'ready' ? 'pending' : $status,$data);
+            $this->db->commit();
+        } catch (\Throwable $error) {
+            $this->db->rollBack();
+            throw $error;
         }
-        $this->save($id,$item,$status,$data);
     }
 
     public function background(): int {

@@ -47,8 +47,25 @@ it('does not refresh a different book when an earlier Undo finishes late', async
     : Promise.resolve(path.endsWith('/history') ? history : notes))
   const wrapper = mount(BookActivity, { props: { section: 'history', itemId: 1, requestToken: 'fixture', onChanged: changed }, global: { stubs: { LookupReceipts: true } } })
   await open(wrapper)
-  await wrapper.findAll('button').find(button => button.text() === 'Undo').trigger('click')
+  await wrapper.findAll('button').find(button => button.text() === 'Undo catalogue edit').trigger('click')
   await wrapper.setProps({ itemId: 2 })
   finishUndo({ undone: true }); await flushPromises()
   expect(changed).not.toHaveBeenCalled()
+})
+
+
+it('keeps recovery available for a retained interrupted write after its scheduled expiry', async () => {
+  const write = { id: 2, kind: 'source_write', created_at: 1, changes: {
+    fields: [], source: { outcome: 'recovery_required', review: {}, name: 'book.epub' },
+  } }
+  curationRequest.mockResolvedValue({ rows: [
+    { ...write, receipt: { id: 'retained', status: 'recovery_required', expires_at: 1 } },
+    { ...write, id: 3, receipt: null },
+  ], next: null })
+  const wrapper = component()
+  await open(wrapper)
+  const entries = wrapper.findAll('.history-entry')
+  expect(entries[0].get('button').text()).toBe('Restore original file')
+  expect(entries[1].text()).toContain('The original backup is no longer retained')
+  expect(entries[1].find('button').exists()).toBe(false)
 })

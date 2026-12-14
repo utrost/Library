@@ -11,7 +11,7 @@
       role="status"
       aria-live="polite"
       aria-atomic="true"
-     data-library-main-script="library-main-0-5-1-rc-6-incoming-review-v42"
+     data-library-main-script="library-main-0-5-1-rc-6-book-history-v43"
       data-library-startup-timeout="10000"
       hidden>
     <section class="library-panel" aria-labelledby="library-startup-heading">

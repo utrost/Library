@@ -42,7 +42,7 @@ async function journey(page, testInfo) {
   const history = activity.locator('details').filter({ has: page.locator(':scope > summary', { hasText: /^Lookup change history$/ }) })
   await history.locator(':scope > summary').click()
   await expect(history.getByText('Cover replaced', { exact: true })).toBeVisible()
-  await history.getByRole('button', { name: 'Undo', exact: true }).click()
+  await history.getByRole('button', { name: 'Undo catalogue edit', exact: true }).click()
   await expect(history.getByText('Undone', { exact: true })).toBeVisible()
   const undone = (await (await page.request.get(`${base}/sidebar`)).json()).item
   expect(undone.publisher).toBe(before.publisher)

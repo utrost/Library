@@ -2,11 +2,13 @@
 import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
 import { generateUrl } from '@nextcloud/router'
 import { t } from '@nextcloud/l10n'
-const props=defineProps({filters:Object,ids:Array,initialRun:String,namingRun:String,requestToken:String})
+const props=defineProps({filters:Object,ids:Array,initialRun:String,initialItem:Number,initialFormat:String,namingRun:String,requestToken:String})
 const emit=defineEmits(['close'])
 const available=ref([]), fields=ref([]), history=ref([]), run=ref(null), busy=ref(false), error=ref('')
 const legacyFields=ref({})
 const checked=ref(Boolean(props.ids?.length)), destinations=ref([]), page=ref(1), status=ref('')
+const focusItem=ref(props.initialItem || 0)
+const focusedBatch=computed(()=>focusItem.value > 0 && Object.values(run.value?.counts || {}).reduce((a,b)=>a+b,0)>1)
 const working=computed(()=>run.value && !run.value.paused && ['edit_queued','manual_compare','previewing','applying','restoring'].includes(run.value.phase))
 const names={authors:'Authors (in order)',publicationDate:'Publication or cover date',publication:'Publication name',
   printedIssue:'Printed issue',coverDateLabel:'Original cover-date wording',coverDateEnd:'Cover date end',seriesNumber:'Collection position',
@@ -21,6 +23,7 @@ const actions=computed(()=>{
   const r=run.value
   if(!r)return []
   const a=[['list','All file syncs'],['show','Refresh']]
+  if(focusedBatch.value)return a
   if(working.value || r.paused)a.push(r.paused?['resume','Resume']:['pause','Pause'])
   if(r.phase==='complete' && r.counts.changed)a.push(['recheck','Review changed files'])
   if(r.phase==='complete' && (r.counts.recovery_required||r.counts.failed))a.push(['retry','Retry approved changes'])
@@ -38,7 +41,7 @@ async function act(action,extra={}) {
   try{
     const response=await fetch(generateUrl('/apps/library/api/file-sync'),{method:'POST',credentials:'same-origin',
       headers:{'Content-Type':'application/json',requesttoken:props.requestToken},
-      body:JSON.stringify({...props.filters,id:run.value?.id||'',status:status.value,page:page.value,action,...extra})})
+      body:JSON.stringify({...props.filters,id:run.value?.id||'',status:status.value,page:page.value,focusItem:focusItem.value,action,...extra})})
     const data=await response.json()
     if(!response.ok) throw Error(data.error||t('library','Request failed'))
     if(action==='list'){available.value=data.fields;history.value=data.runs}
@@ -51,7 +54,8 @@ function toggleLegacyField(item,field,on) {
   legacyFields.value[item] = on ? [...values, field] : values.filter(value => value !== field)
 }
 function open(id){page.value=1;status.value='';destinations.value=[];act('show',{id})}
-function list(){run.value=null;page.value=1;status.value='';destinations.value=[];act('list')}
+function showBatch(){focusItem.value=0;pageTo(1)}
+function list(){focusItem.value=0;run.value=null;page.value=1;status.value='';destinations.value=[];act('list')}
 function preview(){act('preview',{selection:{fields:fields.value,namingRun:props.namingRun||'',ids:checked.value?props.ids:null}})}
 function pageTo(n){page.value=n;act('show')}
 onMounted(() => props.initialRun ? open(props.initialRun) : list());onBeforeUnmount(()=>{closed=true;clearTimeout(timer)})
@@ -79,7 +83,11 @@ onMounted(() => props.initialRun ? open(props.initialRun) : list());onBeforeUnmo
       <p><span v-for="(n,key) in run.counts" :key="key">{{label(key)}} ({{n}}) · </span></p>
       <p>{{tr('Estimated original backups')}} {{size(run.backupBytes)}} · {{tr('Largest staging estimate')}} {{size(run.stagingBytes)}}</p>
       <button v-for="[key,name] in actions" :key="key" :disabled="busy" @click="key==='list'?list():act(key)">{{tr(name)}}</button>
-      <template v-if="run.phase==='review'">
+      <div v-if="focusedBatch">
+        <p>{{t('library','Approving or restoring this batch can affect other books. Open the full batch to review all affected files.')}}</p>
+        <button @click="showBatch">{{t('library','Review entire batch')}}</button>
+      </div>
+      <template v-if="run.phase==='review' && !focusedBatch">
         <p>{{t('library','Ready books: {count}',{count:run.counts.ready || 0})}} · {{t('library','Selected files in conflicting books: {count}',{count:destinations.length})}}</p>
         <button :disabled="busy || (!run.counts.ready && !destinations.length)" @click="act('approve',{destinations})">
           {{tr('Approve writing original files')}}
@@ -97,8 +105,8 @@ onMounted(() => props.initialRun ? open(props.initialRun) : list());onBeforeUnmo
           </fieldset>
           <button :disabled="busy || !legacyFields[row.item]?.length">{{t('library', 'Sync chosen fields')}}</button>
         </form>
-        <details v-for="dest in row.destinations" :key="dest.name"><summary>{{dest.name}}</summary>
-          <label v-if="run.phase==='review' && row.status==='conflict' && dest.differs">
+        <details v-for="dest in row.destinations" :key="dest.name" :open="focusItem === row.item && dest.format === initialFormat || undefined"><summary>{{dest.name}}</summary>
+          <label v-if="run.phase==='review' && !focusedBatch && row.status==='conflict' && dest.differs">
             <input v-model="destinations" type="checkbox" :value="row.item+':'+dest.format" :disabled="busy">
             {{t('library','Approve changes to {file}',{file:dest.name})}}
           </label>

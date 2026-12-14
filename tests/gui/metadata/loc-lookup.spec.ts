@@ -46,7 +46,7 @@ async function journey(page, testInfo) {
   await expect(history.getByRole('link', { name: 'Library of Congress', exact: true }).first()).toHaveAttribute('href', 'https://lccn.loc.gov/2025000001')
   await history.getByRole('link', { name: 'Library of Congress', exact: true }).first().scrollIntoViewIfNeeded()
   await page.screenshot({ path: testInfo.outputPath('loc-receipt.png') })
-  await history.getByRole('button', { name: 'Undo', exact: true }).click()
+  await history.getByRole('button', { name: 'Undo catalogue edit', exact: true }).click()
   await expect(history.getByText('Undone', { exact: true }).first()).toBeVisible()
   await expect.poll(async () => (await (await page.request.get(`${base}/sidebar`)).json()).item.publisher).toBe('')
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)).toBe(false)
