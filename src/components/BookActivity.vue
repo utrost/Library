@@ -136,8 +136,8 @@ const kinds = { file_check: t('library','File comparison or sync check'), source
           <dt>{{ fieldLabels[field] || field }}</dt><dd>{{ display(row.changes.source.review.before[field]) }} → {{ display(value) }}</dd>
         </template></dl>
         <a v-if="row.changes.source.runId || row.receipt?.sync_run_id" :href="runUrl(row.changes.source.runId || row.receipt.sync_run_id,row.changes.source.format)">{{ t('library','Review file difference') }}</a>
-        <button v-if="row.receipt && !row.receipt.sync_run_id && ['applied','writing','recovery_required'].includes(row.receipt.status) && Number(row.receipt.expires_at)*1000>Date.now()" :disabled="busy || disabled" @click="restore(row)">{{ t('library','Restore original file') }}</button>
-        <p v-if="row.kind==='source_write' && (!row.receipt || Number(row.receipt.expires_at)*1000<=Date.now())">{{ t('library','The original backup is no longer retained for this action.') }}</p>
+        <button v-if="row.receipt && !row.receipt.sync_run_id && ['applied','writing','recovery_required'].includes(row.receipt.status)" :disabled="busy || disabled" @click="restore(row)">{{ t('library','Restore original file') }}</button>
+        <p v-if="row.kind==='source_write' && !row.receipt">{{ t('library','The original backup is no longer retained for this action.') }}</p>
         <p v-else-if="row.receipt?.sync_run_id">{{ t('library','Restore is managed in the file sync run and can affect the entire batch.') }}</p>
       </template>
       <template v-else>
