@@ -29,7 +29,7 @@ const builtEntry = join(buildDir, 'library-main.mjs')
 // This is the final browser entry, not a published library consumed by another
 // bundler. Minify syntax and whitespace after Vite's tree shaking while preserving legal notices.
 writeFileSync(builtEntry, transformSync(readFileSync(builtEntry, 'utf8'), {
-  loader: 'js', charset: 'utf8', minifySyntax: true, minifyWhitespace: true, legalComments: 'inline',
+  loader: 'js', charset: 'utf8', minify: true, legalComments: 'inline',
 }).code.replace(/^ +\t/gm, '\t'))
 
 mkdirSync(jsDir, { recursive: true })
