@@ -26,7 +26,7 @@ Some browser cases deliberately intercept lookup/profile responses to exercise e
 
 Book deletion uses the separate [`smoke-book-deletion.mjs`](../scripts/smoke-book-deletion.mjs) harness and isolated files; it is not part of `npm run test:gui`. Do not infer deletion coverage from the main suite's pass count. The signed NC33–35 matrix, real-reader quality, screen-reader use and human visual evaluation remain separate gates.
 
-The shared-library specs require the multi-account fixture from `scripts/smoke-shared-lifecycle.sh`. Run `NC_VERSIONS=34.0.4 bash scripts/smoke-shared-lifecycle.sh` for the browser check; the script destroys its loopback-only instance afterward. The lifecycle script can also exercise NC33 and NC35. The owner browser journey mutates only the disposable Library grant, and checks that its pre-existing Files share survives. These specs are registered in the inventory but are not runnable against an ordinary single-account `npm run test:gui` fixture.
+Run `bash scripts/smoke-shared-workspace.sh` for the two-share catalogue, mixed ownership, cover, and settings checks. The legacy sharing journeys use the multi-account fixture from `scripts/smoke-shared-lifecycle.sh`. Run `NC_VERSIONS=34.0.4 bash scripts/smoke-shared-lifecycle.sh` for those browser checks; the script destroys its loopback-only instance afterward. The lifecycle script can also exercise NC33 and NC35. The owner browser journey mutates only the disposable Library grant, and checks that its pre-existing Files share survives. These specs are registered in the inventory but are not runnable against an ordinary single-account `npm run test:gui` fixture.
 
 ## Disposable instance and fixture variables
 
