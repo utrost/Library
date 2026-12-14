@@ -40,6 +40,7 @@ final class LibraryScanner {
         private ?ScanChangeJournal $changeJournal = null,
         private ?IncrementalScanPlanner $targetPlanner = null,
         private ?NamingRunService $namingRuns = null,
+        private ?DirectDiskScan $directDiskScan = null,
     ) {
         $this->clock = $clock ?? new MonotonicClock();
     }
@@ -52,7 +53,18 @@ final class LibraryScanner {
         $userFolder = $this->rootFolder->getUserFolder($userId);
         $summary = $this->emptyChangeSummary();
         $indexed = 0; $units = 0; $errors = [];
-        $work = ($this->targetPlanner ??= new IncrementalScanPlanner())->plan($snapshot, $roots);
+        $refreshed = [];
+        if ($afterHash === '') {
+            $directRootIds = $this->directDiskScan?->rootIds() ?? [];
+            foreach ($roots as $root) {
+                $rootId = (int)$root['id'];
+                if (!in_array($rootId, $directRootIds, true)) continue;
+                $refreshed[$rootId] = true;
+                $this->scanRoot($userId, $userFolder, $root, true, count($roots), $summary, $indexed, $units, $errors, $progress);
+            }
+        }
+        $work = array_filter(($this->targetPlanner ??= new IncrementalScanPlanner())->plan($snapshot, $roots),
+            static fn (array $entry): bool => !isset($refreshed[$entry['rootId']]));
         foreach ($work as &$entry) {
             if ($entry['folder']) continue;
             try {
@@ -142,7 +154,6 @@ final class LibraryScanner {
             ? $this->journal()->page($userId) : null;
         $indexed = 0;
         $summary = $this->emptyChangeSummary();
-        $summary['unsupportedArchives'] = 0;
         $errors = [];
         $scopeRootId = $onlyRootId;
         $roots = $this->filterRootsForScope($userId, $scopeRootId);
@@ -152,35 +163,10 @@ final class LibraryScanner {
         $userFolder = $this->rootFolder->getUserFolder($userId);
         $this->reportProgress($progress, $rootsTotal, $indexed, count($errors), 'Scanning enabled roots…', [], $traversalUnits);
 
+        $directRootIds = $this->directDiskScan?->rootIds() ?? [];
         foreach ($roots as $root) {
-            try {
-                $rootId = (int)$root['id'];
-                $folder = $this->resolveRootFolder($userFolder, (string)$root['path']);
-                $seenLibraryFileIds = [];
-                $this->scanFolder($userId, $rootId, $folder, $seenLibraryFileIds, $summary, $indexed, $traversalUnits, function (int $filesIndexed, int $units, string $currentPath) use ($progress, $rootsTotal, &$errors, $root, &$summary): void {
-                    $this->reportProgress($progress, $rootsTotal, $filesIndexed, count($errors), 'Scanning ' . (string)$root['path'], $summary, $units, $currentPath);
-                });
-                $missingStarted = $this->clock->now();
-                try {
-                    $summary['filesMissing'] += $this->fileIndexService->markMissingExcept($userId, $rootId, $seenLibraryFileIds, $this->absenceCheck($userFolder));
-                } finally {
-                    $this->metrics['missingUpdateDurationMs'] += $this->clock->elapsedMs($missingStarted);
-                }
-                $this->rootService->markScanned($rootId);
-                $this->reportProgress($progress, $rootsTotal, $indexed, count($errors), 'Finished ' . (string)$root['path'], $summary, $traversalUnits);
-            } catch (ScanCancelledException $e) {
-                throw $e;
-            } catch (Throwable $e) {
-                $diagnostic = SafeDiagnostics::fromThrowable(
-                    'root_scan_failed',
-                    'Library root scan failed. Check server logs with the diagnostic id.',
-                    $e,
-                    ['userId' => $userId, 'rootId' => (int)$root['id'], 'path' => (string)$root['path']],
-                );
-                SafeDiagnostics::log($diagnostic);
-                $errors[] = sprintf('%s: %s', (string)$root['path'], SafeDiagnostics::publicText($diagnostic));
-                $this->reportProgress($progress, $rootsTotal, $indexed, count($errors), 'Scan error: ' . (string)$root['path'], $summary, $traversalUnits);
-            }
+            $this->scanRoot($userId, $userFolder, $root, in_array((int)$root['id'], $directRootIds, true),
+                $rootsTotal, $summary, $indexed, $traversalUnits, $errors, $progress);
         }
 
         return [
@@ -345,6 +331,43 @@ final class LibraryScanner {
         }
 
         return $normalizedPath === $normalizedRoot || str_starts_with($normalizedPath, $normalizedRoot . '/');
+    }
+
+    private function scanRoot(string $userId, Folder $userFolder, array $root, bool $refreshDisk,
+        int $rootsTotal, array &$summary, int &$indexed, int &$traversalUnits, array &$errors, ?callable $progress): void {
+        $rootId = (int)$root['id'];
+        $path = (string)$root['path'];
+        try {
+            $folder = $this->resolveRootFolder($userFolder, $path);
+            if ($refreshDisk) {
+                $this->reportProgress($progress, $rootsTotal, $indexed, count($errors), 'Refreshing Nextcloud Files cache',
+                    $summary, ++$traversalUnits, $path);
+                $this->directDiskScan->refresh($folder);
+                $folder = $this->resolveRootFolder($userFolder, $path);
+            }
+            $seenLibraryFileIds = [];
+            $this->scanFolder($userId, $rootId, $folder, $seenLibraryFileIds, $summary, $indexed, $traversalUnits,
+                function (int $count, int $units, string $currentPath) use ($progress, $rootsTotal, &$errors, &$summary, $path): void {
+                    $this->reportProgress($progress, $rootsTotal, $count, count($errors), 'Scanning ' . $path, $summary, $units, $currentPath);
+                });
+            $started = $this->clock->now();
+            try {
+                $summary['filesMissing'] += $this->fileIndexService->markMissingExcept($userId, $rootId, $seenLibraryFileIds, $this->absenceCheck($userFolder));
+            } finally {
+                $this->metrics['missingUpdateDurationMs'] += $this->clock->elapsedMs($started);
+            }
+            $this->rootService->markScanned($rootId);
+            $this->reportProgress($progress, $rootsTotal, $indexed, count($errors), 'Finished ' . $path, $summary, $traversalUnits);
+        } catch (ScanCancelledException $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            $diagnostic = SafeDiagnostics::fromThrowable('root_scan_failed',
+                'Library root scan failed. Check server logs with the diagnostic id.', $e,
+                ['userId' => $userId, 'rootId' => $rootId, 'path' => $path]);
+            SafeDiagnostics::log($diagnostic);
+            $errors[] = sprintf('%s: %s', $path, SafeDiagnostics::publicText($diagnostic));
+            $this->reportProgress($progress, $rootsTotal, $indexed, count($errors), 'Scan error: ' . $path, $summary, $traversalUnits);
+        }
     }
 
     private function resolveRootFolder(Folder $userFolder, string $path): Folder {
@@ -552,6 +575,7 @@ final class LibraryScanner {
             'filesMissing' => 0,
             'metadataErrors' => 0,
             'filesSkipped' => 0,
+            'unsupportedArchives' => 0,
         ];
     }
 

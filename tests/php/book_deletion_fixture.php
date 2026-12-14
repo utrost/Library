@@ -45,24 +45,31 @@ if ($action === 'cleanup') { $users->get($uid)?->delete(); unlink($statePath); e
 $home = \OCP\Server::get(\OCP\Files\IRootFolder::class)->getUserFolder($uid);
 $shelf = $home->get('Delete fixtures');
 $items = \OCP\Server::get(\OCA\Library\Service\ItemService::class);
-$rows = $db->executeQuery('SELECT i.id,f.cached_path FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id WHERE i.user_id=?', [$uid])->fetchAll();
-$byCase = [];
-foreach ($rows as $row) { if (str_ends_with($row['cached_path'], '.pdf') || str_ends_with($row['cached_path'], '/standalone/book.opf')) $byCase[basename(dirname($row['cached_path']))] = (int)$row['id']; }
+$rows = $db->executeQuery('SELECT i.id,f.cached_path,f.scan_status FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id WHERE i.user_id=?', [$uid])->fetchAll();
+$byCase = []; $missingCases = [];
+foreach ($rows as $row) {
+    if (!str_ends_with($row['cached_path'], '.pdf') && !str_ends_with($row['cached_path'], '/standalone/book.opf')) continue;
+    $case = basename(dirname($row['cached_path']));
+    $byCase[$case] = (int)$row['id'];
+    if ($row['scan_status'] === 'missing') $missingCases[] = $case;
+}
 if ($action === 'verify') {
     \OCP\Server::get(\OCP\IUserSession::class)->setUser($users->get($uid));
     $results = [];
     $lists = \OCP\Server::get(\OCA\Library\Service\PersonalListService::class);
     $list = $lists->create($uid, 'Deletion fixture list', '');
     $lists->add($uid, $list['id'], $list['revision'], [$byCase['exclusive']]);
+    $exclusive = $byCase['exclusive'];
+    $items->updateItem($uid, $exclusive, ['title' => 'My saved book details'], $items->findItem($uid, $exclusive)['metadataRevision']);
+    $items->setMarkedForDeletion($uid, $exclusive, true);
     foreach (['exclusive', 'shared', 'same-stem', 'hidden', 'cover', 'standalone', 'root-only', 'Delete fixtures'] as $case) {
         $id = $byCase[$case]; $plan = $service->preview($uid, $id);
         if (in_array($case, ['shared', 'same-stem'], true)) check($plan['keepOpf'] === 'shared', 'Shared sidecar preview');
         if (in_array($case,['root-only','Delete fixtures'],true)) check($plan['parent'] === null, 'Shelf root protected');
         $result = $service->delete($uid, $id, $plan['token']);
         check($result['deleted'] && $result['warnings'] === [], $case . ' deletion/cleanup: ' . json_encode($result));
-        check($items->findItem($uid, $id) === null, 'Catalogue cleanup');
+        check($items->findItem($uid, $id)['scanStatus'] === 'missing', 'Catalogue record retained for recovery');
         check($service->delete($uid, $id, $plan['token'])['alreadyDeleted'], 'Replay');
-        foreach (['library_item_authors','library_item_series','library_item_genres','library_item_identifiers','library_item_facets','library_item_search_grams','library_dup_index','library_dup_terms'] as $table) check((int)$db->executeQuery('SELECT COUNT(*) FROM *PREFIX*'.$table.' WHERE user_id=? AND item_id=?',[$uid,$id])->fetchOne() === 0, 'Derived cleanup '.$table);
         if (in_array($case, ['exclusive','standalone'], true)) check(!$shelf->nodeExists($case), 'Empty parent removed');
         elseif ($case !== 'Delete fixtures') {
             check($shelf->nodeExists($case), 'Nonempty parent kept');
@@ -101,6 +108,12 @@ if ($action === 'verify') {
     try {$service->preview($uid.'-other',$id);throw new RuntimeException('Ownership leak');}catch(OutOfBoundsException){}
     try {$service->delete($uid.'-other',$id,$plan['token']);throw new RuntimeException('Cross-account token');}catch(DomainException){}
     $dispatcher=\OCP\Server::get(\OCP\EventDispatcher\IEventDispatcher::class);
+    $dispatcher->addListener(\OCA\Files_Trashbin\Events\MoveToTrashEvent::class, static function ($event) {
+        if (str_ends_with($event->getNode()->getPath(), '/readonly/book.pdf')) $event->disableTrashBin();
+    });
+    try {$service->delete($uid,$id,$plan['token']);throw new RuntimeException('Trash refusal fell back to permanent deletion');}
+    catch (DomainException $e) {check($e->getMessage()==='trash_unavailable','Trash refusal propagated');}
+    check($shelf->nodeExists('readonly/book.pdf'),'Trash refusal preserves the source');
     $dispatcher->addListener('\\OCP\\Files::preDelete',static function($event)use($uid){
         $node=$event->getSubject();$path=$node->getPath();
         if($path==='/'.$uid.'/files/Delete fixtures/folder-race')$node->newFile('.late','Created by a pre-delete hook');
@@ -118,14 +131,15 @@ if ($action === 'verify') {
     $id=$byCase['race'];$plan=$service->preview($uid,$id);$service->delete($uid,$id,$plan['token']);check($shelf->nodeExists('race/.arrived'),'Concurrent child preserved');
     if ($db->getDatabaseProvider()==='sqlite') {
         $id=$byCase['cleanup-failure'];$plan=$service->preview($uid,$id);
-        $db->executeStatement('CREATE TEMP TRIGGER library_delete_fixture_failure BEFORE DELETE ON *PREFIX*library_items WHEN OLD.id='.(int)$id.' BEGIN SELECT RAISE(ABORT, \'injected cleanup failure\'); END');
+        $db->executeStatement('CREATE TEMP TRIGGER library_delete_fixture_failure BEFORE UPDATE OF scan_status ON *PREFIX*library_files WHEN OLD.id='.(int)$items->findItem($uid,$id)['libraryFileId'].' BEGIN SELECT RAISE(ABORT, \'injected cleanup failure\'); END');
         try {$result=$service->delete($uid,$id,$plan['token']);check($result['deleted']&&in_array('catalogue_cleanup',$result['warnings'],true),'Catalogue failure reports deleted file');}
         finally {$db->executeStatement('DROP TRIGGER library_delete_fixture_failure');}
         check(!$shelf->nodeExists('cleanup-failure'),'Cleanup failure does not undo file deletion');
     }
-    // Restored source is a newly imported catalogue record; removed local edits are not resurrected.
     $scanner->scan($uid,$state['rootId']);
     check((int)$db->executeQuery('SELECT COUNT(*) FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE i.user_id=? AND f.cached_path=?',[$uid,'/Delete fixtures/exclusive/book.pdf'])->fetchOne()===1,'Restored file indexed');
+    check($items->findItem($uid, $exclusive)['title'] === 'My saved book details' && $items->findItem($uid, $exclusive)['scanStatus'] === 'indexed', 'Restore reuses original catalogue record and its edits');
+    check((int)$lists->page($uid, $list['id'])['entries'][0]['book']['id'] === $exclusive, 'Restore reactivates the saved list entry');
     echo json_encode(['passed'=>true,'cases'=>$results,'stale'=>true,'replacement'=>true,'permissions'=>true,'tokens'=>true,'ownership'=>true,'partial'=>true,'concurrentChild'=>true,'rescan'=>true]),PHP_EOL;exit;
 }
-echo json_encode(['uid'=>$uid,'items'=>$byCase]), PHP_EOL;
+echo json_encode(['uid'=>$uid,'items'=>$byCase,'missing'=>$missingCases]), PHP_EOL;

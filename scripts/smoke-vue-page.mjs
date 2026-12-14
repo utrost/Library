@@ -2,6 +2,7 @@ import { decodeHtmlAttribute } from './html-attribute.mjs'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { createTemporaryAppPassword } from './temporary-app-password.mjs'
+import { releaseFrontendFiles } from './release-frontend-manifest.mjs'
 
 // Source-harness compatibility markers for historical alpha contract tests.
 // These are comments only; runtime assertions below own the actual pass/fail gate.
@@ -37,7 +38,10 @@ const user = process.env.NC_USER || 'example'
 const container = process.env.NC_CONTAINER || 'nextcloud'
 const tokenName = `library-library-vue-smoke-${Date.now()}`
 const packageVersion = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
-const assetVersion = `${packageVersion.replace(/[^a-zA-Z0-9]+/g, '-')}-manual-sync-v38`
+const releaseAssets = releaseFrontendFiles(packageVersion)
+const expectedScript = releaseAssets.find((asset) => asset.startsWith('js/library-main-'))
+const expectedStyle = releaseAssets.find((asset) => asset.startsWith('css/library-vue-'))
+if (!expectedScript || !expectedStyle) throw new Error('Missing versioned assets in the release manifest')
 
 function runDocker(args) {
   return execFileSync('docker', ['exec', '-u', 'www-data', container, 'php', 'occ', ...args], {
@@ -367,8 +371,8 @@ try {
     const activeFilterChips = bundleHas('library-active-filter-chips', 'activeFilterChips', 'filterChipRemoveUrl', 'removeFilterChip')
     const installedVersionAssetIdentity = scriptMatch
       && cssMatch
-      && new URL(scriptMatch[1], upstream).pathname.split('/').at(-1) === `library-main-${assetVersion}.mjs`
-      && new URL(cssMatch[1], upstream).pathname.split('/').at(-1) === `library-vue-${assetVersion}.css`
+      && new URL(scriptMatch[1], upstream).pathname.endsWith(`/${expectedScript}`)
+      && new URL(cssMatch[1], upstream).pathname.endsWith(`/${expectedStyle}`)
     console.log(`source_has_primary_catalogue_controls=${primaryCatalogueControls}`)
     console.log(`source_has_calm_catalogue=${calmCatalogue}`)
     console.log(`source_has_selection_gated_actions=${selectionGatedActions}`)

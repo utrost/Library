@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1-rc.2
+
+- Reconcile selected Local shelves with the on-disk files during scheduled scans.
+- Hide confirmed missing publications from active browsing and keep their saved Library details for recovery.
+- Use Nextcloud Deleted files for explicit publication deletion. Restoring a source can reactivate its original catalogue record.
+
 ## 0.5.1-rc.1
 
 - Show received read-only shelves in Home and Shelves, and include readable shared items in Library and Nextcloud searches.

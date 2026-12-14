@@ -16,6 +16,7 @@ onBeforeUnmount(() => controller?.abort())
 async function responseMessage(response, fallback) {
   const code = (await response.json().catch(() => ({})))?.error
   if (code === 'not_permitted') return t('library', 'Nextcloud does not allow you to delete this file. Check its storage or share permissions in Files.')
+  if (code === 'trash_unavailable') return t('library', 'Nextcloud Deleted files is unavailable for this source.')
   if (code === 'locking_disabled') return t('library', 'Book deletion requires transactional file locking to be enabled by the server administrator.')
   if (code === 'not_found') return t('library', 'This file is unavailable in Nextcloud Files. Check its storage connection or rescan the folder.')
   return fallback
@@ -110,7 +111,7 @@ function markForDeletion() { close(); emit('mark-requested') }
       <p v-if="row.canMark && !marked">{{ t('library', 'You can mark this book for deletion in Library. It will be hidden from browsing; the file will remain in Nextcloud Files.') }}</p>
     </div>
     <template v-if="phase === 'review' && ready.length">
-      <p>{{ t('library', 'Library-only edits and unsaved changes will be removed. Restoring the source file does not restore those edits.') }}</p>
+      <p>{{ t('library', 'Saved Library details are kept for recovery. Unsaved changes are discarded.') }}</p>
       <p>{{ t('library', 'Recovery through Nextcloud Deleted files depends on your storage and retention settings.') }}</p>
     </template>
     <div class="library-delete-actions">

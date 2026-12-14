@@ -33,6 +33,25 @@ Full and changed-directory scans discover registered candidates through public F
 
 A scoped root job fails if storage identity or membership changes. After storage is available and the shelf is stable, scan the affected root again. The retry reuses publications already indexed and skips extraction for unchanged inputs with valid fingerprints. An unreadable file is skipped and logged with its file ID. Before marking an unseen row missing, the scanner checks both its saved identity and its physical path. If absence cannot be verified, reconciliation stops. Direct storage changes can require a root-scoped Nextcloud file-cache scan before Library can discover them.
 
+## Shelves edited directly on disk
+
+Administrators can opt individual **Local external storage** shelves into a
+Nextcloud Files cache refresh before Library scans them. Set
+`occ config:app:set library direct_disk_root_ids --value='<Library root ID>[,<ID>...]'`.
+Use Library’s root IDs. Nextcloud external mount IDs use a separate numbering
+scheme. The next scheduled scan refreshes the selected shelf even when the file
+change journal is empty. A manual scan of that shelf uses the same refresh.
+The setting is empty by default, so other shelves keep their event-driven scans.
+
+Use a targeted shelf for files edited with an OCR tool or modified directly on
+the server. A scan visits each selected subtree, so keep frequently refreshed
+shelves at a manageable size. Choose an OCR output that updates the file’s
+modification time. A rewrite that preserves both size and modification time may
+be invisible to Nextcloud’s cache. A missing or unreadable mount reports a scan
+error and preserves the catalogue for retry. Confirmed deletions on a reachable
+shelf disappear from ordinary browsing. Review its retained records under
+**Review → File problems → Missing files**.
+
 ## Developer verification
 
 Alpha.21 verification covers new and changed files, deleted books, OPF changes, preserved corrections, unchanged-file extraction skips, schedule persistence, cancellation, disabled accounts and account cleanup on developer Nextcloud 34.0.3. The developer account is configured daily. The alpha.26 full ordinary scan covered publication files in 50 minutes. Alpha.28 adds the change journal; alpha.28 verification records its disposable-account and real-library measurements.
