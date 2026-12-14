@@ -8,7 +8,7 @@ use OCA\Library\Exception\MetadataConflictException;
 
 /** Reviewed organisation jobs. Each book and its receipt commit atomically. */
 final class CurationJobService {
-    public function __construct(private IDBConnection $db,private ItemService $items,private BookAccessService $access,private ChangeHistoryService $history,private ILockingProvider $locks) {}
+    public function __construct(private IDBConnection $db,private ItemService $items,private BookAccessService $access,private ChangeHistoryService $history,private ILockingProvider $locks, private ?WorkerQueue $workQueue = null) {}
     private function rows(string $sql,array $params=[]): array { $r=$this->db->executeQuery($sql,$params);try { return $r->fetchAll(); } finally { $r->closeCursor(); } }
     private function insert(string $table,array $values): void { $q=$this->db->getQueryBuilder();$q->insert($table);foreach($values as $k=>$v)$q->setValue($k,$q->createNamedParameter($v));$q->executeStatement(); }
     private function job(string $uid,string $id): array {
@@ -28,6 +28,7 @@ final class CurationJobService {
             if ((int)$count>=20) throw new \DomainException('job_limit');
             $this->insert('library_curation_jobs',['id'=>$id,'user_id'=>$uid,'status'=>'preparing','payload'=>json_encode(['ids'=>$ids,'spec'=>$spec],JSON_THROW_ON_ERROR),'created_at'=>time(),'expires_at'=>time()+7776000,'work_cursor'=>0,'lease_until'=>0,'lease_token'=>'']);
         } finally { $this->locks->releaseLock($lock,ILockingProvider::LOCK_EXCLUSIVE); }
+        $this->workQueue?->wake('CurationJob');
         return $this->show($uid,$id);
     }
     private function validate(array $spec): array {
@@ -121,6 +122,7 @@ final class CurationJobService {
             } else throw new \DomainException('invalid_transition');
             $this->db->executeStatement('UPDATE *PREFIX*library_curation_jobs SET status=?,payload=?,lease_token=?,lease_until=0 WHERE user_id=? AND id=?',[$status,json_encode($j['data'],JSON_THROW_ON_ERROR),'',$uid,$id]);$this->db->commit();
         } catch (\Throwable $e) { $this->db->rollBack();throw $e; }
+        if (in_array($status, ['preparing','applying','undoing'], true)) $this->workQueue?->wake('CurationJob');
         return $this->show($uid,$id);
     }
     public function advance(): bool {
@@ -193,17 +195,19 @@ final class CurationJobService {
         }
         return true;
     }
-    public function expire(): void {
+    public function expire(): int {
+        $deleted = 0;
         foreach ($this->rows('SELECT id FROM *PREFIX*library_curation_jobs WHERE expires_at<? ORDER BY expires_at LIMIT 5',[time()]) as $job) {
             $this->db->beginTransaction();
             try {
                 $this->db->executeStatement('UPDATE *PREFIX*library_curation_jobs SET id=id WHERE id=?',[$job['id']]);
                 if ($this->rows('SELECT id FROM *PREFIX*library_curation_jobs WHERE id=? AND expires_at<?',[$job['id'],time()])) {
-                    $this->db->executeStatement('DELETE FROM *PREFIX*library_curation_rows WHERE job_id=?',[$job['id']]);
-                    $this->db->executeStatement('DELETE FROM *PREFIX*library_curation_jobs WHERE id=?',[$job['id']]);
+                    $deleted += $this->db->executeStatement('DELETE FROM *PREFIX*library_curation_rows WHERE job_id=?',[$job['id']]);
+                    $deleted += $this->db->executeStatement('DELETE FROM *PREFIX*library_curation_jobs WHERE id=?',[$job['id']]);
                 }
                 $this->db->commit();
             } catch (\Throwable $e) { $this->db->rollBack();throw $e; }
         }
+        return $deleted;
     }
 }

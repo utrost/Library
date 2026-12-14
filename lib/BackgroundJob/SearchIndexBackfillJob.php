@@ -13,9 +13,13 @@ final class SearchIndexBackfillJob extends TimedJob {
         $this->setInterval($jobSchedules->interval(self::class));
         $this->setAllowParallelRuns(false);
     }
-    public function run($argument): void {
+    public function run($argument): void { $this->runBatch(); }
+
+    public function runBatch(): int {
+        $total = 0;
         $deadline = microtime(true) + 5;
-        do { $count = $this->items->backfillSearchIndex(50); }
+        do { $count = $this->items->backfillSearchIndex(50); $total += $count; }
         while ($count === 50 && microtime(true) < $deadline);
+        return $total;
     }
 }

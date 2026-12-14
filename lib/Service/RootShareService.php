@@ -109,6 +109,26 @@ final class RootShareService {
         ];
     }
 
+    /** Check existing Files access without creating or changing any share. */
+    public function eligibleShelves(string $owner, string $recipient): array {
+        $this->assertSharingAvailable();
+        $user = $this->users->get($recipient);
+        if ($user === null || !$user->isEnabled() || $user->getUID() === $owner) {
+            throw new \InvalidArgumentException('invalid_recipient');
+        }
+        $status = [];
+        foreach ($this->roots->listEnabledRoots($owner) as $root) {
+            if ($root['path'] === '/') continue;
+            try {
+                $this->previewGrant($owner, $root['id'], $recipient);
+                $status[$root['id']] = 'eligible';
+            } catch (\InvalidArgumentException $error) {
+                $status[$root['id']] = $error->getMessage();
+            }
+        }
+        return $status;
+    }
+
     /** @return array<int, array{id:int, name:string, count:int}> */
     public function shareableLists(string $owner): array {
         $result = $this->db->executeQuery('SELECT l.id,l.name,COUNT(e.id) AS entry_count FROM *PREFIX*library_lists l '
@@ -167,6 +187,15 @@ final class RootShareService {
         if (!mb_check_encoding($search, 'UTF-8') || preg_match('/[\p{Cc}]/u', $search)
             || mb_strlen($search) < 3 || mb_strlen($search) > 160) {
             throw new \InvalidArgumentException('invalid_query');
+        }
+        if ($rootId === 0) {
+            foreach ($this->roots->listEnabledRoots($owner) as $candidate) {
+                try { return $this->recipientSuggestions($owner, $candidate['id'], $search); }
+                catch (\InvalidArgumentException $error) {
+                    if ($error->getMessage() !== 'invalid_root') throw $error;
+                }
+            }
+            return [];
         }
         $root = $this->roots->findRoot($owner, $rootId);
         if ($root === null || !$root['enabled'] || $root['path'] === '/') {
@@ -839,8 +868,12 @@ final class RootShareService {
         $roots = $this->recipientRootNodes($recipient, (int)$folder->getId());
         $write = Constants::PERMISSION_UPDATE | Constants::PERMISSION_CREATE | Constants::PERMISSION_DELETE;
         if ($roots === []) {
-            throw new \InvalidArgumentException($this->hasPendingInvitation($owner, $recipient, $folder)
-                ? 'files_acceptance_pending' : 'files_access_required');
+            if ($this->hasPendingInvitation($owner, $recipient, $folder)) {
+                throw new \InvalidArgumentException('files_acceptance_pending');
+            }
+            $mount = $folder->getMountPoint();
+            throw new \InvalidArgumentException($mount->getMountType() === 'external' && !$mount->getOption('enable_sharing', true)
+                ? 'mount_sharing_disabled' : 'files_access_required');
         }
         foreach ($roots as $root) {
             if (($root->getPermissions() & $write) !== 0) {

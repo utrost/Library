@@ -10,7 +10,7 @@ use Psr\Log\LoggerInterface;
 /** The preview and execution share immutable item IDs and per-file checkpoints. */
 final class FilingJobs {
     public function __construct(private IDBConnection $db,private FilingTransfer $transfer,private ILockingProvider $locks,
-        private IUserManager $users, private LoggerInterface $logger,private ScanChangeJournal $changes, private DuplicateIndexService $duplicates) {}
+        private IUserManager $users, private LoggerInterface $logger,private ScanChangeJournal $changes, private DuplicateIndexService $duplicates, private ?WorkerQueue $workQueue = null) {}
 
     private function rows(string $sql,array $args): array {
         $result=$this->db->executeQuery($sql,$args);
@@ -49,6 +49,7 @@ final class FilingJobs {
             }
             $this->db->commit();
         } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
+        $this->workQueue?->wake('FilingJob');
         return $this->show($uid,$job);
     }
     public function show(string $uid,string $id,int $page=1): array {
@@ -86,6 +87,7 @@ final class FilingJobs {
                 $ready=$this->rows("SELECT item_id FROM *PREFIX*library_filing_rows WHERE job_id=? AND status='ready' LIMIT 1",[$id]);
                 if (!$ready) throw new \DomainException('No eligible books');
                 $this->status($id,'moving');
+                $this->workQueue?->wake('FilingJob');
             } elseif ($action==='exclude' && $j['status']==='review') {
                 $this->db->executeStatement("UPDATE *PREFIX*library_filing_rows SET status='excluded' WHERE job_id=? AND item_id=? AND status='ready'",[$id,$item]);
             } elseif ($action==='cancel' && in_array($j['status'],['review','preparing','moving','paused'],true)) {
@@ -95,6 +97,7 @@ final class FilingJobs {
             } elseif ($action==='retry' && in_array($j['status'],['finished','paused'],true)) {
                 $this->db->executeStatement("UPDATE *PREFIX*library_filing_rows SET status='active' WHERE job_id=? AND status IN ('attention','cleanup')",[$id]);
                 $this->status($id,'moving');
+                $this->workQueue?->wake('FilingJob');
             } elseif ($action==='undo' && $j['status']==='finished') {
                 $row=$this->rows("SELECT payload FROM *PREFIX*library_filing_rows WHERE job_id=? AND item_id=? AND status='moved'",[$id,$item])[0]??null;
                 if (!$row) throw new \DomainException('Undo unavailable');
@@ -106,7 +109,8 @@ final class FilingJobs {
             return $this->show($uid,$id,$page);
         });
     }
-    public function background(): void {
+    public function background(): int {
+        $processed = 0;
         // Drain more than one batch per cron tick while giving other jobs a turn.
         // A single large file may outlast the time budget and still finishes its checkpoint.
         $deadline = hrtime(true) + 20_000_000_000;
@@ -115,7 +119,7 @@ final class FilingJobs {
         while (hrtime(true) < $deadline) {
             $jobs = $this->rows("SELECT id,user_id FROM *PREFIX*library_filing_jobs WHERE status IN ('preparing','moving') AND id>? ORDER BY id LIMIT 10", [$cursor]);
             if (!$jobs) {
-                if (!$progress) return;
+                if (!$progress) return $processed;
                 $cursor = '';
                 $progress = false;
                 continue;
@@ -127,14 +131,16 @@ final class FilingJobs {
                 try {
                     $this->locked($cursor, fn() => $this->step($uid, $this->job($uid, $cursor)));
                     $progress = true;
+                    $processed++;
                 } catch (\OCP\Lock\LockedException) {
                     // Another worker or preview request is handling this job.
                 } catch (\Throwable $error) {
                     $this->logger->error('Filing worker failed', ['exception'=>$error, 'app'=>'library']);
                 }
-                if (hrtime(true) >= $deadline) return;
+                if (hrtime(true) >= $deadline) return $processed;
             }
         }
+        return $processed;
     }
     private function reason(\Throwable $e): string {
         if ($e instanceof \DomainException) return $e->getMessage();

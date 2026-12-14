@@ -13,5 +13,6 @@ final class FileSyncJob extends TimedJob {
         $this->setInterval($jobSchedules->interval(self::class));
         $this->setAllowParallelRuns(false);
     }
-    protected function run($argument): void { $this->runs->background(); }
+    protected function run($argument): void { $this->runBatch(); }
+    public function runBatch(): int { return $this->runs->background(); }
 }

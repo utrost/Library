@@ -6,7 +6,7 @@ use OCA\Library\WriteBack\ProviderPatch;
 use OCP\IDBConnection;
 
 final class ProviderFileQueue {
-    public function __construct(private IDBConnection $db,private WriteBackService $writer) {}
+    public function __construct(private IDBConnection $db,private WriteBackService $writer, private ?WorkerQueue $workQueue = null) {}
 
     /** Caller holds the transaction committing the catalogue receipt. */
     public function enqueue(string $uid,array $row): string {
@@ -16,6 +16,7 @@ final class ProviderFileQueue {
             'revision'=>$receipt['afterRevision'],'patch'=>ProviderPatch::fromReceipt($receipt)];
         $this->db->executeStatement('INSERT INTO *PREFIX*library_provider_files (id,user_id,item_id,provider,status,reason,wake_at,created_at,payload) VALUES (?,?,?,?,?,?,?,?,?)',
             [$id,$uid,$row['id'],$receipt['provider'],'pending','',0,(int)(microtime(true)*1000000),json_encode($intent,JSON_THROW_ON_ERROR)]);
+        $this->workQueue?->wake('MetadataLookupJob');
         return $id;
     }
     public function recent(string $uid,int $item): array {
@@ -29,7 +30,9 @@ final class ProviderFileQueue {
         try { return array_column($result->fetchAll(),null,'id'); } finally { $result->closeCursor(); }
     }
     public function retry(string $uid,int $item,string $id): bool {
-        return $this->db->executeStatement("UPDATE *PREFIX*library_provider_files SET status='pending',wake_at=0,reason='' WHERE user_id=? AND item_id=? AND id=? AND status='failed'",[$uid,$item,$id])===1;
+        $changed = $this->db->executeStatement("UPDATE *PREFIX*library_provider_files SET status='pending',wake_at=0,reason='' WHERE user_id=? AND item_id=? AND id=? AND status='failed'",[$uid,$item,$id])===1;
+        if ($changed) $this->workQueue?->wake('MetadataLookupJob');
+        return $changed;
     }
     public function advance(): bool {
         $now=time();

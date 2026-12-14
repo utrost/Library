@@ -15,6 +15,9 @@ final class SeriesBackfillJob extends TimedJob {
         $this->setAllowParallelRuns(false);
     }
     public function run($argument): void {
-        $this->activity->link('series', $this->series);
+        $this->runBatch();
+    }
+    public function runBatch(): int {
+        return $this->activity->link('series', $this->series);
     }
 }

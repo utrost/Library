@@ -11,7 +11,7 @@ final class FileSyncRuns {
     private const RUN='*PREFIX*library_file_sync';
     private const ROW='*PREFIX*library_file_sync_rows';
     public function __construct(private IDBConnection $db,private NamingRunService $selections,
-        private FileSyncDocuments $documents,private BookAccessService $access,private ILockingProvider $locks) {}
+        private FileSyncDocuments $documents,private BookAccessService $access,private ILockingProvider $locks, private ?WorkerQueue $workQueue = null) {}
 
     private function run(string $uid,string $id): array {
         return $this->db->executeQuery('SELECT * FROM '.self::RUN.' WHERE user_id=? AND id=?',[$uid,$id])->fetchAssociative() ?: throw new \OutOfBoundsException();
@@ -98,6 +98,7 @@ final class FileSyncRuns {
                     $edit['editBaseline'] = array_intersect_key($baseline, $values);
                     if (!$this->replaceQueuedEdit($candidate, $item, $payload, $values === [] ? 'unchanged' : 'queued', $edit)) return null;
                     if ($values === []) $this->phase($candidate, 'complete');
+                    if ($values) $this->workQueue?->wake('FileSyncJob');
                     return $values !== [];
                 });
                 if ($merged !== null) return $merged;
@@ -109,6 +110,7 @@ final class FileSyncRuns {
         $id = bin2hex(random_bytes(16));
         $this->db->executeStatement('INSERT INTO '.self::RUN.' (id,user_id,phase,created_at,paused,reason) VALUES (?,?,?,?,0,?)', [$id, $uid, 'edit_queued', time(), '']);
         $this->insert($id, $item, 'queued', $edit);
+        $this->workQueue?->wake('FileSyncJob');
         return true;
     }
 
@@ -135,7 +137,9 @@ final class FileSyncRuns {
             }
             if ($chunk) $this->insert($id,--$seed,'seed',$chunk);
             if ($seed===0) throw new \DomainException('empty_selection');
-            $this->db->commit();return $id;
+            $this->db->commit();
+            $this->workQueue?->wake('FileSyncJob');
+            return $id;
         } catch (\Throwable $e) { $this->db->rollBack();throw $e; }
     }
 
@@ -211,6 +215,7 @@ final class FileSyncRuns {
                     $this->phase($id,'applying');
                 } else throw new \DomainException('invalid_transition');
                 $this->db->commit();
+                if ($action !== 'pause') $this->workQueue?->wake('FileSyncJob');
             } catch (\Throwable $e) { $this->db->rollBack();throw $e; }
         });
     }
@@ -326,15 +331,17 @@ final class FileSyncRuns {
         $this->save($id,$item,$status,$data);
     }
 
-    public function background(): void {
+    public function background(): int {
+        $processed = 0;
         $deadline=microtime(true)+20;
         do {
             $runs=$this->db->executeQuery('SELECT id,user_id FROM '.self::RUN." WHERE paused=0 AND phase IN ('edit_queued','previewing','manual_compare','applying','restoring') ORDER BY created_at LIMIT 8")->fetchAllAssociative();
             foreach ($runs as $run) {
-                try { $this->advance($run['user_id'],$run['id']); }
-                catch (\OCP\Lock\LockedException) { return; }
-                if (microtime(true)>=$deadline) return;
+                try { $this->advance($run['user_id'],$run['id']); $processed++; }
+                catch (\OCP\Lock\LockedException) { return $processed; }
+                if (microtime(true)>=$deadline) return $processed;
             }
         } while ($runs);
+        return $processed;
     }
 }

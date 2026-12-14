@@ -148,6 +148,10 @@ jobs:
         if: matrix.suite == 'shared-workspace'
         run: bash scripts/smoke-shared-workspace.sh
 
+      - name: Verify queued workers and Local Files reconciliation
+        if: matrix.suite == 'shared-workspace'
+        run: bash scripts/smoke-worker-queues.sh
+
       - name: Upload Playwright diagnostics
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # reviewed=v7 source=https://github.com/actions/upload-artifact/releases/tag/v7

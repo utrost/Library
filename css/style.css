@@ -2570,3 +2570,6 @@
     line-height: 1.4;
     overflow-wrap: anywhere;
 }
+
+.library-share-eligibility-help { flex-basis: 100%; }
+.library-share-eligibility-help ul:empty { display: none; }
