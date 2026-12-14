@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1-rc.5
+
+- Finish legacy author migration in resumable catalogue ranges. Regular queue checks use the indexed author-linking status.
+
 ## 0.5.1-rc.4
 
 - Fill the width beside navigation in the catalogue and shelf Covers views. Columns respond to the available space.

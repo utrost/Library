@@ -9,7 +9,7 @@ use OCP\AppFramework\Utility\ITimeFactory;
 use OCA\Library\Service\AuthorStorageService;
 
 final class AuthorBackfillJob extends TimedJob {
-    public function __construct(ITimeFactory $time, private AuthorStorageService $authors, private WorkerActivity $activity, JobSchedules $jobSchedules, private ?\OCA\Library\Service\ItemService $items = null) {
+    public function __construct(ITimeFactory $time, private AuthorStorageService $authors, private WorkerActivity $activity, JobSchedules $jobSchedules) {
         parent::__construct($time);
         $this->setInterval($jobSchedules->interval(self::class));
         $this->setAllowParallelRuns(false);
@@ -18,6 +18,6 @@ final class AuthorBackfillJob extends TimedJob {
         $this->runBatch();
     }
     public function runBatch(): int {
-        return ($this->items?->backfillAuthors(200) ?? 0) + $this->activity->link('authors', $this->authors);
+        return $this->activity->link('authors', $this->authors);
     }
 }

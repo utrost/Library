@@ -57,11 +57,13 @@ final class ItemService {
     }
 
     /** Each cron run processes a bounded batch; opaque legacy text is never guessed apart. */
-    public function backfillAuthors(int $limit = 200, ?string $userId = null): int {
+    public function backfillAuthors(int $limit = 200, ?string $userId = null, int $afterId = 0, ?int $throughId = null): int {
         $qb = $this->db->getQueryBuilder();
         $qb->select('id', 'user_id', 'creators', 'field_sources', 'metadata_source', 'user_edited')->from('library_items')
             ->where($qb->expr()->isNull('authors_json'))->orderBy('id', 'ASC')->setMaxResults(max(1, min(500, $limit)));
         if ($userId !== null) $qb->andWhere($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)));
+        if ($afterId > 0) $qb->andWhere($qb->expr()->gt('id', $qb->createNamedParameter($afterId, IQueryBuilder::PARAM_INT)));
+        if ($throughId !== null) $qb->andWhere($qb->expr()->lte('id', $qb->createNamedParameter($throughId, IQueryBuilder::PARAM_INT)));
         $result = $qb->executeQuery();
         $rows = $result->fetchAll(); $result->closeCursor();
         foreach ($rows as $row) {
