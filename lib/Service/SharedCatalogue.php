@@ -298,6 +298,10 @@ final class SharedCatalogue {
         return $this->urls->linkToRoute('library.page.index', ['details' => $item, 'grant' => $grant]);
     }
 
+    public function canReadBook(string $recipient, int $grantId, int $itemId): bool {
+        return $this->sharing->bookFile($recipient, $grantId, $itemId) !== null;
+    }
+
     public function detail(string $uid, int $grantId, int $itemId): ?array {
         $grant = $this->sharing->visibleGrant($uid, $grantId);
         $book = $grant === null ? null : $this->sharing->book($uid, $grantId, $itemId);

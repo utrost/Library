@@ -97,6 +97,7 @@ class PageController extends Controller {
         $showHome = (string)$this->request->getParam('home', '0') === '1';
         $showShelves = (string)$this->request->getParam('shelves', '0') === '1';
         $detailsId = (string)$this->request->getParam('details', '');
+        $detailsGrant = max(0, (int)$this->request->getParam('grant', 0));
         if ((string)$this->request->getParam('authors', '0') === '1' || (string)$this->request->getParam('series', '0') === '1' || (string)$this->request->getParam('genres', '0') === '1' || (string)$this->request->getParam('duplicates', '0') === '1' || (string)$this->request->getParam('lists', '0') === '1' || (string)$this->request->getParam('infer', '0') === '1' || $detailsId !== '' || (string)$this->request->getParam('curation', '0') === '1' || (string)$this->request->getParam('metadataLookup', '0') === '1') {
             $catalogueUrl = $this->urlGenerator->linkToRoute('library.page.index');
             $language = $this->l10nFactory->findLanguage(Application::APP_ID);
@@ -115,7 +116,7 @@ class PageController extends Controller {
                 $surface = 'inference';
             }
             $this->initialState->provideInitialState('catalogue', [
-                'surface' => $surface, 'detailsId' => $detailsId, 'detailsGrant' => max(0, (int)$this->request->getParam('grant', 0)),
+                'surface' => $surface, 'detailsId' => $detailsId, 'detailsGrant' => $detailsGrant,
                 'rootCount' => count($this->rootService->listRoots($userId)),
                 'enabledRootCount' => count($this->rootService->listEnabledRoots($userId)),
                 'sharedShelfCount' => count($this->sharedGrants($userId)), 'items' => [], 'activeFilters' => (object)[], 'cataloguePagination' => (object)[],
@@ -124,7 +125,14 @@ class PageController extends Controller {
                 'homeUrl' => $catalogueUrl . '?home=1', 'shelvesUrl' => $catalogueUrl . '?shelves=1',
                 'settingsUrl' => $this->urlGenerator->linkToRoute('settings.PersonalSettings.index', ['section' => 'library']),
             ]);
-            return $this->catalogueTemplateResponse();
+            $response = $this->catalogueTemplateResponse();
+            if ($surface === 'details' && $detailsGrant > 0) {
+                $response->addHeader('Cache-Control', 'private, no-store');
+                if (!ctype_digit($detailsId) || !($this->shared?->canReadBook($userId, $detailsGrant, (int)$detailsId) ?? false)) {
+                    $response->setStatus(404);
+                }
+            }
+            return $response;
         }
         $this->initialState->provideInitialState(
             'catalogue',

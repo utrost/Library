@@ -13,6 +13,7 @@ export function releaseFrontendFiles(_version) {
   const styleAsset = wiredAsset('VUE_STYLE_ASSET')
   return [
     'css/style.css',
+    'css/settings-workspace.css',
     'css/fixed-page-v2.css',
     'css/reader-parity-v2.css',
     'js/fixed-page-v2.js',
@@ -33,5 +34,6 @@ export function releaseFrontendFiles(_version) {
     'js/reading-apps.js',
     'js/reading-app-check-v1.js',
     'js/settings-folder-picker-dialog.js',
+    'js/settings-workspace.js',
   ]
 }
