@@ -3,7 +3,15 @@
 $settings = $_['thumbnailSettings'];
 ?>
 <div id="library-settings" class="section library-admin-settings">
-    <h1><?php p($l->t('Cover thumbnail cache')); ?></h1>
+    <h1><?php p($l->t('Library administration')); ?></h1>
+    <p><?php p($l->t('Manage cover caching, metadata providers and background workers for all Library users.')); ?></p>
+    <nav class="library-settings-navigation" aria-label="<?php p($l->t('Library administration')); ?>">
+        <a href="#library-cover-cache-heading"><?php p($l->t('Cover thumbnail cache')); ?></a>
+        <a href="#library-provider-settings"><?php p($l->t('Book metadata lookup')); ?></a>
+        <a href="#library-background-jobs"><?php p($l->t('Server-wide worker intervals')); ?></a>
+        <a href="<?php p($_['personalSettingsUrl']); ?>"><?php p($l->t('Personal settings')); ?></a>
+    </nav>
+    <h2 id="library-cover-cache-heading"><?php p($l->t('Cover thumbnail cache')); ?></h2>
     <form method="post" action="<?php p($_['saveUrl']); ?>">
         <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
         <p><label for="library-thumbnail-budget"><?php p($l->t('Cache budget per account (MiB)')); ?></label><span data-library-help><?php p($l->t('Maximum thumbnail data per account, divided across 256 shards. Set 0 to disable disk caching. Existing entries are trimmed gradually by maintenance.')); ?></span>
@@ -99,3 +107,12 @@ $settings = $_['thumbnailSettings'];
         <button type="submit"><?php p($l->t('Test connection (uses one request)')); ?></button>
     </form>
 </div>
+
+<section class="section library-admin-workers" id="library-background-jobs" data-jobs-url="<?php p($_['backgroundJobsUrl']); ?>"
+    data-never="<?php p($l->t('No run recorded yet')); ?>"
+    data-disconnected="<?php p($l->t('Could not refresh job status.')); ?>"
+    data-updated="<?php p($l->t('Last successful refresh')); ?>">
+    <?php include __DIR__ . '/job-schedules.php'; ?>
+    <button type="button" data-refresh><?php p($l->t('Refresh')); ?></button>
+    <span data-connection role="status"></span>
+</section>

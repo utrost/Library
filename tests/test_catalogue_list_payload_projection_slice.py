@@ -53,7 +53,7 @@ def test_projection_happens_after_internal_file_fields_feed_tags_and_urls():
     )
 
     assert "$fileId = (int)$item['fileId']" in enrich
-    assert "tagsForItems($items)" in page
+    assert "tagsForItems($ownedItems)" in page
     assert "getShowInFilesUrl($fileId, (string)($item['cachedPath'] ?? ''))" in enrich
     assert "getDownloadUrl($userId, (string)($item['cachedPath'] ?? ''))" in enrich
     assert "$this->projectCatalogueItem($item" in enrich

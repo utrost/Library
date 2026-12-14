@@ -41,6 +41,7 @@ final class RootShareService {
         private IConfig $config,
         private IGroupManager $groups,
         private ICrypto $crypto,
+        private ?ItemIdentifierReader $identifiers = null,
     ) {
     }
 
@@ -498,6 +499,51 @@ final class RootShareService {
         return $allowed ? $grant : null;
     }
 
+    /** @return array<int, array<string, mixed>> */
+    public function activeGrants(string $recipient): array {
+        if ($recipient === '') return [];
+        $result = $this->db->executeQuery('SELECT s.id FROM *PREFIX*library_root_shares s '
+            . 'INNER JOIN *PREFIX*library_roots r ON r.id=s.root_id AND r.user_id=s.owner_user_id '
+            . 'WHERE s.recipient_user_id=? AND s.revoked_at IS NULL AND r.enabled=TRUE ORDER BY s.id DESC', [$recipient]);
+        try { $ids = $result->fetchFirstColumn(); }
+        finally { $result->closeCursor(); }
+        $grants = [];
+        foreach ($ids as $id) {
+            $grant = $this->visibleGrant($recipient, (int)$id);
+            if ($grant !== null) $grants[(int)$id] = $grant;
+        }
+        return $grants;
+    }
+
+    /** The grant was resolved in this request, and the query pinned the source identity and selection. */
+    public function readableCandidate(string $recipient, array $grant, array $row, array &$roots): bool {
+        if (($grant['access_mode'] ?? '') === 'library_only') return $this->ownerFile($grant, $row) !== null;
+        $id = (int)$grant['root_file_id'];
+        $roots[$id] ??= $this->recipientReadOnlyRootNodes($recipient, $id);
+        return $this->recipientFile($recipient, $grant, $row, $roots[$id]) !== null;
+    }
+
+    /** Only Files-backed grants expose the recipient's readable subfolders. */
+    public function readableFolders(string $recipient, int $grantId, string $parent): array {
+        $grant = $this->visibleGrant($recipient, $grantId);
+        if (!$grant || ($grant['access_mode'] ?? '') !== 'files') return [];
+        $folders = [];
+        foreach ($this->recipientReadOnlyRootNodes($recipient, (int)$grant['root_file_id']) as $root) {
+            try {
+                $folder = $parent === '' ? $root : $root->get($parent);
+                if (!$folder instanceof Folder || !$folder->isReadable()) continue;
+                foreach ($folder->getDirectoryListing() as $child) {
+                    if ($child instanceof Folder && $child->isReadable()) $folders[$child->getName()] = true;
+                }
+            } catch (\OCP\Files\NotFoundException|\OCP\Files\NotPermittedException) {
+                continue;
+            }
+        }
+        $names = array_keys($folders);
+        natcasesort($names);
+        return array_map('strval', array_values($names));
+    }
+
     /** @return array{items: array<int, array<string, mixed>>, nextCursor: int|string|null} */
     public function books(string $recipient, int $grantId, int|string $cursor = 0, string $search = '', array $filters = []): array {
         $grant = $this->visibleGrant($recipient, $grantId);
@@ -539,24 +585,6 @@ final class RootShareService {
             $params[] = $cursor;
         }
         $next = null;
-        if (!$libraryOnly) {
-            // Choose a window before applying private search/filter inputs. Even if every
-            // file has moved, a request has a fixed permission-check budget. Its opaque
-            // continuation reveals neither an inaccessible book ID nor a hidden match.
-            $boundary = $this->db->executeQuery('SELECT i.id' . $from . 'ORDER BY i.id' . $order
-                . ' LIMIT 2 OFFSET ' . (self::FILES_PAGE_WINDOW - 1), $params);
-            try {
-                $edge = $boundary->fetchOne();
-                $hasMore = $boundary->fetchOne() !== false;
-            } finally {
-                $boundary->closeCursor();
-            }
-            if ($hasMore) {
-                $from .= $descending ? 'AND i.id >= ? ' : 'AND i.id <= ? ';
-                $params[] = (int)$edge;
-                $next = $this->crypto->encrypt($context . ':' . (int)$edge);
-            }
-        }
         $query = 'SELECT i.id,i.title,i.subtitle,i.creators,i.publisher,i.publication_date,f.file_id,f.cached_path,f.extension' . $from;
         // SQLite's LOWER only folds ASCII. For non-ASCII input, match the bounded
         // page in PHP using the same display names the recipient will see.
@@ -593,11 +621,15 @@ final class RootShareService {
         $rootNodes = $libraryOnly ? [] : $this->recipientReadOnlyRootNodes($recipient, (int)$grant['root_file_id']);
         $authorized = [];
         $result = $this->db->executeQuery($query . 'ORDER BY i.id' . $order
-            . ' LIMIT ' . self::FILES_PAGE_WINDOW, $params);
+            . ' LIMIT ' . (self::FILES_PAGE_WINDOW + 1), $params);
         try {
             $rows = $result->fetchAll();
         } finally {
             $result->closeCursor();
+        }
+        if (!$libraryOnly && count($rows) > self::FILES_PAGE_WINDOW) {
+            $rows = array_slice($rows, 0, self::FILES_PAGE_WINDOW);
+            $next = $this->crypto->encrypt($context . ':' . (int)$rows[array_key_last($rows)]['id']);
         }
         if ($unicodeSqlite) {
             $rows = $this->authorDisplay->decorate((string)$grant['owner_user_id'], $rows);
@@ -627,7 +659,9 @@ final class RootShareService {
             return null;
         }
         $libraryOnly = ($grant['access_mode'] ?? 'files') === 'library_only';
-        $query = 'SELECT i.id,i.title,i.subtitle,i.creators,i.publisher,i.publication_date,i.description,i.language,i.subjects_json,f.file_id,f.cached_path,f.extension '
+        $query = 'SELECT i.id,i.title,i.subtitle,i.creators,i.publisher,i.publication_date,i.description,i.language,i.subjects_json,
+            i.classifications_json,i.publication_type,i.publication,i.series_name,i.series_number,i.genre,i.printed_issue,
+            i.cover_date_label,i.cover_date_end,i.author_sync_status,i.series_sync_status,f.file_id,f.cached_path,f.extension '
             . 'FROM *PREFIX*library_items i INNER JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id ';
         if ($libraryOnly) {
             $query .= 'INNER JOIN *PREFIX*library_share_books sb ON sb.grant_id=? AND sb.item_id=i.id AND sb.file_id=f.file_id ';
@@ -655,6 +689,17 @@ final class RootShareService {
             'description' => (string)($row['description'] ?? ''),
             'language' => (string)($row['language'] ?? ''),
             'subjects' => $this->subjects($row['subjects_json'] ?? null),
+            'classifications' => $this->subjects($row['classifications_json'] ?? null),
+            'publicationType' => (string)($row['publication_type'] ?? ''),
+            'publication' => (string)($row['publication'] ?? ''),
+            'seriesName' => (string)($row['series_name'] ?? ''),
+            'seriesNumber' => (string)($row['series_number'] ?? ''),
+            'genre' => (string)($row['genre'] ?? ''),
+            'printedIssue' => (string)($row['printed_issue'] ?? ''),
+            'coverDateLabel' => (string)($row['cover_date_label'] ?? ''),
+            'coverDateEnd' => (string)($row['cover_date_end'] ?? ''),
+            'identifiers' => array_map(static fn (array $id): array => array_intersect_key($id, array_flip(['scheme', 'displayValue'])),
+                $this->identifiers?->itemIdentifiers($itemId) ?? []),
         ];
     }
 

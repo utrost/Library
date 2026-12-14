@@ -21,7 +21,7 @@ def test_file_tag_service_reads_visible_system_tags_for_file_ids():
 def test_page_controller_passes_nextcloud_tags_to_template():
     page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
     assert "FileTagService $fileTagService" in page
-    assert "tagsForItems($items)" in page
+    assert "tagsForItems($ownedItems)" in page
     assert "fileTagsByFileId" in page
 
 

@@ -2555,3 +2555,18 @@
 @media (max-width: 760px) {
     .library-worker { grid-template-columns: 1fr; gap: .3rem; }
 }
+
+.library-shared-detail-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: .5rem;
+    margin-block-start: .75rem;
+}
+.library-shared-detail-actions > a {
+    display: inline-flex;
+    max-inline-size: 100%;
+    white-space: normal;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}

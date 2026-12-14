@@ -3,13 +3,13 @@ import LookupReceipts from './LookupReceipts.vue'
 import { ref, watch, onBeforeUnmount } from 'vue'
 import { t } from '@nextcloud/l10n'
 import { curationRequest } from '../curation-api.js'
-const props = defineProps({ section: { type: String, required: true }, itemId: { type: Number, required: true }, revision: { type: String, default: '' }, requestToken: { type: String, required: true }, disabled: Boolean })
+const props = defineProps({ section: { type: String, required: true }, itemId: { type: Number, required: true }, shareGrant: { type: Number, default: 0 }, revision: { type: String, default: '' }, requestToken: { type: String, required: true }, disabled: Boolean })
 const emit = defineEmits(['changed'])
 const history = ref([]), notes = ref([]), next = ref(null), error = ref(''), busy = ref(false), opened = ref(false), picker = ref(false), path = ref(''), entries = ref([]), limited = ref(false)
 const historyLoaded = ref(false), notesLoaded = ref(false)
 let generation = 0, controller
 function reset() { generation++; controller?.abort(); history.value = []; notes.value = []; next.value = null; error.value = ''; busy.value = false; picker.value = false; historyLoaded.value = false; notesLoaded.value = false; capabilities.value = null }
-watch(() => [props.itemId, props.revision], () => { reset(); if (opened.value) load() })
+watch(() => [props.itemId, props.shareGrant, props.revision], () => { reset(); if (opened.value) load() })
 onBeforeUnmount(reset)
 async function act(work) {
   if (busy.value) return
@@ -20,7 +20,7 @@ async function act(work) {
 }
 function load(more = false) { act(async (signal, token) => {
   if (props.section === 'notes') {
-    const data = await curationRequest(`/books/${props.itemId}/notes`, props.requestToken, {}, signal)
+    const data = await curationRequest(`/books/${props.itemId}/notes`, props.requestToken, { grant: props.shareGrant }, signal)
     if (token !== generation) return
     notes.value = data.notes
     capabilities.value = data.capabilities
@@ -37,7 +37,7 @@ function toggle(event) {
   opened.value = event.target.open
   if (opened.value && !(props.section === 'notes' ? notesLoaded.value : historyLoaded.value)) load()
 }
-function changeNote(action, fileId = 0) { act(async (signal, token) => { const data = await curationRequest(`/books/${props.itemId}/notes`, props.requestToken, { action, fileId }, signal); if (token === generation) { notes.value = data.notes; picker.value = false } }) }
+function changeNote(action, fileId = 0) { act(async (signal, token) => { const data = await curationRequest(`/books/${props.itemId}/notes`, props.requestToken, { action, fileId, grant: props.shareGrant }, signal); if (token === generation) { notes.value = data.notes; picker.value = false } }) }
 function browse(folder = '') { act(async (signal, token) => { const data = await curationRequest('/note-files', props.requestToken, { path: folder }, signal); if (token === generation) { path.value = folder; entries.value = data.entries; limited.value = data.limited; picker.value = true } }) }
 function undo(row) { act(async (signal, token) => { await curationRequest(`/books/${props.itemId}/history/undo`, props.requestToken, { eventId: row.id }, signal); if (token === generation) emit('changed') }) }
 const display = value => value == null ? '—' : Array.isArray(value) ? value.map(v => typeof v === 'object' ? v.displayValue || v.value || JSON.stringify(v) : v).join('; ') : typeof value === 'object' ? JSON.stringify(value) : String(value)

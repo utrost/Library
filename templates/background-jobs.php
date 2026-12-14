@@ -39,7 +39,9 @@ $jobs = [
         </section>
         <?php endforeach; ?>
     </div>
-    <?php include __DIR__ . '/job-schedules.php'; ?>
+    <?php if (!empty($_['adminSettingsUrl'])): ?>
+        <p><a class="library-text-link" href="<?php p($_['adminSettingsUrl']); ?>"><?php p($l->t('Server-wide worker intervals')); ?></a></p>
+    <?php endif; ?>
     <button type="button" data-refresh><?php p($l->t('Refresh')); ?></button>
     <span data-connection role="status"></span>
 </section>

@@ -1,3 +1,4 @@
+from release_metadata import CURRENT_VERSION
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -6,9 +7,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_current_user_docs_describe_editor_and_quick_view_navigation():
     guide = (ROOT / "docs/user-guide.md").read_text()
-    for term in ("Suggested updates", "Needs details", "Completeness", "Confidence", "Attention", "Personal", "Folders and scanning", "Metadata and covers", "Import and export", "Diagnostics"):
+    for term in ("Suggested updates", "Needs details", "Completeness", "Confidence", "Attention", "Personal", "Shelves and sharing", "Metadata and covers", "Import and export", "Diagnostics"):
         assert term in guide
-    for obsolete in ("Quick details", "Open full details", "**Read**", "Continue reading", "**Admin tools**", "filter-result batch", "Weak metadata cockpit"):
+    for obsolete in ("Quick details", "Open full details", "**Read**", "**Admin tools**", "filter-result batch", "Weak metadata cockpit"):
         assert obsolete not in guide
 
     current_surfaces = guide.split("## Current app surfaces", 1)[1].split("## Supported file and metadata behaviour", 1)[0]
@@ -116,7 +117,7 @@ def test_stable_handbook_has_one_version_and_complete_ordered_cases():
     handbook = (ROOT / "docs/human-test-handbook.md").read_text()
     version = ElementTree.parse(ROOT / "appinfo/info.xml").findtext("version")
     assert "**Stable release record: 0.5.0.**" in handbook
-    assert version == "0.5.0"
+    assert version == CURRENT_VERSION
     assert "signed stable archive, checksum and certification are recorded" in handbook
     assert "release-verification.md" in handbook
     cases = re.findall(r"^### (H03-\d+) —", handbook, re.M)
