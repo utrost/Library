@@ -300,6 +300,14 @@ EXPECTED_TABLES['*dbprefix*library_read_state'] = {
     'indexes': {'primary', 'lib_read_recent'},
 }
 EXPECTED_TABLES['*dbprefix*library_writeback_jobs']['fields'].update({'retained_bytes', 'sync_run_id'})
+EXPECTED_TABLES['*dbprefix*library_files']['fields'].update({'local_identity', 'local_revision', 'local_sample'})
+EXPECTED_TABLES['*dbprefix*library_files']['indexes'].add('library_local_id_idx')
+EXPECTED_TABLES['*dbprefix*library_scan_jobs']['fields'].add('scope_path')
+EXPECTED_TABLES['*dbprefix*library_shared_preferences'] = {
+    'fields': {'user_id', 'item_id', 'starred', 'workflow_status', 'last_opened_at'},
+    'indexes': {'library_share_prefs_pk', 'library_share_prefs_item_idx'},
+}
+
 
 
 def child_text(element: ET.Element, name: str) -> str:
