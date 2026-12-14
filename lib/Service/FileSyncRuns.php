@@ -329,7 +329,7 @@ final class FileSyncRuns {
                 }
                 $this->phase($id, match ($status) { 'ready' => 'applying', 'conflict' => 'review', default => 'complete' });
             }
-            $context = ['runId'=>$id, 'revision'=>$data['revision'] ?? '', 'catalogueEventId'=>$data['catalogueEventId'] ?? null];
+            $context = ['runId'=>$id, 'fields'=>$data['fields'] ?? [], 'revision'=>$data['revision'] ?? '', 'catalogueEventId'=>$data['catalogueEventId'] ?? null];
             if (isset($data['reason'])) {
                 // Keep a group-level failure when destination checks have not started.
                 $failureKey = $phase.':'.$status.':'.($destination['format'] ?? 'book');

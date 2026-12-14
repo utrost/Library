@@ -61,7 +61,7 @@ final class ProviderFileQueue {
                 [$status,$reason,$logFailure ? json_encode($intent,JSON_THROW_ON_ERROR) : $row['payload'],$row['id'],$lease]);
             if ($updated && $logFailure) {
                 $this->history?->sourceWrite($row['user_id'], (int)$row['item_id'], $row['id'], 'failed', [],
-                    ['provider'=>$row['provider'], 'revision'=>$intent['revision'], 'reason'=>$reason], 'file_check');
+                    ['provider'=>$row['provider'], 'revision'=>$intent['revision'], 'fields'=>array_keys($intent['patch']['values']), 'reason'=>$reason], 'file_check');
             }
             $this->db->commit();
         } catch (\Throwable $error) {

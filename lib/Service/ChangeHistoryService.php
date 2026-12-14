@@ -79,9 +79,11 @@ final class ChangeHistoryService {
         if ($raw === false) return;
         $edit = json_decode($raw, true, 64, JSON_THROW_ON_ERROR);
         if (($edit['revision'] ?? '') !== $revision) return;
+        $fields = array_values(array_intersect($edit['fields'], array_keys($review['after'] ?? []) ?: ($context['fields'] ?? [])));
+        if (!$fields) return;
         $format = $context['format'] ?? 'book';
         // Bounded per-destination summary. Each original observation stays in the timeline.
-        $edit['fileOutcomes'][$format] = ['eventId'=>$eventId, 'outcome'=>$outcome]
+        $edit['fileOutcomes'][$format] = ['eventId'=>$eventId, 'outcome'=>$outcome, 'fields'=>$fields]
             + array_intersect_key($context, array_flip(['format','name','runId']));
         $this->db->executeStatement('UPDATE *PREFIX*library_change_history SET payload=? WHERE id=?', [json_encode($edit, JSON_THROW_ON_ERROR), $id]);
     }

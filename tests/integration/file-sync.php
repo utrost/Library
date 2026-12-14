@@ -204,6 +204,11 @@ $editEvent = $writes[0]['changes']['source']['catalogueEventId'];
 $rows = array_column($changeHistory->page($uid,$epubId)['rows'],null,'id');
 check($rows[$editEvent]['changes']['after']['title'] === 'Latest queued title'
     && $rows[$editEvent]['changes']['fileOutcomes']['epub']['eventId'] === $writes[0]['id'], 'verified file write links to exact committed edit');
+$previousFileEvent = $rows[$editEvent]['changes']['fileOutcomes']['epub'];
+check(in_array('title',$previousFileEvent['fields'],true), 'catalogue summary identifies which edited fields reached the file');
+finish($runs->create($uid,[],['ids'=>[$epubId],'fields'=>['language']]));
+$rows = array_column($changeHistory->page($uid,$epubId)['rows'],null,'id');
+check($rows[$editEvent]['changes']['fileOutcomes']['epub'] === $previousFileEvent, 'unrelated comparison at the same revision cannot replace edit evidence');
 $content = $folder->get('book.epub')->getContent();
 check($content !== $original && $queued['rows'][0]['destinations'][0]['after']['title'] === ['Latest queued title'], 'worker writes the latest approved value');
 
