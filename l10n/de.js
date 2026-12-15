@@ -1,6 +1,13 @@
 OC.L10N.register(
     "library",
     {
+        "Waiting for FineReader": "Warten auf FineReader",
+        "Ready to keep": "Bereit zum Speichern",
+        "Saving copies": "Kopien werden gespeichert",
+        "Send shelf PDFs needing OCR": "PDFs dieses Regals mit OCR-Bedarf senden",
+        "Open To process": "Eingabeordner öffnen",
+        "Open Results": "Ergebnisordner öffnen",
+        "Language note (choose recognition languages in FineReader)": "Sprachhinweis (Erkennungssprachen in FineReader auswählen)",
         "Back to shelf lookup": "Zurück zur Regalsuche",
         "Catalogue updates: {count}. Changed or failed: {conflicts}.": "Katalogaktualisierungen: {count}. Geändert oder fehlgeschlagen: {conflicts}.",
         "Choose shelves and people, up to 100 combinations.": "Regale und Personen auswählen, bis zu 100 Kombinationen.",
@@ -2550,7 +2557,6 @@ OC.L10N.register(
         "Existing working folder in Files, outside your shelves": "Vorhandener Arbeitsordner in „Dateien“ außerhalb Ihrer Regale",
         "FineReader batch": "FineReader-Stapel",
         "Image with little text": "Bild mit wenig Text",
-        "In review": "In Prüfung",
         "Keep searchable copy": "Durchsuchbare Kopie behalten",
         "Looks usable": "Text erscheint brauchbar",
         "Manual decision": "Manuelle Entscheidung",
@@ -2566,7 +2572,6 @@ OC.L10N.register(
         "Page count": "Seitenzahl",
         "Pending": "Ausstehend",
         "Readable text": "Lesbarer Text",
-        "Recognition languages (optional)": "Erkennungssprachen (optional)",
         "Reject": "Ablehnen",
         "Rejected": "Abgelehnt",
         "Replace original": "Original ersetzen",
@@ -2776,7 +2781,15 @@ OC.L10N.register(
         "Could not check Files access. Try again.": "Der Dateizugriff konnte nicht geprüft werden. Versuche es erneut.",
         "Stalled": "Ohne Fortschritt",
         "Ready entries": "Wartende Einträge",
-        "Items processed in last batch": "Verarbeitete Einträge im letzten Durchlauf"
+        "Items processed in last batch": "Verarbeitete Einträge im letzten Durchlauf",
+        "_Send %n PDF needing OCR_::_Send %n PDFs needing OCR_": [
+            "%n PDF mit OCR-Bedarf senden",
+            "%n PDFs mit OCR-Bedarf senden"
+        ],
+        "_Keep %n searchable copy_::_Keep %n searchable copies_": [
+            "%n durchsuchbare Kopie speichern",
+            "%n durchsuchbare Kopien speichern"
+        ]
     },
     "nplurals=2; plural=(n != 1);"
 );
