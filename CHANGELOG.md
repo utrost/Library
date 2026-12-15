@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.2 — stable release
+
+- Resume from a saved reading position, highlight across PDF pages, follow PDF links and review private bookmarks, notes and highlights. Hand off a reading position to a paired RustReader client.
+- Review FineReader returns as a batch, keep searchable copies or confirm in-place replacement for eligible PDFs with retained originals.
+- Look up metadata for a shelf, compare provider results by field, file reviewed Incoming books and grant read-only access to several shelves in one review.
+
 ## 0.5.2-rc.6
 
 - Save highlights spanning PDF pages, open embedded web and document links, and return to the original passage.

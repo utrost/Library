@@ -300,6 +300,10 @@ EXPECTED_TABLES['*dbprefix*library_read_state'] = {
     'indexes': {'primary', 'lib_read_recent'},
 }
 EXPECTED_TABLES['*dbprefix*library_writeback_jobs']['fields'].update({'retained_bytes', 'sync_run_id'})
+EXPECTED_TABLES['*dbprefix*library_lookup_jobs']['fields'].add('shelf_parent')
+EXPECTED_TABLES['*dbprefix*library_lookup_jobs']['indexes'].add('lib_lkup_shelf_parent')
+EXPECTED_TABLES['*dbprefix*library_ocr_tasks']['fields'].update({'check_after', 'review_token'})
+EXPECTED_TABLES['*dbprefix*library_ocr_tasks']['indexes'].add('lib_ocr_due')
 EXPECTED_TABLES['*dbprefix*library_files']['fields'].update({'local_identity', 'local_revision', 'local_sample'})
 EXPECTED_TABLES['*dbprefix*library_files']['indexes'].add('library_local_id_idx')
 EXPECTED_TABLES['*dbprefix*library_scan_jobs']['fields'].add('scope_path')

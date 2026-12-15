@@ -1,6 +1,6 @@
 # 0.3.0 release verification
 
-For 0.5.1, use the [verification record for the signed archive](https://github.com/utrost/Library/releases/download/v0.5.1/library-0.5.1.verification.md). Older records below apply to their respective archives.
+For 0.5.2, use the [verification record for the signed archive](https://github.com/utrost/Library/releases/download/v0.5.2/library-0.5.2.verification.md). Older records below apply to their respective archives.
 
 
 ## Stable package
