@@ -35,6 +35,12 @@ scripts:
     file: tests/gui/integrations/builtin-reader.spec.ts
     command: npm run test:gui -- tests/gui/integrations/builtin-reader.spec.ts --project=desktop-chromium
 
+  private-reading-handoff:
+    description: Save a private highlight with the keyboard and undo it after another browser adds a bookmark.
+    tags: [reader, keyboard, annotations, regression]
+    file: tests/gui/integrations/reading-handoff.spec.ts
+    command: bash scripts/smoke-reader-journey.sh
+
   epub-reading-appearance:
     description: Change typography and theme in a long chapter, rotate the viewport and check the same passage stays visible without a position write.
     tags: [reader, appearance, mobile, regression]
