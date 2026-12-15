@@ -41,6 +41,12 @@ scripts:
     file: tests/gui/integrations/reader-controls.spec.ts
     command: bash scripts/smoke-reader-journey.sh
 
+  annotation-notebook:
+    description: Search private notes, export the matching passages and reopen an annotation in its reader.
+    tags: [reader, search, import-export, regression]
+    file: tests/gui/integrations/annotation-notebook.spec.ts
+    command: bash scripts/smoke-notebook-comics.sh
+
   reader-options:
     description: Test EPUB layout and print navigation, PDF thumbnails and reflow, comic spread turns, copied reading places, and private activity.
     tags: [reader, navigation, appearance, regression]
