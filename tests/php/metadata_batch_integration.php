@@ -144,7 +144,11 @@ check(array_column($rescanned['identifiers'], 'displayValue') === ['978030640615
     && $rescanned['identifiers'][0]['source'] === 'provider:openlibrary',
     'rescan preserves the accepted ISBN and its provenance');
 check(hash('sha256', $source->getContent()) === $sourceHash, 'Apply and rescan leave the source EPUB unchanged');
+$receiptsBeforeRetry = $service->receiptsForItem($uid, $ids[0]);
+check(array_column($receiptsBeforeRetry, 'jobId') === [$job['id']], 'Applied book has one receipt for its approved job');
+rejects(OutOfBoundsException::class, fn() => $service->receiptsForItem('another-owner', $ids[0]));
 review($service,$uid,$job['id'],$ids[0],'apply',[]);
+check($service->receiptsForItem($uid, $ids[0]) === $receiptsBeforeRetry, 'Retry retained the original receipt without duplication');
 check(count($items->findItem($uid,$ids[0])['identifiers'])===1,'apply retry idempotent');
 $items->updateItem($uid,$ids[2],['description'=>'Keep later correction']);
 $undoSelection = array_map(static fn (array $row): array => ['id' => $row['id'], 'reviewVersion' => $row['reviewVersion']],
