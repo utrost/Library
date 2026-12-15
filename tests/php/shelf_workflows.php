@@ -112,6 +112,8 @@ $lookup->createShelf($uid,$otherRoot['id'],'compare',$otherParent);
 for ($i=0;$i<12 && $lookup->advance();$i++) {}
 $other=$lookup->get($uid,$otherParent)['rows'][0];
 check(!$other['selected'] && ($other['differences']['publisher'] ?? '')==='Conflicting Press','Provider disagreements require explicit review');
+$chosen=$lookup->review($uid,$otherParent,$otherId,'field_source',['provider'=>'googlebooks','fields'=>['publisher'],'reviewVersion'=>$other['reviewVersion']])['rows'][0];
+check($chosen['selected']===['publisher'] && $chosen['edition']['fields']['publisher']==='Conflicting Press','Owner resolved one competing value without accepting unrelated fields');
 $locSearch=hash('sha256',$uid."\0search\0".'bath.isbn="'.$isbn.'"');
 $googleSearch=hash('sha256',$uid."\0".hash('sha256',$key)."\0search\0isbn:".$isbn);
 $cache->set($locSearch,[]);

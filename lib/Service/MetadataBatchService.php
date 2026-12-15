@@ -95,15 +95,15 @@ final class MetadataBatchService {
     }
 
     /** Freeze owner/file identities before any provider request. Each worker checkpoint stays bounded. */
-    public function createShelf(string $uid, int $root, string $strategy, string $requestId): array {
-        if (!in_array($strategy,['gaps','compare'],true) || !preg_match('/^[a-f0-9]{32}$/D',$requestId)
+    public function createShelf(string $uid, int $root, string $strategy, string $requestId, string $policy='missing'): array {
+        if (!in_array($policy,['missing','review'],true) || !in_array($strategy,['gaps','compare'],true) || !preg_match('/^[a-f0-9]{32}$/D',$requestId)
             || array_diff(['loc','googlebooks'],$this->options($uid)['providers'])) throw new \InvalidArgumentException('invalid_setup');
         $lock = hash('sha256','library-lookup-create:'.$uid);
         $this->locks->acquireLock($lock,ILockingProvider::LOCK_EXCLUSIVE);
         try {
             try { $existing = $this->read($uid,$requestId); } catch (\OutOfBoundsException) { $existing=null; }
             if ($existing) {
-                if (($existing['payload']['shelfRoot'] ?? null)!==$root || ($existing['payload']['strategy'] ?? '')!==$strategy) throw new \DomainException('request_changed');
+                if (($existing['payload']['shelfRoot'] ?? null)!==$root || ($existing['payload']['strategy'] ?? '')!==$strategy || $existing['payload']['policy']!==$policy) throw new \DomainException('request_changed');
                 return $this->shelfSummary($uid,$requestId);
             }
             $history=$this->history($uid);
@@ -112,13 +112,13 @@ final class MetadataBatchService {
             $books=$this->db->executeQuery('SELECT i.id,i.title,f.id AS source FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id JOIN *PREFIX*library_roots r ON r.id=f.root_id AND r.user_id=f.user_id WHERE i.user_id=? AND r.id=? AND r.enabled=1 AND i.marked_for_deletion_at IS NULL ORDER BY i.id LIMIT 1001',[$uid,$root])->fetchAll();
             if (!$books) throw new \DomainException('no_eligible_books');
             if (count($books)>1000) throw new \DomainException('shelf_limit');
-            $this->transaction(function() use ($books,$requestId,$uid,$root,$strategy) {
+            $this->transaction(function() use ($books,$requestId,$uid,$root,$strategy,$policy) {
                 $now=time();
                 foreach (array_chunk($books,20) as $index=>$chunk) {
                     $rows=[];
                     foreach ($chunk as $book) $rows[]=['id'=>(int)$book['id'],'source'=>(int)$book['source'],'shelfRoot'=>$root,'title'=>$book['title'],
                         'status'=>'queued','phase'=>'prepare','attempts'=>0,'retryAt'=>0,'reviewVersion'=>0,'provider'=>'loc','results'=>[],'selected'=>[],'before'=>[],'query'=>[]];
-                    $payload=['mode'=>'shelf','shelfRoot'=>$root,'strategy'=>$strategy,'provider'=>'loc','fields'=>self::SHELF_FIELDS,'policy'=>'missing','rows'=>$rows];
+                    $payload=['mode'=>'shelf','shelfRoot'=>$root,'strategy'=>$strategy,'provider'=>'loc','fields'=>self::SHELF_FIELDS,'policy'=>$policy,'rows'=>$rows];
                     $id=$index===0 ? $requestId : bin2hex(random_bytes(16));
                     $this->db->executeStatement('INSERT INTO *PREFIX*library_lookup_jobs (id,user_id,status,created_at,expires_at,wake_at,lease_until,lease_token,payload,shelf_parent) VALUES (?,?,?,?,?,?,?,?,?,?)',
                         [$id,$uid,'running',$now,$now+2592000,0,0,'',json_encode($payload,JSON_THROW_ON_ERROR),$requestId]);
@@ -305,6 +305,14 @@ final class MetadataBatchService {
                 $row['differences'][$field]=$value;
             }
         }
+        if ($job['payload']['strategy']==='compare' && isset($alternative['edition'])) {
+            foreach (self::SHELF_FIELDS as $field) {
+                if ($job['payload']['policy']==='missing' && !$this->emptyValue($row['before'][$field] ?? null)) continue;
+                $left=$row['evidence'][$base]['edition']['fields'][$field] ?? null;
+                $right=$alternative['edition']['fields'][$field] ?? null;
+                if (!$this->emptyValue($left) && !$this->emptyValue($right) && $left!==$right) $row['differences'][$field]=$right;
+            }
+        }
         // Ambiguous candidates or competing values require a person's decision.
         if (!empty($row['differences']) || (!empty($alternative['results']) && (empty($alternative['strong']) || empty($row['evidence'][$base]['strong'])))) { $row['selected']=[]; $row['needsEditionReview']=true; }
     }
@@ -406,6 +414,16 @@ final class MetadataBatchService {
                 $row['phase']='editions'; $row['status']='queued'; $row['attempts']=0; $row['retryAt']=0;
                 unset($row['edition'],$row['editionId'],$row['cover'],$row['editionPage']);
                 $row['selected']=[]; $job['status']='running';
+            } elseif ($action==='field_source') {
+                $provider=$data['provider'] ?? '';
+                $field=$data['fields'][0] ?? '';
+                if ($row['status']!=='ready' || !isset($row['differences'][$field]) || !isset($row['evidence'][$provider]['edition']['fields'][$field])) throw new \DomainException('invalid_transition');
+                $this->assertCurrent($uid,$row);
+                $row['edition']['fields'][$field]=$row['evidence'][$provider]['edition']['fields'][$field];
+                if ($provider===$row['provider']) unset($row['sources'][$field]);
+                else $row['sources'][$field]=$provider;
+                $row['selected']=array_values(array_diff($row['selected'],[$field]));
+                if ($row['edition']['fields'][$field]!==$this->fieldValue($row['before'],$field)) $row['selected'][]=$field;
             } elseif ($action==='provider_view') {
                 $provider=$data['provider'] ?? '';
                 $evidence=$row['evidence'][$provider] ?? null;
