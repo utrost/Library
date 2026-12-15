@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.2-rc.3
+
+- Detect FineReader returns as a batch arrives. Keep reviewed searchable copies together and open them beside the original book.
+- Repeat an OCR export for eligible shelf PDFs using the last working folder and language note.
+
 ## 0.5.2-rc.2 — shelf workflows
 
 - Start a Library of Congress and Google Books lookup for an owned shelf, review the combined results and apply approved updates across pages.
