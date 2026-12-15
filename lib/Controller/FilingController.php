@@ -12,6 +12,15 @@ final class FilingController extends Controller {
     public function __construct(string $appName,IRequest $request,private IUserSession $session,private FilingJobs $jobs,private FilingTransfer $files) {
         parent::__construct($appName,$request);
     }
+    private function saveRules(string $uid): array {
+        $rules = $this->request->getParam('rules', []);
+        if (!is_array($rules) || count($rules)>500) throw new \InvalidArgumentException();
+        foreach ($rules as $genre=>$root) {
+            if (!is_int($genre) || $genre<1 || !is_int($root) || $root<1) throw new \InvalidArgumentException();
+        }
+        \OCP\Server::get(\OCP\IConfig::class)->setUserValue($uid,'library','filing_genre_rules',json_encode($rules,JSON_THROW_ON_ERROR));
+        return $rules;
+    }
     #[NoAdminRequired]
     public function action(string $command,int $rootId=0,string $path='/',string $name='',array $ids=[],string $job='',int $item=0,int $page=1): JSONResponse {
         $uid=$this->session->getUser()?->getUID();
@@ -21,6 +30,9 @@ final class FilingController extends Controller {
                 'browse'=>$this->files->browse($uid,$rootId,$path),
                 'recent'=>$this->jobs->recent($uid),
                 'preview'=>$this->jobs->preview($uid,static fn()=>$ids,$rootId,$path,$name),
+                'reviewedPreview'=>$this->jobs->reviewedShelfPreview($uid,$this->request->getParam('rows',[])),
+                'rules'=>json_decode(\OCP\Server::get(\OCP\IConfig::class)->getUserValue($uid,'library','filing_genre_rules','{}'),true) ?: [],
+                'saveRules'=>$this->saveRules($uid),
                 'show'=>$this->jobs->show($uid,$job,$page),
                 'advance','confirm','exclude','cancel','retry','undo'=>$this->jobs->control($uid,$job,$command,$item,$page),
                 default=>throw new \InvalidArgumentException()

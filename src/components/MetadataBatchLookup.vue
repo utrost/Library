@@ -10,10 +10,13 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { t, n } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
 import { confirmAction } from '../confirm-action.js'
-const props = defineProps({ returnToIncoming: Boolean, itemIds: { type: Array, default: () => [] }, requestToken: { type: String, required: true } })
+const props = defineProps({ shelf: String, returnToIncoming: Boolean, itemIds: { type: Array, default: () => [] }, requestToken: { type: String, required: true } })
 const emit = defineEmits(['close', 'changed'])
 const options = ref({ providers: [], unavailable: {}, fields: [], fieldsByProvider: {}, limit: 50 })
 const provider = ref('')
+const shelfRun = ref(null), shelfChoices = ref([]), shelfRoot = ref(0), strategy = ref('gaps')
+const shelfFilter = ref('all'), shelfPage = ref(0)
+const shelfRows = computed(() => (shelfRun.value?.rows || []).filter(row => shelfFilter.value === 'all' || row.status === shelfFilter.value))
 const writeFiles = ref(false)
 const portable = row => row.fileEligible && row.selected.some(key => ['title','publisher','isbn','ggkey','language','publicationDate','subjects','classifications'].includes(key))
 const policy = ref('missing'), historyFilter = ref('all')
@@ -39,6 +42,7 @@ const labels = {
   publicationDate: t('library', 'Publication date'), description: t('library', 'Description'), subjects: t('library', 'Subjects'), classifications: t('library', 'Classifications'), language: t('library', 'Language'),
 }
 const states = {
+  selected: t('library','Ready to apply'),
   queued: t('library', 'Queued'), working: t('library', 'Searching…'), matches: t('library', 'Choose a match'),
   ready: t('library', 'Ready to review'), no_match: t('library', 'No matches'), failed: t('library', 'Needs attention'),
   applied: t('library', 'Applied'), skipped: t('library', 'Skipped'), cancelled: t('library', 'Cancelled'), undone: t('library', 'Undone'),
@@ -80,6 +84,7 @@ function failure(code) {
     review_changed: t('library', 'This review changed in another tab. Reload the lookup before approving fields.'),
     stale_book: t('library', 'This book changed since lookup began. Start a new lookup to review its current values.'),
     not_found: t('library', 'This lookup or book is no longer available.'),
+    shelf_limit: t('library','Shelf lookups support up to 1000 books.'),
     job_limit: t('library', 'Finish or cancel active lookups, or delete an old run before starting another.'),
     resume_required: t('library', 'Resume a paused lookup before searching or requesting another edition. Cancelled lookups cannot restart.'),
     provider_disabled: t('library', 'The provider is disabled. Ask your administrator or try later.'),
@@ -111,6 +116,10 @@ async function act(work) {
 }
 function schedule() {
   clearTimeout(timer)
+  if (!disposed && !busy.value && !job.value && shelfRun.value?.states.includes('running') && (shelfRun.value.counts.queued || shelfRun.value.counts.working)) {
+    timer = setTimeout(() => act(() => refreshShelf(shelfRun.value.id)), 4000)
+    return
+  }
   if (disposed || busy.value || !job.value || !job.value.rows.some(row => ['queued', 'working'].includes(row.status)) || (job.value.status === 'paused' && !job.value.rows.some(row => row.status === 'working'))) return
   timer = setTimeout(poll, 3000)
 }
@@ -138,7 +147,61 @@ async function load() {
     options.value = data.options; history.value = data.jobs
     provider.value = data.options.defaultProvider || ''
     const id = new URLSearchParams(window.location.search).get('lookupJob')
+    if (props.shelf) {
+      shelfChoices.value = await request('/shelf-options',{shelf:props.shelf})
+      shelfRoot.value = Number(shelfChoices.value[0]?.id || 0)
+    }
+    const parent = new URLSearchParams(location.search).get('shelfRun')
+    if (parent) await refreshShelf(parent)
     if (id) setJob(await request(`/${id}`))
+  })
+}
+function showShelf(run) {
+  shelfRun.value = run; job.value = null
+  shelfPage.value = Math.min(shelfPage.value,Math.max(0,Math.ceil(shelfRows.value.length/40)-1))
+  const url = new URL(location.href)
+  url.searchParams.set('metadataLookup','1'); url.searchParams.set('shelfRun',run.id); url.searchParams.delete('lookupJob')
+  historyReplace(url)
+}
+function historyReplace(url) { window.history.replaceState(window.history.state,'',url) }
+async function refreshShelf(id) { showShelf(await request('/' + id + '/shelf-status')) }
+function startShelf() { act(async () => showShelf(await request('/shelf-start',{root:shelfRoot.value,strategy:strategy.value,policy:policy.value,requestId:createKey}))) }
+async function shelfControl(action) {
+  if (action === 'delete' && !await confirmAction(t('library','Delete lookup suggestions? Applied-change receipts remain available for 90 days after application.'),t('library','Delete lookup'))) return
+  act(async () => {
+    const next = await request('/'+shelfRun.value.id+'/shelf-control',{action})
+    if (next.deleted) { close(); return }
+    showShelf(next)
+  })
+}
+function applyShelf() {
+  const approved = shelfRun.value.rows.filter(row => row.status === 'selected')
+  act(async () => {
+    let count = 0, conflicts = 0
+    const parts = new Map()
+    for (const row of approved) {
+      if (!parts.has(row.part)) parts.set(row.part,[])
+      parts.get(row.part).push({id:row.id,reviewVersion:row.reviewVersion})
+    }
+    try {
+      for (const [part,rows] of parts) {
+        for (let offset=0;offset<rows.length;offset+=10) {
+          const result = await request('/'+part+'/apply',{rows:rows.slice(offset,offset+10),writeFiles:writeFiles.value})
+          count += result.outcomes.filter(row=>row.status==='applied').length
+          conflicts += result.outcomes.filter(row=>row.status!=='applied').length
+          if (disposed) return
+        }
+      }
+    } finally { if (!disposed) await refreshShelf(shelfRun.value.id) }
+    if (count) emit('changed')
+    notice.value=t('library','Catalogue updates: {count}. Changed or failed: {conflicts}.',{count,conflicts})
+  })
+}
+function inspectShelfRow(row) {
+  act(async () => {
+    setJob(await request('/'+row.part))
+    pinnedRow.value=row.id
+    await nextTick(); document.getElementById('lookup-book-'+row.id)?.focus()
   })
 }
 function create() { act(async () => { setJob(await request('/create', { requestId: createKey, ids: selectedIds, provider: provider.value, policy: policy.value, historyFilter: historyFilter.value, fields: selectedValidFields.value })); notice.value = t('library', 'Lookup queued. Background processing depends on your server’s cron schedule. You can leave and return here.'); }) }
@@ -229,7 +292,7 @@ async function remove() {
 }
 function close() {
   generation++
-  const url = new URL(window.location.href); url.searchParams.delete('lookupJob'); url.searchParams.delete('metadataLookup'); window.history.replaceState({}, '', url)
+  const url = new URL(window.location.href); url.searchParams.delete('lookupJob'); url.searchParams.delete('metadataLookup'); url.searchParams.delete('lookupShelf'); url.searchParams.delete('shelfRun'); window.history.replaceState({}, '', url)
   emit('close')
 }
 onMounted(load)
@@ -237,14 +300,38 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
 </script>
 
 <template>
-<GoogleBooksAttribution v-if="provider === 'googlebooks' || job?.provider === 'googlebooks'" />
+<GoogleBooksAttribution v-if="shelf || shelfRun || provider === 'googlebooks' || job?.provider === 'googlebooks'" />
   <section class="library-batch-lookup" :aria-busy="busy" :aria-label="t('library', 'Find book details')">
     <header class="library-batch-toolbar"><h2>{{ t('library', 'Find book details') }}</h2><button type="button" @click="close">{{ returnToIncoming ? t('library', 'Back to incoming books') : t('library', 'Back to browsing') }}</button></header>
     <p v-if="busy" role="status">{{ t('library', 'Updating…') }}</p>
     <p v-if="error" role="alert">{{ error }} <button type="button" :disabled="busy" @click="job ? act(poll) : load()">{{ t('library', 'Retry') }}</button></p>
     <p v-if="notice" role="status">{{ notice }}</p>
-    <template v-if="!job">
-      <form v-if="selectedIds.length" @submit.prevent="create">
+    <section v-if="shelfRun && !job">
+      <h3>{{ t('library','Shelf lookup') }} ({{ shelfRun.rows.length }})</h3>
+      <button v-if="shelfRun.states.includes('running')" type="button" :disabled="busy" @click="shelfControl('pause')">{{ t('library','Pause') }}</button>
+      <button v-if="shelfRun.states.includes('paused')" type="button" :disabled="busy" @click="shelfControl('resume')">{{ t('library','Resume') }}</button>
+      <button v-if="shelfRun.states.some(state => ['paused','running'].includes(state))" type="button" :disabled="busy" @click="shelfControl('cancel')">{{ t('library','Cancel lookup') }}</button>
+      <button v-if="shelfRun.states.some(state => state !== 'archived')" type="button" :disabled="busy" @click="shelfControl('delete')">{{ t('library','Delete lookup') }}</button>
+      <label>{{ t('library','Show books') }} <select v-model="shelfFilter" @change="shelfPage=0"><option value="all">{{ t('library','All') }}</option><option v-for="(count,state) in shelfRun.counts" :key="state" :value="state">{{ states[state] }} ({{ count }})</option></select></label>
+      <p role="status"><span v-for="(count,state) in shelfRun.counts" :key="state">{{ states[state] }} ({{ count }}) · </span></p>
+      <label><input v-model="writeFiles" type="checkbox"> {{ t('library','Also write approved metadata to eligible files') }}</label>
+      <button type="button" class="primary" :disabled="busy || !shelfRun.counts.selected" @click="applyShelf">{{ n('library','Apply selected fields in %n book','Apply selected fields in %n books',shelfRun.counts.selected || 0) }}</button>
+      <ul><li v-for="row in shelfRows.slice(shelfPage*40,shelfPage*40+40)" :key="row.id"><button type="button" :disabled="busy" @click="inspectShelfRow(row)">{{ row.title }}</button> · {{ states[row.status] }} <span v-if="row.fileStatus">· {{ fileState(row.fileStatus) }}</span></li></ul>
+      <button type="button" :disabled="!shelfPage" @click="shelfPage--">{{ t('library','Previous') }}</button>
+      <button type="button" :disabled="(shelfPage+1)*40>=shelfRows.length" @click="shelfPage++">{{ t('library','Next') }}</button>
+    </section>
+    <template v-else-if="!job">
+      <form v-if="shelf" @submit.prevent="startShelf">
+        <h3>{{ t('library','Find book details for this shelf') }} · {{ shelf }}</h3>
+        <label>{{ t('library','Shelf') }} <select v-model="shelfRoot"><option v-for="choice in shelfChoices" :key="choice.id" :value="Number(choice.id)">{{ choice.path }} ({{ choice.books }})</option></select></label>
+        <label>{{ t('library','Provider') }} <select v-model="strategy"><option value="gaps">{{ t('library','Library of Congress first, Google Books for gaps') }}</option><option value="compare">{{ t('library','Compare Library of Congress and Google Books') }}</option></select></label>
+        <label>{{ t('library','Update policy') }} <select v-model="policy"><option value="missing">{{ t('library','Fill missing fields') }}</option><option value="review">{{ t('library','Review replacements too') }}</option></select></label>
+        <p>{{ t('library','Send ISBNs or titles and authors to these providers. Review proposed catalogue changes before applying them.') }}</p>
+        <p v-if="!options.providers.includes('googlebooks') || !options.providers.includes('loc')">{{ t('library','Enable both providers in Library settings and configure the Google Books API key.') }}</p>
+        <p v-if="Number(shelfChoices.find(choice => Number(choice.id) === shelfRoot)?.books) > 1000">{{ t('library','Shelf lookups support up to 1000 books.') }}</p>
+        <button type="submit" :disabled="busy || Number(shelfChoices.find(choice => Number(choice.id) === shelfRoot)?.books) > 1000 || !shelfRoot || !options.providers.includes('loc') || !options.providers.includes('googlebooks')">{{ t('library','Find matches') }}</button>
+      </form>
+      <form v-else-if="selectedIds.length" @submit.prevent="create">
         <p>{{ n('library', '%n book selected', '%n books selected', selectedIds.length) }}</p>
         <p>{{ t('library', 'Find matches sends each selected book’s ISBN, or title and author, to your chosen provider. Nothing is saved to books until you select fields and apply them.') }}</p>
         <div class="library-batch-toolbar">
@@ -261,9 +348,10 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
       <p v-else>{{ t('library', 'Select up to 50 books in your catalogue or a list, then choose Find book details.') }}</p>
       <h3>{{ t('library', 'Recent lookups') }}</h3>
       <p>{{ t('library', 'Lookup suggestions expire after 30 days. Applied-change receipts and Undo remain available for 90 days after application. Applied book metadata is retained.') }}</p>
-      <ul><li v-for="run in history" :key="run.id"><button type="button" :disabled="busy" @click="open(run.id)">{{ new Date(Number(run.created_at) * 1000).toLocaleString() }} · {{ states[run.status] }}</button></li></ul>
+      <ul><li v-for="run in history" :key="run.id"><button type="button" :disabled="busy" @click="run.shelf_parent ? act(() => refreshShelf(run.shelf_parent)) : open(run.id)">{{ new Date(Number(run.created_at) * 1000).toLocaleString() }} · {{ states[run.status] }}</button></li></ul>
     </template>
     <template v-else>
+      <button v-if="shelfRun" type="button" :disabled="busy" @click="act(() => refreshShelf(shelfRun.id))">{{ t('library','Back to shelf lookup') }}</button>
       <div class="library-batch-toolbar">
         <strong>{{ providerName(job.provider) }} · {{ states[job.status] }}</strong>
         <span role="status">{{ t('library', '{done} of {total} books processed', { done: reviewed, total: job.rows.length }) }}</span>
@@ -310,6 +398,12 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
           <button v-if="!['applied', 'undone', 'skipped'].includes(row.status)" type="button" :disabled="busy" @click="rowAction(row, 'skip')">{{ t('library', 'Skip') }}</button>
           <button v-if="!['applied', 'undone'].includes(row.status) && !['paused', 'cancelled', 'archived'].includes(job.status)" type="button" :disabled="busy" @click="refine(row)">{{ t('library', 'Refine search') }}</button>
         </header>
+        <div v-if="row.evidence && ['matches','ready','failed','no_match'].includes(row.status)">
+          <button v-for="(evidence, source) in row.evidence" :key="source" type="button" :disabled="busy || !evidence.results?.length" @click="rowAction(row,'provider_view',{provider:source})">{{ providerName(source) }} ({{ evidence.results.length }})</button>
+          <fieldset v-for="(_,field) in row.differences" :key="field"><legend>{{ labels[field] }}</legend>
+            <button v-for="(evidence,source) in row.evidence" :key="source" type="button" :disabled="busy" @click="rowAction(row,'field_source',{provider:source,fields:[field]})">{{ providerName(source) }} · {{ display(evidence.edition.fields[field]) }}</button>
+          </fieldset>
+        </div>
         <form v-if="searchDraft?.id === row.id" class="library-batch-search" @submit.prevent="searchAgain">
           <p>{{ t('library', 'Changing this search clears its previous matches and field approvals. Other books are unchanged.') }}</p>
           <div class="library-batch-toolbar">
@@ -346,7 +440,7 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
           <p v-if="!row.proposals.length">{{ t('library', 'No changes for the selected fields and update policy.') }}</p>
           <label v-for="proposal in reviewOrder(row.proposals).filter(proposal => proposal.key !== 'cover')" :key="proposal.key" class="library-batch-proposal">
             <input type="checkbox" :checked="row.selected.includes(proposal.key)" :disabled="busy" @change="toggle(row, proposal.key, $event.target.checked)">
-            <span><strong>{{ labels[proposal.key] }}</strong><FieldChange :before="display(proposal.before)" :after="display(proposal.after)" /></span>
+            <span><strong>{{ labels[proposal.key] }}</strong> <span v-if="row.sources?.[proposal.key]">{{ providerName(row.sources[proposal.key]) }}</span><FieldChange :before="display(proposal.before)" :after="display(proposal.after)" /></span>
           </label>
           <button v-if="row.status === 'ready'" type="button" class="button primary" :disabled="busy || !row.selected.length" @click="rowAction(row, 'apply', { writeFile: writeFiles && portable(row) })">{{ t('library', 'Apply now') }}</button>
         </template>

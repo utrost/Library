@@ -46,7 +46,7 @@ final class RootShareService {
     }
 
     /** Inspect the exact folder and Files access before the owner confirms a grant. */
-    public function previewGrant(string $owner, int $rootId, string $recipient, string $filesMode = 'reuse', int $listId = 0): array {
+    public function previewGrant(string $owner, int $rootId, string $recipient, string $filesMode = 'reuse', int $listId = 0, bool $wholeShelfStatus = false): array {
         $this->assertSharingAvailable();
         $recipientUser = $this->users->get(trim($recipient));
         if ($recipientUser === null || !$recipientUser->isEnabled() || $recipientUser->getUID() === $owner) {
@@ -63,6 +63,8 @@ final class RootShareService {
                 throw new \InvalidArgumentException('revocation_pending');
             }
             $status = $this->presentGrant($existing)['status'];
+            if ($wholeShelfStatus && $status === 'awaiting-acceptance') throw new \InvalidArgumentException('files_acceptance_pending');
+            if ($wholeShelfStatus && $status === 'ready' && $existing['access_mode'] === 'library_only') throw new \InvalidArgumentException('selected_only');
             throw new \InvalidArgumentException(in_array($status, ['ready', 'awaiting-acceptance'], true)
                 ? 'already_shared' : 'existing_share_changed');
         }

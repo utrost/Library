@@ -37,7 +37,10 @@ import CurationWorkbench from './components/CurationWorkbench.vue'
 import HomeDashboard from './components/HomeDashboard.vue'
 const filingOpen = ref(new URLSearchParams(window.location.search).has('filing'))
 function closeOcr() { ocrOpen.value=false; window.location.reload() }
+const reviewedFiling = ref([])
+function openReviewedFiling(rows) { reviewedFiling.value = rows; filingOpen.value = true }
 function closeFiling(refresh) {
+  reviewedFiling.value = []
   filingOpen.value = false
   if (refresh) window.location.reload()
 }
@@ -51,7 +54,7 @@ function openIncomingLookup(ids) {
 }
 let batchLookupChanged = false
 function closeBatchLookup() {
-  batchLookupOpen.value = false
+  batchLookupOpen.value = false; lookupShelf.value = ''
   if (new URLSearchParams(window.location.search).get('curation') === '1') {
     clearSelection(); curationOpen.value = true
     if (batchLookupChanged) catalogueTotalCache.clear()
@@ -66,6 +69,11 @@ function closeBatchLookup() {
   if (isHome.value || isShelves.value) { window.location.reload(); return }
   void submitFiltersAjax(null, { params: new URLSearchParams(window.location.search), historyMode: 'none' })
 }
+function findShelfDetails() {
+  lookupShelf.value = activeFilters.shelf
+  batchLookupOpen.value = true
+}
+const lookupShelf = ref(new URLSearchParams(location.search).get('lookupShelf') || '')
 const batchLookupOpen = ref(new URLSearchParams(window.location.search).get('metadataLookup') === '1')
 import ShelfTreeNode from './components/ShelfTreeNode.vue'
 import NavigationIcon from './components/NavigationIcon.vue'
@@ -2436,9 +2444,9 @@ async function toggleStar(item, event) {
   <FileMetadataSync v-if="syncOpen" :filters="catalogueState.activeFilters" :ids="selectedItemIds" :naming-run="syncNamingRun" :initial-run="initialSyncRun" :initial-item="syncFocusItem" :initial-format="syncFocusFormat" :request-token="requestToken" @close="closeFileSync" />
   <CatalogueNamingRules v-else-if="namingRulesOpen" @sync="openFileSync" :filters="catalogueState.activeFilters" :ids="selectedItemIds" :request-token="requestToken" @close="closeNamingRules" />
   <OcrWorkbench v-else-if="ocrOpen" :item-ids="selectedItemIds" :filters="activeFilters" :request-token="requestToken" @close="closeOcr" />
-  <FilingWorkbench v-else-if="filingOpen" :item-ids="selectedItemIds" :filters="activeFilters" :request-token="requestToken" @close="closeFiling" />
-  <CurationWorkbench v-else-if="curationOpen" :request-token="requestToken" :item-ids="selectedItemIds" @close="closeCuration()" @lookup="openIncomingLookup" @changed="batchLookupChanged = true" />
-  <MetadataBatchLookup v-else-if="batchLookupOpen" :item-ids="selectedItemIds.length ? selectedItemIds : readCurationContext().selected" :return-to-incoming="returningToIncoming()" :request-token="requestToken" @changed="batchLookupChanged = true" @close="closeBatchLookup" />
+  <FilingWorkbench v-else-if="filingOpen" :item-ids="selectedItemIds" :filters="activeFilters" :reviewed="reviewedFiling" :request-token="requestToken" @close="closeFiling" />
+  <CurationWorkbench v-else-if="curationOpen" :request-token="requestToken" :item-ids="selectedItemIds" @close="closeCuration()" @lookup="openIncomingLookup" @file="openReviewedFiling" @changed="batchLookupChanged = true" />
+  <MetadataBatchLookup v-else-if="batchLookupOpen" :shelf="lookupShelf" :item-ids="selectedItemIds.length ? selectedItemIds : readCurationContext().selected" :return-to-incoming="returningToIncoming()" :request-token="requestToken" @changed="batchLookupChanged = true" @close="closeBatchLookup" />
   <PossibleDuplicates v-else-if="isDuplicates" :request-token="requestToken" :review-url="reviewUrl" />
   <PathInference v-else-if="isInference" :request-token="requestToken" />
   <Authors v-else-if="isAuthors" :settings-url="settingsUrl" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
@@ -2593,6 +2601,7 @@ async function toggleStar(item, event) {
       <h2 id="library-catalogue-heading" ref="catalogueHeadingElement" tabindex="-1">{{ catalogueHeading }}</h2>
       <NcActions v-if="canManageCatalogue && !hasNoEnabledRoots && !hasNoConfiguredRoots" class="library-catalogue-actions"
         :menu-name="actionsLabel" force-menu>
+        <NcActionButton v-if="activeFilters.shelf && canManageSelection && !activeFilters.share" @click="findShelfDetails">{{ t('library','Find book details for this shelf') }}</NcActionButton>
         <NcActionButton v-if="scanFolderPath" :disabled="folderScanActive || catalogueRequestState.loading" @click="scanFolderState.start">
           {{ t('library', 'Rescan this folder') }}
         </NcActionButton>

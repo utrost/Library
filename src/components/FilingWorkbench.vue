@@ -3,11 +3,44 @@ import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { generateUrl } from '@nextcloud/router'
 import { t } from '@nextcloud/l10n'
 
-const props = defineProps({ itemIds: Array, filters: Object, requestToken: String })
+const props = defineProps({ itemIds: Array, filters: Object, reviewed: {type:Array, default:()=>[]}, requestToken: String })
 const emit = defineEmits(['close'])
 const roots = ref([]), rootId = ref(0), path = ref(''), folders = ref([]), writable = ref(false)
 const recent = ref([]), job = ref(null), createFolder = ref(false), newName = ref('')
 const scope = ref(props.itemIds.length ? 'selected' : 'matching'), busy = ref(false), error = ref('')
+const rules = ref({}), overrides = ref({})
+const genreChoices = computed(() => [...new Map(props.reviewed.flatMap(row => (row.genres || []).map(genre => [genre.id, genre]))).values()])
+function target(row) {
+  const assigned = overrides.value[row.id]
+  if (assigned !== undefined) return assigned
+  const matches = [...new Set((row.genres || []).map(genre => rules.value[genre.id]).filter(Boolean))]
+  return matches.length === 1 ? matches[0] : 0
+}
+const groups = computed(() => {
+  const values = new Map()
+  for (const row of props.reviewed) {
+    const id = target(row)
+    if (!values.has(id)) values.set(id, [])
+    values.get(id).push(row)
+  }
+  return [...values.entries()]
+})
+function previewReviewed() {
+  return run(async () => {
+    const rows = props.reviewed.filter(row => target(row)).map(row => ({id:row.id, decision:row.decisionId, target:target(row)}))
+    await api('saveRules',{rules:Object.fromEntries(Object.entries(rules.value).filter(([,id]) => id))})
+    setJob(await api('reviewedPreview',{rows}))
+  })
+}
+const destinationsOnPage = computed(() => {
+  const values = new Map()
+  for (const row of job.value?.rows || []) {
+    const destination = row.destination || ''
+    if (!values.has(destination)) values.set(destination, [])
+    values.get(destination).push(row)
+  }
+  return [...values.entries()]
+})
 const root = computed(() => roots.value.find(r => r.id === rootId.value))
 const moving = computed(() => ['preparing','moving'].includes(job.value?.status))
 const ready = computed(() => job.value?.counts.ready || 0)
@@ -18,6 +51,7 @@ const labels = {
   excluded:t('library','Excluded'), moved:t('library','Moved'), active:t('library','In progress'), attention:t('library','Needs attention'), cleanup:t('library','Source cleanup pending'),
 }
 const reasons = {
+  'Review decision changed': t('library','Review decision changed'),
   'Action unavailable': t('library','Action unavailable'),
   'Already here': t('library','Already here'),
   'Another move is in progress': t('library','Another move is in progress'),
@@ -121,6 +155,7 @@ onMounted(() => run(async () => {
   const id = new URL(location.href).searchParams.get('filing')
   if (id) setJob(await api('show',{job:id}))
   roots.value = (await api('browse')).roots
+  if (props.reviewed.length) rules.value = {...await api('rules')}
   recent.value = await api('recent')
 }))
 onBeforeUnmount(() => { disposed = true; clearTimeout(timer) })
@@ -130,7 +165,20 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer) })
     <button type="button" @click="close">{{ t('library','Back to catalogue') }}</button>
     <h2>{{ t('library','Move to shelf or folder') }}</h2>
     <p v-if="error" role="alert">{{ error }}</p>
-    <template v-if="!job">
+    <section v-if="!job && reviewed.length">
+      <h3>{{ t('library','File reviewed books shown') }}</h3>
+      <fieldset v-if="genreChoices.length"><legend>{{ t('library','Destination shelf by genre') }}</legend>
+        <label v-for="genre in genreChoices" :key="genre.id">{{ genre.name || genre.label }}
+          <select v-model="rules[genre.id]"><option :value="0">{{ t('library','Choose a shelf') }}</option><option v-for="shelf in roots" :key="shelf.id" :value="Number(shelf.id)">{{ shelf.label || shelf.path }}</option></select>
+        </label>
+      </fieldset>
+      <section v-for="[id, books] in groups" :key="id"><h4>{{ roots.find(shelf => Number(shelf.id) === id)?.label || roots.find(shelf => Number(shelf.id) === id)?.path || t('library','Choose a shelf') }} ({{ books.length }})</h4>
+        <label>{{ t('library','Move entire group to') }} <select :value="id" @change="books.forEach(row => overrides[row.id] = Number($event.target.value))"><option :value="0">{{ t('library','Keep in Intake') }}</option><option v-for="shelf in roots" :key="shelf.id" :value="shelf.id">{{ shelf.label || shelf.path }}</option></select></label>
+        <label v-for="row in books" :key="row.id">{{ row.title }} <select :value="id" @change="overrides[row.id] = Number($event.target.value)"><option :value="0">{{ t('library','Keep in Intake') }}</option><option v-for="shelf in roots" :key="shelf.id" :value="shelf.id">{{ shelf.label || shelf.path }}</option></select></label>
+      </section>
+      <button type="button" :disabled="busy || !reviewed.some(row => target(row))" @click="previewReviewed">{{ t('library','Preview move') }}</button>
+    </section>
+    <template v-else-if="!job">
       <label>{{ t('library','Books to move') }}
         <select v-model="scope" :disabled="busy">
           <option v-if="itemIds.length" value="selected">{{ t('library','Selected books ({count})',{count:itemIds.length}) }}</option>
@@ -162,17 +210,19 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer) })
     <template v-else>
       <h3>{{ labels[job.status] }}</h3>
       <p v-if="job.status === 'moving'">{{ t('library','Nextcloud processes this move in the background. You can return to Recent moves for the result.') }}</p>
-      <p><strong>{{ t('library','Destination folder') }}</strong> <bdi>{{ job.destination }}</bdi></p>
+      <p v-if="job.destination"><strong>{{ t('library','Destination folder') }}</strong> <bdi>{{ job.destination }}</bdi></p>
       <p v-if="job.newFolder && ['review','preparing'].includes(job.status)">{{ t('library','Confirming this move creates the new folder.') }}</p>
       <p v-if="job.status === 'review'">{{ t('library','People with access to the destination folder or shelf can gain access. Source-folder access may end. Across mounts, Files links and external reading progress may change.') }}</p>
       <p role="status"><span v-for="(count,state) in job.counts" :key="state">{{ labels[state] }} ({{ count }}) </span></p>
       <p v-if="job.error" role="alert">{{ message(job.error) }}</p>
-      <ul class="filing-rows"><li v-for="row in job.rows" :key="row.id">
+      <section v-for="[destination, rows] in destinationsOnPage" :key="destination">
+      <h4 v-if="destination">{{ destination }}</h4>
+      <ul class="filing-rows"><li v-for="row in rows" :key="row.id">
         <strong>{{ row.title || '#' + row.id }}</strong> · {{ labels[row.status] }}
         <p v-if="row.source"><bdi>{{ row.source }}</bdi> → <bdi>{{ row.target }}</bdi></p>
         <p v-if="row.opf">{{ t('library','Companion OPF') }} · <bdi>{{ row.opf }}</bdi></p>
         <span v-if="row.crossMount">{{ t('library','Across storage mounts') }}</span>
-        <p v-if="row.gains?.length">{{ t('library','Destination shelf recipients') }}: {{ row.gains.join(', ') }}</p>
+        <p v-if="row.gains?.length">{{ t('library','Destination shelf recipients') }} ({{ row.gains.length }}): {{ row.gains.join(', ') }}</p>
         <p v-if="row.losses?.length">{{ t('library','Source shelf recipients losing shelf access') }}: {{ row.losses.join(', ') }}</p>
         <p v-if="row.staging?.length">{{ t('library','Unverified temporary files to inspect') }}: {{ row.staging.join(', ') }}</p>
         <p v-if="row.status === 'attention' && row.atDestination && !row.linked">{{ t('library','The book file reached the destination. Catalogue or sidecar work is pending.') }}</p>
@@ -180,6 +230,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer) })
         <button v-if="job.status === 'review' && row.status === 'ready'" :disabled="busy" @click="control('exclude',row.id)">{{ t('library','Exclude') }}</button>
         <button v-if="job.status === 'finished' && row.status === 'moved'" :disabled="busy" @click="control('undo',row.id)">{{ t('library','Review undo') }}</button>
       </li></ul>
+      </section>
       <div v-if="job.pages > 1"><button :disabled="busy || job.page <= 1" @click="control('show',0,job.page-1)">{{ t('library','Previous') }}</button> {{ job.page }} / {{ job.pages }} <button :disabled="busy || job.page >= job.pages" @click="control('show',0,job.page+1)">{{ t('library','Next') }}</button></div>
       <button v-if="job.status === 'review'" class="primary" :disabled="busy || !ready" @click="control('confirm')">{{ ready === 1 ? t('library','Move 1 book') : t('library','Move {count} books',{count:ready}) }}</button>
       <button v-if="['preparing','review','moving','paused'].includes(job.status)" :disabled="busy" @click="control('cancel')">{{ t('library','Cancel') }}</button>

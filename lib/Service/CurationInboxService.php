@@ -30,7 +30,7 @@ final class CurationInboxService {
             if ($filter!=='all' && $state!==$filter) continue;
             $rows[]=['id'=>$item['id'],'title'=>$item['title'],'creators'=>$item['creators'],'revision'=>$revision,'state'=>$state,'decisionId'=>(int)($entry['decision_id'] ?? 0),
                 'missing'=>array_values(array_filter(['title'=>empty($item['title']) ? 'title' : null,'authors'=>empty($item['canonicalAuthors']) && empty($item['creators']) ? 'authors' : null,'language'=>empty($item['language']) ? 'language' : null,'description'=>empty($item['description']) ? 'description' : null])),
-                'scanStatus'=>$item['scanStatus'],'batchDay'=>gmdate('Y-m-d',(int)$entry['created_at']),'rootId'=>(int)$entry['root_id'],'rootPath'=>$entry['path']];
+                'genres'=>$item['canonicalGenres'] ?? [], 'scanStatus'=>$item['scanStatus'],'batchDay'=>gmdate('Y-m-d',(int)$entry['created_at']),'rootId'=>(int)$entry['root_id'],'rootPath'=>$entry['path']];
         }
         return ['rows'=>$rows,'next'=>$more ? (int)$scan[49]['id'] : null,'scanned'=>min(50,count($scan))];
     }
