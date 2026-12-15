@@ -39,5 +39,21 @@ test('private highlight and targeted undo survive a second browser edit @reader'
     await other.getByRole('button', { name: 'Reading tools' }).click()
     await other.getByText('Bookmarks and notes', { exact: true }).click()
     await expect(marks).toHaveCount(before)
+
+    let releaseMarks!: () => void
+    const refresh = new Promise<void>(resolve => { releaseMarks = resolve })
+    await page.route('**/tools/marks?**', async route => {
+      await refresh
+      await route.continue()
+    }, { times: 1 })
+    await actions.getByRole('button', { name: 'Add note' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Reading tools' })
+    const save = dialog.getByRole('button', { name: 'Add note', exact: true })
+    try {
+      await dialog.getByLabel('Note', { exact: true }).fill('Remember this passage')
+      await expect(save).toBeDisabled()
+    } finally { releaseMarks() }
+    await save.click()
+    await expect(dialog.getByRole('listitem').filter({ hasText: 'Remember this passage' })).toBeVisible()
   } finally { await phone.close() }
 })
