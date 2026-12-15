@@ -80,6 +80,27 @@ async function control(action, itemId = 0) {
 }
 function decide(row, state) { return run(async (signal, token) => { await curationRequest(`/inbox/${row.id}`, props.requestToken, { revision: row.revision, state }, signal); if (token !== generation) return; notice.value = t('library', 'Review state saved.'); if (filter.value !== 'all' && filter.value !== state) inbox.value = inbox.value.filter(r => r.id !== row.id); else row.state = state; selected.value = selected.value.filter(id => id !== row.id) }) }
 function switchTab(nextTab) { if (busy.value) return; clearTimeout(timer); tab.value = nextTab; if (nextTab === 'inbox') loadInbox(before.value); else { job.value = null; loadJobs() } }
+const undoRows = ref([])
+const pendingRows = computed(() => inbox.value.filter(row => row.state === 'pending'))
+const selectedPending = computed(() => pendingRows.value.filter(row => selected.value.includes(Number(row.id))))
+function selectShown() {
+  selected.value = pendingRows.value.map(row => Number(row.id))
+}
+async function reviewSelection(undo = false) {
+  const rows = undo ? undoRows.value : selectedPending.value.map(({ id, revision, decisionId }) => ({ id: Number(id), revision, decisionId }))
+  if (!rows.length || busy.value) return
+  let saved = false
+  await run(async signal => {
+    const result = await curationRequest('/inbox-selection', props.requestToken, { rows, action: undo ? 'undo' : 'review' }, signal)
+    undoRows.value = undo ? [] : result.applied
+    selected.value = []
+    notice.value = undo
+      ? t('library', 'Returned to review: {count}. Changed or unavailable: {skipped}.', { count: result.applied.length, skipped: result.skipped })
+      : t('library', 'Marked reviewed: {count}. Changed or unavailable: {skipped}.', { count: result.applied.length, skipped: result.skipped })
+    saved = true
+  })
+  if (saved) await loadInbox(before.value)
+}
 function resetInbox() { notice.value = ''; loadInbox(0, [], true) }
 function nextInbox() { loadInbox(next.value, [...pages.value, before.value].slice(-100), true) }
 function previousInbox() { loadInbox(pages.value.at(-1), pages.value.slice(0, -1), true) }
@@ -122,6 +143,11 @@ onMounted(() => { if (tab.value === 'jobs' && initial.job) loadJob(initial.job, 
       <label>{{ t('library', 'Shelf') }}<select v-model="rootId" :aria-label="t('library', 'Shelf')" :disabled="busy" @change="resetInbox"><option :value="0">{{ t('library', 'All shelves') }}</option><option v-for="shelf in roots" :key="shelf.id" :value="Number(shelf.id)">{{ shelf.label || shelf.path }}</option></select></label>
       <label>{{ t('library', 'First indexed on (UTC)') }}<input v-model="day" type="date" :disabled="busy" @change="resetInbox"></label><button v-if="day || rootId" type="button" :disabled="busy" @click="clearBatch">{{ t('library', 'All incoming batches') }}</button><p>{{ t('library', 'A batch groups books by shelf and the day they were first indexed. Rescanning does not change that date.') }}</p><p v-if="rootId"><a :href="inferenceUrl()">{{ t('library', 'Extract metadata from this shelf') }}</a></p>
       <p v-if="!inbox.length && !busy" role="status">{{ next ? t('library', 'No matches among the {count} books checked. Continue to older books.', { count: scanned }) : t('library', 'No more books match this review filter.') }}</p>
+      <div v-if="pendingRows.length || undoRows.length" class="actions">
+        <button v-if="pendingRows.length" type="button" :disabled="busy || selectedPending.length === pendingRows.length" @click="selectShown">{{ t('library', 'Select all shown ({count})', { count: pendingRows.length }) }}</button>
+        <button v-if="selectedPending.length" type="button" :disabled="busy" @click="reviewSelection()">{{ t('library', 'Mark {count} reviewed', { count: selectedPending.length }) }}</button>
+        <button v-if="undoRows.length" type="button" :disabled="busy" @click="reviewSelection(true)">{{ t('library', 'Undo batch review') }}</button>
+      </div>
       <article v-for="row in inbox" :key="row.id" class="inbox-row">
         <label><input v-model="selected" type="checkbox" :value="Number(row.id)" :aria-label="`${t('library', 'Select')}: ${row.title}`" :disabled="busy"></label>
         <a :href="bookUrl(row.id)"><img :src="generateUrl(`/apps/library/items/${row.id}/cover`)" alt="" loading="lazy" @error="$event.target.hidden = true"></a>

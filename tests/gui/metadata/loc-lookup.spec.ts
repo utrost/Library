@@ -22,7 +22,7 @@ async function journey(page, testInfo) {
   await lookup.locator('.library-lookup-options summary').click()
   await lookup.getByRole('combobox', { name: 'Provider', exact: true }).selectOption('loc')
   expect(searches).toBe(0)
-  await lookup.getByRole('button', { name: 'Search Library of Congress', exact: true }).click()
+  await page.locator('.library-full-details-actions').getByRole('button', { name: 'Search Library of Congress', exact: true }).click()
   await lookup.getByRole('button', { name: /Compare edition 2025000001/ }).click()
   await expect(lookup.getByRole('link', { name: 'View source at Library of Congress' })).toHaveAttribute('href', 'https://lccn.loc.gov/2025000001')
   await expect(lookup.getByRole('button', { name: 'Preview cover from Open Library' })).toHaveCount(0)

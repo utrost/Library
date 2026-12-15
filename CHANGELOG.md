@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.2-rc.1
+
+- Create a first reading list with the current book from Full details. Search the selected metadata provider directly from a book and save the compared fields with your existing file-sync preference.
+- Mark a visible Incoming selection reviewed and undo the batch while the books and their decisions still match.
+- Sync matching manually edited books from the results header. Retry a folder scan directly beside a failed scan or a scan that found missing files or metadata errors.
+
 ## 0.5.1 — stable release
 
 - Browse received read-only shelves and authorized books alongside your own. Settings groups scan status, shelf management, reader setup and diagnostics by task.
