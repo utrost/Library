@@ -18,6 +18,8 @@ export LIBRARY_BOOK_FIXTURE_ARCHIVE="$work/home.tgz"
 python3 tests/gui/fixtures/reader-epubs.py "$work/books" --image-openings
 python3 tests/gui/fixtures/reader-unsupported.py "$work/books"
 python3 tests/gui/fixtures/reader-complex-layout.py "$work/books"
+python3 tests/gui/fixtures/reader-links.py "$work/books"
+chmod 0644 "$work/books/Audit.pdf"
 chmod 0755 "$work/books"
 chmod 0644 "$work/books/"*.epub
 sha256sum "$work/books/"*.epub > "$work/sources"
@@ -41,11 +43,12 @@ export PW_READER_ACCESS
 field() { python3 -c 'import json,os,sys;print(json.loads(os.environ["PW_READER_ACCESS"])[sys.argv[1]])' "$1"; }
 PW_READER_EPUB2_ID=$(field Reader-2)
 PW_READER_EPUB3_ID=$(field Reader-3)
-export PW_READER_EPUB2_ID PW_READER_EPUB3_ID
+PW_READER_CONTROLS_PDF=$(field Audit)
+export PW_READER_EPUB2_ID PW_READER_EPUB3_ID PW_READER_CONTROLS_PDF
 export PW_READER_OTHER_USER=reader-visitor PW_READER_OTHER_PASSWORD=Disposable-reader-fixture
 # Persist successful screenshots in Playwright's output directory across the two runs.
 run=(npm run test:gui -- --project=desktop-chromium --workers=1)
-"${run[@]}" --output="${LIBRARY_READER_RESULT_DIR:-test-results}" tests/gui/integrations/{builtin-reader,reader-access,reader-appearance,reading-handoff}.spec.ts
+"${run[@]}" --output="${LIBRARY_READER_RESULT_DIR:-test-results}" tests/gui/integrations/{builtin-reader,reader-access,reader-appearance,reading-handoff,reader-controls}.spec.ts
 npm run test:gui -- --project=mobile-chromium --workers=1 --output="$work/mobile" tests/gui/integrations/reader-access.spec.ts -g "fixed raster pages"
 fixture revoke >/dev/null
 PW_READER_REVOKED=1 "${run[@]}" --output="$work/revoked" tests/gui/integrations/reader-access.spec.ts -g 'after revocation'

@@ -9,6 +9,14 @@ script('library', 'fixed-page-v2');
         <label><?php p($l->t('Page')); ?> <input id="page" type="number" min="1" value="1"></label>
         <span id="total"></span>
         <button id="next" aria-label="<?php p($l->t('Next page')); ?>">›</button>
+        <?php if ($_['config']['pdf']): ?>
+            <button type="button" id="bookmark-page" disabled><?php p($l->t('Bookmark page')); ?></button>
+            <button id="contents" aria-expanded="false"><?php p($l->t('Contents')); ?></button>
+            <button id="find" aria-expanded="false"><?php p($l->t('Find')); ?></button>
+            <button id="notes" disabled><?php p($l->t('Bookmarks and notes')); ?></button>
+            <button id="return-link" hidden><?php p($l->t('Return to passage')); ?></button>
+        <?php endif; ?>
+        <button type="button" id="reader-more" hidden aria-expanded="false"><?php p($l->t('More')); ?></button>
         <select id="layout" aria-label="<?php p($l->t('Page layout')); ?>">
             <option value="single"><?php p($l->t('Single page')); ?></option>
             <option value="facing"><?php p($l->t('Facing pages')); ?></option>
@@ -23,11 +31,6 @@ script('library', 'fixed-page-v2');
         </select>
         <button id="reading-tools" hidden><?php p($l->t('Reading tools')); ?></button>
         <button id="rotate"><?php p($l->t('Rotate')); ?></button>
-        <?php if ($_['config']['pdf']): ?>
-            <button id="contents" aria-expanded="false"><?php p($l->t('Contents')); ?></button>
-            <button id="find" aria-expanded="false"><?php p($l->t('Find')); ?></button>
-            <button id="notes" aria-expanded="false"><?php p($l->t('Annotations')); ?></button>
-        <?php endif; ?>
     </nav>
     <?php if ($_['config']['pdf']): ?>
     <section class="fixed-panel" id="contents-panel" hidden>
@@ -45,11 +48,6 @@ script('library', 'fixed-page-v2');
         <button id="next-hit" type="button" disabled><?php p($l->t('Next match')); ?></button>
         <output id="find-status" aria-live="polite"></output>
     </form>
-    <section class="fixed-panel" id="notes-panel" hidden>
-        <label><?php p($l->t('Note for selection')); ?> <input id="note" maxlength="2000"></label>
-        <button id="mark"><?php p($l->t('Save highlight')); ?></button>
-        <ul id="marks"></ul>
-    </section>
     <form class="fixed-panel" id="unlock-panel" hidden>
         <label><?php p($l->t('PDF password')); ?> <input type="password" id="pdf-password" autocomplete="off"></label>
         <button><?php p($l->t('Unlock')); ?></button>

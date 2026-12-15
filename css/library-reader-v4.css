@@ -178,3 +178,11 @@ dialog.reader-tools-dialog:not([open]) {display:none}
     border: 1px solid currentColor;
     border-radius: .5rem;
 }
+
+@media (max-width:700px) {
+    .lr-controls:not(.show-more) :is(.lr-appearance,.lr-fixed-zoom,#reading-tools,.reader-handoff,.reader-file-action) { display:none; }
+    .lr-shell .lr-header { padding:.2rem .5rem; gap:.3rem .6rem; }
+    .lr-shell .lr-header h1 { margin:0; }
+    .lr-shell .lr-controls { padding:.2rem .5rem; gap:.2rem; }
+    .lr-controls .lr-step a { min-width:44px; min-height:44px; }
+}

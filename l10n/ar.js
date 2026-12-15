@@ -1830,12 +1830,10 @@ OC.L10N.register(
         "Fit width": "ملاءمة العرض",
         "Rotate": "تدوير",
         "Find": "بحث",
-        "Annotations": "التعليقات التوضيحية",
         "Nearby pages": "الصفحات المجاورة",
         "Find in PDF": "البحث في المستند",
         "Previous match": "النتيجة السابقة",
         "Next match": "النتيجة التالية",
-        "Note for selection": "ملاحظة على التحديد",
         "Save highlight": "حفظ التظليل",
         "PDF password": "كلمة مرور المستند",
         "Unlock": "فتح القفل",
@@ -1859,11 +1857,9 @@ OC.L10N.register(
         "This page exceeds the reader’s 10 MiB image limit. You can try another page.": "تتجاوز صورة الصفحة الحد البالغ ١٠ ميبيبايت. جرّب صفحة أخرى.",
         "This page needs a solid archive block larger than 32 MiB. You can try another page.": "تتطلب الصفحة فك ضغط كتلة أرشيف أكبر من ٣٢ ميبيبايت. جرّب صفحة أخرى.",
         "This storage cannot seek efficiently in a large PDF. Download the original to read it.": "لا يدعم التخزين الوصول السريع إلى أجزاء المستندات الكبيرة. نزّل الملف الأصلي لقراءته.",
-        "Annotations changed elsewhere. Review them and try again.": "تغيّرت التعليقات التوضيحية في مكان آخر. راجعها وحاول مجددًا.",
         "No document outline.": "لا يتوفر فهرس للمستند.",
         "No matches.": "لا توجد نتائج.",
         "No selectable text. OCR is needed to search this document.": "لا يوجد نص قابل للتحديد. يتطلب البحث في هذا المستند التعرّف الضوئي على الحروف.",
-        "Remove highlight": "إزالة التظليل",
         "Searching page": "جارٍ البحث في الصفحة",
         "This operation could not be completed. Try again.": "تعذّر إكمال هذه العملية. حاول مجددًا.",
         "The reader could not start.": "تعذّر تشغيل القارئ.",
@@ -2108,7 +2104,12 @@ OC.L10N.register(
         "Could not check Files access. Try again.": "تعذّر التحقق من الوصول إلى الملفات. حاول مرة أخرى.",
         "Stalled": "متوقّف",
         "Ready entries": "الإدخالات الجاهزة",
-        "Items processed in last batch": "العناصر المعالجة في آخر دفعة"
+        "Items processed in last batch": "العناصر المعالجة في آخر دفعة",
+        "More": "المزيد",
+        "Bookmark page": "وضع إشارة مرجعية للصفحة",
+        "Page bookmarked": "حُفظت إشارة الصفحة المرجعية",
+        "Go to linked passage": "انتقل إلى المقطع المرتبط",
+        "Open web link": "فتح رابط الويب"
     },
     "nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5);"
 );

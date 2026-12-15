@@ -2367,12 +2367,10 @@ OC.L10N.register(
         "Fit width": "Seitenbreite",
         "Rotate": "Drehen",
         "Find": "Suchen",
-        "Annotations": "Anmerkungen",
         "Nearby pages": "Benachbarte Seiten",
         "Find in PDF": "PDF durchsuchen",
         "Previous match": "Vorheriger Treffer",
         "Next match": "Nächster Treffer",
-        "Note for selection": "Notiz zur Auswahl",
         "Save highlight": "Markierung speichern",
         "PDF password": "PDF-Passwort",
         "Unlock": "Entsperren",
@@ -2396,11 +2394,9 @@ OC.L10N.register(
         "This page exceeds the reader’s 10 MiB image limit. You can try another page.": "Das Seitenbild überschreitet das Limit des Readers von 10 MiB. Versuchen Sie es mit einer anderen Seite.",
         "This page needs a solid archive block larger than 32 MiB. You can try another page.": "Zum Lesen dieser Seite ist ein zusammenhängender Archivblock von mehr als 32 MiB erforderlich. Versuchen Sie es mit einer anderen Seite.",
         "This storage cannot seek efficiently in a large PDF. Download the original to read it.": "Auf diesem Speicher ist der gezielte Zugriff auf einzelne Abschnitte großer PDF-Dateien zu langsam. Laden Sie zum Lesen das Original herunter.",
-        "Annotations changed elsewhere. Review them and try again.": "Die Anmerkungen wurden an anderer Stelle geändert. Prüfen Sie sie und versuchen Sie es erneut.",
         "No document outline.": "Kein Inhaltsverzeichnis vorhanden.",
         "No matches.": "Keine Treffer.",
         "No selectable text. OCR is needed to search this document.": "Kein auswählbarer Text vorhanden. Für eine Suche ist Texterkennung erforderlich.",
-        "Remove highlight": "Markierung entfernen",
         "Searching page": "Suche auf Seite",
         "This operation could not be completed. Try again.": "Der Vorgang konnte nicht abgeschlossen werden. Versuchen Sie es erneut.",
         "The reader could not start.": "Der Reader konnte nicht gestartet werden.",
@@ -2818,7 +2814,12 @@ OC.L10N.register(
             "%n Original-PDF ersetzen",
             "%n Original-PDFs ersetzen"
         ],
-        "Replace the selected originals with the reviewed searchable PDFs? Each book keeps its catalogue details and a private recovery backup.": "Die ausgewählten Originale durch die geprüften durchsuchbaren PDF-Dateien ersetzen? Die Katalogdaten bleiben erhalten. Für jedes Buch wird eine private Sicherung gespeichert."
+        "Replace the selected originals with the reviewed searchable PDFs? Each book keeps its catalogue details and a private recovery backup.": "Die ausgewählten Originale durch die geprüften durchsuchbaren PDF-Dateien ersetzen? Die Katalogdaten bleiben erhalten. Für jedes Buch wird eine private Sicherung gespeichert.",
+        "More": "Mehr",
+        "Bookmark page": "Seite merken",
+        "Page bookmarked": "Seite als Lesezeichen gespeichert",
+        "Go to linked passage": "Zur verlinkten Textstelle",
+        "Open web link": "Weblink öffnen"
     },
     "nplurals=2; plural=(n != 1);"
 );

@@ -35,6 +35,12 @@ scripts:
     file: tests/gui/integrations/builtin-reader.spec.ts
     command: npm run test:gui -- tests/gui/integrations/builtin-reader.spec.ts --project=desktop-chromium
 
+  pdf-reader-controls:
+    description: Save a cross-page selection and a bookmark, open embedded links, and verify keyboard and narrow-screen controls.
+    tags: [reader, keyboard, annotations, regression]
+    file: tests/gui/integrations/reader-controls.spec.ts
+    command: bash scripts/smoke-reader-journey.sh
+
   private-reading-handoff:
     description: Save a private highlight with the keyboard and undo it after another browser adds a bookmark.
     tags: [reader, keyboard, annotations, regression]

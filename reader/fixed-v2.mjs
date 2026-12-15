@@ -63,7 +63,7 @@ export async function start(config) {
         ? 'The PDF could not be read. It may be damaged or unavailable.' : 'The comic could not be read.'))
     let source
     try {
-        source = config.pdf ? await (await import('./pdf-reader.mjs?v=7')).openPdf(config, {error,
+        source = config.pdf ? await (await import('./pdf-reader.mjs?v=10')).openPdf(config, {error, followDestination, linkLabel:tr('Go to linked passage'),
             password: (unlock, reason) => {
                 const form = el('unlock-panel'), input = el('pdf-password')
                 form.hidden = false
@@ -165,7 +165,6 @@ export async function start(config) {
         })
     }
     function render(rebuild = false, restore = true) {
-        if (rebuild) tools?.capture()
         const pages = wanted()
         for (const number of [...mounted.keys()]) if (rebuild || !pages.includes(number)) dispose(number)
         const w = Math.max(50, viewport.clientWidth - 20)
@@ -201,12 +200,43 @@ export async function start(config) {
         if (!Number.isFinite(number)) return
         const dest = clamp(Math.floor(number), 1, count)
         if (dest === state.page) { controls(); return }
-        tools?.clearSelection()
         state.page = dest
         el('page').value = dest
         state.x = state.y = state.offset = 0
         render()
         if (persist) save()
+    }
+    let linkOrigin
+    async function followDestination(destination) {
+        try {
+            const dest = typeof destination==='string' ? await source.doc.getDestination(destination) : destination
+            if (!Array.isArray(dest)) throw Error()
+            const page = 1 + (Number.isInteger(dest[0]) ? dest[0] : await source.doc.getPageIndex(dest[0]))
+            if (page<1 || page>count) throw Error()
+            linkOrigin = {...state}
+            go(page)
+            const entry = mounted.get(page)
+            await entry.ready
+            if (entry.pdf && mounted.get(page)===entry && ['XYZ','FitH','FitBH'].includes(dest[1]?.name)) {
+                const pdfViewport=entry.pdf.viewport
+                const top=dest[1].name==='XYZ' ? dest[3] : dest[2]
+                if (Number.isFinite(top)) {
+                    const [x,y]=pdfViewport.convertToViewportPoint(dest[1].name==='XYZ' && Number.isFinite(dest[2]) ? dest[2] : pdfViewport.viewBox[0],top)
+                    const target=continuous()?entry.row:viewport
+                    target.scrollLeft+=entry.host.getBoundingClientRect().left-target.getBoundingClientRect().left+x
+                    target.scrollTop+=entry.host.getBoundingClientRect().top-target.getBoundingClientRect().top+y
+                }
+            }
+            el('return-link').hidden=false
+            viewport.focus({preventScroll:true})
+        } catch { feedback('The passage is missing or ambiguous.') }
+    }
+    const back=el('return-link')
+    if (back) back.onclick=()=>{
+        if (!linkOrigin) return
+        Object.assign(state,linkOrigin)
+        linkOrigin=null; back.hidden=true
+        render(); save(); viewport.focus({preventScroll:true})
     }
     function move(delta) {
         if (state.layout === 'facing') go(state.page === 1 ? (delta > 0 ? 2 : 1) : spread() + delta * 2)
@@ -251,9 +281,9 @@ export async function start(config) {
     }
     viewport.addEventListener('scroll', scroll, true)
     const horizontal = sign => move(state.direction === 'rtl' ? -sign : sign)
-    document.addEventListener('keydown', event => {
-        if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
-            event.target.closest('input,textarea,select,button')) return
+    viewport.addEventListener('keydown', event => {
+        if (event.shiftKey || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
+            event.target.closest('input,textarea,select,button,a,[contenteditable=true]')) return
         const keys = {ArrowRight: () => horizontal(1), ArrowLeft: () => horizontal(-1), PageDown: () => move(1),
             PageUp: () => move(-1), Home: () => go(1), End: () => go(count)}
         if (keys[event.key]) { event.preventDefault(); keys[event.key]() }
@@ -275,20 +305,14 @@ export async function start(config) {
         if (Date.now() - lastWheel > 350) move(Math.sign(event.deltaY))
         lastWheel = Date.now()
     }, {passive: false})
-    if (config.pdf) tools = (await import('./pdf-tools-v2.mjs?v=7')).pdfTools({config, source, mounted, go, state, feedback, tr,
+    if (config.pdf) tools = (await import('./pdf-tools-v2.mjs?v=10')).pdfTools({config, source, mounted, go, state, feedback, tr,
         restore(point) { Object.assign(state,point);render();save() }})
     const point = () => ({section:state.page-1,start:0,end:0,quote:''})
-    let selection
-    viewport.addEventListener('pointerup', () => {
-        const s=getSelection()
-        selection=s?.rangeCount && !s.isCollapsed && viewport.contains(s.anchorNode)
-            ? {...point(),section:Number(s.anchorNode.parentElement?.closest('[data-page]')?.dataset.page || state.page)-1,quote:s.toString().slice(0,4000)} : null
-    })
-    const {readingTools}=await import('./reading-tools.mjs?v=9')
+    const {readingTools}=await import('./reading-tools.mjs?v=10')
     readingTools(config,{selectionContains:node=>!!node.closest('.textLayer'),selection:()=>{
-        const part=tools?.selection()
-        return part ? {...point(),section:part.page-1,quote:part.text,rects:part.rects}
-            : selection?.section===state.page-1 ? selection : null
+        const parts=tools?.selectionParts() || []
+        if (!parts.length) return null
+        return parts.length===1 ? parts[0] : {...parts[0],quote:parts.map(part=>part.quote).join('\n'),parts}
     },point,rangeText:config.pdf?(n,signal)=>tools.pageText(n+1,signal):null,speech:config.pdf?{text:()=>tools.speakText(),lang:document.documentElement.lang||'en',highlight:(start,end)=>tools.speakRange(start,end)}:null,recognized:(n,value)=>tools?.recognized(n,value),offline:{count,title:config.title||document.title,
         async page(n,signal){
             const ac=new AbortController(),cancel=()=>ac.abort()
@@ -315,7 +339,7 @@ export async function start(config) {
             return {section:p.page-1}
         },
         apply:p=>go(p.section+1)
-    },changed:()=>tools?.refresh().catch(error),
+    },paint:entries=>tools?.showMarks(entries),
         jump:mark=>mark.label && tools?.jumpRange?tools.jumpRange(mark):go(mark.section+1),leave})
     render(true)
     previousSize = viewport.clientWidth + '/' + viewport.clientHeight
