@@ -16,6 +16,11 @@ for (const suffix of ['', ' @mobile']) test('incoming retains context through re
   const queue = page.locator('main.curation')
   await expect(queue.locator('.inbox-row')).toHaveCount(10)
   const samples = [Date.now() - started]
+  await queue.getByRole('button', { name: 'Select all shown (10)', exact: true }).click()
+  await queue.getByRole('button', { name: 'Mark 10 reviewed', exact: true }).click()
+  await expect(queue.locator('.inbox-row')).toHaveCount(0)
+  await queue.getByRole('button', { name: 'Undo batch review', exact: true }).click()
+  await expect(queue.locator('.inbox-row')).toHaveCount(10)
   for (let sample = 0; sample < 3; sample++) {
     const began = Date.now(); await page.reload(); await expect(queue.locator('.inbox-row')).toHaveCount(10); samples.push(Date.now() - began)
   }
