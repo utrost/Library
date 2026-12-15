@@ -31,9 +31,9 @@ use OCA\Library\Http\ReviewQueryPolicy;
 use Throwable;
 
 class PageController extends Controller {
-    private const APP_VERSION = '0.5.2-rc.3';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-5-2-rc-3-workflows-v44';
-    public const VUE_STYLE_ASSET = 'library-vue-0-5-2-rc-3-workflows-v44';
+    private const APP_VERSION = '0.5.2-rc.4';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-5-2-rc-4-workflows-v44';
+    public const VUE_STYLE_ASSET = 'library-vue-0-5-2-rc-4-workflows-v44';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -570,13 +570,15 @@ class PageController extends Controller {
     private function buildHomeState(string $userId): array {
         $activeFilters = $this->catalogueFiltersFromRequest();
         $received = $this->sharedShelves($userId);
-        $rows = $userId !== '' ? $this->itemService->homeRows($userId, 12) : ['continueReading' => [], 'recentlyAdded' => []];
+        $rows = $userId !== '' ? $this->itemService->homeRows($userId, 12) : ['continueReading' => [], 'recentlyOpened' => [], 'recentlyAdded' => []];
         if ($received !== []) {
             $opened = $this->shared->query($userId, $this->sharedGrants($userId),
                 ['recentlyOpened' => '1', 'sort' => 'lastOpened'], ['limit' => 12], false)['items'];
-            $rows['continueReading'] = array_slice(array_values(array_column([...$opened, ...$rows['continueReading']], null, 'id')), 0, 12);
+            $recent = array_merge($rows['recentlyOpened'], $opened);
+            usort($recent, static fn(array $a, array $b): int => [$b['lastOpenedAt'] ?? 0, $b['id']] <=> [$a['lastOpenedAt'] ?? 0, $a['id']]);
+            $rows['recentlyOpened'] = array_slice($recent, 0, 12);
         }
-        $allItems = array_values(array_filter(array_merge($rows['continueReading'], $rows['recentlyAdded']),
+        $allItems = array_values(array_filter(array_merge($rows['recentlyOpened'], $rows['recentlyAdded'], $rows['continueReading']),
             static fn(array $item): bool => empty($item['shared'])));
         $tags = $this->fileTagService->tagsForItems($allItems);
         $enrichedById = [];
@@ -600,6 +602,7 @@ class PageController extends Controller {
             'cataloguePagination' => ['page' => 1, 'limit' => 0, 'total' => 0, 'visible' => 0, 'from' => 0, 'to' => 0, 'previousUrl' => '', 'nextUrl' => ''],
             'homeRows' => [
                 'continueReading' => $enrichRow($rows['continueReading']),
+                'recentlyOpened' => $enrichRow($rows['recentlyOpened']),
                 'recentlyAdded' => $enrichRow($rows['recentlyAdded']),
             ],
             'homeShelves' => $received, 'sharedShelfCount' => count($received),

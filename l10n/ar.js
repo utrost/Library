@@ -801,7 +801,6 @@ OC.L10N.register(
         "Publications currently in progress.": "المنشورات قيد التنفيذ حاليا.",
         "Publications queued for later.": "المنشورات في قائمة الانتظار في وقت لاحق.",
         "Publications without creator metadata.": "المنشورات التي لا تحتوي على بيانات تعريف المنشئ.",
-        "Publications you open will appear here.": "ستظهر المنشورات التي تفتحها هنا.",
         "Publisher": "الناشر",
         "Publisher and subject names": "أسماء الناشرين والموضوعات",
         "Publishers": "الناشرون",

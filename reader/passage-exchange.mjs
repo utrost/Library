@@ -129,6 +129,89 @@ export function exchange(config,reader,section,panel) {
             await reader.portable.apply(found);panel.close()
         }catch{status.textContent=tr('The passage is missing or ambiguous.')}
     })
+    const feedback=node('output'), options=node('div')
+    feedback.setAttribute('aria-live','polite')
+    area.append(options,feedback)
+    const describe=p=>p.kind==='page'?tr('Page')+' '+p.page:tr('Section')+' '+(p.section+1)+' · '+p.quote
+    const same=(a,b)=>a?.kind===b?.kind && (a?.kind==='page'?a.page===b.page:
+        a?.section===b?.section && a?.resource===b?.resource && a?.quote===b?.quote)
+    function explain(text) {
+        area.open=true
+        feedback.textContent=text
+        if (!panel.open) panel.showModal()
+    }
+    const lastKey='library-handoff:'+config.userKey+':'+config.item+':'+config.revision
+    function remembered() { try {return sessionStorage.getItem(lastKey)} catch {return null} }
+    function remember(value) { try {sessionStorage.setItem(lastKey,value)} catch {} }
+    async function handoff(direction,expected='',confirmed=false) {
+        options.replaceChildren()
+        try {
+            const latest=await json(cloud)
+            if (expected && expected!==latest.generation) {
+                explain(tr('Another device published a place. Check synced places before choosing which to keep.'))
+                return
+            }
+            if (direction==='send' && !latest.registered) {
+                explain(tr('Connect RustReader in Reading apps, then import this edition’s reading place once.'))
+                const setup=node('a',tr('Reading apps'));setup.href=latest.setupUrl
+                options.append(setup)
+                return
+            }
+            const point=await reader.portable.export()
+            const remote=latest.places[0]
+            const prior=latest.places.find(row=>row.reader==='library')
+            if (direction==='receive' && remote?.reader!=='rustreader') {
+                explain(tr('No published RustReader place for this edition.'))
+                return
+            }
+            if (!confirmed && remote && remote.reader==='rustreader' && remembered()!==latest.generation &&
+                !same(point,remote.passage.point) && !same(point,prior?.passage.point)) {
+                explain(tr('Choose which reading place to use.'))
+                options.append(node('p',tr('Library reader')+' · '+describe(point)),
+                    node('p','RustReader · '+describe(remote.passage.point)),
+                    button(tr('Use Library place'),()=>direction==='send'?handoff('send',latest.generation,true):panel.close()),
+                    button(tr('Use RustReader place'),()=>handoff('receive',latest.generation,true)))
+                return
+            }
+            const {previousBinding,...edition}=await identity()
+            if (direction==='receive') {
+                if (!sameEdition(remote.passage.edition,{...edition,previousBinding})) throw Error()
+                const resolved=await reader.portable.resolve(remote.passage.point)
+                await reader.portable.apply(resolved)
+                remember(latest.generation)
+                if(panel.open) panel.close()
+                return
+            }
+            if (location.protocol!=='https:') {
+                explain(tr('Direct sync requires HTTPS. Use Save reading place for offline exchange.'))
+                return
+            }
+            const result=await json(cloud,{generation:latest.generation,passage:{protocol:'library-passage',version:1,edition,point}})
+            remember(result.generation)
+            const path=new URL(config.nativeFile,location.origin)
+            if(path.origin!==location.origin || !digest(result.generation)) throw Error()
+            const link=node('a',tr('Continue in RustReader'))
+            link.href='rustreader://'+path.host+path.pathname+'#resume='+result.generation
+            explain(tr('Place published. Open the paired edition in RustReader.'))
+            options.append(link)
+            if (window===window.top) link.click()
+            else {
+                const launch=()=>window.parent.postMessage({type:'library-native-handoff',file:edition.file,generation:result.generation},location.origin)
+                link.onclick=e=>{e.preventDefault();launch()}
+                launch()
+            }
+        } catch(e) {
+            explain(e.status===409?tr('Another device published a place. Check synced places before choosing which to keep.'):
+                tr('This place belongs to another edition or cannot be matched uniquely.'))
+        }
+    }
+    const send=button(tr('Continue in RustReader'),async()=>{
+        send.disabled=true
+        try {await handoff('send')} finally {send.disabled=false}
+    })
+    document.getElementById('reading-tools').after(send)
+    const resume=location.hash.match(/^#rustreader-resume=([a-f0-9]{64})$/)
+    if(resume) void handoff('receive',resume[1])
     publish.disabled=use.disabled=true
     area.append(check,choices,use,publish,make,picker,open,status)
 }

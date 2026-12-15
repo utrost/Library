@@ -1,6 +1,22 @@
 OC.L10N.register(
     "library",
     {
+        "Use RustReader place": "RustReader-Lesestelle verwenden",
+        "Your saved reading places will appear here.": "Hier erscheinen deine gespeicherten Lesestellen.",
+        "Direct sync requires HTTPS. Use Save reading place for offline exchange.": "Direkte Synchronisierung erfordert HTTPS. Verwende für den Offline-Austausch „Lesestelle speichern“.",
+        "Import new RustReader annotations": "Neue RustReader-Anmerkungen importieren",
+        "Resume from RustReader": "An der RustReader-Lesestelle weiterlesen",
+        "Use Library place": "Lesestelle der Bibliothek verwenden",
+        "Continue in RustReader": "In RustReader weiterlesen",
+        "No published RustReader place for this edition.": "Für diese Ausgabe liegt keine veröffentlichte RustReader-Lesestelle vor.",
+        "Highlight removed": "Markierung entfernt",
+        "Choose which reading place to use.": "Wähle die gewünschte Lesestelle.",
+        "Private highlight saved": "Private Markierung gespeichert",
+        "Resume in Library": "In der Bibliothek weiterlesen",
+        "Highlight": "Markieren",
+        "Place published. Open the paired edition in RustReader.": "Lesestelle veröffentlicht. Öffne die gekoppelte Ausgabe in RustReader.",
+        "Earlier reading places and notes stay with the original book.": "Frühere Lesestellen und Notizen bleiben beim Originalbuch.",
+        "View notes from an earlier edition": "Notizen aus einer früheren Ausgabe anzeigen",
         "Waiting for FineReader": "Warten auf FineReader",
         "Ready to keep": "Bereit zum Speichern",
         "Saving copies": "Kopien werden gespeichert",
@@ -1031,7 +1047,6 @@ OC.L10N.register(
         "Publications currently in progress.": "Publikationen, die Sie gerade lesen.",
         "Publications queued for later.": "Für später vorgemerkte Publikationen.",
         "Publications without creator metadata.": "Publikationen ohne Urheberangaben.",
-        "Publications you open will appear here.": "Geöffnete Publikationen erscheinen hier.",
         "Publisher": "Verlag",
         "Publisher and subject names": "Verlags- und Themennamen",
         "Publishers": "Verlage",
@@ -2789,7 +2804,9 @@ OC.L10N.register(
         "_Keep %n searchable copy_::_Keep %n searchable copies_": [
             "%n durchsuchbare Kopie speichern",
             "%n durchsuchbare Kopien speichern"
-        ]
+        ],
+        "Download for reader": "Für Lesegerät herunterladen",
+        "Connect RustReader in Reading apps, then import this edition’s reading place once.": "Verbinde RustReader unter Lese-Apps und importiere die Lesestelle dieser Ausgabe einmalig."
     },
     "nplurals=2; plural=(n != 1);"
 );

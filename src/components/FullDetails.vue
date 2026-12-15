@@ -49,6 +49,21 @@ const folderPath = computed(() => {
 const folderName = computed(() => folderPath.value.split('/').at(-1) || folderPath.value)
 const folderUrl = computed(() => `${props.catalogueUrl}?${new URLSearchParams({ folder: folderPath.value })}`)
 const context = ref(null)
+const incomingPlace=ref(null)
+const readerPage=computed(()=>generateUrl('/apps/library/items/{id}/{reader}',{id:item.value.id,reader:item.value.extension?.toLowerCase()==='epub'?'read':'fixed'}))
+watch(()=>[item.value?.id,item.value?.extension,props.shareGrant],async ([id,extension,grant],_,onCleanup)=>{
+  incomingPlace.value=null
+  if (!id || grant || !['pdf','epub','cbz','cbr'].includes(extension?.toLowerCase())) return
+  const controller=new AbortController()
+  onCleanup(()=>controller.abort())
+  try {
+    const response=await fetch(generateUrl('/apps/library/items/{id}/tools/handoff',{id}),{signal:controller.signal,headers:{requesttoken:props.requestToken}})
+    if(response.ok) {
+      const data=await response.json()
+      if (!controller.signal.aborted && data.available) incomingPlace.value=data
+    }
+  } catch { /* The book can still be opened when the exchange is unavailable. */ }
+},{immediate:true})
 const nativeReaderUrl = computed(() => rustreaderLink(item.value, context.value?.file?.fileId, window.location.origin))
 const fileSize = computed(() => formatFileSize(item.value?.fileSize, document.documentElement.lang || 'en'))
 const exactFileSize = computed(() => formatFileSize(item.value?.fileSize, document.documentElement.lang || 'en', true))
@@ -897,6 +912,8 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
           </div>
           <div class="library-full-details-actions">
             <a v-if="!editingDetails" class="button primary" :href="item.readingActivity?.resumeUrl || item.openUrl" target="_blank" rel="noopener" @click="recordOpen">{{ item.readingActivity?.resumeUrl ? t('library', 'Resume reading') : t('library', 'Open') }}</a>
+            <a v-if="incomingPlace && !editingDetails" class="button secondary" :href="readerPage+'#rustreader-resume='+incomingPlace.generation">{{ t('library','Resume from RustReader') }} · {{ incomingPlace.point.kind==='page' ? t('library','Page')+' '+incomingPlace.point.page : incomingPlace.point.quote }}</a>
+            <a v-if="canSyncReading && !editingDetails" class="button secondary" :href="readerPage+'#import-rustreader'">{{ t('library','Import new RustReader annotations') }}</a>
             <SearchableCopyLink v-if="!editingDetails" :item="item" :request-token="requestToken" :revision="ocrCopyRevision" />
             <button v-if="editingDetails" type="button" class="button secondary" :disabled="busy || dirty" @click="readSummary">{{ t('library', 'View details') }}</button>
             <button v-else-if="!shared" id="library-edit-details" type="button" @click="openEditor()">{{ t('library', 'Edit details') }}</button>

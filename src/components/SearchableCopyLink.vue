@@ -23,5 +23,5 @@ watch(()=>[props.item?.id,props.item?.extension,props.revision],async (_,previou
 },{immediate:true})
 </script>
 <template>
-  <a v-if="fileId" class="button secondary" :href="generateUrl('/f/{id}',{id:fileId})" target="_blank" rel="noopener">{{ t('library','Open searchable copy') }}</a>
+  <span v-if="fileId"><a class="button secondary" :href="generateUrl('/f/{id}',{id:fileId})" target="_blank" rel="noopener">{{ t('library','Open searchable copy') }}</a> <small>{{ t('library','Earlier reading places and notes stay with the original book.') }}</small></span>
 </template>

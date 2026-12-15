@@ -1,6 +1,22 @@
 OC.L10N.register(
     "library",
     {
+        "Use RustReader place": "Use RustReader place",
+        "Your saved reading places will appear here.": "Your saved reading places will appear here.",
+        "Direct sync requires HTTPS. Use Save reading place for offline exchange.": "Direct sync requires HTTPS. Use Save reading place for offline exchange.",
+        "Import new RustReader annotations": "Import new RustReader annotations",
+        "Resume from RustReader": "Resume from RustReader",
+        "Use Library place": "Use Library place",
+        "Continue in RustReader": "Continue in RustReader",
+        "No published RustReader place for this edition.": "No published RustReader place for this edition.",
+        "Highlight removed": "Highlight removed",
+        "Choose which reading place to use.": "Choose which reading place to use.",
+        "Private highlight saved": "Private highlight saved",
+        "Resume in Library": "Resume in Library",
+        "Highlight": "Highlight",
+        "Place published. Open the paired edition in RustReader.": "Place published. Open the paired edition in RustReader.",
+        "Earlier reading places and notes stay with the original book.": "Earlier reading places and notes stay with the original book.",
+        "View notes from an earlier edition": "View notes from an earlier edition",
         "Waiting for FineReader": "Waiting for FineReader",
         "Ready to keep": "Ready to keep",
         "Saving copies": "Saving copies",
@@ -1031,7 +1047,6 @@ OC.L10N.register(
         "Publications currently in progress.": "Publications currently in progress.",
         "Publications queued for later.": "Publications queued for later.",
         "Publications without creator metadata.": "Publications without creator metadata.",
-        "Publications you open will appear here.": "Publications you open will appear here.",
         "Publisher": "Publisher",
         "Publisher and subject names": "Publisher and subject names",
         "Publishers": "Publishers",
@@ -2789,7 +2804,9 @@ OC.L10N.register(
         "_Keep %n searchable copy_::_Keep %n searchable copies_": [
             "Keep %n searchable copy",
             "Keep %n searchable copies"
-        ]
+        ],
+        "Download for reader": "Download for reader",
+        "Connect RustReader in Reading apps, then import this edition’s reading place once.": "Connect RustReader in Reading apps, then import this edition’s reading place once."
     },
     "nplurals=2; plural=(n != 1);"
 );

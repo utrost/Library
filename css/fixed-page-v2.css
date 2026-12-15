@@ -45,3 +45,22 @@
 .reader-tools-dialog ul,.reader-tools-dialog ol {max-height:15rem;overflow:auto;padding-inline-start:1.5rem}
 .reader-tools-dialog p {white-space:pre-wrap;overflow-wrap:anywhere}
 dialog.reader-tools-dialog:not([open]) {display:none}
+
+.library-selection-actions:not([hidden]) {
+    position: fixed;
+    z-index: 20;
+    inset-inline: 1rem;
+    bottom: max(1rem, env(safe-area-inset-bottom));
+    margin-inline: auto;
+    width: fit-content;
+    max-width: calc(100% - 2rem);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .35rem;
+    padding: .5rem;
+    background: Canvas;
+    color: CanvasText;
+    border: 1px solid currentColor;
+    border-radius: .5rem;
+}
