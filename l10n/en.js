@@ -1,6 +1,13 @@
 OC.L10N.register(
     "library",
     {
+        "Select all shown ({count})": "Select all shown ({count})",
+        "Mark {count} reviewed": "Mark {count} reviewed",
+        "Undo batch review": "Undo batch review",
+        "Returned to review: {count}. Changed or unavailable: {skipped}.": "Returned to review: {count}. Changed or unavailable: {skipped}.",
+        "Marked reviewed: {count}. Changed or unavailable: {skipped}.": "Marked reviewed: {count}. Changed or unavailable: {skipped}.",
+        "Created {list} and added this book.": "Created {list} and added this book.",
+        "Create and add this book": "Create and add this book",
         "A later change prevents undoing this catalogue edit.": "A later change prevents undoing this catalogue edit.",
         "Already in sync": "Already in sync",
         "Approving or restoring this batch can affect other books. Open the full batch to review all affected files.": "Approving or restoring this batch can affect other books. Open the full batch to review all affected files.",

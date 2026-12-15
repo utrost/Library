@@ -892,7 +892,7 @@ Add `--front-matter` for a separate review of likely EPUB title and copyright me
 
 ### Saving a provider result to the book file
 
-Under **Metadata lookup**, select Google Books or Library of Congress and review an edition. **Save selected details** updates the catalogue directly. To also update an eligible local EPUB or PDF, enable **Also write my edits to supported book files** in personal Library Settings, then choose **Stage selected details** and **Save book details**. That queues a file update for the background jobs.
+Under **Metadata lookup**, select Google Books or Library of Congress and review an edition. From Full details, **Search Library of Congress** (or the selected provider) runs the prepared search. Use **Edit search** in Metadata lookup to change the query or provider first. After comparing the edition, **Save selected details** saves the catalogue immediately and honors **Also write my edits to supported book files**. For eligible provider fields and files the worker queues the write. Choose **Stage selected details** to combine suggestions with an open draft.
 
 Title, publisher, publication date, language, subjects and newly approved edition identifiers can travel with the file. LoC can also supply Dewey and LC classification codes. The writers merge these into the same embedded bibliography used by import. Existing unrelated bibliography keys and the primary identifier are preserved. Provider descriptions, subtitles and cover art remain catalogue-only in this workflow. Book history and credentials stay on the server.
 

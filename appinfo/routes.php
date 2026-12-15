@@ -179,6 +179,7 @@ return [
         ['name'=>'curation#notes', 'url'=>'/api/curation/books/{itemId}/notes', 'verb'=>'POST'],
         ['name'=>'curation#noteFiles', 'url'=>'/api/curation/note-files', 'verb'=>'POST'],
         ['name'=>'curation#inbox', 'url'=>'/api/curation/inbox', 'verb'=>'POST'],
+        ['name'=>'curation#reviewSelection', 'url'=>'/api/curation/inbox-selection', 'verb'=>'POST'],
         ['name'=>'curation#decide', 'url'=>'/api/curation/inbox/{itemId}', 'verb'=>'POST'],
         ['name'=>'curation#dashboard', 'url'=>'/api/curation/dashboard', 'verb'=>'POST'],
         ['name'=>'curation#jobs', 'url'=>'/api/curation/jobs', 'verb'=>'POST'],

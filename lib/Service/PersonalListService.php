@@ -79,6 +79,21 @@ final class PersonalListService {
         return $this->find($userId, (int)$this->db->lastInsertId('library_lists'));
     }
 
+    public function createWithBook(string $userId, string $name, string $description, int $itemId): array {
+        $this->db->beginTransaction();
+        try {
+            $list = $this->create($userId, $name, $description);
+            $result = $this->add($userId, $list['id'], $list['revision'], [$itemId]);
+            if ($result['added'] !== 1) throw new \OutOfBoundsException('book_unavailable');
+            $created = $this->find($userId, $list['id']);
+            $this->db->commit();
+            return $created;
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+    }
+
     public function find(string $userId, int $listId): array {
         $qb = $this->db->getQueryBuilder();
         $result = $qb->select('*')->from('library_lists')

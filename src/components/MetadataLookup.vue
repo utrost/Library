@@ -141,6 +141,13 @@ async function request(path, values, signal) {
   }
   return response.json()
 }
+function searchFromBook() {
+  if (!canSearch.value) return
+  panel.value?.querySelector('h2')?.focus()
+  return search()
+}
+defineExpose({ canSearch, providerName, searchFromBook })
+
 async function search() {
   if (!canSearch.value) return
   const current = ++generation

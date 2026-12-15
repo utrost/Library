@@ -30,6 +30,7 @@ import { bookDetailsUrl, detailsReturnContext } from '../details-return.js'
 import { bookNeighbors } from '../details-neighbors.js'
 import { confirmAction } from '../confirm-action.js'
 
+const lookupPanel = ref(null)
 const props = defineProps({
   itemId: { type: String, required: true },
   shareGrant: { type: Number, default: 0 },
@@ -896,13 +897,14 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
             <a v-if="!editingDetails" class="button primary" :href="item.readingActivity?.resumeUrl || item.openUrl" target="_blank" rel="noopener" @click="recordOpen">{{ item.readingActivity?.resumeUrl ? t('library', 'Resume reading') : t('library', 'Open') }}</a>
             <button v-if="editingDetails" type="button" class="button secondary" :disabled="busy || dirty" @click="readSummary">{{ t('library', 'View details') }}</button>
             <button v-else-if="!shared" id="library-edit-details" type="button" @click="openEditor()">{{ t('library', 'Edit details') }}</button>
-            <a v-if="!shared" class="button secondary" href="#library-book-metadata-lookup">{{ t('library', 'Find book details') }}</a>
+            <button v-if="!shared && lookupPanel?.canSearch" type="button" class="button secondary" @click="lookupPanel.searchFromBook()">{{ t('library', 'Search {provider}', { provider: lookupPanel.providerName }) }}</button>
+            <a v-else-if="!shared" class="button secondary" href="#library-book-metadata-lookup">{{ t('library', 'Find book details') }}</a>
             <a v-if="!editingDetails && canDownload" class="button secondary library-details-wide-action" :href="item.downloadUrl" download>{{ t('library', 'Download source') }}</a>
             <a v-if="!editingDetails && canSyncReading" class="button secondary library-details-wide-action" :href="generateUrl('/apps/library/reading-apps/books/{id}', { id: item.id })">{{ t('library', 'KOReader progress sync') }}</a>
             <a v-if="!shared && !editingDetails && nativeReaderUrl" class="button secondary library-details-wide-action" :href="nativeReaderUrl">{{ t('library', 'Open in {reader}', { reader: 'RustReader' }) }}</a>
             <SyncEditedBooks v-if="!editingDetails && !shared && item.userEdited" :ids="[Number(item.id)]" :request-token="requestToken"
               @started="openSyncRun">{{ t('library', 'Sync this book') }}</SyncEditedBooks>
-            <details v-if="!editingDetails" :open="requestedList" @toggle="listsOpened ||= $event.target.open"><summary>{{ t('library', 'Add to list') }}</summary><AddToList v-if="listsOpened" :item-ids="[Number(itemId)]" :request-token="requestToken" :lists-url="`${catalogueUrl}?lists=1`" /></details>
+            <details v-if="!editingDetails" :open="requestedList" @toggle="listsOpened ||= $event.target.open"><summary>{{ t('library', 'Add to list') }}</summary><AddToList v-if="listsOpened" inline-create :item-ids="[Number(itemId)]" :request-token="requestToken" :lists-url="`${catalogueUrl}?lists=1`" /></details>
             <a v-if="shared && item.pairingUrl" class="button secondary" :href="item.pairingUrl">{{ t('library', 'KOReader progress sync') }}</a>
             <a v-if="shared && canDownload" class="button secondary library-details-compact-action" :href="item.downloadUrl" download>{{ t('library', 'Download source') }}</a>
             <a v-if="shared && item.filesUrl" class="button secondary" :href="item.filesUrl">{{ t('library', 'Show in Files') }}</a>
@@ -1103,7 +1105,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
         </section>
       </div>
 
-      <MetadataLookup class="library-full-details-lookup" :inert="editorBlocked" :options="context.lookupOptions" :item="item" :draft="draft"
+      <MetadataLookup ref="lookupPanel" class="library-full-details-lookup" :inert="editorBlocked" :options="context.lookupOptions" :item="item" :draft="draft"
         :base-url="itemBase" :request-token="requestToken" :disabled="busy" :staged="lookupApproval !== null" :can-save="!dirty" @stage="stageLookup" />
 
       <div class="library-full-details-columns" :inert="editorBlocked">
