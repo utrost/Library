@@ -40,6 +40,7 @@ for (const edition of [2, 3]) {
       if (/\/items\/\d+\/read(?:\?|$|\/position)/.test(req.url())) requests.push(req.method())
     })
     const summary = page.getByText('Reading appearance', {exact: true})
+    await page.getByRole('button', {name:'More',exact:true}).click()
     await summary.focus()
     await page.keyboard.press('Enter')
     const smaller = page.getByRole('button', {name:'Smaller text'})
@@ -98,6 +99,7 @@ for (const edition of [2, 3]) {
     console.log('EPUB', edition, 'maximum passage displacement (CSS px)', Math.max(...movements))
     await page.goto(path.split('?')[0])
     await expect(page.locator('#library-reader')).toHaveAttribute('data-theme','dark')
+    await page.getByRole('button', {name:'More',exact:true}).click()
     await summary.click()
     await expect(page.getByLabel('Line spacing')).toHaveValue('relaxed')
     await expect(panel.locator('output')).toHaveText('24 px')
@@ -128,6 +130,7 @@ test('keyboard, touch and theme links remain readable across narrow viewports @r
     await page.keyboard.press('Escape')
     await expect(contents).toBeFocused()
     const appearance = reader.locator('.lr-appearance summary')
+    await reader.getByRole('button',{name:'More',exact:true}).tap()
     await appearance.tap()
     for (const theme of ['auto','light','dark']) {
       await page.getByRole('combobox',{name:'Theme',exact:true}).selectOption(theme)

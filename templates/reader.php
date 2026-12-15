@@ -31,6 +31,8 @@
                 <?php if ($_['chapter'] > 0): ?><a href="<?php p($_['chapterUrl'] . ($_['chapter'] - 1)); ?>" aria-label="<?php p($l->t('Previous section')); ?>">←</a><?php endif; ?>
                 <?php if ($_['chapter'] + 1 < $_['total']): ?><a href="<?php p($_['chapterUrl'] . ($_['chapter'] + 1)); ?>" aria-label="<?php p($l->t('Next section')); ?>">→</a><?php endif; ?>
             </div>
+            <button type="button" id="reader-find" hidden><?php p($l->t('Find')); ?></button>
+            <button type="button" id="reader-more" hidden aria-expanded="false"><?php p($l->t('More')); ?></button>
             <button type="button" id="reading-tools" hidden><?php p($l->t('Reading tools')); ?></button>
             <?php if (!empty($_['fixedPage'])): ?>
                 <label class="lr-fixed-zoom" hidden><?php p($l->t('Page zoom')); ?>

@@ -211,6 +211,7 @@ export function exchange(config,reader,section,panel) {
         send.disabled=true
         try {await handoff('send')} finally {send.disabled=false}
     })
+    send.className='reader-handoff'
     document.getElementById('reading-tools').after(send)
     const resume=location.hash.match(/^#rustreader-resume=([a-f0-9]{64})$/)
     if(resume) void handoff('receive',resume[1])
