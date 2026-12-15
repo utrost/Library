@@ -75,7 +75,7 @@ dialog.reader-tools-dialog:not([open]) {display:none}
 .fixed-pdf-link { position: absolute; z-index: 1; cursor: pointer; }
 .fixed-pdf-link:hover, .fixed-pdf-link:focus-visible { outline: 2px solid #00669b; background: #0077b52b; }
 @media (max-width:700px) {
-    #fixed-reader nav:not(.show-more) :is(#layout,#direction,#fit,#rotate,#reading-tools,.reader-handoff) { display:none; }
+    #fixed-reader nav:not(.show-more) :is(#layout,#direction,#fit,#rotate,#reading-tools,.reader-handoff,.fixed-display-option) { display:none; }
     #fixed-reader nav { gap:.2rem; padding:.2rem; }
     #fixed-reader nav #page { width:3.3em; }
 }
@@ -83,3 +83,18 @@ dialog.reader-tools-dialog:not([open]) {display:none}
 #reader-web-link { max-width:min(32rem,90vw); padding:1rem; overflow-wrap:anywhere; color:var(--color-main-text); background:var(--color-main-background); }
 #reader-web-link:not([open]) { display:none; }
 #reader-web-link::backdrop { background:#0006; }
+
+#thumbnail-browser { width:100%; min-width:0; }
+.thumbnail-navigation { display:flex; flex-wrap:wrap; align-items:center; gap:.3rem; margin-bottom:.35rem; }
+#thumbnail-start { width:5em; }
+#thumbs button { min-width:5.7rem; }
+#thumbs button[aria-current="page"] { outline:2px solid currentColor; outline-offset:-2px; }
+.fixed-clip { position:relative; overflow:hidden; flex:none; margin-inline:auto; }
+.fixed-clip .fixed-sheet { position:absolute; margin:0; }
+.fixed-reflow { box-sizing:border-box; width:min(100%,68ch); margin-inline:auto; padding:1rem clamp(.8rem,4vw,2.4rem); font:1.15rem/1.65 system-ui,sans-serif; text-align:start; overflow-wrap:anywhere; }
+.fixed-reflow p { margin:0 0 .85em; }
+.fixed-row:has(.fixed-reflow) { max-width:100%; }
+
+.fixed-sheet.comic-split { overflow:hidden; }
+#sheets:has(.fixed-reflow) { width:100%; }
+#sheets .fixed-reflow { min-width:min(100%,25rem); }

@@ -186,3 +186,20 @@ dialog.reader-tools-dialog:not([open]) {display:none}
     .lr-shell .lr-controls { padding:.2rem .5rem; gap:.2rem; }
     .lr-controls .lr-step a { min-width:44px; min-height:44px; }
 }
+
+.lr-settings input[name="customFont"] { width:52%; min-width:0; }
+.lr-scroll.lr-columns { position:relative; overflow-y:hidden; }
+.lr-shell .lr-columns #reader-text {
+    box-sizing:border-box; width:100%; max-width:none !important; height:var(--lr-column-height);
+    padding:1rem 2rem; column-count:2; column-gap:4rem; column-fill:auto;
+}
+.lr-columns #reader-text img { max-height:calc(var(--lr-column-height) - 3rem); }
+.lr-columns .lr-turn { display:none; }
+.lr-column-tail { display:none; }
+.lr-columns .lr-column-tail:not([hidden]) { display:block; position:absolute; top:0; width:1px; height:1px; pointer-events:none; }
+
+#reader-text.lr-fixed-page > svg { display:block; width:100%; height:auto; }
+
+#reader-text.lr-fixed-page:has(.lr-fixed-canvas) { overflow:hidden; }
+.lr-fixed-canvas { position:relative; transform-origin:top left; background:#fff; color:#222; }
+#reader-text .lr-fixed-canvas > * { box-sizing:border-box; margin:0; max-width:none; }

@@ -26,6 +26,16 @@
                     <?php endforeach; ?>
                 </ol>
             </details>
+            <?php if (!empty($_['printPages'])): ?>
+            <details class="lr-contents lr-print-pages">
+                <summary><?php p($l->t('Print pages')); ?></summary>
+                <ol>
+                    <?php foreach ($_['printPages'] as [$section, $fragment, $label]): ?>
+                        <li><a href="<?php p($_['chapterUrl'] . $section . $fragment); ?>"><?php p($label); ?></a></li>
+                    <?php endforeach; ?>
+                </ol>
+            </details>
+            <?php endif; ?>
             <span class="lr-number"><?php p($l->t('Section %1$s of %2$s', [$_['chapter'] + 1, $_['total']])); ?></span>
             <div class="lr-step">
                 <?php if ($_['chapter'] > 0): ?><a href="<?php p($_['chapterUrl'] . ($_['chapter'] - 1)); ?>" aria-label="<?php p($l->t('Previous section')); ?>">←</a><?php endif; ?>
@@ -72,11 +82,14 @@
                     <label><?php p($l->t('Typeface')); ?>
                         <select name="font"><option value="serif"><?php p($l->t('Serif')); ?></option><option value="sans"><?php p($l->t('Sans serif')); ?></option><option value="mono"><?php p($l->t('Monospace')); ?></option></select>
                     </label>
+                    <label><?php p($l->t('Installed font name')); ?>
+                        <input type="text" name="customFont" maxlength="80" autocomplete="off">
+                    </label>
                     <label><?php p($l->t('Line width')); ?>
                         <select name="measure"><option value="narrow"><?php p($l->t('Narrow')); ?></option><option value="standard" selected><?php p($l->t('Standard')); ?></option><option value="wide"><?php p($l->t('Wide')); ?></option></select>
                     </label>
                     <label><?php p($l->t('Page navigation')); ?>
-                        <select name="turns"><option value="scroll"><?php p($l->t('Scrolling')); ?></option><option value="screen"><?php p($l->t('Screen by screen')); ?></option></select>
+                        <select name="turns"><option value="scroll"><?php p($l->t('Scrolling')); ?></option><option value="screen"><?php p($l->t('Screen by screen')); ?></option><option value="columns"><?php p($l->t('Two-column pages')); ?></option></select>
                     </label>
                 </div>
             </details>

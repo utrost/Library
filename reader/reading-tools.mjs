@@ -244,11 +244,13 @@ export function readingTools(config, reader) {
             }
         }).catch(report)
     }
-    import('./passage-exchange.mjs?v=10').then(({exchange})=>exchange(config,reader,section,panel)).catch(report)
+    import('./passage-exchange.mjs?v=11').then(({exchange})=>exchange(config,reader,section,panel)).catch(report)
     if(reader.rangeText) import('./range-tools.mjs?v=7').then(({rangeTools})=>rangeTools(config,reader,section,panel)).catch(report)
     if(config.pdf) import('./research.mjs?v=7').then(({research})=>research(config,reader,section)).catch(report)
     import('./offline.mjs?v=7').then(({offline})=>offline(config,reader,section)).catch(report)
     import('./passage-tools.mjs?v=7').then(({passageTools})=>passageTools(config,reader,section,panel)).catch(report)
+    if(reader.progress) import('./reading-progress.mjs?v=1').then(({readingProgress})=>
+        readingProgress(config,section(tr('Reading progress')),reader.progress)).catch(report)
     const workspace=section(tr('Reading workspace')), books=node('ul')
     workspace.append(books)
     const key='library-open-books:'+config.userKey

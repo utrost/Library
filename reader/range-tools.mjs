@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-import {button,checkbox,node} from './reading-tools.mjs?v=7'
-import {saveFile} from './passage-exchange.mjs?v=7'
+import {button,checkbox,node} from './reading-tools.mjs?v=11'
+import {saveFile} from './passage-exchange.mjs?v=11'
 const tr=s=>globalThis.t?.('library',s)??s
 export function rangeTools(config,reader,section,panel) {
     if(!reader.rangeText)return
