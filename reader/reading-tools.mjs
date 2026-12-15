@@ -130,16 +130,15 @@ export function readingTools(config, reader) {
         if (await write(entries.map(m=>m.id===editing ? {...m,note:input.value} : m))) reset()
     })
     edit.hidden = true
-    async function add(kind) {
-        const point = selected || reader.point()
-        if (!point || (kind==='highlight' && !point.quote) || (kind==='note' && !input.value.trim())) {
+    async function add(kind, point = selected || reader.point(), note = input.value) {
+        if (!point || (kind==='highlight' && !point.quote) || (kind==='note' && !note.trim())) {
             message.textContent = tr('Select a passage or enter a note first.')
             return
         }
         const id = Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
-        const mark={...point,id,kind,revision:config.revision,note:input.value}
+        const mark={...point,id,kind,revision:config.revision,note}
         if (kind!=='highlight') delete mark.rects
-        if (await write([...entries,mark])) reset()
+        if (await write([...entries,mark])) { reset(); return mark }
     }
     marks.append(input,edit,button(tr('Add bookmark'),()=>add('bookmark')),button(tr('Save highlight'),()=>add('highlight')),
         button(tr('Add note'),()=>add('note')),saved)
@@ -210,9 +209,12 @@ export function readingTools(config, reader) {
         const area = section(tr('Import RustReader annotations'))
         import('./rustreader-import.mjs?v=8').then(({importRustReader}) => {
             refreshRustReader = importRustReader(area, endpoint('rustreader-import'), () => entries, () => !!version, write, reference)
+            if (location.hash==='#import-rustreader') {
+                launcher.click(); area.open=true; area.querySelector('input')?.focus()
+            }
         }).catch(report)
     }
-    import('./passage-exchange.mjs?v=7').then(({exchange})=>exchange(config,reader,section,panel)).catch(report)
+    import('./passage-exchange.mjs?v=9').then(({exchange})=>exchange(config,reader,section,panel)).catch(report)
     if(reader.rangeText) import('./range-tools.mjs?v=7').then(({rangeTools})=>rangeTools(config,reader,section,panel)).catch(report)
     if(config.pdf) import('./research.mjs?v=7').then(({research})=>research(config,reader,section)).catch(report)
     import('./offline.mjs?v=7').then(({offline})=>offline(config,reader,section)).catch(report)
@@ -250,6 +252,9 @@ export function readingTools(config, reader) {
             }
         } catch(e) { report(e) }
     }
+    const earlier=button(tr('View notes from an earlier edition'),()=>{launcher.click();marks.open=true})
+    earlier.hidden=true
+    launcher.after(earlier)
     let generation=0
     async function load() {
         const seq=++generation
@@ -257,8 +262,69 @@ export function readingTools(config, reader) {
             const data=await json(marksUrl)
             if (seq!==generation || saving) return
             version=data.version; entries=data.entries; meta=data; render()
+            if (entries.some(m=>m.revision!==config.revision)) earlier.hidden=false
             if (exports.open && !importedPreview) selectedPreview()
         } catch(e) { report(e) }
+    }
+    if (config.epub || config.pdf) {
+        const bar=node('div'), status=node('output')
+        bar.className='library-selection-actions'
+        bar.hidden=true
+        status.setAttribute('aria-live','polite')
+        let selection=null, lastSaved=null
+        const undo=button(tr('Undo'),async()=>{
+            const saved=lastSaved
+            if (!saved) return
+            await load()
+            const current=entries.find(entry=>entry.id===saved.id)
+            if (!current || current.note!==saved.note || current.quote!==saved.quote || current.revision!==saved.revision) {
+                status.textContent=tr('This changed elsewhere. Reopen Reading tools to review the latest version.')
+                return
+            }
+            if (await write(entries.filter(entry=>entry.id!==saved.id))) {
+                lastSaved=null; undo.hidden=true; status.textContent=tr('Highlight removed')
+            } else status.textContent=message.textContent
+        })
+        const highlight=button(tr('Highlight'),async()=>{
+            const point=selection
+            highlight.disabled=true
+            try {
+                await load()
+                const mark=point && await add('highlight',point,'')
+                if (mark) {
+                    lastSaved=mark; undo.hidden=false; status.textContent=tr('Private highlight saved')
+                } else status.textContent=message.textContent
+            } finally { highlight.disabled=false }
+        })
+        const note=button(tr('Add note'),()=>{
+            selected=selection; input.value=''; marks.open=true
+            panel.showModal(); void load(); input.focus()
+        })
+        undo.hidden=true
+        bar.append(highlight,note,undo,status,button(tr('Close'),()=>{bar.hidden=true;launcher.focus()}))
+        launcher.after(bar)
+        const update=()=>{
+            if (panel.open || bar.contains(document.activeElement)) return
+            const range=getSelection()
+            const owner=range?.anchorNode?.parentElement
+            if (!range?.isCollapsed && owner && reader.selectionContains(owner)) {
+                const current=reader.selection()
+                if (current?.quote) {
+                    selection=current; highlight.hidden=note.hidden=false; bar.hidden=false
+                    return
+                }
+            }
+            highlight.hidden=note.hidden=true
+            bar.hidden=!lastSaved
+        }
+        highlight.setAttribute('aria-keyshortcuts','Alt+Shift+H')
+        document.addEventListener('keydown',event=>{
+            if (event.altKey && event.shiftKey && event.key.toLowerCase()==='h' && !bar.hidden && !highlight.hidden) {
+                event.preventDefault(); highlight.focus()
+            }
+        })
+        document.addEventListener('selectionchange',update)
+        bar.addEventListener('pointerdown',event=>{if(event.target.tagName==='BUTTON')event.preventDefault()})
     }
     launcher.onclick=()=>{
         selected=reader.selection()
@@ -270,7 +336,7 @@ export function readingTools(config, reader) {
     window.addEventListener('pageshow',event=>{if (event.persisted) location.reload()})
     launcher.hidden=false
     // Restore saved passage decoration without delaying the first readable paint.
-    if (reader.paint) void load()
+    void load()
     return {openFind() { if (!panel.open) launcher.click(); find?.open() }}
 }
 

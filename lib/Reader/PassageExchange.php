@@ -47,6 +47,19 @@ final class PassageExchange {
         finally { $lease->close(); }
     }
 
+    public function handoff(string $uid,int $item): array {
+        $lease=$this->access->lease($uid,0,$item) ?? throw new NotFoundException();
+        try {
+            if (!ReaderSource::supports($lease->file)) throw new NotPermittedException();
+            $revision=FixedPageSource::revision($lease->file);
+            $state=$this->states->read($uid,$item,self::ADAPTER);
+            $latest=$state['events'][0] ?? null;
+            if (!$latest || $latest['revision']!==$revision || (int)$latest['fileId']!==$lease->file->getId()
+                || $latest['device']==='library') return ['available'=>false];
+            return ['available'=>true,'generation'=>$state['version'],'point'=>$latest['locator']['point']];
+        } finally { $lease->close(); }
+    }
+
     public function itemForFile(string $uid,int $file): int {
         $r=$this->db->executeQuery('SELECT i.id FROM *PREFIX*library_files f JOIN *PREFIX*library_items i '
             .'ON i.library_file_id=f.id AND i.user_id=f.user_id WHERE f.user_id=? AND f.file_id=? '
@@ -77,10 +90,12 @@ final class PassageExchange {
             $places=[];
             foreach ($state['events'] as $entry) {
                 if ($entry['revision']===$revision && (int)$entry['fileId']===(int)$lease->file->getId()) {
-                    $places[]=['passage'=>$entry['locator'],'time'=>$entry['receivedAt']];
+                    $places[]=['passage'=>$entry['locator'],'time'=>$entry['receivedAt'],'reader'=>$entry['device']==='library'?'library':'rustreader'];
                 }
             }
-            return ['protocol'=>'library-passage','version'=>1,'generation'=>$state['version'],'places'=>$places];
+            $registered=(bool)$this->db->executeQuery('SELECT 1 FROM *PREFIX*library_read_devices WHERE user_id=? AND adapter=? LIMIT 1',[$uid,ReaderConnections::RUSTREADER])->fetchOne();
+            return ['protocol'=>'library-passage','version'=>1,'generation'=>$state['version'],'places'=>$places,
+                'registered'=>$registered,'setupUrl'=>$this->urls->linkToRoute('settings.PersonalSettings.index',['section'=>'library']).'#library-reading-apps-title'];
         } finally { $lease->close(); }
     }
 
