@@ -56,6 +56,14 @@ export function mountMaintenance() {
     mount.hidden = false
     apply.disabled = !field.value
   }
+  for (const mount of document.querySelectorAll('[data-library-multi-picker]')) {
+    const form = mount.closest('form')
+    const recipientField = form.elements.people
+    createApp(ShareRecipientPicker, { url: mount.dataset.url, form, recipientField, multiple: true }).mount(mount)
+    recipientField.required = false
+    recipientField.closest('label').hidden = true
+    mount.hidden = false
+  }
   for (const mount of document.querySelectorAll('[data-library-share-recipient-picker]')) {
     const form = mount.closest('form')
     const recipientField = form?.querySelector('input[name="recipient"]')

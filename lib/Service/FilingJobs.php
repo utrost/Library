@@ -32,7 +32,34 @@ final class FilingJobs {
         $dest=$this->transfer->destination($uid,$rootId,$path,$name);
         return $this->create($uid,$selection(),$dest);
     }
-    public function create(string $uid,array $ids,array $dest,array $initial=[]): array {
+    public function reviewedShelfPreview(string $uid, array $rows): array {
+        if (!$rows || count($rows) > 50) throw new \InvalidArgumentException();
+        $destinations = [];
+        $entries = [];
+        foreach ($rows as $row) {
+            $id = $row['id'] ?? null;
+            $root = $row['target'] ?? null;
+            if (!is_int($id) || !is_int($root) || isset($entries[$id]) || !is_int($row['decision'] ?? null)) throw new \InvalidArgumentException();
+            $shelf = $this->rows('SELECT path FROM *PREFIX*library_roots WHERE user_id=? AND id=? AND enabled=1', [$uid, $root])[0] ?? null;
+            if (!$shelf) throw new \OutOfBoundsException();
+            if (!isset($destinations[$root])) {
+                try { $destinations[$root] = $this->transfer->destination($uid, $root, $shelf['path'], ''); }
+                catch (\DomainException $error) { $destinations[$root] = ['path'=>$shelf['path'], 'error'=>$error->getMessage()]; }
+            }
+            $entries[$id] = ['destination'=>$destinations[$root], 'decision'=>$row['decision']];
+        }
+        return $this->create($uid, array_keys($entries), ['multiple'=>true, 'path'=>'', 'name'=>''], [], $entries);
+    }
+
+    private function checkDecision(string $uid, int $item, array $payload): void {
+        if (!isset($payload['decision'])) return;
+        $state = $this->rows('SELECT id,state,revision FROM *PREFIX*library_inbox_state WHERE user_id=? AND item_id=?', [$uid,$item])[0] ?? [];
+        $current = \OCP\Server::get(ItemService::class)->findItem($uid, $item);
+        if (!$current || ($state['state'] ?? '') !== 'done' || (int)$state['id'] !== $payload['decision']
+            || $state['revision'] !== CurationInboxService::revision($current)) throw new \DomainException('Review decision changed');
+    }
+
+    public function create(string $uid,array $ids,array $dest,array $initial=[],array $entries=[]): array {
         if (!$ids) throw new \DomainException('No books selected');
         $ids=array_unique($ids); $job=bin2hex(random_bytes(16));
         $this->db->beginTransaction();
@@ -43,7 +70,7 @@ final class FilingJobs {
                 $values=[];
                 foreach ($chunk as $id) {
                     if (!is_int($id) || $id<1) throw new \InvalidArgumentException();
-                    array_push($values,$job,$id,'waiting',json_encode($initial,JSON_THROW_ON_ERROR));
+                    array_push($values,$job,$id,'waiting',json_encode($entries[$id] ?? $initial,JSON_THROW_ON_ERROR));
                 }
                 $this->db->executeStatement('INSERT INTO *PREFIX*library_filing_rows (job_id,item_id,status,payload) VALUES '.implode(',',array_fill(0,count($chunk),'(?,?,?,?)')),$values);
             }
@@ -60,7 +87,7 @@ final class FilingJobs {
         foreach ($this->rows('SELECT item_id,status,payload FROM *PREFIX*library_filing_rows WHERE job_id=? ORDER BY item_id LIMIT 40 OFFSET '.(40*($page-1)),[$id]) as $r) {
             $p=json_decode($r['payload'],true,32,JSON_THROW_ON_ERROR);
             $rows[]=['id'=>(int)$r['item_id'],'status'=>$r['status'],'source'=>$p['source']??null,'title'=>$p['title']??null,
-                'target'=>$p['target']??null,'gains'=>$p['gains']??[],'losses'=>$p['losses']??[],
+                'target'=>$p['target']??null,'destination'=>$p['destination']['path'] ?? null,'gains'=>$p['gains']??[],'losses'=>$p['losses']??[],
                 'atDestination'=>isset($p['parts']['book']['dest']),'linked'=>!empty($p['linked']),
                 'staging'=>array_merge($p['parts']['book']['unverified']??[],$p['parts']['opf']['unverified']??[]),'opf'=>$p['parts']['opf']['source']['path']??null,'crossMount'=>$p['crossMount']??false,'error'=>$p['error']??null];
         }
@@ -156,7 +183,9 @@ final class FilingJobs {
             foreach ($rows as $row) {
                 $item=(int)$row['item_id']; $p=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
                 try {
-                    $plan=$this->transfer->plan($uid,$item,$dest,$p);
+                    if (isset($p['destination']['error'])) throw new \DomainException($p['destination']['error']);
+                    $this->checkDecision($uid,$item,$p);
+                    $plan=$this->transfer->plan($uid,$item,$p['destination'] ?? $dest,$p);
                     $p=array_merge($p,$plan);
                     if (isset($p['undoParts'])) {
                         foreach ($p['undoParts'] as $kind=>$original) {
@@ -185,26 +214,30 @@ final class FilingJobs {
             return;
         }
         if ($j['status']!=='moving') return;
-        try {
-            $folder=$this->transfer->openDestination($uid,$dest,true);
-            if ($dest['id']===null || isset($dest['error'])) {
-                $dest['id']=$folder->getId(); unset($dest['error']);
-                $this->db->executeStatement('UPDATE *PREFIX*library_filing_jobs SET destination=? WHERE id=?',[json_encode($dest,JSON_THROW_ON_ERROR),$id]);
+        if (empty($dest['multiple'])) {
+            try {
+                $folder=$this->transfer->openDestination($uid,$dest,true);
+                if ($dest['id']===null || isset($dest['error'])) {
+                    $dest['id']=$folder->getId(); unset($dest['error']);
+                    $this->db->executeStatement('UPDATE *PREFIX*library_filing_jobs SET destination=? WHERE id=?',[json_encode($dest,JSON_THROW_ON_ERROR),$id]);
+                }
+            } catch (\Throwable $e) {
+                $dest['error']=$this->reason($e);
+                $this->db->executeStatement("UPDATE *PREFIX*library_filing_jobs SET destination=?,status='paused' WHERE id=?",[json_encode($dest,JSON_THROW_ON_ERROR),$id]);
+                return;
             }
-        } catch (\Throwable $e) {
-            $dest['error']=$this->reason($e);
-            $this->db->executeStatement("UPDATE *PREFIX*library_filing_jobs SET destination=?,status='paused' WHERE id=?",[json_encode($dest,JSON_THROW_ON_ERROR),$id]);
-            return;
         }
         $rows=$this->rows("SELECT item_id,payload FROM *PREFIX*library_filing_rows WHERE job_id=? AND status IN ('ready','active') ORDER BY item_id LIMIT 5",[$id]);
         foreach ($rows as $row) {
             $item=(int)$row['item_id']; $p=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
             unset($p['error']);
             try {
-                $this->reserve($uid,$id,$item,$p,$dest);
+                $rowDest = $p['destination'] ?? $dest;
+                if (empty($p['started'])) $this->checkDecision($uid,$item,$p);
+                $this->reserve($uid,$id,$item,$p,$rowDest);
                 $save=fn(array $plan)=>$this->saveRow($id,$item,'active',$plan);
                 $save($p);
-                $this->transfer->execute($uid,$item,$dest,$p,$save);
+                $this->transfer->execute($uid,$item,$rowDest,$p,$save);
                 $this->duplicates->changed($uid,$item);
                 $this->db->beginTransaction();
                 try {

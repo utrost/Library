@@ -3,11 +3,14 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { t } from '@nextcloud/l10n'
 
 const props = defineProps({
+  multiple: Boolean,
   url: { type: String, required: true },
-  rootSelect: { type: Object, required: true },
+  rootSelect: Object,
   recipientField: { type: Object, required: true },
   form: { type: Object, required: true },
 })
+const picked = ref([])
+const prefix = props.multiple ? 'library-multiple-recipient' : 'library-share-recipient'
 const query = ref('')
 const selected = ref(null)
 const users = ref([])
@@ -44,7 +47,7 @@ function changed() {
   const current = generation
   clearTimeout(timer)
   controller?.abort()
-  props.recipientField.value = ''
+  if (!props.multiple) props.recipientField.value = ''
   props.recipientField.dispatchEvent(new Event('change'))
   selected.value = null
   users.value = []
@@ -58,7 +61,7 @@ function changed() {
     controller = new AbortController()
     try {
       const url = new URL(props.url, window.location.href)
-      if (props.form.elements.filesMode.value === 'library_only') url.searchParams.set('rootId', props.rootSelect.value)
+      if (props.form.elements.filesMode?.value === 'library_only') url.searchParams.set('rootId', props.rootSelect.value)
       url.searchParams.set('search', value)
       const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', signal: controller.signal })
       if (!response.ok) throw new Error()
@@ -84,7 +87,23 @@ function onBlur() {
   blurTimer = setTimeout(() => { open.value = false }, 150)
 }
 
+function updatePicked(users) {
+  picked.value = users
+  props.recipientField.value = users.map(user => user.id).join('\n')
+  props.recipientField.dispatchEvent(new Event('change'))
+}
+
 function choose(user) {
+  if (props.multiple) {
+    if (!picked.value.some(entry => entry.id === user.id)) updatePicked([...picked.value, user])
+    generation++
+    controller?.abort()
+    query.value = ''
+    users.value = []
+    open.value = searched.value = busy.value = false
+    input.value?.focus()
+    return
+  }
   generation++
   clearTimeout(timer)
   controller?.abort()
@@ -130,32 +149,33 @@ function resetForList() {
 }
 
 onMounted(() => {
-  props.rootSelect.addEventListener('change', resetForList)
+  props.rootSelect?.addEventListener('change', resetForList)
   props.form.addEventListener('submit', submit)
 })
 onBeforeUnmount(() => {
   clearTimeout(timer)
   clearTimeout(blurTimer)
   controller?.abort()
-  props.rootSelect.removeEventListener('change', resetForList)
+  props.rootSelect?.removeEventListener('change', resetForList)
   props.form.removeEventListener('submit', submit)
 })
 </script>
 
 <template>
   <div class="library-share-recipient-picker">
-    <label for="library-share-recipient-search">{{ t('library', 'Nextcloud user') }}</label>
-    <input id="library-share-recipient-search" ref="input" v-model="query" type="search" autocomplete="off" maxlength="160"
-      role="combobox" aria-autocomplete="list" :aria-controls="open && users.length ? 'library-share-recipient-options' : undefined"
-      :aria-expanded="open && users.length > 0" :aria-activedescendant="open && active >= 0 ? `library-share-recipient-${active}` : undefined"
+    <div v-if="multiple && picked.length"><button v-for="user in picked" :key="user.id" type="button" @click="updatePicked(picked.filter(entry => entry.id !== user.id))">{{ t('library', 'Remove') }} · {{ user.label }} ({{ user.id }})</button></div>
+    <label :for="prefix + '-search'">{{ t('library', 'Nextcloud user') }}</label>
+    <input :id="prefix + '-search'" ref="input" v-model="query" type="search" autocomplete="off" maxlength="160"
+      role="combobox" aria-autocomplete="list" :aria-controls="open && users.length ? prefix + '-options' : undefined"
+      :aria-expanded="open && users.length > 0" :aria-activedescendant="open && active >= 0 ? `${prefix}-${active}` : undefined"
       :placeholder="t('library', 'Enter at least three characters')" @input="onInput" @focus="open = true" @blur="onBlur" @keydown="keydown">
     <small v-if="selected" role="status">{{ t('library', 'Nextcloud username') }}: <bdi dir="auto">{{ selected.id }}</bdi></small>
     <small v-if="busy" role="status">{{ t('library', 'Searching…') }}</small>
     <p v-if="error" role="alert">{{ error }}</p>
     <small v-if="searched && !busy && !users.length && !recipientField.value" role="status">{{ t('library', 'No shareable users found.') }}</small>
-    <ul v-if="open && users.length" id="library-share-recipient-options" role="listbox">
+    <ul v-if="open && users.length" :id="prefix + '-options'" role="listbox">
       <li v-for="(user, index) in users" :key="user.id" role="presentation">
-        <button :id="`library-share-recipient-${index}`" type="button" role="option" tabindex="-1" :aria-selected="active === index" :class="{ 'is-active': active === index }" @pointerdown.prevent="choose(user)" @click="choose(user)"><bdi dir="auto">{{ user.label }}</bdi><small><bdi dir="auto">{{ user.id }}</bdi></small></button>
+        <button :id="`${prefix}-${index}`" type="button" role="option" tabindex="-1" :aria-selected="active === index" :class="{ 'is-active': active === index }" @pointerdown.prevent="choose(user)" @click="choose(user)"><bdi dir="auto">{{ user.label }}</bdi><small><bdi dir="auto">{{ user.id }}</bdi></small></button>
       </li>
     </ul>
   </div>

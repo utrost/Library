@@ -16,6 +16,12 @@ Library is a Nextcloud-native catalogue for publication-like files that already 
 
 For the current release status, see the [roadmap](roadmap.md). The historical review sections preserve earlier design discussions.
 
+## Three shelf workflows
+
+- **Find book details for this shelf** appears in an owned shelf’s actions. Confirm the shelf path and book count, then choose Library of Congress first with Google Books filling gaps, or compare the providers. Each run covers up to 1,000 books. Both providers must be enabled and Google Books requires its configured key. Strong matches can fill missing fields after approval. Open a result to inspect editions, competing values and the provider source. Return to the combined queue to apply the selected fields. File writes are optional and have separate status. Reopen the run from **Book detail lookups**.
+- In **Incoming books**, choose **Done** and the Intake shelf. Use **File reviewed books shown** or check individual books. Set a destination for each genre or change an individual book or an entire group. Preview the paths and access changes, then approve ready moves. Unassigned books stay in Intake. Genre destinations are remembered when you prepare the preview.
+- In **Shared libraries**, expand **Share multiple shelves and people**, choose shelf folders and named users, then review the combinations. The owner arranges read-only folder access in Files and the reader accepts the invitation where necessary. One confirmation grants the ready combinations. **Recheck Files access** refreshes their status. Remove individual Library grants from **People with access**. Existing Files shares have their own removal controls.
+
 ## Move books to another shelf or folder
 
 From a catalogue search, choose **Move to shelf or folder…**. To move only certain books, check them first, including on other pages. Choose **All books matching this search** to review the entire result. Books indexed after the selection was collected are excluded.

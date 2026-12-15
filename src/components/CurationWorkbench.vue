@@ -11,7 +11,7 @@ import { detailsUrlWithReturn } from '../details-return.js'
 import CurationArchives from './CurationArchives.vue'
 import CurationEntityPicker from './CurationEntityPicker.vue'
 const props = defineProps({ requestToken: String, itemIds: { type: Array, default: () => [] } })
-const emit = defineEmits(['close', 'lookup', 'changed'])
+const emit = defineEmits(['close', 'lookup', 'changed', 'file'])
 const initial = readCurationContext()
 let resuming = new URLSearchParams(window.location.search).get('resumeIncoming') === '1'
 const day = ref(initial.day), rootId = ref(initial.rootId), roots = ref([])
@@ -163,6 +163,7 @@ onMounted(() => { if (tab.value === 'jobs' && initial.job) loadJob(initial.job, 
         </div>
       </article>
       <nav :aria-label="t('library', 'Pagination')"><button type="button" :disabled="busy || !pages.length" @click="previousInbox">{{ t('library', 'Previous') }}</button><button type="button" :disabled="busy || !next" @click="nextInbox">{{ !inbox.length && next ? t('library', 'Continue to older books') : t('library', 'Next') }}</button></nav>
+      <button v-if="filter === 'done' && inbox.length" type="button" :disabled="busy" @click="emit('file', inbox.filter(row => row.state === 'done' && (!selected.length || selected.includes(Number(row.id)))))">{{ selected.length ? t('library', 'File selected reviewed books') : t('library', 'File reviewed books shown') }}</button>
       <div v-if="selected.length"><p role="status">{{ n('library', '%n book selected', '%n books selected', selected.length) }}</p><button type="button" :disabled="busy" @click="lookup">{{ t('library', 'Find book details') }}</button><button type="button" @click="switchTab('jobs')">{{ t('library', 'Organise selected books') }}</button></div>
     </section>
     <section v-else>

@@ -10,6 +10,9 @@ $grantId = (int)($_['grantId'] ?? 0);
 $notice = (string)($_['notice'] ?? '');
 $displayShelf = static fn (string $name): string => $name === 'Shared shelf' ? $l->t('Shared shelf') : $name;
 $messages = [
+    'ready' => $l->t('Ready to share'),
+    'invalid_selection_many' => $l->t('Choose shelves and people, up to 100 combinations.'),
+    'selected_only' => $l->t('Only selected books are already shared. Review that grant before sharing the entire shelf.'),
     'shared' => $l->t('Library access was shared. The recipient can browse the selected books.'),
     'revoked' => $l->t('Library access was removed.'),
     'invalid_recipient' => $l->t('Choose an existing, enabled Nextcloud user.'),
@@ -87,6 +90,19 @@ $messages = [
                     <button class="button primary" type="submit"><?php p($l->t('Review sharing')); ?></button>
                 </form>
             <?php endif; ?>
+            <?php if (!empty($_['roots'])): ?>
+                <details><summary><?php p($l->t('Share multiple shelves and people')); ?></summary>
+                    <form method="post" action="<?php p($_['manyUrl']); ?>">
+                        <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
+                        <fieldset><legend><?php p($l->t('Shelves')); ?></legend>
+                            <?php foreach ($_['roots'] as $root): ?><label><input type="checkbox" name="roots[]" value="<?php p($root['id']); ?>"> <?php p($root['label'] ?: $root['path']); ?></label><?php endforeach; ?>
+                        </fieldset>
+                        <label><?php p($l->t('Nextcloud usernames, one per line')); ?><textarea name="people" required></textarea></label>
+                        <div hidden data-library-multi-picker data-url="<?php p($_['recipientSuggestionsUrl']); ?>"></div>
+                        <button type="submit"><?php p($l->t('Review sharing')); ?></button>
+                    </form>
+                </details>
+            <?php endif; ?>
             <?php if (!empty($_['owned'])): ?>
                 <h3><?php p($l->t('People with access')); ?></h3>
                 <?php if (array_filter($_['owned'], static fn (array $grant): bool => !empty($grant['managedFilesShare']) || $grant['status'] === 'cleanup-pending')): ?><p class="library-muted"><?php p($l->t('Library-managed Files shares can remain active after disabling Library. Remove access here first, or remove them in Nextcloud Files.')); ?></p><?php endif; ?>
@@ -105,6 +121,23 @@ $messages = [
                 </ul>
             <?php endif; ?>
         </section>
+    <?php elseif ($view === 'many'): ?>
+        <h1><?php p($l->t('Review read-only sharing')); ?></h1>
+        <p><?php p($l->t('Newly indexed books in this shelf become available to browse and download while the recipient has read access.')); ?></p>
+        <p><?php p($l->t('Library shows only indexed books and their publication details. Existing Files access may also expose every file and subfolder in this shelf, including unindexed files. Personal reading details and lists remain private.')); ?></p>
+        <form method="post" action="<?php p($_['manyUrl']); ?>">
+            <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
+            <textarea name="people" hidden><?php p($_['people']); ?></textarea>
+            <?php foreach ($_['roots'] as $id): ?><input type="hidden" name="roots[]" value="<?php p($id); ?>"><?php endforeach; ?>
+            <ul><?php foreach ($_['matrix'] as $i => $pair): ?>
+                <li><bdi><?php p($pair['root']); ?></bdi> · <bdi><?php p($pair['person']); ?></bdi> · <?php p($messages[$pair['status']]); ?>
+                    <?php if ($pair['status'] === 'ready'): ?><input type="hidden" name="approved[<?php p($i); ?>]" value="<?php p($pair['file']); ?>"><?php endif; ?>
+                </li>
+            <?php endforeach; ?></ul>
+            <?php if (in_array('ready', array_column($_['matrix'], 'status'), true)): ?><button type="submit"><?php p($l->t('Share read-only')); ?></button><?php endif; ?>
+            <button type="submit" formaction="<?php p($_['manyUrl']); ?>" name="recheck" value="1"><?php p($l->t('Recheck Files access')); ?></button>
+        </form>
+        <a href="<?php p($indexUrl); ?>"><?php p($l->t('People with access')); ?></a>
     <?php elseif ($view === 'confirm'): $grant = $_['grantPreview']; ?>
         <h1><?php p($l->t('Review read-only sharing')); ?></h1>
         <section class="library-panel" aria-labelledby="library-shared-confirm-heading">

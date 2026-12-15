@@ -128,6 +128,45 @@ final class RootShareController extends Controller {
     }
 
     #[NoAdminRequired]
+    public function many(array $roots = [], string $people = '', array $approved = []): TemplateResponse|RedirectResponse {
+        $owner = $this->session->getUser()?->getUID() ?? '';
+        $people = array_values(array_unique(array_filter(array_map('trim', explode("\n", $people)), 'strlen')));
+        if (!$roots || !$people || array_filter($roots,static fn($root)=>!is_scalar($root)) || count($roots) * count($people) > 100 || count($approved) > 100
+            || array_filter($people, static fn ($uid) => mb_strlen($uid) > 64)) {
+            return $this->redirect('invalid_selection_many');
+        }
+        if ($this->request->getParam('recheck') === '1') $approved = [];
+        $rows = [];
+        foreach (array_unique($roots, SORT_REGULAR) as $root) {
+            if (!ctype_digit((string)$root)) return $this->redirect('invalid_selection_many');
+            $rootId = (int)$root;
+            $shelf = $this->roots->findRoot($owner, $rootId);
+            if (!$shelf) return $this->redirect('invalid_root');
+            foreach ($people as $person) {
+                $key = count($rows);
+                $row = ['root' => $shelf['label'] ?: $shelf['path'], 'person' => $person, 'status' => 'ready', 'file' => 0];
+                try {
+                    $preview = $this->sharing->previewGrant($owner, $rootId, $person, wholeShelfStatus: true);
+                    $row['file'] = $preview['rootFileId'];
+                    if (isset($approved[$key])) {
+                        if ((string)$preview['rootFileId'] !== $approved[$key]) throw new \InvalidArgumentException('share_changed');
+                        $grant = $this->sharing->grant($owner, $rootId, $person, $preview['rootFileId'], 'reuse');
+                        $this->audit->info('library.root_share.grant', $owner, 'grant', 'root_share', 'success', ['target_id' => (int)$grant['id']]);
+                        $row['status'] = 'shared';
+                    }
+                } catch (\InvalidArgumentException $error) {
+                    $row['status'] = $this->grantErrorCode($error->getMessage());
+                } catch (\Throwable $error) {
+                    $this->logger->error('Could not process Library share', ['exception_class' => get_class($error)]);
+                    $row['status'] = 'share_failed';
+                }
+                $rows[] = $row;
+            }
+        }
+        return $this->page(['view'=>'many', 'matrix'=>$rows, 'roots'=>$roots, 'people'=>implode("\n", $people)]);
+    }
+
+    #[NoAdminRequired]
     public function grant(): RedirectResponse {
         $uid = $this->session->getUser()?->getUID() ?? '';
         try {
@@ -434,6 +473,7 @@ final class RootShareController extends Controller {
         $response = new TemplateResponse('library', 'root-share', $data + [
             'catalogueUrl' => $this->urls->linkToRoute('library.page.index'),
             'indexUrl' => $this->urls->linkToRoute('library.root_share.index'),
+            'manyUrl' => $this->urls->linkToRoute('library.root_share.many'),
             'grantUrl' => $this->urls->linkToRoute('library.root_share.grant'),
             'previewUrl' => $this->urls->linkToRoute('library.root_share.preview'),
             'eligibilityUrl' => $this->urls->linkToRoute('library.root_share.eligibility'),
@@ -505,7 +545,7 @@ final class RootShareController extends Controller {
     }
 
     private function grantErrorCode(string $message): string {
-        return in_array($message, ['mount_sharing_disabled', 'files_acceptance_pending', 'files_access_required', 'recipient_has_writable_access', 'invalid_root', 'share_limit_reached', 'already_shared', 'existing_share_changed', 'revocation_pending', 'share_changed', 'invalid_selection', 'sharing_not_allowed'], true)
+        return in_array($message, ['selected_only', 'mount_sharing_disabled', 'files_acceptance_pending', 'files_access_required', 'recipient_has_writable_access', 'invalid_root', 'share_limit_reached', 'already_shared', 'existing_share_changed', 'revocation_pending', 'share_changed', 'invalid_selection', 'sharing_not_allowed'], true)
             ? $message : 'invalid_recipient';
     }
 }
