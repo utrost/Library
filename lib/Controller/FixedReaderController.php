@@ -109,7 +109,7 @@ final class FixedReaderController extends Controller {
                 'workspace'=>$this->urls->linkToRoute('library.reader_tools.workspace'),
                 'userKey'=>hash('sha256',$uid),'item'=>$itemId,'grant'=>$grant,
                 'read'=>$this->urls->linkToRoute('library.fixed_reader.show', ['itemId'=>$itemId]),
-                'module'=>$this->urls->linkTo('library', 'reader/fixed-v2.mjs').'?v=10'];
+                'module'=>$this->urls->linkTo('library', 'reader/fixed-v2.mjs').'?v=11'];
             if ($grant===0 && \OCA\Library\Reader\ReaderSource::supports($file)) {
                 $params['nativeFile']=parse_url($this->urls->getAbsoluteURL('/f/'.$file->getId()),PHP_URL_PATH);
                 $params['download']=$this->files->getDownloadUrl($uid,$this->root->getUserFolder($uid)->getRelativePath($file->getPath()));

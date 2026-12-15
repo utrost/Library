@@ -256,7 +256,7 @@ final class WriteBackService {
             [$job['data']['sourceBytes'],$id,$uid]);
     }
 
-    public function backupFormat(string $uid,string $id): string { $ext=strtolower(pathinfo($this->job($uid,$id)['data']['name'],PATHINFO_EXTENSION));return in_array($ext,['pdf','opf'],true)?$ext:'epub'; }
+    public function backupFormat(string $uid,string $id): string { $ext=strtolower(pathinfo($this->job($uid,$id)['data']['name'],PATHINFO_EXTENSION));return in_array($ext,['pdf','opf','cbz'],true)?$ext:'epub'; }
     public function backup(string $uid,string $id): ISimpleFile { $job=$this->job($uid,$id);if (isset($job['data']['sync'])) $this->writableFile($uid,$job['data']['fileId']);return $this->folder($uid)->getFile($id.'-original.epub'); }
     public function delete(string $uid,string $id,bool $expired=false): void {
         $lock='library-writeback:'.substr(hash('sha256',$uid),0,46);$this->locks->acquireLock($lock,ILockingProvider::LOCK_EXCLUSIVE);

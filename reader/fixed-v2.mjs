@@ -375,7 +375,7 @@ export async function start(config) {
         if (Date.now() - lastWheel > 350) move(Math.sign(event.deltaY))
         lastWheel = Date.now()
     }, {passive: false})
-    if (config.pdf) tools = (await import('./pdf-tools-v2.mjs?v=11')).pdfTools({config, source, mounted, go, state, feedback, tr,
+    if (config.pdf) tools = (await import('./pdf-tools-v2.mjs?v=12')).pdfTools({config, source, mounted, go, state, feedback, tr,
         restore(point) { Object.assign(state,point);render();save() },
         viewMatch() {
             if (!reflow()) return
@@ -383,7 +383,7 @@ export async function start(config) {
             changeDisplay('pdf-reflow')
         }})
     const point = () => ({section:state.page-1,start:0,end:0,quote:''})
-    const {readingTools}=await import('./reading-tools.mjs?v=11')
+    const {readingTools}=await import('./reading-tools.mjs?v=12')
     readingTools(config,{selectionContains:node=>!!node.closest('.textLayer'),selection:()=>{
         const parts=tools?.selectionParts() || []
         if (!parts.length) return null
@@ -415,7 +415,11 @@ export async function start(config) {
         },
         apply:p=>go(p.section+1)
     },paint:entries=>tools?.showMarks(entries),
-        jump:mark=>mark.label && tools?.jumpRange?tools.jumpRange(mark):go(mark.section+1),leave})
+        jump(mark) {
+            if (mark.rects && tools) tools.jumpMark(mark)
+            else if (mark.label && tools) tools.jumpRange(mark)
+            else go(mark.section+1)
+        },leave})
     for (const id of ['page','direction','contents','find','pdf-reflow','comic-crop']) {
         if (el(id)) el(id).disabled=false
     }

@@ -96,7 +96,7 @@ final class ReaderController extends Controller {
             $params += $this->chapter($source,$itemId,$index,$read,$image,$resource);
             $params['tools']=$this->urls->linkToRoute('library.reader_tools.marks',['itemId'=>$itemId,'grant'=>$grant]);
             $params['workspace']=$this->urls->linkToRoute('library.reader_tools.workspace');
-            $params['toolsModule']=$this->urls->linkTo('library','reader/epub-tools.mjs').'?v=10';
+            $params['toolsModule']=$this->urls->linkTo('library','reader/epub-tools.mjs').'?v=11';
             if ($grant===0) $params['nativeFile']=parse_url($this->urls->getAbsoluteURL('/f/'.$source['file']->getId()),PHP_URL_PATH);
             $params['textUrl']=$this->route('text',$itemId,$grant);
             $params['grant']=$grant;

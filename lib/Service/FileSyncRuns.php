@@ -229,7 +229,7 @@ final class FileSyncRuns {
     private function approveDestinations(string $id, array $choices): void {
         $byItem = [];
         foreach ($choices as $choice) {
-            if (!is_string($choice) || !preg_match('/^([1-9][0-9]*):(epub|pdf|opf)$/D', $choice, $match)) {
+            if (!is_string($choice) || !preg_match('/^([1-9][0-9]*):(epub|pdf|opf|cbz)$/D', $choice, $match)) {
                 throw new \InvalidArgumentException('invalid_destination');
             }
             $byItem[(int)$match[1]][$match[2]] = true;
