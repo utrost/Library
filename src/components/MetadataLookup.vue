@@ -146,7 +146,8 @@ function searchFromBook() {
   panel.value?.querySelector('h2')?.focus()
   return search()
 }
-defineExpose({ canSearch, providerName, searchFromBook })
+const searchQuery = computed(() => mode.value === 'isbn' ? isbn.value : [title.value, author.value].filter(Boolean).join(' · '))
+defineExpose({ canSearch, providerName, searchQuery, searchFromBook })
 
 async function search() {
   if (!canSearch.value) return

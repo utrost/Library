@@ -897,7 +897,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
             <a v-if="!editingDetails" class="button primary" :href="item.readingActivity?.resumeUrl || item.openUrl" target="_blank" rel="noopener" @click="recordOpen">{{ item.readingActivity?.resumeUrl ? t('library', 'Resume reading') : t('library', 'Open') }}</a>
             <button v-if="editingDetails" type="button" class="button secondary" :disabled="busy || dirty" @click="readSummary">{{ t('library', 'View details') }}</button>
             <button v-else-if="!shared" id="library-edit-details" type="button" @click="openEditor()">{{ t('library', 'Edit details') }}</button>
-            <button v-if="!shared && lookupPanel?.canSearch" type="button" class="button secondary" @click="lookupPanel.searchFromBook()">{{ t('library', 'Search {provider}', { provider: lookupPanel.providerName }) }}</button>
+            <button v-if="!shared && lookupPanel?.canSearch" type="button" class="button secondary" :title="lookupPanel.searchQuery" :aria-description="lookupPanel.searchQuery" @click="lookupPanel.searchFromBook()">{{ t('library', 'Search {provider}', { provider: lookupPanel.providerName }) }}</button>
             <a v-else-if="!shared" class="button secondary" href="#library-book-metadata-lookup">{{ t('library', 'Find book details') }}</a>
             <a v-if="!editingDetails && canDownload" class="button secondary library-details-wide-action" :href="item.downloadUrl" download>{{ t('library', 'Download source') }}</a>
             <a v-if="!editingDetails && canSyncReading" class="button secondary library-details-wide-action" :href="generateUrl('/apps/library/reading-apps/books/{id}', { id: item.id })">{{ t('library', 'KOReader progress sync') }}</a>
