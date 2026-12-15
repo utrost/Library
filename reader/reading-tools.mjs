@@ -140,8 +140,8 @@ export function readingTools(config, reader) {
         if (kind!=='highlight') delete mark.rects
         if (await write([...entries,mark])) { reset(); return mark }
     }
-    marks.append(input,edit,button(tr('Add bookmark'),()=>add('bookmark')),button(tr('Save highlight'),()=>add('highlight')),
-        button(tr('Add note'),()=>add('note')),saved)
+    const saveNote=button(tr('Add note'),()=>add('note'))
+    marks.append(input,edit,button(tr('Add bookmark'),()=>add('bookmark')),button(tr('Save highlight'),()=>add('highlight')),saveNote,saved)
     const exports = section(tr('Quotations and export'))
     const cite = checkbox(exports,tr('Include attribution'),true)
     const preview = node('textarea')
@@ -262,6 +262,7 @@ export function readingTools(config, reader) {
             const data=await json(marksUrl)
             if (seq!==generation || saving) return
             version=data.version; entries=data.entries; meta=data; render()
+            saveNote.disabled=false
             if (entries.some(m=>m.revision!==config.revision)) earlier.hidden=false
             if (exports.open && !importedPreview) selectedPreview()
         } catch(e) { report(e) }
@@ -297,7 +298,7 @@ export function readingTools(config, reader) {
             } finally { highlight.disabled=false }
         })
         const note=button(tr('Add note'),()=>{
-            selected=selection; input.value=''; marks.open=true
+            selected=selection; input.value=''; marks.open=true; saveNote.disabled=true
             panel.showModal(); void load(); input.focus()
         })
         undo.hidden=true
