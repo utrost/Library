@@ -1,5 +1,4 @@
-import {patternFor} from './reading-tools.mjs?v=7'
-import {post, request} from './fixed-v2.mjs?v=7'
+import {patternFor} from './reading-tools.mjs?v=10'
 
 const el = id => document.getElementById(id)
 function button(label, action) {
@@ -12,8 +11,8 @@ function button(label, action) {
 export function pdfTools({config, source, mounted, go, restore, state, feedback, tr}) {
     const recognized=new Map()
     const doc = source.doc
-    let marks = [], markVersion, selected = [], matches = [], active = -1, generation = 0, lastQuery = ''
-    let thumbnails, saving = false, reveal = false
+    let marks = [], matches = [], active = -1, generation = 0, lastQuery = ''
+    let thumbnails, reveal = false
     const status = text => { el('find-status').textContent = text }
     const error = () => feedback('This operation could not be completed. Try again.')
     function box(host, rect, type) {
@@ -42,7 +41,7 @@ export function pdfTools({config, source, mounted, go, restore, state, feedback,
         if (!entry?.pdf) return
         const {host, pdf} = entry
         for (const old of host.querySelectorAll('.fixed-overlay')) old.remove()
-        for (const mark of marks.filter(m => m.page === number)) {
+        for (const mark of marks.filter(m => m.section + 1 === number && m.rects)) {
             for (const rect of mark.rects) box(host, [...pdf.viewport.convertToViewportPoint(rect[0],rect[1]), ...pdf.viewport.convertToViewportPoint(rect[2],rect[3])], 'fixed-highlight')
         }
         const origin = host.getBoundingClientRect()
@@ -130,18 +129,21 @@ export function pdfTools({config, source, mounted, go, restore, state, feedback,
     el('prior-hit').onclick = () => selectHit(-1)
     el('next-hit').onclick = () => selectHit(1)
 
-    function capture() {
+    function selectionParts() {
         const selection = getSelection()
-        if (!selection?.rangeCount || selection.isCollapsed) return
+        if (!selection?.rangeCount || selection.isCollapsed) return []
         const original = selection.getRangeAt(0)
-        if (!original.commonAncestorContainer.parentElement?.closest('#sheets')) return
-        const result = []
+        const insideText = node => node.parentElement?.closest('#sheets .textLayer')
+        if (!insideText(original.startContainer) || !insideText(original.endContainer)) return []
+        const parts = []
         for (const [page, entry] of mounted) {
             if (!entry.pdf || !original.intersectsNode(entry.pdf.container)) continue
             const range = document.createRange()
             range.selectNodeContents(entry.pdf.container)
             if (original.compareBoundaryPoints(Range.START_TO_START, range) > 0) range.setStart(original.startContainer, original.startOffset)
             if (original.compareBoundaryPoints(Range.END_TO_END, range) < 0) range.setEnd(original.endContainer, original.endOffset)
+            const quote = range.toString().trim()
+            if (!quote) continue
             const origin = entry.host.getBoundingClientRect(), rects = []
             for (const r of range.getClientRects()) {
                 const left = Math.max(origin.left, r.left), top = Math.max(origin.top, r.top)
@@ -151,49 +153,12 @@ export function pdfTools({config, source, mounted, go, restore, state, feedback,
                 const rect = [...vp.convertToPdfPoint(left-origin.left,top-origin.top),
                     ...vp.convertToPdfPoint(right-origin.left,bottom-origin.top)]
                 if (!rects.some(prev => prev.every((v,i) => Math.abs(v-rect[i]) < 0.1))) rects.push(rect)
-                if (rects.length === 64) break
             }
-            const text = range.toString().trim().slice(0,2000)
-            if (rects.length && text) result.push({page, text, rects})
+            if (!rects.length) return []
+            parts.push({section:page-1,start:0,end:0,quote,rects})
         }
-        if (!result.length) return
-        selected = result
-        el('mark').disabled = !selected.length
+        return parts.sort((a,b) => a.section-b.section)
     }
-    document.addEventListener('selectionchange', capture)
-    el('notes').addEventListener('pointerdown', capture)
-    function listMarks() {
-        const list = el('marks')
-        list.replaceChildren()
-        marks.forEach((m, i) => {
-            const li = document.createElement('li')
-            li.append(button(tr('Page') + ' ' + m.page + ' · ' + (m.note || m.text), () => go(m.page)),
-                button(tr('Remove highlight'), () => void store(marks.filter((_, n) => n !== i))))
-            list.append(li)
-        })
-        repaint()
-    }
-    async function loadMarks() {
-        const response = await (await request(config.marks)).json()
-        marks = response.marks
-        markVersion = response.version
-        listMarks()
-    }
-    async function store(next) {
-        if (saving || !markVersion) return
-        saving = true
-        try {
-            const result = await post(config.saveMarks,{marks: next, version: markVersion})
-            marks = next; markVersion = result.version; listMarks()
-            selected = []; el('mark').disabled = true; el('note').value = ''
-        } catch (e) {
-            if (e.status === 409) { await loadMarks(); feedback('Annotations changed elsewhere. Review them and try again.') }
-            else error()
-        } finally { saving = false }
-    }
-    el('mark').disabled = true
-    el('mark').onclick = () => { if (selected.length) void store([...marks, ...selected.map(m => ({...m, note: el('note').value}))]) }
-    void loadMarks().catch(error)
 
     let outlineLoaded = false
     async function contents() {
@@ -232,7 +197,7 @@ export function pdfTools({config, source, mounted, go, restore, state, feedback,
     }
     function toggle(id) {
         const open = el(id + '-panel').hidden
-        for (const key of ['contents','find','notes']) {
+        for (const key of ['contents','find']) {
             el(key + '-panel').hidden = !(key === id && open)
             el(key).setAttribute('aria-expanded', String(key === id && open))
         }
@@ -241,12 +206,13 @@ export function pdfTools({config, source, mounted, go, restore, state, feedback,
         if (id === 'contents' && open) void contents().catch(e => { if (e.name !== 'AbortError' && e.name !== 'RenderingCancelledException') error() })
         if (id === 'find' && open) el('query').focus()
     }
-    for (const id of ['contents','find','notes']) el(id).onclick = () => toggle(id)
+    for (const id of ['contents','find']) el(id).onclick = () => toggle(id)
     document.addEventListener('keydown', event => {
+        if (document.querySelector('dialog[open]')) return
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
             event.preventDefault(); if (el('find-panel').hidden) toggle('find'); el('query').focus()
         }
-        if (event.key === 'Escape') for (const id of ['contents','find','notes']) {
+        if (event.key === 'Escape') for (const id of ['contents','find']) {
             if (!el(id + '-panel').hidden) { toggle(id); el(id).focus(); break }
         }
         if (event.key === 'F3' && matches.length) { event.preventDefault(); selectHit(event.shiftKey ? -1 : 1) }
@@ -267,7 +233,9 @@ export function pdfTools({config, source, mounted, go, restore, state, feedback,
             if(!pdf?.layer)return
             const range=textRange(pdf.layer,start,end)
             if(range && globalThis.CSS?.highlights)CSS.highlights.set('reading-match',new Highlight(range))
-        },recognized(n,value){if(recognized.size>=32 && !recognized.has(n)) recognized.delete(recognized.keys().next().value);recognized.set(n,value);lastQuery=''},selection(){capture();return selected[0]}, refresh:loadMarks, paint(number) { paint(number); revealMatch(number) }, capture,
-        clearSelection() { selected = []; el('mark').disabled = true }}
+        },recognized(n,value){if(recognized.size>=32 && !recognized.has(n)) recognized.delete(recognized.keys().next().value);recognized.set(n,value);lastQuery=''},selectionParts,
+        showMarks(entries) { marks = entries; repaint() },
+        paint(number) { paint(number); revealMatch(number) }}
+
 
 }

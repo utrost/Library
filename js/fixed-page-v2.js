@@ -15,6 +15,18 @@
             // destination in the parent and keep arbitrary URLs outside this channel.
             window.addEventListener('message',event=>{
                 const m=event.data
+                if (event.origin===location.origin && event.source===frame.contentWindow && m?.type==='library-review-web-link') {
+                    let url
+                    try { url=new URL(m.url) } catch { return }
+                    if (!['https:','http:'].includes(url.protocol) || url.username || url.password) return
+                    const dialog=document.getElementById('reader-web-link'), link=dialog.querySelector('a')
+                    link.href=url.href
+                    link.textContent=url.href
+                    link.onclick=()=>dialog.close()
+                    if (!dialog.open) dialog.showModal()
+                    link.focus()
+                    return
+                }
                 if (event.origin===location.origin && event.source===frame.contentWindow && m?.type==='library-native-handoff'
                     && location.protocol==='https:' && /^[1-9]\d{0,18}$/.test(m.file) && /^[a-f0-9]{64}$/.test(m.generation)) {
                     const path=OC.generateUrl('/f/{id}',{id:m.file})

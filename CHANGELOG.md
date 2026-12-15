@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.2-rc.6
+
+- Save highlights spanning PDF pages, open embedded web and document links, and return to the original passage.
+- Bookmark a PDF page directly and review personal bookmarks, highlights and notes together. Page-turn keys respect the reading area.
+- On small screens, keep reading navigation and Find visible and group secondary controls under More.
+
 ## 0.5.2-rc.5
 
 - Continue from private reader checkpoints in Home and the sidebar. Recently opened books have their own row.

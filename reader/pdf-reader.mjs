@@ -103,6 +103,32 @@ export async function openPdf(config, ui, options = {}) {
         host.append(container)
         layer = new engine.TextLayer({textContentSource: content, container, viewport})
         await layer.render()
+        const annotations = await page.getAnnotations({intent:'display'})
+        signal.throwIfAborted()
+        for (const annotation of annotations) {
+            if (annotation.subtype !== 'Link' || !Array.isArray(annotation.rect)) continue
+            const link = document.createElement('a')
+            if (annotation.dest) {
+                link.href = '#pdf-destination'
+                link.onclick = event => { event.preventDefault(); void ui.followDestination(annotation.dest) }
+            } else {
+                let url
+                try { url = new URL(annotation.url) } catch { continue }
+                if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) continue
+                link.href = url.href
+                link.onclick = event => {
+                    event.preventDefault()
+                    window.parent.postMessage({type:'library-review-web-link',url:url.href},location.origin)
+                }
+            }
+            const [x1,y1,x2,y2] = viewport.convertToViewportRectangle(annotation.rect)
+            if (![x1,y1,x2,y2].every(Number.isFinite)) continue
+            link.className = 'fixed-pdf-link'
+            Object.assign(link.style, {left:Math.min(x1,x2)+'px',top:Math.min(y1,y2)+'px',
+                width:Math.abs(x2-x1)+'px',height:Math.abs(y2-y1)+'px'})
+            link.setAttribute('aria-label', annotation.contentsObj?.str || (annotation.dest ? ui.linkLabel : link.href))
+            host.append(link)
+        }
         return {viewport, layer, container, text: layer.textContentItemsStr.join(' ').trim()}
     }
     return {doc, draw, count: doc.numPages, close: () => {
