@@ -80,8 +80,10 @@ final class EpubBook extends EpubResources {
     }
 
     private function navigationEntries(): array {
-        $contents = $printPages = [];
+        $contents = $printPages = $seen = [];
         foreach ($this->navigation as $kind => $path) {
+            if (isset($seen[$path])) continue;
+            $seen[$path] = true;
             $doc = $this->xml($path);
             if (!$doc) continue;
             $doc->registerNamespace('epub', 'http://www.idpf.org/2007/ops');
