@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0-rc.2
+
+- Search private annotations across books from Home, reopen a saved passage, and export matches as Markdown, CSV or JSON.
+- Preview and apply selected ComicInfo.xml fields in eligible CBZ files, with the original retained for recovery.
+
 ## 0.6.0-rc.1
 
 - Copy a link to the current EPUB passage or PDF and comic page.

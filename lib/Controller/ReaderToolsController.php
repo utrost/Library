@@ -93,6 +93,12 @@ final class ReaderToolsController extends Controller {
         return new JSONResponse([], $code, self::HEADERS);
     }
 
+    #[NoAdminRequired]
+    public function notebook(string $query='', string $book='', string $kind='', int $after=0): JSONResponse {
+        return $this->response(fn() => \OCP\Server::get(\OCA\Library\Reader\AnnotationNotebook::class)
+            ->page($this->uid(), trim($query), trim($book), $kind, $after));
+    }
+
     /** Hash only an explicitly requested, currently accessible edition. */
     #[NoAdminRequired]
     public function edition(int $itemId, string $revision): JSONResponse {

@@ -251,6 +251,7 @@ return [
         ['name'=>'reader_tools#save','url'=>'/items/{itemId}/tools/marks','verb'=>'POST'],
         ['name'=>'reader_tools#notes','url'=>'/items/{itemId}/tools/notes','verb'=>'GET'],
         ['name'=>'reader_tools#append','url'=>'/items/{itemId}/tools/append','verb'=>'POST'],
+        ['name'=>'reader_tools#notebook','url'=>'/reading-apps/notebook','verb'=>'POST'],
         ['name'=>'reader_tools#workspace','url'=>'/reading-apps/workspace','verb'=>'GET'],
         ['name'=>'reader#text','url'=>'/items/{itemId}/read/text','verb'=>'GET'],
         ['name' => 'reader#image', 'url' => '/items/{itemId}/read/image', 'verb' => 'GET'],

@@ -1,6 +1,14 @@
 OC.L10N.register(
     "library",
     {
+        "This annotation is unavailable for this edition.": "Diese Anmerkung ist für diese Ausgabe nicht verfügbar.",
+        "RustReader citation": "RustReader-Quellenangabe",
+        "Export matching notes": "Passende Notizen exportieren",
+        "Export format": "Exportformat",
+        "Search notes and quotations": "Notizen und Zitate durchsuchen",
+        "My reading notes": "Meine Lesenotizen",
+        "No matching annotations": "Keine passenden Anmerkungen",
+        "Book title": "Buchtitel",
         "Clear reading statistics": "Lesestatistik löschen",
         "Copy reading place link": "Link zur Leseposition kopieren",
         "Copy the selected link.": "Kopieren Sie den ausgewählten Link.",

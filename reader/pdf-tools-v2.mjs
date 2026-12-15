@@ -12,7 +12,7 @@ export function pdfTools({config, source, mounted, go, restore, viewMatch, state
     const recognized=new Map()
     const doc = source.doc
     let marks = [], matches = [], active = -1, generation = 0, lastQuery = ''
-    let thumbnails, reveal = false
+    let thumbnails, reveal = false, focusMark = null
     const status = text => { el('find-status').textContent = text }
     const error = () => feedback('This operation could not be completed. Try again.')
     function box(host, rect, type) {
@@ -22,6 +22,7 @@ export function pdfTools({config, source, mounted, go, restore, viewMatch, state
         Object.assign(part.style, {left: Math.min(x1,x2) + 'px', top: Math.min(y1,y2) + 'px',
             width: Math.abs(x2-x1) + 'px', height: Math.abs(y2-y1) + 'px'})
         host.append(part)
+        return part
     }
     function textRange(layer, start, end) {
         let offset = 0, range
@@ -42,7 +43,13 @@ export function pdfTools({config, source, mounted, go, restore, viewMatch, state
         const {host, pdf} = entry
         for (const old of host.querySelectorAll('.fixed-overlay')) old.remove()
         for (const mark of marks.filter(m => m.section + 1 === number && m.rects)) {
-            for (const rect of mark.rects) box(host, [...pdf.viewport.convertToViewportPoint(rect[0],rect[1]), ...pdf.viewport.convertToViewportPoint(rect[2],rect[3])], 'fixed-highlight')
+            for (const rect of mark.rects) {
+                const overlay = box(host, [...pdf.viewport.convertToViewportPoint(rect[0],rect[1]), ...pdf.viewport.convertToViewportPoint(rect[2],rect[3])], 'fixed-highlight')
+                if (focusMark === mark.id) {
+                    focusMark = null
+                    requestAnimationFrame(() => overlay.scrollIntoView({block:'center', inline:'nearest'}))
+                }
+            }
         }
         const origin = host.getBoundingClientRect()
         for (const part of matches[active] || []) {
@@ -250,6 +257,11 @@ export function pdfTools({config, source, mounted, go, restore, viewMatch, state
                 signal.throwIfAborted()
                 return content.items.filter(i=>typeof i.str==='string').map(i=>i.str).join(' ').trim()||recognized.get(n)||''
             }finally{if(!mounted.has(n))proxy.cleanup()}
+        },jumpMark(mark) {
+            viewMatch()
+            focusMark = mark.id
+            go(mark.section+1)
+            paint(mark.section+1)
         },jumpRange(mark){
             matches=[[{page:mark.section+1,start:mark.start,end:mark.end}]];active=-1;selectHit(1)
         },speakText:()=>mounted.get(state.page)?.pdf?.text||recognized.get(state.page)||'',
