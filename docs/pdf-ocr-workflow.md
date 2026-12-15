@@ -22,9 +22,13 @@ A dispatch changes the batch status independently of text quality. Manual decisi
 3. In **ABBYY FineReader PDF for Mac**, choose the languages actually present. For a damaged existing text layer, explicitly run recognition again and check a body page. Export as **Searchable PDF**, using **Text under the page image** to preserve the appearance of the scan. Select **Create a separate file for each source file**. [ABBYY batch instructions](https://support.abbyy.com/hc/en-us/articles/4412452976403-Batch-processing-in-FineReader-PDF-for-Mac) · [Searchable PDF settings](https://help.abbyy.com/en-us/finereader/15mac/user_guide/advconv_exportset_searchpdf/)
 4. Export to the batch’s `Results` folder with the input PDF filenames unchanged. FineReader may create a named folder there. Library also checks one folder level underneath `Results`. Wait for Nextcloud to finish syncing the files. If two files have the same expected name, move the extra one outside `Results` and compare again.
 
+For repeat batches, filter the catalogue to your shelf and choose **Shelf actions → Send shelf PDFs needing OCR**. Review the count and choose **Send N PDFs needing OCR**. This uses the current catalogue filters and excludes pending exports and revisions already sent or kept. Library remembers your last working folder and language note. Select the actual recognition languages in FineReader. **Open To process** and **Open Results** go directly to the batch folders in Files.
+
 ## Review and accept
 
-Reopen the batch and choose **Compare returned PDF**. Read the original and returned snippets on the same physical pages. Check the page count, changed fields and missing document features. In FineReader or a PDF viewer, also check a paragraph in the middle, any footnotes, accented names and the reading order of columns. A new text layer can improve search while stripping catalogue identifiers or annotations.
+Library checks for returned PDFs in the background, including when you close the page. A missing return is eligible for another check after five minutes. The scheduler determines the actual time. The batch shows how many are waiting for FineReader, ready to keep, or need review. You can finish the available books while the rest are still on the Mac.
+
+Choose **Keep N searchable copies** to queue the ready books shown in the count, across all pages. The worker rechecks the reviewed files before saving each copy under **Accepted**. A changed file goes back to individual review. Original PDFs stay in place. For a spot check or an exception, choose **Compare returned PDF**. Read the original and returned snippets on the same physical pages. Check the page count, changed fields and missing document features. In FineReader or a PDF viewer, also check a paragraph in the middle, any footnotes, accented names and the reading order of columns. A new text layer can improve search while stripping catalogue identifiers or annotations.
 
 - **Keep searchable copy** saves the reviewed bytes in the working batch’s `Accepted` folder and links the copy from batch history in Details. This works with a readable source on a read-only shelf and a separate writable working folder. Keep the accepted file if you want to use that link.
 - **Replace original** requires a separate confirmation and an eligible writable local source. Source identity, revision and contents and the reviewed result are checked again. A different page count, signature, form or incomplete comparison blocks replacement. A verified backup supports **Restore** while the replacement still matches. After a later change, inspect the current file before deciding how to recover.
@@ -32,7 +36,7 @@ Reopen the batch and choose **Compare returned PDF**. Read the original and retu
 
 ## Check an accepted copy
 
-From **Book Details → PDF OCR**, open the **Copy kept** entry and choose **Open searchable copy**. Search for a phrase from a middle page. When the Mac finishes syncing again, the same PDF should appear under `Accepted`. To verify the transfer byte for byte, compare the SHA-256 of that file with the download from Nextcloud Files.
+Choose **Open searchable copy** beside **Open** in the sidebar or full book details. The link appears for a readable accepted copy of the current original revision. The **Copy kept** entry in batch history also links to the accepted file. Search for a phrase from a middle page. When the Mac finishes syncing again, the same PDF should appear under `Accepted`. To verify the transfer byte for byte, compare the SHA-256 of that file with the download from Nextcloud Files.
 
 ## Installed sync verification
 

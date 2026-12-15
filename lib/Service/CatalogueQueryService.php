@@ -1973,10 +1973,18 @@ final class CatalogueQueryService {
             if ($quality==='unchecked') $qb->andWhere($qb->expr()->isNull('ocr.item_id'));
             else $qb->andWhere($qb->expr()->eq('ocr.quality',$qb->createNamedParameter($quality)));
         }
-        if (in_array($dispatch,['sent','unsent'],true)) {
+        if (in_array($dispatch,['sent','unsent','new_export'],true)) {
             $sub=$this->db->getQueryBuilder();
             $sub->select('ot.id')->from('library_ocr_tasks','ot')->where('ot.user_id=i.user_id AND ot.item_id=i.id AND ot.file_id=f.file_id AND ot.etag=f.etag')
-                ->andWhere("ot.status IN ('sent','review','applying')");
+                ->andWhere($dispatch==='new_export'
+                    ? "ot.status IN ('sent','ready','review','attention','keeping','applying','kept','replaced')"
+                    : "ot.status IN ('sent','ready','review','attention','keeping','applying')");
+            if ($dispatch==='new_export') {
+                $queued=$this->db->getQueryBuilder();
+                $queued->select('oq.id')->from('library_ocr_tasks','oq')->where('oq.user_id=i.user_id AND oq.item_id=i.id')
+                    ->andWhere("oq.action='export' AND oq.status='pending'");
+                $qb->andWhere('NOT EXISTS ('.$queued->getSQL().')');
+            }
             $qb->andWhere(($dispatch==='sent'?'EXISTS':'NOT EXISTS').' ('.$sub->getSQL().')');
         }
         $rawWorkflowStatus = trim((string)($filters['workflowStatus'] ?? ''));

@@ -14,11 +14,14 @@ final class OcrController extends Controller {
     }
     #[NoAdminRequired]
     public function action(string $command,int $item=0,string $quality='',string $etag='',array $ids=[],string $action='',
-        string $path='',string $language='',string $batch='',string $task='',string $reviewId='',int $page=1): JSONResponse {
+        string $path='',string $language='',string $batch='',string $task='',string $reviewId='',int $page=1,array $reviews=[]): JSONResponse {
         $uid=$this->session->getUser()?->getUID();
         if ($uid===null) return new JSONResponse([],404);
         try {
             $data=match($command) {
+                'preferences'=>$this->ocr->preferences($uid),
+                'copy'=>['fileId'=>$this->ocr->copyId($uid,$item)],
+                'keep-ready'=>$this->ocr->keepReady($uid,$batch,$reviews),
                 'recent'=>$this->ocr->recent($uid),
                 'show'=>$this->ocr->show($uid,$batch,$page),
                 'detail'=>$this->ocr->detail($uid,$item),

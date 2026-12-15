@@ -27,9 +27,12 @@ import NcActionLink from '@nextcloud/vue/components/NcActionLink'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcContent from '@nextcloud/vue/components/NcContent'
 import MetadataBatchLookup from './components/MetadataBatchLookup.vue'
+import SearchableCopyLink from './components/SearchableCopyLink.vue'
 import OcrWorkbench from './components/OcrWorkbench.vue'
 import OcrFilters from './components/OcrFilters.vue'
 const ocrOpen = ref(false)
+const shelfOcr = ref(false)
+function openOcr(shelf=false) { shelfOcr.value=shelf;ocrOpen.value=true }
 import FileMetadataSync from './components/FileMetadataSync.vue'
 import CatalogueNamingRules from './components/CatalogueNamingRules.vue'
 import FilingWorkbench from './components/FilingWorkbench.vue'
@@ -2443,7 +2446,7 @@ async function toggleStar(item, event) {
   <div id="library-app" class="library-vue-catalogue library-app" :lang="catalogueState.language || 'en'" :dir="catalogueState.direction || 'ltr'" tabindex="-1">
   <FileMetadataSync v-if="syncOpen" :filters="catalogueState.activeFilters" :ids="selectedItemIds" :naming-run="syncNamingRun" :initial-run="initialSyncRun" :initial-item="syncFocusItem" :initial-format="syncFocusFormat" :request-token="requestToken" @close="closeFileSync" />
   <CatalogueNamingRules v-else-if="namingRulesOpen" @sync="openFileSync" :filters="catalogueState.activeFilters" :ids="selectedItemIds" :request-token="requestToken" @close="closeNamingRules" />
-  <OcrWorkbench v-else-if="ocrOpen" :item-ids="selectedItemIds" :filters="activeFilters" :request-token="requestToken" @close="closeOcr" />
+  <OcrWorkbench v-else-if="ocrOpen" :item-ids="selectedItemIds" :filters="activeFilters" :shelf-dispatch="shelfOcr" :request-token="requestToken" @close="closeOcr" />
   <FilingWorkbench v-else-if="filingOpen" :item-ids="selectedItemIds" :filters="activeFilters" :reviewed="reviewedFiling" :request-token="requestToken" @close="closeFiling" />
   <CurationWorkbench v-else-if="curationOpen" :request-token="requestToken" :item-ids="selectedItemIds" @close="closeCuration()" @lookup="openIncomingLookup" @file="openReviewedFiling" @changed="batchLookupChanged = true" />
   <MetadataBatchLookup v-else-if="batchLookupOpen" :shelf="lookupShelf" :item-ids="selectedItemIds.length ? selectedItemIds : readCurationContext().selected" :return-to-incoming="returningToIncoming()" :request-token="requestToken" @changed="batchLookupChanged = true" @close="closeBatchLookup" />
@@ -2601,6 +2604,7 @@ async function toggleStar(item, event) {
       <h2 id="library-catalogue-heading" ref="catalogueHeadingElement" tabindex="-1">{{ catalogueHeading }}</h2>
       <NcActions v-if="canManageCatalogue && !hasNoEnabledRoots && !hasNoConfiguredRoots" class="library-catalogue-actions"
         :menu-name="actionsLabel" force-menu>
+        <NcActionButton v-if="activeFilters.shelf && canManageSelection && !activeFilters.share" @click="openOcr(true)">{{ t('library','Send shelf PDFs needing OCR') }}</NcActionButton>
         <NcActionButton v-if="activeFilters.shelf && canManageSelection && !activeFilters.share" @click="findShelfDetails">{{ t('library','Find book details for this shelf') }}</NcActionButton>
         <NcActionButton v-if="scanFolderPath" :disabled="folderScanActive || catalogueRequestState.loading" @click="scanFolderState.start">
           {{ t('library', 'Rescan this folder') }}
@@ -2615,7 +2619,7 @@ async function toggleStar(item, event) {
         <NcActionButton :description="actionSelection" :disabled="catalogueRequestState.loading" @click="namingRulesOpen = true">
           {{ t('library', 'Magazine naming rules') }}
         </NcActionButton>
-        <NcActionButton v-if="canManageSelection" :description="actionSelection" @click="ocrOpen = true">{{ t('library', 'PDF OCR') }}</NcActionButton>
+        <NcActionButton v-if="canManageSelection" :description="actionSelection" @click="openOcr()">{{ t('library', 'PDF OCR') }}</NcActionButton>
         <NcActionButton v-if="canManageSelection" :description="actionSelection" @click="filingOpen = true">
           {{ t('library', 'Move to shelf or folder…') }}
         </NcActionButton>
@@ -2994,7 +2998,7 @@ async function toggleStar(item, event) {
             <img class="library-detail-drawer-cover" :src="selectedDrawerItem.coverUrl" alt="" :aria-labelledby="'library-detail-drawer-cover-label library-detail-drawer-heading'" loading="lazy" decoding="async">
             <div class="library-sidebar-publication-summary">
               <p class="library-muted library-catalogue-eyebrow"><bdi class="library-bidi-human" dir="auto">{{ selectedDrawerItem.publicationType || t('library', 'Publication') }}</bdi><span v-if="selectedDrawerItem.extension"> · <bdi class="library-bidi-machine" dir="ltr">{{ upper(selectedDrawerItem.extension) }}</bdi></span></p>
-              <div class="library-detail-drawer-actions"><a class="button primary" :href="selectedDrawerItem.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(selectedDrawerItem, $event)">{{ t('library', 'Open') }}</a><a class="button secondary" :href="detailsLink(selectedDrawerItem.detailsUrl)">{{ t('library', 'Full details') }}</a><NcActions :aria-label="t('library', 'File actions')"><NcActionLink :href="selectedDrawerItem.filesUrl">{{ t('library', 'Show in Files') }}</NcActionLink><NcActionLink :href="selectedDrawerItem.downloadUrl">{{ t('library', 'Download') }}</NcActionLink></NcActions></div>
+              <div class="library-detail-drawer-actions"><a class="button primary" :href="selectedDrawerItem.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(selectedDrawerItem, $event)">{{ t('library', 'Open') }}</a><SearchableCopyLink :item="selectedDrawerItem" :request-token="requestToken" /><a class="button secondary" :href="detailsLink(selectedDrawerItem.detailsUrl)">{{ t('library', 'Full details') }}</a><NcActions :aria-label="t('library', 'File actions')"><NcActionLink :href="selectedDrawerItem.filesUrl">{{ t('library', 'Show in Files') }}</NcActionLink><NcActionLink :href="selectedDrawerItem.downloadUrl">{{ t('library', 'Download') }}</NcActionLink></NcActions></div>
             </div>
           </div>
           <DeleteBook v-if="selectedDrawerItem.scanStatus !== 'missing'" :books="[deletionTarget(selectedDrawerItem.id, selectedDrawerItem.title)]" :request-token="requestToken" @selection-deleted="refreshAfterDeletion" />

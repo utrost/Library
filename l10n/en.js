@@ -1,6 +1,13 @@
 OC.L10N.register(
     "library",
     {
+        "Waiting for FineReader": "Waiting for FineReader",
+        "Ready to keep": "Ready to keep",
+        "Saving copies": "Saving copies",
+        "Send shelf PDFs needing OCR": "Send shelf PDFs needing OCR",
+        "Open To process": "Open To process",
+        "Open Results": "Open Results",
+        "Language note (choose recognition languages in FineReader)": "Language note (choose recognition languages in FineReader)",
         "Back to shelf lookup": "Back to shelf lookup",
         "Catalogue updates: {count}. Changed or failed: {conflicts}.": "Catalogue updates: {count}. Changed or failed: {conflicts}.",
         "Choose shelves and people, up to 100 combinations.": "Choose shelves and people, up to 100 combinations.",
@@ -2550,7 +2557,6 @@ OC.L10N.register(
         "Existing working folder in Files, outside your shelves": "Existing working folder in Files, outside your shelves",
         "FineReader batch": "FineReader batch",
         "Image with little text": "Image with little text",
-        "In review": "In review",
         "Keep searchable copy": "Keep searchable copy",
         "Looks usable": "Looks usable",
         "Manual decision": "Manual decision",
@@ -2566,7 +2572,6 @@ OC.L10N.register(
         "Page count": "Page count",
         "Pending": "Pending",
         "Readable text": "Readable text",
-        "Recognition languages (optional)": "Recognition languages (optional)",
         "Reject": "Reject",
         "Rejected": "Rejected",
         "Replace original": "Replace original",
@@ -2776,7 +2781,15 @@ OC.L10N.register(
         "Could not check Files access. Try again.": "Could not check Files access. Try again.",
         "Stalled": "Stalled",
         "Ready entries": "Ready entries",
-        "Items processed in last batch": "Items processed in last batch"
+        "Items processed in last batch": "Items processed in last batch",
+        "_Send %n PDF needing OCR_::_Send %n PDFs needing OCR_": [
+            "Send %n PDF needing OCR",
+            "Send %n PDFs needing OCR"
+        ],
+        "_Keep %n searchable copy_::_Keep %n searchable copies_": [
+            "Keep %n searchable copy",
+            "Keep %n searchable copies"
+        ]
     },
     "nplurals=2; plural=(n != 1);"
 );
