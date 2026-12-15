@@ -45,7 +45,7 @@ export PW_READER_EPUB2_ID PW_READER_EPUB3_ID
 export PW_READER_OTHER_USER=reader-visitor PW_READER_OTHER_PASSWORD=Disposable-reader-fixture
 # Persist successful screenshots in Playwright's output directory across the two runs.
 run=(npm run test:gui -- --project=desktop-chromium --workers=1)
-"${run[@]}" --output="${LIBRARY_READER_RESULT_DIR:-test-results}" tests/gui/integrations/{builtin-reader,reader-access,reader-appearance}.spec.ts
+"${run[@]}" --output="${LIBRARY_READER_RESULT_DIR:-test-results}" tests/gui/integrations/{builtin-reader,reader-access,reader-appearance,reading-handoff}.spec.ts
 npm run test:gui -- --project=mobile-chromium --workers=1 --output="$work/mobile" tests/gui/integrations/reader-access.spec.ts -g "fixed raster pages"
 fixture revoke >/dev/null
 PW_READER_REVOKED=1 "${run[@]}" --output="$work/revoked" tests/gui/integrations/reader-access.spec.ts -g 'after revocation'
