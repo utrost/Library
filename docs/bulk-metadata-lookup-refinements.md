@@ -133,3 +133,20 @@ The largest status response was 1,257,658 bytes. Peak PHP allocation was
 50 rows. The browser test sent ten rows and then one to process eleven books. The [lookup handbook](bulk-metadata-lookup.md#local-verification)
 lists the disposable repro steps. Full release acceptance is tracked in
 [#187](https://github.com/utrost/Library/issues/187).
+
+## Worker, batch and editor closure verification
+
+The following checks passed on four disposable Nextcloud 34.0.6 installations. Each build ran on MariaDB 11.8.10 and SQLite with generated EPUBs and deterministic provider responses.
+
+| Installed build | Archive SHA-256 |
+| --- | --- |
+| Published signed 0.5.1, tag commit `a703f70` | `40cd50eed461c30931d613f6fe36481fc29ca5b8bee269ce094eceaca3261e9d` |
+| Private 0.5.2-rc.6, package source `5f7cf8d`, identical tree to merged `8c3f97e` | `68a6335cc833f60a03977a1617da281e20d722c7ba467ec91ae39cfcc51f1f64` |
+
+The stable download matched its published checksum, its detached signature verified, and Nextcloud's installed-app integrity check passed. The fixtures ran with network access limited to loopback.
+
+- **Workers (#207).** Separate PHP processes respected an active lease, reclaimed an expired one and discarded the late response. Provider faults, pause/resume, cancellation, bounded retries and retention passed. Deleting a generated account removed its 18 lookup jobs. The other account retained all 17 jobs with identical payload hashes. The 100,000-book service measurements above remain the performance evidence. Cold HTTP and slow-network acceptance continue in #211.
+- **Batch Apply and Undo (#209).** The 50-book fixture accepted eligible rows independently of stale, replaced and deleted books. Replaying Apply returned the identical single receipt. Another account could not retrieve it. Rescan preserved attribution and source bytes, and grouped Undo protected later edits. Archived receipts survived suggestion expiry and disappeared at their own expiry.
+- **Single-book editing (#185).** Publisher, identifier, cover and manual-field checks passed. SQLite's injected receipt failure rolled back both metadata and cover changes. Invalid relationship approvals were rejected. Exact owner-assigned author, series, series part and genre survived Save, forced re-extraction and Undo. After a later reassignment, Undo restored the publisher while all three catalogue filters continued to reflect the newer assignments.
+
+To repeat, use the disposable 50-book fixture setup in the [lookup handbook](bulk-metadata-lookup.md#local-verification). Run `tests/php/metadata_provider_faults.php` with its XML fixtures, then `tests/php/lookup_editor_relationships_integration.php` alongside the batch and editor/cover fixtures it includes. Run `tests/php/metadata_lookup_worker_race.php` against the seeded account and idle queue. Use SQLite for the receipt-failure injection.
