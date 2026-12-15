@@ -157,7 +157,9 @@ export function exchange(config,reader,section,panel) {
                 options.append(setup)
                 return
             }
-            const point=await reader.portable.export()
+            let point
+            try { point=await reader.portable.export() }
+            catch (error) { if (direction==='send') throw error }
             const remote=latest.places[0]
             const prior=latest.places.find(row=>row.reader==='library')
             if (direction==='receive' && remote?.reader!=='rustreader') {
@@ -165,9 +167,9 @@ export function exchange(config,reader,section,panel) {
                 return
             }
             if (!confirmed && remote && remote.reader==='rustreader' && remembered()!==latest.generation &&
-                !same(point,remote.passage.point) && !same(point,prior?.passage.point)) {
+                (!point || (!same(point,remote.passage.point) && !same(point,prior?.passage.point)))) {
                 explain(tr('Choose which reading place to use.'))
-                options.append(node('p',tr('Library reader')+' · '+describe(point)),
+                options.append(node('p',tr('Library reader')+' · '+(point?describe(point):tr('The passage is missing or ambiguous.'))),
                     node('p','RustReader · '+describe(remote.passage.point)),
                     button(tr('Use Library place'),()=>direction==='send'?handoff('send',latest.generation,true):panel.close()),
                     button(tr('Use RustReader place'),()=>handoff('receive',latest.generation,true)))

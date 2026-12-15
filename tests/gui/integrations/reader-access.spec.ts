@@ -124,7 +124,7 @@ for (const selected of [true,false]) {
     await expect(page).toHaveURL(url=>url.pathname.endsWith('/shares/'+grant) && url.searchParams.get('search')==='Reader')
     await page.goto('/apps/library/?home=1')
     const card=page.locator('.library-home-card').filter({has:page.locator('a[href*="/shares/'+grant+'/books/'+item+'"]')})
-    await expect(card.getByRole('link',{name:'Resume reading'})).toHaveAttribute('href',new RegExp('grant='+grant))
+    await expect(card.getByRole('link',{name:'Resume in Library'})).toHaveAttribute('href',new RegExp('grant='+grant))
     await card.locator('.library-cover-title-button').click()
     const activity=page.locator('.library-reading-activity').filter({hasText:'Library reader'})
     await expect(activity).toContainText('Library reader')
