@@ -18,7 +18,7 @@ final class MetadataBatchController extends Controller {
     #[NoAdminRequired]
     public function shelfOptions(string $shelf): JSONResponse { return $this->respond(fn($uid)=>$this->batches->shelfOptions($uid,$shelf)); }
     #[NoAdminRequired]
-    public function shelfStart(int $root,string $strategy,string $requestId): JSONResponse { return $this->respond(fn($uid)=>$this->batches->createShelf($uid,$root,$strategy,$requestId)); }
+    public function shelfStart(int $root,string $strategy,string $requestId,string $policy='missing'): JSONResponse { return $this->respond(fn($uid)=>$this->batches->createShelf($uid,$root,$strategy,$requestId,$policy)); }
     #[NoAdminRequired]
     public function shelfControl(string $id,string $action): JSONResponse { return $this->respond(fn($uid)=>$this->batches->controlShelf($uid,$id,$action)); }
     #[NoAdminRequired]

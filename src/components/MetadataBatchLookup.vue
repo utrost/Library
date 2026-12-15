@@ -165,7 +165,7 @@ function showShelf(run) {
 }
 function historyReplace(url) { window.history.replaceState(window.history.state,'',url) }
 async function refreshShelf(id) { showShelf(await request('/' + id + '/shelf-status')) }
-function startShelf() { act(async () => showShelf(await request('/shelf-start',{root:shelfRoot.value,strategy:strategy.value,requestId:createKey}))) }
+function startShelf() { act(async () => showShelf(await request('/shelf-start',{root:shelfRoot.value,strategy:strategy.value,policy:policy.value,requestId:createKey}))) }
 async function shelfControl(action) {
   if (action === 'delete' && !await confirmAction(t('library','Delete lookup suggestions? Applied-change receipts remain available for 90 days after application.'),t('library','Delete lookup'))) return
   act(async () => {
@@ -325,6 +325,7 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
         <h3>{{ t('library','Find book details for this shelf') }} · {{ shelf }}</h3>
         <label>{{ t('library','Shelf') }} <select v-model="shelfRoot"><option v-for="choice in shelfChoices" :key="choice.id" :value="Number(choice.id)">{{ choice.path }} ({{ choice.books }})</option></select></label>
         <label>{{ t('library','Provider') }} <select v-model="strategy"><option value="gaps">{{ t('library','Library of Congress first, Google Books for gaps') }}</option><option value="compare">{{ t('library','Compare Library of Congress and Google Books') }}</option></select></label>
+        <label>{{ t('library','Update policy') }} <select v-model="policy"><option value="missing">{{ t('library','Fill missing fields') }}</option><option value="review">{{ t('library','Review replacements too') }}</option></select></label>
         <p>{{ t('library','Send ISBNs or titles and authors to these providers. Review proposed catalogue changes before applying them.') }}</p>
         <p v-if="!options.providers.includes('googlebooks') || !options.providers.includes('loc')">{{ t('library','Enable both providers in Library settings and configure the Google Books API key.') }}</p>
         <p v-if="Number(shelfChoices.find(choice => Number(choice.id) === shelfRoot)?.books) > 1000">{{ t('library','Shelf lookups support up to 1000 books.') }}</p>
@@ -399,7 +400,9 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
         </header>
         <div v-if="row.evidence && ['matches','ready','failed','no_match'].includes(row.status)">
           <button v-for="(evidence, source) in row.evidence" :key="source" type="button" :disabled="busy || !evidence.results?.length" @click="rowAction(row,'provider_view',{provider:source})">{{ providerName(source) }} ({{ evidence.results.length }})</button>
-          <p v-for="(value,field) in row.differences" :key="field">{{ labels[field] }} · {{ providerName(row.provider) }}: {{ display(row.edition.fields[field]) }} · {{ providerName(row.provider === 'loc' ? 'googlebooks' : 'loc') }}: {{ display(value) }}</p>
+          <fieldset v-for="(_,field) in row.differences" :key="field"><legend>{{ labels[field] }}</legend>
+            <button v-for="(evidence,source) in row.evidence" :key="source" type="button" :disabled="busy" @click="rowAction(row,'field_source',{provider:source,fields:[field]})">{{ providerName(source) }} · {{ display(evidence.edition.fields[field]) }}</button>
+          </fieldset>
         </div>
         <form v-if="searchDraft?.id === row.id" class="library-batch-search" @submit.prevent="searchAgain">
           <p>{{ t('library', 'Changing this search clears its previous matches and field approvals. Other books are unchanged.') }}</p>
