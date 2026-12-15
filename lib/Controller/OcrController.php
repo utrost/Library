@@ -25,6 +25,7 @@ final class OcrController extends Controller {
                 'replace-ready'=>$this->ocr->replaceReady($uid,$batch,$reviews),
                 'recent'=>$this->ocr->recent($uid),
                 'show'=>$this->ocr->show($uid,$batch,$page),
+                'next-review'=>$this->ocr->nextReview($uid,$batch,$item),
                 'detail'=>$this->ocr->detail($uid,$item),
                 'mark'=>$this->ocr->mark($uid,$item,$etag,$quality),
                 'start'=>$this->ocr->start($uid,$ids,$action,$path,$language),

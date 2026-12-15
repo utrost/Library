@@ -66,6 +66,8 @@ try {
     }
     $exception = array_values(array_filter($state['rows'],fn($row)=>$row['status']==='review'))[0];
     verifyReplacement($exception['error']==='ocr_document_changed', 'Metadata and document-feature difference has a reason');
+    verifyReplacement($ocr->nextReview($uid,$batch,(int)$state['rows'][0]['item_id'])===['task'=>$state['rows'][1]['id'],'page'=>1]
+        && $ocr->nextReview($uid.'other',$batch,0)===[], 'Next review follows the batch order and stays private');
     if (getenv('LIBRARY_OCR_REPLACE_BROWSER_FIXTURE')==='1') {
         $first = array_values(array_filter($state['rows'],fn($row)=>$row['status']==='ready'))[0];
         Server::get(\OCP\Config\IUserConfig::class)->setValueString($uid,'firstrunwizard','show',implode('.',Server::get(\OCP\ServerVersion::class)->getVersion()));

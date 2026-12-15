@@ -90,6 +90,13 @@ final class OcrWorkflow {
     public function recent(string $uid): array {
         return $this->rows('SELECT batch,action,MAX(created) AS started,COUNT(*) AS total FROM *PREFIX*library_ocr_tasks WHERE user_id=? GROUP BY batch,action ORDER BY started DESC,batch DESC LIMIT 50',[$uid]);
     }
+    public function nextReview(string $uid,string $batch,int $after): array {
+        $next=$this->rows("SELECT id,item_id FROM *PREFIX*library_ocr_tasks WHERE user_id=? AND batch=? AND item_id>? AND status IN ('ready','review','attention') ORDER BY item_id LIMIT 1",[$uid,$batch,$after])[0] ?? null;
+        if ($next===null) return [];
+        $prior=(int)$this->rows('SELECT COUNT(*) AS n FROM *PREFIX*library_ocr_tasks WHERE user_id=? AND batch=? AND item_id<?',[$uid,$batch,$next['item_id']])[0]['n'];
+        return ['task'=>$next['id'],'page'=>intdiv($prior,50)+1];
+    }
+
     public function show(string $uid,string $batch,int $page=1): array {
         $skip=50*(max(1,min(40,$page))-1);
         $rows=$this->rows("SELECT id,item_id,status,payload FROM *PREFIX*library_ocr_tasks WHERE user_id=? AND batch=? ORDER BY item_id LIMIT 50 OFFSET $skip",[$uid,$batch]);
