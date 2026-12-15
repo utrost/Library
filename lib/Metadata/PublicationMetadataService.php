@@ -23,6 +23,13 @@ final class PublicationMetadataService {
         return $this->lastError;
     }
 
+    public function ocrMetadataIdentity(File $pdf, string $digest): string {
+        $sidecar = $this->findOpfSidecar($pdf);
+        return hash('sha256', json_encode([$digest, $sidecar === null ? null : [
+            $sidecar->getId(), $sidecar->getPath(), $sidecar->getEtag(), $sidecar->getMTime(), $sidecar->getSize(),
+        ]], JSON_THROW_ON_ERROR));
+    }
+
     public function metadataInputFingerprint(File $file, int $rootId, ?LocalPublicationIdentity $local = null, ?string $localRevision = null): ?string {
         try {
             $sidecar = $this->findOpfSidecar($file);

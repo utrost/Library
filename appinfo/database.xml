@@ -215,6 +215,7 @@
                 <length>64</length>
                 <notnull>false</notnull>
             </field>
+            <field><name>ocr_metadata_sha256</name><type>string</type><length>64</length><notnull>false</notnull></field>
             <field>
                 <name>scan_status</name>
                 <type>string</type>

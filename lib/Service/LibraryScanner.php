@@ -783,6 +783,18 @@ final class LibraryScanner {
                 return true;
             }
 
+            if ($file['extension'] === 'pdf' && ($indexedFile['previousScanStatus'] ?? null) !== null) {
+                $libraryFileId = (int)$indexedFile['id'];
+                $preserved = $this->fileIndexService->ocrMetadataHash($userId, $libraryFileId);
+                if ($preserved !== null && $this->itemService->hasItemForLibraryFile($userId, $libraryFileId)
+                    && $node->getSize() <= 268435456
+                    && hash_equals($preserved, $this->metadataService->ocrMetadataIdentity($node, OcrWorkspace::digest($node)))) {
+                    if ($fingerprint !== null) $this->fileIndexService->markMetadataProcessed($userId, $libraryFileId, $fingerprint, $revision);
+                    $this->metrics['fingerprintSkips']++;
+                    return true;
+                }
+            }
+
             $this->metrics['metadataExtractions']++;
             $metadataStarted = $this->clock->now();
             try { $metadata = $this->metadataService->extractWithSidecar($node); }
