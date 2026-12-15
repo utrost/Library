@@ -1,6 +1,6 @@
 <script setup>
 import { useEditedFileSync } from './edited-file-sync.js'
-import { useFolderScan } from './folder-scan.js'
+import { folderScanNeedsAttention, useFolderScan } from './folder-scan.js'
 import { fileSaveFeedback } from './file-save-feedback.js'
 import { useCatalogueSelection } from './catalogue-selection.js'
 import { createCatalogueNavigation, createDrawerFocusRestore, isCatalogueLinkActivation } from './catalogue-navigation.js'
@@ -949,6 +949,9 @@ const scanFolderState = useFolderScan(scanFolderPath, requestToken, () => {
   void submitFiltersAjax(null, { params, historyMode: 'replace' })
 })
 const { job: folderScanJob, active: folderScanActive, error: folderScanError } = scanFolderState
+const missingFolderResults = computed(() => scanFolderPath.value && catalogueState.activeFilters?.status === 'missing' && items.value.length > 0)
+const rescanNeedsAttention = computed(() => scanFolderPath.value && !folderScanActive.value && folderScanError.value !== 'progress'
+  && (folderScanError.value === 'start' || folderScanNeedsAttention(folderScanJob.value) || missingFolderResults.value))
 const { busy: editedSyncBusy, error: editedSyncError, start: startEditedSync } = useEditedFileSync(showSyncRun)
 const folderMissingUrl = computed(() => {
   const url = new URL(catalogueRootUrl.value, window.location.href)
@@ -2600,10 +2603,6 @@ async function toggleStar(item, event) {
           @click="startEditedSync(requestToken, { ids: selectedItemIds.map(Number) })">
           {{ t('library', 'Sync selected books ({count})', { count: selectedItemIds.length }) }}
         </NcActionButton>
-        <NcActionButton v-if="catalogueState.activeFilters?.manuallyEdited === '1' && pagination.total > 0"
-          :disabled="editedSyncBusy || catalogueRequestState.loading" @click="startEditedSync(requestToken, { filters: catalogueState.activeFilters })">
-          {{ t('library', 'Sync all matching books ({count})', { count: pagination.total }) }}
-        </NcActionButton>
         <NcActionButton :description="actionSelection" :disabled="catalogueRequestState.loading" @click="namingRulesOpen = true">
           {{ t('library', 'Magazine naming rules') }}
         </NcActionButton>
@@ -2629,8 +2628,13 @@ async function toggleStar(item, event) {
         <ShelfTreeNode :key="sharedFolderNode.url" :node="sharedFolderNode" :children-url="shelfChildrenUrl" />
       </ul>
     </header>
+    <button v-if="canManageCatalogue && catalogueState.activeFilters?.manuallyEdited === '1' && !pagination.totalPending && pagination.total > 0"
+      type="button" class="button secondary" :disabled="editedSyncBusy || catalogueRequestState.loading"
+      @click="startEditedSync(requestToken, { filters: catalogueState.activeFilters })">
+      {{ t('library', 'Sync all matching books ({count})', { count: pagination.total }) }}
+    </button>
     <p v-if="editedSyncError" role="alert">{{ editedSyncError }}</p>
-    <div v-if="folderScanActive || folderScanJob || folderScanError" class="library-folder-scan" role="status" aria-live="polite">
+    <div v-if="folderScanActive || folderScanJob || folderScanError || missingFolderResults" class="library-folder-scan" role="status" aria-live="polite">
       <template v-if="folderScanError === 'progress'">
         {{ t('library', 'Could not check scan progress.') }}
         <button type="button" class="button secondary" @click="scanFolderState.retry">{{ t('library', 'Retry') }}</button>
@@ -2645,7 +2649,10 @@ async function toggleStar(item, event) {
       <template v-else-if="folderScanJob?.status === 'running'">
         {{ t('library', 'Scanning folder. Files checked: {count}', { count: folderScanJob.filesIndexed }) }}
       </template>
+      <template v-else-if="missingFolderResults && !folderScanActive">{{ t('library', 'Review files missing from disk') }}</template>
       <template v-else>{{ t('library', 'Queued — waiting for the Nextcloud background worker.') }}</template>
+      <button v-if="rescanNeedsAttention"
+        type="button" class="button secondary" :disabled="catalogueRequestState.loading" @click="scanFolderState.start">{{ t('library', 'Rescan this folder') }}</button>
     </div>
     <form class="library-catalogue-search" role="search" @submit.prevent="applyAllSearchFilters">
       <input v-for="filter in batchHiddenFilters.filter(entry => !['q', 'searchScope'].includes(entry.key))" :key="filter.key" type="hidden" :name="filter.key" :value="filter.value">

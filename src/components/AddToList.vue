@@ -1,12 +1,15 @@
 <script setup>
-import { onMounted, ref, watch } from 'vue'
+import { nextTick, onMounted, ref, watch } from 'vue'
 import { t } from '@nextcloud/l10n'
 import { listRequest } from '../personal-lists-api.js'
 
-const props = defineProps({ preferredListId: { type: Number, default: null }, itemIds: { type: Array, required: true }, requestToken: { type: String, default: '' }, listsUrl: { type: String, required: true } })
+const props = defineProps({ inlineCreate: Boolean, preferredListId: { type: Number, default: null }, itemIds: { type: Array, required: true }, requestToken: { type: String, default: '' }, listsUrl: { type: String, required: true } })
 const emit = defineEmits(['added'])
 const lists = ref([])
+const loaded = ref(false)
 const chosen = ref('')
+const newName = ref('')
+const nameInput = ref(null)
 const busy = ref(false)
 const error = ref('')
 const message = ref('')
@@ -16,6 +19,7 @@ async function load() {
   try {
     const result = await listRequest(props.itemIds.length === 1 ? `?itemId=${props.itemIds[0]}` : '')
     lists.value = result.lists
+    loaded.value = true
     const preferred = Number(chosen.value) || props.preferredListId || Number(new URLSearchParams(window.location.search).get('addToList'))
     chosen.value = String(lists.value.find((list) => list.id === preferred)?.id || lists.value[0]?.id || '')
   } catch (e) { error.value = e.message } finally { busy.value = false }
@@ -36,7 +40,23 @@ async function add() {
 }
 
 watch(() => props.itemIds.join(','), () => { message.value = '' })
-onMounted(load)
+onMounted(async () => {
+  await load()
+  await nextTick()
+  if (nameInput.value?.closest('details[open]')) nameInput.value.focus()
+})
+
+async function createWithBook() {
+  if (busy.value || !newName.value.trim() || props.itemIds.length !== 1) return
+  busy.value = true; error.value = ''
+  try {
+    const { list } = await listRequest('', props.requestToken, { name: newName.value.trim(), itemId: props.itemIds[0] })
+    lists.value = [{ ...list, containsItem: true }]
+    chosen.value = String(list.id)
+    message.value = t('library', 'Created {list} and added this book.', { list: list.name })
+    emit('added', { added: 1 })
+  } catch (e) { error.value = e.message } finally { busy.value = false }
+}
 </script>
 
 <template>
@@ -46,9 +66,13 @@ onMounted(load)
         <option v-for="list in lists" :key="list.id" :value="String(list.id)">{{ list.name }}</option>
       </select>
       <button v-if="lists.length" type="button" class="button primary" :disabled="busy || itemIds.length === 0 || !chosen" @click="add">{{ t('library', 'Add to list') }}</button>
-      <a v-if="!busy && !lists.length && !error" class="button primary" :href="`${listsUrl}&new=1`">＋ {{ t('library', 'Create a new list') }}</a>
+      <a v-if="!inlineCreate && !busy && !lists.length && !error" class="button primary" :href="`${listsUrl}&new=1`">＋ {{ t('library', 'Create a new list') }}</a>
       <a v-if="message && chosen" :href="`${listsUrl}&listId=${chosen}`">{{ t('library', 'Back to list') }}</a>
     </div>
+    <form v-if="inlineCreate && loaded && !lists.length && itemIds.length === 1" @submit.prevent="createWithBook">
+      <label>{{ t('library', 'List name') }} <input ref="nameInput" v-model="newName" required maxlength="120" :disabled="busy"></label>
+      <button type="submit" :disabled="busy || !newName.trim()">{{ t('library', 'Create and add this book') }}</button>
+    </form>
     <p v-if="busy" role="status">{{ t('library', 'Loading or saving…') }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <button v-if="error" type="button" class="button secondary" :disabled="busy" @click="load">{{ t('library', 'Reload list') }}</button>

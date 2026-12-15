@@ -15,6 +15,30 @@ try {
  $inbox=service('CurationInboxService');$items=service('ItemService');$first=$inbox->page($uid);check(count($first['rows'])===50 && $first['next']!==null,'incoming scan window is bounded to fifty books');
  $second=$inbox->page($uid,$first['next']);check(count($second['rows'])===2 && $second['next']===null,'incoming cursor reaches the remaining books without duplicates');
  check(count(array_unique(array_column(array_merge($first['rows'],$second['rows']),'id')))===52,'incoming windows contain every fixture book exactly once');
+ $selected = array_map(static fn(array $row): array => array_intersect_key($row, array_flip(['id', 'revision', 'decisionId'])), array_slice($first['rows'], 0, 3));
+ $stale = $selected[0];
+ $selected[0]['revision'] = str_repeat('0', 64);
+ $batch = $inbox->reviewSelection($uid, $selected, 'review');
+ check(count($batch['applied']) === 2 && $batch['skipped'] === 1, 'batch review skips stale rows and excludes unselected books');
+ $again = $inbox->reviewSelection($uid, $selected, 'review');
+ check(!$again['applied'], 'a repeated batch cannot claim earlier decisions');
+ $later = $batch['applied'][0];
+ $inbox->decide($uid, $later['id'], $later['revision'], 'pending');
+ $inbox->decide($uid, $later['id'], $later['revision'], 'done');
+ $undo = $inbox->reviewSelection($uid, $batch['applied'], 'undo');
+ check(count($undo['applied']) === 1 && $undo['skipped'] === 1, 'batch Undo preserves a later decision on the same book revision');
+ check(count($inbox->page($uid, 0, 'done')['rows']) === 1, 'only the independently reviewed row stays Done');
+ check(!$inbox->reviewSelection('library-outsider', [$stale], 'review')['applied'], 'a foreign owner cannot change the reviewed selection');
+ $lists = service('PersonalListService');
+ $before = count($lists->lists($uid));
+ try {
+     $lists->createWithBook($uid, 'Missing book', '', 2147483647);
+     throw new RuntimeException('Unexpected list creation');
+ } catch (OutOfBoundsException) {}
+ check(count($lists->lists($uid)) === $before, 'failed first-book insertion rolls back the list');
+ $created = $lists->createWithBook($uid, 'First book', '', $stale['id']);
+ check($lists->page($uid, $created['id'])['total'] === 1, 'the first book is added at list creation');
+ $lists->delete($uid, $created['id'], $created['revision']);
  // The newest twenty plus these two disjoint shelves span more than one hydration batch.
  $ids = array_column(array_merge($first['rows'], $second['rows']), 'id');
  foreach (array_slice($ids, 20) as $index => $id) {
