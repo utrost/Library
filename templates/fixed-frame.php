@@ -10,10 +10,10 @@ script('library', 'fixed-page-v2');
         <span id="total"></span>
         <button id="next" aria-label="<?php p($l->t('Next page')); ?>">›</button>
         <?php if ($_['config']['pdf']): ?>
-            <button type="button" id="bookmark-page"><?php p($l->t('Bookmark page')); ?></button>
+            <button type="button" id="bookmark-page" disabled><?php p($l->t('Bookmark page')); ?></button>
             <button id="contents" aria-expanded="false"><?php p($l->t('Contents')); ?></button>
             <button id="find" aria-expanded="false"><?php p($l->t('Find')); ?></button>
-            <button id="notes"><?php p($l->t('Bookmarks and notes')); ?></button>
+            <button id="notes" disabled><?php p($l->t('Bookmarks and notes')); ?></button>
             <button id="return-link" hidden><?php p($l->t('Return to passage')); ?></button>
         <?php endif; ?>
         <button type="button" id="reader-more" hidden aria-expanded="false"><?php p($l->t('More')); ?></button>

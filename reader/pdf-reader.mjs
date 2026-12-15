@@ -121,7 +121,9 @@ export async function openPdf(config, ui, options = {}) {
                     window.parent.postMessage({type:'library-review-web-link',url:url.href},location.origin)
                 }
             }
-            const [x1,y1,x2,y2] = viewport.convertToViewportRectangle(annotation.rect)
+            const [left,bottom,right,top] = annotation.rect
+            const [x1,y1] = viewport.convertToViewportPoint(left,bottom)
+            const [x2,y2] = viewport.convertToViewportPoint(right,top)
             if (![x1,y1,x2,y2].every(Number.isFinite)) continue
             link.className = 'fixed-pdf-link'
             Object.assign(link.style, {left:Math.min(x1,x2)+'px',top:Math.min(y1,y2)+'px',

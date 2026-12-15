@@ -81,4 +81,5 @@ dialog.reader-tools-dialog:not([open]) {display:none}
 }
 
 #reader-web-link { max-width:min(32rem,90vw); padding:1rem; overflow-wrap:anywhere; color:var(--color-main-text); background:var(--color-main-background); }
+#reader-web-link:not([open]) { display:none; }
 #reader-web-link::backdrop { background:#0006; }
