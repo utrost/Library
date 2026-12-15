@@ -90,8 +90,9 @@ async function decide(row,action){
     await refresh()
     if (['keep','replace','restore'].includes(action)) emit('copy-updated')
     if (action==='replace' && batch.value.rows.find(candidate=>candidate.id===row.id)?.status==='replaced') {
-      const next=batch.value.rows.find(candidate=>Number(candidate.item_id)>Number(row.item_id) && ['ready','review','attention'].includes(candidate.status))
-      if (next) await decide(next,'review')
+      const {task,page: nextPage}=await api('next-review',{batch:batch.value.batch,item:Number(row.item_id)})
+      if (task && nextPage!==page.value) await show(batch.value.batch,nextPage)
+      if (task) await decide({id:task},'review')
     }
   }
 }
