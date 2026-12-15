@@ -366,6 +366,7 @@ export function readingTools(config, reader) {
     launcher.onclick=()=>{
         selected=reader.selection()
         version=null; importedPreview=null; message.textContent=''; invalidate()
+        saved.replaceChildren()
         panel.showModal()
         void load()
     }
