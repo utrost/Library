@@ -98,7 +98,7 @@ for (const selected of [true,false]) {
         body:new URLSearchParams({chapter:'0',block:'0',fraction:'0',revision:'x',version:'x'})})).status,{url,scope})
       expect(denied).toBe(404)
       await page.goto('/apps/library/?home=1')
-      await expect(page.locator('.library-home-card a[href*="/shares/'+grant+'/books/'+item+'"]')).toHaveCount(0)
+      await expect(page.locator('.library-home-card a.library-cover-read[href*="/items/'+item+'/read"][href*="grant='+grant+'"]')).toHaveCount(0)
       return
     }
     await page.setViewportSize({width:360,height:720})
@@ -123,8 +123,8 @@ for (const selected of [true,false]) {
     await page.getByRole('link',{name:'Back to results'}).click()
     await expect(page).toHaveURL(url=>url.pathname.endsWith('/shares/'+grant) && url.searchParams.get('search')==='Reader')
     await page.goto('/apps/library/?home=1')
-    const card=page.locator('.library-home-card').filter({has:page.locator('a[href*="/shares/'+grant+'/books/'+item+'"]')})
-    await expect(card.getByRole('link',{name:'Resume reading'})).toHaveAttribute('href',new RegExp('grant='+grant))
+    const card=page.locator('.library-home-card').filter({has:page.locator('a.library-cover-read[href*="/items/'+item+'/read"][href*="grant='+grant+'"]')})
+    await expect(card.getByRole('link',{name:'Resume in Library'})).toHaveAttribute('href',new RegExp('grant='+grant))
     await card.locator('.library-cover-title-button').click()
     const activity=page.locator('.library-reading-activity').filter({hasText:'Library reader'})
     await expect(activity).toContainText('Library reader')

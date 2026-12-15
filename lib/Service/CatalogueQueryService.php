@@ -97,13 +97,14 @@ final class CatalogueQueryService {
      * does not call queryCatalogue(), so Home never builds catalogue totals/facets or
      * reads a catalogue page as a source for recommendations.
      *
-     * @return array{continueReading:array<int, array<string, mixed>>,recentlyAdded:array<int, array<string, mixed>>}
+     * @return array{continueReading:array<int, array<string, mixed>>,recentlyOpened:array<int, array<string, mixed>>,recentlyAdded:array<int, array<string, mixed>>}
      */
     public function homeRows(string $userId, int $rowLimit = 8): array {
         $rowLimit = max(1, min(12, $rowLimit));
 
         return [
-            'continueReading' => $this->continueReadingRows($userId, $rowLimit),
+            'continueReading' => array_values($this->checkpointRows($userId, $rowLimit)),
+            'recentlyOpened' => $this->recentlyOpenedRows($userId, $rowLimit),
             'recentlyAdded' => $this->recentlyAddedRows($userId, $rowLimit),
         ];
     }
@@ -111,12 +112,24 @@ final class CatalogueQueryService {
     /** Fetch the Dashboard row without reading the Home page's recently added books. */
     public function continueReadingRows(string $userId, int $rowLimit): array {
         $rowLimit = max(1, min(12, $rowLimit));
+        $continue = $this->checkpointRows($userId, $rowLimit);
+        if (count($continue) < $rowLimit) {
+            $continue += array_column($this->recentlyOpenedRows($userId, $rowLimit), null, 'id');
+        }
+        return array_slice(array_values($continue), 0, $rowLimit);
+    }
+
+    private function recentlyOpenedRows(string $userId, int $rowLimit): array {
         $continueQuery = $this->catalogueQueryBuilder($userId, []);
         $continueQuery->andWhere($continueQuery->expr()->isNotNull('i.last_opened_at'))
             ->andWhere($continueQuery->expr()->gt('i.last_opened_at', $continueQuery->createNamedParameter(0)))
             ->orderBy('i.last_opened_at', 'DESC')
             ->addOrderBy('i.id', 'DESC');
 
+        return $this->fetchBoundedCatalogueRows($continueQuery, $rowLimit, $userId);
+    }
+
+    private function checkpointRows(string $userId, int $rowLimit): array {
         $activity = $this->readingActivity?->recent($userId, $rowLimit) ?? [];
         $continue = [];
         if ($activity) {
@@ -129,14 +142,7 @@ final class CatalogueQueryService {
                 if ($card !== null) $continue[$id] = $card + ['readingActivity' => $state];
             }
         }
-        if (count($continue) < $rowLimit) {
-            foreach ($this->fetchBoundedCatalogueRows($continueQuery, $rowLimit, $userId) as $item) {
-                $continue[$item['id']] ??= $item;
-                if (count($continue) >= $rowLimit) break;
-            }
-        }
-
-        return array_values($continue);
+        return $continue;
     }
 
     private function recentlyAddedRows(string $userId, int $limit): array {

@@ -59,8 +59,10 @@ final class FixedReaderController extends Controller {
         try {
             $lease = $this->sources->lease($this->uid(), $itemId, $grant);
             $back = $grant ? $this->urls->linkToRoute('library.page.index', ['share' => $grant]) : $this->urls->linkToRoute('library.page.index');
+            $returnPaths = [parse_url($back, PHP_URL_PATH)];
+            if ($grant > 0) $returnPaths[] = parse_url($this->urls->linkToRoute('library.root_share.show', ['grantId' => $grant]), PHP_URL_PATH);
             if (str_starts_with($readerReturnTo, '/') && !str_starts_with($readerReturnTo, '//') && strlen($readerReturnTo) <= 4096
-                && !preg_match('/[[:cntrl:]\\\\]/', $readerReturnTo) && parse_url($readerReturnTo, PHP_URL_PATH) === parse_url($back, PHP_URL_PATH)) $back = $readerReturnTo;
+                && !preg_match('/[[:cntrl:]\\\\]/', $readerReturnTo) && in_array(parse_url($readerReturnTo, PHP_URL_PATH), $returnPaths, true)) $back = $readerReturnTo;
             $uid = $this->uid();
             $shared = $grant ? $this->sharing->visibleGrant($uid, $grant) : null;
             if ($grant && $shared === null) throw new NotFoundException();
@@ -87,8 +89,9 @@ final class FixedReaderController extends Controller {
                 'tools'=>$this->urls->linkToRoute('library.reader_tools.marks',['itemId'=>$itemId,'grant'=>$grant]),
                 'workspace'=>$this->urls->linkToRoute('library.reader_tools.workspace'),
                 'userKey'=>hash('sha256',$uid),'item'=>$itemId,'grant'=>$grant,
-                'module'=>$this->urls->linkTo('library', 'reader/fixed-v2.mjs').'?v=7'];
+                'module'=>$this->urls->linkTo('library', 'reader/fixed-v2.mjs').'?v=9'];
             if ($grant===0 && \OCA\Library\Reader\ReaderSource::supports($file)) {
+                $params['nativeFile']=parse_url($this->urls->getAbsoluteURL('/f/'.$file->getId()),PHP_URL_PATH);
                 $params['download']=$this->files->getDownloadUrl($uid,$this->root->getUserFolder($uid)->getRelativePath($file->getPath()));
             }
             foreach (['bytes','index','page','position','marks','saveMarks'] as $action) {

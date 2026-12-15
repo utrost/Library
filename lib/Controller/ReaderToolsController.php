@@ -101,6 +101,12 @@ final class ReaderToolsController extends Controller {
 
     #[NoAdminRequired]
     #[NoCSRFRequired]
+    public function handoff(int $itemId): JSONResponse {
+        return $this->response(fn()=>$this->exchange->handoff($this->uid(),$itemId));
+    }
+
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
     public function places(int $itemId,string $revision): JSONResponse {
         return $this->response(fn()=>$this->exchange->places($this->uid(),$itemId,$revision));
     }

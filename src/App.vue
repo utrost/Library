@@ -518,6 +518,7 @@ const shelvesUrl = computed(() => safeNavigationUrl(catalogueState.shelvesUrl, `
 const reviewUrl = computed(() => safeNavigationUrl(catalogueState.reviewUrl || catalogueState.scannerConflictReviewUrl, navigationFallbacks.review))
 const reviewActive = computed(() => Object.entries(reviewFilterValues).some(([key, value]) => activeFilters[key] === value))
 const reviewCount = computed(() => reviewQueueDefinitions.reduce((total, queue) => total + Number(smartViewCounts.value[queue.countKey] || 0), 0))
+const continueOnly = new URLSearchParams(location.search).get('continue') === '1'
 const isHome = computed(() => catalogueState.surface === 'home')
 const isShelves = computed(() => catalogueState.surface === 'shelves')
 const isDuplicates = computed(() => catalogueState.surface === 'duplicates')
@@ -541,10 +542,10 @@ function openCollectionsFromHash() { if (window.location.hash === '#library-coll
 onMounted(() => window.addEventListener('hashchange', openCollectionsFromHash))
 onBeforeUnmount(() => window.removeEventListener('hashchange', openCollectionsFromHash))
 const catalogueNavigation = computed(() => [
-  { key: 'home', name: t('library', 'Home'), href: homeUrl.value, active: isHome.value },
+  { key: 'home', name: t('library', 'Home'), href: homeUrl.value, active: isHome.value && !continueOnly },
   { key: 'all', name: t('library', 'All publications'), href: catalogueRootUrl.value, active: allPublicationsActive.value },
   { key: 'starred', name: t('library', 'Favorites'), href: `${catalogueRootUrl.value}?starred=1`, active: activeFilters.starred === '1' },
-  { key: 'continue', name: t('library', 'Continue reading'), href: `${catalogueRootUrl.value}?recentlyOpened=1&sort=lastOpened`, active: activeFilters.recentlyOpened === '1' },
+  { key: 'continue', name: t('library', 'Continue reading'), href: catalogueRootUrl.value + '?home=1&continue=1', active: isHome.value && continueOnly },
   { key: 'shelves', name: t('library', 'Shelves'), href: shelvesUrl.value, active: isShelves.value || Boolean(activeFilters.shelf || activeFilters.share) },
   { key: 'collections', name: t('library', 'Collections'), href: `${catalogueRootUrl.value}#library-collections`, active: false },
 ])
@@ -902,6 +903,8 @@ const batchHiddenFilters = computed(() => Object.entries(canonicalReviewFilters(
   .filter(([_key, value]) => String(value || '').trim() !== '')
   .map(([key, value]) => ({ key, value })))
 const reviewHiddenFilters = computed(() => batchHiddenFilters.value.filter(({ key, value }) => key !== 'q' && !(key === 'sort' && value === 'title')))
+const savedReading = computed(() => homeRows.value.continueReading.filter(book => book.readingActivity))
+const recentReading = computed(() => (homeRows.value.recentlyOpened || homeRows.value.continueReading).filter(book => !savedReading.value.some(saved => saved.id === book.id)).slice(0, 12))
 const homeRows = computed(() => catalogueState.homeRows || { continueReading: [], recentlyAdded: [] })
 const homeShelves = computed(() => catalogueState.homeShelves || [])
 const shelfSummaries = computed(() => catalogueState.shelfSummaries || [])
@@ -2524,9 +2527,9 @@ async function toggleStar(item, event) {
   <main v-else-if="isHome" id="library-home" class="library-panel library-home" aria-labelledby="library-home-heading">
     <header class="library-home-header">
       <p class="library-muted library-catalogue-eyebrow">{{ t('library', 'Your library') }}</p>
-      <h2 id="library-home-heading">{{ t('library', 'Home') }}</h2>
+      <h2 id="library-home-heading">{{ continueOnly ? t('library','Continue reading') : t('library', 'Home') }}</h2>
     </header>
-    <section v-if="savedCollections.some(row => row.pinned)">
+    <section v-if="!continueOnly && savedCollections.some(row => row.pinned)">
       <h2>{{ t('library', 'Pinned collections') }}</h2>
       <ul><li v-for="collection in savedCollections.filter(row => row.pinned)" :key="collection.id">
         <a :href="savedCollectionUrl(collection.filters)">{{ collection.name }}</a>
@@ -2534,7 +2537,7 @@ async function toggleStar(item, event) {
       </li></ul>
       <p v-if="pinError" role="alert">{{ pinError }}</p>
     </section>
-    <HomeDashboard :request-token="requestToken" :settings-url="settingsUrl" />
+
 
 
     <aside v-if="resettableFilterChips.length > 0" class="library-active-filter-callout" :aria-label="t('library', 'Active catalogue filters')">
@@ -2545,17 +2548,28 @@ async function toggleStar(item, event) {
       <p class="library-empty-actions"><a class="button primary library-filter-callout-view" :href="activeFilterCalloutUrl">{{ t('library', 'View filtered catalogue') }}</a><a class="button secondary" :href="clearAllFiltersUrl()" @click.prevent="clearAllFilters">{{ t('library', 'Clear all') }}</a></p>
     </aside>
     <section class="library-home-row" aria-labelledby="library-continue-heading">
-      <header><div><h3 id="library-continue-heading"><LabelHelp :text="t('library', 'Pick up publications you opened recently.')">{{ t('library', 'Continue reading') }}</LabelHelp></h3></div><a :href="`${catalogueRootUrl}?recentlyOpened=1&sort=lastOpened`">{{ t('library', 'View all') }}</a></header>
-      <div v-if="homeRows.continueReading.length" class="library-home-card-row">
-        <article v-for="item in homeRows.continueReading" :key="`continue-${item.id}`" class="library-cover-card library-home-card">
+      <header><div><h3 id="library-continue-heading"><LabelHelp :text="t('library', 'Your saved reading places will appear here.')">{{ t('library', 'Continue reading') }}</LabelHelp></h3></div></header>
+      <div v-if="savedReading.length" class="library-home-card-row">
+        <article v-for="item in savedReading" :key="`continue-${item.id}`" class="library-cover-card library-home-card">
           <a class="library-cover-link" :href="detailsLink(item.detailsUrl)" :aria-label="`${t('library', 'Details')}: ${item.title}`"><CatalogueCover :src="catalogueCoverUrl(item.coverUrl)" /></a>
-          <div class="library-cover-summary"><h4><a class="library-cover-title-button" :href="detailsLink(item.detailsUrl)"><bdi dir="auto">{{ item.title }}</bdi></a></h4><p v-if="item.creators" class="library-cover-creator"><bdi dir="auto">{{ item.displayCreators ?? item.creators }}</bdi></p><p v-if="item.readingActivity" class="library-muted">{{ item.readingActivity.reader }} · {{ item.readingActivity.summary }}<template v-if="item.readingActivity.paired"> · {{ t('library', 'Resume in KOReader') }}</template><template v-if="item.readingActivity.receivedAt"> · {{ new Date(item.readingActivity.receivedAt * 1000).toLocaleString() }}</template><template v-if="item.readingActivity.device"> · {{ t('library', 'Device {device}', { device: item.readingActivity.device }) }}</template><template v-if="!item.readingActivity.sameRevision"> · {{ t('library', 'Earlier file revision') }}</template></p><p v-else class="library-muted">{{ t('library', 'Recently opened') }}</p><a class="library-cover-read" :href="item.readingActivity?.resumeUrl || item.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(item, $event)">{{ item.readingActivity?.resumeUrl ? t('library', 'Resume reading') : t('library', 'Open') }}</a></div>
+          <div class="library-cover-summary"><h4><a class="library-cover-title-button" :href="detailsLink(item.detailsUrl)"><bdi dir="auto">{{ item.title }}</bdi></a></h4><p v-if="item.creators" class="library-cover-creator"><bdi dir="auto">{{ item.displayCreators ?? item.creators }}</bdi></p><p v-if="item.readingActivity" class="library-muted">{{ item.readingActivity.reader }} · {{ item.readingActivity.summary }}<template v-if="item.readingActivity.paired"> · {{ t('library', 'Resume in KOReader') }}</template><template v-if="item.readingActivity.receivedAt"> · {{ new Date(item.readingActivity.receivedAt * 1000).toLocaleString() }}</template><template v-if="item.readingActivity.device"> · {{ t('library', 'Device {device}', { device: item.readingActivity.device }) }}</template><template v-if="!item.readingActivity.sameRevision"> · {{ t('library', 'Earlier file revision') }}</template></p><p v-else class="library-muted">{{ t('library', 'Recently opened') }}</p><a class="library-cover-read" :href="item.readingActivity.resumeUrl || detailsLink(item.detailsUrl)" target="_blank" rel="noopener">{{ item.readingActivity.resumeUrl ? t('library','Resume in Library') : item.readingActivity.reader === 'KOReader' ? t('library','KOReader progress sync') : t('library','Reading history') }}</a></div>
         </article>
       </div>
-      <p v-else class="library-muted library-home-row-empty">{{ t('library', 'Publications you open will appear here.') }}</p>
+      <p v-else class="library-muted library-home-row-empty">{{ t('library','Your saved reading places will appear here.') }}</p>
     </section>
 
-    <section class="library-home-row" aria-labelledby="library-home-shelves-heading">
+    <section class="library-home-row" v-if="recentReading.length">
+      <header><h3>{{ t('library','Recently opened') }}</h3><a :href="`${catalogueRootUrl}?recentlyOpened=1&sort=lastOpened`">{{ t('library', 'View all') }}</a></header>
+      <div class="library-home-card-row">
+        <article class="library-home-card library-cover-card" v-for="book in recentReading" :key="book.id">
+          <a class="library-cover-link" :aria-label="t('library','Details')+': '+book.title" :href="detailsLink(book.detailsUrl)"><CatalogueCover :src="catalogueCoverUrl(book.coverUrl)" /></a>
+          <a :href="detailsLink(book.detailsUrl)">{{ book.title }}</a>
+          <a v-if="book.downloadUrl && !['epub','pdf','cbz','cbr','cb7'].includes(book.extension?.toLowerCase())" :href="book.downloadUrl" download>{{ t('library','Download for reader') }}</a>
+        </article>
+      </div>
+    </section>
+    <HomeDashboard v-if="!continueOnly" :request-token="requestToken" :settings-url="settingsUrl" />
+    <section v-if="!continueOnly" class="library-home-row" aria-labelledby="library-home-shelves-heading">
       <header><div><h3 id="library-home-shelves-heading"><LabelHelp :text="t('library', 'Browse the folders that organize your publications.')">{{ t('library', 'Shelves') }}</LabelHelp></h3></div><a :href="shelvesUrl">{{ t('library', 'View all') }}</a></header>
       <nav v-if="homeShelves.length" class="library-home-shelves" :aria-label="t('library', 'Shelves')"><a v-for="shelf in homeShelves" :key="shelf.id || shelf.shelf" :href="shelf.url"><strong><bdi dir="auto">{{ shelf.shelf }}</bdi></strong><span v-if="shelf.grant">{{ t('library', 'Shared read-only by {owner}', { owner: shelf.owner }) }}</span><span v-else>{{ n('library', '%n item', '%n items', Number(shelf.itemCount || 0)) }}</span></a></nav>
       <p v-else-if="landingHydrationState.loading" class="library-operation-loading" role="status"><span class="library-inline-spinner" aria-hidden="true"></span>{{ t('library', 'Loading shelves…') }}</p>

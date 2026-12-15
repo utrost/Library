@@ -3,7 +3,7 @@
         const frame=document.querySelector('#fixed-reader-shell iframe')
         if (frame) {
             const followCitation=()=>{
-                if (location.hash.startsWith('#library-place=') && location.hash.length<=8192) {
+                if ((location.hash.startsWith('#library-place=') && location.hash.length<=8192) || /^#rustreader-resume=[a-f0-9]{64}$/.test(location.hash) || location.hash==='#import-rustreader') {
                     const target=new URL(frame.src)
                     target.hash=location.hash
                     if (target.href!==frame.src) frame.src=target.href
@@ -15,6 +15,12 @@
             // destination in the parent and keep arbitrary URLs outside this channel.
             window.addEventListener('message',event=>{
                 const m=event.data
+                if (event.origin===location.origin && event.source===frame.contentWindow && m?.type==='library-native-handoff'
+                    && location.protocol==='https:' && /^[1-9]\d{0,18}$/.test(m.file) && /^[a-f0-9]{64}$/.test(m.generation)) {
+                    const path=OC.generateUrl('/f/{id}',{id:m.file})
+                    location.assign('rustreader://'+location.host+path+'#resume='+m.generation)
+                    return
+                }
                 if (event.origin!==location.origin || event.source!==frame.contentWindow || m?.type!=='library-switch-book'
                     || !Number.isSafeInteger(m.item) || m.item<1 || !Number.isSafeInteger(m.grant) || m.grant<0
                     || !['read','fixed'].includes(m.reader)) return
