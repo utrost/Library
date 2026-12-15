@@ -185,6 +185,7 @@ for (const suffix of ['', ' @mobile']) test('fixed raster pages fit, zoom and re
   await expect(spread).toBeVisible()
   const fit = await spread.boundingBox()
   expect(fit!.width).toBeGreaterThan(fit!.height)
+  if (await more.isVisible() && await more.getAttribute('aria-expanded') === 'false') await more.click()
   await page.getByLabel('Page zoom').selectOption('2')
   await expect.poll(async () => (await spread.boundingBox())!.width).toBeGreaterThan(fit!.width * 1.8)
   await expect(view).toHaveAttribute('data-chapter','1')
