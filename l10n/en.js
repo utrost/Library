@@ -997,7 +997,6 @@ OC.L10N.register(
         "Personal / display": "Personal / display",
         "Personal lists": "Personal lists",
         "Personal rating": "Personal rating",
-        "Pick up publications you opened recently.": "Pick up publications you opened recently.",
         "Placeholder cover": "Placeholder cover",
         "Placeholder covers": "Placeholder covers",
         "Please wait…": "Please wait…",

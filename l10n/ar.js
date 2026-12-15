@@ -753,7 +753,6 @@ OC.L10N.register(
         "Personal / display": "الشخصي / العرض",
         "Personal lists": "القوائم الشخصية",
         "Personal rating": "التقييم الشخصي",
-        "Pick up publications you opened recently.": "تابع قراءة المنشورات التي فتحتها مؤخرًا.",
         "Placeholder cover": "غلاف العنصر النائب",
         "Placeholder covers": "أغطية العناصر النائبة",
         "Please wait…": "يرجى الانتظار…",
