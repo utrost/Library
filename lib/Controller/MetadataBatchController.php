@@ -16,6 +16,14 @@ final class MetadataBatchController extends Controller {
     #[NoAdminRequired]
     public function index(): JSONResponse { return $this->respond(fn($uid)=>['options'=>$this->batches->options($uid),'jobs'=>$this->batches->history($uid)]); }
     #[NoAdminRequired]
+    public function shelfOptions(string $shelf): JSONResponse { return $this->respond(fn($uid)=>$this->batches->shelfOptions($uid,$shelf)); }
+    #[NoAdminRequired]
+    public function shelfStart(int $root,string $strategy,string $requestId,string $policy='missing'): JSONResponse { return $this->respond(fn($uid)=>$this->batches->createShelf($uid,$root,$strategy,$requestId,$policy)); }
+    #[NoAdminRequired]
+    public function shelfControl(string $id,string $action): JSONResponse { return $this->respond(fn($uid)=>$this->batches->controlShelf($uid,$id,$action)); }
+    #[NoAdminRequired]
+    public function shelfStatus(string $id): JSONResponse { return $this->respond(fn($uid)=>$this->batches->shelfSummary($uid,$id)); }
+    #[NoAdminRequired]
     public function create(): JSONResponse { return $this->respond(fn($uid)=>$this->batches->create($uid,$this->list('ids'),$this->text('provider'),$this->list('fields'),$this->text('policy'),$this->text('requestId') ?: null,'batch',$this->text('historyFilter') ?: 'all')); }
     #[NoAdminRequired]
     public function show(string $id): JSONResponse { return $this->respond(fn($uid)=>$this->batches->get($uid,$id)); }

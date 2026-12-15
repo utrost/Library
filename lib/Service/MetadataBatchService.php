@@ -62,9 +62,7 @@ final class MetadataBatchService {
                     return $this->present($existing);
                 }
             }
-            $q=$this->db->getQueryBuilder();
-            $r=$q->select('status')->from('library_lookup_jobs')->where($q->expr()->eq('user_id',$q->createNamedParameter($uid)))->andWhere($q->expr()->gt('expires_at',$q->createNamedParameter(time())))->executeQuery();
-            $history=$r->fetchAll(); $r->closeCursor();
+            $history=$this->history($uid);
             if (count($history)>=100 || count(array_filter($history,static fn($job)=>$job['status']!=='archived'))>=20 || count(array_filter($history,static fn($job)=>in_array($job['status'],['running','paused'],true)))>=2) throw new \DomainException('job_limit');
             $rows = [];
             foreach (array_values(array_unique($ids)) as $id) {
@@ -92,14 +90,102 @@ final class MetadataBatchService {
         } finally { $this->locks->releaseLock($lock,ILockingProvider::LOCK_EXCLUSIVE); }
     }
 
+    public function shelfOptions(string $uid,string $label): array {
+        return $this->db->executeQuery("SELECT r.id,r.path,(SELECT COUNT(*) FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id AND i.user_id=f.user_id WHERE f.root_id=r.id AND f.user_id=r.user_id AND i.marked_for_deletion_at IS NULL) AS books FROM *PREFIX*library_roots r WHERE r.user_id=? AND r.enabled=1 AND COALESCE(NULLIF(r.label,''),r.path)=? ORDER BY r.id",[$uid,$label])->fetchAll();
+    }
+
+    /** Freeze owner/file identities before any provider request. Each worker checkpoint stays bounded. */
+    public function createShelf(string $uid, int $root, string $strategy, string $requestId, string $policy='missing'): array {
+        if (!in_array($policy,['missing','review'],true) || !in_array($strategy,['gaps','compare'],true) || !preg_match('/^[a-f0-9]{32}$/D',$requestId)
+            || array_diff(['loc','googlebooks'],$this->options($uid)['providers'])) throw new \InvalidArgumentException('invalid_setup');
+        $lock = hash('sha256','library-lookup-create:'.$uid);
+        $this->locks->acquireLock($lock,ILockingProvider::LOCK_EXCLUSIVE);
+        try {
+            try { $existing = $this->read($uid,$requestId); } catch (\OutOfBoundsException) { $existing=null; }
+            if ($existing) {
+                if (($existing['payload']['shelfRoot'] ?? null)!==$root || ($existing['payload']['strategy'] ?? '')!==$strategy || $existing['payload']['policy']!==$policy) throw new \DomainException('request_changed');
+                return $this->shelfSummary($uid,$requestId);
+            }
+            $history=$this->history($uid);
+            if (count($history)>=100 || count(array_filter($history,static fn($j)=>$j['status']!=='archived'))>=20
+                || count(array_filter($history,static fn($j)=>in_array($j['status'],['running','paused'],true)))>=2) throw new \DomainException('job_limit');
+            $books=$this->db->executeQuery('SELECT i.id,i.title,f.id AS source FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id JOIN *PREFIX*library_roots r ON r.id=f.root_id AND r.user_id=f.user_id WHERE i.user_id=? AND r.id=? AND r.enabled=1 AND i.marked_for_deletion_at IS NULL ORDER BY i.id LIMIT 1001',[$uid,$root])->fetchAll();
+            if (!$books) throw new \DomainException('no_eligible_books');
+            if (count($books)>1000) throw new \DomainException('shelf_limit');
+            $this->transaction(function() use ($books,$requestId,$uid,$root,$strategy,$policy) {
+                $now=time();
+                foreach (array_chunk($books,20) as $index=>$chunk) {
+                    $rows=[];
+                    foreach ($chunk as $book) $rows[]=['id'=>(int)$book['id'],'source'=>(int)$book['source'],'shelfRoot'=>$root,'title'=>$book['title'],
+                        'status'=>'queued','phase'=>'prepare','attempts'=>0,'retryAt'=>0,'reviewVersion'=>0,'provider'=>'loc','results'=>[],'selected'=>[],'before'=>[],'query'=>[]];
+                    $payload=['mode'=>'shelf','shelfRoot'=>$root,'strategy'=>$strategy,'provider'=>'loc','fields'=>self::SHELF_FIELDS,'policy'=>$policy,'rows'=>$rows];
+                    $id=$index===0 ? $requestId : bin2hex(random_bytes(16));
+                    $this->db->executeStatement('INSERT INTO *PREFIX*library_lookup_jobs (id,user_id,status,created_at,expires_at,wake_at,lease_until,lease_token,payload,shelf_parent) VALUES (?,?,?,?,?,?,?,?,?,?)',
+                        [$id,$uid,'running',$now,$now+2592000,0,0,'',json_encode($payload,JSON_THROW_ON_ERROR),$requestId]);
+                }
+            });
+            $this->workQueue?->wake('MetadataLookupJob');
+            return $this->shelfSummary($uid,$requestId);
+        } finally { $this->locks->releaseLock($lock,ILockingProvider::LOCK_EXCLUSIVE); }
+    }
+
+    private const SHELF_FIELDS=['subtitle','publisher','publicationDate','description','subjects','classifications','language'];
+    public function shelfSummary(string $uid, string $parent): array {
+        $result=$this->db->executeQuery('SELECT id,status,payload FROM *PREFIX*library_lookup_jobs WHERE user_id=? AND shelf_parent=? AND expires_at>? ORDER BY created_at,id',[$uid,$parent,time()]);
+        $rows=[]; $counts=[]; $states=[];
+        while ($part=$result->fetch()) {
+            $states[]=$part['status'];
+            $payload=json_decode($part['payload'],true,64,JSON_THROW_ON_ERROR);
+            foreach ($payload['rows'] as $row) {
+                $state=$row['status'];
+                if ($state==='ready') $state=$row['selected'] ? 'selected' : 'review';
+                $counts[$state]=($counts[$state] ?? 0)+1;
+                $rows[]=['id'=>$row['id'],'title'=>$row['title'],'status'=>$state,'part'=>$part['id'],'reviewVersion'=>$row['reviewVersion'],'fileId'=>$row['receipt']['fileId'] ?? null];
+            }
+        }
+        $result->closeCursor();
+        if (!$rows) throw new \OutOfBoundsException();
+        $fileIds=array_values(array_filter(array_column($rows,'fileId')));
+        $files=[];
+        foreach (array_chunk($fileIds,100) as $chunk) $files+=$this->files()->states($uid,$chunk);
+        foreach ($rows as &$row) {
+            $row['fileStatus']=$files[$row['fileId']]['status'] ?? null;
+            unset($row['fileId']);
+        }
+        return ['id'=>$parent,'rows'=>$rows,'counts'=>$counts,'states'=>array_values(array_unique($states))];
+    }
+
+    public function controlShelf(string $uid,string $parent,string $action): array {
+        if (!in_array($action,['pause','resume','cancel','delete'],true)) throw new \InvalidArgumentException();
+        $parts=$this->db->executeQuery('SELECT id,status FROM *PREFIX*library_lookup_jobs WHERE user_id=? AND shelf_parent=? ORDER BY id',[$uid,$parent])->fetchAll();
+        if (!$parts) throw new \OutOfBoundsException();
+        foreach ($parts as $part) {
+            if ($action==='delete' || ($action==='pause' && $part['status']==='running')
+                || ($action==='resume' && $part['status']==='paused') || ($action==='cancel' && in_array($part['status'],['running','paused'],true))) {
+                if ($action==='delete' && $part['status']==='archived') continue;
+                $this->control($uid,$part['id'],$action);
+            }
+        }
+        try { return $this->shelfSummary($uid,$parent); } catch (\OutOfBoundsException) { return ['deleted'=>true]; }
+    }
+
     public function history(string $uid): array {
         $this->expire();
-        $q=$this->db->getQueryBuilder();
-        $r=$q->select('id','status','created_at','expires_at')->from('library_lookup_jobs')
-            ->where($q->expr()->eq('user_id',$q->createNamedParameter($uid)))
-            ->andWhere($q->expr()->gt('expires_at',$q->createNamedParameter(time())))
-            ->orderBy('created_at','DESC')->addOrderBy('id','DESC')->setMaxResults(100)->executeQuery();
-        $rows=$r->fetchAll(); $r->closeCursor(); return $rows;
+        return self::logicalRuns($this->db,$uid);
+    }
+
+    /** Settings and review history count a shelf once, even when its worker checkpoints finish at different times. */
+    public static function logicalRuns(IDBConnection $db,string $uid): array {
+        $priority=['archived'=>0,'cancelled'=>1,'review'=>2,'paused'=>3,'running'=>4];
+        $records=$db->executeQuery('SELECT id,status,created_at,expires_at,shelf_parent FROM *PREFIX*library_lookup_jobs WHERE user_id=? AND expires_at>? ORDER BY created_at DESC,id DESC',[$uid,time()]);
+        $groups=[];
+        while ($row=$records->fetch()) {
+            $id=$row['shelf_parent'] ?: $row['id'];
+            if (!isset($groups[$id])) $groups[$id]=array_merge($row,['id'=>$id]);
+            if (($priority[$row['status']] ?? 0)>($priority[$groups[$id]['status']] ?? 0)) $groups[$id]['status']=$row['status'];
+        }
+        $records->closeCursor();
+        return array_values($groups);
     }
     public function get(string $uid,string $id): array { $this->expire(); return $this->present($this->read($uid,$id)); }
 
@@ -129,14 +215,24 @@ final class MetadataBatchService {
         [$job,$index,$row]=$work;
         $result=null; $error=null; $retryAfter=0; $exhausted=false;
         try {
-            $this->assertCurrent($job['user_id'],$row);
-            $provider=$this->adapter($row['provider'] ?? $job['payload']['provider']);
-            $dispatches=$provider->requestCount();
-            $result=match ($row['phase']) {
-                'search' => (new ProviderHistory($this->db))->search($job['user_id'],$row['id'],$row['provider'],$row['query'],$provider,$row['bookQuery'] ?? null),
-                'editions' => $this->openLibrary->editions($job['user_id'],$row['editionWorkId'],$row['editionOffset']),
-                default => $provider->edition($job['user_id'],$row['editionId']),
-            };
+            if ($row['phase']==='prepare') {
+                $uid=$job['user_id'];
+                $item=$this->items->findItem($uid,$row['id']);
+                $root=$this->db->executeQuery('SELECT root_id FROM *PREFIX*library_files WHERE user_id=? AND id=?',[$uid,$row['source']])->fetchOne();
+                if (!$item || !empty($item['markedForDeletionAt']) || (int)$item['libraryFileId']!==$row['source'] || (int)$root!==$job['payload']['shelfRoot']) throw new \OutOfBoundsException();
+                $result=['revision'=>$item['metadataRevision'],'file'=>$this->snapshots->snapshot($uid,$row['id'])['file'],
+                    'fileEligible'=>$this->writable($uid,$item,'loc'),'before'=>array_intersect_key($item,array_flip(array_merge(self::FIELDS,['identifiers']))),
+                    'query'=>ProviderHistory::queryForItem($item)];
+            } else {
+                $this->assertCurrent($job['user_id'],$row);
+                $provider=$this->adapter($row['provider'] ?? $job['payload']['provider']);
+                $dispatches=$provider->requestCount();
+                $result=match ($row['phase']) {
+                    'search' => (new ProviderHistory($this->db))->search($job['user_id'],$row['id'],$row['provider'],$row['query'],$provider,$row['bookQuery'] ?? null),
+                    'editions' => $this->openLibrary->editions($job['user_id'],$row['editionWorkId'],$row['editionOffset']),
+                    default => $provider->edition($job['user_id'],$row['editionId']),
+                };
+            }
         } catch (\Throwable $e) {
             $exhausted=$e instanceof \OCA\Library\Exception\MetadataProviderRetryException && $e->budgetExhausted;
             $retryAfter=$e instanceof \OCA\Library\Exception\MetadataProviderRetryException ? $e->retryAfter : 0;
@@ -156,6 +252,8 @@ final class MetadataBatchService {
                     $retry=in_array($error,['rate_limited','provider_unavailable'],true) && $row['attempts']<4;
                     $row['status']=$retry ? 'queued' : 'failed'; $row['error']=$error;
                     $row['retryAt']=time()+max($retryAfter,min(300,15*(2**$row['attempts'])));
+                } elseif ($row['phase']==='prepare') {
+                    $row=array_merge($row,$result,['phase'=>'search','status'=>'queued','attempts'=>0]);
                 } elseif ($row['phase']==='search') {
                     $row['results']=$result; $row['status']=$result ? 'matches' : 'no_match'; unset($row['error']);
                 } elseif ($row['phase']==='editions') {
@@ -164,6 +262,7 @@ final class MetadataBatchService {
                     (new ProviderHistory($this->db))->record($live['user_id'],$row['id'],$row['provider'],$row['query'],'edition_selected',$cached,$row['editionId'],$live['id']);
                     $row['edition']=$result; $row['status']='ready'; $row['selected']=[]; unset($row['error']);
                 }
+                if (($live['payload']['mode'] ?? '')==='shelf' && empty($row['manualProvider'])) $this->advanceShelfEvidence($live,$row);
                 $row['reviewVersion']=(int)($row['reviewVersion'] ?? 0)+1;
             }
             unset($row); $live['lease_until']=0; $live['lease_token']='';
@@ -172,6 +271,55 @@ final class MetadataBatchService {
             $this->save($live);
         }); } catch (\OutOfBoundsException) { /* expired, deleted or account removed during request */ }
         return true;
+    }
+
+    private function advanceShelfEvidence(array $job,array &$row): void {
+        if ($row['status']==='matches' && count($row['results'])===1 && ($row['results'][0]['match'] ?? '')==='isbn') {
+            $row['editionId']=$row['results'][0]['editionId'];
+            $row['phase']='edition'; $row['status']='queued'; $row['attempts']=0;
+            return;
+        }
+        if (!in_array($row['status'],['no_match','matches','ready'],true)) return;
+        $provider=$row['provider'];
+        $row['evidence'][$provider]=array_intersect_key($row,array_flip(['results','edition','editionId','status']));
+        $row['evidence'][$provider]['strong']=$this->strongMissingFields($job,$row);
+        if ($provider==='loc') {
+            $missing=array_filter(array_intersect(self::SHELF_FIELDS,self::PROVIDER_FIELDS['googlebooks']),fn($key)=>$this->emptyValue($row['before'][$key] ?? null));
+            if ($job['payload']['strategy']==='compare' || array_diff($missing,$row['evidence']['loc']['strong'])) {
+                $row['provider']='googlebooks'; $row['phase']='search'; $row['status']='queued'; $row['attempts']=0; $row['results']=[];
+                unset($row['edition'],$row['editionId']); return;
+            }
+        }
+        $base='loc';
+        if (empty($row['evidence']['loc']['edition']) && !empty($row['evidence']['googlebooks']['edition'])) $base='googlebooks';
+        elseif (empty($row['evidence']['loc']['results']) && isset($row['evidence']['googlebooks'])) $base='googlebooks';
+        $row=array_merge($row,$row['evidence'][$base],['provider'=>$base,'selected'=>[]]);
+        if ($row['status']!=='ready') return;
+        $row['selected']=$row['evidence'][$base]['strong'];
+        $other=$base==='loc' ? 'googlebooks' : 'loc';
+        $alternative=$row['evidence'][$other] ?? [];
+        foreach ($alternative['strong'] ?? [] as $field) {
+            $value=$alternative['edition']['fields'][$field];
+            $current=$row['edition']['fields'][$field] ?? null;
+            if ($this->emptyValue($current)) {
+                $row['edition']['fields'][$field]=$value;
+                $row['sources'][$field]=$other;
+                $row['selected'][]=$field;
+            } elseif ($current!==$value && $job['payload']['strategy']==='compare') {
+                $row['selected']=array_values(array_diff($row['selected'],[$field]));
+                $row['differences'][$field]=$value;
+            }
+        }
+        if ($job['payload']['strategy']==='compare' && isset($alternative['edition'])) {
+            foreach (self::SHELF_FIELDS as $field) {
+                if ($job['payload']['policy']==='missing' && !$this->emptyValue($row['before'][$field] ?? null)) continue;
+                $left=$row['evidence'][$base]['edition']['fields'][$field] ?? null;
+                $right=$alternative['edition']['fields'][$field] ?? null;
+                if (!$this->emptyValue($left) && !$this->emptyValue($right) && $left!==$right) $row['differences'][$field]=$right;
+            }
+        }
+        // Ambiguous candidates or competing values require a person's decision.
+        if (!empty($row['differences']) || (!empty($alternative['results']) && (empty($alternative['strong']) || empty($row['evidence'][$base]['strong'])))) { $row['selected']=[]; $row['needsEditionReview']=true; }
     }
 
     public function control(string $uid,string $id,string $action): array {
@@ -271,11 +419,29 @@ final class MetadataBatchService {
                 $row['phase']='editions'; $row['status']='queued'; $row['attempts']=0; $row['retryAt']=0;
                 unset($row['edition'],$row['editionId'],$row['cover'],$row['editionPage']);
                 $row['selected']=[]; $job['status']='running';
+            } elseif ($action==='field_source') {
+                $provider=$data['provider'] ?? '';
+                $field=$data['fields'][0] ?? '';
+                if ($row['status']!=='ready' || !isset($row['differences'][$field]) || !isset($row['evidence'][$provider]['edition']['fields'][$field])) throw new \DomainException('invalid_transition');
+                $this->assertCurrent($uid,$row);
+                $row['edition']['fields'][$field]=$row['evidence'][$provider]['edition']['fields'][$field];
+                if ($provider===$row['provider']) unset($row['sources'][$field]);
+                else $row['sources'][$field]=$provider;
+                $row['selected']=array_values(array_diff($row['selected'],[$field]));
+                if ($row['edition']['fields'][$field]!==$this->fieldValue($row['before'],$field)) $row['selected'][]=$field;
+            } elseif ($action==='provider_view') {
+                $provider=$data['provider'] ?? '';
+                $evidence=$row['evidence'][$provider] ?? null;
+                if (!$evidence || !in_array($row['status'],['ready','matches','no_match','failed'],true)) throw new \DomainException('invalid_transition');
+                $this->assertCurrent($uid,$row);
+                unset($row['edition'],$row['editionId'],$row['differences'],$row['sources'],$row['needsEditionReview'],$row['error']);
+                $row=array_merge($row,$evidence,['provider'=>$provider,'selected'=>[],'manualProvider'=>true]);
             } elseif ($action==='choose') {
                 if (!in_array($row['status'],['matches','ready'],true) || !is_string($data['editionId'] ?? null)
                     || !in_array($data['editionId'],array_column(array_merge($row['results'],$row['editionPage']['results'] ?? []),'editionId'),true)) throw new \InvalidArgumentException('invalid_edition');
                 if (in_array($job['status'],['cancelled','paused'],true)) throw new \DomainException('resume_required');
                 $this->assertCurrent($uid,$row);
+                $row['manualProvider']=true; unset($row['sources'],$row['differences']);
                 $row['editionId']=$data['editionId']; $row['phase']='edition'; $row['status']='queued'; $row['attempts']=0; $row['retryAt']=0;
                 unset($row['edition'],$row['cover']); $row['selected']=[]; $job['status']='running';
             } elseif ($action==='search') {
@@ -285,13 +451,17 @@ final class MetadataBatchService {
                 $query=$this->query($data);
                 $current=$this->assertCurrent($uid,$row);
                 $row['fileEligible']=$this->writable($uid,$current,$provider);
+                $row['manualProvider']=true; unset($row['evidence'],$row['sources'],$row['differences'],$row['needsEditionReview']);
                 $row['bookQuery']=ProviderHistory::queryForItem($current);
                 $row['provider']=$provider; $row['query']=$query; $row['phase']='search';
                 $row['results']=[]; $row['selected']=[]; unset($row['edition'],$row['editionId'],$row['error'],$row['cover'],$row['editionPage'],$row['editionWorkId'],$row['editionOffset']);
                 $row['status']='queued'; $row['attempts']=0; $row['retryAt']=0; $job['status']='running';
             } elseif ($action==='retry') {
                 if (!in_array($row['status'],['failed','no_match','skipped'],true) || in_array($job['status'],['cancelled','paused'],true)) throw new \DomainException('invalid_transition');
-                $this->assertCurrent($uid,$row);
+                if ($row['phase']!=='prepare') $this->assertCurrent($uid,$row);
+                if (($job['payload']['mode'] ?? '')==='shelf' && $row['status']==='no_match' && empty($row['manualProvider'])) {
+                    $row['provider']='loc'; $row['phase']='search'; unset($row['evidence']);
+                }
                 $row['status']='queued'; $row['attempts']=0; $row['retryAt']=0; unset($row['error']); $job['status']='running';
             } else throw new \InvalidArgumentException('invalid_action');
             $row['reviewVersion']=(int)($row['reviewVersion'] ?? 0)+1;
@@ -467,7 +637,18 @@ final class MetadataBatchService {
 
     private function commitChanges(string $uid,array $job,array &$row,array $current,array $changes,array $before,?array $links,bool $cover): array {
         $provider=$row['provider'] ?? $job['payload']['provider'];
+        $record=$row['edition'];
+        $editionId=$row['editionId'];
+        if (!empty($row['sources']) && !array_diff(array_keys($changes),array_keys($row['sources']))) {
+            $contributors=array_unique(array_intersect_key($row['sources'],$changes));
+            if (count($contributors)===1) {
+                $provider=reset($contributors);
+                $record=$row['evidence'][$provider]['edition'];
+                $editionId=$row['evidence'][$provider]['editionId'];
+            }
+        }
         $sources=array_fill_keys(array_keys($before),'provider:'.$provider);
+        foreach ($row['sources'] ?? [] as $field=>$source) if (isset($sources[$field])) $sources[$field]='provider:'.$source;
         $coverReceipt=null;
         if ($cover) {
             if (!isset($row['cover']) || $row['cover']['expiresAt']<=time()) throw new \DomainException('cover_expired');
@@ -487,11 +668,15 @@ final class MetadataBatchService {
         $this->items->updateItem($uid,$row['id'],$changes,$current['metadataRevision'],$links,$sources, historySource: ['operationId'=>$job['id'], 'provider'=>$provider]);
         if ($cover) $this->restoreCover($uid,$row['id'],$content,$row['cover']['image']['mime'],'provider:'.$provider);
         $after=$this->items->findItem($uid,$row['id']);
-        (new ProviderHistory($this->db))->record($uid,$row['id'],$provider,$row['query'],$before || $cover ? 'catalogue_saved' : 'no_change',false,$row['editionId'],$job['id']);
+        (new ProviderHistory($this->db))->record($uid,$row['id'],$provider,$row['query'],$before || $cover ? 'catalogue_saved' : 'no_change',false,$editionId,$job['id']);
         if (!$before && !$cover) { unset($row['receipt']); $row['status']='applied'; return $after; }
-        $row['receipt']=['version'=>1,'provider'=>$provider,'editionId'=>$row['editionId'],'url'=>$row['edition']['url'] ?? '',
+        $row['receipt']=['version'=>1,'provider'=>$provider,'editionId'=>$editionId,'url'=>$record['url'] ?? '',
             'appliedAt'=>time(),'expiresAt'=>time()+7776000,'before'=>$before,'beforeSources'=>array_intersect_key($current['fieldSources'] ?? [],$before),
             'after'=>array_intersect_key($after,$before),'afterRevision'=>$after['metadataRevision']];
+        foreach ($row['selected'] as $field) {
+            $source=$row['sources'][$field] ?? null;
+            if ($source && $source!==$provider) $row['receipt']['sources'][$field]=['provider'=>$source,'id'=>$row['evidence'][$source]['editionId'],'url'=>$row['evidence'][$source]['edition']['url']];
+        }
         if ($coverReceipt!==null) $row['receipt']['cover']=$coverReceipt+['afterRevision'=>$after['coverCacheRevision']];
         $row['status']='applied';
         return $after;
@@ -547,6 +732,8 @@ final class MetadataBatchService {
     }
 
     private function assertCurrent(string $uid,array $row,?string $revision=null,bool $lock=false): array {
+        if (isset($row['shelfRoot']) && (int)$this->db->executeQuery('SELECT root_id FROM *PREFIX*library_files WHERE user_id=? AND id=?',[$uid,$row['source']])->fetchOne() !== $row['shelfRoot']) throw new MetadataConflictException('metadata_changed');
+        if (!isset($row['revision'],$row['file'])) throw new MetadataConflictException('metadata_changed');
         $snapshot=$this->snapshots->snapshot($uid,$row['id'],$lock);
         $item=$this->items->findItem($uid,$row['id']) ?? throw new \OutOfBoundsException('not_found');
         if ($snapshot['file']!==$row['file'] || !hash_equals($revision ?? $row['revision'],$item['metadataRevision'])) {
@@ -668,7 +855,7 @@ final class MetadataBatchService {
 
     /** Deliberately narrow: one ISBN result, matching saved title/author and no known edition conflicts. */
     private function strongMissingFields(array $job,array $row): array {
-        if ($row['status']!=='ready' || count($row['results'])!==1) return [];
+        if (!empty($row['differences']) || !empty($row['needsEditionReview']) || $row['status']!=='ready' || count($row['results'])!==1) return [];
         $match=$row['results'][0];
         if (($match['match'] ?? '')!=='isbn' || ($match['editionId'] ?? '')!==($row['editionId'] ?? '')) return [];
         $isbn=IdentifierService::normalizeIdentifier('isbn',$row['query']['isbn'] ?? '');

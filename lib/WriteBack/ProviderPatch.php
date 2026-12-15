@@ -31,7 +31,15 @@ final class ProviderPatch {
             }
         }
         if (!$values && !$classes) throw new \DomainException('no_portable_fields');
-        return ['values'=>$values,'classifications'=>$classes,'record'=>['provider'=>$receipt['provider'],'id'=>$receipt['editionId'],'url'=>$receipt['url']]];
+        $additional=[];
+        foreach ($receipt['sources'] ?? [] as $field=>$record) {
+            if ((isset($values[$field]) || ($field==='classifications' && $classes)) && !in_array($record,$additional,true)) $additional[]=$record;
+        }
+        $record=['provider'=>$receipt['provider'],'id'=>$receipt['editionId'],'url'=>$receipt['url']];
+        $written=array_keys($values);
+        if ($classes) $written[]='classifications';
+        if ($additional && !array_diff($written,array_keys($receipt['sources'] ?? []))) $record=array_shift($additional);
+        return ($additional ? ['additionalRecords'=>$additional] : []) + ['values'=>$values,'classifications'=>$classes,'record'=>$record];
     }
 
     public static function mergeBibliography(string $raw,array $patch): string {
@@ -45,8 +53,10 @@ final class ProviderPatch {
         }
         $records=property_exists($json,'provider_records') ? $json->provider_records : [];
         if (!is_array($records)) throw new ComplexMetadataException('provider_records');
-        $record=(object)$patch['record'];
-        if (!in_array($record,$records)) $records[]=$record;
+        foreach (array_merge([$patch['record']],$patch['additionalRecords'] ?? []) as $entry) {
+            $record=(object)$entry;
+            if (!in_array($record,$records)) $records[]=$record;
+        }
         $json->provider_records=$records;
         return json_encode($json,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR);
     }

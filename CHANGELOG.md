@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.2-rc.2 — shelf workflows
+
+- Start a Library of Congress and Google Books lookup for an owned shelf, review the combined results and apply approved updates across pages.
+- File reviewed Incoming books using remembered genre destinations and a single move approval. Review access changes and override destinations before moving files.
+- Select several shelves and named readers in Shared libraries. Review the Files access of each pair and confirm ready grants together.
+
 ## 0.5.2-rc.1
 
 - Create a first reading list with the current book from Full details. Search the selected metadata provider directly from a book and save the compared fields with your existing file-sync preference.
