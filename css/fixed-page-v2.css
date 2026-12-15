@@ -64,3 +64,22 @@ dialog.reader-tools-dialog:not([open]) {display:none}
     border: 1px solid currentColor;
     border-radius: .5rem;
 }
+
+#fixed-reader-shell header {
+    background: var(--color-main-background,#fff);
+    color: var(--color-main-text,#222);
+}
+#fixed-reader-shell header a { color: inherit; text-decoration: underline; }
+#fixed-reader nav #prev, #fixed-reader nav #next { min-width: 44px; min-height: 44px; }
+#fixed-reader [hidden] { display: none; }
+.fixed-pdf-link { position: absolute; z-index: 1; cursor: pointer; }
+.fixed-pdf-link:hover, .fixed-pdf-link:focus-visible { outline: 2px solid #00669b; background: #0077b52b; }
+@media (max-width:700px) {
+    #fixed-reader nav:not(.show-more) :is(#layout,#direction,#fit,#rotate,#reading-tools,.reader-handoff) { display:none; }
+    #fixed-reader nav { gap:.2rem; padding:.2rem; }
+    #fixed-reader nav #page { width:3.3em; }
+}
+
+#reader-web-link { max-width:min(32rem,90vw); padding:1rem; overflow-wrap:anywhere; color:var(--color-main-text); background:var(--color-main-background); }
+#reader-web-link:not([open]) { display:none; }
+#reader-web-link::backdrop { background:#0006; }

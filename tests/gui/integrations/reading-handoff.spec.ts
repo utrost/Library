@@ -26,6 +26,7 @@ test('private highlight and targeted undo survive a second browser edit @reader'
   try {
     const other = await phone.newPage()
     await other.goto(path)
+    await other.getByRole('button', { name: 'More', exact:true }).click()
     await other.getByRole('button', { name: 'Reading tools' }).click()
     await other.getByText('Bookmarks and notes', { exact: true }).click()
     const marks = other.getByRole('button', { name: 'Remove', exact: true })
@@ -36,6 +37,7 @@ test('private highlight and targeted undo survive a second browser edit @reader'
     await actions.getByRole('button', { name: 'Undo' }).click()
     await expect(actions).toContainText('Highlight removed')
     await other.reload()
+    await other.getByRole('button', { name: 'More', exact:true }).click()
     await other.getByRole('button', { name: 'Reading tools' }).click()
     await other.getByText('Bookmarks and notes', { exact: true }).click()
     await expect(marks).toHaveCount(before)

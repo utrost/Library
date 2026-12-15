@@ -24,6 +24,10 @@ The keyboard, phone and screen-reader checks cover link contrast, focus order, b
 
 Library opens PDF, CBZ, CBR and CB7 with its built-in fixed-page reader. Shared books offer **Read in Library**. [Controls, limits and measurements](fixed-page-reader.md)
 
+On a phone, **More** opens layout, appearance and other secondary controls. PDF and EPUB search remain available from the main toolbar. In a PDF, focus the reading area to turn pages with the arrow keys. Select **Bookmark page** to save the current page or **Bookmarks and notes** to reopen a saved passage. Follow a link inside the PDF and choose **Return to passage** to go back. For a web link, Library shows the destination before you open it in a new tab.
+
+A PDF highlight spanning several visible pages saves the selected text and its position for each page together. **Undo** removes the whole selection. If the selection exceeds the annotation limits, the reader reports the failure and leaves your saved highlights intact.
+
 ## Reading tools
 
 Open **Reading tools** inside an EPUB, PDF or comic. **Reading workspace** lists up to six books opened in the current tab and up to eight recently read titles from the account. Switching opens one reader at a time. EPUB appearance is remembered for the 24 most recently customized books in this browser. Reading positions sync through the existing private checkpoints.

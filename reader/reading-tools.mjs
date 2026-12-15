@@ -41,6 +41,32 @@ export function storage(key, fallback, value) {
 
 export function readingTools(config, reader) {
     const launcher = document.getElementById('reading-tools')
+    const more = document.getElementById('reader-more')
+    const toolbar = launcher.closest('nav')
+    const narrow = matchMedia('(max-width: 700px)')
+    const fileActions=Array.from(document.querySelectorAll('.lr-header a:not(.lr-back):not(.lr-details)'), link=>{
+        const home=document.createComment('')
+        link.before(home)
+        return {link,home}
+    })
+    const updateToolbar = () => {
+        for (const {link,home} of fileActions) {
+            link.classList.toggle('reader-file-action',narrow.matches)
+            if (narrow.matches) toolbar.append(link)
+            else home.after(link)
+        }
+        more.hidden = !narrow.matches
+        more.setAttribute('aria-expanded','false')
+        toolbar.classList.remove('show-more')
+    }
+    more.onclick = () => more.setAttribute('aria-expanded', String(toolbar.classList.toggle('show-more')))
+    toolbar.addEventListener('keydown', event => {
+        if (event.key==='Escape' && !event.defaultPrevented && !document.querySelector('dialog[open],.lr-appearance[open],.lr-contents[open]') && toolbar.classList.contains('show-more')) {
+            updateToolbar(); more.focus()
+        }
+    })
+    narrow.addEventListener('change', updateToolbar)
+    updateToolbar()
     const panel = node('dialog')
     panel.className = 'reader-tools-dialog'
     panel.setAttribute('aria-label', tr('Reading tools'))
@@ -135,10 +161,14 @@ export function readingTools(config, reader) {
             message.textContent = tr('Select a passage or enter a note first.')
             return
         }
-        const id = Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
-        const mark={...point,id,kind,revision:config.revision,note}
-        if (kind!=='highlight') delete mark.rects
-        if (await write([...entries,mark])) { reset(); return mark }
+        const points = point.parts || [point]
+        const added = points.map(part => {
+            const id = Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
+            const mark = {...part,id,kind,revision:config.revision,note}
+            if (kind!=='highlight') delete mark.rects
+            return mark
+        })
+        if (await write([...entries,...added])) { reset(); return added }
     }
     const saveNote=button(tr('Add note'),()=>add('note'))
     marks.append(input,edit,button(tr('Add bookmark'),()=>add('bookmark')),button(tr('Save highlight'),()=>add('highlight')),saveNote,saved)
@@ -214,7 +244,7 @@ export function readingTools(config, reader) {
             }
         }).catch(report)
     }
-    import('./passage-exchange.mjs?v=9').then(({exchange})=>exchange(config,reader,section,panel)).catch(report)
+    import('./passage-exchange.mjs?v=10').then(({exchange})=>exchange(config,reader,section,panel)).catch(report)
     if(reader.rangeText) import('./range-tools.mjs?v=7').then(({rangeTools})=>rangeTools(config,reader,section,panel)).catch(report)
     if(config.pdf) import('./research.mjs?v=7').then(({research})=>research(config,reader,section)).catch(report)
     import('./offline.mjs?v=7').then(({offline})=>offline(config,reader,section)).catch(report)
@@ -265,6 +295,7 @@ export function readingTools(config, reader) {
             saveNote.disabled=false
             if (entries.some(m=>m.revision!==config.revision)) earlier.hidden=false
             if (exports.open && !importedPreview) selectedPreview()
+            return true
         } catch(e) { report(e) }
     }
     if (config.epub || config.pdf) {
@@ -276,21 +307,25 @@ export function readingTools(config, reader) {
         const undo=button(tr('Undo'),async()=>{
             const saved=lastSaved
             if (!saved) return
-            await load()
-            const current=entries.find(entry=>entry.id===saved.id)
-            if (!current || current.note!==saved.note || current.quote!==saved.quote || current.revision!==saved.revision) {
+            if (!await load()) { status.textContent=message.textContent; return }
+            const unchanged=saved.every(mark=>{
+                const current=entries.find(entry=>entry.id===mark.id)
+                return current && current.note===mark.note && current.quote===mark.quote && current.revision===mark.revision
+            })
+            if (!unchanged) {
                 status.textContent=tr('This changed elsewhere. Reopen Reading tools to review the latest version.')
                 return
             }
-            if (await write(entries.filter(entry=>entry.id!==saved.id))) {
+            const ids=new Set(saved.map(mark=>mark.id))
+            if (await write(entries.filter(entry=>!ids.has(entry.id)))) {
                 lastSaved=null; undo.hidden=true; status.textContent=tr('Highlight removed')
             } else status.textContent=message.textContent
         })
         const highlight=button(tr('Highlight'),async()=>{
-            const point=selection
+            const point=getSelection()?.isCollapsed ? selection : reader.selection()
             highlight.disabled=true
             try {
-                await load()
+                if (!await load()) { status.textContent=message.textContent; return }
                 const mark=point && await add('highlight',point,'')
                 if (mark) {
                     lastSaved=mark; undo.hidden=false; status.textContent=tr('Private highlight saved')
@@ -305,7 +340,7 @@ export function readingTools(config, reader) {
         bar.append(highlight,note,undo,status,button(tr('Close'),()=>{bar.hidden=true;launcher.focus()}))
         launcher.after(bar)
         const update=()=>{
-            if (panel.open || bar.contains(document.activeElement)) return
+            if (panel.open || (bar.contains(document.activeElement) && getSelection()?.isCollapsed)) return
             const range=getSelection()
             const owner=range?.anchorNode?.parentElement
             if (!range?.isCollapsed && owner && reader.selectionContains(owner)) {
@@ -315,6 +350,7 @@ export function readingTools(config, reader) {
                     return
                 }
             }
+            selection=null
             highlight.hidden=note.hidden=true
             bar.hidden=!lastSaved
         }
@@ -330,15 +366,43 @@ export function readingTools(config, reader) {
     launcher.onclick=()=>{
         selected=reader.selection()
         version=null; importedPreview=null; message.textContent=''; invalidate()
+        saved.replaceChildren()
         panel.showModal()
         void load()
     }
-    panel.onclose=()=>{ find?.stop(); launcher.focus() }
+    let returnFocus=launcher
+    panel.onclose=()=>{ find?.stop(); returnFocus.focus(); returnFocus=launcher }
+    const listButton=document.getElementById('notes')
+    if (listButton) listButton.onclick=()=>{
+        launcher.click(); returnFocus=listButton; marks.open=true; marks.querySelector('summary').focus()
+    }
+    const bookmark=document.getElementById('bookmark-page')
+    if (bookmark) bookmark.onclick=async()=>{
+        const page=reader.point()
+        bookmark.disabled=true
+        try {
+            if (!await load()) { document.getElementById('feedback').textContent=message.textContent; return }
+            const existing=entries.some(mark=>mark.kind==='bookmark' && !mark.external && mark.revision===config.revision && mark.section===page.section)
+            if (existing || await add('bookmark',page,'')) document.getElementById('feedback').textContent=tr('Page bookmarked')
+            else document.getElementById('feedback').textContent=message.textContent
+        } finally { bookmark.disabled=false }
+    }
+    if (bookmark) bookmark.disabled=false
+    if (listButton) listButton.disabled=false
     window.addEventListener('pageshow',event=>{if (event.persisted) location.reload()})
     launcher.hidden=false
     // Restore saved passage decoration without delaying the first readable paint.
     void load()
-    return {openFind() { if (!panel.open) launcher.click(); find?.open() }}
+    function openFind() {
+        if (!panel.open) launcher.click()
+        find?.open()
+    }
+    const search=document.getElementById('reader-find')
+    if (search && find) {
+        search.hidden=false
+        search.onclick=()=>{openFind(); returnFocus=search}
+    }
+    return {openFind}
 }
 
 export function patternFor(query,exact,word) {

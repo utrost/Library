@@ -2367,12 +2367,10 @@ OC.L10N.register(
         "Fit width": "Fit width",
         "Rotate": "Rotate",
         "Find": "Find",
-        "Annotations": "Annotations",
         "Nearby pages": "Nearby pages",
         "Find in PDF": "Find in PDF",
         "Previous match": "Previous match",
         "Next match": "Next match",
-        "Note for selection": "Note for selection",
         "Save highlight": "Save highlight",
         "PDF password": "PDF password",
         "Unlock": "Unlock",
@@ -2396,11 +2394,9 @@ OC.L10N.register(
         "This page exceeds the reader’s 10 MiB image limit. You can try another page.": "This page exceeds the reader’s 10 MiB image limit. You can try another page.",
         "This page needs a solid archive block larger than 32 MiB. You can try another page.": "This page needs a solid archive block larger than 32 MiB. You can try another page.",
         "This storage cannot seek efficiently in a large PDF. Download the original to read it.": "This storage cannot seek efficiently in a large PDF. Download the original to read it.",
-        "Annotations changed elsewhere. Review them and try again.": "Annotations changed elsewhere. Review them and try again.",
         "No document outline.": "No document outline.",
         "No matches.": "No matches.",
         "No selectable text. OCR is needed to search this document.": "No selectable text. OCR is needed to search this document.",
-        "Remove highlight": "Remove highlight",
         "Searching page": "Searching page",
         "This operation could not be completed. Try again.": "This operation could not be completed. Try again.",
         "The reader could not start.": "The reader could not start.",
@@ -2818,7 +2814,12 @@ OC.L10N.register(
             "Replace %n original PDF",
             "Replace %n original PDFs"
         ],
-        "Replace the selected originals with the reviewed searchable PDFs? Each book keeps its catalogue details and a private recovery backup.": "Replace the selected originals with the reviewed searchable PDFs? Each book keeps its catalogue details and a private recovery backup."
+        "Replace the selected originals with the reviewed searchable PDFs? Each book keeps its catalogue details and a private recovery backup.": "Replace the selected originals with the reviewed searchable PDFs? Each book keeps its catalogue details and a private recovery backup.",
+        "More": "More",
+        "Bookmark page": "Bookmark page",
+        "Page bookmarked": "Page bookmarked",
+        "Go to linked passage": "Go to linked passage",
+        "Open web link": "Open web link"
     },
     "nplurals=2; plural=(n != 1);"
 );

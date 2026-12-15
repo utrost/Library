@@ -4,7 +4,7 @@ Use **Open** on a PDF, CBZ, CBR or CB7, or **Read in Library** on a book shared 
 
 **Contents** shows the PDF outline and up to three nearby thumbnails. **Find** searches selectable text, including phrases that cross a page boundary. Press Enter or F3 for the next match and Shift+Enter or Shift+F3 for the previous one. Closing Find stops the search. It reads pages as needed and keeps up to 1,000 matches. A scanned page can be read visually. Searching its image requires OCR.
 
-Select PDF text, open **Annotations**, enter an optional note and choose **Save highlight**. The reader stores the text and rectangles in PDF page coordinates and redraws them at the current zoom and rotation. Annotations belong to the signed-in reader and source revision. Shared readers have their own annotations. Passwords are used only for the open PDF. Downloading the source returns the original publication.
+Select PDF text and choose **Highlight** or **Add note**. A selection across two visible pages saves both parts together, and **Undo** removes both. Use **Bookmark page** to save your current page. Open **Bookmarks and notes** to jump to a saved entry. Internal PDF links support **Return to passage**. For a web link, review the destination and select it to open it in a new tab. The reader stores the text and rectangles in PDF page coordinates and redraws them at the current zoom and rotation. Annotations belong to the signed-in reader and source revision. Shared readers have their own annotations. Passwords are used only for the open PDF. Downloading the source returns the original publication.
 
 ## Transfer and storage
 
