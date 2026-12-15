@@ -1,5 +1,13 @@
 {
     "translations": {
+        "This annotation is unavailable for this edition.": "هذا التعليق غير متاح لهذه الطبعة.",
+        "RustReader citation": "إحالة من RustReader",
+        "Export matching notes": "تصدير الملاحظات المطابقة",
+        "Export format": "صيغة التصدير",
+        "Search notes and quotations": "البحث في الملاحظات والاقتباسات",
+        "My reading notes": "ملاحظات القراءة الخاصة بي",
+        "No matching annotations": "لا توجد تعليقات مطابقة",
+        "Book title": "عنوان الكتاب",
         "Clear reading statistics": "مسح إحصاءات القراءة",
         "Copy reading place link": "نسخ رابط موضع القراءة",
         "Copy the selected link.": "انسخ الرابط المحدد.",

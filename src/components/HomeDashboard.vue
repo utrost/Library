@@ -1,10 +1,12 @@
 <script setup>
+import AnnotationNotebook from './AnnotationNotebook.vue'
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { t } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
 import { curationRequest } from '../curation-api.js'
 import { curationContextUrl } from '../curation-context.js'
 import { bookDetailsUrl } from '../details-return.js'
+const notebookOpen = ref(false)
 const props = defineProps({ requestToken: String, settingsUrl: String })
 const data = ref(null), busy = ref(false), error = ref(''), widgets = ref([]), listId = ref(0), configure = ref(false)
 let controller, generation = 0
@@ -27,6 +29,8 @@ onMounted(() => load())
 </script>
 <template>
   <section class="personal-home">
+    <button type="button" :aria-expanded="notebookOpen" @click="notebookOpen = !notebookOpen">{{ t('library', 'My reading notes') }}</button>
+    <AnnotationNotebook v-if="notebookOpen" :request-token="requestToken" />
     <button type="button" :disabled="busy" :aria-expanded="configure" @click="configure = !configure">{{ t('library', 'Customise Home') }}</button>
     <form v-if="configure && data" @submit.prevent="load(true)"><fieldset><legend>{{ t('library', 'Show on Home') }}</legend><label v-for="(label, key) in labels" :key="key"><input v-model="widgets" type="checkbox" :value="key">{{ label }}</label></fieldset><label>{{ t('library', 'Up next from') }}<select :aria-label="t('library', 'Up next from')" v-model="listId"><option :value="0">{{ t('library', 'To-read books') }}</option><option v-for="list in data.lists" :key="list.id" :value="list.id">{{ list.name }}</option></select></label><button type="submit" :disabled="busy">{{ t('library', 'Save') }}</button></form>
     <p v-if="busy" role="status">{{ t('library', 'Loading…') }}</p><p v-if="error" role="alert">{{ error }} <button type="button" :disabled="busy" @click="load()">{{ t('library', 'Retry') }}</button></p>

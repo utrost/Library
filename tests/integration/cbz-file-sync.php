@@ -1,0 +1,81 @@
+<?php
+declare(strict_types=1);
+// Run as the web user on the disposable Library test instance.
+if (getenv('LIBRARY_DISPOSABLE_FIXTURE') !== '1') exit(2);
+require '/var/www/html/lib/base.php';
+
+use OCA\Library\Service\{FileSyncDocuments,FileSyncRuns,ItemService,LibraryScanner,RootService,WriteBackService};
+use OCP\{IDBConnection,Server};
+use OCP\Files\IRootFolder;
+
+function verify(bool $condition, string $message): void {
+    if (!$condition) throw new RuntimeException($message);
+}
+function advance(FileSyncRuns $runs, string $uid, string $run): array {
+    for ($i=0; $i<12; $i++) {
+        $runs->advance($uid, $run);
+        $review = $runs->detail($uid, $run, 1);
+        if (!in_array($review['phase'], ['previewing','applying','restoring'], true)) return $review;
+    }
+    throw new RuntimeException('worker did not finish');
+}
+$uid = 'library-smoke';
+$db = Server::get(IDBConnection::class);
+$runs = Server::get(FileSyncRuns::class);
+$items = Server::get(ItemService::class);
+$home = Server::get(IRootFolder::class)->getUserFolder($uid);
+foreach ([false, true] as $hasXml) {
+    $folder = $home->newFolder('Comic review '.bin2hex(random_bytes(5)));
+    $path = tempnam(sys_get_temp_dir(), 'comic-test-');
+    $zip = new ZipArchive();
+    $zip->open($path, ZipArchive::OVERWRITE);
+    $zip->addFromString('02.png', 'second image bytes');
+    if ($hasXml) $zip->addFromString('info/ComicInfo.xml', '<ComicInfo><Title>Original</Title><Penciller>A. Artist</Penciller><Pages><Page Image="0"/></Pages></ComicInfo>');
+    $zip->addFromString('01.png', 'first image bytes');
+    $zip->close();
+    $original = file_get_contents($path);
+    $file = $folder->newFile('book.cbz', $original);
+    $root = Server::get(RootService::class)->saveRoot($uid, '/'.$folder->getName());
+    Server::get(LibraryScanner::class)->scan($uid, $root['id']);
+    $id = (int)$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id WHERE f.root_id=? AND i.user_id=?', [$root['id'],$uid])->fetchOne();
+    $values = $items->findItem($uid,$id);
+    $values['title'] = 'Reviewed & illustrated';
+    $items->updateItem($uid,$id,$values);
+    $selection = ['ids'=>[$id], 'fields'=>['title']];
+    $run = $runs->create($uid, [], $selection);
+    $review = advance($runs,$uid,$run);
+    $dest = $review['rows'][0]['destinations'][0];
+    verify($dest['format'] === 'cbz' && $dest['after']['title'] === [$values['title']], 'CBZ preview');
+    verify($dest['before']['title'] === ($hasXml ? ['Original'] : []) && $file->getContent() === $original, 'preview preserves source');
+    $runs->command($uid,$run,'approve',$hasXml ? [$id.':cbz'] : []);
+    if ($hasXml) {
+        // Simulate process loss after the destination write but before the run acknowledges it.
+        $docs = Server::get(FileSyncDocuments::class);
+        $row = json_decode($db->executeQuery('SELECT payload FROM *PREFIX*library_file_sync_rows WHERE run_id=? AND item_id=?',[$run,$id])->fetchOne(),true,64,JSON_THROW_ON_ERROR);
+        [$item,$targets] = (new ReflectionMethod($docs,'layout'))->invoke($docs,$uid,$id);
+        $receipt = substr(hash('sha256',$run.':'.$id.':cbz'),0,32);
+        (new ReflectionMethod($docs,'stage'))->invoke($docs,$uid,$id,$item,$targets['cbz'],'cbz',$row['values'],$receipt,$row['destinations']['cbz'],$run);
+        Server::get(WriteBackService::class)->apply($uid,$receipt,false,true);
+        $db->executeStatement("UPDATE *PREFIX*library_writeback_jobs SET status='writing' WHERE user_id=? AND id=?",[$uid,$receipt]);
+    }
+    verify((advance($runs,$uid,$run)['counts']['applied'] ?? 0) === 1,'apply or recover');
+    file_put_contents($path,$file->getContent());
+    verify($zip->open($path) === true,'reopen archive');
+    $names = [];
+    for ($i=0;$i<$zip->numFiles;$i++) $names[] = $zip->getNameIndex($i);
+    verify(array_values(array_filter($names, fn($n)=>str_ends_with($n,'.png'))) === ['02.png','01.png'], 'image order');
+    verify($zip->getFromName('02.png') === 'second image bytes' && $zip->getFromName('01.png') === 'first image bytes','image bytes');
+    $xml = simplexml_load_string($zip->getFromName($hasXml ? 'info/ComicInfo.xml' : 'ComicInfo.xml'));
+    verify((string)$xml->Title === $values['title'], 'approved title persisted');
+    if ($hasXml) verify((string)$xml->Penciller === 'A. Artist' && (string)$xml->Pages->Page['Image'] === '0','unrelated metadata preserved');
+    $zip->close();
+    $runs->command($uid,$run,'restore');
+    verify((advance($runs,$uid,$run)['counts']['restored'] ?? 0) === 1 && $file->getContent() === $original,'byte-exact restore');
+    $stale = $runs->create($uid,[],$selection);
+    advance($runs,$uid,$stale);
+    $runs->command($uid,$stale,'approve',$hasXml ? [$id.':cbz'] : []);
+    $file->putContent($original.'revision');
+    verify((advance($runs,$uid,$stale)['counts']['changed'] ?? 0) === 1 && $file->getContent() === $original.'revision','stale preview rejected');
+    unlink($path);
+}
+echo "CBZ preview, apply, interrupted write, restore and stale source passed\n";

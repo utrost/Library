@@ -64,7 +64,7 @@ Library keeps source files in place. Scans and edits write to Library-owned tabl
 
 The explicit **Delete book** action removes the selected source file through Nextcloud; normal scanning and metadata editing do not rewrite it. Corrected-metadata export is a **partial export**, not a backup of lists, author profiles or all relationships. Use the [backup and recovery guide](docs/recovery.md) to preserve the complete Library state.
 
-Use the separate file-sync preview to write approved fields to supported local EPUBs, PDFs and paired OPFs.
+Use the separate file-sync preview to write approved fields to supported local EPUBs, PDFs and paired OPFs. The development build also previews CBZ title, publisher, series, series number, summary and single-language changes in ComicInfo.xml. Home → My reading notes searches private bookmarks, highlights and notes across accessible books and exports the matching passages.
 
 ## Install
 

@@ -394,7 +394,16 @@ export function readingTools(config, reader) {
     window.addEventListener('pageshow',event=>{if (event.persisted) location.reload()})
     launcher.hidden=false
     // Restore saved passage decoration without delaying the first readable paint.
-    void load()
+    const linkedMark = /^#annotation-([a-f0-9]{32})$/.exec(location.hash)
+    void load().then(ok => {
+        if (!linkedMark) return
+        const mark = ok && entries.find(entry => entry.id === linkedMark[1])
+        if (mark && mark.revision === config.revision && !mark.external) reader.jump(mark)
+        else {
+            panel.showModal()
+            message.textContent = tr('This annotation is unavailable for this edition.')
+        }
+    })
     function openFind() {
         if (!panel.open) launcher.click()
         find?.open()

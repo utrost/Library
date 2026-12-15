@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace OCA\Library\Service;
 
 use OCA\Library\Metadata\PublicationMetadataService;
-use OCA\Library\WriteBack\{EpubMetadataWriter,PdfMetadataWriter};
+use OCA\Library\WriteBack\{ComicInfoWriter,EpubMetadataWriter,PdfMetadataWriter};
 use OCP\{IConfig,IDBConnection,ITempManager};
 use OCP\Files\File;
 
@@ -16,14 +16,14 @@ final class FileSyncDocuments {
         private ITempManager $temps,private IConfig $config) {}
 
     private function limit(string $format): int {
-        return match($format) {'pdf'=>self::PDF_LIMIT+self::PDF_GROWTH,'epub'=>EpubMetadataWriter::MAX_BYTES,'opf'=>2097152,default=>throw new \DomainException('unsupported_format')};
+        return match($format) {'pdf'=>self::PDF_LIMIT+self::PDF_GROWTH,'cbz','epub'=>EpubMetadataWriter::MAX_BYTES,'opf'=>2097152,default=>throw new \DomainException('unsupported_format')};
     }
 
     private function layout(string $uid,int $id): array {
         $item=$this->access->require($uid,$id);
         $book=$this->writer->writableFile($uid,(int)$item['fileId']);
         $format=strtolower(pathinfo($book->getName(),PATHINFO_EXTENSION));
-        if (!in_array($format,['pdf','epub'],true)) throw new \DomainException('unsupported_format');
+        if (!in_array($format,['pdf','epub','cbz'],true)) throw new \DomainException('unsupported_format');
         if ($book->getSize()>$this->limit($format)) throw new \LengthException('file_limit');
         $files=[$format=>$book];
         $side=$this->metadata->findOpfSidecar($book);
@@ -103,10 +103,14 @@ final class FileSyncDocuments {
 
     public function inspect(string $uid,int $id,array $fields,?array $edit=null): array {
         [$item,$files]=$this->layout($uid,$id);
+        if (isset($files['cbz']) && !isset($files['opf'])) {
+            $fields = array_values(array_intersect($fields, array_keys(ComicInfoWriter::FIELDS)));
+            if (!$fields) throw new \DomainException('no_writable_edits');
+        }
         if (in_array('authors',$fields,true) && !in_array($item['authorSyncStatus'],[0,2],true)) throw new \DomainException('authors_not_ready');
         $values=array_intersect_key($this->epub->proposed($item),array_flip($fields));
         if ($edit !== null) {
-            $approvedValues = $edit['values'];
+            $approvedValues = array_intersect_key($edit['values'], array_flip($fields));
             $currentValues = $values;
             ksort($approvedValues);
             ksort($currentValues);
@@ -163,6 +167,7 @@ final class FileSyncDocuments {
             if ($target!==$source && !copy($source,$target)) throw new \RuntimeException('staging_failed');
             $fields=array_keys($values);
             $review=match($format) {
+                'cbz'=>ComicInfoWriter::prepare($target, $values, $receipt === null),
                 'pdf'=>PdfMetadataWriter::prepare($target,['catalogue'=>true,'inspect'=>$receipt===null,'values'=>$values,'classifications'=>[]]),
                 'epub'=>$this->epub->prepare($target,$item,$fields),
                 'opf'=>$this->epub->prepareSidecar($target,$item,$fields)

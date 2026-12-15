@@ -3,7 +3,7 @@
         const frame=document.querySelector('#fixed-reader-shell iframe')
         if (frame) {
             const followCitation=()=>{
-                if ((location.hash.startsWith('#library-place=') && location.hash.length<=8192) || /^#rustreader-resume=[a-f0-9]{64}$/.test(location.hash) || location.hash==='#import-rustreader') {
+                if ((location.hash.startsWith('#library-place=') && location.hash.length<=8192) || /^#rustreader-resume=[a-f0-9]{64}$/.test(location.hash) || /^#annotation-[a-f0-9]{32}$/.test(location.hash) || location.hash==='#import-rustreader') {
                     const target=new URL(frame.src)
                     target.hash=location.hash
                     if (target.href!==frame.src) frame.src=target.href
