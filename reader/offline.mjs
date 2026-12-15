@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-import {button,node,json,checkbox} from './reading-tools.mjs?v=7'
-import {saveFile} from './passage-exchange.mjs?v=7'
+import {button,node,json,checkbox} from './reading-tools.mjs?v=11'
+import {saveFile} from './passage-exchange.mjs?v=11'
 import {collect} from './dictionary.mjs?v=7'
 const tr=s=>globalThis.t?.('library',s)??s
 const MiB=1024*1024

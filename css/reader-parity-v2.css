@@ -6,7 +6,7 @@
 ::highlight(reading-match) { background: #ffe580; color: #141414; }
 
 .lr-screen-turns { display: none; }
-#library-reader[data-turns="screen"] .lr-screen-turns { display: inline-flex; gap: .25rem; }
+#library-reader:is([data-turns="screen"],[data-turns="columns"]) .lr-screen-turns { display: inline-flex; gap: .25rem; }
 #library-reader[data-theme="sepia"] {
     color-scheme: light;
     --color-main-background: #f2e7cb;
@@ -21,3 +21,7 @@
     --color-background-hover: #161616;
     --lr-link: #ffed75;
 }
+
+.reader-announcement { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.reader-tools-dialog input[type="url"] { display:block; width:100%; box-sizing:border-box; }
+.reader-tools-dialog input[type="url"][hidden] { display:none; }

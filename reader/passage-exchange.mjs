@@ -1,6 +1,17 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-import {button,node,json} from './reading-tools.mjs?v=7'
+import {button,node,json} from './reading-tools.mjs?v=11'
 const tr=s=>globalThis.t?.('library',s)??s
+const prefix='#library-place='
+
+export function placeLink(read, base, edition, point) {
+    const dest=new URL(read,base)
+    if(dest.origin!==new URL(base).origin || !validEdition(edition)) throw Error()
+    if(point.kind==='epub' || point.kind==='epub-offset') dest.searchParams.set('chapter',point.section)
+    dest.hash=prefix+encodeURIComponent(JSON.stringify({protocol:'library-passage',version:1,edition,point}))
+    if(dest.hash.length>8192) throw Error()
+    return dest.href
+}
+
 const digest=s=>typeof s==='string' && /^[a-f0-9]{64}$/.test(s)
 export function validEdition(e) {
     return !!e && digest(e.sha256) && digest(e.revision) && digest(e.binding)
@@ -39,16 +50,18 @@ export function exchange(config,reader,section,panel) {
     const url=new URL(config.tools,location.href)
     url.pathname=url.pathname.replace(/\/marks$/,'/edition');url.searchParams.set('revision',config.revision)
     const identity=()=>json(url,{})
+    let incoming=0
     async function followCitation() {
-        const prefix='#library-place='
+        const token=++incoming
         if (!location.hash.startsWith(prefix)) return
         try {
             if (location.hash.length>8192) throw Error()
             const p=JSON.parse(decodeURIComponent(location.hash.slice(prefix.length)))
             if (p.protocol!=='library-passage'||p.version!==1||!sameEdition(p.edition,await identity())) throw Error()
-            const destination=await reader.portable.resolve(p.point)
-            await reader.portable.apply(destination)
+            const destination=await (reader.portable.resolveLink ?? reader.portable.resolve)(p.point)
+            if(token===incoming) await reader.portable.apply(destination)
         } catch {
+            if(token!==incoming) return
             status.textContent=tr('This place belongs to another edition or cannot be matched uniquely.')
             area.open=true
             if (!panel.open) panel.showModal()
@@ -56,6 +69,45 @@ export function exchange(config,reader,section,panel) {
     }
     void followCitation()
     window.addEventListener('hashchange',followCitation)
+    const linkField=node('input')
+    linkField.type='url';linkField.readOnly=true;linkField.hidden=true
+    linkField.setAttribute('aria-label',tr('Reading place link'))
+    const linkStatus=node('output')
+    linkStatus.setAttribute('role','status')
+    const linkDialog=node('dialog')
+    linkDialog.className='reader-tools-dialog'
+    linkDialog.setAttribute('aria-label',tr('Copy reading place link'))
+    linkDialog.append(linkStatus,linkField,button(tr('Close'),()=>linkDialog.close()))
+    const copy=button(tr('Copy reading place link'),async()=>{
+        copy.disabled=true
+        announce.textContent=tr('Verifying this edition…')
+        linkField.hidden=true
+        linkField.value=''
+        try {
+            const point=await (reader.portable.linkPoint ?? reader.portable.export)()
+            const {previousBinding,...edition}=await identity()
+            const href=placeLink(config.read,location.href,edition,point)
+            try {
+                await navigator.clipboard.writeText(href)
+                announce.textContent=tr('Reading place link copied.')
+            } catch {
+                announce.textContent=''
+                linkStatus.textContent=tr('Copy the selected link.')
+                linkField.value=href;linkField.hidden=false
+                linkDialog.showModal()
+                linkField.focus();linkField.select()
+            }
+        } catch {
+            announce.textContent=''
+            linkStatus.textContent=tr('This passage could not be exported.')
+            if(!linkDialog.open) linkDialog.showModal()
+        } finally {copy.disabled=false}
+    })
+    copy.className='reader-handoff'
+    const announce=node('output')
+    announce.setAttribute('role','status')
+    announce.className='reader-announcement'
+    document.getElementById('reading-tools').after(copy,linkDialog,announce)
     const make=button(tr('Save reading place'),async()=>{
         make.disabled=true
         try {
