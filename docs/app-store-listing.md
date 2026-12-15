@@ -1,8 +1,8 @@
 # App Store listing
 
-## Library 0.5.1
+## Library 0.5.2
 
-Library 0.5.1 supports Nextcloud 33–35. [App Store listing](https://apps.nextcloud.com/apps/library)
+Library 0.5.2 supports Nextcloud 33–35. [App Store listing](https://apps.nextcloud.com/apps/library)
 
 ## Short description
 
