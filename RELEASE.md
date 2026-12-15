@@ -1,5 +1,9 @@
 # Release process
 
+## 0.5.2 stable
+
+This release adds database fields for shelf lookups and OCR return processing. Back up the database, configuration, installed app, Library appdata and original files together before upgrading. Rollback requires the matching backup. [Release downloads and signed-package verification](https://github.com/utrost/Library/releases/tag/v0.5.2)
+
 ## 0.5.1 stable
 
 This patch includes database migrations for recipient preferences, folder-scoped scans and Local file reconciliation. Back up the database, configuration, installed app, Library appdata and source files before upgrading. Rollback requires the matching backup. [Release downloads and signed-package verification](https://github.com/utrost/Library/releases/tag/v0.5.1)
