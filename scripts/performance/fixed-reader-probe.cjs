@@ -200,6 +200,7 @@ async function run() {
                 await guest.close()
             }
         }
+        await find('reader-more').click()
         await find('reading-tools').click()
         await frame.getByText('Reading workspace',{exact:true}).click()
         const other=frame.locator('dialog a[href*="/items/'+ids['Panels.cbz'][0]+'/fixed"]')
