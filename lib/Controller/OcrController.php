@@ -22,6 +22,7 @@ final class OcrController extends Controller {
                 'preferences'=>$this->ocr->preferences($uid),
                 'copy'=>['fileId'=>$this->ocr->copyId($uid,$item)],
                 'keep-ready'=>$this->ocr->keepReady($uid,$batch,$reviews),
+                'replace-ready'=>$this->ocr->replaceReady($uid,$batch,$reviews),
                 'recent'=>$this->ocr->recent($uid),
                 'show'=>$this->ocr->show($uid,$batch,$page),
                 'detail'=>$this->ocr->detail($uid,$item),
