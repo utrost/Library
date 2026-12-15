@@ -367,3 +367,9 @@ scripts:
     tags: [details, ocr, regression]
     file: tests/gui/details/ocr-workflow.spec.ts
     command: npm run test:gui -- tests/gui/details/ocr-workflow.spec.ts
+
+  pdf-ocr-replacement:
+    description: 'Confirm individual and batch in-place OCR replacements on desktop and mobile.'
+    tags: [details, ocr, regression, mutation]
+    file: tests/gui/details/ocr-replacement.spec.ts
+    command: npm run test:gui -- tests/gui/details/ocr-replacement.spec.ts

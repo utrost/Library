@@ -14,10 +14,23 @@ const counts=computed(()=>{
   if (Number(attention)+Number(review)>0) other.review=Number(attention)+Number(review)
   return other
 })
+const readyCount=computed(()=>Object.keys(batch.value?.ready || {}).length)
+const replaceLabel=computed(()=>n('library','Replace %n original PDF','Replace %n original PDFs',readyCount.value))
 let timer
 const labels={unchecked:t('library','Unchecked'),needs_ocr:t('library','Needs OCR'),needs_review:t('library','Needs review'),looks_usable:t('library','Looks usable'),
-  pending:t('library','Pending'),sent:t('library','Waiting for FineReader'),ready:t('library','Ready to keep'),keeping:t('library','Saving copies'),attention:t('library','Needs review'),review:t('library','Needs review'),assessed:t('library','Checked'),failed:t('library','Failed'),kept:t('library','Copy kept'),replaced:t('library','Replaced'),restored:t('library','Restored'),applying:t('library','Applying'),skipped:t('library','Skipped'),cancelled:t('library','Cancelled'),rejected:t('library','Rejected'),
+  pending:t('library','Pending'),sent:t('library','Waiting for FineReader'),ready:t('library','Ready to replace'),keeping:t('library','Saving copies'),replacing:t('library','Replacing originals'),attention:t('library','Needs review'),review:t('library','Needs review'),assessed:t('library','Checked'),failed:t('library','Failed'),kept:t('library','Copy kept'),replaced:t('library','Replaced'),restored:t('library','Restored'),applying:t('library','Applying'),recovery_required:t('library','Recovery required — download the original'),skipped:t('library','Skipped'),cancelled:t('library','Cancelled'),rejected:t('library','Rejected'),
   readable:t('library','Readable text'),image:t('library','Image with little text'),scan:t('library','Scanned text'),sparse:t('library','Sparse page'),damaged:t('library','Damaged text layer')}
+const reasons = {
+  ocr_protected: t('library', 'The original or returned PDF contains a signature or form.'),
+  ocr_incomplete: t('library', 'Some metadata could not be compared.'),
+  ocr_page_count: t('library', 'The returned PDF has a different page count.'),
+  ocr_source_not_writable: t('library', 'The original cannot be safely overwritten.'),
+  ocr_document_changed: t('library', 'The returned PDF changes metadata or document features.'),
+  ocr_result_needs_review: t('library', 'The returned PDF needs a text-quality review.'),
+  ocr_backup_budget: t('library', 'OCR recovery storage is full. Free space in retained backups before trying again.'),
+  ocr_write_incomplete: t('library', 'Replacement did not complete. Review the current files before retrying.'),
+}
+const errorText = message => reasons[message] || message
 async function api(command,data={}) {
   const url=generateUrl('/apps/library/api/'+(command==='matching'?'ocr-selection':'ocr/'+command))
   const res=await fetch(url,{method:'POST',credentials:'same-origin',headers:{requesttoken:props.requestToken,'Content-Type':'application/json'},body:JSON.stringify(data)})
@@ -28,15 +41,15 @@ async function api(command,data={}) {
 async function run(action) {
   if(busy.value) return
   busy.value=true;error.value=''
-  try {await action()} catch(e){error.value=e.message} finally{busy.value=false}
+  try {await action()} catch(e){error.value=errorText(e.message)} finally{busy.value=false}
 }
 async function refresh(){
   if(props.bookId) detail.value=await api('detail',{item:Number(props.bookId)})
   else recent.value=await api('recent')
   if(batch.value) {
-    const previous=batch.value.counts.kept
+    const previous=batch.value.counts
     batch.value=await api('show',{batch:batch.value.batch,page:page.value})
-    if (props.bookId && batch.value.counts.kept!==previous) emit('copy-updated')
+    if (props.bookId && (batch.value.counts.kept!==previous.kept || batch.value.counts.replaced!==previous.replaced)) emit('copy-updated')
   }
 }
 let initialized=false
@@ -53,16 +66,35 @@ async function initialize() {
   await refresh()
 }
 function toggle(e) {opened.value=e.target.open;if(opened.value) run(initialize)}
-onMounted(()=>{if(opened.value)run(initialize);timer=setInterval(()=>{if(opened.value && !document.hidden && (batch.value?.counts.pending || batch.value?.counts.sent || batch.value?.counts.keeping) && !busy.value)run(refresh)},5000)})
+onMounted(()=>{if(opened.value)run(initialize);timer=setInterval(()=>{if(opened.value && !document.hidden && (batch.value?.counts.pending || batch.value?.counts.sent || batch.value?.counts.keeping || batch.value?.counts.replacing) && !busy.value)run(refresh)},5000)})
 onBeforeUnmount(()=>clearInterval(timer))
 async function prepare(){selection.value=props.bookId?[Number(props.bookId)]:scope.value==='selected'?[...props.itemIds]:(await api('matching',props.filters)).ids}
 async function start(action){batch.value=await api('start',{action,ids:action==='export-needed'?shelfIds.value:selection.value,path:path.value,language:language.value});page.value=1;selection.value=null;shelfIds.value=null;review.value=null;await refresh()}
 async function show(id,n=1){page.value=n;review.value=null;batch.value=await api('show',{batch:id,page:n})}
+async function queueReady(action) {
+  const { batch: id, ready } = batch.value
+  if (action === 'replace-ready' && !await confirmAction(
+    t('library', 'Replace the selected originals with the reviewed searchable PDFs? Each book keeps its catalogue details and a private recovery backup.'),
+    replaceLabel.value,
+  )) return
+  await api(action,{batch:id,reviews:ready})
+  review.value=null
+  await refresh()
+}
 async function decide(row,action){
   if(['replace','restore'].includes(action) && !await confirmAction(action==='replace'?t('library','Replace the original PDF with this reviewed file?'):t('library','Restore the verified original PDF?'),action==='replace'?t('library','Replace original'):t('library','Restore')))return
   const result=await api(action,{task:row.id,reviewId:review.value?.data.reviewId || row.reviewId || ''})
   if(action==='review'){review.value={id:row.id,data:result};await refresh()}
-  else {review.value=null;await refresh();if(action==='keep')emit('copy-updated')}
+  else {
+    review.value=null
+    await refresh()
+    if (['keep','replace','restore'].includes(action)) emit('copy-updated')
+    if (action==='replace' && batch.value.rows.find(candidate=>candidate.id===row.id)?.status==='replaced') {
+      const {task,page: nextPage}=await api('next-review',{batch:batch.value.batch,item:Number(row.item_id)})
+      if (task && nextPage!==page.value) await show(batch.value.batch,nextPage)
+      if (task) await decide({id:task},'review')
+    }
+  }
 }
 </script>
 <template>
@@ -95,10 +127,13 @@ async function decide(row,action){
       <p role="status"><span v-for="(n,status) in counts" :key="status">{{ labels[status] }}: {{ n }} · </span></p>
       <p v-if="batch.rows[0]?.path">{{ batch.rows[0].path }} — {{ t('library','Open PDFs from {input}. Export separate searchable PDFs to {output} using their original filenames.', {input:'To process',output:'Results'}) }}</p>
       <p v-if="batch.folders?.input"><a :href="generateUrl('/f/{id}',{id:batch.folders.input})">{{ t('library','Open To process') }}</a> · <a :href="generateUrl('/f/{id}',{id:batch.folders.results})">{{ t('library','Open Results') }}</a></p>
-      <button v-if="Object.keys(batch.ready || {}).length" type="button" :disabled="busy" @click="run(async()=>{await api('keep-ready',{batch:batch.batch,reviews:batch.ready});review=null;await refresh()})">{{ n('library','Keep %n searchable copy','Keep %n searchable copies',Object.keys(batch.ready).length) }}</button>
+      <template v-if="readyCount">
+        <button type="button" class="primary" :disabled="busy" @click="run(()=>queueReady('replace-ready'))">{{ replaceLabel }}</button>
+        <button type="button" :disabled="busy" @click="run(()=>queueReady('keep-ready'))">{{ n('library','Keep %n searchable copy','Keep %n searchable copies',readyCount) }}</button>
+      </template>
       <button v-if="batch.counts.pending" type="button" @click="run(async()=>{await api('cancel',{batch:batch.batch});await refresh()})">{{ t('library','Cancel pending') }}</button>
       <ul><li v-for="row in batch.rows" :key="row.id">
-        <strong>{{ row.name || row.item_id }}</strong> · {{ labels[row.status] }} {{ row.error }}
+        <strong>{{ row.name || row.item_id }}</strong> · {{ labels[row.status] }} {{ errorText(row.error) }}
         <small v-if="row.tool"> · {{ row.tool }} <span v-if="row.language">({{ row.language }})</span></small>
         <time v-if="row.decided" :datetime="new Date(Number(row.decided)*1000).toISOString()"> · {{ new Date(Number(row.decided)*1000).toLocaleString() }}</time>
         <small v-if="row.returnAs"> · {{ row.returnAs }}</small>
@@ -106,7 +141,8 @@ async function decide(row,action){
         <button v-if="['sent','review','ready','attention'].includes(row.status)" type="button" @click="run(()=>decide(row,'review'))">{{ t('library','Compare returned PDF') }}</button>
         <button v-if="['sent','review','ready','attention'].includes(row.status)" type="button" @click="run(()=>decide(row,'reject'))">{{ t('library','Reject') }}</button>
         <button v-if="['failed','cancelled'].includes(row.status)" type="button" @click="run(()=>decide(row,'retry'))">{{ t('library','Retry') }}</button>
-        <button v-if="row.status==='replaced'" type="button" @click="run(()=>decide(row,'restore'))">{{ t('library','Restore') }}</button>
+        <a v-if="row.backupId" :href="generateUrl('/apps/library/api/writeback/{id}/backup',{id:row.backupId})">{{ t('library','Download original') }}</a>
+        <button v-if="['replaced','recovery_required'].includes(row.status)" type="button" @click="run(()=>decide(row,'restore'))">{{ t('library','Restore') }}</button>
         <button v-if="row.status==='applying'" type="button" @click="run(()=>decide(row,'replace'))">{{ t('library','Resume replacement') }}</button>
         <div v-if="review?.id===row.id">
           <p>{{ t('library','Page count') }}: {{ review.data.before.pages }} → {{ review.data.after.pages }}</p>
@@ -119,8 +155,8 @@ async function decide(row,action){
           </ul>
           <p v-if="review.data.before.incomplete || review.data.after.incomplete">{{ t('library','Some metadata could not be compared.') }}</p>
           <table><thead><tr><th>{{ t('library','Page') }}</th><th>{{ t('library','Original') }}</th><th>{{ t('library','Returned PDF') }}</th></tr></thead><tbody><tr v-for="s in review.data.before.samples" :key="s.page"><th>{{ s.page }}</th><td>{{ labels[s.reason] }} · {{ s.snippet }}</td><td>{{ review.data.after.samples.find(a=>a.page===s.page)?.snippet || '—' }}</td></tr></tbody></table>
-          <button type="button" class="primary" @click="run(()=>decide(row,'keep'))">{{ t('library','Keep searchable copy') }}</button>
-          <button v-if="review.data.canReplace" type="button" @click="run(()=>decide(row,'replace'))">{{ t('library','Replace original') }}</button>
+          <button v-if="review.data.canReplace" type="button" class="primary" :disabled="busy" @click="run(()=>decide(row,'replace'))">{{ t('library','Replace original') }}</button>
+          <button type="button" :class="{ primary: !review.data.canReplace }" :disabled="busy" @click="run(()=>decide(row,'keep'))">{{ t('library','Keep searchable copy') }}</button>
         </div>
       </li></ul>
       <button v-if="page>1" type="button" @click="run(()=>show(batch.batch,page-1))">{{ t('library','Previous') }}</button>

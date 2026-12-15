@@ -90,6 +90,13 @@ final class OcrWorkflow {
     public function recent(string $uid): array {
         return $this->rows('SELECT batch,action,MAX(created) AS started,COUNT(*) AS total FROM *PREFIX*library_ocr_tasks WHERE user_id=? GROUP BY batch,action ORDER BY started DESC,batch DESC LIMIT 50',[$uid]);
     }
+    public function nextReview(string $uid,string $batch,int $after): array {
+        $next=$this->rows("SELECT id,item_id FROM *PREFIX*library_ocr_tasks WHERE user_id=? AND batch=? AND item_id>? AND status IN ('ready','review','attention') ORDER BY item_id LIMIT 1",[$uid,$batch,$after])[0] ?? null;
+        if ($next===null) return [];
+        $prior=(int)$this->rows('SELECT COUNT(*) AS n FROM *PREFIX*library_ocr_tasks WHERE user_id=? AND batch=? AND item_id<?',[$uid,$batch,$next['item_id']])[0]['n'];
+        return ['task'=>$next['id'],'page'=>intdiv($prior,50)+1];
+    }
+
     public function show(string $uid,string $batch,int $page=1): array {
         $skip=50*(max(1,min(40,$page))-1);
         $rows=$this->rows("SELECT id,item_id,status,payload FROM *PREFIX*library_ocr_tasks WHERE user_id=? AND batch=? ORDER BY item_id LIMIT 50 OFFSET $skip",[$uid,$batch]);
@@ -109,6 +116,7 @@ final class OcrWorkflow {
             $row['language']=$p['language'] ?? '';
             $row['decided']=$p['restored'] ?? $p['decided'] ?? null;
             if ($row['status']==='applying') $row['reviewId']=$p['reviewId'];
+            if ($row['status']==='recovery_required') $row['backupId']=$p['writeId'];
         }
         return ['batch'=>$batch,'rows'=>$rows,'ready'=>array_column($ready,'review_token','id'),'folders'=>$folders,'counts'=>array_column($counts,'n','status')];
     }
@@ -125,13 +133,21 @@ final class OcrWorkflow {
 
     /** Freeze exactly the versions rendered in the batch summary. */
     public function keepReady(string $uid,string $batch,array $reviews): array {
+        return $this->queueReady($uid,$batch,$reviews,'keeping');
+    }
+
+    public function replaceReady(string $uid,string $batch,array $reviews): array {
+        return $this->queueReady($uid,$batch,$reviews,'replacing');
+    }
+
+    private function queueReady(string $uid,string $batch,array $reviews,string $status): array {
         if (!$reviews || count($reviews)>2000) throw new \InvalidArgumentException();
-        $this->locked($uid,function() use($uid,$batch,$reviews) {
+        $this->locked($uid,function() use($uid,$batch,$reviews,$status) {
             $this->db->beginTransaction();
             try {
                 foreach ($reviews as $id=>$token) {
                     if (!is_string($token) || !is_string($id)) throw new \InvalidArgumentException();
-                    $this->db->executeStatement("UPDATE *PREFIX*library_ocr_tasks SET status='keeping' WHERE user_id=? AND batch=? AND id=? AND review_token=? AND status='ready'",[$uid,$batch,$id,$token]);
+                    $this->db->executeStatement("UPDATE *PREFIX*library_ocr_tasks SET status=?, check_after=0 WHERE user_id=? AND batch=? AND id=? AND review_token=? AND status='ready'",[$status,$uid,$batch,$id,$token]);
                 }
                 $this->db->commit();
             } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
@@ -151,7 +167,7 @@ final class OcrWorkflow {
     }
 
     public function advance(): bool {
-        $next=$this->rows("SELECT id,user_id FROM *PREFIX*library_ocr_tasks WHERE status IN ('pending','keeping') ORDER BY created,id LIMIT 1",[])[0] ?? null;
+        $next=$this->rows("SELECT id,user_id FROM *PREFIX*library_ocr_tasks WHERE status IN ('pending','keeping') OR (status='replacing' AND check_after<=?) ORDER BY created,id LIMIT 1",[time()])[0] ?? null;
         if (!$next) {
             $next=$this->rows("SELECT id,user_id FROM *PREFIX*library_ocr_tasks WHERE status='sent' AND check_after<=? ORDER BY check_after,created,id LIMIT 1",[time()])[0] ?? null;
         }
@@ -161,11 +177,15 @@ final class OcrWorkflow {
 
     public function advanceTask(string $uid,string $task): bool {
         return $this->locked($uid,function() use ($uid,$task) {
-            $r=$this->rows("SELECT * FROM *PREFIX*library_ocr_tasks WHERE id=? AND user_id=? AND (status IN ('pending','keeping') OR (status='sent' AND check_after<=?))",[$task,$uid,time()])[0] ?? null;
+            $r=$this->rows("SELECT * FROM *PREFIX*library_ocr_tasks WHERE id=? AND user_id=? AND (status IN ('pending','keeping') OR (status IN ('sent','replacing') AND check_after<=?))",[$task,$uid,time()])[0] ?? null;
             if (!$r) return false;
             $p=json_decode($r['payload'],true); unset($p['error']);
             $uid=$r['user_id']; $id=(int)$r['item_id'];
             try {
+                if ($r['status']==='replacing') {
+                    $this->replaceQueued($r,$p);
+                    return true;
+                }
                 if ($r['status']==='sent') $returned=$this->workspace->detectReturned($uid,$r,$p);
                 $source=$this->workspace->source($uid,$this->access->require($uid,$id));
                 if (in_array($r['status'],['sent','keeping'],true)) {
@@ -182,7 +202,7 @@ final class OcrWorkflow {
                     return true;
                 }
                 if ($r['action']==='export') {
-                    $active=$this->rows("SELECT id FROM *PREFIX*library_ocr_tasks WHERE user_id=? AND item_id=? AND etag=? AND file_id=? AND status IN ('sent','ready','review','attention','keeping','applying')",[$uid,$id,$source->getEtag(),$source->getId()]);
+                    $active=$this->rows("SELECT id FROM *PREFIX*library_ocr_tasks WHERE user_id=? AND item_id=? AND etag=? AND file_id=? AND status IN ('sent','ready','review','attention','keeping','replacing','applying','recovery_required')",[$uid,$id,$source->getEtag(),$source->getId()]);
                     if (!empty($p['onlyNeeded'])) {
                         $state=$this->state($uid,$id);
                         $accepted=$this->rows("SELECT id FROM *PREFIX*library_ocr_tasks WHERE user_id=? AND item_id=? AND file_id=? AND etag=? AND status IN ('kept','replaced') LIMIT 1",[$uid,$id,$source->getId(),$source->getEtag()]);
@@ -204,13 +224,19 @@ final class OcrWorkflow {
                     }
                     $status='assessed';
                 }
-            } catch (\OutOfBoundsException $e) { $status='skipped'; $p['error']='PDF unavailable'; }
+            } catch (\OutOfBoundsException $e) { $status=$r['status']==='replacing' ? 'attention' : 'skipped'; $p['error']='PDF unavailable'; }
             catch (\Throwable $e) {
                 if ($r['status']==='sent' && $e instanceof OcrReturnMissing) {
                     $this->db->executeStatement('UPDATE *PREFIX*library_ocr_tasks SET check_after=? WHERE id=?',[time()+300,$r['id']]);
                     return true;
                 }
-                $status=in_array($r['status'],['keeping','sent'],true)?'attention':'failed'; $p['error']=$e instanceof \DomainException?$e->getMessage():'File operation failed'; }
+                if ($r['status']==='replacing' && $e instanceof \OCP\Lock\LockedException) {
+                    $this->db->executeStatement('UPDATE *PREFIX*library_ocr_tasks SET check_after=? WHERE id=?',[time()+60,$r['id']]);
+                    return true;
+                }
+                $status=in_array($r['status'],['keeping','sent','replacing'],true)?'attention':'failed';
+                $p['error']=$e instanceof \DomainException || $e instanceof \OCA\Library\Exception\MetadataConflictException ? $e->getMessage() : 'File operation failed';
+            }
             $this->save($r,$status,$p);
             return true;
         });
@@ -238,12 +264,61 @@ final class OcrWorkflow {
         $p['returnedRevision']=$returned->getEtag();
         $p['canReplace']=$this->config->getSystemValueBool('filelocking.enabled',true) && !$before['protected'] && !$after['protected'] && !$before['incomplete'] && !$after['incomplete'] && $before['pages']===$after['pages'] && $this->writer->eligible($uid,$source->getId());
         $p['reviewId']=bin2hex(random_bytes(16));
-        $safe=!$before['protected'] && !$after['protected'] && !$before['incomplete'] && !$after['incomplete']
-            && $before['pages']===$after['pages'] && $after['quality']==='looks_usable' && !$changed && !$removed
-            && $before['sha256']!==$after['sha256'];
-        unset($p['error']);
-        $this->save($r,$safe?'ready':'review',$p);
+        $p['error']=match(true) {
+            $before['protected'] || $after['protected'] => 'ocr_protected',
+            $before['incomplete'] || $after['incomplete'] => 'ocr_incomplete',
+            $before['pages']!==$after['pages'] => 'ocr_page_count',
+            !$p['canReplace'] => 'ocr_source_not_writable',
+            $changed!==[] || $removed!==[] || $added!==[] => 'ocr_document_changed',
+            $after['quality']!=='looks_usable' || $before['sha256']===$after['sha256'] => 'ocr_result_needs_review',
+            default => '',
+        };
+        $p['batchReplace']=$p['error']==='';
+        unset($p['writeId']);
+        $this->save($r,$p['batchReplace']?'ready':'review',$p);
         return ['before'=>$before,'after'=>$after,'changed'=>array_merge($changed,$removed,$added),'canReplace'=>$p['canReplace'],'reviewId'=>$p['reviewId'],'removed'=>$removed];
+    }
+
+    private function replaceQueued(array $row,array &$payload): void {
+        $uid=$row['user_id'];
+        if (empty($payload['batchReplace'])) throw new \DomainException('ocr_document_changed');
+        $receipt=isset($payload['writeId']) ? $this->writer->syncReceipt($uid,$payload['writeId']) : null;
+        if ($receipt !== null && $receipt['status']!=='preview') {
+            $this->finishReplacement($row,$payload);
+            return;
+        }
+        $item=$this->access->require($uid,(int)$row['item_id']);
+        $source=$this->workspace->source($uid,$item);
+        $returned=$this->workspace->returned($uid,$row,$payload);
+        $this->verifyReview($source,$returned,$payload,(string)$row['review_token']);
+        $this->startReplacement($row,$payload,$item,$returned,'replacing');
+    }
+
+    private function startReplacement(array $row,array &$payload,array $item,File $returned,string $status): void {
+        if (!$this->config->getSystemValueBool('filelocking.enabled',true)) throw new \DomainException('ocr_source_not_writable');
+        $payload['writeId']=substr(hash('sha256',$row['id'].$payload['reviewId']),0,32);
+        $this->writer->preview($row['user_id'],(int)$row['item_id'],[],['id'=>$payload['writeId'],'fileId'=>$payload['fileId'],
+            'etag'=>$payload['revision'],'revision'=>$item['metadataRevision'],'sourceHash'=>$payload['sha256'],
+            'targetHash'=>$payload['target'],'ocrResult'=>$returned]);
+        $this->save($row,$status,$payload);
+        $this->finishReplacement($row,$payload);
+    }
+
+    private function finishReplacement(array $row,array $payload): void {
+        if (!$this->config->getSystemValueBool('filelocking.enabled',true)) throw new \DomainException('ocr_source_not_writable');
+        $uid=$row['user_id'];
+        $receipt=$this->writer->syncReceipt($uid,$payload['writeId']);
+        $status=$receipt['status'] ?? '';
+        if (in_array($status,['preview','writing','applied'],true)) $status=$this->writer->apply($uid,$payload['writeId'])['status'];
+        $payload['decided']=time();
+        $payload['error']='';
+        $jobStatus=match($status) {
+            'applied' => 'replaced',
+            'recovery_required' => 'recovery_required',
+            default => 'attention',
+        };
+        if ($jobStatus==='attention') $payload['error']='ocr_write_incomplete';
+        $this->save($row,$jobStatus,$payload);
     }
 
     public function decision(string $uid,string $task,string $command,string $reviewId=''): array {
@@ -259,9 +334,9 @@ final class OcrWorkflow {
                 $this->save($r,'rejected',$p+['decided'=>time()]);
                 return $this->show($uid,$r['batch']);
             }
-            if ($command==='restore' && $status==='replaced') {
+            if ($command==='restore' && in_array($status,['replaced','recovery_required'],true)) {
                 if (!$this->config->getSystemValueBool('filelocking.enabled',true)) throw new \DomainException('File locking is required to restore the original');
-                $this->writer->apply($uid,$p['writeId'],true);
+                if ($this->writer->apply($uid,$p['writeId'],true)['status']!=='restored') throw new \DomainException('ocr_write_incomplete');
                 $this->save($r,'restored',$p+['restored'=>time()]);
                 return $this->show($uid,$r['batch']);
             }
@@ -269,8 +344,7 @@ final class OcrWorkflow {
             $source=$this->workspace->source($uid,$item);
             if ($command==='replace' && !$this->config->getSystemValueBool('filelocking.enabled',true)) throw new \DomainException('File locking is required to replace the original');
             if ($status==='applying' && $command==='replace' && hash_equals($p['reviewId'],$reviewId)) {
-                $this->writer->apply($uid,$p['writeId']);
-                $this->save($r,'replaced',$p+['decided'=>time()]);
+                $this->finishReplacement($r,$p);
                 return $this->show($uid,$r['batch']);
             }
             if ($status==='applying') throw new \DomainException('Resume the reviewed replacement');
@@ -285,12 +359,7 @@ final class OcrWorkflow {
                 $p['keptId']=$this->workspace->keep($uid,$r,$p,$returned)->getId();
                 $this->save($r,'kept',$p+['decided'=>time()]);
             } elseif ($command==='replace' && $p['canReplace']) {
-                $p['writeId']=substr(hash('sha256',$task.$reviewId),0,32);
-                $this->writer->preview($uid,$id,[],['id'=>$p['writeId'],'fileId'=>$p['fileId'],'etag'=>$p['revision'],'revision'=>$item['metadataRevision'],
-                    'sourceHash'=>$p['sha256'],'targetHash'=>$p['target'],'ocrResult'=>$returned]);
-                $this->save($r,'applying',$p);
-                $this->writer->apply($uid,$p['writeId']);
-                $this->save($r,'replaced',$p+['decided'=>time()]);
+                $this->startReplacement($r,$p,$item,$returned,'applying');
             } else throw new \InvalidArgumentException();
             return $this->show($uid,$r['batch']);
         });

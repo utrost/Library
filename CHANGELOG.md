@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.2-rc.4
+
+- Replace eligible FineReader returns in place, individually or in a confirmed batch. Preserve catalogue metadata and retain a private original for recovery.
+
 ## 0.5.2-rc.3
 
 - Detect FineReader returns as a batch arrives. Keep reviewed searchable copies together and open them beside the original book.
