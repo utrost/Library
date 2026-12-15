@@ -16,7 +16,7 @@ for (const suffix of ['', ' @mobile']) {
       const workbench = page.locator('.library-ocr')
       await workbench.locator('summary').click()
       await workbench.getByRole('button', { name: /^Ready to replace ·/ }).first().click()
-      const firstRow = workbench.locator('li').filter({ has: workbench.getByRole('button', { name: 'Compare returned PDF', exact: true }) }).first()
+      const firstRow = workbench.locator('li').filter({ has: page.getByRole('button', { name: 'Compare returned PDF', exact: true }) }).first()
       await firstRow.getByRole('button', { name: 'Compare returned PDF', exact: true }).click()
       const replace = firstRow.getByRole('button', { name: 'Replace original', exact: true })
       await expect(replace).toHaveClass(/\bprimary\b/)

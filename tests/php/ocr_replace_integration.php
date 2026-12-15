@@ -30,7 +30,7 @@ $db = Server::get(IDBConnection::class);
 $source = file_get_contents($argv[1].'/digital-control.pdf');
 // Trailing PDF comments change the bytes without modifying any pages or document features.
 $returned = $source."\n% FineReader fixture result\n";
-$browserFixture = false;
+$retainedFixture = false;
 try {
     $shelf = $home->newFolder('Publications');
     $work = $home->newFolder('OCR');
@@ -57,6 +57,13 @@ try {
     $state = $ocr->show($uid,$batch);
     $ready = $state['ready'];
     verifyReplacement(count($ready)===7 && (int)($state['counts']['review']??0)===1, 'Document changes are excluded from the ready batch: '.json_encode($state['counts']));
+    if (getenv('LIBRARY_OCR_REPLACE_LEGACY_FIXTURE')==='1') {
+        $fixture = '/tmp/ocr-replace-legacy-fixture.json';
+        file_put_contents($fixture,json_encode(['user'=>$uid,'batch'=>$batch],JSON_THROW_ON_ERROR));
+        chmod($fixture,0600);
+        $retainedFixture = true;
+        return;
+    }
     $exception = array_values(array_filter($state['rows'],fn($row)=>$row['status']==='review'))[0];
     verifyReplacement($exception['error']==='ocr_document_changed', 'Metadata and document-feature difference has a reason');
     if (getenv('LIBRARY_OCR_REPLACE_BROWSER_FIXTURE')==='1') {
@@ -65,7 +72,7 @@ try {
         $fixture = '/tmp/ocr-replace-browser-fixture.json';
         file_put_contents($fixture,json_encode(['user'=>$uid,'password'=>$password,'book'=>(int)$first['item_id']],JSON_THROW_ON_ERROR));
         chmod($fixture,0600);
-        $browserFixture = true;
+        $retainedFixture = true;
         return;
     }
     $ocr->replaceReady($uid,$batch,[array_key_first($ready)=>str_repeat('0',32)]);
@@ -93,6 +100,14 @@ try {
     verifyReplacement($home->getById($restoredItem['fileId'])[0]->getContent()===$source, 'Guarded restore recovers the original bytes');
     $scanner->scan($uid,$rootId);
     verifyReplacement($items->findItem($uid,(int)$restored['item_id'])['publisher']==='Catalogue value to retain', 'Catalogue metadata also survives restoring the original');
+
+    $receipt = $db->executeQuery('SELECT id FROM *PREFIX*library_writeback_jobs WHERE user_id=? AND retained_bytes IS NOT NULL',[$uid])->fetchOne();
+    $db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET retained_bytes=? WHERE user_id=? AND id=?',[4294967296,$uid,$receipt]);
+    $review = $ocr->decision($uid,$staleTask,'review');
+    $ocr->replaceReady($uid,$batch,[$staleTask=>$review['reviewId']]);
+    $ocr->advanceTask($uid,$staleTask);
+    $blocked = array_values(array_filter($ocr->show($uid,$batch)['rows'],fn($row)=>$row['id']===$staleTask))[0];
+    verifyReplacement($blocked['status']==='attention' && $blocked['error']==='ocr_backup_budget' && !$folder->nodeExists('Accepted'), 'Full backup budget prevents replacement without creating a copy');
 } finally {
-    if (!$browserFixture) $user->delete();
+    if (!$retainedFixture) $user->delete();
 }
