@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<!-- Schema reference for 0.5.1, through Version000501Date20261214172000.
+<!-- Schema reference for 0.5.2, through Version000502Date20261215152000.
      lib/Migration is authoritative for installation and upgrades; see docs/database-schema.md. -->
 <database xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
           xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/database.xsd">
@@ -1520,6 +1520,8 @@
         <field><name>wake_at</name><type>bigint</type><notnull>true</notnull><default>0</default></field>
         <field><name>lease_until</name><type>bigint</type><notnull>true</notnull><default>0</default></field>
         <field><name>lease_token</name><type>string</type><length>32</length><notnull>true</notnull><default></default></field>
+        <field><name>shelf_parent</name><type>string</type><length>32</length><notnull>false</notnull></field>
+        <index><name>lib_lkup_shelf_parent</name><field><name>user_id</name></field><field><name>shelf_parent</name></field></index>
         <index><name>lib_lookup_pk</name><primary>true</primary><unique>true</unique><field><name>id</name></field></index>
         <index><name>lib_lookup_owner</name><field><name>user_id</name></field><field><name>created_at</name></field></index>
         <index><name>lib_lookup_work</name><field><name>status</name></field><field><name>wake_at</name></field><field><name>lease_until</name></field></index>
@@ -1792,6 +1794,9 @@
             <field><name>file_id</name><type>bigint</type><default>0</default><notnull>true</notnull></field>
             <field><name>created</name><type>bigint</type><notnull>true</notnull></field>
             <field><name>payload</name><type>text</type><notnull>true</notnull></field>
+            <field><name>check_after</name><type>bigint</type><notnull>true</notnull><default>0</default></field>
+            <field><name>review_token</name><type>string</type><length>32</length><notnull>false</notnull></field>
+            <index><name>lib_ocr_due</name><field><name>status</name></field><field><name>check_after</name></field></index>
             <index><name>primary</name><primary>true</primary><unique>true</unique><field><name>id</name></field></index>
             <index><name>lib_ocr_pending</name><field><name>status</name></field><field><name>created</name></field></index>
             <index><name>lib_ocr_item</name><field><name>user_id</name></field><field><name>item_id</name></field><field><name>status</name></field></index>

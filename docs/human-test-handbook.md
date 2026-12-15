@@ -66,7 +66,7 @@ These checks target the installed alpha.9 build; 0.3.0 was the stable App Store 
   retry timing, and readable light/dark states. Manual assistive technology and
   linguistic review remain human acceptance work.
 
-**Stable release record: 0.5.1.** The signed stable archive, checksum and certification are recorded with the [0.5.1 release](https://github.com/utrost/Library/releases/tag/v0.5.1). For 0.3.0, see the historical [release verification record](release-verification.md).
+**Stable release record: 0.5.2.** The signed stable archive, checksum and certification are recorded with the [0.5.2 release](https://github.com/utrost/Library/releases/tag/v0.5.2). For 0.3.0, see the historical [release verification record](release-verification.md).
 
 ### Single-book provenance and optional covers
 
