@@ -74,7 +74,11 @@ final class CurationController extends Controller {
         return $page;
     }); }
     #[NoAdminRequired]
-    public function decide(int $itemId): JSONResponse { return $this->respond(function($uid) use($itemId) { $this->inbox->decide($uid,$itemId,$this->text('revision',64),$this->text('state',16));return ['saved'=>true]; }); }
+    public function reviewSelection(): JSONResponse {
+        return $this->respond(fn($uid) => $this->inbox->reviewSelection($uid, $this->list('rows'), $this->text('action', 16)));
+    }
+    #[NoAdminRequired]
+    public function decide(int $itemId): JSONResponse { return $this->respond(function($uid) use($itemId) { $id=$this->inbox->decide($uid,$itemId,$this->text('revision',64),$this->text('state',16));return ['saved'=>true,'decisionId'=>$id]; }); }
     #[NoAdminRequired]
     public function dashboard(): JSONResponse { return $this->respond(function($uid) { if ($this->text('action',16)==='save') $this->home->save($uid,$this->list('widgets'),(int)$this->request->getParam('listId',0));return $this->home->data($uid); }); }
     #[NoAdminRequired]

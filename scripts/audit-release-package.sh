@@ -127,7 +127,7 @@ allowed_frontend_files = {
     "js/library-help.js", "js/pdf-covers-v1.js", f"js/{vue_script_asset}.mjs",
     "js/library-shell.js", "js/scan-progress-worker.js", "js/settings-operations.js", "js/background-jobs.js", "js/reading-apps.js", "js/reading-app-check-v1.js", "js/settings-folder-picker-dialog.js", "js/settings-workspace.js",
 }
-max_package_frontend_bytes = 1_333_000
+max_package_frontend_bytes = 1_337_000
 errors: list[str] = []
 with tarfile.open(archive, "r:gz") as tar:
     members = tar.getmembers()

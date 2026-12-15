@@ -141,6 +141,14 @@ async function request(path, values, signal) {
   }
   return response.json()
 }
+function searchFromBook() {
+  if (!canSearch.value) return
+  panel.value?.querySelector('h2')?.focus()
+  return search()
+}
+const searchQuery = computed(() => mode.value === 'isbn' ? isbn.value : [title.value, author.value].filter(Boolean).join(' · '))
+defineExpose({ canSearch, providerName, searchQuery, searchFromBook })
+
 async function search() {
   if (!canSearch.value) return
   const current = ++generation

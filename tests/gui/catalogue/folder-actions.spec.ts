@@ -55,7 +55,13 @@ for (const suffix of ['', ' @mobile']) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
 
     fixture('restore')
-    const second = await queue()
+    const rescan = status.getByRole('button', { name: 'Rescan this folder', exact: true })
+    const [requeued] = await Promise.all([
+      page.waitForResponse(r => r.url().endsWith('/scan/folder') && r.request().method() === 'POST'),
+      rescan.click(),
+    ])
+    expect(requeued.status()).toBe(202)
+    const second = String((await requeued.json()).job.id)
     const recovered = JSON.parse(fixture('run', second))
     expect(recovered.visible).toEqual(expect.arrayContaining([changed.missing[0]]))
     expect(recovered.missing).toEqual([])

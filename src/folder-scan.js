@@ -1,6 +1,10 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { generateUrl } from '@nextcloud/router'
 
+export function folderScanNeedsAttention(job) {
+  return ['failed', 'cancelled'].includes(job?.status) || job?.filesMissing > 0 || job?.metadataErrors > 0
+}
+
 export function useFolderScan(folder, token, refresh) {
   const job = ref(null)
   const starting = ref(false)
@@ -48,7 +52,7 @@ export function useFolderScan(folder, token, refresh) {
       job.value = current
       if (active.value) timer = setTimeout(() => poll(path, id), 2000)
       else {
-        remember(path, null)
+        if (!folderScanNeedsAttention(current)) remember(path, null)
         if (current.status === 'completed') refresh()
       }
     } catch {

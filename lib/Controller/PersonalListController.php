@@ -34,7 +34,14 @@ final class PersonalListController extends Controller {
 
     #[NoAdminRequired]
     public function create(): JSONResponse {
-        return $this->respond(fn (string $uid): array => ['list' => $this->lists->create($uid, $this->text('name'), $this->text('description'))]);
+        return $this->respond(function (string $uid): array {
+            $name = $this->text('name');
+            $description = $this->text('description');
+            $list = $this->request->getParam('itemId') === null
+                ? $this->lists->create($uid, $name, $description)
+                : $this->lists->createWithBook($uid, $name, $description, $this->integer('itemId'));
+            return ['list' => $list];
+        });
     }
 
     #[NoAdminRequired]
