@@ -24,7 +24,7 @@ The additive migration creates an empty, indexed table. A reader opening an olde
 
 ## Continue reading and recover a previous place
 
-Home shows the most recently reported place for each accessible book, followed by recently opened publications. Book details can show both the Library and KOReader places. The Dashboard widget shows the reporting reader, its section or percentage, device when supplied and the time Library received that checkpoint. The separate device activity screen records successful transport requests too. A device can pull a place without reporting any new reading.
+Home and the sidebar’s **Continue reading** show saved places first, with the reporting reader and time. **Resume in Library** opens the current edition. **Recently opened** lists books you inspected separately. An OCR derivative opens as a separate file. Earlier notes remain available under Reading tools on the original book. Book details can show both the Library and KOReader places. The Dashboard widget shows the reporting reader, its section or percentage, device when supplied and the time Library received that checkpoint. The separate device activity screen records successful transport requests too. A device can pull a place without reporting any new reading.
 
 **Resume reading** opens a Library EPUB at its current passage. KOReader reports its own percentage and, for paged PDFs, its page number. On a paired edition, open that book on the device and pull progress in KOReader. The ordinary **Open** action remains available. Books opened without a checkpoint have no inferred percentage.
 

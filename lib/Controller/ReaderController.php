@@ -44,12 +44,14 @@ final class ReaderController extends Controller {
     }
 
     /** Keep navigation within the same catalogue or the current shared shelf. */
-    private function returnLocation(string $catalogue): ?string {
+    private function returnLocation(string $catalogue, int $grant): ?string {
         $raw=$this->request->getParam('readerReturnTo');
         if (!is_string($raw) || strlen($raw)>4096 || !str_starts_with($raw,'/') || str_starts_with($raw,'//')
             || str_contains($raw,'\\') || preg_match('/[[:cntrl:]]/',$raw)) return null;
         $parts=parse_url($raw);
-        if (!is_array($parts) || rtrim($parts['path'] ?? '', '/')!==rtrim(parse_url($catalogue,PHP_URL_PATH),'/')) return null;
+        $paths = [rtrim(parse_url($catalogue, PHP_URL_PATH), '/')];
+        if ($grant > 0) $paths[] = parse_url($this->urls->linkToRoute('library.root_share.show', ['grantId' => $grant]), PHP_URL_PATH);
+        if (!is_array($parts) || !in_array(rtrim($parts['path'] ?? '', '/'), $paths, true)) return null;
         parse_str($parts['query'] ?? '', $query);
         if (array_intersect(['details','item','returnTo'],array_keys($query))) return null;
         return $raw;
@@ -65,7 +67,7 @@ final class ReaderController extends Controller {
                 : $this->urls->linkToRoute('library.page.index') . '?details=' . $itemId,
             'read' => $read, 'chapterUrl' => $read . (str_contains($read,'?') ? '&' : '?') . 'chapter=',
             'position' => $this->route('position',$itemId,$grant)];
-        $return=$this->returnLocation($params['catalogue']);
+        $return=$this->returnLocation($params['catalogue'], $grant);
         if ($return!==null) {
             $params['catalogue']=$return;
             $params['details'].='&returnTo='.rawurlencode($return);
@@ -94,7 +96,8 @@ final class ReaderController extends Controller {
             $params += $this->chapter($source,$itemId,$index,$read,$image,$resource);
             $params['tools']=$this->urls->linkToRoute('library.reader_tools.marks',['itemId'=>$itemId,'grant'=>$grant]);
             $params['workspace']=$this->urls->linkToRoute('library.reader_tools.workspace');
-            $params['toolsModule']=$this->urls->linkTo('library','reader/epub-tools.mjs').'?v=7';
+            $params['toolsModule']=$this->urls->linkTo('library','reader/epub-tools.mjs').'?v=9';
+            if ($grant===0) $params['nativeFile']=parse_url($this->urls->getAbsoluteURL('/f/'.$source['file']->getId()),PHP_URL_PATH);
             $params['textUrl']=$this->route('text',$itemId,$grant);
             $params['grant']=$grant;
             $params['userKey']=hash('sha256',$this->uid());

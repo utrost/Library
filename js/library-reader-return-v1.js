@@ -60,7 +60,9 @@
             } else raw = sessionStorage.getItem(key)
         } catch {}
         if (!raw) return
-        const source = catalogueUrl(raw,back.pathname)
+        const grant = current.searchParams.get('grant')
+        const root = current.pathname.replace(/\/items\/[1-9]\d*\/read$/, '')
+        const source = catalogueUrl(raw,back.pathname) || (/^[1-9]\d*$/.test(grant || '') && catalogueUrl(raw,root + '/shares/' + grant))
         current.searchParams.delete('readerReturnTo')
         history.replaceState(history.state,'',current)
         if (!source) return

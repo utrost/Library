@@ -242,6 +242,7 @@ return [
         ['name'=>'rustreader#quote','url'=>'/api/v1/rustreader/{fileId}/notes','verb'=>'POST'],
         ['name'=>'rustreader#pull','url'=>'/api/v1/rustreader/{fileId}/place','verb'=>'GET'],
         ['name'=>'rustreader#push','url'=>'/api/v1/rustreader/{fileId}/place','verb'=>'POST'],
+        ['name'=>'reader_tools#handoff','url'=>'/items/{itemId}/tools/handoff','verb'=>'GET'],
         ['name'=>'reader_tools#places','url'=>'/items/{itemId}/tools/places','verb'=>'GET'],
         ['name'=>'reader_tools#publish','url'=>'/items/{itemId}/tools/places','verb'=>'POST'],
         ['name'=>'reader_tools#edition','url'=>'/items/{itemId}/tools/edition','verb'=>'POST'],

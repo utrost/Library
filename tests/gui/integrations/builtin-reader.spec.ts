@@ -161,7 +161,7 @@ test('continue reading and recover a previous checkpoint from book details @read
   expect((await widget.json()).ocs.data.library.some((row: {link:string}) => new URL(row.link).pathname.endsWith(path))).toBeTruthy()
   await page.goto('/apps/library/?home=1')
   const card = page.locator('.library-home-card').filter({has:page.locator('a[href$="/items/' + id + '/read"]')})
-  await expect(card.getByRole('link', {name:'Resume reading'})).toBeVisible()
+  await expect(card.getByRole('link', {name:'Resume in Library'})).toBeVisible()
   await expect(card.getByText(/Section 2 of/)).toBeVisible()
   await card.locator('.library-cover-title-button').click()
   const activity = page.locator('.library-reading-activity')

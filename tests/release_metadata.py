@@ -8,5 +8,5 @@ CURRENT_ASSET_VERSION = re.sub(r'[^a-zA-Z0-9]+', '-', CURRENT_VERSION)
 STABLE_VERSION = '0.5.1'
 
 # Keep a single independent expectation for the release assets wired into PHP, JS and the archive.
-ASSET_REVISION = 'ocr-replace-v45'
+ASSET_REVISION = 'reading-v46'
 CURRENT_ASSET_BASENAME = f"{CURRENT_ASSET_VERSION}-{ASSET_REVISION}"
