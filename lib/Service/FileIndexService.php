@@ -229,6 +229,11 @@ final class FileIndexService {
             ->executeStatement();
     }
 
+    public function ocrMetadataHash(string $userId, int $libraryFileId): ?string {
+        $hash = $this->db->executeQuery('SELECT ocr_metadata_sha256 FROM *PREFIX*library_files WHERE user_id=? AND id=?', [$userId, $libraryFileId])->fetchOne();
+        return is_string($hash) ? $hash : null;
+    }
+
     public function markAsSidecar(string $userId, int $libraryFileId): void {
         $qb = $this->db->getQueryBuilder();
         $qb->update('library_files')

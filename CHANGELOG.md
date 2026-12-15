@@ -1,10 +1,14 @@
 # Changelog
 
-## 0.5.2-rc.4
+## 0.5.2-rc.5
 
 - Continue from private reader checkpoints in Home and the sidebar. Recently opened books have their own row.
 - Highlight a selection or add a private note in EPUBs and text PDFs. Undo a highlight while preserving other notes.
 - Hand off the current place to a paired RustReader client. Book details show its published page or passage and link directly to annotation import.
+
+## 0.5.2-rc.4
+
+- Replace eligible FineReader returns in place, individually or in a confirmed batch. Preserve catalogue metadata and retain a private original for recovery.
 
 ## 0.5.2-rc.3
 

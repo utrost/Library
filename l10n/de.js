@@ -18,7 +18,6 @@ OC.L10N.register(
         "Earlier reading places and notes stay with the original book.": "Frühere Lesestellen und Notizen bleiben beim Originalbuch.",
         "View notes from an earlier edition": "Notizen aus einer früheren Ausgabe anzeigen",
         "Waiting for FineReader": "Warten auf FineReader",
-        "Ready to keep": "Bereit zum Speichern",
         "Saving copies": "Kopien werden gespeichert",
         "Send shelf PDFs needing OCR": "PDFs dieses Regals mit OCR-Bedarf senden",
         "Open To process": "Eingabeordner öffnen",
@@ -2805,7 +2804,21 @@ OC.L10N.register(
             "%n durchsuchbare Kopien speichern"
         ],
         "Download for reader": "Für Lesegerät herunterladen",
-        "Connect RustReader in Reading apps, then import this edition’s reading place once.": "Verbinde RustReader unter Lese-Apps und importiere die Lesestelle dieser Ausgabe einmalig."
+        "Connect RustReader in Reading apps, then import this edition’s reading place once.": "Verbinde RustReader unter Lese-Apps und importiere die Lesestelle dieser Ausgabe einmalig.",
+        "Ready to replace": "Bereit zum Ersetzen",
+        "Replacing originals": "Originale werden ersetzt",
+        "The original or returned PDF contains a signature or form.": "Das Original oder die zurückgegebene PDF-Datei enthält eine Signatur oder ein Formular.",
+        "The returned PDF has a different page count.": "Die zurückgegebene PDF-Datei hat eine andere Seitenzahl.",
+        "The original cannot be safely overwritten.": "Das Original kann nicht sicher überschrieben werden.",
+        "The returned PDF changes metadata or document features.": "Die zurückgegebene PDF-Datei verändert Metadaten oder Dokumentmerkmale.",
+        "The returned PDF needs a text-quality review.": "Die Textqualität der zurückgegebenen PDF-Datei muss geprüft werden.",
+        "OCR recovery storage is full. Free space in retained backups before trying again.": "Der Speicher für die OCR-Wiederherstellung ist voll. Geben Sie Speicherplatz frei, bevor Sie es erneut versuchen.",
+        "Replacement did not complete. Review the current files before retrying.": "Das Ersetzen wurde nicht abgeschlossen. Prüfen Sie die aktuellen Dateien, bevor Sie es erneut versuchen.",
+        "_Replace %n original PDF_::_Replace %n original PDFs_": [
+            "%n Original-PDF ersetzen",
+            "%n Original-PDFs ersetzen"
+        ],
+        "Replace the selected originals with the reviewed searchable PDFs? Each book keeps its catalogue details and a private recovery backup.": "Die ausgewählten Originale durch die geprüften durchsuchbaren PDF-Dateien ersetzen? Die Katalogdaten bleiben erhalten. Für jedes Buch wird eine private Sicherung gespeichert."
     },
     "nplurals=2; plural=(n != 1);"
 );

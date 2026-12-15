@@ -18,7 +18,6 @@ OC.L10N.register(
         "Earlier reading places and notes stay with the original book.": "Earlier reading places and notes stay with the original book.",
         "View notes from an earlier edition": "View notes from an earlier edition",
         "Waiting for FineReader": "Waiting for FineReader",
-        "Ready to keep": "Ready to keep",
         "Saving copies": "Saving copies",
         "Send shelf PDFs needing OCR": "Send shelf PDFs needing OCR",
         "Open To process": "Open To process",
@@ -2805,7 +2804,21 @@ OC.L10N.register(
             "Keep %n searchable copies"
         ],
         "Download for reader": "Download for reader",
-        "Connect RustReader in Reading apps, then import this edition’s reading place once.": "Connect RustReader in Reading apps, then import this edition’s reading place once."
+        "Connect RustReader in Reading apps, then import this edition’s reading place once.": "Connect RustReader in Reading apps, then import this edition’s reading place once.",
+        "Ready to replace": "Ready to replace",
+        "Replacing originals": "Replacing originals",
+        "The original or returned PDF contains a signature or form.": "The original or returned PDF contains a signature or form.",
+        "The returned PDF has a different page count.": "The returned PDF has a different page count.",
+        "The original cannot be safely overwritten.": "The original cannot be safely overwritten.",
+        "The returned PDF changes metadata or document features.": "The returned PDF changes metadata or document features.",
+        "The returned PDF needs a text-quality review.": "The returned PDF needs a text-quality review.",
+        "OCR recovery storage is full. Free space in retained backups before trying again.": "OCR recovery storage is full. Free space in retained backups before trying again.",
+        "Replacement did not complete. Review the current files before retrying.": "Replacement did not complete. Review the current files before retrying.",
+        "_Replace %n original PDF_::_Replace %n original PDFs_": [
+            "Replace %n original PDF",
+            "Replace %n original PDFs"
+        ],
+        "Replace the selected originals with the reviewed searchable PDFs? Each book keeps its catalogue details and a private recovery backup.": "Replace the selected originals with the reviewed searchable PDFs? Each book keeps its catalogue details and a private recovery backup."
     },
     "nplurals=2; plural=(n != 1);"
 );
