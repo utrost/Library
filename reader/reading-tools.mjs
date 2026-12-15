@@ -169,7 +169,6 @@ export function readingTools(config, reader) {
             return mark
         })
         if (await write([...entries,...added])) { reset(); return added }
-
     }
     const saveNote=button(tr('Add note'),()=>add('note'))
     marks.append(input,edit,button(tr('Add bookmark'),()=>add('bookmark')),button(tr('Save highlight'),()=>add('highlight')),saveNote,saved)
@@ -296,6 +295,7 @@ export function readingTools(config, reader) {
             saveNote.disabled=false
             if (entries.some(m=>m.revision!==config.revision)) earlier.hidden=false
             if (exports.open && !importedPreview) selectedPreview()
+            return true
         } catch(e) { report(e) }
     }
     if (config.epub || config.pdf) {
@@ -307,7 +307,7 @@ export function readingTools(config, reader) {
         const undo=button(tr('Undo'),async()=>{
             const saved=lastSaved
             if (!saved) return
-            await load()
+            if (!await load()) { status.textContent=message.textContent; return }
             const unchanged=saved.every(mark=>{
                 const current=entries.find(entry=>entry.id===mark.id)
                 return current && current.note===mark.note && current.quote===mark.quote && current.revision===mark.revision
@@ -325,7 +325,7 @@ export function readingTools(config, reader) {
             const point=getSelection()?.isCollapsed ? selection : reader.selection()
             highlight.disabled=true
             try {
-                await load()
+                if (!await load()) { status.textContent=message.textContent; return }
                 const mark=point && await add('highlight',point,'')
                 if (mark) {
                     lastSaved=mark; undo.hidden=false; status.textContent=tr('Private highlight saved')
@@ -380,12 +380,14 @@ export function readingTools(config, reader) {
         const page=reader.point()
         bookmark.disabled=true
         try {
-            await load()
+            if (!await load()) { document.getElementById('feedback').textContent=message.textContent; return }
             const existing=entries.some(mark=>mark.kind==='bookmark' && !mark.external && mark.revision===config.revision && mark.section===page.section)
             if (existing || await add('bookmark',page,'')) document.getElementById('feedback').textContent=tr('Page bookmarked')
             else document.getElementById('feedback').textContent=message.textContent
         } finally { bookmark.disabled=false }
     }
+    if (bookmark) bookmark.disabled=false
+    if (listButton) listButton.disabled=false
     window.addEventListener('pageshow',event=>{if (event.persisted) location.reload()})
     launcher.hidden=false
     // Restore saved passage decoration without delaying the first readable paint.

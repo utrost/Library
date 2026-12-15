@@ -10,6 +10,7 @@ test('PDF links, keyboard scope, page bookmarks and cross-page highlights @reade
   const pageNumber = frame.locator('#page')
   const viewport = frame.locator('#viewport')
   const internal = frame.getByRole('link', {name:'Go to linked passage'})
+  await expect(page.locator('#reader-web-link')).toBeHidden()
   await internal.focus()
   await page.keyboard.press('Enter')
   await expect(pageNumber).toHaveValue('3')
@@ -66,14 +67,36 @@ test('PDF links, keyboard scope, page bookmarks and cross-page highlights @reade
   const [undo] = await Promise.all([saved(), actions.getByRole('button', {name:'Undo'}).click()])
   expect(undo.ok()).toBeTruthy()
   expect(undo.request().postDataJSON().entries.map((entry:{kind:string}) => entry.kind)).toEqual(['bookmark'])
+  await page.reload()
+  await frame.getByRole('button', {name:'Bookmarks and notes'}).click()
+  await dialog.getByRole('button', {name:/Page 2 · Bookmark/i}).click()
+  await expect(pageNumber).toHaveValue('2')
   await page.setViewportSize({width:390,height:844})
   await expect(frame.locator('#reader-more')).toBeVisible()
   await expect(frame.locator('#layout')).toBeHidden()
   await expect(frame.locator('#next')).toBeVisible()
   const arrow = await frame.locator('#next').boundingBox()
   expect(Math.min(arrow!.width,arrow!.height)).toBeGreaterThanOrEqual(44)
+  const toolbar = frame.getByRole('navigation', {name:'Reading controls'})
+  expect((await toolbar.boundingBox())!.height).toBeLessThan(132)
+  const contrast = await page.locator('#fixed-reader-shell header a').first().evaluate(link => {
+    const luminance = (color:string) => {
+      const components = color.match(/\d+/g)!.slice(0,3).map(value => {
+        const channel = Number(value) / 255
+        return channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4
+      })
+      return components[0] * .2126 + components[1] * .7152 + components[2] * .0722
+    }
+    const fg = luminance(getComputedStyle(link).color)
+    const bg = luminance(getComputedStyle(link.closest('header')!).backgroundColor)
+    return (Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05)
+  })
+  expect(contrast).toBeGreaterThanOrEqual(4.5)
   await frame.locator('#reader-more').click()
   await expect(frame.locator('#layout')).toBeVisible()
+  await page.setViewportSize({width:844,height:390})
+  await expect(frame.locator('#layout')).toBeVisible()
+  await expect(frame.locator('#reader-more')).toBeHidden()
 })
 
 test('phone EPUB puts search in reach and secondary controls under More @reader', async ({page}) => {
