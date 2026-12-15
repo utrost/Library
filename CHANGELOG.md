@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0-rc.1
+
+- Copy a link to the current EPUB passage or PDF and comic page.
+- Read EPUBs in two columns, select a locally installed font, and navigate print page labels. Open supported fixed SVG drawings and XHTML pages with positioned text and images.
+- Browse PDF page thumbnails, trim margins, and reflow selectable PDF text. Split wide comic pages, adjust facing pages and continue to the next comic in a series.
+- Track active reading and a daily goal on this device, with estimated time remaining.
+
 ## 0.5.2 — stable release
 
 - Resume from a saved reading position, highlight across PDF pages, follow PDF links and review private bookmarks, notes and highlights. Hand off a reading position to a paired RustReader client.

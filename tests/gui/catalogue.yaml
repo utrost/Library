@@ -41,6 +41,12 @@ scripts:
     file: tests/gui/integrations/reader-controls.spec.ts
     command: bash scripts/smoke-reader-journey.sh
 
+  reader-options:
+    description: Test EPUB layout and print navigation, PDF thumbnails and reflow, comic spread turns, copied reading places, and private activity.
+    tags: [reader, navigation, appearance, regression]
+    file: tests/gui/integrations/reader-options.spec.ts
+    command: bash scripts/smoke-reader-journey.sh
+
   private-reading-handoff:
     description: Save a private highlight with the keyboard and undo it after another browser adds a bookmark.
     tags: [reader, keyboard, annotations, regression]

@@ -16,6 +16,7 @@ use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\DataDisplayResponse;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\AppFramework\Http\TemplateResponse;
+use OCA\Library\Service\SeriesDirectoryService;
 use OCP\Files\File;
 use OCP\Files\NotFoundException;
 use OCP\Files\NotPermittedException;
@@ -28,7 +29,8 @@ final class FixedReaderController extends Controller {
 
     public function __construct(string $appName, IRequest $request, private FixedPageSource $sources,
         private RenderedResourceCache $cache, private ReadingStateStore $states, private IUserSession $session,
-        private IURLGenerator $urls, private DefaultNextcloudFileProvider $files, private IRootFolder $root, private RootShareService $sharing) {
+        private IURLGenerator $urls, private DefaultNextcloudFileProvider $files, private IRootFolder $root, private RootShareService $sharing,
+        private SeriesDirectoryService $series) {
         parent::__construct($appName, $request);
     }
 
@@ -38,6 +40,23 @@ final class FixedReaderController extends Controller {
 
     private function url(string $action, int $item, int $grant, array $extra = []): string {
         return $this->urls->linkToRoute('library.fixed_reader.'.$action, ['itemId'=>$item, 'grant'=>$grant] + $extra);
+    }
+
+    private function nextIssue(string $uid, int $item): ?array {
+        foreach ($this->series->nextComicCandidates($uid, $item) as $candidate) {
+            $id = (int)$candidate['id'];
+            try {
+                $lease = $this->sources->lease($uid, $id, 0);
+                try {
+                    if (!FixedPageSource::isPdf($lease->file)) return ['id'=>$id, 'url'=>$this->url('show', $id, 0)];
+                } finally {
+                    $lease->close();
+                }
+            } catch (NotFoundException|NotPermittedException|\OCP\Files\StorageNotAvailableException) {
+                continue;
+            }
+        }
+        return null;
     }
 
     private function problem(\Exception $e): JSONResponse {
@@ -89,11 +108,13 @@ final class FixedReaderController extends Controller {
                 'tools'=>$this->urls->linkToRoute('library.reader_tools.marks',['itemId'=>$itemId,'grant'=>$grant]),
                 'workspace'=>$this->urls->linkToRoute('library.reader_tools.workspace'),
                 'userKey'=>hash('sha256',$uid),'item'=>$itemId,'grant'=>$grant,
+                'read'=>$this->urls->linkToRoute('library.fixed_reader.show', ['itemId'=>$itemId]),
                 'module'=>$this->urls->linkTo('library', 'reader/fixed-v2.mjs').'?v=10'];
             if ($grant===0 && \OCA\Library\Reader\ReaderSource::supports($file)) {
                 $params['nativeFile']=parse_url($this->urls->getAbsoluteURL('/f/'.$file->getId()),PHP_URL_PATH);
                 $params['download']=$this->files->getDownloadUrl($uid,$this->root->getUserFolder($uid)->getRelativePath($file->getPath()));
             }
+            if ($grant===0 && !$params['pdf']) $params['nextIssue']=$this->nextIssue($uid, $itemId);
             foreach (['bytes','index','page','position','marks','saveMarks'] as $action) {
                 $params[$action] = $this->url($action, $itemId, $grant, ['revision'=>$rev]);
             }
@@ -146,15 +167,15 @@ final class FixedReaderController extends Controller {
 
     #[NoAdminRequired]
     public function position(int $itemId, string $revision, string $version, int $page, int $total,
-        string $layout, string $direction, string $fit, float $zoom, int $rotation, float $x, float $y, int $grant = 0, float $offset = 0): JSONResponse {
+        string $layout, string $direction, string $fit, float $zoom, int $rotation, float $x, float $y, int $grant = 0, float $offset = 0, int $half = 0): JSONResponse {
         try {
             $uid = $this->uid();
             $lease = $this->sources->lease($uid, $itemId, $grant, $revision);
             if ($page < 1 || $page > $total || $total > 1000000 || !in_array($layout,['single','facing','continuous'],true)
                 || !in_array($direction,['ltr','rtl'],true) || !in_array($fit,['width','page','custom'],true)
                 || !is_finite($zoom) || $zoom < 0.25 || $zoom > 4 || !in_array($rotation,[0,90,180,270],true)
-                || !is_finite($offset) || abs($offset) > 0.5 || !is_finite($x) || !is_finite($y) || min($x,$y)<0 || max($x,$y)>1) throw new \UnexpectedValueException();
-            $locator = compact('page','total','layout','direction','fit','zoom','rotation','x','y','grant','offset');
+                || !in_array($half,[0,1],true) || !is_finite($offset) || abs($offset) > 0.5 || !is_finite($x) || !is_finite($y) || min($x,$y)<0 || max($x,$y)>1) throw new \UnexpectedValueException();
+            $locator = compact('page','total','layout','direction','fit','zoom','rotation','x','y','grant','offset','half');
             return $this->save($uid, $itemId, ReadingStateStore::FIXED, $version, $lease->file, $revision, $locator);
         } catch (\Exception $e) { return $this->problem($e); }
     }

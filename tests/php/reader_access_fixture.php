@@ -6,7 +6,7 @@ define('OC_CONSOLE',true);
 require '/var/www/html/lib/base.php';
 
 use OCA\Library\Reader\{KoreaderSync, ReaderConnections};
-use OCA\Library\Service\{LibraryScanner, PersonalListService, RootService, RootShareService};
+use OCA\Library\Service\{LibraryScanner, PersonalListService, RootService, RootShareService, SeriesStorageService};
 use OCP\{Constants, IDBConnection, IUserManager, IUserSession, Server};
 use OCP\Files\IRootFolder;
 use OCP\Share\{IManager, IShare};
@@ -29,7 +29,15 @@ if ($mode==='seed') {
     $scan=Server::get(LibraryScanner::class)->scan($owner,(int)$root['id']);
     $books=$db->executeQuery('SELECT f.cached_path,i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id WHERE i.user_id=? AND f.root_id=?',[$owner,$root['id']])->fetchAll();
     $state=[];
-    foreach ($books as $row) $state[pathinfo($row['cached_path'],PATHINFO_FILENAME)]=(int)$row['id'];
+    foreach ($books as $row) {
+        $state[pathinfo($row['cached_path'],PATHINFO_FILENAME)]=(int)$row['id'];
+    }
+    Server::get(SeriesStorageService::class)->advance($owner);
+    $optionBooks = ['Reader Columns.epub','Reader Atlas.pdf','Reader Panels 1.cbz','Reader Panels 2.cbz'];
+    foreach ($optionBooks as $name) {
+        $id = $state[pathinfo($name,PATHINFO_FILENAME)] ?? null;
+        if ($id !== null) $state['options'][$name] = $id;
+    }
     foreach (['Reader-2','Reader-3','Protected','Fixed','Mixed','Damaged'] as $key) {
         if (empty($state[$key])) throw new RuntimeException('Missing synthetic fixture '.$key);
     }

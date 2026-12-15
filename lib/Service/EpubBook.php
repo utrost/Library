@@ -9,6 +9,7 @@ use DOMElement;
 use DOMNode;
 use DOMXPath;
 use OCA\Library\Exception\FixedLayoutEpubException;
+use OCA\Library\Exception\ProtectedEpubException;
 
 /** Build a reading view from one package, one spine entry and local raster resources. */
 final class EpubBook extends EpubResources {
@@ -78,25 +79,36 @@ final class EpubBook extends EpubResources {
         return [$this->chapterByPath[$path], $anchor === '' ? '' : '#ep-' . hash('sha256', rawurldecode($anchor))];
     }
 
-    private function contents(): array {
+    private function navigationEntries(): array {
+        $contents = $printPages = $seen = [];
         foreach ($this->navigation as $kind => $path) {
+            if (isset($seen[$path])) continue;
+            $seen[$path] = true;
             $doc = $this->xml($path);
             if (!$doc) continue;
             $doc->registerNamespace('epub', 'http://www.idpf.org/2007/ops');
-            $nodes = $kind === 'nav'
-                ? $doc->query('//*[local-name()="nav"][contains(concat(" ", normalize-space(@epub:type), " "), " toc ")]//*[local-name()="a"]')
-                : $doc->query('//*[local-name()="navPoint"]');
-            $entries = [];
-            foreach ($nodes as $node) {
-                $href = $kind === 'nav' ? $node->getAttribute('href') : $doc->evaluate('string(*[local-name()="content"]/@src)', $node);
-                $label = $kind === 'nav' ? $node->textContent : $doc->evaluate('string(*[local-name()="navLabel"]/*[local-name()="text"])', $node);
-                $target = $this->target($path, $href);
-                if ($target && trim($label) !== '') $entries[] = [...$target, mb_substr(trim($label), 0, 256)];
-                if (count($entries) >= 3000) break;
+            foreach (['toc'=>'navPoint', 'page-list'=>'pageTarget'] as $type => $ncx) {
+                if (($type === 'toc' ? $contents : $printPages) !== []) continue;
+                $nodes = $kind === 'nav'
+                    ? $doc->query('//*[local-name()="nav"][contains(concat(" ", normalize-space(@epub:type), " "), " ' . $type . ' ")]//*[local-name()="a"]')
+                    : $doc->query('//*[local-name()="' . $ncx . '"]');
+                $entries = [];
+                foreach ($nodes as $node) {
+                    $href = $kind === 'nav' ? $node->getAttribute('href') : $doc->evaluate('string(*[local-name()="content"]/@src)', $node);
+                    $label = $kind === 'nav' ? $node->textContent : $doc->evaluate('string(*[local-name()="navLabel"]/*[local-name()="text"])', $node);
+                    if (trim($label) === '' && $type === 'page-list') {
+                        $label = $node->getAttribute($kind === 'nav' ? 'aria-label' : 'value');
+                    }
+                    $target = $this->target($path, $href);
+                    if ($target && trim($label) !== '') $entries[] = [...$target, mb_substr(trim($label), 0, 256)];
+                    if (count($entries) >= 3000) break;
+                }
+                if ($type === 'toc') $contents = $entries;
+                else $printPages = $entries;
             }
-            if ($entries) return $entries;
+            if ($contents && $printPages) break;
         }
-        return [];
+        return compact('contents', 'printPages');
     }
 
     public function chapter(?int $requested, string $readUrl, string $imageUrl, ?string $resource = null): array {
@@ -107,8 +119,8 @@ final class EpubBook extends EpubResources {
         }
         if (!isset($this->spine[$index])) throw new \OutOfBoundsException();
         $path = $this->spine[$index];
-        $toc = $this->contents();
-        $result = ['chapter' => $index, 'total' => count($this->spine), 'contents' => $toc, 'resource' => hash('sha256', $path)];
+        $result = ['chapter' => $index, 'total' => count($this->spine), 'resource' => hash('sha256', $path)]
+            + $this->navigationEntries();
         if (isset($this->encrypted[$path]) || $this->encryptedMember($path)) return $result+['markup'=>null,'protected'=>true];
         if (isset($this->fixed[$index])) {
             try {
@@ -132,20 +144,44 @@ final class EpubBook extends EpubResources {
         } catch (\UnexpectedValueException|\LengthException) {
             throw new FixedLayoutEpubException();
         }
-        $image = $this->resolve($path, $page['src']);
-        if ($image === null || !isset($this->images[$image])) throw new FixedLayoutEpubException();
-        if (isset($this->encrypted[$image]) || $this->encryptedMember($image)) return ['markup' => null, 'protected' => true];
+        $resolveImage = function (string $src) use ($path, $imageUrl): string {
+            $image = $this->resolve($path, $src);
+            if ($image === null || !isset($this->images[$image])) throw new FixedLayoutEpubException();
+            if (isset($this->encrypted[$image]) || $this->encryptedMember($image)) throw new ProtectedEpubException();
+            return $imageUrl . (str_contains($imageUrl, '?') ? '&' : '?') . 'resource=' . rawurlencode($image);
+        };
         $doc = new DOMDocument('1.0', 'UTF-8');
         $article = $doc->appendChild($doc->createElement('article'));
         $article->setAttribute('id', 'reader-text');
         $article->setAttribute('class', 'lr-fixed-page');
         $article->setAttribute('data-page-width', (string)$page['width']);
         $article->setAttribute('data-page-height', (string)$page['height']);
-        $picture = $article->appendChild($doc->createElement('img'));
-        $picture->setAttribute('src', $imageUrl . (str_contains($imageUrl, '?') ? '&' : '?') . 'resource=' . rawurlencode($image));
-        $picture->setAttribute('alt', $page['alt']);
-        $picture->setAttribute('width', (string)$page['width']);
-        $picture->setAttribute('height', (string)$page['height']);
+        try {
+            if (isset($page['svg'])) {
+                $article->appendChild(EpubFixedPage::svg($doc, $page['svg'], $page, $resolveImage));
+            } elseif (isset($page['positioned'])) {
+                $canvas = $article->appendChild($doc->createElement('div'));
+                $canvas->setAttribute('class', 'lr-fixed-canvas');
+                foreach ($page['positioned'] as $item) {
+                    $element = $canvas->appendChild($doc->createElement($item['tag']));
+                    $element->setAttribute('style', $item['style']);
+                    if ($item['tag'] === 'img') {
+                        $element->setAttribute('src', $resolveImage($item['src']));
+                        $element->setAttribute('alt', $item['alt']);
+                    } else {
+                        $element->appendChild($doc->createTextNode($item['text']));
+                    }
+                }
+            } else {
+                $picture = $article->appendChild($doc->createElement('img'));
+                $picture->setAttribute('src', $resolveImage($page['src']));
+                $picture->setAttribute('alt', $page['alt']);
+                $picture->setAttribute('width', (string)$page['width']);
+                $picture->setAttribute('height', (string)$page['height']);
+            }
+        } catch (ProtectedEpubException) {
+            return ['markup' => null, 'protected' => true];
+        }
         return ['markup' => $doc->saveHTML($article), 'fixedPage' => true];
     }
 

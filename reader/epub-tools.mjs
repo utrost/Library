@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-import {readingTools,node,button,checkbox,json,storage,patternFor} from './reading-tools.mjs?v=10'
-import {excerpt,locate} from './passage-exchange.mjs?v=10'
+import {readingTools,node,button,checkbox,json,storage,patternFor} from './reading-tools.mjs?v=11'
+import {excerpt,locate} from './passage-exchange.mjs?v=11'
 const tr = message => globalThis.t?.('library',message) ?? message
 const blocks = new Set('article section div p h1 h2 h3 h4 h5 h6 ul ol li dl dt dd blockquote pre figure figcaption tr td th br hr'.split(' '))
 
@@ -45,7 +45,7 @@ export function chapterMap(article) {
     return {text:parts.join(''),range,position}
 }
 
-export function start(config,article,view,flush,visible,rememberPosition) {
+export function start(config,article,view,flush,visible,rememberPosition,scrollToRange,progress) {
     let map
     const text=()=>map??=chapterMap(article)
     const section=Number(view.dataset.chapter)
@@ -82,8 +82,8 @@ export function start(config,article,view,flush,visible,rememberPosition) {
         const r=text().range(point.start,Math.max(point.end,point.start+1))
         if (r) {
             if (globalThis.CSS?.highlights) CSS.highlights.set('reading-match',new Highlight(r))
-            view.scrollTop+=r.getBoundingClientRect().top-view.getBoundingClientRect().top-2
-        } else view.scrollTop=0
+        }
+        scrollToRange(r)
         rememberPosition?.()
     }
     async function jump(point) {
@@ -174,7 +174,7 @@ export function start(config,article,view,flush,visible,rememberPosition) {
         }
         return {stop,open(){details.open=true;query.focus()}}
     }
-    const tools=readingTools(config,{selectionContains:node=>article.contains(node),selection,point:current,jump,leave:flush,find,async rangeText(n,signal){
+    const reader={selectionContains:node=>article.contains(node),selection,point:current,progress:()=>({index:section,total:Number(config.total),fraction:progress()}),jump,leave:flush,find,async rangeText(n,signal){
         if(n===section)return text().text
         const url=new URL(config.textUrl,location.href);url.searchParams.set('chapter',n);url.searchParams.set('revision',config.revision)
         return (await json(url,undefined,signal)).text
@@ -188,6 +188,13 @@ export function start(config,article,view,flush,visible,rememberPosition) {
             return page
         }
     },portable:{
+        linkPoint:()=>({kind:'epub-offset',section,resource:config.resource,offset:current().start}),
+        resolveLink(point){
+            if(point?.kind!=='epub-offset') return reader.portable.resolve(point)
+            if(point.section!==section || point.resource!==config.resource ||
+                !Number.isInteger(point.offset) || point.offset<0 || point.offset>text().text.length) throw Error()
+            return empty(point.offset)
+        },
         export(){
             const quote=excerpt(text().text,(selection()||current()).start)
             if(!quote || !locate(text().text,quote)) throw Error()
@@ -214,7 +221,8 @@ export function start(config,article,view,flush,visible,rememberPosition) {
         if (!globalThis.CSS?.highlights) return
         const ranges=entries.filter(m=>m.section===section && m.kind==='highlight').map(m=>text().range(m.start,m.end)).filter(Boolean)
         CSS.highlights.set('reading-marks',new Highlight(...ranges))
-    }})
+    }}
+    const tools=readingTools(config,reader)
     document.addEventListener('keydown',e=>{
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='f') {e.preventDefault();tools.openFind()}
     })
