@@ -67,8 +67,18 @@ test('PDF links, keyboard scope, page bookmarks and cross-page highlights @reade
   const [undo] = await Promise.all([saved(), actions.getByRole('button', {name:'Undo'}).click()])
   expect(undo.ok()).toBeTruthy()
   expect(undo.request().postDataJSON().entries.map((entry:{kind:string}) => entry.kind)).toEqual(['bookmark'])
-  await page.reload()
-  await frame.getByRole('button', {name:'Bookmarks and notes'}).click()
+  await Promise.all([
+    page.waitForResponse(r => r.request().method()==='GET' && r.url().includes('/tools/marks')),
+    page.reload(),
+  ])
+  let releaseRefresh!: () => void
+  const refresh = new Promise<void>(resolve => { releaseRefresh = resolve })
+  await page.route('**/tools/marks?**', async route => { await refresh; await route.continue() }, {times:1})
+  try {
+    await frame.getByRole('button', {name:'Bookmarks and notes'}).click()
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByRole('button', {name:/Page 2 · Bookmark/i})).toHaveCount(0)
+  } finally { releaseRefresh() }
   await dialog.getByRole('button', {name:/Page 2 · Bookmark/i}).click()
   await expect(pageNumber).toHaveValue('2')
   await page.setViewportSize({width:390,height:844})
