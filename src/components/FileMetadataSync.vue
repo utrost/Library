@@ -105,7 +105,7 @@ onMounted(() => props.initialRun ? open(props.initialRun) : list());onBeforeUnmo
           </fieldset>
           <button :disabled="busy || !legacyFields[row.item]?.length">{{t('library', 'Sync chosen fields')}}</button>
         </form>
-        <details v-for="dest in row.destinations" :key="dest.name" :open="focusItem === row.item && dest.format === initialFormat || undefined"><summary>{{dest.name}}</summary>
+        <details v-for="dest in row.destinations" :key="dest.name" :open="focusItem === row.item && dest.format === initialFormat || undefined"><summary>{{ dest.format === 'cbz' ? dest.name + ' · ComicInfo.xml' : dest.name }}</summary>
           <label v-if="run.phase==='review' && !focusedBatch && row.status==='conflict' && dest.differs">
             <input v-model="destinations" type="checkbox" :value="row.item+':'+dest.format" :disabled="busy">
             {{t('library','Approve changes to {file}',{file:dest.name})}}

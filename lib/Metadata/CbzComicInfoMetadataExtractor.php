@@ -152,6 +152,11 @@ public function parseComicInfoMetadata(string $comicInfoXml, string $source = 'c
         $metadata['publisher'] = $publisher;
     }
 
+    foreach (['Summary'=>'description', 'LanguageISO'=>'language'] as $tag=>$field) {
+        $value = $this->comicInfoValue($xml, $tag);
+        if ($value !== null) $metadata[$field] = $value;
+    }
+
     $date = $this->comicInfoDate($xml);
     if ($date !== null) {
         $metadata['publicationDate'] = $date;

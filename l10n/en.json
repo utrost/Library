@@ -1,5 +1,13 @@
 {
     "translations": {
+        "This annotation is unavailable for this edition.": "This annotation is unavailable for this edition.",
+        "RustReader citation": "RustReader citation",
+        "Export matching notes": "Export matching notes",
+        "Export format": "Export format",
+        "Search notes and quotations": "Search notes and quotations",
+        "My reading notes": "My reading notes",
+        "No matching annotations": "No matching annotations",
+        "Book title": "Book title",
         "Clear reading statistics": "Clear reading statistics",
         "Copy reading place link": "Copy reading place link",
         "Copy the selected link.": "Copy the selected link.",
