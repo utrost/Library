@@ -34,7 +34,7 @@ final class CurationInboxService {
         }
         return ['rows'=>$rows,'next'=>$more ? (int)$scan[49]['id'] : null,'scanned'=>min(50,count($scan))];
     }
-    public function decide(string $uid,int $id,string $revision,string $state): void {
+    public function decide(string $uid,int $id,string $revision,string $state): int {
         if (!in_array($state,['pending','done'],true)) throw new \InvalidArgumentException('invalid_state');
         $this->db->beginTransaction();
         try {
@@ -42,8 +42,9 @@ final class CurationInboxService {
             $item=$this->items->findItem($uid,$id);
             if (!$item) throw new \OutOfBoundsException('not_found');
             if (!hash_equals(self::revision($item),$revision)) throw new MetadataConflictException('metadata_changed');
-            $this->writeDecision($uid, $id, $revision, $state);
+            $decisionId = $this->writeDecision($uid, $id, $revision, $state);
             $this->db->commit();
+            return $decisionId;
         } catch (\Throwable $e) { $this->db->rollBack();throw $e; }
     }
 
@@ -75,10 +76,7 @@ final class CurationInboxService {
                 )->fetch();
                 $done = $decision && $decision['state'] === 'done' && $decision['revision'] === $row['revision'];
                 if ((int)($decision['id'] ?? 0) !== $row['decisionId'] || $done !== ($action === 'undo')) continue;
-                $this->writeDecision($uid, $id, $row['revision'], $done ? 'pending' : 'done');
-                $row['decisionId'] = (int)$this->db->executeQuery(
-                    'SELECT id FROM *PREFIX*library_inbox_state WHERE user_id=? AND item_id=?', [$uid, $id]
-                )->fetchOne();
+                $row['decisionId'] = $this->writeDecision($uid, $id, $row['revision'], $done ? 'pending' : 'done');
                 $applied[] = $row;
             }
             $this->db->commit();
@@ -93,7 +91,7 @@ final class CurationInboxService {
         $this->db->executeStatement('UPDATE *PREFIX*library_items SET id=id WHERE user_id=? AND id=?',[$uid,$id]);
     }
 
-    private function writeDecision(string $uid, int $id, string $revision, string $state): void {
+    private function writeDecision(string $uid, int $id, string $revision, string $state): int {
         // The item lock serializes decisions and keeps identical retries idempotent.
         $this->db->executeStatement(
             'DELETE FROM *PREFIX*library_inbox_state WHERE user_id=? AND item_id=?
@@ -104,5 +102,8 @@ final class CurationInboxService {
             'user_id'=>$uid, 'item_id'=>$id, 'revision'=>$revision, 'state'=>$state,
             'created_at'=>time(),
         ], ['user_id','item_id']);
+        return (int)$this->db->executeQuery(
+            'SELECT id FROM *PREFIX*library_inbox_state WHERE user_id=? AND item_id=?', [$uid, $id]
+        )->fetchOne();
     }
 }
