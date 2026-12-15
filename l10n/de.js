@@ -997,7 +997,6 @@ OC.L10N.register(
         "Personal / display": "Persönlich / Anzeige",
         "Personal lists": "Persönliche Listen",
         "Personal rating": "Persönliche Bewertung",
-        "Pick up publications you opened recently.": "Lesen Sie in kürzlich geöffneten Publikationen weiter.",
         "Placeholder cover": "Platzhalter-Cover",
         "Placeholder covers": "Platzhalter-Cover",
         "Please wait…": "Bitte warten …",
