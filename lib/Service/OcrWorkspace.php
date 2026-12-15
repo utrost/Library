@@ -47,6 +47,13 @@ final class OcrWorkspace {
         throw new \OutOfBoundsException('PDF unavailable');
     }
 
+    public function readableCopy(string $uid,int $id): bool {
+        foreach ($this->root->getUserFolder($uid)->getById($id) as $node) {
+            if ($node instanceof File && $node->isReadable()) return true;
+        }
+        return false;
+    }
+
     public static function digest(File $file): string {
         if ($file->getSize()>268435456) throw new \DomainException('PDF exceeds 256 MiB');
         $stream=$file->fopen('rb');
@@ -78,6 +85,39 @@ final class OcrWorkspace {
         return $p+$receipt;
     }
 
+    private string $indexedBatch='';
+    private int $indexExpires=0;
+    private array $resultPaths=[];
+
+    /** Index the exchange directory once when checking a group of outstanding books. */
+    public function detectReturned(string $uid,array $task,array $p): File {
+        $dir=$this->folder($uid,$p,$task['batch'],'results');
+        $key=$uid.':'.$dir->getId();
+        if ($key!==$this->indexedBatch || time()>=$this->indexExpires) {
+            $paths=[];
+            foreach ($dir->getDirectoryListing() as $node) {
+                if ($node instanceof Folder) {
+                    foreach ($node->getDirectoryListing() as $child) {
+                        if (preg_match('/^[a-f0-9]{32}\.pdf$/D',$child->getName())) {
+                            $paths[$child->getName()][]=$node->getName().'/'.$child->getName();
+                        }
+                    }
+                } elseif (preg_match('/^[a-f0-9]{32}\.pdf$/D',$node->getName())) {
+                    $paths[$node->getName()][]=$node->getName();
+                }
+            }
+            $this->resultPaths=$paths;
+            $this->indexedBatch=$key;
+            $this->indexExpires=time()+20;
+        }
+        $matches=$this->resultPaths[$p['returnAs']] ?? [];
+        if (!$matches) throw new OcrReturnMissing('Waiting for the matching result filename');
+        if (count($matches)!==1) throw new \DomainException('Multiple matching returns. Keep one result for this filename.');
+        $file=$dir->get($matches[0]);
+        if (!$file instanceof File || !$file->isReadable()) throw new \DomainException('Returned PDF is unavailable');
+        return $file;
+    }
+
     public function returned(string $uid,array $task,array $p): File {
         $dir=$this->folder($uid,$p,$task['batch'],'results');
         // FineReader for Mac can place a separate output per source in a named subfolder.
@@ -89,7 +129,7 @@ final class OcrWorkspace {
                 $candidates[] = $node;
             }
         }
-        if (!$candidates) throw new \DomainException('Waiting for the matching result filename');
+        if (!$candidates) throw new OcrReturnMissing('Waiting for the matching result filename');
         if (count($candidates) !== 1) throw new \DomainException('Multiple matching returns. Keep one result for this filename.');
         $file = $candidates[0];
         if (!$file instanceof File || !$file->isReadable()) throw new \DomainException('Returned PDF is unavailable');

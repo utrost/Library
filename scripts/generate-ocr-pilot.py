@@ -81,6 +81,11 @@ def make_case(out, case):
 def make_review_cases(folder):
     review = folder / "review"
     review.mkdir()
+    # Same bibliographic fields and physical pages, now with searchable text.
+    scanned = PdfReader(folder / "english-scan.pdf")
+    searchable = PdfWriter(clone_from=folder / "digital-control.pdf")
+    searchable.add_metadata(scanned.metadata)
+    searchable.write(review / "searchable.pdf")
     original = folder / "enriched-scan.pdf"
 
     def variant(name, info_value, xmp_value, *, malformed=False):
