@@ -58,7 +58,12 @@ if [ ! -f "$ARCHIVE" ]; then
   exit 1
 fi
 
-python3 - "$ARCHIVE" "$TOP" "$VERSION" "$REQUIRE_SIGNATURE" "$VUE_SCRIPT_ASSET" "$VUE_STYLE_ASSET" <<'PY'
+MAX_PACKAGE_FRONTEND_BYTES="$(node --input-type=module -e '
+  import { pathToFileURL } from "node:url"
+  const { MAX_PACKAGE_FRONTEND_BYTES } = await import(pathToFileURL(process.argv[1]))
+  console.log(MAX_PACKAGE_FRONTEND_BYTES)
+' "$ROOT/scripts/runtime-budget.mjs")"
+python3 - "$ARCHIVE" "$TOP" "$VERSION" "$REQUIRE_SIGNATURE" "$VUE_SCRIPT_ASSET" "$VUE_STYLE_ASSET" "$MAX_PACKAGE_FRONTEND_BYTES" <<'PY'
 from __future__ import annotations
 import sys
 import tarfile
@@ -66,6 +71,7 @@ import re
 from pathlib import PurePosixPath
 
 archive, top, version, explicit_require_signature_arg, vue_script_asset, vue_style_asset = sys.argv[1:7]
+max_package_frontend_bytes = int(sys.argv[7])
 explicit_require_signature = explicit_require_signature_arg.lower() == "true"
 require_signature = explicit_require_signature or '-' not in version
 required = {
@@ -127,7 +133,6 @@ allowed_frontend_files = {
     "js/library-help.js", "js/pdf-covers-v1.js", f"js/{vue_script_asset}.mjs",
     "js/library-shell.js", "js/scan-progress-worker.js", "js/settings-operations.js", "js/background-jobs.js", "js/reading-apps.js", "js/reading-app-check-v1.js", "js/settings-folder-picker-dialog.js", "js/settings-workspace.js",
 }
-max_package_frontend_bytes = 1_360_000
 errors: list[str] = []
 with tarfile.open(archive, "r:gz") as tar:
     members = tar.getmembers()
