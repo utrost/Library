@@ -171,16 +171,21 @@ final class MetadataBatchService {
 
     public function history(string $uid): array {
         $this->expire();
-        $records=$this->db->executeQuery('SELECT id,status,created_at,expires_at,shelf_parent FROM *PREFIX*library_lookup_jobs WHERE user_id=? AND expires_at>? ORDER BY created_at DESC,id DESC',[$uid,time()]);
+        return self::logicalRuns($this->db,$uid);
+    }
+
+    /** Settings and review history count a shelf once, even when its worker checkpoints finish at different times. */
+    public static function logicalRuns(IDBConnection $db,string $uid): array {
+        $priority=['archived'=>0,'cancelled'=>1,'review'=>2,'paused'=>3,'running'=>4];
+        $records=$db->executeQuery('SELECT id,status,created_at,expires_at,shelf_parent FROM *PREFIX*library_lookup_jobs WHERE user_id=? AND expires_at>? ORDER BY created_at DESC,id DESC',[$uid,time()]);
         $groups=[];
         while ($row=$records->fetch()) {
             $id=$row['shelf_parent'] ?: $row['id'];
             if (!isset($groups[$id])) $groups[$id]=array_merge($row,['id'=>$id]);
-            if (in_array($row['status'],['running','paused'],true)) $groups[$id]['status']=$row['status'];
+            if (($priority[$row['status']] ?? 0)>($priority[$groups[$id]['status']] ?? 0)) $groups[$id]['status']=$row['status'];
         }
         $records->closeCursor();
-        $rows=array_values($groups);
-        return $rows;
+        return array_values($groups);
     }
     public function get(string $uid,string $id): array { $this->expire(); return $this->present($this->read($uid,$id)); }
 
@@ -632,6 +637,16 @@ final class MetadataBatchService {
 
     private function commitChanges(string $uid,array $job,array &$row,array $current,array $changes,array $before,?array $links,bool $cover): array {
         $provider=$row['provider'] ?? $job['payload']['provider'];
+        $record=$row['edition'];
+        $editionId=$row['editionId'];
+        if (!empty($row['sources']) && !array_diff(array_keys($changes),array_keys($row['sources']))) {
+            $contributors=array_unique(array_intersect_key($row['sources'],$changes));
+            if (count($contributors)===1) {
+                $provider=reset($contributors);
+                $record=$row['evidence'][$provider]['edition'];
+                $editionId=$row['evidence'][$provider]['editionId'];
+            }
+        }
         $sources=array_fill_keys(array_keys($before),'provider:'.$provider);
         foreach ($row['sources'] ?? [] as $field=>$source) if (isset($sources[$field])) $sources[$field]='provider:'.$source;
         $coverReceipt=null;
@@ -653,14 +668,14 @@ final class MetadataBatchService {
         $this->items->updateItem($uid,$row['id'],$changes,$current['metadataRevision'],$links,$sources, historySource: ['operationId'=>$job['id'], 'provider'=>$provider]);
         if ($cover) $this->restoreCover($uid,$row['id'],$content,$row['cover']['image']['mime'],'provider:'.$provider);
         $after=$this->items->findItem($uid,$row['id']);
-        (new ProviderHistory($this->db))->record($uid,$row['id'],$provider,$row['query'],$before || $cover ? 'catalogue_saved' : 'no_change',false,$row['editionId'],$job['id']);
+        (new ProviderHistory($this->db))->record($uid,$row['id'],$provider,$row['query'],$before || $cover ? 'catalogue_saved' : 'no_change',false,$editionId,$job['id']);
         if (!$before && !$cover) { unset($row['receipt']); $row['status']='applied'; return $after; }
-        $row['receipt']=['version'=>1,'provider'=>$provider,'editionId'=>$row['editionId'],'url'=>$row['edition']['url'] ?? '',
+        $row['receipt']=['version'=>1,'provider'=>$provider,'editionId'=>$editionId,'url'=>$record['url'] ?? '',
             'appliedAt'=>time(),'expiresAt'=>time()+7776000,'before'=>$before,'beforeSources'=>array_intersect_key($current['fieldSources'] ?? [],$before),
             'after'=>array_intersect_key($after,$before),'afterRevision'=>$after['metadataRevision']];
         foreach ($row['selected'] as $field) {
             $source=$row['sources'][$field] ?? null;
-            if ($source) $row['receipt']['sources'][$field]=['provider'=>$source,'id'=>$row['evidence'][$source]['editionId'],'url'=>$row['evidence'][$source]['edition']['url']];
+            if ($source && $source!==$provider) $row['receipt']['sources'][$field]=['provider'=>$source,'id'=>$row['evidence'][$source]['editionId'],'url'=>$row['evidence'][$source]['edition']['url']];
         }
         if ($coverReceipt!==null) $row['receipt']['cover']=$coverReceipt+['afterRevision'=>$after['coverCacheRevision']];
         $row['status']='applied';

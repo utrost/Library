@@ -72,10 +72,10 @@ final class JobSchedules {
             'AuthorOperationJob' => 'library_author_tasks',
             'OcrJob' => 'library_ocr_tasks',
             'CurationJob' => 'library_curation_jobs',
-            'MetadataLookupJob' => 'library_lookup_jobs',
         ] as $job => $table) {
             $inventory[$job]['counts'] = $this->counts($table, $uid);
         }
+        $inventory['MetadataLookupJob']['counts'] = array_count_values(array_column(MetadataBatchService::logicalRuns($this->db,$uid),'status'));
         $inventory['CurationJob']['archives'] = $this->counts('library_portable_jobs', $uid);
         $state = $this->db->executeQuery('SELECT status FROM *PREFIX*library_dup_state WHERE user_id=?', [$uid])->fetchOne();
         $inventory['DuplicateIndexJob'] = ['status' => $state ?: 'disabled'];
