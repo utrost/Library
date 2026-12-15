@@ -29,16 +29,36 @@ final class SeriesDirectoryService {
         }
         return ['series' => $entries, 'page' => $page, 'hasNext' => count($list) > 50, 'migration' => $this->storage->status($uid)];
     }
-    public function show(string $uid, int $id, int $page = 1, string $search = '', string $sort = 'part'): array {
-        if ($page < 1 || $page > 100000 || mb_strlen($search) > 255 || !mb_check_encoding($search, 'UTF-8')) throw new \InvalidArgumentException('search_or_page');
+    private static function partOrder(): string {
         // Numeric parts (including decimals) sort naturally; arbitrary imported labels stay text.
         // Bound and validate before casting, including on PostgreSQL where invalid casts throw.
         $remaining = 'l.part_number';
         foreach (str_split('0123456789') as $digit) $remaining = "REPLACE($remaining,'$digit','')";
         $numeric = "(LENGTH(l.part_number) BETWEEN 1 AND 12 AND ($remaining='' OR $remaining='.') AND l.part_number<>'.')";
-        $partOrder = "CASE WHEN l.part_number IS NULL THEN 2 WHEN $numeric THEN 0 ELSE 1 END,CASE WHEN $numeric THEN CAST(l.part_number AS DECIMAL(20,6)) ELSE NULL END,l.part_number,i.title,i.id";
+        return "CASE WHEN l.part_number IS NULL THEN 2 WHEN $numeric THEN 0 ELSE 1 END,CASE WHEN $numeric THEN CAST(l.part_number AS DECIMAL(20,6)) ELSE NULL END,l.part_number,i.title,i.id";
+    }
+
+    /** Read candidates in the same part order as the series directory. */
+    public function nextComicCandidates(string $uid, int $itemId): array {
+        $current = $this->rows('SELECT l.series_id FROM *PREFIX*library_item_series l
+            INNER JOIN *PREFIX*library_series s ON s.id=l.series_id AND s.user_id=l.user_id
+            WHERE l.user_id=? AND l.item_id=? AND l.slot=0 AND s.merged_into IS NULL', [$uid, $itemId])[0] ?? null;
+        if ($current === null) return [];
+        $ordered = 'SELECT i.id, ROW_NUMBER() OVER (ORDER BY ' . self::partOrder() . ') AS sequence_no
+            FROM *PREFIX*library_item_series l
+            INNER JOIN *PREFIX*library_items i ON i.id=l.item_id AND i.user_id=l.user_id
+            INNER JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id
+            WHERE l.user_id=? AND l.series_id=? AND l.slot=0 AND i.marked_for_deletion_at IS NULL
+                AND f.scan_status<>? AND (i.id=? OR LOWER(f.extension) IN (?, ?, ?))';
+        return $this->rows('WITH ordered AS (' . $ordered . ')
+            SELECT id FROM ordered WHERE sequence_no>(SELECT sequence_no FROM ordered WHERE id=?)
+            ORDER BY sequence_no LIMIT 12', [$uid, $current['series_id'], 'missing', $itemId, 'cbz', 'cbr', 'cb7', $itemId]);
+    }
+
+    public function show(string $uid, int $id, int $page = 1, string $search = '', string $sort = 'part'): array {
+        if ($page < 1 || $page > 100000 || mb_strlen($search) > 255 || !mb_check_encoding($search, 'UTF-8')) throw new \InvalidArgumentException('search_or_page');
         $order = match ($sort) {
-            'part' => $partOrder,
+            'part' => self::partOrder(),
             'title' => 'i.title,i.id',
             'newest' => 'CASE WHEN i.publication_date IS NULL THEN 1 ELSE 0 END,i.publication_date DESC,i.title,i.id',
             default => throw new \InvalidArgumentException('sort'),

@@ -1,4 +1,5 @@
 import * as engine from './pdfjs/pdf.mjs'
+import {inkBounds,reflowLines} from './pdf-display.mjs?v=1'
 
 const asset = path => new URL('./pdfjs/' + path, import.meta.url).href
 engine.GlobalWorkerOptions.workerSrc = asset('pdf.worker.mjs')
@@ -73,14 +74,56 @@ export async function openPdf(config, ui, options = {}) {
         if (/array buffer allocation|invalid typed array length|out of memory/i.test(error.message)) throw Error('pdf-memory')
         throw error
     }
+    const crops = new Map()
+    async function bounds(page, number, rotation, base, signal) {
+        const key=number+'/'+rotation
+        if(crops.has(key)) return crops.get(key)
+        const viewport=page.getViewport({scale:192/Math.max(base.width,base.height),rotation})
+        const sample=document.createElement('canvas')
+        sample.width=Math.max(1,Math.ceil(viewport.width));sample.height=Math.max(1,Math.ceil(viewport.height))
+        const context=sample.getContext('2d',{willReadFrequently:true})
+        const task=page.render({canvasContext:context,viewport,annotationMode:engine.AnnotationMode.DISABLE})
+        const cancel=()=>task.cancel()
+        signal.addEventListener('abort',cancel,{once:true})
+        try {
+            await task.promise
+            signal.throwIfAborted()
+            const rect=inkBounds(context.getImageData(0,0,sample.width,sample.height))
+            if(crops.size>=96) crops.delete(crops.keys().next().value)
+            crops.set(key,rect)
+            return rect
+        } finally {
+            signal.removeEventListener('abort',cancel)
+            sample.width=sample.height=0
+        }
+    }
     async function draw(number, host, options, signal, thumbnail = false) {
         const page = await doc.getPage(number)
         signal.throwIfAborted()
         const rotation = (page.rotate + options.rotation) % 360
         const base = page.getViewport({scale: 1, rotation})
-        const fit = options.fit === 'width' ? options.width / base.width
-            : Math.min(options.width / base.width, options.height / base.height)
-        const scale = options.fit === 'custom' ? options.zoom : fit
+        let content
+        if(options.reflow) {
+            content=await page.getTextContent()
+            signal.throwIfAborted()
+            const lines=reflowLines(content,page.view)
+            if(lines.length) {
+                host.classList.add('fixed-reflow')
+                host.dir='auto'
+                for(const line of lines) {
+                    const p=document.createElement('p')
+                    p.textContent=line
+                    host.append(p)
+                }
+                page.cleanup()
+                return {text:lines.join(' ')}
+            }
+        }
+        const crop=options.cropBox && await bounds(page,number,rotation,base,signal)
+        const [left,top,width,height]=crop || [0,0,1,1]
+        const fit = options.fit === 'width' ? options.width / (base.width*width)
+            : Math.min(options.width / (base.width*width), options.height / (base.height*height))
+        const scale = options.fit === 'custom' ? options.zoom : Math.min(fit,4096/Math.max(base.width,base.height))
         const viewport = page.getViewport({scale, rotation})
         const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(8000000 / (viewport.width * viewport.height)))
         const canvas = document.createElement('canvas')
@@ -88,6 +131,12 @@ export async function openPdf(config, ui, options = {}) {
         canvas.height = Math.max(1, Math.floor(viewport.height * ratio))
         host.style.width = viewport.width + 'px'
         host.style.height = viewport.height + 'px'
+        if(options.cropBox) {
+            options.cropBox.style.width=viewport.width*width+'px'
+            options.cropBox.style.height=viewport.height*height+'px'
+            host.style.left=-viewport.width*left+'px'
+            host.style.top=-viewport.height*top+'px'
+        }
         host.style.setProperty('--total-scale-factor', scale * page.userUnit)
         host.append(canvas)
         const task = page.render({canvas, viewport, transform: [ratio, 0, 0, ratio, 0, 0],
@@ -96,7 +145,7 @@ export async function openPdf(config, ui, options = {}) {
         signal.addEventListener('abort', () => { task.cancel(); layer?.cancel(); page.cleanup(); canvas.width = canvas.height = 0 }, {once: true})
         await task.promise
         if (thumbnail) return
-        const content = await page.getTextContent()
+        content ??= await page.getTextContent()
         signal.throwIfAborted()
         const container = document.createElement('div')
         container.className = 'textLayer'

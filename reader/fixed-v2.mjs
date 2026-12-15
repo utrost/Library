@@ -41,17 +41,28 @@ async function openComic(config) {
         image.src = src
         await image.decode()
         signal.throwIfAborted()
-        const turn = options.rotation % 180 !== 0
-        const width = turn ? image.naturalHeight : image.naturalWidth
-        const height = turn ? image.naturalWidth : image.naturalHeight
+        const turned = options.rotation % 180 !== 0
+        const split = options.split && image.naturalWidth >= image.naturalHeight * 1.25
+        const partWidth = image.naturalWidth / (split ? 2 : 1)
+        const width = turned ? image.naturalHeight : partWidth
+        const height = turned ? partWidth : image.naturalHeight
         const scale = options.fit === 'custom' ? options.zoom : options.fit === 'width'
             ? options.width / width : Math.min(options.width / width, options.height / height)
         host.style.width = width * scale + 'px'
         host.style.height = height * scale + 'px'
         image.style.width = image.naturalWidth * scale + 'px'
         image.style.height = image.naturalHeight * scale + 'px'
-        image.style.transform = 'translate(-50%, -50%) rotate(' + options.rotation + 'deg)'
+        let shift = 0
+        if (split) {
+            host.classList.add('comic-split')
+            const right = options.direction === 'rtl' ? !options.half : !!options.half
+            shift = (right ? -1 : 1) * partWidth * scale / 2
+            image.alt += ' · ' + (right ? tr('Right half') : tr('Left half'))
+        }
+        image.style.transform = 'translate(-50%, -50%) rotate(' + options.rotation + 'deg) translateX(' + shift + 'px)'
         host.append(image)
+        return {split}
+
     }
     return {count: index.count, draw}
 }
@@ -63,7 +74,7 @@ export async function start(config) {
         ? 'The PDF could not be read. It may be damaged or unavailable.' : 'The comic could not be read.'))
     let source
     try {
-        source = config.pdf ? await (await import('./pdf-reader.mjs?v=10')).openPdf(config, {error, followDestination, linkLabel:tr('Go to linked passage'),
+        source = config.pdf ? await (await import('./pdf-reader.mjs?v=11')).openPdf(config, {error, followDestination, linkLabel:tr('Go to linked passage'),
             password: (unlock, reason) => {
                 const form = el('unlock-panel'), input = el('pdf-password')
                 form.hidden = false
@@ -90,6 +101,16 @@ export async function start(config) {
     el('direction').value = state.direction
     el('fit').value = state.fit === 'custom' ? state.zoom : state.fit
 
+    const displayKey = 'library-fixed-display:' + config.userKey + ':' + config.item
+    const display = {}
+    try { Object.assign(display,JSON.parse(localStorage.getItem(displayKey))) } catch {}
+    const displayOptions = config.pdf ? ['pdf-crop','pdf-reflow'] : ['comic-crop','comic-cover']
+    for (const id of displayOptions) el(id).checked = display[id] ?? id === 'comic-cover'
+    const splitPages = () => !config.pdf && el('comic-crop').checked
+    const reflow = () => config.pdf && el('pdf-reflow').checked
+    const standaloneCover = () => config.pdf || el('comic-cover').checked
+    const layout = () => reflow() || splitPages() ? 'single' : state.layout
+    let half = splitPages() && state.half === 1 ? 1 : 0
     const mounted = new Map()
     let tools, version = config.version, busy = false, pending, saveTimer, conflict = false
     async function flush() {
@@ -104,7 +125,7 @@ export async function start(config) {
         } finally { busy = false; if (pending) void flush() }
     }
     function save() {
-        pending = {...state}
+        pending = {...state,half:splitPages() ? half : 0}
         clearTimeout(saveTimer)
         saveTimer = setTimeout(flush, 170)
     }
@@ -114,16 +135,32 @@ export async function start(config) {
         await flush()
     }
     let previousSize = '', step = 1, ignoreScroll = false, scrollFrame = 0
-    const spread = () => state.page === 1 ? 1 : state.page - state.page % 2
+    const spread = () => {
+        if (standaloneCover()) return state.page === 1 ? 1 : state.page - state.page % 2
+        return state.page - (state.page - 1) % 2
+    }
+    const pair = () => layout() === 'facing' && (!standaloneCover() || state.page > 1)
     function wanted() {
-        if (state.layout === 'facing' && state.page > 1) return [spread(), spread() + 1].filter(n => n <= count)
-        if (state.layout === 'continuous') return [state.page - 1, state.page, state.page + 1].filter(n => n >= 1 && n <= count)
+        if (pair()) return [spread(), spread() + 1].filter(n => n <= count)
+        if (layout() === 'continuous') return [state.page - 1, state.page, state.page + 1].filter(n => n >= 1 && n <= count)
         return [state.page]
     }
     function controls() {
         if (document.activeElement !== el('page')) el('page').value = state.page
-        el('prev').disabled = state.page === 1
-        el('next').disabled = state.layout === 'facing' && state.page > 1 ? spread() + 1 >= count : state.page >= count
+        const entry = mounted.get(state.page)
+        const split = !!entry?.split
+        const loading = splitPages() && entry?.row.dataset.ready !== 'true'
+        el('prev').disabled = loading || (state.page === 1 && !(split && half))
+        el('next').disabled = loading || (pair() ? spread() + 1 >= count : state.page >= count && !(split && !half))
+        el('layout').disabled = splitPages() || reflow()
+        el('fit').disabled = reflow()
+        el('rotate').disabled = reflow()
+        if (config.pdf) el('pdf-crop').disabled = reflow()
+        if (!config.pdf) {
+            el('comic-cover').disabled = splitPages() || state.layout !== 'facing'
+            const link=el('next-issue')
+            if(link) link.hidden=loading || (pair() ? spread()+1<count : state.page<count) || (split && !half)
+        }
     }
     function dispose(number) {
         const entry = mounted.get(number)
@@ -131,14 +168,20 @@ export async function start(config) {
         entry.row.remove()
         mounted.delete(number)
     }
-    const continuous = () => state.layout === 'continuous'
+    const continuous = () => layout() === 'continuous'
     function mount(number, width, height) {
         const row = document.createElement('section'), host = document.createElement('div')
         row.className = 'fixed-row'
         row.dataset.page = number
         row.setAttribute('aria-label', tr('Page') + ' ' + number)
         host.className = 'fixed-sheet'
-        row.append(host)
+        let cropBox
+        if (config.pdf && el('pdf-crop').checked && !reflow()) {
+            cropBox = document.createElement('div')
+            cropBox.className = 'fixed-clip'
+            cropBox.append(host)
+        }
+        row.append(cropBox || host)
         if (continuous()) {
             row.style.top = (number - 1) * step + 'px'
             row.style.minHeight = step + 'px'
@@ -147,10 +190,12 @@ export async function start(config) {
         const entry = {host, row, abort}
         mounted.set(number, entry)
         sheets.append(row)
-        entry.ready = source.draw(number, host, {...state, width, height}, abort.signal).then(result => {
+        entry.ready = source.draw(number, host, {...state, width, height, cropBox, reflow:reflow(), split:splitPages(), half}, abort.signal).then(result => {
             if (abort.signal.aborted) return
-            entry.pdf = result
+            if (config.pdf) entry.pdf = result
+            else entry.split = result.split
             row.dataset.ready = 'true'
+            controls()
             if (config.pdf && !result.text) {
                 const note = document.createElement('small')
                 note.textContent = tr('No selectable text on this page. OCR is needed to search it.')
@@ -160,6 +205,9 @@ export async function start(config) {
         }).catch(cause => {
             if (abort.signal.aborted) return
             row.classList.add('fixed-skipped')
+            row.dataset.ready = 'true'
+            cropBox?.replaceWith(host)
+            controls()
             row.style.maxWidth = width + 'px'
             host.textContent = tr(fixedReaderErrors[cause.message] || 'This page could not be read. You can try another page.')
         })
@@ -171,10 +219,10 @@ export async function start(config) {
         const h = Math.max(50, viewport.clientHeight - 14)
         // Continuous rows have stable offsets. An independently scrollable row accommodates magnified pages.
         step = Math.max(1, viewport.clientHeight)
-        sheets.dataset.layout = state.layout
+        sheets.dataset.layout = layout()
         sheets.style.flexDirection = state.direction === 'rtl' ? 'row-reverse' : 'row'
         sheets.style.height = continuous() ? step * count + 'px' : ''
-        for (const n of pages) if (!mounted.has(n)) mount(n, pages.length === 2 && state.layout === 'facing' ? (w - 8) / 2 : w, h)
+        for (const n of pages) if (!mounted.has(n)) mount(n, pages.length === 2 && pair() ? (w - 8) / 2 : w, h)
         controls()
         if (restore) {
             ignoreScroll = true
@@ -196,14 +244,16 @@ export async function start(config) {
             })
         }
     }
-    function go(number, persist = true) {
+    function go(number, persist = true, part = 0) {
         if (!Number.isFinite(number)) return
         const dest = clamp(Math.floor(number), 1, count)
-        if (dest === state.page) { controls(); return }
+        if (dest === state.page && part === half) { controls(); return }
+        const samePage = dest === state.page
+        half = part
         state.page = dest
         el('page').value = dest
         state.x = state.y = state.offset = 0
-        render()
+        render(samePage)
         if (persist) save()
     }
     let linkOrigin
@@ -239,8 +289,15 @@ export async function start(config) {
         render(); save(); viewport.focus({preventScroll:true})
     }
     function move(delta) {
-        if (state.layout === 'facing') go(state.page === 1 ? (delta > 0 ? 2 : 1) : spread() + delta * 2)
-        else go(state.page + delta)
+        if (splitPages()) {
+            const entry = mounted.get(state.page)
+            if (entry?.row.dataset.ready !== 'true') return
+            if (entry.split && (delta>0 ? half===0 : half===1)) go(state.page,true,delta>0?1:0)
+            else if (state.page+delta>=1 && state.page+delta<=count) go(state.page+delta,true,delta<0?1:0)
+        } else if (layout() === 'facing') {
+            if (standaloneCover() && state.page === 1) go(delta > 0 ? 2 : 1)
+            else go(spread() + delta * 2)
+        } else go(state.page + delta)
     }
     el('prev').onclick = () => move(-1)
     el('next').onclick = () => move(1)
@@ -255,6 +312,19 @@ export async function start(config) {
             save()
         }
     }
+    function changeDisplay(id) {
+        display[id]=el(id).checked
+        try { localStorage.setItem(displayKey,JSON.stringify(display)) } catch {}
+        half=0
+        render(true)
+    }
+    for (const id of displayOptions) el(id).onchange = () => changeDisplay(id)
+    el('next-issue')?.addEventListener('click',async event=>{
+        event.preventDefault()
+        await leave()
+        if (window===window.top) { location.assign(config.nextIssue.url); return }
+        window.parent.postMessage({type:'library-switch-book',item:config.nextIssue.id,grant:0,reader:'fixed'},location.origin)
+    })
     el('rotate').onclick = () => { state.rotation = (state.rotation + 90) % 360; render(true); save() }
     function scroll(event) {
         if (ignoreScroll || !mounted.size) return
@@ -305,15 +375,20 @@ export async function start(config) {
         if (Date.now() - lastWheel > 350) move(Math.sign(event.deltaY))
         lastWheel = Date.now()
     }, {passive: false})
-    if (config.pdf) tools = (await import('./pdf-tools-v2.mjs?v=10')).pdfTools({config, source, mounted, go, state, feedback, tr,
-        restore(point) { Object.assign(state,point);render();save() }})
+    if (config.pdf) tools = (await import('./pdf-tools-v2.mjs?v=11')).pdfTools({config, source, mounted, go, state, feedback, tr,
+        restore(point) { Object.assign(state,point);render();save() },
+        viewMatch() {
+            if (!reflow()) return
+            el('pdf-reflow').checked=false
+            changeDisplay('pdf-reflow')
+        }})
     const point = () => ({section:state.page-1,start:0,end:0,quote:''})
-    const {readingTools}=await import('./reading-tools.mjs?v=10')
+    const {readingTools}=await import('./reading-tools.mjs?v=11')
     readingTools(config,{selectionContains:node=>!!node.closest('.textLayer'),selection:()=>{
         const parts=tools?.selectionParts() || []
         if (!parts.length) return null
         return parts.length===1 ? parts[0] : {...parts[0],quote:parts.map(part=>part.quote).join('\n'),parts}
-    },point,rangeText:config.pdf?(n,signal)=>tools.pageText(n+1,signal):null,speech:config.pdf?{text:()=>tools.speakText(),lang:document.documentElement.lang||'en',highlight:(start,end)=>tools.speakRange(start,end)}:null,recognized:(n,value)=>tools?.recognized(n,value),offline:{count,title:config.title||document.title,
+    },point,progress:()=>({index:state.page-1,total:count,fraction:0}),rangeText:config.pdf?(n,signal)=>tools.pageText(n+1,signal):null,speech:config.pdf?{text:()=>tools.speakText(),lang:document.documentElement.lang||'en',highlight:(start,end)=>tools.speakRange(start,end)}:null,recognized:(n,value)=>tools?.recognized(n,value),offline:{count,title:config.title||document.title,
         async page(n,signal){
             const ac=new AbortController(),cancel=()=>ac.abort()
             signal.throwIfAborted();signal.addEventListener('abort',cancel,{once:true})
@@ -341,6 +416,9 @@ export async function start(config) {
         apply:p=>go(p.section+1)
     },paint:entries=>tools?.showMarks(entries),
         jump:mark=>mark.label && tools?.jumpRange?tools.jumpRange(mark):go(mark.section+1),leave})
+    for (const id of ['page','direction','contents','find','pdf-reflow','comic-crop']) {
+        if (el(id)) el(id).disabled=false
+    }
     render(true)
     previousSize = viewport.clientWidth + '/' + viewport.clientHeight
     new ResizeObserver(() => {

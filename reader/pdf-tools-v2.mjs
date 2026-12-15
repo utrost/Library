@@ -1,4 +1,4 @@
-import {patternFor} from './reading-tools.mjs?v=10'
+import {patternFor} from './reading-tools.mjs?v=11'
 
 const el = id => document.getElementById(id)
 function button(label, action) {
@@ -8,7 +8,7 @@ function button(label, action) {
     node.onclick = action
     return node
 }
-export function pdfTools({config, source, mounted, go, restore, state, feedback, tr}) {
+export function pdfTools({config, source, mounted, go, restore, viewMatch, state, feedback, tr}) {
     const recognized=new Map()
     const doc = source.doc
     let marks = [], matches = [], active = -1, generation = 0, lastQuery = ''
@@ -38,7 +38,7 @@ export function pdfTools({config, source, mounted, go, restore, state, feedback,
     }
     function paint(number) {
         const entry = mounted.get(number)
-        if (!entry?.pdf) return
+        if (!entry?.pdf?.layer) return
         const {host, pdf} = entry
         for (const old of host.querySelectorAll('.fixed-overlay')) old.remove()
         for (const mark of marks.filter(m => m.section + 1 === number && m.rects)) {
@@ -63,6 +63,7 @@ export function pdfTools({config, source, mounted, go, restore, state, feedback,
     const repaint = () => { for (const n of mounted.keys()) paint(n) }
     function selectHit(delta) {
         if (!matches.length) return
+        viewMatch()
         active = (active + delta + matches.length) % matches.length
         reveal = true
         go(matches[active][0].page)
@@ -161,7 +162,20 @@ export function pdfTools({config, source, mounted, go, restore, state, feedback,
     }
 
     let outlineLoaded = false
-    async function contents() {
+    const batch = 12
+    const start = el('thumbnail-start')
+    start.max = doc.numPages
+    const show = page => void contents(page).catch(e => {
+        if (e.name !== 'AbortError' && e.name !== 'RenderingCancelledException') error()
+    })
+    el('thumbnail-back').onclick = () => show(Number(start.value) - batch)
+    el('thumbnail-next').onclick = () => show(Number(start.value) + batch)
+    start.onchange = () => show(start.valueAsNumber)
+    async function contents(first) {
+        first = Number.isFinite(first) ? Math.min(doc.numPages,Math.max(1,Math.floor(first))) : state.page
+        start.value = first
+        el('thumbnail-back').disabled = first === 1
+        el('thumbnail-next').disabled = first + batch > doc.numPages
         thumbnails?.abort()
         const abort = thumbnails = new AbortController()
         if (!outlineLoaded) {
@@ -184,15 +198,26 @@ export function pdfTools({config, source, mounted, go, restore, state, feedback,
             outlineLoaded = true
         }
         el('thumbs').replaceChildren()
-        for (let page = Math.max(1,state.page-1); page <= Math.min(doc.numPages,state.page+1); page++) {
+        for (let page = first; page < first + batch && page <= doc.numPages; page++) {
             if (abort.signal.aborted) return
             const target = page
-            const jump = button(tr('Page') + ' ' + page, () => go(target))
+            const jump = button(tr('Page') + ' ' + page, () => {
+                go(target)
+                toggle('contents')
+                el('viewport').focus({preventScroll:true})
+            })
+            if (page === state.page) jump.setAttribute('aria-current','page')
             const host = document.createElement('div')
             host.className = 'fixed-sheet'
             jump.prepend(host)
             el('thumbs').append(jump)
-            await source.draw(page,host,{rotation:0,fit:'page',width:65,height:80},abort.signal,true)
+            try {
+                await source.draw(page,host,{rotation:0,fit:'page',width:78,height:102},abort.signal,true)
+            } catch (e) {
+                if (abort.signal.aborted) return
+                host.replaceChildren()
+                host.hidden = true
+            }
         }
     }
     function toggle(id) {
@@ -203,7 +228,7 @@ export function pdfTools({config, source, mounted, go, restore, state, feedback,
         }
         if (id !== 'find' || !open) { generation++; lastQuery = ''; active = -1; matches = []; repaint() }
         thumbnails?.abort()
-        if (id === 'contents' && open) void contents().catch(e => { if (e.name !== 'AbortError' && e.name !== 'RenderingCancelledException') error() })
+        if (id === 'contents' && open) show(1 + Math.floor((state.page-1)/batch)*batch)
         if (id === 'find' && open) el('query').focus()
     }
     for (const id of ['contents','find']) el(id).onclick = () => toggle(id)

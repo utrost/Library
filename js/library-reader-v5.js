@@ -11,7 +11,7 @@
         const zoom = shell.querySelector('.lr-fixed-zoom')
         const state = view.dataset
         const status = shell.querySelector('.lr-status')
-        const contents = shell.querySelector('details')
+        const panels = [...shell.querySelectorAll('.lr-controls details')]
         const blocks = [...article.querySelectorAll('h1,h2,h3,h4,h5,h6,p,li,pre,figure,blockquote,img')]
         if (!blocks.length) blocks.push(article)
 
@@ -20,6 +20,44 @@
         const theme = appearance.querySelector('[name="theme"]')
         const font=appearance.querySelector('[name="font"]'), measure=appearance.querySelector('[name="measure"]'), turns=appearance.querySelector('[name="turns"]')
         const choices=[spacing,theme,font,measure,turns]
+        const custom=appearance.querySelector('[name="customFont"]')
+        const tail=document.createElement('span')
+        tail.className='lr-column-tail'
+        tail.setAttribute('aria-hidden','true')
+        view.append(tail)
+        let paged=false, rtl=false
+        const progress=()=>paged ? Math.abs(view.scrollLeft) : view.scrollTop
+        const setProgress=value=>{
+            if(paged) view.scrollLeft=(rtl?-1:1)*value
+            else view.scrollTop=value
+        }
+        function columns() {
+            const previous=paged
+            paged=!fixed && turns.value==='columns' && view.clientWidth>=820 && !view.querySelector('.lr-note')
+            shell.dataset.turns=paged ? 'columns' : turns.value==='columns' && !fixed ? 'screen' : turns.value
+            view.classList.toggle('lr-columns',paged)
+            measure.disabled=paged
+            if(!paged) {
+                if(previous) {view.removeAttribute('dir');view.scrollLeft=0}
+                return
+            }
+            rtl=getComputedStyle(article).direction==='rtl'
+            view.dir=rtl?'rtl':'ltr'
+            view.style.setProperty('--lr-column-height', view.clientHeight+'px')
+            tail.hidden=true
+            const width=view.clientWidth
+            const last=Math.ceil(Math.max(0,view.scrollWidth-width-2)/width)*width
+            tail.style.insetInlineStart=(last+width-1)+'px'
+            tail.hidden=false
+        }
+        function targetPosition(target,offset=0) {
+            const rect=target.getClientRects()[0] || target.getBoundingClientRect()
+            const edge=view.getBoundingClientRect()
+            if(!paged) return view.scrollTop+rect.top-edge.top+offset
+            const delta=rtl?edge.right-rect.right:rect.left-edge.left
+            const width=view.clientWidth
+            return Math.max(0,Math.floor((progress()+delta+2)/width)*width)
+        }
         function preference(key) {
             try { return localStorage.getItem('library-reader-' + key) } catch { return null }
         }
@@ -35,8 +73,9 @@
         }
         function applyAppearance() {
             shell.dataset.theme = theme.value
-            shell.dataset.turns=turns.value
-            article.style.fontFamily={serif:"Georgia, serif",sans:"system-ui, sans-serif",mono:"ui-monospace, monospace"}[font.value]
+            const fallback={serif:"Georgia, serif",sans:"system-ui, sans-serif",mono:"ui-monospace, monospace"}[font.value]
+            const name=custom.value.trim()
+            article.style.fontFamily=name && !/[\u0000-\u001f\u007f]/.test(name) ? CSS.escape(name)+', '+fallback : fallback
             if (!fixed) article.style.maxWidth={narrow:"48ch",standard:"68ch",wide:"90ch"}[measure.value]
             article.style.setProperty('--lr-size', size + 'px')
             article.style.setProperty('--lr-spacing', {compact: 1.35, standard: 1.62, relaxed: 1.95}[spacing.value])
@@ -45,16 +84,30 @@
             appearance.querySelector('[data-size="1"]').disabled = size >= 34
         }
         choices.forEach(selectStored)
+        custom.value=String(setting('customFont')??'').slice(0,80)
         applyAppearance()
+        columns()
         appearance.hidden = false
         if (fixed && zoom) {
             const scale = zoom.querySelector('select')
-            const ratio = Number(article.dataset.pageWidth) / Number(article.dataset.pageHeight)
+            const pageWidth = Number(article.dataset.pageWidth)
+            const pageHeight = Number(article.dataset.pageHeight)
+            const ratio = pageWidth/pageHeight
+            const canvas = article.querySelector('.lr-fixed-canvas')
+            if (canvas) {
+                canvas.style.width=pageWidth+'px'
+                canvas.style.height=pageHeight+'px'
+            }
             scale.name = 'fixedZoom'
             selectStored(scale)
             function fit() {
                 const width = Math.max(1, Math.min(view.clientWidth - 24, (view.clientHeight - 24) * ratio))
-                article.style.width = width * Number(scale.value) + 'px'
+                const zoomed=width*Number(scale.value)
+                article.style.width=zoomed+'px'
+                if (canvas) {
+                    article.style.height=zoomed/ratio+'px'
+                    canvas.style.transform='scale('+zoomed/pageWidth+')'
+                }
             }
             scale.addEventListener('change', () => {
                 const oldHeight = article.offsetHeight
@@ -66,13 +119,24 @@
             if (typeof ResizeObserver === 'function') new ResizeObserver(fit).observe(view)
             fit()
             zoom.hidden = false
-            for (const control of [spacing, font, measure, turns]) control.closest('label').hidden = true
+            for (const control of [spacing, font, custom, measure, turns]) control.closest('label').hidden = true
             appearance.querySelector('.lr-size').hidden = true
         }
 
+        function beforeEdge(el, edge) {
+            if(!paged) return el.getBoundingClientRect().bottom<=edge.top+2
+            const rects=el.getClientRects(), last=rects[rects.length-1]
+            return !last || (rtl ? last.left>=edge.right-2 : last.right<=edge.left+2)
+        }
+
         function place() {
-            if (view.scrollTop <= 1) return [0, 0]
-            const top = view.getBoundingClientRect().top + 2
+            if (progress() <= 1) return [0, 0]
+            const edge = view.getBoundingClientRect()
+            const top = edge.top + 2
+            if(paged) {
+                const index=blocks.findIndex(block=>!beforeEdge(block,edge))
+                return [Math.max(0,index),0]
+            }
             let lo = 0, hi = blocks.length
             while (lo + 1 < hi) {
                 const mid = Math.floor((lo + hi) / 2)
@@ -85,11 +149,11 @@
 
         // Locate the first visible character, even halfway through a long reflowed paragraph.
         function captureAnchor() {
-            if (view.scrollTop <= 1) return null
+            if (progress() <= 1) return null
             const [index, fraction] = place()
-            const edge = view.getBoundingClientRect().top + 2
+            const edge = view.getBoundingClientRect()
             let textBlock = index
-            if (blocks[index].getBoundingClientRect().bottom <= edge && blocks[index + 1]) textBlock++
+            if (beforeEdge(blocks[index],edge) && blocks[index + 1]) textBlock++
             const element = blocks[textBlock]
             let priorLength = 0
             const range = document.createRange()
@@ -97,7 +161,7 @@
             for (let node = walker.nextNode(); node; node = walker.nextNode()) {
                 if (!node.length) continue
                 range.selectNodeContents(node)
-                if (range.getBoundingClientRect().bottom <= edge) {
+                if (beforeEdge(range,edge)) {
                     priorLength += node.length
                     continue
                 }
@@ -106,26 +170,25 @@
                     const mid = Math.floor((low + high) / 2)
                     range.setStart(node, mid)
                     range.setEnd(node, mid + 1)
-                    if (range.getBoundingClientRect().bottom <= edge) low = mid + 1
+                    if (beforeEdge(range,edge)) low = mid + 1
                     else high = mid
                 }
                 range.setStart(node, low)
                 range.setEnd(node, low + 1)
                 const rect = range.getBoundingClientRect()
-                if (rect.height) return {index, fraction, range, offset: rect.top - edge, textBlock, character: priorLength + low}
+                if (rect.height) return {index, fraction, range, offset: paged ? 0 : rect.top - edge.top - 2, textBlock, character: priorLength + low}
                 priorLength += node.length
             }
             return {index, fraction}
         }
         function restoreBlock(index, fraction) {
             const rect = blocks[index].getBoundingClientRect()
-            view.scrollTop += rect.top - view.getBoundingClientRect().top + rect.height * fraction / 1000
+            setProgress(targetPosition(blocks[index],rect.height*fraction/1000))
         }
         function restoreAnchor(anchor) {
-            if (!anchor) view.scrollTop = 0
-            else if (anchor.range) {
-                view.scrollTop += anchor.range.getBoundingClientRect().top - view.getBoundingClientRect().top - 2 - anchor.offset
-            } else restoreBlock(anchor.index, anchor.fraction)
+            if (!anchor) setProgress(0)
+            else if (anchor.range) setProgress(targetPosition(anchor.range,-2-anchor.offset))
+            else restoreBlock(anchor.index, anchor.fraction)
         }
 
         function restoreText() {
@@ -148,21 +211,22 @@
         }
 
         const fragment = location.hash ? document.getElementById(location.hash.slice(1)) : null
-        if (fragment && article.contains(fragment)) fragment.scrollIntoView({block: 'start'})
+        if (fragment && article.contains(fragment)) setProgress(targetPosition(fragment))
         else if (!restoreText() && (Number(state.block) || Number(state.fraction))) {
             restoreBlock(Math.min(blocks.length - 1, Number(state.block)), Number(state.fraction))
         }
 
         view.dataset.ready = ''
         let anchor = captureAnchor()
-        let knownTop = view.scrollTop
+        let knownTop = progress()
         let width = view.clientWidth, height = view.clientHeight
         function rememberLayout() {
             width = view.clientWidth
             height = view.clientHeight
-            knownTop = view.scrollTop
+            knownTop = progress()
         }
         function restoreLayout() {
+            columns()
             restoreAnchor(anchor)
             rememberLayout()
         }
@@ -187,6 +251,10 @@
         for (const select of choices) {
             select.addEventListener('change', () => changeAppearance(select.name, select.value))
         }
+        custom.addEventListener('change',()=>changeAppearance('customFont',custom.value.trim()))
+        view.addEventListener('load',event=>{
+            if(paged && event.target instanceof HTMLImageElement) restoreLayout()
+        },true)
         new ResizeObserver(() => {
             if (view.clientWidth !== width || view.clientHeight !== height) restoreLayout()
         }).observe(view)
@@ -255,8 +323,8 @@
         function recordScroll() {
             if (view.clientWidth !== width || view.clientHeight !== height) {
                 restoreLayout()
-            } else if (view.scrollTop !== knownTop) {
-                knownTop = view.scrollTop
+            } else if (progress() !== knownTop) {
+                knownTop = progress()
                 anchor = captureAnchor()
                 pending = checkpoint()
                 schedule()
@@ -284,15 +352,19 @@
                 anchor=captureAnchor()
                 pending=checkpoint()
                 schedule()
+            },range=>setProgress(range ? targetPosition(range,-2) : 0),()=>{
+                const maximum=paged ? view.scrollWidth-view.clientWidth : view.scrollHeight-view.clientHeight
+                return maximum>0 ? Math.max(0,Math.min(1,progress()/maximum)) : 0
             })).catch(()=>{})
-        for (const [panel, other] of [[appearance, contents], [contents, appearance]]) {
-            panel.addEventListener('toggle', () => { if (panel.open) other.open = false })
-        }
+        for (const panel of panels) panel.addEventListener('toggle', () => {
+            if (panel.open) for (const other of panels) if(other!==panel) other.open=false
+        })
         function turn(direction){
-            const max=view.scrollHeight-view.clientHeight
+            const max=paged ? view.scrollWidth-view.clientWidth : view.scrollHeight-view.clientHeight
             const line=parseFloat(getComputedStyle(article).lineHeight)||28
-            const dest=Math.max(0,Math.min(max,view.scrollTop+direction*Math.max(line,view.clientHeight-line)))
-            if(Math.abs(dest-view.scrollTop)>1){view.scrollTop=dest;return}
+            const step=paged ? view.clientWidth : Math.max(line,view.clientHeight-line)
+            const dest=Math.max(0,Math.min(max,progress()+direction*step))
+            if(Math.abs(dest-progress())>1){setProgress(dest);return}
             const link=shell.querySelector('.lr-turn a[rel='+(direction>0?'next':'prev')+']')
             if(link){
                 if(direction<0)try{sessionStorage.setItem('library-previous-screen',JSON.stringify([state.userKey,shell.dataset.item,state.revision,Number(state.chapter)-1]))}catch{}
@@ -302,22 +374,22 @@
         try{
             const last=sessionStorage.getItem('library-previous-screen')
             sessionStorage.removeItem('library-previous-screen')
-            if(last===JSON.stringify([state.userKey,shell.dataset.item,state.revision,Number(state.chapter)]))view.scrollTop=view.scrollHeight
+            if(last===JSON.stringify([state.userKey,shell.dataset.item,state.revision,Number(state.chapter)]))setProgress(paged ? view.scrollWidth : view.scrollHeight)
         }catch{}
         for(const button of shell.querySelectorAll('[data-turn]'))button.addEventListener('click',()=>turn(Number(button.dataset.turn)))
         let touch
         view.addEventListener('touchstart',event=>{
             const p=event.touches[0]
-            touch=turns.value==='screen' && event.touches.length===1?[p.clientX,p.clientY]:null
+            touch=shell.dataset.turns!=='scroll' && event.touches.length===1?[p.clientX,p.clientY]:null
         },{passive:true})
         view.addEventListener('touchend',event=>{
             if(!touch || event.touches.length || !getSelection()?.isCollapsed)return
             const p=event.changedTouches[0], dx=p.clientX-touch[0],dy=p.clientY-touch[1]
             touch=null
-            if(Math.abs(dx)>70 && Math.abs(dx)>2*Math.abs(dy))turn(dx<0?1:-1)
+            if(Math.abs(dx)>70 && Math.abs(dx)>2*Math.abs(dy))turn((dx<0?1:-1)*(paged&&rtl?-1:1))
         },{passive:true})
         document.addEventListener('keydown', event => {
-            const opened = appearance.open ? appearance : contents.open ? contents : null
+            const opened = panels.find(panel=>panel.open)
             if (event.key === 'Escape' && opened) {
                 event.preventDefault()
                 opened.open = false
@@ -325,9 +397,9 @@
                 return
             }
             if (document.querySelector('.reader-tools-dialog[open]')) return
-            if(turns.value==='screen' && !opened && !event.altKey && !event.ctrlKey && !event.metaKey &&
+            if(shell.dataset.turns!=='scroll' && !opened && !event.altKey && !event.ctrlKey && !event.metaKey &&
                 !event.target.closest('button,a,input,select,textarea,summary,[contenteditable=true]')){
-                const dir={PageDown:1,PageUp:-1,ArrowRight:1,ArrowLeft:-1,' ':event.shiftKey?-1:1}[event.key]
+                const dir={PageDown:1,PageUp:-1,ArrowRight:paged&&rtl?-1:1,ArrowLeft:paged&&rtl?1:-1,' ':event.shiftKey?-1:1}[event.key]
                 if(dir){event.preventDefault();turn(dir);return}
             }
             if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || opened
