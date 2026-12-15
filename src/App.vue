@@ -2548,7 +2548,7 @@ async function toggleStar(item, event) {
       <p class="library-empty-actions"><a class="button primary library-filter-callout-view" :href="activeFilterCalloutUrl">{{ t('library', 'View filtered catalogue') }}</a><a class="button secondary" :href="clearAllFiltersUrl()" @click.prevent="clearAllFilters">{{ t('library', 'Clear all') }}</a></p>
     </aside>
     <section class="library-home-row" aria-labelledby="library-continue-heading">
-      <header><div><h3 id="library-continue-heading"><LabelHelp :text="t('library', 'Pick up publications you opened recently.')">{{ t('library', 'Continue reading') }}</LabelHelp></h3></div></header>
+      <header><div><h3 id="library-continue-heading"><LabelHelp :text="t('library', 'Your saved reading places will appear here.')">{{ t('library', 'Continue reading') }}</LabelHelp></h3></div></header>
       <div v-if="savedReading.length" class="library-home-card-row">
         <article v-for="item in savedReading" :key="`continue-${item.id}`" class="library-cover-card library-home-card">
           <a class="library-cover-link" :href="detailsLink(item.detailsUrl)" :aria-label="`${t('library', 'Details')}: ${item.title}`"><CatalogueCover :src="catalogueCoverUrl(item.coverUrl)" /></a>
