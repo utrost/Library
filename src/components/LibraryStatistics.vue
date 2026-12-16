@@ -7,7 +7,9 @@ const props = defineProps({ catalogueUrl: { type: String, required: true }, home
 const data = ref(null)
 const error = ref(false)
 const period = ref(12)
-let request
+const pending = ref(false)
+const updatedAt = ref(0)
+let request, timer, polls = 0
 const format = new Intl.NumberFormat()
 const percentage = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 })
 const monthLong = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' })
@@ -76,10 +78,12 @@ const fictionRows = computed(() => {
 })
 const maxGenre = computed(() => Math.max(1, ...fictionRows.value.map(row => row.count)))
 
-async function load() {
+async function load(reset = false) {
+  clearTimeout(timer)
   request?.abort()
   const controller = new AbortController()
   request = controller
+  if (reset) polls = 0
   error.value = false
   try {
     const response = await fetch(generateUrl('/apps/library/api/statistics'), {
@@ -87,13 +91,18 @@ async function load() {
     })
     if (!response.ok) throw new Error()
     const result = await response.json()
-    if (!controller.signal.aborted) data.value = result
+    if (controller.signal.aborted) return
+    data.value = result.data
+    updatedAt.value = result.updatedAt
+    pending.value = result.pending
+    error.value = result.failed
+    if (pending.value && ++polls <= 24) timer = setTimeout(load, 5000)
   } catch {
     if (!controller.signal.aborted) error.value = true
   }
 }
-onMounted(load)
-onBeforeUnmount(() => request?.abort())
+onMounted(() => load(true))
+onBeforeUnmount(() => { request?.abort(); clearTimeout(timer) })
 </script>
 
 <template>
@@ -104,11 +113,18 @@ onBeforeUnmount(() => request?.abort())
     </header>
     <p v-if="error" role="alert">
       {{ t('library', 'Could not load library statistics.') }}
-      <button type="button" @click="load">{{ t('library', 'Retry') }}</button>
+      <button type="button" @click="load(true)">{{ t('library', 'Retry') }}</button>
+    </p>
+    <p v-else-if="pending" role="status">
+      {{ t('library', 'Statistics refresh queued.') }}
+      <button type="button" @click="load(true)">{{ t('library', 'Check again') }}</button>
     </p>
     <p v-else-if="!data" role="status">{{ t('library', 'Loading…') }}</p>
-    <template v-else>
-      <p class="library-muted">{{ t('library', 'Books currently in your own catalogue') }}</p>
+    <template v-if="data">
+      <p class="library-muted">
+        {{ t('library', 'Books currently in your own catalogue') }} ·
+        {{ t('library', 'Snapshot from') }} {{ new Date(updatedAt * 1000).toLocaleString() }}
+      </p>
       <ul class="statistics-totals">
         <li v-for="card in cards" :key="card.label">
           <a :href="catalogue(card.filter, card.sort ? { sort: card.sort } : {})">
