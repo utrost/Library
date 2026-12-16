@@ -16,6 +16,21 @@ CONTAINER_CREATED=0
 cleanup() {
     local status=$?
     if [[ "$CONTAINER_CREATED" == 1 ]]; then
+        if [[ $status -ne 0 ]]; then
+            # This instance contains only generated fixtures. Log exception locations without request data.
+            docker exec "$CONTAINER" tail -n 150 /var/www/html/data/nextcloud.log 2>/dev/null | python3 -c '
+import json, sys
+for line in sys.stdin:
+    try: event = json.loads(line)
+    except ValueError: continue
+    if event.get("level", 0) < 3: continue
+    error = event.get("exception", {})
+    while isinstance(error, dict) and error:
+        print("fresh_instance_exception", error.get("Exception"), error.get("File"), error.get("Line"),
+              [(frame.get("class"), frame.get("function"), frame.get("line")) for frame in error.get("Trace", [])[:4]])
+        error = error.get("Previous")
+' || true
+        fi
         docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
     fi
     rm -rf "$FIXTURE_DIR" "$SIGN_DIR" "$RUN_LOG"
@@ -115,6 +130,8 @@ docker exec -u root "$CONTAINER" sh -eu -c '
 '
 docker exec -u www-data "$CONTAINER" php occ app:enable library
 docker exec -u www-data "$CONTAINER" php occ upgrade
+# Apache may have served core requests before the packaged app was installed.
+docker exec "$CONTAINER" apache2ctl -k graceful
 ROUTES="$(docker exec -u www-data "$CONTAINER" php occ router:list)"
 grep -q 'library.page.index' <<<"$ROUTES"
 INSTALLED_VERSION="$(docker exec -u www-data "$CONTAINER" php occ app:list --output=json | python3 -c 'import json,sys; print(json.load(sys.stdin)["enabled"]["library"])')"
