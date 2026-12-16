@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0-rc.17
+
+- Open **Find book details** to search book providers or compare an owned comic on Comic Vine. File and reading-app commands are grouped under **More actions**.
+
 ## 0.6.0-rc.16
 
 - Prepare and reuse the whole-library count during sustained filtered browsing. Clearing filters still loads a fresh page.
