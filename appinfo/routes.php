@@ -43,6 +43,7 @@ return [
         ['name'=>'filing#action','url'=>'/api/filing/{command}','verb'=>'POST'],
         ['name'=>'page#previewFilteredFiling','url'=>'/api/filing-matching-preview','verb'=>'POST'],
         ['name' => 'page#index', 'url' => '/', 'verb' => 'GET'],
+        ['name' => 'statistics#overview', 'url' => '/api/statistics', 'verb' => 'GET'],
         ['name' => 'page#catalogue', 'url' => '/catalogue', 'verb' => 'GET'],
         ['name' => 'page#shelfChildren', 'url' => '/shelves/children', 'verb' => 'GET'],
         ['name' => 'page#publicationSuggestions', 'url' => '/catalogue/publication-suggestions', 'verb' => 'GET'],
