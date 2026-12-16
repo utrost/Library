@@ -68,13 +68,24 @@ final class FixtureClient extends \OC\Http\Client\Client implements IClientServi
     }
 }
 
+if (($argv[1] ?? '') === 'race-limit') {
+    $config = Server::get(IConfig::class);
+    if ($argv[2] === 'set') {
+        $used = Server::get(\OCA\Library\Service\ProviderUsage::class)->providerReport('comicvine')['hour'];
+        $config->setAppValue('library','comicvine_hourly_budget',(string)($used+1));
+    } else {
+        $config->deleteAppValue('library','comicvine_hourly_budget');
+    }
+    exit;
+}
+
 if (($argv[1] ?? '') === 'race') {
     $quota = Server::get(ComicVineQuota::class);
     $delay = (int)(((float)$argv[3] - microtime(true)) * 1000000);
     verify($delay > 0, 'quota workers started on time');
     usleep($delay);
     try {
-        $quota->reserve($argv[2]);
+        $quota->request($argv[2], 'test', fn()=>[]);
         echo "admitted\n";
     } catch (MetadataProviderRetryException) {
         echo "throttled\n";
@@ -163,9 +174,27 @@ $testBucket = 'cv'.bin2hex(random_bytes(10));
 for ($i=0;$i<200;$i++) {
     $db->executeStatement('INSERT INTO *PREFIX*library_lookup_quota (provider,next_at_ms) VALUES (?,?)',[$testBucket.'.'.$i, (time()+30)*1000]);
 }
-fails(fn()=>$quota->reserve($testBucket),'rate_limited');
+fails(fn()=>$quota->request($testBucket, 'test', fn()=>[]),'rate_limited');
 $db->executeStatement('UPDATE *PREFIX*library_lookup_quota SET next_at_ms=0 WHERE provider=?',[$testBucket.'.0']);
-$quota->reserve($testBucket);
+$quota->request($testBucket, 'test', fn()=>[]);
+$usage = Server::get(\OCA\Library\Service\ProviderUsage::class);
+$report = $usage->providerReport('comicvine');
+verify($report['budget'] === 200 && $report['hour'] > 0, 'default rolling instance limit and live calls');
+$config->setAppValue('library','comicvine_hourly_budget',(string)$report['hour']);
+$ref->changeKey($other, 'independent-test-key', false);
+$before = $client->calls;
+fails(fn()=>$ref->testConnection($other),'rate_limited');
+verify($before === $client->calls && $usage->providerReport('comicvine')['today'] === $report['today'], 'instance limit shared across keys; denied test does not dispatch');
+$receipt = $db->executeQuery('SELECT id FROM *PREFIX*library_provider_calls WHERE provider=? AND started>? ORDER BY started', ['comicvine',time()-3600])->fetchOne();
+$db->executeStatement('UPDATE *PREFIX*library_provider_calls SET started=? WHERE id=?', [time()-3601, $receipt]);
+$ref->testConnection($other);
+verify($before+1 === $client->calls && $usage->providerReport('comicvine')['hour'] === $report['hour'], 'one expiring call opens one slot across accounts');
+pace();
+$config->setAppValue('library','comicvine_hourly_budget','0');
+$ref->testConnection($other);
+verify($before+2 === $client->calls && $usage->providerReport('comicvine')['hour'] === $report['hour']+1, 'zero permits a real uncached connection test');
+$config->deleteAppValue('library','comicvine_hourly_budget');
+$ref->changeKey($other,'',true);
 foreach (['cbz','cbr','cb7'] as $ext) verify(ComicVineReference::eligible(['extension'=>$ext]),'comic archive eligibility');
 verify(ComicVineReference::eligible(['extension'=>'pdf','publicationType'=>'comic']), 'classified comic');
 verify(!ComicVineReference::eligible(['extension'=>'epub','publicationType'=>'book']), 'other publication');
