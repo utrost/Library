@@ -1,0 +1,143 @@
+<?php
+declare(strict_types=1);
+
+namespace OCA\Library\Service;
+
+use OCA\Library\Exception\MetadataProviderRetryException;
+use OCP\Http\Client\IClientService;
+use OCP\Diagnostics\IEventLogger;
+use OCP\ICache;
+use OCP\IConfig;
+use OCP\Security\ICredentialsManager;
+
+final class ComicVineReference {
+    private const CREDENTIAL = 'library-comicvine';
+    private const MAX_BYTES = 131072;
+    private const LIMIT = 10;
+
+    public function __construct(private IConfig $config, private ICredentialsManager $credentials,
+        private ICache $cache, private ComicVineQuota $quota, private IClientService $clients, private IEventLogger $events) {}
+
+    public function enabled(): bool {
+        return $this->config->getAppValue('library', 'comicvine_enabled', 'no') === 'yes';
+    }
+
+    public static function eligible(array $item): bool {
+        return ($item['publicationType'] ?? '') === 'comic'
+            || in_array(strtolower($item['extension'] ?? ''), ['cbr', 'cbz', 'cb7'], true);
+    }
+
+    public function configured(string $uid): bool {
+        return $uid !== '' && is_string($this->credentials->retrieve($uid, self::CREDENTIAL));
+    }
+
+    public function changeKey(string $uid, #[\SensitiveParameter] string $key, bool $remove): void {
+        if ($uid === '') throw new \InvalidArgumentException('invalid');
+        if ($remove) {
+            $this->credentials->delete($uid, self::CREDENTIAL);
+        } elseif ($this->enabled() && preg_match('/\A[A-Za-z0-9_-]{1,128}\z/', $key)) {
+            $this->credentials->store($uid, self::CREDENTIAL, $key);
+        } else {
+            throw new \InvalidArgumentException('invalid');
+        }
+    }
+
+    public function lookup(string $uid, string $series, int $run, string $number, int $offset): array {
+        if (!$this->enabled() || $uid === '') throw new \DomainException('disabled');
+        $key = $this->credentials->retrieve($uid, self::CREDENTIAL);
+        if (!is_string($key) || $key === '') throw new \DomainException('missing_key');
+        $issues = $run > 0;
+        $term = trim($issues ? $number : $series);
+        if ($run < 0 || $offset < 0 || $offset > 1000000 || $term === '' || !mb_check_encoding($term, 'UTF-8')
+            || mb_strlen($term) > ($issues ? 64 : 200) || preg_match('/\p{Cc}/u', $term)) throw new \InvalidArgumentException('invalid');
+
+        $resource = $issues ? 'issues' : 'search';
+        $query = $issues
+            ? ['filter' => 'volume:' . $run . (preg_match('/[,:|]/', $term) ? '' : ',issue_number:' . $term), 'field_list' => 'id,name,volume,issue_number,cover_date,store_date,site_detail_url']
+            : ['query' => $term, 'resources' => 'volume', 'field_list' => 'id,name,start_year,publisher,site_detail_url'];
+        $query += ['format' => 'json', 'limit' => self::LIMIT, 'offset' => $offset];
+        $bucket = 'cv' . substr(hash_hmac('sha256', $resource, $key), 0, 20);
+        $cacheKey = 'library-cv-' . hash_hmac('sha256', json_encode([$uid, $resource, $query], JSON_THROW_ON_ERROR), $key);
+        $cached = json_decode((string)$this->cache->get($cacheKey), true);
+        if (is_array($cached) && $cached['expires'] > time()) return $cached['page'];
+
+        // Nextcloud's HTTP timing profiler records the full query string when active.
+        $this->events->start('library:comicvine', 'Comic Vine lookup');
+        $this->events->end('library:comicvine');
+        foreach ($this->events->getEvents() as $event) {
+            if ($event->getId() === 'library:comicvine') throw new \RuntimeException('unavailable');
+        }
+        $this->quota->reserve($bucket);
+        try {
+            $data = $this->fetch($resource, $query + ['api_key' => $key]);
+        } catch (MetadataProviderRetryException $retry) {
+            $this->quota->backoff($bucket, $retry->retryAfter);
+            throw $retry;
+        }
+        $rows = [];
+        foreach (array_slice($data['results'], 0, self::LIMIT) as $entry) {
+            if (!is_array($entry)) continue;
+            $id = (int)($entry['id'] ?? 0);
+            $url = $entry['site_detail_url'] ?? '';
+            $prefix = $issues ? '4000' : '4050';
+            if ($id < 1 || !is_string($url) || !preg_match('~\Ahttps://comicvine\.gamespot\.com/[a-zA-Z0-9_%-]+/' . $prefix . '-' . $id . '/?\z~', $url)) continue;
+            $row = ['id' => $id, 'url' => $url, 'name' => self::field($entry, 'name')];
+            if ($issues) {
+                if ((int)($entry['volume']['id'] ?? 0) !== $run || self::field($entry, 'issue_number') !== $term) continue;
+                $row += ['number' => $term, 'coverDate' => self::field($entry, 'cover_date'), 'storeDate' => self::field($entry, 'store_date')];
+            } else {
+                if ($row['name'] === '') continue;
+                $row += ['year' => self::field($entry, 'start_year'), 'publisher' => self::field((array)($entry['publisher'] ?? []), 'name')];
+            }
+            $rows[] = $row;
+        }
+        $count = count($data['results']);
+        $next = $offset + $count;
+        $page = ['rows' => $rows, 'next' => $count && $next <= 1000000 && $next < (int)$data['number_of_total_results'] ? $next : null];
+        $this->cache->set($cacheKey, json_encode(['expires' => time() + 900, 'page' => $page], JSON_THROW_ON_ERROR), 900);
+        return $page;
+    }
+
+    private static function field(array $record, string $name): string {
+        $value = $record[$name] ?? null;
+        return is_string($value) || is_int($value) ? mb_substr((string)$value, 0, 500) : '';
+    }
+
+    private function fetch(string $resource, #[\SensitiveParameter] array $query): array {
+        $body = null;
+        try {
+            $response = $this->clients->newClient()->get('https://comicvine.gamespot.com/api/' . $resource . '/', [
+                'query' => $query, 'allow_redirects' => false, 'http_errors' => false, 'stream' => true,
+                'progress' => static function ($total, $received): void {
+                    if ($total > self::MAX_BYTES || $received > self::MAX_BYTES) throw new \LengthException();
+                },
+                'timeout' => 6, 'read_timeout' => 6,
+                'headers' => ['Accept' => 'application/json', 'User-Agent' => 'Nextcloud-Library (+https://github.com/utrost/Library)'],
+            ]);
+            $body = $response->getBody();
+            $status = $response->getStatusCode();
+            if (in_array($status, [420, 429], true) || ($status === 503 && $response->getHeader('Retry-After'))) {
+                throw MetadataProviderRetryException::fromHeader($response->getHeader('Retry-After'));
+            }
+            if ($status === 401) throw new \DomainException('invalid_key');
+            $bytes = is_resource($body) ? stream_get_contents($body, self::MAX_BYTES + 1) : $body;
+            if (!is_string($bytes) || strlen($bytes) > self::MAX_BYTES) throw new \RuntimeException();
+            $data = json_decode($bytes, true, 24);
+            $code = (int)($data['status_code'] ?? 0);
+            if ($code === 100) throw new \DomainException('invalid_key');
+            if ($code === 107) throw MetadataProviderRetryException::fromHeader($response->getHeader('Retry-After') ?: '3600');
+            if ($status !== 200 || $code !== 1 || !is_array($data['results'] ?? null)
+                || count($data['results']) > self::LIMIT || !isset($data['number_of_total_results'])) throw new \RuntimeException();
+            return $data;
+        } catch (MetadataProviderRetryException $e) {
+            throw $e;
+        } catch (\DomainException $e) {
+            if ($e->getMessage() === 'invalid_key') throw new \DomainException('invalid_key');
+            throw new \RuntimeException('unavailable');
+        } catch (\Throwable) {
+            throw new \RuntimeException('unavailable');
+        } finally {
+            if (is_resource($body)) fclose($body);
+        }
+    }
+}

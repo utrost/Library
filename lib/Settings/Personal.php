@@ -27,6 +27,7 @@ class Personal implements ISettings {
         private ?\OCP\IConfig $config = null,
         private ?\OCP\IGroupManager $groups = null,
         private ?ReadingApps $readingApps = null,
+        private ?\OCA\Library\Service\ComicVineReference $comicVine = null,
     ) {
     }
 
@@ -46,6 +47,9 @@ class Personal implements ISettings {
         $publicationCountsByRoot = $this->fileIndexService->publicationCountsByRoot($this->userId);
         $roots = $this->rootsWithActionUrls($this->rootService->listRoots($this->userId), $publicationCountsByRoot);
         return new TemplateResponse(Application::APP_ID, 'settings-personal', [
+            'comicVineEnabled' => $this->comicVine?->enabled() ?? false,
+            'comicVineConfigured' => $this->comicVine?->configured($this->userId) ?? false,
+            'comicVineKeyUrl' => $this->urlGenerator->linkToRoute('library.comic_vine.key'),
             'syncManualEdits' => $this->config?->getUserValue($this->userId, 'library', 'sync_manual_edits', '0') === '1',
             'syncManualEditsUrl' => $this->urlGenerator->linkToRoute('library.item.saveFileSyncPreference'),
             'backgroundJobsUrl' => $this->urlGenerator->linkToRoute('library.background_jobs.index', []),
