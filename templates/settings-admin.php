@@ -36,8 +36,6 @@ $settings = $_['thumbnailSettings'];
     <?php endif; ?>
     <?php if ($_['providerResult'] === 'saved'): ?>
         <p class="library-settings-success" role="status"><?php p($l->t('Metadata provider settings saved.')); ?></p>
-    <?php elseif ($_['providerResult'] === 'invalid-key'): ?>
-        <p class="library-warning" role="alert"><?php p($l->t('Enter a valid Google Books API key (letters, numbers, hyphens and underscores; up to 256 characters). No settings were changed.')); ?></p>
     <?php elseif ($_['providerResult'] === 'invalid-request'): ?>
         <p class="library-warning" role="alert"><?php p($l->t('The provider settings were not saved. Check the fields and try again.')); ?></p>
     <?php endif; ?>
@@ -64,24 +62,13 @@ $settings = $_['thumbnailSettings'];
                 <input id="library-googlebooks-enabled" type="checkbox" name="googleBooksEnabled" value="1" <?php if ($_['googleBooksEnabled']): ?>checked<?php endif; ?>>
                 <?php p($l->t('Enable Google Books lookup')); ?>
             </label>
-            <p class="library-provider-note" role="status"><?php p($_['googleBooksKeyConfigured'] ? $l->t('API key configured') : $l->t('API key not configured')); ?></p>
-            <label for="library-googlebooks-key"><?php p($l->t('Google Books API key')); ?></label>
-            <input id="library-googlebooks-key" type="password" name="googleBooksApiKey" maxlength="256" autocomplete="new-password" spellcheck="false" aria-describedby="library-googlebooks-key-help">
-            <p id="library-googlebooks-key-help" class="library-provider-note"><?php p($l->t('Leave blank to keep the stored key. The key is never shown here again.')); ?></p>
-            <label class="library-provider-checkbox" for="library-googlebooks-remove-key">
-                <input id="library-googlebooks-remove-key" type="checkbox" name="removeGoogleBooksKey" value="1">
-                <?php p($l->t('Remove stored Google Books API key')); ?>
-            </label>
-            <p><a href="https://console.cloud.google.com/apis/api/books.googleapis.com/quotas" target="_blank" rel="noopener noreferrer"><?php p($l->t('View project quota in Google Cloud')); ?></a></p>
-            <div class="library-provider-instructions">
-                <h3><?php p($l->t('Set up Google Books')); ?></h3>
-                <ol>
-                    <li><?php p($l->t('In your Google Cloud project, enable the Books API and create an API key.')); ?> <a href="https://developers.google.com/books/docs/v1/using" target="_blank" rel="noopener noreferrer"><?php p($l->t('Google Books API guide')); ?></a></li>
-                    <li><?php p($l->t('Restrict the key to the Books API. If your server has a fixed outbound IP address, restrict it to that IP as well. This is a server-side key, so do not use website referrer restrictions.')); ?> <a href="https://docs.cloud.google.com/docs/authentication/api-keys" target="_blank" rel="noopener noreferrer"><?php p($l->t('Google API key restrictions')); ?></a></li>
-                    <li><?php p($l->t('Paste the key above, leave Google Books enabled, then save. Each Nextcloud server uses its own key.')); ?></li>
-                </ol>
-                <p class="library-provider-note"><?php p($l->t('Keep the key out of screenshots, support requests and source control. Lookup runs on the server; the key is not sent to the browser.')); ?></p>
-            </div>
+            <p><a href="<?php p($_['personalGoogleUrl']); ?>"><?php p($l->t('Add your Google Books API key in Personal settings → Library.')); ?></a></p>
+            <?php if ($_['legacyGoogleBooksKey']): ?>
+                <label class="library-provider-checkbox">
+                    <input type="checkbox" name="removeGoogleBooksKey" value="1">
+                    <?php p($l->t('Delete the retired shared Google Books key')); ?>
+                </label>
+            <?php endif; ?>
         </fieldset>
         <fieldset class="library-provider-fieldset">
             <legend><?php p($l->t('DNB (German National Library)')); ?></legend>
@@ -100,7 +87,7 @@ $settings = $_['thumbnailSettings'];
             <p class="library-provider-note"><?php p($l->t('No API key is needed.')); ?> <?php p($l->t('Search the Library of Congress catalogue by ISBN or title and author. Covers are not included.')); ?></p>
         </fieldset>
         <h3><?php p($l->t('Provider usage on this instance')); ?></h3>
-        <p><?php p($l->t('Library spaces requests to each provider at least one second apart. Set a daily budget, or enter zero for no local ceiling.')); ?></p>
+        <p><?php p($l->t('Set an optional daily budget across all accounts. Zero disables the instance budget.')); ?></p>
         <?php foreach ($_['usage'] as $provider=>$usage): ?>
             <p><label><?php p($usage['name'].' · '.$l->t('Daily budget')); ?> <input type="number" min="0" max="99999999" required name="<?php p($provider.'Budget'); ?>" value="<?php p($usage['budget']); ?>"></label>
             <?php p($l->t('%1$s today, %2$s in the last 30 days',[$usage['today'],$usage['month']])); ?> · <?php p($l->t('Resets at %s',[gmdate('Y-m-d H:i T',$usage['reset'])])); ?>
@@ -110,6 +97,7 @@ $settings = $_['thumbnailSettings'];
     </form>
     <form method="post" action="<?php p($_['testUrl']); ?>">
         <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
+        <p><?php p($l->t('Google Books connection tests use your personal key.')); ?></p>
         <label><?php p($l->t('Test provider')); ?><select name="provider"><?php foreach ($_['usage'] as $provider=>$usage): ?><option value="<?php p($provider); ?>"><?php p($usage['name']); ?></option><?php endforeach; ?></select></label>
         <button type="submit"><?php p($l->t('Test connection (uses one request)')); ?></button>
     </form>

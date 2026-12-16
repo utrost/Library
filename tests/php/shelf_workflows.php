@@ -63,10 +63,11 @@ $caches=new class($cache) implements ICacheFactory {
     public function createInMemory(int $capacity=512): ICache { return $this->cache; }
 };
 $key='ShelfFixtureKey';
-service(IAppConfig::class)->setValueString('library','google_books_api_key',$key);
+$config->setAppValue('library','google_books_lookup_enabled','yes');
+\OCP\Server::get(\OCA\Library\Service\PersonalProviderKeys::class)->change('google-books',$uid,$key,false);
 $http=service(IClientService::class);
 $loc=new LocLookupService($http,$caches,$db,$config);
-$google=new GoogleBooksLookupService($http,$caches,$db,$config);
+$google=new GoogleBooksLookupService($http,$caches,$db,$config,\OCP\Server::get(\OCA\Library\Service\PersonalProviderKeys::class));
 $lookup=new MetadataBatchService($db,$items,service(InferenceBatchService::class),service(OpenLibraryLookupService::class),$google,$config,service(ILockingProvider::class),null,null,$loc);
 foreach (['loc','googlebooks'] as $provider) {
     $locSource=$provider==='loc';

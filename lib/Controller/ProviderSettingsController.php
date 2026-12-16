@@ -7,12 +7,15 @@ namespace OCA\Library\Controller;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\RedirectResponse;
 use OCP\IConfig;
+use OCP\IUserSession;
+use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCA\Library\Service\PersonalProviderKeys;
 use OCP\IRequest;
 use OCP\IURLGenerator;
 
 /** Administrator and CSRF checks use Nextcloud's controller defaults. */
 final class ProviderSettingsController extends Controller {
-    public function __construct(string $appName, IRequest $request, private IConfig $config, private IURLGenerator $urls, private \OCP\IAppConfig $appConfig) {
+    public function __construct(string $appName, IRequest $request, private IConfig $config, private IURLGenerator $urls, private \OCP\IAppConfig $appConfig, private IUserSession $session, private PersonalProviderKeys $keys) {
         parent::__construct($appName, $request);
     }
 
@@ -23,23 +26,11 @@ final class ProviderSettingsController extends Controller {
         $loc = $this->request->getParam('locEnabled');
         $dnb = $this->request->getParam('dnbEnabled');
         $removeKey = $this->request->getParam('removeGoogleBooksKey');
-        $submittedKey = $this->request->getParam('googleBooksApiKey', '');
         foreach ([$comicVine, $openLibrary, $googleBooks, $dnb, $loc, $removeKey] as $checkbox) {
             if ($checkbox !== null && $checkbox !== '1') {
                 return $this->redirectWithResult('invalid-request');
             }
         }
-        if (!is_string($submittedKey)) {
-            return $this->redirectWithResult('invalid-request');
-        }
-        $key = trim($submittedKey);
-        if (strlen($key) > 256 || ($key !== '' && preg_match('/\A[A-Za-z0-9_-]+\z/', $key) !== 1)) {
-            return $this->redirectWithResult('invalid-key');
-        }
-        if ($removeKey === '1' && $key !== '') {
-            return $this->redirectWithResult('invalid-request');
-        }
-
         $budgets = [];
         foreach (array_keys(\OCA\Library\Service\ProviderUsage::PROVIDERS) as $provider) {
             $value = $this->request->getParam($provider.'Budget');
@@ -55,10 +46,22 @@ final class ProviderSettingsController extends Controller {
         $this->config->setAppValue('library', 'loc_lookup_enabled', $loc === '1' ? 'yes' : 'no');
         if ($removeKey === '1') {
             $this->appConfig->deleteKey('library','google_books_api_key');
-        } elseif ($key !== '') {
-            $this->appConfig->setValueString('library', 'google_books_api_key', $key, false, true);
         }
         return $this->redirectWithResult('saved');
+    }
+
+    #[NoAdminRequired]
+    public function personalKey(string $provider, #[\SensitiveParameter] string $apiKey = '', string $action = ''): RedirectResponse {
+        $result = 'saved';
+        try {
+            if (!in_array($action, ['store', 'remove'], true)) throw new \InvalidArgumentException();
+            $this->keys->change($provider, $this->session->getUser()?->getUID() ?? '', trim($apiKey), $action === 'remove');
+        } catch (\Throwable) {
+            $result = 'error';
+        }
+        $section = $provider === 'google-books' ? 'googlebooks' : 'comicvine';
+        return new RedirectResponse($this->urls->linkToRoute('settings.PersonalSettings.index',
+            ['section'=>'library', 'providerKey'=>$result, 'keySection'=>$section]) . '#library-' . $section . '-key');
     }
 
     public function test(string $provider): RedirectResponse {
@@ -71,7 +74,12 @@ final class ProviderSettingsController extends Controller {
         };
         if ($class === null) return $this->redirectWithResult('invalid-request');
         try {
-            \OCP\Server::get($class)->testConnection();
+            $adapter = \OCP\Server::get($class);
+            if ($adapter instanceof \OCA\Library\Service\GoogleBooksLookupService) {
+                $adapter->testConnection($this->session->getUser()?->getUID() ?? '');
+            } else {
+                $adapter->testConnection();
+            }
             return $this->redirectWithResult('test-ok');
         } catch (\OCA\Library\Exception\MetadataProviderRetryException) {
             return $this->redirectWithResult('rate-limited');

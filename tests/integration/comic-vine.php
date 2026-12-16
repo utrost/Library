@@ -109,10 +109,11 @@ if (($argv[1] ?? '') === 'snapshot') { echo snapshot((int)$argv[2])."\n"; exit; 
 
 $client = new FixtureClient();
 $quota = Server::get(ComicVineQuota::class);
-$ref = new ComicVineReference($config,Server::get(ICredentialsManager::class),Server::get(ICache::class),$quota,$client,Server::get(IEventLogger::class));
+$ref = new ComicVineReference(Server::get(\OCA\Library\Service\PersonalProviderKeys::class),Server::get(ICache::class),$quota,$client,Server::get(IEventLogger::class));
 $config->setAppValue('library','comicvine_enabled','no');
 fails(fn()=>$ref->lookup($uid,'Meridian',0,'',0),'disabled');
 $config->setAppValue('library','comicvine_enabled','yes');
+$config->setAppValue('library','google_books_lookup_enabled','yes');
 $key = bin2hex(random_bytes(20));
 $bucket = fn(string $resource) => 'cv'.substr(hash_hmac('sha256',$resource,$key),0,20);
 function pace(): void { usleep(1010000); }

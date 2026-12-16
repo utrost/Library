@@ -116,7 +116,7 @@ it('seeds a title-derived ISBN locally, prefers a saved ISBN and prevents unconf
   expect(wrapper.text()).toContain('ISBN suggested from the saved title')
   await wrapper.get('select').setValue('googlebooks')
   expect(wrapper.get('button[type=submit]').element.disabled).toBe(true)
-  expect(wrapper.text()).toContain('needs a server API key')
+  expect(wrapper.text()).toContain('Add your Google Books API key')
   await wrapper.get('form').trigger('submit')
   expect(fetch.mock.calls.every(([url]) => url.endsWith('/last-run'))).toBe(true)
   await wrapper.setProps({ item: { ...item, metadataRevision: 'next', identifiers: [{ scheme: 'isbn', displayValue: '0306406152' }] } })

@@ -27,7 +27,7 @@ class Personal implements ISettings {
         private ?\OCP\IConfig $config = null,
         private ?\OCP\IGroupManager $groups = null,
         private ?ReadingApps $readingApps = null,
-        private ?\OCA\Library\Service\ComicVineReference $comicVine = null,
+        private ?\OCA\Library\Service\PersonalProviderKeys $providerKeys = null,
     ) {
     }
 
@@ -46,10 +46,16 @@ class Personal implements ISettings {
         $language = $this->l10nFactory?->findLanguage(Application::APP_ID) ?? 'en';
         $publicationCountsByRoot = $this->fileIndexService->publicationCountsByRoot($this->userId);
         $roots = $this->rootsWithActionUrls($this->rootService->listRoots($this->userId), $publicationCountsByRoot);
+        $providers = [];
+        foreach (['googlebooks' => 'google-books', 'comicvine' => 'comic-vine'] as $section => $provider) {
+            $providers[$section] = [
+                'enabled' => $this->providerKeys?->enabled($provider) ?? false,
+                'configured' => $this->providerKeys?->get($provider, $this->userId) !== null,
+                'url' => $this->urlGenerator->linkToRoute('library.provider_settings.personalKey', ['provider' => $provider]),
+            ];
+        }
         return new TemplateResponse(Application::APP_ID, 'settings-personal', [
-            'comicVineEnabled' => $this->comicVine?->enabled() ?? false,
-            'comicVineConfigured' => $this->comicVine?->configured($this->userId) ?? false,
-            'comicVineKeyUrl' => $this->urlGenerator->linkToRoute('library.comic_vine.key'),
+            'providerKeys' => $providers,
             'syncManualEdits' => $this->config?->getUserValue($this->userId, 'library', 'sync_manual_edits', '0') === '1',
             'syncManualEditsUrl' => $this->urlGenerator->linkToRoute('library.item.saveFileSyncPreference'),
             'backgroundJobsUrl' => $this->urlGenerator->linkToRoute('library.background_jobs.index', []),

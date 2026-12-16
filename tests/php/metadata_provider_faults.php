@@ -43,16 +43,24 @@ $caches=new class implements ICacheFactory {
     public function createInMemory(int $capacity=512): ICache { return new \OC\Memcache\ArrayCache(); }
 };
 $db=\OC::$server->get(IDBConnection::class); $config=\OC::$server->get(IConfig::class);
-$config->setAppValue('library','google_books_api_key','DisposableProviderKey');
+$keys=\OCP\Server::get(\OCA\Library\Service\PersonalProviderKeys::class);
+$config->setAppValue('library','google_books_api_key','RetiredFixtureKey');
 $config->setAppValue('library','google_books_lookup_enabled','yes');
 $config->setAppValue('library','openlibrary_lookup_enabled','yes');
 $config->setAppValue('library','dnb_lookup_enabled','yes');
 $config->setAppValue('library','loc_lookup_enabled','yes');
 $loc=new LocLookupService($clients,$caches,$db,$config);
 $dnb=new DnbLookupService($clients,$caches,$db,$config);
-$google=new GoogleBooksLookupService($clients,$caches,$db,$config);
+$bucket = 'g'.substr(hash('sha256','DisposableProviderKey'),0,15);
+[$dayStart,$dayEnd] = \OCA\Library\Service\ProviderUsage::window('googlebooks',time());
+$db->executeStatement('DELETE FROM *PREFIX*library_provider_days WHERE provider=? AND window_start=?',[$bucket,$dayStart]);
+foreach (['provider-fixture','another-fixture','google-allowed'] as $account) {
+    $keys->change('google-books',$account,'DisposableProviderKey',false);
+}
+$google=new GoogleBooksLookupService($clients,$caches,$db,$config,$keys);
 $open=new OpenLibraryLookupService($clients,$caches,$db,$config);
-$reset=static function(string $provider) use($db): void { $db->executeStatement('DELETE FROM *PREFIX*library_lookup_quota WHERE provider=?',[$provider]); };
+$reset=static function(string $provider,string $key='DisposableProviderKey') use($db): void {
+    if ($provider==='googlebooks') $provider='g'.substr(hash('sha256',$key),0,15); $db->executeStatement('DELETE FROM *PREFIX*library_lookup_quota WHERE provider=?',[$provider]); };
 foreach (['googlebooks'=>$google,'openlibrary'=>$open,'dnb'=>$dnb,'loc'=>$loc] as $name=>$provider) {
     foreach ([429,503] as $status) {
         $reset($name); $client->responses=[[$status,'{}',['retry-after'=>'120']]];
@@ -94,6 +102,7 @@ foreach ([
     'malformed' => ['cache-control'=>'ext="value,max-age=120,other"'],
 ] as $case=>$headers) {
     $account='google-cache-'.$case;
+    $keys->change('google-books',$account,'DisposableProviderKey',false);
     $calls=$client->calls;
     for ($i=0;$i<2;$i++) {
         $reset('googlebooks'); $client->responses=[[200,$body,$headers]];
@@ -111,9 +120,27 @@ $config->setAppValue('library','google_books_lookup_enabled','no');
 try { $google->search('provider-fixture','9780306406157','',''); throw new LogicException('expected disabled provider'); }
 catch(RuntimeException $e) { check($e->getMessage()==='provider_disabled','disabled provider cannot serve cache'); }
 $config->setAppValue('library','google_books_lookup_enabled','yes');
-$config->deleteAppValue('library','google_books_api_key');
+$keys->change('google-books','provider-fixture','',true);
 try { $google->search('provider-fixture','9780306406157','',''); throw new LogicException('expected missing credential'); }
 catch(RuntimeException $e) { check($e->getMessage()==='provider_unconfigured','missing key cannot serve cache'); }
+// The retired instance key cannot authorize a search or a cached edition.
+check(!$google->hasKey('provider-fixture') && $google->hasKey('another-fixture'), 'removal affects only the owner');
+$days = '*PREFIX*library_provider_days';
+check($db->executeStatement("UPDATE $days SET calls=999 WHERE provider=? AND window_start=?",[$bucket,$dayStart]) === 1, 'seed current key window');
+$reset('googlebooks');
+$client->responses=[[200,'{"kind":"books#volumes","totalItems":0}',[]]];
+$google->testConnection('another-fixture');
+$reset('googlebooks');
+$calls = $client->calls;
+try { $google->testConnection('google-allowed'); throw new LogicException('shared key exceeded its daily allowance'); }
+catch (MetadataProviderRetryException $e) { check($e->budgetExhausted && abs($dayEnd-time()-$e->retryAfter)<3,'per-key reset at Pacific midnight'); }
+check($client->calls===$calls,'daily cap prevents dispatch across accounts');
+$keys->change('google-books','google-allowed','IndependentFixtureKey',false);
+$reset('googlebooks','IndependentFixtureKey');
+$client->responses=[[200,'{"kind":"books#volumes","totalItems":0}',[]]];
+$google->testConnection('google-allowed');
+check($client->calls===$calls+1,'replacement key has its own budget');
+$db->executeStatement("DELETE FROM $days WHERE provider=? AND window_start=?",[$bucket,$dayStart]);
 // Alternative editions use fixed, bounded URLs and never trust provider pagination links.
 $reset('openlibrary');$entries=[];
 for($n=1;$n<=9;$n++)$entries[]=['key'=>'/books/OL'.$n.'M','title'=>'Edition fixture '.$n,'works'=>[['key'=>'/works/OL1W']],'publishers'=>['Fixture Press'],'publish_date'=>'2024','physical_format'=>'Paperback','languages'=>[['key'=>'/languages/eng']]];

@@ -17,7 +17,6 @@ final class Admin implements ISettings {
         \OCP\Util::addScript('library', 'background-jobs');
         \OCP\Util::addStyle('library', 'settings-workspace');
         $result = $this->request->getParam('libraryProviderResult', '');
-        $googleBooksKey = trim(\OCP\Server::get(\OCP\IAppConfig::class)->getValueString('library','google_books_api_key',''));
         return new TemplateResponse('library','settings-admin', [
             'backgroundJobsUrl' => $this->urls->linkToRoute('library.background_jobs.index', ['inventory' => 1]),
             'jobIntervalUrl' => $this->urls->linkToRoute('library.background_jobs.configure'),
@@ -36,10 +35,11 @@ final class Admin implements ISettings {
             'providerSaveUrl' => $this->urls->linkToRoute('library.provider_settings.save'),
             'providerResult' => in_array($result, ['saved', 'invalid-key', 'invalid-request', 'test-ok', 'test-failed', 'rate-limited'], true) ? $result : '',
             'openLibraryEnabled' => $this->config->getAppValue('library', 'openlibrary_lookup_enabled', 'yes') === 'yes',
-            'googleBooksEnabled' => $this->config->getAppValue('library', 'google_books_lookup_enabled', 'yes') === 'yes',
+            'googleBooksEnabled' => $this->config->getAppValue('library', 'google_books_lookup_enabled', 'no') === 'yes',
             'locEnabled' => $this->config->getAppValue('library', 'loc_lookup_enabled', 'yes') === 'yes',
             'dnbEnabled' => $this->config->getAppValue('library', 'dnb_lookup_enabled', 'yes') === 'yes',
-            'googleBooksKeyConfigured' => $googleBooksKey !== '' && strlen($googleBooksKey) <= 256 && preg_match('/\A[A-Za-z0-9_-]+\z/', $googleBooksKey) === 1,
+            'legacyGoogleBooksKey' => \OCP\Server::get(\OCP\IAppConfig::class)->hasKey('library', 'google_books_api_key', null),
+            'personalGoogleUrl' => $this->urls->linkToRoute('settings.PersonalSettings.index', ['section'=>'library']) . '#library-googlebooks-key',
         ]);
     }
     public function getSection(): string { return 'library'; }

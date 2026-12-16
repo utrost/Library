@@ -20,7 +20,7 @@ it('requires an explicit provider and offers only its applicable fields', async 
   expect(fetch).toHaveBeenCalledTimes(1)
   expect(wrapper.find('fieldset').exists()).toBe(false)
   expect(wrapper.get('button[type=submit]').attributes('disabled')).toBeDefined()
-  expect(wrapper.text()).toContain('Google Books needs a server API key')
+  expect(wrapper.text()).toContain('Add your Google Books API key in Personal settings → Library.')
   await wrapper.get('select').setValue('dnb')
   expect(wrapper.findAll('input[type=checkbox]').map(input => input.attributes('value'))).toEqual(['title', 'language'])
   await wrapper.get('form').trigger('submit')

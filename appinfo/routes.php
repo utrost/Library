@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 return [
     'routes' => [
-        ['name' => 'comic_vine#key', 'url' => '/settings/comic-vine/key', 'verb' => 'POST'],
+        ['name' => 'provider_settings#personalKey', 'url' => '/settings/{provider}/key', 'requirements' => ['provider' => 'google-books|comic-vine'], 'verb' => 'POST'],
         ['name'=>'item#saveFileSyncPreference','url'=>'/settings/manual-file-sync','verb'=>'POST'],
         ['name'=>'page#fileSync','url'=>'/api/file-sync','verb'=>'POST'],
         ['name'=>'page#namingRun','url'=>'/api/naming-runs','verb'=>'POST'],

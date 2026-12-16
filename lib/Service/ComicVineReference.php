@@ -7,19 +7,16 @@ use OCA\Library\Exception\MetadataProviderRetryException;
 use OCP\Http\Client\IClientService;
 use OCP\Diagnostics\IEventLogger;
 use OCP\ICache;
-use OCP\IConfig;
-use OCP\Security\ICredentialsManager;
 
 final class ComicVineReference {
-    private const CREDENTIAL = 'library-comicvine';
     private const MAX_BYTES = 131072;
     private const LIMIT = 10;
 
-    public function __construct(private IConfig $config, private ICredentialsManager $credentials,
+    public function __construct(private PersonalProviderKeys $keys,
         private ICache $cache, private ComicVineQuota $quota, private IClientService $clients, private IEventLogger $events) {}
 
     public function enabled(): bool {
-        return $this->config->getAppValue('library', 'comicvine_enabled', 'no') === 'yes';
+        return $this->keys->enabled('comic-vine');
     }
 
     public static function eligible(array $item): bool {
@@ -28,23 +25,16 @@ final class ComicVineReference {
     }
 
     public function configured(string $uid): bool {
-        return $uid !== '' && is_string($this->credentials->retrieve($uid, self::CREDENTIAL));
+        return $this->keys->get('comic-vine', $uid) !== null;
     }
 
     public function changeKey(string $uid, #[\SensitiveParameter] string $key, bool $remove): void {
-        if ($uid === '') throw new \InvalidArgumentException('invalid');
-        if ($remove) {
-            $this->credentials->delete($uid, self::CREDENTIAL);
-        } elseif ($this->enabled() && preg_match('/\A[A-Za-z0-9_-]{1,128}\z/', $key)) {
-            $this->credentials->store($uid, self::CREDENTIAL, $key);
-        } else {
-            throw new \InvalidArgumentException('invalid');
-        }
+        $this->keys->change('comic-vine', $uid, $key, $remove);
     }
 
     public function lookup(string $uid, string $series, int $run, string $number, int $offset): array {
         if (!$this->enabled() || $uid === '') throw new \DomainException('disabled');
-        $key = $this->credentials->retrieve($uid, self::CREDENTIAL);
+        $key = $this->keys->get('comic-vine', $uid);
         if (!is_string($key) || $key === '') throw new \DomainException('missing_key');
         $issues = $run > 0;
         $term = trim($issues ? $number : $series);

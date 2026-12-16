@@ -4,6 +4,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 container="${LIBRARY_LISTS_CONTAINER:?Disposable instance required}"
 [[ "$(docker inspect --format '{{index .Config.Labels "library.disposable"}}' "$container")" == personal-lists && "${PW_USER:?}" == library-smoke ]]
+docker exec "$container" mkdir -p /tmp/library-provider-tests
+docker cp tests/php/metadata_provider_faults.php "$container:/tmp/library-provider-tests/"
+docker cp tests/php/fixtures "$container:/tmp/library-provider-tests/"
+docker exec "$container" chmod -R a+rX /tmp/library-provider-tests
+docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 "$container" php /tmp/library-provider-tests/metadata_provider_faults.php
 docker cp tests/integration/comic-vine.php "$container:/tmp/comic-vine.php"
 docker exec "$container" chmod 0644 /tmp/comic-vine.php
 fixture() { docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 "$container" php /tmp/comic-vine.php "$@"; }

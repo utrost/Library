@@ -32,9 +32,9 @@ final class MetadataBatchService {
         $unavailable = [];
         if ($this->config->getAppValue('library','openlibrary_lookup_enabled','yes') === 'yes') $providers[] = 'openlibrary';
         else $unavailable['openlibrary'] = 'disabled';
-        if ($this->config->getAppValue('library','google_books_lookup_enabled','yes') === 'yes'
-            && \OCP\Server::get(\OCP\IAppConfig::class)->getValueString('library','google_books_api_key','') !== '') $providers[] = 'googlebooks';
-        else $unavailable['googlebooks'] = $this->config->getAppValue('library','google_books_lookup_enabled','yes') === 'yes' ? 'key_missing' : 'disabled';
+        if ($this->config->getAppValue('library','google_books_lookup_enabled','no') === 'yes'
+            && $this->googleBooks->hasKey($uid)) $providers[] = 'googlebooks';
+        else $unavailable['googlebooks'] = $this->config->getAppValue('library','google_books_lookup_enabled','no') === 'yes' ? 'key_missing' : 'disabled';
         if ($this->config->getAppValue('library','dnb_lookup_enabled','yes') === 'yes') $providers[] = 'dnb';
         else $unavailable['dnb'] = 'disabled';
         if ($this->config->getAppValue('library','loc_lookup_enabled','yes') === 'yes') $providers[] = 'loc';
