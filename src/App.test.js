@@ -935,6 +935,7 @@ describe('Library catalogue Vue app', () => {
       json: async () => ({
         ...state,
         activeFilters: { ...state.activeFilters, sort: 'recent', view: 'list' },
+        cataloguePagination: { ...state.cataloguePagination, total: 490 },
       }),
     })
     const wrapper = mount(App, { attachTo: document.body, props: { state: {
@@ -960,9 +961,11 @@ describe('Library catalogue Vue app', () => {
 
     expect(document.activeElement).toBe(wrapper.get('#library-catalogue-heading').element)
     await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
-      '/apps/library/catalogue?sort=recent&view=list',
+      '/apps/library/catalogue?sort=recent&view=list&includeTotal=1',
       expect.objectContaining({ credentials: 'same-origin' }),
     ))
+    expect(wrapper.get('.library-filter-result-summary').text()).toContain('of 490')
+    expect(global.fetch).toHaveBeenCalledTimes(1)
     expect(wrapper.find('.library-filter-chip[aria-label="Remove filter: Search"]').exists()).toBe(false)
     expect(wrapper.find('.library-filter-chip[aria-label="Remove filter: Type"]').exists()).toBe(false)
     expect(wrapper.find('.library-filter-chip[aria-label="Remove filter: Format"]').exists()).toBe(false)
@@ -993,7 +996,7 @@ describe('Library catalogue Vue app', () => {
     await wrapper.get('.library-active-filter-clear-all').trigger('click')
 
     await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
-      '/apps/library/catalogue?sort=recent&view=list',
+      '/apps/library/catalogue?sort=recent&view=list&includeTotal=1',
       expect.objectContaining({ credentials: 'same-origin' }),
     ))
   })

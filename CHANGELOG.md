@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0-rc.15
+
+- Return the exact catalogue total with the first page when clearing all filters.
+- Reuse the selected publication IDs when loading a single-subject page.
+
 ## 0.6.0-rc.14
 
 - List format choices in index order and request common counts while loading the results.

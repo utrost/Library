@@ -1359,9 +1359,9 @@ async function fetchCatalogueTotal(params, signal) {
   return payload.total
 }
 
-function prefetchCommonCatalogueTotal(params, signal, clearingFilters) {
+function prefetchCommonCatalogueTotal(params, signal) {
   if (catalogueState.sharedCatalogue || params.has('page') || params.has('cursor')) return null
-  if (!clearingFilters && !params.has('shelf') && !params.has('format')) return null
+  if (!params.has('shelf') && !params.has('format')) return null
   const scope = new URLSearchParams(params)
   for (const key of ['page', 'limit', 'cursor', 'sort', 'view']) scope.delete(key)
   if ([...scope.keys()].some(key => key !== 'shelf' && key !== 'format')) return null
@@ -1689,7 +1689,9 @@ async function submitFiltersAjax(event, scheduled = null) {
     submitCapturedFilterFallback(params, catalogueRootUrl.value)
     return
   }
-  const query = params.toString()
+  const requestParams = new URLSearchParams(params)
+  if (scheduled?.clearingFilters && !catalogueState.sharedCatalogue) requestParams.set('includeTotal', '1')
+  const query = requestParams.toString()
   const endpointQuery = query ? `?${query}` : ''
   const requestedReviewDestination = hasCanonicalReviewDestination(params)
   const historyMode = scheduled?.historyMode ?? (requestedReviewDestination ? 'push' : 'replace')
@@ -1705,7 +1707,7 @@ async function submitFiltersAjax(event, scheduled = null) {
       credentials: 'same-origin',
       signal,
     })
-    const prefetchedTotal = prefetchCommonCatalogueTotal(params, signal, scheduled?.clearingFilters)
+    const prefetchedTotal = prefetchCommonCatalogueTotal(params, signal)
     const response = await responsePromise
     if (!catalogueRequest.isCurrent(generation)) return
     if (!response.ok) {

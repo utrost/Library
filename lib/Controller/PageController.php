@@ -32,9 +32,9 @@ use OCA\Library\Http\ReviewQueryPolicy;
 use Throwable;
 
 class PageController extends Controller {
-    private const APP_VERSION = '0.6.0-rc.14';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-6-0-rc-14-reading-v46';
-    public const VUE_STYLE_ASSET = 'library-vue-0-6-0-rc-14-reading-v46';
+    private const APP_VERSION = '0.6.0-rc.15';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-6-0-rc-15-reading-v46';
+    public const VUE_STYLE_ASSET = 'library-vue-0-6-0-rc-15-reading-v46';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -813,6 +813,11 @@ class PageController extends Controller {
             || ($surface === 'catalogue_api' && (string)$this->request->getParam('hydrate', '0') === '1');
         $includeFacets = $surface !== 'index' && !$fastCatalogueApi && !$leanHydration;
         $sharedCatalogue = $this->usesSharedCatalogue($userId, $activeFilters);
+        $unfiltered = array_filter(array_diff_key($activeFilters, ['sort' => true, 'view' => true]),
+            static fn ($value): bool => $value !== '') === [];
+        if ($fastCatalogueApi && !$sharedCatalogue && $unfiltered && $this->request->getParam('includeTotal') === '1') {
+            $pagination['deferTotal'] = false;
+        }
         $sharedShelves = $this->sharedShelves($userId);
         $activeShare = null;
         if ($sharedCatalogue) {
@@ -830,8 +835,7 @@ class PageController extends Controller {
         }
         $durations['catalogue_query_ms'] = $this->clock->elapsedMs($phaseStarted);
         if ($leanHydration && !$sharedCatalogue) $catalogue['facets'] = $this->itemService->catalogueAuxiliaryFacets($userId, $activeFilters);
-        $initialBrowse = $surface === 'index' && !$sharedCatalogue
-            && array_filter(array_diff_key($activeFilters, ['sort' => true, 'view' => true])) === [];
+        $initialBrowse = $surface === 'index' && !$sharedCatalogue && $unfiltered;
         if ($initialBrowse) {
             $labels = array_map(static fn (array $root): string => (string)($root['label'] ?: $root['path']), $roots);
             $shelves = array_values(array_unique($labels));

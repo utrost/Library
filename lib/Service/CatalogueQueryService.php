@@ -587,6 +587,10 @@ final class CatalogueQueryService {
             $ids = $this->subjectPageIds($userId, $smallSubjectScope, $offset, $includeTotal ? $limit : $limit + 1);
             $hasNext = count($ids) > $limit;
             $ids = array_slice($ids, 0, $limit);
+            // The narrow query has already determined topic membership. Keep
+            // the standard visibility rules when loading the selected rows.
+            $qb = $this->catalogueQueryBuilder($userId, [], $metadataReviewProjection)
+                ->orderBy('i.title', 'ASC')->addOrderBy('i.id', 'ASC');
             $qb->andWhere($ids === [] ? $qb->createFunction('1=0')
                 : $qb->expr()->in('i.id', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)));
             $offset = 0;
@@ -2216,7 +2220,7 @@ final class CatalogueQueryService {
         // ordinary semijoin can choose a scan through the entire title index.
         $result = $this->db->executeQuery(
             "SELECT i.id FROM (
-                SELECT DISTINCT topic.item_id FROM *PREFIX*library_item_facets topic
+                SELECT DISTINCT topic.item_id FROM *PREFIX*library_item_facets topic FORCE INDEX (library_facets_lookup)
                 WHERE topic.user_id=? AND topic.facet_type=? AND topic.normalized_value IN ({$slots})
             ) matches
             STRAIGHT_JOIN *PREFIX*library_items i FORCE INDEX (lib_catalogue_topic_page)
