@@ -26,6 +26,7 @@ for (const suffix of ['', ' @mobile']) test('single-book alternative edition pag
   })
   await page.route(`**${base}/metadata-lookup/edition`, route => route.fulfill({ json: data.edition }))
   await page.goto(`/apps/library/?details=${data.itemId}&edit=1`)
+  await page.getByRole('button', { name: 'Find book details', exact: true }).click()
   const lookup = page.locator('.library-metadata-lookup')
   await lookup.getByRole('button', { name: 'Search Open Library', exact: true }).click()
   await lookup.getByRole('button', { name: 'Other editions: Original fixture edition', exact: true }).focus()

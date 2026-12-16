@@ -164,6 +164,8 @@ test('keeps the standard shared action bar usable at phone width @mobile', async
   await login(page, requiredEnvironment('PW_RECIPIENT_USER'), requiredEnvironment('PW_RECIPIENT_PASSWORD'))
   await page.goto(`/apps/library/?details=${fixture.target}&grant=${fixture.first}`)
   const actions = page.locator('.library-full-details-actions')
+  await expect(actions.getByRole('button', { name: 'Find book details' })).toHaveCount(0)
+  await expect(page.locator('.library-metadata-lookup')).toHaveCount(0)
   await expect(actions.getByRole('link', { name: 'Download source' })).toBeVisible()
   for (const action of await actions.getByRole('link').all()) {
     await action.click({ trial: true })

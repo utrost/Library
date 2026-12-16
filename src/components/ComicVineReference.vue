@@ -6,7 +6,7 @@ const props = defineProps({ item: Object, options: Object, requestToken: String 
 const localSeries = computed(() => props.item.canonicalSeries?.[0]?.name || props.item.series || props.item.publication || '')
 const localNumber = computed(() => props.item.printedIssue || props.item.canonicalSeries?.[0]?.part || props.item.seriesNumber || '')
 const series = ref(localSeries.value), number = ref(String(localNumber.value))
-const open = ref(false), run = ref(null), issue = ref(null), results = ref(null), error = ref(''), busy = ref(false)
+const run = ref(null), issue = ref(null), results = ref(null), error = ref(''), busy = ref(false)
 const previous = ref([]), offset = ref(0)
 let request
 function reset() {
@@ -19,11 +19,6 @@ function reset() {
   error.value = ''
 }
 onBeforeUnmount(reset)
-function toggle() {
-  reset()
-  run.value = null
-  open.value = !open.value
-}
 function clearRun() {
   reset()
   run.value = null
@@ -81,42 +76,40 @@ const comparison = computed(() => issue.value ? [
 </script>
 
 <template>
-  <section class="library-full-details-card comic-vine">
-    <button type="button" :aria-expanded="open" @click="toggle">{{ t('library', 'Look up on Comic Vine') }}</button>
-    <div v-if="open">
-      <p>{{ t('library', 'For non-commercial use. A search sends the series name or the selected run and issue number to Comic Vine.') }}</p>
-      <a v-if="!options.configured" :href="options.settings">{{ t('library', 'Add your Comic Vine key in personal settings.') }}</a>
-      <template v-else>
-        <form @submit.prevent="search()">
-          <label>{{ t('library', 'Series') }}<input v-model="series" maxlength="200" required @input="clearRun"></label>
-          <label>{{ t('library', 'Issue number') }}<input v-model="number" maxlength="64" :required="!!run" @input="run && reset()"></label>
-          <button type="submit" :disabled="busy || !series.trim() || (!!run && !number.trim())">{{ run ? t('library', 'Find issue') : t('library', 'Find series') }}</button>
-          <button v-if="run" type="button" @click="changeRun">{{ t('library', 'Choose another run') }}</button>
-        </form>
-        <p v-if="run"><a :href="run.url" target="_blank" rel="noreferrer">{{ run.name }} · {{ run.year || '—' }} · {{ run.publisher || '—' }}</a></p>
-        <p v-if="busy" role="status">{{ t('library', 'Searching…') }}</p>
-        <p v-if="error" role="alert">{{ error }} <a :href="options.settings">{{ t('library', 'Personal settings') }}</a></p>
-        <template v-if="results">
-          <p v-if="!results.rows.length" role="status">{{ t('library', 'No matching results on this page.') }}</p>
-          <template v-else-if="!issue">
-            <p>{{ run ? t('library', 'Choose an issue to compare.') : t('library', 'Choose a series run.') }}</p>
-            <ul><li v-for="row in results.rows" :key="row.id">
-              <button type="button" @click="run ? issue = row : selectRun(row)">{{ row.name || t('library', 'Unnamed issue') }} · {{ run ? row.number : row.year || '—' }} · {{ run ? row.coverDate || '—' : row.publisher || '—' }}</button>
-              <a :href="row.url" target="_blank" rel="noreferrer">{{ t('library', 'View on Comic Vine') }} #{{ row.id }}</a>
-            </li></ul>
-          </template>
-          <template v-if="issue">
-            <table><thead><tr><th>{{ t('library', 'Field') }}</th><th>{{ t('library', 'Local record') }}</th><th><a :href="issue.url" target="_blank" rel="noreferrer">{{ t('library', 'View on Comic Vine') }} #{{ issue.id }}</a></th></tr></thead>
-              <tbody><tr v-for="[field, local, remote] in comparison" :key="field"><th scope="row">{{ field }}</th><td>{{ local || '—' }}</td><td>{{ remote || '—' }}</td></tr></tbody>
-            </table>
-            <button v-if="results.rows.length > 1" type="button" @click="issue = null">{{ t('library', 'Choose another issue') }}</button>
-          </template>
-          <button v-if="previous.length" type="button" @click="search(previous.at(-1), previous.slice(0, -1))">{{ t('library', 'Previous') }}</button>
-          <button v-if="results.next !== null" type="button" @click="search(results.next, [...previous, offset])">{{ t('library', 'Next') }}</button>
+  <div class="comic-vine">
+    <p>{{ t('library', 'For non-commercial use. A search sends the series name or the selected run and issue number to Comic Vine.') }}</p>
+    <p v-if="!options.enabled" role="status">{{ t('library', 'Comic Vine lookup is disabled.') }}</p>
+    <a v-else-if="!options.configured" :href="options.settings">{{ t('library', 'Add your Comic Vine key in personal settings.') }}</a>
+    <template v-else>
+      <form @submit.prevent="search()">
+        <label>{{ t('library', 'Series') }}<input v-model="series" maxlength="200" required @input="clearRun"></label>
+        <label>{{ t('library', 'Issue number') }}<input v-model="number" maxlength="64" :required="!!run" @input="run && reset()"></label>
+        <button type="submit" :disabled="busy || !series.trim() || (!!run && !number.trim())">{{ run ? t('library', 'Find issue') : t('library', 'Find series') }}</button>
+        <button v-if="run" type="button" @click="changeRun">{{ t('library', 'Choose another run') }}</button>
+      </form>
+      <p v-if="run"><a :href="run.url" target="_blank" rel="noreferrer">{{ run.name }} · {{ run.year || '—' }} · {{ run.publisher || '—' }}</a></p>
+      <p v-if="busy" role="status">{{ t('library', 'Searching…') }}</p>
+      <p v-if="error" role="alert">{{ error }} <a :href="options.settings">{{ t('library', 'Personal settings') }}</a></p>
+      <template v-if="results">
+        <p v-if="!results.rows.length" role="status">{{ t('library', 'No matching results on this page.') }}</p>
+        <template v-else-if="!issue">
+          <p>{{ run ? t('library', 'Choose an issue to compare.') : t('library', 'Choose a series run.') }}</p>
+          <ul><li v-for="row in results.rows" :key="row.id">
+            <button type="button" @click="run ? issue = row : selectRun(row)">{{ row.name || t('library', 'Unnamed issue') }} · {{ run ? row.number : row.year || '—' }} · {{ run ? row.coverDate || '—' : row.publisher || '—' }}</button>
+            <a :href="row.url" target="_blank" rel="noreferrer">{{ t('library', 'View on Comic Vine') }} #{{ row.id }}</a>
+          </li></ul>
         </template>
+        <template v-if="issue">
+          <table><thead><tr><th>{{ t('library', 'Field') }}</th><th>{{ t('library', 'Local record') }}</th><th><a :href="issue.url" target="_blank" rel="noreferrer">{{ t('library', 'View on Comic Vine') }} #{{ issue.id }}</a></th></tr></thead>
+            <tbody><tr v-for="[field, local, remote] in comparison" :key="field"><th scope="row">{{ field }}</th><td>{{ local || '—' }}</td><td>{{ remote || '—' }}</td></tr></tbody>
+          </table>
+          <button v-if="results.rows.length > 1" type="button" @click="issue = null">{{ t('library', 'Choose another issue') }}</button>
+        </template>
+        <button v-if="previous.length" type="button" @click="search(previous.at(-1), previous.slice(0, -1))">{{ t('library', 'Previous') }}</button>
+        <button v-if="results.next !== null" type="button" @click="search(results.next, [...previous, offset])">{{ t('library', 'Next') }}</button>
       </template>
-    </div>
-  </section>
+    </template>
+  </div>
 </template>
 
 <style scoped>

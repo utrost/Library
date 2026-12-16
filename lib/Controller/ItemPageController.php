@@ -119,9 +119,11 @@ final class ItemPageController extends Controller {
             $fileWrites['sync'] = $this->fileSync?->latestForBook($user->getUID(), (int)$id);
             $fileWrites['provider'] = $this->providerFiles?->recent($user->getUID(), (int)$id)[0] ?? null;
         }
+        $comicVineEnabled = $this->comicVine?->enabled() ?? false;
         return new JSONResponse([
-            'comicVine' => $this->comicVine?->enabled() && \OCA\Library\Service\ComicVineReference::eligible($item)
-                ? ['configured' => $this->comicVine->configured($user->getUID()),
+            'comicVine' => $this->comicVine !== null && \OCA\Library\Service\ComicVineReference::eligible($item)
+                ? ['enabled' => $comicVineEnabled,
+                    'configured' => $comicVineEnabled && $this->comicVine->configured($user->getUID()),
                     'url' => $this->urlGenerator->linkToRoute('library.comic_vine.lookup', ['itemId' => $id]),
                     'settings' => $this->urlGenerator->linkToRoute('settings.PersonalSettings.index', ['section' => 'library']) . '#library-comicvine-key']
                 : null,
