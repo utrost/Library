@@ -46,6 +46,12 @@ scripts:
     file: tests/gui/integrations/reader-controls.spec.ts
     command: bash scripts/smoke-reader-journey.sh
 
+  comic-vine:
+    description: Choose a Comic Vine run and compare an issue with an owned comic.
+    tags: [metadata, catalogue, regression]
+    file: tests/gui/integrations/comic-vine.spec.ts
+    command: bash scripts/smoke-comic-vine.sh
+
   annotation-notebook:
     description: Search private notes, export the matching passages and reopen an annotation in its reader.
     tags: [reader, search, import-export, regression]
