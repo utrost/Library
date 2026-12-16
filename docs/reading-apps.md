@@ -14,8 +14,8 @@ Library serves OPDS 1.2 Atom navigation, acquisition and OpenSearch. You can bro
 | Connection | Catalogue and downloads | Saved place | Annotations |
 | --- | --- | --- | --- |
 | OPDS | Browse, search and download supported EPUB, PDF, CBZ and CBR files | The external reader manages its own place | Managed by the external reader |
-| KOReader progress sync | Use OPDS or copy the book separately | Exact KOReader location on another KOReader device with the same file | Managed by KOReader |
-| Built-in Library reader | Open a supported EPUB directly from Library | Private cross-device resume on the same edition | See the built-in reader roadmap |
+| KOReader progress sync | Use OPDS or copy the book separately | Exact KOReader location on another KOReader device with the same file | Sync paired EPUB highlights and notes with the Library plugin |
+| Built-in Library reader | Open a supported EPUB directly from Library | Private cross-device resume on the same edition | Private annotations, with optional KOReader sync for paired EPUBs |
 
 A first request to the catalogue can prompt for credentials. If authentication fails, check the catalogue URL, Files permission, device registration and password. If one title disappears, check whether you can still access that file or grant. A disconnected device can be linked again with a valid app password.
 
@@ -61,6 +61,14 @@ Pairing reads up to twelve 1 KiB slices of that single file using KOReader’s b
 Library retains the current position and up to twelve earlier checkpoints per book and adapter. Positions can move backward. The server records when it received a push. Stock clients send a native location, percentage and device identity but no event sequence or client timestamp. A competing write after another device advanced is rejected until the sender pulls. Offline changes from a single device with no intervening writer arrive in transport order. The server cannot reconstruct their original chronology.
 
 **Disconnect device** revokes its individual sync key. **Stop syncing this book** revokes that pairing for all of your devices. Re-pairing starts a fresh sync association. Disconnecting preserves the personal history already saved. An account deletion removes its sync registrations, pairings and private history. Library accepts the protocol's login, pull and push operations. Device registration goes through the signed-in Nextcloud settings. It stores a one-way verifier of the generated device secret. Administrators should keep authentication headers out of proxy logs.
+
+### Sync highlights and notes with KOReader
+
+Download the annotation plugin from **Personal settings → Library → Reading apps → KOReader progress sync**. Extract the `library-annotations.koplugin` folder into KOReader’s `plugins` directory and restart KOReader. Install it separately on each device. It uses that device’s existing Library server URL and login from **Progress sync**.
+
+Pair the publication through **KOReader progress sync** in Library. Open the identical EPUB in KOReader. Choose **Sync Library highlights and notes** from the reader menu after making changes or when you want to get updates from another reader. Synced entries appear in each reader’s ordinary annotation list. The plugin also sends edits and removals. When two offline edits are based on the same older note, the second exchange keeps a separate copy that you can open, edit or remove in either reader.
+
+Passage matching uses the EPUB member and the occurrence of the selected text. This first version handles reflowable EPUB highlights and notes where both readers can match the passage. If either reader cannot verify a passage, the plugin shows it as pending and keeps the original annotation. Sync uses the exact EPUB bytes verified by SHA-256. Use a server with a trusted HTTPS certificate when connecting over the internet.
 
 ### Implementation and verification
 
