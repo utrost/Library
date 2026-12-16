@@ -44,24 +44,33 @@ test('Manage a personal key and reject lookup of another account’s comic', asy
   test.skip(!id, 'Requires the disposable Comic Vine fixture')
   await login(page, 'library-comicvine-other', 'Disposable-comicvine-fixture')
   await page.goto('/settings/user/library')
-  const panel = page.locator('#library-comicvine-key')
-  const field = panel.getByLabel('Personal Comic Vine key')
-  for (const action of ['Store key', 'Replace key']) {
-    await field.fill(action === 'Store key' ? 'synthetic-personal-a' : 'synthetic-personal-b')
-    await panel.getByRole('button', { name: action }).click()
-    await expect(panel.getByRole('button', { name: 'Remove key' })).toBeVisible()
-    await expect(field).toHaveValue('')
+  for (const [section, provider, label] of [
+    ['comicvine', 'comic-vine', 'Personal Comic Vine key'],
+    ['googlebooks', 'google-books', 'Google Books API key'],
+  ]) {
+    const panel = page.locator('#library-' + section + '-key')
+    const field = panel.getByLabel(label)
+    const submit = async (action: string) => {
+      const [, response] = await Promise.all([
+        page.waitForNavigation({ waitUntil: 'domcontentloaded' }),
+        page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/' + provider + '/key')),
+        panel.getByRole('button', { name: action }).click(),
+      ])
+      expect([302, 303]).toContain(response.status())
+      await expect(page).toHaveURL(url => url.searchParams.get('providerKey') === 'saved' && url.hash === '#library-' + section + '-key')
+    }
+    const remove = panel.getByRole('button', { name: 'Remove key' })
+    if (await remove.count()) await submit('Remove key')
+    for (const action of ['Store key', 'Replace key']) {
+      await field.fill(action === 'Store key' ? 'synthetic-personal-a' : 'synthetic-personal-b')
+      await submit(action)
+      await expect(remove).toBeVisible()
+      await expect(field).toHaveValue('')
+    }
+    await submit('Remove key')
+    await expect(panel.getByRole('button', { name: 'Store key' })).toBeVisible()
+    await expect(remove).toHaveCount(0)
   }
-  const google = page.locator('#library-googlebooks-key')
-  const googleField = google.getByLabel('Google Books API key')
-  for (const action of ['Store key', 'Replace key']) {
-    await googleField.fill(action === 'Store key' ? 'synthetic-google-a' : 'synthetic-google-b')
-    await google.getByRole('button', { name: action }).click()
-    await expect(google.getByRole('button', { name: 'Remove key' })).toBeVisible()
-    await expect(googleField).toHaveValue('')
-  }
-  await google.getByRole('button', { name: 'Remove key' }).click()
-  await expect(google.getByRole('button', { name: 'Store key' })).toBeVisible()
   const status = await page.evaluate(async (id) => {
     const response = await fetch('/apps/library/items/' + id + '/comic-vine', {
       method: 'POST', headers: {requesttoken: document.head.dataset.requesttoken || '', 'Content-Type': 'application/json'},
@@ -70,7 +79,4 @@ test('Manage a personal key and reject lookup of another account’s comic', asy
     return response.status
   }, id)
   expect(status).toBe(404)
-  await panel.getByRole('button', { name: 'Remove key' }).click()
-  await expect(panel.getByRole('button', { name: 'Store key' })).toBeVisible()
-  await expect(panel.getByRole('button', { name: 'Remove key' })).toHaveCount(0)
 })
