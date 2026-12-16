@@ -4,6 +4,14 @@ import { login } from '../fixtures/nextcloud'
 test('Statistics show catalogue counts and link to matching books @statistics', async ({page}) => {
   test.skip(process.env.PW_LIBRARY_STATISTICS !== '1', 'Requires the disposable Statistics fixture')
   await login(page)
+  await page.goto('/apps/library/languages')
+  const maintenanceNavigation = page.getByRole('navigation', {name:'Library navigation'})
+  const maintenanceContinue = maintenanceNavigation.getByRole('link', {name:'Continue reading',exact:true})
+  const maintenanceStatistics = maintenanceContinue.locator('xpath=following-sibling::a[1]')
+  await expect(maintenanceStatistics).toHaveText('Statistics')
+  await maintenanceStatistics.click()
+  await expect(page).toHaveURL(/statistics=1$/)
+
   await page.goto('/apps/library/?home=1')
   await expect(page.getByRole('link', {name:'View library statistics'})).toHaveAttribute('href', /statistics=1$/)
   const navigation = page.getByRole('navigation', {name:'Library navigation'})
