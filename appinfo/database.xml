@@ -1455,7 +1455,7 @@
     </declaration></table>
     <table><name>*dbprefix*library_subject_topics</name><declaration>
         <field><name>user_id</name><type>string</type><length>64</length><notnull>true</notnull></field>
-        <field><name>links_json</name><type>clob</type><notnull>true</notnull></field>
+        <field><name>links_json</name><type>text</type><notnull>true</notnull></field>
         <index><name>library_subject_topics_pk</name><primary>true</primary><unique>true</unique><field><name>user_id</name></field></index>
     </declaration></table>
     <table><name>*dbprefix*library_genres</name><declaration>
