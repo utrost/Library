@@ -9,6 +9,7 @@ $navigationIcon = static function (string $name): void {
     <a href="<?php p($catalogue); ?>"><?php $navigationIcon('all'); ?><span><?php p($l->t('All publications')); ?></span></a>
     <a href="<?php p($catalogue . '?starred=1'); ?>"><?php $navigationIcon('starred'); ?><span><?php p($l->t('Favorites')); ?></span></a>
     <a href="<?php p($catalogue . '?recentlyOpened=1&sort=lastOpened'); ?>"><?php $navigationIcon('continue'); ?><span><?php p($l->t('Continue reading')); ?></span></a>
+    <a href="<?php p($catalogue . '?statistics=1'); ?>"><?php $navigationIcon('statistics'); ?><span><?php p($l->t('Statistics')); ?></span></a>
     <strong><?php p($l->t('Discover')); ?></strong>
     <a href="<?php p($catalogue . '?shelves=1'); ?>"><?php $navigationIcon('shelves'); ?><span><?php p($l->t('Shelves')); ?></span></a>
     <a href="<?php p($catalogue . '#library-collections'); ?>"><?php $navigationIcon('collections'); ?><span><?php p($l->t('Collections')); ?></span></a>
