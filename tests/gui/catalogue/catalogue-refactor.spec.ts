@@ -59,7 +59,9 @@ test('submits the two checked IDs across pages after switching catalogue view', 
   await toolbar.getByRole('button', { name: 'List', exact: true }).click()
   await expect(page.locator('.library-catalogue-list-row').first()).toBeVisible()
   await expect(page.getByRole('region', { name: 'Selection', exact: true })).toContainText('2 publications selected')
-  await page.getByLabel('More actions', { exact: true }).selectOption('covers')
+  const selectionActions = page.getByRole('button', { name: 'Selection actions', exact: true })
+  await selectionActions.click()
+  await page.getByRole('menuitem', { name: 'Fresh covers', exact: true }).click()
   const form = page.locator('.library-batch-cover-refresh-form')
   const action = new URL((await form.getAttribute('action'))!, page.url()).href
   await page.route(action, route => route.fulfill({ status: 204 }))

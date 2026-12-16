@@ -122,7 +122,7 @@ async function decide(row,action){
     </label>
     <button v-if="!shelfDispatch && shelfIds===null" type="button" :disabled="busy" @click="run(prepare)">{{ t('library','Review selection') }}</button>
     <div v-if="selection || shelfIds">
-      <p v-if="selection">{{ t('library','Books in selection') }}: {{ selection.length }}</p>
+      <p v-if="selection">{{ t('library','Eligible PDFs') }} · {{ selection.length }}</p>
       <button v-if="selection" type="button" :disabled="busy || !selection.length" @click="run(()=>start('assess'))">{{ t('library','Check PDF text quality') }}</button>
       <label>{{ t('library','Existing working folder in Files, outside your shelves') }}<input v-model.trim="path" :placeholder="'/OCR'"></label>
       <label>{{ t('library','Language note (choose recognition languages in FineReader)') }}<input v-model.trim="language"></label>
