@@ -184,6 +184,16 @@ final class AuthorStorageService {
         } catch (\Throwable $error) { $this->db->rollBack(); throw $error; }
     }
 
+    /** The caller holds the book lock and owns the metadata transaction. */
+    public function resolveReviewedNames(string $uid, array $names): array {
+        $names = AuthorNames::normalize($names);
+        $this->db->insertIfNotExist('*PREFIX*library_author_state', ['user_id' => $uid, 'updated_at' => 0], ['user_id']);
+        $this->db->executeStatement('UPDATE *PREFIX*library_author_state SET updated_at=? WHERE user_id=?', [time(), $uid]);
+        $ids = [];
+        foreach ($names as $name) $ids[$name] = $this->resolve($uid, $name);
+        return $ids;
+    }
+
     private function resolve(string $uid, string $credit, ?string $sort = null): int {
         $name = AuthorIdentity::name($credit);
         $matches = $this->rows('SELECT id,merged_into FROM *PREFIX*library_authors WHERE user_id = ? AND comparison_key = ? AND normalization_version = ? ORDER BY id LIMIT 101' . ($this->db->getDatabaseProvider() === 'sqlite' ? '' : ' FOR UPDATE'), [$uid, $name['comparison_key'], AuthorIdentity::VERSION]);

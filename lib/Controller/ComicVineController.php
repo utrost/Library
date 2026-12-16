@@ -6,6 +6,7 @@ namespace OCA\Library\Controller;
 use OCA\Library\Exception\MetadataProviderRetryException;
 use OCA\Library\Service\BookAccessService;
 use OCA\Library\Service\ComicVineReference;
+use OCA\Library\Service\ComicVineReview;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\JSONResponse;
@@ -16,17 +17,21 @@ final class ComicVineController extends Controller {
     private const HEADERS = ['Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer'];
 
     public function __construct(string $appName, IRequest $request, private IUserSession $session,
-        private BookAccessService $access, private ComicVineReference $reference) {
+        private BookAccessService $access, private ComicVineReference $reference, private ?ComicVineReview $reviews = null) {
         parent::__construct($appName, $request);
     }
 
     #[NoAdminRequired]
-    public function lookup(int $itemId, string $series = '', int $run = 0, string $number = '', int $offset = 0): JSONResponse {
+    public function lookup(int $itemId, string $series = '', int $run = 0, string $number = '', int $offset = 0, int $issue = 0): JSONResponse {
         $uid = $this->session->getUser()?->getUID();
         $item = $uid === null ? null : $this->access->find($uid, $itemId);
         if (!$item || !ComicVineReference::eligible($item)) return new JSONResponse([], 404, self::HEADERS);
         try {
-            return new JSONResponse($this->reference->lookup($uid, $series, $run, $number, $offset), 200, self::HEADERS);
+            if ($issue < 0) throw new \InvalidArgumentException('invalid');
+            $data = $issue > 0
+                ? ($this->reviews ?? \OCP\Server::get(ComicVineReview::class))->prepare($uid, $item, $run, $issue)
+                : $this->reference->lookup($uid, $series, $run, $number, $offset);
+            return new JSONResponse($data, 200, self::HEADERS);
         } catch (MetadataProviderRetryException $retry) {
             return new JSONResponse(['error' => 'rate_limited', 'seconds' => $retry->retryAfter], 429, self::HEADERS + ['Retry-After' => (string)$retry->retryAfter]);
         } catch (\InvalidArgumentException) {

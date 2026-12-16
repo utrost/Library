@@ -72,9 +72,22 @@ final class FileSyncDocuments {
         if ($retain && stat($data)['dev']===stat(dirname($temp))['dev'] && $available<2*$need+$floor) throw new \LengthException('insufficient_space');
     }
 
+    private function proposed(array $item): array {
+        $values = $this->epub->proposed($item);
+        if (strtolower($item['extension'] ?? '') === 'cbz') {
+            // ComicInfo Number follows the curated series part or the printed issue.
+            foreach ([$item['canonicalSeries'][0]['part'] ?? '', $item['printedIssue'] ?? ''] as $candidate) {
+                if (trim((string)$candidate) === '') continue;
+                $values['seriesNumber'] = [(string)$candidate];
+                break;
+            }
+        }
+        return $values;
+    }
+
     public function captureEdit(string $uid, int $id, array $before, array $after): ?array {
-        $previous = $this->epub->proposed($before);
-        $saved = $this->epub->proposed($after);
+        $previous = $this->proposed($before);
+        $saved = $this->proposed($after);
         $values = array_filter($saved, static fn (array $value, string $field): bool => $value !== $previous[$field], ARRAY_FILTER_USE_BOTH);
         if ($values === []) return null;
 
@@ -108,7 +121,7 @@ final class FileSyncDocuments {
             if (!$fields) throw new \DomainException('no_writable_edits');
         }
         if (in_array('authors',$fields,true) && !in_array($item['authorSyncStatus'],[0,2],true)) throw new \DomainException('authors_not_ready');
-        $values=array_intersect_key($this->epub->proposed($item),array_flip($fields));
+        $values=array_intersect_key($this->proposed($item),array_flip($fields));
         if ($edit !== null) {
             $approvedValues = array_intersect_key($edit['values'], array_flip($fields));
             $currentValues = $values;
@@ -191,7 +204,7 @@ final class FileSyncDocuments {
     public function execute(string $uid,string $run,int $id,array $row,bool $restore,?array &$destination=null): void {
         [$item,$files]=$this->layout($uid,$id);
         if (array_keys($files)!==array_keys($row['destinations']) || (int)$item['fileId']!==$row['primaryId']) throw new \DomainException('source_changed');
-        if (!$restore && ($row['revision']!==$item['metadataRevision'] || array_intersect_key($this->epub->proposed($item),$row['values'])!==$row['values'])) throw new \DomainException('metadata_changed');
+        if (!$restore && ($row['revision']!==$item['metadataRevision'] || array_intersect_key($this->proposed($item),$row['values'])!==$row['values'])) throw new \DomainException('metadata_changed');
         // RC2 approvals cover the complete group. RC3 keeps an explicit subset for conflicting rows.
         $approved = isset($row['approvedFormats']) ? array_intersect_key($files, array_flip($row['approvedFormats'])) : $files;
         $receipts=[];

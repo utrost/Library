@@ -28,9 +28,9 @@ export function metadataSaveBody({ requestToken, item, draft, original, approval
   if (approval) body.set('lookupApproval', JSON.stringify({ ...approval, writeFile: intent === 'providerFile' }))
   body.set('editorLinks', JSON.stringify({
     beforeAuthors: (item.canonicalAuthors || []).map(author => Number(author.id)),
-    authors: draft.authorLinks.map(author => Number(author.id)),
+    authors: draft.authorLinks.map(author => author.id == null ? author.name : Number(author.id)),
     beforeSeries: item.canonicalSeries?.[0] ? Number(item.canonicalSeries[0].id) : null,
-    series: draft.seriesLink ? Number(draft.seriesLink.id) : null,
+    series: draft.seriesLink ? (draft.seriesLink.id == null ? draft.seriesLink.name : Number(draft.seriesLink.id)) : null,
     beforePart: String(item.canonicalSeries?.[0]?.part || ''),
     part: draft.seriesPart,
     beforeGenres: (item.canonicalGenres || []).map(genre => Number(genre.id)),

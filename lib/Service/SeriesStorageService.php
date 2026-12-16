@@ -49,6 +49,13 @@ final class SeriesStorageService {
         ])->executeStatement();
         return (int)$this->db->lastInsertId('library_series');
     }
+    /** The caller holds the book lock and owns the metadata transaction. */
+    public function resolveReviewedName(string $uid, string $name): int {
+        $this->db->insertIfNotExist('*PREFIX*library_series_state', ['user_id' => $uid, 'updated_at' => 0], ['user_id']);
+        $this->db->executeStatement('UPDATE *PREFIX*library_series_state SET updated_at=? WHERE user_id=?', [time(), $uid]);
+        return $this->resolve($uid, $name);
+    }
+
     public function create(string $uid, string $name): int {
         $name = trim($name); $key = $this->key($name);
         $this->db->beginTransaction();
