@@ -1347,6 +1347,33 @@ function catalogueTotalParams() {
   return params
 }
 
+async function fetchCatalogueTotal(params, signal) {
+  const countParams = new URLSearchParams(params)
+  countParams.set('hydrate', 'total')
+  const response = await fetch(`${catalogueEndpointUrl.value}?${countParams}`, {
+    headers: { Accept: 'application/json' }, credentials: 'same-origin', signal,
+  })
+  if (!response.ok) throw new Error(`Catalogue count failed: ${response.status}`)
+  const payload = await response.json()
+  if (!Number.isSafeInteger(payload.total) || payload.total < 0) throw new Error('Invalid catalogue count')
+  return payload.total
+}
+
+function prefetchCommonCatalogueTotal(params, signal, clearingFilters) {
+  if (catalogueState.sharedCatalogue || params.has('page') || params.has('cursor')) return null
+  if (!clearingFilters && !params.has('shelf') && !params.has('format')) return null
+  const scope = new URLSearchParams(params)
+  for (const key of ['page', 'limit', 'cursor', 'sort', 'view']) scope.delete(key)
+  if ([...scope.keys()].some(key => key !== 'shelf' && key !== 'format')) return null
+  scope.sort()
+  const key = scope.toString()
+  const cached = catalogueTotalCache.get(key)
+  if ((cached && Date.now() - cached.at < 15000) || (catalogueTotalController && catalogueTotalRequestKey === key)) return null
+  return fetchCatalogueTotal(scope, signal).then(total => {
+    if (!signal.aborted) catalogueTotalCache.set(key, { total, at: Date.now() })
+  }).catch(() => { /* The regular count request can retry. */ })
+}
+
 async function hydrateCatalogueTotal(force = false) {
   if (catalogueState.sharedCatalogue || isHome.value || isStatistics.value || isShelves.value || pagination.value.total !== null && !force) return
   const params = catalogueTotalParams()
@@ -1365,16 +1392,9 @@ async function hydrateCatalogueTotal(force = false) {
   catalogueTotalRequestKey = key
   catalogueTotalState.loading = true
   catalogueTotalState.error = ''
-  params.set('hydrate', 'total')
   try {
-    const response = await fetch(`${catalogueEndpointUrl.value}?${params}`, {
-      headers: { Accept: 'application/json' }, credentials: 'same-origin', signal: controller.signal,
-    })
-    if (!response.ok) throw new Error(`Catalogue count failed: ${response.status}`)
-    const payload = await response.json()
+    const total = await fetchCatalogueTotal(params, controller.signal)
     if (controller.signal.aborted || key !== catalogueTotalParams().toString()) return
-    const total = Number(payload.total)
-    if (!Number.isSafeInteger(total) || total < 0) throw new Error('Invalid catalogue count')
     catalogueTotalCache.set(key, { total, at: Date.now() })
     catalogueState.cataloguePagination.total = total
     catalogueState.cataloguePagination.totalPending = false
@@ -1680,11 +1700,13 @@ async function submitFiltersAjax(event, scheduled = null) {
   catalogueRequestState.error = ''
   catalogueRequestState.completed = false
   try {
-    const response = await fetch(catalogueEndpointUrl.value + endpointQuery, {
+    const responsePromise = fetch(catalogueEndpointUrl.value + endpointQuery, {
       headers: { Accept: 'application/json' },
       credentials: 'same-origin',
       signal,
     })
+    const prefetchedTotal = prefetchCommonCatalogueTotal(params, signal, scheduled?.clearingFilters)
+    const response = await responsePromise
     if (!catalogueRequest.isCurrent(generation)) return
     if (!response.ok) {
       if (historyTraversal) {
@@ -1699,7 +1721,13 @@ async function submitFiltersAjax(event, scheduled = null) {
     const nextState = await response.json()
     if (!catalogueRequest.isCurrent(generation)) return
     applyCatalogueState(nextState)
-    scheduleCatalogueTotal()
+    if (prefetchedTotal) {
+      void prefetchedTotal.then(() => {
+        if (catalogueRequest.isCurrent(generation)) void hydrateCatalogueTotal()
+      })
+    } else {
+      scheduleCatalogueTotal()
+    }
     void hydrateReviewCounts()
     catalogueRequestState.completed = true
     if (historyMode !== 'none') {
@@ -1956,6 +1984,7 @@ function clearAllFilters() {
   void submitFiltersAjax(null, {
     params,
     generation: catalogueRequest.advance(),
+    clearingFilters: true,
   })
   if (!isHome.value && !isShelves.value) {
     nextTick(() => { catalogueHeadingElement.value?.focus?.() })
