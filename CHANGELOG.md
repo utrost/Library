@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0-rc.4
+
+- Open Statistics from Home to see book counts, catalogue composition, monthly additions and fiction genres. Follow a chart category to browse its books.
+
+
 ## 0.6.0-rc.3
 
 - Compare an owned comic with a credited Comic Vine reference from Book details. Administrators can enable personal, non-commercial lookup.
