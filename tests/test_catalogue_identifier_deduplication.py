@@ -63,5 +63,5 @@ def test_catalogue_projection_only_uses_distinct_for_one_to_many_filter_paths():
     )[1].split("private function catalogueFilteredQueryBuilder", 1)[0]
 
     assert "IdentifierService::normalizeSearchQuery($query) !== null" in distinct_guard
-    assert "trim((string)($filters['subject'] ?? '')) !== ''" in distinct_guard
+    assert "trim((string)($filters['subject'] ?? '')) !== ''" not in distinct_guard
     assert "trim((string)($filters['classification'] ?? '')) !== ''" in distinct_guard

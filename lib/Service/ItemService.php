@@ -1764,6 +1764,10 @@ final class ItemService {
     /**
      * @return array{publicationTypes:array<int, string>,publishers:array<int, string>,shelves:array<int, string>,formats:array<int, string>,publications:array<int, string>,publicationSummaries:array<int, array{publication:string,itemCount:int}>,publicationYears:array<int, string>,creators:array<int, string>,scanStatuses:array<int, string>,workflowStatuses:array<int, string>,subjects:array<int, string>,classifications:array<int, string>}
      */
+    public function catalogueBrowseFormats(string $userId): array {
+        return $this->catalogue->catalogueBrowseFormats($userId);
+    }
+
     public function catalogueAuxiliaryFacets(string $userId, array $filters): array {
         return $this->catalogue->catalogueAuxiliaryFacets($userId, $filters);
     }
