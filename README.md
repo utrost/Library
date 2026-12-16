@@ -2,7 +2,7 @@
 
 Browse, organise and improve the books, comics, magazines and papers you already keep in Nextcloud Files.
 
-Library is an open-source Nextcloud app ([AGPL-3.0-or-later](LICENSE)) with a searchable cover gallery, author/series/genre browsing, private reading lists and tools for reviewing messy metadata. Nextcloud Files remains the canonical storage: a file-ID-based index connects your existing files to the catalogue.
+Library is an open-source Nextcloud app ([AGPL-3.0-or-later](LICENSE)) with a searchable cover gallery, author, series and subject browsing, private reading lists and tools for reviewing messy metadata. Nextcloud Files remains the canonical storage: a file-ID-based index connects your existing files to the catalogue.
 
 ![Library catalogue with the approved sample books](docs/images/store-0.5.0/catalogue.png)
 
@@ -21,9 +21,9 @@ See the [implementation and acceptance ledger](docs/0.4-implementation-status.md
 - scan folders already visible in Nextcloud Files; browse covers or a list with shelves and saved filter collections;
 - search and filter titles, linked author names, series, descriptions, identifiers, file names and folders;
 - filter by type, format, year, author, publisher, subject, classification, tag, scan state, workflow state and review flags;
-- use typeahead for authors, publishers, series, genres, languages, subjects and other catalogue facets;
+- use typeahead for authors, publishers, series, languages, subjects and other catalogue facets;
 - maintain private reading lists with ordered books and notes;
-- browse authors, series and genres with sorting and linked book previews; edit author profiles and review reassignment, merges and imported relationship changes;
+- browse authors and series with sorting and linked book previews, and browse subjects with combined filters and broader topics;
 - infer metadata from paths and filenames with a pattern per file, bulk matching, one reviewed Apply and Undo;
 - schedule scans, review optional potential-duplicate suggestions and reopen saved filter collections;
 - open supported books in the built-in reader on 0.5 or use the installed Nextcloud viewer on 0.3, show them in Files or use **Download**;

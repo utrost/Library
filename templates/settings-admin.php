@@ -31,9 +31,6 @@ $settings = $_['thumbnailSettings'];
 <div id="library-provider-settings" class="section library-admin-settings library-provider-settings">
     <h2><?php p($l->t('Book metadata lookup')); ?></h2>
     <p><?php p($l->t('In Book Details, people choose a provider and Search. Only then is the ISBN or title and author sent to that provider. Suggestions must be reviewed and saved manually.')); ?></p>
-    <?php if (in_array($_['providerResult'], ['test-ok','test-failed','rate-limited'],true)): ?>
-        <p role="status"><?php p(match($_['providerResult']) {'test-ok'=>$l->t('Connection succeeded.'),'rate-limited'=>$l->t('Provider request limit reached.'), default=>$l->t('Connection failed. Check the provider settings.')}); ?></p>
-    <?php endif; ?>
     <?php if ($_['providerResult'] === 'saved'): ?>
         <p class="library-settings-success" role="status"><?php p($l->t('Metadata provider settings saved.')); ?></p>
     <?php elseif ($_['providerResult'] === 'invalid-request'): ?>
@@ -86,20 +83,49 @@ $settings = $_['thumbnailSettings'];
             </label>
             <p class="library-provider-note"><?php p($l->t('No API key is needed.')); ?> <?php p($l->t('Search the Library of Congress catalogue by ISBN or title and author. Covers are not included.')); ?></p>
         </fieldset>
-        <h3><?php p($l->t('Provider usage on this instance')); ?></h3>
-        <p><?php p($l->t('Set an optional daily budget across all accounts. Zero disables the instance budget.')); ?></p>
-        <?php foreach ($_['usage'] as $provider=>$usage): ?>
-            <p><label><?php p($usage['name'].' · '.$l->t('Daily budget')); ?> <input type="number" min="0" max="99999999" required name="<?php p($provider.'Budget'); ?>" value="<?php p($usage['budget']); ?>"></label>
-            <?php p($l->t('%1$s today, %2$s in the last 30 days',[$usage['today'],$usage['month']])); ?> · <?php p($l->t('Resets at %s',[gmdate('Y-m-d H:i T',$usage['reset'])])); ?>
-            <?php if ($usage['lastError']) p(' · '.$l->t('Last failed request at %s',[gmdate('Y-m-d H:i T',$usage['lastError'])])); ?></p>
-        <?php endforeach; ?>
+        <section class="library-usage" aria-labelledby="library-usage-title"
+                 data-test-url="<?php p($_['testUrl']); ?>"
+                 data-testing="<?php p($l->t('Testing…')); ?>"
+                 data-failed="<?php p($l->t('Could not complete the test. Try again.')); ?>">
+            <h3 id="library-usage-title"><?php p($l->t('Provider usage on this instance')); ?></h3>
+            <p><?php p($l->t('Limits apply across all accounts. Enter 0 for unlimited. Each connection test sends one request using your saved settings.')); ?></p>
+            <table class="library-usage-table" aria-labelledby="library-usage-title">
+                <thead><tr>
+                    <th scope="col"><?php p($l->t('Provider')); ?></th>
+                    <th scope="col"><?php p($l->t('Instance limit')); ?></th>
+                    <th scope="col"><?php p($l->t('Used')); ?></th>
+                    <th scope="col"><?php p($l->t('Last 30 days')); ?></th>
+                    <th scope="col"><?php p($l->t('Connection')); ?></th>
+                </tr></thead>
+                <tbody>
+                <?php foreach ($_['usage'] as $provider => $usage):
+                    $hourly = $provider === 'comicvine';
+                    $period = $hourly ? $l->t('Per rolling hour') : $l->t('Per day');
+                    $used = $hourly ? $usage['hour'] : $usage['today']; ?>
+                    <tr data-provider="<?php p($provider); ?>">
+                        <th scope="row"><?php p($usage['name']); ?>
+                            <?php if ($usage['lastError']): ?><small><?php p($l->t('Last failed request at %s', [gmdate('Y-m-d H:i T', (int)$usage['lastError'])])); ?></small><?php endif; ?>
+                        </th>
+                        <td class="library-usage-limit">
+                            <label><input type="number" min="0" max="99999999" required name="<?php p($provider.'Budget'); ?>"
+                                aria-label="<?php p($usage['name'].' · '.$period); ?>" value="<?php p($usage['budget']); ?>">
+                                <span><?php p($period); ?></span></label>
+                        </td>
+                        <td><strong data-used><?php p($used); ?></strong>
+                            <span class="library-usage-unit"><?php p($hourly ? $l->t('Last hour') : $l->t('Today')); ?></span></td>
+                        <td><strong data-month><?php p($usage['month']); ?></strong>
+                            <span class="library-usage-mobile"><?php p($l->t('Last 30 days')); ?></span></td>
+                        <td class="library-usage-connection">
+                            <button type="button" data-test aria-label="<?php p($l->t('Test connection to %s', [$usage['name']])); ?>"><?php p($l->t('Test connection')); ?></button>
+                            <output role="status" aria-live="polite"></output>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+            <p class="library-provider-note"><?php p($l->t('Google Books resets at midnight Pacific time. Other daily limits reset at midnight UTC. Google Books and Comic Vine tests use your personal key.')); ?></p>
+        </section>
         <button type="submit" class="primary"><?php p($l->t('Save provider settings')); ?></button>
-    </form>
-    <form method="post" action="<?php p($_['testUrl']); ?>">
-        <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
-        <p><?php p($l->t('Google Books connection tests use your personal key.')); ?></p>
-        <label><?php p($l->t('Test provider')); ?><select name="provider"><?php foreach ($_['usage'] as $provider=>$usage): ?><option value="<?php p($provider); ?>"><?php p($usage['name']); ?></option><?php endforeach; ?></select></label>
-        <button type="submit"><?php p($l->t('Test connection (uses one request)')); ?></button>
     </form>
 </div>
 

@@ -222,7 +222,7 @@ $messages = [
                 <?php if (!empty($book['subjects'])): ?>
                     <dt><?php p($l->t('Subjects')); ?></dt>
                     <?php foreach ($book['subjects'] as $subject): ?>
-                        <dd><a href="<?php p(\OCP\Server::get(\OCP\IURLGenerator::class)->linkToRoute('library.page.index', ['share' => $grantId, 'subject' => $subject])); ?>"><bdi dir="auto"><?php p($subject); ?></bdi></a></dd>
+                        <dd><a href="<?php p($catalogue . '?' . http_build_query(['share' => $grantId, 'subject' => $subject])); ?>"><bdi dir="auto"><?php p($subject); ?></bdi></a></dd>
                     <?php endforeach; ?>
                 <?php endif; ?>
             </dl>

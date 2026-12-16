@@ -6,6 +6,10 @@
 - Add subjects to checked publications or all matching results through the catalogue review and Undo workflow.
 - Retire curated Genres from discovery and editing. Existing genre assignments, saved filters and curation archives support migration.
 
+## 0.6.0-rc.10
+
+- Provider settings show usage and inline connection results for all five providers. The default instance limits are 1,000 Google Books requests per Pacific day and 200 Comic Vine requests per rolling hour.
+
 ## 0.6.0-rc.9
 
 - Open Statistics from the left menu, immediately below Continue reading.

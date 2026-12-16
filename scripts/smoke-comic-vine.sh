@@ -17,15 +17,23 @@ python3 - "$container" <<'PY'
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import secrets, subprocess, sys, time
-bucket = 'cv' + secrets.token_hex(10)
-start = str(time.time() + 8)
-def reserve(_):
+def fixture(*args):
     return subprocess.check_output(['docker','exec','-u','www-data','-e','LIBRARY_DISPOSABLE_FIXTURE=1',
-        sys.argv[1],'php','/tmp/comic-vine.php','race',bucket,start], text=True).strip()
-with ThreadPoolExecutor(6) as pool:
-    results = Counter(pool.map(reserve, range(6)))
-if results != {'admitted': 1, 'throttled': 5}:
-    raise SystemExit(f'Unexpected quota results {results}')
+        sys.argv[1],'php','/tmp/comic-vine.php',*args], text=True).strip()
+
+def race(buckets):
+    start = str(time.time() + 8)
+    with ThreadPoolExecutor(6) as pool:
+        results = Counter(pool.map(lambda bucket: fixture('race',bucket,start), buckets))
+    if results != {'admitted': 1, 'throttled': 5}:
+        raise SystemExit(f'Unexpected quota results {results}')
+
+race(['cv' + secrets.token_hex(10)] * 6)
+fixture('race-limit', 'set')
+try:
+    race(['cv' + secrets.token_hex(10) for _ in range(6)])
+finally:
+    fixture('race-limit', 'clear')
 PY
 PW_COMIC_VINE_ITEM="$(fixture)"
 [[ "$PW_COMIC_VINE_ITEM" =~ ^[1-9][0-9]*$ ]]
