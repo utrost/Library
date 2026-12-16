@@ -4,6 +4,10 @@
 
 - Readers manage their Google Books and Comic Vine keys in Personal settings → Library. Google Books lookups use the reader’s own key and share a 1,000-request daily allowance when readers use the same key. On upgrade, the former instance key is retired.
 
+## 0.6.0-rc.6
+
+- Load Statistics from a private snapshot and refresh it in the background. Combine catalogue totals and chart data in one query.
+
 ## 0.6.0-rc.5
 
 - Open Statistics from Home to see book counts, catalogue composition, monthly additions and fiction genres. Follow a chart category to browse its books.

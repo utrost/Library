@@ -24,7 +24,7 @@ For the current release status, see the [roadmap](roadmap.md). The historical re
 
 ## Library statistics
 
-Open **Statistics** from Library Home to see books currently present in your own catalogue. **Opened books** counts each book with a recorded open once. **Marked finished** uses the explicit reading status on the book.
+Open **Statistics** from Library Home to see a snapshot of books in your own catalogue. Opening the dashboard queues a refresh when the snapshot is over 15 minutes old. The dashboard shows when its counts were calculated. **Opened books** counts each book with a recorded open once. **Marked finished** uses the explicit reading status on the book.
 
 The format chart combines CBZ, CBR and CB7 under **Comics**. A book with several recorded languages counts once under **Multilingual**. Blank language metadata stays visible under **Unknown language**. The charts group smaller shelf and language categories under **Other shelves** or **Other languages**.
 

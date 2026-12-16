@@ -13,64 +13,76 @@ final class LibraryStatisticsService {
     public function overview(string $uid, ?\DateTimeImmutable $now = null): array {
         $now = ($now ?? new \DateTimeImmutable())->setTimezone(new \DateTimeZone('UTC'));
         $current = $now->modify('first day of this month')->setTime(0, 0);
-        $summary = $this->catalogue->statisticsScope($uid);
-        $summary->selectAlias($summary->createFunction('COUNT(*)'), 'total')
-            ->selectAlias($summary->createFunction('MIN(CASE WHEN f.created_at > 0 THEN f.created_at ELSE NULL END)'), 'first_indexed')
-            ->selectAlias($summary->createFunction('SUM(CASE WHEN ' . LibraryStatisticsFilter::OPENED . ' THEN 1 ELSE 0 END)'), 'opened')
-            ->selectAlias($summary->createFunction('SUM(CASE WHEN ' . LibraryStatisticsFilter::FINISHED . ' THEN 1 ELSE 0 END)'), 'finished');
+        $query = $this->catalogue->statisticsScope($uid);
         $months = [];
-        for ($offset = 11; $offset >= 0; $offset--) {
+        $cases = [];
+        $limit = $query->createNamedParameter($current->modify('+1 month')->getTimestamp(), IQueryBuilder::PARAM_INT);
+        for ($offset = 0; $offset < 12; $offset++) {
             $month = $current->modify("-$offset months");
-            $range = LibraryStatisticsFilter::indexRange($summary, $month);
-            $summary->selectAlias($summary->createFunction("SUM(CASE WHEN $range THEN 1 ELSE 0 END)"), 'month_' . $offset);
-            $months[$offset] = $month->format('Y-m');
+            $start = $query->createNamedParameter($month->getTimestamp(), IQueryBuilder::PARAM_INT);
+            $cases[] = "WHEN f.created_at >= $start THEN $offset";
+            $months[$offset] = ['month'=>$month->format('Y-m'),'count'=>0,'firstIndex'=>false];
         }
-        $row = $this->rows($summary)[0];
-        $firstMonth = $row['first_indexed'] ? gmdate('Y-m', (int)$row['first_indexed']) : null;
-        $additions = [];
-        foreach ($months as $offset => $month) {
-            $additions[] = ['month'=>$month, 'count'=>(int)$row['month_' . $offset], 'firstIndex'=>$firstMonth === $month];
-        }
-        $counts = ['total'=>(int)$row['total'], 'opened'=>(int)$row['opened'], 'finished'=>(int)$row['finished']];
+        // Group the three catalogue distributions and months in one pass over the owned rows.
+        $bucket = "CASE WHEN f.created_at >= $limit THEN -1 " . implode(' ', $cases) . ' ELSE -1 END';
+        $query->select('r.id')
+            ->selectAlias($query->createFunction("COALESCE(NULLIF(r.label,''),r.path)"), 'shelf_label')
+            ->selectAlias($query->createFunction(LibraryStatisticsFilter::FORMAT), 'format_bucket')
+            ->selectAlias($query->createFunction(LibraryStatisticsFilter::LANGUAGE), 'language_bucket')
+            ->selectAlias($query->createFunction($bucket), 'month_bucket')
+            ->selectAlias($query->createFunction('COUNT(*)'), 'book_count')
+            ->selectAlias($query->createFunction('SUM(CASE WHEN ' . LibraryStatisticsFilter::OPENED . ' THEN 1 ELSE 0 END)'), 'opened')
+            ->selectAlias($query->createFunction('SUM(CASE WHEN ' . LibraryStatisticsFilter::FINISHED . ' THEN 1 ELSE 0 END)'), 'finished')
+            ->selectAlias($query->createFunction('MIN(CASE WHEN f.created_at>0 THEN f.created_at ELSE NULL END)'), 'first_indexed')
+            ->groupBy('r.id','r.label','r.path','format_bucket','language_bucket','month_bucket');
+
+        $counts = ['total'=>0,'opened'=>0,'finished'=>0];
+        $totals = ['format'=>[],'shelf'=>[],'language'=>[]];
+        $labels = [];
+        $first = PHP_INT_MAX;
+        $result = $query->executeQuery();
+        try {
+            while ($row = $result->fetch()) {
+                $count = (int)$row['book_count'];
+                $counts['total'] += $count;
+                $counts['opened'] += (int)$row['opened'];
+                $counts['finished'] += (int)$row['finished'];
+                $first = min($first, (int)($row['first_indexed'] ?? PHP_INT_MAX));
+                $offset = (int)$row['month_bucket'];
+                if (isset($months[$offset])) $months[$offset]['count'] += $count;
+                $id = (int)$row['id'];
+                $labels[$id] = $row['shelf_label'];
+                foreach (['format'=>$row['format_bucket'],'language'=>$row['language_bucket'],'shelf'=>$id] as $kind=>$key) {
+                    $totals[$kind][$key] = ($totals[$kind][$key] ?? 0) + $count;
+                }
+            }
+        } finally { $result->closeCursor(); }
+        $firstMonth = $first !== PHP_INT_MAX ? gmdate('Y-m', $first) : null;
+        foreach ($months as &$month) $month['firstIndex'] = $month['month'] === $firstMonth;
+        unset($month);
         return [
-            'counts'=>$counts, 'additions'=>$additions,
-            'formats'=>$this->distribution($uid, LibraryStatisticsFilter::FORMAT, 'format', 4),
-            'shelves'=>$this->distribution($uid, 'r.id', 'shelf', LibraryStatisticsFilter::SHELF_LIMIT, 'otherShelves'),
-            'languages'=>$this->distribution($uid, LibraryStatisticsFilter::LANGUAGE, 'language', LibraryStatisticsFilter::SHELF_LIMIT, 'otherLanguages'),
+            'counts'=>$counts, 'additions'=>array_values(array_reverse($months)),
+            'formats'=>$this->distribution($totals['format'], 'format', 4),
+            'shelves'=>$this->distribution($totals['shelf'], 'shelf', LibraryStatisticsFilter::SHELF_LIMIT, 'otherShelves',$labels),
+            'languages'=>$this->distribution($totals['language'], 'language', LibraryStatisticsFilter::SHELF_LIMIT,'otherLanguages'),
             'fiction'=>$this->fiction($uid),
         ];
     }
 
-    private function distribution(string $uid, string $expression, string $kind, int $limit, ?string $other = null): array {
-        $qb = $this->catalogue->statisticsScope($uid);
-        $qb->selectAlias($qb->createFunction($expression), 'bucket')
-            ->selectAlias($qb->createFunction('COUNT(*)'), 'book_count')
-            ->selectAlias($qb->createFunction('SUM(COUNT(*)) OVER ()'), 'distribution_total')
-            ->groupBy($qb->createFunction($expression));
-        if ($kind === 'shelf') {
-            $qb->selectAlias($qb->createFunction("COALESCE(NULLIF(r.label,''),r.path)"), 'display_label')
-                ->addGroupBy('r.label','r.path');
-        }
-        // Keep unknown language metadata visible even when the collection has many languages.
-        if ($kind === 'language') {
-            $qb->selectAlias($qb->createFunction("CASE WHEN ($expression)='@unknown' THEN 0 ELSE 1 END"), 'unknown_rank')
-                ->orderBy('unknown_rank', 'ASC');
-        }
-        $rows = $this->rows($qb->addOrderBy('book_count','DESC')->addOrderBy('bucket','ASC')
-            ->setMaxResults($limit + ($kind === 'language' ? 1 : 0)));
-        if ($kind === 'language' && ($rows[0]['bucket'] ?? null) !== '@unknown') $rows = array_slice($rows, 0, $limit);
+    private function distribution(array $counts, string $kind, int $limit, ?string $other = null, array $labels = []): array {
+        $unknown = $counts['@unknown'] ?? 0;
+        unset($counts['@unknown']);
+        uksort($counts, static fn($a,$b): int => ($counts[$b] <=> $counts[$a]) ?: strnatcmp((string)$a,(string)$b));
+        $rows = array_slice($counts, 0, $limit, true);
+        $remaining = array_sum($counts) - array_sum($rows);
+        if ($unknown) $rows['@unknown'] = $unknown;
         $entries = [];
-        $remaining = (int)($rows[0]['distribution_total'] ?? 0);
-        $included = [];
-        foreach ($rows as $row) {
-            $key = $kind === 'shelf' ? (int)$row['bucket'] : (string)$row['bucket'];
-            $included[] = $key;
-            $count = (int)$row['book_count'];
-            $remaining -= $count;
-            $entries[] = ['key'=>$key, 'label'=>$row['display_label'] ?? '', 'count'=>$count, 'filter'=>[$kind,$key]];
+        foreach ($rows as $key => $count) {
+            $value = $kind === 'shelf' ? (int)$key : (string)$key;
+            $entries[] = ['key'=>$value, 'label'=>$labels[$key] ?? '', 'count'=>$count, 'filter'=>[$kind,$value]];
         }
         if ($other !== null && $remaining > 0) {
-            $entries[] = ['key'=>'@other','label'=>'','count'=>$remaining,'filter'=>[$other,$included]];
+            $entries[] = ['key'=>'@other','label'=>'','count'=>$remaining,'filter'=>[$other,array_column($entries,'key')]];
         }
         return $entries;
     }
@@ -96,7 +108,11 @@ final class LibraryStatisticsService {
             'id'=>(int)$row['id'], 'label'=>$row['display_name'], 'count'=>(int)$row['book_count'],
         ], $this->rows($qb));
         $only = $this->catalogue->statisticsScope($uid);
-        $only->selectAlias($only->createFunction('COUNT(*)'), 'book_count')->andWhere(LibraryStatisticsFilter::fictionOnly($only,$root));
+        $rootGenre = $only->createNamedParameter($root, IQueryBuilder::PARAM_INT);
+        $only->innerJoin('i', 'library_item_genres','direct',
+            "direct.user_id=i.user_id AND direct.item_id=i.id AND direct.active=1 AND direct.genre_id=$rootGenre")
+            ->selectAlias($only->createFunction('COUNT(*)'), 'book_count')
+            ->andWhere(LibraryStatisticsFilter::fictionOnly($only,$root));
         $unclassified = (int)$this->rows($only)[0]['book_count'];
         return ['root'=>$root,'genres'=>$genres,'unclassified'=>$unclassified];
     }

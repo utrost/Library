@@ -1,6 +1,8 @@
 OC.L10N.register(
     "library",
     {
+        "Statistics refresh queued.": "Statistics refresh queued.",
+        "Check again": "Check again",
         "A book can appear in more than one genre.": "A book can appear in more than one genre.",
         "Add books to see statistics about your catalogue.": "Add books to see statistics about your catalogue.",
         "Added this month": "Added this month",
