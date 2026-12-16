@@ -807,6 +807,32 @@ describe('Library catalogue Vue app', () => {
     expect(global.fetch.mock.calls.filter(([url]) => String(url).includes('hydrate=total'))).toHaveLength(1)
   })
 
+  it('applies a prefetched format count only when the matching page is ready', async () => {
+    let finishPage
+    const response = new Promise((resolve) => { finishPage = resolve })
+    const filteredPage = {
+      ...state,
+      activeFilters: { ...state.activeFilters, format: 'epub' },
+      cataloguePagination: { ...state.cataloguePagination, total: null, totalPending: true },
+    }
+    const catalogueCalls = vi.fn((url) => new URL(url, location.origin).searchParams.has('hydrate')
+      ? Promise.resolve({ ok: true, json: async () => ({ total: 842 }) })
+      : response)
+    global.fetch = catalogueCalls
+    const wrapper = mount(App, {
+      props: { state: { ...state, catalogueFacetsReady: true, catalogueEndpointUrl: '/apps/library/catalogue' } },
+    })
+
+    await wrapper.get('select[name="format"]').setValue('epub')
+    await vi.waitFor(() => expect(catalogueCalls.mock.calls.some(([url]) => String(url).includes('format=epub&hydrate=total'))).toBe(true))
+    expect(wrapper.get('#library-catalogue').attributes('aria-busy')).toBe('true')
+    expect(wrapper.get('.library-filter-result-summary').text()).not.toContain('842')
+
+    finishPage({ ok: true, json: async () => filteredPage })
+    await vi.waitFor(() => expect(wrapper.get('.library-filter-result-summary').text()).toContain('of 842'))
+    expect(catalogueCalls.mock.calls.filter(([url]) => String(url).includes('hydrate=total'))).toHaveLength(1)
+  })
+
   it('gives Home cover image buttons stable accessible names', () => {
     const wrapper = mount(App, { props: { state: {
       ...state,

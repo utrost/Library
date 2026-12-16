@@ -199,8 +199,9 @@ i=$((i+1)); done; chown -R www-data:www-data ${dataDir}; find ${dataDir} -type f
     const state = decodeInitialState(http.text)
     const pagination = state.cataloguePagination || {}
     const actualItems = (state.items || []).length
+    const inlineTotal = page === 1 && count <= limit ? count : null
     const hasExpectedRange = pagination.from === expectedFrom && pagination.to === expectedTo
-      && pagination.total === null && pagination.totalPending === true
+      && pagination.total === inlineTotal && pagination.totalPending === (inlineTotal === null)
       && Boolean(pagination.nextUrl) === (expectedTo < count)
       && actualItems === Math.max(0, expectedTo - expectedFrom + 1)
     console.log(`page_${limit}_${page}_actual_range=${pagination.from}-${pagination.to}-of-${pagination.total}`)

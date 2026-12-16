@@ -1068,14 +1068,31 @@ final class CatalogueQueryService {
     /** Available controls use the file index and configured shelves, independently of filtered results. */
     public function catalogueBrowseFormats(string $uid): array {
         if ($uid === '') return [];
-        $hint = $this->db->getDatabaseProvider() === 'mysql' ? ' FORCE INDEX (lib_catalogue_count_files)' : '';
-        $result = $this->db->executeQuery(
-            "SELECT DISTINCT LOWER(f.extension) AS format FROM *PREFIX*library_files f$hint
-            WHERE f.user_id=? AND f.scan_status NOT IN (?, ?) AND f.extension<>? ORDER BY format",
-            [$uid, 'missing', 'sidecar', ''],
-        );
+        if ($this->db->getDatabaseProvider() === 'mysql') {
+            // Group in existing index order so MariaDB can skip duplicate
+            // extensions within each root without scanning all file rows.
+            $sql = 'SELECT available.extension FROM (
+                    SELECT f.root_id,f.extension FROM *PREFIX*library_files f FORCE INDEX (library_files_usr_root_ext)
+                    WHERE f.user_id=? GROUP BY f.user_id,f.root_id,f.extension
+                ) available
+                JOIN *PREFIX*library_roots r ON r.id=available.root_id
+                WHERE EXISTS (
+                    SELECT 1 FROM *PREFIX*library_files visible FORCE INDEX (library_files_usr_root_ext)
+                    WHERE visible.user_id=? AND visible.root_id=available.root_id
+                    AND visible.extension=available.extension AND visible.scan_status NOT IN (?, ?)
+                )';
+            $params = [$uid, $uid, 'missing', 'sidecar'];
+        } else {
+            $sql = 'SELECT DISTINCT f.extension FROM *PREFIX*library_files f
+                WHERE f.user_id=? AND f.scan_status NOT IN (?, ?)';
+            $params = [$uid, 'missing', 'sidecar'];
+        }
+        $result = $this->db->executeQuery($sql, $params);
         try {
-            return array_map('strval', $result->fetchFirstColumn());
+            $formats = array_filter(array_map(static fn ($value): string => strtolower((string)$value), $result->fetchFirstColumn()));
+            $formats = array_values(array_unique($formats));
+            sort($formats);
+            return $formats;
         } finally {
             $result->closeCursor();
         }
@@ -1744,12 +1761,12 @@ final class CatalogueQueryService {
     }
 
     /** @return array<int, int>|null Null delegates broad postings to SQL. */
-    private function searchGramCandidateIds(string $userId, array $searchGrams, ?array $window): ?array {
+    private function searchGramCandidateIds(string $userId, array $searchGrams, ?array $window, bool $probeBroad): ?array {
         if ($searchGrams === []) {
             return [];
         }
         $rare = $window === null ? $this->selectiveSearchGram($userId, $searchGrams) : null;
-        if ($window === null && $rare === null) return null;
+        if ($window === null && $rare === null && !$probeBroad) return null;
         $qb = $this->db->getQueryBuilder();
         $qb->select('search_gram.item_id')
             ->from('library_item_search_grams', 'search_gram')
@@ -1760,7 +1777,7 @@ final class CatalogueQueryService {
             ->setMaxResults(self::SEARCH_GRAM_INLINE_CANDIDATE_LIMIT + 1);
         if ($window !== null) {
             $qb->andWhere($qb->expr()->in('search_gram.item_id', $qb->createNamedParameter($window, IQueryBuilder::PARAM_INT_ARRAY)));
-        } elseif (count($searchGrams) > 1) {
+        } elseif ($rare !== null && count($searchGrams) > 1) {
             $qb->innerJoin('search_gram', 'library_item_search_grams', 'rare_gram', $qb->expr()->andX(
                 $qb->expr()->eq('rare_gram.item_id', 'search_gram.item_id'),
                 $qb->expr()->eq('rare_gram.user_id', $qb->createNamedParameter($userId)),
@@ -1777,7 +1794,17 @@ final class CatalogueQueryService {
     }
 
     /** @param array<int, string> $searchGrams */
-    private function searchGramCandidateSubquery(IQueryBuilder $qb, string $userId, array $searchGrams): string {
+    private function searchGramCandidateSubquery(IQueryBuilder $qb, string $userId, array $searchGrams, bool $grouped): string {
+        if ($grouped) {
+            $uid = $qb->createNamedParameter($userId);
+            $grams = $qb->createNamedParameter($searchGrams, IQueryBuilder::PARAM_STR_ARRAY);
+            $size = $qb->createNamedParameter(count($searchGrams), IQueryBuilder::PARAM_INT);
+            // Materialize the narrowed posting set when catalogue predicates
+            // also need the text or a filter. Correlated probes otherwise let
+            // MariaDB start the search on the broad catalogue side.
+            return "SELECT item_id FROM *PREFIX*library_item_search_grams
+                WHERE user_id={$uid} AND gram IN ({$grams}) GROUP BY item_id HAVING COUNT(*)={$size}";
+        }
         $anchor = $searchGrams[0];
         if (count($searchGrams) > 1) {
             $posting = $this->db->getQueryBuilder();
@@ -2018,13 +2045,13 @@ final class CatalogueQueryService {
                 ));
                 $grams = $this->searchGramsForQuery($query);
                 if ($grams !== []) {
-                    $candidates = $this->searchGramCandidateIds($userId, $grams, $window);
+                    $candidates = $this->searchGramCandidateIds($userId, $grams, $window, true);
                     if ($candidates === []) {
                         $qb->andWhere('1 = 0');
                     } elseif ($candidates !== null && count($candidates) <= self::SEARCH_GRAM_INLINE_CANDIDATE_LIMIT) {
                         $qb->andWhere($qb->expr()->in('i.id', $qb->createNamedParameter($candidates, IQueryBuilder::PARAM_INT_ARRAY)));
                     } else {
-                        $qb->andWhere($qb->expr()->in('i.id', $qb->createFunction($this->searchGramCandidateSubquery($qb, $userId, $grams))));
+                        $qb->andWhere($qb->expr()->in('i.id', $qb->createFunction($this->searchGramCandidateSubquery($qb, $userId, $grams, true))));
                     }
                 }
                 return;
@@ -2062,11 +2089,15 @@ final class CatalogueQueryService {
                 }
             }
             if ($searchGrams !== []) {
-                $searchGramItemIds = $this->searchGramCandidateIds($userId, $searchGrams, $window);
+                $grouped = $identifierSearch !== null || !preg_match('/^\p{L}+$/uD', $query)
+                    || !$this->suggestionFiltersAreEmpty(array_diff_key($filters, ['q' => true]));
+                $searchGramItemIds = $this->searchGramCandidateIds($userId, $searchGrams, $window, $grouped);
                 if ($searchGramItemIds !== null && $searchGramItemIds !== [] && count($searchGramItemIds) <= self::SEARCH_GRAM_INLINE_CANDIDATE_LIMIT) {
                     $searchPredicates[] = $qb->expr()->in('i.id', $qb->createNamedParameter($searchGramItemIds, IQueryBuilder::PARAM_INT_ARRAY));
                 } elseif ($searchGramItemIds !== []) {
-                    $searchPredicates[] = $qb->expr()->in('i.id', $qb->createFunction($this->searchGramCandidateSubquery($qb, $userId, $searchGrams)));
+                    $searchPredicates[] = $qb->expr()->in('i.id', $qb->createFunction(
+                        $this->searchGramCandidateSubquery($qb, $userId, $searchGrams, $grouped),
+                    ));
                 }
             }
             if ($identifierSearch !== null) {
