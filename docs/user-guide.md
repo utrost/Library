@@ -947,12 +947,14 @@ Choose **Suggest naming rules** to group an entire catalogue selection by its in
 
 Discovery only reads catalogue data. Counts are estimates until Library verifies the live files during preview and checks for later edits or competing rules during application. Annuals, supplements, conflicting names and unmatched files stay visible for review. A placeholder date affects the report only when you enter its exact value.
 
-### Browse and add subjects
+### Browse and edit subjects
 
 Open **Discover → Subjects** to browse the subjects Library has already indexed. Open it from a catalogue, shelf or folder view to keep that scope. Choose **Filter** on multiple subjects to require each of them, or select a subject to open its publications. Remove subjects individually from the active filters on the results page. Approved spelling and language mappings in **Publisher and subject names** group equivalent labels.
 
 Choose **Manage broader topics** to link a narrower subject to one or more broader subjects. The relationship is explicit and applies within your Library. Broader subjects include their descendants and count each publication once. Subject counts in received libraries use the books you can currently read. Use **Continue counting** when a shared catalogue has more books to check.
 
-To add subjects in bulk, search first and open **Catalogue actions**, **Shelf actions** or **Folder actions**, then choose **Add subjects…**. Choose checked publications or all matching editable publications across result pages. Prepare a review of up to 5,000 publications, then apply it. The job reports publications with matching subjects, updates the catalogue as it runs, and records the edit in Change history. The job's Undo protects books or files that have changed since the edit. Use **Sync metadata to files** to approve a separate write to supported publication files.
+To edit subjects in bulk, search first and open **Catalogue actions**, **Shelf actions** or **Folder actions**, then choose **Edit subjects…**. Choose checked publications or all matching editable publications across result pages. **Add** appends missing subjects, **Remove** deletes the selected labels, and **Replace** changes one label to another. If the replacement already exists, the publication keeps a single copy. Remove and Replace match the recorded subject label. They leave its mapped variants and narrower subjects alone.
+
+Prepare a review of up to 5,000 publications. Check the before and after values and skip any rows you want to leave out before applying. Library records the edit in Change history and offers Undo for publications and files without later changes. Use **Sync metadata to files** to approve a separate write to supported publication files.
 
 A former Genres bookmark opens Subjects and provides a link to **Curation archives**. Saved genre filters still find their original assignments, including when a reader opens an older scoped shared link. To use Subjects for that collection, review the legacy filter, add your chosen subjects in bulk, and save a search using those subjects. Export a curation archive to retain the old genre assignments, hierarchy and saved collection definitions. Imported source genre metadata is available with the other file metadata.

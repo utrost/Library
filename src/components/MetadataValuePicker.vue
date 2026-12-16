@@ -9,6 +9,9 @@ const props = defineProps({
   modelValue: { type: String, default: '' },
   kind: { type: String, required: true },
   disabled: { type: Boolean, default: false },
+  fieldLabel: String,
+  single: Boolean,
+  recordedSubject: Boolean,
 })
 const emit = defineEmits(['update:modelValue'])
 const search = ref('')
@@ -20,9 +23,13 @@ const searching = ref(false), lookupError = ref('')
 let generation = 0
 const selected = computed(() => [...new Set(props.modelValue.split('\n').map(normalizedInput).filter(Boolean))])
 const isLanguage = computed(() => props.kind === 'language')
-const label = computed(() => isLanguage.value ? t('library', 'Language') : t('library', 'Subjects'))
+const label = computed(() => props.fieldLabel || (isLanguage.value ? t('library', 'Language') : t('library', 'Subjects')))
 const addLabel = computed(() => isLanguage.value ? t('library', 'Add language') : t('library', 'Add subject'))
-const inputLabel = computed(() => isLanguage.value ? t('library', 'Search languages or enter a code') : t('library', 'Search subjects'))
+const inputLabel = computed(() => props.fieldLabel || (isLanguage.value ? t('library', 'Search languages or enter a code') : t('library', 'Search subjects')))
+const inputHint = computed(() => isLanguage.value ? t('library', 'Choose one or more language codes.')
+  : props.recordedSubject ? t('library', 'Choose a suggestion or enter the subject as recorded.')
+    : t('library', 'Existing subjects are suggested as you type. You can add a new subject.'))
+const canEnterSubject = computed(() => !options.value.some(value => props.single ? value === candidate.value : value.toLowerCase() === candidate.value.toLowerCase()))
 const languageCodes = [
   'ar', 'zh', 'da', 'nl', 'en', 'en-GB', 'en-US', 'fi', 'fr', 'de', 'el', 'hi', 'it',
   'ja', 'ko', 'no', 'pl', 'pt', 'pt-BR', 'ru', 'es', 'sv', 'tr', 'uk',
@@ -63,7 +70,9 @@ function add(value = candidate.value) {
   if (props.disabled || searching.value || lookupError.value) return
   const next = normalizedInput(value)
   if (!next || next.length > 255 || (isLanguage.value && !validLanguageCode(next))) return
-  if (!selected.value.some(entry => entry.toLowerCase() === next.toLowerCase())) emit('update:modelValue', [...selected.value, next].join('\n'))
+  if (!selected.value.some(entry => entry.toLowerCase() === next.toLowerCase())) {
+    emit('update:modelValue', props.single ? next : [...selected.value, next].join('\n'))
+  }
   search.value = ''
   focused.value = false
 }
@@ -115,10 +124,10 @@ onBeforeUnmount(() => { clearTimeout(timer); controller?.abort() })
 
 <template>
   <div class="library-metadata-picker">
-    <label :for="`${listId}-input`" :title="isLanguage ? t('library', 'Choose one or more language codes.') : t('library', 'Existing subjects are suggested as you type. You can add a new subject.')">{{ label }}</label>
+    <label :for="`${listId}-input`" :title="inputHint">{{ label }}</label>
     <div class="library-metadata-picker-input">
       <input :id="`${listId}-input`" v-model="search" type="search" autocomplete="off" role="combobox" aria-autocomplete="list" :aria-controls="listId" :aria-expanded="focused && options.length > 0" :aria-activedescendant="focused && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined" :aria-label="inputLabel" :placeholder="inputLabel" :disabled="disabled" @focus="focused = true" @input="focused = true" @blur="focused = false" @keydown="onKeydown">
-      <button v-if="search.trim() && canAdd && (isLanguage || !options.some(value => value.toLowerCase() === candidate.toLowerCase()))" type="button" class="button secondary" :disabled="disabled || !canAdd || searching || !!lookupError" @click="add()">{{ isLanguage ? addLabel : t('library', 'Create subject “{name}”', { name: candidate }) }}</button>
+      <button v-if="search.trim() && canAdd && (isLanguage || canEnterSubject)" type="button" class="button secondary" :disabled="disabled || !canAdd || searching || !!lookupError" @click="add()">{{ isLanguage ? addLabel : recordedSubject ? t('library', 'Use subject “{name}”', { name: candidate }) : t('library', 'Create subject “{name}”', { name: candidate }) }}</button>
     </div>
     <small v-if="isLanguage && search.trim() && !options.length && !canAdd" role="status">{{ t('library', 'Choose a language from the suggestions or enter a valid code, for example {english} or {german}.', { english: 'en', german: 'de' }) }}</small>
     <small v-if="searching" role="status">{{ t('library', 'Searching…') }}</small>
