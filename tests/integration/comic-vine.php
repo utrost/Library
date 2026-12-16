@@ -171,7 +171,8 @@ if (($argv[1] ?? '') === 'verify-apply') {
         verify($saved['title'] === 'Local issue', 'unselected title stays as found');
         verify($saved['printedIssue'] === '2' && $saved['canonicalSeries'][0]['name'] === 'Thanos Rising' && $saved['canonicalSeries'][0]['part'] === '2', 'reviewed issue and series are saved together');
         verify(array_column($saved['canonicalAuthors'], 'name') === ['Synthetic Writer','Synthetic Artist','Synthetic Editor'], 'selected creator identities are linked');
-        verify($saved['fieldSources']['description'] === 'provider:comicvine' && $saved['publicationDate'] === '2013-05-01' && $saved['coverDateLabel'] === '2013-07', 'approved dates and synopsis are attributed');
+        verify($saved['fieldSources']['description'] === 'provider:comicvine' && $saved['description'] === "A reviewed & readable synopsis.\nA second paragraph.", 'multi-line synopsis is normalized and attributed');
+        verify($saved['publicationDate'] === '2013-05-01' && $saved['coverDateLabel'] === '2013-07', 'cover and in-store dates remain distinct');
         $comparison = Server::get(\OCA\Library\Service\FileSyncDocuments::class)->inspect($uid, $fixtureId, ['title','seriesNumber','publication','description']);
         $proposed = $comparison['destinations']['cbz']['review']['after'];
         verify($proposed['seriesNumber'] === ['2'] && $proposed['publication'] === ['Thanos Rising'] && $proposed['description'] === [$saved['description']], 'CBZ preview includes reviewed series, number and description');
