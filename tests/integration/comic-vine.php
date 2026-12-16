@@ -68,6 +68,20 @@ final class FixtureClient extends \OC\Http\Client\Client implements IClientServi
     }
 }
 
+if (($argv[1] ?? '') === 'race') {
+    $quota = Server::get(ComicVineQuota::class);
+    $delay = (int)(((float)$argv[3] - microtime(true)) * 1000000);
+    verify($delay > 0, 'quota workers started on time');
+    usleep($delay);
+    try {
+        $quota->reserve($argv[2]);
+        echo "admitted\n";
+    } catch (MetadataProviderRetryException) {
+        echo "throttled\n";
+    }
+    exit;
+}
+
 $uid = 'library-smoke';
 $db = Server::get(IDBConnection::class);
 $config = Server::get(IConfig::class);
