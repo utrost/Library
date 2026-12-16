@@ -1,5 +1,9 @@
 # Release process
 
+## 0.6.0 stable
+
+This release adds curated subject topics and catalogue indexes. Readers who used the former instance Google Books key must configure a personal key in Library settings to continue using Google Books. Back up the database, configuration, installed app, Library appdata and original files together before upgrading. Rollback requires the matching backup. [Release downloads and signed-package verification](https://github.com/utrost/Library/releases/tag/v0.6.0)
+
 ## 0.5.2 stable
 
 This release adds database fields for shelf lookups and OCR return processing. Back up the database, configuration, installed app, Library appdata and original files together before upgrading. Rollback requires the matching backup. [Release downloads and signed-package verification](https://github.com/utrost/Library/releases/tag/v0.5.2)
