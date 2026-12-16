@@ -184,7 +184,11 @@ if (($argv[1] ?? '') === 'verify-apply') {
         $zip->close();
         $runs = Server::get(FileSyncRuns::class);
         $run = $runs->syncManualEdits($uid, [], [$fixtureId]);
-        for ($step = 0; $step < 12 && $runs->detail($uid, $run, 1)['phase'] === 'manual_compare'; $step++) $runs->advance($uid, $run);
+        for ($step = 0; $step < 12; $step++) {
+            $state = $runs->detail($uid, $run, 1);
+            if (!in_array($state['phase'], ['manual_compare', 'applying'], true)) break;
+            $runs->advance($uid, $run);
+        }
         $preview = $runs->detail($uid, $run, 1);
         verify($preview['phase'] === 'review' && $preview['rows'][0]['destinations'][0]['after']['seriesNumber'] === ['2'], 'Sync this book includes the corrected issue number');
         $runs->command($uid, $run, 'approve', [$fixtureId.':cbz']);
