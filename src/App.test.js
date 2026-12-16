@@ -1253,6 +1253,14 @@ describe('Library catalogue Vue app', () => {
     expect(links.filter(item => item.props('active')).map(item => item.props('name'))).toEqual(['Statistics'])
   })
 
+  it('keeps only Statistics active for a fiction genre selected from the dashboard', () => {
+    const activeFilters = { ...state.activeFilters, statistic: '["all",null]', genreId: '23' }
+    const wrapper = mount(App, { props: { state: { ...state, activeFilters } } })
+    const links = wrapper.findComponent(NcAppNavigation).findAllComponents(NcAppNavigationItem)
+
+    expect(links.filter(item => item.props('active')).map(item => item.props('name'))).toEqual(['Statistics'])
+  })
+
   it('implements the catalogue shell, toolbar, card hierarchy, and selection-only batch contract', () => {
     const wrapper = mount(App, { props: { state: { ...state, smartViewCounts: { 'scanner-conflicts': 2, 'needs-metadata': 3 } } } })
     const destinations = existingNavigationItems(wrapper)
