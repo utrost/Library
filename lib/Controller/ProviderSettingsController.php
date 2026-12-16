@@ -7,6 +7,9 @@ namespace OCA\Library\Controller;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\RedirectResponse;
 use OCP\IConfig;
+use OCP\AppFramework\Http\JSONResponse;
+use OCA\Library\Service\ProviderUsage;
+use OCA\Library\Service\ComicVineReference;
 use OCP\IUserSession;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCA\Library\Service\PersonalProviderKeys;
@@ -15,7 +18,7 @@ use OCP\IURLGenerator;
 
 /** Administrator and CSRF checks use Nextcloud's controller defaults. */
 final class ProviderSettingsController extends Controller {
-    public function __construct(string $appName, IRequest $request, private IConfig $config, private IURLGenerator $urls, private \OCP\IAppConfig $appConfig, private IUserSession $session, private PersonalProviderKeys $keys) {
+    public function __construct(string $appName, IRequest $request, private IConfig $config, private IURLGenerator $urls, private \OCP\IAppConfig $appConfig, private IUserSession $session, private PersonalProviderKeys $keys, private ProviderUsage $usage, private \OCP\IL10N $l) {
         parent::__construct($appName, $request);
     }
 
@@ -38,7 +41,7 @@ final class ProviderSettingsController extends Controller {
             if (!is_string($value) || !preg_match('/^[0-9]{1,8}$/D',$value)) return $this->redirectWithResult('invalid-request');
             $budgets[$provider] = (string)(int)$value;
         }
-        foreach ($budgets as $provider=>$value) $this->config->setAppValue('library',$provider.'_daily_budget',$value);
+        foreach ($budgets as $provider=>$value) $this->config->setAppValue('library',ProviderUsage::budgetKey($provider),$value);
         $this->config->setAppValue('library', 'comicvine_enabled', $comicVine === '1' ? 'yes' : 'no');
         $this->config->setAppValue('library', 'openlibrary_lookup_enabled', $openLibrary === '1' ? 'yes' : 'no');
         $this->config->setAppValue('library', 'google_books_lookup_enabled', $googleBooks === '1' ? 'yes' : 'no');
@@ -64,28 +67,40 @@ final class ProviderSettingsController extends Controller {
             ['section'=>'library', 'providerKey'=>$result, 'keySection'=>$section]) . '#library-' . $section . '-key');
     }
 
-    public function test(string $provider): RedirectResponse {
+    public function test(string $provider): JSONResponse {
         $class = match ($provider) {
+            'comicvine' => ComicVineReference::class,
             'googlebooks' => \OCA\Library\Service\GoogleBooksLookupService::class,
             'loc' => \OCA\Library\Service\LocLookupService::class,
             'dnb' => \OCA\Library\Service\DnbLookupService::class,
             'openlibrary' => \OCA\Library\Service\OpenLibraryLookupService::class,
             default => null,
         };
-        if ($class === null) return $this->redirectWithResult('invalid-request');
+        if ($class === null) return new JSONResponse([], 400);
+        $l = $this->l;
+        $ok = false;
         try {
             $adapter = \OCP\Server::get($class);
-            if ($adapter instanceof \OCA\Library\Service\GoogleBooksLookupService) {
+            if ($adapter instanceof ComicVineReference || $adapter instanceof \OCA\Library\Service\GoogleBooksLookupService) {
                 $adapter->testConnection($this->session->getUser()?->getUID() ?? '');
             } else {
                 $adapter->testConnection();
             }
-            return $this->redirectWithResult('test-ok');
-        } catch (\OCA\Library\Exception\MetadataProviderRetryException) {
-            return $this->redirectWithResult('rate-limited');
-        } catch (\RuntimeException) {
-            return $this->redirectWithResult('test-failed');
+            $ok = true;
+            $message = $l->t('Connection succeeded.');
+        } catch (\OCA\Library\Exception\MetadataProviderRetryException $e) {
+            $message = $l->t('Request limit reached. Try again in %s seconds.', [(string)$e->retryAfter]);
+        } catch (\RuntimeException|\DomainException $e) {
+            $message = match ($e->getMessage()) {
+                'missing_key', 'provider_unconfigured' => $l->t('Add your API key in Personal settings → Library.'),
+                'disabled', 'provider_disabled' => $l->t('Enable this provider and save your settings first.'),
+                'invalid_key' => $l->t('The provider rejected your API key.'),
+                'rate_limited' => $l->t('Provider request limit reached.'),
+                default => $l->t('Connection failed. Check the provider settings.'),
+            };
         }
+        $report = $this->usage->providerReport($provider);
+        return new JSONResponse(['ok'=>$ok, 'message'=>$message, 'used'=>$report['hour'] ?? $report['today'], 'month'=>$report['month']]);
     }
 
     private function redirectWithResult(string $result): RedirectResponse {
