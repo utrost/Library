@@ -1,5 +1,8 @@
 {
     "translations": {
+        "Cover thumbnails load directly from Comic Vine.": "تُحمّل الصور المصغّرة للأغلفة مباشرةً من Comic Vine.",
+        "No series on this page contain all the search words.": "لا توجد سلسلة في هذه الصفحة تحتوي على كل كلمات البحث.",
+        "_%n issue_::_%n issues_": ["%n عدد", "عدد واحد (%n)", "عددان (%n)", "%n أعداد", "%n عددًا", "%n عدد"],
         "Add to list…": "إضافة إلى قائمة…",
         "Created {list} and added {count} publications.": "تم إنشاء {list} وإضافة {count} من المنشورات.",
         "Delete source files…": "حذف الملفات الأصلية…",
