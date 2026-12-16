@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0-rc.12
+
+- Page through the subject index before counting publications so Discover → Subjects opens promptly on large catalogues.
+
 ## 0.6.0-rc.11
 
 - Browse imported subjects in Discover, combine topic filters, and curate broader topics with multiple paths.
