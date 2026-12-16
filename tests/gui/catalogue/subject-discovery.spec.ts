@@ -72,6 +72,7 @@ test('bulk add subjects applies the reviewed results across pages and supports c
   await page.getByRole('button', { name: 'Folder actions' }).click()
   await page.getByRole('menuitem', { name: 'Add subjects…', exact: true }).click()
   await expect(page.getByRole('radio', { name: /All matching publications/ })).toBeChecked()
+  await expect(page.getByRole('list', { name: 'Active filters' })).toContainText('Foto und Labor')
   await page.getByRole('combobox', { name: 'Search subjects' }).fill('Darkroom photography')
   await page.getByRole('option', { name: 'Darkroom photography', exact: true }).click()
   const creating = page.waitForResponse(response => response.url().includes('/catalogue/subjects/add') && response.request().method() === 'POST')
