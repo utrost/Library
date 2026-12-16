@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace OCA\Library\Service;
 
 use OCA\Library\Exception\MetadataProviderRetryException;
+use OCP\DB\Exception as DatabaseException;
 use OCP\IDBConnection;
 
 /** A pacing row serializes reservations. Expiring rows count requests in the preceding hour. */
@@ -12,7 +13,15 @@ final class ComicVineQuota {
 
     public function reserve(string $bucket): void {
         $now = (int)floor(microtime(true) * 1000);
-        $this->db->insertIfNotExist('*PREFIX*library_lookup_quota', ['provider' => $bucket, 'next_at_ms' => 0], ['provider']);
+        $exists = $this->db->executeQuery('SELECT 1 FROM *PREFIX*library_lookup_quota WHERE provider=?', [$bucket])->fetchOne();
+        if (!$exists) {
+            // A plain insert allows the unique index to arbitrate concurrent first requests on MariaDB.
+            try {
+                $this->db->executeStatement('INSERT INTO *PREFIX*library_lookup_quota (provider,next_at_ms) VALUES (?,?)', [$bucket, 0]);
+            } catch (DatabaseException $e) {
+                if ($e->getReason() !== DatabaseException::REASON_UNIQUE_CONSTRAINT_VIOLATION) throw $e;
+            }
+        }
         $this->db->beginTransaction();
         try {
             $reserved = $this->db->executeStatement(
