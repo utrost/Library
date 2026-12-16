@@ -23,6 +23,7 @@ final class SavedCollectionService {
         'status',
         'workflowStatus',
         'subject',
+        'subjectFilters',
         'classification',
         'manuallyEdited',
         'scannerConflicts',
@@ -129,7 +130,10 @@ final class SavedCollectionService {
             if ($value === '' || ($key === 'sort' && $value === 'title')) {
                 continue;
             }
-            $normalized[$key] = mb_substr($value, 0, 255);
+            if ($key === 'subjectFilters') {
+                $labels = SubjectTopics::filters(['subjectFilters' => $value]);
+                if ($labels) $normalized[$key] = json_encode($labels, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+            } else $normalized[$key] = mb_substr($value, 0, 255);
         }
         ksort($normalized);
         return $normalized;

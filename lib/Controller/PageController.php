@@ -31,9 +31,9 @@ use OCA\Library\Http\ReviewQueryPolicy;
 use Throwable;
 
 class PageController extends Controller {
-    private const APP_VERSION = '0.6.0-rc.10';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-6-0-rc-10-reading-v46';
-    public const VUE_STYLE_ASSET = 'library-vue-0-6-0-rc-10-reading-v46';
+    private const APP_VERSION = '0.6.0-rc.11';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-6-0-rc-11-reading-v46';
+    public const VUE_STYLE_ASSET = 'library-vue-0-6-0-rc-11-reading-v46';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -97,9 +97,10 @@ class PageController extends Controller {
         $showStatistics = $this->request->getParam('statistics') === '1';
         $showHome = (string)$this->request->getParam('home', '0') === '1';
         $showShelves = (string)$this->request->getParam('shelves', '0') === '1';
+        $showSubjects = $this->request->getParam('subjects') === '1' || $this->request->getParam('genres') === '1';
         $detailsId = (string)$this->request->getParam('details', '');
         $detailsGrant = max(0, (int)$this->request->getParam('grant', 0));
-        if ($showStatistics || (string)$this->request->getParam('authors', '0') === '1' || (string)$this->request->getParam('series', '0') === '1' || (string)$this->request->getParam('genres', '0') === '1' || (string)$this->request->getParam('duplicates', '0') === '1' || (string)$this->request->getParam('lists', '0') === '1' || (string)$this->request->getParam('infer', '0') === '1' || $detailsId !== '' || (string)$this->request->getParam('curation', '0') === '1' || (string)$this->request->getParam('metadataLookup', '0') === '1') {
+        if ($showSubjects || $showStatistics || (string)$this->request->getParam('authors', '0') === '1' || (string)$this->request->getParam('series', '0') === '1' || (string)$this->request->getParam('duplicates', '0') === '1' || (string)$this->request->getParam('lists', '0') === '1' || (string)$this->request->getParam('infer', '0') === '1' || $detailsId !== '' || (string)$this->request->getParam('curation', '0') === '1' || (string)$this->request->getParam('metadataLookup', '0') === '1') {
             $catalogueUrl = $this->urlGenerator->linkToRoute('library.page.index');
             $language = $this->l10nFactory->findLanguage(Application::APP_ID);
             $surface = ((string)$this->request->getParam('curation', '0') === '1' || (string)$this->request->getParam('metadataLookup', '0') === '1') ? 'workbench' : 'lists';
@@ -109,8 +110,8 @@ class PageController extends Controller {
                 $surface = 'authors';
             } elseif ((string)$this->request->getParam('series', '0') === '1') {
                 $surface = 'series';
-            } elseif ((string)$this->request->getParam('genres', '0') === '1') {
-                $surface = 'genres';
+            } elseif ($showSubjects) {
+                $surface = 'subjects';
             } elseif ((string)$this->request->getParam('duplicates', '0') === '1') {
                 $surface = 'duplicates';
             } elseif ((string)$this->request->getParam('infer', '0') === '1') {
@@ -122,7 +123,7 @@ class PageController extends Controller {
                 'surface' => $surface, 'detailsId' => $detailsId, 'detailsGrant' => $detailsGrant,
                 'rootCount' => count($this->rootService->listRoots($userId)),
                 'enabledRootCount' => count($this->rootService->listEnabledRoots($userId)),
-                'sharedShelfCount' => count($this->sharedGrants($userId)), 'items' => [], 'activeFilters' => (object)[], 'cataloguePagination' => (object)[],
+                'sharedShelfCount' => count($this->sharedGrants($userId)), 'items' => [], 'activeFilters' => $showSubjects ? $this->catalogueFiltersFromRequest() : (object)[], 'cataloguePagination' => (object)[],
                 'language' => $language, 'direction' => $this->l10nFactory->getLanguageDirection($language),
                 'catalogueRootUrl' => $catalogueUrl,
                 'homeUrl' => $catalogueUrl . '?home=1', 'shelvesUrl' => $catalogueUrl . '?shelves=1',
@@ -287,6 +288,102 @@ class PageController extends Controller {
         }
         $state = $this->buildCatalogueState($userId, [], [], 'catalogue_api');
         return new JSONResponse($state, 200, $state['sharedCatalogue'] ? ['Cache-Control' => 'private, no-store'] : []);
+    }
+
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function subjectDirectory(): JSONResponse {
+        $uid = $this->userSession->getUser()?->getUID() ?? '';
+        if ($uid === '') return new JSONResponse(['error' => 'forbidden'], 403);
+        $filters = $this->catalogueFiltersFromRequest();
+        if ($filters['tag'] !== '') $filters['taggedFileIds'] = $this->fileTagService->fileIdsForExactVisibleTag($filters['tag']);
+        $term = \OCA\Library\Service\SubjectTopics::label($this->request->getParam('findSubject', ''));
+        $focus = \OCA\Library\Service\SubjectTopics::label($this->request->getParam('topic', ''));
+        $topics = \OCP\Server::get(\OCA\Library\Service\SubjectTopics::class);
+        $headers = ['Cache-Control' => 'private, no-store'];
+        $owned = (int)count($this->rootService->listEnabledRoots($uid)) > 0;
+        if ($filters['share'] !== '' || (!$owned && $filters['folder'] === '' && $this->usesSharedCatalogue($uid, $filters))) {
+            $grants = $this->sharedGrants($uid);
+            $result = $this->shared?->subjectWindow($uid, $grants, $filters, $topics, (string)$this->request->getParam('subjectCursor', ''))
+                ?? ['matches' => [], 'nextCursor' => ''];
+            return new JSONResponse($result + ['shared' => true, 'mayEdit' => false], 200, $headers);
+        }
+        $catalogue = \OCP\Server::get(\OCA\Library\Service\CatalogueQueryService::class);
+        $offset = max(0, min(40000, (int)$this->request->getParam('subjectOffset', 0)));
+        $result = $catalogue->subjectDirectory($uid, $filters, $term, $offset);
+        $edges = $topics->graph($uid);
+        $parents = [];
+        $children = [];
+        $parentNames = [];
+        $focusKey = mb_strtolower($focus);
+        foreach ($edges as $edge) {
+            $key = mb_strtolower($edge['parent']);
+            $parentNames[$key] = $edge['parent'];
+            if (mb_strtolower($edge['child']) === $focusKey) $parents[] = $edge['parent'];
+            if ($key === $focusKey && ($term === '' || mb_stripos($edge['child'], $term) !== false)) $children[] = $edge['child'];
+        }
+        $rows = [];
+        foreach ($result['subjects'] as $entry) $rows[mb_strtolower($entry['label'])] = $entry;
+        $branches = array_keys($rows);
+        if ($offset === 0) $branches = array_values(array_unique([...$branches, ...array_keys($parentNames)]));
+        $countLabels = [];
+        foreach ($branches as $key) {
+            if (isset($parentNames[$key]) && ($focus === '' || isset($rows[$key]))
+                && ($term === '' || isset($rows[$key]) || mb_stripos($parentNames[$key], $term) !== false)) {
+                $countLabels[] = $parentNames[$key];
+            }
+        }
+        $counts = $catalogue->subjectCounts($uid, $filters, array_unique([...array_slice($countLabels, 0, 40), ...array_slice($children, 0, 40)]));
+        foreach ($counts as $label => $count) {
+            $label = (string)$label;
+            $key = mb_strtolower($label);
+            if ($count > 0 || isset($rows[$key])) $rows[$key] = ['label' => $label, 'count' => $count];
+        }
+        $result['subjects'] = array_values($rows);
+        return new JSONResponse($result + ['parents' => $parents, 'children' => $children, 'mayEdit' => true,
+            'sharedShelves' => $offset === 0 ? $this->sharedShelves($uid) : []], 200, $headers);
+    }
+
+    #[NoAdminRequired]
+    public function subjectRelationship(): JSONResponse {
+        $uid = $this->userSession->getUser()?->getUID() ?? '';
+        if ($uid === '') return new JSONResponse(['error' => 'forbidden'], 403);
+        $topics = \OCP\Server::get(\OCA\Library\Service\SubjectTopics::class);
+        try {
+            $edges = $topics->edit(
+                $uid, $topics::label($this->request->getParam('child')), $topics::label($this->request->getParam('parent')),
+                $this->request->getParam('remove') === true,
+            );
+            return new JSONResponse(['links' => $edges], 200, ['Cache-Control' => 'private, no-store']);
+        } catch (\InvalidArgumentException|\DomainException|\LengthException $error) {
+            return new JSONResponse(['error' => $error->getMessage()], 400);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function addSubjects(): JSONResponse {
+        $uid = $this->userSession->getUser()?->getUID() ?? '';
+        if ($uid === '') return new JSONResponse(['error' => 'forbidden'], 403);
+        $scope = $this->request->getParam('scope');
+        $ids = $this->request->getParam('ids', []);
+        $values = $this->request->getParam('values', []);
+        $requestId = $this->request->getParam('requestId', '');
+        if (!in_array($scope, ['selected', 'matching'], true) || !is_array($ids) || !is_array($values) || !is_string($requestId)) {
+            return new JSONResponse(['error' => 'invalid_selection'], 400);
+        }
+        $filters = $this->catalogueFiltersFromRequest();
+        if ($filters['share'] !== '' || $filters['sharedFolder'] !== '') return new JSONResponse(['error' => 'forbidden'], 403);
+        if ($filters['tag'] !== '') $filters['taggedFileIds'] = $this->fileTagService->fileIdsForExactVisibleTag($filters['tag']);
+        try {
+            $job = \OCP\Server::get(\OCA\Library\Service\CurationJobService::class)->create(
+                $uid, $ids, ['field' => 'subjects', 'mode' => 'add', 'value' => $values], $requestId, $scope === 'matching' ? $filters : null,
+            );
+            return new JSONResponse($job, 200, ['Cache-Control' => 'private, no-store']);
+        } catch (\OCA\Library\Exception\BatchLimitExceededException) {
+            return new JSONResponse(['error' => 'batch_limit'], 400);
+        } catch (\InvalidArgumentException|\DomainException $error) {
+            return new JSONResponse(['error' => $error->getMessage()], 400);
+        }
     }
 
     #[NoAdminRequired]
@@ -551,7 +648,8 @@ class PageController extends Controller {
             'ocrQuality' => $this->request->getParam('ocrQuality', ''),
             'ocrDispatch' => $this->request->getParam('ocrDispatch', ''),
             'workflowStatus' => trim((string)$this->request->getParam('workflowStatus', '')),
-            'subject' => trim((string)$this->request->getParam('subject', '')),
+            'subject' => \OCA\Library\Service\SubjectTopics::label($this->request->getParam('subject', '')),
+            'subjectFilters' => $this->subjectFiltersFromRequest(),
             'classification' => trim((string)$this->request->getParam('classification', '')),
             'manuallyEdited' => $this->request->getParam('manuallyEdited') === '1' ? '1' : '',
             'scannerConflicts' => $this->normalizeReviewFilter('scannerConflicts', $this->request->getParam('scannerConflicts', '')),
@@ -570,6 +668,11 @@ class PageController extends Controller {
             'unreviewedImports' => $this->normalizeReviewFilter('unreviewedImports', $this->request->getParam('unreviewedImports', '')),
             'sort' => trim((string)$this->request->getParam('sort', 'title')),
         ];
+    }
+
+    private function subjectFiltersFromRequest(): string {
+        $labels = \OCA\Library\Service\SubjectTopics::filters(['subjectFilters' => $this->request->getParam('subjectFilters', '')]);
+        return $labels === [] ? '' : json_encode($labels, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
     }
 
     private function buildHomeState(string $userId): array {
@@ -1014,7 +1117,7 @@ class PageController extends Controller {
      */
     private function paginationUrl(array $activeFilters, array $pagination, int $page, string $cursor = ''): string {
         $query = [];
-        foreach (['q', 'share', 'sharedFolder', 'searchScope', 'view', 'type', 'publisher', 'publication', 'year', 'creator', 'authorId', 'seriesId', 'genreId', 'format', 'tag', 'shelf', 'folder', 'status', 'ocrQuality', 'ocrDispatch', 'workflowStatus', 'subject', 'classification', 'manuallyEdited', 'scannerConflicts', 'starred', 'recentlyOpened', 'markedForDeletion', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'statistic', 'sort'] as $param) {
+        foreach (['q', 'share', 'sharedFolder', 'searchScope', 'view', 'type', 'publisher', 'publication', 'year', 'creator', 'authorId', 'seriesId', 'genreId', 'format', 'tag', 'shelf', 'folder', 'status', 'ocrQuality', 'ocrDispatch', 'workflowStatus', 'subject', 'subjectFilters', 'classification', 'manuallyEdited', 'scannerConflicts', 'starred', 'recentlyOpened', 'markedForDeletion', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'statistic', 'sort'] as $param) {
             $value = trim((string)($activeFilters[$param] ?? ''));
             if ($value !== '' && !($param === 'sort' && $value === 'title') && !($param === 'view' && $value === 'compact')) {
                 $query[$param] = $value;

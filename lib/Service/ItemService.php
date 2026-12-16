@@ -50,10 +50,12 @@ final class ItemService {
         private ?MetadataValueMappingService $valueMappings = null,
         private ?ChangeHistoryService $changeHistory = null,
         private ?IConfig $config = null,
-        ?\OCA\Library\Reader\ReadingActivity $readingActivity = null, private ?WorkerQueue $workQueue = null) {
+        ?\OCA\Library\Reader\ReadingActivity $readingActivity = null, private ?WorkerQueue $workQueue = null,
+        ?SubjectTopics $subjectTopics = null,
+    ) {
         $this->identifiers = new ItemIdentifierReader($db);
         $this->indexes = new ItemDerivedIndex($db, $this->identifiers, $duplicateIndex);
-        $this->catalogue = new CatalogueQueryService($db, $this->identifiers, $authorDisplay, $seriesDisplay, $genreDisplay, $valueMappings, $readingActivity);
+        $this->catalogue = new CatalogueQueryService($db, $this->identifiers, $authorDisplay, $seriesDisplay, $genreDisplay, $valueMappings, $readingActivity, $subjectTopics);
     }
 
     /** Each cron run processes a bounded batch; opaque legacy text is never guessed apart. */
@@ -290,7 +292,6 @@ final class ItemService {
         }
         $qb=$this->db->getQueryBuilder();$qb->update('library_items')->set('scanner_index_hash',$qb->createNamedParameter($hash))
             ->where($qb->expr()->eq('user_id',$qb->createNamedParameter($uid)))->andWhere($qb->expr()->eq('id',$qb->createNamedParameter($id)))->executeStatement();
-        $this->genreService?->record($uid, $id, (string)($row['genre'] ?? ''), ItemMetadata::decodeJsonList($row['subjects_json'] ?? null), (string)($file['cachedPath'] ?? ''));
         $this->languageReviewService?->record($uid, $id, (string)($candidate['languageSource'] ?? $candidate['language'] ?? ''));
     }
 
@@ -496,11 +497,6 @@ final class ItemService {
             if (in_array('creators', $changedFields, true)) $qb->set('author_sync_status', $qb->createNamedParameter(AuthorStorageService::PENDING, IQueryBuilder::PARAM_INT));
             if (in_array('series', $changedFields, true) || in_array('seriesNumber', $changedFields, true)) $qb->set('series_sync_status', $qb->createNamedParameter(SeriesStorageService::PENDING, IQueryBuilder::PARAM_INT));
             $qb->executeStatement();
-
-            if (in_array('genre', $changedFields, true) || in_array('subjects', $changedFields, true)) {
-                $this->genreService?->record($userId, $itemId, (string)($metadata['genre'] ?? ''),
-                    ItemMetadata::normalizeMultiValueField($metadata['subjects'] ?? []), (string)($existing['cachedPath'] ?? ''));
-            }
 
             if ($editorLinks !== null) $this->applyEditorLinks($userId, $itemId, $existing, $editorLinks);
 

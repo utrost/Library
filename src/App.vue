@@ -49,7 +49,14 @@ function closeFiling(refresh) {
   if (refresh) window.location.reload()
 }
 const curationOpen = ref(new URLSearchParams(window.location.search).get('curation') === '1' && new URLSearchParams(window.location.search).get('metadataLookup') !== '1')
-function closeCuration() { if (new URLSearchParams(window.location.search).get('curation') === '1') window.location.href = withoutCuration(window.location.href).href; else curationOpen.value = false }
+const bulkSubjectScope = ref(null)
+const bulkSubjectChips = ref([])
+function openSubjectCuration() {
+  bulkSubjectScope.value = catalogueTotalParams().toString()
+  bulkSubjectChips.value = resettableFilterChips.value
+  curationOpen.value = true
+}
+function closeCuration() { bulkSubjectScope.value = null; bulkSubjectChips.value = []; if (new URLSearchParams(window.location.search).get('curation') === '1') window.location.href = withoutCuration(window.location.href).href; else curationOpen.value = false }
 function returningToIncoming() { return new URLSearchParams(window.location.search).get('curation') === '1' }
 function openIncomingLookup(ids) {
   const url = new URL(window.location.href); url.searchParams.set('metadataLookup', '1'); url.searchParams.delete('lookupJob')
@@ -85,7 +92,8 @@ import CatalogueCover from './components/CatalogueCover.vue'
 import PersonalLists from './components/PersonalLists.vue'
 import Authors from './components/Authors.vue'
 import Series from './components/Series.vue'
-import Genres from './components/Genres.vue'
+import Subjects from './components/Subjects.vue'
+import { setSubjectFilters, subjectFilters } from './subject-filters.js'
 import DuplicateSuggestions from './components/DuplicateSuggestions.vue'
 import { useDuplicateSuggestions } from './duplicate-suggestions.js'
 import PossibleDuplicates from './components/PossibleDuplicates.vue'
@@ -212,6 +220,7 @@ const activeFilters = reactive({
   ocrDispatch: catalogueState.activeFilters?.ocrDispatch || '',
   workflowStatus: catalogueState.activeFilters?.workflowStatus || '',
   subject: catalogueState.activeFilters?.subject || '',
+  subjectFilters: catalogueState.activeFilters?.subjectFilters || '',
   classification: catalogueState.activeFilters?.classification || '',
   manuallyEdited: catalogueState.activeFilters?.manuallyEdited || '',
   scannerConflicts: catalogueState.activeFilters?.scannerConflicts || '',
@@ -237,78 +246,20 @@ for (const key of Object.keys(reviewFilterValues)) {
 const suggestionStatus = reactive({publication: { loading: false, error: '' }, publisher: { loading: false, error: '' }, creator: { loading: false, error: '' }, folder: { loading: false, error: '' }, subject: { loading: false, error: '' }, classification: { loading: false, error: '' }, tag: { loading: false, error: '' }, year: { loading: false, error: '' }})
 const publicationSearch = ref(activeFilters.publication)
 const quickSearch = ref(activeFilters.q)
-const genreSearch = ref('')
 const genreSelectedName = ref('')
-const genreSuggestions = ref([])
-const genreSearchBusy = ref(false)
-const genreSearchFocused = ref(false)
-const genreSearchError = ref('')
-const genreActiveIndex = ref(-1)
-let genreSearchTimer = null
-let genreSearchGeneration = 0
-function genreFacetUrl(name, value) {
-  if (!catalogueState.sharedCatalogue) return `${generateUrl('/apps/library/api/genres')}?${new URLSearchParams({ [name]: value })}`
-  const params = new URLSearchParams(Object.entries(activeFilters).filter(([, value]) => value))
-  params.set(name, value)
-  return `${generateUrl('/apps/library/catalogue/genre-suggestions')}?${params}`
-}
 watch(() => activeFilters.genreId, async id => {
-  if (!id) { if (genreSearch.value === genreSelectedName.value) genreSearch.value = ''; genreSelectedName.value = ''; return }
+  genreSelectedName.value = ''
+  if (!id) return
+  const params = new URLSearchParams(Object.entries(activeFilters).filter(([, value]) => value))
+  params.set('selectedId', id)
+  const endpoint = catalogueState.sharedCatalogue ? '/apps/library/catalogue/genre-suggestions' : '/apps/library/api/genres'
   try {
-    const response = await fetch(genreFacetUrl('selectedId', id), { credentials: 'same-origin', cache: 'no-store' })
+    const response = await fetch(`${generateUrl(endpoint)}?${params}`, { credentials: 'same-origin', cache: 'no-store' })
     if (!response.ok) return
     const data = await response.json()
-    if (activeFilters.genreId === id) { genreSelectedName.value = data.selectedGenre?.display_name || ''; genreSearch.value = genreSelectedName.value }
-  } catch { /* The ID filter remains active even when its label cannot be loaded. */ }
+    if (activeFilters.genreId === id) genreSelectedName.value = data.selectedGenre?.display_name || ''
+  } catch { /* The legacy filter is still applied by its identifier. */ }
 }, { immediate: true })
-watch([genreSearch, genreSearchFocused], ([value]) => {
-  if (activeFilters.genreId && value !== genreSelectedName.value) activeFilters.genreId = ''
-  window.clearTimeout(genreSearchTimer)
-  const generation = ++genreSearchGeneration
-  genreSuggestions.value = []
-  genreActiveIndex.value = -1
-  const query = value.trim()
-  genreSearchError.value = ''
-  if (query.length < 3 || !genreSearchFocused.value) return
-  genreSearchTimer = window.setTimeout(async () => {
-    genreSearchBusy.value = true
-    try {
-      const response = await fetch(genreFacetUrl('search', query), { credentials: 'same-origin', cache: 'no-store' })
-      if (!response.ok) throw new Error('genre_lookup')
-      const data = await response.json()
-      if (generation === genreSearchGeneration) genreSuggestions.value = (data.genres || []).slice(0, 12)
-    } catch { if (generation === genreSearchGeneration) genreSearchError.value = t('library', 'Could not search genres. Try again.') }
-    finally { if (generation === genreSearchGeneration) genreSearchBusy.value = false }
-  }, 200)
-})
-function selectSidebarGenre(genre, event) {
-  genreSelectedName.value = genre.display_name
-  genreSearch.value = genre.display_name
-  activeFilters.genreId = String(genre.id)
-  genreSuggestions.value = []
-  genreActiveIndex.value = -1
-  void nextTick(() => submitFiltersAjax({ currentTarget: event.currentTarget.form }))
-}
-function genreSearchKeydown(event) {
-  if (event.key === 'Escape') { genreSearchFocused.value = false; genreActiveIndex.value = -1; return }
-  if (['ArrowDown', 'ArrowUp'].includes(event.key) && genreSuggestions.value.length) {
-    event.preventDefault()
-    genreActiveIndex.value = event.key === 'ArrowDown'
-      ? (genreActiveIndex.value + 1) % genreSuggestions.value.length
-      : (genreActiveIndex.value + genreSuggestions.value.length - 1) % genreSuggestions.value.length
-  } else if (event.key === 'Enter' && genreSuggestions.value.length) {
-    event.preventDefault()
-    selectSidebarGenre(genreSuggestions.value[Math.max(0, genreActiveIndex.value)], event)
-  }
-}
-function clearSidebarGenre(event) {
-  activeFilters.genreId = ''
-  genreSelectedName.value = ''
-  genreSearch.value = ''
-  genreSuggestions.value = []
-  genreActiveIndex.value = -1
-  void nextTick(() => submitFiltersAjax({ currentTarget: event.currentTarget.form }))
-}
 const publicationSearchFocused = ref(false)
 const remotePublicationSuggestions = ref(null)
 const publicationSuggestions = computed(() => {
@@ -529,7 +480,13 @@ const isDuplicates = computed(() => catalogueState.surface === 'duplicates')
 const isInference = computed(() => catalogueState.surface === 'inference')
 const isAuthors = computed(() => catalogueState.surface === 'authors')
 const isSeries = computed(() => catalogueState.surface === 'series')
-const isGenres = computed(() => catalogueState.surface === 'genres')
+const isSubjects = computed(() => catalogueState.surface === 'subjects')
+const subjectsNavigationUrl = computed(() => {
+  const params = catalogueTotalParams()
+  params.set('subjects', '1')
+  return `${catalogueRootUrl.value}?${params}`
+})
+
 const isLists = computed(() => catalogueState.surface === 'lists')
 const isDetails = computed(() => catalogueState.surface === 'details')
 const listsUrl = computed(() => `${catalogueRootUrl.value}?lists=1`)
@@ -540,7 +497,7 @@ async function refreshPersonalListNavigation() {
   try { personalListNavigation.value = (await listRequest()).lists } catch { /* Lists page provides retry and errors. */ }
 }
 onMounted(refreshPersonalListNavigation)
-const allPublicationsActive = computed(() => !isAuthors.value && !isSeries.value && !isGenres.value && !isDuplicates.value && !isInference.value && !isLists.value && !isDetails.value && !isHome.value && !isStatistics.value && !isShelves.value && !reviewActive.value && !activeFilters.statistic && !activeFilters.starred && !activeFilters.genreId && activeFilters.recentlyOpened !== '1' && !activeFilters.shelf && !activeFilters.share)
+const allPublicationsActive = computed(() => !isAuthors.value && !isSeries.value && !isSubjects.value && !isDuplicates.value && !isInference.value && !isLists.value && !isDetails.value && !isHome.value && !isStatistics.value && !isShelves.value && !reviewActive.value && !activeFilters.statistic && !activeFilters.starred && !activeFilters.genreId && activeFilters.recentlyOpened !== '1' && !activeFilters.shelf && !activeFilters.share)
 const collectionsExpanded = ref(window.location.hash === '#library-collections')
 function openCollectionsFromHash() { if (window.location.hash === '#library-collections') collectionsExpanded.value = true }
 onMounted(() => window.addEventListener('hashchange', openCollectionsFromHash))
@@ -688,7 +645,7 @@ const filterLabels = {
   creator: 'Author',
   authorId: 'Author ID',
   seriesId: 'Series ID',
-  genreId: 'Genre ID',
+  genreId: 'Legacy genre',
   format: 'Format',
   tag: 'Nextcloud tag',
   shelf: 'Shelf',
@@ -807,6 +764,7 @@ function chipDisplayValue(key, rawValue) {
   if (value === '') return ''
   if (key === 'statistic' || chipBooleanValues[key] === value) return ''
   if (key === 'format') return value.toUpperCase()
+  if (key === 'genreId') return genreSelectedName.value || value
   if (key === 'folder') return shortenChipPath(value)
   const mapped = chipValueLabels[key]?.[value]
   return mapped ? t('library', mapped) : value
@@ -825,28 +783,35 @@ function activeFilterChipFor(key, label) {
   }
 }
 
-const activeFilterChips = computed(() => Object.entries(filterLabels)
+const activeFilterChips = computed(() => [...Object.entries(filterLabels)
   .map(([key, label]) => activeFilterChipFor(key, label))
   .filter((chip) => chip.value !== ''
     && !(chip.key === 'sort' && chip.value === 'title')
-    && !(chip.key === 'view' && chip.value === 'compact')))
+    && !(chip.key === 'view' && chip.value === 'compact')),
+  ...subjectFilters(activeFilters.subjectFilters).map(label => ({
+    key: 'subjectFilters:' + label, label: t('library', 'Subject'), value: label, displayValue: label, title: label,
+  })),
+])
 const resettableFilterChips = computed(() => activeFilterChips.value
   .filter((chip) => !['sort', 'view'].includes(chip.key)))
 const activeFilterCount = computed(() => activeFilterChips.value.length)
 const filterGroups = Object.freeze([
-  { key: 'content', label: 'Content', keys: ['q', 'searchScope', 'type', 'publisher', 'publication', 'year', 'language', 'creator', 'authorId', 'seriesId', 'genreId', 'format', 'subject', 'classification', 'tag'] },
+  { key: 'content', label: 'Content', keys: ['q', 'searchScope', 'type', 'publisher', 'publication', 'year', 'language', 'creator', 'authorId', 'seriesId', 'genreId', 'format', 'subject', 'subjectFilters', 'classification', 'tag'] },
   { key: 'location', label: 'Location', keys: ['shelf', 'folder'] },
   { key: 'review', label: 'Review', keys: ['manuallyEdited', 'ocrQuality', 'ocrDispatch', 'scannerConflicts', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'markedForDeletion', 'status'] },
   { key: 'personal', label: 'Personal / display', keys: ['starred', 'recentlyOpened', 'workflowStatus'] },
 ])
 function activeGroupChips(group) {
   const keys = new Set(group.keys)
-  return resettableFilterChips.value.filter((chip) => keys.has(chip.key))
+  return resettableFilterChips.value.filter((chip) => keys.has(chip.key) || (keys.has('subjectFilters') && chip.key.startsWith('subjectFilters:')))
 }
 const activeFilterGroups = computed(() => filterGroups.map((group) => ({ ...group, chips: activeGroupChips(group) })))
 const activeFilterCalloutUrl = computed(() => {
   const params = new URLSearchParams()
-  for (const chip of resettableFilterChips.value) params.set(chip.key, chip.value)
+  for (const chip of resettableFilterChips.value) {
+    if (!chip.key.startsWith('subjectFilters:')) params.set(chip.key, chip.value)
+  }
+  if (activeFilters.subjectFilters) params.set('subjectFilters', activeFilters.subjectFilters)
   const query = params.toString()
   return `${catalogueRootUrl.value}${query ? `?${query}` : ''}`
 })
@@ -896,7 +861,7 @@ function handleMobileFilterToggle(event) {
 }
 
 const sidebarVisibleFilterKeys = new Set([
-  'q', 'searchScope', 'sort', 'view', 'type', 'publisher', 'publication', 'year', 'creator', 'genreId', 'tag', 'format', 'shelf', 'folder',
+  'q', 'searchScope', 'sort', 'view', 'type', 'publisher', 'publication', 'year', 'creator', 'tag', 'format', 'shelf', 'folder',
   'status', 'ocrQuality', 'ocrDispatch', 'workflowStatus', 'subject', 'classification', 'manuallyEdited', 'scannerConflicts',
 ])
 const sidebarHiddenFilters = computed(() => Object.entries(canonicalReviewFilters(activeFilters))
@@ -1945,6 +1910,10 @@ function filterChipRemoveParams(key) {
       params.set(param, normalized)
     }
   }
+  if (key.startsWith('subjectFilters:')) {
+    const label = key.slice('subjectFilters:'.length)
+    setSubjectFilters(params, [activeFilters.subject, ...subjectFilters(activeFilters.subjectFilters).filter(value => value !== label)])
+  }
   return params
 }
 
@@ -1955,7 +1924,10 @@ function filterChipRemoveUrl(key) {
 
 function removeFilterChip(key) {
   const params = filterChipRemoveParams(key)
-  activeFilters[key] = key === 'sort' ? 'title' : (key === 'view' ? 'compact' : '')
+  if (key.startsWith('subjectFilters:')) {
+    activeFilters.subject = params.get('subject') || ''
+    activeFilters.subjectFilters = params.get('subjectFilters') || ''
+  } else activeFilters[key] = key === 'sort' ? 'title' : (key === 'view' ? 'compact' : '')
   void submitFiltersAjax(null, {
     params,
     generation: catalogueRequest.advance(),
@@ -2290,7 +2262,7 @@ function handleCatalogueKeyboardShortcuts(event) {
 }
 
 onMounted(() => {
-  if (curationOpen.value || batchLookupOpen.value || isAuthors.value || isSeries.value || isGenres.value || isLists.value || isInference.value || isDuplicates.value || isDetails.value) return
+  if (curationOpen.value || batchLookupOpen.value || isAuthors.value || isSeries.value || isSubjects.value || isLists.value || isInference.value || isDuplicates.value || isDetails.value) return
   void hydrateLanding()
   window.addEventListener('keydown', handleCatalogueKeyboardShortcuts)
   window.addEventListener('popstate', restoreCatalogueFromHistory)
@@ -2390,7 +2362,7 @@ async function toggleStar(item, event) {
           </div>
           <NcAppNavigationItem :active="isAuthors" :href="`${catalogueRootUrl}?authors=1`" :name="t('library', 'Authors')"><template #icon><NavigationIcon name="authors" /></template></NcAppNavigationItem>
           <NcAppNavigationItem :active="isSeries" :href="`${catalogueRootUrl}?series=1`" :name="t('library', 'Series')"><template #icon><NavigationIcon name="series" /></template></NcAppNavigationItem>
-          <NcAppNavigationItem :active="isGenres || (!!activeFilters.genreId && !activeFilters.statistic)" :href="`${catalogueRootUrl}?genres=1`" :name="t('library', 'Genres')"><template #icon><NavigationIcon name="genres" /></template></NcAppNavigationItem>
+          <NcAppNavigationItem :active="isSubjects" :href="subjectsNavigationUrl" :name="t('library', 'Subjects')"><template #icon><NavigationIcon name="genres" /></template></NcAppNavigationItem>
           <NcAppNavigationItem :href="generateUrl('/apps/library/shares')" :name="t('library', 'Shared libraries')"><template #icon><NavigationIcon name="shelves" /></template></NcAppNavigationItem>
           <li class="library-navigation-group-label"><h2>{{ t('library', 'Your lists') }}</h2></li>
           <NcAppNavigationItem :active="isLists" :href="listsUrl" :name="t('library', 'Lists')"><template #icon><NavigationIcon name="lists" /></template></NcAppNavigationItem>
@@ -2413,7 +2385,7 @@ async function toggleStar(item, event) {
         </NcAppNavigationList>
       </template>
       <template #footer>
-        <section v-if="!curationOpen && !batchLookupOpen && !isAuthors && !isSeries && !isGenres && !isLists && !isInference && !isDuplicates && !isDetails && !isHome && !isStatistics && !isShelves && !reviewActive" class="library-sidebar-filter-section" aria-labelledby="library-sidebar-filters-heading">
+        <section v-if="!curationOpen && !batchLookupOpen && !isAuthors && !isSeries && !isSubjects && !isLists && !isInference && !isDuplicates && !isDetails && !isHome && !isStatistics && !isShelves && !reviewActive" class="library-sidebar-filter-section" aria-labelledby="library-sidebar-filters-heading">
           <h2 id="library-sidebar-filters-heading">{{ t('library', 'Filters') }}</h2>
           <form method="get" class="library-filter-bar library-sidebar-filters" :aria-label="t('library', 'Catalogue search and filters')" @submit.prevent="applyAllSearchFilters">
             <input type="hidden" name="searchScope" :value="quickSearch.trim() ? 'title_description' : ''">
@@ -2426,7 +2398,6 @@ async function toggleStar(item, event) {
             <label>{{ t('library', 'Title / description') }}<input v-model="quickSearch" type="search" name="q" :placeholder="t('library', 'Search titles and descriptions')" :title="t('library', 'Search titles and descriptions')"></label>
             <div class="library-creator-filter"><label for="library-creator-search">{{ t('library', 'Author') }}</label><input id="library-creator-search" v-model="creatorSearch" type="search" name="creatorSearch" autocomplete="off" :placeholder="t('library', 'Search authors')" :title="t('library', 'Search by author name or surname (at least 3 characters), or choose a suggested author.')" role="combobox" aria-autocomplete="list" :aria-activedescendant="activeSuggestionId('desktop', 'creator')" aria-controls="library-creator-suggestions" :aria-expanded="creatorSearchFocused && creatorSuggestions.length > 0 ? 'true' : 'false'" @focus="openSuggestionFacet('creator')" @input="openSuggestionFacet('creator')" @blur="setFacetSuggestionFocus('creator', false)"  @keydown="handleSuggestionKeydown($event, 'creator')"><input type="hidden" name="creator" :value="activeFilters.creator"><small v-if="pendingDraftValue('creator')" class="library-filter-draft-state" data-library-pending-draft="creator">{{ pendingDraftText('creator') }}</small><ul v-if="creatorSearchFocused && creatorSuggestions.length > 0" id="library-creator-suggestions" class="library-creator-suggestions" role="listbox"><li v-for="(creator, index) in creatorSuggestions" :id="suggestionOptionId('desktop', 'creator', index)" :key="creator" role="option" :aria-selected="suggestionActiveIndexes.creator === index"><button type="button" class="library-creator-suggestion" @mousedown.prevent @click="selectCreatorSuggestion(creator, $event)">{{ creator }}</button></li></ul><small v-if="creatorSearchFocused && creatorSearch.trim() && creatorSearch.trim().length < 3" role="status">{{ t('library', 'Type at least {count} characters.', { count: 3 }) }}</small><small v-else-if="suggestionStatus.creator.loading" role="status">{{ t('library', 'Searching…') }}</small><p v-else-if="suggestionStatus.creator.error" role="alert">{{ suggestionStatus.creator.error }} <button type="button" @click="retryFacet('creator')">{{ t('library', 'Retry') }}</button></p><small v-else-if="creatorSearchFocused && creatorSearch.trim().length >= 3 && !creatorSuggestions.length" role="status">{{ t('library', 'No matches found.') }}</small><button type="submit" class="button secondary library-creator-apply" :class="pendingApplyClass('creator')">{{ t('library', 'Apply author') }}</button></div>
             <div class="library-subject-filter"><label for="library-subject-search">{{ t('library', 'Subject') }}</label><input id="library-subject-search" v-model="subjectSearch" type="search" name="subjectSearch" autocomplete="off" :placeholder="t('library', 'Search subjects')" :title="t('library', 'Exact subject matches only')" role="combobox" aria-autocomplete="list" :aria-activedescendant="activeSuggestionId('desktop', 'subject')" aria-controls="library-subject-suggestions" :aria-expanded="subjectSearchFocused && subjectSuggestions.length > 0 ? 'true' : 'false'" @focus="openSuggestionFacet('subject')" @input="openSuggestionFacet('subject')" @blur="setFacetSuggestionFocus('subject', false)" @keydown="handleSuggestionKeydown($event, 'subject')"><input type="hidden" name="subject" :value="activeFilters.subject"><small v-if="pendingDraftValue('subject')" class="library-filter-draft-state" data-library-pending-draft="subject">{{ pendingDraftText('subject') }}</small><ul v-if="subjectSearchFocused && subjectSuggestions.length > 0" id="library-subject-suggestions" class="library-subject-suggestions" role="listbox"><li v-for="(subject, index) in subjectSuggestions" :id="suggestionOptionId('desktop', 'subject', index)" :key="subject" role="option" :aria-selected="suggestionActiveIndexes.subject === index"><button type="button" class="library-subject-suggestion" @mousedown.prevent @click="selectSubjectSuggestion(subject, $event)">{{ subject }}</button></li></ul><small v-if="subjectSearchFocused && subjectSearch.trim() && subjectSearch.trim().length < 3" role="status">{{ t('library', 'Type at least {count} characters.', { count: 3 }) }}</small><small v-else-if="suggestionStatus.subject.loading" role="status">{{ t('library', 'Searching…') }}</small><p v-else-if="suggestionStatus.subject.error" role="alert">{{ suggestionStatus.subject.error }} <button type="button" @click="retryFacet('subject')">{{ t('library', 'Retry') }}</button></p><small v-else-if="subjectSearchFocused && subjectSearch.trim().length >= 3 && !subjectSuggestions.length" role="status">{{ t('library', 'No matches found.') }}</small><button type="button" class="button secondary library-subject-apply" :class="pendingApplyClass('subject')" @click="applySubjectSearch">{{ t('library', 'Apply subject') }}</button></div>
-            <div class="library-genre-filter"><label for="library-genre-search">{{ t('library', 'Genre') }}</label><input id="library-genre-search" v-model="genreSearch" type="search" autocomplete="off" :placeholder="t('library', 'Type at least 3 letters')" role="combobox" aria-autocomplete="list" aria-controls="library-genre-suggestions" :aria-expanded="genreSearchFocused && genreSuggestions.length > 0 ? 'true' : 'false'" :aria-activedescendant="genreActiveIndex >= 0 && genreSearchFocused ? `library-genre-option-${genreSuggestions[genreActiveIndex]?.id}` : undefined" @focus="genreSearchFocused = true" @blur="genreSearchFocused = false" @keydown="genreSearchKeydown"><input type="hidden" name="genreId" :value="activeFilters.genreId"><small v-if="genreSearchBusy" role="status">{{ t('library', 'Searching…') }}</small><p v-if="genreSearchError" role="alert">{{ genreSearchError }}</p><ul v-if="genreSearchFocused && genreSuggestions.length" id="library-genre-suggestions" role="listbox"><li v-for="(genre, index) in genreSuggestions" :id="`library-genre-option-${genre.id}`" :key="genre.id" role="option" :aria-selected="genreActiveIndex === index"><button type="button" @mousedown.prevent class="button secondary" @click="selectSidebarGenre(genre, $event)">{{ genre.display_name }}</button></li></ul><button v-if="activeFilters.genreId" type="button" class="button secondary" @click="clearSidebarGenre">{{ t('library', 'Clear genre') }}</button></div>
             <div class="library-classification-filter"><label for="library-classification-search">{{ t('library', 'Classification') }}</label><input id="library-classification-search" v-model="classificationSearch" type="search" name="classificationSearch" autocomplete="off" :placeholder="t('library', 'Search classifications')" :title="t('library', 'Exact classification matches only')" role="combobox" aria-autocomplete="list" :aria-activedescendant="activeSuggestionId('desktop', 'classification')" aria-controls="library-classification-suggestions" :aria-expanded="classificationSearchFocused && classificationSuggestions.length > 0 ? 'true' : 'false'" @focus="openSuggestionFacet('classification')" @input="openSuggestionFacet('classification')" @blur="setFacetSuggestionFocus('classification', false)" @keydown="handleSuggestionKeydown($event, 'classification')"><input type="hidden" name="classification" :value="activeFilters.classification"><ul v-if="classificationSearchFocused && classificationSuggestions.length > 0" id="library-classification-suggestions" class="library-classification-suggestions" role="listbox"><li v-for="(classification, index) in classificationSuggestions" :id="suggestionOptionId('desktop', 'classification', index)" :key="classification" role="option" :aria-selected="suggestionActiveIndexes.classification === index"><button type="button" class="library-classification-suggestion" @mousedown.prevent @click="selectClassificationSuggestion(classification, $event)">{{ classification }}</button></li></ul><small v-if="classificationSearchFocused && classificationSearch.trim() && classificationSearch.trim().length < 3" role="status">{{ t('library', 'Type at least {count} characters.', { count: 3 }) }}</small><small v-else-if="suggestionStatus.classification.loading" role="status">{{ t('library', 'Searching…') }}</small><p v-else-if="suggestionStatus.classification.error" role="alert">{{ suggestionStatus.classification.error }} <button type="button" @click="retryFacet('classification')">{{ t('library', 'Retry') }}</button></p><small v-else-if="classificationSearchFocused && classificationSearch.trim().length >= 3 && !classificationSuggestions.length" role="status">{{ t('library', 'No matches found.') }}</small><button type="submit" class="button secondary library-classification-apply" :class="pendingApplyClass('classification')">{{ t('library', 'Apply classification') }}</button></div>
             <div class="library-publisher-filter"><label for="library-publisher-search">{{ t('library', 'Publisher') }}</label><input id="library-publisher-search" v-model="publisherSearch" type="search" name="publisherSearch" autocomplete="off" :placeholder="t('library', 'Search publishers')" :title="t('library', 'Exact publisher matches only')" role="combobox" aria-autocomplete="list" aria-controls="library-publisher-suggestions" :aria-activedescendant="activeSuggestionId('desktop', 'publisher')" :aria-expanded="publisherSearchFocused && publisherSuggestions.length > 0 ? 'true' : 'false'" @focus="openSuggestionFacet('publisher')" @input="openSuggestionFacet('publisher')" @blur="setFacetSuggestionFocus('publisher', false)" @keydown="handleSuggestionKeydown($event, 'publisher')"><input type="hidden" name="publisher" :value="activeFilters.publisher"><small v-if="pendingDraftValue('publisher')" class="library-filter-draft-state" data-library-pending-draft="publisher">{{ pendingDraftText('publisher') }}</small><ul v-if="publisherSearchFocused && publisherSuggestions.length > 0" id="library-publisher-suggestions" class="library-publisher-suggestions" role="listbox"><li v-for="(publisher, index) in publisherSuggestions" :id="suggestionOptionId('desktop', 'publisher', index)" :key="publisher" role="option" :aria-selected="suggestionActiveIndexes.publisher === index ? 'true' : 'false'"><button type="button" class="library-publisher-suggestion" @mousedown.prevent @click="selectPublisherSuggestion(publisher, $event)">{{ publisher }}</button></li></ul><small v-if="publisherSearchFocused && publisherSearch.trim() && publisherSearch.trim().length < 3" role="status">{{ t('library', 'Type at least {count} characters.', { count: 3 }) }}</small><small v-else-if="suggestionStatus.publisher.loading" role="status">{{ t('library', 'Searching…') }}</small><p v-else-if="suggestionStatus.publisher.error" role="alert">{{ suggestionStatus.publisher.error }} <button type="button" @click="retryFacet('publisher')">{{ t('library', 'Retry') }}</button></p><small v-else-if="publisherSearchFocused && publisherSearch.trim().length >= 3 && !publisherSuggestions.length" role="status">{{ t('library', 'No matches found.') }}</small><button type="submit" class="button secondary library-publisher-apply" :class="pendingApplyClass('publisher')">{{ t('library', 'Apply publisher') }}</button></div>
             <div class="library-publication-filter"><label for="library-publication-search">{{ t('library', 'Publication / periodical') }}</label><input id="library-publication-search" v-model="publicationSearch" type="search" name="publicationSearch" autocomplete="off" :placeholder="t('library', 'Search publications and periodicals')" role="combobox" aria-autocomplete="list" :aria-activedescendant="activeSuggestionId('desktop', 'publication')" aria-controls="library-publication-suggestions" :aria-expanded="publicationSearchFocused && publicationSuggestions.length > 0 ? 'true' : 'false'" @focus="openSuggestionFacet('publication')" @input="openSuggestionFacet('publication')" @blur="setFacetSuggestionFocus('publication', false)" @keydown="handleSuggestionKeydown($event, 'publication')"><input type="hidden" name="publication" :value="activeFilters.publication"><small v-if="pendingDraftValue('publication')" class="library-filter-draft-state" data-library-pending-draft="publication">{{ pendingDraftText('publication') }}</small><ul v-if="publicationSearchFocused && publicationSuggestions.length > 0" id="library-publication-suggestions" class="library-publication-suggestions" role="listbox"><li v-for="(publication, index) in publicationSuggestions" :id="suggestionOptionId('desktop', 'publication', index)" :key="publication" role="option" :aria-selected="suggestionActiveIndexes.publication === index"><button type="button" class="library-publication-suggestion" @mousedown.prevent @click="selectPublicationSuggestion(publication, $event)">{{ publication }}</button></li></ul><small v-if="publicationSearchFocused && publicationSearch.trim() && publicationSearch.trim().length < 3" role="status">{{ t('library', 'Type at least {count} characters.', { count: 3 }) }}</small><small v-else-if="suggestionStatus.publication.loading" role="status">{{ t('library', 'Searching…') }}</small><p v-else-if="suggestionStatus.publication.error" role="alert">{{ suggestionStatus.publication.error }} <button type="button" @click="retryFacet('publication')">{{ t('library', 'Retry') }}</button></p><small v-else-if="publicationSearchFocused && publicationSearch.trim().length >= 3 && !publicationSuggestions.length" role="status">{{ t('library', 'No matches found.') }}</small><button type="submit" class="button secondary library-publication-apply" :class="pendingApplyClass('publication')">{{ t('library', 'Apply publication') }}</button></div>
@@ -2457,19 +2428,19 @@ async function toggleStar(item, event) {
   <CatalogueNamingRules v-else-if="namingRulesOpen" @sync="openFileSync" :filters="catalogueState.activeFilters" :ids="selectedItemIds" :request-token="requestToken" @close="closeNamingRules" />
   <OcrWorkbench v-else-if="ocrOpen" :item-ids="selectedItemIds" :filters="activeFilters" :shelf-dispatch="shelfOcr" :request-token="requestToken" @close="closeOcr" />
   <FilingWorkbench v-else-if="filingOpen" :item-ids="selectedItemIds" :filters="activeFilters" :reviewed="reviewedFiling" :request-token="requestToken" @close="closeFiling" />
-  <CurationWorkbench v-else-if="curationOpen" :request-token="requestToken" :item-ids="selectedItemIds" @close="closeCuration()" @lookup="openIncomingLookup" @file="openReviewedFiling" @changed="batchLookupChanged = true" />
+  <CurationWorkbench v-else-if="curationOpen" :request-token="requestToken" :item-ids="selectedItemIds" :subject-scope="bulkSubjectScope" :scope-summary="bulkSubjectChips" :matched-count="pagination.total" @close="closeCuration()" @lookup="openIncomingLookup" @file="openReviewedFiling" @changed="batchLookupChanged = true" />
   <MetadataBatchLookup v-else-if="batchLookupOpen" :shelf="lookupShelf" :item-ids="selectedItemIds.length ? selectedItemIds : readCurationContext().selected" :return-to-incoming="returningToIncoming()" :request-token="requestToken" @changed="batchLookupChanged = true" @close="closeBatchLookup" />
   <PossibleDuplicates v-else-if="isDuplicates" :request-token="requestToken" :review-url="reviewUrl" />
   <PathInference v-else-if="isInference" :request-token="requestToken" />
   <Authors v-else-if="isAuthors" :settings-url="settingsUrl" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
   <Series v-else-if="isSeries" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
-  <Genres v-else-if="isGenres" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
+  <Subjects v-else-if="isSubjects" :request-token="requestToken" :catalogue-url="catalogueRootUrl" :filters="activeFilters" />
   <PersonalLists @organise="ids => { replaceSelection(ids); curationOpen = true }" @lookup="ids => { replaceSelection(ids); batchLookupOpen = true }" @changed="refreshPersonalListNavigation" v-else-if="isLists" :request-token="requestToken" :catalogue-url="catalogueRootUrl" :lists-url="listsUrl" />
   <FullDetails v-else-if="isDetails" :item-id="String(catalogueState.detailsId || '')" :share-grant="Number(catalogueState.detailsGrant || 0)" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
   <template v-else>
   <nav v-if="activeFilterChips.length > 0" class="library-active-filter-chips" :aria-label="t('library', 'Active filters')">
     <span>{{ t('library', 'Active filters') }}</span>
-    <a v-for="chip in activeFilterChips" :key="chip.key" :href="filterChipRemoveUrl(chip.key)" class="library-filter-chip" :aria-label="`${t('library', 'Remove filter')}: ${chip.label}`" :title="chip.title" @click.prevent="removeFilterChip(chip.key)">
+    <a v-for="chip in activeFilterChips" :key="chip.key" :href="filterChipRemoveUrl(chip.key)" class="library-filter-chip" :aria-label="`${t('library', 'Remove filter')}: ${chip.key.startsWith('subjectFilters:') ? chip.value : chip.label}`" :title="chip.title" @click.prevent="removeFilterChip(chip.key)">
       <strong>{{ chip.label }}<template v-if="chip.displayValue">:</template></strong><template v-if="chip.displayValue"> {{ ' ' }}<span class="library-filter-chip-value" :title="chip.value">{{ chip.displayValue }}</span></template> <span aria-hidden="true">×</span>
     </a>
     <a v-if="resettableFilterChips.length > 0" :href="clearAllFiltersUrl()" class="library-active-filter-clear-all" @click.prevent="clearAllFilters">{{ t('library', 'Clear all') }}</a>
@@ -2551,7 +2522,7 @@ async function toggleStar(item, event) {
     <aside v-if="resettableFilterChips.length > 0" class="library-active-filter-callout" :aria-label="t('library', 'Active catalogue filters')">
       <h3>{{ t('library', 'Active catalogue filters') }}</h3>
       <nav class="library-active-filter-callout-chips" :aria-label="t('library', 'Active catalogue filters')">
-        <a v-for="chip in resettableFilterChips" :key="`callout-${chip.key}`" :href="filterChipRemoveUrl(chip.key)" class="library-filter-chip" :aria-label="`${t('library', 'Remove filter')}: ${chip.label}`" @click.prevent="removeFilterChip(chip.key)"><strong>{{ chip.label }}<template v-if="chip.displayValue">:</template></strong><template v-if="chip.displayValue"> {{ ' ' }}<span class="library-filter-chip-value" :title="chip.value">{{ chip.displayValue }}</span></template> <span aria-hidden="true">×</span></a>
+        <a v-for="chip in resettableFilterChips" :key="`callout-${chip.key}`" :href="filterChipRemoveUrl(chip.key)" class="library-filter-chip" :aria-label="`${t('library', 'Remove filter')}: ${chip.key.startsWith('subjectFilters:') ? chip.value : chip.label}`" @click.prevent="removeFilterChip(chip.key)"><strong>{{ chip.label }}<template v-if="chip.displayValue">:</template></strong><template v-if="chip.displayValue"> {{ ' ' }}<span class="library-filter-chip-value" :title="chip.value">{{ chip.displayValue }}</span></template> <span aria-hidden="true">×</span></a>
       </nav>
       <p class="library-empty-actions"><a class="button primary library-filter-callout-view" :href="activeFilterCalloutUrl">{{ t('library', 'View filtered catalogue') }}</a><a class="button secondary" :href="clearAllFiltersUrl()" @click.prevent="clearAllFilters">{{ t('library', 'Clear all') }}</a></p>
     </aside>
@@ -2600,7 +2571,7 @@ async function toggleStar(item, event) {
     <aside v-if="resettableFilterChips.length > 0" class="library-active-filter-callout" :aria-label="t('library', 'Active catalogue filters')">
       <h3>{{ t('library', 'Active catalogue filters') }}</h3>
       <nav class="library-active-filter-callout-chips" :aria-label="t('library', 'Active catalogue filters')">
-        <a v-for="chip in resettableFilterChips" :key="`callout-${chip.key}`" :href="filterChipRemoveUrl(chip.key)" class="library-filter-chip" :aria-label="`${t('library', 'Remove filter')}: ${chip.label}`" @click.prevent="removeFilterChip(chip.key)"><strong>{{ chip.label }}<template v-if="chip.displayValue">:</template></strong><template v-if="chip.displayValue"> {{ ' ' }}<span class="library-filter-chip-value" :title="chip.value">{{ chip.displayValue }}</span></template> <span aria-hidden="true">×</span></a>
+        <a v-for="chip in resettableFilterChips" :key="`callout-${chip.key}`" :href="filterChipRemoveUrl(chip.key)" class="library-filter-chip" :aria-label="`${t('library', 'Remove filter')}: ${chip.key.startsWith('subjectFilters:') ? chip.value : chip.label}`" @click.prevent="removeFilterChip(chip.key)"><strong>{{ chip.label }}<template v-if="chip.displayValue">:</template></strong><template v-if="chip.displayValue"> {{ ' ' }}<span class="library-filter-chip-value" :title="chip.value">{{ chip.displayValue }}</span></template> <span aria-hidden="true">×</span></a>
       </nav>
       <p class="library-empty-actions"><a class="button primary library-filter-callout-view" :href="activeFilterCalloutUrl">{{ t('library', 'View filtered catalogue') }}</a><a class="button secondary" :href="clearAllFiltersUrl()" @click.prevent="clearAllFilters">{{ t('library', 'Clear all') }}</a></p>
     </aside>
@@ -2631,6 +2602,7 @@ async function toggleStar(item, event) {
         <NcActionButton v-if="scanFolderPath" :disabled="folderScanActive || catalogueRequestState.loading" @click="scanFolderState.start">
           {{ t('library', 'Rescan this folder') }}
         </NcActionButton>
+        <NcActionButton :disabled="catalogueRequestState.loading" @click="openSubjectCuration">{{ t('library', 'Add subjects…') }}</NcActionButton>
         <NcActionButton v-if="canManageSelection" :description="actionSelection" :disabled="catalogueRequestState.loading" @click="openFileSync()">
           {{ t('library', 'Sync metadata to files') }}
         </NcActionButton>
@@ -2862,7 +2834,7 @@ async function toggleStar(item, event) {
       </template>
       <template v-else-if="hasActiveFilters || activeShare || hasSharedShelves">
         <h3 :title="t('library', 'Try a broader search, remove one active chip, or clear every catalogue filter.')">{{ t('library', 'No items match these filters') }}</h3>
-        <nav v-if="resettableFilterChips.length > 0" class="library-empty-filter-chips" :aria-label="t('library', 'Remove active filters')"><a v-for="chip in resettableFilterChips" :key="`empty-${chip.key}`" :href="filterChipRemoveUrl(chip.key)" class="library-filter-chip" :aria-label="`${t('library', 'Remove filter')}: ${chip.label}`" @click.prevent="removeFilterChip(chip.key)"><strong>{{ chip.label }}<template v-if="chip.displayValue">:</template></strong><template v-if="chip.displayValue"> {{ ' ' }}<span class="library-filter-chip-value" :title="chip.value">{{ chip.displayValue }}</span></template> <span aria-hidden="true">×</span></a></nav>
+        <nav v-if="resettableFilterChips.length > 0" class="library-empty-filter-chips" :aria-label="t('library', 'Remove active filters')"><a v-for="chip in resettableFilterChips" :key="`empty-${chip.key}`" :href="filterChipRemoveUrl(chip.key)" class="library-filter-chip" :aria-label="`${t('library', 'Remove filter')}: ${chip.key.startsWith('subjectFilters:') ? chip.value : chip.label}`" @click.prevent="removeFilterChip(chip.key)"><strong>{{ chip.label }}<template v-if="chip.displayValue">:</template></strong><template v-if="chip.displayValue"> {{ ' ' }}<span class="library-filter-chip-value" :title="chip.value">{{ chip.displayValue }}</span></template> <span aria-hidden="true">×</span></a></nav>
         <p v-if="firstResettableFilterChip" class="library-muted">{{ t('library', 'Try removing {filter}.', { filter: firstResettableFilterChip.displayValue ? `${firstResettableFilterChip.label}: ${firstResettableFilterChip.displayValue}` : firstResettableFilterChip.label }) }}</p>
         <p class="library-empty-actions"><a v-if="hasClearableSearch" :href="clearSearchUrl()" class="button secondary library-empty-clear-search" @click.prevent="removeFilterChip('q')">{{ t('library', 'Clear search') }}</a></p>
       </template>
@@ -3040,7 +3012,7 @@ async function toggleStar(item, event) {
               <label>{{ t('library', 'Title') }}<input v-model="sidebarMetadataDraft.title" name="title" required></label>
               <label><LabelHelp :text="t('library', 'Book series name, stored separately from the existing Publication field.')">{{ t('library', 'Series') }}</LabelHelp><input v-model="sidebarMetadataDraft.series" name="series" maxlength="255"></label>
               <label><LabelHelp :text="t('library', 'Text such as 01, 2.5 or Volume II. Leading zeros and labels are preserved.')">{{ t('library', 'Part in series') }}</LabelHelp><input v-model="sidebarMetadataDraft.seriesNumber" name="seriesNumber" maxlength="64"></label>
-              <label><LabelHelp :text="t('library', 'The source genre is preserved for metadata export. Assign catalogue genres in Full details.')">{{ t('library', 'Source genre') }}</LabelHelp><input v-model="sidebarMetadataDraft.genre" name="genre" maxlength="255"></label>
+              <label><LabelHelp :text="t('library', 'Genre metadata imported from the publication file.')">{{ t('library', 'Source genre') }}</LabelHelp><input v-model="sidebarMetadataDraft.genre" name="genre" maxlength="255"></label>
               <label>{{ t('library', 'Publication date') }}<input v-model="sidebarMetadataDraft.publicationDate" name="publicationDate" inputmode="numeric" :placeholder="t('library', 'e.g. 2026')"></label>
               <fieldset><legend>{{ t('library', 'Identifiers') }}</legend><div v-for="(identifier, index) in sidebarMetadataDraft.identifiers" :key="index" class="library-sidebar-identifier"><select v-model="identifier.scheme" :aria-label="t('library', 'Identifier type')"><option value="isbn">{{ t('library', 'ISBN') }}</option><option value="issn">{{ t('library', 'ISSN') }}</option><option value="asin">{{ t('library', 'ASIN') }}</option><option value="ggkey">{{ t('library', 'GGKEY') }}</option></select><input v-model="identifier.displayValue" :aria-label="t('library', 'Identifier value')"><button type="button" class="button secondary" @click="removeSidebarIdentifier(index)">{{ t('library', 'Remove') }}</button></div><button type="button" class="button secondary" @click="addSidebarIdentifier">{{ t('library', 'Add identifier') }}</button></fieldset>
               <p v-if="sidebarMetadataState.error" role="alert">{{ sidebarMetadataState.error }}</p><p v-else-if="sidebarMetadataState.saved" role="status">{{ sidebarMetadataState.saved }}</p>
@@ -3052,7 +3024,6 @@ async function toggleStar(item, event) {
           <nav v-if="selectedDrawerItem.canonicalAuthors?.length" class="library-author-links" :aria-label="t('library', 'Authors')"><a v-for="author in selectedDrawerItem.canonicalAuthors" :key="author.id" class="button secondary" :href="`${catalogueRootUrl}?authors=1&authorId=${author.id}`"><bdi dir="auto">{{ author.name }}</bdi></a></nav>
           <nav v-else-if="selectedDrawerItem.authors?.length" class="library-author-links" :aria-label="t('library', 'Authors')"><a v-for="author in selectedDrawerItem.authors" :key="author" class="button secondary" :href="creatorLandingUrl(author)"><bdi dir="auto">{{ author }}</bdi></a></nav>
           <nav v-if="selectedDrawerItem.canonicalSeries?.length" class="library-author-links" :aria-label="t('library', 'Series')"><a v-for="series in selectedDrawerItem.canonicalSeries" :key="series.id" class="button secondary" :href="`${catalogueRootUrl}?series=1&seriesId=${series.id}`"><bdi dir="auto">{{ series.name }}<template v-if="series.part"> · {{ series.part }}</template></bdi></a></nav>
-          <nav v-if="selectedDrawerItem.canonicalGenres?.length" class="library-author-links" :aria-label="t('library', 'Genres')"><a v-for="genre in selectedDrawerItem.canonicalGenres" :key="genre.id" class="button secondary" :href="`${catalogueRootUrl}?genreId=${genre.id}`"><bdi dir="auto">{{ genre.name }}</bdi></a></nav>
           <nav class="library-detail-drawer-stepper" :aria-label="t('library', 'Browse neighbouring items')"><button type="button" class="button secondary" :disabled="!drawerPreviousItem" @click="showDrawerItem(drawerPreviousItem)">{{ t('library', 'Previous item') }}</button><button type="button" class="button secondary" :disabled="!drawerNextItem" @click="showDrawerItem(drawerNextItem)">{{ t('library', 'Next item') }}</button></nav>
         </template>
       </div>

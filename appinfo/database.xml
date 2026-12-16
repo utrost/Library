@@ -1449,6 +1449,11 @@
         <index><name>library_series_ops_pk</name><primary>true</primary><unique>true</unique><field><name>id</name></field></index>
         <index><name>library_series_ops_user</name><field><name>user_id</name></field><field><name>created_at</name></field><field><name>id</name></field></index>
     </declaration></table>
+    <table><name>*dbprefix*library_subject_topics</name><declaration>
+        <field><name>user_id</name><type>string</type><length>64</length><notnull>true</notnull></field>
+        <field><name>links_json</name><type>clob</type><notnull>true</notnull></field>
+        <index><name>library_subject_topics_pk</name><primary>true</primary><unique>true</unique><field><name>user_id</name></field></index>
+    </declaration></table>
     <table><name>*dbprefix*library_genres</name><declaration>
         <field><name>id</name><type>bigint</type><unsigned>true</unsigned><notnull>true</notnull><autoincrement>true</autoincrement></field>
         <field><name>user_id</name><type>string</type><length>64</length><notnull>true</notnull></field>

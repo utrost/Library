@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mount, enableAutoUnmount } from '@vue/test-utils'
-import GenrePicker from './GenrePicker.vue'
 import MetadataValuePicker from './MetadataValuePicker.vue'
 import DuplicateSuggestionSettings from './DuplicateSuggestionSettings.vue'
 enableAutoUnmount(afterEach)
@@ -8,14 +7,17 @@ beforeEach(() => vi.useFakeTimers())
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 const response = data => ({ ok: true, json: async () => data })
 
-it('does not offer genre creation while loading or when a match is already assigned', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ genres: [{ id: 5, display_name: 'Fantasy' }] })))
-  const wrapper = mount(GenrePicker, { props: { itemId: 1, requestToken: 'fixture', catalogueUrl: '/apps/library/', genres: [{ id: 5, name: 'Fantasy' }], draftMode: true } })
+it('disables subject creation while loading and hides a duplicate subject', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ subjects: ['Fantasy'] })))
+  const wrapper = mount(MetadataValuePicker, { props: { kind: 'subject', modelValue: 'Fantasy' } })
   await wrapper.get('input').setValue('Fan')
   expect(wrapper.text()).toContain('Searching')
-  expect(wrapper.text()).not.toContain('Create and add genre')
+  expect(wrapper.findAll('button').find(button => button.text().includes('Create subject')).element.disabled).toBe(true)
   await vi.advanceTimersByTimeAsync(250)
-  expect(wrapper.text()).not.toContain('Create and add genre')
+  await wrapper.get('input').setValue('Fantasy')
+  await vi.advanceTimersByTimeAsync(250)
+  expect(wrapper.findAll('button').some(button => button.text().includes('Create subject'))).toBe(false)
+  expect(wrapper.findAll('[role=option]')).toHaveLength(0)
 })
 
 it('subject Enter cannot bypass a failed suggestion lookup', async () => {

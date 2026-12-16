@@ -64,20 +64,6 @@ const cards = computed(() => {
     { label: t('library', 'Added this month'), count: current.count, filter: ['month', current.month] },
   ]
 })
-const fictionRows = computed(() => {
-  const fiction = data.value?.fiction
-  if (!fiction) return []
-  const rows = fiction.genres.map(row => ({
-    ...row, href: catalogue(['all', null], { genreId: String(row.id) }),
-  }))
-  if (fiction.unclassified) rows.push({
-    id: 'unclassified', label: t('library', 'Fiction without a subgenre'),
-    count: fiction.unclassified, href: catalogue(['fictionOnly', fiction.root]),
-  })
-  return rows
-})
-const maxGenre = computed(() => Math.max(1, ...fictionRows.value.map(row => row.count)))
-
 async function load(reset = false) {
   clearTimeout(timer)
   request?.abort()
@@ -176,23 +162,7 @@ onBeforeUnmount(() => { request?.abort(); clearTimeout(timer) })
               {{ t('library', 'First indexing month') }}
             </p>
           </section>
-          <section class="statistics-panel" aria-labelledby="statistics-fiction">
-            <header class="statistics-heading">
-              <h3 id="statistics-fiction">{{ t('library', 'Fiction by genre') }}</h3>
-              <a v-if="data.fiction.root" :href="catalogue(['all', null], { genreId: String(data.fiction.root) })">
-                {{ t('library', 'View all fiction') }}
-              </a>
-            </header>
-            <ul v-if="fictionRows.length" class="statistics-genres">
-              <li v-for="row in fictionRows" :key="row.id">
-                <a :href="row.href" :style="{ '--width': (100 * row.count / maxGenre) + '%' }">
-                  <bdi>{{ row.label }}</bdi><strong>{{ format.format(row.count) }}</strong>
-                </a>
-              </li>
-            </ul>
-            <p v-if="fictionRows.length" class="library-muted">{{ t('library', 'A book can appear in more than one genre.') }}</p>
-            <p v-else>{{ t('library', 'Assign books to Fiction or one of its subgenres to see this breakdown.') }}</p>
-          </section>
+
         </div>
       </template>
     </template>
@@ -226,8 +196,6 @@ onBeforeUnmount(() => { request?.abort(); clearTimeout(timer) })
 .statistics-bar i { width: min(100%, 28px); height: var(--height); border-radius: 3px 3px 0 0; background: var(--color-primary-element); }
 .statistics-first-index, .first-index i { background: #7756ae; }
 .statistics-first-index { display: inline-block; vertical-align: middle; width: 8px; height: 8px; border-radius: 50%; }
-.statistics-genres a { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; margin-top: 7px; }
-.statistics-genres a::after { content: ''; grid-column: 1 / -1; height: 5px; border-radius: 3px; background: linear-gradient(to right, #258676 var(--width), var(--color-background-hover) var(--width)); }
 @media (max-width: 1000px) { .statistics .statistics-detail { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 900px) { .statistics .statistics-pies { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 550px) {

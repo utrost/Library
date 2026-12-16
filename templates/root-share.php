@@ -212,14 +212,19 @@ $messages = [
                 <?php foreach (['creators' => $l->t('Author'), 'publisher' => $l->t('Publisher'), 'publicationDate' => $l->t('Publication date'), 'language' => $l->t('Language'), 'format' => $l->t('Format')] as $field => $label): ?>
                     <?php if (!empty($book[$field]) && ($field !== 'creators' || !$book['authors'])): ?><dt><?php p($label); ?></dt><dd><bdi dir="auto"><?php p((string)$book[$field]); ?></bdi></dd><?php endif; ?>
                 <?php endforeach; ?>
-                <?php foreach (['author' => [$l->t('Author'), $book['authors']], 'series' => [$l->t('Series'), $book['series']], 'genre' => [$l->t('Genre'), $book['genres']]] as $facet => [$label, $entries]): ?>
+                <?php foreach (['author' => [$l->t('Author'), $book['authors']], 'series' => [$l->t('Series'), $book['series']]] as $facet => [$label, $entries]): ?>
                     <?php if ($entries): ?><dt><?php p($label); ?></dt>
                         <?php foreach ($entries as $entry): ?>
                             <dd><a href="<?php p($indexUrl . '/' . $grantId . '?' . $facet . '=' . (int)$entry['id']); ?>"><bdi dir="auto"><?php p($entry['name']); ?></bdi></a></dd>
                         <?php endforeach; ?>
                     <?php endif; ?>
                 <?php endforeach; ?>
-                <?php if (!empty($book['subjects'])): ?><dt><?php p($l->t('Subjects')); ?></dt><dd><bdi dir="auto"><?php p(implode(', ', $book['subjects'])); ?></bdi></dd><?php endif; ?>
+                <?php if (!empty($book['subjects'])): ?>
+                    <dt><?php p($l->t('Subjects')); ?></dt>
+                    <?php foreach ($book['subjects'] as $subject): ?>
+                        <dd><a href="<?php p($catalogue . '?' . http_build_query(['share' => $grantId, 'subject' => $subject])); ?>"><bdi dir="auto"><?php p($subject); ?></bdi></a></dd>
+                    <?php endforeach; ?>
+                <?php endif; ?>
             </dl>
             <?php if (!empty($book['description'])): ?><p class="library-shared-description"><bdi dir="auto"><?php p((string)$book['description']); ?></bdi></p><?php endif; ?>
             <?php foreach (($_['readingActivities'] ?? []) as $activity): ?>

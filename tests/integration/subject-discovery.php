@@ -1,0 +1,151 @@
+<?php
+declare(strict_types=1);
+
+if (getenv('LIBRARY_DISPOSABLE_FIXTURE') !== '1') exit(2);
+require '/var/www/html/lib/base.php';
+
+use OCA\Library\Service\{CatalogueQueryService, CurationJobService, GenreService, ItemService, LibraryScanner, MetadataValueMappingService, PersonalListService, RootService, RootShareService, SavedCollectionService, SubjectTopics};
+use OCP\{IDBConnection, IUserManager, IUserSession, Server};
+use OCP\Files\IRootFolder;
+
+$uid = 'library-smoke';
+$recipient = 'library-subject-recipient';
+Server::get(IUserSession::class)->setUser(Server::get(IUserManager::class)->get($uid));
+$db = Server::get(IDBConnection::class);
+$items = Server::get(ItemService::class);
+$jobs = Server::get(CurationJobService::class);
+$rootFolder = Server::get(IRootFolder::class)->getUserFolder($uid);
+$mode = $argv[1] ?? '';
+$statePath = '/tmp/library-subject-discovery-fixture.json';
+
+function need(bool $ok, string $message): void {
+    if (!$ok) throw new RuntimeException($message);
+}
+function jobUntil(CurationJobService $jobs, string $uid, string $jobId, string $status): array {
+    for ($i = 0; $i < 700; ++$i) {
+        $job = $jobs->show($uid, $jobId);
+        if ($job['status'] === $status) return $job;
+        need($job['status'] !== 'failed' && $jobs->advance(), 'Organisation worker stopped before ' . $status);
+    }
+    throw new RuntimeException('Organisation work exceeded the fixture bound');
+}
+function countState(array $job, string $state): int {
+    return (int)(array_column($job['counts'], 'n', 'status')[$state] ?? 0);
+}
+
+if ($mode === 'seed') {
+    $owners = Server::get(IUserManager::class);
+    if (!$owners->get($recipient)) $owners->createUser($recipient, 'Disposable-subject-recipient-2026');
+    $shelf = $rootFolder->newFolder('Subject discovery fixture');
+    $group = $shelf->newFolder('Foto und Labor');
+    $outside = $shelf->newFolder('Other material');
+    $source = file_get_contents('/tmp/library-subject-fixture.pdf');
+    for ($i = 1; $i <= 205; ++$i) $group->newFile(sprintf('Foto und Labor %03d.pdf', $i), $source);
+    $outside->newFile('Other hidden publication.pdf', $source);
+    $root = Server::get(RootService::class)->saveRoot($uid, '/Subject discovery fixture', 'Subject discovery fixture', true);
+    Server::get(LibraryScanner::class)->scan($uid, $root['id']);
+    $rows = $db->executeQuery('SELECT i.id, f.cached_path FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE i.user_id=? AND f.root_id=? ORDER BY f.cached_path', [$uid, $root['id']])->fetchAll();
+    need(count($rows) === 206, 'Baseline scanner did not index every fixture publication');
+    $byFile = [];
+    foreach ($rows as $row) $byFile[basename($row['cached_path'])] = (int)$row['id'];
+    $first = $byFile['Foto und Labor 001.pdf'];
+    $second = $byFile['Foto und Labor 002.pdf'];
+    $third = $byFile['Foto und Labor 003.pdf'];
+    $fourth = $byFile['Foto und Labor 004.pdf'];
+    $fifth = $byFile['Foto und Labor 005.pdf'];
+    $hidden = $byFile['Other hidden publication.pdf'];
+    foreach ([
+        $first => ['Photography', 'Darkroom photography'],
+        $second => ['Chemistry'],
+        $third => ['Photography', 'Chemistry', 'Photographic chemistry'],
+        $fourth => ['Fotografie', 'Private taxonomy marker'],
+        $fifth => ['Photographic chemistry'],
+        $hidden => ['Outside-shelf subject'],
+    ] as $id => $subjects) {
+        $book = $items->findItem($uid, $id);
+        $items->updateItem($uid, $id, ['subjects' => $subjects, 'genre' => 'Original source genre'], $book['metadataRevision']);
+    }
+    Server::get(MetadataValueMappingService::class)->save($uid, 'subject', 'Fotografie', 'Photography');
+    $genres = Server::get(GenreService::class);
+    $genre = $genres->create($uid, 'Legacy darkroom genre');
+    $genres->assign($uid, $third, (int)$genre['id'], true);
+    $saved = Server::get(SavedCollectionService::class)->saveCollection($uid, 'Legacy genre search', ['genreId' => (string)$genre['id']]);
+    $lists = Server::get(PersonalListService::class);
+    $list = $lists->create($uid, 'Shared subject fixture', '');
+    $lists->add($uid, $list['id'], $list['revision'], [$first, $second, $third]);
+    $sharing = Server::get(RootShareService::class);
+    $preview = $sharing->previewGrant($uid, $root['id'], $recipient, 'library_only', $list['id']);
+    $grant = $sharing->grant($uid, $root['id'], $recipient, $preview['rootFileId'], 'library_only', $list['id'], $preview['selectionHash']);
+    $state = ['first' => $first, 'second' => $second, 'third' => $third, 'fifth' => $fifth, 'hidden' => $hidden,
+        'genre' => (int)$genre['id'], 'saved' => (int)$saved['id'], 'grant' => (int)$grant['id'],
+        'folder' => '/Subject discovery fixture/Foto und Labor', 'hash' => hash('sha256', $source), 'root' => (int)$root['id']];
+    file_put_contents($statePath, json_encode($state, JSON_THROW_ON_ERROR));
+    echo json_encode($state, JSON_THROW_ON_ERROR), "\n";
+    exit;
+}
+
+$state = json_decode(file_get_contents($statePath), true, 12, JSON_THROW_ON_ERROR);
+if ($mode === 'advance') {
+    $jobID = $argv[2] ?? '';
+    $status = $argv[3] ?? '';
+    echo json_encode(jobUntil($jobs, $uid, $jobID, $status), JSON_THROW_ON_ERROR), "\n";
+    exit;
+}
+if ($mode === 'late-match') {
+    $rootFolder->get(ltrim($state['folder'], '/'))->newFile('Foto und Labor 206.pdf', file_get_contents('/tmp/library-subject-fixture.pdf'));
+    Server::get(LibraryScanner::class)->scan($uid, $state['root']);
+    exit;
+}
+if ($mode === 'verify') {
+    $topic = Server::get(SubjectTopics::class);
+    $catalogue = Server::get(CatalogueQueryService::class);
+    $filters = ['folder' => $state['folder']];
+    $counts = array_column($catalogue->subjectDirectory($uid, $filters, 'Fotografie', 0)['subjects'], 'count', 'label');
+    need(($counts['Photography'] ?? null) === 3 && !isset($counts['Fotografie']), 'The pre-existing indexed alias did not group or count');
+    $topic->edit($uid, 'Photographic chemistry', 'Photography', false);
+    $topic->edit($uid, 'Photographic chemistry', 'Chemistry', false);
+    $topic->edit($uid, 'Chemistry', 'Science', false);
+    try {
+        $topic->edit($uid, 'Science', 'Photographic chemistry', false);
+        throw new RuntimeException('A cyclic subject tree was accepted');
+    } catch (DomainException $error) {
+        need($error->getMessage() === 'subject_cycle', 'Wrong error for a cycle');
+    }
+    $and = ['subjectFilters' => json_encode(['Photography', 'Chemistry'], JSON_THROW_ON_ERROR)];
+    $matches = array_column($catalogue->queryCatalogue($uid, $filters + $and, ['limit' => 20])['items'], 'id');
+    need(array_map('intval', $matches) === [$state['third'], $state['fifth']], 'AND subject membership produced the wrong result');
+    need($catalogue->subjectCounts($uid, $filters, ['Chemistry', 'Science']) === ['Chemistry'=>3, 'Science'=>3], 'Broader links double counted publications');
+    $legacy = array_column($catalogue->queryCatalogue($uid, ['genreId' => (string)$state['genre']], ['limit' => 20])['items'], 'id');
+    need(array_map('intval', $legacy) === [$state['third']], 'Legacy saved genre filter widened or lost its match');
+    need($items->findItem($uid, $state['third'])['genre'] === 'Original source genre', 'Upgrade altered source genre metadata');
+    need($db->executeQuery('SELECT COUNT(*) FROM *PREFIX*library_genres WHERE user_id=? AND id=?', [$uid, $state['genre']])->fetchOne() == 1, 'Upgrade lost legacy genre');
+    echo "subject discovery, hierarchy, and legacy compatibility verified\n";
+    exit;
+}
+if ($mode === 'verify-bulk') {
+    $id = $argv[2] ?? '';
+    $finished = $jobs->show($uid, $id);
+    need($finished['status'] === 'complete' && countState($finished, 'applied') === 204 && countState($finished, 'unchanged') === 1,
+        'Bulk job did not apply exactly its reviewed changes');
+    $changed = $items->findItem($uid, $state['third']);
+    need(in_array('Darkroom photography', $changed['subjects'], true) && in_array('Chemistry', $changed['subjects'], true),
+        'Bulk job replaced instead of appending the existing subjects');
+    $untouched = $items->findItem($uid, $state['hidden']);
+    need($untouched['subjects'] === ['Outside-shelf subject'], 'Bulk job changed a publication outside the selected folder');
+    $retry = $jobs->create($uid, [], ['field'=>'subjects','mode'=>'add','value'=>['Darkroom photography']], bin2hex(random_bytes(16)),
+        ['folder'=>$state['folder'], 'q'=>'Foto und Labor']);
+    $retry = jobUntil($jobs, $uid, $retry['id'], 'review');
+    need(countState($retry, 'unchanged') === 205 && countState($retry, 'ready') === 1, 'Repeat did not skip all existing matches or the scope drifted');
+    $jobs->control($uid, $retry['id'], 'delete');
+    $files = $rootFolder->getById((int)$changed['fileId']);
+    need(hash('sha256', $files[0]->getContent()) === $state['hash'], 'Subject edits wrote to the source file');
+    $items->updateItem($uid, $state['third'], ['subjects' => ['Reviewed after bulk edit']], $changed['metadataRevision']);
+    $jobs->control($uid, $id, 'undo');
+    $undone = jobUntil($jobs, $uid, $id, 'undone');
+    need(countState($undone, 'undo_conflict') === 1, 'Conditional Undo did not protect the newer edit');
+    need($items->findItem($uid, $state['third'])['subjects'] === ['Reviewed after bulk edit'], 'Undo overwrote a newer subject');
+    need($items->findItem($uid, $state['second'])['subjects'] === ['Chemistry'], 'Undo did not restore the previous subjects');
+    echo "bulk scope, repeat, source bytes, and conditional Undo verified\n";
+    exit;
+}
+throw new RuntimeException('Unknown subject fixture mode');

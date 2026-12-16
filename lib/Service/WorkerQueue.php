@@ -14,7 +14,7 @@ use Psr\Log\LoggerInterface;
 final class WorkerQueue {
     public const NAMES = [
         'FileSyncJob', 'MetadataLookupJob', 'AuthorOperationJob', 'OcrJob', 'FilingJob', 'NamingRunJob', 'CurationJob',
-        'AuthorBackfillJob', 'SeriesBackfillJob', 'GenreDiscoveryJob', 'LanguageReviewJob', 'SearchIndexBackfillJob',
+        'AuthorBackfillJob', 'SeriesBackfillJob', 'LanguageReviewJob', 'SearchIndexBackfillJob',
     ];
 
     private array $indexingSignalled = [];
@@ -106,7 +106,6 @@ final class WorkerQueue {
             'AuthorBackfillJob' => 'SELECT updated_at AS queued_at,0 AS ready_at FROM *PREFIX*library_items WHERE author_sync_status=1',
             'SeriesBackfillJob' => 'SELECT updated_at AS queued_at,0 AS ready_at FROM *PREFIX*library_items WHERE series_sync_status=1',
             'SearchIndexBackfillJob' => 'SELECT updated_at AS queued_at,0 AS ready_at FROM *PREFIX*library_items WHERE search_index_version IS NULL OR search_index_version<>' . ItemDerivedIndex::SEARCH_INDEX_VERSION,
-            'GenreDiscoveryJob' => 'SELECT updated_at AS queued_at,0 AS ready_at FROM *PREFIX*library_items WHERE genre_suggestion_hash IS NULL UNION ALL SELECT 0 AS queued_at,0 AS ready_at FROM *PREFIX*library_genre_candidates c JOIN *PREFIX*library_genre_mappings m ON m.user_id=c.user_id AND m.candidate_key=c.candidate_key WHERE m.genre_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_item_genres l WHERE l.user_id=c.user_id AND l.item_id=c.item_id AND l.genre_id=m.genre_id)',
             'LanguageReviewJob' => 'SELECT updated_at AS queued_at,0 AS ready_at FROM *PREFIX*library_items WHERE language_review_hash IS NULL UNION ALL SELECT 0 AS queued_at,0 AS ready_at FROM *PREFIX*library_language_candidates c JOIN *PREFIX*library_language_mappings m ON m.user_id=c.user_id AND m.source_key=c.source_key WHERE c.applied_code IS NULL AND m.language_codes IS NOT NULL',
         };
         $row = $this->db->executeQuery("SELECT COUNT(CASE WHEN ready_at<=$now THEN 1 END) AS ready,

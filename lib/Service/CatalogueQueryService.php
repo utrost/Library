@@ -82,6 +82,7 @@ final class CatalogueQueryService {
         private ?GenreDisplayService $genreDisplay,
         private ?MetadataValueMappingService $valueMappings,
         private ?\OCA\Library\Reader\ReadingActivity $readingActivity,
+        private ?SubjectTopics $subjectTopics = null,
     ) {
     }
 
@@ -533,6 +534,20 @@ final class CatalogueQueryService {
 
         return array_values(array_unique($ids));
     }
+
+    public function subjectBulkSnapshot(string $uid, array $filters, int $limit): array {
+        if (($filters['scannerConflicts'] ?? '') === '1') return $this->itemIdsForCatalogueFilters($uid, $filters, $limit);
+        $query = $this->catalogueFilteredQueryBuilder($uid, $filters);
+        $result = $query->selectDistinct('i.id')->orderBy('i.id', 'ASC')->setMaxResults($limit + 1)->executeQuery();
+        try {
+            $ids = array_map('intval', $result->fetchFirstColumn());
+        } finally {
+            $result->closeCursor();
+        }
+        if (count($ids) > $limit) throw new BatchLimitExceededException($limit);
+        return $ids;
+    }
+
 
     /**
      * @param array{q?:string,type?:string,publication?:string,year?:string,language?:string,creator?:string,format?:string,publisher?:string,tag?:string,shelf?:string,status?:string,workflowStatus?:string,subject?:string,classification?:string,starred?:string,recentlyOpened?:string,sort?:string,scannerConflicts?:string,taggedFileIds?:array<int, int>} $filters
@@ -1851,10 +1866,10 @@ final class CatalogueQueryService {
             $qb->andWhere($qb->expr()->eq($qb->createFunction('LOWER(f.extension)'), $qb->createNamedParameter($format)));
         }
 
-        $subject = trim((string)($filters['subject'] ?? ''));
-        if ($subject !== '') {
-            $values = $this->valueMappings?->sourcesForSelection($userId, 'subject', $subject) ?? [$subject];
-            $qb->andWhere($this->indexedFacetFilter($qb, $userId, 'subject', $values));
+        foreach (SubjectTopics::filters($filters) as $subject) {
+            $values = $this->subjectTopics?->sources($userId, $subject)
+                ?? array_map('mb_strtolower', $this->valueMappings?->sourcesForSelection($userId, 'subject', $subject) ?? [$subject]);
+            $qb->andWhere($this->subjectMembership($qb, $userId, $values));
         }
 
         $classification = trim((string)($filters['classification'] ?? ''));
@@ -2056,6 +2071,72 @@ final class CatalogueQueryService {
         if (trim((string)($filters['coverReview'] ?? '')) === 'placeholder') {
             $qb->andWhere($qb->expr()->eq('i.cover_review', $qb->createNamedParameter(1)));
         }
+    }
+
+    private function subjectMembership(IQueryBuilder $query, string $uid, array $values) {
+        $facet = $this->db->getQueryBuilder();
+        $facet->select('topic.item_id')->from('library_item_facets', 'topic')
+            ->where($facet->expr()->eq('topic.user_id', $query->createNamedParameter($uid)))
+            ->andWhere($facet->expr()->eq('topic.facet_type', $query->createNamedParameter('subject')))
+            ->andWhere($facet->expr()->in('topic.normalized_value', $query->createNamedParameter($values, IQueryBuilder::PARAM_STR_ARRAY)));
+        return $query->expr()->in('i.id', $query->createFunction($facet->getSQL()));
+    }
+
+    /** Aggregate only the current catalogue scope. Aliases collapse before distinct-book counting. */
+    public function subjectDirectory(string $uid, array $filters, string $term, int $offset): array {
+        $aliases = $this->subjectTopics?->aliases($uid) ?? [];
+        $scope = $this->catalogueFilteredQueryBuilder($uid, $filters);
+        $scope->innerJoin('i', 'library_item_facets', 'discovery_subject', $scope->expr()->andX(
+            $scope->expr()->eq('discovery_subject.item_id', 'i.id'),
+            $scope->expr()->eq('discovery_subject.user_id', 'i.user_id'),
+            $scope->expr()->eq('discovery_subject.facet_type', $scope->createNamedParameter('subject')),
+        ));
+        if (!$aliases) $label = 'discovery_subject.facet_value';
+        else {
+            $cases = [];
+            foreach ($aliases as $source => $target) {
+                $cases[] = 'WHEN ' . $scope->createNamedParameter($source) . ' THEN ' . $scope->createNamedParameter($target);
+            }
+            $label = 'CASE discovery_subject.normalized_value ' . implode(' ', $cases) . ' ELSE discovery_subject.facet_value END';
+        }
+        $scope->selectAlias('i.id', 'book_id')->addSelect($scope->createFunction($label . ' AS topic_label'));
+        $params = $scope->getParameters();
+        $types = $scope->getParameterTypes();
+        $where = '';
+        if ($term !== '') {
+            $search = mb_strtolower($term);
+            $params['topicSearch'] = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search) . '%';
+            $where = " WHERE LOWER(topic_label) LIKE :topicSearch ESCAPE '!'";
+            $aliasMatches = array_values(array_filter($aliases, static fn(string $source): bool => str_contains($source, $search), ARRAY_FILTER_USE_KEY));
+            if ($aliasMatches) {
+                $params['topicAliases'] = array_unique(array_map('mb_strtolower', $aliasMatches));
+                $types['topicAliases'] = IQueryBuilder::PARAM_STR_ARRAY;
+                $where .= ' OR LOWER(topic_label) IN (:topicAliases)';
+            }
+        }
+        $result = $this->db->executeQuery('SELECT MIN(topic_label) AS label, COUNT(DISTINCT book_id) AS count FROM ('
+            . $scope->getSQL() . ') subject_scope' . $where
+            . ' GROUP BY LOWER(topic_label) ORDER BY count DESC, MIN(topic_label) ASC LIMIT 41 OFFSET ' . $offset, $params, $types);
+        try {
+            $rows = $result->fetchAll();
+        } finally {
+            $result->closeCursor();
+        }
+        return ['subjects' => array_map(static fn(array $row): array => ['label' => $row['label'], 'count' => (int)$row['count']],
+            array_slice($rows, 0, 40)), 'nextOffset' => count($rows) > 40 ? $offset + 40 : null];
+    }
+
+    public function subjectCounts(string $uid, array $filters, array $labels): array {
+        $counts = [];
+        foreach ($labels as $label) {
+            $query = $this->catalogueFilteredQueryBuilder($uid, $filters);
+            $values = $this->subjectTopics?->sources($uid, $label) ?? [mb_strtolower($label)];
+            $query->andWhere($this->subjectMembership($query, $uid, $values));
+            $result = $query->selectAlias($query->createFunction('COUNT(DISTINCT i.id)'), 'item_count')->executeQuery();
+            try { $counts[$label] = (int)$result->fetchOne(); }
+            finally { $result->closeCursor(); }
+        }
+        return $counts;
     }
 
     private function indexedFacetFilter(IQueryBuilder $qb, string $userId, string $facetType, string|array $value) {

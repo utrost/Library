@@ -41,11 +41,12 @@ def test_subjects_classifications_are_visible_editable_filterable_and_not_genres
     vue = (ROOT / "src" / "App.vue").read_text()
     packaged_css = (ROOT / "css" / "style.css").read_text()
 
-    assert "'subject' => trim((string)$this->request->getParam('subject', ''))" in page
+    assert "'subject' => \\OCA\\Library\\Service\\SubjectTopics::label($this->request->getParam('subject', ''))" in page
     assert "getParam('genre'" not in page
     assert "'classification' => trim((string)$this->request->getParam('classification', ''))" in page
     assert "'subjects'" in page
-    assert "'genres'" in page  # Dedicated genre navigation is distinct from source subjects.
+    assert "'subjectFilters' => $this->subjectFiltersFromRequest()" in page
+    assert "$surface = 'subjects'" in page
     assert "classifications" in page
     assert "i.subjects_json" in service
     assert "i.genres_json" not in service

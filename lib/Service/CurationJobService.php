@@ -8,7 +8,7 @@ use OCA\Library\Exception\MetadataConflictException;
 
 /** Reviewed organisation jobs. Each book and its receipt commit atomically. */
 final class CurationJobService {
-    public function __construct(private IDBConnection $db,private ItemService $items,private BookAccessService $access,private ChangeHistoryService $history,private ILockingProvider $locks, private ?WorkerQueue $workQueue = null) {}
+    public function __construct(private IDBConnection $db,private ItemService $items,private BookAccessService $access,private ChangeHistoryService $history,private ILockingProvider $locks, private ?WorkerQueue $workQueue = null, private ?MetadataValueMappingService $valueMappings = null, private ?CatalogueQueryService $catalogue = null) {}
     private function rows(string $sql,array $params=[]): array { $r=$this->db->executeQuery($sql,$params);try { return $r->fetchAll(); } finally { $r->closeCursor(); } }
     private function insert(string $table,array $values): void { $q=$this->db->getQueryBuilder();$q->insert($table);foreach($values as $k=>$v)$q->setValue($k,$q->createNamedParameter($v));$q->executeStatement(); }
     private function job(string $uid,string $id): array {
@@ -16,25 +16,56 @@ final class CurationJobService {
         $j=$this->rows('SELECT * FROM *PREFIX*library_curation_jobs WHERE user_id=? AND id=? AND expires_at>?',[$uid,$id,time()])[0] ?? null;
         if (!$j) throw new \OutOfBoundsException('not_found');$j['data']=json_decode($j['payload'],true,64,JSON_THROW_ON_ERROR);return $j;
     }
-    public function create(string $uid,array $ids,array $spec,string $requestId): array {
-        if (!array_is_list($ids) || !$ids || count($ids)>5000 || !preg_match('/^[a-f0-9]{32}$/D',$requestId)) throw new \InvalidArgumentException('invalid_selection');
-        foreach ($ids as $id) if (!is_int($id) || $id<1 || $id>2147483647) throw new \InvalidArgumentException('invalid_selection');
-        $ids=array_values(array_unique($ids));$spec=$this->validate($spec);$this->validateEntities($uid,$spec);$id=substr(hash('sha256',$uid."\0organisation\0".$requestId),0,32);
+    public function create(string $uid,array $ids,array $spec,string $requestId, ?array $matchingFilters = null): array {
+        if (!preg_match('/^[a-f0-9]{32}$/D',$requestId) || ($matchingFilters !== null && $ids !== [])) {
+            throw new \InvalidArgumentException('invalid_selection');
+        }
+        $spec=$this->validate($spec);
+        if ($matchingFilters !== null && $spec['field'] !== 'subjects') throw new \InvalidArgumentException('invalid_selection');
+        $selectionKey = $matchingFilters === null ? null : hash('sha256', json_encode(array_diff_key($matchingFilters, ['taggedFileIds' => true]), JSON_THROW_ON_ERROR));
+        if ($matchingFilters === null) $ids = $this->validatedIds($ids);
+        $this->validateEntities($uid,$spec);$id=substr(hash('sha256',$uid."\0organisation\0".$requestId),0,32);
         $lock='library-curation:'.substr(hash('sha256',$uid),0,46);$this->locks->acquireLock($lock,ILockingProvider::LOCK_EXCLUSIVE);
         try {
             $existing=$this->rows('SELECT payload FROM *PREFIX*library_curation_jobs WHERE user_id=? AND id=?',[$uid,$id]);
-            if ($existing) { $p=json_decode($existing[0]['payload'],true,64,JSON_THROW_ON_ERROR);if ($p['ids']!==$ids || $p['spec']!==$spec) throw new \DomainException('request_changed');return $this->show($uid,$id); }
+            if ($existing) {
+                $p=json_decode($existing[0]['payload'],true,64,JSON_THROW_ON_ERROR);
+                if (($p['selectionKey'] ?? null) !== $selectionKey || $p['spec'] !== $spec
+                    || ($matchingFilters === null && $p['ids'] !== $ids)) throw new \DomainException('request_changed');
+                return $this->show($uid,$id);
+            }
+            if ($matchingFilters !== null) {
+                $catalogue = $this->catalogue ?? \OCP\Server::get(CatalogueQueryService::class);
+                $ids = $this->validatedIds($catalogue->subjectBulkSnapshot($uid, $matchingFilters, 5000));
+            }
             $count=$this->rows('SELECT COUNT(*) AS n FROM *PREFIX*library_curation_jobs WHERE user_id=? AND expires_at>?',[$uid,time()])[0]['n'];
             if ((int)$count>=20) throw new \DomainException('job_limit');
-            $this->insert('library_curation_jobs',['id'=>$id,'user_id'=>$uid,'status'=>'preparing','payload'=>json_encode(['ids'=>$ids,'spec'=>$spec],JSON_THROW_ON_ERROR),'created_at'=>time(),'expires_at'=>time()+7776000,'work_cursor'=>0,'lease_until'=>0,'lease_token'=>'']);
+            $this->insert('library_curation_jobs',['id'=>$id,'user_id'=>$uid,'status'=>'preparing','payload'=>json_encode(['ids'=>$ids,'spec'=>$spec,'selectionKey'=>$selectionKey],JSON_THROW_ON_ERROR),'created_at'=>time(),'expires_at'=>time()+7776000,'work_cursor'=>0,'lease_until'=>0,'lease_token'=>'']);
         } finally { $this->locks->releaseLock($lock,ILockingProvider::LOCK_EXCLUSIVE); }
         $this->workQueue?->wake('CurationJob');
         return $this->show($uid,$id);
     }
+    private function validatedIds(array $ids): array {
+        if (!array_is_list($ids) || !$ids || count($ids) > 5000) throw new \InvalidArgumentException('invalid_selection');
+        foreach ($ids as $itemId) {
+            if (!is_int($itemId) || $itemId < 1 || $itemId > 2147483647) throw new \InvalidArgumentException('invalid_selection');
+        }
+        return array_values(array_unique($ids));
+    }
+
     private function validate(array $spec): array {
         $field=$spec['field'] ?? ''; $mode=$spec['mode'] ?? 'set';$value=$spec['value'] ?? null;
-        if (!in_array($field,['authors','genres','series','part','language','publisher'],true) || !in_array($mode,['set','add','remove'],true)) throw new \InvalidArgumentException('invalid_change');
-        if (in_array($field,['authors','genres'],true)) {
+        if (!in_array($field,['authors','genres','series','part','language','publisher','subjects'],true) || !in_array($mode,['set','add','remove'],true)) throw new \InvalidArgumentException('invalid_change');
+        if ($field === 'subjects') {
+            if ($mode !== 'add' || !is_array($value) || !array_is_list($value) || !$value || count($value) > 64) {
+                throw new \InvalidArgumentException('invalid_value');
+            }
+            foreach ($value as $subject) {
+                if (!is_string($subject) || !mb_check_encoding($subject, 'UTF-8') || trim($subject) === ''
+                    || mb_strlen(trim($subject)) > 255 || preg_match('/[\p{Cc}]/u', $subject)) throw new \InvalidArgumentException('invalid_value');
+            }
+            $value = ItemMetadata::normalizeMultiValueField($value);
+        } elseif (in_array($field,['authors','genres'],true)) {
             if (!is_array($value) || !array_is_list($value) || count($value)>128 || (!$value && $mode!=='set')) throw new \InvalidArgumentException('invalid_entities');
             foreach ($value as $id) if (!is_int($id) || $id<1 || $id>2147483647) throw new \InvalidArgumentException('invalid_entities');
             $value=array_values(array_unique($value));
@@ -57,12 +88,20 @@ final class CurationJobService {
             if (!$this->rows($sql,[$uid,$id])) throw new \InvalidArgumentException('invalid_entities');
         }
     }
-    private function proposal(array $item,array $spec): array {
+    private function proposal(string $uid, array $item,array $spec): array {
         $links=$this->history->links($item);$beforeLinks=$links;$metadata=[];$field=$spec['field'];$value=$spec['value'];
         if (in_array($field,['authors','genres'],true)) $links[$field]=match($spec['mode']) { 'add'=>array_values(array_unique(array_merge($links[$field],$value))), 'remove'=>array_values(array_diff($links[$field],$value)), default=>$value };
         elseif ($field==='series') { $links['series']=$value;if ($value===null || $value!==$beforeLinks['series']) $links['part']=''; }
         elseif ($field==='part') { if ($links['series']===null) throw new \DomainException('series_required');$links['part']=$value; }
-        else $metadata[$field]=$value;
+        elseif ($field === 'subjects') {
+            $subjects = $item['subjects'];
+            foreach ($value as $subject) {
+                $equivalents = $this->valueMappings?->sourcesForSelection($uid, 'subject', $subject) ?? [$subject];
+                $folded = array_map('mb_strtolower', $equivalents);
+                if (!array_intersect($folded, array_map('mb_strtolower', $subjects))) $subjects[] = $equivalents[0];
+            }
+            $metadata['subjects'] = ItemMetadata::normalizeMultiValueField($subjects);
+        } else $metadata[$field]=$value;
         foreach ($beforeLinks as $key=>$v) $links['before'.ucfirst($key)]=$v;
         return ['metadata'=>$metadata,'links'=>$links,'before'=>$this->history->snapshot($item),'beforeSources'=>$item['fieldSources'] ?? [],'revision'=>$item['metadataRevision'],'fileId'=>$item['fileId'],'etag'=>$item['liveEtag'],'title'=>$item['title']];
     }
@@ -138,7 +177,13 @@ final class CurationJobService {
                 $cursor=(int)$j['work_cursor'];$itemId=$j['data']['ids'][$cursor] ?? null;
                 if ($itemId===null) $this->db->executeStatement("UPDATE *PREFIX*library_curation_jobs SET status='review' WHERE id=?",[$id]);
                 else {
-                    try { $item=$this->access->require($uid,$itemId);$payload=$this->proposal($item,$j['data']['spec']);$payload['names']=$this->entityNames($uid,$payload);$status='ready'; }
+                    try {
+                        $item=$this->access->require($uid,$itemId);
+                        $payload=$this->proposal($uid,$item,$j['data']['spec']);
+                        $payload['names']=$this->entityNames($uid,$payload);
+                        $status=$j['data']['spec']['field'] === 'subjects' && $payload['metadata']['subjects'] === $item['subjects']
+                            ? 'unchanged' : 'ready';
+                    }
                     catch (\OutOfBoundsException|\DomainException|\InvalidArgumentException $e) { $payload=['error'=>$e instanceof \DomainException && $e->getMessage()==='series_required' ? 'series_required' : 'unavailable_or_invalid'];$status='failed'; }
                     $this->insert('library_curation_rows',['user_id'=>$uid,'job_id'=>$id,'item_id'=>$itemId,'created_at'=>time(),'status'=>$status,'payload'=>json_encode($payload,JSON_THROW_ON_ERROR)]);
                     $this->db->executeStatement('UPDATE *PREFIX*library_curation_jobs SET work_cursor=work_cursor+1 WHERE id=?',[$id]);
