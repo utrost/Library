@@ -54,6 +54,7 @@ OC.L10N.register(
         "Try again in {seconds} seconds.": "أعد المحاولة بعد {seconds} ثانية.",
         "Unnamed issue": "عدد بلا عنوان",
         "View on Comic Vine": "اعرض على Comic Vine",
+        "View cover": "عرض الغلاف",
         "Comic Vine API terms and key": "شروط واجهة Comic Vine ومفتاحها",
         "Personal Comic Vine key": "مفتاح Comic Vine الشخصي",
         "Remove key": "إزالة المفتاح",

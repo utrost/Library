@@ -37,6 +37,36 @@ public function extract(File $file): array {
 }
 
 /**
+ * Read comic numbering for lookup suggestions without changing catalogue metadata.
+ *
+ * @return array{series: string, number: string}|null
+ */
+public function comicLookupClues(string $basename): ?array {
+    $text = str_replace('_', ' ', $this->stripRealCorpusNoise($basename));
+    $text = trim(preg_replace('/\s*[([](?:18|19|20)[0-9]{2}(?=[\s.)\]-]).*$/u', '', $text) ?? $text);
+    $numberPattern = '(?<number>\d{1,4}(?:\.\d{1,4}|[A-Za-z])?)';
+    $patterns = [
+        '/^(?<series>.+?)\s+(?:(?:v|vol(?:ume)?)[.\s]*\d+\s*)?(?:#\s*|(?:no|issue|n)\.?\s*)' . $numberPattern . '(?=$|\s|[([])/iu',
+        '/^(?<series>.+?)\s+' . $numberPattern . '(?:\s+[-–—]\s+.+)?$/u',
+    ];
+    foreach ($patterns as $index => $pattern) {
+        if (!preg_match($pattern, $text, $matches)) {
+            continue;
+        }
+        if ($index === 1 && (preg_match('/^(?:18|19|20)\d{2}$/D', $matches['number'])
+            || preg_match('/(?:^|\s)(?:vol(?:ume)?|v|of)\.?$/iu', $matches['series']))) {
+            continue;
+        }
+        $series = trim($matches['series'], " \t\n\r\0\x0B-–—");
+        $number = preg_replace('/^0+(?=\d)/', '', $matches['number']) ?? $matches['number'];
+        if ($series !== '' && preg_match('/\p{L}/u', $series)) {
+            return ['series' => $series, 'number' => $number];
+        }
+    }
+    return null;
+}
+
+/**
  * @param array<int, string> $folderNames
  * @return array<string, string>
  */
