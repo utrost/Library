@@ -1,6 +1,8 @@
 OC.L10N.register(
     "library",
     {
+        "Statistics refresh queued.": "أُضيف تحديث الإحصاءات إلى قائمة الانتظار.",
+        "Check again": "إعادة التحقق",
         "A book can appear in more than one genre.": "قد يظهر الكتاب في أكثر من نوع أدبي.",
         "Add books to see statistics about your catalogue.": "أضف كتبًا لعرض إحصاءات الفهرس.",
         "Added this month": "أضيفت هذا الشهر",
