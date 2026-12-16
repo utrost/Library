@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0-rc.16
+
+- Prepare and reuse the whole-library count during sustained filtered browsing. Clearing filters still loads a fresh page.
+
 ## 0.6.0-rc.15
 
 - Return the exact catalogue total with the first page when clearing all filters.

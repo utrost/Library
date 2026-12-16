@@ -68,14 +68,14 @@ function closeBatchLookup() {
   batchLookupOpen.value = false; lookupShelf.value = ''
   if (new URLSearchParams(window.location.search).get('curation') === '1') {
     clearSelection(); curationOpen.value = true
-    if (batchLookupChanged) catalogueTotalCache.clear()
+    if (batchLookupChanged) invalidateCatalogueTotals()
     batchLookupChanged = false
     return
   }
   if (catalogueState.surface === 'workbench') { window.location.reload(); return }
   if (!batchLookupChanged) return
   batchLookupChanged = false
-  catalogueTotalCache.clear()
+  invalidateCatalogueTotals()
   if (isLists.value) return // Remounting the list reloads its books.
   if (isHome.value || isStatistics.value || isShelves.value) { window.location.reload(); return }
   void submitFiltersAjax(null, { params: new URLSearchParams(window.location.search), historyMode: 'none' })
@@ -927,7 +927,7 @@ const scanFolderPath = computed(() => {
   return canManageCatalogue.value && path && path !== '/' ? path : ''
 })
 const scanFolderState = useFolderScan(scanFolderPath, requestToken, () => {
-  catalogueTotalCache.clear()
+  invalidateCatalogueTotals()
   const params = navigation.currentParams()
   params.delete('page')
   params.delete('cursor')
@@ -953,7 +953,7 @@ function refreshAfterDeletion(ids) {
     if (deleted.has(Number(catalogueItems[i].id))) catalogueItems.splice(i, 1)
   }
   catalogueTotalController?.abort()
-  catalogueTotalCache.clear()
+  invalidateCatalogueTotals()
   void submitFiltersAjax(null, { params, historyMode: 'replace' })
 }
 const topPagination = ref(null)
@@ -1181,7 +1181,7 @@ async function applyReviewSuggestion(item, field) {
     })
     const result = await response.json().catch(() => ({}))
     if (!response.ok || result.applied !== true) throw new Error(t('library', 'The suggested value could not be applied. Reload this queue and try again.'))
-    catalogueTotalCache.clear()
+    invalidateCatalogueTotals()
     const params = normalizedReviewParams(new URLSearchParams(window.location.search))
     params.delete('cursor')
     await submitFiltersAjax(null, { params, generation: catalogueRequest.advance(), historyMode: 'none' })
@@ -1334,6 +1334,8 @@ const catalogueTotalCache = new Map()
 let catalogueTotalController = null
 let catalogueTotalRequestKey = ''
 let catalogueTotalTimer = null
+let browseTotalWarmupTimer = null
+let browseTotalWarmupController = null
 const reviewApplyState = reactive({ busy: false, message: '', error: '' })
 
 function catalogueTotalParams() {
@@ -1345,6 +1347,40 @@ function catalogueTotalParams() {
   }
   params.sort()
   return params
+}
+
+function freshCatalogueTotal(key) {
+  const cached = catalogueTotalCache.get(key)
+  return cached && Date.now() - cached.at < 15000 ? cached : null
+}
+
+function cancelBrowseTotalWarmup() {
+  window.clearTimeout(browseTotalWarmupTimer)
+  browseTotalWarmupController?.abort()
+  browseTotalWarmupController = null
+}
+
+function invalidateCatalogueTotals() {
+  catalogueTotalCache.clear()
+  cancelBrowseTotalWarmup()
+}
+
+function scheduleBrowseTotalWarmup() {
+  if (catalogueState.sharedCatalogue || !pagination.value.totalPending || !catalogueTotalParams().size) return
+  // After a sustained filtered view, prepare the reset count within the same
+  // short cache window used for other counts. Keep it off the result request.
+  browseTotalWarmupTimer = window.setTimeout(async () => {
+    if (!pagination.value.totalPending) return
+    const cached = freshCatalogueTotal('')
+    if (cached && Date.now() - cached.at < 5000) return
+    const controller = new AbortController()
+    browseTotalWarmupController = controller
+    try {
+      const total = await fetchCatalogueTotal(new URLSearchParams(), controller.signal)
+      if (!controller.signal.aborted) catalogueTotalCache.set('', { total, at: Date.now() })
+    } catch { /* A reset can fetch its own total when the warmup fails. */ }
+    finally { if (browseTotalWarmupController === controller) browseTotalWarmupController = null }
+  }, 4000)
 }
 
 async function fetchCatalogueTotal(params, signal) {
@@ -1367,8 +1403,7 @@ function prefetchCommonCatalogueTotal(params, signal) {
   if ([...scope.keys()].some(key => key !== 'shelf' && key !== 'format')) return null
   scope.sort()
   const key = scope.toString()
-  const cached = catalogueTotalCache.get(key)
-  if ((cached && Date.now() - cached.at < 15000) || (catalogueTotalController && catalogueTotalRequestKey === key)) return null
+  if (freshCatalogueTotal(key) || (catalogueTotalController && catalogueTotalRequestKey === key)) return null
   return fetchCatalogueTotal(scope, signal).then(total => {
     if (!signal.aborted) catalogueTotalCache.set(key, { total, at: Date.now() })
   }).catch(() => { /* The regular count request can retry. */ })
@@ -1378,8 +1413,8 @@ async function hydrateCatalogueTotal(force = false) {
   if (catalogueState.sharedCatalogue || isHome.value || isStatistics.value || isShelves.value || pagination.value.total !== null && !force) return
   const params = catalogueTotalParams()
   const key = params.toString()
-  const cached = catalogueTotalCache.get(key)
-  if (!force && cached && Date.now() - cached.at < 15000) {
+  const cached = freshCatalogueTotal(key)
+  if (!force && cached) {
     catalogueState.cataloguePagination.total = cached.total
     catalogueState.cataloguePagination.totalPending = false
     catalogueTotalState.error = ''
@@ -1689,8 +1724,9 @@ async function submitFiltersAjax(event, scheduled = null) {
     submitCapturedFilterFallback(params, catalogueRootUrl.value)
     return
   }
+  cancelBrowseTotalWarmup()
   const requestParams = new URLSearchParams(params)
-  if (scheduled?.clearingFilters && !catalogueState.sharedCatalogue) requestParams.set('includeTotal', '1')
+  if (scheduled?.clearingFilters && !catalogueState.sharedCatalogue && !freshCatalogueTotal('')) requestParams.set('includeTotal', '1')
   const query = requestParams.toString()
   const endpointQuery = query ? `?${query}` : ''
   const requestedReviewDestination = hasCanonicalReviewDestination(params)
@@ -1723,13 +1759,17 @@ async function submitFiltersAjax(event, scheduled = null) {
     const nextState = await response.json()
     if (!catalogueRequest.isCurrent(generation)) return
     applyCatalogueState(nextState)
-    if (prefetchedTotal) {
+    if (scheduled?.clearingFilters && !catalogueState.sharedCatalogue) {
+      if (pagination.value.total === null) void hydrateCatalogueTotal()
+      else catalogueTotalCache.set('', { total: pagination.value.total, at: Date.now() })
+    } else if (prefetchedTotal) {
       void prefetchedTotal.then(() => {
         if (catalogueRequest.isCurrent(generation)) void hydrateCatalogueTotal()
       })
     } else {
       scheduleCatalogueTotal()
     }
+    if (!requestedReviewDestination) scheduleBrowseTotalWarmup()
     void hydrateReviewCounts()
     catalogueRequestState.completed = true
     if (historyMode !== 'none') {
@@ -2326,6 +2366,7 @@ onBeforeUnmount(() => {
   subjectSuggestionController?.abort()
   yearSuggestionController?.abort()
   catalogueRequest.advance()
+  cancelBrowseTotalWarmup()
   if (initialAuxiliaryHydrationFrame !== null) window.cancelAnimationFrame(initialAuxiliaryHydrationFrame)
   initialAuxiliaryHydrationFrame = null
   initialAuxiliaryHydrationController?.abort()
