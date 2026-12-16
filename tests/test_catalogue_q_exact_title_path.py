@@ -20,7 +20,7 @@ def test_q_filter_uses_indexed_exact_title_candidates_before_broad_scan():
     candidates = method_body(
         source,
         "private function exactTitleCandidateIds(",
-        "private function applyCatalogueFilters",
+        "private function matchingAuthorIds",
     )
 
     assert "$exactTitleItemIds = $this->exactTitleCandidateIds($userId, $query, $window)" in filters
@@ -59,7 +59,7 @@ def test_exact_title_fast_path_only_applies_to_specific_queries():
     candidates = method_body(
         source,
         "private function exactTitleCandidateIds(",
-        "private function applyCatalogueFilters",
+        "private function matchingAuthorIds",
     )
 
     assert "mb_strlen($query) < 4" in candidates
