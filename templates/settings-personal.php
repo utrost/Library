@@ -393,6 +393,30 @@ $scanStates = [
         <?php endif; ?>
     </details>
 
+    <?php if (!empty($_['comicVineEnabled']) || !empty($_['comicVineConfigured'])): ?>
+        <section id="library-comicvine-key" class="library-panel">
+            <h2><?php p($l->t('Personal Comic Vine key')); ?></h2>
+            <p><?php p($l->t('For non-commercial use. A search sends the series name or the selected run and issue number to Comic Vine.')); ?>
+                <a href="https://comicvine.gamespot.com/api/" rel="noreferrer"><?php p($l->t('Comic Vine API terms and key')); ?></a></p>
+            <?php if (filter_input(INPUT_GET, 'comicVineKey') === 'error'): ?><p role="alert"><?php p($l->t('The key could not be updated.')); ?></p><?php endif; ?>
+            <?php if ($_['comicVineEnabled']): ?>
+                <form method="post" action="<?php p($_['comicVineKeyUrl']); ?>">
+                    <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
+                    <input type="hidden" name="action" value="store">
+                    <label><?php p($l->t('Personal Comic Vine key')); ?><input type="password" name="apiKey" maxlength="128" autocomplete="new-password" required></label>
+                    <button type="submit"><?php p($_['comicVineConfigured'] ? $l->t('Replace key') : $l->t('Store key')); ?></button>
+                </form>
+            <?php endif; ?>
+            <?php if ($_['comicVineConfigured']): ?>
+                <form method="post" action="<?php p($_['comicVineKeyUrl']); ?>">
+                    <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
+                    <input type="hidden" name="action" value="remove">
+                    <button type="submit"><?php p($l->t('Remove key')); ?></button>
+                </form>
+            <?php endif; ?>
+        </section>
+    <?php endif; ?>
+
     <?php if (!empty($_['readingApps'])): ?>
         <?php (static function (array $_, $l): void { include __DIR__ . '/settings-reading-apps.php'; })($_['readingApps'], $l); ?>
     <?php endif; ?>

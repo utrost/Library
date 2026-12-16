@@ -32,6 +32,7 @@ final class Admin implements ISettings {
             'saveUrl' => $this->urls->linkToRoute('library.thumbnail_settings.save'),
             'usage' => $this->usage->report(),
             'testUrl' => $this->urls->linkToRoute('library.provider_settings.test'),
+            'comicVineEnabled' => $this->config->getAppValue('library', 'comicvine_enabled', 'no') === 'yes',
             'providerSaveUrl' => $this->urls->linkToRoute('library.provider_settings.save'),
             'providerResult' => in_array($result, ['saved', 'invalid-key', 'invalid-request', 'test-ok', 'test-failed', 'rate-limited'], true) ? $result : '',
             'openLibraryEnabled' => $this->config->getAppValue('library', 'openlibrary_lookup_enabled', 'yes') === 'yes',

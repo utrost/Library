@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0-rc.3
+
+- Compare an owned comic with a credited Comic Vine reference from Book details. Administrators can enable personal, non-commercial lookup.
+
 ## 0.6.0-rc.2
 
 - Search private annotations across books from Home, reopen a saved passage, and export matches as Markdown, CSV or JSON.

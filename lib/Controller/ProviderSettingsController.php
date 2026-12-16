@@ -17,13 +17,14 @@ final class ProviderSettingsController extends Controller {
     }
 
     public function save(): RedirectResponse {
+        $comicVine = $this->request->getParam('comicVineEnabled');
         $openLibrary = $this->request->getParam('openLibraryEnabled');
         $googleBooks = $this->request->getParam('googleBooksEnabled');
         $loc = $this->request->getParam('locEnabled');
         $dnb = $this->request->getParam('dnbEnabled');
         $removeKey = $this->request->getParam('removeGoogleBooksKey');
         $submittedKey = $this->request->getParam('googleBooksApiKey', '');
-        foreach ([$openLibrary, $googleBooks, $dnb, $loc, $removeKey] as $checkbox) {
+        foreach ([$comicVine, $openLibrary, $googleBooks, $dnb, $loc, $removeKey] as $checkbox) {
             if ($checkbox !== null && $checkbox !== '1') {
                 return $this->redirectWithResult('invalid-request');
             }
@@ -47,6 +48,7 @@ final class ProviderSettingsController extends Controller {
             $budgets[$provider] = (string)(int)$value;
         }
         foreach ($budgets as $provider=>$value) $this->config->setAppValue('library',$provider.'_daily_budget',$value);
+        $this->config->setAppValue('library', 'comicvine_enabled', $comicVine === '1' ? 'yes' : 'no');
         $this->config->setAppValue('library', 'openlibrary_lookup_enabled', $openLibrary === '1' ? 'yes' : 'no');
         $this->config->setAppValue('library', 'google_books_lookup_enabled', $googleBooks === '1' ? 'yes' : 'no');
         $this->config->setAppValue('library', 'dnb_lookup_enabled', $dnb === '1' ? 'yes' : 'no');
