@@ -10,11 +10,11 @@ def read(path: str) -> str:
 
 def test_batch_ui_is_selection_gated_and_posts_explicit_ids():
     app = read("src/App.vue")
-    assert 'v-if="canManageSelection && selectedItemIds.length && selectedBatchAction"' in app
+    assert 'showCatalogueActions && selectedBatchAction && (selectedItemIds.length || selectedBatchAction ===' in app
     assert 'aria-live="polite"' in app
     assert 'type="checkbox"' in app
     assert 'selectVisibleItems' in app
-    assert '@click="clearSelection"' in app
+    assert '@click="clearCatalogueSelection"' in app
 
 
 def test_catalogue_batch_controllers_fail_closed_on_explicit_ids():

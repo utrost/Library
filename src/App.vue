@@ -90,10 +90,10 @@ function closeBatchLookup() {
   void submitFiltersAjax(null, { params: new URLSearchParams(window.location.search), historyMode: 'none' })
 }
 function openShelfAction(action, shelf, trigger) {
-  actionScope.value = { shelf: shelf.label, ids: [], filters: { ocrRootId: shelf.rootId }, chips: [] }
+  actionScope.value = { shelf: shelf.label || shelf.path, ids: [], filters: { ocrRootId: shelf.rootId }, chips: [] }
   actionTrigger = trigger
   if (action === 'lookup') {
-    lookupShelf.value = shelf.label
+    lookupShelf.value = actionScope.value.shelf
     lookupShelfRoot.value = shelf.rootId
     batchLookupOpen.value = true
   } else {
@@ -3051,7 +3051,7 @@ async function toggleStar(item, event) {
       </template>
     </div>
 
-    <section v-if="showCatalogueActions && selectedBatchAction" class="library-selection-action library-list-selection" aria-labelledby="library-selection-action-heading" @submit.capture="appendSelectedItemIds" @keydown.esc.stop="switchBatchAction('')">
+    <section v-if="showCatalogueActions && selectedBatchAction && (selectedItemIds.length || selectedBatchAction === 'sync-edits')" class="library-selection-action library-list-selection" aria-labelledby="library-selection-action-heading" @submit.capture="appendSelectedItemIds" @keydown.esc.stop="switchBatchAction('')">
         <h3 id="library-selection-action-heading" tabindex="-1">{{ selectedItemIds.length
           ? n('library', '%n publication selected', '%n publications selected', selectedItemIds.length)
           : t('library', 'All matching publications ({count})', { count: pagination.total }) }}</h3>

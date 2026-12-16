@@ -14,22 +14,21 @@ for (const suffix of ['', ' @mobile']) {
     const seeded = JSON.parse(fixture('seed'))
     await login(page)
     await page.goto('/apps/library/?' + new URLSearchParams({ folder: seeded.folder }))
-    const menu = page.getByRole('button', { name: 'Folder actions', exact: true })
-    const scan = page.getByRole('menuitem', { name: 'Rescan this folder', exact: true })
+    const menu = page.getByRole('button', { name: 'Result actions', exact: true })
+    const scan = page.getByRole('button', { name: 'Rescan this folder', exact: true })
     const status = page.locator('.library-folder-scan')
     await expect(menu).toBeVisible()
     await menu.focus()
     await page.keyboard.press('Enter')
-    await expect(scan).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Edit subjects…' })).toBeVisible()
     await page.keyboard.press('ArrowDown')
-    await expect(scan).toBeFocused()
+    await expect(page.getByRole('menuitem', { name: 'Edit subjects…' })).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(menu).toBeFocused()
-    await expect(scan).toBeHidden()
+    await expect(scan).toBeVisible()
 
     async function queue() {
       await expect(page.locator('#library-catalogue')).toHaveAttribute('aria-busy', 'false')
-      if (await menu.getAttribute('aria-expanded') !== 'true') await menu.click()
       await expect(scan).toBeEnabled()
       const [queued] = await Promise.all([
         page.waitForResponse(r => r.url().endsWith('/scan/folder') && r.request().method() === 'POST'),

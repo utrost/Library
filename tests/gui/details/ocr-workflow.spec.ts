@@ -9,7 +9,7 @@ for (const suffix of ['', ' @mobile']) {
     const fixture = JSON.parse(execFileSync('docker', ['exec', '-u', 'www-data', container, 'cat', '/tmp/ocr-browser-fixture.json'], { encoding: 'utf8' }))
     await login(page, fixture.user, fixture.password)
     await page.goto('/apps/library/?ocrDispatch=unsent')
-    await page.getByRole('button', { name: 'Catalogue actions' }).click()
+    await page.getByRole('button', { name: 'Result actions' }).click()
     await page.getByRole('menuitem', { name: 'PDF OCR', exact: true }).click()
     const workbench = page.locator('.library-ocr')
     await workbench.getByRole('button', { name: 'Review selection' }).click()
