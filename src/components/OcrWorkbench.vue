@@ -4,7 +4,7 @@ import { generateUrl } from '@nextcloud/router'
 import { n, t } from '@nextcloud/l10n'
 import { confirmAction } from '../confirm-action.js'
 
-const props=defineProps({ bookId:[String,Number], itemIds:{type:Array,default:()=>[]}, filters:Object, shelfDispatch:Boolean, requestToken:String })
+const props=defineProps({ bookId:[String,Number], itemIds:{type:Array,default:()=>[]}, filters:Object, shelfDispatch:Boolean, lockedScope:Boolean, requestToken:String })
 const emit=defineEmits(['close','copy-updated'])
 const opened=ref(!props.bookId), busy=ref(false), error=ref(''), detail=ref(null), recent=ref([]), batch=ref(null)
 const selection=ref(null), scope=ref(props.itemIds.length?'selected':'matching'), path=ref(''), language=ref('')
@@ -68,7 +68,13 @@ async function initialize() {
 function toggle(e) {opened.value=e.target.open;if(opened.value) run(initialize)}
 onMounted(()=>{if(opened.value)run(initialize);timer=setInterval(()=>{if(opened.value && !document.hidden && (batch.value?.counts.pending || batch.value?.counts.sent || batch.value?.counts.keeping || batch.value?.counts.replacing) && !busy.value)run(refresh)},5000)})
 onBeforeUnmount(()=>clearInterval(timer))
-async function prepare(){selection.value=props.bookId?[Number(props.bookId)]:scope.value==='selected'?[...props.itemIds]:(await api('matching',props.filters)).ids}
+async function prepare() {
+  if (props.bookId) {
+    selection.value = [Number(props.bookId)]
+    return
+  }
+  selection.value = (await api('matching', scope.value === 'selected' ? { itemIds: props.itemIds } : props.filters)).ids
+}
 async function start(action){batch.value=await api('start',{action,ids:action==='export-needed'?shelfIds.value:selection.value,path:path.value,language:language.value});page.value=1;selection.value=null;shelfIds.value=null;review.value=null;await refresh()}
 async function show(id,n=1){page.value=n;review.value=null;batch.value=await api('show',{batch:id,page:n})}
 async function queueReady(action) {
@@ -101,6 +107,7 @@ async function decide(row,action){
 <details class="library-full-details-card library-ocr" :open="opened" @toggle="toggle">
   <summary>{{ t('library','PDF OCR') }}</summary>
   <section v-if="opened" :aria-busy="busy">
+    <slot name="scope" />
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="busy" role="status">{{ t('library','Updating…') }}</p>
     <template v-if="detail">
@@ -110,10 +117,10 @@ async function decide(row,action){
       <button v-for="choice in ['needs_ocr','looks_usable']" :key="choice" type="button" :disabled="busy" @click="run(async()=>{ detail=await api('mark',{item:Number(bookId),etag:detail.etag,quality:choice}) })">{{ t('library','Mark as') }} {{ labels[choice] }}</button>
       <p v-for="r in detail.history" :key="r.id"><button type="button" @click="run(()=>show(r.batch))">{{ labels[r.status] }} · {{ new Date(Number(r.created)*1000).toLocaleString() }}</button></p>
     </template>
-    <label v-if="!bookId && shelfIds===null">{{ t('library','Selection') }}
+    <label v-if="!bookId && !shelfDispatch && !lockedScope">{{ t('library','Selection') }}
       <select v-model="scope" @change="selection=null"><option value="selected">{{ t('library','Selected books') }} ({{ itemIds.length }})</option><option value="matching">{{ t('library','All matching PDFs') }}</option></select>
     </label>
-    <button v-if="shelfIds===null" type="button" :disabled="busy" @click="run(prepare)">{{ t('library','Review selection') }}</button>
+    <button v-if="!shelfDispatch && shelfIds===null" type="button" :disabled="busy" @click="run(prepare)">{{ t('library','Review selection') }}</button>
     <div v-if="selection || shelfIds">
       <p v-if="selection">{{ t('library','Books in selection') }}: {{ selection.length }}</p>
       <button v-if="selection" type="button" :disabled="busy || !selection.length" @click="run(()=>start('assess'))">{{ t('library','Check PDF text quality') }}</button>

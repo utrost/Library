@@ -3,7 +3,7 @@ import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { generateUrl } from '@nextcloud/router'
 import { t } from '@nextcloud/l10n'
 
-const props = defineProps({ itemIds: Array, filters: Object, reviewed: {type:Array, default:()=>[]}, requestToken: String })
+const props = defineProps({ itemIds: Array, filters: Object, lockedScope: Boolean, reviewed: {type:Array, default:()=>[]}, requestToken: String })
 const emit = defineEmits(['close'])
 const roots = ref([]), rootId = ref(0), path = ref(''), folders = ref([]), writable = ref(false)
 const recent = ref([]), job = ref(null), createFolder = ref(false), newName = ref('')
@@ -164,6 +164,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer) })
   <main class="filing">
     <button type="button" @click="close">{{ t('library','Back to catalogue') }}</button>
     <h2>{{ t('library','Move to shelf or folder') }}</h2>
+    <slot name="scope" />
     <p v-if="error" role="alert">{{ error }}</p>
     <section v-if="!job && reviewed.length">
       <h3>{{ t('library','File reviewed books shown') }}</h3>
@@ -179,7 +180,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer) })
       <button type="button" :disabled="busy || !reviewed.some(row => target(row))" @click="previewReviewed">{{ t('library','Preview move') }}</button>
     </section>
     <template v-else-if="!job">
-      <label>{{ t('library','Books to move') }}
+      <label v-if="!lockedScope">{{ t('library','Books to move') }}
         <select v-model="scope" :disabled="busy">
           <option v-if="itemIds.length" value="selected">{{ t('library','Selected books ({count})',{count:itemIds.length}) }}</option>
           <option value="matching">{{ t('library','All books matching this search') }}</option>

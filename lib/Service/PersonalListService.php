@@ -80,11 +80,17 @@ final class PersonalListService {
     }
 
     public function createWithBook(string $userId, string $name, string $description, int $itemId): array {
+        return $this->createWithBooks($userId, $name, $description, [$itemId]);
+    }
+
+    public function createWithBooks(string $userId, string $name, string $description, mixed $selected): array {
+        if (!is_array($selected) || count($selected) > self::BATCH_LIMIT) throw new \InvalidArgumentException('selection_limit');
+        $ids = SelectedItemIds::parse($selected);
         $this->db->beginTransaction();
         try {
             $list = $this->create($userId, $name, $description);
-            $result = $this->add($userId, $list['id'], $list['revision'], [$itemId]);
-            if ($result['added'] !== 1) throw new \OutOfBoundsException('book_unavailable');
+            $result = $this->add($userId, $list['id'], $list['revision'], $ids);
+            if ($result['added'] !== count($ids)) throw new \OutOfBoundsException('book_unavailable');
             $created = $this->find($userId, $list['id']);
             $this->db->commit();
             return $created;
