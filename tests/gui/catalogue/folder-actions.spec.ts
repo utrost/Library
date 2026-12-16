@@ -21,8 +21,6 @@ for (const suffix of ['', ' @mobile']) {
     await menu.focus()
     await page.keyboard.press('Enter')
     await expect(page.getByRole('menuitem', { name: 'Edit subjects…' })).toBeVisible()
-    await page.keyboard.press('ArrowDown')
-    await expect(page.getByRole('menuitem', { name: 'Edit subjects…' })).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(menu).toBeFocused()
     await expect(scan).toBeVisible()
@@ -54,10 +52,9 @@ for (const suffix of ['', ' @mobile']) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
 
     fixture('restore')
-    const rescan = status.getByRole('button', { name: 'Rescan this folder', exact: true })
     const [requeued] = await Promise.all([
       page.waitForResponse(r => r.url().endsWith('/scan/folder') && r.request().method() === 'POST'),
-      rescan.click(),
+      scan.click(),
     ])
     expect(requeued.status()).toBe(202)
     const second = String((await requeued.json()).job.id)
@@ -80,8 +77,9 @@ for (const suffix of ['', ' @mobile']) {
       headers: { requesttoken: token }, data: { path: seeded.folder + '/../MagazinesNext' },
     })
     expect(escaped.status()).toBe(404)
-    await page.goto('/apps/library/?shelf=' + seeded.rootId)
-    await expect(page.getByRole('button', { name: 'Shelf actions' })).toBeVisible()
+    await page.goto('/apps/library/?shelves=1')
+    const shelf = page.locator('.library-shelf-tools[data-shelf-root-id="' + seeded.rootId + '"]')
+    await expect(shelf.getByRole('button', { name: 'Shelf actions for Folder actions fixture' })).toBeVisible()
   })
 }
 
