@@ -10,6 +10,7 @@ use OCA\Library\AppInfo\Application;
 use OCA\Library\Exception\BatchLimitExceededException;
 use OCA\Library\Exception\MetadataConflictException;
 use OCA\Library\Service\ItemService;
+use OCA\Library\Service\ComicVineReview;
 use OCA\Library\Service\SelectedItemIds;
 use OCA\Library\Service\SafeDiagnostics;
 use OCA\Library\Service\SecurityAuditLogger;
@@ -200,11 +201,19 @@ final class ItemController extends Controller {
                 if (!is_string($rawApproval) || strlen($rawApproval)>4096) throw new \InvalidArgumentException('lookup_approval');
                 $reviewRevision = $this->request->getParam('reviewRevision');
                 if ($reviewRevision !== null && !is_string($reviewRevision)) throw new \InvalidArgumentException('review_revision');
-                if ($rawApproval!=='') {
-                    $approval=json_decode($rawApproval,true);
-                    if (!is_array($approval)) throw new \InvalidArgumentException('lookup_approval');
+                $approval = $rawApproval === '' ? [] : json_decode($rawApproval, true);
+                if (!is_array($approval)) throw new \InvalidArgumentException('lookup_approval');
+                if ($rawApproval !== '' && !array_key_exists('comicVineToken', $approval)) {
                     $savedReviewRevision = ($this->lookups ?? \OC::$server->get(\OCA\Library\Service\MetadataBatchService::class))->saveEditor($user->getUID(),$itemId,$approval,$draft,$revision,$links,$reviewRevision, $usePreference, $fileSyncStatus);
                 } else {
+                    $sources = null;
+                    $historySource = [];
+                    if (array_key_exists('comicVineToken', $approval)) {
+                        if ($links === null) throw new \InvalidArgumentException('editor_links');
+                        [$sources, $historySource] = \OCP\Server::get(ComicVineReview::class)->accept(
+                            $user->getUID(), $itemId, $revision, $approval, $draft, $links
+                        );
+                    }
                     $afterSave = $queueFileSync ? function (array $before, array $after) use ($user, $itemId, &$fileSyncStatus): void {
                         $sync = $this->fileSync ??= \OC::$server->get(\OCA\Library\Service\FileSyncRuns::class);
                         try {
@@ -213,7 +222,7 @@ final class ItemController extends Controller {
                             $fileSyncStatus = 'unavailable';
                         }
                     } : null;
-                    $saved = $this->itemService->updateItem($user->getUID(), $itemId, $draft, $revision, $links, reviewRevision: $reviewRevision, afterSave: $afterSave);
+                    $saved = $this->itemService->updateItem($user->getUID(), $itemId, $draft, $revision, $links, $sources, reviewRevision: $reviewRevision, afterSave: $afterSave, historySource: $historySource);
                     $savedReviewRevision = $saved ? \OCA\Library\Service\CurationInboxService::revision($saved) : null;
                 }
             } catch (\OutOfBoundsException $e) {

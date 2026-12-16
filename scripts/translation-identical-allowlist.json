@@ -1,4 +1,5 @@
 {
+  "Comic Vine": "Provider brand name is identical in all locales.",
   "ASIN": "Amazon identifier scheme code is literal across locales.",
   "DELETE": "Controller-required technical confirmation token; must remain literal in every locale.",
   "GGKEY": "Google Books identifier scheme code is literal across locales.",

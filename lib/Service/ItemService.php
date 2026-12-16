@@ -498,7 +498,7 @@ final class ItemService {
             if (in_array('series', $changedFields, true) || in_array('seriesNumber', $changedFields, true)) $qb->set('series_sync_status', $qb->createNamedParameter(SeriesStorageService::PENDING, IQueryBuilder::PARAM_INT));
             $qb->executeStatement();
 
-            if ($editorLinks !== null) $this->applyEditorLinks($userId, $itemId, $existing, $editorLinks);
+            if ($editorLinks !== null) $this->applyEditorLinks($userId, $itemId, $existing, $editorLinks, isset($historySource['comicVineUrl']));
 
             $this->refreshReviewFilterFlags($userId, $itemId);
             $this->refreshItemFacetIndex(
@@ -511,7 +511,7 @@ final class ItemService {
             if (in_array('identifiers', $changedFields, true)) $this->syncItemIdentifiers($userId, $itemId, $identifiers);
             $this->indexes->refreshItemSearchIndex($userId, $itemId);
             $saved = $this->findItem($userId, $itemId);
-            $historyId = $saved === null ? null : $this->changeHistory?->record($userId, $itemId, $acceptedSources !== null && $changeKind === 'manual' ? 'provider' : $changeKind, $existing, $saved, $historySource + ($acceptedSources ?? []));
+            $historyId = $saved === null ? null : $this->changeHistory?->record($userId, $itemId, $acceptedSources !== null && $changeKind === 'manual' && !isset($historySource['comicVineUrl']) ? 'provider' : $changeKind, $existing, $saved, $historySource + ($acceptedSources ?? []));
             if ($saved !== null && $afterSave !== null) $afterSave($existing, $saved + ['catalogueEventId'=>$historyId]);
             $this->db->commit();
             $this->workQueue?->indexing($userId);
@@ -529,7 +529,7 @@ final class ItemService {
     }
 
     /** Save the visible relationships with the publication fields in the same transaction. */
-    private function applyEditorLinks(string $uid, int $itemId, array $item, array $links): void {
+    private function applyEditorLinks(string $uid, int $itemId, array $item, array $links, bool $reviewedNames = false): void {
         $this->db->insertIfNotExist('*PREFIX*library_genre_tree_state',['user_id'=>$uid,'revision'=>0],['user_id']);
         $this->db->executeStatement('UPDATE *PREFIX*library_genre_tree_state SET revision=revision WHERE user_id=?',[$uid]);
         $ids = static function (mixed $value): array {
@@ -542,7 +542,22 @@ final class ItemService {
             return $result;
         };
         foreach (['beforeAuthors', 'authors', 'beforeGenres', 'genres'] as $key) if (!array_key_exists($key, $links)) throw new \InvalidArgumentException('editor_links');
-        $beforeAuthors = $ids($links['beforeAuthors']); $authors = $ids($links['authors']);
+        $beforeAuthors = $ids($links['beforeAuthors']);
+        if ($reviewedNames && is_array($links['authors']) && array_is_list($links['authors'])) {
+            $names = array_values(array_filter($links['authors'], 'is_string'));
+            if ($names !== []) {
+                if (count($links['authors']) > 128 || (int)$item['authorSyncStatus'] !== AuthorStorageService::SYNCED) {
+                    throw new MetadataConflictException('authors_not_ready');
+                }
+                $resolved = \OCP\Server::get(AuthorStorageService::class)->resolveReviewedNames($uid, $names);
+                $links['authors'] = array_values(array_unique(array_map(static fn($author) => is_string($author) ? $resolved[$author] : $author, $links['authors']), SORT_REGULAR));
+            }
+        }
+        $authors = $ids($links['authors']);
+        if ($reviewedNames && is_string($links['series'] ?? null)) {
+            if ((int)$item['seriesSyncStatus'] !== SeriesStorageService::SYNCED) throw new MetadataConflictException('series_not_ready');
+            $links['series'] = \OCP\Server::get(SeriesStorageService::class)->resolveReviewedName($uid, $links['series']);
+        }
         $beforeGenres = $ids($links['beforeGenres']); $genres = $ids($links['genres']);
         foreach (['beforeSeries', 'series'] as $key) if (!array_key_exists($key, $links) || (!is_int($links[$key]) && $links[$key] !== null) || ($links[$key] !== null && ($links[$key] < 1 || $links[$key] > 2147483647))) throw new \InvalidArgumentException('editor_links');
         foreach (['beforePart', 'part'] as $key) if (!array_key_exists($key, $links) || !is_string($links[$key]) || mb_strlen($links[$key]) > 64) throw new \InvalidArgumentException('editor_links');
