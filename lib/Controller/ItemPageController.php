@@ -124,6 +124,7 @@ final class ItemPageController extends Controller {
             'comicVine' => $this->comicVine !== null && \OCA\Library\Service\ComicVineReference::eligible($item)
                 ? ['enabled' => $comicVineEnabled,
                     'configured' => $comicVineEnabled && $this->comicVine->configured($user->getUID()),
+                    'defaults' => \OCA\Library\Service\ComicVineReference::lookupDefaults($item),
                     'url' => $this->urlGenerator->linkToRoute('library.comic_vine.lookup', ['itemId' => $id]),
                     'settings' => $this->urlGenerator->linkToRoute('settings.PersonalSettings.index', ['section' => 'library']) . '#library-comicvine-key']
                 : null,

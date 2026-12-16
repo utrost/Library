@@ -38,13 +38,16 @@ final class FixtureClient extends \OC\Http\Client\Client implements IClientServi
         verify($options['stream'] && !$options['allow_redirects'] && !$options['http_errors'] && isset($q['api_key']), 'bounded authenticated transport');
         $status = 200; $code = 1; $rows = []; $total = 0; $headers = [];
         if ($uri === 'https://comicvine.gamespot.com/api/search/') {
-            verify($q['resources'] === 'volume', 'volume search');
+            verify($q['resources'] === 'volume' && !isset($q['offset']), 'volume search uses pages');
             switch ($q['query']) {
                 case 'Meridian':
-                    $total = 3;
-                    foreach ($q['offset'] === 0 ? [1970,2020] : [2024] as $year) {
+                    $total = 11;
+                    foreach (($q['page'] ?? 1) === 1 ? [1970,2020] : [2024] as $year) {
+                        $cover = $year === 1970 ? 'https://comicvine.gamespot.com/a/uploads/scale_small/1/1/meridian.jpg'
+                            : 'https://other.invalid/a/uploads/scale_small/1/1/meridian.jpg';
                         $rows[] = ['id'=>$year, 'name'=>'Meridian', 'start_year'=>(string)$year, 'publisher'=>['name'=>'Reference Press'],
-                            'site_detail_url'=>"https://comicvine.gamespot.com/meridian/4050-$year/", 'description'=>'omitted synopsis'];
+                            'site_detail_url'=>"https://comicvine.gamespot.com/meridian/4050-$year/", 'description'=>'omitted synopsis',
+                            'image'=>['small_url'=>$cover]];
                     }
                     break;
                 case 'invalid': $code = 100; break;
@@ -55,10 +58,12 @@ final class FixtureClient extends \OC\Http\Client\Client implements IClientServi
         } else {
             verify($uri === 'https://comicvine.gamespot.com/api/issues/', 'fixed issue endpoint');
             verify($q['filter'] === 'volume:1970' || str_starts_with($q['filter'], 'volume:1970,issue_number:'), 'issue scoped to chosen volume');
+            verify(isset($q['offset']) && !isset($q['page']), 'issue listings use offsets');
             $number = $q['filter'] === 'volume:1970' ? '1:2' : substr($q['filter'], strlen('volume:1970,issue_number:'));
             foreach ([61=>null,62=>'Special edition'] as $id=>$name) {
                 $rows[] = ['id'=>$id,'name'=>$name,'volume'=>['id'=>1970],'issue_number'=>$number,'cover_date'=>'1971-11','store_date'=>'1971-08-08',
-                    'site_detail_url'=>"https://comicvine.gamespot.com/meridian/4000-$id/"];
+                    'site_detail_url'=>"https://comicvine.gamespot.com/meridian/4000-$id/",
+                    'image'=>['thumb_url'=>"https://static.comicvine.com/a/uploads/scale_avatar/1/1/cover-$id.png"]];
             }
             $rows[] = array_merge($rows[0], ['volume'=>['id'=>2020]]);
             $total = count($rows);
@@ -139,7 +144,7 @@ $users = Server::get(IUserManager::class);
 if (!$users->userExists($other)) $users->createUser($other, 'Disposable-comicvine-fixture');
 $ref->changeKey($other,$key,false);
 $runs = $ref->lookup($uid,'Meridian',0,'',0);
-verify(array_column($runs['rows'],'year') === ['1970','2020'] && $runs['next'] === 2,'disambiguate runs and paginate');
+verify(array_column($runs['rows'],'year') === ['1970','2020'] && $runs['next'] === 10,'disambiguate runs and paginate');
 verify($ref->lookup($uid,'Meridian',0,'',0) === $runs && $client->calls === 1,'private cache hit');
 fails(fn()=>$ref->lookup($other,'Meridian',0,'',0),'rate_limited');
 pace();
@@ -147,7 +152,10 @@ verify($ref->lookup($other,'Meridian',0,'',0) === $runs && $client->calls === 2,
 $ref->changeKey($other,'',true);
 fails(fn()=>$ref->lookup($other,'Meridian',0,'',0),'missing_key');
 pace();
-verify($ref->lookup($uid,'Meridian',0,'',2)['rows'][0]['year'] === '2024','next page');
+$next = $ref->lookup($uid,'Meridian',0,'',$runs['next']);
+verify($next['rows'][0]['year'] === '2024' && $next['next'] === null && $client->lastQuery['page'] === 2,'next page advances even when the previous page has fewer valid rows');
+verify($runs['rows'][0]['coverUrl'] === 'https://comicvine.gamespot.com/a/uploads/scale_small/1/1/meridian.jpg'
+    && $runs['rows'][1]['coverUrl'] === null, 'only recognized source cover links are shown');
 $issues = $ref->lookup($uid,'',1970,'1/2',0);
 verify(count($issues['rows']) === 2 && $issues['rows'][0]['name'] === '' && $issues['rows'][1]['storeDate'] === '1971-08-08','unnamed and multiple issues and store date');
 pace();
@@ -198,6 +206,19 @@ $ref->changeKey($other,'',true);
 foreach (['cbz','cbr','cb7'] as $ext) verify(ComicVineReference::eligible(['extension'=>$ext]),'comic archive eligibility');
 verify(ComicVineReference::eligible(['extension'=>'pdf','publicationType'=>'comic']), 'classified comic');
 verify(!ComicVineReference::eligible(['extension'=>'epub','publicationType'=>'book']), 'other publication');
+
+foreach ([
+    [['cachedPath'=>'/Comics/Meridian #001A (1971) (Scan team).cbz'], 'Meridian', '1A'],
+    [['cachedPath'=>'/Magazines/Galaxy 2nd Series v02n02 [1995 03.IDHHB] (dtsg0318).cbr'], 'Galaxy 2nd Series', '2'],
+    [['title'=>'Meridian 012 (1971)'], 'Meridian', '12'],
+    [['cachedPath'=>'/Comics/Tintin 010 - The Shooting Star.cbz'], 'Tintin', '10'],
+    [['title'=>'Meridian (2024)'], '', ''],
+    [['title'=>'Meridian Volume 3'], '', ''],
+    [['cachedPath'=>'/Comics/Other Comic #012.cbz','canonicalSeries'=>[['name'=>'Meridian','part'=>'6']],'printedIssue'=>'0'], 'Meridian', '0'],
+    [['title'=>'Meridian #03', 'series'=>'Catalogue title', 'subtitle'=>'#1/2'], 'Catalogue title', '1/2'],
+] as [$item, $series, $number]) {
+    verify(ComicVineReference::lookupDefaults($item) === ['series'=>$series, 'number'=>$number], 'comic lookup defaults');
+}
 
 $folder = $home->newFolder('Comic Vine fixture '.bin2hex(random_bytes(4)));
 $temp = tempnam(sys_get_temp_dir(),'cv');
