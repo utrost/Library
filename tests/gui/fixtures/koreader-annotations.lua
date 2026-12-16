@@ -24,11 +24,13 @@ local installed = assert(plugins:getPluginInstance("library-annotations"), "expe
 local menu = {}
 installed:addToMainMenu(menu)
 assert(menu.library_annotations and menu.library_annotations.callback)
+local requestSent
 local sync = dofile(os.getenv("LIBRARY_KOREADER_PLUGIN") .. "/sync.lua"):new(reader, function(digest, body)
     local transport = dofile(os.getenv("LIBRARY_KOREADER_PLUGIN") .. "/transport.lua")
     local snapshot, code = transport.request(input.settings, digest, body)
     if input.action == "lost" and body.changes then
         assert(snapshot, "expected committed request before simulated response loss")
+        requestSent = body
         return nil, 0
     end
     return snapshot, code
@@ -70,4 +72,4 @@ for _, item in ipairs(reader.annotation.annotations) do
     }
 end
 reader:saveSettings()
-print("LIBRARY-RESULT " .. json.encode({entries=entries, outcome=outcome, status=status}))
+print("LIBRARY-RESULT " .. json.encode({entries=entries, outcome=outcome, status=status, sent=requestSent}))
