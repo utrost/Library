@@ -49,6 +49,7 @@ OC.L10N.register(
         "Try again in {seconds} seconds.": "Versuchen Sie es in {seconds} Sekunden erneut.",
         "Unnamed issue": "Heft ohne Titel",
         "View on Comic Vine": "Bei Comic Vine ansehen",
+        "View cover": "Cover ansehen",
         "Comic Vine API terms and key": "Comic-Vine-API-Bedingungen und Schlüssel",
         "Personal Comic Vine key": "Persönlicher Comic-Vine-Schlüssel",
         "Remove key": "Schlüssel entfernen",

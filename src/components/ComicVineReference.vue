@@ -1,11 +1,18 @@
 <script setup>
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { t } from '@nextcloud/l10n'
 
 const props = defineProps({ item: Object, options: Object, requestToken: String })
 const localSeries = computed(() => props.item.canonicalSeries?.[0]?.name || props.item.series || props.item.publication || '')
 const localNumber = computed(() => props.item.printedIssue || props.item.canonicalSeries?.[0]?.part || props.item.seriesNumber || '')
-const series = ref(localSeries.value), number = ref(String(localNumber.value))
+const series = ref(props.options.defaults?.series ?? localSeries.value)
+const number = ref(props.options.defaults?.number ?? String(localNumber.value))
+let seriesEdited = false
+let numberEdited = false
+watch(() => props.options.defaults, defaults => {
+  if (!seriesEdited) series.value = defaults?.series ?? localSeries.value
+  if (!numberEdited) number.value = defaults?.number ?? String(localNumber.value)
+})
 const open = ref(false), run = ref(null), issue = ref(null), results = ref(null), error = ref(''), busy = ref(false)
 const previous = ref([]), offset = ref(0)
 let request
@@ -18,7 +25,7 @@ function reset() {
   busy.value = false
   error.value = ''
 }
-onBeforeUnmount(reset)
+onBeforeUnmount(() => request?.abort())
 function toggle() {
   reset()
   run.value = null
@@ -28,13 +35,22 @@ function clearRun() {
   reset()
   run.value = null
 }
+function editSeries() {
+  seriesEdited = true
+  clearRun()
+}
+function editNumber() {
+  numberEdited = true
+  if (run.value) reset()
+}
 function changeRun() {
   clearRun()
   search()
 }
 async function search(at = 0, history = []) {
-  reset()
+  if (busy.value) return
   busy.value = true
+  error.value = ''
   const controller = new AbortController()
   request = controller
   try {
@@ -58,11 +74,14 @@ async function search(at = 0, history = []) {
     results.value = data
     offset.value = at
     previous.value = history
-    if (run.value && data.rows.length === 1 && data.next === null && at === 0) issue.value = data.rows[0]
+    issue.value = run.value && data.rows.length === 1 && data.next === null && at === 0 ? data.rows[0] : null
   } catch {
     if (!controller.signal.aborted) error.value = t('library', 'Comic Vine is unavailable.')
   } finally {
-    if (!controller.signal.aborted) busy.value = false
+    if (request === controller) {
+      request = null
+      busy.value = false
+    }
   }
 }
 function selectRun(row) {
@@ -88,10 +107,10 @@ const comparison = computed(() => issue.value ? [
       <a v-if="!options.configured" :href="options.settings">{{ t('library', 'Add your Comic Vine key in personal settings.') }}</a>
       <template v-else>
         <form @submit.prevent="search()">
-          <label>{{ t('library', 'Series') }}<input v-model="series" maxlength="200" required @input="clearRun"></label>
-          <label>{{ t('library', 'Issue number') }}<input v-model="number" maxlength="64" :required="!!run" @input="run && reset()"></label>
+          <label>{{ t('library', 'Series') }}<input v-model="series" maxlength="200" required @input="editSeries"></label>
+          <label>{{ t('library', 'Issue number') }}<input v-model="number" maxlength="64" :required="!!run" @input="editNumber"></label>
           <button type="submit" :disabled="busy || !series.trim() || (!!run && !number.trim())">{{ run ? t('library', 'Find issue') : t('library', 'Find series') }}</button>
-          <button v-if="run" type="button" @click="changeRun">{{ t('library', 'Choose another run') }}</button>
+          <button v-if="run" type="button" :disabled="busy" @click="changeRun">{{ t('library', 'Choose another run') }}</button>
         </form>
         <p v-if="run"><a :href="run.url" target="_blank" rel="noreferrer">{{ run.name }} · {{ run.year || '—' }} · {{ run.publisher || '—' }}</a></p>
         <p v-if="busy" role="status">{{ t('library', 'Searching…') }}</p>
@@ -100,19 +119,31 @@ const comparison = computed(() => issue.value ? [
           <p v-if="!results.rows.length" role="status">{{ t('library', 'No matching results on this page.') }}</p>
           <template v-else-if="!issue">
             <p>{{ run ? t('library', 'Choose an issue to compare.') : t('library', 'Choose a series run.') }}</p>
-            <ul><li v-for="row in results.rows" :key="row.id">
-              <button type="button" @click="run ? issue = row : selectRun(row)">{{ row.name || t('library', 'Unnamed issue') }} · {{ run ? row.number : row.year || '—' }} · {{ run ? row.coverDate || '—' : row.publisher || '—' }}</button>
-              <a :href="row.url" target="_blank" rel="noreferrer">{{ t('library', 'View on Comic Vine') }} #{{ row.id }}</a>
-            </li></ul>
+            <ul class="comic-vine-results">
+              <li v-for="row in results.rows" :key="row.id">
+                <button type="button" :disabled="busy" @click="run ? issue = row : selectRun(row)">
+                  <template v-if="run">#{{ row.number }} · {{ row.name || t('library', 'Unnamed issue') }}</template>
+                  <template v-else>{{ row.name }} · {{ row.year || '—' }} · {{ row.publisher || '—' }}</template>
+                </button>
+                <span v-if="row.coverDate">{{ t('library', 'Cover date') }} {{ row.coverDate }}</span>
+                <span v-if="row.storeDate">{{ t('library', 'In-store date') }} {{ row.storeDate }}</span>
+                <a v-if="row.coverUrl" :href="row.coverUrl" target="_blank" rel="noreferrer">{{ t('library', 'View cover') }}</a>
+                <a :href="row.url" target="_blank" rel="noreferrer">{{ t('library', 'View on Comic Vine') }} #{{ row.id }}</a>
+              </li>
+            </ul>
           </template>
           <template v-if="issue">
             <table><thead><tr><th>{{ t('library', 'Field') }}</th><th>{{ t('library', 'Local record') }}</th><th><a :href="issue.url" target="_blank" rel="noreferrer">{{ t('library', 'View on Comic Vine') }} #{{ issue.id }}</a></th></tr></thead>
               <tbody><tr v-for="[field, local, remote] in comparison" :key="field"><th scope="row">{{ field }}</th><td>{{ local || '—' }}</td><td>{{ remote || '—' }}</td></tr></tbody>
             </table>
-            <button v-if="results.rows.length > 1" type="button" @click="issue = null">{{ t('library', 'Choose another issue') }}</button>
+            <a v-if="issue.coverUrl" :href="issue.coverUrl" target="_blank" rel="noreferrer">{{ t('library', 'View cover') }}</a>
+            <button v-if="results.rows.length > 1" type="button" :disabled="busy" @click="issue = null">{{ t('library', 'Choose another issue') }}</button>
           </template>
-          <button v-if="previous.length" type="button" @click="search(previous.at(-1), previous.slice(0, -1))">{{ t('library', 'Previous') }}</button>
-          <button v-if="results.next !== null" type="button" @click="search(results.next, [...previous, offset])">{{ t('library', 'Next') }}</button>
+          <div v-if="previous.length || results.next !== null" class="comic-vine-paging">
+            <button type="button" :disabled="busy || !previous.length" @click="search(previous.at(-1), previous.slice(0, -1))">{{ t('library', 'Previous') }}</button>
+            <span aria-live="polite">{{ t('library', 'Page {page}', { page: previous.length + 1 }) }}</span>
+            <button type="button" :disabled="busy || results.next === null" @click="search(results.next, [...previous, offset])">{{ t('library', 'Next') }}</button>
+          </div>
         </template>
       </template>
     </div>
@@ -120,7 +151,11 @@ const comparison = computed(() => issue.value ? [
 </template>
 
 <style scoped>
-.comic-vine form, .comic-vine li { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
+.comic-vine form, .comic-vine li, .comic-vine-paging { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.comic-vine form { align-items: end; }
+.comic-vine-results { padding-inline-start: 0; }
+.comic-vine li { padding-block: .4rem; border-block-end: 1px solid var(--color-border); }
+.comic-vine li span { color: var(--color-text-maxcontrast); }
 .comic-vine label { display: grid; }
 .comic-vine th, .comic-vine td { padding: .35rem .65rem; text-align: start; overflow-wrap: anywhere; }
 .comic-vine table { width: 100%; table-layout: fixed; }
