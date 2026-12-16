@@ -14,11 +14,10 @@ vi.mock('./personal-lists-api.js', () => ({ listRequest: vi.fn(async () => ({ li
 enableAutoUnmount(afterEach)
 
 // Keep the historical destination order while reading Review links from their
-// current disclosure menu. Series, Genres and the new Shared libraries link
-// have separate navigation behavior and are outside the historical set.
+// current disclosure menu. Links added since then are tested separately.
 function existingNavigationItems(wrapper) {
   const items = wrapper.findAllComponents(NcAppNavigationItem)
-    .filter(item => !['Series', 'Genres', 'Shared libraries'].includes(item.props('name')))
+    .filter(item => !['Series', 'Genres', 'Shared libraries', 'Statistics'].includes(item.props('name')))
   const tools = wrapper.findAll('.library-navigation-tools nav a')
   const badge = wrapper.find('.library-navigation-tools-count')
   const count = badge.exists() ? badge.text() : ''
@@ -1237,6 +1236,29 @@ describe('Library catalogue Vue app', () => {
       expect(destinations[3].props('active')).toBe(true)
       expect(destinations[0].props('active')).toBe(false)
     } finally { window.history.replaceState({}, '', '/') }
+  })
+
+  it('places Statistics immediately after Continue reading and activates it on the dashboard', () => {
+    const catalogueRootUrl = '/nc/index.php/apps/library/'
+    const wrapper = mount(App, {
+      props: { state: { ...state, catalogueRootUrl, surface: 'statistics' } },
+    })
+    const links = wrapper.findComponent(NcAppNavigation).findAllComponents(NcAppNavigationItem)
+    const continueIndex = links.findIndex(item => item.props('name') === 'Continue reading')
+    expect(continueIndex).toBeGreaterThanOrEqual(0)
+    const statistics = links[continueIndex + 1]
+
+    expect(statistics.props('name')).toBe('Statistics')
+    expect(statistics.props('href')).toBe(catalogueRootUrl + '?statistics=1')
+    expect(links.filter(item => item.props('active')).map(item => item.props('name'))).toEqual(['Statistics'])
+  })
+
+  it('keeps only Statistics active for a fiction genre selected from the dashboard', () => {
+    const activeFilters = { ...state.activeFilters, statistic: '["all",null]', genreId: '23' }
+    const wrapper = mount(App, { props: { state: { ...state, activeFilters } } })
+    const links = wrapper.findComponent(NcAppNavigation).findAllComponents(NcAppNavigationItem)
+
+    expect(links.filter(item => item.props('active')).map(item => item.props('name'))).toEqual(['Statistics'])
   })
 
   it('implements the catalogue shell, toolbar, card hierarchy, and selection-only batch contract', () => {
