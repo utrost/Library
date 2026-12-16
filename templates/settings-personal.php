@@ -393,29 +393,39 @@ $scanStates = [
         <?php endif; ?>
     </details>
 
-    <?php if (!empty($_['comicVineEnabled']) || !empty($_['comicVineConfigured'])): ?>
-        <section id="library-comicvine-key" class="library-panel">
-            <h2><?php p($l->t('Personal Comic Vine key')); ?></h2>
+    <?php foreach (($_['providerKeys'] ?? []) as $section => $provider): ?>
+        <?php if (!$provider['enabled'] && !$provider['configured']) continue;
+        $google = $section === 'googlebooks';
+        $label = $google ? $l->t('Google Books API key') : $l->t('Personal Comic Vine key'); ?>
+        <section id="library-<?php p($section); ?>-key" class="library-panel">
+            <h2><?php p($label); ?></h2>
+            <?php if ($google): ?>
+                <p><?php p($l->t('Google Books receives the ISBN or the title and author you search for. Library allows 1,000 requests per key per Pacific calendar day.')); ?></p>
+                <p><?php p($l->t('In your Google Cloud project, enable the Books API and create an API key.')); ?>
+                    <a href="https://developers.google.com/books/docs/v1/using" rel="noreferrer"><?php p($l->t('Google Books API guide')); ?></a> ·
+                    <a href="https://console.cloud.google.com/apis/api/books.googleapis.com/quotas" rel="noreferrer"><?php p($l->t('View project quota in Google Cloud')); ?></a></p>
+            <?php else: ?>
             <p><?php p($l->t('For non-commercial use. A search sends the series name or the selected run and issue number to Comic Vine.')); ?>
                 <a href="https://comicvine.gamespot.com/api/" rel="noreferrer"><?php p($l->t('Comic Vine API terms and key')); ?></a></p>
-            <?php if (filter_input(INPUT_GET, 'comicVineKey') === 'error'): ?><p role="alert"><?php p($l->t('The key could not be updated.')); ?></p><?php endif; ?>
-            <?php if ($_['comicVineEnabled']): ?>
-                <form method="post" action="<?php p($_['comicVineKeyUrl']); ?>">
+            <?php endif; ?>
+            <?php if (filter_input(INPUT_GET, 'providerKey') === 'error' && filter_input(INPUT_GET, 'keySection') === $section): ?><p role="alert"><?php p($l->t('The key could not be updated.')); ?></p><?php endif; ?>
+            <?php if ($provider['enabled']): ?>
+                <form method="post" action="<?php p($provider['url']); ?>">
                     <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
                     <input type="hidden" name="action" value="store">
-                    <label><?php p($l->t('Personal Comic Vine key')); ?><input type="password" name="apiKey" maxlength="128" autocomplete="new-password" required></label>
-                    <button type="submit"><?php p($_['comicVineConfigured'] ? $l->t('Replace key') : $l->t('Store key')); ?></button>
+                    <label><?php p($label); ?><input type="password" name="apiKey" maxlength="<?php p($google ? 256 : 128); ?>" autocomplete="new-password" required></label>
+                    <button type="submit"><?php p($provider['configured'] ? $l->t('Replace key') : $l->t('Store key')); ?></button>
                 </form>
             <?php endif; ?>
-            <?php if ($_['comicVineConfigured']): ?>
-                <form method="post" action="<?php p($_['comicVineKeyUrl']); ?>">
+            <?php if ($provider['configured']): ?>
+                <form method="post" action="<?php p($provider['url']); ?>">
                     <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
                     <input type="hidden" name="action" value="remove">
                     <button type="submit"><?php p($l->t('Remove key')); ?></button>
                 </form>
             <?php endif; ?>
         </section>
-    <?php endif; ?>
+    <?php endforeach; ?>
 
     <?php if (!empty($_['readingApps'])): ?>
         <?php (static function (array $_, $l): void { include __DIR__ . '/settings-reading-apps.php'; })($_['readingApps'], $l); ?>

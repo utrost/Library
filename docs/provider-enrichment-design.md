@@ -1,5 +1,8 @@
 # Provider enrichment for EPUB and PDF
 
+**Update in 0.6.0-rc.5.** Each reader now enters their own Google Books API key in **Personal settings → Library**. The instance key described below is retired.
+
+
 Design and implementation record, 2026-12-02. Start with Google Books and Library of Congress (LoC). The [existing provider contract](metadata-provider-contract.md) covers edition search, review and catalogue receipts. This design extends that workflow to portable metadata, per-book processing history and instance-wide usage accounting.
 
 ## What the reader sees

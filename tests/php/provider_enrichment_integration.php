@@ -73,13 +73,11 @@ foreach ($ids as $id) {
 $usage=Server::get(ProviderUsage::class);
 $baseline=$usage->report()['googlebooks']['today'];
 $config->setAppValue('library','googlebooks_daily_budget',(string)($baseline+1));
-$secret=Server::get(IAppConfig::class);
-$secret->setValueString('library','google_books_api_key','FixtureOnlyReplacement',false,true);
-check($secret->isSensitive('library','google_books_api_key'),'sensitive key');
-$reset('googlebooks');$client->responses=[[200,'{"kind":"books#volumes","totalItems":0}',[]]];
-$google->testConnection();$calls=$client->calls;
-$reset('googlebooks');
-try { $google->testConnection(); throw new LogicException('budget not enforced'); }
+$keys->change('google-books',$uid,'FixtureOnlyReplacement',false);
+$reset('googlebooks','FixtureOnlyReplacement');$client->responses=[[200,'{"kind":"books#volumes","totalItems":0}',[]]];
+$google->testConnection($uid);$calls=$client->calls;
+$reset('googlebooks','FixtureOnlyReplacement');
+try { $google->testConnection($uid); throw new LogicException('budget not enforced'); }
 catch (\OCA\Library\Exception\MetadataProviderRetryException $limited) { check($limited->budgetExhausted && $limited->retryAfter>0,'reset available'); }
 check($client->calls===$calls && $usage->report()['googlebooks']['today']===$baseline+1,'rotated key shares daily pool');
 $config->deleteAppValue('library','googlebooks_daily_budget');
@@ -87,7 +85,7 @@ $config->deleteAppValue('library','googlebooks_daily_budget');
 $book=(int)$ids[0];
 $job=$svc->create($uid,[$book],'googlebooks',['publisher'],'review',null,'batch','never');
 $config->setAppValue('library','googlebooks_daily_budget',(string)$usage->report()['googlebooks']['today']);
-$reset('googlebooks');$calls=$client->calls;
+$reset('googlebooks','FixtureOnlyReplacement');$calls=$client->calls;
 check($svc->advance(),'budget step');
 $paused=$svc->get($uid,$job['id']);
 check($paused['wakeAt']>time() && $paused['rows'][0]['status']==='queued' && $paused['rows'][0]['attempts']===0 && $client->calls===$calls,'batch cursor retained at reset');
@@ -98,11 +96,11 @@ $stored['rows'][0]['retryAt']=0;
 $db->executeStatement('UPDATE *PREFIX*library_lookup_jobs SET wake_at=0,payload=? WHERE id=?',[json_encode($stored),$job['id']]);
 $volume=['kind'=>'books#volume','id'=>'fixtureBulk','volumeInfo'=>['title'=>'Fixture', 'publisher'=>'Bulk Press']];
 $client->responses=[[200,json_encode(['kind'=>'books#volumes','totalItems'=>1,'items'=>[$volume]]),[]]];
-$reset('googlebooks');check($svc->advance(),'bulk resumed search');
+$reset('googlebooks','FixtureOnlyReplacement');check($svc->advance(),'bulk resumed search');
 $current=$svc->get($uid,$job['id'])['rows'][0];
 $chosen=$svc->review($uid,$job['id'],$book,'choose',['editionId'=>'fixtureBulk','reviewVersion'=>$current['reviewVersion']]);
 $client->responses=[[200,json_encode($volume),[]]];
-$reset('googlebooks');check($svc->advance(),'bulk edition ready');
+$reset('googlebooks','FixtureOnlyReplacement');check($svc->advance(),'bulk edition ready');
 $current=$svc->get($uid,$job['id'])['rows'][0];
 $selected=$svc->review($uid,$job['id'],$book,'select',['fields'=>['publisher'],'reviewVersion'=>$current['reviewVersion']])['rows'][0];
 $done=$svc->applySelected($uid,$job['id'],[['id'=>$book,'reviewVersion'=>$selected['reviewVersion']]],true);
@@ -117,7 +115,7 @@ check($file['status']==='failed' && $file['reason']==='source_changed','stale ca
 check($queue->retry($uid,$book,$file['id']) && $queue->advance(),'retry consumed reviewed intent');
 check($client->calls===$calls && $original===$node->getContent(),'retry preserves bytes and uses zero requests');
 $other=(int)$ids[1];$item=$items->findItem($uid,$other);
-$reset('googlebooks');$client->responses=[[200,json_encode($volume),[]]];
+$reset('googlebooks','FixtureOnlyReplacement');$client->responses=[[200,json_encode($volume),[]]];
 $edition=$svc->prepareEditor($uid,$other,'googlebooks','fixtureBulk');
 $svc->saveEditor($uid,$other,$edition['lookup']+['fields'=>['publisher'],'writeFile'=>true],['publisher'=>'Bulk Press'],$item['metadataRevision'],null);
 check($queue->advance() && $queue->recent($uid,$other)[0]['status']==='verified','Google edition saved to file');
