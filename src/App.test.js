@@ -833,6 +833,41 @@ describe('Library catalogue Vue app', () => {
     expect(catalogueCalls.mock.calls.filter(([url]) => String(url).includes('hydrate=total'))).toHaveLength(1)
   })
 
+  it('warms the browse count during a sustained filtered view and reuses it on reset', async () => {
+    vi.useFakeTimers()
+    try {
+      const delayedTotal = new Promise(() => {})
+      const page = { ...state, cataloguePagination: { ...state.cataloguePagination, total: null, totalPending: true } }
+      const fetchCatalogue = vi.fn((url) => {
+        const params = new URL(url, location.origin).searchParams
+        if (params.get('hydrate') === 'total') {
+          return params.has('q') ? delayedTotal : Promise.resolve({ ok: true, json: async () => ({ total: 842 }) })
+        }
+        const q = params.get('q') || ''
+        return Promise.resolve({ ok: true, json: async () => ({ ...page, activeFilters: { ...state.activeFilters, q } }) })
+      })
+      global.fetch = fetchCatalogue
+      const wrapper = mount(App, {
+        props: { state: { ...state, catalogueFacetsReady: true, catalogueEndpointUrl: '/apps/library/catalogue' } },
+      })
+
+      await wrapper.get('#library-main-search').setValue('history')
+      await wrapper.get('form.library-catalogue-search').trigger('submit')
+      await vi.advanceTimersByTimeAsync(4100)
+      const unfilteredCounts = () => fetchCatalogue.mock.calls.filter(([url]) => url === '/apps/library/catalogue?hydrate=total')
+      expect(unfilteredCounts()).toHaveLength(1)
+
+      await wrapper.get('.library-active-filter-clear-all').trigger('click')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(fetchCatalogue.mock.calls.at(-1)[0]).toBe('/apps/library/catalogue')
+      expect(wrapper.get('.library-filter-result-summary').text()).toContain('of 842')
+      expect(unfilteredCounts()).toHaveLength(1)
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('gives Home cover image buttons stable accessible names', () => {
     const wrapper = mount(App, { props: { state: {
       ...state,
