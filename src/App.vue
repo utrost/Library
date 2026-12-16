@@ -45,7 +45,7 @@ const filingOpen = ref(new URLSearchParams(window.location.search).has('filing')
 function closeOcr() {
   ocrOpen.value = false
   finishCatalogueAction()
-  void submitFiltersAjax(null, { params: navigation.currentParams(), historyMode: 'none' })
+  if (!isShelves.value) void submitFiltersAjax(null, { params: navigation.currentParams(), historyMode: 'none' })
 }
 const reviewedFiling = ref([])
 function openReviewedFiling(rows) { reviewedFiling.value = rows; filingOpen.value = true }
@@ -90,7 +90,7 @@ function closeBatchLookup() {
   void submitFiltersAjax(null, { params: new URLSearchParams(window.location.search), historyMode: 'none' })
 }
 function openShelfAction(action, shelf, trigger) {
-  actionScope.value = { shelf: shelf.label || shelf.path, ids: [], filters: { ocrRootId: shelf.rootId }, chips: [] }
+  actionScope.value = { shelf: shelf.label || shelf.path, shelfRootId: shelf.rootId, ids: [], filters: { ocrRootId: shelf.rootId }, chips: [] }
   actionTrigger = trigger
   if (action === 'lookup') {
     lookupShelf.value = actionScope.value.shelf
@@ -954,13 +954,11 @@ function menuTrigger() {
 function finishCatalogueAction() {
   if (!actionScope.value) return
   const trigger = actionTrigger
-  const shelfLabel = actionScope.value.shelf
+  const shelfRoot = actionScope.value.shelfRootId
   actionTrigger = null
   actionScope.value = null
   nextTick(() => {
-    const shelfTrigger = shelfLabel && [...document.querySelectorAll('.library-shelf-tools button[aria-haspopup]')]
-      .find(button => button.getAttribute('aria-label') === t('library', 'Shelf actions for {shelf}', { shelf: shelfLabel })
-        || button.textContent.trim() === t('library', 'Shelf actions for {shelf}', { shelf: shelfLabel }))
+    const shelfTrigger = shelfRoot && document.querySelector('.library-shelf-tools[data-shelf-root-id="' + shelfRoot + '"] button[aria-haspopup]')
     const target = trigger?.isConnected ? trigger : shelfTrigger || menuTrigger()
     target?.focus()
   })
