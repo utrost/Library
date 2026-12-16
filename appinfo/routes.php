@@ -223,6 +223,8 @@ return [
         ['name' => 'reader_connection#restored', 'url' => '/reading-apps/documents/restored', 'verb' => 'POST'],
         ['name' => 'reader_connection#forget', 'url' => '/reading-apps/documents/forget', 'verb' => 'POST'],
         ['name' => 'koreader#auth', 'url' => '/koreader/users/auth', 'verb' => 'GET'],
+        ['name' => 'koreader#annotations', 'url' => '/koreader/syncs/annotations/{document}', 'verb' => 'POST'],
+        ['name' => 'koreader_plugin#download', 'url' => '/koreader/annotation-plugin', 'verb' => 'GET'],
         ['name' => 'koreader#push', 'url' => '/koreader/syncs/progress', 'verb' => 'PUT'],
         ['name' => 'koreader#pull', 'url' => '/koreader/syncs/progress/{document}', 'verb' => 'GET'],
         ['name' => 'opds#index', 'url' => '/opds', 'verb' => 'GET'],
