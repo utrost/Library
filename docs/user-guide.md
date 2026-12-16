@@ -170,9 +170,11 @@ Open **Full details → Change history** to see a book’s retained changes, new
 
 Select the **Folder** link to browse publications stored alongside the book and in its subfolders. The folder path above the results links to parent folders and to the expandable tree under **Shelves**. You can expand a shelf while its book count is loading. When the count arrives, the open folder stays expanded. An empty folder shows **No subfolders**.
 
-In an owned folder, choose **Folder actions → Rescan this folder** after adding, moving or removing files. The background job checks the folder and its subfolders, refreshes the Nextcloud Files index for Local external storage, and updates the gallery after finishing. Confirmed missing books leave the gallery and can be found through **Review files missing from disk**. Their saved Library information stays available if the files return.
+In an owned folder, choose **Rescan this folder** beside the folder path after adding, moving or removing files. The background job checks the folder and subfolders, refreshes the Nextcloud Files index for Local external storage, and updates the gallery after finishing. Confirmed missing books leave the gallery and can be found through **Review files missing from disk**.
 
-**Folder actions**, **Shelf actions** and **Catalogue actions** also contain metadata sync, magazine naming rules, PDF OCR and filing. Select books before opening the menu to apply a tool to that selection, or choose the matching-results scope in the tool where offered.
+The results toolbar shows **Result actions** for all matching editable publications across pages. Check one or more books to see **Selection actions** for precisely those books. Expand the selection count to review checked books from other pages. Choose **Add to list…** to add the checked books to an existing personal list or create a list with those books. Use **Lists → New list** to start with an empty list.
+
+In **Shelves**, open the action menu beside an owned shelf to find book details or send PDFs needing OCR for the entire shelf. File write and deletion tools show the affected publications or files before you confirm.
 
 A PDF can carry an ISBN as its embedded document title even after the file has been renamed. Library imports the embedded title in preference to the filename. **Review title** compares that saved value with the current cached filename. **Apply** saves the proposed catalogue correction. **Edit** opens the fields for a manual correction. The original scanner value remains available in **Imported metadata and scan suggestions**. Field coverage counts populated fields. A fully populated book can still need a title correction.
 
@@ -413,7 +415,7 @@ Forgetting a missing item removes this Library catalogue entry and its app-owned
 
 ### Deleting a present book
 
-In **Covers** or **List**, check one or more books and choose **Delete book** or **Delete selected books** in the selection bar. Quick view also offers **Delete book**. Review the listed source paths, sidecars and any permission messages. The confirmation button counts only the books eligible for deletion. After confirming, review the result for each book and choose **Close**. Successfully deleted books leave the selection. Skipped and failed books stay selected for review.
+In **Covers** or **List**, check one or more books and choose **Selection actions → Delete source files…**. Quick view also offers **Delete book**. Review the listed source paths, sidecars and any permission messages. The confirmation button counts only the books eligible for deletion. After confirming, review the result for each book and choose **Close**. Successfully deleted books leave the selection. Skipped and failed books stay selected for review.
 
 Choose **More actions → Delete book** on its details page to preview the exact source file and any exclusive OPF sidecar, then confirm. Library sends the files to Nextcloud Deleted files where supported and keeps the catalogue record under **File problems**. Restoring to the same shelf path and scanning can recover its saved Library details and list entries. The confirmation discards unsaved edits. A shared OPF, another book format, cover image or nonempty folder stays in place. If Nextcloud cannot send the source to Deleted files, Library leaves it on the shelf.
 
@@ -953,7 +955,7 @@ Open **Discover → Subjects** to browse the subjects Library has already indexe
 
 Choose **Manage broader topics** to link a narrower subject to one or more broader subjects. The relationship is explicit and applies within your Library. Broader subjects include their descendants and count each publication once. Subject counts in received libraries use the books you can currently read. Use **Continue counting** when a shared catalogue has more books to check.
 
-To edit subjects in bulk, search first and open **Catalogue actions**, **Shelf actions** or **Folder actions**, then choose **Edit subjects…**. Choose checked publications or all matching editable publications across result pages. **Add** appends missing subjects, **Remove** deletes the selected labels, and **Replace** changes one label to another. If the replacement already exists, the publication keeps a single copy. Remove and Replace match the recorded subject label. They leave its mapped variants and narrower subjects alone.
+To edit subjects in bulk, search first and open **Result actions → Edit subjects…** for all matching editable publications across result pages, or check specific books and open **Selection actions → Edit subjects…**. **Add** appends missing subjects, **Remove** deletes the selected labels, and **Replace** changes one label to another. If the replacement already exists, the publication keeps a single copy. Remove and Replace match the recorded subject label. They leave its mapped variants and narrower subjects alone.
 
 Prepare a review of up to 5,000 publications. Check the before and after values and skip any rows you want to leave out before applying. Library records the edit in Change history and offers Undo for publications and files without later changes. Use **Sync metadata to files** to approve a separate write to supported publication files.
 

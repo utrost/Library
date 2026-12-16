@@ -21,7 +21,7 @@ for (const suffix of ['', ' @mobile']) test('selected-book setup shows only supp
   await selection.first().check()
   await selection.nth(1).check()
   await selection.nth(1).uncheck()
-  await page.locator('.library-list-selection').getByRole('button', { name: 'Find book details', exact: true }).click()
+  await page.getByRole('button', { name: 'Selection actions', exact: true }).click()  await page.getByRole('menuitem', { name: 'Find book details', exact: true }).click()
   const setup = page.getByRole('region', { name: 'Find book details', exact: true })
   await expect(setup).toContainText('1 book selected')
   const provider = setup.getByRole('combobox', { name: 'Provider', exact: true })

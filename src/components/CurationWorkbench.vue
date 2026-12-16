@@ -11,7 +11,7 @@ import { detailsUrlWithReturn } from '../details-return.js'
 import CurationArchives from './CurationArchives.vue'
 import CurationEntityPicker from './CurationEntityPicker.vue'
 import MetadataValuePicker from './MetadataValuePicker.vue'
-const props = defineProps({ requestToken: String, itemIds: { type: Array, default: () => [] }, subjectScope: { type: String, default: null }, scopeSummary: { type: Array, default: () => [] }, matchedCount: Number })
+const props = defineProps({ requestToken: String, itemIds: { type: Array, default: () => [] }, subjectScope: { type: String, default: null }, scopeSummary: { type: Array, default: () => [] }, matchedCount: Number, lockedScope: Boolean })
 const emit = defineEmits(['close', 'lookup', 'changed', 'file'])
 const initial = readCurationContext()
 const editingSubjects = props.subjectScope !== null
@@ -166,6 +166,7 @@ onMounted(() => { if (tab.value === 'jobs' && initial.job) loadJob(initial.job, 
 <template>
   <main class="library-panel curation">
     <header><h2>{{ editingSubjects ? t('library', 'Edit subjects') : t('library', 'Review and organise') }}</h2><button type="button" @click="emit('close')">{{ t('library', 'Back to Library') }}</button></header>
+    <slot name="scope" />
     <nav v-if="!editingSubjects" :aria-label="t('library', 'Review sections')"><button type="button" :aria-pressed="tab === 'inbox'" :disabled="busy" @click="switchTab('inbox')">{{ t('library', 'Incoming books') }}</button><button type="button" :aria-pressed="tab === 'jobs'" :disabled="busy" @click="switchTab('jobs')">{{ t('library', 'Organisation jobs') }}</button></nav>
     <p v-if="busy" role="status">{{ t('library', 'Updating…') }}</p><p v-if="notice" role="status">{{ notice }}</p><p v-if="error" role="alert">{{ error }} <button type="button" :disabled="busy" @click="job ? loadJob(job.id, job.page) : switchTab(tab)">{{ t('library', 'Retry') }}</button></p>
     <section v-if="tab === 'inbox'">
@@ -199,7 +200,7 @@ onMounted(() => { if (tab.value === 'jobs' && initial.job) loadJob(initial.job, 
     </section>
     <section v-else>
       <form v-if="(editingSubjects || ids.length) && !job" @submit.prevent="start">
-        <fieldset v-if="editingSubjects">
+        <fieldset v-if="editingSubjects && !lockedScope">
           <legend>{{ t('library', 'Publications to update') }}</legend>
           <label><input v-model="scope" type="radio" value="selected" :disabled="busy || !ids.length">{{ n('library', '%n book selected', '%n books selected', ids.length) }}</label>
           <label><input v-model="scope" type="radio" value="matching" :disabled="busy">{{ matchedCount == null ? t('library', 'All matching publications') : t('library', 'All matching publications ({count})', { count: matchedCount }) }}</label>
@@ -211,7 +212,7 @@ onMounted(() => { if (tab.value === 'jobs' && initial.job) loadJob(initial.job, 
             </li>
           </ul>
         </fieldset>
-        <h3 v-else>{{ n('library', '%n book selected', '%n books selected', ids.length) }}</h3>
+        <h3 v-else-if="!lockedScope">{{ n('library', '%n book selected', '%n books selected', ids.length) }}</h3>
         <label v-if="!editingSubjects">{{ t('library', 'Field') }}<select :aria-label="t('library', 'Field')" v-model="field" :disabled="busy"><option v-for="(label, key) in availableFields" :key="key" :value="key">{{ label }}</option></select></label>
         <label v-if="field === 'authors'">{{ t('library', 'Change') }}<select :aria-label="t('library', 'Change')" v-model="mode" :disabled="busy"><option value="add">{{ t('library', 'Add') }}</option><option value="remove">{{ t('library', 'Remove') }}</option><option value="set">{{ t('library', 'Replace all') }}</option></select></label>
         <CurationEntityPicker v-if="entityField" v-model="entities" :kind="field" :disabled="busy" />

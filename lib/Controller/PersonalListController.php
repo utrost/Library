@@ -37,9 +37,15 @@ final class PersonalListController extends Controller {
         return $this->respond(function (string $uid): array {
             $name = $this->text('name');
             $description = $this->text('description');
-            $list = $this->request->getParam('itemId') === null
-                ? $this->lists->create($uid, $name, $description)
-                : $this->lists->createWithBook($uid, $name, $description, $this->integer('itemId'));
+            $selected = $this->request->getParam('itemIds');
+            if ($selected !== null) {
+                if ($this->request->getParam('itemId') !== null) throw new \InvalidArgumentException('item_ids');
+                $list = $this->lists->createWithBooks($uid, $name, $description, $selected);
+            } elseif ($this->request->getParam('itemId') !== null) {
+                $list = $this->lists->createWithBook($uid, $name, $description, $this->integer('itemId'));
+            } else {
+                $list = $this->lists->create($uid, $name, $description);
+            }
             return ['list' => $list];
         });
     }
