@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0-rc.13
+
+- Load the All publications filter options with the first page. Count common catalogue selections using covering indexes.
+- Page subject matches before loading full publication records. Streamline broad search and author suggestions.
+
 ## 0.6.0-rc.12
 
 - Page through the subject index before counting publications so Discover → Subjects opens promptly on large catalogues.

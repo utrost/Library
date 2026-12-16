@@ -63,6 +63,33 @@ test('existing subjects, combined filters and broader topics follow the catalogu
   } finally { await viewer.close() }
 })
 
+test('All publications can filter immediately and reports exact counts and subject pages', { tag: '@dedicated-fixture' }, async ({ page }) => {
+  await login(page)
+  const hydration = /\/apps\/library\/catalogue\?hydrate=1(?:&|$)/
+  const blocked = []
+  await page.route(hydration, async route => {
+    blocked.push(route.request().url())
+    await route.abort()
+  })
+  await page.goto('/apps/library/')
+  const sidebar = page.locator('.library-sidebar-filters')
+  const format = sidebar.getByLabel('Format', { exact: true })
+  const shelf = sidebar.getByLabel('Shelf', { exact: true })
+  await expect(format.locator('option[value="pdf"]')).toHaveCount(1)
+  await expect(shelf.locator('option[value="Subject discovery fixture"]')).toHaveCount(1)
+  await format.selectOption('pdf')
+  await expect(page.locator('.library-filter-result-summary')).toContainText('of 206 catalogue items')
+  expect(blocked).toEqual([])
+
+  await page.goto('/apps/library/?subject=Photography&limit=2')
+  await expect(page.locator('.library-cover-card')).toHaveCount(2)
+  await expect(page.locator('.library-filter-result-summary')).toContainText('of 4 catalogue items')
+  const paging = page.locator('.library-pagination--top')
+  await paging.getByRole('link', { name: 'Next', exact: true }).click()
+  await expect(page.locator('.library-cover-card')).toHaveCount(2)
+  await expect(page.locator('.library-cover-card').first()).toContainText('Foto und Labor 004')
+})
+
 test('bulk add subjects applies the reviewed results across pages and supports conditional Undo', { tag: '@dedicated-fixture' }, async ({ page }) => {
   test.setTimeout(240_000)
   const data = fixture()
