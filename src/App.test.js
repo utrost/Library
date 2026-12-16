@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation'
 import NcAppNavigationItem from '@nextcloud/vue/components/NcAppNavigationItem'
@@ -428,15 +427,15 @@ describe('Library catalogue Vue app', () => {
         { ...state.items[0], id: 12, title: 'B' },
         { ...state.items[0], id: 13, title: 'C' },
       ],
-    } }, global: { stubs: { NcActions: { template: '<div><slot /></div>' } } } })
+    } } })
 
     expect(wrapper.find('.library-batch-cover-refresh-form').exists()).toBe(false)
     expect(submit).not.toHaveBeenCalled()
     const checkboxes = wrapper.findAll('.library-item-selection input')
     await checkboxes[0].setValue(true)
     await checkboxes[1].setValue(true)
-    const covers = wrapper.findAllComponents(NcActionButton).find(button => button.text() === 'Fresh covers')
-    covers.vm.$emit('click')
+    // The browser suite opens the Nextcloud popover. Exercise the selected-ID form here.
+    wrapper.vm.$.setupState.startCatalogueAction('covers')
     await wrapper.vm.$nextTick()
     const form = wrapper.find('.library-batch-cover-refresh-form')
     await form.trigger('submit')
