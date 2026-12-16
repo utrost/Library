@@ -31,9 +31,9 @@ use OCA\Library\Http\ReviewQueryPolicy;
 use Throwable;
 
 class PageController extends Controller {
-    private const APP_VERSION = '0.6.0-rc.5';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-6-0-rc-5-reading-v46';
-    public const VUE_STYLE_ASSET = 'library-vue-0-6-0-rc-5-reading-v46';
+    private const APP_VERSION = '0.6.0-rc.7';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-6-0-rc-7-reading-v46';
+    public const VUE_STYLE_ASSET = 'library-vue-0-6-0-rc-7-reading-v46';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -94,11 +94,12 @@ class PageController extends Controller {
         $user = $this->userSession->getUser();
         $userId = $user !== null ? $user->getUID() : '';
         $this->initialState->provideInitialState('duplicateSuggestions', $this->duplicateIndex?->status($userId)['enabled'] ?? false);
+        $showStatistics = $this->request->getParam('statistics') === '1';
         $showHome = (string)$this->request->getParam('home', '0') === '1';
         $showShelves = (string)$this->request->getParam('shelves', '0') === '1';
         $detailsId = (string)$this->request->getParam('details', '');
         $detailsGrant = max(0, (int)$this->request->getParam('grant', 0));
-        if ((string)$this->request->getParam('authors', '0') === '1' || (string)$this->request->getParam('series', '0') === '1' || (string)$this->request->getParam('genres', '0') === '1' || (string)$this->request->getParam('duplicates', '0') === '1' || (string)$this->request->getParam('lists', '0') === '1' || (string)$this->request->getParam('infer', '0') === '1' || $detailsId !== '' || (string)$this->request->getParam('curation', '0') === '1' || (string)$this->request->getParam('metadataLookup', '0') === '1') {
+        if ($showStatistics || (string)$this->request->getParam('authors', '0') === '1' || (string)$this->request->getParam('series', '0') === '1' || (string)$this->request->getParam('genres', '0') === '1' || (string)$this->request->getParam('duplicates', '0') === '1' || (string)$this->request->getParam('lists', '0') === '1' || (string)$this->request->getParam('infer', '0') === '1' || $detailsId !== '' || (string)$this->request->getParam('curation', '0') === '1' || (string)$this->request->getParam('metadataLookup', '0') === '1') {
             $catalogueUrl = $this->urlGenerator->linkToRoute('library.page.index');
             $language = $this->l10nFactory->findLanguage(Application::APP_ID);
             $surface = ((string)$this->request->getParam('curation', '0') === '1' || (string)$this->request->getParam('metadataLookup', '0') === '1') ? 'workbench' : 'lists';
@@ -114,6 +115,8 @@ class PageController extends Controller {
                 $surface = 'duplicates';
             } elseif ((string)$this->request->getParam('infer', '0') === '1') {
                 $surface = 'inference';
+            } elseif ($showStatistics) {
+                $surface = 'statistics';
             }
             $this->initialState->provideInitialState('catalogue', [
                 'surface' => $surface, 'detailsId' => $detailsId, 'detailsGrant' => $detailsGrant,
@@ -523,10 +526,12 @@ class PageController extends Controller {
     }
 
     private function catalogueFiltersFromRequest(): array {
+        $statistic = $this->request->getParam('statistic', '');
         return [
             'share' => trim((string)$this->request->getParam('share', '')),
             'sharedFolder' => trim((string)$this->request->getParam('sharedFolder', '')),
             'q' => trim((string)$this->request->getParam('q', '')),
+            'statistic' => $statistic === '' ? '' : \OCA\Library\Service\LibraryStatisticsFilter::requestValue($statistic),
             'searchScope' => $this->request->getParam('searchScope', '') === 'title_description' && trim((string)$this->request->getParam('q', '')) !== '' ? 'title_description' : '',
             'view' => trim((string)$this->request->getParam('view', 'compact')),
             'type' => trim((string)$this->request->getParam('type', '')),
@@ -1009,7 +1014,7 @@ class PageController extends Controller {
      */
     private function paginationUrl(array $activeFilters, array $pagination, int $page, string $cursor = ''): string {
         $query = [];
-        foreach (['q', 'share', 'sharedFolder', 'searchScope', 'view', 'type', 'publisher', 'publication', 'year', 'creator', 'authorId', 'seriesId', 'genreId', 'format', 'tag', 'shelf', 'folder', 'status', 'ocrQuality', 'ocrDispatch', 'workflowStatus', 'subject', 'classification', 'manuallyEdited', 'scannerConflicts', 'starred', 'recentlyOpened', 'markedForDeletion', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'sort'] as $param) {
+        foreach (['q', 'share', 'sharedFolder', 'searchScope', 'view', 'type', 'publisher', 'publication', 'year', 'creator', 'authorId', 'seriesId', 'genreId', 'format', 'tag', 'shelf', 'folder', 'status', 'ocrQuality', 'ocrDispatch', 'workflowStatus', 'subject', 'classification', 'manuallyEdited', 'scannerConflicts', 'starred', 'recentlyOpened', 'markedForDeletion', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'statistic', 'sort'] as $param) {
             $value = trim((string)($activeFilters[$param] ?? ''));
             if ($value !== '' && !($param === 'sort' && $value === 'title') && !($param === 'view' && $value === 'compact')) {
                 $query[$param] = $value;

@@ -38,6 +38,7 @@ import CatalogueNamingRules from './components/CatalogueNamingRules.vue'
 import FilingWorkbench from './components/FilingWorkbench.vue'
 import CurationWorkbench from './components/CurationWorkbench.vue'
 import HomeDashboard from './components/HomeDashboard.vue'
+import LibraryStatistics from './components/LibraryStatistics.vue'
 const filingOpen = ref(new URLSearchParams(window.location.search).has('filing'))
 function closeOcr() { ocrOpen.value=false; window.location.reload() }
 const reviewedFiling = ref([])
@@ -69,7 +70,7 @@ function closeBatchLookup() {
   batchLookupChanged = false
   catalogueTotalCache.clear()
   if (isLists.value) return // Remounting the list reloads its books.
-  if (isHome.value || isShelves.value) { window.location.reload(); return }
+  if (isHome.value || isStatistics.value || isShelves.value) { window.location.reload(); return }
   void submitFiltersAjax(null, { params: new URLSearchParams(window.location.search), historyMode: 'none' })
 }
 function findShelfDetails() {
@@ -188,6 +189,7 @@ const pagination = computed(() => catalogueState.cataloguePagination || {
 })
 const activeFilters = reactive({
   q: catalogueState.activeFilters?.q || '',
+  statistic: catalogueState.activeFilters?.statistic || '',
   searchScope: catalogueState.activeFilters?.searchScope || '',
   view: normalizeCatalogueView(catalogueState.activeFilters?.view),
   type: catalogueState.activeFilters?.type || '',
@@ -519,6 +521,8 @@ const reviewUrl = computed(() => safeNavigationUrl(catalogueState.reviewUrl || c
 const reviewActive = computed(() => Object.entries(reviewFilterValues).some(([key, value]) => activeFilters[key] === value))
 const reviewCount = computed(() => reviewQueueDefinitions.reduce((total, queue) => total + Number(smartViewCounts.value[queue.countKey] || 0), 0))
 const continueOnly = new URLSearchParams(location.search).get('continue') === '1'
+const statisticsUrl = computed(() => `${catalogueRootUrl.value}?statistics=1`)
+const isStatistics = computed(() => catalogueState.surface === 'statistics')
 const isHome = computed(() => catalogueState.surface === 'home')
 const isShelves = computed(() => catalogueState.surface === 'shelves')
 const isDuplicates = computed(() => catalogueState.surface === 'duplicates')
@@ -536,7 +540,7 @@ async function refreshPersonalListNavigation() {
   try { personalListNavigation.value = (await listRequest()).lists } catch { /* Lists page provides retry and errors. */ }
 }
 onMounted(refreshPersonalListNavigation)
-const allPublicationsActive = computed(() => !isAuthors.value && !isSeries.value && !isGenres.value && !isDuplicates.value && !isInference.value && !isLists.value && !isDetails.value && !isHome.value && !isShelves.value && !reviewActive.value && !activeFilters.starred && !activeFilters.genreId && activeFilters.recentlyOpened !== '1' && !activeFilters.shelf && !activeFilters.share)
+const allPublicationsActive = computed(() => !isAuthors.value && !isSeries.value && !isGenres.value && !isDuplicates.value && !isInference.value && !isLists.value && !isDetails.value && !isHome.value && !isStatistics.value && !isShelves.value && !reviewActive.value && !activeFilters.statistic && !activeFilters.starred && !activeFilters.genreId && activeFilters.recentlyOpened !== '1' && !activeFilters.shelf && !activeFilters.share)
 const collectionsExpanded = ref(window.location.hash === '#library-collections')
 function openCollectionsFromHash() { if (window.location.hash === '#library-collections') collectionsExpanded.value = true }
 onMounted(() => window.addEventListener('hashchange', openCollectionsFromHash))
@@ -679,6 +683,7 @@ const filterLabels = {
   publication: 'Publication / periodical',
   year: 'Publication year',
   language: 'Language',
+  statistic: 'Statistics selection',
   creator: 'Author',
   authorId: 'Author ID',
   seriesId: 'Series ID',
@@ -799,7 +804,7 @@ function shortenChipPath(value) {
 function chipDisplayValue(key, rawValue) {
   const value = String(rawValue || '').trim()
   if (value === '') return ''
-  if (chipBooleanValues[key] === value) return ''
+  if (key === 'statistic' || chipBooleanValues[key] === value) return ''
   if (key === 'format') return value.toUpperCase()
   if (key === 'folder') return shortenChipPath(value)
   const mapped = chipValueLabels[key]?.[value]
@@ -1377,7 +1382,7 @@ function catalogueTotalParams() {
 }
 
 async function hydrateCatalogueTotal(force = false) {
-  if (catalogueState.sharedCatalogue || isHome.value || isShelves.value || pagination.value.total !== null && !force) return
+  if (catalogueState.sharedCatalogue || isHome.value || isStatistics.value || isShelves.value || pagination.value.total !== null && !force) return
   const params = catalogueTotalParams()
   const key = params.toString()
   const cached = catalogueTotalCache.get(key)
@@ -1461,7 +1466,7 @@ async function hydrateLanding() {
 
 function buildFilterParams(form) {
   const params = normalizedReviewParams(new FormData(form))
-  for (const key of ['share', 'sharedFolder', 'shelf']) {
+  for (const key of ['share', 'sharedFolder', 'shelf', 'statistic']) {
     if (activeFilters[key]) params.set(key, activeFilters[key])
     else params.delete(key)
   }
@@ -1694,7 +1699,7 @@ async function submitFiltersAjax(event, scheduled = null) {
   const generation = scheduled?.generation ?? catalogueRequest.advance()
   if (!catalogueRequest.isCurrent(generation)) return
   navigation.remember(params)
-  if (isHome.value || isShelves.value) {
+  if (isHome.value || isStatistics.value || isShelves.value) {
     submitCapturedFilterFallback(params, catalogueRootUrl.value)
     return
   }
@@ -2046,7 +2051,7 @@ const currentSavableFilters = computed(() => {
   return filters
 })
 const currentSavableFiltersJson = computed(() => JSON.stringify(currentSavableFilters.value))
-const canSaveCurrentView = computed(() => Object.keys(currentSavableFilters.value).some(key => key !== 'view'))
+const canSaveCurrentView = computed(() => !activeFilters.statistic && Object.keys(currentSavableFilters.value).some(key => key !== 'view'))
 const smartViews = computed(() => [
   { key: 'recently-opened', label: 'Recently opened', description: 'Continue from the publications you opened through Library.', query: 'recentlyOpened=1&sort=lastOpened', filters: { recentlyOpened: '1', sort: 'lastOpened' } },
   { key: 'starred', label: 'Favorites', description: 'Your marked publications and reference items.', query: 'starred=1', filters: { starred: '1' } },
@@ -2407,7 +2412,7 @@ async function toggleStar(item, event) {
         </NcAppNavigationList>
       </template>
       <template #footer>
-        <section v-if="!curationOpen && !batchLookupOpen && !isAuthors && !isSeries && !isGenres && !isLists && !isInference && !isDuplicates && !isDetails && !isHome && !isShelves && !reviewActive" class="library-sidebar-filter-section" aria-labelledby="library-sidebar-filters-heading">
+        <section v-if="!curationOpen && !batchLookupOpen && !isAuthors && !isSeries && !isGenres && !isLists && !isInference && !isDuplicates && !isDetails && !isHome && !isStatistics && !isShelves && !reviewActive" class="library-sidebar-filter-section" aria-labelledby="library-sidebar-filters-heading">
           <h2 id="library-sidebar-filters-heading">{{ t('library', 'Filters') }}</h2>
           <form method="get" class="library-filter-bar library-sidebar-filters" :aria-label="t('library', 'Catalogue search and filters')" @submit.prevent="applyAllSearchFilters">
             <input type="hidden" name="searchScope" :value="quickSearch.trim() ? 'title_description' : ''">
@@ -2524,10 +2529,12 @@ async function toggleStar(item, event) {
     </div>
     <nav v-if="items.length > 0" class="library-pagination" :aria-label="t('library', 'Review pagination')"><a v-if="pagination.previousUrl" :href="pagination.previousUrl">{{ t('library', 'Previous') }}</a><span v-else class="library-muted">{{ t('library', 'Previous') }}</span><span>{{ t('library', 'Page') }} {{ pagination.page }}<span v-if="pagination.visible > 0"> · {{ pagination.from }}–{{ pagination.to }}</span></span><a v-if="pagination.nextUrl" :href="pagination.nextUrl">{{ t('library', 'Next') }}</a><span v-else class="library-muted">{{ t('library', 'Next') }}</span></nav>
   </section>
+  <LibraryStatistics v-else-if="isStatistics" :catalogue-url="catalogueRootUrl" :home-url="homeUrl" />
   <main v-else-if="isHome" id="library-home" class="library-panel library-home" aria-labelledby="library-home-heading">
     <header class="library-home-header">
       <p class="library-muted library-catalogue-eyebrow">{{ t('library', 'Your library') }}</p>
       <h2 id="library-home-heading">{{ continueOnly ? t('library','Continue reading') : t('library', 'Home') }}</h2>
+      <a v-if="!continueOnly" :href="statisticsUrl">{{ t('library', 'View library statistics') }}</a>
     </header>
     <section v-if="!continueOnly && savedCollections.some(row => row.pinned)">
       <h2>{{ t('library', 'Pinned collections') }}</h2>
