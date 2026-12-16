@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.0-rc.4
+## 0.6.0-rc.5
 
 - Open Statistics from Home to see book counts, catalogue composition, monthly additions and fiction genres. Follow a chart category to browse its books.
 
