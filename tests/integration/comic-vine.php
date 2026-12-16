@@ -11,7 +11,7 @@ set_exception_handler(static function (Throwable $e): void {
 
 use OCA\Library\Controller\ComicVineController;
 use OCA\Library\Exception\MetadataProviderRetryException;
-use OCA\Library\Service\{BookAccessService,ComicVineQuota,ComicVineReference,CurationPortabilityService,ItemService,LibraryScanner,ProviderHistory,RootService};
+use OCA\Library\Service\{BookAccessService,ComicVineQuota,ComicVineReference,ComicVineReview,CurationPortabilityService,FileSyncRuns,ItemService,LibraryScanner,ProviderHistory,RootService};
 use OCP\{ICache,IConfig,IDBConnection,IUserManager,IUserSession,Server};
 use OCP\Diagnostics\IEventLogger;
 use OCP\Files\IRootFolder;
@@ -69,6 +69,25 @@ final class FixtureClient extends \OC\Http\Client\Client implements IClientServi
                 case 'slow': $status = 429; $headers['Retry-After'] = '40'; break;
                 case 'oversize': return new \OC\Http\Client\Response(new \GuzzleHttp\Psr7\Response(200, [], str_repeat('x',131073)), true);
             }
+        } elseif (preg_match('~\Ahttps://comicvine\.gamespot\.com/api/issue/4000-(61|7002)/\z~', $uri, $match)) {
+            $id = (int)$match[1];
+            verify(str_contains($q['field_list'], 'person_credits') && str_contains($q['field_list'], 'description'), 'review requests credits and description');
+            $thanos = $id === 7002;
+            $slug = $thanos ? 'thanos-rising' : 'meridian';
+            $rows = ['id'=>$id, 'name'=>$thanos ? 'Synthetic issue' : null, 'volume'=>['id'=>$thanos ? 59511 : 1970],
+                'issue_number'=>$thanos ? '2' : '1/2', 'cover_date'=>$thanos ? '2013-07' : '1971-11',
+                'store_date'=>$thanos ? '2013-05-01' : '1971-08-08', 'site_detail_url'=>"https://comicvine.gamespot.com/$slug/4000-$id/",
+                'description'=>'<p>A reviewed &amp; readable synopsis.</p><script>hidden evil()</script><p>A second paragraph.</p>',
+                'person_credits'=>[['name'=>'Synthetic Writer','role'=>'writer'],['name'=>'Synthetic Artist','role'=>'artist'],
+                    ['name'=>'Synthetic Artist','role'=>'cover'],['name'=>'Synthetic Editor','role'=>'editor']]];
+            $total = 1;
+        } elseif (preg_match('~\Ahttps://comicvine\.gamespot\.com/api/volume/4050-(1970|59511)/\z~', $uri, $match)) {
+            $id = (int)$match[1];
+            $thanos = $id === 59511;
+            $slug = $thanos ? 'thanos-rising' : 'meridian';
+            $rows = ['id'=>$id, 'name'=>$thanos ? 'Thanos Rising' : 'Meridian', 'publisher'=>['name'=>$thanos ? 'Marvel' : 'Reference Press'],
+                'site_detail_url'=>"https://comicvine.gamespot.com/$slug/4050-$id/"];
+            $total = 1;
         } else {
             verify($uri === 'https://comicvine.gamespot.com/api/issues/', 'fixed issue endpoint');
             if (str_starts_with($q['filter'], 'volume:59511')) {
@@ -145,6 +164,48 @@ function snapshot(int $id): string {
     return hash('sha256',json_encode($state,JSON_THROW_ON_ERROR));
 }
 if (($argv[1] ?? '') === 'snapshot') { echo snapshot((int)$argv[2])."\n"; exit; }
+if (($argv[1] ?? '') === 'verify-apply') {
+    foreach (array_slice($argv, 2) as $fixtureId) {
+        $fixtureId = (int)$fixtureId;
+        $saved = $items->findItem($uid, $fixtureId);
+        verify($saved['title'] === 'Local issue', 'unselected title stays as found');
+        verify($saved['printedIssue'] === '2' && $saved['canonicalSeries'][0]['name'] === 'Thanos Rising' && $saved['canonicalSeries'][0]['part'] === '2', 'reviewed issue and series are saved together');
+        verify(array_column($saved['canonicalAuthors'], 'name') === ['Synthetic Writer','Synthetic Artist','Synthetic Editor'], 'selected creator identities are linked');
+        verify($saved['fieldSources']['description'] === 'provider:comicvine' && $saved['description'] === "A reviewed & readable synopsis.\nA second paragraph.", 'multi-line synopsis is normalized and attributed');
+        verify($saved['publicationDate'] === '2013-05-01' && $saved['coverDateLabel'] === '2013-07', 'cover and in-store dates remain distinct');
+        $comparison = Server::get(\OCA\Library\Service\FileSyncDocuments::class)->inspect($uid, $fixtureId, ['title','seriesNumber','publication','description']);
+        $proposed = $comparison['destinations']['cbz']['review']['after'];
+        verify($proposed['seriesNumber'] === ['2'] && $proposed['publication'] === ['Thanos Rising'] && $proposed['description'] === [$saved['description']], 'CBZ preview includes reviewed series, number and description');
+        $file = $home->getById((int)$saved['fileId'])[0];
+        $zip = new ZipArchive();
+        $local = tempnam(sys_get_temp_dir(), 'cv-check'); file_put_contents($local, $file->getContent());
+        $zip->open($local);
+        verify(str_contains($zip->getFromName('ComicInfo.xml'), '<Number>1/2</Number>'), 'source file waits for explicit file sync');
+        $zip->close();
+        $runs = Server::get(FileSyncRuns::class);
+        $run = $runs->syncManualEdits($uid, [], [$fixtureId]);
+        for ($step = 0; $step < 12; $step++) {
+            $state = $runs->detail($uid, $run, 1);
+            if (!in_array($state['phase'], ['manual_compare', 'applying'], true)) break;
+            $runs->advance($uid, $run);
+        }
+        $preview = $runs->detail($uid, $run, 1);
+        verify($preview['phase'] === 'review' && $preview['rows'][0]['destinations'][0]['after']['seriesNumber'] === ['2'], 'Sync this book includes the corrected issue number');
+        $runs->command($uid, $run, 'approve', [$fixtureId.':cbz']);
+        for ($step = 0; $step < 12 && $runs->detail($uid, $run, 1)['phase'] === 'applying'; $step++) $runs->advance($uid, $run);
+        $result = $runs->detail($uid, $run, 1);
+        verify(($result['counts']['applied'] ?? 0) === 1, 'reviewed CBZ write completed ('.($result['rows'][0]['reason'] ?: $result['rows'][0]['status']).')');
+        file_put_contents($local, $file->getContent());
+        verify($zip->open($local) === true, 'reopen written comic');
+        $metadata = simplexml_load_string($zip->getFromName('ComicInfo.xml'));
+        verify((string)$metadata->Title === 'Local issue' && (string)$metadata->Series === 'Thanos Rising'
+            && (string)$metadata->Number === '2' && (string)$metadata->Summary === $saved['description'], 'reviewed XML fields written');
+        verify($zip->getFromName('01.png') === 'synthetic page', 'page bytes preserved');
+        $zip->close(); unlink($local);
+    }
+    echo "Reviewed Comic Vine metadata and CBZ write verified\n";
+    exit;
+}
 
 $client = new FixtureClient();
 $quota = Server::get(ComicVineQuota::class);
@@ -261,7 +322,11 @@ $temp = tempnam(sys_get_temp_dir(),'cv');
 $zip = new ZipArchive(); $zip->open($temp,ZipArchive::OVERWRITE);
 $zip->addFromString('ComicInfo.xml','<ComicInfo><Series>Meridian</Series><Number>1/2</Number><Title>Local issue</Title></ComicInfo>');
 $zip->addFromString('01.png','synthetic page'); $zip->close();
-$file = $folder->newFile('issue.cbz',file_get_contents($temp)); unlink($temp);
+$comicBytes = file_get_contents($temp);
+$file = $folder->newFile('issue.cbz', $comicBytes);
+$applyChromium = $folder->newFile('apply-chromium.cbz', $comicBytes);
+$applyFirefox = $folder->newFile('apply-firefox.cbz', $comicBytes);
+unlink($temp);
 $epubZip = new ZipArchive();
 $epubZip->open($temp, ZipArchive::CREATE);
 $epubZip->addFromString('mimetype', 'application/epub+zip');
@@ -286,10 +351,31 @@ verify(Server::get(BookAccessService::class)->find($other,$id) === null,'owner s
 $controller = Server::get(ComicVineController::class);
 verify($controller->lookup($id,'Meridian')->getStatus() === 200,'owner endpoint cache hit');
 verify($controller->lookup(PHP_INT_MAX,'Meridian')->getStatus() === 404,'unavailable item');
+$review = new ComicVineReview($ref, $cache);
+$current = $items->findItem($uid, $id);
+$meridian = $review->prepare($uid, $current, 1970, 61);
+verify($meridian['fields']['title'] === 'Meridian #1/2' && $meridian['fields']['printedIssue'] === '1/2', 'unnamed issue proposes series and textual number');
+verify($meridian['fields']['description'] === "A reviewed & readable synopsis.\nA second paragraph.", 'safe plain-text synopsis');
+verify($meridian['credits'][1]['roles'] === ['artist', 'cover'], 'credit roles are retained and deduplicated');
+$approval = ['comicVineToken'=>$meridian['reviewToken'],'fields'=>['title','authors']];
+[$sources,$source] = $review->accept($uid,$id,$current['metadataRevision'],$approval,['title'=>'Meridian #1/2'],['authors'=>['Synthetic Writer']]);
+verify($sources === ['title'=>'provider:comicvine'] && $source['comicVineUrl'] === $meridian['url'],'accept authenticated review source');
+[$sources] = $review->accept($uid,$id,$current['metadataRevision'],$approval,['title'=>'My edited title'],['authors'=>[]]);
+verify($sources === [], 'edited values are manual');
+fails(fn()=>$review->accept($uid,$id,$current['metadataRevision'],$approval,['title'=>'Meridian #1/2'],['authors'=>['Invented Creator']]),'lookup_approval');
+fails(fn()=>$review->accept($other,$id,$current['metadataRevision'],$approval,[],[]),'lookup_changed');
+fails(fn()=>$review->accept($uid,$id + 1,$current['metadataRevision'],$approval,[],[]),'lookup_changed');
+fails(fn()=>$review->accept($uid,$id,str_repeat('0',64),$approval,[],[]),'metadata_changed');
+fails(fn()=>$review->prepare($uid,$current,68190,61),'invalid');
+pace();
+$thanosReview = $review->prepare($uid, $current, 59511, 7002);
+verify($thanosReview['fields']['title'] === 'Synthetic issue' && $thanosReview['fields']['series'] === 'Thanos Rising', 'review uses exact issue and volume details');
+$quota->backoff($bucket('issue'),900);
+$quota->backoff($bucket('volume'),900);
 $quota->backoff($bucket('issues'),900);
 $quota->backoff($bucket('search'),900); // Browser tests can only receive the warmed synthetic records.
 Server::get(IEventLogger::class)->activate();
 $before = $client->calls;
 fails(fn()=>$ref->lookup($uid,'diagnostic fixture',0,'',0),'unavailable');
 verify($before === $client->calls, 'profiling cannot capture an upstream query');
-echo $id." ".$epubId."\n";
+echo implode(" ", [$id, $epubId, $itemIdForFile($applyChromium), $itemIdForFile($applyFirefox)])."\n";

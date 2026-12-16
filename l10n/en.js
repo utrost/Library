@@ -90,7 +90,6 @@ OC.L10N.register(
         "Replace key": "Replace key",
         "Store key": "Store key",
         "The key could not be updated.": "The key could not be updated.",
-        "Comic Vine reference": "Comic Vine reference",
         "Enable personal Comic Vine lookup for non-commercial use": "Enable personal Comic Vine lookup for non-commercial use",
         "This annotation is unavailable for this edition.": "This annotation is unavailable for this edition.",
         "RustReader citation": "RustReader citation",
@@ -2928,7 +2927,7 @@ OC.L10N.register(
         "Today": "Today",
         "Used": "Used",
         "Files": "Files",
-        "Comic Vine · Compare only": "Comic Vine · Compare only"
+        "Comic Vine": "Comic Vine"
     },
     "nplurals=2; plural=(n != 1);"
 );

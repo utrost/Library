@@ -642,7 +642,24 @@ function discardBookChanges() {
 async function stageLookup(fields, approval, save = false) {
   if (busy.value || reviewing.value) return
   const saveNow = save && !dirty.value
-  lookupApproval.value = lookupApproval.value?.jobId === approval.jobId ? { ...approval, fields: [...new Set([...lookupApproval.value.fields, ...approval.fields])] } : approval
+  lookupApproval.value = approval.jobId && lookupApproval.value?.jobId === approval.jobId
+    ? { ...approval, fields: [...new Set([...lookupApproval.value.fields, ...approval.fields])] } : approval
+  if (approval.comicVineToken) {
+    if (fields.series) {
+      if (draft.seriesLink?.name !== fields.series) draft.seriesLink = { id: null, name: fields.series }
+      draft.publication = fields.series
+    }
+    if (fields.printedIssue) {
+      draft.printedIssue = fields.printedIssue
+      if (draft.seriesLink) draft.seriesPart = fields.printedIssue
+    }
+    if (fields.coverDateLabel) {
+      draft.coverDateLabel = fields.coverDateLabel
+    }
+    if (fields.authors) {
+      draft.authorLinks = fields.authors.map(name => draft.authorLinks.find(author => author.name === name) || { id: null, name })
+    }
+  }
   for (const [key, value] of Object.entries(fields)) {
     if (['title', 'subtitle', 'publisher', 'publicationDate', 'description', 'subjects', 'classifications', 'language'].includes(key)) draft[key] = value
   }
@@ -1028,9 +1045,10 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
                   <div class="library-identity-content">
                     <div class="library-identity-values">
                       <template v-if="draft.authorLinks?.length">
-                        <div v-for="author in draft.authorLinks" :key="author.id" class="library-full-details-author-row">
-                          <a :href="`${catalogueUrl}?authors=1&authorId=${author.id}`"><bdi dir="auto">{{ author.name }}</bdi></a>
-                          <span class="library-identity-controls"><IdentityAction v-if="item.authorSyncStatus === 0" icon="edit" :disabled="busy" :label="`${t('library', 'Change author')}: ${author.name}`" @click="editAuthor(author)" /><IdentityAction v-if="item.authorSyncStatus === 0" :disabled="busy" :label="`${t('library', 'Remove author')}: ${author.name}`" @click="draft.authorLinks = draft.authorLinks.filter(entry => entry.id !== author.id)" /></span>
+                        <div v-for="author in draft.authorLinks" :key="author.id ?? author.name" class="library-full-details-author-row">
+                          <a v-if="author.id" :href="`${catalogueUrl}?authors=1&authorId=${author.id}`"><bdi dir="auto">{{ author.name }}</bdi></a>
+                          <bdi v-else dir="auto">{{ author.name }}</bdi>
+                          <span class="library-identity-controls"><IdentityAction v-if="author.id && item.authorSyncStatus === 0" icon="edit" :disabled="busy" :label="`${t('library', 'Change author')}: ${author.name}`" @click="editAuthor(author)" /><IdentityAction v-if="item.authorSyncStatus === 0" :disabled="busy" :label="`${t('library', 'Remove author')}: ${author.name}`" @click="draft.authorLinks = draft.authorLinks.filter(entry => entry !== author)" /></span>
                         </div>
                         <p v-if="item.authorSyncStatus === 2"><a :href="`${catalogueUrl}?authors=1&authorConflicts=1`">{{ t('library', 'Review imported author changes') }}</a></p>
                         <p v-else-if="item.authorSyncStatus !== 0" class="library-muted">{{ t('library', 'Author migration must finish before editing. Refresh to check progress.') }}</p>
@@ -1063,7 +1081,8 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
                   <div class="library-identity-content">
                     <div class="library-identity-values">
                       <div v-if="draft.seriesLink" class="library-identity-series">
-                        <a :href="`${catalogueUrl}?series=1&seriesId=${draft.seriesLink.id}`"><bdi dir="auto">{{ draft.seriesLink.name }}</bdi></a>
+                        <a v-if="draft.seriesLink.id" :href="`${catalogueUrl}?series=1&seriesId=${draft.seriesLink.id}`"><bdi dir="auto">{{ draft.seriesLink.name }}</bdi></a>
+                        <bdi v-else dir="auto">{{ draft.seriesLink.name }}</bdi>
                         <span v-if="item.seriesSyncStatus === 0" class="library-identity-controls"><IdentityAction v-if="!editingSeries" icon="edit" :disabled="busy" :label="t('library', 'Change series')" @click="editSeries" /><IdentityAction :disabled="busy" :label="t('library', 'Remove series')" @click="removeSeries" /></span>
                       </div>
                       <button v-else-if="item.seriesSyncStatus === 0 && !editingSeries" type="button" class="button secondary" :disabled="busy" @click="editSeries">{{ t('library', 'Choose series') }}</button>

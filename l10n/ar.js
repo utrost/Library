@@ -103,7 +103,6 @@ OC.L10N.register(
         "Replace key": "استبدال المفتاح",
         "Store key": "حفظ المفتاح",
         "The key could not be updated.": "تعذّر تحديث المفتاح.",
-        "Comic Vine reference": "مرجع Comic Vine",
         "Enable personal Comic Vine lookup for non-commercial use": "تفعيل البحث الشخصي في Comic Vine للاستخدام غير التجاري",
         "This annotation is unavailable for this edition.": "هذا التعليق غير متاح لهذه الطبعة.",
         "RustReader citation": "إحالة من RustReader",
@@ -2261,7 +2260,7 @@ OC.L10N.register(
         "Today": "اليوم",
         "Used": "المستخدم",
         "Files": "الملفات",
-        "Comic Vine · Compare only": "Comic Vine · للمقارنة فقط"
+        "Comic Vine": "Comic Vine"
     },
     "nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5);"
 );

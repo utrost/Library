@@ -93,7 +93,7 @@ final class ComicVineReference {
             $id = (int)($entry['id'] ?? 0);
             $url = $entry['site_detail_url'] ?? '';
             $prefix = $issues ? '4000' : '4050';
-            if ($id < 1 || !is_string($url) || !preg_match('~\Ahttps://comicvine\.gamespot\.com/[a-zA-Z0-9_%-]+/' . $prefix . '-' . $id . '/?\z~', $url)) continue;
+            if ($id < 1 || !self::sourceUrl($url, $prefix, $id)) continue;
             $row = ['id' => $id, 'url' => $url, 'name' => self::field($entry, 'name')];
             $exactTitle = false;
             if ($issues) {
@@ -118,6 +118,36 @@ final class ComicVineReference {
         return $page;
     }
 
+    /** Exact issue data must belong to the run the reader selected. */
+    public function issueDetails(string $uid, int $run, int $issue): array {
+        if ($run < 1 || $issue < 1) throw new \InvalidArgumentException('invalid');
+        $key = $this->apiKey($uid);
+        $entry = $this->detail($uid, $key, 'issue', '4000', $issue,
+            'id,name,volume,issue_number,site_detail_url,description,deck,person_credits,cover_date,store_date');
+        if ((int)($entry['volume']['id'] ?? 0) !== $run) throw new \InvalidArgumentException('invalid');
+        $volume = $this->detail($uid, $key, 'volume', '4050', $run, 'id,name,publisher,site_detail_url');
+        return [$entry, $volume];
+    }
+
+    private function detail(string $uid, #[\SensitiveParameter] string $key, string $resource, string $prefix, int $id, string $fields): array {
+        $path = $resource . '/' . $prefix . '-' . $id;
+        $cacheKey = 'library-cv-detail-' . hash_hmac('sha256', json_encode([$uid, $path, $fields], JSON_THROW_ON_ERROR), $key);
+        $cached = json_decode((string)$this->cache->get($cacheKey), true);
+        if (is_array($cached) && $cached['expires'] > time()) return $cached['record'];
+        $data = $this->request($resource, ['format' => 'json', 'field_list' => $fields], $key, $resource, $path);
+        $record = $data['results'];
+        if ((int)($record['id'] ?? 0) !== $id || !self::sourceUrl($record['site_detail_url'] ?? null, $prefix, $id)) {
+            throw new \RuntimeException('unavailable');
+        }
+        $this->cache->set($cacheKey, json_encode(['expires' => time() + 900, 'record' => $record], JSON_THROW_ON_ERROR), 900);
+        return $record;
+    }
+
+    private static function sourceUrl(mixed $url, string $prefix, int $id): bool {
+        return is_string($url) && strlen($url) <= 1024
+            && preg_match('~\Ahttps://comicvine\.gamespot\.com/[a-zA-Z0-9_%-]+/' . $prefix . '-' . $id . '/?\z~', $url) === 1;
+    }
+
     public function testConnection(string $uid): void {
         $this->request('search', ['query'=>'Fantastic Four','resources'=>'volume','field_list'=>'id','format'=>'json','limit'=>1], $this->apiKey($uid), 'test');
     }
@@ -129,7 +159,7 @@ final class ComicVineReference {
         return $key;
     }
 
-    private function request(string $resource, array $query, #[\SensitiveParameter] string $key, string $operation): array {
+    private function request(string $resource, array $query, #[\SensitiveParameter] string $key, string $operation, ?string $path = null): array {
         // Nextcloud's HTTP timing profiler records the full query string when active.
         $this->events->start('library:comicvine', 'Comic Vine lookup');
         $this->events->end('library:comicvine');
@@ -137,9 +167,9 @@ final class ComicVineReference {
             if ($event->getId() === 'library:comicvine') throw new \RuntimeException('unavailable');
         }
         $bucket = 'cv' . substr(hash_hmac('sha256', $resource, $key), 0, 20);
-        return $this->quota->request($bucket, $operation, function () use ($resource, $query, $key, $bucket): array {
+        return $this->quota->request($bucket, $operation, function () use ($resource, $query, $key, $bucket, $path): array {
             try {
-                return $this->fetch($resource, $query + ['api_key' => $key]);
+                return $this->fetch($path ?? $resource, $query + ['api_key' => $key]);
             } catch (MetadataProviderRetryException $retry) {
                 $this->quota->backoff($bucket, $retry->retryAfter);
                 throw $retry;
@@ -202,7 +232,10 @@ final class ComicVineReference {
             if ($code === 100) throw new \DomainException('invalid_key');
             if ($code === 107) throw MetadataProviderRetryException::fromHeader($response->getHeader('Retry-After') ?: '3600');
             if ($status !== 200 || $code !== 1 || !is_array($data['results'] ?? null)
-                || count($data['results']) > self::LIMIT || !isset($data['number_of_total_results'])) throw new \RuntimeException();
+                || (str_contains($resource, '/') ? array_is_list($data['results'])
+                    : !array_is_list($data['results']) || count($data['results']) > self::LIMIT || !isset($data['number_of_total_results']))) {
+                throw new \RuntimeException();
+            }
             return $data;
         } catch (MetadataProviderRetryException $e) {
             throw $e;

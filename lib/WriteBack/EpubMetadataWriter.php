@@ -53,6 +53,15 @@ final class EpubMetadataWriter {
             $value = (string)($item[$field] ?? '');
             $periodical[$field] = $value === '' ? [] : [$value];
         }
+        if (strtolower($item['extension'] ?? '') === 'cbz') {
+            // ComicInfo Number follows the curated series part or the printed issue.
+            // Both the preview and the locked write use this projection.
+            foreach ([$item['canonicalSeries'][0]['part'] ?? '', $item['printedIssue'] ?? ''] as $candidate) {
+                if (trim((string)$candidate) === '') continue;
+                $periodical['seriesNumber'] = [(string)$candidate];
+                break;
+            }
+        }
         return $periodical + ['title'=>[(string)$item['title']],
             // A reviewed empty assignment means remove creators; do not resurrect imported names.
             'authors'=>in_array($item['authorSyncStatus'] ?? null,[0,2],true) ? array_column($item['canonicalAuthors'] ?? [],'name') : ($item['authors'] ?? []),
