@@ -526,11 +526,12 @@ class PageController extends Controller {
     }
 
     private function catalogueFiltersFromRequest(): array {
+        $statistic = $this->request->getParam('statistic', '');
         return [
             'share' => trim((string)$this->request->getParam('share', '')),
             'sharedFolder' => trim((string)$this->request->getParam('sharedFolder', '')),
             'q' => trim((string)$this->request->getParam('q', '')),
-            'statistic' => \OCA\Library\Service\LibraryStatisticsFilter::requestValue($this->request->getParam('statistic', '')),
+            'statistic' => $statistic === '' ? '' : \OCA\Library\Service\LibraryStatisticsFilter::requestValue($statistic),
             'searchScope' => $this->request->getParam('searchScope', '') === 'title_description' && trim((string)$this->request->getParam('q', '')) !== '' ? 'title_description' : '',
             'view' => trim((string)$this->request->getParam('view', 'compact')),
             'type' => trim((string)$this->request->getParam('type', '')),
