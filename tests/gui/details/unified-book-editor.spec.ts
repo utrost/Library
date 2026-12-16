@@ -217,6 +217,7 @@ test('compact identities wrap, select directly and discard on phones @details @m
   assertKnownNextcloudLoginFailuresAndClear(failures)
   const itemId = requiredPositiveIntegerEnvironment('PW_ITEM_ID')
   const longName = 'An exceptionally long name with several words and anunbrokenidentifierthatmustwrapwithoutoverflow'
+  const bookTitle = 'A long paperback title with several words about ' + longName
   let populated = false
   let writes = 0
   let searches = 0
@@ -228,7 +229,7 @@ test('compact identities wrap, select directly and discard on phones @details @m
       const response = await route.fetch()
       const data = await response.json()
       Object.assign(data.item, {
-        title: `A long paperback title with several words about ${longName}`,
+        title: bookTitle, identifiers: [],
         classifications: populated ? ['DDC: 823.92', 'Legacy notation'] : [],
         authorSyncStatus: 0, seriesSyncStatus: 0,
         publicationType: populated ? 'magazine' : 'other',
@@ -255,17 +256,20 @@ test('compact identities wrap, select directly and discard on phones @details @m
   await expect(hero.locator('h1')).toBeInViewport({ ratio: 1 })
   await expect(hero.getByRole('link', { name: /^(Open|Resume reading)$/ })).toBeInViewport({ ratio: 1 })
   await expect(edit).toBeInViewport({ ratio: 1 })
-  const providerName = await page.locator('.library-lookup-query strong').innerText()
-  await expect(hero.getByRole('button', { name: 'Search ' + providerName, exact: true })).toBeInViewport({ ratio: 1 })
+  const find = hero.getByRole('button', { name: 'Find book details', exact: true })
+  await expect(find).toBeInViewport({ ratio: 1 })
   await hero.getByText('More actions', { exact: true }).click()
   await expect(hero.locator('.library-details-more').getByRole('button', { name: 'Replace cover', exact: true })).toBeVisible()
   await hero.getByText('More actions', { exact: true }).click()
   const lookup = page.locator('.library-metadata-lookup')
-  await expect(lookup.locator('.library-lookup-query')).toContainText(longName)
-  await expect(lookup.getByRole('combobox', { name: 'Provider' })).toBeHidden()
-  await lookup.locator('summary').focus()
+  await expect(lookup).toBeHidden()
+  await find.focus()
   await page.keyboard.press('Enter')
-  await expect(lookup.getByRole('combobox', { name: 'Provider' })).toBeVisible()
+  await expect(lookup.getByRole('heading', { name: 'Find book details' })).toBeFocused()
+  await expect(lookup.getByLabel('Provider')).toBeVisible()
+  await expect(lookup.getByLabel('Search title')).toHaveValue(bookTitle)
+  await page.keyboard.press('Escape')
+  await expect(find).toBeFocused()
   await edit.focus()
   await page.keyboard.press('Enter')
   const form = page.locator('#library-full-details-metadata-form')

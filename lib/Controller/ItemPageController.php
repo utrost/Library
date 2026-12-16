@@ -73,7 +73,7 @@ final class ItemPageController extends Controller {
         $item['filesUrl'] = $this->readerProvider->getShowInFilesUrl($fileId, (string)($item['cachedPath'] ?? ''));
         $item['downloadUrl'] = $this->readerProvider->getDownloadUrl($user->getUID(), (string)($item['cachedPath'] ?? ''));
         return new JSONResponse(['item' => array_intersect_key($item, array_flip([
-            'id', 'title', 'subtitle', 'creators', 'authors', 'authorSyncStatus', 'seriesSyncStatus', 'displayCreators', 'canonicalAuthors', 'canonicalSeries', 'canonicalGenres', 'publicationType', 'publication', 'publicationDate', 'printedIssue', 'coverDateLabel', 'series', 'seriesNumber', 'genre',
+            'id', 'title', 'subtitle', 'creators', 'authors', 'authorSyncStatus', 'seriesSyncStatus', 'displayCreators', 'canonicalAuthors', 'canonicalSeries', 'canonicalGenres', 'publicationType', 'publication', 'publicationDate', 'series', 'seriesNumber', 'genre',
             'language', 'publisher', 'description', 'subjects', 'classifications', 'personalRating',
             'extension', 'shelf', 'cachedPath', 'fileSize', 'scanStatus', 'scanError', 'workflowStatus', 'starred', 'markedForDeletionAt',
             'identifiers', 'reviewRevision', 'metadataRevision', 'metadataSource', 'fieldSources', 'fieldValues', 'userEdited', 'coverUrl', 'hasManualCover',
@@ -119,9 +119,11 @@ final class ItemPageController extends Controller {
             $fileWrites['sync'] = $this->fileSync?->latestForBook($user->getUID(), (int)$id);
             $fileWrites['provider'] = $this->providerFiles?->recent($user->getUID(), (int)$id)[0] ?? null;
         }
+        $comicVineEnabled = $this->comicVine?->enabled() ?? false;
         return new JSONResponse([
-            'comicVine' => $this->comicVine?->enabled() && \OCA\Library\Service\ComicVineReference::eligible($item)
-                ? ['configured' => $this->comicVine->configured($user->getUID()),
+            'comicVine' => $this->comicVine !== null && \OCA\Library\Service\ComicVineReference::eligible($item)
+                ? ['enabled' => $comicVineEnabled,
+                    'configured' => $comicVineEnabled && $this->comicVine->configured($user->getUID()),
                     'defaults' => \OCA\Library\Service\ComicVineReference::lookupDefaults($item),
                     'url' => $this->urlGenerator->linkToRoute('library.comic_vine.lookup', ['itemId' => $id]),
                     'settings' => $this->urlGenerator->linkToRoute('settings.PersonalSettings.index', ['section' => 'library']) . '#library-comicvine-key']

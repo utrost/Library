@@ -44,7 +44,6 @@ OC.L10N.register(
         "In-store date": "In-store date",
         "Issue number": "Issue number",
         "Local record": "Local record",
-        "Look up on Comic Vine": "Look up on Comic Vine",
         "No matching results on this page.": "No matching results on this page.",
         "Try again in {seconds} seconds.": "Try again in {seconds} seconds.",
         "Unnamed issue": "Unnamed issue",
@@ -882,7 +881,6 @@ OC.L10N.register(
         "Choose a convention": "Choose a convention",
         "Conflicting names": "Conflicting names",
         "Edit classification": "Edit classification",
-        "Edit search": "Edit search",
         "Examples and matched text": "Examples and matched text",
         "Groups": "Groups",
         "Issue/year": "Issue/year",
@@ -912,7 +910,6 @@ OC.L10N.register(
         "Merge all books into the destination series": "Merge all books into the destination series",
         "Merge or reassign": "Merge or reassign",
         "Merge these authors. Future imports of the old name will use the destination author.": "Merge these authors. Future imports of the old name will use the destination author.",
-        "Metadata lookup": "Metadata lookup",
         "Metadata": "Metadata",
         "Metadata JSON": "Metadata JSON",
         "Metadata and covers": "Metadata and covers",
@@ -2901,7 +2898,9 @@ OC.L10N.register(
         "Testing…": "Testing…",
         "The provider rejected your API key.": "The provider rejected your API key.",
         "Today": "Today",
-        "Used": "Used"
+        "Used": "Used",
+        "Files": "Files",
+        "Comic Vine · Compare only": "Comic Vine · Compare only"
     },
     "nplurals=2; plural=(n != 1);"
 );
