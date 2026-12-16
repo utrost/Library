@@ -14,6 +14,7 @@ use OCA\Library\Service\LibraryHealthService;
 use OCA\Library\Service\RootService;
 use OCA\Library\Service\SavedCollectionService;
 use OCA\Library\Service\ScanJobService;
+use OCA\Library\Service\SelectedItemIds;
 use OCA\Library\Service\ShelfCountSnapshot;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Services\IInitialState;
@@ -578,6 +579,21 @@ class PageController extends Controller {
         $filters=$this->catalogueFiltersFromRequest();
         if ($filters['format']!=='' && strtolower($filters['format'])!=='pdf') return new JSONResponse(['ids'=>[]]);
         $filters['format']='pdf';
+        $selected = $this->request->getParam('itemIds');
+        $root = $this->request->getParam('ocrRootId');
+        if ($selected !== null || $root !== null) {
+            if ($selected !== null && $root !== null) return new JSONResponse(['error'=>'Invalid OCR selection'],400);
+            if (is_array($selected) && count($selected) > 2000) return new JSONResponse(['error'=>'Select 2000 publications or fewer'],409);
+            try {
+                $ids = $selected === null ? null : SelectedItemIds::parse($selected);
+                $rootId = $root === null ? null : SelectedItemIds::parse([$root])[0];
+            } catch (\InvalidArgumentException) {
+                return new JSONResponse(['error'=>'Invalid OCR selection'],400);
+            }
+            $eligible = $this->itemService->scopedOcrSelection($uid, $filters, $ids, $rootId);
+            if (count($eligible) > 2000) return new JSONResponse(['error'=>'Narrow your search to 2000 PDFs or fewer'],409);
+            return new JSONResponse(['ids'=>$eligible],200,['Cache-Control'=>'private, no-store']);
+        }
         if ($filters['tag']!=='') $filters['taggedFileIds']=$this->fileTagService->fileIdsForExactVisibleTag($filters['tag']);
         if ($this->itemService->countCatalogue($uid,$filters)>2000) return new JSONResponse(['error'=>'Narrow your search to 2000 PDFs or fewer'],409);
         return new JSONResponse(['ids'=>$this->itemService->filingSelection($uid,$filters)],200,['Cache-Control'=>'private, no-store']);

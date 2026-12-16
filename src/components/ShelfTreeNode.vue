@@ -1,8 +1,13 @@
 <script setup>
 import { ref } from 'vue'
 import { n, t } from '@nextcloud/l10n'
+import NcActions from '@nextcloud/vue/components/NcActions'
+import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 
-const props = defineProps({ node: { type: Object, required: true }, childrenUrl: { type: String, required: true } })
+const props = defineProps({ node: { type: Object, required: true }, childrenUrl: { type: String, required: true }, showShelfActions: Boolean })
+const emit = defineEmits(['shelf-action'])
+const shelfActions = ref(null)
+function invoke(action) { emit('shelf-action', action, props.node, shelfActions.value?.$el?.querySelector('button')) }
 const expanded = ref(false)
 const loaded = ref(false)
 const loading = ref(false)
@@ -51,6 +56,11 @@ async function loadChildren() {
       <small v-if="node.owner" class="library-muted">{{ t('library', 'Shared read-only by {owner}', { owner: node.owner }) }}</small>
       <small v-else-if="node.path" class="library-muted"><bdi dir="auto">{{ node.path }}</bdi></small>
     </a>
+    <NcActions v-if="showShelfActions && node.rootId && !node.grant" ref="shelfActions" class="library-shelf-tools"
+      :menu-name="t('library', 'Shelf actions for {shelf}', { shelf: node.label })" force-menu>
+      <NcActionButton @click="invoke('lookup')">{{ t('library', 'Find book details for this shelf') }}</NcActionButton>
+      <NcActionButton @click="invoke('ocr')">{{ t('library', 'Send shelf PDFs needing OCR') }}</NcActionButton>
+    </NcActions>
     <small v-if="loading" role="status" class="library-muted">{{ t('library', 'Loading folders…') }}</small>
     <p v-else-if="expanded && loadFailed" class="library-muted">
       <small role="status">{{ t('library', 'Could not load folders.') }}</small>
@@ -63,3 +73,7 @@ async function loadChildren() {
     <button v-if="expanded && hasMore && !loadFailed" type="button" class="library-shelf-tree-load-more" :disabled="loading" @click="loadChildren">{{ t('library', 'Load more folders') }}</button>
   </li>
 </template>
+
+<style scoped>
+.library-shelf-tools { margin-block: 0.25rem 0.5rem; }
+</style>

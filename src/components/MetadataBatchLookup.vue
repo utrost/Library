@@ -10,7 +10,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { t, n } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
 import { confirmAction } from '../confirm-action.js'
-const props = defineProps({ shelf: String, returnToIncoming: Boolean, itemIds: { type: Array, default: () => [] }, requestToken: { type: String, required: true } })
+const props = defineProps({ shelf: String, shelfRootId: Number, returnToIncoming: Boolean, itemIds: { type: Array, default: () => [] }, requestToken: { type: String, required: true } })
 const emit = defineEmits(['close', 'changed'])
 const options = ref({ providers: [], unavailable: {}, fields: [], fieldsByProvider: {}, limit: 50 })
 const provider = ref('')
@@ -149,6 +149,9 @@ async function load() {
     const id = new URLSearchParams(window.location.search).get('lookupJob')
     if (props.shelf) {
       shelfChoices.value = await request('/shelf-options',{shelf:props.shelf})
+      if (props.shelfRootId) {
+        shelfChoices.value = shelfChoices.value.filter(choice => Number(choice.id) === props.shelfRootId)
+      }
       shelfRoot.value = Number(shelfChoices.value[0]?.id || 0)
     }
     const parent = new URLSearchParams(location.search).get('shelfRun')

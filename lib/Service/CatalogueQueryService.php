@@ -488,6 +488,19 @@ final class CatalogueQueryService {
         finally { $result->closeCursor(); }
     }
 
+    /** @param ?list<int> $ids @return list<int> */
+    public function scopedOcrSelection(string $userId, array $filters, ?array $ids, ?int $rootId): array {
+        $qb = $this->catalogueFilteredQueryBuilder($userId, $filters)->selectDistinct('i.id')->setMaxResults(2001);
+        if ($ids !== null) {
+            $qb->andWhere($qb->expr()->in('i.id', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)));
+        } elseif ($rootId !== null) {
+            $qb->andWhere($qb->expr()->eq('f.root_id', $qb->createNamedParameter($rootId, IQueryBuilder::PARAM_INT)));
+        }
+        $result = $qb->executeQuery();
+        try { return array_map('intval', array_column($result->fetchAll(), 'id')); }
+        finally { $result->closeCursor(); }
+    }
+
     /**
      * @param array<string, mixed> $filters
      * @return array<int, int>
