@@ -2674,7 +2674,7 @@ async function toggleStar(item, event) {
         <NcActionButton v-if="scanFolderPath" :disabled="folderScanActive || catalogueRequestState.loading" @click="scanFolderState.start">
           {{ t('library', 'Rescan this folder') }}
         </NcActionButton>
-        <NcActionButton :disabled="catalogueRequestState.loading" @click="openSubjectCuration">{{ t('library', 'Add subjects…') }}</NcActionButton>
+        <NcActionButton :disabled="catalogueRequestState.loading" @click="openSubjectCuration">{{ t('library', 'Edit subjects…') }}</NcActionButton>
         <NcActionButton v-if="canManageSelection" :description="actionSelection" :disabled="catalogueRequestState.loading" @click="openFileSync()">
           {{ t('library', 'Sync metadata to files') }}
         </NcActionButton>

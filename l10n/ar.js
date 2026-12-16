@@ -1,6 +1,13 @@
 OC.L10N.register(
     "library",
     {
+        "Edit subjects": "تحرير الموضوعات",
+        "Edit subjects…": "تحرير الموضوعات…",
+        "Subject to replace": "الموضوع المراد استبداله",
+        "Subjects to remove": "الموضوعات المراد إزالتها",
+        "Replacement subject": "الموضوع البديل",
+        "Choose a suggestion or enter the subject as recorded.": "اختر اقتراحًا أو أدخل الموضوع كما هو مسجّل.",
+        "Use subject “{name}”": "استخدم الموضوع «{name}»",
         "Statistics refresh queued.": "أُضيف تحديث الإحصاءات إلى قائمة الانتظار.",
         "Check again": "إعادة التحقق",
         "A book can appear in more than one genre.": "قد يظهر الكتاب في أكثر من نوع أدبي.",
