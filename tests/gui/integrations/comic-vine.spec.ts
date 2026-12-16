@@ -10,7 +10,8 @@ test('Compare an owned comic with a selected Comic Vine run', async ({ page }) =
     if (/\/(comic-vine|metadata-lookup(?:\/(?:edition|editions))?)$/.test(new URL(request.url()).pathname)) calls++
   })
   const coverRequests: string[] = []
-  await page.route(/https:\/\/(?:comicvine\.gamespot\.com|static\.comicvine\.com)\/a\/uploads\//, route => {
+  const coverOrigins = new Set(['https://comicvine.gamespot.com', 'https://static.comicvine.com'])
+  await page.route(url => coverOrigins.has(url.origin) && url.pathname.startsWith('/a/uploads/'), route => {
     coverRequests.push(route.request().url())
     expect(route.request().headers().referer).toBeUndefined()
     return route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMQiar4DwADUgHmXw73WAAAAABJRU5ErkJggg==', 'base64') })
