@@ -1,6 +1,13 @@
 OC.L10N.register(
     "library",
     {
+        "Edit subjects": "Schlagwörter bearbeiten",
+        "Edit subjects…": "Schlagwörter bearbeiten…",
+        "Subject to replace": "Zu ersetzendes Schlagwort",
+        "Subjects to remove": "Zu entfernende Schlagwörter",
+        "Replacement subject": "Neues Schlagwort",
+        "Choose a suggestion or enter the subject as recorded.": "Vorschlag auswählen oder das gespeicherte Schlagwort eingeben.",
+        "Use subject “{name}”": "Schlagwort „{name}“ verwenden",
         "Statistics refresh queued.": "Aktualisierung der Statistiken eingereiht.",
         "Check again": "Erneut prüfen",
         "Add books to see statistics about your catalogue.": "Fügen Sie Bücher hinzu, um Statistiken zu Ihrem Katalog zu sehen.",
@@ -2838,8 +2845,6 @@ OC.L10N.register(
         "Google Books receives the ISBN or the title and author you search for. Library allows 1,000 requests per key per Pacific calendar day.": "Google Books erhält die ISBN oder den Titel und Autor deiner Suche. Die Bibliothek erlaubt pro Schlüssel 1.000 Anfragen je Kalendertag nach Pazifikzeit.",
         "Both providers must be enabled. Add your Google Books key in Personal settings → Library.": "Beide Anbieter müssen aktiviert sein. Füge deinen Google Books-Schlüssel unter Persönliche Einstellungen → Bibliothek hinzu.",
         "Add relationship": "Beziehung hinzufügen",
-        "Add subjects": "Schlagwörter hinzufügen",
-        "Add subjects…": "Schlagwörter hinzufügen…",
         "All matching publications": "Alle passenden Publikationen",
         "All matching publications ({count})": "Alle passenden Publikationen ({count})",
         "All matching publications includes every results page you can edit.": "Die Auswahl umfasst bearbeitbare Publikationen auf allen Ergebnisseiten.",

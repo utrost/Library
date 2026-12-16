@@ -1,5 +1,12 @@
 {
     "translations": {
+        "Edit subjects": "Edit subjects",
+        "Edit subjects…": "Edit subjects…",
+        "Subject to replace": "Subject to replace",
+        "Subjects to remove": "Subjects to remove",
+        "Replacement subject": "Replacement subject",
+        "Choose a suggestion or enter the subject as recorded.": "Choose a suggestion or enter the subject as recorded.",
+        "Use subject “{name}”": "Use subject “{name}”",
         "Statistics refresh queued.": "Statistics refresh queued.",
         "Check again": "Check again",
         "Add books to see statistics about your catalogue.": "Add books to see statistics about your catalogue.",
@@ -2837,8 +2844,6 @@
         "Google Books receives the ISBN or the title and author you search for. Library allows 1,000 requests per key per Pacific calendar day.": "Google Books receives the ISBN or the title and author you search for. Library allows 1,000 requests per key per Pacific calendar day.",
         "Both providers must be enabled. Add your Google Books key in Personal settings → Library.": "Both providers must be enabled. Add your Google Books key in Personal settings → Library.",
         "Add relationship": "Add relationship",
-        "Add subjects": "Add subjects",
-        "Add subjects…": "Add subjects…",
         "All matching publications": "All matching publications",
         "All matching publications ({count})": "All matching publications ({count})",
         "All matching publications includes every results page you can edit.": "All matching publications includes every results page you can edit.",
