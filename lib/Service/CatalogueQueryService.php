@@ -1778,14 +1778,33 @@ final class CatalogueQueryService {
 
     /** @param array<int, string> $searchGrams */
     private function searchGramCandidateSubquery(IQueryBuilder $qb, string $userId, array $searchGrams): string {
-        $gramCount = count($searchGrams);
+        $anchor = $searchGrams[0];
+        if (count($searchGrams) > 1) {
+            $posting = $this->db->getQueryBuilder();
+            $result = $posting->select('gram')->from('library_item_search_grams')
+                ->where($posting->expr()->eq('user_id', $posting->createNamedParameter($userId)))
+                ->andWhere($posting->expr()->in('gram', $posting->createNamedParameter($searchGrams, IQueryBuilder::PARAM_STR_ARRAY)))
+                ->groupBy('gram')->orderBy($posting->createFunction('COUNT(*)'), 'ASC')->setMaxResults(1)->executeQuery();
+            try {
+                $anchor = $result->fetchOne() ?: $anchor;
+            } finally {
+                $result->closeCursor();
+            }
+        }
+
         $userParameter = $qb->createNamedParameter($userId);
-        $gramParameter = $qb->createNamedParameter($searchGrams, IQueryBuilder::PARAM_STR_ARRAY);
-        $countParameter = $qb->createNamedParameter($gramCount, IQueryBuilder::PARAM_INT);
-        return "SELECT `search_gram`.`item_id` FROM `*PREFIX*library_item_search_grams` `search_gram` "
-            . "WHERE `search_gram`.`user_id` = {$userParameter} "
-            . "AND `search_gram`.`gram` IN ({$gramParameter}) "
-            . "GROUP BY `search_gram`.`item_id` HAVING COUNT(DISTINCT `search_gram`.`gram`) = {$countParameter}";
+        $anchorParameter = $qb->createNamedParameter($anchor);
+        $sql = "SELECT search_gram.item_id FROM *PREFIX*library_item_search_grams search_gram
+            WHERE search_gram.user_id={$userParameter} AND search_gram.gram={$anchorParameter}";
+        // A posting is unique per item and gram. Probe the other keys from the
+        // smallest posting instead of sorting every posting into item groups.
+        foreach (array_diff($searchGrams, [$anchor]) as $gram) {
+            $parameter = $qb->createNamedParameter($gram);
+            $sql .= " AND EXISTS (SELECT 1 FROM *PREFIX*library_item_search_grams required_gram
+                WHERE required_gram.item_id=search_gram.item_id
+                AND required_gram.user_id=search_gram.user_id AND required_gram.gram={$parameter})";
+        }
+        return $sql;
     }
 
     private function applyCatalogueFilters(IQueryBuilder $qb, string $userId, array $filters, ?array $window): void {
@@ -1939,7 +1958,8 @@ final class CatalogueQueryService {
         }
 
         foreach (SubjectTopics::filters($filters) as $subject) {
-            $qb->andWhere($this->subjectMembership($qb, $userId, $this->subjectSources($userId, $subject)));
+            $values = $this->subjectSources($userId, $subject);
+            $qb->andWhere($this->subjectMembership($qb, $userId, $values));
         }
 
         $classification = trim((string)($filters['classification'] ?? ''));
