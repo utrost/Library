@@ -30,7 +30,7 @@ long descriptions, mobile wrapping, dark mode and RTL. Use synthetic books only.
 For the next source package, check the provider setup with no preferred provider:
 no provider is selected until you choose one. Switching providers changes the
 available field checkboxes; Cover appears only where supported and starts clear.
-When Google Books has no server key, its unavailable message should explain why.
+When Google Books has no personal key, its unavailable message should explain why.
 Select 50 books across catalogue pages, then try an empty, duplicate or forged
 selection through the API fixture. None may create a job or send provider data.
 Review a candidate whose language differs from the selected edition: the strong

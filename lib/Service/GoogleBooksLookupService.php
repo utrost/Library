@@ -21,13 +21,14 @@ final class GoogleBooksLookupService {
         private ICacheFactory $caches,
         private IDBConnection $db,
         private IConfig $config,
+        private PersonalProviderKeys $keys,
         private ?ProviderUsage $usage=null,
     ) {
     }
 
     /** @return array<int, array<string, mixed>> */
     public function search(string $userId, string $isbn, string $title, string $author): array {
-        $key = $this->apiKey();
+        $key = $this->apiKey($userId);
         if (!mb_check_encoding($isbn, 'UTF-8') || mb_strlen($isbn) > 50) {
             throw new \InvalidArgumentException('invalid_isbn');
         }
@@ -100,7 +101,7 @@ final class GoogleBooksLookupService {
 
     /** @return array<string, mixed> */
     public function edition(string $userId, string $volumeId): array {
-        $key = $this->apiKey();
+        $key = $this->apiKey($userId);
         $id = $this->volumeId($volumeId);
         if ($id === null) {
             throw new \InvalidArgumentException('invalid_edition');
@@ -199,15 +200,13 @@ final class GoogleBooksLookupService {
         return $result;
     }
 
-    private function apiKey(): string {
-        if ($this->config->getAppValue('library', 'google_books_lookup_enabled', 'yes') !== 'yes') {
-            throw new \RuntimeException('provider_disabled');
-        }
-        $key = trim(\OCP\Server::get(\OCP\IAppConfig::class)->getValueString('library','google_books_api_key',''));
-        if ($key === '' || strlen($key) > 256 || preg_match('/[^A-Za-z0-9_-]/D', $key)) {
-            throw new \RuntimeException('provider_unconfigured');
-        }
-        return $key;
+    public function hasKey(string $uid): bool {
+        return $this->keys->get('google-books', $uid) !== null;
+    }
+
+    private function apiKey(string $uid): string {
+        if (!$this->keys->enabled('google-books')) throw new \RuntimeException('provider_disabled');
+        return $this->keys->get('google-books', $uid) ?? throw new \RuntimeException('provider_unconfigured');
     }
 
     private function volumeCacheKey(string $userId, string $key, string $id): string {
@@ -217,27 +216,29 @@ final class GoogleBooksLookupService {
     /** @return array<string, mixed> */
     public function requestCount(): int { return $this->usage?->dispatched() ?? 0; }
 
-    public function testConnection(): void {
-        $this->fetchJson(self::BASE.'?q=isbn%3A9780140327243&maxResults=1',$this->apiKey(),'test');
+    public function testConnection(string $uid): void {
+        $this->fetchJson(self::BASE.'?q=isbn%3A9780140327243&maxResults=1',$this->apiKey($uid),'test');
     }
 
     /** @return array{array, int} */
-    private function fetchJson(string $url, string $key, ?string $operation=null): array {
-        $this->reserveRequestSlot();
+    private function fetchJson(string $url, #[\SensitiveParameter] string $key, ?string $operation=null): array {
+        $bucket = 'g' . substr(hash('sha256', $key), 0, 15);
+        $this->reserveRequestSlot($bucket);
         $cacheSeconds = 0;
         $data = ($this->usage ??= new ProviderUsage($this->db,$this->config))->request(
             'googlebooks',
             $operation ?? (str_contains($url,'?') ? 'search' : 'edition'),
-            function () use ($url, $key, &$cacheSeconds): array {
-                [$data, $cacheSeconds] = $this->readResponse($url, $key);
+            function () use ($url, $key, $bucket, &$cacheSeconds): array {
+                [$data, $cacheSeconds] = $this->readResponse($url, $key, $bucket);
                 return $data;
             },
+            $bucket,
         );
         return [$data, $cacheSeconds];
     }
 
     /** @return array{array, int} */
-    private function readResponse(string $url, string $key): array {
+    private function readResponse(string $url, #[\SensitiveParameter] string $key, string $bucket): array {
         try {
             $response = $this->clients->newClient()->get($url, [
                 'timeout' => 6,
@@ -251,7 +252,7 @@ final class GoogleBooksLookupService {
             if ($response->getStatusCode() === 429 || ($response->getStatusCode() === 503 && $response->getHeader('retry-after'))) {
                 $retry=\OCA\Library\Exception\MetadataProviderRetryException::fromHeader($response->getHeader('retry-after'));
                 $until=(int)floor(microtime(true)*1000)+$retry->retryAfter*1000;
-                $this->db->executeStatement('UPDATE *PREFIX*library_lookup_quota SET next_at_ms=? WHERE provider=? AND next_at_ms<?',[$until,'googlebooks',$until]);
+                $this->db->executeStatement('UPDATE *PREFIX*library_lookup_quota SET next_at_ms=? WHERE provider=? AND next_at_ms<?',[$until,$bucket,$until]);
                 $body=$response->getBody(); if (is_resource($body)) fclose($body);
                 throw $retry;
             }
@@ -261,10 +262,10 @@ final class GoogleBooksLookupService {
                 $error=is_string($body) && strlen($body)<=65536 ? json_decode($body,true,16) : null;
                 $reasons=array_column(is_array($error['error']['errors'] ?? null) ? $error['error']['errors'] : [],'reason');
                 if (array_intersect($reasons,['dailyLimitExceeded','quotaExceeded','rateLimitExceeded','userRateLimitExceeded'])) {
-                    $seconds=in_array('dailyLimitExceeded',$reasons,true) ? 86400 : 3600;
+                    $seconds=in_array('dailyLimitExceeded',$reasons,true) ? max(1, ProviderUsage::window('googlebooks', time())[1] - time()) : 3600;
                     $retry=\OCA\Library\Exception\MetadataProviderRetryException::fromHeader($response->getHeader('retry-after') ?: (string)$seconds);
                     $until=(int)floor(microtime(true)*1000)+$retry->retryAfter*1000;
-                    $this->db->executeStatement('UPDATE *PREFIX*library_lookup_quota SET next_at_ms=? WHERE provider=? AND next_at_ms<?',[$until,'googlebooks',$until]);throw $retry;
+                    $this->db->executeStatement('UPDATE *PREFIX*library_lookup_quota SET next_at_ms=? WHERE provider=? AND next_at_ms<?',[$until,$bucket,$until]);throw $retry;
                 }
                 throw new \RuntimeException('provider_unavailable');
             }
@@ -336,7 +337,7 @@ final class GoogleBooksLookupService {
         return max(0, min(self::MAX_CACHE_SECONDS, min($lifetimes) - $elapsed));
     }
 
-    private function reserveRequestSlot(): void {
+    private function reserveRequestSlot(string $bucket): void {
         $deadline = microtime(true) + 2.5;
         $triedInsert = false;
         $dbError = null;
@@ -344,16 +345,16 @@ final class GoogleBooksLookupService {
             $now = (int)floor(microtime(true) * 1000);
             try {
                 if ($this->db->executeStatement('UPDATE *PREFIX*library_lookup_quota SET next_at_ms=? WHERE provider=? AND next_at_ms<=?',
-                    [$now + 1000, 'googlebooks', $now]) === 1) {
+                    [$now + 1000, $bucket, $now]) === 1) {
                     return;
                 }
-                $slot=$this->db->executeQuery('SELECT next_at_ms FROM *PREFIX*library_lookup_quota WHERE provider=?',['googlebooks']);
+                $slot=$this->db->executeQuery('SELECT next_at_ms FROM *PREFIX*library_lookup_quota WHERE provider=?',[$bucket]);
                 $next=(int)$slot->fetchOne(); $slot->closeCursor();
                 if ($next>$now+2500) throw new \OCA\Library\Exception\MetadataProviderRetryException((int)ceil(($next-$now)/1000));
                 if (!$triedInsert) {
                     $triedInsert = true;
                     try {
-                        $this->db->executeStatement('INSERT INTO *PREFIX*library_lookup_quota (provider,next_at_ms) VALUES (?,?)', ['googlebooks', $now + 1000]);
+                        $this->db->executeStatement('INSERT INTO *PREFIX*library_lookup_quota (provider,next_at_ms) VALUES (?,?)', [$bucket, $now + 1000]);
                         return;
                     } catch (\Throwable) {
                         // Another worker initialized the shared slot first.

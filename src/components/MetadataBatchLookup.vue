@@ -88,7 +88,7 @@ function failure(code) {
     job_limit: t('library', 'Finish or cancel active lookups, or delete an old run before starting another.'),
     resume_required: t('library', 'Resume a paused lookup before searching or requesting another edition. Cancelled lookups cannot restart.'),
     provider_disabled: t('library', 'The provider is disabled. Ask your administrator or try later.'),
-    provider_unconfigured: t('library', 'Google Books needs a server API key.'),
+    provider_unconfigured: t('library', 'Add your Google Books API key in Personal settings → Library.'),
     no_eligible_books: t('library', 'No selected books match this history filter.'),
     rate_limited: t('library', 'The provider is busy. A delayed retry is scheduled while attempts remain.'),
   })[code] || t('library', 'The operation could not finish. Try again; already applied books will not be applied twice.')
@@ -327,7 +327,7 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
         <label>{{ t('library','Provider') }} <select v-model="strategy"><option value="gaps">{{ t('library','Library of Congress first, Google Books for gaps') }}</option><option value="compare">{{ t('library','Compare Library of Congress and Google Books') }}</option></select></label>
         <label>{{ t('library','Update policy') }} <select v-model="policy"><option value="missing">{{ t('library','Fill missing fields') }}</option><option value="review">{{ t('library','Review replacements too') }}</option></select></label>
         <p>{{ t('library','Send ISBNs or titles and authors to these providers. Review proposed catalogue changes before applying them.') }}</p>
-        <p v-if="!options.providers.includes('googlebooks') || !options.providers.includes('loc')">{{ t('library','Enable both providers in Library settings and configure the Google Books API key.') }}</p>
+        <p v-if="!options.providers.includes('googlebooks') || !options.providers.includes('loc')">{{ t('library','Both providers must be enabled. Add your Google Books key in Personal settings → Library.') }}</p>
         <p v-if="Number(shelfChoices.find(choice => Number(choice.id) === shelfRoot)?.books) > 1000">{{ t('library','Shelf lookups support up to 1000 books.') }}</p>
         <button type="submit" :disabled="busy || Number(shelfChoices.find(choice => Number(choice.id) === shelfRoot)?.books) > 1000 || !shelfRoot || !options.providers.includes('loc') || !options.providers.includes('googlebooks')">{{ t('library','Find matches') }}</button>
       </form>
@@ -342,7 +342,7 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
         <fieldset v-if="provider" :disabled="busy"><legend>{{ t('library', 'Fields to look up') }}</legend><label v-for="field in availableFields" :key="field" class="library-batch-check"><input v-model="fields" type="checkbox" :value="field">{{ labels[field] }}</label></fieldset>
         <p v-if="selectedIds.length > options.limit" role="alert">{{ t('library', 'Select at most 50 books for one lookup.') }}</p>
         <p v-if="!options.providers.length">{{ t('library', 'No metadata provider is available. Check Library settings.') }}</p>
-        <p v-for="(reason, id) in options.unavailable" :key="id" class="library-muted">{{ providerName(id) }}: {{ reason === 'key_missing' ? t('library', 'Google Books needs a server API key.') : t('library', 'The provider is disabled. Ask your administrator or try later.') }}</p>
+        <p v-for="(reason, id) in options.unavailable" :key="id" class="library-muted">{{ providerName(id) }}: {{ reason === 'key_missing' ? t('library', 'Add your Google Books API key in Personal settings → Library.') : t('library', 'The provider is disabled. Ask your administrator or try later.') }}</p>
         <button type="submit" class="button primary" :disabled="busy || !provider || !selectedValidFields.length || selectedIds.length > options.limit">{{ t('library', 'Find matches') }}</button>
       </form>
       <p v-else>{{ t('library', 'Select up to 50 books in your catalogue or a list, then choose Find book details.') }}</p>

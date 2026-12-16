@@ -6,7 +6,7 @@ The [provider enrichment design](provider-enrichment-design.md) proposes portabl
 
 ## External requests and consent
 
-Open Library, Google Books, DNB and Library of Congress are independent administrator-enabled adapters. DNB and Library of Congress use their public SRU catalogues without API keys. Google Books requires the administrator's server-side Books API key. The account chooses a provider and explicitly starts a one-book or selected-book lookup; a default choice does not authorize lookup during scanning, ordinary browsing, Unified Search, Dashboard or shared-library browsing.
+Open Library, Google Books, DNB and Library of Congress are independent administrator-enabled adapters. DNB and Library of Congress use their public SRU catalogues without API keys. Google Books requires the reader’s personal Books API key under **Personal settings → Library**. The account chooses a provider and explicitly starts a one-book or selected-book lookup; a default choice does not authorize lookup during scanning, ordinary browsing, Unified Search, Dashboard or shared-library browsing.
 
 Requests disclose the chosen ISBN or title/author search terms, the instance's network address and the configured application identity to that provider. Browsers receive normalized candidates, never the credential. Queries and keys are excluded from application diagnostics and curation archives. Curation export includes the provider preference and accepted correction evidence, not search caches or active approval tokens.
 

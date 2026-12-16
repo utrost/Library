@@ -47,7 +47,7 @@ $http = new class implements IClientService {
     public function newClient(): IClient { throw new RuntimeException('Provider requests are disabled in this fixture'); }
 };
 $service = new MetadataBatchService($db, $server->get(ItemService::class), $server->get(InferenceBatchService::class),
-    new OpenLibraryLookupService($http, $caches, $db, $config), new GoogleBooksLookupService($http, $caches, $db, $config),
+    new OpenLibraryLookupService($http, $caches, $db, $config), new GoogleBooksLookupService($http, $caches, $db, $config,\OCP\Server::get(\OCA\Library\Service\PersonalProviderKeys::class)),
     $config, $server->get(ILockingProvider::class));
 if (in_array($mode, ['hold', 'probe'], true)) {
     echo $service->advance() ? "processed\n" : "idle\n";
