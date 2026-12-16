@@ -2881,7 +2881,9 @@ OC.L10N.register(
         "Bookmark page": "Bookmark page",
         "Page bookmarked": "Page bookmarked",
         "Go to linked passage": "Go to linked passage",
-        "Open web link": "Open web link"
+        "Open web link": "Open web link",
+        "Install the Library plugin on each KOReader device to sync highlights and notes in paired EPUBs.": "Install the Library plugin on each KOReader device to sync highlights and notes in paired EPUBs.",
+        "Download KOReader annotation plugin": "Download KOReader annotation plugin"
     },
     "nplurals=2; plural=(n != 1);"
 );

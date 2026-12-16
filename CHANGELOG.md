@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0-rc.4
+
+- Sync highlights and notes both ways between the Library reader and the optional KOReader plugin for paired EPUBs. Concurrent annotation edits keep both versions.
+
 ## 0.6.0-rc.3
 
 - Compare an owned comic with a credited Comic Vine reference from Book details. Administrators can enable personal, non-commercial lookup.
