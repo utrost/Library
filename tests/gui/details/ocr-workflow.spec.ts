@@ -13,7 +13,7 @@ for (const suffix of ['', ' @mobile']) {
     await page.getByRole('menuitem', { name: 'PDF OCR', exact: true }).click()
     const workbench = page.locator('.library-ocr')
     await workbench.getByRole('button', { name: 'Review selection' }).click()
-    await expect(workbench).toContainText('Books in selection: 2')
+    await expect(workbench).toContainText('Eligible PDFs · 2')
     await expect(workbench.getByRole('button', { name: 'Check PDF text quality', exact: true }).first()).toBeEnabled()
     await workbench.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(page).toHaveURL(/ocrDispatch=unsent/)

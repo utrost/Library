@@ -56,7 +56,7 @@ async function loadChildren() {
       <small v-if="node.owner" class="library-muted">{{ t('library', 'Shared read-only by {owner}', { owner: node.owner }) }}</small>
       <small v-else-if="node.path" class="library-muted"><bdi dir="auto">{{ node.path }}</bdi></small>
     </a>
-    <NcActions v-if="showShelfActions && node.rootId && !node.grant" ref="shelfActions" class="library-shelf-tools"
+    <NcActions v-if="showShelfActions && node.rootId && !node.grant" ref="shelfActions" class="library-shelf-tools" :data-shelf-root-id="node.rootId"
       :menu-name="t('library', 'Shelf actions for {shelf}', { shelf: node.label })" force-menu>
       <NcActionButton @click="invoke('lookup')">{{ t('library', 'Find book details for this shelf') }}</NcActionButton>
       <NcActionButton @click="invoke('ocr')">{{ t('library', 'Send shelf PDFs needing OCR') }}</NcActionButton>
