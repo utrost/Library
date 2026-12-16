@@ -210,6 +210,8 @@ final class ItemController extends Controller {
                     $historySource = [];
                     if (array_key_exists('comicVineToken', $approval)) {
                         if ($links === null) throw new \InvalidArgumentException('editor_links');
+                        // Browsers encode textarea line breaks as CRLF in form submissions.
+                        if (isset($draft['description'])) $draft['description'] = str_replace(["\r\n", "\r"], "\n", $draft['description']);
                         [$sources, $historySource] = \OCP\Server::get(ComicVineReview::class)->accept(
                             $user->getUID(), $itemId, $revision, $approval, $draft, $links
                         );
