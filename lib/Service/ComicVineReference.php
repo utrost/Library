@@ -13,6 +13,12 @@ final class ComicVineReference {
     private const MAX_BYTES = 131072;
     private const LIMIT = 10;
 
+    public const COVER_ORIGINS = [
+        'https://comicvine.gamespot.com',
+        'https://static.comicvine.com',
+        'https://comicvine1.cbsistatic.com',
+    ];
+
     public function __construct(private PersonalProviderKeys $keys,
         private ICache $cache, private ComicVineQuota $quota, private IClientService $clients, private IEventLogger $events) {}
 
@@ -64,19 +70,24 @@ final class ComicVineReference {
         if ($run < 0 || $offset < 0 || $offset > 1000000 || $term === '' || !mb_check_encoding($term, 'UTF-8')
             || mb_strlen($term) > ($issues ? 64 : 200) || preg_match('/\p{Cc}/u', $term)) throw new \InvalidArgumentException('invalid');
 
+        $seriesWords = $issues ? [] : self::seriesWords($term);
+        if (!$issues && $seriesWords === []) throw new \InvalidArgumentException('invalid');
+
         $resource = $issues ? 'issues' : 'search';
+        $issueNumber = $issues ? self::normalizeIssueNumber($term) : '';
         $query = $issues
-            ? ['filter' => 'volume:' . $run . (preg_match('/[,:|]/', $term) ? '' : ',issue_number:' . $term), 'field_list' => 'id,name,volume,issue_number,cover_date,store_date,site_detail_url,image']
-            : ['query' => $term, 'resources' => 'volume', 'field_list' => 'id,name,start_year,publisher,site_detail_url,image'];
+            ? ['filter' => 'volume:' . $run . (preg_match('/[,:|]/', $term) ? '' : ',issue_number:' . $issueNumber), 'field_list' => 'id,name,volume,issue_number,cover_date,store_date,site_detail_url,image']
+            : ['query' => $term, 'resources' => 'volume', 'field_list' => 'id,name,start_year,publisher,count_of_issues,site_detail_url,image'];
         $query += ['format' => 'json', 'limit' => self::LIMIT];
         // Comic Vine's search page is one-based. Issue listings use a row offset.
         $query += $issues ? ['offset' => $offset] : ['page' => intdiv($offset, self::LIMIT) + 1];
-        $cacheKey = 'library-cv-' . hash_hmac('sha256', json_encode([$uid, $resource, $query], JSON_THROW_ON_ERROR), $key);
+        $cacheKey = 'library-cv2-' . hash_hmac('sha256', json_encode([$uid, $resource, $query], JSON_THROW_ON_ERROR), $key);
         $cached = json_decode((string)$this->cache->get($cacheKey), true);
         if (is_array($cached) && $cached['expires'] > time()) return $cached['page'];
 
         $data = $this->request($resource, $query, $key, $resource);
         $rows = [];
+        $exactSeries = [];
         foreach (array_slice($data['results'], 0, self::LIMIT) as $entry) {
             if (!is_array($entry)) continue;
             $id = (int)($entry['id'] ?? 0);
@@ -84,19 +95,25 @@ final class ComicVineReference {
             $prefix = $issues ? '4000' : '4050';
             if ($id < 1 || !is_string($url) || !preg_match('~\Ahttps://comicvine\.gamespot\.com/[a-zA-Z0-9_%-]+/' . $prefix . '-' . $id . '/?\z~', $url)) continue;
             $row = ['id' => $id, 'url' => $url, 'name' => self::field($entry, 'name')];
+            $exactTitle = false;
             if ($issues) {
-                if ((int)($entry['volume']['id'] ?? 0) !== $run || self::field($entry, 'issue_number') !== $term) continue;
-                $row += ['number' => $term, 'coverDate' => self::field($entry, 'cover_date'), 'storeDate' => self::field($entry, 'store_date')];
+                $printedNumber = self::field($entry, 'issue_number');
+                if ((int)($entry['volume']['id'] ?? 0) !== $run || self::normalizeIssueNumber($printedNumber) !== $issueNumber) continue;
+                $row += ['number' => $printedNumber, 'coverDate' => self::field($entry, 'cover_date'), 'storeDate' => self::field($entry, 'store_date')];
             } else {
-                if ($row['name'] === '') continue;
-                $row += ['year' => self::field($entry, 'start_year'), 'publisher' => self::field((array)($entry['publisher'] ?? []), 'name')];
+                $nameWords = self::seriesWords($row['name']);
+                if (array_diff($seriesWords, $nameWords)) continue;
+                $exactTitle = $nameWords === $seriesWords;
+                $row += ['year' => self::field($entry, 'start_year'), 'publisher' => self::field((array)($entry['publisher'] ?? []), 'name'),
+                    'issueCount' => max(0, (int)self::field($entry, 'count_of_issues'))];
             }
             $row['coverUrl'] = self::coverLink($entry['image'] ?? null);
-            $rows[] = $row;
+            if ($exactTitle) $exactSeries[] = $row;
+            else $rows[] = $row;
         }
         $count = count($data['results']);
         $next = $issues ? $offset + $count : $query['page'] * self::LIMIT;
-        $page = ['rows' => $rows, 'next' => $count && $next <= 1000000 && $next < (int)$data['number_of_total_results'] ? $next : null];
+        $page = ['rows' => [...$exactSeries, ...$rows], 'next' => $count && $next <= 1000000 && $next < (int)$data['number_of_total_results'] ? $next : null];
         $this->cache->set($cacheKey, json_encode(['expires' => time() + 900, 'page' => $page], JSON_THROW_ON_ERROR), 900);
         return $page;
     }
@@ -130,15 +147,30 @@ final class ComicVineReference {
         });
     }
 
+    /** @return list<string> */
+    private static function seriesWords(string $value): array {
+        $normalized = \Normalizer::normalize($value, \Normalizer::FORM_KD);
+        $folded = mb_convert_case($normalized === false ? $value : $normalized, MB_CASE_FOLD, 'UTF-8');
+        $withoutMarks = preg_replace('/\p{Mn}+/u', '', $folded) ?? $folded;
+        return preg_split('/[^\p{L}\p{N}]+/u', $withoutMarks, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+    }
+
+    private static function normalizeIssueNumber(string $value): string {
+        return preg_match('/\A[0-9]+\z/', $value) ? (ltrim($value, '0') ?: '0') : $value;
+    }
+
     private static function coverLink(mixed $image): ?string {
         if (!is_array($image)) return null;
-        $url = $image['small_url'] ?? $image['thumb_url'] ?? null;
-        if (!is_string($url) || strlen($url) > 1024
-            || !preg_match('~\Ahttps://(?:comicvine\.gamespot\.com|static\.comicvine\.com|comicvine1\.cbsistatic\.com)/a/uploads/(?:[A-Za-z0-9_%-]+/)+[A-Za-z0-9_.%-]+\.(?:jpe?g|png|webp)\z~i', $url)
-            || str_contains(rawurldecode($url), '..')) {
-            return null;
+        foreach (['small_url', 'thumb_url'] as $field) {
+            $url = $image[$field] ?? null;
+            if (is_string($url) && strlen($url) <= 1024
+                && preg_match('~\A(https://[a-z0-9.]+)/a/uploads/(?:[A-Za-z0-9_%-]+/)+[A-Za-z0-9_.%-]+\.(?:jpe?g|png|webp)\z~i', $url, $parts)
+                && in_array(strtolower($parts[1]), self::COVER_ORIGINS, true)
+                && !str_contains(rawurldecode($url), '..')) {
+                return $url;
+            }
         }
-        return $url;
+        return null;
     }
 
     private static function field(array $record, string $name): string {

@@ -1,6 +1,12 @@
 OC.L10N.register(
     "library",
     {
+        "Cover thumbnails load directly from Comic Vine.": "Cover-Miniaturen werden direkt von Comic Vine geladen.",
+        "No series on this page contain all the search words.": "Keine Serie auf dieser Seite enthält alle Suchwörter.",
+        "_%n issue_::_%n issues_": [
+            "%n Ausgabe",
+            "%n Ausgaben"
+        ],
         "Add to list…": "Zur Liste hinzufügen…",
         "Created {list} and added {count} publications.": "Liste {list} erstellt und {count} Publikationen hinzugefügt.",
         "Delete source files…": "Quelldateien löschen…",
