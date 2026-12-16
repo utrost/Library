@@ -14,7 +14,6 @@ $titles = [
     'FilingJob' => $l->t('Move books into folders'),
     'NamingRunJob' => $l->t('Rename book files'),
     'CurationJob' => $l->t('Library organisation and archives'),
-    'GenreDiscoveryJob' => $l->t('Genre discovery and mapping'),
     'LanguageReviewJob' => $l->t('Language discovery and mapping'),
     'SearchIndexBackfillJob' => $l->t('Build the catalogue search index'),
     'ScanRecoveryJob' => $l->t('Recover interrupted shelf scans'),
