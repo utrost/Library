@@ -11,7 +11,7 @@ set_exception_handler(static function (Throwable $e): void {
 
 use OCA\Library\Controller\ComicVineController;
 use OCA\Library\Exception\MetadataProviderRetryException;
-use OCA\Library\Service\{BookAccessService,ComicVineQuota,ComicVineReference,ComicVineReview,CurationPortabilityService,ItemService,LibraryScanner,ProviderHistory,RootService};
+use OCA\Library\Service\{BookAccessService,ComicVineQuota,ComicVineReference,ComicVineReview,CurationPortabilityService,FileSyncRuns,ItemService,LibraryScanner,ProviderHistory,RootService};
 use OCP\{ICache,IConfig,IDBConnection,IUserManager,IUserSession,Server};
 use OCP\Diagnostics\IEventLogger;
 use OCP\Files\IRootFolder;
@@ -180,9 +180,24 @@ if (($argv[1] ?? '') === 'verify-apply') {
         $local = tempnam(sys_get_temp_dir(), 'cv-check'); file_put_contents($local, $file->getContent());
         $zip->open($local);
         verify(str_contains($zip->getFromName('ComicInfo.xml'), '<Number>1/2</Number>'), 'source file waits for explicit file sync');
+        $zip->close();
+        $runs = Server::get(FileSyncRuns::class);
+        $run = $runs->syncManualEdits($uid, [], [$fixtureId]);
+        for ($step = 0; $step < 12 && $runs->detail($uid, $run, 1)['phase'] === 'manual_compare'; $step++) $runs->advance($uid, $run);
+        $preview = $runs->detail($uid, $run, 1);
+        verify($preview['phase'] === 'review' && $preview['rows'][0]['destinations'][0]['after']['seriesNumber'] === ['2'], 'Sync this book includes the corrected issue number');
+        $runs->command($uid, $run, 'approve', [$fixtureId.':cbz']);
+        for ($step = 0; $step < 12 && $runs->detail($uid, $run, 1)['phase'] === 'applying'; $step++) $runs->advance($uid, $run);
+        verify(($runs->detail($uid, $run, 1)['counts']['applied'] ?? 0) === 1, 'reviewed CBZ write completed');
+        file_put_contents($local, $file->getContent());
+        verify($zip->open($local) === true, 'reopen written comic');
+        $metadata = simplexml_load_string($zip->getFromName('ComicInfo.xml'));
+        verify((string)$metadata->Title === 'Local issue' && (string)$metadata->Series === 'Thanos Rising'
+            && (string)$metadata->Number === '2' && (string)$metadata->Summary === $saved['description'], 'reviewed XML fields written');
+        verify($zip->getFromName('01.png') === 'synthetic page', 'page bytes preserved');
         $zip->close(); unlink($local);
     }
-    echo "Reviewed Comic Vine metadata and CBZ preview verified\n";
+    echo "Reviewed Comic Vine metadata and CBZ write verified\n";
     exit;
 }
 
