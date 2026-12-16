@@ -31,6 +31,10 @@ final class LibraryStatisticsFilter {
                 WHERE c.user_id=i.user_id AND c.item_id=i.id AND c.active=1 AND tree.ancestor_id=$ancestor)";
     }
 
+    public static function requestValue(mixed $value): string {
+        return is_string($value) && strlen($value) <= 1500 ? trim($value) : 'invalid';
+    }
+
     public static function apply(IQueryBuilder $qb, string $filter): void {
         $data = strlen($filter) <= 1500 ? json_decode($filter, true, 3) : null;
         if (!is_array($data) || !array_is_list($data) || count($data) !== 2) {
