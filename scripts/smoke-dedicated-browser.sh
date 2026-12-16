@@ -40,6 +40,7 @@ if [[ "$suite" == incoming || "$suite" == scale ]]; then
 fi
 
 if [[ "$suite" == incoming ]]; then
+    bash scripts/smoke-comic-vine.sh
     install_fixture "$work/books/mixed-pdf-0001.pdf" library-fixture.pdf
     install_fixture tests/php/incoming_workflow_fixture.php incoming-fixture.php
     fixture_php /tmp/incoming-fixture.php seed > "$work/incoming.json"

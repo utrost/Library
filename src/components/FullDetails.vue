@@ -21,6 +21,7 @@ import { metadataLines, metadataSaveBody, useMetadataDraft } from '../metadata-d
 import { reviewPdfTitle } from '../book-title-review.js'
 import { rustreaderLink } from '../rustreader-link.js'
 import ScannerEvidence from './ScannerEvidence.vue'
+import ComicVineReference from './ComicVineReference.vue'
 import MetadataLookup from './MetadataLookup.vue'
 import { formatFileSize } from '../file-size.js'
 import { curationRequest } from '../curation-api.js'
@@ -1125,6 +1126,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
         </section>
       </div>
 
+      <ComicVineReference v-if="!shared && context.comicVine" :key="item.id" :item="item" :options="context.comicVine" :request-token="requestToken" />
       <MetadataLookup ref="lookupPanel" class="library-full-details-lookup" :inert="editorBlocked" :options="context.lookupOptions" :item="item" :draft="draft"
         :base-url="itemBase" :request-token="requestToken" :disabled="busy" :staged="lookupApproval !== null" :can-save="!dirty" @stage="stageLookup" />
 
