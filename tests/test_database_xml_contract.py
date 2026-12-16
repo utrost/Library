@@ -209,6 +209,10 @@ EXPECTED_TABLES.update({
         'fields': {'job_id', 'item_id', 'status', 'target_key', 'stem_key', 'has_opf', 'payload'},
         'indexes': {'primary', 'lib_filing_next', 'lib_filing_names'},
     },
+    '*dbprefix*library_subject_topics': {
+        'fields': {'user_id', 'links_json'},
+        'indexes': {'library_subject_topics_pk'},
+    },
     '*dbprefix*library_genre_tree': {
         'fields': {'user_id', 'ancestor_id', 'descendant_id', 'depth'},
         'indexes': {'lib_genre_tree_pk', 'lib_genre_ancestors'},

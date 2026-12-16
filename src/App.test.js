@@ -17,7 +17,7 @@ enableAutoUnmount(afterEach)
 // current disclosure menu. Links added since then are tested separately.
 function existingNavigationItems(wrapper) {
   const items = wrapper.findAllComponents(NcAppNavigationItem)
-    .filter(item => !['Series', 'Genres', 'Shared libraries', 'Statistics'].includes(item.props('name')))
+    .filter(item => !['Series', 'Subjects', 'Shared libraries', 'Statistics'].includes(item.props('name')))
   const tools = wrapper.findAll('.library-navigation-tools nav a')
   const badge = wrapper.find('.library-navigation-tools-count')
   const count = badge.exists() ? badge.text() : ''

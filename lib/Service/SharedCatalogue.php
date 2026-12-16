@@ -172,6 +172,7 @@ final class SharedCatalogue {
         $filters['_suggestionTerm'] = $term;
         $page = $this->query($uid, $grants, $filters, ['limit' => 80]);
         $values = [];
+        $topics = $field === 'subject' ? \OCP\Server::get(SubjectTopics::class) : null;
         foreach ($page['items'] as $item) {
             $candidates = match ($field) {
                 'creator' => array_column($item['canonicalAuthors'] ?? [], 'name') ?: [$item['creators'] ?? ''],
@@ -181,11 +182,33 @@ final class SharedCatalogue {
                 default => [$item[$field] ?? ''],
             };
             foreach ($candidates as $value) {
-                if ($value !== '' && mb_stripos($value, $term) !== false) $values[$value] = $value;
+                $label = $topics?->canonical($item['shareOwner'] ?? $uid, $value) ?? $value;
+                if ($label !== '' && (mb_stripos($label, $term) !== false || mb_stripos($value, $term) !== false)) $values[$label] = $label;
             }
         }
         natcasesort($values);
         return array_slice(array_values($values), 0, 20);
+    }
+
+    public function subjectWindow(string $uid, array $grants, array $filters, SubjectTopics $topics, string $cursor): array {
+        $page = $this->query($uid, $grants, $filters, ['limit' => 120, 'cursor' => $cursor], false);
+        $matches = [];
+        $ownerLabels = [];
+        foreach ($page['items'] as $item) {
+            $owner = $item['shareOwner'];
+            $labels = $aliases = [];
+            foreach ($item['subjects'] ?? [] as $subject) {
+                if (!isset($ownerLabels[$owner][$subject])) {
+                    $canonical = $topics->canonical($owner, $subject);
+                    $links = array_map(static fn(array $edge): array => ['parent' => $edge['child'], 'child' => $edge['parent']], $topics->graph($owner));
+                    $ownerLabels[$owner][$subject] = SubjectTopics::descendants($links, $canonical);
+                }
+                $labels += $ownerLabels[$owner][$subject];
+                $aliases[$topics->canonical($owner, $subject)][] = $subject;
+            }
+            $matches[] = ['id' => $item['id'], 'labels' => array_values($labels), 'aliases' => (object)$aliases];
+        }
+        return ['matches' => $matches, 'nextCursor' => $page['nextCursor']];
     }
 
     private function anchor(array $row): array {

@@ -56,7 +56,7 @@ final class OpdsLibrary {
         $acquisition = $view === 'books' || $group > 0;
         if ($view === 'root') {
             foreach ($labels as $key => $label) {
-                if ($key !== 'root') $entries[] = $this->directory($label, ['view'=>$key], $key==='books');
+                if (!in_array($key, ['root', 'genres'], true)) $entries[] = $this->directory($label, ['view'=>$key], $key==='books');
             }
         } elseif (!$acquisition && $view === 'shared') {
             $grants = $this->sharing->receivedPage($uid, $after);

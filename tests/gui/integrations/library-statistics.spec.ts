@@ -29,8 +29,7 @@ test('Statistics show catalogue counts and link to matching books @statistics', 
   await expect(main.getByRole('link',{name:/Unknown language 1/})).toBeVisible()
   await expect(main.getByRole('link',{name:/Other languages 3/})).toBeVisible()
   await expect(main.getByRole('link',{name:/Other shelves 2/})).toBeVisible()
-  await expect(main.getByRole('link',{name:'Fantasy 2'})).toBeVisible()
-  await expect(main.getByRole('link',{name:'Fiction without a subgenre 1'})).toBeVisible()
+  await expect(main.getByRole('heading', { name: 'Fiction by genre' })).toHaveCount(0)
   await expect(main.getByText('First indexing month')).toBeVisible()
 
   const timeline = main.getByRole('region',{name:'Books added over time'})

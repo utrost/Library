@@ -13,7 +13,7 @@ for (const suffix of ['', ' @mobile']) test('German curation controls wrap with 
   const cases = [
     [`?details=${fixture.bookId}&edit=1`, labels['Book details']],
     [`?curation=1&curationTab=jobs&curationJob=${fixture.germanJobId}`, labels['Review and organise']],
-    ['?genres=1', labels['Genres']],
+    ['?subjects=1', labels['Subjects']],
   ]
   for (const [query, heading] of cases) {
     await page.goto(`/apps/library/${query}`)
@@ -27,7 +27,7 @@ for (const suffix of ['', ' @mobile']) test('German curation controls wrap with 
       await expect(writeback.getByRole('button', { name: labels['Preview file changes'], exact: true })).toBeVisible()
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
     }
-    await attachCheckpoint(page, info, `german-${query.startsWith('?details') ? 'details' : query.startsWith('?curation') ? 'review' : 'genres'}`)
+    await attachCheckpoint(page, info, `german-${query.startsWith('?details') ? 'details' : query.startsWith('?curation') ? 'review' : 'subjects'}`)
   }
   failures.assertNone()
 })

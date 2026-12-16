@@ -1,4 +1,10 @@
 scripts:
+  subject-discovery-and-bulk-edit:
+    description: Replay existing indexed subjects and legacy genre data, verify shared scope, and apply and undo a 205-publication subject edit.
+    file: tests/gui/catalogue/subject-discovery.spec.ts
+    command: bash scripts/smoke-subject-discovery.sh
+    tags: [catalogue, filters, sharing, metadata, dedicated-fixture]
+
   security-audit-events:
     description: Verify structured Library audit events in the installed Nextcloud file log.
     tags: [security, audit, regression]

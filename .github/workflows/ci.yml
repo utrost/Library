@@ -172,6 +172,10 @@ jobs:
           source "$LIBRARY_LISTS_WORK_DIR/$NC_VERSION.env"
           bash scripts/smoke-koreader-annotations.sh
 
+      - name: Verify subject discovery, legacy genres, and bulk subject edits
+        if: matrix.suite == 'shared-workspace'
+        run: bash scripts/smoke-subject-discovery.sh
+
       - name: Upload Playwright diagnostics
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # reviewed=v7 source=https://github.com/actions/upload-artifact/releases/tag/v7
