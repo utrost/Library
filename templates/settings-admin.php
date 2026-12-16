@@ -52,6 +52,13 @@ $settings = $_['thumbnailSettings'];
             <p class="library-provider-note"><?php p($l->t('No API key is needed.')); ?></p>
         </fieldset>
         <fieldset class="library-provider-fieldset">
+            <legend><?php p($l->t('Comic Vine reference')); ?></legend>
+            <label class="library-provider-checkbox">
+                <input type="checkbox" name="comicVineEnabled" value="1" <?php if (!empty($_['comicVineEnabled'])): ?>checked<?php endif; ?>>
+                <?php p($l->t('Enable personal Comic Vine lookup for non-commercial use')); ?>
+            </label>
+        </fieldset>
+        <fieldset class="library-provider-fieldset">
             <legend><?php p($l->t('Google Books')); ?></legend>
             <label class="library-provider-checkbox" for="library-googlebooks-enabled">
                 <input id="library-googlebooks-enabled" type="checkbox" name="googleBooksEnabled" value="1" <?php if ($_['googleBooksEnabled']): ?>checked<?php endif; ?>>

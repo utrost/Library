@@ -219,6 +219,7 @@ const permittedGermanSourceTokens = new Set([
 ])
 const latinTokens = (value) => value.match(/[A-Za-z][A-Za-z'-]*/g) || []
 const stripNonContentLatin = (value) => value
+  .replace(/\bComic[ -]Vine\b/g, '')
   .replace(/\bmetadata_error\b/g, '')
   .replace(/%[A-Za-z][A-Za-z0-9]*%/g, '')
   .replace(/\{[A-Za-z][A-Za-z0-9_]*\}|%(?:n|s)/g, '')
