@@ -217,6 +217,7 @@ test('compact identities wrap, select directly and discard on phones @details @m
   assertKnownNextcloudLoginFailuresAndClear(failures)
   const itemId = requiredPositiveIntegerEnvironment('PW_ITEM_ID')
   const longName = 'An exceptionally long name with several words and anunbrokenidentifierthatmustwrapwithoutoverflow'
+  const bookTitle = 'A long paperback title with several words about ' + longName
   let populated = false
   let writes = 0
   let searches = 0
@@ -228,7 +229,7 @@ test('compact identities wrap, select directly and discard on phones @details @m
       const response = await route.fetch()
       const data = await response.json()
       Object.assign(data.item, {
-        title: `A long paperback title with several words about ${longName}`,
+        title: bookTitle, identifiers: [],
         classifications: populated ? ['DDC: 823.92', 'Legacy notation'] : [],
         authorSyncStatus: 0, seriesSyncStatus: 0,
         publicationType: populated ? 'magazine' : 'other',
@@ -266,7 +267,7 @@ test('compact identities wrap, select directly and discard on phones @details @m
   await page.keyboard.press('Enter')
   await expect(lookup.getByRole('heading', { name: 'Find book details' })).toBeFocused()
   await expect(lookup.getByLabel('Provider')).toBeVisible()
-  await expect(lookup.getByLabel('Search title')).toHaveValue(longName)
+  await expect(lookup.getByLabel('Search title')).toHaveValue(bookTitle)
   await page.keyboard.press('Escape')
   await expect(find).toBeFocused()
   await edit.focus()
