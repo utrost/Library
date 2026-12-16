@@ -6,6 +6,7 @@ namespace OCA\Library\Controller;
 
 use OCA\Library\AppInfo\Application;
 use OCA\Library\Service\ItemMetadata;
+use OCA\Library\Service\ComicVineReference;
 use OCA\Library\Reader\DefaultNextcloudFileProvider;
 use OCA\Library\Service\FileIndexService;
 use OCA\Library\Service\FileTagService;
@@ -34,8 +35,8 @@ use Throwable;
 
 class PageController extends Controller {
     private const APP_VERSION = '0.6.0-rc.18';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-6-0-rc-18-catalogue-v48';
-    public const VUE_STYLE_ASSET = 'library-vue-0-6-0-rc-18-catalogue-v48';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-6-0-rc-18-comic-vine-v49';
+    public const VUE_STYLE_ASSET = 'library-vue-0-6-0-rc-18-comic-vine-v49';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -77,6 +78,7 @@ class PageController extends Controller {
         private ?\OCA\Library\Service\BrowserPdfCover $browserPolicy = null,
         private ?ShelfCountSnapshot $shelfCounts = null,
         private ?\OCA\Library\Service\SharedCatalogue $shared = null,
+        private ?ComicVineReference $comicVine = null,
     ) {
         parent::__construct($appName, $request);
         $this->clock = $clock ?? new MonotonicClock();
@@ -132,6 +134,12 @@ class PageController extends Controller {
                 'settingsUrl' => $this->urlGenerator->linkToRoute('settings.PersonalSettings.index', ['section' => 'library']),
             ]);
             $response = $this->catalogueTemplateResponse();
+            if ($surface === 'details' && $detailsGrant === 0 && $userId !== ''
+                && $this->comicVine?->enabled() && $this->comicVine->configured($userId)) {
+                foreach (ComicVineReference::COVER_ORIGINS as $origin) {
+                    $response->getContentSecurityPolicy()->addAllowedImageDomain($origin . '/a/uploads/');
+                }
+            }
             if ($surface === 'details' && $detailsGrant > 0) {
                 $response->addHeader('Cache-Control', 'private, no-store');
                 if (!ctype_digit($detailsId) || !($this->shared?->canReadBook($userId, $detailsGrant, (int)$detailsId) ?? false)) {

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { t } from '@nextcloud/l10n'
+import { n, t } from '@nextcloud/l10n'
+import ComicVineCover from './ComicVineCover.vue'
 
 const props = defineProps({ item: Object, options: Object, requestToken: String })
 const localSeries = computed(() => props.item.canonicalSeries?.[0]?.name || props.item.series || props.item.publication || '')
@@ -100,6 +101,7 @@ const comparison = computed(() => issue.value ? [
     <p v-if="!options.enabled" role="status">{{ t('library', 'Comic Vine lookup is disabled.') }}</p>
     <a v-else-if="!options.configured" :href="options.settings">{{ t('library', 'Add your Comic Vine key in personal settings.') }}</a>
     <template v-else>
+      <p>{{ t('library', 'Cover thumbnails load directly from Comic Vine.') }}</p>
       <form @submit.prevent="search()">
         <label>{{ t('library', 'Series') }}<input v-model="series" maxlength="200" required @input="editSeries"></label>
         <label>{{ t('library', 'Issue number') }}<input v-model="number" maxlength="64" :required="!!run" @input="editNumber"></label>
@@ -110,27 +112,32 @@ const comparison = computed(() => issue.value ? [
       <p v-if="busy" role="status">{{ t('library', 'Searching…') }}</p>
       <p v-if="error" role="alert">{{ error }} <a :href="options.settings">{{ t('library', 'Personal settings') }}</a></p>
       <template v-if="results">
-        <p v-if="!results.rows.length" role="status">{{ t('library', 'No matching results on this page.') }}</p>
+        <p v-if="!results.rows.length" role="status">{{ run ? t('library', 'No matching results on this page.') : t('library', 'No series on this page contain all the search words.') }}</p>
         <template v-else-if="!issue">
           <p>{{ run ? t('library', 'Choose an issue to compare.') : t('library', 'Choose a series run.') }}</p>
           <ul class="comic-vine-results">
             <li v-for="row in results.rows" :key="row.id">
-              <button type="button" :disabled="busy" @click="run ? issue = row : selectRun(row)">
-                <template v-if="run">#{{ row.number }} · {{ row.name || t('library', 'Unnamed issue') }}</template>
-                <template v-else>{{ row.name }} · {{ row.year || '—' }} · {{ row.publisher || '—' }}</template>
-              </button>
-              <span v-if="row.coverDate">{{ t('library', 'Cover date') }} {{ row.coverDate }}</span>
-              <span v-if="row.storeDate">{{ t('library', 'In-store date') }} {{ row.storeDate }}</span>
-              <a v-if="row.coverUrl" :href="row.coverUrl" target="_blank" rel="noreferrer">{{ t('library', 'View cover') }}</a>
-              <a :href="row.url" target="_blank" rel="noreferrer">{{ t('library', 'View on Comic Vine') }} #{{ row.id }}</a>
+              <ComicVineCover :url="row.coverUrl" />
+              <div class="comic-vine-result">
+                <button type="button" :disabled="busy" @click="run ? issue = row : selectRun(row)">
+                  <template v-if="run">#{{ row.number }} · {{ row.name || t('library', 'Unnamed issue') }}</template>
+                  <template v-else>{{ row.name }} · {{ row.year || '—' }} · {{ row.publisher || '—' }}</template>
+                </button>
+                <span v-if="row.issueCount">{{ n('library', '%n issue', '%n issues', row.issueCount) }}</span>
+                <span v-if="row.coverDate">{{ t('library', 'Cover date') }} {{ row.coverDate }}</span>
+                <span v-if="row.storeDate">{{ t('library', 'In-store date') }} {{ row.storeDate }}</span>
+                <a :href="row.url" target="_blank" rel="noreferrer">{{ t('library', 'View on Comic Vine') }} #{{ row.id }}</a>
+              </div>
             </li>
           </ul>
         </template>
         <template v-if="issue">
-          <table><thead><tr><th>{{ t('library', 'Field') }}</th><th>{{ t('library', 'Local record') }}</th><th><a :href="issue.url" target="_blank" rel="noreferrer">{{ t('library', 'View on Comic Vine') }} #{{ issue.id }}</a></th></tr></thead>
-            <tbody><tr v-for="[field, local, remote] in comparison" :key="field"><th scope="row">{{ field }}</th><td>{{ local || '—' }}</td><td>{{ remote || '—' }}</td></tr></tbody>
-          </table>
-          <a v-if="issue.coverUrl" :href="issue.coverUrl" target="_blank" rel="noreferrer">{{ t('library', 'View cover') }}</a>
+          <div class="comic-vine-comparison">
+            <ComicVineCover :url="issue.coverUrl" />
+            <table><thead><tr><th>{{ t('library', 'Field') }}</th><th>{{ t('library', 'Local record') }}</th><th><a :href="issue.url" target="_blank" rel="noreferrer">{{ t('library', 'View on Comic Vine') }} #{{ issue.id }}</a></th></tr></thead>
+              <tbody><tr v-for="[field, local, remote] in comparison" :key="field"><th scope="row">{{ field }}</th><td>{{ local || '—' }}</td><td>{{ remote || '—' }}</td></tr></tbody>
+            </table>
+          </div>
           <button v-if="results.rows.length > 1" type="button" :disabled="busy" @click="issue = null">{{ t('library', 'Choose another issue') }}</button>
         </template>
         <div v-if="previous.length || results.next !== null" class="comic-vine-paging">
@@ -144,10 +151,13 @@ const comparison = computed(() => issue.value ? [
 </template>
 
 <style scoped>
-.comic-vine form, .comic-vine li, .comic-vine-paging { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.comic-vine form, .comic-vine-result, .comic-vine-paging { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .comic-vine form { align-items: end; }
 .comic-vine-results { padding-inline-start: 0; }
-.comic-vine li { padding-block: .4rem; border-block-end: 1px solid var(--color-border); }
+.comic-vine li, .comic-vine-comparison { display: flex; align-items: start; gap: .75rem; }
+.comic-vine li { padding-block: .5rem; border-block-end: 1px solid var(--color-border); }
+.comic-vine-result, .comic-vine-comparison table { flex: 1; min-inline-size: 0; }
+.comic-vine-result button { max-inline-size: 100%; white-space: normal; text-align: start; }
 .comic-vine li span { color: var(--color-text-maxcontrast); }
 .comic-vine label { display: grid; }
 .comic-vine th, .comic-vine td { padding: .35rem .65rem; text-align: start; overflow-wrap: anywhere; }
