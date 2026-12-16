@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 — stable release
+
+- Search private reading notes across books and sync private EPUB annotations with KOReader. Reader controls include more navigation and layout options.
+- Browse Library Statistics and follow counts into the catalogue. Discover and curate Subjects, and review bulk additions, removals or replacements.
+- Compare Comic Vine results from Book Details, apply reviewed metadata to owned comics and sync supported fields into eligible CBZ files.
+- Readers now configure their own Google Books and Comic Vine keys in personal Library settings. The former instance Google Books key is retired on upgrade.
+
 ## 0.6.0-rc.18
 
 - Edit subjects in bulk with reviewed Add, Remove and Replace operations for checked or matching publications.

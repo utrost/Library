@@ -6,11 +6,11 @@ Library is an open-source Nextcloud app ([AGPL-3.0-or-later](LICENSE)) with a se
 
 ![Library catalogue with the approved sample books](docs/images/store-0.5.0/catalogue.png)
 
-Current release: [`0.5.2`](https://github.com/utrost/Library/releases/tag/v0.5.2). Library supports Nextcloud 33–35. Browse the [stable listing](https://apps.nextcloud.com/apps/library) or download the signed archive and its verification record from GitHub.
+Current release: [`0.6.0`](https://github.com/utrost/Library/releases/tag/v0.6.0). Library supports Nextcloud 33–35. Browse the [stable listing](https://apps.nextcloud.com/apps/library) or download the signed archive and its verification record from GitHub.
 
 ## Release highlights
 
-The stable App Store release is **0.5.2**. Share shelves or selected books read-only, review provider metadata, and track background jobs from Library Settings.
+The stable App Store release is **0.6.0**. Browse Library Statistics, review bulk subject changes, and use Comic Vine to find metadata for owned comics. Readers manage their Google Books and Comic Vine keys in personal Library settings.
 
 Library includes built-in EPUB, PDF and comic readers. Choose **Open** on an owned EPUB or **Read in Library** on a shared EPUB, then **Reading appearance** to adjust type, spacing or theme. Reopen the book with the same account to continue at your saved passage. Personal settings include OPDS access for external readers and optional KOReader progress sync. [Reader guide](docs/reader-compatibility.md) · [Tested reading apps](docs/reader-device-compatibility.md)
 
