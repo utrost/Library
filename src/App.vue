@@ -63,7 +63,24 @@ function openSubjectCuration() {
   bulkSubjectChips.value = actionScope.value.chips
   curationOpen.value = true
 }
-function closeCuration() { bulkSubjectScope.value = null; bulkSubjectChips.value = []; if (new URLSearchParams(window.location.search).get('curation') === '1') window.location.href = withoutCuration(window.location.href).href; else curationOpen.value = false; finishCatalogueAction() }
+function closeCuration() {
+  bulkSubjectScope.value = null
+  bulkSubjectChips.value = []
+  const current = new URL(location.href)
+  const destination = withoutCuration(current)
+  if (catalogueState.surface === 'workbench' && current.searchParams.get('curation') === '1') {
+    window.location.href = destination.href
+    return
+  }
+  if (current.href !== destination.href) window.history.replaceState(window.history.state, '', destination)
+  curationOpen.value = false
+  finishCatalogueAction()
+  if (batchLookupChanged) {
+    batchLookupChanged = false
+    invalidateCatalogueTotals()
+    void submitFiltersAjax(null, { params: navigation.currentParams(), historyMode: 'none' })
+  }
+}
 function returningToIncoming() { return new URLSearchParams(window.location.search).get('curation') === '1' }
 function openIncomingLookup(ids) {
   const url = new URL(window.location.href); url.searchParams.set('metadataLookup', '1'); url.searchParams.delete('lookupJob')
