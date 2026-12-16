@@ -95,3 +95,31 @@
 
 .library-queue-health dt { color: var(--color-text-maxcontrast); }
 .library-queue-health dd { margin: .25rem 0 0; font-weight: 600; }
+
+/* Keep limits, usage and actions aligned even when provider names wrap. */
+#library-provider-settings { max-width: 62rem; }
+.library-usage { margin-block: 2rem 1rem; }
+.library-usage h3 { margin-block-end: .25rem; }
+.library-usage-table { width: 100%; margin-block: 1rem; border-collapse: collapse; }
+.library-usage-table th, .library-usage-table td { text-align: start; padding: .8rem .65rem; border-block-end: 1px solid var(--color-border); }
+.library-usage-table thead th { background: var(--color-background-hover); color: var(--color-text-maxcontrast); font-size: .9em; }
+.library-usage-table tbody th { width: 23%; font-weight: 600; }
+.library-usage-table strong { font-variant-numeric: tabular-nums; }
+.library-usage-limit input { width: 6rem; max-width: 100%; }
+.library-usage-limit span, .library-usage-unit, .library-usage-mobile { display: block; font-size: .85em; color: var(--color-text-maxcontrast); }
+.library-usage-mobile { display: none; }
+.library-usage-connection { width: 27%; }
+.library-usage-connection output { display: block; font-size: .92em; line-height: 1.4; overflow-wrap: anywhere; }
+.library-usage-connection output:not(:empty) { margin-block-start: .4rem; }
+.library-usage-connection output[data-state="success"] { color: var(--color-success-text, var(--color-main-text)); }
+.library-usage-connection output[data-state="error"] { color: var(--color-error-text, var(--color-main-text)); }
+@media (max-width: 760px) {
+    .library-usage-table, .library-usage-table tbody { display: block; }
+    .library-usage-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+    .library-usage-table tbody tr { display: grid; grid-template-columns: minmax(6rem,1.3fr) repeat(2,minmax(0,1fr)); gap: .6rem; padding-block: 1rem; border-block-end: 1px solid var(--color-border); }
+    .library-usage-table tbody th, .library-usage-table td { border: 0; padding: 0; width: auto; }
+    .library-usage-table tbody th, .library-usage-table .library-usage-connection { grid-column: 1 / -1; }
+    .library-usage-mobile { display: block; }
+}
+
+.library-usage-table th small { display: block; margin-block-start: .25rem; font-size: .8em; font-weight: normal; color: var(--color-text-maxcontrast); }
