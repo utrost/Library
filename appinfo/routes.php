@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 return [
     'routes' => [
+        ['name' => 'comic_vine#key', 'url' => '/settings/comic-vine/key', 'verb' => 'POST'],
         ['name'=>'item#saveFileSyncPreference','url'=>'/settings/manual-file-sync','verb'=>'POST'],
         ['name'=>'page#fileSync','url'=>'/api/file-sync','verb'=>'POST'],
         ['name'=>'page#namingRun','url'=>'/api/naming-runs','verb'=>'POST'],
@@ -266,6 +267,7 @@ return [
         ['name' => 'item#personalRating', 'url' => '/items/{itemId}/rating', 'verb' => 'POST'],
         ['name' => 'item#workflowStatus', 'url' => '/items/{itemId}/workflow-status', 'verb' => 'POST'],
         ['name' => 'item#forgetMissing', 'url' => '/items/{itemId}/forget-missing', 'verb' => 'POST'],
+        ['name' => 'comic_vine#lookup', 'url' => '/items/{itemId}/comic-vine', 'verb' => 'POST'],
         ['name' => 'cover#browser', 'url' => '/items/{itemId}/cover/browser', 'verb' => 'POST'],
         ['name' => 'cover#show', 'url' => '/items/{itemId}/cover', 'verb' => 'GET'],
         ['name' => 'cover#override', 'url' => '/items/{itemId}/cover/override', 'verb' => 'POST'],

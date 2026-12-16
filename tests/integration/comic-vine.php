@@ -1,0 +1,195 @@
+<?php
+declare(strict_types=1);
+
+if (getenv('LIBRARY_DISPOSABLE_FIXTURE') !== '1') exit(2);
+require '/var/www/html/lib/base.php';
+
+set_exception_handler(static function (Throwable $e): void {
+    fwrite(STDERR, get_class($e).' in '.basename($e->getFile()).':'.$e->getLine().' '.$e->getMessage()."\n");
+    exit(1);
+});
+
+use OCA\Library\Controller\ComicVineController;
+use OCA\Library\Exception\MetadataProviderRetryException;
+use OCA\Library\Service\{BookAccessService,ComicVineQuota,ComicVineReference,CurationPortabilityService,ItemService,LibraryScanner,ProviderHistory,RootService};
+use OCP\{ICache,IConfig,IDBConnection,IUserManager,IUserSession,Server};
+use OCP\Diagnostics\IEventLogger;
+use OCP\Files\IRootFolder;
+use OCP\Http\Client\{IClient,IClientService,IResponse};
+use OCP\Security\ICredentialsManager;
+
+function verify(bool $condition, string $message): void {
+    if (!$condition) throw new RuntimeException($message);
+}
+function fails(callable $fn, string $expected): void {
+    try { $fn(); } catch (Throwable $e) { verify($e->getMessage() === $expected, 'Wrong error for '.$expected); return; }
+    throw new RuntimeException('Expected '.$expected);
+}
+
+final class FixtureClient extends \OC\Http\Client\Client implements IClientService {
+    public int $calls = 0;
+    public array $lastQuery = [];
+    public function __construct() {}
+    public function newClient(): IClient { return $this; }
+    public function get(string $uri, array $options = []): IResponse {
+        $this->calls++;
+        $q = $options['query'];
+        $this->lastQuery = array_diff_key($q, ['api_key'=>true]);
+        verify($options['stream'] && !$options['allow_redirects'] && !$options['http_errors'] && isset($q['api_key']), 'bounded authenticated transport');
+        $status = 200; $code = 1; $rows = []; $total = 0; $headers = [];
+        if ($uri === 'https://comicvine.gamespot.com/api/search/') {
+            verify($q['resources'] === 'volume', 'volume search');
+            switch ($q['query']) {
+                case 'Meridian':
+                    $total = 3;
+                    foreach ($q['offset'] === 0 ? [1970,2020] : [2024] as $year) {
+                        $rows[] = ['id'=>$year, 'name'=>'Meridian', 'start_year'=>(string)$year, 'publisher'=>['name'=>'Reference Press'],
+                            'site_detail_url'=>"https://comicvine.gamespot.com/meridian/4050-$year/", 'description'=>'omitted synopsis'];
+                    }
+                    break;
+                case 'invalid': $code = 100; break;
+                case 'offline': throw new RuntimeException('synthetic private URL must be redacted');
+                case 'slow': $status = 429; $headers['Retry-After'] = '40'; break;
+                case 'oversize': return new \OC\Http\Client\Response(new \GuzzleHttp\Psr7\Response(200, [], str_repeat('x',131073)), true);
+            }
+        } else {
+            verify($uri === 'https://comicvine.gamespot.com/api/issues/', 'fixed issue endpoint');
+            verify($q['filter'] === 'volume:1970' || str_starts_with($q['filter'], 'volume:1970,issue_number:'), 'issue scoped to chosen volume');
+            $number = $q['filter'] === 'volume:1970' ? '1:2' : substr($q['filter'], strlen('volume:1970,issue_number:'));
+            foreach ([61=>null,62=>'Special edition'] as $id=>$name) {
+                $rows[] = ['id'=>$id,'name'=>$name,'volume'=>['id'=>1970],'issue_number'=>$number,'cover_date'=>'1971-11','store_date'=>'1971-08-08',
+                    'site_detail_url'=>"https://comicvine.gamespot.com/meridian/4000-$id/"];
+            }
+            $rows[] = array_merge($rows[0], ['volume'=>['id'=>2020]]);
+            $total = count($rows);
+        }
+        $json = json_encode(['status_code'=>$code,'results'=>$rows,'number_of_total_results'=>$total], JSON_THROW_ON_ERROR);
+        return new \OC\Http\Client\Response(new \GuzzleHttp\Psr7\Response($status, $headers, $json), true);
+    }
+}
+
+if (($argv[1] ?? '') === 'race') {
+    $quota = Server::get(ComicVineQuota::class);
+    $delay = (int)(((float)$argv[3] - microtime(true)) * 1000000);
+    verify($delay > 0, 'quota workers started on time');
+    usleep($delay);
+    try {
+        $quota->reserve($argv[2]);
+        echo "admitted\n";
+    } catch (MetadataProviderRetryException) {
+        echo "throttled\n";
+    }
+    exit;
+}
+
+$uid = 'library-smoke';
+$db = Server::get(IDBConnection::class);
+$config = Server::get(IConfig::class);
+$items = Server::get(ItemService::class);
+$session = Server::get(IUserSession::class);
+$session->setUser(Server::get(IUserManager::class)->get($uid));
+$home = Server::get(IRootFolder::class)->getUserFolder($uid);
+
+function snapshot(int $id): string {
+    global $uid, $items, $home;
+    $entry = $items->findItem($uid,$id);
+    $file = $home->getById((int)$entry['fileId'])[0];
+    $portable = Server::get(CurationPortabilityService::class);
+    $job = $portable->create($uid,'export')['id'];
+    for ($i=0; $i<200 && $portable->show($uid,$job)['status'] === 'exporting'; $i++) $portable->advance();
+    $records = iterator_to_array($portable->download($uid,$job),false);
+    array_shift($records); // The archive header has a creation timestamp.
+    $portable->control($uid,$job,'delete');
+    $portable->expire();
+    $state = [$entry, $items->exportCorrectedMetadata($uid)['items'], $items->exportCorrectedMetadataSidecarManifest($uid)['items'],
+        $records, Server::get(ProviderHistory::class)->recent($uid,$id), hash('sha256',$file->getContent())];
+    return hash('sha256',json_encode($state,JSON_THROW_ON_ERROR));
+}
+if (($argv[1] ?? '') === 'snapshot') { echo snapshot((int)$argv[2])."\n"; exit; }
+
+$client = new FixtureClient();
+$quota = Server::get(ComicVineQuota::class);
+$ref = new ComicVineReference($config,Server::get(ICredentialsManager::class),Server::get(ICache::class),$quota,$client,Server::get(IEventLogger::class));
+$config->setAppValue('library','comicvine_enabled','no');
+fails(fn()=>$ref->lookup($uid,'Meridian',0,'',0),'disabled');
+$config->setAppValue('library','comicvine_enabled','yes');
+$key = bin2hex(random_bytes(20));
+$bucket = fn(string $resource) => 'cv'.substr(hash_hmac('sha256',$resource,$key),0,20);
+function pace(): void { usleep(1010000); }
+$ref->changeKey($uid,'',true);
+fails(fn()=>$ref->lookup($uid,'Meridian',0,'',0),'missing_key');
+$ref->changeKey($uid,'first-test-key',false);
+$ref->changeKey($uid,$key,false);
+$stored = $db->executeQuery('SELECT credentials FROM *PREFIX*storages_credentials WHERE identifier=? AND user=?',['library-comicvine',$uid])->fetchOne();
+verify($stored && !str_contains($stored,$key),'encrypted personal key');
+$other = 'library-comicvine-other';
+$users = Server::get(IUserManager::class);
+if (!$users->userExists($other)) $users->createUser($other, 'Disposable-comicvine-fixture');
+$ref->changeKey($other,$key,false);
+$runs = $ref->lookup($uid,'Meridian',0,'',0);
+verify(array_column($runs['rows'],'year') === ['1970','2020'] && $runs['next'] === 2,'disambiguate runs and paginate');
+verify($ref->lookup($uid,'Meridian',0,'',0) === $runs && $client->calls === 1,'private cache hit');
+fails(fn()=>$ref->lookup($other,'Meridian',0,'',0),'rate_limited');
+pace();
+verify($ref->lookup($other,'Meridian',0,'',0) === $runs && $client->calls === 2,'shared key separate account cache');
+$ref->changeKey($other,'',true);
+fails(fn()=>$ref->lookup($other,'Meridian',0,'',0),'missing_key');
+pace();
+verify($ref->lookup($uid,'Meridian',0,'',2)['rows'][0]['year'] === '2024','next page');
+$issues = $ref->lookup($uid,'',1970,'1/2',0);
+verify(count($issues['rows']) === 2 && $issues['rows'][0]['name'] === '' && $issues['rows'][1]['storeDate'] === '1971-08-08','unnamed and multiple issues and store date');
+pace();
+verify($ref->lookup($uid,'',1970,'1A',0)['rows'][0]['number'] === '1A','textual issue number');
+verify($ref->lookup($uid,'none',0,'',0) === ['rows'=>[], 'next'=>null],'empty results');
+$cache = Server::get(ICache::class);
+$emptyKey = 'library-cv-'.hash_hmac('sha256', json_encode([$uid,'search',$client->lastQuery]), $key);
+$envelope = json_decode($cache->get($emptyKey), true);
+verify(abs($envelope['expires'] - time() - 900) <= 1, 'fifteen-minute expiry');
+$envelope['expires'] = time() - 1;
+$cache->set($emptyKey, json_encode($envelope), 900);
+pace();
+$calls = $client->calls;
+$ref->lookup($uid,'none',0,'',0);
+verify($client->calls === $calls + 1, 'expired page fetched again');
+verify($ref->lookup($uid,'',1970,'1:2',0)['rows'][0]['number'] === '1:2','literal filter delimiter');
+foreach (['invalid'=>'invalid_key','offline'=>'unavailable','oversize'=>'unavailable','slow'=>'rate_limited'] as $query=>$error) {
+    pace(); fails(fn()=>$ref->lookup($uid,$query,0,'',0),$error);
+}
+$before = $client->calls;
+fails(fn()=>$ref->lookup($uid,'uncached',0,'',0),'rate_limited');
+verify($before === $client->calls,'upstream backoff');
+$testBucket = 'cv'.bin2hex(random_bytes(10));
+for ($i=0;$i<200;$i++) {
+    $db->executeStatement('INSERT INTO *PREFIX*library_lookup_quota (provider,next_at_ms) VALUES (?,?)',[$testBucket.'.'.$i, (time()+30)*1000]);
+}
+fails(fn()=>$quota->reserve($testBucket),'rate_limited');
+$db->executeStatement('UPDATE *PREFIX*library_lookup_quota SET next_at_ms=0 WHERE provider=?',[$testBucket.'.0']);
+$quota->reserve($testBucket);
+foreach (['cbz','cbr','cb7'] as $ext) verify(ComicVineReference::eligible(['extension'=>$ext]),'comic archive eligibility');
+verify(ComicVineReference::eligible(['extension'=>'pdf','publicationType'=>'comic']), 'classified comic');
+verify(!ComicVineReference::eligible(['extension'=>'epub','publicationType'=>'book']), 'other publication');
+
+$folder = $home->newFolder('Comic Vine fixture '.bin2hex(random_bytes(4)));
+$temp = tempnam(sys_get_temp_dir(),'cv');
+$zip = new ZipArchive(); $zip->open($temp,ZipArchive::OVERWRITE);
+$zip->addFromString('ComicInfo.xml','<ComicInfo><Series>Meridian</Series><Number>1/2</Number><Title>Local issue</Title></ComicInfo>');
+$zip->addFromString('01.png','synthetic page'); $zip->close();
+$file = $folder->newFile('issue.cbz',file_get_contents($temp)); unlink($temp);
+$root = Server::get(RootService::class)->saveRoot($uid,'/'.$folder->getName());
+Server::get(LibraryScanner::class)->scan($uid,$root['id']);
+$id = (int)$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id WHERE f.root_id=? AND i.user_id=?',[$root['id'],$uid])->fetchOne();
+$entry = $items->findItem($uid,$id);
+$items->updateItem($uid,$id,array_merge($entry,['title'=>'Local issue','series'=>'Meridian','printedIssue'=>'1/2','publisher'=>'Local Press']));
+Server::get(\OCA\Library\Service\AuthorStorageService::class)->advance($uid);
+Server::get(\OCA\Library\Service\SeriesStorageService::class)->advance($uid);
+verify(Server::get(BookAccessService::class)->find($other,$id) === null,'owner scope');
+$controller = Server::get(ComicVineController::class);
+verify($controller->lookup($id,'Meridian')->getStatus() === 200,'owner endpoint cache hit');
+verify($controller->lookup(PHP_INT_MAX,'Meridian')->getStatus() === 404,'unavailable item');
+$quota->backoff($bucket('issues'),900);
+$quota->backoff($bucket('search'),900); // Browser tests can only receive the warmed synthetic records.
+Server::get(IEventLogger::class)->activate();
+$before = $client->calls;
+fails(fn()=>$ref->lookup($uid,'diagnostic fixture',0,'',0),'unavailable');
+verify($before === $client->calls, 'profiling cannot capture an upstream query');
+echo $id."\n";

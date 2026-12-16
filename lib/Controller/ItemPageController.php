@@ -42,6 +42,7 @@ final class ItemPageController extends Controller {
         private ?\OCA\Library\Service\FileSyncRuns $fileSync = null,
         private ?\OCA\Library\Service\ProviderFileQueue $providerFiles = null,
         private ?\OCA\Library\Service\BookAccessService $bookAccess = null,
+        private ?\OCA\Library\Service\ComicVineReference $comicVine = null,
     ) {
         parent::__construct($appName, $request);
     }
@@ -119,6 +120,11 @@ final class ItemPageController extends Controller {
             $fileWrites['provider'] = $this->providerFiles?->recent($user->getUID(), (int)$id)[0] ?? null;
         }
         return new JSONResponse([
+            'comicVine' => $this->comicVine?->enabled() && \OCA\Library\Service\ComicVineReference::eligible($item)
+                ? ['configured' => $this->comicVine->configured($user->getUID()),
+                    'url' => $this->urlGenerator->linkToRoute('library.comic_vine.lookup', ['itemId' => $id]),
+                    'settings' => $this->urlGenerator->linkToRoute('settings.PersonalSettings.index', ['section' => 'library']) . '#library-comicvine-key']
+                : null,
             'fileWrites' => $fileWrites,
             'tags' => $currentTags,
             'tagSuggestions' => $this->unassignedTagSuggestions($this->fileTagService->visibleAssignableTagNames(), $currentTags),
