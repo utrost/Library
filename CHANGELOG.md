@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0-rc.14
+
+- List format choices in index order and request common counts while loading the results.
+- Retain the grouped search plan for phrases and scoped searches.
+
 ## 0.6.0-rc.13
 
 - Load the All publications filter options with the first page. Count common catalogue selections using covering indexes.
