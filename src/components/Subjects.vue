@@ -117,7 +117,7 @@ async function load(reset = false) {
       rows.value = [...counts.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
     } else {
       rows.value = [...new Map([...rows.value, ...data.subjects].map(row => [row.label.toLowerCase(), row])).values()]
-        .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+        .sort((a, b) => (data.order === 'name' ? 0 : b.count - a.count) || a.label.localeCompare(b.label))
     }
   } catch {
     if (!controller.signal.aborted) error.value = t('library', 'Could not load subjects. Try again.')
