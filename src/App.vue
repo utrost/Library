@@ -50,8 +50,13 @@ function closeFiling(refresh) {
 }
 const curationOpen = ref(new URLSearchParams(window.location.search).get('curation') === '1' && new URLSearchParams(window.location.search).get('metadataLookup') !== '1')
 const bulkSubjectScope = ref(null)
-function openSubjectCuration() { bulkSubjectScope.value = catalogueTotalParams().toString(); curationOpen.value = true }
-function closeCuration() { bulkSubjectScope.value = null; if (new URLSearchParams(window.location.search).get('curation') === '1') window.location.href = withoutCuration(window.location.href).href; else curationOpen.value = false }
+const bulkSubjectChips = ref([])
+function openSubjectCuration() {
+  bulkSubjectScope.value = catalogueTotalParams().toString()
+  bulkSubjectChips.value = resettableFilterChips.value
+  curationOpen.value = true
+}
+function closeCuration() { bulkSubjectScope.value = null; bulkSubjectChips.value = []; if (new URLSearchParams(window.location.search).get('curation') === '1') window.location.href = withoutCuration(window.location.href).href; else curationOpen.value = false }
 function returningToIncoming() { return new URLSearchParams(window.location.search).get('curation') === '1' }
 function openIncomingLookup(ids) {
   const url = new URL(window.location.href); url.searchParams.set('metadataLookup', '1'); url.searchParams.delete('lookupJob')
@@ -2423,7 +2428,7 @@ async function toggleStar(item, event) {
   <CatalogueNamingRules v-else-if="namingRulesOpen" @sync="openFileSync" :filters="catalogueState.activeFilters" :ids="selectedItemIds" :request-token="requestToken" @close="closeNamingRules" />
   <OcrWorkbench v-else-if="ocrOpen" :item-ids="selectedItemIds" :filters="activeFilters" :shelf-dispatch="shelfOcr" :request-token="requestToken" @close="closeOcr" />
   <FilingWorkbench v-else-if="filingOpen" :item-ids="selectedItemIds" :filters="activeFilters" :reviewed="reviewedFiling" :request-token="requestToken" @close="closeFiling" />
-  <CurationWorkbench v-else-if="curationOpen" :request-token="requestToken" :item-ids="selectedItemIds" :subject-scope="bulkSubjectScope" :matched-count="pagination.total" @close="closeCuration()" @lookup="openIncomingLookup" @file="openReviewedFiling" @changed="batchLookupChanged = true" />
+  <CurationWorkbench v-else-if="curationOpen" :request-token="requestToken" :item-ids="selectedItemIds" :subject-scope="bulkSubjectScope" :scope-summary="bulkSubjectChips" :matched-count="pagination.total" @close="closeCuration()" @lookup="openIncomingLookup" @file="openReviewedFiling" @changed="batchLookupChanged = true" />
   <MetadataBatchLookup v-else-if="batchLookupOpen" :shelf="lookupShelf" :item-ids="selectedItemIds.length ? selectedItemIds : readCurationContext().selected" :return-to-incoming="returningToIncoming()" :request-token="requestToken" @changed="batchLookupChanged = true" @close="closeBatchLookup" />
   <PossibleDuplicates v-else-if="isDuplicates" :request-token="requestToken" :review-url="reviewUrl" />
   <PathInference v-else-if="isInference" :request-token="requestToken" />

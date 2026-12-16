@@ -11,7 +11,7 @@ import { detailsUrlWithReturn } from '../details-return.js'
 import CurationArchives from './CurationArchives.vue'
 import CurationEntityPicker from './CurationEntityPicker.vue'
 import MetadataValuePicker from './MetadataValuePicker.vue'
-const props = defineProps({ requestToken: String, itemIds: { type: Array, default: () => [] }, subjectScope: { type: String, default: null }, matchedCount: Number })
+const props = defineProps({ requestToken: String, itemIds: { type: Array, default: () => [] }, subjectScope: { type: String, default: null }, scopeSummary: { type: Array, default: () => [] }, matchedCount: Number })
 const emit = defineEmits(['close', 'lookup', 'changed', 'file'])
 const initial = readCurationContext()
 const addingSubjects = props.subjectScope !== null
@@ -195,6 +195,11 @@ onMounted(() => { if (tab.value === 'jobs' && initial.job) loadJob(initial.job, 
           <label><input v-model="scope" type="radio" value="matching" :disabled="busy">{{ matchedCount == null ? t('library', 'All matching publications') : t('library', 'All matching publications ({count})', { count: matchedCount }) }}</label>
           <p>{{ t('library', 'All matching publications includes every results page you can edit.') }}</p>
           <p>{{ t('library', 'Received publications have read-only access.') }}</p>
+          <ul v-if="scope === 'matching' && scopeSummary.length" class="subject-scope-filters" :aria-label="t('library', 'Active filters')">
+            <li v-for="chip in scopeSummary" :key="chip.key">
+              <strong>{{ chip.label }}</strong><template v-if="chip.displayValue"> · <bdi>{{ chip.displayValue }}</bdi></template>
+            </li>
+          </ul>
         </fieldset>
         <h3 v-else>{{ n('library', '%n book selected', '%n books selected', ids.length) }}</h3>
         <label v-if="!addingSubjects">{{ t('library', 'Field') }}<select :aria-label="t('library', 'Field')" v-model="field" :disabled="busy"><option v-for="(label, key) in availableFields" :key="key" :value="key">{{ label }}</option></select></label>
@@ -230,6 +235,7 @@ onMounted(() => { if (tab.value === 'jobs' && initial.job) loadJob(initial.job, 
 </template>
 <style scoped>
 nav button[aria-pressed="true"] { background:var(--color-primary-element); color:var(--color-primary-element-text); } .curation { padding: 1.25rem; } header, nav, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-block: .75rem; } header { justify-content: space-between; } label { display: inline-flex; flex-direction: column; gap: .25rem; margin: .5rem; max-width: 100%; } button { white-space: normal; } .inbox-row { display: flex; align-items: center; gap: .75rem; border-block-end: 1px solid var(--color-border); padding-block: .75rem; } .inbox-row > div:first-of-type { flex: 1; min-width: 0; overflow-wrap: anywhere; } .inbox-row img { width: 42px; height: 60px; object-fit: contain; } p { margin-block: .5rem; } a { text-decoration: underline; color: var(--color-primary-element); } .table-wrap { overflow: auto; } th, td { padding: .5rem; text-align: start; vertical-align: top; overflow-wrap: anywhere; } table { width: 100%; } @media(max-width:600px) { .inbox-row { flex-wrap: wrap; } .inbox-row .actions { width:100%; } }
+.subject-scope-filters { display: flex; flex-wrap: wrap; gap: .75rem; list-style: none; padding: 0; }
 .mobile-label { display: none; }
 @media(max-width:600px) {
   .table-wrap { overflow: visible; }
