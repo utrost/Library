@@ -2,10 +2,13 @@
 
 declare(strict_types=1);
 
+use OCA\Library\BackgroundJob\LibraryStatisticsJob;
 use OCA\Library\Service\CatalogueQueryService;
 use OCA\Library\Service\GenreService;
 use OCA\Library\Service\LibraryScanner;
 use OCA\Library\Service\LibraryStatisticsService;
+use OCA\Library\Service\LibraryStatisticsSnapshot;
+use OCP\BackgroundJob\IJobList;
 use OCA\Library\Service\RootService;
 use OCP\Files\IRootFolder;
 use OCP\IDBConnection;
@@ -93,7 +96,16 @@ $genres->assign($uid,$items['Bridge'],$mystery,true);
 $genres->assign($uid,$items['Coast'],$fiction,true);
 
 $service = Server::get(LibraryStatisticsService::class);
-$data = $service->overview($uid);
+$snapshots = Server::get(LibraryStatisticsSnapshot::class);
+$pending = $snapshots->read($uid);
+$jobs = Server::get(IJobList::class);
+check($pending['pending'] && $pending['data'] === null && $jobs->has(LibraryStatisticsJob::class,['uid'=>$uid]), 'First request queues a refresh');
+$queued = $jobs->getJobs(LibraryStatisticsJob::class,1,0)[0] ?? null;
+check($queued instanceof LibraryStatisticsJob, 'Statistics job can be loaded');
+$queued->start($jobs);
+$cached = $snapshots->read($uid);
+$data = $cached['data'];
+check(!$cached['pending'] && $data !== null && $cached['updatedAt'] > 0, 'Background job produces the cached response');
 check($data['counts'] === ['total'=>9,'opened'=>2,'finished'=>2],'Private distinct book totals');
 check(count($data['additions']) === 12 && array_column(array_slice($data['additions'],-3),'count') === [2,3,4], 'Monthly index history');
 check($data['additions'][9]['firstIndex'] && !$data['additions'][11]['firstIndex'], 'First indexing month');

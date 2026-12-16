@@ -1,5 +1,7 @@
 {
     "translations": {
+        "Statistics refresh queued.": "Aktualisierung der Statistiken eingereiht.",
+        "Check again": "Erneut prüfen",
         "A book can appear in more than one genre.": "Ein Buch kann in mehreren Genres erscheinen.",
         "Add books to see statistics about your catalogue.": "Fügen Sie Bücher hinzu, um Statistiken zu Ihrem Katalog zu sehen.",
         "Added this month": "Diesen Monat hinzugefügt",
