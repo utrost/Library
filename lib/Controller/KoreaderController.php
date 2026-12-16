@@ -23,7 +23,7 @@ final class KoreaderController extends Controller {
         parent::__construct($appName,$request);
     }
 
-    private function authenticated(callable $action): JSONResponse {
+    private function authenticated(callable $action, bool $annotations = false): JSONResponse {
         $login = $this->request->getHeader('X-Auth-User');
         $key = $this->request->getHeader('X-Auth-Key');
         $device = $this->connections->koreader($login,$key);
@@ -37,9 +37,14 @@ final class KoreaderController extends Controller {
         } catch (\OutOfBoundsException|NotFoundException|NotPermittedException) {
             return new JSONResponse(['message'=>'Document unavailable'],404,self::HEADERS);
         } catch (\DomainException) {
-            return new JSONResponse(['message'=>'Check the file revision and pull the current position before pushing.'],409,self::HEADERS);
+            return new JSONResponse(['message'=>$annotations ? 'Check the paired EPUB and annotation sync state.'
+                : 'Check the file revision and pull the current position before pushing.'],409,self::HEADERS);
         } catch (\InvalidArgumentException) {
-            return new JSONResponse(['message'=>'Invalid progress'],400,self::HEADERS);
+            return new JSONResponse(['message'=>$annotations ? 'Invalid annotation exchange' : 'Invalid progress'],400,self::HEADERS);
+        } catch (\LengthException|\UnexpectedValueException|\OCA\Library\Exception\ProtectedEpubException) {
+            return new JSONResponse(['message'=>'The EPUB or annotation collection could not be processed.'],422,self::HEADERS);
+        } catch (\OCP\Lock\LockedException) {
+            return new JSONResponse(['message'=>'Document temporarily busy'],409,self::HEADERS);
         } catch (StorageNotAvailableException) {
             return new JSONResponse(['message'=>'Storage unavailable'],503,self::HEADERS);
         }
@@ -86,5 +91,21 @@ final class KoreaderController extends Controller {
                 'device'=>$this->field('device',80),'device_id'=>$this->field('device_id',128)];
             return $this->sync->exchange($device,$document,$point);
         });
+    }
+
+    #[PublicPage]
+    #[NoCSRFRequired]
+    #[BruteForceProtection(action:'library-koreader')]
+    #[AnonRateLimit(limit:120,period:60)]
+    public function annotations(string $document): JSONResponse {
+        return $this->authenticated(function (array $device) use ($document) {
+            $binding = $this->request->getParam('binding', '');
+            $sequence = $this->request->getParam('sequence', 0);
+            $changes = $this->request->getParam('changes', []);
+            if ((int)$this->request->getHeader('Content-Length') > 200000 || !is_string($binding)
+                || !is_int($sequence) || !is_array($changes)) throw new \InvalidArgumentException();
+            return \OCP\Server::get(\OCA\Library\Reader\KoreaderAnnotations::class)
+                ->exchange($device, $document, $this->field('sha256', 64), $binding, $sequence, $changes);
+        }, true);
     }
 }

@@ -137,6 +137,26 @@ final class EpubBook extends EpubResources {
         }
     }
 
+    /** Resolve KOReader's original EPUB member without trusting its fragment numbering. */
+    public function annotationSection(string $resource): ?int {
+        foreach ($this->spine as $section => $path) {
+            if (hash('sha256', $path) !== $resource) continue;
+            // A repeated member cannot distinguish the two readings of the same text.
+            if ($this->chapterByPath[$path] !== $section || isset($this->fixed[$section])) return null;
+            return $section;
+        }
+        return null;
+    }
+
+    /** Use the same sanitized text and virtual separators as the Library reader. */
+    public function annotationText(int $section): ?array {
+        $path = $this->spine[$section] ?? null;
+        if ($path === null || isset($this->fixed[$section]) || isset($this->encrypted[$path])) return null;
+        $resource = hash('sha256', $path);
+        if ($this->annotationSection($resource) !== $section || $this->encryptedMember($path)) return null;
+        return ['resource'=>$resource, 'text'=>\OCA\Library\Reader\ChapterText::fromMarkup($this->renderChapter($path, '', ''))];
+    }
+
     private function renderFixedPage(string $path, string $imageUrl): array {
         try {
             [, $xml, $body] = $this->chapterDocument($path);
