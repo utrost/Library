@@ -11,7 +11,7 @@
       role="status"
       aria-live="polite"
       aria-atomic="true"
-     data-library-main-script="library-main-0-6-0-rc-18-catalogue-v48"
+     data-library-main-script="library-main-0-6-0-rc-18-comic-vine-v49"
       data-library-startup-timeout="10000"
       hidden>
     <section class="library-panel" aria-labelledby="library-startup-heading">

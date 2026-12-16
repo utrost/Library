@@ -50,6 +50,20 @@ final class FixtureClient extends \OC\Http\Client\Client implements IClientServi
                             'image'=>['small_url'=>$cover]];
                     }
                     break;
+                case 'Thanos Rising':
+                    $total = 21;
+                    $volumes = match ($q['page']) {
+                        1 => [109808 => ['True Believers: Thanos Rising', 1], 95750 => ['Thanos', 18],
+                            18214 => ['Wildstorm Rising', 2], 59511 => ['Thános Rising', 5],
+                            68190 => ['Thanos Rising', 1], 90301 => ['Thanos UpRising', 1]],
+                        2 => [513 => ['Rising Sun', 3]],
+                        default => [666 => ['Rising: Thanos', 1]],
+                    };
+                    foreach ($volumes as $id => [$name, $count]) {
+                        $rows[] = ['id'=>$id, 'name'=>$name, 'count_of_issues'=>$count, 'start_year'=>'2013',
+                            'publisher'=>['name'=>'Marvel'], 'site_detail_url'=>"https://comicvine.gamespot.com/thanos-rising/4050-$id/"];
+                    }
+                    break;
                 case 'invalid': $code = 100; break;
                 case 'offline': throw new RuntimeException('synthetic private URL must be redacted');
                 case 'slow': $status = 429; $headers['Retry-After'] = '40'; break;
@@ -57,16 +71,25 @@ final class FixtureClient extends \OC\Http\Client\Client implements IClientServi
             }
         } else {
             verify($uri === 'https://comicvine.gamespot.com/api/issues/', 'fixed issue endpoint');
-            verify($q['filter'] === 'volume:1970' || str_starts_with($q['filter'], 'volume:1970,issue_number:'), 'issue scoped to chosen volume');
-            verify(isset($q['offset']) && !isset($q['page']), 'issue listings use offsets');
-            $number = $q['filter'] === 'volume:1970' ? '1:2' : substr($q['filter'], strlen('volume:1970,issue_number:'));
-            foreach ([61=>null,62=>'Special edition'] as $id=>$name) {
-                $rows[] = ['id'=>$id,'name'=>$name,'volume'=>['id'=>1970],'issue_number'=>$number,'cover_date'=>'1971-11','store_date'=>'1971-08-08',
-                    'site_detail_url'=>"https://comicvine.gamespot.com/meridian/4000-$id/",
-                    'image'=>['thumb_url'=>"https://static.comicvine.com/a/uploads/scale_avatar/1/1/cover-$id.png"]];
+            if (str_starts_with($q['filter'], 'volume:59511')) {
+                verify($q['filter'] === 'volume:59511,issue_number:2', 'zero-padded issue uses the canonical integer filter');
+                foreach ([7002 => [59511, '2'], 7020 => [59511, '20'], 7102 => [68190, '02']] as $id => [$volume, $number]) {
+                    $rows[] = ['id'=>$id, 'name'=>'Synthetic issue', 'volume'=>['id'=>$volume], 'issue_number'=>$number,
+                        'site_detail_url'=>"https://comicvine.gamespot.com/thanos-rising/4000-$id/"];
+                }
+                $total = count($rows);
+            } else {
+                verify($q['filter'] === 'volume:1970' || str_starts_with($q['filter'], 'volume:1970,issue_number:'), 'issue scoped to chosen volume');
+                verify(isset($q['offset']) && !isset($q['page']), 'issue listings use offsets');
+                $number = $q['filter'] === 'volume:1970' ? '1:2' : substr($q['filter'], strlen('volume:1970,issue_number:'));
+                foreach ([61=>null,62=>'Special edition'] as $id=>$name) {
+                    $rows[] = ['id'=>$id,'name'=>$name,'volume'=>['id'=>1970],'issue_number'=>$number,'cover_date'=>'1971-11','store_date'=>'1971-08-08',
+                        'site_detail_url'=>"https://comicvine.gamespot.com/meridian/4000-$id/",
+                        'image'=>['thumb_url'=>"https://static.comicvine.com/a/uploads/scale_avatar/1/1/cover-$id.png"]];
+                }
+                $rows[] = array_merge($rows[0], ['volume'=>['id'=>2020]]);
+                $total = count($rows);
             }
-            $rows[] = array_merge($rows[0], ['volume'=>['id'=>2020]]);
-            $total = count($rows);
         }
         $json = json_encode(['status_code'=>$code,'results'=>$rows,'number_of_total_results'=>$total], JSON_THROW_ON_ERROR);
         return new \OC\Http\Client\Response(new \GuzzleHttp\Psr7\Response($status, $headers, $json), true);
@@ -162,7 +185,7 @@ pace();
 verify($ref->lookup($uid,'',1970,'1A',0)['rows'][0]['number'] === '1A','textual issue number');
 verify($ref->lookup($uid,'none',0,'',0) === ['rows'=>[], 'next'=>null],'empty results');
 $cache = Server::get(ICache::class);
-$emptyKey = 'library-cv-'.hash_hmac('sha256', json_encode([$uid,'search',$client->lastQuery]), $key);
+$emptyKey = 'library-cv2-'.hash_hmac('sha256', json_encode([$uid,'search',$client->lastQuery]), $key);
 $envelope = json_decode($cache->get($emptyKey), true);
 verify(abs($envelope['expires'] - time() - 900) <= 1, 'fifteen-minute expiry');
 $envelope['expires'] = time() - 1;
@@ -172,6 +195,19 @@ $calls = $client->calls;
 $ref->lookup($uid,'none',0,'',0);
 verify($client->calls === $calls + 1, 'expired page fetched again');
 verify($ref->lookup($uid,'',1970,'1:2',0)['rows'][0]['number'] === '1:2','literal filter delimiter');
+pace();
+$thanos = $ref->lookup($uid,'Thanos Rising',0,'02',0);
+verify(array_column($thanos['rows'],'id') === [59511,68190,109808] && array_column($thanos['rows'],'issueCount') === [5,1,1],
+    'all series words must match independently of case and accents and exact names come first');
+verify($client->lastQuery['query'] === 'Thanos Rising' && $thanos['next'] === 10,'issue text is separate from the series query');
+pace();
+$thanosNext = $ref->lookup($uid,'Thanos Rising',0,'02',$thanos['next']);
+verify($thanosNext === ['rows'=>[], 'next'=>20],'a filtered provider page does not hide later results');
+pace();
+verify($ref->lookup($uid,'Thanos Rising',0,'02',$thanosNext['next'])['rows'][0]['id'] === 666,'words may appear in a different order');
+$thanosIssue = $ref->lookup($uid,'',59511,'02',0);
+verify(array_column($thanosIssue['rows'],'id') === [7002] && $thanosIssue['rows'][0]['number'] === '2',
+    'padded number is accepted without matching other issue numbers or runs');
 foreach (['invalid'=>'invalid_key','offline'=>'unavailable','oversize'=>'unavailable','slow'=>'rate_limited'] as $query=>$error) {
     pace(); fails(fn()=>$ref->lookup($uid,$query,0,'',0),$error);
 }

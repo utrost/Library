@@ -1,5 +1,8 @@
 {
     "translations": {
+        "Cover thumbnails load directly from Comic Vine.": "Cover thumbnails load directly from Comic Vine.",
+        "No series on this page contain all the search words.": "No series on this page contain all the search words.",
+        "_%n issue_::_%n issues_": ["%n issue", "%n issues"],
         "Add to list…": "Add to list…",
         "Created {list} and added {count} publications.": "Created {list} and added {count} publications.",
         "Delete source files…": "Delete source files…",
