@@ -32,7 +32,7 @@ final class LibraryStatisticsSnapshot {
         $failed = (int)$this->config->getUserValue($uid,'library',self::FAILED,'0');
         if ($failed > $now-60) return ['data'=>$data,'updatedAt'=>$at,'pending'=>false,'failed'=>true];
 
-        $key = self::lockKey($uid);
+        $key = 'library-statistics-schedule-' . hash('sha256',$uid);
         try {
             $this->locks->acquireLock($key,ILockingProvider::LOCK_EXCLUSIVE);
             try {
@@ -56,12 +56,8 @@ final class LibraryStatisticsSnapshot {
         return ['data'=>$data,'updatedAt'=>$at,'pending'=>true,'failed'=>false];
     }
 
-    private static function lockKey(string $uid): string {
-        return 'library-statistics-' . hash('sha256',$uid);
-    }
-
     public function refresh(string $uid): array {
-        $key = self::lockKey($uid);
+        $key = 'library-statistics-refresh-' . hash('sha256',$uid);
         $this->locks->acquireLock($key,ILockingProvider::LOCK_EXCLUSIVE);
         try {
             $start = time();
