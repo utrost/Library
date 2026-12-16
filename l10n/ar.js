@@ -49,7 +49,6 @@ OC.L10N.register(
         "In-store date": "تاريخ الطرح في المتاجر",
         "Issue number": "رقم العدد",
         "Local record": "السجل المحلي",
-        "Look up on Comic Vine": "ابحث في Comic Vine",
         "No matching results on this page.": "لا توجد نتائج مطابقة في هذه الصفحة.",
         "Try again in {seconds} seconds.": "أعد المحاولة بعد {seconds} ثانية.",
         "Unnamed issue": "عدد بلا عنوان",
@@ -2217,7 +2216,9 @@ OC.L10N.register(
         "Testing…": "جارٍ الاختبار…",
         "The provider rejected your API key.": "رفض المزوّد مفتاح API الخاص بك.",
         "Today": "اليوم",
-        "Used": "المستخدم"
+        "Used": "المستخدم",
+        "Files": "الملفات",
+        "Comic Vine · Compare only": "Comic Vine · للمقارنة فقط"
     },
     "nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5);"
 );

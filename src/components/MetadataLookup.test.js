@@ -136,7 +136,7 @@ it('cancels a pending search and ignores its late response', async () => {
     baseUrl: '/book', requestToken: 'fixture' } })
   await wrapper.get('form').trigger('submit')
   expect(signal.aborted).toBe(false)
-  await wrapper.get('button[type="button"]').trigger('click')
+  await wrapper.findAll('button').find(button => button.text() === 'Cancel').trigger('click')
   expect(signal.aborted).toBe(true)
   finish(response({ results: [{ editionId: 'stale', title: 'Late result' }] }))
   await flushPromises()
@@ -195,14 +195,31 @@ it('previews the complete default query and preserves an explicitly typed author
   const wrapper = mount(MetadataLookup, { props: {
     item, draft: { authorLinks: [{ id: 7, name: 'Unbekannt' }] }, baseUrl: '/book', requestToken: 'fixture',
   } })
-  expect(wrapper.get('.library-lookup-query').text()).toContain(title)
-  expect(wrapper.get('.library-lookup-query').text()).not.toContain('Unbekannt')
-  expect(wrapper.get('details').element.open).toBe(false)
+  const [titleInput, authorInput] = wrapper.findAll('.library-lookup-inputs input')
+  expect(titleInput.element.value).toBe(title)
+  expect(authorInput.element.value).toBe('')
   expect(fetch).not.toHaveBeenCalled()
-  wrapper.get('details').element.open = true
-  await wrapper.findAll('.library-lookup-inputs input')[1].setValue('Unbekannt')
+  await authorInput.setValue('Unbekannt')
   await wrapper.setProps({ item: { ...item, metadataRevision: 'next' } })
-  expect(wrapper.get('.library-lookup-query').text()).toContain('Unbekannt')
+  expect(authorInput.element.value).toBe('Unbekannt')
   await wrapper.get('form').trigger('submit')
   expect(fetch.mock.calls[0][1].body.get('author')).toBe('Unbekannt')
+})
+
+it('keeps staged book fields tied to their provider and explains Comic Vine availability', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => response({ run: null })))
+  const options = { enabled: false, configured: false, settings: '/settings/user/library#library-comicvine-key' }
+  const wrapper = mount(MetadataLookup, { props: {
+    item: { id: 1, title: 'Comic' }, draft: {}, baseUrl: '/book', requestToken: 'fixture',
+    options: { defaultProvider: 'loc', providers: ['openlibrary', 'loc'] }, comicVine: options, staged: true,
+  } })
+  const picker = wrapper.get('select')
+  expect(picker.element.value).toBe('loc')
+  expect(picker.element.disabled).toBe(true)
+  await wrapper.setProps({ staged: false })
+  await picker.setValue('comicvine')
+  expect(wrapper.get('[role="status"]').text()).toBe('Comic Vine lookup is disabled.')
+  await wrapper.setProps({ comicVine: { ...options, enabled: true } })
+  expect(wrapper.get('.comic-vine a').attributes('href')).toBe(options.settings)
+  expect(fetch).not.toHaveBeenCalled()
 })

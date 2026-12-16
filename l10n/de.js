@@ -44,7 +44,6 @@ OC.L10N.register(
         "In-store date": "Verkaufsstart",
         "Issue number": "Heftnummer",
         "Local record": "Lokaler Eintrag",
-        "Look up on Comic Vine": "Bei Comic Vine nachschlagen",
         "No matching results on this page.": "Keine passenden Treffer auf dieser Seite.",
         "Try again in {seconds} seconds.": "Versuchen Sie es in {seconds} Sekunden erneut.",
         "Unnamed issue": "Heft ohne Titel",
@@ -882,7 +881,6 @@ OC.L10N.register(
         "Choose a convention": "Benennungskonvention auswählen",
         "Conflicting names": "Widersprüchliche Namen",
         "Edit classification": "Klassifikation bearbeiten",
-        "Edit search": "Suche bearbeiten",
         "Examples and matched text": "Beispiele und zugeordneter Text",
         "Groups": "Gruppen",
         "Issue/year": "Ausgabe/Jahr",
@@ -912,7 +910,6 @@ OC.L10N.register(
         "Merge all books into the destination series": "Alle Bücher in die Zielreihe übernehmen",
         "Merge or reassign": "Zusammenführen oder neu zuordnen",
         "Merge these authors. Future imports of the old name will use the destination author.": "Diese Autoren zusammenführen. Bei künftigen Importen wird der alte Name dem Zielautor zugeordnet.",
-        "Metadata lookup": "Metadatensuche",
         "Metadata": "Metadaten",
         "Metadata JSON": "Metadaten als JSON",
         "Metadata and covers": "Metadaten und Cover",
@@ -2901,7 +2898,9 @@ OC.L10N.register(
         "Testing…": "Verbindung wird geprüft…",
         "The provider rejected your API key.": "Der Anbieter hat deinen API-Schlüssel abgelehnt.",
         "Today": "Heute",
-        "Used": "Verbraucht"
+        "Used": "Verbraucht",
+        "Files": "Dateien",
+        "Comic Vine · Compare only": "Comic Vine · Nur vergleichen"
     },
     "nplurals=2; plural=(n != 1);"
 );

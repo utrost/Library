@@ -39,6 +39,7 @@ test('two KOReader devices, offline conflicts, backward reading and disconnect @
     await expect(panel.getByRole('status')).toContainText('has not synced a book')
     const details = await page.context().newPage()
     await details.goto('/apps/library/items/' + itemId)
+    await details.getByText('More actions', {exact:true}).click()
     await details.getByRole('link',{name:'KOReader progress sync'}).click()
     await details.getByRole('button',{name:'Enable progress sync for this book'}).click()
     await expect(details.getByRole('status')).toContainText('Push or pull')

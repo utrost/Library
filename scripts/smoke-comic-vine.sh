@@ -35,9 +35,11 @@ try:
 finally:
     fixture('race-limit', 'clear')
 PY
-PW_COMIC_VINE_ITEM="$(fixture)"
+fixture_ids="$(fixture)"
+read -r PW_COMIC_VINE_ITEM PW_LOOKUP_EPUB_ITEM <<< "$fixture_ids"
 [[ "$PW_COMIC_VINE_ITEM" =~ ^[1-9][0-9]*$ ]]
-export PW_COMIC_VINE_ITEM
+[[ "$PW_LOOKUP_EPUB_ITEM" =~ ^[1-9][0-9]*$ ]]
+export PW_COMIC_VINE_ITEM PW_LOOKUP_EPUB_ITEM
 before="$(fixture snapshot "$PW_COMIC_VINE_ITEM")"
 [[ "$before" =~ ^[0-9a-f]{64}$ ]]
 npx playwright test tests/gui/integrations/comic-vine.spec.ts --project=desktop-chromium --project=desktop-firefox
