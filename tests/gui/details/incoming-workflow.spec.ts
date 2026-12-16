@@ -216,6 +216,7 @@ test('catalogue selection spans pages and opens lookup with exactly the remainin
   await expect(tray.locator('li bdi').first()).toHaveText(first)
   await tray.locator('li button').first().click()
   await expect(tray.locator('li')).toHaveCount(1)
-  await page.getByRole('button', { name: 'Selection actions', exact: true }).click()  await page.getByRole('menuitem', { name: 'Find book details', exact: true }).click()
+  await page.getByRole('button', { name: 'Selection actions', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Find book details', exact: true }).click()
   await expect(page.locator('.library-batch-lookup')).toContainText('1 book selected')
 })
