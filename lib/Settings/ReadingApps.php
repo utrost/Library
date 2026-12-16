@@ -26,6 +26,7 @@ final class ReadingApps {
             'restored' => $this->urls->linkToRoute('library.reader_connection.restored'),
             'bindings' => array_slice($bindings,0,50),
             'next' => $next,
+            'koAnnotationPlugin' => $this->urls->linkToRoute('library.koreader_plugin.download'),
             'syncServer' => substr($this->urls->linkToRouteAbsolute('library.koreader.auth'),0,-strlen('/users/auth')),
             'bind' => $this->urls->linkToRoute('library.reader_connection.bind'),
             'forget' => $this->urls->linkToRoute('library.reader_connection.forget'),

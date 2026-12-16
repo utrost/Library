@@ -129,6 +129,11 @@ final class KoreaderSync {
 
     /** Serialize pull/advance acknowledgments. A stale sender must pull before it can replace another device's place. */
     public function exchange(array $device, string $digest, ?array $point): array {
+        return $this->withDocument($device, $digest, fn (array $bound) => $this->advance($device, $bound, $point));
+    }
+
+    /** Serialize both protocols against unpairing, disconnection and a replaced edition. */
+    public function withDocument(array $device, string $digest, callable $action): array {
         $uid=$device['user_id'];
         $bound=$this->document($uid,$digest);
         $item=(int)$bound['item_id'];
@@ -147,7 +152,7 @@ final class KoreaderSync {
                 try { if (!$valid->fetchOne()) throw new \OutOfBoundsException(); } finally { $valid->closeCursor(); }
                 $now=$this->document($uid,$digest,true);
                 if ($now['binding_id']!==$bound['binding_id']) throw new \DomainException();
-                $result=$this->advance($device,$now,$point);
+                $result=$action($now, $lease->file);
                 $this->db->commit();
                 return $result;
             } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }

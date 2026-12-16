@@ -5,6 +5,11 @@
 - Open Statistics from Home to see book counts, catalogue composition, monthly additions and fiction genres. Follow a chart category to browse its books.
 
 
+
+## 0.6.0-rc.4
+
+- Sync highlights and notes both ways between the Library reader and the optional KOReader plugin for paired EPUBs. Concurrent annotation edits keep both versions.
+
 ## 0.6.0-rc.3
 
 - Compare an owned comic with a credited Comic Vine reference from Book details. Administrators can enable personal, non-commercial lookup.

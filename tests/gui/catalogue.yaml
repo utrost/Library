@@ -17,6 +17,11 @@ scripts:
     file: tests/gui/integrations/reader-access.spec.ts
     command: npm run test:gui -- tests/gui/integrations/reader-access.spec.ts --project=desktop-chromium
 
+  koreader-annotation-sync:
+    description: Exchange and reopen EPUB highlights and notes with two native KOReader profiles, including replay, edits, deletions and offline conflicts.
+    file: tests/gui/integrations/koreader-annotations.spec.ts
+    command: bash scripts/smoke-koreader-annotations.sh
+    tags: [reader, annotations, koreader, dedicated-fixture]
   koreader-sync:
     description: Create two sync logins, pair a fixture book, resolve an offline conflict, read backwards and revoke access.
     tags: [reader, settings, ownership, mobile, regression]

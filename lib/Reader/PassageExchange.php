@@ -21,6 +21,14 @@ final class PassageExchange {
     }
 
     private function identity(string $uid,File $file,string $revision): array {
+        $key=hash('sha256',$uid.':'.$revision);
+        $digest=$this->editionHash($file,$uid,$revision);
+        return ['binding'=>hash('sha256',$this->config->getSystemValueString('instanceid').':'.$key),
+            'previousBinding'=>hash('sha256',$this->urls->getAbsoluteURL('/').':'.$key),
+            'sha256'=>$digest,'revision'=>$revision,'file'=>(string)$file->getId(),'bytes'=>(int)$file->getSize()];
+    }
+
+    public function editionHash(File $file, string $uid, string $revision): string {
         $size=(int)$file->getSize();
         if ($size<1 || $size>2147483648) throw new \LengthException();
         $cache=$this->caches->createLocal('library-passage-v1');
@@ -36,9 +44,7 @@ final class PassageExchange {
             } finally { fclose($stream); }
             $cache->set($key,$digest,86400);
         }
-        return ['binding'=>hash('sha256',$this->config->getSystemValueString('instanceid').':'.$key),
-            'previousBinding'=>hash('sha256',$this->urls->getAbsoluteURL('/').':'.$key),
-            'sha256'=>$digest,'revision'=>$revision,'file'=>(string)$file->getId(),'bytes'=>$size];
+        return $digest;
     }
 
     public function edition(string $uid,int $item,string $revision): array {

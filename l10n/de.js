@@ -2912,7 +2912,9 @@ OC.L10N.register(
         "Bookmark page": "Seite merken",
         "Page bookmarked": "Seite als Lesezeichen gespeichert",
         "Go to linked passage": "Zur verlinkten Textstelle",
-        "Open web link": "Weblink öffnen"
+        "Open web link": "Weblink öffnen",
+        "Install the Library plugin on each KOReader device to sync highlights and notes in paired EPUBs.": "Installiere das Bibliotheks-Plugin auf jedem KOReader-Gerät, um Markierungen und Notizen in gekoppelten EPUB-Dateien zu synchronisieren.",
+        "Download KOReader annotation plugin": "KOReader-Plugin für Anmerkungen herunterladen"
     },
     "nplurals=2; plural=(n != 1);"
 );

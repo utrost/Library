@@ -27,6 +27,9 @@
     <section class="library-reader-setup" aria-labelledby="library-koreader-setup-title">
     <h3 id="library-koreader-setup-title"><?php p($l->t('KOReader progress sync')); ?></h3>
     <p><?php p($l->t('Use a separate login for each device. In KOReader choose Progress sync, set the custom sync server, then log in. Use binary document matching.')); ?></p>
+    <p><?php p($l->t('Install the Library plugin on each KOReader device to sync highlights and notes in paired EPUBs.')); ?>
+        <a href="<?php p($_['koAnnotationPlugin']); ?>"><?php p($l->t('Download KOReader annotation plugin')); ?></a>
+    </p>
     <div class="library-settings-copy">
         <label for="library-sync-url"><?php p($l->t('Custom sync server')); ?></label>
         <input type="url" id="library-sync-url" readonly value="<?php p($_['syncServer']); ?>">
