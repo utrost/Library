@@ -103,6 +103,9 @@ final class FileSyncDocuments {
 
     public function inspect(string $uid,int $id,array $fields,?array $edit=null): array {
         [$item,$files]=$this->layout($uid,$id);
+        if ($edit === null && isset($files['cbz']) && in_array('printedIssue', $fields, true) && !in_array('seriesNumber', $fields, true)) {
+            $fields[] = 'seriesNumber';
+        }
         if (isset($files['cbz']) && !isset($files['opf'])) {
             $fields = array_values(array_intersect($fields, array_keys(ComicInfoWriter::FIELDS)));
             if (!$fields) throw new \DomainException('no_writable_edits');

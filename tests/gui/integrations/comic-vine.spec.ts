@@ -59,7 +59,7 @@ test('Compare an owned comic with a selected Comic Vine run', async ({ page }) =
   await expect(panel.getByRole('button', { name: /#1\/2 · Unnamed issue/ })).toBeVisible()
   await panel.getByRole('button', { name: /Unnamed issue/ }).click()
   const table = panel.getByRole('table')
-  await expect(table.getByRole('row', { name: /Title/ })).toHaveText(/Local issue.*Unnamed issue/)
+  await expect(table.getByRole('row', { name: /Title/ })).toContainText('Meridian #1/2')
   await expect(table.getByRole('row', { name: /Issue number/ })).toHaveText(/1\/2.*1\/2/)
   await expect(table.getByRole('row', { name: /Publisher/ })).toHaveText(/Local Press.*Reference Press/)
   await expect(table.getByRole('row', { name: /Cover date/ })).toContainText('1971-11')
@@ -70,7 +70,7 @@ test('Compare an owned comic with a selected Comic Vine run', async ({ page }) =
   await expect(issueThumbnail).toHaveAttribute('src', 'https://static.comicvine.com/a/uploads/scale_avatar/1/1/cover-61.png')
   await issueThumbnail.scrollIntoViewIfNeeded()
   await expect.poll(() => issueThumbnail.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
-  await expect(panel.getByRole('button', { name: /Apply|Save/ })).toHaveCount(0)
+  await expect(panel.getByRole('button', { name: 'Save selected details' })).toBeVisible()
   await provider.selectOption('openlibrary')
   await provider.selectOption('comicvine')
   await expect(table).toHaveCount(0)
@@ -81,7 +81,7 @@ test('Compare an owned comic with a selected Comic Vine run', async ({ page }) =
   await trigger.click()
   await expect(panel.getByLabel('Series', { exact: true })).toHaveValue('Edited series')
   await expect(panel.getByLabel('Issue number')).toHaveValue('24')
-  expect(calls).toBe(5)
+  expect(calls).toBe(6)
 })
 
 test('Comic Vine requires all series words and matches a zero-padded issue', async ({ page }) => {
@@ -111,6 +111,55 @@ test('Comic Vine requires all series words and matches a zero-padded issue', asy
   await rows.first().getByRole('button').click()
   await expect(panel.getByRole('row', { name: 'Issue number' })).toContainText('2')
   await expect(panel.getByRole('table').getByRole('link')).toHaveAttribute('href', 'https://comicvine.gamespot.com/thanos-rising/4000-7002/')
+})
+
+test('Review and save selected Comic Vine metadata @comic-vine-apply', async ({ page }, testInfo) => {
+  const firefox = testInfo.project.name.includes('firefox')
+  const id = firefox ? process.env.PW_COMIC_VINE_APPLY_FIREFOX : process.env.PW_COMIC_VINE_APPLY_CHROMIUM
+  test.skip(!id, 'Requires the disposable Comic Vine apply fixture')
+  await login(page)
+  await page.goto('/apps/library/?details=' + id)
+  await page.getByRole('button', { name: 'Find book details', exact: true }).click()
+  await page.locator('.library-metadata-lookup').getByRole('combobox', { name: 'Provider' }).selectOption('comicvine')
+  const panel = page.locator('.comic-vine')
+  await panel.getByLabel('Series', { exact: true }).fill('Thanos Rising')
+  await panel.getByLabel('Issue number', { exact: true }).fill('02')
+  await panel.getByRole('button', { name: 'Find series' }).click()
+  await panel.locator('.comic-vine-results li').filter({ hasText: '5 issues' }).getByRole('button').click()
+  const comparison = panel.getByRole('table')
+  await expect(comparison.getByText('A reviewed & readable synopsis.')).toBeVisible()
+  await expect(comparison.getByText('hidden evil()')).toHaveCount(0)
+  await expect(comparison.getByRole('checkbox', { name: 'Title', exact: true })).not.toBeChecked()
+  const chooseFields = async () => {
+    await comparison.getByRole('checkbox', { name: 'Synthetic Editor (editor)' }).check()
+    for (const field of ['Series', 'Issue number', 'Publisher', 'Description', 'Authors', 'In-store date', 'Cover date']) {
+      await comparison.getByRole('checkbox', { name: field, exact: true }).check()
+    }
+  }
+  await chooseFields()
+  const stage = panel.getByRole('button', { name: 'Stage selected details' })
+  await stage.click()
+  const editor = page.locator('#library-full-details-metadata-form')
+  await expect(editor.getByRole('textbox', { name: 'Description' })).toHaveValue(/A reviewed & readable synopsis/)
+  await expect(editor.getByText('Synthetic Writer', { exact: true })).toBeVisible()
+  await expect(editor.getByText('Thanos Rising', { exact: true })).toBeVisible()
+  if (firefox) {
+    await page.getByRole('button', { name: 'Save book details' }).click()
+  } else {
+    await page.getByRole('button', { name: 'Discard changes', exact: true }).click()
+    await expect(editor.getByRole('textbox', { name: 'Description' })).toHaveValue('')
+    const trigger = page.getByRole('button', { name: 'Find book details', exact: true })
+    if ((await trigger.getAttribute('aria-expanded')) === 'false') await trigger.click()
+    await chooseFields()
+    await panel.getByRole('button', { name: 'Save selected details' }).click()
+  }
+  await expect(page.getByText('Book details saved', { exact: true })).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: 'View details', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Local issue', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Synthetic Writer', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Thanos Rising/ })).toBeVisible()
+  await expect(page.getByRole('paragraph').filter({ hasText: 'A reviewed & readable synopsis.' })).toBeVisible()
 })
 
 test('Find EPUB details on a phone while editing the book', async ({ page }) => {

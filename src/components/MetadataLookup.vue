@@ -252,10 +252,11 @@ function stage(save = false) {
           <option value="googlebooks">{{ t('library', 'Google Books') }}</option>
           <option value="dnb">{{ t('library', 'DNB (German National Library)') }}</option>
           <option value="loc">{{ t('library', 'Library of Congress') }}</option>
-          <option v-if="comicVine" value="comicvine">{{ t('library', 'Comic Vine · Compare only') }}</option>
+          <option v-if="comicVine" value="comicvine">{{ t('library', 'Comic Vine') }}</option>
         </select>
       </label>
-      <ComicVineReference v-if="provider === 'comicvine' && comicVine" :item="item" :options="comicVine" :request-token="requestToken" />
+      <ComicVineReference v-if="provider === 'comicvine' && comicVine" :item="item" :draft="draft" :options="comicVine" :request-token="requestToken"
+        :disabled="disabled" :staged="staged" :can-save="canSave" @stage="(...args) => emit('stage', ...args)" />
       <template v-else>
         <form class="library-metadata-lookup-form" @submit.prevent="search">
           <div class="library-lookup-inputs">
