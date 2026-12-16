@@ -2082,15 +2082,61 @@ final class CatalogueQueryService {
         return $query->expr()->in('i.id', $query->createFunction($facet->getSQL()));
     }
 
+    /**
+     * Read a bounded alphabetic window from the covering facet index before
+     * joining the full catalogue. Global discovery must not sort every book's
+     * subjects to show its initial page.
+     */
+    private function globalSubjectKeys(string $uid, string $term, int $offset, array $aliases): array {
+        $params = [$uid, 'subject'];
+        $where = '';
+        if ($term !== '') {
+            $search = mb_strtolower($term);
+            $where = " AND normalized_value LIKE ? ESCAPE '!'";
+            $params[] = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search) . '%';
+        }
+        $result = $this->db->executeQuery('SELECT normalized_value FROM *PREFIX*library_item_facets'
+            . ' WHERE user_id=? AND facet_type=?' . $where
+            . ' GROUP BY normalized_value ORDER BY normalized_value LIMIT 41 OFFSET ' . $offset, $params);
+        try {
+            $raw = $result->fetchFirstColumn();
+        } finally {
+            $result->closeCursor();
+        }
+        $keys = [];
+        foreach (array_slice($raw, 0, 40) as $key) $keys[mb_strtolower($aliases[$key] ?? $key)] = true;
+        if ($term !== '' && $offset === 0) {
+            foreach ($aliases as $target) {
+                if (mb_stripos($target, $term) !== false) $keys[mb_strtolower($target)] = true;
+            }
+        }
+        $variants = $keys;
+        foreach ($aliases as $source => $target) {
+            if (isset($keys[mb_strtolower($target)])) $variants[$source] = true;
+        }
+        return [array_map('strval', array_keys($variants)), count($raw) > 40 ? $offset + 40 : null];
+    }
+
     /** Aggregate only the current catalogue scope. Aliases collapse before distinct-book counting. */
     public function subjectDirectory(string $uid, array $filters, string $term, int $offset): array {
         $aliases = $this->subjectTopics?->aliases($uid) ?? [];
+        $global = !array_filter(array_diff_key($filters, array_flip(['view', 'sort', 'searchScope'])));
+        $nextOffset = null;
+        $keys = [];
+        if ($global) {
+            [$keys, $nextOffset] = $this->globalSubjectKeys($uid, $term, $offset, $aliases);
+            if ($keys === []) return ['subjects' => [], 'nextOffset' => $nextOffset, 'order' => 'name'];
+            $aliases = array_intersect_key($aliases, array_fill_keys($keys, true));
+        }
         $scope = $this->catalogueFilteredQueryBuilder($uid, $filters);
         $scope->innerJoin('i', 'library_item_facets', 'discovery_subject', $scope->expr()->andX(
             $scope->expr()->eq('discovery_subject.item_id', 'i.id'),
             $scope->expr()->eq('discovery_subject.user_id', 'i.user_id'),
             $scope->expr()->eq('discovery_subject.facet_type', $scope->createNamedParameter('subject')),
         ));
+        if ($global) {
+            $scope->andWhere($scope->expr()->in('discovery_subject.normalized_value', $scope->createNamedParameter($keys, IQueryBuilder::PARAM_STR_ARRAY)));
+        }
         if (!$aliases) $label = 'discovery_subject.facet_value';
         else {
             $cases = [];
@@ -2103,7 +2149,7 @@ final class CatalogueQueryService {
         $params = $scope->getParameters();
         $types = $scope->getParameterTypes();
         $where = '';
-        if ($term !== '') {
+        if (!$global && $term !== '') {
             $search = mb_strtolower($term);
             $params['topicSearch'] = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search) . '%';
             $where = " WHERE LOWER(topic_label) LIKE :topicSearch ESCAPE '!'";
@@ -2114,16 +2160,22 @@ final class CatalogueQueryService {
                 $where .= ' OR LOWER(topic_label) IN (:topicAliases)';
             }
         }
+        $order = $global ? 'MIN(topic_label) ASC' : 'count DESC, MIN(topic_label) ASC';
+        $pagination = $global ? '' : ' LIMIT 41 OFFSET ' . $offset;
         $result = $this->db->executeQuery('SELECT MIN(topic_label) AS label, COUNT(DISTINCT book_id) AS count FROM ('
             . $scope->getSQL() . ') subject_scope' . $where
-            . ' GROUP BY LOWER(topic_label) ORDER BY count DESC, MIN(topic_label) ASC LIMIT 41 OFFSET ' . $offset, $params, $types);
+            . ' GROUP BY LOWER(topic_label) ORDER BY ' . $order . $pagination, $params, $types);
         try {
             $rows = $result->fetchAll();
         } finally {
             $result->closeCursor();
         }
-        return ['subjects' => array_map(static fn(array $row): array => ['label' => $row['label'], 'count' => (int)$row['count']],
-            array_slice($rows, 0, 40)), 'nextOffset' => count($rows) > 40 ? $offset + 40 : null];
+        return [
+            'subjects' => array_map(static fn(array $row): array => ['label' => $row['label'], 'count' => (int)$row['count']],
+                $global ? $rows : array_slice($rows, 0, 40)),
+            'nextOffset' => $global ? $nextOffset : (count($rows) > 40 ? $offset + 40 : null),
+            'order' => $global ? 'name' : 'count',
+        ];
     }
 
     public function subjectCounts(string $uid, array $filters, array $labels): array {
