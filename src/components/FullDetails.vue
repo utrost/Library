@@ -20,7 +20,6 @@ import { metadataLines, metadataSaveBody, useMetadataDraft } from '../metadata-d
 import { reviewPdfTitle } from '../book-title-review.js'
 import { rustreaderLink } from '../rustreader-link.js'
 import ScannerEvidence from './ScannerEvidence.vue'
-import ComicVineReference from './ComicVineReference.vue'
 import MetadataLookup from './MetadataLookup.vue'
 import { formatFileSize } from '../file-size.js'
 import { curationRequest } from '../curation-api.js'
@@ -31,7 +30,14 @@ import { bookDetailsUrl, detailsReturnContext } from '../details-return.js'
 import { bookNeighbors } from '../details-neighbors.js'
 import { confirmAction } from '../confirm-action.js'
 
-const lookupPanel = ref(null)
+const lookupOpen = ref(false)
+const lookupTrigger = ref(null)
+async function toggleLookup() {
+  lookupOpen.value = !lookupOpen.value
+  await nextTick()
+  if (lookupOpen.value) document.getElementById('library-book-metadata-lookup')?.focus()
+  else lookupTrigger.value?.focus()
+}
 const ocrCopyRevision=ref(0)
 const props = defineProps({
   itemId: { type: String, required: true },
@@ -912,37 +918,40 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
           </div>
           <div class="library-full-details-actions">
             <a v-if="!editingDetails" class="button primary" :href="item.readingActivity?.resumeUrl || item.openUrl" target="_blank" rel="noopener" @click="recordOpen">{{ item.readingActivity?.resumeUrl ? t('library', 'Resume reading') : t('library', 'Open') }}</a>
-            <a v-if="incomingPlace && !editingDetails" class="button secondary" :href="readerPage+'#rustreader-resume='+incomingPlace.generation">{{ t('library','Resume from RustReader') }} · {{ incomingPlace.point.kind==='page' ? t('library','Page')+' '+incomingPlace.point.page : incomingPlace.point.quote }}</a>
-            <a v-if="canSyncReading && !editingDetails" class="button secondary" :href="readerPage+'#import-rustreader'">{{ t('library','Import new RustReader annotations') }}</a>
-            <SearchableCopyLink v-if="!editingDetails" :item="item" :request-token="requestToken" :revision="ocrCopyRevision" />
             <button v-if="editingDetails" type="button" class="button secondary" :disabled="busy || dirty" @click="readSummary">{{ t('library', 'View details') }}</button>
             <button v-else-if="!shared" id="library-edit-details" type="button" @click="openEditor()">{{ t('library', 'Edit details') }}</button>
-            <button v-if="!shared && lookupPanel?.canSearch" type="button" class="button secondary" :title="lookupPanel.searchQuery" :aria-description="lookupPanel.searchQuery" @click="lookupPanel.searchFromBook()">{{ t('library', 'Search {provider}', { provider: lookupPanel.providerName }) }}</button>
-            <a v-else-if="!shared" class="button secondary" href="#library-book-metadata-lookup">{{ t('library', 'Find book details') }}</a>
-            <a v-if="!editingDetails && canDownload" class="button secondary library-details-wide-action" :href="item.downloadUrl" download>{{ t('library', 'Download source') }}</a>
-            <a v-if="!editingDetails && canSyncReading" class="button secondary library-details-wide-action" :href="generateUrl('/apps/library/reading-apps/books/{id}', { id: item.id })">{{ t('library', 'KOReader progress sync') }}</a>
-            <a v-if="!shared && !editingDetails && nativeReaderUrl" class="button secondary library-details-wide-action" :href="nativeReaderUrl">{{ t('library', 'Open in {reader}', { reader: 'RustReader' }) }}</a>
-            <SyncEditedBooks v-if="!editingDetails && !shared && item.userEdited" :ids="[Number(item.id)]" :request-token="requestToken"
-              @started="openSyncRun">{{ t('library', 'Sync this book') }}</SyncEditedBooks>
-            <details v-if="!editingDetails" :open="requestedList" @toggle="listsOpened ||= $event.target.open"><summary>{{ t('library', 'Add to list') }}</summary><AddToList v-if="listsOpened" inline-create :item-ids="[Number(itemId)]" :request-token="requestToken" :lists-url="`${catalogueUrl}?lists=1`" /></details>
+            <button v-if="!shared" ref="lookupTrigger" type="button" aria-controls="library-lookup-panel" :aria-expanded="lookupOpen" @click="toggleLookup">{{ t('library', 'Find book details') }}</button>
+            <SearchableCopyLink v-if="shared && !editingDetails" :item="item" :request-token="requestToken" :revision="ocrCopyRevision" />
             <a v-if="shared && item.pairingUrl" class="button secondary" :href="item.pairingUrl">{{ t('library', 'KOReader progress sync') }}</a>
-            <a v-if="shared && canDownload" class="button secondary library-details-compact-action" :href="item.downloadUrl" download>{{ t('library', 'Download source') }}</a>
+            <a v-if="shared && canDownload" class="button secondary" :href="item.downloadUrl" download>{{ t('library', 'Download source') }}</a>
             <a v-if="shared && item.filesUrl" class="button secondary" :href="item.filesUrl">{{ t('library', 'Show in Files') }}</a>
             <a v-if="shared && item.nextcloudUrl && item.readingSupported" class="button secondary" :href="item.nextcloudUrl">{{ t('library', 'Open in Nextcloud') }}</a>
             <details v-if="!shared"><summary>{{ t('library', 'More actions') }}</summary>
               <div class="library-details-more">
-                <a v-if="canDownload" class="button secondary library-details-compact-action" :href="item.downloadUrl" download>{{ t('library', 'Download source') }}</a>
-                <a v-if="canSyncReading" class="button secondary library-details-compact-action" :href="generateUrl('/apps/library/reading-apps/books/{id}', { id: item.id })">{{ t('library', 'KOReader progress sync') }}</a>
-                <a v-if="nativeReaderUrl" class="button secondary library-details-compact-action" :href="nativeReaderUrl">{{ t('library', 'Open in {reader}', { reader: 'RustReader' }) }}</a>
+                <fieldset><legend>{{ t('library', 'Files') }}</legend>
+                  <a v-if="canDownload" class="button secondary" :href="item.downloadUrl" download>{{ t('library', 'Download source') }}</a>
+                  <a class="button secondary" :href="item.filesUrl">{{ t('library', 'Show in Files') }}</a>
+                  <SearchableCopyLink v-if="!editingDetails" :item="item" :request-token="requestToken" :revision="ocrCopyRevision" />
+                  <SyncEditedBooks v-if="!editingDetails && item.userEdited" :ids="[Number(item.id)]" :request-token="requestToken"
+                    @started="openSyncRun">{{ t('library', 'Sync this book') }}</SyncEditedBooks>
+                </fieldset>
+                <fieldset v-if="canSyncReading || nativeReaderUrl || incomingPlace"><legend>{{ t('library', 'Reading apps') }}</legend>
+                  <a v-if="canSyncReading" class="button secondary" :href="generateUrl('/apps/library/reading-apps/books/{id}', { id: item.id })">{{ t('library', 'KOReader progress sync') }}</a>
+                  <a v-if="nativeReaderUrl" class="button secondary" :href="nativeReaderUrl">{{ t('library', 'Open in {reader}', { reader: 'RustReader' }) }}</a>
+                  <a v-if="incomingPlace && !editingDetails" class="button secondary" :href="readerPage+'#rustreader-resume='+incomingPlace.generation">{{ t('library','Resume from RustReader') }} · {{ incomingPlace.point.kind==='page' ? t('library','Page')+' '+incomingPlace.point.page : incomingPlace.point.quote }}</a>
+                  <a v-if="canSyncReading && !editingDetails" class="button secondary" :href="readerPage+'#import-rustreader'">{{ t('library','Import new RustReader annotations') }}</a>
+                </fieldset>
                 <button type="button" class="button secondary library-details-compact-action" :disabled="busy" @click="coverInput?.click()">{{ t('library', 'Replace cover') }}</button>
                 <button type="button" class="button secondary library-details-compact-action" :disabled="busy" @paste="pastedCover" @click="prepareCoverPaste">{{ t('library', 'Paste a copied image as cover') }}</button>
                 <button type="button" class="button secondary library-details-compact-action" :disabled="busy" @click="refreshCoverPreview">{{ t('library', 'Refresh cover preview') }}</button>
                 <button v-if="item.hasManualCover" type="button" class="button secondary library-details-compact-action" :disabled="busy" @click="post(context.actions.coverRevert)">{{ t('library', 'Revert cover') }}</button>
-                <a class="button secondary" :href="item.filesUrl">{{ t('library', 'Show in Files') }}</a>
                 <DeleteBook v-if="item.scanStatus !== 'missing'" :url="`${itemBase}/deletion`" :request-token="requestToken" :disabled="busy" :marked="!!item.markedForDeletionAt" @deleted="bookDeleted" @mark-requested="markBookForDeletion(true)" />
                 <button v-if="!item.markedForDeletionAt" type="button" class="button secondary" :disabled="busy" @click="markBookForDeletion(true)">{{ t('library', 'Mark for deletion') }}</button>
               </div>
             </details>
+          </div>
+          <div v-if="!editingDetails" class="library-full-details-personal"><button type="button" class="button secondary" :aria-pressed="!!item.starred" :disabled="busy" @click="post(context.actions.star, { starred: item.starred ? '0' : '1' })">{{ item.starred ? '★' : '☆' }} {{ t('library', 'Favorite') }}</button><label>{{ t('library', 'Reading status') }} <select :value="item.workflowStatus || ''" :disabled="busy" @change="post(context.actions.workflowStatus, { workflowStatus: $event.target.value })"><option v-for="status in workflowOptions" :key="status.value" :value="status.value">{{ status.label }}</option></select></label>
+            <details :open="requestedList" @toggle="listsOpened ||= $event.target.open"><summary>{{ t('library', 'Add to list') }}</summary><AddToList v-if="listsOpened" inline-create :item-ids="[Number(itemId)]" :request-token="requestToken" :lists-url="`${catalogueUrl}?lists=1`" /></details>
           </div>
           <p v-if="!editingDetails && folderPath" class="library-full-details-folder">
             <strong>{{ t('library', 'Folder') }}</strong>
@@ -963,7 +972,6 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
             <ReadingCheckpoints v-for="activity in item.readingActivities || (item.readingActivity ? [item.readingActivity] : [])" :key="item.id + activity.reader" :show-resume-link="activity !== item.readingActivity && item.readingActivity?.adapter !== activity.adapter" :state="activity" :base-url="itemBase" :request-token="requestToken" />
           </template>
           <p v-if="coverPasteStatus" class="library-cover-paste-guide" role="status">{{ coverPasteStatus }}</p>
-          <div v-if="!editingDetails" class="library-full-details-personal"><button type="button" class="button secondary" :aria-pressed="!!item.starred" :disabled="busy" @click="post(context.actions.star, { starred: item.starred ? '0' : '1' })">{{ item.starred ? '★' : '☆' }} {{ t('library', 'Favorite') }}</button><label>{{ t('library', 'Reading status') }} <select :value="item.workflowStatus || ''" :disabled="busy" @change="post(context.actions.workflowStatus, { workflowStatus: $event.target.value })"><option v-for="status in workflowOptions" :key="status.value" :value="status.value">{{ status.label }}</option></select></label></div>
           <section v-if="!shared && !editingDetails && titleFinding" class="library-title-review">
             <h2>{{ t('library', 'Review title') }}</h2>
             <p>{{ t('library', 'The embedded PDF title looks like an ISBN.') }} <bdi>{{ item.title }}</bdi></p>
@@ -990,6 +998,9 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
         <BookActivity section="notes" :item-id="item.id" :share-grant="shareGrant" :request-token="requestToken" />
       </template>
       <template v-else>
+      <MetadataLookup v-show="lookupOpen" id="library-lookup-panel" :comic-vine="context.comicVine" @close="toggleLookup" class="library-full-details-lookup" :inert="editorBlocked" :options="context.lookupOptions" :item="item" :draft="draft"
+        :base-url="itemBase" :request-token="requestToken" :disabled="busy" :staged="lookupApproval !== null" :can-save="!dirty" @stage="stageLookup" />
+
       <BookFileStatus v-if="item && context?.fileWrites" :key="item.id" :item-id="item.id" :writes="context.fileWrites"
       :catalogue-url="catalogueUrl" :request-token="requestToken" :revision="item.metadataRevision" :disabled="busy || dirty" />
 
@@ -1120,10 +1131,6 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
           </form>
         </section>
       </div>
-
-      <ComicVineReference v-if="!shared && context.comicVine" :key="item.id" :item="item" :options="context.comicVine" :request-token="requestToken" />
-      <MetadataLookup ref="lookupPanel" class="library-full-details-lookup" :inert="editorBlocked" :options="context.lookupOptions" :item="item" :draft="draft"
-        :base-url="itemBase" :request-token="requestToken" :disabled="busy" :staged="lookupApproval !== null" :can-save="!dirty" @stage="stageLookup" />
 
       <div class="library-full-details-columns" :inert="editorBlocked">
         <section v-if="!editingDetails && item.description" class="library-full-details-card">
@@ -1258,6 +1265,8 @@ a.library-full-details-chip { text-decoration: underline; }
 @container (max-width: 560px) { .library-full-details-file .library-full-details-source-values { grid-template-columns: minmax(0, 1fr); } .library-full-details-file .library-full-details-source-values dd { margin-bottom: 8px; } .library-full-details-savebar { align-items: stretch; flex-direction: column; } .library-full-details-savebar-actions > button { flex: 1 1 auto; } }
 .library-full-details-hero.is-editing { grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: start; margin-bottom: 16px; }
 .is-editing .library-full-details-cover-frame img { min-height: 0; max-height: 96px; }
+.library-details-more fieldset { flex: 1 1 100%; border: 0; padding: 0; }
+.library-details-more legend { font-weight: 600; }
 .library-details-more { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .library-details-compact-action,
 .is-editing :is(.library-full-details-cover-paste-target, .library-full-details-cover-tools, .library-full-details-cover-actions) { display: none; }
@@ -1273,7 +1282,7 @@ a.library-full-details-chip { text-decoration: underline; }
   .library-full-details-links, .library-full-details-actions, .library-full-details-personal { margin: 4px 0; }
   .library-details-neighbors { gap: 4px; }
   .library-full-details-back { margin-bottom: 6px; }
-  .library-details-wide-action, .library-full-details-cover-paste-target,
+  .library-full-details-cover-paste-target,
   .library-full-details-cover-tools, .library-full-details-cover-actions { display: none; }
   .library-details-compact-action { display: inline-flex; }
 }

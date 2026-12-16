@@ -2508,7 +2508,7 @@ async function toggleStar(item, event) {
   <Series v-else-if="isSeries" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
   <Subjects v-else-if="isSubjects" :request-token="requestToken" :catalogue-url="catalogueRootUrl" :filters="activeFilters" />
   <PersonalLists @organise="ids => { replaceSelection(ids); curationOpen = true }" @lookup="ids => { replaceSelection(ids); batchLookupOpen = true }" @changed="refreshPersonalListNavigation" v-else-if="isLists" :request-token="requestToken" :catalogue-url="catalogueRootUrl" :lists-url="listsUrl" />
-  <FullDetails v-else-if="isDetails" :item-id="String(catalogueState.detailsId || '')" :share-grant="Number(catalogueState.detailsGrant || 0)" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
+  <FullDetails v-else-if="isDetails" :key="catalogueState.detailsId + ':' + (catalogueState.detailsGrant || 0)" :item-id="String(catalogueState.detailsId || '')" :share-grant="Number(catalogueState.detailsGrant || 0)" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
   <template v-else>
   <nav v-if="activeFilterChips.length > 0" class="library-active-filter-chips" :aria-label="t('library', 'Active filters')">
     <span>{{ t('library', 'Active filters') }}</span>
