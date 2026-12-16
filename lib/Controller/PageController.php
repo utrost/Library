@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\Library\Controller;
 
 use OCA\Library\AppInfo\Application;
+use OCA\Library\Service\ItemMetadata;
 use OCA\Library\Reader\DefaultNextcloudFileProvider;
 use OCA\Library\Service\FileIndexService;
 use OCA\Library\Service\FileTagService;
@@ -31,9 +32,9 @@ use OCA\Library\Http\ReviewQueryPolicy;
 use Throwable;
 
 class PageController extends Controller {
-    private const APP_VERSION = '0.6.0-rc.12';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-6-0-rc-12-reading-v46';
-    public const VUE_STYLE_ASSET = 'library-vue-0-6-0-rc-12-reading-v46';
+    private const APP_VERSION = '0.6.0-rc.13';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-6-0-rc-13-reading-v46';
+    public const VUE_STYLE_ASSET = 'library-vue-0-6-0-rc-13-reading-v46';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -829,6 +830,17 @@ class PageController extends Controller {
         }
         $durations['catalogue_query_ms'] = $this->clock->elapsedMs($phaseStarted);
         if ($leanHydration && !$sharedCatalogue) $catalogue['facets'] = $this->itemService->catalogueAuxiliaryFacets($userId, $activeFilters);
+        $initialBrowse = $surface === 'index' && !$sharedCatalogue
+            && array_filter(array_diff_key($activeFilters, ['sort' => true, 'view' => true])) === [];
+        if ($initialBrowse) {
+            $labels = array_map(static fn (array $root): string => (string)($root['label'] ?: $root['path']), $roots);
+            $shelves = array_values(array_unique($labels));
+            sort($shelves, SORT_NATURAL | SORT_FLAG_CASE);
+            $catalogue['facets']['shelves'] = $shelves;
+            $catalogue['facets']['formats'] = $this->itemService->catalogueBrowseFormats($userId);
+            $catalogue['facets']['publicationTypes'] = ItemMetadata::PUBLICATION_TYPES;
+            $catalogue['facets']['workflowStatuses'] = array_values(array_filter(ItemMetadata::WORKFLOW_STATUSES));
+        }
         $items = $catalogue['items'];
         unset($pagination['deferTotal']);
         $pagination['total'] = $catalogue['total'];
@@ -877,6 +889,7 @@ class PageController extends Controller {
             'shareUnavailable' => $activeFilters['share'] !== '' && $activeShare === null,
             'permissionWindow' => $catalogue['permissionWindow'] ?? false,
             'facetsDeferred' => $fastCatalogueApi && !$sharedCatalogue,
+            'catalogueFacetsReady' => $initialBrowse,
             'publicationIssueContext' => null,
             ...$pageContext,
             'language' => $language,

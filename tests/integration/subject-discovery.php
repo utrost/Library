@@ -106,6 +106,18 @@ if ($mode === 'verify') {
     need($next['subjects'] !== [] && $next['order'] === 'name', 'Second global subject page is unavailable');
     $globalAlias = array_column($catalogue->subjectDirectory($uid, [], 'Fotografie', 0)['subjects'], 'count', 'label');
     need($globalAlias === ['Photography' => 3], 'Global search did not count the canonical subject and its aliases together');
+    $browse = $catalogue->queryCatalogue($uid, ['subject' => 'Photography'], ['limit' => 1, 'deferTotal' => true], false);
+    need(array_column($browse['items'], 'id') === [$state['first']] && $browse['hasNext'], 'Single-subject page lost its first ordered match');
+    $nextBook = $catalogue->queryCatalogue($uid, ['subject' => 'Photography'],
+        ['page' => 2, 'limit' => 1, 'deferTotal' => true, 'cursor' => $browse['nextCursor']], false);
+    need(array_column($nextBook['items'], 'id') === [$state['third']] && $nextBook['hasNext'], 'Subject cursor duplicated or skipped a match');
+    $back = $catalogue->queryCatalogue($uid, ['subject' => 'Photography'],
+        ['limit' => 1, 'deferTotal' => true, 'cursor' => $nextBook['previousCursor']], false);
+    need(array_column($back['items'], 'id') === [$state['first']], 'Moving backward through subject results skipped the first page');
+    need($catalogue->countCatalogue($uid, ['subject' => 'Photography']) === 3, 'Subject count disagrees with the canonical and alias matches');
+    need($catalogue->countCatalogue($uid, []) === 206
+        && $catalogue->countCatalogue($uid, ['format' => 'PDF']) === 206
+        && $catalogue->countCatalogue($uid, ['shelf' => 'Subject discovery fixture']) === 206, 'A common catalogue count missed visible rows');
     $counts = array_column($catalogue->subjectDirectory($uid, $filters, 'Fotografie', 0)['subjects'], 'count', 'label');
     need(($counts['Photography'] ?? null) === 3 && !isset($counts['Fotografie']), 'The pre-existing indexed alias did not group or count');
     $topic->edit($uid, 'Photographic chemistry', 'Photography', false);
