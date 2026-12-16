@@ -1569,7 +1569,7 @@ function applyCatalogueState(nextState) {
 }
 
 async function hydrateInitialAuxiliaryState() {
-  if (catalogueState.surface !== 'index') return
+  if (catalogueState.surface !== 'index' || catalogueState.catalogueFacetsReady) return
   const generation = catalogueRequest.generation
   const filterSnapshot = JSON.stringify({ ...activeFilters })
   const params = new URLSearchParams()
