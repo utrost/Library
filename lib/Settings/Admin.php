@@ -15,6 +15,7 @@ final class Admin implements ISettings {
         \OCP\Util::addScript('library','library-help');
         \OCP\Util::addScript('library','pdf-covers-v1');
         \OCP\Util::addScript('library', 'background-jobs');
+        \OCP\Util::addScript('library', 'provider-settings');
         \OCP\Util::addStyle('library', 'settings-workspace');
         $result = $this->request->getParam('libraryProviderResult', '');
         return new TemplateResponse('library','settings-admin', [
