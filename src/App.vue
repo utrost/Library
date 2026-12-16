@@ -550,6 +550,7 @@ const catalogueNavigation = computed(() => [
   { key: 'all', name: t('library', 'All publications'), href: catalogueRootUrl.value, active: allPublicationsActive.value },
   { key: 'starred', name: t('library', 'Favorites'), href: `${catalogueRootUrl.value}?starred=1`, active: activeFilters.starred === '1' },
   { key: 'continue', name: t('library', 'Continue reading'), href: catalogueRootUrl.value + '?home=1&continue=1', active: isHome.value && continueOnly },
+  { key: 'statistics', name: t('library', 'Statistics'), href: statisticsUrl.value, active: isStatistics.value || Boolean(activeFilters.statistic) },
   { key: 'shelves', name: t('library', 'Shelves'), href: shelvesUrl.value, active: isShelves.value || Boolean(activeFilters.shelf || activeFilters.share) },
   { key: 'collections', name: t('library', 'Collections'), href: `${catalogueRootUrl.value}#library-collections`, active: false },
 ])
@@ -2374,11 +2375,11 @@ async function toggleStar(item, event) {
       <template #list>
         <NcAppNavigationList>
           <li class="library-navigation-group-label library-navigation-group-label--first"><h2>{{ t('library', 'Library') }}</h2></li>
-          <NcAppNavigationItem v-for="destination in catalogueNavigation.slice(0, 4)" :key="destination.key" :active="!curationOpen && !batchLookupOpen && destination.active" :href="destination.href" :name="destination.name">
+          <NcAppNavigationItem v-for="destination in catalogueNavigation.slice(0, 5)" :key="destination.key" :active="!curationOpen && !batchLookupOpen && destination.active" :href="destination.href" :name="destination.name">
             <template #icon><NavigationIcon :name="destination.key" /></template>
           </NcAppNavigationItem>
           <li class="library-navigation-group-label"><h2>{{ t('library', 'Discover') }}</h2></li>
-          <NcAppNavigationItem v-for="destination in catalogueNavigation.slice(4)" :key="destination.key" :active="!curationOpen && !batchLookupOpen && destination.active" :href="destination.href" :name="destination.name">
+          <NcAppNavigationItem v-for="destination in catalogueNavigation.slice(5)" :key="destination.key" :active="!curationOpen && !batchLookupOpen && destination.active" :href="destination.href" :name="destination.name">
             <template #icon><NavigationIcon :name="destination.key" /></template>
           </NcAppNavigationItem>
           <div v-for="collection in savedCollectionNavigation" :key="collection.key" class="library-navigation-saved-collection-row">
