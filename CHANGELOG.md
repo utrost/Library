@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0-rc.11
+
+- Browse imported subjects in Discover, combine topic filters, and curate broader topics with multiple paths.
+- Add subjects to checked publications or all matching results through the catalogue review and Undo workflow.
+- Retire curated Genres from discovery and editing. Existing genre assignments, saved filters and curation archives support migration.
+
 ## 0.6.0-rc.9
 
 - Open Statistics from the left menu, immediately below Continue reading.

@@ -31,32 +31,11 @@ final class GenreController extends Controller {
     #[NoCSRFRequired]
     public function children(int $genreId): JSONResponse { return $this->respond(fn($uid)=>$this->genres->descendants($uid,$genreId)); }
     #[NoAdminRequired]
-    #[NoCSRFRequired]
-    public function starters(): JSONResponse { return $this->respond(fn($uid)=>['entries'=>\OCA\Library\Service\GenreVocabulary::all()]); }
-    #[NoAdminRequired]
-    public function addStarter(): JSONResponse { return $this->respond(fn($uid)=>$this->genres->starter($uid,$this->text('key'))); }
-    #[NoAdminRequired]
-    public function create(): JSONResponse { return $this->respond(fn($uid) => $this->genres->create($uid, $this->text('name'))); }
-    #[NoAdminRequired]
-    #[NoCSRFRequired]
-    public function suggestions(): JSONResponse { return $this->respond(fn($uid) => $this->genres->suggestions($uid)); }
-    #[NoAdminRequired]
-    public function decide(string $key): JSONResponse { return $this->respond(function ($uid) use ($key) {
-        $action = $this->text('action');
-        if ($action === 'ignore') return $this->genres->decide($uid, $key, null);
-        if ($action !== 'map') throw new \InvalidArgumentException('action');
-        return $this->genres->decide($uid, $key, $this->positiveInt('genreId'));
-    }); }
-    #[NoAdminRequired]
     public function assign(int $itemId): JSONResponse { return $this->respond(function ($uid) use ($itemId) {
         $action = $this->text('action');
         if (!in_array($action, ['add', 'remove'], true)) throw new \InvalidArgumentException('action');
         return $this->genres->assign($uid, $itemId, $this->positiveInt('genreId'), $action === 'add');
     }); }
-    #[NoAdminRequired]
-    public function discover(): JSONResponse { return $this->respond(fn($uid) => ['processed' => $this->genres->discover($uid, 300)]); }
-    #[NoAdminRequired]
-    public function apply(): JSONResponse { return $this->respond(fn($uid) => ['applied' => $this->genres->applyMapped($uid, 300)]); }
     private function text(string $key): string { $value = $this->request->getParam($key, ''); if (!is_string($value)) throw new \InvalidArgumentException($key); return $value; }
     private function positiveInt(string $key): int { $value = $this->request->getParam($key); if ((!is_int($value) && !is_string($value)) || preg_match('/^[1-9][0-9]{0,8}$/D', (string)$value) !== 1) throw new \InvalidArgumentException($key); return (int)$value; }
     private function respond(callable $action): JSONResponse {

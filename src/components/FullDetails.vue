@@ -10,7 +10,6 @@ import DeleteBook from './DeleteBook.vue'
 import StarRating from './StarRating.vue'
 import EntityPicker from './EntityPicker.vue'
 import MetadataValuePicker from './MetadataValuePicker.vue'
-import GenrePicker from './GenrePicker.vue'
 import IdentityAction from './IdentityAction.vue'
 import BookActivity from './BookActivity.vue'
 import SearchableCopyLink from './SearchableCopyLink.vue'
@@ -142,7 +141,7 @@ const sharedFields = computed(() => {
     [t('library', 'Publication date'), book.publicationDate],
     [t('library', 'Series'), book.canonicalSeries?.length ? '' : book.series],
     [t('library', 'Part in series'), book.seriesNumber],
-    [t('library', 'Genre'), book.canonicalGenres?.length ? '' : book.genre],
+    [t('library', 'Genre in file'), book.genre],
     ...(book.identifiers || []).map(({ scheme, displayValue }) => [scheme.toUpperCase(), displayValue]),
   ].filter(([, value]) => value)
 })
@@ -955,10 +954,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
               :href="browse({ subject })" class="library-full-details-chip"><bdi dir="auto">{{ subject }}</bdi></a>
             <button v-if="subjects.length > 3" type="button" :aria-expanded="expandedSubjects" @click="expandedSubjects = !expandedSubjects">{{ expandedSubjects ? t('library', 'Show less') : t('library', 'Show all ({count})', { count: subjects.length }) }}</button>
           </div>
-          <div v-if="shared && item.canonicalGenres?.length" class="library-full-details-chips">
-            <strong>{{ t('library', 'Genres') }}</strong>
-            <a v-for="genre in item.canonicalGenres" :key="genre.id" :href="browse({ genreId: genre.id })" class="library-full-details-chip">{{ genre.name }}</a>
-          </div>
+
           <div v-if="!editingDetails && reviewList(item.classifications).length" class="library-full-details-chips">
             <strong>{{ t('library', 'Classifications') }}</strong>
             <a v-for="classification in reviewList(item.classifications)" :key="classification" :href="browse({ classification })" class="library-full-details-chip">{{ classification }}</a>
@@ -1083,7 +1079,6 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
                     </div>
                   </div>
                 </section>
-                <GenrePicker class="library-full-details-genres" :item-id="Number(itemId)" :genres="draft.genres || []" :request-token="requestToken" :catalogue-url="catalogueUrl" :disabled="busy" draft-mode @update:genres="draft.genres = $event" />
               </div>
               <label>{{ t('library', 'Type') }}
                 <select v-model="draft.publicationType">

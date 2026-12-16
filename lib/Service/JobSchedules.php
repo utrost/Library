@@ -12,7 +12,7 @@ final class JobSchedules {
     private const FORMER_DEFAULTS = [
         'FileSyncJob' => 30, 'AuthorBackfillJob' => 60, 'AuthorOperationJob' => 60,
         'SeriesBackfillJob' => 60, 'MetadataLookupJob' => 30, 'OcrJob' => 30,
-        'FilingJob' => 30, 'NamingRunJob' => 30, 'CurationJob' => 30, 'GenreDiscoveryJob' => 60,
+        'FilingJob' => 30, 'NamingRunJob' => 30, 'CurationJob' => 30,
         'LanguageReviewJob' => 60, 'SearchIndexBackfillJob' => 60,
     ];
     public const DEFAULTS = ['ScheduledScanJob' => 300, 'WorkerSweepJob' => 900, 'MaintenanceJob' => 21600];

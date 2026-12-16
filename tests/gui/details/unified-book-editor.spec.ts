@@ -108,11 +108,9 @@ test('stages book fields and linked names, saves once, and rejects a stale tab @
   const editedTitle = `Playwright unified book ${suffix}`
   const authorName = `Playwright Author ${suffix}`
   const seriesName = `Playwright Series ${suffix}`
-  const genreName = `Playwright Genre ${suffix}`
   const rating = before.personalRating === 4 ? 5 : 4
   const authors = page.locator('[aria-labelledby="library-full-details-authors-heading"]')
   const series = page.locator('[aria-labelledby="library-full-details-series-heading"]')
-  const genres = page.locator('.library-genre-picker')
   const provenance = page.locator('details.library-full-details-provenance')
   let updatePosts = 0
   page.on('request', request => {
@@ -121,7 +119,7 @@ test('stages book fields and linked names, saves once, and rejects a stale tab @
   let staleTab: Page | undefined
 
   try {
-    await expect(page.locator('.library-full-details-main h2')).toHaveText(['Book details', 'Authors', 'Series', 'Genres'])
+    await expect(page.locator('.library-full-details-main h2')).toHaveText(['Book details', 'Authors', 'Series'])
     await expect(page.getByRole('button', { name: 'Save book details' })).toHaveCount(0)
     await expect(provenance).not.toHaveAttribute('open')
     await page.getByRole('textbox', { name: 'Title', exact: true }).fill(editedTitle)
@@ -140,9 +138,6 @@ test('stages book fields and linked names, saves once, and rejects a stale tab @
     await expect(series.getByRole('link', { name: seriesName, exact: true })).toBeVisible()
     await expect(series.getByRole('textbox', { name: 'Part in series' })).toHaveValue('2')
 
-    await genres.getByRole('combobox', { name: 'Add a genre' }).fill(genreName)
-    await genres.getByRole('button', { name: 'Create and add genre' }).click()
-    await expect(genres.getByRole('link', { name: genreName })).toBeVisible()
     await expect(page.getByRole('status').filter({ hasText: 'Unsaved book changes' })).toBeVisible()
     expect(updatePosts, 'Draft edits must not update the publication before Save').toBe(0)
     await provenance.scrollIntoViewIfNeeded()
@@ -179,7 +174,7 @@ test('stages book fields and linked names, saves once, and rejects a stale tab @
     await savedStatus.locator('summary').click()
     expect(saved.canonicalAuthors.map(author => author.name)).toContain(authorName)
     expect(saved.canonicalSeries.map(entry => [entry.name, String(entry.part)])).toContainEqual([seriesName, '2'])
-    expect(saved.canonicalGenres.map(entry => entry.name)).toContain(genreName)
+    expect(saved.canonicalGenres.map(entry => entry.id)).toEqual(before.canonicalGenres.map(entry => entry.id))
     expect([saved.creators, saved.series, saved.genre]).toEqual([before.creators, before.series, before.genre])
     await attachCheckpoint(page, testInfo, 'unified-editor-saved', '.library-full-details-main')
 
@@ -247,7 +242,7 @@ test('compact identities wrap, select directly and discard on phones @details @m
       })
       return route.fulfill({ response, json: data })
     }
-    if (url.searchParams.has('search') && /\/api\/(authors|series|genres)$/.test(url.pathname)) {
+    if (url.searchParams.has('search') && /\/api\/(authors|series)$/.test(url.pathname)) {
       searches++
       const kind = url.pathname.split('/').pop()!
       return route.fulfill({ json: { [kind]: [{ id: 99, display_name: `Selected ${kind}` }], hasNext: false } })
@@ -278,8 +273,7 @@ test('compact identities wrap, select directly and discard on phones @details @m
   const coverDates = form.locator('details').filter({ has: page.getByText('Cover date options', { exact: true }) })
   const authors = panel.locator('[aria-labelledby="library-full-details-authors-heading"]')
   const series = panel.locator('[aria-labelledby="library-full-details-series-heading"]')
-  const genres = panel.locator('.library-genre-picker')
-  await expect(panel.getByRole('heading')).toHaveText(['Authors', 'Series', 'Genres'])
+  await expect(panel.getByRole('heading')).toHaveText(['Authors', 'Series'])
   await expect(form.getByRole('textbox', { name: 'Title', exact: true })).toBeFocused()
   const view = hero.getByRole('button', { name: 'View details', exact: true })
   await expect(view).toBeVisible()
@@ -295,7 +289,6 @@ test('compact identities wrap, select directly and discard on phones @details @m
   await verifyFileMetadata(page, await snapshot(page, itemId))
   await expect(authors.getByRole('button', { name: 'Add author' })).toBeVisible()
   await expect(series.getByRole('button', { name: 'Choose series' })).toBeVisible()
-  await expect(genres.getByRole('button', { name: 'Create and add genre' })).toHaveCount(0)
   await attachCheckpoint(page, testInfo, 'compact-identities-empty', '.library-identity-panel')
 
   populated = true
@@ -342,14 +335,7 @@ test('compact identities wrap, select directly and discard on phones @details @m
   await series.getByRole('textbox', { name: 'Part in series' }).fill('2.5')
   await expect(series.getByRole('link', { name: 'Selected series', exact: true })).toBeVisible()
   await series.getByRole('textbox', { name: 'Part in series' }).press('Enter')
-  await genres.getByRole('button', { name: 'Remove genre: Long genre classification 1', exact: true }).click()
-  const genreSearch = genres.getByRole('combobox', { name: 'Add a genre' })
-  await genreSearch.fill('Sel')
-  await genres.getByRole('option').first().waitFor()
   await assertFits()
-  await genreSearch.press('ArrowDown')
-  await genreSearch.press('Enter')
-  await expect(genres.getByRole('link', { name: 'Selected genres' })).toBeVisible()
   const file = page.locator('details.library-full-details-file')
   await file.locator('summary').click()
   await file.scrollIntoViewIfNeeded()
@@ -360,7 +346,6 @@ test('compact identities wrap, select directly and discard on phones @details @m
   await page.getByRole('button', { name: 'Discard changes', exact: true }).click()
   await expect(authors.getByRole('link')).toHaveText([1, 2, 3].map(id => `${longName} ${id}`))
   await expect(series.getByRole('textbox', { name: 'Part in series' })).toHaveValue('1.0')
-  await expect(genres.getByRole('link').filter({ hasText: 'Long genre classification' })).toHaveCount(3)
   await expect(page.getByRole('button', { name: 'Save book details', exact: true })).toHaveCount(0)
   expect(writes).toBe(0)
   await assertFits()
