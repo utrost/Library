@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace OCA\Library\Service;
 
 use OCA\Library\Exception\MetadataProviderRetryException;
+use OCA\Library\Metadata\FilenameMetadataExtractor;
 use OCP\Http\Client\IClientService;
 use OCP\Diagnostics\IEventLogger;
 use OCP\ICache;
@@ -24,6 +25,30 @@ final class ComicVineReference {
             || in_array(strtolower($item['extension'] ?? ''), ['cbr', 'cbz', 'cb7'], true);
     }
 
+    /** @return array{series: string, number: string} */
+    public static function lookupDefaults(array $item): array {
+        $knownSeries = [$item['canonicalSeries'][0]['name'] ?? '', $item['series'] ?? '', $item['publication'] ?? ''];
+        $knownNumbers = [$item['printedIssue'] ?? '', $item['canonicalSeries'][0]['part'] ?? '', $item['seriesNumber'] ?? ''];
+        $firstValue = static function (array $values): string {
+            foreach ($values as $value) {
+                if (trim((string)$value) !== '') return trim((string)$value);
+            }
+            return '';
+        };
+        $series = $firstValue($knownSeries);
+        $number = $firstValue($knownNumbers);
+        if ($series === '' || $number === '') {
+            $extractor = new FilenameMetadataExtractor();
+            $filename = pathinfo((string)($item['cachedPath'] ?? ''), PATHINFO_FILENAME);
+            $clues = $extractor->comicLookupClues($filename) ?? $extractor->comicLookupClues((string)($item['title'] ?? ''));
+            $series = $firstValue([$series, $clues['series'] ?? '']);
+            $subtitle = trim((string)($item['subtitle'] ?? ''));
+            $subtitleNumber = preg_match('/^#\s*(\S+)$/uD', $subtitle, $matches) ? $matches[1] : '';
+            $number = $firstValue([$number, $subtitleNumber, $clues['number'] ?? '']);
+        }
+        return ['series' => mb_substr($series, 0, 200), 'number' => mb_substr($number, 0, 64)];
+    }
+
     public function configured(string $uid): bool {
         return $this->keys->get('comic-vine', $uid) !== null;
     }
@@ -41,9 +66,11 @@ final class ComicVineReference {
 
         $resource = $issues ? 'issues' : 'search';
         $query = $issues
-            ? ['filter' => 'volume:' . $run . (preg_match('/[,:|]/', $term) ? '' : ',issue_number:' . $term), 'field_list' => 'id,name,volume,issue_number,cover_date,store_date,site_detail_url']
-            : ['query' => $term, 'resources' => 'volume', 'field_list' => 'id,name,start_year,publisher,site_detail_url'];
-        $query += ['format' => 'json', 'limit' => self::LIMIT, 'offset' => $offset];
+            ? ['filter' => 'volume:' . $run . (preg_match('/[,:|]/', $term) ? '' : ',issue_number:' . $term), 'field_list' => 'id,name,volume,issue_number,cover_date,store_date,site_detail_url,image']
+            : ['query' => $term, 'resources' => 'volume', 'field_list' => 'id,name,start_year,publisher,site_detail_url,image'];
+        $query += ['format' => 'json', 'limit' => self::LIMIT];
+        // Comic Vine's search page is one-based. Issue listings use a row offset.
+        $query += $issues ? ['offset' => $offset] : ['page' => intdiv($offset, self::LIMIT) + 1];
         $cacheKey = 'library-cv-' . hash_hmac('sha256', json_encode([$uid, $resource, $query], JSON_THROW_ON_ERROR), $key);
         $cached = json_decode((string)$this->cache->get($cacheKey), true);
         if (is_array($cached) && $cached['expires'] > time()) return $cached['page'];
@@ -64,10 +91,11 @@ final class ComicVineReference {
                 if ($row['name'] === '') continue;
                 $row += ['year' => self::field($entry, 'start_year'), 'publisher' => self::field((array)($entry['publisher'] ?? []), 'name')];
             }
+            $row['coverUrl'] = self::coverLink($entry['image'] ?? null);
             $rows[] = $row;
         }
         $count = count($data['results']);
-        $next = $offset + $count;
+        $next = $issues ? $offset + $count : $query['page'] * self::LIMIT;
         $page = ['rows' => $rows, 'next' => $count && $next <= 1000000 && $next < (int)$data['number_of_total_results'] ? $next : null];
         $this->cache->set($cacheKey, json_encode(['expires' => time() + 900, 'page' => $page], JSON_THROW_ON_ERROR), 900);
         return $page;
@@ -100,6 +128,17 @@ final class ComicVineReference {
                 throw $retry;
             }
         });
+    }
+
+    private static function coverLink(mixed $image): ?string {
+        if (!is_array($image)) return null;
+        $url = $image['small_url'] ?? $image['thumb_url'] ?? null;
+        if (!is_string($url) || strlen($url) > 1024
+            || !preg_match('~\Ahttps://(?:comicvine\.gamespot\.com|static\.comicvine\.com|comicvine1\.cbsistatic\.com)/a/uploads/(?:[A-Za-z0-9_%-]+/)+[A-Za-z0-9_.%-]+\.(?:jpe?g|png|webp)\z~i', $url)
+            || str_contains(rawurldecode($url), '..')) {
+            return null;
+        }
+        return $url;
     }
 
     private static function field(array $record, string $name): string {
