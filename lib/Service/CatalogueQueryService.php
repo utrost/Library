@@ -982,6 +982,10 @@ final class CatalogueQueryService {
         return $qb;
     }
 
+    public function statisticsScope(string $userId): IQueryBuilder {
+        return $this->catalogueFilteredQueryBuilder($userId, []);
+    }
+
     private function countCatalogueItems(string $userId, array $filters): int {
         $qb = $this->catalogueFilteredQueryBuilder($userId, $filters);
         $qb->selectAlias($qb->createFunction('COUNT(DISTINCT i.id)'), 'item_count');
@@ -1698,6 +1702,9 @@ final class CatalogueQueryService {
     }
 
     private function applyCatalogueFilters(IQueryBuilder $qb, string $userId, array $filters, ?array $window): void {
+        if (($filters['statistic'] ?? '') !== '') {
+            LibraryStatisticsFilter::apply($qb, (string)$filters['statistic']);
+        }
         if (($filters['manuallyEdited'] ?? '') === '1') {
             $qb->andWhere($qb->expr()->eq('i.user_edited', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)));
         }

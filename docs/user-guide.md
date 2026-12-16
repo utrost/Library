@@ -22,6 +22,15 @@ For the current release status, see the [roadmap](roadmap.md). The historical re
 - In **Incoming books**, choose **Done** and the Intake shelf. Use **File reviewed books shown** or check individual books. Set a destination for each genre or change an individual book or an entire group. Preview the paths and access changes, then approve ready moves. Unassigned books stay in Intake. Genre destinations are remembered when you prepare the preview.
 - In **Shared libraries**, expand **Share multiple shelves and people**, choose shelf folders and named users, then review the combinations. The owner arranges read-only folder access in Files and the reader accepts the invitation where necessary. One confirmation grants the ready combinations. **Recheck Files access** refreshes their status. Remove individual Library grants from **People with access**. Existing Files shares have their own removal controls.
 
+## Library statistics
+
+Open **Statistics** from Library Home to see books currently present in your own catalogue. **Opened books** counts each book with a recorded open once. **Marked finished** uses the explicit reading status on the book.
+
+The format chart combines CBZ, CBR and CB7 under **Comics**. A book with several recorded languages counts once under **Multilingual**. Blank language metadata stays visible under **Unknown language**. The charts group smaller shelf and language categories under **Other shelves** or **Other languages**.
+
+**Books added over time** uses the date Library first indexed a file, grouped by UTC month. The earliest recorded month in the current catalogue is marked when it falls in the selected range. **Fiction by genre** groups books by the direct subgenres of **Fiction**, including their descendants. Select a count, chart entry or month to open its matching books in the catalogue.
+
+
 ## Move books to another shelf or folder
 
 From a catalogue search, choose **Move to shelf or folder…**. To move only certain books, check them first, including on other pages. Choose **All books matching this search** to review the entire result. Books indexed after the selection was collected are excluded.

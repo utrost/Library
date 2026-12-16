@@ -40,6 +40,12 @@ scripts:
     file: tests/gui/integrations/builtin-reader.spec.ts
     command: npm run test:gui -- tests/gui/integrations/builtin-reader.spec.ts --project=desktop-chromium
 
+  library-statistics:
+    description: Verify owned catalogue totals, monthly additions, fiction genres, and matching catalogue links from Statistics.
+    tags: [catalogue, home, navigation, regression]
+    file: tests/gui/integrations/library-statistics.spec.ts
+    command: bash scripts/smoke-library-statistics.sh
+
   pdf-reader-controls:
     description: Save a cross-page selection and a bookmark, open embedded links, and verify keyboard and narrow-screen controls.
     tags: [reader, keyboard, annotations, regression]
