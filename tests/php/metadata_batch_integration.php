@@ -96,6 +96,8 @@ rejects(InvalidArgumentException::class,fn()=>$service->create($uid,[],'openlibr
 rejects(InvalidArgumentException::class,fn()=>$service->create($uid,[$ids[0]],'openlibrary',['ggkey'],'missing'));
 rejects(InvalidArgumentException::class,fn()=>$service->create($uid,[$ids[0]],'dnb',['cover'],'missing'));
 check(!in_array('cover',$service->options($uid)['fieldsByProvider']['dnb'],true),'provider capabilities exclude unavailable covers');
+$config->setAppValue('library','google_books_lookup_enabled','yes');
+\OCP\Server::get(\OCA\Library\Service\PersonalProviderKeys::class)->change('google-books',$uid,'',true);
 check(($service->options($uid)['unavailable']['googlebooks'] ?? '')==='key_missing','missing Google key has an explicit setup state');
 rejects(OutOfBoundsException::class,fn()=>$service->create($uid,[2147483647],'openlibrary',['publisher'],'missing'));
 rejects(OutOfBoundsException::class,fn()=>$service->create('library-outsider',[$ids[0]],'openlibrary',['publisher'],'missing'));
@@ -287,8 +289,8 @@ $service->advance(); check($service->get($uid,$skip['id'])['rows'][0]['status']=
 $service->control($uid,$skip['id'],'delete');
 
 // Per-row refinement, stale-tab approval, provider identity, and retained Undo evidence.
-$googleKey='DisposableFixtureKey'; $config->setAppValue('library','google_books_api_key',$googleKey);
-$google=new GoogleBooksLookupService(\OC::$server->get(IClientService::class),$caches,$db,$config);
+$googleKey='DisposableFixtureKey'; \OCP\Server::get(\OCA\Library\Service\PersonalProviderKeys::class)->change('google-books',$uid,$googleKey,false);
+$google=new GoogleBooksLookupService(\OC::$server->get(IClientService::class),$caches,$db,$config,\OCP\Server::get(\OCA\Library\Service\PersonalProviderKeys::class));
 $service=new MetadataBatchService($db,$items,\OC::$server->get(InferenceBatchService::class),$provider,$google,$config,\OC::$server->get(ILockingProvider::class));
 $refined=$service->create($uid,[$ids[15],$ids[16]],'openlibrary',['publisher','description'],'missing');
 $service->advance(); $service->advance();
@@ -356,13 +358,14 @@ check(\OCA\Library\Exception\MetadataProviderRetryException::fromHeader('120',10
 check(\OCA\Library\Exception\MetadataProviderRetryException::fromHeader(gmdate('D, d M Y H:i:s \G\M\T',1120),1000)->retryAfter===120,'retry HTTP date');
 check(\OCA\Library\Exception\MetadataProviderRetryException::fromHeader('invalid',1000)->retryAfter===60,'malformed retry fallback');
 check(\OCA\Library\Exception\MetadataProviderRetryException::fromHeader('999999999',1000)->retryAfter===604800,'retry bounded');
-$db->executeStatement('DELETE FROM *PREFIX*library_lookup_quota WHERE provider=?',['googlebooks']);
-$db->executeStatement('INSERT INTO *PREFIX*library_lookup_quota (provider,next_at_ms) VALUES (?,?)',['googlebooks',(int)(microtime(true)*1000)+120000]);
+$keyBucket = 'g'.substr(hash('sha256',$googleKey),0,15);
+$db->executeStatement('DELETE FROM *PREFIX*library_lookup_quota WHERE provider=?',[$keyBucket]);
+$db->executeStatement('INSERT INTO *PREFIX*library_lookup_quota (provider,next_at_ms) VALUES (?,?)',[$keyBucket,(int)(microtime(true)*1000)+120000]);
 $reserve=new ReflectionMethod($google,'reserveRequestSlot');
 $started=microtime(true);
-rejects(\OCA\Library\Exception\MetadataProviderRetryException::class,fn()=>$reserve->invoke($google));
+rejects(\OCA\Library\Exception\MetadataProviderRetryException::class,fn()=>$reserve->invoke($google,$keyBucket));
 check(microtime(true)-$started<0.5,'provider cooldown acknowledges without blocking wait');
-$db->executeStatement('DELETE FROM *PREFIX*library_lookup_quota WHERE provider=?',['googlebooks']);
+$db->executeStatement('DELETE FROM *PREFIX*library_lookup_quota WHERE provider=?',[$keyBucket]);
 
 // Shared language normalization is exposed in both adapters and uses the normal metadata writer.
 $googleNormalize=new ReflectionMethod($google,'volumeResult');

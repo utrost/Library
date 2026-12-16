@@ -9,31 +9,15 @@ use OCA\Library\Service\ComicVineReference;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\JSONResponse;
-use OCP\AppFramework\Http\RedirectResponse;
 use OCP\IRequest;
-use OCP\IURLGenerator;
 use OCP\IUserSession;
 
 final class ComicVineController extends Controller {
     private const HEADERS = ['Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer'];
 
     public function __construct(string $appName, IRequest $request, private IUserSession $session,
-        private BookAccessService $access, private ComicVineReference $reference, private IURLGenerator $urls) {
+        private BookAccessService $access, private ComicVineReference $reference) {
         parent::__construct($appName, $request);
-    }
-
-    #[NoAdminRequired]
-    public function key(#[\SensitiveParameter] string $apiKey = '', string $action = ''): RedirectResponse {
-        $uid = $this->session->getUser()?->getUID() ?? '';
-        try {
-            if (!in_array($action, ['store', 'remove'], true)) throw new \InvalidArgumentException();
-            $this->reference->changeKey($uid, trim($apiKey), $action === 'remove');
-            $result = 'saved';
-        } catch (\Throwable) {
-            $result = 'error';
-        }
-        return new RedirectResponse($this->urls->linkToRoute('settings.PersonalSettings.index',
-            ['section' => 'library', 'comicVineKey' => $result]) . '#library-comicvine-key');
     }
 
     #[NoAdminRequired]

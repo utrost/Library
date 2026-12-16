@@ -52,6 +52,16 @@ test('Manage a personal key and reject lookup of another account’s comic', asy
     await expect(panel.getByRole('button', { name: 'Remove key' })).toBeVisible()
     await expect(field).toHaveValue('')
   }
+  const google = page.locator('#library-googlebooks-key')
+  const googleField = google.getByLabel('Google Books API key')
+  for (const action of ['Store key', 'Replace key']) {
+    await googleField.fill(action === 'Store key' ? 'synthetic-google-a' : 'synthetic-google-b')
+    await google.getByRole('button', { name: action }).click()
+    await expect(google.getByRole('button', { name: 'Remove key' })).toBeVisible()
+    await expect(googleField).toHaveValue('')
+  }
+  await google.getByRole('button', { name: 'Remove key' }).click()
+  await expect(google.getByRole('button', { name: 'Store key' })).toBeVisible()
   const status = await page.evaluate(async (id) => {
     const response = await fetch('/apps/library/items/' + id + '/comic-vine', {
       method: 'POST', headers: {requesttoken: document.head.dataset.requesttoken || '', 'Content-Type': 'application/json'},

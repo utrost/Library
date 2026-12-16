@@ -23,18 +23,28 @@ final class ProviderUsage {
         $result = $this->db->executeQuery($sql,$params);
         try { return $result->fetchOne(); } finally { $result->closeCursor(); }
     }
-    public function request(string $provider, string $operation, callable $send): array {
+    public function request(string $provider, string $operation, callable $send, ?string $keyBucket = null): array {
         $now = time();
         [$start,$reset] = self::window($provider,$now);
         $limit = $this->budget($provider);
         $id = bin2hex(random_bytes(16));
         $this->db->insertIgnoreConflict('library_provider_days',['provider'=>$provider,'window_start'=>$start,'calls'=>0]);
+        if ($keyBucket !== null) {
+            $this->db->insertIgnoreConflict('library_provider_days', ['provider'=>$keyBucket, 'window_start'=>$start, 'calls'=>0]);
+        }
         $this->db->beginTransaction();
         try {
             $params = [$provider,$start];
             if ($limit > 0) $params[] = $limit;
             $changed = $this->db->executeStatement('UPDATE *PREFIX*library_provider_days SET calls=calls+1 WHERE provider=? AND window_start=?'.($limit > 0 ? ' AND calls<?' : ''),$params);
             if ($changed !== 1) throw new MetadataProviderRetryException(max(1,$reset-$now), true);
+            if ($keyBucket !== null) {
+                $reserved = $this->db->executeStatement(
+                    'UPDATE *PREFIX*library_provider_days SET calls=calls+1 WHERE provider=? AND window_start=? AND calls<?',
+                    [$keyBucket, $start, 1000]
+                );
+                if ($reserved !== 1) throw new MetadataProviderRetryException(max(1, $reset-$now), true);
+            }
             $this->db->executeStatement('INSERT INTO *PREFIX*library_provider_calls (id,provider,operation,started,outcome) VALUES (?,?,?,?,?)',[$id,$provider,$operation,$now,'unconfirmed']);
             $this->db->commit();
         } catch (\Throwable $error) { $this->db->rollBack(); throw $error; }

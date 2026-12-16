@@ -134,7 +134,7 @@ async function request(path, values, signal) {
     : response.status === 400
     ? t('library', 'Enter a valid ISBN or at least three title characters.')
     : failure.error === 'provider_unconfigured'
-    ? t('library', 'Google Books needs a server API key. Ask your Nextcloud administrator to configure it.')
+    ? t('library', 'Add your Google Books API key in Personal settings → Library.')
     : response.status === 503
     ? t('library', '{provider} lookup is disabled on this Nextcloud server.', { provider: providerName.value })
     : t('library', '{provider} is unavailable. Try again later or edit the book directly.', { provider: providerName.value }))
@@ -273,7 +273,7 @@ function stage(save = false) {
       </div>
       <p v-if="staged">{{ t('library', 'Save or discard staged suggestions before choosing another edition.') }}</p>
       <p v-if="lastRun">{{ t('library', 'Last processed with {provider} on {date}', { provider: providerName, date: new Date(Number(lastRun.started) / 1000).toLocaleString() }) }} · {{ runLabel(lastRun.outcome) }}</p>
-      <p v-if="unavailable === 'key_missing'" role="status">{{ t('library', 'Google Books needs a server API key. Ask your Nextcloud administrator to configure it.') }}</p>
+      <p v-if="unavailable === 'key_missing'" role="status">{{ t('library', 'Add your Google Books API key in Personal settings → Library.') }}</p>
       <p v-else-if="unavailable" role="status">{{ t('library', '{provider} lookup is disabled on this Nextcloud server.', { provider: providerName }) }}</p>
       <p v-if="mode === 'isbn' && inferred && isbn === isbnFromTitle(item.title)">{{ t('library', 'ISBN suggested from the saved title') }}</p>
       <p v-if="mode === 'title' && filenameQuery && title === filenameQuery">{{ t('library', 'Title suggested from the filename') }}</p>

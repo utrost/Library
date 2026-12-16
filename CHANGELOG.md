@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0-rc.5
+
+- Readers manage their Google Books and Comic Vine keys in Personal settings → Library. Google Books lookups use the reader’s own key and share a 1,000-request daily allowance when readers use the same key. On upgrade, the former instance key is retired.
+
 ## 0.6.0-rc.4
 
 - Sync highlights and notes both ways between the Library reader and the optional KOReader plugin for paired EPUBs. Concurrent annotation edits keep both versions.
