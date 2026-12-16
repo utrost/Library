@@ -530,7 +530,7 @@ class PageController extends Controller {
             'share' => trim((string)$this->request->getParam('share', '')),
             'sharedFolder' => trim((string)$this->request->getParam('sharedFolder', '')),
             'q' => trim((string)$this->request->getParam('q', '')),
-            'statistic' => $this->normalizeStatistic($this->request->getParam('statistic', '')),
+            'statistic' => \OCA\Library\Service\LibraryStatisticsFilter::requestValue($this->request->getParam('statistic', '')),
             'searchScope' => $this->request->getParam('searchScope', '') === 'title_description' && trim((string)$this->request->getParam('q', '')) !== '' ? 'title_description' : '',
             'view' => trim((string)$this->request->getParam('view', 'compact')),
             'type' => trim((string)$this->request->getParam('type', '')),
@@ -974,16 +974,12 @@ class PageController extends Controller {
     }
 
     private function usesSharedCatalogue(string $userId, array $filters): bool {
-        if ($this->shared === null || $userId === '' || ($filters['statistic'] ?? '') !== '') return false;
+        if ($this->shared === null || $userId === '') return false;
         if ($filters['share'] !== '') return true;
         // An owned folder breadcrumb is scoped to the owner's Files namespace.
         return $filters['folder'] === '' && $filters['status'] !== 'missing'
             && \OCA\Library\Service\SharedCatalogue::canIncludeShared($filters)
             && $this->sharedGrants($userId) !== [];
-    }
-
-    private function normalizeStatistic(mixed $value): string {
-        return is_string($value) && strlen($value) <= 1500 ? trim($value) : 'invalid';
     }
 
     private function normalizeReviewFilter(string $key, mixed $value): string {

@@ -540,7 +540,7 @@ async function refreshPersonalListNavigation() {
   try { personalListNavigation.value = (await listRequest()).lists } catch { /* Lists page provides retry and errors. */ }
 }
 onMounted(refreshPersonalListNavigation)
-const allPublicationsActive = computed(() => !isAuthors.value && !isSeries.value && !isGenres.value && !isDuplicates.value && !isInference.value && !isLists.value && !isDetails.value && !isHome.value && !isStatistics.value && !isShelves.value && !reviewActive.value && !activeFilters.starred && !activeFilters.genreId && activeFilters.recentlyOpened !== '1' && !activeFilters.shelf && !activeFilters.share)
+const allPublicationsActive = computed(() => !isAuthors.value && !isSeries.value && !isGenres.value && !isDuplicates.value && !isInference.value && !isLists.value && !isDetails.value && !isHome.value && !isStatistics.value && !isShelves.value && !reviewActive.value && !activeFilters.statistic && !activeFilters.starred && !activeFilters.genreId && activeFilters.recentlyOpened !== '1' && !activeFilters.shelf && !activeFilters.share)
 const collectionsExpanded = ref(window.location.hash === '#library-collections')
 function openCollectionsFromHash() { if (window.location.hash === '#library-collections') collectionsExpanded.value = true }
 onMounted(() => window.addEventListener('hashchange', openCollectionsFromHash))
@@ -550,7 +550,7 @@ const catalogueNavigation = computed(() => [
   { key: 'all', name: t('library', 'All publications'), href: catalogueRootUrl.value, active: allPublicationsActive.value },
   { key: 'starred', name: t('library', 'Favorites'), href: `${catalogueRootUrl.value}?starred=1`, active: activeFilters.starred === '1' },
   { key: 'continue', name: t('library', 'Continue reading'), href: catalogueRootUrl.value + '?home=1&continue=1', active: isHome.value && continueOnly },
-  { key: 'statistics', name: t('library', 'Statistics'), href: statisticsUrl.value, active: isStatistics.value },
+  { key: 'statistics', name: t('library', 'Statistics'), href: statisticsUrl.value, active: isStatistics.value || Boolean(activeFilters.statistic) },
   { key: 'shelves', name: t('library', 'Shelves'), href: shelvesUrl.value, active: isShelves.value || Boolean(activeFilters.shelf || activeFilters.share) },
   { key: 'collections', name: t('library', 'Collections'), href: `${catalogueRootUrl.value}#library-collections`, active: false },
 ])
@@ -2052,7 +2052,7 @@ const currentSavableFilters = computed(() => {
   return filters
 })
 const currentSavableFiltersJson = computed(() => JSON.stringify(currentSavableFilters.value))
-const canSaveCurrentView = computed(() => Object.keys(currentSavableFilters.value).some(key => key !== 'view'))
+const canSaveCurrentView = computed(() => !activeFilters.statistic && Object.keys(currentSavableFilters.value).some(key => key !== 'view'))
 const smartViews = computed(() => [
   { key: 'recently-opened', label: 'Recently opened', description: 'Continue from the publications you opened through Library.', query: 'recentlyOpened=1&sort=lastOpened', filters: { recentlyOpened: '1', sort: 'lastOpened' } },
   { key: 'starred', label: 'Favorites', description: 'Your marked publications and reference items.', query: 'starred=1', filters: { starred: '1' } },

@@ -73,7 +73,7 @@ final class SharedCatalogue {
     }
 
     public static function canIncludeShared(array $filters): bool {
-        foreach (['manuallyEdited', 'scannerConflicts', 'markedForDeletion', 'ocrQuality', 'ocrDispatch', 'unreviewedImports', 'needsMetadata', 'coverReview', 'weakMetadata'] as $key) {
+        foreach (['statistic', 'manuallyEdited', 'scannerConflicts', 'markedForDeletion', 'ocrQuality', 'ocrDispatch', 'unreviewedImports', 'needsMetadata', 'coverReview', 'weakMetadata'] as $key) {
             if (!empty($filters[$key])) return false;
         }
         return true;
