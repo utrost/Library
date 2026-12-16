@@ -3,8 +3,8 @@ import { computed, nextTick, onBeforeUnmount, ref, useId } from 'vue'
 import { n, t } from '@nextcloud/l10n'
 import { deletionWarnings } from '../book-deletion.js'
 
-const props = defineProps({ url: String, books: Array, requestToken: String, disabled: Boolean, marked: Boolean })
-const emit = defineEmits(['deleted', 'mark-requested', 'selection-deleted'])
+const props = defineProps({ url: String, books: Array, requestToken: String, disabled: Boolean, marked: Boolean, externalTrigger: Boolean })
+const emit = defineEmits(['deleted', 'mark-requested', 'selection-deleted', 'dismissed'])
 const dialog = ref(null), rows = ref([]), phase = ref('idle')
 const heading = useId()
 const ready = computed(() => rows.value.filter(row => row.plan && !row.error && !row.result))
@@ -23,7 +23,7 @@ async function responseMessage(response, fallback) {
 }
 
 async function preview() {
-  if (dialog.value.open) return
+  if (props.disabled || dialog.value.open) return
   const targets = props.books || [{ url: props.url }]
   if (!targets.length) return
   rows.value = targets.map(({ id, title, url }) => ({ id, title, url, plan: null, error: '', result: null, canMark: false }))
@@ -84,12 +84,14 @@ function close() {
   if (phase.value === 'deleting') return
   controller?.abort()
   dialog.value.close()
+  emit('dismissed')
   if (props.books && completed.value.length) emit('selection-deleted', completed.value.map(row => row.id))
 }
+defineExpose({ preview })
 function markForDeletion() { close(); emit('mark-requested') }
 </script>
 <template>
-  <button type="button" class="button secondary library-delete-trigger" :disabled="disabled" @click="preview"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" /></svg>{{ label }}</button>
+  <button v-if="!externalTrigger" type="button" class="button secondary library-delete-trigger" :disabled="disabled" @click="preview"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" /></svg>{{ label }}</button>
   <dialog ref="dialog" class="library-delete-dialog" :aria-labelledby="heading" @cancel.prevent="close" @keydown.escape.stop.prevent="close">
     <h2 :id="heading">{{ rows.length > 1 ? t('library', 'Delete selected books?') : t('library', 'Delete book?') }}</h2>
     <p v-if="phase === 'preview' || phase === 'deleting'" role="status">{{ t('library', 'Please wait…') }}</p>

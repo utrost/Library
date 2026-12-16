@@ -4,7 +4,7 @@ import { generateUrl } from '@nextcloud/router'
 import { t } from '@nextcloud/l10n'
 
 function tr(message) { return t('library', message) }
-const props = defineProps({ filters: Object, ids: Array, requestToken: String })
+const props = defineProps({ filters: Object, ids: Array, lockedScope: Boolean, requestToken: String })
 const emit = defineEmits(['close','sync'])
 const filename = ref(''), fields = ref('both'), convention = ref('literal'), placeholder = ref('')
 const checked = ref(Boolean(props.ids.length)), remember = ref(false)
@@ -59,7 +59,7 @@ function reset() {
 }
 function ruleInput() {
   return {filename:filename.value, fields:fields.value, convention:convention.value,
-    placeholder:placeholder.value, ids:checked.value ? props.ids : null}
+    placeholder:placeholder.value, ids:(props.lockedScope ? props.ids.length : checked.value) ? props.ids : null}
 }
 function preview(group, choice) {
   perform('preview',{rule:{...ruleInput(),group:group || '',convention:choice || convention.value}})
@@ -86,13 +86,14 @@ onBeforeUnmount(() => { closed=true; clearTimeout(timer) })
   <section class="library-naming">
     <button @click="emit('close')">{{ tr('Back to results') }}</button>
     <h2>{{ tr('Magazine naming rules') }}</h2>
+    <slot name="scope" />
     <p v-if="displayedFilters.length"><strong>{{ tr('Search filters') }}</strong>
       <span v-for="[key,value] in displayedFilters" :key="key"> · {{ key }} = {{ value }}</span>
     </p>
     <p v-if="error" role="alert">{{ error }}</p>
     <template v-if="!run">
       <form @submit.prevent="preview()">
-        <label v-if="ids.length"><input type="checkbox" v-model="checked"> {{ tr('Limit to checked books') }} ({{ ids.length }})</label>
+        <label v-if="ids.length && !lockedScope"><input type="checkbox" v-model="checked"> {{ tr('Limit to checked books') }} ({{ ids.length }})</label>
         <label>{{ tr('Filename contains') }} <input v-model="filename" maxlength="255"></label>
         <label>{{ tr('Extract') }} <select v-model="fields">
           <option value="both">{{ tr('Printed issue and cover date') }}</option>

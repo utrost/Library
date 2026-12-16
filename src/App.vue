@@ -1,6 +1,6 @@
 <script setup>
 import { useEditedFileSync } from './edited-file-sync.js'
-import { folderScanNeedsAttention, useFolderScan } from './folder-scan.js'
+import { useFolderScan } from './folder-scan.js'
 import { fileSaveFeedback } from './file-save-feedback.js'
 import { useCatalogueSelection } from './catalogue-selection.js'
 import { createCatalogueNavigation, createDrawerFocusRestore, isCatalogueLinkActivation } from './catalogue-navigation.js'
@@ -25,6 +25,9 @@ import NcAppSidebar from '@nextcloud/vue/components/NcAppSidebar'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import NcActionLink from '@nextcloud/vue/components/NcActionLink'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
+import NcActionCaption from '@nextcloud/vue/components/NcActionCaption'
+import NcActionSeparator from '@nextcloud/vue/components/NcActionSeparator'
+import CatalogueActionScope from './components/CatalogueActionScope.vue'
 import NcContent from '@nextcloud/vue/components/NcContent'
 import MetadataBatchLookup from './components/MetadataBatchLookup.vue'
 import SearchableCopyLink from './components/SearchableCopyLink.vue'
@@ -32,7 +35,6 @@ import OcrWorkbench from './components/OcrWorkbench.vue'
 import OcrFilters from './components/OcrFilters.vue'
 const ocrOpen = ref(false)
 const shelfOcr = ref(false)
-function openOcr(shelf=false) { shelfOcr.value=shelf;ocrOpen.value=true }
 import FileMetadataSync from './components/FileMetadataSync.vue'
 import CatalogueNamingRules from './components/CatalogueNamingRules.vue'
 import FilingWorkbench from './components/FilingWorkbench.vue'
@@ -40,32 +42,56 @@ import CurationWorkbench from './components/CurationWorkbench.vue'
 import HomeDashboard from './components/HomeDashboard.vue'
 import LibraryStatistics from './components/LibraryStatistics.vue'
 const filingOpen = ref(new URLSearchParams(window.location.search).has('filing'))
-function closeOcr() { ocrOpen.value=false; window.location.reload() }
+function closeOcr() {
+  ocrOpen.value = false
+  finishCatalogueAction()
+  if (!isShelves.value) void submitFiltersAjax(null, { params: navigation.currentParams(), historyMode: 'none' })
+}
 const reviewedFiling = ref([])
 function openReviewedFiling(rows) { reviewedFiling.value = rows; filingOpen.value = true }
 function closeFiling(refresh) {
   reviewedFiling.value = []
   filingOpen.value = false
-  if (refresh) window.location.reload()
+  finishCatalogueAction()
+  if (refresh) void submitFiltersAjax(null, { params: navigation.currentParams(), historyMode: 'none' })
 }
 const curationOpen = ref(new URLSearchParams(window.location.search).get('curation') === '1' && new URLSearchParams(window.location.search).get('metadataLookup') !== '1')
 const bulkSubjectScope = ref(null)
 const bulkSubjectChips = ref([])
 function openSubjectCuration() {
-  bulkSubjectScope.value = catalogueTotalParams().toString()
-  bulkSubjectChips.value = resettableFilterChips.value
+  bulkSubjectScope.value = new URLSearchParams(actionScope.value.filters).toString()
+  bulkSubjectChips.value = actionScope.value.chips
   curationOpen.value = true
 }
-function closeCuration() { bulkSubjectScope.value = null; bulkSubjectChips.value = []; if (new URLSearchParams(window.location.search).get('curation') === '1') window.location.href = withoutCuration(window.location.href).href; else curationOpen.value = false }
+function closeCuration() {
+  bulkSubjectScope.value = null
+  bulkSubjectChips.value = []
+  const current = new URL(location.href)
+  const destination = withoutCuration(current)
+  if (catalogueState.surface === 'workbench' && current.searchParams.get('curation') === '1') {
+    window.location.href = destination.href
+    return
+  }
+  if (current.href !== destination.href) window.history.replaceState(window.history.state, '', destination)
+  curationOpen.value = false
+  finishCatalogueAction()
+  if (batchLookupChanged) {
+    batchLookupChanged = false
+    invalidateCatalogueTotals()
+    void submitFiltersAjax(null, { params: navigation.currentParams(), historyMode: 'none' })
+  }
+}
 function returningToIncoming() { return new URLSearchParams(window.location.search).get('curation') === '1' }
 function openIncomingLookup(ids) {
   const url = new URL(window.location.href); url.searchParams.set('metadataLookup', '1'); url.searchParams.delete('lookupJob')
   window.history.replaceState(window.history.state, '', url)
+  finishCatalogueAction()
   replaceSelection(ids); curationOpen.value = false; batchLookupOpen.value = true
 }
 let batchLookupChanged = false
 function closeBatchLookup() {
-  batchLookupOpen.value = false; lookupShelf.value = ''
+  batchLookupOpen.value = false; lookupShelf.value = ''; lookupShelfRoot.value = 0
+  finishCatalogueAction()
   if (new URLSearchParams(window.location.search).get('curation') === '1') {
     clearSelection(); curationOpen.value = true
     if (batchLookupChanged) invalidateCatalogueTotals()
@@ -80,10 +106,19 @@ function closeBatchLookup() {
   if (isHome.value || isStatistics.value || isShelves.value) { window.location.reload(); return }
   void submitFiltersAjax(null, { params: new URLSearchParams(window.location.search), historyMode: 'none' })
 }
-function findShelfDetails() {
-  lookupShelf.value = activeFilters.shelf
-  batchLookupOpen.value = true
+function openShelfAction(action, shelf, trigger) {
+  actionScope.value = { shelf: shelf.label || shelf.path, shelfRootId: shelf.rootId, ids: [], filters: { ocrRootId: shelf.rootId }, chips: [] }
+  actionTrigger = trigger
+  if (action === 'lookup') {
+    lookupShelf.value = actionScope.value.shelf
+    lookupShelfRoot.value = shelf.rootId
+    batchLookupOpen.value = true
+  } else {
+    shelfOcr.value = true
+    ocrOpen.value = true
+  }
 }
+const lookupShelfRoot = ref(0)
 const lookupShelf = ref(new URLSearchParams(location.search).get('lookupShelf') || '')
 const batchLookupOpen = ref(new URLSearchParams(window.location.search).get('metadataLookup') === '1')
 import ShelfTreeNode from './components/ShelfTreeNode.vue'
@@ -889,6 +924,7 @@ const initialSyncRun = ref(/^[0-9a-f]{32}$/.test(requestedSyncRun) ? requestedSy
 const syncOpen = ref(Boolean(initialSyncRun.value)), syncNamingRun = ref('')
 function closeFileSync() {
   syncOpen.value = false
+  if (!namingRulesOpen.value) finishCatalogueAction()
   if (initialSyncRun.value) {
     initialSyncRun.value = ''
     const url = new URL(location.href)
@@ -907,6 +943,7 @@ function openFileSync(id='') { syncNamingRun.value=id; syncOpen.value=true }
 const namingRulesOpen = ref(false)
 function closeNamingRules() {
   namingRulesOpen.value = false
+  if (!syncOpen.value) finishCatalogueAction()
   submitFiltersAjax(null, {
     params: navigation.currentParams(),
     historyMode: 'none',
@@ -918,10 +955,93 @@ function deletionTarget(id, title) {
   return { id: Number(id), title, url: generateUrl('/apps/library/items/{id}/deletion', { id }) }
 }
 const canManageSelection = computed(() => canManageCatalogue.value && !selectedEntries.value.some(entry => entry.shared))
-const actionsLabel = computed(() => catalogueState.activeFilters?.folder ? t('library', 'Folder actions')
-  : catalogueState.activeFilters?.shelf ? t('library', 'Shelf actions') : t('library', 'Catalogue actions'))
-const actionSelection = computed(() => selectedItemIds.value.length
-  ? n('library', '%n publication selected', '%n publications selected', selectedItemIds.value.length) : '')
+const actionsLabel = computed(() => selectedItemIds.value.length
+  ? t('library', 'Selection actions') : t('library', 'Result actions'))
+const actionScope = ref(null)
+const actionIds = computed(() => actionScope.value?.ids ?? selectedItemIds.value)
+const actionFilters = computed(() => actionScope.value?.filters ?? catalogueState.activeFilters)
+const catalogueActions = ref(null)
+const addToListTrigger = ref(null)
+const addToListOpen = ref(false)
+const deletePreview = ref(null)
+let actionTrigger
+function menuTrigger() {
+  return catalogueActions.value?.$el?.querySelector('button[aria-haspopup]') || catalogueActions.value?.$el?.querySelector('button')
+}
+function finishCatalogueAction() {
+  if (!actionScope.value) return
+  const trigger = actionTrigger
+  const shelfRoot = actionScope.value.shelfRootId
+  actionTrigger = null
+  actionScope.value = null
+  nextTick(() => {
+    const shelfTrigger = shelfRoot && document.querySelector('.library-shelf-tools[data-shelf-root-id="' + shelfRoot + '"] button[aria-haspopup]')
+    const target = trigger?.isConnected ? trigger : shelfTrigger || menuTrigger()
+    target?.focus()
+  })
+}
+function closeAddToList() {
+  addToListOpen.value = false
+  addToListTrigger.value?.focus()
+}
+function clearCatalogueSelection() {
+  clearSelection()
+  nextTick(() => (menuTrigger() || topPagination.value)?.focus())
+}
+function keepEditableSelection() {
+  for (const entry of selectedEntries.value) if (entry.shared) removeItemSelection(entry.id)
+  nextTick(() => (menuTrigger() || addToListTrigger.value)?.focus())
+}
+const showCatalogueActions = computed(() => canManageSelection.value && !hasNoEnabledRoots.value && !hasNoConfiguredRoots.value
+  && Boolean(items.value.length || selectedItemIds.value.length))
+function switchBatchAction(action) {
+  selectedBatchAction.value = action
+  if (action) nextTick(() => document.getElementById('library-selection-action-heading')?.focus())
+  else nextTick(() => menuTrigger()?.focus())
+}
+function startCatalogueAction(action) {
+  if (!showCatalogueActions.value || catalogueRequestState.loading) return
+  const ids = [...selectedItemIds.value]
+  if (['tag', 'untag', 'edit', 'covers', 'reset', 'sync-edits'].includes(action)) {
+    switchBatchAction(action)
+    return
+  }
+  selectedBatchAction.value = ''
+  if (action === 'delete') {
+    void deletePreview.value?.preview()
+    return
+  }
+  actionTrigger = menuTrigger()
+  const filters = Object.fromEntries(Object.entries(catalogueState.activeFilters || {}).filter(([, value]) => value != null && value !== ''))
+  actionScope.value = {
+    ids,
+    filters: ids.length ? {} : filters,
+    chips: [...resettableFilterChips.value],
+    count: pagination.value.totalPending ? null : pagination.value.total,
+  }
+  switch (action) {
+    case 'lookup': batchLookupOpen.value = true; break
+    case 'organise': curationOpen.value = true; break
+    case 'subjects': openSubjectCuration(); break
+    case 'sync': openFileSync(); break
+    case 'ocr': shelfOcr.value = false; ocrOpen.value = true; break
+    case 'naming': namingRulesOpen.value = true; break
+    case 'filing': filingOpen.value = true; break
+  }
+}
+async function confirmEditedSync() {
+  if (!showCatalogueActions.value || catalogueRequestState.loading) return
+  const ids = selectedItemIds.value.map(Number)
+  const selection = ids.length ? { ids } : { filters: { ...catalogueState.activeFilters } }
+  if (await confirmAction(t('library', 'Write previously edited metadata to the supported files in this scope? Library keeps a recovery copy of changed files.'), t('library', 'Sync edited metadata to files'))) {
+    switchBatchAction('')
+    await startEditedSync(requestToken, selection)
+  }
+}
+watch(() => selectedItemIds.value.join(','), () => {
+  selectedBatchAction.value = ''
+  if (!selectedItemIds.value.length) addToListOpen.value = false
+})
 const scanFolderPath = computed(() => {
   const path = catalogueState.activeFilters?.folder
   return canManageCatalogue.value && path && path !== '/' ? path : ''
@@ -935,8 +1055,6 @@ const scanFolderState = useFolderScan(scanFolderPath, requestToken, () => {
 })
 const { job: folderScanJob, active: folderScanActive, error: folderScanError } = scanFolderState
 const missingFolderResults = computed(() => scanFolderPath.value && catalogueState.activeFilters?.status === 'missing' && items.value.length > 0)
-const rescanNeedsAttention = computed(() => scanFolderPath.value && !folderScanActive.value && folderScanError.value !== 'progress'
-  && (folderScanError.value === 'start' || folderScanNeedsAttention(folderScanJob.value) || missingFolderResults.value))
 const { busy: editedSyncBusy, error: editedSyncError, start: startEditedSync } = useEditedFileSync(showSyncRun)
 const folderMissingUrl = computed(() => {
   const url = new URL(catalogueRootUrl.value, window.location.href)
@@ -2438,7 +2556,6 @@ async function toggleStar(item, event) {
           <NcAppNavigationItem :href="generateUrl('/apps/library/shares')" :name="t('library', 'Shared libraries')"><template #icon><NavigationIcon name="shelves" /></template></NcAppNavigationItem>
           <li class="library-navigation-group-label"><h2>{{ t('library', 'Your lists') }}</h2></li>
           <NcAppNavigationItem :active="isLists" :href="listsUrl" :name="t('library', 'Lists')"><template #icon><NavigationIcon name="lists" /></template></NcAppNavigationItem>
-          <NcAppNavigationItem class="library-navigation-create-list" :href="`${listsUrl}&new=1`" :name="t('library', 'Create a new list')"><template #icon><NavigationIcon name="add" /></template></NcAppNavigationItem>
           <NcAppNavigationItem v-for="list in personalListNavigation" :key="`personal-list-${list.id}`" class="library-navigation-personal-list" :href="`${listsUrl}&listId=${list.id}`" :name="list.name"><template #icon><NavigationIcon name="lists" /></template></NcAppNavigationItem>
           <li v-if="canManageCatalogue" class="library-navigation-tools">
             <details :open="curationOpen || batchLookupOpen || isInference || reviewActive || isDuplicates">
@@ -2496,12 +2613,22 @@ async function toggleStar(item, event) {
     <NcAppContent>
       <DeletionNotice />
   <div id="library-app" class="library-vue-catalogue library-app" :lang="catalogueState.language || 'en'" :dir="catalogueState.direction || 'ltr'" tabindex="-1">
-  <FileMetadataSync v-if="syncOpen" :filters="catalogueState.activeFilters" :ids="selectedItemIds" :naming-run="syncNamingRun" :initial-run="initialSyncRun" :initial-item="syncFocusItem" :initial-format="syncFocusFormat" :request-token="requestToken" @close="closeFileSync" />
-  <CatalogueNamingRules v-else-if="namingRulesOpen" @sync="openFileSync" :filters="catalogueState.activeFilters" :ids="selectedItemIds" :request-token="requestToken" @close="closeNamingRules" />
-  <OcrWorkbench v-else-if="ocrOpen" :item-ids="selectedItemIds" :filters="activeFilters" :shelf-dispatch="shelfOcr" :request-token="requestToken" @close="closeOcr" />
-  <FilingWorkbench v-else-if="filingOpen" :item-ids="selectedItemIds" :filters="activeFilters" :reviewed="reviewedFiling" :request-token="requestToken" @close="closeFiling" />
-  <CurationWorkbench v-else-if="curationOpen" :request-token="requestToken" :item-ids="selectedItemIds" :subject-scope="bulkSubjectScope" :scope-summary="bulkSubjectChips" :matched-count="pagination.total" @close="closeCuration()" @lookup="openIncomingLookup" @file="openReviewedFiling" @changed="batchLookupChanged = true" />
-  <MetadataBatchLookup v-else-if="batchLookupOpen" :shelf="lookupShelf" :item-ids="selectedItemIds.length ? selectedItemIds : readCurationContext().selected" :return-to-incoming="returningToIncoming()" :request-token="requestToken" @changed="batchLookupChanged = true" @close="closeBatchLookup" />
+  <FileMetadataSync v-if="syncOpen" :filters="actionFilters" :ids="actionIds" :locked-scope="!!actionScope" :naming-run="syncNamingRun" :initial-run="initialSyncRun" :initial-item="syncFocusItem" :initial-format="syncFocusFormat" :request-token="requestToken" @close="closeFileSync">
+    <template v-if="actionScope" #scope><CatalogueActionScope :scope="actionScope" /></template>
+  </FileMetadataSync>
+  <CatalogueNamingRules v-else-if="namingRulesOpen" @sync="openFileSync" :filters="actionFilters" :ids="actionIds" :locked-scope="!!actionScope" :request-token="requestToken" @close="closeNamingRules">
+    <template v-if="actionScope" #scope><CatalogueActionScope :scope="actionScope" /></template>
+  </CatalogueNamingRules>
+  <OcrWorkbench v-else-if="ocrOpen" :item-ids="actionIds" :filters="actionFilters" :locked-scope="!!actionScope" :shelf-dispatch="shelfOcr" :request-token="requestToken" @close="closeOcr">
+    <template v-if="actionScope" #scope><CatalogueActionScope :scope="actionScope" /></template>
+  </OcrWorkbench>
+  <FilingWorkbench v-else-if="filingOpen" :item-ids="actionIds" :filters="actionFilters" :locked-scope="!!actionScope" :reviewed="reviewedFiling" :request-token="requestToken" @close="closeFiling">
+    <template v-if="actionScope" #scope><CatalogueActionScope :scope="actionScope" /></template>
+  </FilingWorkbench>
+  <CurationWorkbench v-else-if="curationOpen" :request-token="requestToken" :item-ids="actionIds" :subject-scope="bulkSubjectScope" :locked-scope="!!actionScope" :scope-summary="bulkSubjectChips" :matched-count="pagination.total" @close="closeCuration()" @lookup="openIncomingLookup" @file="openReviewedFiling" @changed="batchLookupChanged = true">
+    <template v-if="actionScope" #scope><CatalogueActionScope :scope="actionScope" /></template>
+  </CurationWorkbench>
+  <MetadataBatchLookup v-else-if="batchLookupOpen" :shelf="lookupShelf" :shelf-root-id="lookupShelfRoot" :item-ids="actionScope ? actionIds : (selectedItemIds.length ? selectedItemIds : readCurationContext().selected)" :return-to-incoming="returningToIncoming()" :request-token="requestToken" @changed="batchLookupChanged = true" @close="closeBatchLookup" />
   <PossibleDuplicates v-else-if="isDuplicates" :request-token="requestToken" :review-url="reviewUrl" />
   <PathInference v-else-if="isInference" :request-token="requestToken" />
   <Authors v-else-if="isAuthors" :settings-url="settingsUrl" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
@@ -2651,7 +2778,7 @@ async function toggleStar(item, event) {
     <p v-else-if="landingHydrationState.error" role="alert">{{ landingHydrationState.error }} <button type="button" @click="hydrateLanding">{{ t('library', 'Retry') }}</button></p>
     <nav v-if="shelfTree.length" :aria-label="t('library', 'Shelves')">
       <ul class="library-shelf-tree">
-        <ShelfTreeNode v-for="node in shelfTree" :key="node.id" :node="node" :children-url="shelfChildrenUrl" />
+        <ShelfTreeNode v-for="node in shelfTree" :key="node.id" :node="node" :children-url="shelfChildrenUrl" :show-shelf-actions="!node.grant" @shelf-action="openShelfAction" />
       </ul>
     </nav>
     <section v-else-if="!landingHydrationState.loading && !landingHydrationState.error" class="library-shelves-empty" role="status">
@@ -2667,29 +2794,6 @@ async function toggleStar(item, event) {
     <header class="library-catalogue-header">
       <p v-if="isDiscoveryPage" class="library-muted library-catalogue-eyebrow">{{ discoveryKindLabel }}</p>
       <h2 id="library-catalogue-heading" ref="catalogueHeadingElement" tabindex="-1">{{ catalogueHeading }}</h2>
-      <NcActions v-if="canManageCatalogue && !hasNoEnabledRoots && !hasNoConfiguredRoots" class="library-catalogue-actions"
-        :menu-name="actionsLabel" force-menu>
-        <NcActionButton v-if="activeFilters.shelf && canManageSelection && !activeFilters.share" @click="openOcr(true)">{{ t('library','Send shelf PDFs needing OCR') }}</NcActionButton>
-        <NcActionButton v-if="activeFilters.shelf && canManageSelection && !activeFilters.share" @click="findShelfDetails">{{ t('library','Find book details for this shelf') }}</NcActionButton>
-        <NcActionButton v-if="scanFolderPath" :disabled="folderScanActive || catalogueRequestState.loading" @click="scanFolderState.start">
-          {{ t('library', 'Rescan this folder') }}
-        </NcActionButton>
-        <NcActionButton :disabled="catalogueRequestState.loading" @click="openSubjectCuration">{{ t('library', 'Edit subjects…') }}</NcActionButton>
-        <NcActionButton v-if="canManageSelection" :description="actionSelection" :disabled="catalogueRequestState.loading" @click="openFileSync()">
-          {{ t('library', 'Sync metadata to files') }}
-        </NcActionButton>
-        <NcActionButton v-if="canManageSelection && selectedItemIds.length" :disabled="editedSyncBusy || catalogueRequestState.loading"
-          @click="startEditedSync(requestToken, { ids: selectedItemIds.map(Number) })">
-          {{ t('library', 'Sync selected books ({count})', { count: selectedItemIds.length }) }}
-        </NcActionButton>
-        <NcActionButton :description="actionSelection" :disabled="catalogueRequestState.loading" @click="namingRulesOpen = true">
-          {{ t('library', 'Magazine naming rules') }}
-        </NcActionButton>
-        <NcActionButton v-if="canManageSelection" :description="actionSelection" @click="openOcr()">{{ t('library', 'PDF OCR') }}</NcActionButton>
-        <NcActionButton v-if="canManageSelection" :description="actionSelection" @click="filingOpen = true">
-          {{ t('library', 'Move to shelf or folder…') }}
-        </NcActionButton>
-      </NcActions>
       <p v-if="activeShare" class="library-muted">{{ t('library', 'Shared read-only by {owner}', { owner: activeShare.owner }) }}</p>
       <p v-if="catalogueState.shareUnavailable" role="status">{{ t('library', 'This shared shelf is unavailable.') }} <a :href="shelvesUrl">{{ t('library', 'Shelves') }}</a></p>
       <nav v-if="folderTrail.length" class="library-folder-trail" :aria-label="t('library', 'Folder path')">
@@ -2707,10 +2811,9 @@ async function toggleStar(item, event) {
         <ShelfTreeNode :key="sharedFolderNode.url" :node="sharedFolderNode" :children-url="shelfChildrenUrl" />
       </ul>
     </header>
-    <button v-if="canManageCatalogue && catalogueState.activeFilters?.manuallyEdited === '1' && !pagination.totalPending && pagination.total > 0"
-      type="button" class="button secondary" :disabled="editedSyncBusy || catalogueRequestState.loading"
-      @click="startEditedSync(requestToken, { filters: catalogueState.activeFilters })">
-      {{ t('library', 'Sync all matching books ({count})', { count: pagination.total }) }}
+    <button v-if="scanFolderPath" type="button" class="button secondary library-folder-rescan"
+      :disabled="folderScanActive || catalogueRequestState.loading" @click="scanFolderState.start">
+      {{ t('library', 'Rescan this folder') }}
     </button>
     <p v-if="editedSyncError" role="alert">{{ editedSyncError }}</p>
     <div v-if="folderScanActive || folderScanJob || folderScanError || missingFolderResults" class="library-folder-scan" role="status" aria-live="polite">
@@ -2730,8 +2833,6 @@ async function toggleStar(item, event) {
       </template>
       <template v-else-if="missingFolderResults && !folderScanActive">{{ t('library', 'Review files missing from disk') }}</template>
       <template v-else>{{ t('library', 'Queued — waiting for the Nextcloud background worker.') }}</template>
-      <button v-if="rescanNeedsAttention"
-        type="button" class="button secondary" :disabled="catalogueRequestState.loading" @click="scanFolderState.start">{{ t('library', 'Rescan this folder') }}</button>
     </div>
     <form class="library-catalogue-search" role="search" @submit.prevent="applyAllSearchFilters">
       <input v-for="filter in batchHiddenFilters.filter(entry => !['q', 'searchScope'].includes(entry.key))" :key="filter.key" type="hidden" :name="filter.key" :value="filter.value">
@@ -2878,7 +2979,7 @@ async function toggleStar(item, event) {
       <p><a :href="catalogueRootUrl" class="button secondary library-discovery-back-link">{{ t('library', 'Back to full catalogue') }}</a></p>
     </section>
 
-    <div class="library-catalogue-status-row">
+    <div class="library-catalogue-status-row" :class="{ 'library-list-selection library-list-selection--active': selectedItemIds.length }" role="region" :aria-label="selectedItemIds.length ? t('library', 'Selection') : t('library', 'Results')">
       <div v-if="items.length" class="library-result-selection"><label class="library-select-visible"><input type="checkbox" :checked="visibleSelectedCount === items.length" :indeterminate="visibleSelectedCount > 0 && visibleSelectedCount < items.length" @change="selectVisibleItems"><span :title="t('library', 'Select all publications on this page')">{{ t('library', 'Select this page') }}</span></label></div>
       <p class="library-muted library-filter-result-summary"><span class="hidden-visually">{{ t('library', 'Showing') }}{{ ' ' }}</span>{{ pagination.from }}–{{ pagination.to }}<template v-if="pagination.total !== null">{{ ' ' }}{{ t('library', 'of') }}{{ ' ' }}{{ pagination.total }}</template>{{ ' ' }}<span class="hidden-visually">{{ t('library', 'catalogue items') }}</span></p>
       <nav ref="topPagination" tabindex="-1" class="library-pagination library-pagination--top" :aria-label="t('library', 'Catalogue pagination')">
@@ -2888,7 +2989,56 @@ async function toggleStar(item, event) {
         <a v-if="pagination.nextUrl" :href="pagination.nextUrl" @click="pageCatalogue" @keydown.enter="pageCatalogue">{{ t('library', 'Next') }}</a>
         <span v-else class="library-muted">{{ t('library', 'Next') }}</span>
       </nav>
+      <div v-if="selectedItemIds.length" class="library-selection-tools">
+        <details>
+          <summary><span aria-live="polite">{{ n('library', '%n publication selected', '%n publications selected', selectedItemIds.length) }}</span></summary>
+          <ul><li v-for="{ id, title } in selectedEntries" :key="id"><bdi>{{ title || id }}</bdi>
+            <button type="button" :aria-label="t('library', 'Remove {book} from selection', { book: title || id })" @click="removeItemSelection(id)">×</button>
+          </li></ul>
+        </details>
+        <button type="button" @click="clearCatalogueSelection">{{ t('library', 'Clear selection') }}</button>
+        <button ref="addToListTrigger" type="button" class="button secondary" :aria-expanded="addToListOpen" aria-controls="library-selection-list-picker"
+          @click="addToListOpen ? closeAddToList() : addToListOpen = true">{{ t('library', 'Add to list…') }}</button>
+      </div>
+      <NcActions v-if="showCatalogueActions" ref="catalogueActions" class="library-catalogue-actions" :menu-name="actionsLabel" :disabled="catalogueRequestState.loading" force-menu force-name>
+        <NcActionCaption :name="t('library', 'Metadata')" />
+        <NcActionButton v-if="selectedItemIds.length" @click="startCatalogueAction('lookup')">{{ t('library', 'Find book details') }}</NcActionButton>
+        <NcActionButton @click="startCatalogueAction('subjects')">{{ t('library', 'Edit subjects…') }}</NcActionButton>
+        <template v-if="selectedItemIds.length">
+          <NcActionButton @click="startCatalogueAction('edit')">{{ t('library', 'Edit metadata…') }}</NcActionButton>
+          <NcActionButton @click="startCatalogueAction('tag')">{{ t('library', 'Add tag') }}</NcActionButton>
+          <NcActionButton @click="startCatalogueAction('untag')">{{ t('library', 'Remove tag') }}</NcActionButton>
+          <NcActionButton @click="startCatalogueAction('covers')">{{ t('library', 'Fresh covers') }}</NcActionButton>
+        </template>
+        <NcActionSeparator />
+        <NcActionCaption :name="t('library', 'Organisation')" />
+        <NcActionButton v-if="selectedItemIds.length" @click="startCatalogueAction('organise')">{{ t('library', 'Organise selected books') }}</NcActionButton>
+        <NcActionButton @click="startCatalogueAction('filing')">{{ t('library', 'Move to shelf or folder…') }}</NcActionButton>
+        <NcActionButton @click="startCatalogueAction('naming')">{{ t('library', 'Magazine naming rules') }}</NcActionButton>
+        <NcActionSeparator />
+        <NcActionCaption :name="t('library', 'Files')" />
+        <NcActionButton @click="startCatalogueAction('sync')">{{ t('library', 'Sync metadata to files') }}</NcActionButton>
+        <NcActionButton v-if="selectedItemIds.length || catalogueState.activeFilters?.manuallyEdited === '1'"
+          :disabled="editedSyncBusy" @click="startCatalogueAction('sync-edits')">{{ t('library', 'Sync edited metadata to files…') }}</NcActionButton>
+        <NcActionButton @click="startCatalogueAction('ocr')">{{ t('library', 'PDF OCR') }}</NcActionButton>
+        <template v-if="selectedItemIds.length">
+          <NcActionSeparator />
+          <NcActionButton @click="startCatalogueAction('reset')">{{ t('library', 'Reset metadata…') }}</NcActionButton>
+          <NcActionButton @click="startCatalogueAction('delete')">{{ t('library', 'Delete source files…') }}</NcActionButton>
+        </template>
+      </NcActions>
+      <p v-if="selectedEntries.some(entry => entry.shared) && selectedEntries.some(entry => !entry.shared)" class="library-selection-permissions">
+        {{ t('library', 'Remove shared books from the selection to edit your own publications.') }}
+        <button type="button" @click="keepEditableSelection">{{ t('library', 'Keep only my publications selected') }}</button>
+      </p>
     </div>
+    <div v-if="addToListOpen" id="library-selection-list-picker" class="library-selection-action" @keydown.esc.stop="closeAddToList">
+      <AddToList selection-picker :item-ids="selectedItemIds" :request-token="requestToken" :lists-url="listsUrl" :preferred-list-id="addingToListId"
+        @added="refreshPersonalListNavigation" />
+      <button type="button" @click="closeAddToList">{{ t('library', 'Close') }}</button>
+    </div>
+    <DeleteBook v-if="canManageSelection && selectedItemIds.length" ref="deletePreview" external-trigger
+      :books="selectedDeletionTargets" :request-token="requestToken" @selection-deleted="refreshAfterDeletion" @dismissed="nextTick(() => menuTrigger()?.focus())" />
 
     <div v-if="items.length === 0" class="library-empty-content" :class="{ 'library-first-run-guidance': hasNoConfiguredRoots || hasNoEnabledRoots, 'library-filter-empty-state': hasActiveFilters && !hasNoConfiguredRoots && !hasNoEnabledRoots }" role="status">
       <template v-if="catalogueState.shareUnavailable"></template>
@@ -2916,39 +3066,17 @@ async function toggleStar(item, event) {
       </template>
     </div>
 
-    <section v-if="selectedItemIds.length > 0" class="library-list-selection" :class="{ 'library-list-selection--active': selectedItemIds.length }" :aria-label="t('library', 'Selection')">
-      <p v-if="selectedEntries.some(entry => entry.shared) && selectedEntries.some(entry => !entry.shared)" class="library-muted">{{ t('library', 'Remove shared books from the selection to edit your own publications.') }}</p>
-      <div class="library-list-selection-actions">
-
-        <template v-if="selectedItemIds.length">
-          <details><summary><span aria-live="polite">{{ n('library', '%n publication selected', '%n publications selected', selectedItemIds.length) }}</span></summary>
-            <ul><li v-for="{ id, title } in selectedEntries" :key="id"><bdi>{{ title || id }}</bdi>
-              <button type="button" :aria-label="t('library', 'Remove {book} from selection', { book: title || id })" @click="removeItemSelection(id)">×</button>
-            </li></ul>
-            <button type="button" @click="clearSelection">{{ t('library', 'Clear selection') }}</button>
-          </details>
-        </template>
-        <button v-if="canManageSelection" type="button" @click="curationOpen = true">{{ t('library', 'Organise selected books') }}</button>
-        <button v-if="canManageSelection" type="button" @click="batchLookupOpen = true">{{ t('library', 'Find book details') }}</button>
-        <AddToList v-show="selectedItemIds.length" :item-ids="selectedItemIds" :request-token="requestToken" :lists-url="listsUrl" :preferred-list-id="addingToListId" />
-        <DeleteBook v-if="canManageSelection" :books="selectedDeletionTargets" :request-token="requestToken" @selection-deleted="refreshAfterDeletion" />
-        <select v-if="canManageSelection && selectedItemIds.length" v-model="selectedBatchAction" :aria-label="t('library', 'More actions')">
-          <option value="">{{ t('library', 'More actions') }}</option>
-          <option value="tag">{{ t('library', 'Add tag') }}</option>
-          <option value="untag">{{ t('library', 'Remove tag') }}</option>
-          <option value="edit">{{ t('library', 'Preview edit') }}</option>
-          <option value="covers">{{ t('library', 'Fresh covers') }}</option>
-          <option value="reset">{{ t('library', 'Reset metadata') }}</option>
-        </select>
-      </div>
-      <div v-if="canManageSelection && selectedItemIds.length && selectedBatchAction" class="library-selection-action" @submit.capture="appendSelectedItemIds">
+    <section v-if="showCatalogueActions && selectedBatchAction && (selectedItemIds.length || selectedBatchAction === 'sync-edits')" class="library-selection-action library-list-selection" aria-labelledby="library-selection-action-heading" @submit.capture="appendSelectedItemIds" @keydown.esc.stop="switchBatchAction('')">
+        <h3 id="library-selection-action-heading" tabindex="-1">{{ selectedItemIds.length
+          ? n('library', '%n publication selected', '%n publications selected', selectedItemIds.length)
+          : t('library', 'All matching publications ({count})', { count: pagination.total }) }}</h3>
+        <button v-if="selectedBatchAction === 'sync-edits'" type="button" :disabled="editedSyncBusy" @click="confirmEditedSync">{{ t('library', 'Review edited metadata sync') }}</button>
           <form v-if="selectedBatchAction === 'tag'" method="post" :action="batchTagUrl" class="library-batch-action-card library-batch-tag-form"><input type="hidden" name="requesttoken" :value="requestToken"><label><span>{{ t('library', 'Add tag') }}</span><input type="text" name="nextcloudTagName" list="library-nextcloud-tag-suggestions" :placeholder="t('library', 'e.g. Review')" autocomplete="off"></label><button type="submit" class="button primary" :title="t('library', 'Applies only to the selected publications.')">{{ t('library', 'Apply') }}</button></form>
           <form v-if="selectedBatchAction === 'untag'" method="post" :action="batchTagRemoveUrl" class="library-batch-action-card library-batch-tag-remove-form"><input type="hidden" name="requesttoken" :value="requestToken"><label><span>{{ t('library', 'Remove tag') }}</span><input type="text" name="nextcloudTagName" list="library-nextcloud-tag-suggestions" :placeholder="t('library', 'e.g. Review')" autocomplete="off"></label><button type="submit" class="button secondary" :title="t('library', 'Removes the tag only from the selected publications.')">{{ t('library', 'Remove') }}</button></form>
-          <form v-if="selectedBatchAction === 'reset'" method="post" :action="batchMetadataResetUrl" class="library-batch-action-card library-batch-metadata-reset-form"><input type="hidden" name="requesttoken" :value="requestToken"><input v-for="filter in batchHiddenFilters" :key="`reset-${filter.key}`" type="hidden" :name="filter.key" :value="filter.value"><input type="hidden" name="scannerConflicts" value="1"><button type="submit" class="button secondary" :title="t('library', 'Batch actions for selected publications')">{{ t('library', 'Reset metadata') }}</button></form>
+          <form v-if="selectedBatchAction === 'reset'" method="post" :action="batchMetadataResetUrl" class="library-batch-action-card library-batch-metadata-reset-form"><input type="hidden" name="requesttoken" :value="requestToken"><input v-for="filter in batchHiddenFilters" :key="`reset-${filter.key}`" type="hidden" :name="filter.key" :value="filter.value"><input type="hidden" name="scannerConflicts" value="1"><p>{{ t('library', 'Reset conflicting fields in the selected publications to the last scanned values. This updates the catalogue record.') }}</p><button type="submit" class="button secondary">{{ t('library', 'Reset metadata') }}</button></form>
           <form v-if="selectedBatchAction === 'edit'" method="post" :action="batchMetadataEditPreviewUrl" class="library-batch-action-card library-batch-action-card--wide library-batch-metadata-edit-preview-form" target="_blank"><input type="hidden" name="requesttoken" :value="requestToken"><input v-for="filter in batchHiddenFilters" :key="`edit-preview-${filter.key}`" type="hidden" :name="filter.key" :value="filter.value"><label><span>{{ t('library', 'Metadata field') }}</span><select name="bulkEditField"><option value="publicationType">{{ t('library', 'Publication type') }}</option><option value="subtitle">{{ t('library', 'Subtitle') }}</option><option value="creators">{{ t('library', 'Source author credits') }}</option><option value="publication">{{ t('library', 'Publication / periodical') }}</option><option value="series">{{ t('library', 'Source series name') }}</option><option value="seriesNumber">{{ t('library', 'Source part in series') }}</option><option value="genre">{{ t('library', 'Source genre') }}</option><option value="publicationDate">{{ t('library', 'Publication date') }}</option><option value="language">{{ t('library', 'Language') }}</option><option value="publisher">{{ t('library', 'Publisher') }}</option><option value="subjects">{{ t('library', 'Subjects') }}</option><option value="classifications">{{ t('library', 'Classifications') }}</option></select></label><label><span>{{ t('library', 'Value') }}</span><input type="text" name="bulkEditValue" :placeholder="t('library', 'magazine, de, photography…')" autocomplete="off"></label><button type="submit" class="button secondary" :title="t('library', 'Preview first, then apply from the review page.')">{{ t('library', 'Preview edit') }}</button></form>
           <form v-if="selectedBatchAction === 'covers'" method="post" :action="batchCoverRefreshUrl" class="library-batch-action-card library-batch-cover-refresh-form"><input type="hidden" name="requesttoken" :value="requestToken"><input v-for="filter in batchHiddenFilters" :key="`cover-${filter.key}`" type="hidden" :name="filter.key" :value="filter.value"><button type="submit" class="button secondary" :title="t('library', 'Batch actions for selected publications')">{{ t('library', 'Fresh covers') }}</button></form>
-        <button type="button" class="button secondary" @click="selectedBatchAction = ''">{{ t('library', 'Cancel') }}</button>
-      </div>
+        <button type="button" class="button secondary" @click="switchBatchAction('')">{{ t('library', 'Cancel') }}</button>
     </section>
 
 
@@ -4826,6 +4954,10 @@ async function toggleStar(item, event) {
   margin: 0.35rem 0;
 }
 
+.library-selection-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+.library-selection-tools summary { cursor: pointer; }
+.library-selection-permissions { flex-basis: 100%; margin: 0; }
+.library-folder-rescan { margin-block: 0.35rem; }
 .library-catalogue-status-row .library-filter-result-summary,
 .library-catalogue-status-row .library-pagination {
   margin: 0;

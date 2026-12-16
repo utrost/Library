@@ -2,7 +2,7 @@
 import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
 import { generateUrl } from '@nextcloud/router'
 import { t } from '@nextcloud/l10n'
-const props=defineProps({filters:Object,ids:Array,initialRun:String,initialItem:Number,initialFormat:String,namingRun:String,requestToken:String})
+const props=defineProps({filters:Object,ids:Array,initialRun:String,initialItem:Number,initialFormat:String,namingRun:String,requestToken:String,lockedScope:Boolean})
 const emit=defineEmits(['close'])
 const available=ref([]), fields=ref([]), history=ref([]), run=ref(null), busy=ref(false), error=ref('')
 const legacyFields=ref({})
@@ -56,7 +56,7 @@ function toggleLegacyField(item,field,on) {
 function open(id){page.value=1;status.value='';destinations.value=[];act('show',{id})}
 function showBatch(){focusItem.value=0;pageTo(1)}
 function list(){focusItem.value=0;run.value=null;page.value=1;status.value='';destinations.value=[];act('list')}
-function preview(){act('preview',{selection:{fields:fields.value,namingRun:props.namingRun||'',ids:checked.value?props.ids:null}})}
+function preview(){act('preview',{selection:{fields:fields.value,namingRun:props.namingRun||'',ids:(props.lockedScope ? props.ids?.length : checked.value) ? props.ids : null}})}
 function pageTo(n){page.value=n;act('show')}
 onMounted(() => props.initialRun ? open(props.initialRun) : list());onBeforeUnmount(()=>{closed=true;clearTimeout(timer)})
 </script>
@@ -64,11 +64,12 @@ onMounted(() => props.initialRun ? open(props.initialRun) : list());onBeforeUnmo
   <section class="library-naming">
     <button @click="emit('close')">{{tr('Back to results')}}</button>
     <h2>{{tr('Sync metadata to files')}}</h2>
+    <slot name="scope" />
     <p v-if="error" role="alert">{{ label(error) }}</p>
     <template v-if="!run">
       <p v-if="namingRun">{{tr('Preview the fields actually changed by this naming run for each book.')}}</p>
       <template v-else>
-        <label v-if="ids?.length"><input type="checkbox" v-model="checked"> {{tr('Limit to checked books')}} ({{ids.length}})</label>
+        <label v-if="ids?.length && !lockedScope"><input type="checkbox" v-model="checked"> {{tr('Limit to checked books')}} ({{ids.length}})</label>
         <fieldset><legend>{{tr('Fields to sync')}}</legend>
           <label v-for="field in available" :key="field"><input type="checkbox" :value="field" v-model="fields"> {{label(field)}} </label>
         </fieldset>
