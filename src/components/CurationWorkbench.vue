@@ -14,19 +14,23 @@ import MetadataValuePicker from './MetadataValuePicker.vue'
 const props = defineProps({ requestToken: String, itemIds: { type: Array, default: () => [] }, subjectScope: { type: String, default: null }, scopeSummary: { type: Array, default: () => [] }, matchedCount: Number })
 const emit = defineEmits(['close', 'lookup', 'changed', 'file'])
 const initial = readCurationContext()
-const addingSubjects = props.subjectScope !== null
+const editingSubjects = props.subjectScope !== null
 const scope = ref(props.itemIds.length ? 'selected' : 'matching')
 let resuming = new URLSearchParams(window.location.search).get('resumeIncoming') === '1'
 const day = ref(initial.day), rootId = ref(initial.rootId), roots = ref([])
-const tab = ref((addingSubjects || props.itemIds.length) && !new URLSearchParams(window.location.search).has('curationTab') ? 'jobs' : initial.tab)
+const tab = ref((editingSubjects || props.itemIds.length) && !new URLSearchParams(window.location.search).has('curationTab') ? 'jobs' : initial.tab)
 const filter = ref(initial.filter), inbox = ref([]), next = ref(null), before = ref(initial.before), pages = ref(initial.pages), selected = ref(initial.selected), jobs = ref([]), job = ref(null), busy = ref(false), error = ref(''), notice = ref(''), scanned = ref(0)
-const field = ref(addingSubjects ? 'subjects' : 'authors'), mode = ref('add'), entities = ref([]), value = ref(''), requestId = ref('')
+const field = ref(editingSubjects ? 'subjects' : 'authors'), mode = ref('add'), entities = ref([]), value = ref(''), replacement = ref(''), requestId = ref('')
 const root = generateUrl('/apps/library/')
 const ids = computed(() => props.itemIds.length ? props.itemIds : selected.value)
 const entityField = computed(() => ['authors', 'series', 'genres'].includes(field.value))
 const fieldLabels = { subjects: t('library', 'Subjects'), authors: t('library', 'Authors'), genres: t('library', 'Genres'), series: t('library', 'Series'), part: t('library', 'Part in series'), language: t('library', 'Language'), publisher: t('library', 'Publisher') }
 const availableFields = Object.fromEntries(Object.entries(fieldLabels).filter(([key]) => key !== 'genres'))
-const statuses = { preparing: t('library', 'Preparing review'), review: t('library', 'Ready for review'), applying: t('library', 'Applying…'), complete: t('library', 'Complete'), paused: t('library', 'Paused'), cancelled: t('library', 'Cancelled'), undoing: t('library', 'Undoing…'), undone: t('library', 'Undone'), failed: t('library', 'Failed'), ready: t('library', 'Ready'), applied: t('library', 'Applied'), conflict: t('library', 'Changed or unavailable'), undo_conflict: t('library', 'Undo blocked by later changes'), skipped: t('library', 'Skipped'), unchanged: t('library', 'Already has these subjects') }
+const subjectModes = { add: t('library', 'Add'), remove: t('library', 'Remove'), replace: t('library', 'Replace') }
+const canReviewSubjects = computed(() => !!value.value.trim()
+  && (mode.value !== 'replace' || (!!replacement.value.trim() && value.value !== replacement.value))
+  && ((editingSubjects && scope.value === 'matching') || ids.value.length > 0))
+const statuses = { preparing: t('library', 'Preparing review'), review: t('library', 'Ready for review'), applying: t('library', 'Applying…'), complete: t('library', 'Complete'), paused: t('library', 'Paused'), cancelled: t('library', 'Cancelled'), undoing: t('library', 'Undoing…'), undone: t('library', 'Undone'), failed: t('library', 'Failed'), ready: t('library', 'Ready'), applied: t('library', 'Applied'), conflict: t('library', 'Changed or unavailable'), undo_conflict: t('library', 'Undo blocked by later changes'), skipped: t('library', 'Skipped'), unchanged: t('library', 'Unchanged') }
 const rowErrors = { series_required: t('library', 'Assign a series before setting its part.'), unavailable_or_invalid: t('library', 'This book is unavailable or cannot accept the proposed change.'), changed_or_unavailable: t('library', 'The book or its file changed after review. Prepare a new review to continue.') }
 const initialUrl = new URL(window.location.href)
 if (initialUrl.searchParams.get('reviewFinished') === '1') {
@@ -75,17 +79,18 @@ function loadJob(id, page = 1) { return run(async (signal, token) => { const dat
 function start() { return run(async (signal, token) => {
   if (!requestId.value) requestId.value = Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, '0')).join('')
   const spec = { field: field.value, mode: mode.value, value: entityField.value ? (field.value === 'series' ? entities.value[0]?.id ?? null : entities.value.map(v => v.id)) : value.value }
-  const data = addingSubjects || field.value === 'subjects'
+  const data = editingSubjects || field.value === 'subjects'
     ? await createSubjectJob(signal)
     : await curationRequest('/jobs/create', props.requestToken, { ids: ids.value, spec, requestId: requestId.value }, signal)
   if (token !== generation) return; job.value = data; requestId.value = ''; tab.value = 'jobs'
 }) }
 async function createSubjectJob(signal) {
-  const subjectSelection = addingSubjects ? scope.value : 'selected'
+  const subjectSelection = editingSubjects ? scope.value : 'selected'
+  const values = mode.value === 'replace' ? [value.value, replacement.value] : value.value.split('\n').filter(Boolean)
   const response = await fetch(`${generateUrl('/apps/library/catalogue/subjects/add')}?${props.subjectScope || ''}`, {
     method: 'POST', credentials: 'same-origin', signal,
     headers: { 'Content-Type': 'application/json', Accept: 'application/json', requesttoken: props.requestToken },
-    body: JSON.stringify({ scope: subjectSelection, ids: subjectSelection === 'selected' ? ids.value : [], values: value.value.split('\n').filter(Boolean), requestId: requestId.value }),
+    body: JSON.stringify({ scope: subjectSelection, ids: subjectSelection === 'selected' ? ids.value : [], mode: mode.value, values, requestId: requestId.value }),
   })
   const data = await response.json()
   if (!response.ok) {
@@ -148,15 +153,20 @@ function comparison(row, after, key = job.value.spec.field) {
   if (Array.isArray(raw)) return raw.map(entry => entityFieldFor(key) ? names[key]?.[entry] || `#${entry}` : entry).join('; ')
   return key === 'series' ? names.series?.[raw] || (raw ? `#${raw}` : '') : String(raw ?? '')
 }
+function rowStatus(status) {
+  return status === 'unchanged' && job.value.spec.field === 'subjects' && job.value.spec.mode === 'add'
+    ? t('library', 'Already has these subjects') : statuses[status]
+}
 const entityFieldFor = key => ['authors', 'genres', 'series'].includes(key)
-watch(field, () => { entities.value = []; value.value = ''; mode.value = ['authors', 'genres'].includes(field.value) ? 'add' : 'set'; requestId.value = '' })
-watch([mode, value, entities, scope], () => { requestId.value = '' }, { deep: true })
+watch(field, () => { entities.value = []; value.value = ''; mode.value = ['authors', 'genres', 'subjects'].includes(field.value) ? 'add' : 'set'; requestId.value = '' })
+watch(mode, () => { if (field.value === 'subjects') { value.value = ''; replacement.value = '' } })
+watch([mode, value, replacement, entities, scope], () => { requestId.value = '' }, { deep: true })
 onMounted(() => { if (tab.value === 'jobs' && initial.job) loadJob(initial.job, initial.page); else tab.value === 'inbox' ? loadInbox(before.value) : loadJobs() })
 </script>
 <template>
   <main class="library-panel curation">
-    <header><h2>{{ addingSubjects ? t('library', 'Add subjects') : t('library', 'Review and organise') }}</h2><button type="button" @click="emit('close')">{{ t('library', 'Back to Library') }}</button></header>
-    <nav v-if="!addingSubjects" :aria-label="t('library', 'Review sections')"><button type="button" :aria-pressed="tab === 'inbox'" :disabled="busy" @click="switchTab('inbox')">{{ t('library', 'Incoming books') }}</button><button type="button" :aria-pressed="tab === 'jobs'" :disabled="busy" @click="switchTab('jobs')">{{ t('library', 'Organisation jobs') }}</button></nav>
+    <header><h2>{{ editingSubjects ? t('library', 'Edit subjects') : t('library', 'Review and organise') }}</h2><button type="button" @click="emit('close')">{{ t('library', 'Back to Library') }}</button></header>
+    <nav v-if="!editingSubjects" :aria-label="t('library', 'Review sections')"><button type="button" :aria-pressed="tab === 'inbox'" :disabled="busy" @click="switchTab('inbox')">{{ t('library', 'Incoming books') }}</button><button type="button" :aria-pressed="tab === 'jobs'" :disabled="busy" @click="switchTab('jobs')">{{ t('library', 'Organisation jobs') }}</button></nav>
     <p v-if="busy" role="status">{{ t('library', 'Updating…') }}</p><p v-if="notice" role="status">{{ notice }}</p><p v-if="error" role="alert">{{ error }} <button type="button" :disabled="busy" @click="job ? loadJob(job.id, job.page) : switchTab(tab)">{{ t('library', 'Retry') }}</button></p>
     <section v-if="tab === 'inbox'">
       <p>{{ t('library', 'Newest books first. Mark reviewed books Done. Changed metadata returns a book to review.') }}</p>
@@ -188,8 +198,8 @@ onMounted(() => { if (tab.value === 'jobs' && initial.job) loadJob(initial.job, 
       <div v-if="selected.length"><p role="status">{{ n('library', '%n book selected', '%n books selected', selected.length) }}</p><button type="button" :disabled="busy" @click="lookup">{{ t('library', 'Find book details') }}</button><button type="button" @click="switchTab('jobs')">{{ t('library', 'Organise selected books') }}</button></div>
     </section>
     <section v-else>
-      <form v-if="(addingSubjects || ids.length) && !job" @submit.prevent="start">
-        <fieldset v-if="addingSubjects">
+      <form v-if="(editingSubjects || ids.length) && !job" @submit.prevent="start">
+        <fieldset v-if="editingSubjects">
           <legend>{{ t('library', 'Publications to update') }}</legend>
           <label><input v-model="scope" type="radio" value="selected" :disabled="busy || !ids.length">{{ n('library', '%n book selected', '%n books selected', ids.length) }}</label>
           <label><input v-model="scope" type="radio" value="matching" :disabled="busy">{{ matchedCount == null ? t('library', 'All matching publications') : t('library', 'All matching publications ({count})', { count: matchedCount }) }}</label>
@@ -202,18 +212,23 @@ onMounted(() => { if (tab.value === 'jobs' && initial.job) loadJob(initial.job, 
           </ul>
         </fieldset>
         <h3 v-else>{{ n('library', '%n book selected', '%n books selected', ids.length) }}</h3>
-        <label v-if="!addingSubjects">{{ t('library', 'Field') }}<select :aria-label="t('library', 'Field')" v-model="field" :disabled="busy"><option v-for="(label, key) in availableFields" :key="key" :value="key">{{ label }}</option></select></label>
+        <label v-if="!editingSubjects">{{ t('library', 'Field') }}<select :aria-label="t('library', 'Field')" v-model="field" :disabled="busy"><option v-for="(label, key) in availableFields" :key="key" :value="key">{{ label }}</option></select></label>
         <label v-if="field === 'authors'">{{ t('library', 'Change') }}<select :aria-label="t('library', 'Change')" v-model="mode" :disabled="busy"><option value="add">{{ t('library', 'Add') }}</option><option value="remove">{{ t('library', 'Remove') }}</option><option value="set">{{ t('library', 'Replace all') }}</option></select></label>
         <CurationEntityPicker v-if="entityField" v-model="entities" :kind="field" :disabled="busy" />
-        <MetadataValuePicker v-else-if="field === 'subjects'" v-model="value" kind="subject" :disabled="busy" />
+        <template v-else-if="field === 'subjects'">
+          <label>{{ t('library', 'Change') }}<select v-model="mode" :disabled="busy"><option v-for="(label, key) in subjectModes" :key="key" :value="key">{{ label }}</option></select></label>
+          <MetadataValuePicker :key="mode" v-model="value" kind="subject" :disabled="busy" :single="mode === 'replace'"
+            :recorded-subject="mode !== 'add'" :field-label="mode === 'replace' ? t('library', 'Subject to replace') : mode === 'remove' ? t('library', 'Subjects to remove') : undefined" />
+          <MetadataValuePicker v-if="mode === 'replace'" v-model="replacement" kind="subject" :disabled="busy" single :field-label="t('library', 'Replacement subject')" />
+        </template>
         <label v-else>{{ t('library', 'New value') }}<input v-model="value" :disabled="busy" :maxlength="field === 'part' ? 64 : 255"></label>
         <p v-if="field !== 'subjects'">{{ t('library', 'Empty replacement values clear the selected field. Files stay unchanged. Review the prepared rows before applying.') }}</p>
-        <button type="submit" class="primary" :disabled="busy || (field === 'subjects' ? !value.trim() || ((!addingSubjects || scope === 'selected') && !ids.length) : mode !== 'set' && !entities.length)">{{ t('library', 'Prepare review') }}</button>
+        <button type="submit" class="primary" :disabled="busy || (field === 'subjects' ? !canReviewSubjects : mode !== 'set' && !entities.length)">{{ t('library', 'Prepare review') }}</button>
       </form>
       <template v-if="job">
-        <h3>{{ fieldLabels[job.spec.field] }} · {{ statuses[job.status] }}</h3><p>{{ job.prepared }} / {{ job.count }} · {{ t('library', 'Receipts available until') }} {{ new Date(job.expiresAt * 1000).toLocaleDateString() }}</p>
+        <h3>{{ fieldLabels[job.spec.field] }}<template v-if="job.spec.field === 'subjects'"> · {{ subjectModes[job.spec.mode] }}</template> · {{ statuses[job.status] }}</h3><p>{{ job.prepared }} / {{ job.count }} · {{ t('library', 'Receipts available until') }} {{ new Date(job.expiresAt * 1000).toLocaleDateString() }}</p>
         <p v-if="['preparing', 'applying', 'undoing'].includes(job.status)" role="status">{{ t('library', 'The background worker continues while you leave this page. Updates appear automatically.') }}</p>
-        <p v-for="count in job.counts" :key="count.status">{{ statuses[count.status] }}: {{ count.n }}</p>
+        <p v-for="count in job.counts" :key="count.status">{{ rowStatus(count.status) }}: {{ count.n }}</p>
         <div class="actions"><button v-if="['preparing', 'applying'].includes(job.status)" type="button" :disabled="busy" @click="control('pause')">{{ t('library', 'Pause') }}</button><button v-if="['paused', 'failed'].includes(job.status)" type="button" :disabled="busy" @click="control('resume')">{{ t('library', 'Resume') }}</button><button v-if="!['complete', 'undone', 'cancelled'].includes(job.status)" type="button" :disabled="busy" @click="control('cancel')">{{ t('library', 'Cancel job') }}</button><button v-if="['complete', 'cancelled'].includes(job.status) && job.counts.some(row => row.status === 'applied' && Number(row.n) > 0)" type="button" :disabled="busy" @click="control('undo')">{{ t('library', 'Undo') }}</button><button v-if="['complete', 'cancelled', 'undone', 'review'].includes(job.status)" type="button" :disabled="busy" @click="control('delete')">{{ t('library', 'Delete job') }}</button><button type="button" :disabled="busy" @click="allJobs">{{ t('library', 'All jobs') }}</button></div>
         <p v-if="['complete','cancelled','undone'].includes(job.status)">{{ t('library', 'Books changed: {count}', { count: job.counts.filter(row => ['applied','undo_conflict'].includes(row.status)).reduce((sum,row) => sum + Number(row.n), 0) }) }}
           <a href="#organisation-receipt">{{ t('library', 'View receipt') }}</a>
@@ -224,13 +239,13 @@ onMounted(() => { if (tab.value === 'jobs' && initial.job) loadJob(initial.job, 
             <strong>{{ fieldLabels.part }}</strong>
             <FieldChange :before="comparison(row, false, 'part')" :after="comparison(row, true, 'part')" />
           </template>
-        </template><span v-else>—</span></td><td role="cell"><span class="mobile-label" aria-hidden="true">{{ t('library', 'Status') }}</span>{{ statuses[row.status] }}<p v-if="row.undoFields">{{ undoConflictText(row.title, row.undoFields, fieldLabels) }}</p><p v-else-if="row.error">{{ rowErrors[row.error] || t('library', 'Could not complete the operation. Check your input and try again.') }}</p> <button v-if="job.status === 'review' && ['ready', 'skipped'].includes(row.status)" type="button" :disabled="busy" @click="control(row.status === 'ready' ? 'skip' : 'include', row.id)">{{ row.status === 'ready' ? t('library', 'Skip') : t('library', 'Include') }}</button></td></tr></tbody></table></div>
+        </template><span v-else>—</span></td><td role="cell"><span class="mobile-label" aria-hidden="true">{{ t('library', 'Status') }}</span>{{ rowStatus(row.status) }}<p v-if="row.undoFields">{{ undoConflictText(row.title, row.undoFields, fieldLabels) }}</p><p v-else-if="row.error">{{ rowErrors[row.error] || t('library', 'Could not complete the operation. Check your input and try again.') }}</p> <button v-if="job.status === 'review' && ['ready', 'skipped'].includes(row.status)" type="button" :disabled="busy" @click="control(row.status === 'ready' ? 'skip' : 'include', row.id)">{{ row.status === 'ready' ? t('library', 'Skip') : t('library', 'Include') }}</button></td></tr></tbody></table></div>
         <button v-if="job.status === 'review'" type="button" :disabled="busy" @click="control('approve')">{{ t('library', 'Apply reviewed changes') }}</button>
         <nav :aria-label="t('library', 'Pagination')"><button :disabled="busy || job.page === 1" @click="loadJob(job.id, job.page - 1)">{{ t('library', 'Previous') }}</button><span>{{ t('library', 'Page') }} {{ job.page }}</span><button :disabled="busy || !job.hasNext" @click="loadJob(job.id, job.page + 1)">{{ t('library', 'Next') }}</button></nav>
       </template>
       <ul v-else><li v-for="row in jobs" :key="row.id"><button type="button" :disabled="busy" @click="loadJob(row.id)">{{ new Date(row.created_at * 1000).toLocaleString() }} · {{ statuses[row.status] }}</button></li></ul>
     </section>
-    <CurationArchives v-if="!addingSubjects" id="library-curation-archives" :request-token="requestToken" />
+    <CurationArchives v-if="!editingSubjects" id="library-curation-archives" :request-token="requestToken" />
   </main>
 </template>
 <style scoped>

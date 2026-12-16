@@ -32,9 +32,9 @@ use OCA\Library\Http\ReviewQueryPolicy;
 use Throwable;
 
 class PageController extends Controller {
-    private const APP_VERSION = '0.6.0-rc.17';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-6-0-rc-17-comic-vine-v47';
-    public const VUE_STYLE_ASSET = 'library-vue-0-6-0-rc-17-comic-vine-v47';
+    private const APP_VERSION = '0.6.0-rc.18';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-6-0-rc-18-comic-vine-v47';
+    public const VUE_STYLE_ASSET = 'library-vue-0-6-0-rc-18-comic-vine-v47';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -368,6 +368,7 @@ class PageController extends Controller {
         $scope = $this->request->getParam('scope');
         $ids = $this->request->getParam('ids', []);
         $values = $this->request->getParam('values', []);
+        $mode = $this->request->getParam('mode', 'add');
         $requestId = $this->request->getParam('requestId', '');
         if (!in_array($scope, ['selected', 'matching'], true) || !is_array($ids) || !is_array($values) || !is_string($requestId)) {
             return new JSONResponse(['error' => 'invalid_selection'], 400);
@@ -377,7 +378,7 @@ class PageController extends Controller {
         if ($filters['tag'] !== '') $filters['taggedFileIds'] = $this->fileTagService->fileIdsForExactVisibleTag($filters['tag']);
         try {
             $job = \OCP\Server::get(\OCA\Library\Service\CurationJobService::class)->create(
-                $uid, $ids, ['field' => 'subjects', 'mode' => 'add', 'value' => $values], $requestId, $scope === 'matching' ? $filters : null,
+                $uid, $ids, ['field' => 'subjects', 'mode' => $mode, 'value' => $values], $requestId, $scope === 'matching' ? $filters : null,
             );
             return new JSONResponse($job, 200, ['Cache-Control' => 'private, no-store']);
         } catch (\OCA\Library\Exception\BatchLimitExceededException) {

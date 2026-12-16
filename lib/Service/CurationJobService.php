@@ -55,16 +55,22 @@ final class CurationJobService {
 
     private function validate(array $spec): array {
         $field=$spec['field'] ?? ''; $mode=$spec['mode'] ?? 'set';$value=$spec['value'] ?? null;
-        if (!in_array($field,['authors','genres','series','part','language','publisher','subjects'],true) || !in_array($mode,['set','add','remove'],true)) throw new \InvalidArgumentException('invalid_change');
+        if (!in_array($field,['authors','genres','series','part','language','publisher','subjects'],true) || ($field !== 'subjects' && !in_array($mode,['set','add','remove'],true))) throw new \InvalidArgumentException('invalid_change');
         if ($field === 'subjects') {
-            if ($mode !== 'add' || !is_array($value) || !array_is_list($value) || !$value || count($value) > 64) {
+            if (!in_array($mode, ['add', 'remove', 'replace'], true) || !is_array($value) || !array_is_list($value)
+                || !$value || count($value) > 64 || ($mode === 'replace' && count($value) !== 2)) {
                 throw new \InvalidArgumentException('invalid_value');
             }
             foreach ($value as $subject) {
                 if (!is_string($subject) || !mb_check_encoding($subject, 'UTF-8') || trim($subject) === ''
                     || mb_strlen(trim($subject)) > 255 || preg_match('/[\p{Cc}]/u', $subject)) throw new \InvalidArgumentException('invalid_value');
             }
-            $value = ItemMetadata::normalizeMultiValueField($value);
+            if ($mode === 'replace') {
+                $value = array_map('trim', $value);
+                if ($value[0] === $value[1]) throw new \InvalidArgumentException('invalid_value');
+            } else {
+                $value = ItemMetadata::normalizeMultiValueField($value);
+            }
         } elseif (in_array($field,['authors','genres'],true)) {
             if (!is_array($value) || !array_is_list($value) || count($value)>128 || (!$value && $mode!=='set')) throw new \InvalidArgumentException('invalid_entities');
             foreach ($value as $id) if (!is_int($id) || $id<1 || $id>2147483647) throw new \InvalidArgumentException('invalid_entities');
@@ -94,16 +100,32 @@ final class CurationJobService {
         elseif ($field==='series') { $links['series']=$value;if ($value===null || $value!==$beforeLinks['series']) $links['part']=''; }
         elseif ($field==='part') { if ($links['series']===null) throw new \DomainException('series_required');$links['part']=$value; }
         elseif ($field === 'subjects') {
-            $subjects = $item['subjects'];
-            foreach ($value as $subject) {
-                $equivalents = $this->valueMappings?->sourcesForSelection($uid, 'subject', $subject) ?? [$subject];
-                $folded = array_map('mb_strtolower', $equivalents);
-                if (!array_intersect($folded, array_map('mb_strtolower', $subjects))) $subjects[] = $equivalents[0];
-            }
-            $metadata['subjects'] = ItemMetadata::normalizeMultiValueField($subjects);
+            $metadata['subjects'] = $this->proposeSubjects($uid, $item['subjects'], $spec['mode'], $value);
         } else $metadata[$field]=$value;
         foreach ($beforeLinks as $key=>$v) $links['before'.ucfirst($key)]=$v;
         return ['metadata'=>$metadata,'links'=>$links,'before'=>$this->history->snapshot($item),'beforeSources'=>$item['fieldSources'] ?? [],'revision'=>$item['metadataRevision'],'fileId'=>$item['fileId'],'etag'=>$item['liveEtag'],'title'=>$item['title']];
+    }
+    private function proposeSubjects(string $uid, array $subjects, string $mode, array $values): array {
+        if ($mode === 'add') {
+            $folded = array_map('mb_strtolower', $subjects);
+            foreach ($values as $subject) {
+                $equivalents = $this->valueMappings?->sourcesForSelection($uid, 'subject', $subject) ?? [$subject];
+                if (!array_intersect(array_map('mb_strtolower', $equivalents), $folded)) {
+                    $subjects[] = $equivalents[0];
+                    $folded[] = mb_strtolower($equivalents[0]);
+                }
+            }
+        } else {
+            // Change the recorded labels even when discovery groups them under a broader topic or mapped name.
+            $remove = array_map('mb_strtolower', $mode === 'replace' ? [$values[0]] : $values);
+            $remaining = array_filter($subjects, static fn (string $subject): bool => !in_array(mb_strtolower($subject), $remove, true));
+            if ($mode === 'replace' && count($remaining) < count($subjects)
+                && !in_array(mb_strtolower($values[1]), array_map('mb_strtolower', $remaining), true)) {
+                $remaining[] = $values[1];
+            }
+            $subjects = $remaining;
+        }
+        return ItemMetadata::normalizeMultiValueField($subjects);
     }
     private function entityNames(string $uid,array $payload): array {
         $out=[];

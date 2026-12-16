@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0-rc.18
+
+- Edit subjects in bulk with reviewed Add, Remove and Replace operations for checked or matching publications.
+
 ## 0.6.0-rc.17
 
 - Open **Find book details** to search book providers or compare an owned comic on Comic Vine. File and reading-app commands are grouped under **More actions**.

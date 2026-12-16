@@ -140,6 +140,30 @@ if ($mode === 'verify') {
     echo "subject discovery, hierarchy, and legacy compatibility verified\n";
     exit;
 }
+if ($mode === 'verify-edit') {
+    $job = $jobs->show($uid, $argv[2] ?? '');
+    $status = $argv[3] ?? '';
+    $replace = $job['spec']['mode'] === 'replace';
+    need($job['status'] === $status, 'Edit job did not reach the expected status');
+    if ($status === 'complete') {
+        need(countState($job, 'applied') === ($replace ? 2 : 1), 'Edit job changed the wrong number of publications');
+    }
+    $first = $items->findItem($uid, $state['first']);
+    $third = $items->findItem($uid, $state['third']);
+    $expectedFirst = $replace && $status === 'complete' ? ['Chemistry', 'Darkroom photography'] : ['Darkroom photography', 'Photography'];
+    $expectedThird = $status === 'complete' ? ['Chemistry', 'Photographic chemistry'] : ['Chemistry', 'Photographic chemistry', 'Photography'];
+    need($first['subjects'] === $expectedFirst && $third['subjects'] === $expectedThird, 'Edit or Undo changed the wrong subjects');
+    need($items->findItem($uid, $state['second'])['subjects'] === ['Chemistry'], 'Edit changed a publication without the recorded label');
+    need($third['genre'] === 'Original source genre', 'Edit changed the source genre');
+    $legacy = Server::get(CatalogueQueryService::class)->queryCatalogue($uid, ['genreId' => (string)$state['genre']], ['limit' => 20])['items'];
+    need(array_map('intval', array_column($legacy, 'id')) === [$state['third']], 'Edit changed the curated genre');
+    foreach ([$first, $third] as $book) {
+        $files = $rootFolder->getById((int)$book['fileId']);
+        need(hash('sha256', $files[0]->getContent()) === $state['hash'], 'Subject edits wrote to the source file');
+    }
+    echo "subjects, other metadata, and source bytes verified\n";
+    exit;
+}
 if ($mode === 'verify-bulk') {
     $id = $argv[2] ?? '';
     $finished = $jobs->show($uid, $id);

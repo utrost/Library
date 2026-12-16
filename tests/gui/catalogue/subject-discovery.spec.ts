@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { login, requiredEnvironment } from '../fixtures/nextcloud'
 
 const fixturePath = process.env.PW_SUBJECT_FIXTURE
@@ -97,6 +97,88 @@ test('All publications can filter immediately and reports exact counts and subje
   await expect(bookLink(data.third)).toHaveCount(0)
 })
 
+async function prepareEdit(page: Page) {
+  const request = page.waitForResponse(response => response.url().includes('/catalogue/subjects/add') && response.request().method() === 'POST')
+  await page.getByRole('button', { name: 'Prepare review' }).click()
+  const response = await request
+  expect(response.status(), await response.text()).toBe(200)
+  const job = await response.json()
+  advance('advance', job.id, 'review')
+  await expect(page.getByRole('heading', { name: /Ready for review/ })).toBeVisible({ timeout: 12_000 })
+  return job
+}
+
+async function applyOrUndo(page: Page, id: string, label: string, status: 'complete' | 'undone') {
+  await page.getByRole('button', { name: label, exact: true }).click()
+  const request = page.waitForResponse(response => response.url().includes('/control') && response.request().method() === 'POST')
+  await page.getByRole('dialog').getByRole('button', { name: label, exact: true }).click()
+  expect((await request).status()).toBe(200)
+  advance('advance', id, status)
+  await expect(page.getByRole('heading', { name: new RegExp(status, 'i') })).toBeVisible({ timeout: 12_000 })
+}
+
+test('replacing one subject on checked publications merges a duplicate and supports Undo', { tag: '@dedicated-fixture' }, async ({ page }) => {
+  test.setTimeout(120_000)
+  const data = fixture()
+  await login(page)
+  await page.goto('/apps/library/?' + new URLSearchParams({ folder: data.folder, q: 'Foto und Labor', limit: '50' }))
+  for (const id of [data.first, data.second, data.third]) {
+    const card = page.locator('.library-cover-card').filter({ has: page.locator(`[id="library-card-title-${id}"]`) })
+    await card.getByRole('checkbox', { name: /^Select publication:/ }).check()
+  }
+  await page.getByRole('button', { name: 'Folder actions' }).click()
+  await page.getByRole('menuitem', { name: 'Edit subjects…', exact: true }).click()
+  await expect(page.getByRole('radio', { name: '3 books selected' })).toBeChecked()
+  const change = page.getByRole('combobox', { name: 'Change', exact: true })
+  await expect(change).toHaveValue('add')
+  await change.selectOption('replace')
+  const replace = page.getByRole('combobox', { name: 'Subject to replace' })
+  await replace.fill('Photography')
+  await page.getByRole('option', { name: 'Photography', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Prepare review' })).toBeDisabled()
+  await page.getByRole('combobox', { name: 'Replacement subject' }).fill('Chemistry')
+  await page.getByRole('option', { name: 'Chemistry', exact: true }).click()
+
+  const job = await prepareEdit(page)
+  expect(job.count).toBe(3)
+  await expect(page.getByText('Ready: 2', { exact: true })).toBeVisible()
+  await expect(page.getByText('Unchanged: 1', { exact: true })).toBeVisible()
+  const third = page.getByRole('row').filter({ has: page.locator(`a[href*="details=${data.third}"]`) })
+  await expect(third).toContainText('Chemistry; Photographic chemistry; Photography')
+  await expect(third).toContainText('Chemistry; Photographic chemistry')
+  await applyOrUndo(page, job.id, 'Apply reviewed changes', 'complete')
+  expect(advance('verify-edit', job.id, 'complete')).toContain('subjects, other metadata, and source bytes verified')
+  await applyOrUndo(page, job.id, 'Undo', 'undone')
+  expect(advance('verify-edit', job.id, 'undone')).toContain('subjects, other metadata, and source bytes verified')
+})
+
+test('removing a recorded subject from matching results leaves aliases and narrower subjects alone', { tag: '@dedicated-fixture' }, async ({ page }) => {
+  test.setTimeout(120_000)
+  const data = fixture()
+  await login(page)
+  await page.goto('/apps/library/?' + new URLSearchParams({ folder: data.folder, subject: 'Photography', limit: '2' }))
+  await expect(page.locator('.library-cover-card')).toHaveCount(2)
+  await page.getByRole('button', { name: 'Folder actions' }).click()
+  await page.getByRole('menuitem', { name: 'Edit subjects…', exact: true }).click()
+  await expect(page.getByRole('radio', { name: /All matching publications/ })).toBeChecked()
+  await page.getByRole('combobox', { name: 'Change', exact: true }).selectOption('remove')
+  await page.getByRole('combobox', { name: 'Subjects to remove' }).fill('Photography')
+  await page.getByRole('option', { name: 'Photography', exact: true }).click()
+
+  const job = await prepareEdit(page)
+  expect(job.count).toBe(4)
+  await expect(page.getByText('Ready: 2', { exact: true })).toBeVisible()
+  await expect(page.getByText('Unchanged: 2', { exact: true })).toBeVisible()
+  await expect(page.getByRole('row').filter({ hasText: 'Fotografie' })).toContainText('Unchanged')
+  const first = page.getByRole('row').filter({ has: page.locator(`a[href*="details=${data.first}"]`) })
+  await first.getByRole('button', { name: 'Skip', exact: true }).click()
+  await expect(first).toContainText('Skipped')
+  await applyOrUndo(page, job.id, 'Apply reviewed changes', 'complete')
+  expect(advance('verify-edit', job.id, 'complete')).toContain('subjects, other metadata, and source bytes verified')
+  await applyOrUndo(page, job.id, 'Undo', 'undone')
+  expect(advance('verify-edit', job.id, 'undone')).toContain('subjects, other metadata, and source bytes verified')
+})
+
 test('bulk add subjects applies the reviewed results across pages and supports conditional Undo', { tag: '@dedicated-fixture' }, async ({ page }) => {
   test.setTimeout(240_000)
   const data = fixture()
@@ -104,7 +186,7 @@ test('bulk add subjects applies the reviewed results across pages and supports c
   await page.goto('/apps/library/?' + new URLSearchParams({ folder: data.folder, q: 'Foto und Labor', limit: '50' }))
   await expect(page.locator('.library-cover-card')).toHaveCount(50)
   await page.getByRole('button', { name: 'Folder actions' }).click()
-  await page.getByRole('menuitem', { name: 'Add subjects…', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Edit subjects…', exact: true }).click()
   await expect(page.getByRole('radio', { name: /All matching publications/ })).toBeChecked()
   await expect(page.getByRole('list', { name: 'Active filters' })).toContainText('Foto und Labor')
   await page.getByRole('combobox', { name: 'Search subjects' }).fill('Darkroom photography')
