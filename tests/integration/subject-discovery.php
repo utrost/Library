@@ -60,7 +60,7 @@ if ($mode === 'seed') {
         $third => ['Photography', 'Chemistry', 'Photographic chemistry'],
         $fourth => ['Fotografie', 'Private taxonomy marker'],
         $fifth => ['Photographic chemistry'],
-        $hidden => ['Outside-shelf subject'],
+        $hidden => ['Outside-shelf subject', ...array_map(static fn(int $id): string => sprintf('Indexed subject %02d', $id), range(1, 60))],
     ] as $id => $subjects) {
         $book = $items->findItem($uid, $id);
         $items->updateItem($uid, $id, ['subjects' => $subjects, 'genre' => 'Original source genre'], $book['metadataRevision']);
@@ -100,6 +100,12 @@ if ($mode === 'verify') {
     $topic = Server::get(SubjectTopics::class);
     $catalogue = Server::get(CatalogueQueryService::class);
     $filters = ['folder' => $state['folder']];
+    $global = $catalogue->subjectDirectory($uid, [], '', 0);
+    need($global['order'] === 'name' && $global['nextOffset'] === 40 && count($global['subjects']) === 40, 'Global discovery did not page the subject index');
+    $next = $catalogue->subjectDirectory($uid, [], '', $global['nextOffset']);
+    need($next['subjects'] !== [] && $next['order'] === 'name', 'Second global subject page is unavailable');
+    $globalAlias = array_column($catalogue->subjectDirectory($uid, [], 'Fotografie', 0)['subjects'], 'count', 'label');
+    need($globalAlias === ['Photography' => 3], 'Global search did not count the canonical subject and its aliases together');
     $counts = array_column($catalogue->subjectDirectory($uid, $filters, 'Fotografie', 0)['subjects'], 'count', 'label');
     need(($counts['Photography'] ?? null) === 3 && !isset($counts['Fotografie']), 'The pre-existing indexed alias did not group or count');
     $topic->edit($uid, 'Photographic chemistry', 'Photography', false);
@@ -131,7 +137,8 @@ if ($mode === 'verify-bulk') {
     need(in_array('Darkroom photography', $changed['subjects'], true) && in_array('Chemistry', $changed['subjects'], true),
         'Bulk job replaced instead of appending the existing subjects');
     $untouched = $items->findItem($uid, $state['hidden']);
-    need($untouched['subjects'] === ['Outside-shelf subject'], 'Bulk job changed a publication outside the selected folder');
+    need(count($untouched['subjects']) === 61 && in_array('Outside-shelf subject', $untouched['subjects'], true)
+        && !in_array('Darkroom photography', $untouched['subjects'], true), 'Bulk job changed a publication outside the selected folder');
     $retry = $jobs->create($uid, [], ['field'=>'subjects','mode'=>'add','value'=>['Darkroom photography']], bin2hex(random_bytes(16)),
         ['folder'=>$state['folder'], 'q'=>'Foto und Labor']);
     $retry = jobUntil($jobs, $uid, $retry['id'], 'review');
