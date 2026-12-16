@@ -132,7 +132,7 @@ allowed_frontend_files = {
     "css/library-reader-v4.css", "js/library-reader-v5.js", "js/library-reader-return-v1.js",
     "css/style.css", "css/settings-workspace.css", "css/ui-contract.css", "css/dashboard.css", "js/library-dashboard.js", f"css/{vue_style_asset}.css",
     "js/library-help.js", "js/pdf-covers-v1.js", f"js/{vue_script_asset}.mjs",
-    "js/library-shell.js", "js/scan-progress-worker.js", "js/settings-operations.js", "js/background-jobs.js", "js/reading-apps.js", "js/reading-app-check-v1.js", "js/settings-folder-picker-dialog.js", "js/settings-workspace.js",
+    "js/library-shell.js", "js/scan-progress-worker.js", "js/settings-operations.js", "js/background-jobs.js", "js/provider-settings.js", "js/reading-apps.js", "js/reading-app-check-v1.js", "js/settings-folder-picker-dialog.js", "js/settings-workspace.js",
 }
 errors: list[str] = []
 with tarfile.open(archive, "r:gz") as tar:

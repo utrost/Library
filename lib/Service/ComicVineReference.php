@@ -33,9 +33,7 @@ final class ComicVineReference {
     }
 
     public function lookup(string $uid, string $series, int $run, string $number, int $offset): array {
-        if (!$this->enabled() || $uid === '') throw new \DomainException('disabled');
-        $key = $this->keys->get('comic-vine', $uid);
-        if (!is_string($key) || $key === '') throw new \DomainException('missing_key');
+        $key = $this->apiKey($uid);
         $issues = $run > 0;
         $term = trim($issues ? $number : $series);
         if ($run < 0 || $offset < 0 || $offset > 1000000 || $term === '' || !mb_check_encoding($term, 'UTF-8')
@@ -46,24 +44,11 @@ final class ComicVineReference {
             ? ['filter' => 'volume:' . $run . (preg_match('/[,:|]/', $term) ? '' : ',issue_number:' . $term), 'field_list' => 'id,name,volume,issue_number,cover_date,store_date,site_detail_url']
             : ['query' => $term, 'resources' => 'volume', 'field_list' => 'id,name,start_year,publisher,site_detail_url'];
         $query += ['format' => 'json', 'limit' => self::LIMIT, 'offset' => $offset];
-        $bucket = 'cv' . substr(hash_hmac('sha256', $resource, $key), 0, 20);
         $cacheKey = 'library-cv-' . hash_hmac('sha256', json_encode([$uid, $resource, $query], JSON_THROW_ON_ERROR), $key);
         $cached = json_decode((string)$this->cache->get($cacheKey), true);
         if (is_array($cached) && $cached['expires'] > time()) return $cached['page'];
 
-        // Nextcloud's HTTP timing profiler records the full query string when active.
-        $this->events->start('library:comicvine', 'Comic Vine lookup');
-        $this->events->end('library:comicvine');
-        foreach ($this->events->getEvents() as $event) {
-            if ($event->getId() === 'library:comicvine') throw new \RuntimeException('unavailable');
-        }
-        $this->quota->reserve($bucket);
-        try {
-            $data = $this->fetch($resource, $query + ['api_key' => $key]);
-        } catch (MetadataProviderRetryException $retry) {
-            $this->quota->backoff($bucket, $retry->retryAfter);
-            throw $retry;
-        }
+        $data = $this->request($resource, $query, $key, $resource);
         $rows = [];
         foreach (array_slice($data['results'], 0, self::LIMIT) as $entry) {
             if (!is_array($entry)) continue;
@@ -86,6 +71,35 @@ final class ComicVineReference {
         $page = ['rows' => $rows, 'next' => $count && $next <= 1000000 && $next < (int)$data['number_of_total_results'] ? $next : null];
         $this->cache->set($cacheKey, json_encode(['expires' => time() + 900, 'page' => $page], JSON_THROW_ON_ERROR), 900);
         return $page;
+    }
+
+    public function testConnection(string $uid): void {
+        $this->request('search', ['query'=>'Fantastic Four','resources'=>'volume','field_list'=>'id','format'=>'json','limit'=>1], $this->apiKey($uid), 'test');
+    }
+
+    private function apiKey(string $uid): string {
+        if (!$this->enabled() || $uid === '') throw new \DomainException('disabled');
+        $key = $this->keys->get('comic-vine', $uid);
+        if (!is_string($key) || $key === '') throw new \DomainException('missing_key');
+        return $key;
+    }
+
+    private function request(string $resource, array $query, #[\SensitiveParameter] string $key, string $operation): array {
+        // Nextcloud's HTTP timing profiler records the full query string when active.
+        $this->events->start('library:comicvine', 'Comic Vine lookup');
+        $this->events->end('library:comicvine');
+        foreach ($this->events->getEvents() as $event) {
+            if ($event->getId() === 'library:comicvine') throw new \RuntimeException('unavailable');
+        }
+        $bucket = 'cv' . substr(hash_hmac('sha256', $resource, $key), 0, 20);
+        return $this->quota->request($bucket, $operation, function () use ($resource, $query, $key, $bucket): array {
+            try {
+                return $this->fetch($resource, $query + ['api_key' => $key]);
+            } catch (MetadataProviderRetryException $retry) {
+                $this->quota->backoff($bucket, $retry->retryAfter);
+                throw $retry;
+            }
+        });
     }
 
     private static function field(array $record, string $name): string {
