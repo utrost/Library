@@ -193,7 +193,8 @@ if (($argv[1] ?? '') === 'verify-apply') {
         verify($preview['phase'] === 'review' && $preview['rows'][0]['destinations'][0]['after']['seriesNumber'] === ['2'], 'Sync this book includes the corrected issue number');
         $runs->command($uid, $run, 'approve', [$fixtureId.':cbz']);
         for ($step = 0; $step < 12 && $runs->detail($uid, $run, 1)['phase'] === 'applying'; $step++) $runs->advance($uid, $run);
-        verify(($runs->detail($uid, $run, 1)['counts']['applied'] ?? 0) === 1, 'reviewed CBZ write completed');
+        $result = $runs->detail($uid, $run, 1);
+        verify(($result['counts']['applied'] ?? 0) === 1, 'reviewed CBZ write completed ('.($result['rows'][0]['reason'] ?: $result['rows'][0]['status']).')');
         file_put_contents($local, $file->getContent());
         verify($zip->open($local) === true, 'reopen written comic');
         $metadata = simplexml_load_string($zip->getFromName('ComicInfo.xml'));
