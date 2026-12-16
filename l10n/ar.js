@@ -2143,7 +2143,9 @@ OC.L10N.register(
         "Bookmark page": "وضع إشارة مرجعية للصفحة",
         "Page bookmarked": "حُفظت إشارة الصفحة المرجعية",
         "Go to linked passage": "انتقل إلى المقطع المرتبط",
-        "Open web link": "فتح رابط الويب"
+        "Open web link": "فتح رابط الويب",
+        "Install the Library plugin on each KOReader device to sync highlights and notes in paired EPUBs.": "ثبّت إضافة المكتبة على كل جهاز يستخدم كو ريدر لمزامنة التمييز والملاحظات في كتب EPUB المقترنة.",
+        "Download KOReader annotation plugin": "نزّل إضافة التعليقات التوضيحية لكو ريدر"
     },
     "nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5);"
 );

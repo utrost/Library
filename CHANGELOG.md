@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0-rc.3
+
+- Sync highlights and notes both ways between the Library reader and the optional KOReader plugin for paired EPUBs. Concurrent annotation edits keep both versions.
+
 ## 0.6.0-rc.2
 
 - Search private annotations across books from Home, reopen a saved passage, and export matches as Markdown, CSV or JSON.

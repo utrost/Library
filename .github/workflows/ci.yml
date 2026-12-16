@@ -152,6 +152,26 @@ jobs:
         if: matrix.suite == 'shared-workspace'
         run: bash scripts/smoke-worker-queues.sh
 
+      - name: Verify EPUB annotations with two native KOReader profiles
+        if: matrix.suite == 'shared-workspace'
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          export LIBRARY_LISTS_WORK_DIR="$work/nextcloud"
+          export LIBRARY_LISTS_PREFIX=library-koreader-annotations
+          export LIBRARY_LISTS_DATABASE=mysql
+          export NC_VERSION=34.0.6
+          trap 'bash scripts/dev-lists-instance.sh stop; rm -rf "$work"' EXIT
+          archive=koreader-linux-x86_64-v2026.07.1.tar.xz
+          curl --fail --silent --show-error --location --retry 2 -o "$work/$archive" \
+            "https://github.com/koreader/koreader/releases/download/v2026.07.1/$archive"
+          echo "299aadb28147a25e9432ced1214ea444a4184393b5ae97cf42402c8a61b1a1b0  $work/$archive" | sha256sum --check
+          tar -xJf "$work/$archive" -C "$work"
+          export PW_KOREADER_RUNTIME="$work/lib/koreader"
+          bash scripts/dev-lists-instance.sh start
+          source "$LIBRARY_LISTS_WORK_DIR/$NC_VERSION.env"
+          bash scripts/smoke-koreader-annotations.sh
+
       - name: Upload Playwright diagnostics
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # reviewed=v7 source=https://github.com/actions/upload-artifact/releases/tag/v7
