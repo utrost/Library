@@ -450,6 +450,11 @@ final class ItemController extends Controller {
         foreach (['q', 'searchScope', 'type', 'publication', 'year', 'creator', 'format', 'tag', 'shelf', 'folder', 'status', 'workflowStatus', 'subject', 'classification', 'scannerConflicts', 'starred', 'recentlyOpened', 'markedForDeletion', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'sort'] as $key) {
             $filters[$key] = trim((string)$this->request->getParam($key, ''));
         }
+        $statistic = $this->request->getParam('statistic', '');
+        if ($statistic !== '') {
+            $filters['statistic'] = \OCA\Library\Service\LibraryStatisticsFilter::requestValue($statistic);
+            $filters['genreId'] = trim((string)$this->request->getParam('genreId', ''));
+        }
         if ($filters['sort'] === '') {
             $filters['sort'] = 'title';
         }
