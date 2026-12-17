@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace OCA\Library\Controller;
 
 use OCA\Library\AppInfo\Application;
+use OCA\Library\Service\CatalogueNameIndex;
+use OCA\Library\Service\CatalogueSearch;
 use OCA\Library\Service\ItemMetadata;
 use OCA\Library\Service\ComicVineReference;
 use OCA\Library\Reader\DefaultNextcloudFileProvider;
@@ -34,9 +36,9 @@ use OCA\Library\Http\ReviewQueryPolicy;
 use Throwable;
 
 class PageController extends Controller {
-    private const APP_VERSION = '0.6.1-rc.3';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-6-1-rc-3-comic-vine-apply-v50';
-    public const VUE_STYLE_ASSET = 'library-vue-0-6-1-rc-3-comic-vine-apply-v50';
+    private const APP_VERSION = '0.6.1-rc.4';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-6-1-rc-4-comic-vine-apply-v50';
+    public const VUE_STYLE_ASSET = 'library-vue-0-6-1-rc-4-comic-vine-apply-v50';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -419,19 +421,25 @@ class PageController extends Controller {
         if ($uid === '' || mb_strlen($term) < 2 || mb_strlen($term) > 180) return new JSONResponse(['titles' => []], 200, $headers);
         $filters = $this->catalogueFiltersFromRequest();
         if ($filters['tag'] !== '') $filters['taggedFileIds'] = $this->fileTagService->fileIdsForExactVisibleTag($filters['tag']);
+        $scope = $filters['searchScope'];
         $filters['q'] = '';
         $filters['searchScope'] = '';
         $filters['sort'] = 'title';
-        $pagination = ['limit' => 6, 'deferTotal' => true];
         $shared = $this->usesSharedCatalogue($uid, $filters);
-        $find = function (string $prefix) use ($filters, $uid, $pagination, $shared): array {
-            $filters['_titlePrefix'] = $prefix;
+        $grants = $shared ? $this->sharedGrants($uid) : [];
+        $find = function (array $criteria, int $limit) use ($filters, $uid, $grants, $shared): array {
+            $criteria = array_replace($filters, $criteria);
+            $pagination = ['limit' => $limit, 'deferTotal' => true];
             return ($shared
-                ? $this->shared->query($uid, $this->sharedGrants($uid), $filters, $pagination)
-                : $this->itemService->queryCatalogue($uid, $filters, $pagination, false))['items'];
+                ? $this->shared->query($uid, $grants, $criteria, $pagination)
+                : $this->itemService->queryCatalogue($uid, $criteria, $pagination, false))['items'];
         };
-        $books = $find($term);
-        if ($books === [] && mb_strlen($term) >= 5) $books = $find(mb_substr($term, 0, -1));
+        if ((string)$this->request->getParam('correction', '') === '1') {
+            $correction = $scope === 'author' ? '' : $this->titleCorrection($find, $term);
+            return new JSONResponse(['correction' => $correction], 200, $headers);
+        }
+        $books = $find(['_titlePrefix' => $term], 6);
+        if ($books === [] && mb_strlen($term) >= 5) $books = $find(['_titlePrefix' => mb_substr($term, 0, -1)], 6);
         $titles = array_map(fn(array $book): array => [
             'id' => $book['id'],
             'title' => $book['title'],
@@ -441,6 +449,27 @@ class PageController extends Controller {
             'url' => $book['detailsUrl'] ?? ($this->urlGenerator->linkToRoute('library.page.index') . '?details=' . $book['id']),
         ], $books);
         return new JSONResponse(['titles' => $titles], 200, $headers);
+    }
+
+    private function titleCorrection(callable $find, string $query): string {
+        $terms = CatalogueNameIndex::terms($query);
+        if ($terms === [] || count($terms) > 5) return '';
+
+        if (mb_strlen($terms[0]) >= 4) {
+            $books = $find(['_titlePrefix' => mb_substr($terms[0], 0, 3)], 24);
+            $correction = CatalogueSearch::correctedTitle($books, $terms);
+            if ($correction !== '') return $correction;
+        }
+        if (count($terms) === 1) return '';
+
+        $anchors = array_filter($terms, static fn(string $word): bool => mb_strlen($word) >= 4);
+        usort($anchors, static fn(string $a, string $b): int => mb_strlen($b) <=> mb_strlen($a));
+        foreach (array_slice($anchors, 0, 2) as $anchor) {
+            $books = $find(['q' => $anchor, 'searchScope' => 'title'], 24);
+            $correction = CatalogueSearch::correctedTitle($books, $terms);
+            if ($correction !== '') return $correction;
+        }
+        return '';
     }
 
     #[NoAdminRequired]
@@ -931,9 +960,10 @@ class PageController extends Controller {
         $items = array_map(static function (array $item) use ($ownedItems, $query, $activeFilters): array {
             $projected = !empty($item['shared']) ? $item : $ownedItems[$item['id']];
             if ($query !== '' && !in_array($activeFilters['searchScope'], ['title', 'author'], true)) {
-                $projected['searchMatch'] = \OCA\Library\Service\CatalogueSearch::matchField(
+                $projected['searchMatch'] = CatalogueSearch::matchField(
                     $item, $query, $activeFilters['searchScope'] === 'title_description',
                 );
+                $projected['searchExcerpt'] = CatalogueSearch::matchExcerpt($item, $query, $projected['searchMatch']);
             }
             return $projected;
         }, $items);

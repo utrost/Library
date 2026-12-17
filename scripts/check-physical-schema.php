@@ -83,11 +83,15 @@ foreach ($xml->table as $declaredTable) {
         if ($actual->isUnique() !== ($primary || $bool((string)$index->unique)))
             $errors[] = "$name.$indexName: uniqueness mismatch";
     }
-    if ($engine === 'mysql' && $name === $prefix . 'library_phrase_docs') {
-        $key = 'library_phrase_tokens';
+    $fulltext = [
+        $prefix . 'library_phrase_docs' => 'library_phrase_tokens',
+        $prefix . 'library_name_search' => 'library_name_search_tokens',
+    ];
+    if ($engine === 'mysql' && isset($fulltext[$name])) {
+        $key = $fulltext[$name];
         $expectedIndexes[$key] = true;
         if (!$table->hasIndex($key) || !$table->getIndex($key)->hasFlag('fulltext') || $table->getIndex($key)->getColumns() !== ['tokens']) {
-            $errors[] = "$name.$key: missing positional full-text index";
+            $errors[] = "$name.$key: missing full-text index";
         }
     }
     foreach ($table->getIndexes() as $index) {

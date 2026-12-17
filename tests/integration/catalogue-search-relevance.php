@@ -4,7 +4,7 @@ declare(strict_types=1);
 if (getenv('LIBRARY_DISPOSABLE_FIXTURE') !== '1') exit(2);
 require '/var/www/html/lib/base.php';
 
-use OCA\Library\Service\{CataloguePhraseIndex, CatalogueSearch, ItemService, LibraryScanner, RootService};
+use OCA\Library\Service\{CatalogueNameIndex, CataloguePhraseIndex, CatalogueSearch, ItemService, LibraryScanner, RootService};
 use OCP\{IUserManager, IUserSession, Server};
 use OCP\Files\IRootFolder;
 
@@ -19,6 +19,10 @@ $books = [
     'Do More Art.pdf' => ['A Studio Manual', ''],
     'Short word.pdf' => ['A Creative Practice', 'Try to make more art.'],
     'Prefix.pdf' => ['A Practice Journal', 'Learn to do more artwork.'],
+    'Longmire.pdf' => ["A Serpent's Tooth", '', 'Craig Johnson'],
+    'Folklore.pdf' => ['A Guide to Folklore', 'Serpents tooth Craig Johnson'],
+    'Accent.pdf' => ['Café-Atlas', '', 'Zoë Exampleton'],
+    'Direct.pdf' => ['Cafe Atlas', ''],
     'Unrelated.pdf' => ['A Garden Guide', 'A guide to planting basil in cold, solid and familiar soil near Absaroka.'],
 ];
 $path = '/Catalogue phrase fixture';
@@ -31,8 +35,9 @@ if (($argv[1] ?? '') === 'seed') {
     $indexed = $items->queryCatalogue($uid, ['folder' => $path], ['limit' => 20], false)['items'];
     if (count($indexed) !== count($books)) throw new RuntimeException('Search fixture did not index every publication');
     foreach ($indexed as $book) {
-        [$title, $description] = $books[basename($book['cachedPath'])];
-        $items->updateItem($uid, $book['id'], ['title' => $title, 'description' => $description, 'creators' => $title === 'Do More Art' ? 'Mira Example' : 'Another Author'], $book['metadataRevision']);
+        $metadata = $books[basename($book['cachedPath'])];
+        [$title, $description] = $metadata;
+        $items->updateItem($uid, $book['id'], ['title' => $title, 'description' => $description, 'creators' => $metadata[2] ?? ($title === 'Do More Art' ? 'Mira Example' : 'Another Author')], $book['metadataRevision']);
     }
     echo "Seeded the catalogue search fixture.\n";
     exit;
@@ -84,7 +89,7 @@ if ($scoped['total'] !== 3 || array_column($scoped['items'], 'title') !== array_
 }
 $titleScope = $relevant(['q' => 'art more do', 'searchScope' => 'title']);
 if ($titleScope['total'] !== 2) throw new RuntimeException('Title scope did not require all words within a single title');
-if ($relevant(['q' => 'example', 'searchScope' => 'author'])['total'] !== 1) {
+if ($relevant(['q' => 'mira example', 'searchScope' => 'author'])['total'] !== 1) {
     throw new RuntimeException('Author scope did not match a source credit');
 }
 $db = Server::get(\OCP\IDBConnection::class);
@@ -104,4 +109,28 @@ if ($db->getDatabaseProvider() === 'mysql') {
     $book = $items->findItem($uid, $book['id']);
     $items->updateItem($uid, $book['id'], ['title' => 'Do More Art'], $book['metadataRevision']);
 }
+$names = Server::get(CatalogueNameIndex::class);
+while ($names->backfill() !== 0) {}
+$match = $relevant(['q' => 'serpents tooth craig johnson']);
+if (!$names->ready() || array_column($match['items'], 'title') !== ["A Serpent's Tooth", 'A Guide to Folklore']
+    || $match['total'] !== 2 || CatalogueSearch::matchField($match['items'][0], 'serpents tooth craig johnson', false) !== 'title_author') {
+    throw new RuntimeException('Title and author evidence did not outrank a description match: ' . json_encode($match['items']));
+}
+if (array_column($relevant(['q' => 'cafe atlas', 'searchScope' => 'title'])['items'], 'title') !== ['Cafe Atlas', 'Café-Atlas']
+    || $relevant(['q' => 'zoe exampleton', 'searchScope' => 'author'])['total'] !== 1) {
+    throw new RuntimeException('Normalized names or original spelling priority are incorrect');
+}
+$book = $items->findItem($uid, $match['items'][0]['id']);
+$items->updateItem($uid, $book['id'], ['title' => 'A Dragon’s Tooth'], $book['metadataRevision']);
+if ($relevant(['q' => 'dragons tooth craig johnson'])['total'] !== 1 || $relevant(['q' => 'serpents tooth craig johnson'])['total'] !== 1) {
+    throw new RuntimeException('An edited title did not update normalized search');
+}
+$book = $items->findItem($uid, $book['id']);
+$items->updateItem($uid, $book['id'], ['title' => "A Serpent's Tooth"], $book['metadataRevision']);
+$search = $relevant(['q' => 'Coliaro']);
+$excerpt = CatalogueSearch::matchExcerpt($search['items'][0], 'Coliaro', 'description');
+if (array_column(array_filter($excerpt, static fn(array $part): bool => $part['match']), 'text') !== ['Coliaro']) {
+    throw new RuntimeException('The verified term is missing from its excerpt');
+}
+echo "Normalized names, title and author ranking, and highlighted excerpts verified.\n";
 echo "Phrase membership, word boundaries, totals, relevance order, and pagination verified.\n";

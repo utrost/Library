@@ -14,6 +14,8 @@ OC.L10N.register(
         "Matched in series": "Treffer in der Reihe",
         "Matched in filename": "Treffer im Dateinamen",
         "Matched in folder": "Treffer im Ordnernamen",
+        "Matched in title and author": "Treffer in Titel und Autor",
+        "Did you mean {title}?": "Meinten Sie {title}?",
         "Matched in catalogue metadata": "Treffer in Katalogdaten",
         "Cover thumbnails load directly from Comic Vine.": "Cover-Miniaturen werden direkt von Comic Vine geladen.",
         "No series on this page contain all the search words.": "Keine Serie auf dieser Seite enthält alle Suchwörter.",

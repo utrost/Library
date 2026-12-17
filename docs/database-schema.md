@@ -1,6 +1,6 @@
 # Database schema reference
 
-The 0.6.1 reference covers 76 app-owned tables through `Version000601Date20261217150000`. The phrase document table has a native full-text index on MariaDB and MySQL. SQLite and PostgreSQL use the portable phrase search. Subject topic relationships are private to each user. Catalogue indexes cover counts, subject filtering and author search. Shelf lookup jobs track their parent run. OCR return tasks track the next check and review token, and files retain the metadata digest used to verify replacement. Recipient preferences are keyed by user and book. Folder scans store their scope on the job, and Local shelves track file identity, revision and sampled content for reconciliation. It includes native reader state and device bindings, magazine issue fields, naming rules, queued file-sync rows and retained write-back data. The release checker also reports app-owned tables missing from the reference.
+The 0.6.1 reference covers 77 app-owned tables through `Version000601Date20261217170000`. The phrase document table has a native full-text index on MariaDB and MySQL. SQLite and PostgreSQL use the portable phrase search. Subject topic relationships are private to each user. Catalogue indexes cover counts, subject filtering and author search. Shelf lookup jobs track their parent run. OCR return tasks track the next check and review token, and files retain the metadata digest used to verify replacement. Recipient preferences are keyed by user and book. Folder scans store their scope on the job, and Local shelves track file identity, revision and sampled content for reconciliation. It includes native reader state and device bindings, magazine issue fields, naming rules, queued file-sync rows and retained write-back data. The release checker also reports app-owned tables missing from the reference.
 
 Provider enrichment adds four tables in `Version000400Date20261202090000`. `library_provider_days` holds an instance-wide call count per provider and reset window. `library_provider_calls` records dispatch attempts and their outcomes. Neither table stores book identifiers, queries or credentials. `library_provider_runs` indexes owner-scoped processing events by book and service. `library_provider_files` stores the approved patch, source identity, revision and retry state. Its ID also identifies the retained original in `library_writeback_jobs`.
 
@@ -20,6 +20,7 @@ The [Nextcloud database XSD](https://apps.nextcloud.com/schema/apps/database.xsd
 
 | Table | Fields | Indexes | Purpose |
 | --- | ---: | ---: | --- |
+| `library_name_search` | 6 | 2 | Normalized titles, subtitles and author credits. MariaDB and MySQL also index search tokens. |
 | `library_authors` | 13 | 3 | Per-user identities, conservative comparison keys, preferred/sort names and provenance. |
 | `library_item_authors` | 9 | 3 | Ordered author relationships and original credits; unique user/item/position. |
 | `library_author_operations` | 9 | 2 | Account-private before/after journal, bounded payload, small history summaries and conditional undo. |
@@ -160,3 +161,5 @@ Completed full scans store the count of unsupported archives in the nullable `li
 ## PDF OCR assessments and batches
 
 `library_ocr_state` stores the owner's manual or automatic decision, file ID, etag and sampled evidence per catalogue item. The catalogue joins on the current indexed revision. `library_ocr_tasks` stores individual assessment or handoff tasks grouped by batch. Dispatch and review records include the source and result identities and checksums, working folder IDs, requested languages and decision. Accepted copies live in the owner's Files. Source replacement and conditional recovery reuse the write-back job and retained original.
+
+The `Version000601Date20261217170000` migration adds `library_name_search` for normalized titles, subtitles and author credits. The catalogue keeps using its existing search while a bounded job fills the new table. MariaDB and MySQL use a full-text token index to narrow candidates before checking the normalized names.

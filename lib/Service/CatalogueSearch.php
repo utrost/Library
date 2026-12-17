@@ -118,16 +118,20 @@ final class CatalogueSearch {
         return "LOWER($column) $operator $pattern";
     }
 
-    public static function titleRank(IQueryBuilder $qb, string $query): string {
+    public static function titleRank(IQueryBuilder $qb, string $query, string $provider, ?string $names = null): string {
         $text = self::quotedPhrase($query) ?? $query;
         $exact = $qb->createNamedParameter(mb_strtolower($text));
         $contains = self::titleContains($qb, $query);
-        return "CASE WHEN LOWER(i.title) = $exact THEN 0 WHEN $contains THEN 1 ELSE 2 END";
+        $original = match ($provider) {
+            'mysql' => 'BINARY LOWER(i.title)',
+            'sqlite' => 'LOWER(i.title) COLLATE BINARY',
+            default => 'LOWER(i.title)',
+        };
+        $normalized = $names === null ? '' : " WHEN i.id IN ($names) THEN 2";
+        return "CASE WHEN $original = $exact THEN 0 WHEN $contains THEN 1$normalized ELSE 3 END";
     }
 
-    public static function matchField(array $item, string $query, bool $titleDescription): string {
-        $phrase = self::quotedPhrase($query);
-        $text = $phrase ?? $query;
+    private static function visibleFields(array $item, bool $titleDescription): array {
         $fields = ['title' => [$item['title']], 'description' => [$item['description'] ?? '']];
         if (!$titleDescription) {
             $path = (string)($item['cachedPath'] ?? '');
@@ -144,12 +148,31 @@ final class CatalogueSearch {
                 'folder' => [$path === '' ? '' : dirname($path)],
             ];
         }
+        return $fields;
+    }
+
+    public static function matchField(array $item, string $query, bool $titleDescription): string {
+        $phrase = self::quotedPhrase($query);
+        $text = $phrase ?? $query;
+        $fields = self::visibleFields($item, $titleDescription);
         $wholeWords = $phrase !== null || (!$titleDescription && self::usesWholeWords($query));
         $matchesTerm = static function (string $value, string $term) use ($wholeWords): bool {
             return $wholeWords
                 ? preg_match('/(?<![\p{L}\p{N}])' . preg_quote($term, '/') . '(?![\p{L}\p{N}])/iu', $value) === 1
                 : mb_stripos($value, $term) !== false;
         };
+        if ($phrase === null && !$titleDescription && ($terms = CatalogueNameIndex::terms($query)) !== []) {
+            $title = explode(' ', CatalogueNameIndex::normalize($item['title']));
+            $subtitle = explode(' ', CatalogueNameIndex::normalize((string)($item['subtitle'] ?? '')));
+            $authors = explode(' ', CatalogueNameIndex::normalize((string)($item['creators'] ?? '')));
+            if (!array_diff($terms, $title)) return '';
+            if (!array_diff($terms, $subtitle)) return 'subtitle';
+            if (!array_diff($terms, $authors)) return 'author';
+            $title = array_merge($title, $subtitle);
+            if (!array_diff($terms, array_merge($title, $authors)) && array_intersect($terms, $title) && array_intersect($terms, $authors)) {
+                return 'title_author';
+            }
+        }
         // Prefer an actual phrase match when several fields contain the individual words.
         foreach ($fields as $field => $values) {
             foreach ($values as $value) {
@@ -169,4 +192,60 @@ final class CatalogueSearch {
         }
         return 'metadata';
     }
+
+    /** @return list<array{text:string,match:bool}> Visible text only, for safe Vue interpolation. */
+    public static function matchExcerpt(array $item, string $query, string $field): array {
+        $values = self::visibleFields($item, false)[$field] ?? [];
+        if ($field === 'title' || $values === []) return [];
+        $phrase = self::quotedPhrase($query);
+        $terms = $phrase === null ? self::searchTerms($query) : [$phrase];
+        if ($terms === []) return [];
+        $escaped = implode('|', array_map(static fn(string $term): string => preg_quote($term, '/'), $terms));
+        $pattern = $phrase !== null || self::usesWholeWords($query)
+            ? '/((?<![\p{L}\p{N}])(?:' . $escaped . ')(?![\p{L}\p{N}]))/iu'
+            : '/(' . $escaped . ')/iu';
+        foreach ($values as $visible) {
+            $text = $field === 'description'
+                ? trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags(preg_replace('/<\/?(?:p|br|div|li)(?:\s[^>]*)?\s*\/?>/iu', ' ', $visible) ?? $visible), ENT_QUOTES | ENT_HTML5, 'UTF-8')) ?? '')
+                : $visible;
+            if (!preg_match($pattern, $text, $match, PREG_OFFSET_CAPTURE)) continue;
+            $matchAt = mb_strlen(substr($text, 0, $match[0][1]));
+            $start = max(0, $matchAt - 35);
+            $length = max(120, mb_strlen($match[0][0]) + 55);
+            if ($length > 240) return [];
+            $excerpt = ($start > 0 ? '…' : '') . mb_substr($text, $start, $length)
+                . ($start + $length < mb_strlen($text) ? '…' : '');
+            $parts = preg_split($pattern, $excerpt, -1, PREG_SPLIT_DELIM_CAPTURE);
+            return array_values(array_filter(array_map(static fn(string $part, int $index): array =>
+                ['text' => $part, 'match' => $index % 2 === 1], $parts ?: [], array_keys($parts ?: [])),
+                static fn(array $part): bool => $part['text'] !== ''));
+        }
+        return [];
+    }
+
+    public static function correctedTitle(array $books, array $terms): string {
+        foreach ($books as $book) {
+            $words = explode(' ', CatalogueNameIndex::normalize((string)$book['title']));
+            $missing = array_values(array_diff($terms, $words));
+            if (count($missing) !== 1 || strlen($missing[0]) < 4) continue;
+            foreach (array_diff($words, $terms) as $word) {
+                if (self::oneTypo($missing[0], $word)) return (string)$book['title'];
+            }
+        }
+        return '';
+    }
+
+    private static function oneTypo(string $typed, string $word): bool {
+        if (!ctype_alnum($typed . $word) || abs(strlen($typed) - strlen($word)) > 1) return false;
+        if (levenshtein($typed, $word) === 1) return true;
+        if (strlen($typed) !== strlen($word)) return false;
+        $different = [];
+        for ($i = 0; $i < strlen($typed); $i++) {
+            if ($typed[$i] !== $word[$i]) $different[] = $i;
+        }
+        if (count($different) !== 2 || $different[1] !== $different[0] + 1) return false;
+        [$first, $second] = $different;
+        return $typed[$first] === $word[$second] && $typed[$second] === $word[$first];
+    }
+
 }
