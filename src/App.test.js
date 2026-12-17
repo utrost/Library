@@ -2273,6 +2273,7 @@ describe('Library catalogue Vue app', () => {
     globalThis.fetch = vi.fn((_url, options) => new Promise((resolve) => requests.push({ resolve, options })))
     const wrapper = mount(App, { props: { state: { ...state, catalogueEndpointUrl: '/apps/library/catalogue' } } })
     const input = wrapper.find('#library-main-search')
+    expect(input.attributes('autocomplete')).toBe('off')
     const form = wrapper.find('form.library-sidebar-filters')
 
     await input.setValue('first')
