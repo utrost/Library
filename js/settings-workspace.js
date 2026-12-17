@@ -9,7 +9,7 @@
         shelfFilter.closest('label').hidden = false;
         shelfFilter.addEventListener('input', () => {
             const query = shelfFilter.value.trim().toLocaleLowerCase();
-            for (const row of rows) row.hidden = !row.querySelector('th').textContent.toLocaleLowerCase().includes(query);
+            for (const row of rows) row.hidden = !row.querySelector('[data-library-shelf-identity]').textContent.toLocaleLowerCase().includes(query);
             settings.querySelector('[data-library-shelf-empty]').hidden = rows.some(row => !row.hidden);
         });
     }
