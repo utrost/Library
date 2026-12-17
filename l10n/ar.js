@@ -1,6 +1,18 @@
 OC.L10N.register(
     "library",
     {
+        "Relevance": "الصلة",
+        "Broaden search": "توسيع البحث",
+        "Matched in subtitle": "مطابقة في العنوان الفرعي",
+        "Matched in author": "مطابقة في اسم المؤلف",
+        "Matched in description": "مطابقة في الوصف",
+        "Matched in subject": "مطابقة في الموضوع",
+        "Matched in classification": "مطابقة في التصنيف",
+        "Matched in publisher": "مطابقة في اسم الناشر",
+        "Matched in series": "مطابقة في السلسلة",
+        "Matched in filename": "مطابقة في اسم الملف",
+        "Matched in folder": "مطابقة في اسم المجلد",
+        "Matched in catalogue metadata": "مطابقة في بيانات الفهرس",
         "Cover thumbnails load directly from Comic Vine.": "تُحمّل الصور المصغّرة للأغلفة مباشرةً من Comic Vine.",
         "No series on this page contain all the search words.": "لا توجد سلسلة في هذه الصفحة تحتوي على كل كلمات البحث.",
         "_%n issue_::_%n issues_": [

@@ -1,6 +1,18 @@
 OC.L10N.register(
     "library",
     {
+        "Relevance": "Relevanz",
+        "Broaden search": "Suche erweitern",
+        "Matched in subtitle": "Treffer im Untertitel",
+        "Matched in author": "Treffer beim Autor",
+        "Matched in description": "Treffer in der Beschreibung",
+        "Matched in subject": "Treffer im Schlagwort",
+        "Matched in classification": "Treffer in der Klassifikation",
+        "Matched in publisher": "Treffer beim Verlag",
+        "Matched in series": "Treffer in der Reihe",
+        "Matched in filename": "Treffer im Dateinamen",
+        "Matched in folder": "Treffer im Ordnernamen",
+        "Matched in catalogue metadata": "Treffer in Katalogdaten",
         "Cover thumbnails load directly from Comic Vine.": "Cover-Miniaturen werden direkt von Comic Vine geladen.",
         "No series on this page contain all the search words.": "Keine Serie auf dieser Seite enthält alle Suchwörter.",
         "_%n issue_::_%n issues_": [

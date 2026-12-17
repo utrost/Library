@@ -34,9 +34,9 @@ use OCA\Library\Http\ReviewQueryPolicy;
 use Throwable;
 
 class PageController extends Controller {
-    private const APP_VERSION = '0.6.0';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-6-0-comic-vine-apply-v50';
-    public const VUE_STYLE_ASSET = 'library-vue-0-6-0-comic-vine-apply-v50';
+    private const APP_VERSION = '0.6.1-rc.1';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-6-1-rc-1-comic-vine-apply-v50';
+    public const VUE_STYLE_ASSET = 'library-vue-0-6-1-rc-1-comic-vine-apply-v50';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -692,7 +692,7 @@ class PageController extends Controller {
             'unsupportedContainer' => $this->normalizeReviewFilter('unsupportedContainer', $this->request->getParam('unsupportedContainer', '')),
             'weakMetadata' => $this->normalizeReviewFilter('weakMetadata', $this->request->getParam('weakMetadata', '')),
             'unreviewedImports' => $this->normalizeReviewFilter('unreviewedImports', $this->request->getParam('unreviewedImports', '')),
-            'sort' => trim((string)$this->request->getParam('sort', 'title')),
+            'sort' => trim((string)$this->request->getParam('sort', '')),
         ];
     }
 
@@ -812,8 +812,10 @@ class PageController extends Controller {
                 ? $this->normalizeReviewFilter($key, $value)
                 : trim((string)$value);
         }
-        if (!in_array($activeFilters['sort'], ['title', 'recent', 'publicationDate', 'publication', 'publicationIssue', 'lastOpened', 'format', 'workflowStatus'], true)) {
-            $activeFilters['sort'] = 'title';
+        $defaultSort = $activeFilters['q'] === '' ? 'title' : 'relevance';
+        if (!in_array($activeFilters['sort'], ['title', 'relevance', 'recent', 'publicationDate', 'publication', 'publicationIssue', 'lastOpened', 'format', 'workflowStatus'], true)
+            || ($activeFilters['sort'] === 'relevance' && $activeFilters['q'] === '')) {
+            $activeFilters['sort'] = $defaultSort;
         }
         if (!in_array($activeFilters['view'], ['compact', 'gallery', 'list', 'shelf'], true)) {
             $activeFilters['view'] = 'compact';
@@ -890,7 +892,16 @@ class PageController extends Controller {
         $ownedItems = array_column($this->enrichItemsForVue(
             $userId, $ownedItems, $fileTagsByFileId, $metadataReviewProjection, $coverRefreshItemIds,
         ), null, 'id');
-        $items = array_map(static fn(array $item): array => !empty($item['shared']) ? $item : $ownedItems[$item['id']], $items);
+        $query = $activeFilters['q'];
+        $items = array_map(static function (array $item) use ($ownedItems, $query, $activeFilters): array {
+            $projected = !empty($item['shared']) ? $item : $ownedItems[$item['id']];
+            if ($query !== '') {
+                $projected['searchMatch'] = \OCA\Library\Service\CatalogueSearch::matchField(
+                    $item, $query, $activeFilters['searchScope'] === 'title_description',
+                );
+            }
+            return $projected;
+        }, $items);
         $durations['projection_ms'] = $this->clock->elapsedMs($phaseStarted);
 
         $phaseStarted = $this->clock->now();
@@ -1161,7 +1172,7 @@ class PageController extends Controller {
         $query = [];
         foreach (['q', 'share', 'sharedFolder', 'searchScope', 'view', 'type', 'publisher', 'publication', 'year', 'creator', 'authorId', 'seriesId', 'genreId', 'format', 'tag', 'shelf', 'folder', 'status', 'ocrQuality', 'ocrDispatch', 'workflowStatus', 'subject', 'subjectFilters', 'classification', 'manuallyEdited', 'scannerConflicts', 'starred', 'recentlyOpened', 'markedForDeletion', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'statistic', 'sort'] as $param) {
             $value = trim((string)($activeFilters[$param] ?? ''));
-            if ($value !== '' && !($param === 'sort' && $value === 'title') && !($param === 'view' && $value === 'compact')) {
+            if ($value !== '' && !($param === 'sort' && $value === ($activeFilters['q'] === '' ? 'title' : 'relevance')) && !($param === 'view' && $value === 'compact')) {
                 $query[$param] = $value;
             }
         }

@@ -666,6 +666,21 @@ const canManageCatalogue = computed(() => !activeFilters.share && (!hasSharedShe
 const hasActiveFilters = computed(() => activeFilterChips.value.length > 0)
 const mobileFilterPanelOpen = ref(false)
 const catalogueHeadingElement = ref(null)
+function isDefaultCatalogueSort(sort, query = activeFilters.q) {
+  return sort === (query ? 'relevance' : 'title')
+}
+const searchMatchLabels = {
+  subtitle: t('library', 'Matched in subtitle'),
+  author: t('library', 'Matched in author'),
+  description: t('library', 'Matched in description'),
+  subject: t('library', 'Matched in subject'),
+  classification: t('library', 'Matched in classification'),
+  publisher: t('library', 'Matched in publisher'),
+  series: t('library', 'Matched in series'),
+  filename: t('library', 'Matched in filename'),
+  folder: t('library', 'Matched in folder'),
+  metadata: t('library', 'Matched in catalogue metadata'),
+}
 const filterLabels = {
   q: 'Search',
   searchScope: 'Search in',
@@ -726,6 +741,7 @@ const chipBooleanValues = {
 const chipValueLabels = {
   sort: {
     title: 'Title',
+    relevance: 'Relevance',
     recent: 'Date added',
     publicationDate: 'Publication date',
     publication: 'Series',
@@ -821,7 +837,7 @@ function activeFilterChipFor(key, label) {
 const activeFilterChips = computed(() => [...Object.entries(filterLabels)
   .map(([key, label]) => activeFilterChipFor(key, label))
   .filter((chip) => chip.value !== ''
-    && !(chip.key === 'sort' && chip.value === 'title')
+    && !(chip.key === 'sort' && isDefaultCatalogueSort(chip.value))
     && !(chip.key === 'view' && chip.value === 'compact')),
   ...subjectFilters(activeFilters.subjectFilters).map(label => ({
     key: 'subjectFilters:' + label, label: t('library', 'Subject'), value: label, displayValue: label, title: label,
@@ -853,6 +869,10 @@ const activeFilterCalloutUrl = computed(() => {
 const firstResettableFilterChip = computed(() => resettableFilterChips.value[0] || null)
 const hasPendingQuickSearch = computed(() => quickSearch.value.trim() !== String(activeFilters.q || '').trim())
 const hasClearableSearch = computed(() => String(activeFilters.q || '').trim() !== '' || hasPendingQuickSearch.value)
+const broadenedQuery = computed(() => {
+  const match = activeFilters.q.trim().match(/^(?:"([^"]+)"|“([^”]+)”)$/u)
+  return (match?.[1] ?? match?.[2] ?? '').trim()
+})
 function pendingDraftValue(key) {
   const draftMap = {
     q: quickSearch,
@@ -908,7 +928,7 @@ const quickHiddenFilters = computed(() => Object.entries(activeFilters)
 const batchHiddenFilters = computed(() => Object.entries(canonicalReviewFilters(activeFilters))
   .filter(([_key, value]) => String(value || '').trim() !== '')
   .map(([key, value]) => ({ key, value })))
-const reviewHiddenFilters = computed(() => batchHiddenFilters.value.filter(({ key, value }) => key !== 'q' && !(key === 'sort' && value === 'title')))
+const reviewHiddenFilters = computed(() => batchHiddenFilters.value.filter(({ key, value }) => key !== 'q' && !(key === 'sort' && isDefaultCatalogueSort(value))))
 const savedReading = computed(() => homeRows.value.continueReading.filter(book => book.readingActivity))
 const recentReading = computed(() => (homeRows.value.recentlyOpened || homeRows.value.continueReading).filter(book => !savedReading.value.some(saved => saved.id === book.id)).slice(0, 12))
 const homeRows = computed(() => catalogueState.homeRows || { continueReading: [], recentlyAdded: [] })
@@ -1141,7 +1161,7 @@ function normalizedCatalogueParamsWithFacet(key, value) {
   const params = new URLSearchParams()
   for (const [filterKey, filterValue] of Object.entries(activeFilters)) {
     const normalized = String(filterValue || '').trim()
-    if (normalized !== '' && !(filterKey === 'sort' && normalized === 'title') && !(filterKey === 'view' && normalized === 'compact')) {
+    if (normalized !== '' && !(filterKey === 'sort' && isDefaultCatalogueSort(normalized)) && !(filterKey === 'view' && normalized === 'compact')) {
       params.set(filterKey, normalized)
     }
   }
@@ -1626,7 +1646,10 @@ function buildFilterParams(form) {
   if (params.get('view') === 'compact') {
     params.delete('view')
   }
-  if (params.get('sort') === 'title') {
+  if (!params.has('sort') && !isDefaultCatalogueSort(activeFilters.sort, catalogueState.activeFilters?.q || '')) {
+    params.set('sort', activeFilters.sort)
+  }
+  if (isDefaultCatalogueSort(params.get('sort'), params.get('q')) || (!params.has('q') && params.get('sort') === 'relevance')) {
     params.delete('sort')
   }
   return params
@@ -1638,7 +1661,7 @@ async function fetchFacetSuggestions(facet, query, generation) {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(activeFilters)) {
     const normalized = String(value || '').trim()
-    if (key !== facet && normalized !== '' && !(key === 'sort' && normalized === 'title') && !(key === 'view' && normalized === 'compact')) params.set(key, normalized)
+    if (key !== facet && normalized !== '' && !(key === 'sort' && isDefaultCatalogueSort(normalized)) && !(key === 'view' && normalized === 'compact')) params.set(key, normalized)
   }
   params.set(`${facet}Search`, query)
   const controller = new AbortController()
@@ -1695,7 +1718,7 @@ async function fetchPublicationSuggestions(query, generation) {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(activeFilters)) {
     const normalized = String(value || '').trim()
-    if (key !== 'publication' && normalized !== '' && !(key === 'sort' && normalized === 'title') && !(key === 'view' && normalized === 'compact')) {
+    if (key !== 'publication' && normalized !== '' && !(key === 'sort' && isDefaultCatalogueSort(normalized)) && !(key === 'view' && normalized === 'compact')) {
       params.set(key, normalized)
     }
   }
@@ -1749,7 +1772,7 @@ async function hydrateInitialAuxiliaryState() {
   params.set('hydrate', '1')
   for (const [key, value] of Object.entries(activeFilters)) {
     const normalized = String(value || '').trim()
-    if (normalized !== '' && !(key === 'sort' && normalized === 'title') && !(key === 'view' && normalized === 'compact')) params.set(key, normalized)
+    if (normalized !== '' && !(key === 'sort' && isDefaultCatalogueSort(normalized)) && !(key === 'view' && normalized === 'compact')) params.set(key, normalized)
   }
   const controller = new AbortController()
   initialAuxiliaryHydrationController = controller
@@ -2094,7 +2117,7 @@ function filterChipRemoveParams(key) {
   const params = new URLSearchParams()
   for (const [param, value] of Object.entries(activeFilters)) {
     const normalized = String(value || '').trim()
-    if (normalized !== '' && param !== key && !(param === 'sort' && normalized === 'title') && !(param === 'view' && normalized === 'compact')) {
+    if (normalized !== '' && param !== key && !(param === 'sort' && isDefaultCatalogueSort(normalized)) && !(param === 'view' && normalized === 'compact')) {
       params.set(param, normalized)
     }
   }
@@ -2103,6 +2126,13 @@ function filterChipRemoveParams(key) {
     setSubjectFilters(params, [activeFilters.subject, ...subjectFilters(activeFilters.subjectFilters).filter(value => value !== label)])
   }
   return params
+}
+
+function broadenSearch() {
+  const params = filterChipRemoveParams('q')
+  params.set('q', broadenedQuery.value)
+  params.delete('searchScope')
+  void submitFiltersAjax(null, { params })
 }
 
 function filterChipRemoveUrl(key) {
@@ -2115,7 +2145,7 @@ function removeFilterChip(key) {
   if (key.startsWith('subjectFilters:')) {
     activeFilters.subject = params.get('subject') || ''
     activeFilters.subjectFilters = params.get('subjectFilters') || ''
-  } else activeFilters[key] = key === 'sort' ? 'title' : (key === 'view' ? 'compact' : '')
+  } else activeFilters[key] = key === 'sort' ? (activeFilters.q ? 'relevance' : 'title') : (key === 'view' ? 'compact' : '')
   void submitFiltersAjax(null, {
     params,
     generation: catalogueRequest.advance(),
@@ -2126,7 +2156,7 @@ function clearAllFilterParams() {
   const params = new URLSearchParams()
   if (activeFilters.share) params.set('share', activeFilters.share)
   if (activeFilters.sharedFolder) params.set('sharedFolder', activeFilters.sharedFolder)
-  if (activeFilters.sort && activeFilters.sort !== 'title') params.set('sort', activeFilters.sort)
+  if (activeFilters.sort && !['title', 'relevance'].includes(activeFilters.sort)) params.set('sort', activeFilters.sort)
   if (activeFilters.view && activeFilters.view !== 'compact') params.set('view', activeFilters.view)
   return params
 }
@@ -2157,7 +2187,7 @@ function clearFilterGroupParams(groupKey) {
   const params = new URLSearchParams()
   for (const [param, value] of Object.entries(activeFilters)) {
     const normalized = String(value || '').trim()
-    if (normalized !== '' && !groupKeys.has(param) && !(param === 'sort' && normalized === 'title') && !(param === 'view' && normalized === 'compact')) {
+    if (normalized !== '' && !groupKeys.has(param) && !(param === 'sort' && isDefaultCatalogueSort(normalized)) && !(param === 'view' && normalized === 'compact')) {
       params.set(param, normalized)
     }
   }
@@ -2206,7 +2236,7 @@ const currentSavableFilters = computed(() => {
   const filters = {}
   for (const [key, value] of Object.entries(activeFilters)) {
     const normalized = String(value || '').trim()
-    if (normalized !== '' && !(key === 'sort' && normalized === 'title')) {
+    if (normalized !== '' && !(key === 'sort' && isDefaultCatalogueSort(normalized))) {
       filters[key] = normalized
     }
   }
@@ -2254,7 +2284,7 @@ function setViewMode(nextMode) {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(canonicalReviewFilters(activeFilters))) {
     const normalized = String(value || '').trim()
-    if (normalized !== '' && !(key === 'sort' && normalized === 'title') && !(key === 'view' && normalized === 'compact')) {
+    if (normalized !== '' && !(key === 'sort' && isDefaultCatalogueSort(normalized)) && !(key === 'view' && normalized === 'compact')) {
       params.set(key, normalized)
     }
   }
@@ -2581,7 +2611,7 @@ async function toggleStar(item, event) {
             <input type="hidden" name="folder" :value="activeFilters.folder">
             <input type="hidden" name="shelf" :value="activeFilters.shelf">
             <input v-for="filter in sidebarHiddenFilters" :key="`sidebar-${filter.key}`" type="hidden" :name="filter.key" :value="filter.value">
-            <input v-if="activeFilters.sort && activeFilters.sort !== 'title'" type="hidden" name="sort" :value="activeFilters.sort">
+            <input v-if="activeFilters.sort && !isDefaultCatalogueSort(activeFilters.sort, catalogueState.activeFilters?.q || '')" type="hidden" name="sort" :value="activeFilters.sort">
             <input v-if="activeFilters.view && activeFilters.view !== 'compact'" type="hidden" name="view" :value="activeFilters.view">
             <fieldset class="library-filter-group" data-library-filter-group="content"><legend>{{ t('library', 'Content') }}</legend>
             <label>{{ t('library', 'Title / description') }}<input v-model="quickSearch" type="search" name="q" :placeholder="t('library', 'Search titles and descriptions')" :title="t('library', 'Search titles and descriptions')"></label>
@@ -2835,7 +2865,7 @@ async function toggleStar(item, event) {
       <template v-else>{{ t('library', 'Queued — waiting for the Nextcloud background worker.') }}</template>
     </div>
     <form class="library-catalogue-search" role="search" @submit.prevent="applyAllSearchFilters">
-      <input v-for="filter in batchHiddenFilters.filter(entry => !['q', 'searchScope'].includes(entry.key))" :key="filter.key" type="hidden" :name="filter.key" :value="filter.value">
+      <input v-for="filter in batchHiddenFilters.filter(entry => !['q', 'searchScope'].includes(entry.key) && (entry.key !== 'sort' || !isDefaultCatalogueSort(entry.value, catalogueState.activeFilters?.q || '')))" :key="filter.key" type="hidden" :name="filter.key" :value="filter.value">
       <label for="library-main-search" :title="t('library', 'Search also checks descriptions. Descriptions, filename and folder names are searchable.')">{{ t('library', 'Search books') }}</label>
       <span class="library-search-input-wrap"><input id="library-main-search" ref="quickSearchInput" v-model="quickSearch" data-library-quick-search type="search" name="q" :placeholder="t('library', 'Title, author, description, filename or folder')"><span v-if="catalogueRequestState.loading" class="library-search-spinner" aria-hidden="true"></span></span>
       <button type="submit" class="button secondary">{{ t('library', 'Search') }}</button>
@@ -2880,7 +2910,7 @@ async function toggleStar(item, event) {
         <fieldset class="library-mobile-filter-group">
           <legend>{{ t('library', 'Personal / display') }}</legend>
           <div class="library-tag-filter"><label for="library-mobile-tag-search">{{ t('library', 'Nextcloud tag') }}</label><input id="library-mobile-tag-search" v-model="tagSearch" type="search" name="tagSearch" autocomplete="off" :placeholder="t('library', 'Search tags')" role="combobox" aria-autocomplete="list" :aria-activedescendant="activeSuggestionId('mobile', 'tag')" aria-controls="library-mobile-tag-suggestions" :aria-expanded="tagSearchFocused && tagSuggestions.length > 0 ? 'true' : 'false'" @focus="openSuggestionFacet('tag')" @input="openSuggestionFacet('tag')" @blur="setFacetSuggestionFocus('tag', false)" @keydown="handleSuggestionKeydown($event, 'tag')"><input type="hidden" name="tag" :value="activeFilters.tag"><ul v-if="tagSearchFocused && tagSuggestions.length > 0" id="library-mobile-tag-suggestions" class="library-mobile-tag-suggestions" role="listbox"><li v-for="(tag, index) in tagSuggestions" :id="suggestionOptionId('mobile', 'tag', index)" :key="tag" role="option" :aria-selected="suggestionActiveIndexes.tag === index"><button type="button" class="library-tag-suggestion" @mousedown.prevent @click="selectTagSuggestion(tag, $event)">{{ tag }}</button></li></ul><small v-if="tagSearchFocused && tagSearch.trim() && tagSearch.trim().length < 2" role="status">{{ t('library', 'Type at least {count} characters.', { count: 2 }) }}</small><small v-else-if="suggestionStatus.tag.loading" role="status">{{ t('library', 'Searching…') }}</small><p v-else-if="suggestionStatus.tag.error" role="alert">{{ suggestionStatus.tag.error }} <button type="button" @click="retryFacet('tag')">{{ t('library', 'Retry') }}</button></p><small v-else-if="tagSearchFocused && tagSearch.trim().length >= 2 && !tagSuggestions.length" role="status">{{ t('library', 'No matches found.') }}</small><button type="submit" class="button secondary library-tag-apply" :class="pendingApplyClass('tag')">{{ t('library', 'Apply tag') }}</button></div>
-          <label>{{ t('library', 'Sort') }}<select v-model="activeFilters.sort" name="sort" @change="submitFiltersAjax"><option value="title">{{ t('library', 'Title') }}</option><option value="recent">{{ t('library', 'Date added') }}</option><option value="publicationDate">{{ t('library', 'Publication date') }}</option><option value="publication">{{ t('library', 'Series') }}</option><option value="lastOpened">{{ t('library', 'Recently opened') }}</option><option value="format">{{ t('library', 'Format') }}</option><option value="workflowStatus">{{ t('library', 'Reading status (to read first)') }}</option></select><span v-if="catalogueRequestState.loading" class="library-inline-spinner" aria-hidden="true"></span></label>
+          <label>{{ t('library', 'Sort') }}<select v-model="activeFilters.sort" name="sort" @change="submitFiltersAjax"><option v-if="activeFilters.q" value="relevance">{{ t('library', 'Relevance') }}</option><option value="title">{{ t('library', 'Title') }}</option><option value="recent">{{ t('library', 'Date added') }}</option><option value="publicationDate">{{ t('library', 'Publication date') }}</option><option value="publication">{{ t('library', 'Series') }}</option><option value="lastOpened">{{ t('library', 'Recently opened') }}</option><option value="format">{{ t('library', 'Format') }}</option><option value="workflowStatus">{{ t('library', 'Reading status (to read first)') }}</option></select><span v-if="catalogueRequestState.loading" class="library-inline-spinner" aria-hidden="true"></span></label>
           <label>{{ t('library', 'View') }}<select v-model="activeFilters.view" name="view" @change="submitFiltersAjax"><option value="compact">{{ t('library', 'Covers') }}</option><option value="list">{{ t('library', 'List') }}</option></select></label>
         </fieldset>
         <div class="library-mobile-filter-actions">
@@ -2909,7 +2939,7 @@ async function toggleStar(item, event) {
           <input type="hidden" name="q" :value="activeFilters.q"><input type="hidden" name="starred" :value="activeFilters.starred">
           <input v-for="hidden in quickHiddenFilters" :key="hidden.key" type="hidden" :name="hidden.key" :value="hidden.value">
           <label class="library-reading-status-control" data-library-control="reading-status">{{ t('library', 'Reading status') }}<select v-model="activeFilters.workflowStatus" name="workflowStatus" @change="submitFiltersAjax"><option value="">{{ t('library', 'All statuses') }}</option><option v-for="status in workflowStatuses" :key="`toolbar-workflow-${status.value}`" :value="status.value">{{ t('library', status.label) }}</option></select></label>
-          <label class="library-sort-control" data-library-control="sort">{{ t('library', 'Sort') }}<select v-model="activeFilters.sort" name="sort" @change="submitFiltersAjax"><option value="title">{{ t('library', 'Title') }}</option><option value="recent">{{ t('library', 'Date added') }}</option><option value="publicationDate">{{ t('library', 'Publication date') }}</option><option value="publication">{{ t('library', 'Series') }}</option><option value="lastOpened">{{ t('library', 'Recently opened') }}</option><option value="format">{{ t('library', 'Format') }}</option><option value="workflowStatus">{{ t('library', 'Reading status (to read first)') }}</option></select><span v-if="catalogueRequestState.loading" class="library-inline-spinner" aria-hidden="true"></span></label>
+          <label class="library-sort-control" data-library-control="sort">{{ t('library', 'Sort') }}<select v-model="activeFilters.sort" name="sort" @change="submitFiltersAjax"><option v-if="activeFilters.q" value="relevance">{{ t('library', 'Relevance') }}</option><option value="title">{{ t('library', 'Title') }}</option><option value="recent">{{ t('library', 'Date added') }}</option><option value="publicationDate">{{ t('library', 'Publication date') }}</option><option value="publication">{{ t('library', 'Series') }}</option><option value="lastOpened">{{ t('library', 'Recently opened') }}</option><option value="format">{{ t('library', 'Format') }}</option><option value="workflowStatus">{{ t('library', 'Reading status (to read first)') }}</option></select><span v-if="catalogueRequestState.loading" class="library-inline-spinner" aria-hidden="true"></span></label>
           <small v-if="activeFilters.sort === 'workflowStatus'" class="library-status-sort-help">{{ t('library', 'Order: To read → Reading → Paused → Needs action → Finished → Reference → Abandoned → Not set.') }}</small>
           <nav class="library-view-mode-toggle" data-library-control="view" :aria-label="t('library', 'View')"><button type="button" data-library-view-mode="compact" :class="{ active: viewMode === 'compact' }" :aria-pressed="viewMode === 'compact' ? 'true' : 'false'" @click="setViewMode('compact')">{{ t('library', 'Covers') }}</button><button type="button" data-library-view-mode="list" :class="{ active: viewMode === 'list' }" :aria-pressed="viewMode === 'list' ? 'true' : 'false'" @click="setViewMode('list')">{{ t('library', 'List') }}</button></nav>
         </form>
@@ -3058,7 +3088,7 @@ async function toggleStar(item, event) {
         <h3 :title="t('library', 'Try a broader search, remove one active chip, or clear every catalogue filter.')">{{ t('library', 'No items match these filters') }}</h3>
         <nav v-if="resettableFilterChips.length > 0" class="library-empty-filter-chips" :aria-label="t('library', 'Remove active filters')"><a v-for="chip in resettableFilterChips" :key="`empty-${chip.key}`" :href="filterChipRemoveUrl(chip.key)" class="library-filter-chip" :aria-label="`${t('library', 'Remove filter')}: ${chip.key.startsWith('subjectFilters:') ? chip.value : chip.label}`" @click.prevent="removeFilterChip(chip.key)"><strong>{{ chip.label }}<template v-if="chip.displayValue">:</template></strong><template v-if="chip.displayValue"> {{ ' ' }}<span class="library-filter-chip-value" :title="chip.value">{{ chip.displayValue }}</span></template> <span aria-hidden="true">×</span></a></nav>
         <p v-if="firstResettableFilterChip" class="library-muted">{{ t('library', 'Try removing {filter}.', { filter: firstResettableFilterChip.displayValue ? `${firstResettableFilterChip.label}: ${firstResettableFilterChip.displayValue}` : firstResettableFilterChip.label }) }}</p>
-        <p class="library-empty-actions"><a v-if="hasClearableSearch" :href="clearSearchUrl()" class="button secondary library-empty-clear-search" @click.prevent="removeFilterChip('q')">{{ t('library', 'Clear search') }}</a></p>
+        <p class="library-empty-actions"><button v-if="broadenedQuery && !catalogueRequestState.loading && !catalogueRequestState.error" type="button" class="button secondary" @click="broadenSearch">{{ t('library', 'Broaden search') }}</button><a v-if="hasClearableSearch" :href="clearSearchUrl()" class="button secondary library-empty-clear-search" @click.prevent="removeFilterChip('q')">{{ t('library', 'Clear search') }}</a></p>
       </template>
       <template v-else>
         <h3 :title="t('library', 'Run a scan from settings to index enabled roots. Source files stay in Nextcloud Files.')">{{ t('library', 'No catalogue items yet') }}</h3>
@@ -3100,7 +3130,7 @@ async function toggleStar(item, event) {
           <tr v-for="item in items" :key="item.id" class="library-catalogue-list-row" :class="{ 'library-catalogue-list-row--selected': isSelected(item.id), 'library-catalogue-list-row--open': sidebarOpen && Number(sidebarRequestedId) === Number(item.id) }">
             <td class="library-catalogue-list-selection"><label class="library-item-selection"><input type="checkbox" :checked="isSelected(item.id)" :aria-label="`${t('library', 'Select publication')}: ${item.title}`" @change="toggleItemSelection(item, $event.currentTarget.checked)"></label></td>
             <td class="library-catalogue-list-cover-cell"><a class="library-catalogue-list-cover" :href="detailsLink(item.detailsUrl)" :aria-label="`${t('library', 'Details')}: ${item.title}`"><img :src="catalogueCoverUrl(item.coverUrl)" alt="" loading="lazy" decoding="async"></a></td>
-            <th scope="row" class="library-catalogue-list-title-cell"><a class="library-cover-title-button library-catalogue-list-title" :href="detailsLink(item.detailsUrl)"><bdi class="library-bidi-human" dir="auto">{{ item.title }}</bdi></a><a v-if="duplicateHints[item.id]?.count" class="library-duplicate-badge" :href="`${catalogueRootUrl}?duplicates=1&bookId=${item.id}`">{{ t('library', 'Possible duplicates') }} · {{ duplicateHints[item.id].count }}{{ duplicateHints[item.id].status === 'partial' ? '+' : '' }}</a></th>
+            <th scope="row" class="library-catalogue-list-title-cell"><a class="library-cover-title-button library-catalogue-list-title" :href="detailsLink(item.detailsUrl)"><bdi class="library-bidi-human" dir="auto">{{ item.title }}</bdi></a><a v-if="duplicateHints[item.id]?.count" class="library-duplicate-badge" :href="`${catalogueRootUrl}?duplicates=1&bookId=${item.id}`">{{ t('library', 'Possible duplicates') }} · {{ duplicateHints[item.id].count }}{{ duplicateHints[item.id].status === 'partial' ? '+' : '' }}</a><small v-if="searchMatchLabels[item.searchMatch]" class="library-muted library-cover-context">{{ searchMatchLabels[item.searchMatch] }}</small></th>
             <td class="library-catalogue-list-creators"><bdi v-if="item.creators" class="library-bidi-human" dir="auto">{{ item.displayCreators ?? item.creators }}</bdi><span v-else :aria-label="t('library', 'Unknown')">—</span></td>
             <td><time v-if="item.publicationDate" :datetime="item.publicationDate">{{ item.publicationDate }}</time><span v-else :aria-label="t('library', 'Unknown')">—</span></td>
             <td><bdi v-if="item.publication" class="library-bidi-human" dir="auto">{{ item.publication }}</bdi><span v-else :aria-label="t('library', 'Unknown')">—</span></td>
@@ -3142,6 +3172,7 @@ async function toggleStar(item, event) {
             <h3 :id="`library-card-title-${item.id}`"><a class="library-cover-title-button" :href="detailsLink(item.detailsUrl)"><bdi class="library-bidi-human" dir="auto">{{ item.title }}</bdi></a></h3>
             <p v-if="item.creators" class="library-cover-creator"><bdi class="library-bidi-human" dir="auto">{{ item.displayCreators ?? item.creators }}</bdi></p>
             <p v-if="item.shared" class="library-muted">{{ t('library', 'Shared read-only by {owner}', { owner: item.shareOwner }) }}</p>
+            <p v-if="searchMatchLabels[item.searchMatch]" class="library-muted library-cover-context">{{ searchMatchLabels[item.searchMatch] }}</p>
             <p v-if="cardContext(item)" class="library-cover-context"><bdi class="library-bidi-human" dir="auto">{{ cardContext(item) }}</bdi></p>
             <button v-if="!item.shared" type="button" class="library-quick-view" :aria-expanded="sidebarOpen && Number(sidebarRequestedId) === Number(item.id)" :aria-label="`${t('library', 'Quick view')}: ${item.title}`" @click="openDetailsDrawer(item, $event)">{{ t('library', 'Quick view') }}</button>
           </div>
