@@ -32,6 +32,7 @@ import SearchExcerpt from './components/SearchExcerpt.vue'
 import CatalogueActionScope from './components/CatalogueActionScope.vue'
 import NcContent from '@nextcloud/vue/components/NcContent'
 import MetadataBatchLookup from './components/MetadataBatchLookup.vue'
+import QuickViewLookup from './components/QuickViewLookup.vue'
 import SearchableCopyLink from './components/SearchableCopyLink.vue'
 import OcrWorkbench from './components/OcrWorkbench.vue'
 import OcrFilters from './components/OcrFilters.vue'
@@ -1190,6 +1191,18 @@ const selectedDrawerItem = ref(null)
 const sidebarRequestedId = ref(null)
 const sidebarState = reactive({ loading: false, error: '', missing: false })
 const sidebarSection = ref('overview')
+const sidebarLookupOpen = ref(false)
+const sidebarLookupTrigger = ref(null)
+const canLookupSidebarItem = computed(() => {
+  const item = selectedDrawerItem.value
+  return !sidebarState.loading && !sidebarMetadataState.saving && !item?.shared && Boolean(item?.updateUrl && item.metadataRevision)
+})
+
+async function closeSidebarLookup() {
+  sidebarLookupOpen.value = false
+  await nextTick()
+  sidebarLookupTrigger.value?.focus()
+}
 const sidebarMetadataState = reactive({ saving: false, saved: false, error: '' })
 const sidebarMetadataDraft = reactive({ title: '', publicationDate: '', series: '', seriesNumber: '', genre: '', identifiers: [] })
 const sidebarHeading = ref(null)
@@ -1353,14 +1366,42 @@ function normalizeSidebarItem(item) {
   return { ...item, publicationDate: publicationDateForEditor(item?.publicationDate) }
 }
 
+function sidebarDraftFromItem(item) {
+  return {
+    title: String(item?.title || ''),
+    publicationDate: publicationDateForEditor(item?.publicationDate),
+    series: String(item?.series || ''),
+    seriesNumber: String(item?.seriesNumber || ''),
+    genre: String(item?.genre || ''),
+    identifiers: Array.isArray(item?.identifiers) ? item.identifiers.map(identifier => ({
+      scheme: String(identifier?.scheme || ''), displayValue: String(identifier?.displayValue || identifier?.value || ''),
+    })) : [],
+  }
+}
+
 function resetSidebarMetadataDraft(item) {
-  for (const field of ['series', 'seriesNumber', 'genre']) sidebarMetadataDraft[field] = String(item?.[field] || '')
-  sidebarMetadataDraft.title = String(item?.title || '')
-  sidebarMetadataDraft.publicationDate = publicationDateForEditor(item?.publicationDate)
-  sidebarMetadataDraft.identifiers = Array.isArray(item?.identifiers)
-    ? item.identifiers.map((identifier) => ({ scheme: String(identifier?.scheme || ''), displayValue: String(identifier?.displayValue || identifier?.value || '') }))
-    : []
+  Object.assign(sidebarMetadataDraft, sidebarDraftFromItem(item))
   Object.assign(sidebarMetadataState, { saving: false, saved: false, error: '' })
+}
+
+function updateSidebarLookupItem(before, saved) {
+  invalidateCatalogueTotals()
+  const catalogueItem = items.value.find(candidate => Number(candidate.id) === saved.id && !candidate.shared)
+  if (catalogueItem) {
+    for (const field of ['title', 'subtitle', 'creators', 'displayCreators', 'publicationDate', 'publication', 'language', 'coverUrl']) {
+      if (Object.hasOwn(saved, field)) catalogueItem[field] = saved[field]
+    }
+  }
+  const current = selectedDrawerItem.value
+  if (current?.shared || current?.id !== saved.id || current.metadataRevision !== before.metadataRevision) return
+  const previousDraft = sidebarDraftFromItem(before)
+  const savedDraft = sidebarDraftFromItem(saved)
+  for (const field of Object.keys(savedDraft)) {
+    if (JSON.stringify(sidebarMetadataDraft[field]) === JSON.stringify(previousDraft[field])) {
+      sidebarMetadataDraft[field] = savedDraft[field]
+    }
+  }
+  selectedDrawerItem.value = normalizeSidebarItem(saved)
 }
 
 function addSidebarIdentifier() {
@@ -1503,6 +1544,7 @@ async function selectSidebarItem(itemId, { historyMode = 'push', seed = null, gr
   const signal = sidebarRequest.start()
   sidebarRequestedId.value = itemId
   sidebarSection.value = 'overview'
+  sidebarLookupOpen.value = false
   selectedDrawerItem.value = seed && Number(seed.id) === itemId ? normalizeSidebarItem(seed) : null
   if (selectedDrawerItem.value) resetSidebarMetadataDraft(selectedDrawerItem.value)
   Object.assign(sidebarState, { loading: true, error: '', missing: false })
@@ -1556,6 +1598,7 @@ function closeDetailsDrawer({ historyMode = 'push', restoreFocus = true } = {}) 
   sidebarRequestedId.value = null
   selectedDrawerItem.value = null
   sidebarSection.value = 'overview'
+  sidebarLookupOpen.value = false
   Object.assign(sidebarState, { loading: false, error: '', missing: false })
   if (historyMode !== 'none') navigation.writeItem(null, historyMode)
 }
@@ -3525,42 +3568,49 @@ async function toggleStar(item, event) {
               <div class="library-detail-drawer-actions"><a class="button primary" :href="selectedDrawerItem.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(selectedDrawerItem, $event)">{{ t('library', 'Open') }}</a><SearchableCopyLink :item="selectedDrawerItem" :request-token="requestToken" /><a class="button secondary" :href="detailsLink(selectedDrawerItem.detailsUrl)" @click="openCatalogueBook">{{ t('library', 'Full details') }}</a><NcActions :aria-label="t('library', 'File actions')"><NcActionLink v-if="selectedDrawerItem.filesUrl" :href="selectedDrawerItem.filesUrl">{{ t('library', 'Show in Files') }}</NcActionLink><NcActionLink :href="selectedDrawerItem.downloadUrl">{{ t('library', 'Download') }}</NcActionLink></NcActions></div>
             </div>
           </div>
-          <DeleteBook v-if="selectedDrawerItem.scanStatus !== 'missing'" :books="[deletionTarget(selectedDrawerItem.id, selectedDrawerItem.title)]" :request-token="requestToken" @selection-deleted="refreshAfterDeletion" />
-          <AddToList :key="selectedDrawerItem.id" :item-ids="[Number(selectedDrawerItem.id)]" :request-token="requestToken" :lists-url="listsUrl" />
-          <nav class="library-sidebar-sections" :aria-label="t('library', 'Publication detail sections')">
-            <button v-for="section in sidebarSections" :key="section.key" type="button" :class="{ active: sidebarSection === section.key }" :aria-current="sidebarSection === section.key ? 'page' : undefined" @click="sidebarSection = section.key">{{ t('library', section.label) }}</button>
-          </nav>
-          <section v-if="sidebarSection === 'overview'" class="library-sidebar-section" aria-labelledby="library-sidebar-overview-heading">
-            <h3 id="library-sidebar-overview-heading">{{ t('library', 'Overview') }}</h3>
-            <dl v-if="selectedDrawerItem.fileLocation || (!selectedDrawerItem.shared && selectedDrawerItem.cachedPath)" class="library-drawer-location">
-              <div><dt>{{ t('library', 'Location') }}</dt><dd>
-                <a v-if="selectedDrawerItem.filesUrl && selectedDrawerItem.scanStatus !== 'missing'" :href="selectedDrawerItem.filesUrl" :title="t('library', 'Show in Files')"><bdi dir="ltr">{{ selectedDrawerItem.fileLocation || selectedDrawerItem.cachedPath }}</bdi></a>
-                <bdi v-else dir="ltr">{{ selectedDrawerItem.fileLocation || selectedDrawerItem.cachedPath }}</bdi>
-              </dd></div>
-            </dl>
-            <p v-if="selectedDrawerDescription" class="library-sidebar-description"><bdi class="library-bidi-human" dir="auto">{{ selectedDrawerDescription }}</bdi></p>
-            <dl class="library-detail-drawer-facts"><div v-if="selectedDrawerItem.publication"><dt>{{ t('library', 'Publication / periodical') }}</dt><dd><a class="library-detail-facet-link" :href="drawerFacetFilterUrl('publication', selectedDrawerItem.publication)" :title="t('library', 'Filter catalogue by this publication or periodical')" @click="applyDrawerFacetFilter($event, 'publication', selectedDrawerItem.publication)"><bdi class="library-bidi-human" dir="auto">{{ selectedDrawerItem.publication }}</bdi></a></dd></div><div v-if="selectedDrawerItem.publicationDate"><dt>{{ t('library', 'Date') }}</dt><dd><a v-if="selectedDrawerPublicationYear" class="library-detail-facet-link" :href="drawerFacetFilterUrl('year', selectedDrawerPublicationYear)" :title="t('library', 'Filter catalogue by this publication year')" @click="applyDrawerFacetFilter($event, 'year', selectedDrawerPublicationYear)">{{ selectedDrawerPublicationYear }}</a><span v-if="selectedDrawerPublicationYear && selectedDrawerItem.publicationDate !== selectedDrawerPublicationYear"> · </span><span v-if="selectedDrawerItem.publicationDate !== selectedDrawerPublicationYear">{{ selectedDrawerItem.publicationDate }}</span></dd></div><div v-if="selectedDrawerItem.publisher"><dt>{{ t('library', 'Publisher') }}</dt><dd><a class="library-detail-facet-link" :href="drawerFacetFilterUrl('publisher', selectedDrawerItem.publisher)" :title="t('library', 'Filter catalogue by this publisher')" @click="applyDrawerFacetFilter($event, 'publisher', selectedDrawerItem.publisher)"><bdi class="library-bidi-human" dir="auto">{{ selectedDrawerItem.publisher }}</bdi></a></dd></div><div v-if="selectedDrawerLanguages.length"><dt>{{ t('library', 'Language') }}</dt><dd class="library-detail-facet-list"><a v-for="language in selectedDrawerLanguages" :key="language" class="library-detail-facet-link" :href="drawerFacetFilterUrl('language', language)" :title="t('library', 'Filter catalogue by this language')" @click="applyDrawerFacetFilter($event, 'language', language)"><bdi class="library-bidi-machine" dir="ltr">{{ language }}</bdi></a></dd></div><div v-if="selectedDrawerItem.shelf"><dt>{{ t('library', 'Shelf') }}</dt><dd>{{ selectedDrawerItem.shelf }}</dd></div></dl>
-          </section>
-          <section v-else-if="sidebarSection === 'metadata'" class="library-sidebar-section" aria-labelledby="library-sidebar-metadata-heading">
-            <DuplicateSuggestions v-if="duplicateSuggestionsEnabled" :key="`${selectedDrawerItem.id}:${selectedDrawerItem.title}:${selectedDrawerItem.creators}`" :item-id="Number(selectedDrawerItem.id)" :request-token="requestToken" />
-            <h3 id="library-sidebar-metadata-heading">{{ t('library', 'Metadata') }}</h3>
-            <form class="library-sidebar-metadata-form" @submit.prevent="saveSidebarMetadata">
-              <label>{{ t('library', 'Title') }}<input v-model="sidebarMetadataDraft.title" name="title" required></label>
-              <label><LabelHelp :text="t('library', 'Book series name, stored separately from the existing Publication field.')">{{ t('library', 'Series') }}</LabelHelp><input v-model="sidebarMetadataDraft.series" name="series" maxlength="255"></label>
-              <label><LabelHelp :text="t('library', 'Text such as 01, 2.5 or Volume II. Leading zeros and labels are preserved.')">{{ t('library', 'Part in series') }}</LabelHelp><input v-model="sidebarMetadataDraft.seriesNumber" name="seriesNumber" maxlength="64"></label>
-              <label><LabelHelp :text="t('library', 'Genre metadata imported from the publication file.')">{{ t('library', 'Source genre') }}</LabelHelp><input v-model="sidebarMetadataDraft.genre" name="genre" maxlength="255"></label>
-              <label>{{ t('library', 'Publication date') }}<input v-model="sidebarMetadataDraft.publicationDate" name="publicationDate" inputmode="numeric" :placeholder="t('library', 'e.g. 2026')"></label>
-              <fieldset><legend>{{ t('library', 'Identifiers') }}</legend><div v-for="(identifier, index) in sidebarMetadataDraft.identifiers" :key="index" class="library-sidebar-identifier"><select v-model="identifier.scheme" :aria-label="t('library', 'Identifier type')"><option value="isbn">{{ t('library', 'ISBN') }}</option><option value="issn">{{ t('library', 'ISSN') }}</option><option value="asin">{{ t('library', 'ASIN') }}</option><option value="ggkey">{{ t('library', 'GGKEY') }}</option></select><input v-model="identifier.displayValue" :aria-label="t('library', 'Identifier value')"><button type="button" class="button secondary" @click="removeSidebarIdentifier(index)">{{ t('library', 'Remove') }}</button></div><button type="button" class="button secondary" @click="addSidebarIdentifier">{{ t('library', 'Add identifier') }}</button></fieldset>
-              <p v-if="sidebarMetadataState.error" role="alert">{{ sidebarMetadataState.error }}</p><p v-else-if="sidebarMetadataState.saved" role="status">{{ sidebarMetadataState.saved }}</p>
-              <button type="submit" class="button primary" :disabled="sidebarState.loading || !selectedDrawerItem.metadataRevision || sidebarMetadataState.saving">{{ sidebarMetadataState.saving ? t('library', 'Saving…') : t('library', 'Save metadata') }}</button>
-            </form>
-            <section v-if="reviewConflictFieldsFor(selectedDrawerItem).length" class="library-sidebar-review" aria-labelledby="library-sidebar-suggestions-heading"><h4 id="library-sidebar-suggestions-heading"><LabelHelp :text="t('library', 'Suggestions are optional and never replace your edits automatically.')">{{ t('library', 'Scanner suggestions') }}</LabelHelp></h4><dl><div v-for="field in reviewConflictFieldsFor(selectedDrawerItem)" :key="field.field"><dt>{{ field.field }} · {{ field.sourceProvenance }}</dt><dd>{{ t('library', 'Current') }}: {{ field.currentValue || '—' }}<br>{{ t('library', 'Suggestion') }}: {{ field.scannerCandidate || '—' }}</dd></div></dl></section>
-          </section>
-          <section v-else class="library-sidebar-section" aria-labelledby="library-sidebar-activity-heading"><h3 id="library-sidebar-activity-heading">{{ t('library', 'Activity') }}</h3><dl class="library-detail-drawer-facts"><div><dt>{{ t('library', 'Scan status') }}</dt><dd>{{ selectedDrawerItem.scanStatus || '—' }}</dd></div><div v-if="selectedDrawerItem.workflowStatus"><dt>{{ t('library', 'Reading status') }}</dt><dd>{{ selectedDrawerItem.workflowStatus }}</dd></div><div v-if="selectedDrawerItem.metadataSource"><dt>{{ t('library', 'Metadata source') }}</dt><dd><bdi class="library-bidi-machine" dir="ltr">{{ selectedDrawerItem.metadataSource }}</bdi></dd></div><div v-if="selectedDrawerItem.cachedPath"><dt>{{ t('library', 'File') }}</dt><dd class="library-detail-drawer-file"><a v-if="selectedDrawerItem.openUrl" :href="selectedDrawerItem.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(selectedDrawerItem, $event)"><bdi dir="ltr">{{ selectedDrawerItem.cachedPath }}</bdi></a><bdi v-else dir="ltr">{{ selectedDrawerItem.cachedPath }}</bdi></dd></div></dl></section>
-          <nav v-if="selectedDrawerItem.canonicalAuthors?.length" class="library-author-links" :aria-label="t('library', 'Authors')"><a v-for="author in selectedDrawerItem.canonicalAuthors" :key="author.id" class="button secondary" :href="`${catalogueRootUrl}?authors=1&authorId=${author.id}`"><bdi dir="auto">{{ author.name }}</bdi></a></nav>
-          <nav v-else-if="selectedDrawerItem.authors?.length" class="library-author-links" :aria-label="t('library', 'Authors')"><a v-for="author in selectedDrawerItem.authors" :key="author" class="button secondary" :href="creatorLandingUrl(author)"><bdi dir="auto">{{ author }}</bdi></a></nav>
-          <nav v-if="selectedDrawerItem.canonicalSeries?.length" class="library-author-links" :aria-label="t('library', 'Series')"><a v-for="series in selectedDrawerItem.canonicalSeries" :key="series.id" class="button secondary" :href="`${catalogueRootUrl}?series=1&seriesId=${series.id}`"><bdi dir="auto">{{ series.name }}<template v-if="series.part"> · {{ series.part }}</template></bdi></a></nav>
-          <nav class="library-detail-drawer-stepper" :aria-label="t('library', 'Browse neighbouring items')"><button type="button" class="button secondary" :disabled="!drawerPreviousItem" @click="showDrawerItem(drawerPreviousItem)">{{ t('library', 'Previous item') }}</button><button type="button" class="button secondary" :disabled="!drawerNextItem" @click="showDrawerItem(drawerNextItem)">{{ t('library', 'Next item') }}</button></nav>
+          <button v-if="canLookupSidebarItem" ref="sidebarLookupTrigger" type="button" class="button secondary"
+            aria-controls="library-quick-view-lookup" :aria-expanded="sidebarLookupOpen"
+            @click="sidebarLookupOpen ? closeSidebarLookup() : sidebarLookupOpen = true">{{ t('library', 'Find book details') }}</button>
+          <QuickViewLookup v-if="sidebarLookupOpen && canLookupSidebarItem" :key="selectedDrawerItem.id"
+            :item="selectedDrawerItem" :request-token="requestToken" :on-saved="updateSidebarLookupItem" @close="closeSidebarLookup" />
+          <template v-else>
+            <DeleteBook v-if="selectedDrawerItem.scanStatus !== 'missing'" :books="[deletionTarget(selectedDrawerItem.id, selectedDrawerItem.title)]" :request-token="requestToken" @selection-deleted="refreshAfterDeletion" />
+            <AddToList :key="selectedDrawerItem.id" :item-ids="[Number(selectedDrawerItem.id)]" :request-token="requestToken" :lists-url="listsUrl" />
+            <nav class="library-sidebar-sections" :aria-label="t('library', 'Publication detail sections')">
+              <button v-for="section in sidebarSections" :key="section.key" type="button" :class="{ active: sidebarSection === section.key }" :aria-current="sidebarSection === section.key ? 'page' : undefined" @click="sidebarSection = section.key">{{ t('library', section.label) }}</button>
+            </nav>
+            <section v-if="sidebarSection === 'overview'" class="library-sidebar-section" aria-labelledby="library-sidebar-overview-heading">
+              <h3 id="library-sidebar-overview-heading">{{ t('library', 'Overview') }}</h3>
+              <dl v-if="selectedDrawerItem.fileLocation || (!selectedDrawerItem.shared && selectedDrawerItem.cachedPath)" class="library-drawer-location">
+                <div><dt>{{ t('library', 'Location') }}</dt><dd>
+                  <a v-if="selectedDrawerItem.filesUrl && selectedDrawerItem.scanStatus !== 'missing'" :href="selectedDrawerItem.filesUrl" :title="t('library', 'Show in Files')"><bdi dir="ltr">{{ selectedDrawerItem.fileLocation || selectedDrawerItem.cachedPath }}</bdi></a>
+                  <bdi v-else dir="ltr">{{ selectedDrawerItem.fileLocation || selectedDrawerItem.cachedPath }}</bdi>
+                </dd></div>
+              </dl>
+              <p v-if="selectedDrawerDescription" class="library-sidebar-description"><bdi class="library-bidi-human" dir="auto">{{ selectedDrawerDescription }}</bdi></p>
+              <dl class="library-detail-drawer-facts"><div v-if="selectedDrawerItem.publication"><dt>{{ t('library', 'Publication / periodical') }}</dt><dd><a class="library-detail-facet-link" :href="drawerFacetFilterUrl('publication', selectedDrawerItem.publication)" :title="t('library', 'Filter catalogue by this publication or periodical')" @click="applyDrawerFacetFilter($event, 'publication', selectedDrawerItem.publication)"><bdi class="library-bidi-human" dir="auto">{{ selectedDrawerItem.publication }}</bdi></a></dd></div><div v-if="selectedDrawerItem.publicationDate"><dt>{{ t('library', 'Date') }}</dt><dd><a v-if="selectedDrawerPublicationYear" class="library-detail-facet-link" :href="drawerFacetFilterUrl('year', selectedDrawerPublicationYear)" :title="t('library', 'Filter catalogue by this publication year')" @click="applyDrawerFacetFilter($event, 'year', selectedDrawerPublicationYear)">{{ selectedDrawerPublicationYear }}</a><span v-if="selectedDrawerPublicationYear && selectedDrawerItem.publicationDate !== selectedDrawerPublicationYear"> · </span><span v-if="selectedDrawerItem.publicationDate !== selectedDrawerPublicationYear">{{ selectedDrawerItem.publicationDate }}</span></dd></div><div v-if="selectedDrawerItem.publisher"><dt>{{ t('library', 'Publisher') }}</dt><dd><a class="library-detail-facet-link" :href="drawerFacetFilterUrl('publisher', selectedDrawerItem.publisher)" :title="t('library', 'Filter catalogue by this publisher')" @click="applyDrawerFacetFilter($event, 'publisher', selectedDrawerItem.publisher)"><bdi class="library-bidi-human" dir="auto">{{ selectedDrawerItem.publisher }}</bdi></a></dd></div><div v-if="selectedDrawerLanguages.length"><dt>{{ t('library', 'Language') }}</dt><dd class="library-detail-facet-list"><a v-for="language in selectedDrawerLanguages" :key="language" class="library-detail-facet-link" :href="drawerFacetFilterUrl('language', language)" :title="t('library', 'Filter catalogue by this language')" @click="applyDrawerFacetFilter($event, 'language', language)"><bdi class="library-bidi-machine" dir="ltr">{{ language }}</bdi></a></dd></div><div v-if="selectedDrawerItem.shelf"><dt>{{ t('library', 'Shelf') }}</dt><dd>{{ selectedDrawerItem.shelf }}</dd></div></dl>
+            </section>
+            <section v-else-if="sidebarSection === 'metadata'" class="library-sidebar-section" aria-labelledby="library-sidebar-metadata-heading">
+              <DuplicateSuggestions v-if="duplicateSuggestionsEnabled" :key="`${selectedDrawerItem.id}:${selectedDrawerItem.title}:${selectedDrawerItem.creators}`" :item-id="Number(selectedDrawerItem.id)" :request-token="requestToken" />
+              <h3 id="library-sidebar-metadata-heading">{{ t('library', 'Metadata') }}</h3>
+              <form class="library-sidebar-metadata-form" @submit.prevent="saveSidebarMetadata">
+                <label>{{ t('library', 'Title') }}<input v-model="sidebarMetadataDraft.title" name="title" required></label>
+                <label><LabelHelp :text="t('library', 'Book series name, stored separately from the existing Publication field.')">{{ t('library', 'Series') }}</LabelHelp><input v-model="sidebarMetadataDraft.series" name="series" maxlength="255"></label>
+                <label><LabelHelp :text="t('library', 'Text such as 01, 2.5 or Volume II. Leading zeros and labels are preserved.')">{{ t('library', 'Part in series') }}</LabelHelp><input v-model="sidebarMetadataDraft.seriesNumber" name="seriesNumber" maxlength="64"></label>
+                <label><LabelHelp :text="t('library', 'Genre metadata imported from the publication file.')">{{ t('library', 'Source genre') }}</LabelHelp><input v-model="sidebarMetadataDraft.genre" name="genre" maxlength="255"></label>
+                <label>{{ t('library', 'Publication date') }}<input v-model="sidebarMetadataDraft.publicationDate" name="publicationDate" inputmode="numeric" :placeholder="t('library', 'e.g. 2026')"></label>
+                <fieldset><legend>{{ t('library', 'Identifiers') }}</legend><div v-for="(identifier, index) in sidebarMetadataDraft.identifiers" :key="index" class="library-sidebar-identifier"><select v-model="identifier.scheme" :aria-label="t('library', 'Identifier type')"><option value="isbn">{{ t('library', 'ISBN') }}</option><option value="issn">{{ t('library', 'ISSN') }}</option><option value="asin">{{ t('library', 'ASIN') }}</option><option value="ggkey">{{ t('library', 'GGKEY') }}</option></select><input v-model="identifier.displayValue" :aria-label="t('library', 'Identifier value')"><button type="button" class="button secondary" @click="removeSidebarIdentifier(index)">{{ t('library', 'Remove') }}</button></div><button type="button" class="button secondary" @click="addSidebarIdentifier">{{ t('library', 'Add identifier') }}</button></fieldset>
+                <p v-if="sidebarMetadataState.error" role="alert">{{ sidebarMetadataState.error }}</p><p v-else-if="sidebarMetadataState.saved" role="status">{{ sidebarMetadataState.saved }}</p>
+                <button type="submit" class="button primary" :disabled="sidebarState.loading || !selectedDrawerItem.metadataRevision || sidebarMetadataState.saving">{{ sidebarMetadataState.saving ? t('library', 'Saving…') : t('library', 'Save metadata') }}</button>
+              </form>
+              <section v-if="reviewConflictFieldsFor(selectedDrawerItem).length" class="library-sidebar-review" aria-labelledby="library-sidebar-suggestions-heading"><h4 id="library-sidebar-suggestions-heading"><LabelHelp :text="t('library', 'Suggestions are optional and never replace your edits automatically.')">{{ t('library', 'Scanner suggestions') }}</LabelHelp></h4><dl><div v-for="field in reviewConflictFieldsFor(selectedDrawerItem)" :key="field.field"><dt>{{ field.field }} · {{ field.sourceProvenance }}</dt><dd>{{ t('library', 'Current') }}: {{ field.currentValue || '—' }}<br>{{ t('library', 'Suggestion') }}: {{ field.scannerCandidate || '—' }}</dd></div></dl></section>
+            </section>
+            <section v-else class="library-sidebar-section" aria-labelledby="library-sidebar-activity-heading"><h3 id="library-sidebar-activity-heading">{{ t('library', 'Activity') }}</h3><dl class="library-detail-drawer-facts"><div><dt>{{ t('library', 'Scan status') }}</dt><dd>{{ selectedDrawerItem.scanStatus || '—' }}</dd></div><div v-if="selectedDrawerItem.workflowStatus"><dt>{{ t('library', 'Reading status') }}</dt><dd>{{ selectedDrawerItem.workflowStatus }}</dd></div><div v-if="selectedDrawerItem.metadataSource"><dt>{{ t('library', 'Metadata source') }}</dt><dd><bdi class="library-bidi-machine" dir="ltr">{{ selectedDrawerItem.metadataSource }}</bdi></dd></div><div v-if="selectedDrawerItem.cachedPath"><dt>{{ t('library', 'File') }}</dt><dd class="library-detail-drawer-file"><a v-if="selectedDrawerItem.openUrl" :href="selectedDrawerItem.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(selectedDrawerItem, $event)"><bdi dir="ltr">{{ selectedDrawerItem.cachedPath }}</bdi></a><bdi v-else dir="ltr">{{ selectedDrawerItem.cachedPath }}</bdi></dd></div></dl></section>
+            <nav v-if="selectedDrawerItem.canonicalAuthors?.length" class="library-author-links" :aria-label="t('library', 'Authors')"><a v-for="author in selectedDrawerItem.canonicalAuthors" :key="author.id" class="button secondary" :href="`${catalogueRootUrl}?authors=1&authorId=${author.id}`"><bdi dir="auto">{{ author.name }}</bdi></a></nav>
+            <nav v-else-if="selectedDrawerItem.authors?.length" class="library-author-links" :aria-label="t('library', 'Authors')"><a v-for="author in selectedDrawerItem.authors" :key="author" class="button secondary" :href="creatorLandingUrl(author)"><bdi dir="auto">{{ author }}</bdi></a></nav>
+            <nav v-if="selectedDrawerItem.canonicalSeries?.length" class="library-author-links" :aria-label="t('library', 'Series')"><a v-for="series in selectedDrawerItem.canonicalSeries" :key="series.id" class="button secondary" :href="`${catalogueRootUrl}?series=1&seriesId=${series.id}`"><bdi dir="auto">{{ series.name }}<template v-if="series.part"> · {{ series.part }}</template></bdi></a></nav>
+            <nav class="library-detail-drawer-stepper" :aria-label="t('library', 'Browse neighbouring items')"><button type="button" class="button secondary" :disabled="!drawerPreviousItem" @click="showDrawerItem(drawerPreviousItem)">{{ t('library', 'Previous item') }}</button><button type="button" class="button secondary" :disabled="!drawerNextItem" @click="showDrawerItem(drawerNextItem)">{{ t('library', 'Next item') }}</button></nav>
+          </template>
         </template>
       </div>
     </NcAppSidebar>

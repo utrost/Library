@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1-rc.9
+
+- Find book details from Quick View and save reviewed provider metadata and covers without leaving the catalogue.
+
 ## 0.6.1-rc.8
 
 - Fit shelf settings, including the removal checklist and confirmation, within the Settings panel on desktop and mobile.

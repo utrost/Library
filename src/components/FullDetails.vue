@@ -16,7 +16,7 @@ import SearchableCopyLink from './SearchableCopyLink.vue'
 import OcrWorkbench from './OcrWorkbench.vue'
 import WriteBack from './WriteBack.vue'
 import ClassificationPicker from './ClassificationPicker.vue'
-import { metadataLines, metadataSaveBody, useMetadataDraft } from '../metadata-draft.js'
+import { applyLookupFields, languageText, metadataDraftForItem, metadataLines, metadataSaveBody, useMetadataDraft } from '../metadata-draft.js'
 import { reviewPdfTitle } from '../book-title-review.js'
 import { rustreaderLink } from '../rustreader-link.js'
 import ScannerEvidence from './ScannerEvidence.vue'
@@ -386,13 +386,6 @@ function applyRedirectFeedback() {
 }
 
 
-function listText(value) {
-  return Array.isArray(value) ? value.join('\n') : String(value || '').split(';').map(v => v.trim()).filter(Boolean).join('\n')
-}
-function languageText(value) {
-  return Array.isArray(value) ? value.join('\n') : String(value || '').split(/[;,\n]+/).map(v => v.trim()).filter(Boolean).join('\n')
-}
-
 const authorsApi = generateUrl('/apps/library/api/authors')
 async function authorRequest(path, body = null, signal = null) {
   const response = await fetch(authorsApi + path, {
@@ -620,17 +613,7 @@ async function createSeries() {
 }
 
 function setDraft(source) {
-  lookupApproval.value = null
-  for (const key of ['publicationType', 'title', 'subtitle', 'publication', 'publicationDate', 'printedIssue', 'coverDateEnd', 'coverDateLabel', 'publisher', 'description']) draft[key] = source[key] || ''
-  draft.authorLinks = (source.canonicalAuthors || []).map(author => ({ id: Number(author.id), name: author.name }))
-  draft.seriesLink = source.canonicalSeries?.[0] ? { id: Number(source.canonicalSeries[0].id), name: source.canonicalSeries[0].name } : null
-  draft.seriesPart = String(source.canonicalSeries?.[0]?.part || '')
-  draft.genres = (source.canonicalGenres || []).map(genre => ({ id: Number(genre.id), name: genre.name }))
-  draft.language = languageText(source.language)
-  draft.subjects = listText(source.subjects)
-  draft.classifications = listText(source.classifications)
-  draft.personalRating = source.personalRating ?? ''
-  draft.identifiers = Array.isArray(source.identifiers) ? source.identifiers.map(row => ({ scheme: row.scheme, displayValue: row.displayValue || '', valid: row.valid, originalScheme: row.scheme, originalDisplayValue: row.displayValue || '' })) : []
+  Object.assign(draft, metadataDraftForItem(source))
   markSaved()
 }
 
@@ -648,42 +631,7 @@ async function stageLookup(fields, approval, save = false) {
   const saveNow = save && !dirty.value
   lookupApproval.value = approval.jobId && lookupApproval.value?.jobId === approval.jobId
     ? { ...approval, fields: [...new Set([...lookupApproval.value.fields, ...approval.fields])] } : approval
-  if (approval.comicVineToken) {
-    if (fields.series) {
-      if (draft.seriesLink?.name !== fields.series) draft.seriesLink = { id: null, name: fields.series }
-      draft.publication = fields.series
-    }
-    if (fields.printedIssue) {
-      draft.printedIssue = fields.printedIssue
-      if (draft.seriesLink) draft.seriesPart = fields.printedIssue
-    }
-    if (fields.coverDateLabel) {
-      draft.coverDateLabel = fields.coverDateLabel
-    }
-    if (fields.authors) {
-      draft.authorLinks = fields.authors.map(name => draft.authorLinks.find(author => author.name === name) || { id: null, name })
-    }
-  }
-  for (const [key, value] of Object.entries(fields)) {
-    if (['title', 'subtitle', 'publisher', 'publicationDate', 'description', 'subjects', 'classifications', 'language'].includes(key)) draft[key] = value
-  }
-  if (Array.isArray(fields.isbn)) {
-    const known = new Set((draft.identifiers || []).filter(row => row.scheme === 'isbn').map(row => String(row.displayValue || '').replace(/[\s-]/g, '').toUpperCase()))
-    for (const value of fields.isbn) {
-      const normalized = String(value).replace(/[\s-]/g, '').toUpperCase()
-      if (known.has(normalized)) continue
-      draft.identifiers.push({ scheme: 'isbn', displayValue: value })
-      known.add(normalized)
-    }
-  }
-  if (Array.isArray(fields.ggkey)) {
-    const known = new Set((draft.identifiers || []).filter(row => row.scheme === 'ggkey').map(row => String(row.displayValue || '')))
-    for (const value of fields.ggkey) {
-      if (known.has(value)) continue
-      draft.identifiers.push({ scheme: 'ggkey', displayValue: value })
-      known.add(value)
-    }
-  }
+  applyLookupFields(draft, fields, Boolean(approval.comicVineToken))
   feedback.value = t('library', 'Suggested details staged. Review them and save your book changes.')
   await openEditor(false)
   if (saveNow && document.getElementById('library-full-details-metadata-form')?.reportValidity()) {
