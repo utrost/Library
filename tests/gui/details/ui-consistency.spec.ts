@@ -9,7 +9,7 @@ async function catalogueJourney(page: Page, info: TestInfo) {
   const search = page.locator('.library-catalogue-search')
   await expect(search).toBeVisible()
   expect(await search.locator('input[type=search]').evaluate(el => el.getBoundingClientRect().right <= innerWidth)).toBe(true)
-  await search.getByRole('searchbox').fill(requiredEnvironment('PW_SEARCH_TITLE'))
+  await search.getByRole('combobox', { name: 'Search books' }).fill(requiredEnvironment('PW_SEARCH_TITLE'))
   await search.getByRole('button', { name: 'Search', exact: true }).click()
   await expect(page).toHaveURL(/q=/)
   await expect(page.locator('#library-catalogue')).toHaveAttribute('aria-busy', 'false')
