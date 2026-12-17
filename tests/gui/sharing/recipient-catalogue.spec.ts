@@ -80,6 +80,7 @@ test('finds authorized books and keeps recipient actions private', async ({ page
   const location = drawer.locator('.library-drawer-location')
   await expect(location.getByRole('link')).toContainText('/Campaigns/late-match.pdf')
   await expect(drawer.getByRole('button', { name: 'Metadata', exact: true })).toHaveCount(0)
+  await expect(drawer.getByRole('button', { name: 'Find book details', exact: true })).toHaveCount(0)
   await page.keyboard.press('Escape')
 
   const search = page.getByRole('combobox', { name: 'Search books' })
