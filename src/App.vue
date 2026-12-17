@@ -27,6 +27,7 @@ import NcActionLink from '@nextcloud/vue/components/NcActionLink'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActionCaption from '@nextcloud/vue/components/NcActionCaption'
 import NcActionSeparator from '@nextcloud/vue/components/NcActionSeparator'
+import SearchExcerpt from './components/SearchExcerpt.vue'
 import CatalogueActionScope from './components/CatalogueActionScope.vue'
 import NcContent from '@nextcloud/vue/components/NcContent'
 import MetadataBatchLookup from './components/MetadataBatchLookup.vue'
@@ -294,6 +295,13 @@ function closeTitleSuggestions() {
   titleSuggestions.value = []
 }
 
+function titleSuggestionsUrl(params) {
+  const url = new URL(catalogueEndpointUrl.value, window.location.origin)
+  url.pathname += '/title-suggestions'
+  url.search = params.toString()
+  return url
+}
+
 function suggestTitles() {
   closeTitleSuggestions()
   const term = quickSearch.value.trim().replace(/^["“]/u, '')
@@ -304,10 +312,7 @@ function suggestTitles() {
     const params = catalogueTotalParams()
     params.set('titleSearch', term)
     try {
-      const url = new URL(catalogueEndpointUrl.value, window.location.origin)
-      url.pathname += '/title-suggestions'
-      url.search = params.toString()
-      const response = await fetch(url, { credentials: 'same-origin', signal: request.signal })
+      const response = await fetch(titleSuggestionsUrl(params), { credentials: 'same-origin', signal: request.signal })
       if (response.ok) {
         const { titles } = await response.json()
         if (!request.signal.aborted) titleSuggestions.value = titles || []
@@ -737,6 +742,7 @@ function isDefaultCatalogueSort(sort, query = activeFilters.q) {
 const searchMatchLabels = {
   subtitle: t('library', 'Matched in subtitle'),
   author: t('library', 'Matched in author'),
+  title_author: t('library', 'Matched in title and author'),
   description: t('library', 'Matched in description'),
   subject: t('library', 'Matched in subject'),
   classification: t('library', 'Matched in classification'),
@@ -1553,6 +1559,35 @@ function catalogueTotalParams() {
   return params
 }
 
+const titleCorrection = ref('')
+watch([
+  () => catalogueTotalParams().toString(),
+  () => pagination.value.total,
+  () => pagination.value.page,
+  () => pagination.value.totalPending,
+  () => catalogueState.shareUnavailable,
+  () => catalogueRequestState.loading,
+  () => catalogueRequestState.error,
+], async ([search, total, page, pending, shareUnavailable, loading, error], _, onCleanup) => {
+  titleCorrection.value = ''
+  const query = activeFilters.q.trim()
+  if (total !== 0 || page !== 1 || pending || shareUnavailable || loading || error || !query
+    || activeFilters.searchScope === 'author' || /["“”]/u.test(query)) return
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  const params = new URLSearchParams(search)
+  params.set('titleSearch', query)
+  params.set('correction', '1')
+  try {
+    const response = await fetch(titleSuggestionsUrl(params), { credentials: 'same-origin', signal: controller.signal })
+    if (!response.ok) return
+    const { correction } = await response.json()
+    if (!controller.signal.aborted) titleCorrection.value = correction || ''
+  } catch {
+    // An optional suggestion should not affect the empty search state.
+  }
+}, { immediate: true })
+
 function freshCatalogueTotal(key) {
   const cached = catalogueTotalCache.get(key)
   return cached && Date.now() - cached.at < 15000 ? cached : null
@@ -2202,6 +2237,12 @@ function filterChipRemoveParams(key) {
     setSubjectFilters(params, [activeFilters.subject, ...subjectFilters(activeFilters.subjectFilters).filter(value => value !== label)])
   }
   return params
+}
+
+function acceptTitleCorrection() {
+  const params = filterChipRemoveParams('')
+  params.set('q', titleCorrection.value)
+  void submitFiltersAjax(null, { params })
 }
 
 function broadenSearch() {
@@ -3179,7 +3220,7 @@ async function toggleStar(item, event) {
         <h3 :title="t('library', 'Try a broader search, remove one active chip, or clear every catalogue filter.')">{{ t('library', 'No items match these filters') }}</h3>
         <nav v-if="resettableFilterChips.length > 0" class="library-empty-filter-chips" :aria-label="t('library', 'Remove active filters')"><a v-for="chip in resettableFilterChips" :key="`empty-${chip.key}`" :href="filterChipRemoveUrl(chip.key)" class="library-filter-chip" :aria-label="`${t('library', 'Remove filter')}: ${chip.key.startsWith('subjectFilters:') ? chip.value : chip.label}`" @click.prevent="removeFilterChip(chip.key)"><strong>{{ chip.label }}<template v-if="chip.displayValue">:</template></strong><template v-if="chip.displayValue"> {{ ' ' }}<span class="library-filter-chip-value" :title="chip.value">{{ chip.displayValue }}</span></template> <span aria-hidden="true">×</span></a></nav>
         <p v-if="firstResettableFilterChip" class="library-muted">{{ t('library', 'Try removing {filter}.', { filter: firstResettableFilterChip.displayValue ? `${firstResettableFilterChip.label}: ${firstResettableFilterChip.displayValue}` : firstResettableFilterChip.label }) }}</p>
-        <p class="library-empty-actions"><button v-if="broadenedQuery && !catalogueRequestState.loading && !catalogueRequestState.error" type="button" class="button secondary" @click="broadenSearch">{{ t('library', 'Broaden search') }}</button><a v-if="hasClearableSearch" :href="clearSearchUrl()" class="button secondary library-empty-clear-search" @click.prevent="removeFilterChip('q')">{{ t('library', 'Clear search') }}</a></p>
+        <p class="library-empty-actions"><button v-if="titleCorrection" type="button" class="button secondary" @click="acceptTitleCorrection">{{ t('library', 'Did you mean {title}?').replace('{title}', () => titleCorrection) }}</button><button v-if="broadenedQuery && !catalogueRequestState.loading && !catalogueRequestState.error" type="button" class="button secondary" @click="broadenSearch">{{ t('library', 'Broaden search') }}</button><a v-if="hasClearableSearch" :href="clearSearchUrl()" class="button secondary library-empty-clear-search" @click.prevent="removeFilterChip('q')">{{ t('library', 'Clear search') }}</a></p>
       </template>
       <template v-else>
         <h3 :title="t('library', 'Run a scan from settings to index enabled roots. Source files stay in Nextcloud Files.')">{{ t('library', 'No catalogue items yet') }}</h3>
@@ -3221,7 +3262,7 @@ async function toggleStar(item, event) {
           <tr v-for="item in items" :key="item.id" class="library-catalogue-list-row" :class="{ 'library-catalogue-list-row--selected': isSelected(item.id), 'library-catalogue-list-row--open': sidebarOpen && Number(sidebarRequestedId) === Number(item.id) }">
             <td class="library-catalogue-list-selection"><label class="library-item-selection"><input type="checkbox" :checked="isSelected(item.id)" :aria-label="`${t('library', 'Select publication')}: ${item.title}`" @change="toggleItemSelection(item, $event.currentTarget.checked)"></label></td>
             <td class="library-catalogue-list-cover-cell"><a class="library-catalogue-list-cover" :href="detailsLink(item.detailsUrl)" :aria-label="`${t('library', 'Details')}: ${item.title}`"><img :src="catalogueCoverUrl(item.coverUrl)" alt="" loading="lazy" decoding="async"></a></td>
-            <th scope="row" class="library-catalogue-list-title-cell"><a class="library-cover-title-button library-catalogue-list-title" :href="detailsLink(item.detailsUrl)"><bdi class="library-bidi-human" dir="auto">{{ item.title }}</bdi></a><a v-if="duplicateHints[item.id]?.count" class="library-duplicate-badge" :href="`${catalogueRootUrl}?duplicates=1&bookId=${item.id}`">{{ t('library', 'Possible duplicates') }} · {{ duplicateHints[item.id].count }}{{ duplicateHints[item.id].status === 'partial' ? '+' : '' }}</a><small v-if="searchMatchLabels[item.searchMatch]" class="library-muted library-cover-context">{{ searchMatchLabels[item.searchMatch] }}</small></th>
+            <th scope="row" class="library-catalogue-list-title-cell"><a class="library-cover-title-button library-catalogue-list-title" :href="detailsLink(item.detailsUrl)"><bdi class="library-bidi-human" dir="auto">{{ item.title }}</bdi></a><a v-if="duplicateHints[item.id]?.count" class="library-duplicate-badge" :href="`${catalogueRootUrl}?duplicates=1&bookId=${item.id}`">{{ t('library', 'Possible duplicates') }} · {{ duplicateHints[item.id].count }}{{ duplicateHints[item.id].status === 'partial' ? '+' : '' }}</a><small v-if="searchMatchLabels[item.searchMatch]" class="library-muted library-cover-context">{{ searchMatchLabels[item.searchMatch] }}</small><SearchExcerpt v-if="item.searchExcerpt?.length" :parts="item.searchExcerpt" /></th>
             <td class="library-catalogue-list-creators"><bdi v-if="item.creators" class="library-bidi-human" dir="auto">{{ item.displayCreators ?? item.creators }}</bdi><span v-else :aria-label="t('library', 'Unknown')">—</span></td>
             <td><time v-if="item.publicationDate" :datetime="item.publicationDate">{{ item.publicationDate }}</time><span v-else :aria-label="t('library', 'Unknown')">—</span></td>
             <td><bdi v-if="item.publication" class="library-bidi-human" dir="auto">{{ item.publication }}</bdi><span v-else :aria-label="t('library', 'Unknown')">—</span></td>
@@ -3264,6 +3305,7 @@ async function toggleStar(item, event) {
             <p v-if="item.creators" class="library-cover-creator"><bdi class="library-bidi-human" dir="auto">{{ item.displayCreators ?? item.creators }}</bdi></p>
             <p v-if="item.shared" class="library-muted">{{ t('library', 'Shared read-only by {owner}', { owner: item.shareOwner }) }}</p>
             <p v-if="searchMatchLabels[item.searchMatch]" class="library-muted library-cover-context">{{ searchMatchLabels[item.searchMatch] }}</p>
+            <SearchExcerpt v-if="item.searchExcerpt?.length" :parts="item.searchExcerpt" />
             <p v-if="cardContext(item)" class="library-cover-context"><bdi class="library-bidi-human" dir="auto">{{ cardContext(item) }}</bdi></p>
             <button v-if="!item.shared" type="button" class="library-quick-view" :aria-expanded="sidebarOpen && Number(sidebarRequestedId) === Number(item.id)" :aria-label="`${t('library', 'Quick view')}: ${item.title}`" @click="openDetailsDrawer(item, $event)">{{ t('library', 'Quick view') }}</button>
           </div>

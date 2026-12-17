@@ -62,6 +62,18 @@ test('finds authorized books and keeps recipient actions private', async ({ page
   expect(await titleSuggestions(first)).not.toContain(privateId)
   expect(await titleSuggestions(second)).not.toContain(target)
 
+  const suggestCorrection = async (term: string, grant: number) => {
+    const params = new URLSearchParams({ titleSearch: term, correction: '1', share: String(grant) })
+    return (await get(`${query}/title-suggestions?${params}`)).correction
+  }
+  expect(await suggestCorrection('Zeta tabletop exct title', first)).toBe(title)
+  expect(await suggestCorrection('Zeta tabletop exct title', second)).toBe('')
+  expect(await suggestCorrection('Zeta owner privte', first)).toBe('')
+  const excerpt = (await get(`${query}?q=Planescape&share=${first}`)).items[0].searchExcerpt
+  expect(excerpt).toContainEqual({ text: 'Planescape', match: true })
+  const filename = (await get(`${query}?q=late-match.pdf&share=${first}`)).items.find((book: { id: number }) => book.id === target)
+  expect(filename?.searchExcerpt ?? []).toEqual([])
+
   const search = page.getByRole('combobox', { name: 'Search books' })
   await search.fill(title)
   await page.getByRole('button', { name: 'Search', exact: true }).click()

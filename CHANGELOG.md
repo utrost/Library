@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1-rc.4
+
+- Find books with common punctuation and accent variants. Prefer matching title and author credits, show highlighted excerpts, and suggest title corrections after an empty search.
+- Narrow candidate lists for verified single-term searches in large catalogues.
+
 ## 0.6.1-rc.3
 
 - Verify catalogue search text before returning results. Keep literal partial matches for single terms and require whole words in multi-word searches.

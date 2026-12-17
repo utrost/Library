@@ -53,10 +53,11 @@ final class ItemService {
         ?\OCA\Library\Reader\ReadingActivity $readingActivity = null, private ?WorkerQueue $workQueue = null,
         ?SubjectTopics $subjectTopics = null,
         ?CataloguePhraseIndex $phraseIndex = null,
+        ?CatalogueNameIndex $nameIndex = null,
     ) {
         $this->identifiers = new ItemIdentifierReader($db);
-        $this->indexes = new ItemDerivedIndex($db, $this->identifiers, $duplicateIndex, $phraseIndex);
-        $this->catalogue = new CatalogueQueryService($db, $this->identifiers, $authorDisplay, $seriesDisplay, $genreDisplay, $valueMappings, $readingActivity, $subjectTopics, $phraseIndex);
+        $this->indexes = new ItemDerivedIndex($db, $this->identifiers, $duplicateIndex, $phraseIndex, $nameIndex);
+        $this->catalogue = new CatalogueQueryService($db, $this->identifiers, $authorDisplay, $seriesDisplay, $genreDisplay, $valueMappings, $readingActivity, $subjectTopics, $phraseIndex, $nameIndex);
     }
 
     /** Each cron run processes a bounded batch; opaque legacy text is never guessed apart. */
