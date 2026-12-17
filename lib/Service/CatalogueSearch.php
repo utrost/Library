@@ -54,7 +54,7 @@ final class CatalogueSearch {
         // POSIX character classes also keep accented letters inside words.
         $literal = preg_quote($lower);
         $pattern = $qb->createNamedParameter('(^|[^[:alnum:]])' . $literal . '($|[^[:alnum:]])');
-        $operator = $provider === 'pgsql' ? '~' : 'REGEXP';
+        $operator = $provider === 'postgres' ? '~' : 'REGEXP';
         return "LOWER($column) $operator $pattern";
     }
 
