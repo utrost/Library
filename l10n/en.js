@@ -1555,7 +1555,9 @@ OC.L10N.register(
         "Unused author removed.": "Unused author removed.",
         "Unused authors": "Unused authors",
         "Up to 40 accessible indexed books per page. Counts below describe this sample, not the entire folder.": "Up to 40 accessible indexed books per page. Counts below describe this sample, not the entire folder.",
-        "Updating catalogue…": "Updating catalogue…",
+        "Applying filters…": "Applying filters…",
+        "Loading results…": "Loading results…",
+        "More than {count} results": "More than {count} results",
         "Use YYYY, YYYY-MM, or YYYY-MM-DD.": "Use YYYY, YYYY-MM, or YYYY-MM-DD.",
         "Use as source": "Use as source",
         "Use in subfolders": "Use in subfolders",
@@ -1647,9 +1649,9 @@ OC.L10N.register(
             "%n tag",
             "%n tags"
         ],
-        "_Catalogue updated. %n item._::_Catalogue updated. %n items._": [
-            "Catalogue updated. %n item.",
-            "Catalogue updated. %n items."
+        "_Results updated. %n item._::_Results updated. %n items._": [
+            "Results updated. %n item.",
+            "Results updated. %n items."
         ],
         "_Scanner difference: %n_::_Scanner differences: %n_": [
             "Scanner difference: %n",
@@ -1800,7 +1802,7 @@ OC.L10N.register(
         "Total unavailable.": "Total unavailable.",
         "Could not update the catalogue. Try again.": "Could not update the catalogue. Try again.",
         "Counting…": "Counting…",
-        "Catalogue updated.": "Catalogue updated.",
+        "Results updated.": "Results updated.",
         "Counting results…": "Counting results…",
         "Loading shelves…": "Loading shelves…",
         "Could not load summary. Try again.": "Could not load summary. Try again.",

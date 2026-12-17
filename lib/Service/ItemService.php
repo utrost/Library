@@ -1212,6 +1212,14 @@ final class ItemService {
         return $this->catalogue->countCatalogue($userId, $filters);
     }
 
+    public function boundedSearchCount(string $userId, array $filters): int {
+        return $this->catalogue->boundedSearchCount($userId, $filters);
+    }
+
+    public function catalogueLanguageValues(string $userId, array $filters): array {
+        return $this->catalogue->languageValues($userId, $filters);
+    }
+
     public function namingSelection(string $uid, array $filters, string $filename, ?array $ids = null): array {
         return $this->catalogue->namingSelection($uid, $filters, $filename, $ids);
     }

@@ -6,6 +6,7 @@ namespace OCA\Library\Controller;
 
 use OCA\Library\AppInfo\Application;
 use OCA\Library\Service\CatalogueNameIndex;
+use OCA\Library\Service\CatalogueQueryService;
 use OCA\Library\Service\CatalogueSearch;
 use OCA\Library\Service\ItemMetadata;
 use OCA\Library\Service\ComicVineReference;
@@ -36,9 +37,9 @@ use OCA\Library\Http\ReviewQueryPolicy;
 use Throwable;
 
 class PageController extends Controller {
-    private const APP_VERSION = '0.6.1-rc.6';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-6-1-rc-6-comic-vine-apply-v50';
-    public const VUE_STYLE_ASSET = 'library-vue-0-6-1-rc-6-comic-vine-apply-v50';
+    private const APP_VERSION = '0.6.1-rc.7';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-6-1-rc-7-comic-vine-apply-v50';
+    public const VUE_STYLE_ASSET = 'library-vue-0-6-1-rc-7-comic-vine-apply-v50';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -280,7 +281,15 @@ class PageController extends Controller {
             if ($filters['tag'] !== '') {
                 $filters['taggedFileIds'] = $this->fileTagService->fileIdsForExactVisibleTag($filters['tag']);
             }
+            if ($userId !== '' && $filters['q'] !== '' && (string)$this->request->getParam('bounded', '') === '1') {
+                $count = $this->itemService->boundedSearchCount($userId, $filters);
+                if ($count === CatalogueQueryService::SEARCH_COUNT_LIMIT) return new JSONResponse(['total' => null, 'totalLowerBound' => $count]);
+                return new JSONResponse(['total' => $count]);
+            }
             return new JSONResponse(['total' => $userId === '' ? 0 : $this->itemService->countCatalogue($userId, $filters)]);
+        }
+        if ((string)$this->request->getParam('hydrate', '0') === 'languages') {
+            return $this->catalogueLanguages($userId);
         }
         if ((string)$this->request->getParam('hydrate', '0') === 'home') {
             $catalogueRootUrl = $this->urlGenerator->linkToRoute('library.page.index');
@@ -307,6 +316,29 @@ class PageController extends Controller {
         }
         $state = $this->buildCatalogueState($userId, [], [], 'catalogue_api');
         return new JSONResponse($state, 200, $state['sharedCatalogue'] ? ['Cache-Control' => 'private, no-store'] : []);
+    }
+
+    private function catalogueLanguages(string $uid): JSONResponse {
+        $headers = ['Cache-Control' => 'private, no-store'];
+        if ($uid === '') return new JSONResponse(['languages' => []], 200, $headers);
+        $filters = $this->catalogueFiltersFromRequest();
+        unset($filters['language']);
+        if ($filters['tag'] !== '') $filters['taggedFileIds'] = $this->fileTagService->fileIdsForExactVisibleTag($filters['tag']);
+        if ($this->usesSharedCatalogue($uid, $filters)) {
+            // Derive suggestions from books that passed the recipient’s permission checks.
+            $page = $this->shared->query($uid, $this->sharedGrants($uid), $filters, ['limit' => 500]);
+            $values = array_column($page['items'], 'language');
+        } else {
+            $values = $this->itemService->catalogueLanguageValues($uid, $filters);
+        }
+        $languages = [];
+        foreach ($values as $value) {
+            foreach (explode(';', (string)$value) as $code) {
+                $code = strtolower(trim($code));
+                if ($code !== 'und' && preg_match('/^[a-z]{2,3}(?:-[a-z]{2})?$/D', $code) === 1) $languages[$code] = true;
+            }
+        }
+        return new JSONResponse(['languages' => array_keys($languages)], 200, $headers);
     }
 
     #[NoAdminRequired]
@@ -952,6 +984,16 @@ class PageController extends Controller {
         $pagination['to'] = $pagination['from'] === 0 ? 0 : $pagination['from'] + $pagination['visible'] - 1;
         $pagination['previousUrl'] = ($sharedCatalogue ? !empty($catalogue['previousCursor']) : $pagination['page'] > 1) ? $this->paginationUrl($activeFilters, $pagination, $pagination['page'] - 1, $catalogue['previousCursor'] ?? '') : '';
         $pagination['nextUrl'] = ($pagination['total'] === null ? ($catalogue['hasNext'] ?? false) : $pagination['to'] < $pagination['total']) ? $this->paginationUrl($activeFilters, $pagination, $pagination['page'] + 1, $catalogue['nextCursor'] ?? '') : '';
+        if ($activeFilters['q'] !== '') {
+            $extra = $catalogue['readableLookAhead'] ?? (!$sharedCatalogue && ($catalogue['hasNext'] ?? false));
+            $verified = max($pagination['total'] ?? 0, $pagination['visible'] + (int)$extra);
+            if ($verified >= CatalogueQueryService::SEARCH_COUNT_LIMIT) {
+                $pagination['total'] = null;
+                $pagination['totalLowerBound'] = CatalogueQueryService::SEARCH_COUNT_LIMIT;
+                $pagination['totalPending'] = false;
+            }
+        }
+
 
         $phaseStarted = $this->clock->now();
         $ownedItems = array_values(array_filter($items, static fn(array $item): bool => empty($item['shared'])));

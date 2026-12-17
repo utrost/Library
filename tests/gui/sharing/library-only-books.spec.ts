@@ -195,4 +195,12 @@ test('Quick View omits the private path of a Library-only book', { tag: '@dedica
   await expect(drawer.locator('.library-drawer-location')).toHaveCount(0)
   await expect(drawer.getByRole('link', { name: 'Show in Files', exact: true })).toHaveCount(0)
   await expect(drawer).not.toContainText('/LibraryLifecycle/example.pdf')
+  const opened = page.waitForEvent('popup')
+  await drawer.getByRole('link', { name: 'Open', exact: true }).click()
+  const reader = await opened
+  const back = reader.getByRole('link', { name: /Back to results/ })
+  await expect(back).toBeVisible()
+  const destination = new URL((await back.getAttribute('href'))!, reader.url())
+  expect(destination.searchParams.get('share')).toBe(grant)
+  expect(destination.hash).toMatch(/^#library-result-\d+$/u)
 })

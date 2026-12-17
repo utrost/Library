@@ -324,7 +324,8 @@ function suggestTitles() {
 
 function openTitleSuggestion(book) {
   closeTitleSuggestions()
-  window.location.assign(detailsLink(book.url))
+  const href = detailsLink(book.url)
+  if (isHome.value || isStatistics.value || isShelves.value || !openDetailsInCatalogue(href, true)) window.location.assign(href)
 }
 
 function titleSuggestionKey(event) {
@@ -1213,6 +1214,37 @@ function bookLanguageLabel(value) {
   return splitFacetValues(value).filter(code => code.toLowerCase() !== 'und').map(languageLabel).join(' · ')
 }
 
+const languageScope = computed(() => {
+  const params = catalogueTotalParams()
+  params.delete('language')
+  return params.toString()
+})
+const languageOptionsState = ref({ scope: null, options: null })
+const languageOptions = computed(() => languageOptionsState.value.scope === languageScope.value ? languageOptionsState.value.options : null)
+let languageRequest
+watch(languageScope, () => languageRequest?.controller.abort())
+async function loadLanguageOptions() {
+  const scope = languageScope.value
+  if (languageOptions.value !== null || languageRequest?.scope === scope) return
+  languageRequest?.controller.abort()
+  const controller = new AbortController()
+  languageRequest = { scope, controller }
+  const params = new URLSearchParams(scope)
+  params.set('hydrate', 'languages')
+  try {
+    const response = await fetch(catalogueEndpointUrl.value + '?' + params, { credentials: 'same-origin', signal: controller.signal })
+    if (!response.ok) return
+    const { languages } = await response.json()
+    if (!controller.signal.aborted && scope === languageScope.value && Array.isArray(languages)) {
+      languageOptionsState.value = { scope, options: languages }
+    }
+  } catch { /* Users can still enter a known language. */ }
+  finally { if (languageRequest?.controller === controller) languageRequest = null }
+}
+
+const limitedResultLabel = computed(() => pagination.value.totalLowerBound
+  ? t('library', 'More than {count} results', { count: pagination.value.totalLowerBound - 1 }) : '')
+
 function filterLanguage(value) {
   const params = filterChipRemoveParams('language')
   if (value) params.set('language', value)
@@ -1559,7 +1591,7 @@ let initialAuxiliaryHydrationController = null
 let reviewCountHydrationController = null
 let reviewCountsLoaded = false
 let initialAuxiliaryHydrationFrame = null
-const catalogueRequestState = reactive({ loading: false, error: '', completed: false })
+const catalogueRequestState = reactive({ loading: false, error: '', completed: false, activity: '' })
 const catalogueTotalState = reactive({ loading: false, error: '' })
 const landingHydrationState = reactive({ loading: isHome.value || (isShelves.value && catalogueState.shelfCountsPending !== false), error: '' })
 let landingHydrationController = null
@@ -1611,6 +1643,13 @@ watch([
   }
 }, { immediate: true })
 
+function rememberSearchLowerBound() {
+  const totalLowerBound = pagination.value.totalLowerBound
+  if (totalLowerBound) {
+    catalogueTotalCache.set(catalogueTotalParams().toString(), { total: null, totalLowerBound, at: Date.now() })
+  }
+}
+
 function freshCatalogueTotal(key) {
   const cached = catalogueTotalCache.get(key)
   return cached && Date.now() - cached.at < 15000 ? cached : null
@@ -1639,7 +1678,7 @@ function scheduleBrowseTotalWarmup() {
     browseTotalWarmupController = controller
     try {
       const total = await fetchCatalogueTotal(new URLSearchParams(), controller.signal)
-      if (!controller.signal.aborted) catalogueTotalCache.set('', { total, at: Date.now() })
+      if (!controller.signal.aborted) catalogueTotalCache.set('', { ...total, at: Date.now() })
     } catch { /* A reset can fetch its own total when the warmup fails. */ }
     finally { if (browseTotalWarmupController === controller) browseTotalWarmupController = null }
   }, 4000)
@@ -1648,13 +1687,17 @@ function scheduleBrowseTotalWarmup() {
 async function fetchCatalogueTotal(params, signal) {
   const countParams = new URLSearchParams(params)
   countParams.set('hydrate', 'total')
+  if (params.has('q')) countParams.set('bounded', '1')
   const response = await fetch(`${catalogueEndpointUrl.value}?${countParams}`, {
     headers: { Accept: 'application/json' }, credentials: 'same-origin', signal,
   })
   if (!response.ok) throw new Error(`Catalogue count failed: ${response.status}`)
   const payload = await response.json()
-  if (!Number.isSafeInteger(payload.total) || payload.total < 0) throw new Error('Invalid catalogue count')
-  return payload.total
+  if (Number.isSafeInteger(payload.total) && payload.total >= 0) return { total: payload.total, totalLowerBound: null }
+  if (payload.total === null && Number.isSafeInteger(payload.totalLowerBound) && payload.totalLowerBound > 0) {
+    return { total: null, totalLowerBound: payload.totalLowerBound }
+  }
+  throw new Error('Invalid catalogue count')
 }
 
 function prefetchCommonCatalogueTotal(params, signal) {
@@ -1667,17 +1710,18 @@ function prefetchCommonCatalogueTotal(params, signal) {
   const key = scope.toString()
   if (freshCatalogueTotal(key) || (catalogueTotalController && catalogueTotalRequestKey === key)) return null
   return fetchCatalogueTotal(scope, signal).then(total => {
-    if (!signal.aborted) catalogueTotalCache.set(key, { total, at: Date.now() })
+    if (!signal.aborted) catalogueTotalCache.set(key, { ...total, at: Date.now() })
   }).catch(() => { /* The regular count request can retry. */ })
 }
 
 async function hydrateCatalogueTotal(force = false) {
-  if (catalogueState.sharedCatalogue || isHome.value || isStatistics.value || isShelves.value || pagination.value.total !== null && !force) return
+  if (catalogueState.sharedCatalogue || isHome.value || isStatistics.value || isShelves.value || (pagination.value.total !== null || pagination.value.totalLowerBound) && !force) return
   const params = catalogueTotalParams()
   const key = params.toString()
   const cached = freshCatalogueTotal(key)
   if (!force && cached) {
     catalogueState.cataloguePagination.total = cached.total
+    catalogueState.cataloguePagination.totalLowerBound = cached.totalLowerBound || null
     catalogueState.cataloguePagination.totalPending = false
     catalogueTotalState.error = ''
     return
@@ -1692,8 +1736,9 @@ async function hydrateCatalogueTotal(force = false) {
   try {
     const total = await fetchCatalogueTotal(params, controller.signal)
     if (controller.signal.aborted || key !== catalogueTotalParams().toString()) return
-    catalogueTotalCache.set(key, { total, at: Date.now() })
-    catalogueState.cataloguePagination.total = total
+    catalogueTotalCache.set(key, { ...total, at: Date.now() })
+    catalogueState.cataloguePagination.total = total.total
+    catalogueState.cataloguePagination.totalLowerBound = total.totalLowerBound
     catalogueState.cataloguePagination.totalPending = false
   } catch (error) {
     if (error?.name !== 'AbortError' && key === catalogueTotalParams().toString()) catalogueTotalState.error = t('library', 'Total unavailable.')
@@ -2002,6 +2047,13 @@ async function submitFiltersAjax(event, scheduled = null) {
   abortInitialAuxiliaryHydration()
   const signal = catalogueRequest.start()
   catalogueRequestState.loading = true
+  const searching = params.has('q') && (form?.classList.contains('library-catalogue-search')
+    || params.get('q') !== catalogueState.activeFilters.q
+    || (params.get('searchScope') || '') !== (catalogueState.activeFilters.searchScope || ''))
+  if (searching) catalogueRequestState.activity = t('library', 'Searching…')
+  else if (params.has('page') || params.has('cursor') || historyTraversal || event?.currentTarget?.name === 'sort') {
+    catalogueRequestState.activity = t('library', 'Loading results…')
+  } else catalogueRequestState.activity = t('library', 'Applying filters…')
   catalogueRequestState.error = ''
   catalogueRequestState.completed = false
   try {
@@ -2026,6 +2078,7 @@ async function submitFiltersAjax(event, scheduled = null) {
     const nextState = await response.json()
     if (!catalogueRequest.isCurrent(generation)) return
     applyCatalogueState(nextState)
+    rememberSearchLowerBound()
     if (scheduled?.clearingFilters && !catalogueState.sharedCatalogue) {
       if (pagination.value.total === null) void hydrateCatalogueTotal()
       else catalogueTotalCache.set('', { total: pagination.value.total, at: Date.now() })
@@ -2067,17 +2120,29 @@ function detailDestination(href) {
 }
 
 function openCatalogueBook(event) {
-  if (!isCatalogueLinkActivation(event) || catalogueRequestState.loading || event.currentTarget.target === '_blank') return
-  const book = detailDestination(event.currentTarget.href)
-  if (!book) return
+  if (!isCatalogueLinkActivation(event) || event.currentTarget.target === '_blank') return
+  if (openDetailsInCatalogue(event.currentTarget.href)) event.preventDefault()
+}
+
+function openDetailsInCatalogue(href, returnToSearch = false) {
+  const book = detailDestination(href)
+  if (!book) return false
   const source = detailsReturnContext(catalogueRootUrl.value, book.href).url
-  event.preventDefault()
+  // The card belongs to the currently displayed page. Stop a pending refresh
+  // from replacing that page underneath the book the user chose.
+  if (catalogueRequestState.loading) {
+    catalogueRequest.advance()
+    catalogueRequestState.loading = false
+    Object.assign(activeFilters, catalogueState.activeFilters)
+    navigation.remember(navigation.readLocation().params)
+  }
   closeDetailsDrawer({ historyMode: 'none', restoreFocus: false })
   history.replaceState(history.state, '', source)
   history.pushState(null, '', book.href)
-  detailsVisit = { book, source: new URL(source, window.location.href).href, changed: false }
+  detailsVisit = { book, source: new URL(source, window.location.href).href, changed: false, returnToSearch }
   inlineBook.value = book
   void nextTick(() => fullDetails.value?.focusReturnLink())
+  return true
 }
 
 function openNeighborInPlace(href) {
@@ -2112,7 +2177,10 @@ function restoreInlineDetails() {
   }
   inlineBook.value = null
   if (window.location.href !== detailsVisit.source) return false
-  void nextTick(() => browsePosition.restore())
+  void nextTick(() => {
+    if (detailsVisit.returnToSearch) quickSearchInput.value?.focus()
+    else browsePosition.restore()
+  })
   if (detailsVisit.changed) {
     detailsVisit.changed = false
     void submitFiltersAjax(null, {
@@ -2700,6 +2768,7 @@ onMounted(() => {
   initialAuxiliaryHydrationFrame = window.requestAnimationFrame(() => {
     initialAuxiliaryHydrationFrame = null
     void hydrateInitialAuxiliaryState()
+    rememberSearchLowerBound()
     scheduleCatalogueTotal()
   })
 })
@@ -2726,6 +2795,7 @@ onBeforeUnmount(() => {
   window.clearTimeout(catalogueTotalTimer)
   catalogueTotalController?.abort()
   catalogueTotalController = null
+  languageRequest?.controller.abort()
   landingHydrationController?.abort()
   landingHydrationController = null
   sidebarRequest.advance()
@@ -2819,7 +2889,7 @@ async function toggleStar(item, event) {
             <input v-if="activeFilters.view && activeFilters.view !== 'compact'" type="hidden" name="view" :value="activeFilters.view">
             <fieldset class="library-filter-group" data-library-filter-group="content"><legend>{{ t('library', 'Content') }}</legend>
             <input v-if="activeFilters.language" type="hidden" name="language" :value="activeFilters.language">
-            <MetadataValuePicker :model-value="activeFilters.language" kind="language" :field-label="t('library', 'Language')" single @update:model-value="filterLanguage" />
+            <MetadataValuePicker :model-value="activeFilters.language" kind="language" :field-label="t('library', 'Language')" :language-options="languageOptions" single @focus="loadLanguageOptions" @update:model-value="filterLanguage" />
             <label>{{ t('library', 'Title / description') }}<input v-model="quickSearch" type="search" name="q" @keydown.enter.prevent="applySearchFilters($event.currentTarget.form, 'title_description')" :placeholder="t('library', 'Search titles and descriptions')" :title="t('library', 'Search titles and descriptions')"></label>
             <div class="library-creator-filter"><label for="library-creator-search">{{ t('library', 'Author') }}</label><input id="library-creator-search" v-model="creatorSearch" type="search" name="creatorSearch" autocomplete="off" :placeholder="t('library', 'Search authors')" :title="t('library', 'Search by author name or surname (at least 3 characters), or choose a suggested author.')" role="combobox" aria-autocomplete="list" :aria-activedescendant="activeSuggestionId('desktop', 'creator')" aria-controls="library-creator-suggestions" :aria-expanded="creatorSearchFocused && creatorSuggestions.length > 0 ? 'true' : 'false'" @focus="openSuggestionFacet('creator')" @input="openSuggestionFacet('creator')" @blur="setFacetSuggestionFocus('creator', false)"  @keydown="handleSuggestionKeydown($event, 'creator')"><input type="hidden" name="creator" :value="activeFilters.creator"><small v-if="pendingDraftValue('creator')" class="library-filter-draft-state" data-library-pending-draft="creator">{{ pendingDraftText('creator') }}</small><ul v-if="creatorSearchFocused && creatorSuggestions.length > 0" id="library-creator-suggestions" class="library-creator-suggestions" role="listbox"><li v-for="(creator, index) in creatorSuggestions" :id="suggestionOptionId('desktop', 'creator', index)" :key="creator" role="option" :aria-selected="suggestionActiveIndexes.creator === index"><button type="button" class="library-creator-suggestion" @mousedown.prevent @click="selectCreatorSuggestion(creator, $event)">{{ creator }}</button></li></ul><small v-if="creatorSearchFocused && creatorSearch.trim() && creatorSearch.trim().length < 3" role="status">{{ t('library', 'Type at least {count} characters.', { count: 3 }) }}</small><small v-else-if="suggestionStatus.creator.loading" role="status">{{ t('library', 'Searching…') }}</small><p v-else-if="suggestionStatus.creator.error" role="alert">{{ suggestionStatus.creator.error }} <button type="button" @click="retryFacet('creator')">{{ t('library', 'Retry') }}</button></p><small v-else-if="creatorSearchFocused && creatorSearch.trim().length >= 3 && !creatorSuggestions.length" role="status">{{ t('library', 'No matches found.') }}</small><button type="submit" class="button secondary library-creator-apply" :class="pendingApplyClass('creator')">{{ t('library', 'Apply author') }}</button></div>
             <div class="library-subject-filter"><label for="library-subject-search">{{ t('library', 'Subject') }}</label><input id="library-subject-search" v-model="subjectSearch" type="search" name="subjectSearch" autocomplete="off" :placeholder="t('library', 'Search subjects')" :title="t('library', 'Exact subject matches only')" role="combobox" aria-autocomplete="list" :aria-activedescendant="activeSuggestionId('desktop', 'subject')" aria-controls="library-subject-suggestions" :aria-expanded="subjectSearchFocused && subjectSuggestions.length > 0 ? 'true' : 'false'" @focus="openSuggestionFacet('subject')" @input="openSuggestionFacet('subject')" @blur="setFacetSuggestionFocus('subject', false)" @keydown="handleSuggestionKeydown($event, 'subject')"><input type="hidden" name="subject" :value="activeFilters.subject"><small v-if="pendingDraftValue('subject')" class="library-filter-draft-state" data-library-pending-draft="subject">{{ pendingDraftText('subject') }}</small><ul v-if="subjectSearchFocused && subjectSuggestions.length > 0" id="library-subject-suggestions" class="library-subject-suggestions" role="listbox"><li v-for="(subject, index) in subjectSuggestions" :id="suggestionOptionId('desktop', 'subject', index)" :key="subject" role="option" :aria-selected="suggestionActiveIndexes.subject === index"><button type="button" class="library-subject-suggestion" @mousedown.prevent @click="selectSubjectSuggestion(subject, $event)">{{ subject }}</button></li></ul><small v-if="subjectSearchFocused && subjectSearch.trim() && subjectSearch.trim().length < 3" role="status">{{ t('library', 'Type at least {count} characters.', { count: 3 }) }}</small><small v-else-if="suggestionStatus.subject.loading" role="status">{{ t('library', 'Searching…') }}</small><p v-else-if="suggestionStatus.subject.error" role="alert">{{ suggestionStatus.subject.error }} <button type="button" @click="retryFacet('subject')">{{ t('library', 'Retry') }}</button></p><small v-else-if="subjectSearchFocused && subjectSearch.trim().length >= 3 && !subjectSuggestions.length" role="status">{{ t('library', 'No matches found.') }}</small><button type="button" class="button secondary library-subject-apply" :class="pendingApplyClass('subject')" @click="applySubjectSearch">{{ t('library', 'Apply subject') }}</button></div>
@@ -3101,7 +3171,7 @@ async function toggleStar(item, event) {
       <div class="library-catalogue-control-band">
     <details class="library-mobile-filter-panel" data-library-control="filter" @toggle="handleMobileFilterToggle">
       <summary class="library-mobile-filter-trigger" :aria-label="mobileFilterAriaLabel">
-        <span class="library-mobile-filter-count">{{ pagination.totalPending ? t('library', 'Counting…') : n('library', '%n item', '%n items', Number(pagination.total ?? pagination.visible ?? 0)) }}</span>
+        <span class="library-mobile-filter-count">{{ limitedResultLabel || (pagination.totalPending ? t('library', 'Counting…') : n('library', '%n item', '%n items', Number(pagination.total ?? pagination.visible ?? 0))) }}</span>
         <strong>{{ mobileFilterSummaryLabel }}</strong>
       </summary>
       <form method="get" class="library-mobile-filter-form" :aria-label="t('library', 'Mobile catalogue filters')" @submit.prevent="applyAllSearchFilters">
@@ -3113,7 +3183,7 @@ async function toggleStar(item, event) {
         <fieldset class="library-mobile-filter-group">
           <legend>{{ t('library', 'Content') }}</legend><input type="hidden" name="q" :value="quickSearch">
           <input v-if="activeFilters.language" type="hidden" name="language" :value="activeFilters.language">
-          <MetadataValuePicker :model-value="activeFilters.language" kind="language" :field-label="t('library', 'Language')" single @update:model-value="filterLanguage" />
+          <MetadataValuePicker :model-value="activeFilters.language" kind="language" :field-label="t('library', 'Language')" :language-options="languageOptions" single @focus="loadLanguageOptions" @update:model-value="filterLanguage" />
           <label>{{ t('library', 'Type') }}<select v-model="activeFilters.type" name="type" @change="submitFiltersNow($event)"><option value="">{{ t('library', 'All types') }}</option><option v-for="type in publicationTypes" :key="`mobile-type-${type}`" :value="type">{{ type }}</option></select></label>
           <div class="library-publisher-filter"><label for="library-mobile-publisher-search">{{ t('library', 'Publisher') }}</label><input id="library-mobile-publisher-search" v-model="publisherSearch" type="search" name="publisherSearch" autocomplete="off" :placeholder="t('library', 'Search publishers')" :title="t('library', 'Exact publisher matches only')" role="combobox" aria-autocomplete="list" aria-controls="library-mobile-publisher-suggestions" :aria-activedescendant="activeSuggestionId('mobile', 'publisher')" :aria-expanded="publisherSearchFocused && publisherSuggestions.length > 0 ? 'true' : 'false'" @focus="openSuggestionFacet('publisher')" @input="openSuggestionFacet('publisher')" @blur="setFacetSuggestionFocus('publisher', false)" @keydown="handleSuggestionKeydown($event, 'publisher')"><input type="hidden" name="publisher" :value="activeFilters.publisher"><small v-if="pendingDraftValue('publisher')" class="library-filter-draft-state" data-library-pending-draft="publisher">{{ pendingDraftText('publisher') }}</small><ul v-if="mobileFilterPanelOpen && publisherSearchFocused && publisherSuggestions.length > 0" id="library-mobile-publisher-suggestions" class="library-publisher-suggestions" role="listbox"><li v-for="(publisher, index) in publisherSuggestions" :id="suggestionOptionId('mobile', 'publisher', index)" :key="`mobile-publisher-${publisher}`" role="option" :aria-selected="suggestionActiveIndexes.publisher === index ? 'true' : 'false'"><button type="button" class="library-publisher-suggestion" @mousedown.prevent @click="selectPublisherSuggestion(publisher, $event)">{{ publisher }}</button></li></ul><small v-if="publisherSearchFocused && publisherSearch.trim() && publisherSearch.trim().length < 3" role="status">{{ t('library', 'Type at least {count} characters.', { count: 3 }) }}</small><small v-else-if="suggestionStatus.publisher.loading" role="status">{{ t('library', 'Searching…') }}</small><p v-else-if="suggestionStatus.publisher.error" role="alert">{{ suggestionStatus.publisher.error }} <button type="button" @click="retryFacet('publisher')">{{ t('library', 'Retry') }}</button></p><small v-else-if="publisherSearchFocused && publisherSearch.trim().length >= 3 && !publisherSuggestions.length" role="status">{{ t('library', 'No matches found.') }}</small></div>
           <div class="library-publication-filter"><label for="library-mobile-publication-search">{{ t('library', 'Publication / periodical') }}</label><input id="library-mobile-publication-search" v-model="publicationSearch" type="search" name="publicationSearch" autocomplete="off" :placeholder="t('library', 'Search publications and periodicals')" role="combobox" aria-autocomplete="list" :aria-activedescendant="activeSuggestionId('mobile', 'publication')" aria-controls="library-mobile-publication-suggestions" :aria-expanded="publicationSearchFocused && publicationSuggestions.length > 0 ? 'true' : 'false'" @focus="openSuggestionFacet('publication')" @input="openSuggestionFacet('publication')" @blur="setFacetSuggestionFocus('publication', false)" @keydown="handleSuggestionKeydown($event, 'publication')"><input type="hidden" name="publication" :value="activeFilters.publication"><small v-if="pendingDraftValue('publication')" class="library-filter-draft-state" data-library-pending-draft="publication">{{ pendingDraftText('publication') }}</small><ul v-if="mobileFilterPanelOpen && publicationSearchFocused && publicationSuggestions.length > 0" id="library-mobile-publication-suggestions" class="library-publication-suggestions" role="listbox"><li v-for="(publication, index) in publicationSuggestions" :id="suggestionOptionId('mobile', 'publication', index)" :key="`mobile-publication-${publication}`" role="option" :aria-selected="suggestionActiveIndexes.publication === index"><button type="button" class="library-publication-suggestion" @mousedown.prevent @click="selectPublicationSuggestion(publication, $event)">{{ publication }}</button></li></ul><small v-if="publicationSearchFocused && publicationSearch.trim() && publicationSearch.trim().length < 3" role="status">{{ t('library', 'Type at least {count} characters.', { count: 3 }) }}</small><small v-else-if="suggestionStatus.publication.loading" role="status">{{ t('library', 'Searching…') }}</small><p v-else-if="suggestionStatus.publication.error" role="alert">{{ suggestionStatus.publication.error }} <button type="button" @click="retryFacet('publication')">{{ t('library', 'Retry') }}</button></p><small v-else-if="publicationSearchFocused && publicationSearch.trim().length >= 3 && !publicationSuggestions.length" role="status">{{ t('library', 'No matches found.') }}</small></div>
@@ -3180,11 +3250,11 @@ async function toggleStar(item, event) {
     <p v-if="batchSelectionErrorMessage" class="library-warning library-batch-selection-error">{{ batchSelectionErrorMessage }}</p>
     <p v-if="batchMetadataApplyMessage" class="library-notice library-batch-metadata-apply-result">{{ batchMetadataApplyMessage }}</p>
     <div class="library-catalogue-request-status" role="status" aria-live="polite">
-      <span v-if="catalogueRequestState.loading"><span class="library-inline-spinner" aria-hidden="true"></span>{{ t('library', 'Updating catalogue…') }}</span>
+      <span v-if="catalogueRequestState.loading"><span class="library-inline-spinner" aria-hidden="true"></span>{{ catalogueRequestState.activity }}</span>
       <span v-else-if="catalogueRequestState.error">{{ catalogueRequestState.error }} <button type="button" @click="retryCatalogueRequest">{{ t('library', 'Retry') }}</button></span>
-      <span v-else-if="catalogueRequestState.completed">{{ pagination.total === null ? t('library', 'Catalogue updated.') : n('library', 'Catalogue updated. %n item.', 'Catalogue updated. %n items.', Number(pagination.total || 0)) }}</span>
-      <span v-if="!catalogueRequestState.loading && pagination.total === null && catalogueTotalState.loading">{{ t('library', 'Counting results…') }}</span>
-      <span v-else-if="catalogueTotalState.error">{{ catalogueTotalState.error }} <button type="button" @click="hydrateCatalogueTotal(true)">{{ t('library', 'Retry') }}</button></span>
+      <span v-else-if="pagination.totalPending && catalogueTotalState.loading">{{ t('library', 'Counting results…') }}</span>
+      <span v-else-if="pagination.totalPending && catalogueTotalState.error">{{ catalogueTotalState.error }} <button type="button" @click="hydrateCatalogueTotal(true)">{{ t('library', 'Retry') }}</button></span>
+      <span v-else-if="catalogueRequestState.completed">{{ limitedResultLabel || (pagination.total === null ? t('library', 'Results updated.') : n('library', 'Results updated. %n item.', 'Results updated. %n items.', pagination.total)) }}</span>
     </div>
 
 
@@ -3192,7 +3262,7 @@ async function toggleStar(item, event) {
       <p class="library-muted library-catalogue-eyebrow">{{ discoveryKindLabel }}</p>
       <h3 id="library-discovery-heading" :title="isCreatorDiscoveryPage ? t('library', 'Items by this creator, sorted by publication context when available.') : (isYearDiscoveryPage ? t('library', 'Items from this publication year, sorted by publication date when available.') : t('library', 'Items in this publication, sorted by issue/date context when available.'))">{{ discoveryTitle }}</h3>
       <div class="library-discovery-hero-metrics" :aria-label="t('library', 'Discovery summary')">
-        <span>{{ pagination.total === null ? t('library', 'Counting results…') : n('library', '%n item', '%n items', pagination.total) }}</span>
+        <span>{{ limitedResultLabel || (pagination.total === null ? t('library', 'Counting results…') : n('library', '%n item', '%n items', pagination.total)) }}</span>
         <span v-if="publicationIssueContext?.earliestYear && publicationIssueContext?.latestYear">{{ publicationIssueContext.earliestYear }}–{{ publicationIssueContext.latestYear }}</span>
         <span v-if="publicationIssueContext?.datedCount">{{ publicationIssueContext.datedCount }} {{ t('library', 'dated') }}</span>
         <span v-if="publicationIssueContext?.undatedCount > 0">{{ publicationIssueContext.undatedCount }} {{ t('library', 'undated') }}</span>
@@ -3238,7 +3308,7 @@ async function toggleStar(item, event) {
 
     <div class="library-catalogue-status-row" :class="{ 'library-list-selection library-list-selection--active': selectedItemIds.length }" role="region" :aria-label="selectedItemIds.length ? t('library', 'Selection') : t('library', 'Results')">
       <div v-if="items.length" class="library-result-selection"><label class="library-select-visible"><input type="checkbox" :checked="visibleSelectedCount === items.length" :indeterminate="visibleSelectedCount > 0 && visibleSelectedCount < items.length" @change="selectVisibleItems"><span :title="t('library', 'Select all publications on this page')">{{ t('library', 'Select this page') }}</span></label></div>
-      <p class="library-muted library-filter-result-summary"><span class="hidden-visually">{{ t('library', 'Showing') }}{{ ' ' }}</span>{{ pagination.from }}–{{ pagination.to }}<template v-if="pagination.total !== null">{{ ' ' }}{{ t('library', 'of') }}{{ ' ' }}{{ pagination.total }}</template>{{ ' ' }}<span class="hidden-visually">{{ t('library', 'catalogue items') }}</span></p>
+      <p class="library-muted library-filter-result-summary"><span class="hidden-visually">{{ t('library', 'Showing') }}{{ ' ' }}</span>{{ pagination.from }}–{{ pagination.to }}<template v-if="pagination.total !== null">{{ ' ' }}{{ t('library', 'of') }}{{ ' ' }}{{ pagination.total }}</template><template v-else-if="limitedResultLabel">{{ ' · ' }}{{ limitedResultLabel }}</template>{{ ' ' }}<span class="hidden-visually">{{ t('library', 'catalogue items') }}</span></p>
       <nav ref="topPagination" tabindex="-1" class="library-pagination library-pagination--top" :aria-label="t('library', 'Catalogue pagination')">
         <span class="library-pagination-range">{{ t('library', 'Page') }} {{ pagination.page }}</span>
         <a v-if="pagination.previousUrl" :href="pagination.previousUrl" @click="pageCatalogue" @keydown.enter="pageCatalogue">{{ t('library', 'Previous') }}</a>
@@ -3326,7 +3396,7 @@ async function toggleStar(item, event) {
     <section v-if="showCatalogueActions && selectedBatchAction && (selectedItemIds.length || selectedBatchAction === 'sync-edits')" class="library-selection-action library-list-selection" aria-labelledby="library-selection-action-heading" @submit.capture="appendSelectedItemIds" @keydown.esc.stop="switchBatchAction('')">
         <h3 id="library-selection-action-heading" tabindex="-1">{{ selectedItemIds.length
           ? n('library', '%n publication selected', '%n publications selected', selectedItemIds.length)
-          : t('library', 'All matching publications ({count})', { count: pagination.total }) }}</h3>
+          : pagination.total === null ? t('library', 'All matching publications') : t('library', 'All matching publications ({count})', { count: pagination.total }) }}</h3>
         <button v-if="selectedBatchAction === 'sync-edits'" type="button" :disabled="editedSyncBusy" @click="confirmEditedSync">{{ t('library', 'Review edited metadata sync') }}</button>
           <form v-if="selectedBatchAction === 'tag'" method="post" :action="batchTagUrl" class="library-batch-action-card library-batch-tag-form"><input type="hidden" name="requesttoken" :value="requestToken"><label><span>{{ t('library', 'Add tag') }}</span><input type="text" name="nextcloudTagName" list="library-nextcloud-tag-suggestions" :placeholder="t('library', 'e.g. Review')" autocomplete="off"></label><button type="submit" class="button primary" :title="t('library', 'Applies only to the selected publications.')">{{ t('library', 'Apply') }}</button></form>
           <form v-if="selectedBatchAction === 'untag'" method="post" :action="batchTagRemoveUrl" class="library-batch-action-card library-batch-tag-remove-form"><input type="hidden" name="requesttoken" :value="requestToken"><label><span>{{ t('library', 'Remove tag') }}</span><input type="text" name="nextcloudTagName" list="library-nextcloud-tag-suggestions" :placeholder="t('library', 'e.g. Review')" autocomplete="off"></label><button type="submit" class="button secondary" :title="t('library', 'Removes the tag only from the selected publications.')">{{ t('library', 'Remove') }}</button></form>

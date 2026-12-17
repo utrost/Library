@@ -11,6 +11,7 @@ use OCP\IDBConnection;
 
 /** Account-scoped catalogue queries, projections, pagination and facets. */
 final class CatalogueQueryService {
+    public const SEARCH_COUNT_LIMIT = 101;
     private const PUBLICATION_FACET_LIMIT = 100;
 
     private const MULTI_VALUE_FACET_LIMIT = 200;
@@ -422,6 +423,28 @@ final class CatalogueQueryService {
         return $this->countCatalogueItems($userId, $filters);
     }
 
+    /** Count only as far as the catalogue’s search label needs. */
+    public function boundedSearchCount(string $userId, array $filters): int {
+        if (trim((string)($filters['scannerConflicts'] ?? '')) === '1') {
+            return $this->countScannerConflictCatalogueItems($userId, $filters, self::SEARCH_COUNT_LIMIT);
+        }
+        $qb = $this->catalogueFilteredQueryBuilder($userId, $filters)->setMaxResults(self::SEARCH_COUNT_LIMIT);
+        if ($this->catalogueProjectionRequiresDistinct($filters)) $qb->selectDistinct('i.id');
+        else $qb->select('i.id');
+        $result = $qb->executeQuery();
+        try { return count($result->fetchFirstColumn()); }
+        finally { $result->closeCursor(); }
+    }
+
+    /** Distinct recorded values, using the same scope as the search results. */
+    public function languageValues(string $userId, array $filters): array {
+        $qb = $this->catalogueFilteredQueryBuilder($userId, $filters);
+        $qb->selectDistinct('i.language')->andWhere($qb->expr()->isNotNull('i.language'));
+        $result = $qb->executeQuery();
+        try { return $result->fetchFirstColumn(); }
+        finally { $result->closeCursor(); }
+    }
+
     /** Freeze membership using the same joins and conflict test as the visible catalogue. */
     public function namingSelection(string $uid, array $filters, string $filename, ?array $ids = null): array {
         $matches = [];
@@ -666,6 +689,7 @@ final class CatalogueQueryService {
             $hasNext = count($rows) > $limit;
             $rows = array_slice($rows, 0, $limit);
         }
+        $readableLookAhead = $hasNext;
         if ($backward) {
             $rows = array_reverse($rows);
             $hasNext = $rows !== [];
@@ -685,6 +709,7 @@ final class CatalogueQueryService {
             'previousCursor' => $sort === 'title' && $rows !== [] ? CatalogueCursor::encode($userId, $filters, $limit, $rows[0], 'previous') : '',
             'total' => $total,
             'hasNext' => $hasNext,
+            'readableLookAhead' => $readableLookAhead,
             'facets' => $includeFacets ? $this->catalogueFacets($userId, $filters) : $this->emptyCatalogueFacets(),
         ];
     }
@@ -699,7 +724,7 @@ final class CatalogueQueryService {
         ];
     }
 
-    private function countScannerConflictCatalogueItems(string $userId, array $filters): int {
+    private function countScannerConflictCatalogueItems(string $userId, array $filters, ?int $limit = null): int {
         $filtersWithoutConflict = $filters;
         unset($filtersWithoutConflict['scannerConflicts']);
 
@@ -712,6 +737,7 @@ final class CatalogueQueryService {
             $item = $this->normalizeJoinedItemRow($row);
             if ($this->itemHasScannerConflict($item)) {
                 $count++;
+                if ($count === $limit) break;
             }
         }
         $result->closeCursor();
