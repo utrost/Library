@@ -4,7 +4,7 @@ declare(strict_types=1);
 if (getenv('LIBRARY_DISPOSABLE_FIXTURE') !== '1') exit(2);
 require '/var/www/html/lib/base.php';
 
-use OCA\Library\Service\{CataloguePhraseIndex, ItemService, LibraryScanner, RootService};
+use OCA\Library\Service\{CataloguePhraseIndex, CatalogueSearch, ItemService, LibraryScanner, RootService};
 use OCP\{IUserManager, IUserSession, Server};
 use OCP\Files\IRootFolder;
 
@@ -15,11 +15,11 @@ $items = Server::get(ItemService::class);
 $books = [
     'Exact.pdf' => ['Do More Art', ''],
     'Phrase.pdf' => ['An Atlas of Do More Art', ''],
-    'Description.pdf' => ['A Gallery Guide', 'The chapter asks students to do more art.'],
+    'Description.pdf' => ['A Gallery Guide', 'The chapter asks students to do more art. It credits Coliaro.'],
     'Do More Art.pdf' => ['A Studio Manual', ''],
     'Short word.pdf' => ['A Creative Practice', 'Try to make more art.'],
     'Prefix.pdf' => ['A Practice Journal', 'Learn to do more artwork.'],
-    'Unrelated.pdf' => ['A Garden Guide', 'A guide to planting basil.'],
+    'Unrelated.pdf' => ['A Garden Guide', 'A guide to planting basil in cold, solid and familiar soil near Absaroka.'],
 ];
 $path = '/Catalogue phrase fixture';
 if (($argv[1] ?? '') === 'seed') {
@@ -53,8 +53,30 @@ if (array_column($next['items'], 'title') !== array_slice($expected, 2)) {
     throw new RuntimeException('Relevance pagination does not preserve order');
 }
 $loose = $relevant(['q' => 'do more art']);
-if ($loose['total'] !== 6 || array_slice(array_column($loose['items'], 'title'), 0, 2) !== array_slice($expected, 0, 2)) {
+if ($loose['total'] !== 4 || array_slice(array_column($loose['items'], 'title'), 0, 2) !== array_slice($expected, 0, 2)) {
     throw new RuntimeException('Ordinary search lost broader matches or exact title priority');
+}
+foreach (['Coliaro', 'Oliar'] as $term) {
+    $results = $relevant(['q' => $term], ['limit' => 1]);
+    if ($results['total'] !== 1 || array_column($results['items'], 'title') !== ['A Gallery Guide']
+        || $items->countCatalogue($uid, ['q' => $term] + $base) !== 1
+        || CatalogueSearch::matchField($results['items'][0], $term, false) !== 'description') {
+        throw new RuntimeException('An indexed fragment was accepted or a literal substring was lost');
+    }
+}
+$crossField = $relevant(['q' => 'Gallery students']);
+if (array_column($crossField['items'], 'title') !== ['A Gallery Guide']) {
+    throw new RuntimeException('An ordinary search did not find verified words in separate fields');
+}
+$identifierBook = $relevant(['q' => 'A Garden Guide', 'searchScope' => 'title'])['items'][0];
+$identifierBook = $items->findItem($uid, $identifierBook['id']);
+$items->updateItem($uid, $identifierBook['id'], [
+    'identifiers' => [['scheme' => 'isbn', 'displayValue' => '978-0-306-40615-7']],
+], $identifierBook['metadataRevision']);
+foreach (['9780306406157', '40615'] as $term) {
+    if (array_column($relevant(['q' => $term])['items'], 'title') !== ['A Garden Guide']) {
+        throw new RuntimeException('Search stopped finding an ISBN or its literal fragment');
+    }
 }
 $scoped = $relevant(['q' => '"do more art"', 'searchScope' => 'title_description']);
 if ($scoped['total'] !== 3 || array_column($scoped['items'], 'title') !== array_slice($expected, 0, 3)) {
@@ -70,7 +92,8 @@ if ($db->getDatabaseProvider() === 'mysql') {
     $phrases = Server::get(CataloguePhraseIndex::class);
     while ($phrases->backfill() !== 0) {}
     $config = Server::get(\OCP\IConfig::class);
-    if ($config->getAppValue('library', 'phrase_index_ready', '0') !== '1' || $relevant(['q' => '"do more art"'])['total'] !== 4) {
+    if ($config->getAppValue('library', 'phrase_index_ready', '0') !== '1' || $relevant(['q' => '"do more art"'])['total'] !== 4
+        || $relevant(['q' => 'art more do'])['total'] !== 4) {
         throw new RuntimeException('The positional index is incomplete or changed exact results');
     }
     $book = $items->findItem($uid, $quoted['items'][0]['id']);

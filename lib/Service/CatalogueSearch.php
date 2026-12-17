@@ -3,10 +3,11 @@ declare(strict_types=1);
 
 namespace OCA\Library\Service;
 
+use OCP\DB\QueryBuilder\ICompositeExpression;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 
 final class CatalogueSearch {
-    private const PHRASE_COLUMNS = [
+    private const SEARCH_COLUMNS = [
         'i.title', 'i.subtitle', 'i.creators', 'i.publication', 'i.publisher',
         'i.description', 'i.subjects_json', 'i.classifications_json', 'i.printed_issue',
         'i.cover_date_label', 'f.cached_path',
@@ -50,13 +51,44 @@ final class CatalogueSearch {
         return '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($query)) . '%';
     }
 
+    public static function usesWholeWords(string $query): bool {
+        return preg_match('/^[\p{L}\p{N}]+(?:\s+[\p{L}\p{N}]+)+$/uD', $query) === 1;
+    }
+
+    /** Unquoted terms can match separate fields, but every term must occur in full. */
+    public static function textMatches(IQueryBuilder $qb, string $query, ?string $wholeWordsOn): ICompositeExpression {
+        $required = [];
+        foreach (self::searchTerms($query) as $term) {
+            if ($wholeWordsOn !== null) {
+                $matches = array_map(static fn(string $column) =>
+                    $qb->createFunction(self::wordBoundaryMatch($qb, $column, $term, $wholeWordsOn)), self::SEARCH_COLUMNS);
+            } else {
+                $parameter = $qb->createNamedParameter(self::likePattern($term));
+                $matches = array_map(static fn(string $column) => $qb->createFunction("LOWER($column) LIKE $parameter ESCAPE '!'"), self::SEARCH_COLUMNS);
+                $matches[] = $qb->createFunction("EXISTS (
+                    SELECT 1 FROM *PREFIX*library_item_identifiers text_identifier
+                    WHERE text_identifier.item_id=i.id AND text_identifier.user_id=i.user_id
+                      AND (LOWER(text_identifier.display_value) LIKE $parameter ESCAPE '!'
+                        OR LOWER(text_identifier.normalized_value) LIKE $parameter ESCAPE '!')
+                )");
+            }
+            $required[] = $qb->expr()->orX(...$matches);
+        }
+        return $qb->expr()->andX(...$required);
+    }
+
+    /** @return list<string> */
+    private static function searchTerms(string $query): array {
+        return array_values(array_unique(preg_split('/\s+/u', mb_strtolower($query), -1, PREG_SPLIT_NO_EMPTY) ?: [$query]));
+    }
+
     public static function titleContains(IQueryBuilder $qb, string $query): string {
         $pattern = $qb->createNamedParameter(self::likePattern(self::quotedPhrase($query) ?? $query));
         return "LOWER(i.title) LIKE $pattern ESCAPE '!'";
     }
 
     public static function requirePhrase(IQueryBuilder $qb, string $phrase, bool $titleDescription, ?string $wholeWordsOn): void {
-        $columns = $titleDescription ? ['i.title', 'i.description'] : self::PHRASE_COLUMNS;
+        $columns = $titleDescription ? ['i.title', 'i.description'] : self::SEARCH_COLUMNS;
         $matches = [];
         foreach ($columns as $column) {
             $pattern = $qb->createNamedParameter(self::likePattern($phrase));
@@ -112,19 +144,25 @@ final class CatalogueSearch {
                 'folder' => [$path === '' ? '' : dirname($path)],
             ];
         }
-        $pattern = $phrase === null ? null : '/(?<![\p{L}\p{N}])' . preg_quote($phrase, '/') . '(?![\p{L}\p{N}])/iu';
+        $wholeWords = $phrase !== null || (!$titleDescription && self::usesWholeWords($query));
+        $matchesTerm = static function (string $value, string $term) use ($wholeWords): bool {
+            return $wholeWords
+                ? preg_match('/(?<![\p{L}\p{N}])' . preg_quote($term, '/') . '(?![\p{L}\p{N}])/iu', $value) === 1
+                : mb_stripos($value, $term) !== false;
+        };
+        // Prefer an actual phrase match when several fields contain the individual words.
         foreach ($fields as $field => $values) {
             foreach ($values as $value) {
-                $matches = $pattern === null ? mb_stripos($value, $text) !== false : preg_match($pattern, $value) === 1;
-                if ($matches) return $field === 'title' ? '' : $field;
+                if ($matchesTerm($value, $text)) return $field === 'title' ? '' : $field;
             }
         }
         if ($phrase === null && !$titleDescription) {
-            $grams = ItemSearchGrams::forText($query);
-            if ($grams !== []) {
+            $terms = self::searchTerms($query);
+            if (count($terms) > 1) {
                 foreach ($fields as $field => $values) {
                     foreach ($values as $value) {
-                        if (array_diff($grams, ItemSearchGrams::forText($value)) === []) return $field === 'title' ? '' : $field;
+                        $matches = array_filter($terms, static fn(string $term): bool => $matchesTerm($value, $term));
+                        if (count($matches) === count($terms)) return $field === 'title' ? '' : $field;
                     }
                 }
             }
