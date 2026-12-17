@@ -745,6 +745,19 @@
         </declaration>
     </table>
     <table>
+        <name>*dbprefix*library_name_search</name>
+        <declaration>
+            <field><name>item_id</name><type>integer</type><unsigned>true</unsigned><notnull>true</notnull></field>
+            <field><name>user_id</name><type>string</type><length>64</length><notnull>true</notnull></field>
+            <field><name>title_key</name><type>text</type><notnull>true</notnull></field>
+            <field><name>subtitle_key</name><type>text</type><notnull>true</notnull></field>
+            <field><name>author_key</name><type>text</type><notnull>true</notnull></field>
+            <field><name>tokens</name><type>text</type><notnull>true</notnull></field>
+            <index><name>library_name_search_pk</name><primary>true</primary><unique>true</unique><field><name>item_id</name></field></index>
+            <index><name>library_name_search_user</name><field><name>user_id</name></field></index>
+        </declaration>
+    </table>
+    <table>
         <name>*dbprefix*library_phrase_docs</name>
         <declaration>
             <field><name>item_id</name><type>integer</type><unsigned>true</unsigned><notnull>true</notnull></field>

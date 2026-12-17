@@ -109,7 +109,7 @@ def test_weak_metadata_filter_requests_rich_review_internal_projection():
     )
 
     assert "($filters['weakMetadata'] ?? '') === 'filename'" in query
-    assert "catalogueQueryBuilder($userId, $filters, $metadataReviewProjection)" in query
+    assert "catalogueQueryBuilder($userId, $filters, $metadataReviewProjection, $boundedLiteralSearch)" in query
 
 
 def test_fixed_normal_dto_excludes_cover_blob_with_fixture_specific_size_evidence():

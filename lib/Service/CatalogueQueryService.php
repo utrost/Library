@@ -84,6 +84,7 @@ final class CatalogueQueryService {
         private ?\OCA\Library\Reader\ReadingActivity $readingActivity,
         private ?SubjectTopics $subjectTopics = null,
         private ?CataloguePhraseIndex $phraseIndex = null,
+        private ?CatalogueNameIndex $nameIndex = null,
     ) {
     }
 
@@ -579,13 +580,17 @@ final class CatalogueQueryService {
         }
 
         $metadataReviewProjection = ($filters['weakMetadata'] ?? '') === 'filename';
-        $qb = $this->catalogueQueryBuilder($userId, $filters, $metadataReviewProjection);
+        $boundedLiteralSearch = false;
+        $qb = $this->catalogueQueryBuilder($userId, $filters, $metadataReviewProjection, $boundedLiteralSearch);
         $sort = (string)($filters['sort'] ?? 'title');
-        if ($sort === 'relevance' && !$this->hasTitlePhrase($userId, (string)($filters['q'] ?? ''))) {
-            // With no title matches, title order is already relevance order and can use the existing cursor.
+        $query = (string)($filters['q'] ?? '');
+        // Sorting a short candidate list is cheaper than probing every title for a match.
+        if ($sort === 'relevance' && !$boundedLiteralSearch && !$this->hasTitlePhrase($userId, $query)
+            && !$this->hasNameMatch($userId, $filters)) {
+            // Equal relevance can use the existing alphabetical cursor.
             $sort = 'title';
         }
-        $rank = $sort === 'relevance' ? $qb->createFunction(CatalogueSearch::titleRank($qb, (string)($filters['q'] ?? '')) . ' AS search_rank') : null;
+        $rank = $sort === 'relevance' ? $qb->createFunction($this->searchRank($qb, $userId, $filters) . ' AS search_rank') : null;
         if ($rank !== null) {
             $qb->addSelect($rank)->orderBy('search_rank', 'ASC')->addOrderBy('i.title', 'ASC')->addOrderBy('i.id', 'ASC');
         } else {
@@ -937,7 +942,7 @@ final class CatalogueQueryService {
                 'publication' => ["COALESCE(i.publication, '')", "COALESCE(i.publication_date, '')"],
                 'lastOpened' => [$shared ? 'COALESCE(preference.last_opened_at, 0)' : 'COALESCE(i.last_opened_at, 0)', 'i.title'],
                 'format' => ["COALESCE(i.format_sort, '')", 'i.title'],
-                'relevance' => [CatalogueSearch::titleRank($qb, (string)($filters['q'] ?? '')), 'i.title'],
+                'relevance' => [$this->searchRank($qb, $owner, $localFilters), 'i.title'],
                 'workflowStatus' => [$shared
                     ? "CASE preference.workflow_status WHEN 'to-read' THEN 1 WHEN 'reading' THEN 2 WHEN 'paused' THEN 3 WHEN 'needs-action' THEN 4 WHEN 'finished' THEN 5 WHEN 'reference' THEN 6 WHEN 'abandoned' THEN 7 ELSE 8 END"
                     : 'COALESCE(i.workflow_sort_rank, 100)', 'i.title'],
@@ -991,8 +996,8 @@ final class CatalogueQueryService {
             $this->normalizeJoinedItemRow($row, $identifiers[(int)$row['id']] ?? []), $rows));
     }
 
-    private function catalogueQueryBuilder(string $userId, array $filters, bool $scannerConflictProjection = false): IQueryBuilder {
-        $qb = $this->catalogueFilteredQueryBuilder($userId, $filters);
+    private function catalogueQueryBuilder(string $userId, array $filters, bool $scannerConflictProjection = false, ?bool &$boundedLiteralSearch = null): IQueryBuilder {
+        $qb = $this->catalogueFilteredQueryBuilder($userId, $filters, null, $boundedLiteralSearch);
         $columns = self::CATALOGUE_INTERNAL_COLUMNS;
         if ($scannerConflictProjection) {
             $columns = [...$columns, ...self::SCANNER_CONFLICT_INTERNAL_COLUMNS];
@@ -1014,7 +1019,7 @@ final class CatalogueQueryService {
             || trim((string)($filters['classification'] ?? '')) !== '';
     }
 
-    private function catalogueFilteredQueryBuilder(string $userId, array $filters, ?array $window = null): IQueryBuilder {
+    private function catalogueFilteredQueryBuilder(string $userId, array $filters, ?array $window = null, ?bool &$boundedLiteralSearch = null): IQueryBuilder {
         $qb = $this->db->getQueryBuilder();
         $qb->from('library_items', 'i')
             ->innerJoin('i', 'library_files', 'f', $qb->expr()->eq('i.library_file_id', 'f.id'))
@@ -1038,7 +1043,7 @@ final class CatalogueQueryService {
             ));
         }
 
-        $this->applyCatalogueFilters($qb, $userId, $filters, $window);
+        $this->applyCatalogueFilters($qb, $userId, $filters, $window, $boundedLiteralSearch);
         return $qb;
     }
 
@@ -1645,6 +1650,21 @@ final class CatalogueQueryService {
             . $qb->expr()->like('folder_filter.cached_path', $prefixParameter) . ')';
     }
 
+    private function hasNameMatch(string $userId, array $filters): bool {
+        $query = (string)($filters['q'] ?? '');
+        $scope = (string)($filters['searchScope'] ?? '');
+        return $scope !== 'title_description' && CatalogueSearch::quotedPhrase($query) === null
+            && $this->nameIndex?->any($this->db->getQueryBuilder(), $userId, $query, $scope) === true;
+    }
+
+    private function searchRank(IQueryBuilder $qb, string $userId, array $filters): string {
+        $query = (string)($filters['q'] ?? '');
+        $scope = (string)($filters['searchScope'] ?? '');
+        $names = $scope === 'title_description' || CatalogueSearch::quotedPhrase($query) !== null
+            ? null : $this->nameIndex?->matchingIds($qb, $userId, $query, $scope);
+        return CatalogueSearch::titleRank($qb, $query, $this->db->getDatabaseProvider(), $names);
+    }
+
     private function hasTitlePhrase(string $userId, string $query): bool {
         $qb = $this->db->getQueryBuilder();
         $result = $qb->select('i.id')->from('library_items', 'i')
@@ -1783,12 +1803,12 @@ final class CatalogueQueryService {
      * Find a short posting list using bounded probes on (user_id, gram, item_id).
      * A common word combined with a rare word can otherwise sort millions of rows.
      */
-    private function selectiveSearchGram(string $userId, array $grams): ?string {
+    private function selectiveSearchGram(string $userId, array $grams, int $postingLimit): ?string {
         $columns = [];
         $parameters = [];
         foreach ($grams as $index => $gram) {
             $columns[] = '(SELECT item_id FROM *PREFIX*library_item_search_grams WHERE user_id=? AND gram=?
-                ORDER BY item_id LIMIT 1 OFFSET ' . self::SEARCH_GRAM_INLINE_CANDIDATE_LIMIT . ') AS g' . $index;
+                ORDER BY item_id LIMIT 1 OFFSET ' . $postingLimit . ') AS g' . $index;
             $parameters[] = $userId;
             $parameters[] = $gram;
         }
@@ -1801,11 +1821,14 @@ final class CatalogueQueryService {
     }
 
     /** @return array<int, int>|null Null delegates broad postings to SQL. */
-    private function searchGramCandidateIds(string $userId, array $searchGrams, ?array $window, bool $probeBroad): ?array {
+    private function searchGramCandidateIds(string $userId, array $searchGrams, ?array $window, bool $probeBroad, bool $probeSingleTerm = false): ?array {
         if ($searchGrams === []) {
             return [];
         }
-        $rare = $window === null ? $this->selectiveSearchGram($userId, $searchGrams) : null;
+        // A longer single term can have a small intersection even when each
+        // posting exceeds the inline limit. Keep the extra probes bounded.
+        $postingLimit = $probeSingleTerm ? 8192 : self::SEARCH_GRAM_INLINE_CANDIDATE_LIMIT;
+        $rare = $window === null ? $this->selectiveSearchGram($userId, $searchGrams, $postingLimit) : null;
         if ($window === null && $rare === null && !$probeBroad) return null;
         $qb = $this->db->getQueryBuilder();
         $qb->select('search_gram.item_id')
@@ -1874,7 +1897,7 @@ final class CatalogueQueryService {
         return $sql;
     }
 
-    private function applyCatalogueFilters(IQueryBuilder $qb, string $userId, array $filters, ?array $window): void {
+    private function applyCatalogueFilters(IQueryBuilder $qb, string $userId, array $filters, ?array $window, ?bool &$boundedLiteralSearch = null): void {
         if (($filters['statistic'] ?? '') !== '') {
             LibraryStatisticsFilter::apply($qb, (string)$filters['statistic']);
         }
@@ -2087,10 +2110,19 @@ final class CatalogueQueryService {
             $scope = $filters['searchScope'] ?? '';
             $titleDescription = $scope === 'title_description';
             $text = $phrase ?? $query;
+            $hasNames = $scope === 'title' || (!$titleDescription && $phrase === null && $this->hasNameMatch($userId, $filters));
+            $names = $phrase === null && $hasNames ? $this->nameIndex?->matchingIds($qb, $userId, $query, $scope) : null;
+            $nameMatch = $names === null ? null : $qb->expr()->in('i.id', $qb->createFunction($names));
             if ($scope === 'author') {
-                $source = $qb->createFunction(CatalogueSearch::authorContains($qb, $text));
+                $matches = [$qb->createFunction(CatalogueSearch::authorContains($qb, $text))];
                 $canonical = $this->canonicalAuthorSearchPredicate($qb, $userId, $text);
-                $qb->andWhere($canonical === null ? $source : $qb->expr()->orX($source, $canonical));
+                if ($canonical !== null) $matches[] = $canonical;
+                if ($nameMatch !== null) $matches[] = $nameMatch;
+                $qb->andWhere($qb->expr()->orX(...$matches));
+                return;
+            }
+            if ($scope === 'title' && $nameMatch !== null) {
+                $qb->andWhere($nameMatch);
                 return;
             }
             if ($phrase !== null || $titleDescription || $scope === 'title') {
@@ -2124,7 +2156,7 @@ final class CatalogueQueryService {
             $authorPredicate = $this->canonicalAuthorSearchPredicate($qb, $userId, $query);
             $searchGrams = $this->searchGramsForQuery($query);
             $identifierSearch = IdentifierService::normalizeSearchQuery($query);
-            $searchPredicates = [];
+            $searchPredicates = $nameMatch === null ? [] : [$nameMatch];
             $issueKey = \OCA\Library\Metadata\MagazineIssue::searchKey($query);
             if ($issueKey !== null) $searchPredicates[] = $qb->expr()->eq('i.issue_search_key',$qb->createNamedParameter($issueKey));
             $parsed = \OCA\Library\Metadata\MagazineIssue::read($query . '.pdf')['values'];
@@ -2160,7 +2192,10 @@ final class CatalogueQueryService {
             } elseif ($searchGrams !== []) {
                 $grouped = $identifierSearch !== null || !preg_match('/^\p{L}+$/uD', $query)
                     || !$this->suggestionFiltersAreEmpty(array_diff_key($filters, ['q' => true]));
-                $searchGramItemIds = $this->searchGramCandidateIds($userId, $searchGrams, $window, $grouped);
+                $probeSingleTerm = !$grouped && count($searchGrams) > 1 && mb_strlen($query) >= 6;
+                $searchGramItemIds = $this->searchGramCandidateIds($userId, $searchGrams, $window, $grouped, $probeSingleTerm);
+                $boundedLiteralSearch = $probeSingleTerm && $searchGramItemIds !== null
+                    && count($searchGramItemIds) <= self::SEARCH_GRAM_INLINE_CANDIDATE_LIMIT;
                 if ($searchGramItemIds !== null && $searchGramItemIds !== [] && count($searchGramItemIds) <= self::SEARCH_GRAM_INLINE_CANDIDATE_LIMIT) {
                     $candidate = $qb->expr()->in('i.id', $qb->createNamedParameter($searchGramItemIds, IQueryBuilder::PARAM_INT_ARRAY));
                 } elseif ($searchGramItemIds !== []) {

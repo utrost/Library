@@ -13,6 +13,8 @@
         "Matched in series": "مطابقة في السلسلة",
         "Matched in filename": "مطابقة في اسم الملف",
         "Matched in folder": "مطابقة في اسم المجلد",
+        "Matched in title and author": "مطابقة في العنوان والمؤلف",
+        "Did you mean {title}?": "هل تقصد {title}؟",
         "Matched in catalogue metadata": "مطابقة في بيانات الفهرس",
         "Cover thumbnails load directly from Comic Vine.": "تُحمّل الصور المصغّرة للأغلفة مباشرةً من Comic Vine.",
         "No series on this page contain all the search words.": "لا توجد سلسلة في هذه الصفحة تحتوي على كل كلمات البحث.",
