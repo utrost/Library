@@ -18,6 +18,34 @@ final class CatalogueSearch {
         return $phrase === '' ? null : $phrase;
     }
 
+    public const SCOPES = ['title', 'author', 'title_description'];
+
+    /** @return list<string> */
+    public static function words(string $text): array {
+        preg_match_all('/[\p{L}\p{N}]+/u', mb_strtolower($text), $matches);
+        return $matches[0] ?? [];
+    }
+
+    public static function requireTitle(IQueryBuilder $qb, string $text, string $provider, bool $quoted): void {
+        $terms = $quoted ? [$text] : array_unique(self::words($text));
+        if ($terms === []) {
+            $qb->andWhere('1 = 0');
+            return;
+        }
+        $fields = [];
+        foreach (['i.title', 'i.subtitle'] as $column) {
+            $matches = [];
+            foreach ($terms as $term) $matches[] = $qb->createFunction(self::wordBoundaryMatch($qb, $column, $term, $provider));
+            $fields[] = $qb->expr()->andX(...$matches);
+        }
+        $qb->andWhere($qb->expr()->orX(...$fields));
+    }
+
+    public static function authorContains(IQueryBuilder $qb, string $text): string {
+        $pattern = $qb->createNamedParameter(self::likePattern($text));
+        return "LOWER(i.creators) LIKE $pattern ESCAPE '!'";
+    }
+
     private static function likePattern(string $query): string {
         return '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($query)) . '%';
     }

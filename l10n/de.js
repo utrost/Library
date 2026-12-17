@@ -1,6 +1,8 @@
 OC.L10N.register(
     "library",
     {
+        "Book suggestions": "Buchvorschläge",
+        "Everywhere": "Überall",
         "Relevance": "Relevanz",
         "Broaden search": "Suche erweitern",
         "Matched in subtitle": "Treffer im Untertitel",

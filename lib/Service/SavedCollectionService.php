@@ -126,7 +126,7 @@ final class SavedCollectionService {
         $normalized = [];
         foreach (self::ALLOWED_FILTERS as $key) {
             $value = trim((string)($filters[$key] ?? ''));
-            if ($key === 'searchScope' && $value !== 'title_description') continue;
+            if ($key === 'searchScope' && !in_array($value, CatalogueSearch::SCOPES, true)) continue;
             if ($value === '' || ($key === 'sort' && $value === 'title')) {
                 continue;
             }

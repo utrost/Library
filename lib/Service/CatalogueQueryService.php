@@ -83,6 +83,7 @@ final class CatalogueQueryService {
         private ?MetadataValueMappingService $valueMappings,
         private ?\OCA\Library\Reader\ReadingActivity $readingActivity,
         private ?SubjectTopics $subjectTopics = null,
+        private ?CataloguePhraseIndex $phraseIndex = null,
     ) {
     }
 
@@ -2072,13 +2073,39 @@ final class CatalogueQueryService {
             }
         }
 
+        if (!empty($filters['_titlePrefix'])) {
+            $prefix = (string)$filters['_titlePrefix'];
+            $column = $this->db->getDatabaseProvider() === 'mysql' ? 'i.title' : 'LOWER(i.title)';
+            $value = $column === 'i.title' ? $prefix : mb_strtolower($prefix);
+            $parameter = $qb->createNamedParameter(str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $value) . '%');
+            $qb->andWhere($qb->createFunction("$column LIKE $parameter ESCAPE '!'"));
+        }
+
         $query = trim((string)($filters['q'] ?? ''));
         if ($query !== '') {
             $phrase = CatalogueSearch::quotedPhrase($query);
-            $titleDescription = ($filters['searchScope'] ?? '') === 'title_description';
-            if ($phrase !== null || $titleDescription) {
-                $text = $phrase ?? $query;
-                CatalogueSearch::requirePhrase($qb, $text, $titleDescription, $phrase === null ? null : $this->db->getDatabaseProvider());
+            $scope = $filters['searchScope'] ?? '';
+            $titleDescription = $scope === 'title_description';
+            $text = $phrase ?? $query;
+            if ($scope === 'author') {
+                $source = $qb->createFunction(CatalogueSearch::authorContains($qb, $text));
+                $canonical = $this->canonicalAuthorSearchPredicate($qb, $userId, $text);
+                $qb->andWhere($canonical === null ? $source : $qb->expr()->orX($source, $canonical));
+                return;
+            }
+            if ($phrase !== null || $titleDescription || $scope === 'title') {
+                $provider = $this->db->getDatabaseProvider();
+                if ($scope === 'title') {
+                    CatalogueSearch::requireTitle($qb, $text, $provider, $phrase !== null);
+                } else {
+                    CatalogueSearch::requirePhrase($qb, $text, $titleDescription, $phrase === null ? null : $provider);
+                }
+                $indexed = ($phrase !== null || $scope === 'title')
+                    ? $this->phraseIndex?->candidates($qb, $userId, $text, $phrase !== null) : null;
+                if ($indexed !== null) {
+                    $qb->andWhere($qb->expr()->in('i.id', $qb->createFunction($indexed)));
+                    return;
+                }
                 $grams = $this->searchGramsForQuery($text);
                 if ($grams !== []) {
                     // The index narrows candidates. The field predicate above verifies the whole phrase.

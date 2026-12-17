@@ -904,7 +904,7 @@ describe('Library catalogue Vue app', () => {
     const wrapper = mount(App, { props: { state: {
       ...state,
       catalogueEndpointUrl: '/apps/library/catalogue',
-      activeFilters: { ...state.activeFilters, folder: '/Books/Art', starred: '1' },
+      activeFilters: { ...state.activeFilters, folder: '/Books/Art', starred: '1', searchScope: 'title' },
     } } })
     const form = wrapper.get('form.library-sidebar-filters')
 
@@ -915,7 +915,7 @@ describe('Library catalogue Vue app', () => {
     await form.trigger('submit')
 
     await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
-      '/apps/library/catalogue?searchScope=title_description&folder=%2FBooks%2FArt&starred=1&q=bauhaus',
+      '/apps/library/catalogue?searchScope=title&folder=%2FBooks%2FArt&starred=1&q=bauhaus',
       expect.objectContaining({ credentials: 'same-origin' }),
     ))
   })
@@ -945,7 +945,9 @@ describe('Library catalogue Vue app', () => {
 
     await search.setValue('bauhaus')
     await new Promise((resolve) => window.setTimeout(resolve, 400))
-    expect(global.fetch).not.toHaveBeenCalled()
+    const requests = global.fetch.mock.calls.map(([url]) => new URL(url, window.location.origin).pathname)
+    expect(requests).toContain('/apps/library/catalogue/title-suggestions')
+    expect(requests).not.toContain('/apps/library/catalogue')
 
     await search.trigger('keydown', { key: 'Enter' })
     await search.element.form.requestSubmit()
@@ -1108,7 +1110,7 @@ describe('Library catalogue Vue app', () => {
 
     await wrapper.get('form.library-sidebar-filters').trigger('submit')
     await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
-      '/apps/library/catalogue?searchScope=title_description&q=bauhaus&publisher=Acme+Press',
+      '/apps/library/catalogue?q=bauhaus&publisher=Acme+Press',
       expect.objectContaining({ credentials: 'same-origin' }),
     ))
   })
