@@ -1646,10 +1646,12 @@ function buildFilterParams(form) {
   if (params.get('view') === 'compact') {
     params.delete('view')
   }
-  if (!params.has('sort') && !isDefaultCatalogueSort(activeFilters.sort, catalogueState.activeFilters?.q || '')) {
+  const appliedQuery = catalogueState.activeFilters?.q || ''
+  if (!params.has('sort') && !isDefaultCatalogueSort(activeFilters.sort, appliedQuery)) {
     params.set('sort', activeFilters.sort)
   }
-  if (isDefaultCatalogueSort(params.get('sort'), params.get('q')) || (!params.has('q') && params.get('sort') === 'relevance')) {
+  const sort = params.get('sort')
+  if (isDefaultCatalogueSort(sort, params.get('q')) || (sort === 'title' && !appliedQuery) || (sort === 'relevance' && !params.has('q'))) {
     params.delete('sort')
   }
   return params
@@ -2115,9 +2117,11 @@ function handleSuggestionKeydown(event, facet) {
 
 function filterChipRemoveParams(key) {
   const params = new URLSearchParams()
+  const query = key === 'q' ? '' : activeFilters.q
   for (const [param, value] of Object.entries(activeFilters)) {
     const normalized = String(value || '').trim()
-    if (normalized !== '' && param !== key && !(param === 'sort' && isDefaultCatalogueSort(normalized)) && !(param === 'view' && normalized === 'compact')) {
+    const defaultSort = param === 'sort' && (isDefaultCatalogueSort(normalized, query) || (!query && normalized === 'relevance'))
+    if (normalized !== '' && param !== key && !(param === 'searchScope' && !query) && !defaultSort && !(param === 'view' && normalized === 'compact')) {
       params.set(param, normalized)
     }
   }
@@ -2129,9 +2133,8 @@ function filterChipRemoveParams(key) {
 }
 
 function broadenSearch() {
-  const params = filterChipRemoveParams('q')
+  const params = filterChipRemoveParams('searchScope')
   params.set('q', broadenedQuery.value)
-  params.delete('searchScope')
   void submitFiltersAjax(null, { params })
 }
 
