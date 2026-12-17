@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1-rc.6
+
+- Show permitted file locations in Quick View and make Quick View available for shared books.
+- Return from book details to the previously displayed catalogue page without loading the results again.
+- Show a book’s language on results and add Language to the standard catalogue filters.
+
 ## 0.6.1-rc.5
 
 - Run title, author, and text lookups independently so combined searches stay responsive in large catalogues.

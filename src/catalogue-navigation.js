@@ -42,15 +42,20 @@ export function createCatalogueNavigation(browser = window) {
     const raw = values.length === 1 ? values[0] : ''
     const numeric = /^[1-9]\d*$/.test(raw) ? Number(raw) : 0
     const itemId = numeric > 0 && numeric <= MAX_ITEM_ID ? numeric : null
+    const grant = url.searchParams.get('itemGrant')
+    const itemGrant = itemId !== null && /^[1-9]\d*$/.test(grant || '') && Number(grant) <= MAX_ITEM_ID ? Number(grant) : 0
     url.searchParams.delete('item')
-    if (itemId === null && values.length) writeHistory('replace', url.pathname + url.search + url.hash)
-    return { itemId, params: url.searchParams }
+    url.searchParams.delete('itemGrant')
+    if (itemId === null && (values.length || grant !== null)) writeHistory('replace', url.pathname + url.search + url.hash)
+    return { itemId, params: url.searchParams, ...(itemGrant ? { itemGrant } : {}) }
   }
 
-  function writeItem(itemId, mode) {
+  function writeItem(itemId, mode, itemGrant = 0) {
     const url = new URL(browser.location.href)
     url.searchParams.delete('item')
+    url.searchParams.delete('itemGrant')
     if (itemId !== null) url.searchParams.set('item', String(itemId))
+    if (itemId !== null && itemGrant > 0) url.searchParams.set('itemGrant', String(itemGrant))
     writeHistory(mode, url.pathname + url.search + url.hash)
   }
 

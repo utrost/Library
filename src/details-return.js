@@ -9,7 +9,7 @@ export function detailsUrlWithReturn(detailsUrl, catalogueUrl, sourceHref) {
       || target.origin !== catalogue.origin || target.pathname !== catalogue.pathname
       || !/^[1-9][0-9]*$/.test(target.searchParams.get('details') || '')) return detailsUrl
     if (source.searchParams.has('details')) return detailsUrl
-    for (const name of ['item', 'returnTo', 'addToList']) source.searchParams.delete(name)
+    for (const name of ['item', 'itemGrant', 'returnTo', 'addToList']) source.searchParams.delete(name)
     target.searchParams.set('returnTo', `${source.pathname}${source.search}${source.hash}`)
     return `${target.pathname}${target.search}${target.hash}`
   } catch { return detailsUrl }
@@ -28,7 +28,7 @@ export function detailsReturnContext(catalogueUrl, currentHref) {
     const source = new URL(raw, current.origin)
     if (source.origin !== catalogue.origin || source.pathname !== catalogue.pathname
       || source.searchParams.has('details') || source.searchParams.has('returnTo')
-      || source.searchParams.has('item')) return fallback
+      || source.searchParams.has('item') || source.searchParams.has('itemGrant')) return fallback
     return { url: `${source.pathname}${source.search}${source.hash}`, hasSource: source.search !== '' || source.hash !== '' }
   } catch { return fallback }
 }

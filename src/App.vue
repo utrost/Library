@@ -8,14 +8,14 @@ const navigation = createCatalogueNavigation()
 const drawerFocusRestore = createDrawerFocusRestore()
 const { catalogue: catalogueRequest, sidebar: sidebarRequest } = navigation
 import { useBrowsePosition } from './browse-position.js'
-useBrowsePosition()
+const browsePosition = useBrowsePosition()
 import { confirmAction } from './confirm-action.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { n, t as translate, getLanguage, getLocale } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
 import { createCachedTranslator } from './cached-translator.js'
 import { readCurationContext, withoutCuration } from './curation-context.js'
-import { detailsUrlWithReturn } from './details-return.js'
+import { detailsReturnContext, detailsUrlWithReturn } from './details-return.js'
 const t = createCachedTranslator(translate, () => `${getLanguage()}:${getLocale()}`)
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation'
@@ -27,6 +27,7 @@ import NcActionLink from '@nextcloud/vue/components/NcActionLink'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActionCaption from '@nextcloud/vue/components/NcActionCaption'
 import NcActionSeparator from '@nextcloud/vue/components/NcActionSeparator'
+import MetadataValuePicker from './components/MetadataValuePicker.vue'
 import SearchExcerpt from './components/SearchExcerpt.vue'
 import CatalogueActionScope from './components/CatalogueActionScope.vue'
 import NcContent from '@nextcloud/vue/components/NcContent'
@@ -592,7 +593,12 @@ const subjectsNavigationUrl = computed(() => {
 })
 
 const isLists = computed(() => catalogueState.surface === 'lists')
-const isDetails = computed(() => catalogueState.surface === 'details')
+const inlineBook = ref(null)
+const fullDetails = ref(null)
+let detailsVisit = null
+const isDetails = computed(() => catalogueState.surface === 'details' || inlineBook.value !== null)
+const detailsItemId = computed(() => inlineBook.value?.id ?? String(catalogueState.detailsId || ''))
+const detailsShareGrant = computed(() => inlineBook.value?.grant ?? Number(catalogueState.detailsGrant || 0))
 const listsUrl = computed(() => `${catalogueRootUrl.value}?lists=1`)
 const addingToListId = Number(new URLSearchParams(window.location.search).get('addToList')) || null
 const personalListNavigation = ref([])
@@ -988,7 +994,7 @@ function handleMobileFilterToggle(event) {
 }
 
 const sidebarVisibleFilterKeys = new Set([
-  'q', 'searchScope', 'sort', 'view', 'type', 'publisher', 'publication', 'year', 'creator', 'tag', 'format', 'shelf', 'folder',
+  'q', 'searchScope', 'sort', 'view', 'type', 'publisher', 'publication', 'year', 'language', 'creator', 'tag', 'format', 'shelf', 'folder',
   'status', 'ocrQuality', 'ocrDispatch', 'workflowStatus', 'subject', 'classification', 'manuallyEdited', 'scannerConflicts',
 ])
 const sidebarHiddenFilters = computed(() => Object.entries(canonicalReviewFilters(activeFilters))
@@ -1198,6 +1204,21 @@ const drawerPreviousItem = computed(() => selectedDrawerIndex.value > 0 ? items.
 const drawerNextItem = computed(() => selectedDrawerIndex.value >= 0 && selectedDrawerIndex.value < items.value.length - 1 ? items.value[selectedDrawerIndex.value + 1] : null)
 const selectedDrawerDescription = computed(() => normalizeDescriptionForDisplay(selectedDrawerItem.value?.description || ''))
 const selectedDrawerPublicationYear = computed(() => publicationYearFromDate(selectedDrawerItem.value?.publicationDate || ''))
+const languageNames = typeof Intl.DisplayNames === 'function'
+  ? new Intl.DisplayNames([(catalogueState.language || 'en').replaceAll('_', '-')], { type: 'language' }) : null
+function languageLabel(code) {
+  try { return languageNames?.of(code) || code } catch { return code }
+}
+function bookLanguageLabel(value) {
+  return splitFacetValues(value).filter(code => code.toLowerCase() !== 'und').map(languageLabel).join(' · ')
+}
+
+function filterLanguage(value) {
+  const params = filterChipRemoveParams('language')
+  if (value) params.set('language', value)
+  void submitFiltersAjax(null, { params })
+}
+
 const selectedDrawerLanguages = computed(() => splitFacetValues(selectedDrawerItem.value?.language || ''))
 const reviewableMetadataFields = ['publicationType', 'title', 'subtitle', 'creators', 'publication', 'series', 'seriesNumber', 'genre', 'publicationDate', 'language', 'publisher', 'description', 'subjects', 'classifications']
 const reviewFieldNames = {
@@ -1207,11 +1228,11 @@ const reviewFieldNames = {
   description: 'Description', subjects: 'Subjects', classifications: 'Classifications',
 }
 function reviewFieldLabel(field) { return field === 'publication' ? t('library', 'Publication / periodical') : t('library', reviewFieldNames[field] || field) }
-const sidebarSections = [
+const sidebarSections = computed(() => [
   { key: 'overview', label: 'Overview' },
   { key: 'metadata', label: 'Metadata' },
   { key: 'activity', label: 'Activity' },
-]
+].filter(section => section.key !== 'metadata' || !selectedDrawerItem.value?.shared))
 
 function publicationDateForEditor(value) {
   const normalized = String(value ?? '').trim()
@@ -1443,7 +1464,9 @@ function reviewConflictFieldsFor(item) {
     .filter((field) => field.differs)
 }
 
-async function selectSidebarItem(itemId, { historyMode = 'push', seed = null } = {}) {
+let sidebarRequestedGrant = 0
+async function selectSidebarItem(itemId, { historyMode = 'push', seed = null, grant = Number(seed?.shareGrant || 0) } = {}) {
+  sidebarRequestedGrant = grant
   const generation = sidebarRequest.advance()
   const signal = sidebarRequest.start()
   sidebarRequestedId.value = itemId
@@ -1451,9 +1474,10 @@ async function selectSidebarItem(itemId, { historyMode = 'push', seed = null } =
   selectedDrawerItem.value = seed && Number(seed.id) === itemId ? normalizeSidebarItem(seed) : null
   if (selectedDrawerItem.value) resetSidebarMetadataDraft(selectedDrawerItem.value)
   Object.assign(sidebarState, { loading: true, error: '', missing: false })
-  if (historyMode !== 'none') navigation.writeItem(itemId, historyMode)
+  if (historyMode !== 'none') navigation.writeItem(itemId, historyMode, grant)
   try {
-    const endpoint = itemSidebarUrlTemplate.value.replace('__ITEM_ID__', encodeURIComponent(String(itemId)))
+    const endpoint = grant > 0 ? generateUrl('/apps/library/shares/{grant}/books/{id}/details', { grant, id: itemId })
+      : itemSidebarUrlTemplate.value.replace('__ITEM_ID__', encodeURIComponent(String(itemId)))
     const response = await fetch(endpoint, { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal })
     if (!sidebarRequest.isCurrent(generation)) return
     if (!response.ok) {
@@ -1488,7 +1512,6 @@ async function selectSidebarItem(itemId, { historyMode = 'push', seed = null } =
 }
 
 function openDetailsDrawer(item, event) {
-  if (item.shared) { window.location.assign(detailsLink(item.detailsUrl)); return }
   drawerFocusRestore.cancel()
   sidebarOpener = event?.currentTarget instanceof HTMLElement ? event.currentTarget : null
   selectSidebarItem(Number(item.id), { seed: item })
@@ -2035,10 +2058,75 @@ async function submitFiltersAjax(event, scheduled = null) {
   }
 }
 
+function detailDestination(href) {
+  const target = new URL(href, window.location.href)
+  if (target.origin !== window.location.origin || target.pathname !== window.location.pathname) return null
+  const id = target.searchParams.get('details')
+  if (!id || !/^[1-9][0-9]*$/u.test(id)) return null
+  return { id, grant: Number(target.searchParams.get('grant') || 0), href: target.href }
+}
+
+function openCatalogueBook(event) {
+  if (!isCatalogueLinkActivation(event) || catalogueRequestState.loading || event.currentTarget.target === '_blank') return
+  const book = detailDestination(event.currentTarget.href)
+  if (!book) return
+  const source = detailsReturnContext(catalogueRootUrl.value, book.href).url
+  event.preventDefault()
+  closeDetailsDrawer({ historyMode: 'none', restoreFocus: false })
+  history.replaceState(history.state, '', source)
+  history.pushState(null, '', book.href)
+  detailsVisit = { book, source: new URL(source, window.location.href).href, changed: false }
+  inlineBook.value = book
+  void nextTick(() => fullDetails.value?.focusReturnLink())
+}
+
+function openNeighborInPlace(href) {
+  const book = detailDestination(href)
+  if (!book || !inlineBook.value) return false
+  history.replaceState(null, '', book.href)
+  detailsVisit.book = book
+  inlineBook.value = book
+  void nextTick(() => fullDetails.value?.focusReturnLink())
+  return true
+}
+
+function backToCatalogue(event) {
+  if (!inlineBook.value || !isCatalogueLinkActivation(event)) return
+  event.preventDefault()
+  history.back()
+}
+
+function restoreInlineDetails() {
+  if (!detailsVisit) return false
+  if (window.location.href === detailsVisit.book.href) {
+    if (!inlineBook.value) {
+      inlineBook.value = detailsVisit.book
+      void nextTick(() => fullDetails.value?.focusReturnLink())
+    }
+    return true
+  }
+  if (!inlineBook.value) return false
+  if (fullDetails.value?.canLeave() === false) {
+    history.forward()
+    return true
+  }
+  inlineBook.value = null
+  if (window.location.href !== detailsVisit.source) return false
+  void nextTick(() => browsePosition.restore())
+  if (detailsVisit.changed) {
+    detailsVisit.changed = false
+    void submitFiltersAjax(null, {
+      params: navigation.readLocation().params, historyMode: 'none', historyTraversal: true,
+    })
+  }
+  return true
+}
+
 function restoreCatalogueFromHistory() {
-  const { itemId: requestedId, params } = navigation.readLocation()
+  if (restoreInlineDetails()) return
+  const { itemId: requestedId, itemGrant = 0, params } = navigation.readLocation()
   if (requestedId === null) closeDetailsDrawer({ historyMode: 'none' })
-  else selectSidebarItem(requestedId, { historyMode: 'none', seed: items.value.find((item) => Number(item.id) === requestedId) || null })
+  else selectSidebarItem(requestedId, { historyMode: 'none', grant: itemGrant, seed: items.value.find((item) => Number(item.id) === requestedId) || null })
   submitFiltersAjax(null, {
     params: normalizedReviewParams(params),
     generation: catalogueRequest.advance(),
@@ -2605,9 +2693,9 @@ onMounted(() => {
   updateSidebarMobileState()
   if (sidebarMobileQuery?.addEventListener) sidebarMobileQuery.addEventListener('change', updateSidebarMobileState)
   else sidebarMobileQuery?.addListener?.(updateSidebarMobileState)
-  const { itemId: initialItemId } = navigation.readLocation()
+  const { itemId: initialItemId, itemGrant = 0 } = navigation.readLocation()
   if (initialItemId !== null) {
-    selectSidebarItem(initialItemId, { historyMode: 'none', seed: items.value.find((item) => Number(item.id) === initialItemId) || null })
+    selectSidebarItem(initialItemId, { historyMode: 'none', grant: itemGrant, seed: items.value.find((item) => Number(item.id) === initialItemId) || null })
   }
   initialAuxiliaryHydrationFrame = window.requestAnimationFrame(() => {
     initialAuxiliaryHydrationFrame = null
@@ -2730,6 +2818,8 @@ async function toggleStar(item, event) {
             <input v-if="activeFilters.sort && !isDefaultCatalogueSort(activeFilters.sort, catalogueState.activeFilters?.q || '')" type="hidden" name="sort" :value="activeFilters.sort">
             <input v-if="activeFilters.view && activeFilters.view !== 'compact'" type="hidden" name="view" :value="activeFilters.view">
             <fieldset class="library-filter-group" data-library-filter-group="content"><legend>{{ t('library', 'Content') }}</legend>
+            <input v-if="activeFilters.language" type="hidden" name="language" :value="activeFilters.language">
+            <MetadataValuePicker :model-value="activeFilters.language" kind="language" :field-label="t('library', 'Language')" single @update:model-value="filterLanguage" />
             <label>{{ t('library', 'Title / description') }}<input v-model="quickSearch" type="search" name="q" @keydown.enter.prevent="applySearchFilters($event.currentTarget.form, 'title_description')" :placeholder="t('library', 'Search titles and descriptions')" :title="t('library', 'Search titles and descriptions')"></label>
             <div class="library-creator-filter"><label for="library-creator-search">{{ t('library', 'Author') }}</label><input id="library-creator-search" v-model="creatorSearch" type="search" name="creatorSearch" autocomplete="off" :placeholder="t('library', 'Search authors')" :title="t('library', 'Search by author name or surname (at least 3 characters), or choose a suggested author.')" role="combobox" aria-autocomplete="list" :aria-activedescendant="activeSuggestionId('desktop', 'creator')" aria-controls="library-creator-suggestions" :aria-expanded="creatorSearchFocused && creatorSuggestions.length > 0 ? 'true' : 'false'" @focus="openSuggestionFacet('creator')" @input="openSuggestionFacet('creator')" @blur="setFacetSuggestionFocus('creator', false)"  @keydown="handleSuggestionKeydown($event, 'creator')"><input type="hidden" name="creator" :value="activeFilters.creator"><small v-if="pendingDraftValue('creator')" class="library-filter-draft-state" data-library-pending-draft="creator">{{ pendingDraftText('creator') }}</small><ul v-if="creatorSearchFocused && creatorSuggestions.length > 0" id="library-creator-suggestions" class="library-creator-suggestions" role="listbox"><li v-for="(creator, index) in creatorSuggestions" :id="suggestionOptionId('desktop', 'creator', index)" :key="creator" role="option" :aria-selected="suggestionActiveIndexes.creator === index"><button type="button" class="library-creator-suggestion" @mousedown.prevent @click="selectCreatorSuggestion(creator, $event)">{{ creator }}</button></li></ul><small v-if="creatorSearchFocused && creatorSearch.trim() && creatorSearch.trim().length < 3" role="status">{{ t('library', 'Type at least {count} characters.', { count: 3 }) }}</small><small v-else-if="suggestionStatus.creator.loading" role="status">{{ t('library', 'Searching…') }}</small><p v-else-if="suggestionStatus.creator.error" role="alert">{{ suggestionStatus.creator.error }} <button type="button" @click="retryFacet('creator')">{{ t('library', 'Retry') }}</button></p><small v-else-if="creatorSearchFocused && creatorSearch.trim().length >= 3 && !creatorSuggestions.length" role="status">{{ t('library', 'No matches found.') }}</small><button type="submit" class="button secondary library-creator-apply" :class="pendingApplyClass('creator')">{{ t('library', 'Apply author') }}</button></div>
             <div class="library-subject-filter"><label for="library-subject-search">{{ t('library', 'Subject') }}</label><input id="library-subject-search" v-model="subjectSearch" type="search" name="subjectSearch" autocomplete="off" :placeholder="t('library', 'Search subjects')" :title="t('library', 'Exact subject matches only')" role="combobox" aria-autocomplete="list" :aria-activedescendant="activeSuggestionId('desktop', 'subject')" aria-controls="library-subject-suggestions" :aria-expanded="subjectSearchFocused && subjectSuggestions.length > 0 ? 'true' : 'false'" @focus="openSuggestionFacet('subject')" @input="openSuggestionFacet('subject')" @blur="setFacetSuggestionFocus('subject', false)" @keydown="handleSuggestionKeydown($event, 'subject')"><input type="hidden" name="subject" :value="activeFilters.subject"><small v-if="pendingDraftValue('subject')" class="library-filter-draft-state" data-library-pending-draft="subject">{{ pendingDraftText('subject') }}</small><ul v-if="subjectSearchFocused && subjectSuggestions.length > 0" id="library-subject-suggestions" class="library-subject-suggestions" role="listbox"><li v-for="(subject, index) in subjectSuggestions" :id="suggestionOptionId('desktop', 'subject', index)" :key="subject" role="option" :aria-selected="suggestionActiveIndexes.subject === index"><button type="button" class="library-subject-suggestion" @mousedown.prevent @click="selectSubjectSuggestion(subject, $event)">{{ subject }}</button></li></ul><small v-if="subjectSearchFocused && subjectSearch.trim() && subjectSearch.trim().length < 3" role="status">{{ t('library', 'Type at least {count} characters.', { count: 3 }) }}</small><small v-else-if="suggestionStatus.subject.loading" role="status">{{ t('library', 'Searching…') }}</small><p v-else-if="suggestionStatus.subject.error" role="alert">{{ suggestionStatus.subject.error }} <button type="button" @click="retryFacet('subject')">{{ t('library', 'Retry') }}</button></p><small v-else-if="subjectSearchFocused && subjectSearch.trim().length >= 3 && !subjectSuggestions.length" role="status">{{ t('library', 'No matches found.') }}</small><button type="button" class="button secondary library-subject-apply" :class="pendingApplyClass('subject')" @click="applySubjectSearch">{{ t('library', 'Apply subject') }}</button></div>
@@ -2781,7 +2871,10 @@ async function toggleStar(item, event) {
   <Series v-else-if="isSeries" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
   <Subjects v-else-if="isSubjects" :request-token="requestToken" :catalogue-url="catalogueRootUrl" :filters="activeFilters" />
   <PersonalLists @organise="ids => { replaceSelection(ids); curationOpen = true }" @lookup="ids => { replaceSelection(ids); batchLookupOpen = true }" @changed="refreshPersonalListNavigation" v-else-if="isLists" :request-token="requestToken" :catalogue-url="catalogueRootUrl" :lists-url="listsUrl" />
-  <FullDetails v-else-if="isDetails" :key="catalogueState.detailsId + ':' + (catalogueState.detailsGrant || 0)" :item-id="String(catalogueState.detailsId || '')" :share-grant="Number(catalogueState.detailsGrant || 0)" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
+  <FullDetails v-else-if="isDetails" ref="fullDetails" :key="detailsItemId + ':' + detailsShareGrant"
+    :item-id="detailsItemId" :share-grant="detailsShareGrant" :request-token="requestToken" :catalogue-url="catalogueRootUrl"
+    :open-neighbor="openNeighborInPlace" @return-to-catalogue="backToCatalogue"
+    @catalogue-changed="inlineBook && (detailsVisit.changed = true)" />
   <template v-else>
   <nav v-if="activeFilterChips.length > 0" class="library-active-filter-chips" :aria-label="t('library', 'Active filters')">
     <span>{{ t('library', 'Active filters') }}</span>
@@ -2840,8 +2933,8 @@ async function toggleStar(item, event) {
     </div>
     <div v-else class="library-review-results" role="region" :aria-label="t('library', 'Review results')">
       <article v-for="item in items" :key="item.id" class="library-review-result-card">
-        <div class="library-review-result-main"><a class="library-review-cover-link" :href="detailsLink(item.detailsUrl)" :aria-label="`${t('library', 'Details')}: ${item.title}`"><CatalogueCover :src="catalogueCoverUrl(item.coverUrl)" /></a><div><h3><a class="library-cover-title-button" :href="detailsLink(item.detailsUrl)"><bdi class="library-bidi-human" dir="auto">{{ item.title }}</bdi></a></h3><p v-if="item.creators" class="library-muted"><bdi class="library-bidi-human" dir="auto">{{ item.displayCreators ?? item.creators }}</bdi></p><p v-if="item.scanError" class="library-scan-error"><bdi class="library-bidi-human" dir="auto">{{ item.scanError }}</bdi></p></div></div>
-        <p><button v-if="!item.shared" type="button" class="button secondary" @click="openDetailsDrawer(item, $event)">{{ t('library', 'Quick view') }}</button><a class="button primary" :href="item.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(item, $event)">{{ t('library', 'Open') }}</a></p>
+        <div class="library-review-result-main"><a class="library-review-cover-link" :href="detailsLink(item.detailsUrl)" :aria-label="`${t('library', 'Details')}: ${item.title}`"><CatalogueCover :src="catalogueCoverUrl(item.coverUrl)" /></a><div><h3><a class="library-cover-title-button" :href="detailsLink(item.detailsUrl)" @click="openCatalogueBook"><bdi class="library-bidi-human" dir="auto">{{ item.title }}</bdi></a></h3><p v-if="item.creators" class="library-muted"><bdi class="library-bidi-human" dir="auto">{{ item.displayCreators ?? item.creators }}</bdi></p><p v-if="item.scanError" class="library-scan-error"><bdi class="library-bidi-human" dir="auto">{{ item.scanError }}</bdi></p></div></div>
+        <p><button type="button" class="button secondary" @click="openDetailsDrawer(item, $event)">{{ t('library', 'Quick view') }}</button><a class="button primary" :href="item.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(item, $event)">{{ t('library', 'Open') }}</a></p>
       </article>
     </div>
     <nav v-if="items.length > 0" class="library-pagination" :aria-label="t('library', 'Review pagination')"><a v-if="pagination.previousUrl" :href="pagination.previousUrl">{{ t('library', 'Previous') }}</a><span v-else class="library-muted">{{ t('library', 'Previous') }}</span><span>{{ t('library', 'Page') }} {{ pagination.page }}<span v-if="pagination.visible > 0"> · {{ pagination.from }}–{{ pagination.to }}</span></span><a v-if="pagination.nextUrl" :href="pagination.nextUrl">{{ t('library', 'Next') }}</a><span v-else class="library-muted">{{ t('library', 'Next') }}</span></nav>
@@ -2876,7 +2969,7 @@ async function toggleStar(item, event) {
       <div v-if="savedReading.length" class="library-home-card-row">
         <article v-for="item in savedReading" :key="`continue-${item.id}`" class="library-cover-card library-home-card">
           <a class="library-cover-link" :href="detailsLink(item.detailsUrl)" :aria-label="`${t('library', 'Details')}: ${item.title}`"><CatalogueCover :src="catalogueCoverUrl(item.coverUrl)" /></a>
-          <div class="library-cover-summary"><h4><a class="library-cover-title-button" :href="detailsLink(item.detailsUrl)"><bdi dir="auto">{{ item.title }}</bdi></a></h4><p v-if="item.creators" class="library-cover-creator"><bdi dir="auto">{{ item.displayCreators ?? item.creators }}</bdi></p><p v-if="item.readingActivity" class="library-muted">{{ item.readingActivity.reader }} · {{ item.readingActivity.summary }}<template v-if="item.readingActivity.paired"> · {{ t('library', 'Resume in KOReader') }}</template><template v-if="item.readingActivity.receivedAt"> · {{ new Date(item.readingActivity.receivedAt * 1000).toLocaleString() }}</template><template v-if="item.readingActivity.device"> · {{ t('library', 'Device {device}', { device: item.readingActivity.device }) }}</template><template v-if="!item.readingActivity.sameRevision"> · {{ t('library', 'Earlier file revision') }}</template></p><p v-else class="library-muted">{{ t('library', 'Recently opened') }}</p><a class="library-cover-read" :href="item.readingActivity.resumeUrl || detailsLink(item.detailsUrl)" target="_blank" rel="noopener">{{ item.readingActivity.resumeUrl ? t('library','Resume in Library') : item.readingActivity.reader === 'KOReader' ? t('library','KOReader progress sync') : t('library','Reading history') }}</a></div>
+          <div class="library-cover-summary"><h4><a class="library-cover-title-button" :href="detailsLink(item.detailsUrl)" @click="openCatalogueBook"><bdi dir="auto">{{ item.title }}</bdi></a></h4><p v-if="item.creators" class="library-cover-creator"><bdi dir="auto">{{ item.displayCreators ?? item.creators }}</bdi></p><p v-if="item.readingActivity" class="library-muted">{{ item.readingActivity.reader }} · {{ item.readingActivity.summary }}<template v-if="item.readingActivity.paired"> · {{ t('library', 'Resume in KOReader') }}</template><template v-if="item.readingActivity.receivedAt"> · {{ new Date(item.readingActivity.receivedAt * 1000).toLocaleString() }}</template><template v-if="item.readingActivity.device"> · {{ t('library', 'Device {device}', { device: item.readingActivity.device }) }}</template><template v-if="!item.readingActivity.sameRevision"> · {{ t('library', 'Earlier file revision') }}</template></p><p v-else class="library-muted">{{ t('library', 'Recently opened') }}</p><a class="library-cover-read" :href="item.readingActivity.resumeUrl || detailsLink(item.detailsUrl)" target="_blank" rel="noopener">{{ item.readingActivity.resumeUrl ? t('library','Resume in Library') : item.readingActivity.reader === 'KOReader' ? t('library','KOReader progress sync') : t('library','Reading history') }}</a></div>
         </article>
       </div>
       <p v-else class="library-muted library-home-row-empty">{{ t('library','Your saved reading places will appear here.') }}</p>
@@ -3019,6 +3112,8 @@ async function toggleStar(item, event) {
         <input v-for="filter in sidebarHiddenFilters" :key="`mobile-hidden-${filter.key}`" type="hidden" :name="filter.key" :value="filter.value">
         <fieldset class="library-mobile-filter-group">
           <legend>{{ t('library', 'Content') }}</legend><input type="hidden" name="q" :value="quickSearch">
+          <input v-if="activeFilters.language" type="hidden" name="language" :value="activeFilters.language">
+          <MetadataValuePicker :model-value="activeFilters.language" kind="language" :field-label="t('library', 'Language')" single @update:model-value="filterLanguage" />
           <label>{{ t('library', 'Type') }}<select v-model="activeFilters.type" name="type" @change="submitFiltersNow($event)"><option value="">{{ t('library', 'All types') }}</option><option v-for="type in publicationTypes" :key="`mobile-type-${type}`" :value="type">{{ type }}</option></select></label>
           <div class="library-publisher-filter"><label for="library-mobile-publisher-search">{{ t('library', 'Publisher') }}</label><input id="library-mobile-publisher-search" v-model="publisherSearch" type="search" name="publisherSearch" autocomplete="off" :placeholder="t('library', 'Search publishers')" :title="t('library', 'Exact publisher matches only')" role="combobox" aria-autocomplete="list" aria-controls="library-mobile-publisher-suggestions" :aria-activedescendant="activeSuggestionId('mobile', 'publisher')" :aria-expanded="publisherSearchFocused && publisherSuggestions.length > 0 ? 'true' : 'false'" @focus="openSuggestionFacet('publisher')" @input="openSuggestionFacet('publisher')" @blur="setFacetSuggestionFocus('publisher', false)" @keydown="handleSuggestionKeydown($event, 'publisher')"><input type="hidden" name="publisher" :value="activeFilters.publisher"><small v-if="pendingDraftValue('publisher')" class="library-filter-draft-state" data-library-pending-draft="publisher">{{ pendingDraftText('publisher') }}</small><ul v-if="mobileFilterPanelOpen && publisherSearchFocused && publisherSuggestions.length > 0" id="library-mobile-publisher-suggestions" class="library-publisher-suggestions" role="listbox"><li v-for="(publisher, index) in publisherSuggestions" :id="suggestionOptionId('mobile', 'publisher', index)" :key="`mobile-publisher-${publisher}`" role="option" :aria-selected="suggestionActiveIndexes.publisher === index ? 'true' : 'false'"><button type="button" class="library-publisher-suggestion" @mousedown.prevent @click="selectPublisherSuggestion(publisher, $event)">{{ publisher }}</button></li></ul><small v-if="publisherSearchFocused && publisherSearch.trim() && publisherSearch.trim().length < 3" role="status">{{ t('library', 'Type at least {count} characters.', { count: 3 }) }}</small><small v-else-if="suggestionStatus.publisher.loading" role="status">{{ t('library', 'Searching…') }}</small><p v-else-if="suggestionStatus.publisher.error" role="alert">{{ suggestionStatus.publisher.error }} <button type="button" @click="retryFacet('publisher')">{{ t('library', 'Retry') }}</button></p><small v-else-if="publisherSearchFocused && publisherSearch.trim().length >= 3 && !publisherSuggestions.length" role="status">{{ t('library', 'No matches found.') }}</small></div>
           <div class="library-publication-filter"><label for="library-mobile-publication-search">{{ t('library', 'Publication / periodical') }}</label><input id="library-mobile-publication-search" v-model="publicationSearch" type="search" name="publicationSearch" autocomplete="off" :placeholder="t('library', 'Search publications and periodicals')" role="combobox" aria-autocomplete="list" :aria-activedescendant="activeSuggestionId('mobile', 'publication')" aria-controls="library-mobile-publication-suggestions" :aria-expanded="publicationSearchFocused && publicationSuggestions.length > 0 ? 'true' : 'false'" @focus="openSuggestionFacet('publication')" @input="openSuggestionFacet('publication')" @blur="setFacetSuggestionFocus('publication', false)" @keydown="handleSuggestionKeydown($event, 'publication')"><input type="hidden" name="publication" :value="activeFilters.publication"><small v-if="pendingDraftValue('publication')" class="library-filter-draft-state" data-library-pending-draft="publication">{{ pendingDraftText('publication') }}</small><ul v-if="mobileFilterPanelOpen && publicationSearchFocused && publicationSuggestions.length > 0" id="library-mobile-publication-suggestions" class="library-publication-suggestions" role="listbox"><li v-for="(publication, index) in publicationSuggestions" :id="suggestionOptionId('mobile', 'publication', index)" :key="`mobile-publication-${publication}`" role="option" :aria-selected="suggestionActiveIndexes.publication === index"><button type="button" class="library-publication-suggestion" @mousedown.prevent @click="selectPublicationSuggestion(publication, $event)">{{ publication }}</button></li></ul><small v-if="publicationSearchFocused && publicationSearch.trim() && publicationSearch.trim().length < 3" role="status">{{ t('library', 'Type at least {count} characters.', { count: 3 }) }}</small><small v-else-if="suggestionStatus.publication.loading" role="status">{{ t('library', 'Searching…') }}</small><p v-else-if="suggestionStatus.publication.error" role="alert">{{ suggestionStatus.publication.error }} <button type="button" @click="retryFacet('publication')">{{ t('library', 'Retry') }}</button></p><small v-else-if="publicationSearchFocused && publicationSearch.trim().length >= 3 && !publicationSuggestions.length" role="status">{{ t('library', 'No matches found.') }}</small></div>
@@ -3261,14 +3356,14 @@ async function toggleStar(item, event) {
         <tbody>
           <tr v-for="item in items" :key="item.id" class="library-catalogue-list-row" :class="{ 'library-catalogue-list-row--selected': isSelected(item.id), 'library-catalogue-list-row--open': sidebarOpen && Number(sidebarRequestedId) === Number(item.id) }">
             <td class="library-catalogue-list-selection"><label class="library-item-selection"><input type="checkbox" :checked="isSelected(item.id)" :aria-label="`${t('library', 'Select publication')}: ${item.title}`" @change="toggleItemSelection(item, $event.currentTarget.checked)"></label></td>
-            <td class="library-catalogue-list-cover-cell"><a class="library-catalogue-list-cover" :href="detailsLink(item.detailsUrl)" :aria-label="`${t('library', 'Details')}: ${item.title}`"><img :src="catalogueCoverUrl(item.coverUrl)" alt="" loading="lazy" decoding="async"></a></td>
-            <th scope="row" class="library-catalogue-list-title-cell"><a class="library-cover-title-button library-catalogue-list-title" :href="detailsLink(item.detailsUrl)"><bdi class="library-bidi-human" dir="auto">{{ item.title }}</bdi></a><a v-if="duplicateHints[item.id]?.count" class="library-duplicate-badge" :href="`${catalogueRootUrl}?duplicates=1&bookId=${item.id}`">{{ t('library', 'Possible duplicates') }} · {{ duplicateHints[item.id].count }}{{ duplicateHints[item.id].status === 'partial' ? '+' : '' }}</a><small v-if="searchMatchLabels[item.searchMatch]" class="library-muted library-cover-context">{{ searchMatchLabels[item.searchMatch] }}</small><SearchExcerpt v-if="item.searchExcerpt?.length" :parts="item.searchExcerpt" /></th>
+            <td class="library-catalogue-list-cover-cell"><a class="library-catalogue-list-cover" :href="detailsLink(item.detailsUrl)" @click="openCatalogueBook" :aria-label="`${t('library', 'Details')}: ${item.title}`"><img :src="catalogueCoverUrl(item.coverUrl)" alt="" loading="lazy" decoding="async"></a></td>
+            <th scope="row" class="library-catalogue-list-title-cell"><a class="library-cover-title-button library-catalogue-list-title" :href="detailsLink(item.detailsUrl)" @click="openCatalogueBook"><bdi class="library-bidi-human" dir="auto">{{ item.title }}</bdi></a><a v-if="duplicateHints[item.id]?.count" class="library-duplicate-badge" :href="`${catalogueRootUrl}?duplicates=1&bookId=${item.id}`">{{ t('library', 'Possible duplicates') }} · {{ duplicateHints[item.id].count }}{{ duplicateHints[item.id].status === 'partial' ? '+' : '' }}</a><small v-if="searchMatchLabels[item.searchMatch]" class="library-muted library-cover-context">{{ searchMatchLabels[item.searchMatch] }}</small><SearchExcerpt v-if="item.searchExcerpt?.length" :parts="item.searchExcerpt" /><small v-if="bookLanguageLabel(item.language)" class="library-result-language"><bdi dir="auto">{{ bookLanguageLabel(item.language) }}</bdi></small></th>
             <td class="library-catalogue-list-creators"><bdi v-if="item.creators" class="library-bidi-human" dir="auto">{{ item.displayCreators ?? item.creators }}</bdi><span v-else :aria-label="t('library', 'Unknown')">—</span></td>
             <td><time v-if="item.publicationDate" :datetime="item.publicationDate">{{ item.publicationDate }}</time><span v-else :aria-label="t('library', 'Unknown')">—</span></td>
             <td><bdi v-if="item.publication" class="library-bidi-human" dir="auto">{{ item.publication }}</bdi><span v-else :aria-label="t('library', 'Unknown')">—</span></td>
             <td><bdi v-if="item.extension || item.publicationType" :class="item.extension ? 'library-bidi-machine' : 'library-bidi-human'" :dir="item.extension ? 'ltr' : 'auto'">{{ item.extension ? upper(item.extension) : item.publicationType }}</bdi><span v-else :aria-label="t('library', 'Unknown')">—</span></td>
             <td><a v-if="item.shared" :href="item.shelfUrl">{{ item.shelf }} · {{ item.shareOwner }}</a><bdi v-else-if="item.shelf" class="library-bidi-human" dir="auto">{{ item.shelf }}</bdi><span v-else :aria-label="t('library', 'Unknown')">—</span></td>
-            <td class="library-catalogue-list-actions"><a class="button primary" :href="item.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(item, $event)">{{ t('library', 'Open') }}</a><button v-if="!item.shared" type="button" class="button secondary" @click="openDetailsDrawer(item, $event)">{{ t('library', 'Quick view') }}</button></td>
+            <td class="library-catalogue-list-actions"><a class="button primary" :href="item.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(item, $event)">{{ t('library', 'Open') }}</a><button type="button" class="button secondary" @click="openDetailsDrawer(item, $event)">{{ t('library', 'Quick view') }}</button></td>
           </tr>
         </tbody>
       </table>
@@ -3276,7 +3371,7 @@ async function toggleStar(item, event) {
     <div v-else-if="items.length > 0" class="library-cover-gallery" :class="coverGalleryClasses">
       <article v-for="item in items" :key="item.id" class="library-cover-card" :class="{ 'library-cover-card--selected': isSelected(item.id), 'library-cover-card--open': sidebarOpen && Number(sidebarRequestedId) === Number(item.id) }">
         <label class="library-item-selection"><input type="checkbox" :checked="isSelected(item.id)" :aria-label="`${t('library', 'Select publication')}: ${item.title}`" @change="toggleItemSelection(item, $event.currentTarget.checked)"></label>
-        <a :href="detailsLink(item.detailsUrl)" class="library-cover-link" :aria-labelledby="`library-details-action-${item.id} library-card-title-${item.id}`">
+        <a :href="detailsLink(item.detailsUrl)" class="library-cover-link" @click="openCatalogueBook" :aria-labelledby="`library-details-action-${item.id} library-card-title-${item.id}`">
           <span :id="`library-details-action-${item.id}`" class="hidden-visually">{{ t('library', 'Details') }}</span>
           <CatalogueCover :src="catalogueCoverUrl(item.coverUrl)" />
         </a>
@@ -3301,13 +3396,14 @@ async function toggleStar(item, event) {
         <div class="library-cover-summary">
           <div class="library-cover-primary">
             <a v-if="duplicateHints[item.id]?.count" class="library-duplicate-badge" :href="`${catalogueRootUrl}?duplicates=1&bookId=${item.id}`">{{ t('library', 'Possible duplicates') }} · {{ duplicateHints[item.id].count }}{{ duplicateHints[item.id].status === 'partial' ? '+' : '' }}</a>
-            <h3 :id="`library-card-title-${item.id}`"><a class="library-cover-title-button" :href="detailsLink(item.detailsUrl)"><bdi class="library-bidi-human" dir="auto">{{ item.title }}</bdi></a></h3>
+            <h3 :id="`library-card-title-${item.id}`"><a class="library-cover-title-button" :href="detailsLink(item.detailsUrl)" @click="openCatalogueBook"><bdi class="library-bidi-human" dir="auto">{{ item.title }}</bdi></a></h3>
             <p v-if="item.creators" class="library-cover-creator"><bdi class="library-bidi-human" dir="auto">{{ item.displayCreators ?? item.creators }}</bdi></p>
             <p v-if="item.shared" class="library-muted">{{ t('library', 'Shared read-only by {owner}', { owner: item.shareOwner }) }}</p>
             <p v-if="searchMatchLabels[item.searchMatch]" class="library-muted library-cover-context">{{ searchMatchLabels[item.searchMatch] }}</p>
             <SearchExcerpt v-if="item.searchExcerpt?.length" :parts="item.searchExcerpt" />
             <p v-if="cardContext(item)" class="library-cover-context"><bdi class="library-bidi-human" dir="auto">{{ cardContext(item) }}</bdi></p>
-            <button v-if="!item.shared" type="button" class="library-quick-view" :aria-expanded="sidebarOpen && Number(sidebarRequestedId) === Number(item.id)" :aria-label="`${t('library', 'Quick view')}: ${item.title}`" @click="openDetailsDrawer(item, $event)">{{ t('library', 'Quick view') }}</button>
+            <p v-if="bookLanguageLabel(item.language)" class="library-result-language"><bdi dir="auto">{{ bookLanguageLabel(item.language) }}</bdi></p>
+            <button type="button" class="library-quick-view" :aria-expanded="sidebarOpen && Number(sidebarRequestedId) === Number(item.id)" :aria-label="`${t('library', 'Quick view')}: ${item.title}`" @click="openDetailsDrawer(item, $event)">{{ t('library', 'Quick view') }}</button>
           </div>
         </div>
       </article>
@@ -3347,7 +3443,7 @@ async function toggleStar(item, event) {
         <p v-if="sidebarState.loading && !selectedDrawerItem" class="library-muted" role="status" aria-live="polite">{{ t('library', 'Loading publication details…') }}</p>
         <div v-else-if="sidebarState.error" class="library-sidebar-state" :role="sidebarState.missing ? 'status' : 'alert'">
           <p>{{ sidebarState.error }}</p>
-          <button v-if="!sidebarState.missing" type="button" class="button secondary" @click="selectSidebarItem(sidebarRequestedId, { historyMode: 'none' })">{{ t('library', 'Try again') }}</button>
+          <button v-if="!sidebarState.missing" type="button" class="button secondary" @click="selectSidebarItem(sidebarRequestedId, { historyMode: 'none', grant: sidebarRequestedGrant })">{{ t('library', 'Try again') }}</button>
         </div>
         <template v-else-if="selectedDrawerItem">
           <p id="library-detail-drawer-keyboard-hint" class="hidden-visually">{{ t('library', 'Escape closes; arrow keys browse neighbouring visible items.') }}</p>
@@ -3356,7 +3452,7 @@ async function toggleStar(item, event) {
             <img class="library-detail-drawer-cover" :src="selectedDrawerItem.coverUrl" alt="" :aria-labelledby="'library-detail-drawer-cover-label library-detail-drawer-heading'" loading="lazy" decoding="async">
             <div class="library-sidebar-publication-summary">
               <p class="library-muted library-catalogue-eyebrow"><bdi class="library-bidi-human" dir="auto">{{ selectedDrawerItem.publicationType || t('library', 'Publication') }}</bdi><span v-if="selectedDrawerItem.extension"> · <bdi class="library-bidi-machine" dir="ltr">{{ upper(selectedDrawerItem.extension) }}</bdi></span></p>
-              <div class="library-detail-drawer-actions"><a class="button primary" :href="selectedDrawerItem.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(selectedDrawerItem, $event)">{{ t('library', 'Open') }}</a><SearchableCopyLink :item="selectedDrawerItem" :request-token="requestToken" /><a class="button secondary" :href="detailsLink(selectedDrawerItem.detailsUrl)">{{ t('library', 'Full details') }}</a><NcActions :aria-label="t('library', 'File actions')"><NcActionLink :href="selectedDrawerItem.filesUrl">{{ t('library', 'Show in Files') }}</NcActionLink><NcActionLink :href="selectedDrawerItem.downloadUrl">{{ t('library', 'Download') }}</NcActionLink></NcActions></div>
+              <div class="library-detail-drawer-actions"><a class="button primary" :href="selectedDrawerItem.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(selectedDrawerItem, $event)">{{ t('library', 'Open') }}</a><SearchableCopyLink :item="selectedDrawerItem" :request-token="requestToken" /><a class="button secondary" :href="detailsLink(selectedDrawerItem.detailsUrl)" @click="openCatalogueBook">{{ t('library', 'Full details') }}</a><NcActions :aria-label="t('library', 'File actions')"><NcActionLink v-if="selectedDrawerItem.filesUrl" :href="selectedDrawerItem.filesUrl">{{ t('library', 'Show in Files') }}</NcActionLink><NcActionLink :href="selectedDrawerItem.downloadUrl">{{ t('library', 'Download') }}</NcActionLink></NcActions></div>
             </div>
           </div>
           <DeleteBook v-if="selectedDrawerItem.scanStatus !== 'missing'" :books="[deletionTarget(selectedDrawerItem.id, selectedDrawerItem.title)]" :request-token="requestToken" @selection-deleted="refreshAfterDeletion" />
@@ -3366,6 +3462,12 @@ async function toggleStar(item, event) {
           </nav>
           <section v-if="sidebarSection === 'overview'" class="library-sidebar-section" aria-labelledby="library-sidebar-overview-heading">
             <h3 id="library-sidebar-overview-heading">{{ t('library', 'Overview') }}</h3>
+            <dl v-if="selectedDrawerItem.fileLocation || (!selectedDrawerItem.shared && selectedDrawerItem.cachedPath)" class="library-drawer-location">
+              <div><dt>{{ t('library', 'Location') }}</dt><dd>
+                <a v-if="selectedDrawerItem.filesUrl && selectedDrawerItem.scanStatus !== 'missing'" :href="selectedDrawerItem.filesUrl" :title="t('library', 'Show in Files')"><bdi dir="ltr">{{ selectedDrawerItem.fileLocation || selectedDrawerItem.cachedPath }}</bdi></a>
+                <bdi v-else dir="ltr">{{ selectedDrawerItem.fileLocation || selectedDrawerItem.cachedPath }}</bdi>
+              </dd></div>
+            </dl>
             <p v-if="selectedDrawerDescription" class="library-sidebar-description"><bdi class="library-bidi-human" dir="auto">{{ selectedDrawerDescription }}</bdi></p>
             <dl class="library-detail-drawer-facts"><div v-if="selectedDrawerItem.publication"><dt>{{ t('library', 'Publication / periodical') }}</dt><dd><a class="library-detail-facet-link" :href="drawerFacetFilterUrl('publication', selectedDrawerItem.publication)" :title="t('library', 'Filter catalogue by this publication or periodical')" @click="applyDrawerFacetFilter($event, 'publication', selectedDrawerItem.publication)"><bdi class="library-bidi-human" dir="auto">{{ selectedDrawerItem.publication }}</bdi></a></dd></div><div v-if="selectedDrawerItem.publicationDate"><dt>{{ t('library', 'Date') }}</dt><dd><a v-if="selectedDrawerPublicationYear" class="library-detail-facet-link" :href="drawerFacetFilterUrl('year', selectedDrawerPublicationYear)" :title="t('library', 'Filter catalogue by this publication year')" @click="applyDrawerFacetFilter($event, 'year', selectedDrawerPublicationYear)">{{ selectedDrawerPublicationYear }}</a><span v-if="selectedDrawerPublicationYear && selectedDrawerItem.publicationDate !== selectedDrawerPublicationYear"> · </span><span v-if="selectedDrawerItem.publicationDate !== selectedDrawerPublicationYear">{{ selectedDrawerItem.publicationDate }}</span></dd></div><div v-if="selectedDrawerItem.publisher"><dt>{{ t('library', 'Publisher') }}</dt><dd><a class="library-detail-facet-link" :href="drawerFacetFilterUrl('publisher', selectedDrawerItem.publisher)" :title="t('library', 'Filter catalogue by this publisher')" @click="applyDrawerFacetFilter($event, 'publisher', selectedDrawerItem.publisher)"><bdi class="library-bidi-human" dir="auto">{{ selectedDrawerItem.publisher }}</bdi></a></dd></div><div v-if="selectedDrawerLanguages.length"><dt>{{ t('library', 'Language') }}</dt><dd class="library-detail-facet-list"><a v-for="language in selectedDrawerLanguages" :key="language" class="library-detail-facet-link" :href="drawerFacetFilterUrl('language', language)" :title="t('library', 'Filter catalogue by this language')" @click="applyDrawerFacetFilter($event, 'language', language)"><bdi class="library-bidi-machine" dir="ltr">{{ language }}</bdi></a></dd></div><div v-if="selectedDrawerItem.shelf"><dt>{{ t('library', 'Shelf') }}</dt><dd>{{ selectedDrawerItem.shelf }}</dd></div></dl>
           </section>
@@ -3658,6 +3760,17 @@ async function toggleStar(item, event) {
   border-inline-start: 3px solid var(--color-border-maxcontrast);
   padding-inline-start: 10px;
 }
+
+.library-drawer-location dd { min-width: 0; overflow-wrap: anywhere; user-select: text; }
+.library-result-language {
+  color: var(--color-text-maxcontrast);
+  display: block;
+  font-size: 0.72rem;
+  line-height: 1.15;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.library-cover-gallery .library-result-language { color: inherit; }
 
 .library-sidebar-description {
   white-space: pre-wrap;
@@ -5581,12 +5694,14 @@ async function toggleStar(item, event) {
   width: 88px;
 }
 
-.library-detail-drawer-facts {
+.library-detail-drawer-facts,
+.library-drawer-location {
   display: grid;
   margin: 0;
 }
 
-.library-detail-drawer-facts div {
+.library-detail-drawer-facts div,
+.library-drawer-location div {
   border-block-end: 1px solid var(--color-border);
   display: grid;
   gap: 4px;
@@ -5594,12 +5709,14 @@ async function toggleStar(item, event) {
   padding-block: 8px;
 }
 
-.library-detail-drawer-facts dt {
+.library-detail-drawer-facts dt,
+.library-drawer-location dt {
   color: var(--color-text-maxcontrast);
   font-size: 0.9em;
 }
 
-.library-detail-drawer-facts dd {
+.library-detail-drawer-facts dd,
+.library-drawer-location dd {
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -5629,7 +5746,8 @@ async function toggleStar(item, event) {
 }
 
 @media (min-width: 900px) {
-  .library-detail-drawer-facts div {
+  .library-detail-drawer-facts div,
+  .library-drawer-location div {
     column-gap: 18px;
     grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr);
   }
