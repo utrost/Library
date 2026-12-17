@@ -34,11 +34,7 @@
 #library-settings .library-root-card {
     display: block;
     min-inline-size: 0;
-    padding: 0;
-    background: none;
-    border: 0;
     border-block-end: 1px solid var(--color-border);
-    border-radius: 0;
 }
 #library-settings [hidden] { display: none !important; }
 #library-settings .library-shelf-summary {
@@ -87,19 +83,29 @@
     white-space: normal;
     overflow-wrap: anywhere;
 }
-#library-settings .library-root-card-actions { justify-content: flex-start; gap: .5rem; }
+#library-settings .library-root-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+}
 #library-settings .library-root-edit-form {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
     align-items: start;
 }
-#library-settings :is(.library-root-edit-form, .library-root-delete-form) input { margin-inline: 0; }
+#library-settings :is(.library-root-edit-form, .library-root-delete-form) input {
+    box-sizing: border-box;
+    inline-size: 100%;
+    max-inline-size: 100%;
+    min-inline-size: 0;
+    margin-inline: 0;
+}
 #library-settings .library-root-edit-form > button { grid-column: 1 / -1; justify-self: start; }
 #library-settings .library-root-edit-form .library-folder-picker-button { grid-column: 1; grid-row: auto; }
 #library-settings .library-root-recovery-checklist ul { list-style: disc; padding-inline-start: 1.4rem; }
 #library-settings .library-root-recovery-checklist li { margin-block: .35rem; }
 #library-settings .library-root-delete-form { align-items: end; gap: .5rem; margin-block: .75rem; }
 #library-settings .library-root-delete-form label { display: grid; flex: 0 1 14rem; min-inline-size: 0; }
-#library-settings .library-root-delete-form input { box-sizing: border-box; inline-size: 100%; min-inline-size: 0; }
 #library-settings :is(.library-folder-path-field, .library-add-shelf-form, .library-metadata-import-preview-form) {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

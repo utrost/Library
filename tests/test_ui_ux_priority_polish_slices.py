@@ -16,7 +16,8 @@ def test_settings_roots_render_as_searchable_rows_with_collapsed_danger_zone():
     assert "library-root-card-actions" in template
     assert "library-root-danger-zone" in template
     assert "<summary><?php p($l->t('Danger zone')); ?></summary>" in template
-    assert ".library-root-card" in css
+    workspace_css = (ROOT / "css" / "settings-workspace.css").read_text()
+    assert ".library-root-card" in workspace_css
     assert ".library-root-danger-zone" in css
 
 
