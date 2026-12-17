@@ -409,6 +409,12 @@ scripts:
     file: tests/gui/metadata/lookup-editor-cover.spec.ts
     command: npm run test:gui -- tests/gui/metadata/lookup-editor-cover.spec.ts
 
+  quick-view-lookup:
+    description: 'Review and save selected provider metadata and a cover in Quick View while keeping the catalogue open.'
+    tags: [catalogue, metadata, regression, mutation]
+    file: tests/gui/metadata/quick-view-lookup.spec.ts
+    command: npm run test:gui -- tests/gui/metadata/quick-view-lookup.spec.ts
+
   library-only-books:
     description: 'Owner shares selected books without Files access; recipient can download only those books.'
     tags: [sharing, regression]
