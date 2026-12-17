@@ -29,11 +29,31 @@ test('returns from Quick view and Full details to the filtered second page', { t
   const details = row.getByRole('link', { name: title, exact: true })
   await details.scrollIntoViewIfNeeded()
   const offset = await details.evaluate(node => node.getBoundingClientRect().top)
+  await page.evaluate(() => { document.documentElement.dataset.returnProbe = 'same-document' })
   await details.press('Enter')
-  await page.getByRole('link', { name: /Back to results/ }).click()
+  const back = page.getByRole('link', { name: /Back to results/ })
+  await expect(back).toBeVisible()
+  const reloads: string[] = []
+  page.on('request', request => {
+    const url = new URL(request.url())
+    if (request.isNavigationRequest() || url.pathname.endsWith('/apps/library/catalogue')) reloads.push(request.url())
+  })
+  const start = Date.now()
+  await back.click()
   await expect(page).toHaveURL(url => url.searchParams.get('page') === '2' && url.searchParams.get('q') === filter && url.searchParams.get('view') === 'list')
   await expect(details).toBeFocused()
   await expect.poll(async () => Math.abs(await details.evaluate(node => node.getBoundingClientRect().top) - offset)).toBeLessThan(12)
+  console.log(`Back to usable results and restored focus took ${Date.now() - start} ms`)
+  await expect(page.locator('html')).toHaveAttribute('data-return-probe', 'same-document')
+  expect(reloads).toEqual([])
+
+  await page.goForward()
+  await expect(back).toBeVisible()
+  await page.reload()
+  await back.click()
+  await expect(page).toHaveURL(url => url.searchParams.get('page') === '2' && url.searchParams.get('q') === filter
+    && url.searchParams.get('view') === 'list')
+  await expect(details).toBeVisible()
 })
 
 test('submits the two checked IDs across pages after switching catalogue view', { tag: '@dedicated-fixture' }, async ({ page }) => {

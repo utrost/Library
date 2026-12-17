@@ -176,3 +176,23 @@ test('owner shares selected books without Files access; recipient can download o
 test('selected-book sharing wraps and works on mobile @mobile', async ({ page, browser }, testInfo) => {
   await selectedBooksJourney(page, browser, testInfo)
 })
+
+test('Quick View omits the private path of a Library-only book', { tag: '@dedicated-fixture' }, async ({ page }) => {
+  const grant = process.env.PW_LIBRARY_ONLY_QUICK_VIEW_GRANT
+  test.skip(!grant, 'Requires a Library-only grant provisioned by the sharing fixture')
+  await login(page, requiredEnvironment('PW_OTHER_USER'), requiredEnvironment('PW_OTHER_PASSWORD'))
+  await page.goto(`/apps/library/?share=${grant}`)
+  const quickView = page.getByRole('button', { name: /^Quick view:/ })
+  const detail = page.waitForResponse(response => response.url().includes(`/shares/${grant}/books/`) && response.url().endsWith('/details'))
+  await quickView.click()
+  const response = await detail
+  expect(response.status()).toBe(200)
+  const { item } = await response.json()
+  expect(item.filesUrl).toBe('')
+  expect(item).not.toHaveProperty('fileLocation')
+  const drawer = page.locator('#app-sidebar-vue')
+  await expect(drawer.getByRole('button', { name: 'Overview', exact: true })).toBeVisible()
+  await expect(drawer.locator('.library-drawer-location')).toHaveCount(0)
+  await expect(drawer.getByRole('link', { name: 'Show in Files', exact: true })).toHaveCount(0)
+  await expect(drawer).not.toContainText('/LibraryLifecycle/example.pdf')
+})

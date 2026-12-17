@@ -327,9 +327,10 @@ final class SharedCatalogue {
 
     public function detail(string $uid, int $grantId, int $itemId): ?array {
         $grant = $this->sharing->visibleGrant($uid, $grantId);
-        $book = $grant === null ? null : $this->sharing->book($uid, $grantId, $itemId);
+        $book = $grant === null ? null : $this->sharing->book($uid, $grantId, $itemId, includeLocation: true);
         if ($book === null) return null;
         $item = $this->sharedItem($book, $grant, $this->preferences->forItems($uid, [$itemId])[$itemId] ?? []);
+        if ($item['filesUrl'] !== '' && !empty($book['fileLocation'])) $item['fileLocation'] = $book['fileLocation'];
         $item['readingActivities'] = $this->reading->readersForItem($uid, $itemId, $grantId, $item['extension']);
         $item['readingActivity'] = $item['readingActivities'][0] ?? null;
         return $item;

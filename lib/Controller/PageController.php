@@ -36,16 +36,16 @@ use OCA\Library\Http\ReviewQueryPolicy;
 use Throwable;
 
 class PageController extends Controller {
-    private const APP_VERSION = '0.6.1-rc.5';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-6-1-rc-5-comic-vine-apply-v50';
-    public const VUE_STYLE_ASSET = 'library-vue-0-6-1-rc-5-comic-vine-apply-v50';
+    private const APP_VERSION = '0.6.1-rc.6';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-6-1-rc-6-comic-vine-apply-v50';
+    public const VUE_STYLE_ASSET = 'library-vue-0-6-1-rc-6-comic-vine-apply-v50';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
 
     private const CATALOGUE_ITEM_KEYS = [
         'id', 'title', 'creators', 'authors', 'displayCreators', 'canonicalAuthors', 'canonicalSeries', 'canonicalGenres', 'publicationType', 'publication',
-        'publicationDate', 'description', 'starred', 'workflowStatus',
+        'publicationDate', 'description', 'language', 'starred', 'workflowStatus',
         'lastOpenedAt', 'extension', 'shelf', 'scanStatus', 'scanError',
         'hasScannerConflict', 'scannerConflictCount', 'nextcloudTags',
         'coverUrl', 'starUrl', 'openUrl', 'recordOpenUrl', 'filesUrl', 'downloadUrl',
@@ -53,7 +53,7 @@ class PageController extends Controller {
     ];
 
     private const SCANNER_CONFLICT_ITEM_EXTRA_KEYS = [
-        'cachedPath', 'subtitle', 'language', 'publisher', 'series', 'seriesNumber', 'genre',
+        'cachedPath', 'subtitle', 'publisher', 'series', 'seriesNumber', 'genre',
         'metadataSource', 'fieldSources', 'fieldValues',
         'resetFieldUrl',
     ];
@@ -157,7 +157,14 @@ class PageController extends Controller {
                 : ($showShelves ? $this->buildShelvesState($userId) : $this->buildCatalogueState($userId, [], [], 'index')),
         );
 
-        return $this->catalogueTemplateResponse();
+        $response = $this->catalogueTemplateResponse();
+        // Owned book details can also open in the current catalogue document.
+        if (!$showHome && !$showShelves && $userId !== '' && $this->comicVine?->enabled() && $this->comicVine->configured($userId)) {
+            foreach (ComicVineReference::COVER_ORIGINS as $origin) {
+                $response->getContentSecurityPolicy()->addAllowedImageDomain($origin . '/a/uploads/');
+            }
+        }
+        return $response;
     }
 
     #[NoAdminRequired]
