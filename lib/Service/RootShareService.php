@@ -684,7 +684,7 @@ final class RootShareService {
     }
 
     /** @return array<string, mixed>|null */
-    public function book(string $recipient, int $grantId, int $itemId): ?array {
+    public function book(string $recipient, int $grantId, int $itemId, bool $includeLocation = false): ?array {
         $grant = $this->visibleGrant($recipient, $grantId);
         if ($grant === null) {
             return null;
@@ -703,8 +703,17 @@ final class RootShareService {
         $result = $this->db->executeQuery($query, $params);
         $row = $result->fetch();
         $result->closeCursor();
-        if (!is_array($row) || ($libraryOnly ? $this->ownerFile($grant, $row) : $this->recipientFile($recipient, $grant, $row)) === null) {
-            return null;
+        if (!is_array($row)) return null;
+        $file = $libraryOnly ? $this->ownerFile($grant, $row) : $this->recipientFile($recipient, $grant, $row);
+        if ($file === null) return null;
+        $location = null;
+        if ($includeLocation && !$libraryOnly) {
+            try {
+                $relative = $this->files->getUserFolder($recipient)->getRelativePath($file->getPath());
+                if (is_string($relative) && $relative !== '') $location = '/' . ltrim($relative, '/');
+            } catch (\OCP\Files\NotFoundException) {
+                // Location is optional when the recipient no longer has a Files folder here.
+            }
         }
         $owner = (string)$grant['owner_user_id'];
         $rows = $this->authorDisplay->decorate($owner, [$row]);
@@ -731,7 +740,7 @@ final class RootShareService {
             'coverDateEnd' => (string)($row['cover_date_end'] ?? ''),
             'identifiers' => array_map(static fn (array $id): array => array_intersect_key($id, array_flip(['scheme', 'displayValue'])),
                 $this->identifiers?->itemIdentifiers($itemId) ?? []),
-        ];
+        ] + ($location === null ? [] : ['fileLocation' => $location]);
     }
 
     public function bookFile(string $recipient, int $grantId, int $itemId): ?File {

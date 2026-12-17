@@ -74,6 +74,14 @@ test('finds authorized books and keeps recipient actions private', async ({ page
   const filename = (await get(`${query}?q=late-match.pdf&share=${first}`)).items.find((book: { id: number }) => book.id === target)
   expect(filename?.searchExcerpt ?? []).toEqual([])
 
+  await page.goto('/apps/library/?' + new URLSearchParams({ q: 'Planescape', share: String(first) }))
+  await page.getByRole('button', { name: `Quick view: ${title}` }).click()
+  const drawer = page.locator('#app-sidebar-vue')
+  const location = drawer.locator('.library-drawer-location')
+  await expect(location.getByRole('link')).toContainText('/Campaigns/late-match.pdf')
+  await expect(drawer.getByRole('button', { name: 'Metadata', exact: true })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+
   const search = page.getByRole('combobox', { name: 'Search books' })
   await search.fill(title)
   await page.getByRole('button', { name: 'Search', exact: true }).click()

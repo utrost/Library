@@ -75,6 +75,20 @@ function assertPublicProjection(RootShareService $sharing, string $owner, string
             throw new RuntimeException('recipient projection differs from the publication-field allowlist');
         }
     }
+    $withLocation = $sharing->book($recipient, $grantId, $itemId, includeLocation: true) ?? [];
+    $grant = $sharing->visibleGrant($recipient, $grantId);
+    if (($grant['access_mode'] ?? '') === 'library_only') {
+        if (array_key_exists('fileLocation', $withLocation)) {
+            throw new RuntimeException('Library-only detail exposed a file location');
+        }
+    } else {
+        $file = $sharing->bookFile($recipient, $grantId, $itemId);
+        $files = \OCP\Server::get(\OCP\Files\IRootFolder::class);
+        $relative = $file ? $files->getUserFolder($recipient)->getRelativePath($file->getPath()) : null;
+        if (!is_string($relative) || ($withLocation['fileLocation'] ?? '') !== '/' . ltrim($relative, '/')) {
+            throw new RuntimeException('File-backed detail did not return the recipient location');
+        }
+    }
 }
 
 if (str_starts_with($mode, 'eligibility-')) {

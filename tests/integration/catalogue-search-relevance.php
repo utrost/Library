@@ -25,6 +25,11 @@ $books = [
     'Direct.pdf' => ['Cafe Atlas', ''],
     'Unrelated.pdf' => ['A Garden Guide', 'A guide to planting basil in cold, solid and familiar soil near Absaroka.'],
 ];
+for ($number = 1; $number <= 18; $number++) {
+    $label = sprintf('Transit Atlas %02d', $number);
+    $language = $number % 3 === 0 ? 'de' : ($number % 3 === 1 ? 'en; fr' : 'en');
+    $books[$label . '.pdf'] = [$label, '', 'Transit Press', $language];
+}
 $path = '/Catalogue phrase fixture';
 if (($argv[1] ?? '') === 'seed') {
     $shelf = $folder->newFolder(ltrim($path, '/'));
@@ -32,12 +37,12 @@ if (($argv[1] ?? '') === 'seed') {
     foreach ($books as $name => $metadata) $shelf->newFile($name, $source);
     $root = Server::get(RootService::class)->saveRoot($uid, $path, 'Catalogue phrase fixture', true);
     Server::get(LibraryScanner::class)->scan($uid, $root['id']);
-    $indexed = $items->queryCatalogue($uid, ['folder' => $path], ['limit' => 20], false)['items'];
+    $indexed = $items->queryCatalogue($uid, ['folder' => $path], ['limit' => 50], false)['items'];
     if (count($indexed) !== count($books)) throw new RuntimeException('Search fixture did not index every publication');
     foreach ($indexed as $book) {
         $metadata = $books[basename($book['cachedPath'])];
         [$title, $description] = $metadata;
-        $items->updateItem($uid, $book['id'], ['title' => $title, 'description' => $description, 'creators' => $metadata[2] ?? ($title === 'Do More Art' ? 'Mira Example' : 'Another Author')], $book['metadataRevision']);
+        $items->updateItem($uid, $book['id'], ['title' => $title, 'description' => $description, 'language' => $metadata[3] ?? '', 'creators' => $metadata[2] ?? ($title === 'Do More Art' ? 'Mira Example' : 'Another Author')], $book['metadataRevision']);
     }
     echo "Seeded the catalogue search fixture.\n";
     exit;
@@ -108,6 +113,11 @@ if ($db->getDatabaseProvider() === 'mysql') {
     }
     $book = $items->findItem($uid, $book['id']);
     $items->updateItem($uid, $book['id'], ['title' => 'Do More Art'], $book['metadataRevision']);
+}
+$french = ['q' => 'Transit Atlas', 'language' => 'fr'];
+if ($relevant(['q' => 'Transit Atlas'])['total'] !== 18 || $relevant($french)['total'] !== 6
+    || $items->countCatalogue($uid, $french + $base) !== 6) {
+    throw new RuntimeException('The language filter did not match multilingual publications or the exact total');
 }
 $names = Server::get(CatalogueNameIndex::class);
 while ($names->backfill() !== 0) {}

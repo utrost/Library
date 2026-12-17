@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 NORMAL_KEYS = {
     "id", "title", "creators", "authors", "canonicalGenres", "displayCreators", "canonicalAuthors", "canonicalSeries", "publicationType", "publication",
-    "publicationDate", "description", "starred", "workflowStatus",
+    "publicationDate", "description", "language", "starred", "workflowStatus",
     "lastOpenedAt", "extension", "shelf", "scanStatus", "scanError",
     "hasScannerConflict", "scannerConflictCount", "nextcloudTags",
     "coverUrl", "starUrl", "openUrl", "recordOpenUrl", "filesUrl", "downloadUrl",
@@ -14,7 +14,7 @@ NORMAL_KEYS = {
 }
 
 CONFLICT_EXTRA_KEYS = {
-    "cachedPath", "subtitle", "language", "publisher", "series", "seriesNumber", "genre",
+    "cachedPath", "subtitle", "publisher", "series", "seriesNumber", "genre",
     "metadataSource", "fieldSources", "fieldValues",
     "resetFieldUrl",
 }
