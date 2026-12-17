@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.1 — stable release
+
+- Search by title, author or across the catalogue. Exact titles rank first, quoted phrases match in order, and common accent and punctuation variants match.
+- Use title suggestions, highlighted matches and language filters. Large result sets show a capped count while keeping matching books browsable.
+- Review and save provider metadata from Quick View. Shared books show the location permitted for the recipient. Returning from Book Details restores the catalogue page.
+- Shelf settings and removal confirmations fit narrow screens.
+
 ## 0.6.1-rc.9
 
 - Find book details from Quick View and save reviewed provider metadata and covers without leaving the catalogue.
