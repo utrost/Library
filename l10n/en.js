@@ -14,6 +14,8 @@ OC.L10N.register(
         "Matched in series": "Matched in series",
         "Matched in filename": "Matched in filename",
         "Matched in folder": "Matched in folder",
+        "Matched in title and author": "Matched in title and author",
+        "Did you mean {title}?": "Did you mean {title}?",
         "Matched in catalogue metadata": "Matched in catalogue metadata",
         "Cover thumbnails load directly from Comic Vine.": "Cover thumbnails load directly from Comic Vine.",
         "No series on this page contain all the search words.": "No series on this page contain all the search words.",

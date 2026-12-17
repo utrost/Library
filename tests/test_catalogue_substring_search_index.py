@@ -45,7 +45,7 @@ def test_q_filter_uses_search_gram_candidates_not_broad_lower_like_scan():
     filters = service.split("private function applyCatalogueFilters", 1)[1].split("private function applySmartCollectionFilters", 1)[0]
 
     assert "$searchGrams = $this->searchGramsForQuery($query)" in filters
-    assert "$this->searchGramCandidateIds($userId, $searchGrams, $window, $grouped)" in filters
+    assert "$this->searchGramCandidateIds($userId, $searchGrams, $window, $grouped, $probeSingleTerm)" in filters
     assert "$candidate = $qb->expr()->in('i.id', $qb->createNamedParameter($searchGramItemIds" in filters
     assert "$qb->expr()->andX($candidate, CatalogueSearch::textMatches($qb, $query, $provider))" in filters
     # Phrase and title/description searches verify literal text after finding indexed candidates.

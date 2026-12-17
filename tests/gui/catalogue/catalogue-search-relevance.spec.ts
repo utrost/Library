@@ -87,5 +87,34 @@ test('Everywhere matches literal text and excludes books with scattered fragment
   const catalogue = page.locator('#library-catalogue')
   await expect(catalogue.locator('.library-cover-title-button')).toHaveText('A Gallery Guide')
   await expect(catalogue.getByText('Matched in description', { exact: true })).toBeVisible()
+  await expect(catalogue.locator('.library-search-excerpt mark')).toHaveText('Coliaro')
   await expect(catalogue.locator('.library-filter-result-summary')).toContainText('of 1 catalogue item')
+})
+
+test('punctuation variants in a title and author outrank a description match', { tag: '@dedicated-fixture' }, async ({ page }) => {
+  await login(page)
+  await page.goto('/apps/library/?' + new URLSearchParams({ q: 'serpents tooth craig johnson', folder }))
+  const catalogue = page.locator('#library-catalogue')
+  await expect(catalogue.locator('.library-cover-title-button')).toHaveText(["A Serpent's Tooth", 'A Guide to Folklore'])
+  await expect(catalogue.getByText('Matched in title and author', { exact: true })).toBeVisible()
+})
+
+test('a title correction is optional and keeps the selected filters', { tag: '@dedicated-fixture' }, async ({ page }) => {
+  await login(page)
+  const q = 'Serpnts Tooth'
+  const params = new URLSearchParams({ q, folder, format: 'pdf', searchScope: 'title' })
+  await page.goto('/apps/library/?' + params)
+  const catalogue = page.locator('#library-catalogue')
+  const correction = catalogue.getByRole('button', { name: "Did you mean A Serpent's Tooth?" })
+  await expect(correction).toBeVisible()
+  await expect(page).toHaveURL(url => url.searchParams.get('q') === q)
+  await correction.click()
+  await expect(page).toHaveURL(url => url.searchParams.get('q') === "A Serpent's Tooth" && url.searchParams.get('format') === 'pdf'
+    && url.searchParams.get('folder') === folder && url.searchParams.get('searchScope') === 'title')
+  await expect(catalogue.locator('.library-cover-title-button')).toHaveText("A Serpent's Tooth")
+
+  params.set('q', '"Serpnts Tooth"')
+  await page.goto('/apps/library/?' + params)
+  await expect(catalogue.getByRole('heading', { name: 'No items match these filters' })).toBeVisible()
+  await expect(correction).toHaveCount(0)
 })
