@@ -40,11 +40,14 @@ async function toggleLookup() {
 }
 const ocrCopyRevision=ref(0)
 const props = defineProps({
+  openNeighbor: Function,
   itemId: { type: String, required: true },
   shareGrant: { type: Number, default: 0 },
   requestToken: { type: String, required: true },
   catalogueUrl: { type: String, required: true },
 })
+const emit = defineEmits(['return-to-catalogue', 'catalogue-changed'])
+const returnLink = ref(null)
 
 const item = ref(null)
 const folderPath = computed(() => {
@@ -271,7 +274,8 @@ function navigateBook(direction) {
   if (editingDetails.value) url.searchParams.set('edit', '1')
   url.searchParams.set('returnTo', returnContext.value.url)
   url.searchParams.set('navigationFrom', target.returnTo)
-  window.location.assign(url.pathname + url.search)
+  const href = url.pathname + url.search
+  if (!props.openNeighbor?.(href)) window.location.assign(href)
 }
 function neighborKeydown(event) {
   if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return
@@ -688,6 +692,7 @@ async function stageLookup(fields, approval, save = false) {
 }
 
 async function load({ silent = false } = {}) {
+  if (silent) emit('catalogue-changed')
   if (!itemId.value) { error.value = t('library', 'Publication not found.'); loading.value = false; return }
   if (!silent) loading.value = true
   error.value = ''
@@ -743,6 +748,7 @@ async function post(url, values = {}, file = null, { reload = true } = {}) {
     const tagResult = resultUrl.searchParams.get('tagResult')
     if (coverError) throw new Error(t('library', 'Choose a valid JPEG, PNG, or WebP cover within the upload limits.'))
     if (tagResult && !['added', 'created', 'already-assigned'].includes(tagResult)) throw new Error(t('library', 'The tag could not be assigned.'))
+    if (!reload) emit('catalogue-changed')
     if (reload && !await load({ silent: true })) throw new Error(t('library', 'The change was saved, but details could not be reloaded.'))
     feedback.value = t('library', 'Saved')
     return true
@@ -890,6 +896,10 @@ function recordOpen() {
   body.set('requesttoken', props.requestToken)
   fetch(item.value.recordOpenUrl, { method: 'POST', body, credentials: 'same-origin', keepalive: true }).catch(() => {})
 }
+defineExpose({
+  canLeave: () => !dirty.value || window.confirm(t('library', 'Discard unsaved metadata edits?')),
+  focusReturnLink: () => returnLink.value?.focus(),
+})
 function warnUnsaved(event) {
   if (!dirty.value) return
   event.preventDefault()
@@ -901,7 +911,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
 
 <template>
   <main class="library-full-details">
-    <nav class="library-details-neighbors" :aria-label="t('library', 'Book navigation')"><a :href="returnContext.url" class="library-full-details-back">← {{ returnContext.hasSource ? t('library', 'Back to results') : t('library', 'All publications') }}</a><span class="library-details-neighbor-buttons"><button type="button" class="button secondary" :disabled="!neighbors.previous || neighborsBusy || busy" :title="neighbors.previous?.title || ''" aria-keyshortcuts="ArrowLeft" @click="navigateBook('previous')">← {{ t('library', 'Previous book') }}</button><button type="button" class="button secondary" :disabled="!neighbors.next || neighborsBusy || busy" :title="neighbors.next?.title || ''" aria-keyshortcuts="ArrowRight" @click="navigateBook('next')">{{ t('library', 'Next book') }} →</button></span></nav>
+    <nav class="library-details-neighbors" :aria-label="t('library', 'Book navigation')"><a ref="returnLink" :href="returnContext.url" class="library-full-details-back" @click="emit('return-to-catalogue', $event)">← {{ returnContext.hasSource ? t('library', 'Back to results') : t('library', 'All publications') }}</a><span class="library-details-neighbor-buttons"><button type="button" class="button secondary" :disabled="!neighbors.previous || neighborsBusy || busy" :title="neighbors.previous?.title || ''" aria-keyshortcuts="ArrowLeft" @click="navigateBook('previous')">← {{ t('library', 'Previous book') }}</button><button type="button" class="button secondary" :disabled="!neighbors.next || neighborsBusy || busy" :title="neighbors.next?.title || ''" aria-keyshortcuts="ArrowRight" @click="navigateBook('next')">{{ t('library', 'Next book') }} →</button></span></nav>
     <p v-if="openUnavailable" role="alert" class="library-full-details-error">{{ t('library', 'The source file could not be opened. Check the file in Nextcloud Files or rescan this root.') }}</p>
     <p v-if="loading" role="status">{{ t('library', 'Loading publication details…') }}</p>
     <p v-if="error" role="alert" class="library-full-details-error">{{ error }} <button v-if="!item" type="button" class="button secondary" @click="load">{{ t('library', 'Retry') }}</button></p>
