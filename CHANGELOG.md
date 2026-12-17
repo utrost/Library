@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1-rc.3
+
+- Verify catalogue search text before returning results. Keep literal partial matches for single terms and require whole words in multi-word searches.
+
 ## 0.6.1-rc.2
 
 - Choose Title, Author or Everywhere, and use keyboard-friendly title suggestions to open a matching book.
