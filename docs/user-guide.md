@@ -890,7 +890,9 @@ If a later scan imports a different series name or part for a manually organized
 
 ### Search by author or surname
 
-The main **Search** field searches titles, authors, descriptions, filenames and folders. The **Author** field restricts results to author credits: type at least three characters of a name or surname, then press Enter or Apply author, or select a suggestion. Canonical display and sort names are searched immediately after an author rename. Existing exact full-name and full-field saved filters keep their membership. Other active filters still apply to both searches and suggestions.
+The main **Search books** field searches titles, authors, descriptions, filenames and folders. Put a phrase in double quotes to require those words together in one field, including short words. If a quoted search finds nothing, **Broaden search** removes the quotes and keeps the catalogue filters. Search defaults to **Relevance**, with exact titles first, then titles containing the phrase. Choose **Title** for alphabetical order. Results can indicate a match in another field, such as a filename or description.
+
+The **Author** field restricts results to author credits: type at least three characters of a name or surname, then press Enter or Apply author, or select a suggestion. Canonical display and sort names are searched immediately after an author rename. Existing exact full-name and full-field saved filters keep their membership. Other active filters still apply to both searches and suggestions.
 
 ### Embedded EPUB and PDF metadata
 
