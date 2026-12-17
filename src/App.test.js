@@ -2157,12 +2157,12 @@ describe('Library catalogue Vue app', () => {
     const view = 'list'
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ ...state, activeFilters: { ...state.activeFilters, type: 'book', q: 'camera', view } }),
+      json: async () => ({ ...state, activeFilters: { ...state.activeFilters, type: 'book', q: 'camera', sort: 'relevance', view } }),
     })
     const wrapper = mount(App, { props: { state: {
       ...state,
       catalogueEndpointUrl: '/apps/library/catalogue',
-      activeFilters: { ...state.activeFilters, type: 'book', q: 'camera' },
+      activeFilters: { ...state.activeFilters, type: 'book', q: 'camera', sort: 'relevance' },
     } } })
 
     await wrapper.get(`[data-library-view-mode="${view}"]`).trigger('click')

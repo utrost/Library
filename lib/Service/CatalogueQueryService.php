@@ -580,7 +580,16 @@ final class CatalogueQueryService {
         $metadataReviewProjection = ($filters['weakMetadata'] ?? '') === 'filename';
         $qb = $this->catalogueQueryBuilder($userId, $filters, $metadataReviewProjection);
         $sort = (string)($filters['sort'] ?? 'title');
-        $this->applyCatalogueSort($qb, $sort);
+        if ($sort === 'relevance' && !$this->hasTitlePhrase($userId, (string)($filters['q'] ?? ''))) {
+            // With no title matches, title order is already relevance order and can use the existing cursor.
+            $sort = 'title';
+        }
+        $rank = $sort === 'relevance' ? $qb->createFunction(CatalogueSearch::titleRank($qb, (string)($filters['q'] ?? '')) . ' AS search_rank') : null;
+        if ($rank !== null) {
+            $qb->addSelect($rank)->orderBy('search_rank', 'ASC')->addOrderBy('i.title', 'ASC')->addOrderBy('i.id', 'ASC');
+        } else {
+            $this->applyCatalogueSort($qb, $sort);
+        }
         $cursor = $sort === 'title' ? CatalogueCursor::decode((string)($pagination['cursor'] ?? ''), $userId, $filters, $limit) : null;
         $backward = ($cursor['direction'] ?? '') === 'previous';
         if ($sort === 'title') $qb->addOrderBy('i.id', 'ASC');
@@ -620,6 +629,7 @@ final class CatalogueQueryService {
                 'workflowStatus' => ['i.id', 'i.title', 'i.workflow_sort_rank'],
                 default => ['i.id', 'i.title'],
             };
+            if ($rank !== null) $thinColumns[] = $rank;
             if ($this->catalogueProjectionRequiresDistinct($filters)) $thin->selectDistinct($thinColumns);
             else $thin->select($thinColumns);
             $thin->setFirstResult($cursor === null ? $offset : 0)->setMaxResults($includeTotal ? $limit : $limit + 1);
@@ -634,6 +644,7 @@ final class CatalogueQueryService {
                 : self::CATALOGUE_INTERNAL_COLUMNS;
             if ($this->catalogueProjectionRequiresDistinct($filters)) $qb->selectDistinct($fullColumns);
             else $qb->select($fullColumns);
+            if ($rank !== null) $qb->addSelect($rank);
             $qb->andWhere($ids === [] ? $qb->createFunction('1=0')
                 : $qb->expr()->in('i.id', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)));
             $offset = 0;
@@ -925,6 +936,7 @@ final class CatalogueQueryService {
                 'publication' => ["COALESCE(i.publication, '')", "COALESCE(i.publication_date, '')"],
                 'lastOpened' => [$shared ? 'COALESCE(preference.last_opened_at, 0)' : 'COALESCE(i.last_opened_at, 0)', 'i.title'],
                 'format' => ["COALESCE(i.format_sort, '')", 'i.title'],
+                'relevance' => [CatalogueSearch::titleRank($qb, (string)($filters['q'] ?? '')), 'i.title'],
                 'workflowStatus' => [$shared
                     ? "CASE preference.workflow_status WHEN 'to-read' THEN 1 WHEN 'reading' THEN 2 WHEN 'paused' THEN 3 WHEN 'needs-action' THEN 4 WHEN 'finished' THEN 5 WHEN 'reference' THEN 6 WHEN 'abandoned' THEN 7 ELSE 8 END"
                     : 'COALESCE(i.workflow_sort_rank, 100)', 'i.title'],
@@ -960,7 +972,7 @@ final class CatalogueQueryService {
                 'seek_primary_order' => $seek['sort_primary'], 'seek_primary_equal' => $seek['sort_primary'],
                 'seek_secondary_order' => $seek['sort_secondary'], 'seek_secondary_equal' => $seek['sort_secondary'], 'seek_id' => $seek['id'],
             ];
-            if (in_array($sort, ['oldest', 'newest', 'recent', 'lastOpened', 'workflowStatus'], true)) {
+            if (in_array($sort, ['oldest', 'newest', 'recent', 'lastOpened', 'workflowStatus', 'relevance'], true)) {
                 $types['seek_primary_order'] = $types['seek_primary_equal'] = IQueryBuilder::PARAM_INT;
             }
             $types['seek_id'] = IQueryBuilder::PARAM_INT;
@@ -1632,6 +1644,16 @@ final class CatalogueQueryService {
             . $qb->expr()->like('folder_filter.cached_path', $prefixParameter) . ')';
     }
 
+    private function hasTitlePhrase(string $userId, string $query): bool {
+        $qb = $this->db->getQueryBuilder();
+        $result = $qb->select('i.id')->from('library_items', 'i')
+            ->where($qb->expr()->eq('i.user_id', $qb->createNamedParameter($userId)))
+            ->andWhere($qb->createFunction(CatalogueSearch::titleContains($qb, $query)))
+            ->setMaxResults(1)->executeQuery();
+        try { return $result->fetchOne() !== false; }
+        finally { $result->closeCursor(); }
+    }
+
     /**
      * Use the user/title index to recognize a specific exact-title search before
      * building the deliberately broad substring fallback. Title equality uses
@@ -2052,23 +2074,21 @@ final class CatalogueQueryService {
 
         $query = trim((string)($filters['q'] ?? ''));
         if ($query !== '') {
-            if (($filters['searchScope'] ?? '') === 'title_description') {
-                $text = mb_strtolower($query);
-                $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $text);
-                $parameter = $qb->createNamedParameter('%' . $escaped . '%');
-                $qb->andWhere($qb->expr()->orX(
-                    $qb->createFunction("LOWER(i.title) LIKE {$parameter} ESCAPE '!'"),
-                    $qb->createFunction("LOWER(i.description) LIKE {$parameter} ESCAPE '!'")
-                ));
-                $grams = $this->searchGramsForQuery($query);
+            $phrase = CatalogueSearch::quotedPhrase($query);
+            $titleDescription = ($filters['searchScope'] ?? '') === 'title_description';
+            if ($phrase !== null || $titleDescription) {
+                $text = $phrase ?? $query;
+                CatalogueSearch::requirePhrase($qb, $text, $titleDescription, $phrase === null ? null : $this->db->getDatabaseProvider());
+                $grams = $this->searchGramsForQuery($text);
                 if ($grams !== []) {
-                    $candidates = $this->searchGramCandidateIds($userId, $grams, $window, true);
+                    // The index narrows candidates. The field predicate above verifies the whole phrase.
+                    $candidates = $this->searchGramCandidateIds($userId, $grams, $window, false);
                     if ($candidates === []) {
                         $qb->andWhere('1 = 0');
                     } elseif ($candidates !== null && count($candidates) <= self::SEARCH_GRAM_INLINE_CANDIDATE_LIMIT) {
                         $qb->andWhere($qb->expr()->in('i.id', $qb->createNamedParameter($candidates, IQueryBuilder::PARAM_INT_ARRAY)));
                     } else {
-                        $qb->andWhere($qb->expr()->in('i.id', $qb->createFunction($this->searchGramCandidateSubquery($qb, $userId, $grams, true))));
+                        $qb->andWhere($qb->expr()->in('i.id', $qb->createFunction($this->searchGramCandidateSubquery($qb, $userId, $grams, false))));
                     }
                 }
                 return;

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1-rc.1
+
+- Match quoted searches as phrases, put exact titles first in the relevance sort, and explain matches outside the title.
+
 ## 0.6.0 — stable release
 
 - Search private reading notes across books and sync private EPUB annotations with KOReader. Reader controls include more navigation and layout options.
