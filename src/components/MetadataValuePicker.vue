@@ -12,8 +12,9 @@ const props = defineProps({
   fieldLabel: String,
   single: Boolean,
   recordedSubject: Boolean,
+  languageOptions: { type: Array, default: null },
 })
-const emit = defineEmits(['update:modelValue'])
+const emit = defineEmits(['update:modelValue', 'focus'])
 const search = ref('')
 const focused = ref(false)
 const activeIndex = ref(-1)
@@ -59,10 +60,10 @@ const canAdd = computed(() => candidate.value.length > 0 && candidate.value.leng
 const options = computed(() => {
   const query = search.value.trim().toLocaleLowerCase()
   if (!query) return isLanguage.value
-    ? commonLanguageCodes.filter(value => !selected.value.some(chosen => chosen.toLowerCase() === value)).sort((a, b) => display(a).localeCompare(display(b))).slice(0, 20)
+    ? (props.languageOptions ?? commonLanguageCodes).filter(value => !selected.value.some(chosen => chosen.toLowerCase() === value)).sort((a, b) => display(a).localeCompare(display(b))).slice(0, 20)
     : []
   const values = isLanguage.value
-    ? languageCodes.filter(value => value.toLowerCase().includes(query) || display(value).toLocaleLowerCase().includes(query) || languageAliases[query] === value)
+    ? (props.languageOptions ?? languageCodes).filter(value => value.toLowerCase().includes(query) || display(value).toLocaleLowerCase().includes(query) || languageAliases[query] === value)
     : remoteSuggestions.value
   return values.filter(value => !selected.value.some(chosen => chosen.toLowerCase() === value.toLowerCase())).slice(0, 12)
 })
@@ -79,6 +80,11 @@ function add(value = candidate.value) {
 function remove(value) {
   emit('update:modelValue', selected.value.filter(entry => entry !== value).join('\n'))
 }
+function focusPicker() {
+  focused.value = true
+  emit('focus')
+}
+
 function onKeydown(event) {
   if (event.key === 'Escape') { focused.value = false; activeIndex.value = -1; return }
   if (['ArrowDown', 'ArrowUp'].includes(event.key) && options.value.length) {
@@ -126,7 +132,7 @@ onBeforeUnmount(() => { clearTimeout(timer); controller?.abort() })
   <div class="library-metadata-picker">
     <label :for="`${listId}-input`" :title="inputHint">{{ label }}</label>
     <div class="library-metadata-picker-input">
-      <input :id="`${listId}-input`" v-model="search" type="search" autocomplete="off" role="combobox" aria-autocomplete="list" :aria-controls="listId" :aria-expanded="focused && options.length > 0" :aria-activedescendant="focused && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined" :aria-label="inputLabel" :placeholder="inputLabel" :disabled="disabled" @focus="focused = true" @input="focused = true" @blur="focused = false" @keydown="onKeydown">
+      <input :id="`${listId}-input`" v-model="search" type="search" autocomplete="off" role="combobox" aria-autocomplete="list" :aria-controls="listId" :aria-expanded="focused && options.length > 0" :aria-activedescendant="focused && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined" :aria-label="inputLabel" :placeholder="inputLabel" :disabled="disabled" @focus="focusPicker" @input="focused = true" @blur="focused = false" @keydown="onKeydown">
       <button v-if="search.trim() && canAdd && (isLanguage || canEnterSubject)" type="button" class="button secondary" :disabled="disabled || !canAdd || searching || !!lookupError" @click="add()">{{ isLanguage ? addLabel : recordedSubject ? t('library', 'Use subject “{name}”', { name: candidate }) : t('library', 'Create subject “{name}”', { name: candidate }) }}</button>
     </div>
     <small v-if="isLanguage && search.trim() && !options.length && !canAdd" role="status">{{ t('library', 'Choose a language from the suggestions or enter a valid code, for example {english} or {german}.', { english: 'en', german: 'de' }) }}</small>

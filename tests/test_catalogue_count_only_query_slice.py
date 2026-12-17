@@ -52,7 +52,7 @@ def test_count_only_scanner_conflicts_retain_visible_catalogue_conflict_semantic
     )
     conflict_count = method_body(
         service,
-        "private function countScannerConflictCatalogueItems(string $userId, array $filters): int",
+        "private function countScannerConflictCatalogueItems(string $userId, array $filters, ?int $limit = null): int",
         "private function queryScannerConflictCatalogue",
     )
     visible_conflicts = method_body(
