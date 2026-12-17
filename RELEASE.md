@@ -1,5 +1,9 @@
 # Release process
 
+## 0.6.1 stable
+
+This patch adds two catalogue search index tables for phrase, title and author matching. Back up the database, configuration, installed app, Library appdata and original files together before upgrading. Restore the matching backup to roll back. [Signed release and verification record](https://github.com/utrost/Library/releases/tag/v0.6.1)
+
 ## 0.6.0 stable
 
 This release adds curated subject topics and catalogue indexes. Readers who used the former instance Google Books key must configure a personal key in Library settings to continue using Google Books. Back up the database, configuration, installed app, Library appdata and original files together before upgrading. Rollback requires the matching backup. [Release downloads and signed-package verification](https://github.com/utrost/Library/releases/tag/v0.6.0)
