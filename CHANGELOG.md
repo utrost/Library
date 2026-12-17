@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1-rc.5
+
+- Run title, author, and text lookups independently so combined searches stay responsive in large catalogues.
+
 ## 0.6.1-rc.4
 
 - Find books with common punctuation and accent variants. Prefer matching title and author credits, show highlighted excerpts, and suggest title corrections after an empty search.

@@ -127,7 +127,7 @@ final class CatalogueSearch {
             'sqlite' => 'LOWER(i.title) COLLATE BINARY',
             default => 'LOWER(i.title)',
         };
-        $normalized = $names === null ? '' : " WHEN i.id IN ($names) THEN 2";
+        $normalized = $names === null ? '' : " WHEN $names THEN 2";
         return "CASE WHEN $original = $exact THEN 0 WHEN $contains THEN 1$normalized ELSE 3 END";
     }
 
