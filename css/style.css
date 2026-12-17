@@ -316,7 +316,6 @@
     font-weight: 700;
 }
 
-.library-root-list li:not(.library-root-card),
 .library-index-row {
     border: 1px solid var(--color-border-dark);
     border-radius: var(--border-radius);
@@ -339,12 +338,6 @@
 .library-settings-section-indexed-files .library-bidi-machine {
     overflow-wrap: anywhere;
     word-break: break-word;
-}
-
-.library-root-list li:not(.library-root-card) {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 16px;
 }
 
 .library-index-row h3 {

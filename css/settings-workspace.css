@@ -8,7 +8,7 @@
     color: var(--color-primary-element);
     text-decoration: underline;
 }
-#library-settings :is(h1, h2, h3, summary, tr[id]) { scroll-margin-block-start: 1.5rem; }
+#library-settings :is(h1, h2, h3, summary, [data-library-shelf-row]) { scroll-margin-block-start: 1.5rem; }
 #library-settings :is(h2, h3) { margin-block: 0 .6rem; }
 #library-settings .library-settings-summary-row h2 { margin: 0; }
 #library-settings :is(.library-settings-disclosure, .library-scan-schedule, .library-reader-setup) {
@@ -30,21 +30,75 @@
 #library-settings .library-scan-history-summary { padding: .55rem 0; }
 #library-settings .library-scan-history-summary :is(span, time, strong) { display: inline-block; margin-inline-end: .8rem; }
 #library-settings .library-settings-shelf-filter { display: grid; max-width: 28rem; gap: .25rem; }
-#library-settings .library-settings-shelf-table { overflow-x: auto; }
-#library-settings .library-root-list { display: table; width: 100%; border-collapse: collapse; }
-#library-settings .library-root-card { display: table-row; background: none; border: 0; }
-#library-settings .library-root-card[hidden], #library-settings [hidden] { display: none !important; }
-#library-settings .library-root-list :is(th, td) {
-    text-align: start;
-    vertical-align: top;
-    padding: .55rem .65rem;
+#library-settings .library-root-list { gap: 0; padding: 0; list-style: none; }
+#library-settings .library-root-card {
+    display: block;
+    min-inline-size: 0;
+    padding: 0;
+    background: none;
+    border: 0;
     border-block-end: 1px solid var(--color-border);
+    border-radius: 0;
+}
+#library-settings [hidden] { display: none !important; }
+#library-settings .library-shelf-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .45rem 1rem;
+    padding: .65rem .5rem;
+    cursor: pointer;
     overflow-wrap: anywhere;
 }
-#library-settings .library-root-list th small { display: block; color: var(--color-text-maxcontrast); font-weight: normal; }
-#library-settings .library-settings-shelf-actions[open] { min-width: min(22rem, 55vw); }
-#library-settings .library-settings-shelf-actions[open] > * { margin-block: .45rem; }
+#library-settings .library-shelf-summary::-webkit-details-marker { display: none; }
+#library-settings .library-shelf-identity { flex: 1 1 16rem; min-inline-size: 0; }
+#library-settings .library-shelf-facts {
+    display: flex;
+    flex: 0 1 20rem;
+    flex-wrap: wrap;
+    gap: .35rem 1rem;
+    min-inline-size: 0;
+}
+#library-settings .library-shelf-facts > span { flex: 1 1 auto; min-inline-size: 0; }
+#library-settings .library-shelf-summary small { display: block; color: var(--color-text-maxcontrast); }
+#library-settings .library-shelf-actions-label { font-weight: 600; }
+#library-settings .library-shelf-actions-label::before {
+    content: '';
+    display: inline-block;
+    inline-size: .4em;
+    block-size: .4em;
+    margin-inline-end: .5em;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    vertical-align: .13em;
+    transform: rotate(-45deg);
+}
+#library-settings .library-shelf-actions-label:dir(rtl)::before { transform: rotate(135deg); }
+#library-settings .library-settings-shelf-actions[open] .library-shelf-actions-label::before { transform: rotate(45deg); }
+#library-settings .library-shelf-action-body {
+    display: grid;
+    gap: .65rem;
+    min-inline-size: 0;
+    padding: .25rem .5rem .85rem;
+    overflow-wrap: anywhere;
+}
+#library-settings .library-shelf-action-body button {
+    max-inline-size: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
 #library-settings .library-root-card-actions { justify-content: flex-start; gap: .5rem; }
+#library-settings .library-root-edit-form {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    align-items: start;
+}
+#library-settings .library-root-edit-form > button { grid-column: 1 / -1; justify-self: start; }
+#library-settings .library-root-edit-form .library-folder-picker-button { grid-column: 1; grid-row: auto; }
+#library-settings .library-root-recovery-checklist ul { list-style: disc; padding-inline-start: 1.4rem; }
+#library-settings .library-root-recovery-checklist li { margin-block: .35rem; }
+#library-settings .library-root-delete-form { align-items: end; gap: .5rem; margin-block: .75rem; }
+#library-settings .library-root-delete-form label { display: grid; flex: 0 1 14rem; min-inline-size: 0; }
+#library-settings .library-root-delete-form input { box-sizing: border-box; inline-size: 100%; min-inline-size: 0; }
 #library-settings :is(.library-folder-path-field, .library-add-shelf-form, .library-metadata-import-preview-form) {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -75,10 +129,6 @@
 #library-settings .library-settings-section > summary,
 #library-settings .library-reader-settings summary { cursor: pointer; }
 #library-settings summary:focus-visible { outline: 2px solid var(--color-primary-element); outline-offset: 3px; }
-@media (max-width: 650px) {
-    #library-settings .library-root-list { min-width: 30rem; }
-    #library-settings .library-settings-shelf-actions[open] { min-width: 15rem; }
-}
 
 .library-queue-health {
   display: grid;

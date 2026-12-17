@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1-rc.8
+
+- Fit shelf settings, including the removal checklist and confirmation, within the Settings panel on desktop and mobile.
+
 ## 0.6.1-rc.7
 
 - Stop counting search results at 101 matches and describe each loading state.

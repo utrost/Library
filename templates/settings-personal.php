@@ -315,81 +315,80 @@ $scanStates = [
         <?php else: ?>
             <label class="library-settings-shelf-filter" hidden><?php p($l->t('Search shelves')); ?><input type="search" data-library-shelf-filter></label>
             <p data-library-shelf-empty role="status" hidden><?php p($l->t('No shelves match this search.')); ?></p>
-            <div class="library-settings-shelf-table">
-            <table class="library-root-list"><caption class="hidden-visually"><?php p($l->t('Shelves')); ?></caption>
-                <thead><tr><th scope="col"><?php p($l->t('Shelf')); ?></th><th scope="col"><?php p($l->t('Status')); ?></th><th scope="col"><?php p($l->t('Publications')); ?></th><th scope="col"><?php p($l->t('Last scan')); ?></th><th scope="col"><?php p($l->t('Actions')); ?></th></tr></thead>
-                <tbody>
+            <ul class="library-root-list" role="list" aria-label="<?php p($l->t('Shelves')); ?>">
                 <?php foreach ($roots as $root): ?>
-                    <tr class="library-root-card" data-library-shelf-row id="library-root-<?php p((string)$root['id']); ?>">
-                        <th scope="row">
-                            <bdi class="library-bidi-human" dir="auto"><?php p((string)($root['label'] ?: $root['path'])); ?></bdi>
-                            <?php if ($root['label'] !== $root['path']): ?><small><bdi class="library-bidi-machine" dir="ltr"><?php p((string)$root['path']); ?></bdi></small><?php endif; ?>
-                        </th>
-                        <td><?php p($root['enabled'] ? $l->t('Enabled') : $l->t('Disabled')); ?></td>
-                        <td><?php p((int)$root['publicationCount']); ?></td>
-                        <td><?php p($root['lastScanAt'] ? date('Y-m-d H:i', $root['lastScanAt']) : '—'); ?></td>
-                        <td>
+                    <li class="library-root-card" data-library-shelf-row id="library-root-<?php p((string)$root['id']); ?>">
                         <details class="library-settings-shelf-actions">
-                            <summary><?php p($l->t('Actions')); ?><span class="hidden-visually"> <?php p((string)($root['label'] ?: $root['path'])); ?></span></summary>
-                            <?php if ($root['enabled']): ?><a href="<?php p($root['rootShareUrl']); ?>"><?php p($l->t('Share shelf')); ?></a><?php endif; ?>
-                        <details class="library-root-edit-details">
-                            <summary><?php p($l->t('Edit shelf')); ?></summary>
-                        <form method="post" action="<?php p($root['rootUpdateUrl']); ?>" class="library-form library-root-edit-form">
-                            <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>" />
-                            <div class="library-folder-path-field">
-                                <label>
-                                    <?php p($l->t('Folder path')); ?>
-                                    <input type="text" name="path" value="<?php p((string)$root['path']); ?>" aria-describedby="library-root-path-help-<?php p((string)$root['id']); ?>" />
-                                </label>
-                                <button type="button" class="button secondary library-folder-picker-button" data-library-folder-picker data-picker-title="<?php p($l->t('Choose a folder for this Library shelf')); ?>" data-picker-error="<?php p($l->t('Could not open the folder picker. Enter the path manually.')); ?>" hidden><?php p($l->t('Choose folder')); ?></button>
-                                <p data-library-help id="library-root-path-help-<?php p((string)$root['id']); ?>" class="library-muted library-folder-path-help"><?php p($l->t('Choose a folder from Nextcloud Files, or edit its path manually.')); ?></p>
+                            <summary class="library-shelf-summary">
+                                <span class="library-shelf-identity" data-library-shelf-identity>
+                                    <strong><bdi class="library-bidi-human" dir="auto"><?php p((string)($root['label'] ?: $root['path'])); ?></bdi></strong>
+                                    <?php if ($root['label'] !== $root['path']): ?><small><bdi class="library-bidi-machine" dir="ltr"><?php p((string)$root['path']); ?></bdi></small><?php endif; ?>
+                                </span>
+                                <span class="library-shelf-facts">
+                                    <span><small><?php p($l->t('Status')); ?></small><?php p($root['enabled'] ? $l->t('Enabled') : $l->t('Disabled')); ?></span>
+                                    <span><small><?php p($l->t('Publications')); ?></small><?php p((int)$root['publicationCount']); ?></span>
+                                    <span><small><?php p($l->t('Last scan')); ?></small><?php p($root['lastScanAt'] ? date('Y-m-d H:i', $root['lastScanAt']) : '—'); ?></span>
+                                </span>
+                                <span class="library-shelf-actions-label"><?php p($l->t('Actions')); ?></span>
+                            </summary>
+                            <div class="library-shelf-action-body">
+                                <?php if ($root['enabled']): ?><a href="<?php p($root['rootShareUrl']); ?>"><?php p($l->t('Share shelf')); ?></a><?php endif; ?>
+                                <details class="library-root-edit-details">
+                                    <summary><?php p($l->t('Edit shelf')); ?></summary>
+                                    <form method="post" action="<?php p($root['rootUpdateUrl']); ?>" class="library-form library-root-edit-form">
+                                        <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>" />
+                                        <div class="library-folder-path-field">
+                                            <label>
+                                                <?php p($l->t('Folder path')); ?>
+                                                <input type="text" name="path" value="<?php p((string)$root['path']); ?>" aria-describedby="library-root-path-help-<?php p((string)$root['id']); ?>" />
+                                            </label>
+                                            <button type="button" class="button secondary library-folder-picker-button" data-library-folder-picker data-picker-title="<?php p($l->t('Choose a folder for this Library shelf')); ?>" data-picker-error="<?php p($l->t('Could not open the folder picker. Enter the path manually.')); ?>" hidden><?php p($l->t('Choose folder')); ?></button>
+                                            <p data-library-help id="library-root-path-help-<?php p((string)$root['id']); ?>" class="library-muted library-folder-path-help"><?php p($l->t('Choose a folder from Nextcloud Files, or edit its path manually.')); ?></p>
+                                        </div>
+                                        <label>
+                                            <?php p($l->t('Label')); ?>
+                                            <input type="text" name="label" value="<?php p((string)($root['label'] ?? '')); ?>" />
+                                        </label>
+                                        <button type="submit" class="button secondary"><?php p($l->t('Save shelf')); ?></button>
+                                    </form>
+                                </details>
+                                <div class="library-root-card-actions">
+                                    <form method="post" action="<?php p($root['rootScanUrl']); ?>" class="library-inline-form" data-library-operation="scan-root">
+                                        <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>" />
+                                        <button type="submit" class="button secondary"><?php p($l->t('Scan this shelf')); ?></button>
+                                    </form>
+                                    <form method="post" action="<?php p($root['rootToggleUrl']); ?>" class="library-inline-form">
+                                        <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>" />
+                                        <input type="hidden" name="enabled" value="<?php p($root['enabled'] ? '0' : '1'); ?>" />
+                                        <button type="submit" class="button secondary"><?php p($root['enabled'] ? $l->t('Disable shelf') : $l->t('Enable shelf')); ?></button>
+                                    </form>
+                                </div>
+                                <details class="library-root-danger-zone">
+                                    <summary><?php p($l->t('Danger zone')); ?></summary>
+                                    <section class="library-root-recovery-checklist" aria-label="<?php p($l->t('Shelf removal checklist')); ?>">
+                                        <p class="library-muted"><strong><?php p($l->t('Before removing this shelf')); ?></strong></p>
+                                        <ul>
+                                            <li><?php p($l->t('Export corrected metadata if you want to keep manual corrections outside this app database.')); ?></li>
+                                            <li><?php p($l->t('Keep a full Nextcloud database and data-directory backup for exact recovery of lists, author and series edits, and portraits.')); ?></li>
+                                            <li><?php p($l->t('Re-add the same folder path and scan it again to rebuild catalogue rows from source files.')); ?></li>
+                                            <li><?php p($l->t('The source files from Nextcloud Files are not deleted by this action.')); ?></li>
+                                        </ul>
+                                    </section>
+                                    <form method="post" action="<?php p($root['rootDeleteUrl']); ?>" class="library-inline-form library-root-delete-form">
+                                        <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>" />
+                                        <label>
+                                            <?php p($l->t('Type DELETE to confirm')); ?>
+                                            <input type="text" name="confirmDeleteText" placeholder="<?php p($l->t('DELETE')); ?>" autocomplete="off" />
+                                        </label>
+                                        <button type="submit" class="button secondary"><?php p($l->t('Remove shelf')); ?></button>
+                                    </form>
+                                    <p class="library-muted"><?php p($l->t('Removing a shelf removes its catalogue entries. Source files in Nextcloud Files are kept.')); ?></p>
+                                </details>
                             </div>
-                            <label>
-                                <?php p($l->t('Label')); ?>
-                                <input type="text" name="label" value="<?php p((string)($root['label'] ?? '')); ?>" />
-                            </label>
-                            <button type="submit" class="button secondary"><?php p($l->t('Save shelf')); ?></button>
-                        </form>
                         </details>
-                        <div class="library-root-card-actions">
-                            <form method="post" action="<?php p($root['rootScanUrl']); ?>" class="library-inline-form" data-library-operation="scan-root">
-                                <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>" />
-                                <button type="submit" class="button secondary"><?php p($l->t('Scan this shelf')); ?></button>
-                            </form>
-                            <form method="post" action="<?php p($root['rootToggleUrl']); ?>" class="library-inline-form">
-                                <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>" />
-                                <input type="hidden" name="enabled" value="<?php p($root['enabled'] ? '0' : '1'); ?>" />
-                                <button type="submit" class="button secondary"><?php p($root['enabled'] ? $l->t('Disable shelf') : $l->t('Enable shelf')); ?></button>
-                            </form>
-                        </div>
-                        <details class="library-root-danger-zone">
-                            <summary><?php p($l->t('Danger zone')); ?></summary>
-                            <section class="library-root-recovery-checklist" aria-label="<?php p($l->t('Shelf removal checklist')); ?>">
-                                <p class="library-muted"><strong><?php p($l->t('Before removing this shelf')); ?></strong></p>
-                                <ul>
-                                    <li><?php p($l->t('Export corrected metadata if you want to keep manual corrections outside this app database.')); ?></li>
-                                    <li><?php p($l->t('Keep a full Nextcloud database and data-directory backup for exact recovery of lists, author and series edits, and portraits.')); ?></li>
-                                    <li><?php p($l->t('Re-add the same folder path and scan it again to rebuild catalogue rows from source files.')); ?></li>
-                                    <li><?php p($l->t('The source files from Nextcloud Files are not deleted by this action.')); ?></li>
-                                </ul>
-                            </section>
-                            <form method="post" action="<?php p($root['rootDeleteUrl']); ?>" class="library-inline-form library-root-delete-form">
-                                <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>" />
-                                <label>
-                                    <?php p($l->t('Type DELETE to confirm')); ?>
-                                    <input type="text" name="confirmDeleteText" placeholder="<?php p($l->t('DELETE')); ?>" autocomplete="off" />
-                                </label>
-                                <button type="submit" class="button secondary"><?php p($l->t('Remove shelf')); ?></button>
-                            </form>
-                            <p class="library-muted"><?php p($l->t('Removing a shelf removes its catalogue entries. Source files in Nextcloud Files are kept.')); ?></p>
-                        </details>
-                        </details>
-                        </td>
-                    </tr>
+                    </li>
                 <?php endforeach; ?>
-                </tbody>
-            </table>
-            </div>
+            </ul>
         <?php endif; ?>
     </details>
 
