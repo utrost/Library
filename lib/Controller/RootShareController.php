@@ -365,6 +365,12 @@ final class RootShareController extends Controller {
         $params = str_starts_with($route, 'library.root_share.') ? ['grantId' => $grantId, 'itemId' => $itemId]
             : ['grant' => $grantId, 'itemId' => $itemId,
                 'readerReturnTo' => $format === 'epub' ? $this->catalogue?->shelfUrl($grantId) : $this->catalogue?->detailsUrl($grantId, $itemId)];
+        $source = $this->request->getParam('readerReturnTo', '');
+        if (isset($params['readerReturnTo']) && is_string($source) && strlen($source) <= 4096
+            && str_starts_with($source, '/') && !str_starts_with($source, '//')) {
+            // The reader validates the return path against the catalogue and this grant.
+            $params['readerReturnTo'] = $source;
+        }
         return new RedirectResponse($this->urls->linkToRoute($route, $params));
     }
 

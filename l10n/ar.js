@@ -1358,7 +1358,9 @@ OC.L10N.register(
         "Unused author removed.": "أُزيل المؤلف غير المستخدم.",
         "Unused authors": "مؤلفون بلا كتب",
         "Up to 40 accessible indexed books per page. Counts below describe this sample, not the entire folder.": "حتى 40 كتابًا مفهرسًا ومتاحًا في الصفحة. الأعداد أدناه تخص هذه العينة وليس المجلد بأكمله.",
-        "Updating catalogue…": "جارٍ تحديث الفهرس…",
+        "Applying filters…": "جارٍ تطبيق عوامل التصفية…",
+        "Loading results…": "جارٍ تحميل النتائج…",
+        "More than {count} results": "أكثر من {count} نتيجة",
         "Use YYYY, YYYY-MM, or YYYY-MM-DD.": "استخدم YYYY أو YYYY-MM أو YYYY-MM-DD.",
         "Use as source": "استخدامها كمصدر",
         "Use genre name": "استخدام اسم التصنيف",
@@ -1539,13 +1541,13 @@ OC.L10N.register(
             "هل تريد تطبيق هذا النوع على %n كتاب مطابق؟",
             "هل تريد تطبيق هذا النوع على %n كتاب مطابق؟"
         ],
-        "_Catalogue updated. %n item._::_Catalogue updated. %n items._": [
-            "تم تحديث الفهرس. %n عنصر.",
-            "تم تحديث الفهرس. %n عنصر.",
-            "تم تحديث الفهرس. %n عنصران.",
-            "تم تحديث الفهرس. %n عناصر.",
-            "تم تحديث الفهرس. %n عنصرًا.",
-            "تم تحديث الفهرس. %n عنصر."
+        "_Results updated. %n item._::_Results updated. %n items._": [
+            "تم تحديث النتائج. %n عنصر.",
+            "تم تحديث النتائج. %n عنصر.",
+            "تم تحديث النتائج. %n عنصران.",
+            "تم تحديث النتائج. %n عناصر.",
+            "تم تحديث النتائج. %n عنصرًا.",
+            "تم تحديث النتائج. %n عنصر."
         ],
         "_Scanner difference: %n_::_Scanner differences: %n_": [
             "اختلافات الماسح: %n",
@@ -1715,7 +1717,7 @@ OC.L10N.register(
         "Total unavailable.": "العدد الإجمالي غير متاح.",
         "Could not update the catalogue. Try again.": "تعذّر تحديث الفهرس. حاول مرة أخرى.",
         "Counting…": "جارٍ العد…",
-        "Catalogue updated.": "تم تحديث الفهرس.",
+        "Results updated.": "تم تحديث النتائج.",
         "Counting results…": "جارٍ عد النتائج…",
         "Loading shelves…": "جارٍ تحميل الرفوف…",
         "Could not load summary. Try again.": "تعذّر تحميل الملخص. حاول مرة أخرى.",

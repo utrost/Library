@@ -31,14 +31,14 @@ test('announces a pending catalogue request and clears loading state @catalogue 
   await requestObserved
 
   await expect(catalogue).toHaveAttribute('aria-busy', 'true')
-  await expect(catalogue.getByRole('status')).toHaveText('Updating catalogue…')
+  await expect(catalogue.getByRole('status')).toHaveText('Searching…')
   await expect(catalogue.locator('.library-cover-card')).toHaveCount(initialCards)
   expect(new URL(page.url()).searchParams.has('q')).toBeFalsy()
 
   releaseRequest()
   await expect(catalogue).toHaveAttribute('aria-busy', 'false')
   await expect(page).toHaveURL((url) => url.searchParams.get('q') === title)
-  await expect(catalogue.getByRole('status')).toContainText('Catalogue updated. 1 item.')
+  await expect(catalogue.getByRole('status')).toContainText('Results updated. 1 item.')
   await expect(catalogue.locator('.library-cover-card').filter({ hasText: title })).toHaveCount(1)
   browserFailures.assertNone()
 })

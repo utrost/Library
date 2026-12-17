@@ -1,9 +1,10 @@
 <?php
 style('library', 'fixed-page-v2');
 script('library', 'fixed-page-v2');
+script('library', 'library-reader-return-v1');
 ?>
 <section id="fixed-reader-shell">
-    <header><a href="<?php p($_['back']); ?>">← <?php p($l->t('Back to results')); ?></a><h1 dir="auto"><?php p($_['name']); ?></h1><a download href="<?php p($_['download']); ?>"><?php p($l->t('Download source')); ?></a></header>
+    <header><a class="lr-back" href="<?php p($_['back']); ?>">← <?php p($l->t('Back to results')); ?></a><h1 dir="auto"><?php p($_['name']); ?></h1><a download href="<?php p($_['download']); ?>"><?php p($l->t('Download source')); ?></a></header>
     <dialog id="reader-web-link" aria-labelledby="reader-web-link-title">
         <h2 id="reader-web-link-title"><?php p($l->t('Open web link')); ?></h2>
         <a target="_blank" rel="noopener noreferrer"></a>

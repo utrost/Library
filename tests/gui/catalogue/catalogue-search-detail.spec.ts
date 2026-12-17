@@ -23,7 +23,7 @@ test('searches for a deterministic publication and opens and closes its details 
   await expect(page).toHaveURL((url) => url.searchParams.get('q') === title)
   await expect(catalogue.locator('.library-cover-card')).toHaveCount(expectedCards)
   const itemWord = expectedCards === 1 ? 'item' : 'items'
-  await expect(catalogue.getByRole('status')).toContainText(`Catalogue updated. ${expectedCards} ${itemWord}.`)
+  await expect(catalogue.getByRole('status')).toContainText(`Results updated. ${expectedCards} ${itemWord}.`)
   await expect(catalogue.locator('.library-filter-result-summary')).toContainText(`of ${expectedCards} catalogue items`)
 
   const card = catalogue.locator('.library-cover-card').filter({ hasText: title })

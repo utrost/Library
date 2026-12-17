@@ -47,6 +47,44 @@ if (($argv[1] ?? '') === 'seed') {
     echo "Seeded the catalogue search fixture.\n";
     exit;
 }
+if (($argv[1] ?? '') === 'seed-cutoff') {
+    $db = Server::get(\OCP\IDBConnection::class);
+    $shelf = $folder->nodeExists('Search cutoff fixture') ? $folder->get('Search cutoff fixture') : $folder->newFolder('Search cutoff fixture');
+    $root = Server::get(RootService::class)->saveRoot($uid, '/Search cutoff fixture', 'Search cutoff fixture', true);
+    $derived = Server::get(\OCA\Library\Service\ItemDerivedIndex::class);
+    $pdf = file_get_contents('/tmp/library-search-fixture.pdf');
+    $now = time();
+    for ($number = 1; $number <= 104; $number++) {
+        $title = sprintf($number <= 101 ? 'Cutoff Atlas %03d' : 'Cutoff Essays %03d', $number);
+        if ($shelf->nodeExists($title . '.pdf')) continue;
+        $node = $shelf->newFile($title . '.pdf', $pdf);
+        $language = match (true) { $number === 101 => 'is', $number > 101 => 'es', default => 'en' };
+        $db->executeStatement('INSERT INTO *PREFIX*library_files
+            (user_id,root_id,file_id,cached_path,mime_type,extension,scan_status,last_scanned_at,created_at,updated_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?)',
+            [$uid, $root['id'], $node->getId(), '/Search cutoff fixture/' . $title . '.pdf', 'application/pdf', 'pdf', 'indexed', $now, $now, $now]);
+        $file = (int)$db->lastInsertId('*PREFIX*library_files');
+        $db->executeStatement('INSERT INTO *PREFIX*library_items
+            (user_id,library_file_id,publication_type,title,creators,description,language,metadata_source,created_at,updated_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?)',
+            [$uid, $file, 'book', $title, 'Cutoff Press', '', $language, 'fixture', $now, $now]);
+        $id = (int)$db->lastInsertId('*PREFIX*library_items');
+        $derived->refreshItemSearchIndex($uid, $id, notifyDuplicates: false);
+    }
+    echo "Seeded cutoff publications.\n";
+    exit;
+}
+if (($argv[1] ?? '') === 'verify-cutoff') {
+    $filter = ['q' => 'Cutoff Atlas', 'folder' => '/Search cutoff fixture'];
+    if ($items->boundedSearchCount($uid, $filter) !== 101 || $items->boundedSearchCount($uid, $filter + ['language' => 'en']) !== 100
+        || $items->countCatalogue($uid, $filter) !== 101
+        || $items->boundedSearchCount($uid, ['q' => 'Cutoff']) !== 101
+        || $items->countCatalogue($uid, ['q' => 'Cutoff']) !== 104) {
+        throw new RuntimeException('Search cutoff, language restriction or exact count is incorrect');
+    }
+    echo "Bounded counts verified at 100 and 101 matches.\n";
+    exit;
+}
 $base = ['folder' => $path, 'sort' => 'relevance'];
 $relevant = static fn(array $filters, array $pagination = []) =>
     $items->queryCatalogue($uid, $filters + $base, $pagination + ['limit' => 20], false);

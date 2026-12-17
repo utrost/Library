@@ -18,7 +18,10 @@
         "Matched in catalogue metadata": "Treffer in Katalogdaten",
         "Cover thumbnails load directly from Comic Vine.": "Cover-Miniaturen werden direkt von Comic Vine geladen.",
         "No series on this page contain all the search words.": "Keine Serie auf dieser Seite enthält alle Suchwörter.",
-        "_%n issue_::_%n issues_": ["%n Ausgabe", "%n Ausgaben"],
+        "_%n issue_::_%n issues_": [
+            "%n Ausgabe",
+            "%n Ausgaben"
+        ],
         "Add to list…": "Zur Liste hinzufügen…",
         "Created {list} and added {count} publications.": "Liste {list} erstellt und {count} Publikationen hinzugefügt.",
         "Delete source files…": "Quelldateien löschen…",
@@ -37,7 +40,10 @@
         "Sync edited metadata to files…": "Bearbeitete Metadaten in Dateien schreiben…",
         "Write previously edited metadata to the supported files in this scope? Library keeps a recovery copy of changed files.": "Zuvor bearbeitete Metadaten in die unterstützten Dateien dieser Auswahl schreiben? Library behält eine Sicherungskopie der geänderten Dateien.",
         "Eligible PDFs": "Geeignete PDF-Dateien",
-        "_Create list and add %n publication_::_Create list and add %n publications_": ["Liste erstellen und %n Publikation hinzufügen", "Liste erstellen und %n Publikationen hinzufügen"],
+        "_Create list and add %n publication_::_Create list and add %n publications_": [
+            "Liste erstellen und %n Publikation hinzufügen",
+            "Liste erstellen und %n Publikationen hinzufügen"
+        ],
         "Edit subjects": "Schlagwörter bearbeiten",
         "Edit subjects…": "Schlagwörter bearbeiten…",
         "Subject to replace": "Zu ersetzendes Schlagwort",
@@ -1548,7 +1554,9 @@
         "Unused author removed.": "Nicht verwendeter Autor entfernt.",
         "Unused authors": "Autoren ohne Bücher",
         "Up to 40 accessible indexed books per page. Counts below describe this sample, not the entire folder.": "Pro Seite werden bis zu 40 zugängliche, indexierte Bücher angezeigt. Die folgenden Zahlen beziehen sich nur auf diese Stichprobe.",
-        "Updating catalogue…": "Katalog wird aktualisiert …",
+        "Applying filters…": "Filter werden angewendet…",
+        "Loading results…": "Ergebnisse werden geladen…",
+        "More than {count} results": "Mehr als {count} Ergebnisse",
         "Use YYYY, YYYY-MM, or YYYY-MM-DD.": "Verwenden Sie JJJJ, JJJJ-MM oder JJJJ-MM-TT.",
         "Use as source": "Als Quellwert verwenden",
         "Use in subfolders": "In Unterordnern verwenden",
@@ -1640,9 +1648,9 @@
             "%n Tag",
             "%n Tags"
         ],
-        "_Catalogue updated. %n item._::_Catalogue updated. %n items._": [
-            "Katalog aktualisiert. %n Element.",
-            "Katalog aktualisiert. %n Elemente."
+        "_Results updated. %n item._::_Results updated. %n items._": [
+            "Ergebnisse aktualisiert. %n Element.",
+            "Ergebnisse aktualisiert. %n Elemente."
         ],
         "_Scanner difference: %n_::_Scanner differences: %n_": [
             "Abweichung vom Scanergebnis: %n",
@@ -1793,7 +1801,7 @@
         "Total unavailable.": "Gesamtzahl nicht verfügbar.",
         "Could not update the catalogue. Try again.": "Der Katalog konnte nicht aktualisiert werden. Bitte erneut versuchen.",
         "Counting…": "Wird gezählt …",
-        "Catalogue updated.": "Katalog aktualisiert.",
+        "Results updated.": "Ergebnisse aktualisiert.",
         "Counting results…": "Ergebnisse werden gezählt …",
         "Loading shelves…": "Regale werden geladen …",
         "Could not load summary. Try again.": "Die Übersicht konnte nicht geladen werden. Bitte erneut versuchen.",

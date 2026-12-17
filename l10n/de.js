@@ -1555,7 +1555,9 @@ OC.L10N.register(
         "Unused author removed.": "Nicht verwendeter Autor entfernt.",
         "Unused authors": "Autoren ohne Bücher",
         "Up to 40 accessible indexed books per page. Counts below describe this sample, not the entire folder.": "Pro Seite werden bis zu 40 zugängliche, indexierte Bücher angezeigt. Die folgenden Zahlen beziehen sich nur auf diese Stichprobe.",
-        "Updating catalogue…": "Katalog wird aktualisiert …",
+        "Applying filters…": "Filter werden angewendet…",
+        "Loading results…": "Ergebnisse werden geladen…",
+        "More than {count} results": "Mehr als {count} Ergebnisse",
         "Use YYYY, YYYY-MM, or YYYY-MM-DD.": "Verwenden Sie JJJJ, JJJJ-MM oder JJJJ-MM-TT.",
         "Use as source": "Als Quellwert verwenden",
         "Use in subfolders": "In Unterordnern verwenden",
@@ -1647,9 +1649,9 @@ OC.L10N.register(
             "%n Tag",
             "%n Tags"
         ],
-        "_Catalogue updated. %n item._::_Catalogue updated. %n items._": [
-            "Katalog aktualisiert. %n Element.",
-            "Katalog aktualisiert. %n Elemente."
+        "_Results updated. %n item._::_Results updated. %n items._": [
+            "Ergebnisse aktualisiert. %n Element.",
+            "Ergebnisse aktualisiert. %n Elemente."
         ],
         "_Scanner difference: %n_::_Scanner differences: %n_": [
             "Abweichung vom Scanergebnis: %n",
@@ -1800,7 +1802,7 @@ OC.L10N.register(
         "Total unavailable.": "Gesamtzahl nicht verfügbar.",
         "Could not update the catalogue. Try again.": "Der Katalog konnte nicht aktualisiert werden. Bitte erneut versuchen.",
         "Counting…": "Wird gezählt …",
-        "Catalogue updated.": "Katalog aktualisiert.",
+        "Results updated.": "Ergebnisse aktualisiert.",
         "Counting results…": "Ergebnisse werden gezählt …",
         "Loading shelves…": "Regale werden geladen …",
         "Could not load summary. Try again.": "Die Übersicht konnte nicht geladen werden. Bitte erneut versuchen.",

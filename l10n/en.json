@@ -18,7 +18,10 @@
         "Matched in catalogue metadata": "Matched in catalogue metadata",
         "Cover thumbnails load directly from Comic Vine.": "Cover thumbnails load directly from Comic Vine.",
         "No series on this page contain all the search words.": "No series on this page contain all the search words.",
-        "_%n issue_::_%n issues_": ["%n issue", "%n issues"],
+        "_%n issue_::_%n issues_": [
+            "%n issue",
+            "%n issues"
+        ],
         "Add to list…": "Add to list…",
         "Created {list} and added {count} publications.": "Created {list} and added {count} publications.",
         "Delete source files…": "Delete source files…",
@@ -37,7 +40,10 @@
         "Sync edited metadata to files…": "Sync edited metadata to files…",
         "Write previously edited metadata to the supported files in this scope? Library keeps a recovery copy of changed files.": "Write previously edited metadata to the supported files in this scope? Library keeps a recovery copy of changed files.",
         "Eligible PDFs": "Eligible PDFs",
-        "_Create list and add %n publication_::_Create list and add %n publications_": ["Create list and add %n publication", "Create list and add %n publications"],
+        "_Create list and add %n publication_::_Create list and add %n publications_": [
+            "Create list and add %n publication",
+            "Create list and add %n publications"
+        ],
         "Edit subjects": "Edit subjects",
         "Edit subjects…": "Edit subjects…",
         "Subject to replace": "Subject to replace",
@@ -1548,7 +1554,9 @@
         "Unused author removed.": "Unused author removed.",
         "Unused authors": "Unused authors",
         "Up to 40 accessible indexed books per page. Counts below describe this sample, not the entire folder.": "Up to 40 accessible indexed books per page. Counts below describe this sample, not the entire folder.",
-        "Updating catalogue…": "Updating catalogue…",
+        "Applying filters…": "Applying filters…",
+        "Loading results…": "Loading results…",
+        "More than {count} results": "More than {count} results",
         "Use YYYY, YYYY-MM, or YYYY-MM-DD.": "Use YYYY, YYYY-MM, or YYYY-MM-DD.",
         "Use as source": "Use as source",
         "Use in subfolders": "Use in subfolders",
@@ -1640,9 +1648,9 @@
             "%n tag",
             "%n tags"
         ],
-        "_Catalogue updated. %n item._::_Catalogue updated. %n items._": [
-            "Catalogue updated. %n item.",
-            "Catalogue updated. %n items."
+        "_Results updated. %n item._::_Results updated. %n items._": [
+            "Results updated. %n item.",
+            "Results updated. %n items."
         ],
         "_Scanner difference: %n_::_Scanner differences: %n_": [
             "Scanner difference: %n",
@@ -1793,7 +1801,7 @@
         "Total unavailable.": "Total unavailable.",
         "Could not update the catalogue. Try again.": "Could not update the catalogue. Try again.",
         "Counting…": "Counting…",
-        "Catalogue updated.": "Catalogue updated.",
+        "Results updated.": "Results updated.",
         "Counting results…": "Counting results…",
         "Loading shelves…": "Loading shelves…",
         "Could not load summary. Try again.": "Could not load summary. Try again.",

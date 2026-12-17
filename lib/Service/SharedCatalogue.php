@@ -101,7 +101,7 @@ final class SharedCatalogue {
         $skip = $cursor === null ? min(self::PERMISSION_BUDGET - 1, (max(1, (int)($pagination['page'] ?? 1)) - 1) * $size) : 0;
         $checked = 0;
         $rows = $roots = $seen = [];
-        $hasMore = false;
+        $hasMore = $readableLookAhead = false;
         while ($checked < self::PERMISSION_BUDGET) {
             $batch = min(160, self::PERMISSION_BUDGET - $checked);
             $candidates = $this->catalogue->accessibleCandidates($uid, $scopes, $filters, $seek, $backward, $batch);
@@ -113,7 +113,7 @@ final class SharedCatalogue {
                 if (!isset($seen[$itemId]) && ($id === 0 || $this->sharing->readableCandidate($uid, $grants[$id], $row, $roots))) {
                     $seen[$itemId] = true;
                     if (count($rows) === $size) {
-                        $hasMore = true;
+                        $hasMore = $readableLookAhead = true;
                         break 2;
                     }
                     if ($skip === 0) $rows[] = $row;
@@ -137,7 +137,7 @@ final class SharedCatalogue {
         $items = $this->project($uid, $scopes, $grants, $rows);
         return [
             'items' => $items, 'total' => $cursor === null && !$hasMore && (int)($pagination['page'] ?? 1) === 1 ? count($items) : null,
-            'hasNext' => $hasNext, 'permissionWindow' => $checked >= self::PERMISSION_BUDGET && $hasMore && count($items) < $size,
+            'hasNext' => $hasNext, 'readableLookAhead' => $readableLookAhead, 'permissionWindow' => $checked >= self::PERMISSION_BUDGET && $hasMore && count($items) < $size,
             'nextCursor' => $hasNext ? $this->encode($context, false, $last) : '',
             'previousCursor' => $hasPrevious ? $this->encode($context, true, $first) : '',
             'facets' => $this->facets($items),
