@@ -2152,17 +2152,26 @@ final class CatalogueQueryService {
                     $searchPredicates[] = $qb->expr()->in('i.id', $qb->createFunction($mapped->getSQL()));
                 }
             }
-            if ($searchGrams !== []) {
+            $wholeWords = CatalogueSearch::usesWholeWords($query);
+            $positional = $wholeWords ? $this->phraseIndex?->candidates($qb, $userId, $query, false) : null;
+            $candidate = null;
+            if ($positional !== null) {
+                $candidate = $qb->expr()->in('i.id', $qb->createFunction($positional));
+            } elseif ($searchGrams !== []) {
                 $grouped = $identifierSearch !== null || !preg_match('/^\p{L}+$/uD', $query)
                     || !$this->suggestionFiltersAreEmpty(array_diff_key($filters, ['q' => true]));
                 $searchGramItemIds = $this->searchGramCandidateIds($userId, $searchGrams, $window, $grouped);
                 if ($searchGramItemIds !== null && $searchGramItemIds !== [] && count($searchGramItemIds) <= self::SEARCH_GRAM_INLINE_CANDIDATE_LIMIT) {
-                    $searchPredicates[] = $qb->expr()->in('i.id', $qb->createNamedParameter($searchGramItemIds, IQueryBuilder::PARAM_INT_ARRAY));
+                    $candidate = $qb->expr()->in('i.id', $qb->createNamedParameter($searchGramItemIds, IQueryBuilder::PARAM_INT_ARRAY));
                 } elseif ($searchGramItemIds !== []) {
-                    $searchPredicates[] = $qb->expr()->in('i.id', $qb->createFunction(
+                    $candidate = $qb->expr()->in('i.id', $qb->createFunction(
                         $this->searchGramCandidateSubquery($qb, $userId, $searchGrams, $grouped),
                     ));
                 }
+            }
+            if ($candidate !== null) {
+                $provider = $wholeWords ? $this->db->getDatabaseProvider() : null;
+                $searchPredicates[] = $qb->expr()->andX($candidate, CatalogueSearch::textMatches($qb, $query, $provider));
             }
             if ($identifierSearch !== null) {
                 $searchPredicates[] = $qb->expr()->andX(
