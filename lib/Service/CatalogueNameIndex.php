@@ -84,12 +84,22 @@ final class CatalogueNameIndex {
         return $sql;
     }
 
-    public function any(IQueryBuilder $qb, string $userId, string $query, string $scope): bool {
-        $match = $this->matchingIds($qb, $userId, $query, $scope);
-        if ($match === null) return false;
-        $result = $this->db->executeQuery($match . ' LIMIT 1', $qb->getParameters(), $qb->getParameterTypes());
-        try { return $result->fetchOne() !== false; }
+    public function matchingPredicate(IQueryBuilder $qb, string $userId, string $query, string $scope): ?string {
+        $lookup = $this->db->getQueryBuilder();
+        $match = $this->matchingIds($lookup, $userId, $query, $scope);
+        if ($match === null) return null;
+        $limit = $this->db->getDatabaseProvider() === 'mysql' ? 2000 : 500;
+        $result = $this->db->executeQuery($match . ' LIMIT ' . ($limit + 1), $lookup->getParameters(), $lookup->getParameterTypes());
+        try { $ids = array_map('intval', $result->fetchFirstColumn()); }
         finally { $result->closeCursor(); }
+        if ($ids === []) return '1=0';
+        if (count($ids) <= $limit) {
+            // Inline narrow matches before combining them with text predicates.
+            return 'i.id IN (' . $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY) . ')';
+        }
+        // Grouping keeps the full-text search independent of the outer lookup.
+        $all = $this->matchingIds($qb, $userId, $query, $scope);
+        return "i.id IN (SELECT item_id FROM ($all GROUP BY item_id) name_matches)";
     }
 
     public function backfill(int $limit = 250): int {

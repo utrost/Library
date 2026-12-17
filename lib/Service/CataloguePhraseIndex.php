@@ -51,6 +51,24 @@ final class CataloguePhraseIndex {
                 WHERE user_id=$user AND MATCH(tokens) AGAINST ($terms IN BOOLEAN MODE)";
     }
 
+    /** Match all terms regardless of their positions, for unquoted searches. */
+    public function wordMatchPredicate(IQueryBuilder $qb, string $userId, string $query): ?string {
+        $lookup = $this->db->getQueryBuilder();
+        $match = $this->candidates($lookup, $userId, $query, false);
+        if ($match === null) return null;
+        $limit = 4000;
+        $result = $this->db->executeQuery($match . ' LIMIT ' . ($limit + 1), $lookup->getParameters(), $lookup->getParameterTypes());
+        try { $ids = array_map('intval', $result->fetchFirstColumn()); }
+        finally { $result->closeCursor(); }
+        if ($ids === []) return '1=0';
+        if (count($ids) <= $limit) {
+            return 'i.id IN (' . $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY) . ')';
+        }
+        // Keep the full-text lookup independent when names are an alternative match.
+        $all = $this->candidates($qb, $userId, $query, false);
+        return "i.id IN (SELECT item_id FROM ($all GROUP BY item_id) phrase_matches)";
+    }
+
     /** Backfill without reading files. Concurrent writers always replace the document. */
     public function backfill(int $limit = 250): int {
         if ($this->db->getDatabaseProvider() !== 'mysql' || $this->config->getAppValue('library', 'phrase_index_ready', '0') === '1') return 0;
