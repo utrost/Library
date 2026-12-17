@@ -281,6 +281,70 @@ for (const key of Object.keys(reviewFilterValues)) {
 const suggestionStatus = reactive({publication: { loading: false, error: '' }, publisher: { loading: false, error: '' }, creator: { loading: false, error: '' }, folder: { loading: false, error: '' }, subject: { loading: false, error: '' }, classification: { loading: false, error: '' }, tag: { loading: false, error: '' }, year: { loading: false, error: '' }})
 const publicationSearch = ref(activeFilters.publication)
 const quickSearch = ref(activeFilters.q)
+const quickScope = ref(activeFilters.searchScope)
+const titleSuggestions = ref([])
+const titleSuggestionIndex = ref(-1)
+let titleSuggestionTimer, titleSuggestionRequest
+watch(() => activeFilters.searchScope, (scope) => { quickScope.value = scope || '' })
+
+function closeTitleSuggestions() {
+  clearTimeout(titleSuggestionTimer)
+  titleSuggestionRequest?.abort()
+  titleSuggestionIndex.value = -1
+  titleSuggestions.value = []
+}
+
+function suggestTitles() {
+  closeTitleSuggestions()
+  const term = quickSearch.value.trim().replace(/^["“]/u, '')
+  if (term.length < 2 || quickScope.value === 'author') return
+  const request = new AbortController()
+  titleSuggestionRequest = request
+  titleSuggestionTimer = setTimeout(async () => {
+    const params = catalogueTotalParams()
+    params.set('titleSearch', term)
+    try {
+      const url = new URL(catalogueEndpointUrl.value, window.location.origin)
+      url.pathname += '/title-suggestions'
+      url.search = params.toString()
+      const response = await fetch(url, { credentials: 'same-origin', signal: request.signal })
+      if (response.ok) {
+        const { titles } = await response.json()
+        if (!request.signal.aborted) titleSuggestions.value = titles || []
+      }
+    } catch { /* The full catalogue search remains available. */ }
+  }, 180)
+}
+
+function openTitleSuggestion(book) {
+  closeTitleSuggestions()
+  window.location.assign(detailsLink(book.url))
+}
+
+function titleSuggestionKey(event) {
+  const count = titleSuggestions.value.length
+  if (count === 0) return
+  switch (event.key) {
+    case 'Escape':
+      event.preventDefault()
+      event.stopPropagation()
+      closeTitleSuggestions()
+      break
+    case 'ArrowDown':
+    case 'ArrowUp':
+      event.preventDefault()
+      titleSuggestionIndex.value = titleSuggestionIndex.value < 0
+        ? (event.key === 'ArrowDown' ? 0 : count - 1)
+        : (titleSuggestionIndex.value + (event.key === 'ArrowDown' ? 1 : -1) + count) % count
+      break
+    case 'Enter':
+      if (titleSuggestionIndex.value < 0) return
+      event.preventDefault()
+      openTitleSuggestion(titleSuggestions.value[titleSuggestionIndex.value])
+      break
+  }
+}
+
 const genreSelectedName = ref('')
 watch(() => activeFilters.genreId, async id => {
   genreSelectedName.value = ''
@@ -536,6 +600,7 @@ const allPublicationsActive = computed(() => !isAuthors.value && !isSeries.value
 const collectionsExpanded = ref(window.location.hash === '#library-collections')
 function openCollectionsFromHash() { if (window.location.hash === '#library-collections') collectionsExpanded.value = true }
 onMounted(() => window.addEventListener('hashchange', openCollectionsFromHash))
+onBeforeUnmount(closeTitleSuggestions)
 onBeforeUnmount(() => window.removeEventListener('hashchange', openCollectionsFromHash))
 const catalogueNavigation = computed(() => [
   { key: 'home', name: t('library', 'Home'), href: homeUrl.value, active: isHome.value && !continueOnly },
@@ -739,6 +804,7 @@ const chipBooleanValues = {
   coverReview: 'placeholder',
 }
 const chipValueLabels = {
+  searchScope: { title: 'Title', author: 'Author', title_description: 'Title / description' },
   sort: {
     title: 'Title',
     relevance: 'Relevance',
@@ -871,7 +937,7 @@ const hasPendingQuickSearch = computed(() => quickSearch.value.trim() !== String
 const hasClearableSearch = computed(() => String(activeFilters.q || '').trim() !== '' || hasPendingQuickSearch.value)
 const broadenedQuery = computed(() => {
   const match = activeFilters.q.trim().match(/^(?:"([^"]+)"|“([^”]+)”)$/u)
-  return (match?.[1] ?? match?.[2] ?? '').trim()
+  return (match?.[1] ?? match?.[2] ?? (['title', 'author'].includes(activeFilters.searchScope) ? activeFilters.q : '')).trim()
 })
 function pendingDraftValue(key) {
   const draftMap = {
@@ -1982,7 +2048,8 @@ async function applyPublicationFilter(form, publication = publicationSearch.valu
 function applyFiltersWithPublication(event) { void applyPublicationFilter(event.currentTarget) }
 function selectPublicationSuggestion(publication, event) { void applyPublicationFilter(event.currentTarget.form, publication) }
 
-async function applySearchFilters(form) {
+async function applySearchFilters(form, scope = null) {
+  closeTitleSuggestions()
   activeFilters.q = String(quickSearch.value || '').trim()
   activeFilters.publication = String(publicationSearch.value || '').trim()
   activeFilters.publisher = String(publisherSearch.value || '').trim()
@@ -1997,7 +2064,12 @@ async function applySearchFilters(form) {
   folderSearchFocused.value = false
   yearSearchFocused.value = false
   await nextTick()
-  void submitFiltersAjax({ currentTarget: form })
+  if (scope === null) void submitFiltersAjax({ currentTarget: form })
+  else {
+    const params = buildFilterParams(form)
+    if (params.get('q')) params.set('searchScope', scope)
+    void submitFiltersAjax(null, { params })
+  }
 }
 async function applyFacetFilter(form, facet, value) {
   activeFilters[facet] = String(value || '').trim()
@@ -2610,14 +2682,14 @@ async function toggleStar(item, event) {
         <section v-if="!curationOpen && !batchLookupOpen && !isAuthors && !isSeries && !isSubjects && !isLists && !isInference && !isDuplicates && !isDetails && !isHome && !isStatistics && !isShelves && !reviewActive" class="library-sidebar-filter-section" aria-labelledby="library-sidebar-filters-heading">
           <h2 id="library-sidebar-filters-heading">{{ t('library', 'Filters') }}</h2>
           <form method="get" class="library-filter-bar library-sidebar-filters" :aria-label="t('library', 'Catalogue search and filters')" @submit.prevent="applyAllSearchFilters">
-            <input type="hidden" name="searchScope" :value="quickSearch.trim() ? 'title_description' : ''">
+            <input type="hidden" name="searchScope" :value="quickScope">
             <input type="hidden" name="folder" :value="activeFilters.folder">
             <input type="hidden" name="shelf" :value="activeFilters.shelf">
             <input v-for="filter in sidebarHiddenFilters" :key="`sidebar-${filter.key}`" type="hidden" :name="filter.key" :value="filter.value">
             <input v-if="activeFilters.sort && !isDefaultCatalogueSort(activeFilters.sort, catalogueState.activeFilters?.q || '')" type="hidden" name="sort" :value="activeFilters.sort">
             <input v-if="activeFilters.view && activeFilters.view !== 'compact'" type="hidden" name="view" :value="activeFilters.view">
             <fieldset class="library-filter-group" data-library-filter-group="content"><legend>{{ t('library', 'Content') }}</legend>
-            <label>{{ t('library', 'Title / description') }}<input v-model="quickSearch" type="search" name="q" :placeholder="t('library', 'Search titles and descriptions')" :title="t('library', 'Search titles and descriptions')"></label>
+            <label>{{ t('library', 'Title / description') }}<input v-model="quickSearch" type="search" name="q" @keydown.enter.prevent="applySearchFilters($event.currentTarget.form, 'title_description')" :placeholder="t('library', 'Search titles and descriptions')" :title="t('library', 'Search titles and descriptions')"></label>
             <div class="library-creator-filter"><label for="library-creator-search">{{ t('library', 'Author') }}</label><input id="library-creator-search" v-model="creatorSearch" type="search" name="creatorSearch" autocomplete="off" :placeholder="t('library', 'Search authors')" :title="t('library', 'Search by author name or surname (at least 3 characters), or choose a suggested author.')" role="combobox" aria-autocomplete="list" :aria-activedescendant="activeSuggestionId('desktop', 'creator')" aria-controls="library-creator-suggestions" :aria-expanded="creatorSearchFocused && creatorSuggestions.length > 0 ? 'true' : 'false'" @focus="openSuggestionFacet('creator')" @input="openSuggestionFacet('creator')" @blur="setFacetSuggestionFocus('creator', false)"  @keydown="handleSuggestionKeydown($event, 'creator')"><input type="hidden" name="creator" :value="activeFilters.creator"><small v-if="pendingDraftValue('creator')" class="library-filter-draft-state" data-library-pending-draft="creator">{{ pendingDraftText('creator') }}</small><ul v-if="creatorSearchFocused && creatorSuggestions.length > 0" id="library-creator-suggestions" class="library-creator-suggestions" role="listbox"><li v-for="(creator, index) in creatorSuggestions" :id="suggestionOptionId('desktop', 'creator', index)" :key="creator" role="option" :aria-selected="suggestionActiveIndexes.creator === index"><button type="button" class="library-creator-suggestion" @mousedown.prevent @click="selectCreatorSuggestion(creator, $event)">{{ creator }}</button></li></ul><small v-if="creatorSearchFocused && creatorSearch.trim() && creatorSearch.trim().length < 3" role="status">{{ t('library', 'Type at least {count} characters.', { count: 3 }) }}</small><small v-else-if="suggestionStatus.creator.loading" role="status">{{ t('library', 'Searching…') }}</small><p v-else-if="suggestionStatus.creator.error" role="alert">{{ suggestionStatus.creator.error }} <button type="button" @click="retryFacet('creator')">{{ t('library', 'Retry') }}</button></p><small v-else-if="creatorSearchFocused && creatorSearch.trim().length >= 3 && !creatorSuggestions.length" role="status">{{ t('library', 'No matches found.') }}</small><button type="submit" class="button secondary library-creator-apply" :class="pendingApplyClass('creator')">{{ t('library', 'Apply author') }}</button></div>
             <div class="library-subject-filter"><label for="library-subject-search">{{ t('library', 'Subject') }}</label><input id="library-subject-search" v-model="subjectSearch" type="search" name="subjectSearch" autocomplete="off" :placeholder="t('library', 'Search subjects')" :title="t('library', 'Exact subject matches only')" role="combobox" aria-autocomplete="list" :aria-activedescendant="activeSuggestionId('desktop', 'subject')" aria-controls="library-subject-suggestions" :aria-expanded="subjectSearchFocused && subjectSuggestions.length > 0 ? 'true' : 'false'" @focus="openSuggestionFacet('subject')" @input="openSuggestionFacet('subject')" @blur="setFacetSuggestionFocus('subject', false)" @keydown="handleSuggestionKeydown($event, 'subject')"><input type="hidden" name="subject" :value="activeFilters.subject"><small v-if="pendingDraftValue('subject')" class="library-filter-draft-state" data-library-pending-draft="subject">{{ pendingDraftText('subject') }}</small><ul v-if="subjectSearchFocused && subjectSuggestions.length > 0" id="library-subject-suggestions" class="library-subject-suggestions" role="listbox"><li v-for="(subject, index) in subjectSuggestions" :id="suggestionOptionId('desktop', 'subject', index)" :key="subject" role="option" :aria-selected="suggestionActiveIndexes.subject === index"><button type="button" class="library-subject-suggestion" @mousedown.prevent @click="selectSubjectSuggestion(subject, $event)">{{ subject }}</button></li></ul><small v-if="subjectSearchFocused && subjectSearch.trim() && subjectSearch.trim().length < 3" role="status">{{ t('library', 'Type at least {count} characters.', { count: 3 }) }}</small><small v-else-if="suggestionStatus.subject.loading" role="status">{{ t('library', 'Searching…') }}</small><p v-else-if="suggestionStatus.subject.error" role="alert">{{ suggestionStatus.subject.error }} <button type="button" @click="retryFacet('subject')">{{ t('library', 'Retry') }}</button></p><small v-else-if="subjectSearchFocused && subjectSearch.trim().length >= 3 && !subjectSuggestions.length" role="status">{{ t('library', 'No matches found.') }}</small><button type="button" class="button secondary library-subject-apply" :class="pendingApplyClass('subject')" @click="applySubjectSearch">{{ t('library', 'Apply subject') }}</button></div>
             <div class="library-classification-filter"><label for="library-classification-search">{{ t('library', 'Classification') }}</label><input id="library-classification-search" v-model="classificationSearch" type="search" name="classificationSearch" autocomplete="off" :placeholder="t('library', 'Search classifications')" :title="t('library', 'Exact classification matches only')" role="combobox" aria-autocomplete="list" :aria-activedescendant="activeSuggestionId('desktop', 'classification')" aria-controls="library-classification-suggestions" :aria-expanded="classificationSearchFocused && classificationSuggestions.length > 0 ? 'true' : 'false'" @focus="openSuggestionFacet('classification')" @input="openSuggestionFacet('classification')" @blur="setFacetSuggestionFocus('classification', false)" @keydown="handleSuggestionKeydown($event, 'classification')"><input type="hidden" name="classification" :value="activeFilters.classification"><ul v-if="classificationSearchFocused && classificationSuggestions.length > 0" id="library-classification-suggestions" class="library-classification-suggestions" role="listbox"><li v-for="(classification, index) in classificationSuggestions" :id="suggestionOptionId('desktop', 'classification', index)" :key="classification" role="option" :aria-selected="suggestionActiveIndexes.classification === index"><button type="button" class="library-classification-suggestion" @mousedown.prevent @click="selectClassificationSuggestion(classification, $event)">{{ classification }}</button></li></ul><small v-if="classificationSearchFocused && classificationSearch.trim() && classificationSearch.trim().length < 3" role="status">{{ t('library', 'Type at least {count} characters.', { count: 3 }) }}</small><small v-else-if="suggestionStatus.classification.loading" role="status">{{ t('library', 'Searching…') }}</small><p v-else-if="suggestionStatus.classification.error" role="alert">{{ suggestionStatus.classification.error }} <button type="button" @click="retryFacet('classification')">{{ t('library', 'Retry') }}</button></p><small v-else-if="classificationSearchFocused && classificationSearch.trim().length >= 3 && !classificationSuggestions.length" role="status">{{ t('library', 'No matches found.') }}</small><button type="submit" class="button secondary library-classification-apply" :class="pendingApplyClass('classification')">{{ t('library', 'Apply classification') }}</button></div>
@@ -2870,7 +2942,23 @@ async function toggleStar(item, event) {
     <form class="library-catalogue-search" role="search" @submit.prevent="applyAllSearchFilters">
       <input v-for="filter in batchHiddenFilters.filter(entry => !['q', 'searchScope'].includes(entry.key) && (entry.key !== 'sort' || !isDefaultCatalogueSort(entry.value, catalogueState.activeFilters?.q || '')))" :key="filter.key" type="hidden" :name="filter.key" :value="filter.value">
       <label for="library-main-search" :title="t('library', 'Search also checks descriptions. Descriptions, filename and folder names are searchable.')">{{ t('library', 'Search books') }}</label>
-      <span class="library-search-input-wrap"><input id="library-main-search" ref="quickSearchInput" v-model="quickSearch" data-library-quick-search type="search" name="q" :placeholder="t('library', 'Title, author, description, filename or folder')"><span v-if="catalogueRequestState.loading" class="library-search-spinner" aria-hidden="true"></span></span>
+      <select v-model="quickScope" name="searchScope" :aria-label="t('library', 'Search in')" @change="closeTitleSuggestions">
+        <option value="">{{ t('library', 'Everywhere') }}</option><option value="title">{{ t('library', 'Title') }}</option><option value="author">{{ t('library', 'Author') }}</option>
+        <option v-if="quickScope === 'title_description'" value="title_description">{{ t('library', 'Title / description') }}</option>
+      </select>
+      <span class="library-search-input-wrap">
+        <input id="library-main-search" ref="quickSearchInput" v-model="quickSearch" data-library-quick-search type="search" name="q" role="combobox"
+          aria-autocomplete="list" aria-controls="library-title-suggestions" :aria-expanded="titleSuggestions.length > 0"
+          :aria-activedescendant="titleSuggestionIndex >= 0 ? 'library-title-suggestion-' + titleSuggestionIndex : undefined"
+          :placeholder="t('library', 'Title, author, description, filename or folder')" @input="suggestTitles" @blur="closeTitleSuggestions" @keydown="titleSuggestionKey">
+        <span v-if="catalogueRequestState.loading" class="library-search-spinner" aria-hidden="true"></span>
+        <ul v-if="titleSuggestions.length" id="library-title-suggestions" class="library-title-suggestions" role="listbox" :aria-label="t('library', 'Book suggestions')">
+          <li v-for="(book, index) in titleSuggestions" :id="'library-title-suggestion-' + index" :key="book.id"
+            role="option" :aria-selected="index === titleSuggestionIndex" @mousedown.prevent @click="openTitleSuggestion(book)">
+            <bdi>{{ book.title }}</bdi><small>{{ [book.author, book.year, book.format].filter(Boolean).join(' · ') }}</small>
+          </li>
+        </ul>
+      </span>
       <button type="submit" class="button secondary">{{ t('library', 'Search') }}</button>
       <small v-if="pendingDraftValue('q')" class="library-filter-draft-state" data-library-pending-draft="q">{{ pendingDraftText('q') }}</small>
     </form>
@@ -5567,6 +5655,7 @@ async function toggleStar(item, event) {
 .library-classification-filter,
 .library-tag-filter,
 .library-subject-filter { display: grid; gap: 6px; position: relative; }
+.library-title-suggestions,
 .library-publication-suggestions,
 .library-publisher-suggestions,
 .library-year-suggestions,
@@ -5575,6 +5664,10 @@ async function toggleStar(item, event) {
 .library-classification-suggestions,
 .library-tag-suggestions,
 .library-subject-suggestions { background: var(--color-main-background); border: 1px solid var(--color-border); border-radius: var(--border-radius); box-shadow: 0 4px 12px var(--color-box-shadow); left: 0; list-style: none; margin: 0; max-height: min(18rem, 50vh); overflow-y: auto; padding: 4px; position: absolute; right: 0; top: 4.2rem; z-index: 20; }
+.library-title-suggestions { top: 100%; }
+.library-title-suggestions li { cursor: pointer; display: grid; padding: 6px; overflow-wrap: anywhere; }
+.library-title-suggestions li:hover, .library-title-suggestions li[aria-selected="true"] { background: var(--color-background-hover); }
+.library-title-suggestions small { color: var(--color-text-maxcontrast); }
 .library-publication-suggestion,
 .library-publisher-suggestion,
 .library-year-suggestion,

@@ -84,6 +84,10 @@ EXPECTED_TABLES = {
             "library_items_usr_unrevimp_title",
         },
     },
+    "*dbprefix*library_phrase_docs": {
+        "fields": {"item_id", "user_id", "tokens"},
+        "indexes": {"library_phrase_docs_pk", "library_phrase_user"},
+    },
     "*dbprefix*library_item_search_grams": {
         "fields": {
             "id", "user_id", "item_id", "gram",
