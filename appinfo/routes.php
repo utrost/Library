@@ -46,6 +46,7 @@ return [
         ['name' => 'statistics#overview', 'url' => '/api/statistics', 'verb' => 'GET'],
         ['name' => 'page#catalogue', 'url' => '/catalogue', 'verb' => 'GET'],
         ['name' => 'page#shelfChildren', 'url' => '/shelves/children', 'verb' => 'GET'],
+        ['name' => 'page#titleSuggestions', 'url' => '/catalogue/title-suggestions', 'verb' => 'GET'],
         ['name' => 'page#publicationSuggestions', 'url' => '/catalogue/publication-suggestions', 'verb' => 'GET'],
         ['name' => 'page#subjectDirectory', 'url' => '/catalogue/subjects', 'verb' => 'GET'],
         ['name' => 'page#subjectRelationship', 'url' => '/catalogue/subjects/relationship', 'verb' => 'POST'],
