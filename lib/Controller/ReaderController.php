@@ -53,7 +53,7 @@ final class ReaderController extends Controller {
         if ($grant > 0) $paths[] = parse_url($this->urls->linkToRoute('library.root_share.show', ['grantId' => $grant]), PHP_URL_PATH);
         if (!is_array($parts) || !in_array(rtrim($parts['path'] ?? '', '/'), $paths, true)) return null;
         parse_str($parts['query'] ?? '', $query);
-        if (array_intersect(['details','item','returnTo'],array_keys($query))) return null;
+        if (array_intersect(['details','item','itemGrant','returnTo'],array_keys($query))) return null;
         return $raw;
     }
 

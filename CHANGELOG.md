@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1-rc.7
+
+- Stop counting search results at 101 matches and describe each loading state.
+- Suggest recorded languages from the current search and preserve search context when opening a suggestion or reader.
+
 ## 0.6.1-rc.6
 
 - Show permitted file locations in Quick View and make Quick View available for shared books.

@@ -80,7 +80,10 @@ final class FixedReaderController extends Controller {
             $back = $grant ? $this->urls->linkToRoute('library.page.index', ['share' => $grant]) : $this->urls->linkToRoute('library.page.index');
             $returnPaths = [parse_url($back, PHP_URL_PATH)];
             if ($grant > 0) $returnPaths[] = parse_url($this->urls->linkToRoute('library.root_share.show', ['grantId' => $grant]), PHP_URL_PATH);
-            if (str_starts_with($readerReturnTo, '/') && !str_starts_with($readerReturnTo, '//') && strlen($readerReturnTo) <= 4096
+            $query = parse_url($readerReturnTo, PHP_URL_QUERY);
+            parse_str(is_string($query) ? $query : '', $returnQuery);
+            if (!array_intersect(['details', 'item', 'itemGrant', 'returnTo'], array_keys($returnQuery))
+                && str_starts_with($readerReturnTo, '/') && !str_starts_with($readerReturnTo, '//') && strlen($readerReturnTo) <= 4096
                 && !preg_match('/[[:cntrl:]\\\\]/', $readerReturnTo) && in_array(parse_url($readerReturnTo, PHP_URL_PATH), $returnPaths, true)) $back = $readerReturnTo;
             $uid = $this->uid();
             $shared = $grant ? $this->sharing->visibleGrant($uid, $grant) : null;

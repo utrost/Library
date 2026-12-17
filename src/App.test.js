@@ -798,12 +798,12 @@ describe('Library catalogue Vue app', () => {
 
     const catalogue = wrapper.get('#library-catalogue')
     expect(catalogue.attributes('aria-busy')).toBe('true')
-    expect(wrapper.get('.library-catalogue-request-status').text()).toContain('Updating catalogue')
+    expect(wrapper.get('.library-catalogue-request-status').text()).toContain('Loading results')
     expect(wrapper.findAll('.library-cover-card')).toHaveLength(1)
 
     resolveCatalogue({ ok: true, json: async () => ({ ...state, cataloguePagination: { ...state.cataloguePagination, total: 1 } }) })
     await vi.waitFor(() => expect(catalogue.attributes('aria-busy')).toBe('false'))
-    expect(wrapper.get('.library-catalogue-request-status').text()).toContain('Catalogue updated')
+    expect(wrapper.get('.library-catalogue-request-status').text()).toContain('Results updated')
   })
 
   it('shows sorted rows before the exact count and reuses the count for another sort', async () => {
@@ -820,7 +820,7 @@ describe('Library catalogue Vue app', () => {
     resolveCount({ ok: true, json: async () => ({ total: 842 }) })
     await vi.waitFor(() => expect(wrapper.get('.library-filter-result-summary').text()).toContain('of 842'))
     await wrapper.get('form.library-catalogue-toolbar select[name="sort"]').setValue('recent')
-    await vi.waitFor(() => expect(wrapper.get('.library-catalogue-request-status').text()).toContain('Catalogue updated'))
+    await vi.waitFor(() => expect(wrapper.get('.library-catalogue-request-status').text()).toContain('Results updated'))
     expect(wrapper.get('.library-filter-result-summary').text()).toContain('of 842')
     expect(global.fetch.mock.calls.filter(([url]) => String(url).includes('hydrate=total'))).toHaveLength(1)
   })
