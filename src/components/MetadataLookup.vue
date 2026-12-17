@@ -21,11 +21,14 @@ const props = defineProps({
   options: { type: Object, default: () => ({}) },
   comicVine: { type: Object, default: null },
   staged: { type: Boolean, default: false },
+  headingId: { type: String, default: 'library-book-metadata-lookup' },
+  allowStage: { type: Boolean, default: true },
   canSave: { type: Boolean, default: false },
 })
 const emit = defineEmits(['stage', 'close'])
 const provider = ref(props.options.defaultProvider || props.options.providers?.[0] || (props.comicVine?.enabled && props.comicVine.configured ? 'comicvine' : 'openlibrary'))
 const googleSettings = generateUrl('/settings/user/library') + '#library-googlebooks-key'
+const panel = ref(null)
 const reviewHeading = ref(null)
 const unavailable = computed(() => props.options.unavailable?.[provider.value])
 const queryEdited = ref(false)
@@ -237,13 +240,13 @@ function stage(save = false) {
   const approval = { ...edition.value.lookup, fields: approved }
   if (save) emit('stage', selected, approval, true)
   else emit('stage', selected, approval)
-  selectedFields.value = []
+  if (props.allowStage) selectedFields.value = []
 }
 </script>
 
 <template>
-  <section @keydown.esc.stop="$emit('close')" class="library-metadata-lookup library-full-details-card" aria-labelledby="library-book-metadata-lookup" @focusin.once="loadLastRun">
-    <h2 id="library-book-metadata-lookup" tabindex="-1">{{ t('library', 'Find book details') }}</h2>
+  <section ref="panel" @keydown.esc.stop="$emit('close')" class="library-metadata-lookup library-full-details-card" :aria-labelledby="headingId" @focusin.once="loadLastRun">
+    <h2 :id="headingId" tabindex="-1">{{ t('library', 'Find book details') }}</h2>
     <button class="library-lookup-close" type="button" @click="$emit('close')">{{ t('library', 'Close') }}</button>
     <div class="library-metadata-lookup-content">
       <label>{{ t('library', 'Provider') }}
@@ -256,7 +259,7 @@ function stage(save = false) {
         </select>
       </label>
       <ComicVineReference v-if="provider === 'comicvine' && comicVine" :item="item" :draft="draft" :options="comicVine" :request-token="requestToken"
-        :disabled="disabled" :staged="staged" :can-save="canSave" @stage="(...args) => emit('stage', ...args)" />
+        :disabled="disabled" :staged="staged" :can-save="canSave" :allow-stage="allowStage" @stage="(...args) => emit('stage', ...args)" />
       <template v-else>
         <form class="library-metadata-lookup-form" @submit.prevent="search">
           <div class="library-lookup-inputs">
@@ -298,7 +301,7 @@ function stage(save = false) {
           <p v-if="provider === 'googlebooks'">{{ t('library', 'Saving covers from Google Books is not supported.') }}</p>
           <div v-if="fields.length || edition.coverId" class="library-metadata-lookup-actions">
             <button v-if="canSave" type="button" class="button primary" :disabled="disabled || staged || !selectedFields.length" @click="stage(true)">{{ t('library', 'Save selected details') }}</button>
-            <button type="button" class="button secondary" :disabled="disabled || staged || !selectedFields.length" @click="stage()">{{ t('library', 'Stage selected details') }}</button>
+            <button v-if="allowStage" type="button" class="button secondary" :disabled="disabled || staged || !selectedFields.length" @click="stage()">{{ t('library', 'Stage selected details') }}</button>
           </div>
         </div>
       </template>

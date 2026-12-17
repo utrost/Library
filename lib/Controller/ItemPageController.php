@@ -74,7 +74,7 @@ final class ItemPageController extends Controller {
         $item['downloadUrl'] = $this->readerProvider->getDownloadUrl($user->getUID(), (string)($item['cachedPath'] ?? ''));
         return new JSONResponse(['item' => array_intersect_key($item, array_flip([
             'id', 'title', 'subtitle', 'creators', 'authors', 'authorSyncStatus', 'seriesSyncStatus', 'displayCreators', 'canonicalAuthors', 'canonicalSeries', 'canonicalGenres', 'publicationType', 'publication', 'publicationDate', 'series', 'seriesNumber', 'genre',
-            'language', 'publisher', 'description', 'subjects', 'classifications', 'personalRating',
+            'language', 'publisher', 'description', 'subjects', 'classifications', 'personalRating', 'printedIssue', 'coverDateLabel', 'coverDateEnd',
             'extension', 'shelf', 'cachedPath', 'fileSize', 'scanStatus', 'scanError', 'workflowStatus', 'starred', 'markedForDeletionAt',
             'identifiers', 'reviewRevision', 'metadataRevision', 'metadataSource', 'fieldSources', 'fieldValues', 'userEdited', 'coverUrl', 'hasManualCover',
             'readingActivities', 'readingActivity', 'detailsUrl', 'updateUrl', 'openUrl', 'recordOpenUrl', 'filesUrl', 'downloadUrl',
