@@ -54,7 +54,15 @@ test('finds authorized books and keeps recipient actions private', async ({ page
   expect((await page.request.get(detail(second, target))).status()).toBe(404)
   expect((await page.request.get(detail(first, privateId))).status()).toBe(404)
 
-  const search = page.getByRole('searchbox', { name: 'Search books' })
+  const titleSuggestions = async (grant: number) => {
+    const { titles } = await get(`${query}/title-suggestions?titleSearch=Zeta&share=${grant}`)
+    return titles.map((row: { id: number }) => row.id)
+  }
+  expect(await titleSuggestions(first)).toContain(target)
+  expect(await titleSuggestions(first)).not.toContain(privateId)
+  expect(await titleSuggestions(second)).not.toContain(target)
+
+  const search = page.getByRole('combobox', { name: 'Search books' })
   await search.fill(title)
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   await expect(page.getByRole('link', { name: title, exact: true })).toBeVisible()
