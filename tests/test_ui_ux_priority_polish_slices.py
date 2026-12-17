@@ -11,7 +11,8 @@ def test_settings_roots_render_as_searchable_rows_with_collapsed_danger_zone():
     assert "library-root-card" in template
     assert 'data-library-shelf-filter' in template
     assert 'data-library-shelf-row' in template
-    assert '<th scope="row">' in template
+    assert '<summary class="library-shelf-summary">' in template
+    assert 'data-library-shelf-identity' in template
     assert "library-root-card-actions" in template
     assert "library-root-danger-zone" in template
     assert "<summary><?php p($l->t('Danger zone')); ?></summary>" in template

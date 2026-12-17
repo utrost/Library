@@ -84,23 +84,31 @@ test('fits expanded shelf forms and confirmation within the settings panel', asy
   const remove = row.getByRole('button', { name: 'Remove shelf', exact: true })
   await expect(remove).toBeVisible()
 
+  const clippedControls = () => row.evaluate(element => {
+    const panel = element.closest('.library-settings-section-roots')!.getBoundingClientRect()
+    const left = Math.max(0, panel.left)
+    const right = Math.min(document.documentElement.clientWidth, panel.right)
+    const targets = element.querySelectorAll([
+      '.library-settings-shelf-actions > summary',
+      '.library-root-edit-form :is(label, input[type="text"], button)',
+      '.library-root-card-actions button',
+      '.library-root-recovery-checklist li',
+      '.library-root-delete-form :is(label, input[type="text"], button)',
+    ].join(', '))
+    return [...targets].filter(target => {
+      const rect = target.getBoundingClientRect()
+      return rect.left < left - 1 || rect.right > right + 1
+        || (target instanceof HTMLElement && target.tagName !== 'INPUT' && target.scrollWidth > target.clientWidth + 2)
+    }).map(target => target.textContent?.trim().slice(0, 65) || target.getAttribute('name'))
+  })
+
   for (const width of [1440, 1120, 900, 650, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
-    await expect.poll(() => row.evaluate(element => {
-      const panel = element.closest('.library-settings-section-roots')!.getBoundingClientRect()
-      const left = Math.max(0, panel.left)
-      const right = Math.min(document.documentElement.clientWidth, panel.right)
-      const targets = element.querySelectorAll('.library-settings-shelf-actions > summary, .library-root-edit-form label, .library-root-card-actions button, .library-root-recovery-checklist li, .library-root-delete-form label, .library-root-delete-form input[name="confirmDeleteText"], .library-root-delete-form button')
-      return [...targets].filter(target => {
-        const rect = target.getBoundingClientRect()
-        return rect.left < left - 1 || rect.right > right + 1
-          || (target instanceof HTMLElement && target.tagName !== 'INPUT' && target.scrollWidth > target.clientWidth + 2)
-      }).map(target => target.textContent?.trim().slice(0, 65))
-    }), { message: `Shelf controls must fit at ${width}px` }).toEqual([])
+    await expect.poll(clippedControls, { message: `Shelf controls must fit at ${width}px` }).toEqual([])
   }
 
   await settings.evaluate(element => element.setAttribute('dir', 'rtl'))
-  expect(await checklist.evaluate(element => element.scrollWidth <= element.clientWidth + 2)).toBe(true)
+  await expect.poll(clippedControls).toEqual([])
   await confirmation.focus()
   await page.keyboard.press('Tab')
   await expect(remove).toBeFocused()

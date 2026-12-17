@@ -89,9 +89,10 @@
 }
 #library-settings .library-root-card-actions { justify-content: flex-start; gap: .5rem; }
 #library-settings .library-root-edit-form {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
     align-items: start;
 }
+#library-settings :is(.library-root-edit-form, .library-root-delete-form) input { margin-inline: 0; }
 #library-settings .library-root-edit-form > button { grid-column: 1 / -1; justify-self: start; }
 #library-settings .library-root-edit-form .library-folder-picker-button { grid-column: 1; grid-row: auto; }
 #library-settings .library-root-recovery-checklist ul { list-style: disc; padding-inline-start: 1.4rem; }

@@ -86,5 +86,6 @@ def test_settings_root_dto_and_template_include_publication_count():
     assert "public function publicationCountsByRoot(string $userId): array" in file_index
     assert "publicationCountsByRoot($this->userId)" in settings
     assert "'publicationCount'" in settings
-    assert "$root['publicationCount']" in template
-    assert "<td><?php p((int)$root['publicationCount']); ?></td>" in template
+    shelf_summary = template.split('<summary class="library-shelf-summary">', 1)[1].split("</summary>", 1)[0]
+    assert "$l->t('Publications')" in shelf_summary
+    assert "p((int)$root['publicationCount']);" in shelf_summary
