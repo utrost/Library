@@ -177,7 +177,7 @@ test('stops at 101 matches and pages beyond the count threshold', { tag: '@dedic
   await expect(summary).toContainText('More than 100 results')
   expect(tallyRequests).toEqual([])
   await catalogue.locator('.library-pagination--top').getByRole('link', { name: 'Next', exact: true }).click()
-  await expect(catalogue.locator('.library-cover-title-button')).toHaveText('Cutoff Atlas 101')
+  await expect(catalogue.locator('.library-cover-title-button')).toHaveText(['Cutoff Atlas 101'])
   await expect(summary).toContainText('More than 100 results')
   expect(tallyRequests).toEqual([])
 
