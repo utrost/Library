@@ -5694,12 +5694,14 @@ async function toggleStar(item, event) {
   width: 88px;
 }
 
-:is(.library-detail-drawer-facts, .library-drawer-location) {
+.library-detail-drawer-facts,
+.library-drawer-location {
   display: grid;
   margin: 0;
 }
 
-:is(.library-detail-drawer-facts, .library-drawer-location) div {
+.library-detail-drawer-facts div,
+.library-drawer-location div {
   border-block-end: 1px solid var(--color-border);
   display: grid;
   gap: 4px;
@@ -5707,12 +5709,14 @@ async function toggleStar(item, event) {
   padding-block: 8px;
 }
 
-:is(.library-detail-drawer-facts, .library-drawer-location) dt {
+.library-detail-drawer-facts dt,
+.library-drawer-location dt {
   color: var(--color-text-maxcontrast);
   font-size: 0.9em;
 }
 
-:is(.library-detail-drawer-facts, .library-drawer-location) dd {
+.library-detail-drawer-facts dd,
+.library-drawer-location dd {
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -5742,7 +5746,8 @@ async function toggleStar(item, event) {
 }
 
 @media (min-width: 900px) {
-  :is(.library-detail-drawer-facts, .library-drawer-location) div {
+  .library-detail-drawer-facts div,
+  .library-drawer-location div {
     column-gap: 18px;
     grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr);
   }
