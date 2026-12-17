@@ -142,6 +142,12 @@ scripts:
     file: tests/gui/catalogue/catalogue-search-detail.spec.ts
     command: npm run test:gui -- tests/gui/catalogue/catalogue-search-detail.spec.ts
 
+  catalogue-search-relevance:
+    description: Use the dedicated search fixture to verify quoted phrases, catalogue relevance, match hints and broadening.
+    tags: [catalogue, search, regression, dedicated-fixture]
+    file: tests/gui/catalogue/catalogue-search-relevance.spec.ts
+    command: PW_CATALOGUE_PHRASE_FIXTURE=1 npm run test:gui:desktop -- tests/gui/catalogue/catalogue-search-relevance.spec.ts
+
   catalogue-filter-chips-clear-all:
     description: Apply desktop search and format filters, remove one chip, then clear selection filters while preserving Sort and View.
     tags: [catalogue, filters, regression, desktop]

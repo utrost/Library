@@ -47,14 +47,13 @@ def test_q_filter_uses_search_gram_candidates_not_broad_lower_like_scan():
     assert "$searchGrams = $this->searchGramsForQuery($query)" in filters
     assert "$this->searchGramCandidateIds($userId, $searchGrams, $window, $grouped)" in filters
     assert "$qb->expr()->in('i.id', $qb->createNamedParameter($searchGramItemIds" in filters
-    # The dedicated title/description scope uses a gram-bounded text check.
-    # The broad catalogue search still must not scan description with LIKE.
-    assert "if (($filters['searchScope'] ?? '') === 'title_description')" in filters
-    assert "$this->searchGramCandidateSubquery($qb, $userId, $grams, true)" in filters
-    title_scope = filters.split("if (($filters['searchScope'] ?? '') === 'title_description')", 1)[1].split("$exactTitleItemIds =", 1)[0]
-    assert "$candidates = $this->searchGramCandidateIds($userId, $grams, $window, true)" in title_scope
-    assert "count($candidates) <= self::SEARCH_GRAM_INLINE_CANDIDATE_LIMIT" in title_scope
-    assert "$qb->createNamedParameter($candidates, IQueryBuilder::PARAM_INT_ARRAY)" in title_scope
+    # Phrase and title/description searches verify literal text after finding indexed candidates.
+    phrase = filters.split("if ($phrase !== null || $titleDescription)", 1)[1].split("$exactTitleItemIds =", 1)[0]
+    assert "CatalogueSearch::requirePhrase($qb, $text, $titleDescription," in phrase
+    assert "$this->searchGramCandidateSubquery($qb, $userId, $grams, false)" in phrase
+    assert "$candidates = $this->searchGramCandidateIds($userId, $grams, $window, false)" in phrase
+    assert "count($candidates) <= self::SEARCH_GRAM_INLINE_CANDIDATE_LIMIT" in phrase
+    assert "$qb->createNamedParameter($candidates, IQueryBuilder::PARAM_INT_ARRAY)" in phrase
     broad = filters.split("$exactTitleItemIds =", 1)[1]
     assert "LOWER(i.description)" not in broad
     assert "LOWER(f.cached_path)" not in filters
