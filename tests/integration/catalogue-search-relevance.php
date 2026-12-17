@@ -4,7 +4,7 @@ declare(strict_types=1);
 if (getenv('LIBRARY_DISPOSABLE_FIXTURE') !== '1') exit(2);
 require '/var/www/html/lib/base.php';
 
-use OCA\Library\Service\{ItemService, LibraryScanner, RootService};
+use OCA\Library\Service\{CataloguePhraseIndex, ItemService, LibraryScanner, RootService};
 use OCP\{IUserManager, IUserSession, Server};
 use OCP\Files\IRootFolder;
 
@@ -32,7 +32,7 @@ if (($argv[1] ?? '') === 'seed') {
     if (count($indexed) !== count($books)) throw new RuntimeException('Search fixture did not index every publication');
     foreach ($indexed as $book) {
         [$title, $description] = $books[basename($book['cachedPath'])];
-        $items->updateItem($uid, $book['id'], ['title' => $title, 'description' => $description], $book['metadataRevision']);
+        $items->updateItem($uid, $book['id'], ['title' => $title, 'description' => $description, 'creators' => $title === 'Do More Art' ? 'Mira Example' : 'Another Author'], $book['metadataRevision']);
     }
     echo "Seeded the catalogue search fixture.\n";
     exit;
@@ -59,5 +59,26 @@ if ($loose['total'] !== 6 || array_slice(array_column($loose['items'], 'title'),
 $scoped = $relevant(['q' => '"do more art"', 'searchScope' => 'title_description']);
 if ($scoped['total'] !== 3 || array_column($scoped['items'], 'title') !== array_slice($expected, 0, 3)) {
     throw new RuntimeException('The title and description scope accepted a filename match');
+}
+$titleScope = $relevant(['q' => 'art more do', 'searchScope' => 'title']);
+if ($titleScope['total'] !== 2) throw new RuntimeException('Title scope did not require all words within a single title');
+if ($relevant(['q' => 'example', 'searchScope' => 'author'])['total'] !== 1) {
+    throw new RuntimeException('Author scope did not match a source credit');
+}
+$db = Server::get(\OCP\IDBConnection::class);
+if ($db->getDatabaseProvider() === 'mysql') {
+    $phrases = Server::get(CataloguePhraseIndex::class);
+    while ($phrases->backfill() !== 0) {}
+    $config = Server::get(\OCP\IConfig::class);
+    if ($config->getAppValue('library', 'phrase_index_ready', '0') !== '1' || $relevant(['q' => '"do more art"'])['total'] !== 4) {
+        throw new RuntimeException('The positional index is incomplete or changed exact results');
+    }
+    $book = $items->findItem($uid, $quoted['items'][0]['id']);
+    $items->updateItem($uid, $book['id'], ['title' => 'Do More Design'], $book['metadataRevision']);
+    if ($relevant(['q' => '"do more design"'])['total'] !== 1 || $relevant(['q' => '"do more art"'])['total'] !== 3) {
+        throw new RuntimeException('An edited title did not update the positional index');
+    }
+    $book = $items->findItem($uid, $book['id']);
+    $items->updateItem($uid, $book['id'], ['title' => 'Do More Art'], $book['metadataRevision']);
 }
 echo "Phrase membership, word boundaries, totals, relevance order, and pagination verified.\n";

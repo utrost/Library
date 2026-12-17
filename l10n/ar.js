@@ -1,6 +1,8 @@
 OC.L10N.register(
     "library",
     {
+        "Book suggestions": "اقتراحات الكتب",
+        "Everywhere": "في كل مكان",
         "Relevance": "الصلة",
         "Broaden search": "توسيع البحث",
         "Matched in subtitle": "مطابقة في العنوان الفرعي",

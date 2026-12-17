@@ -34,9 +34,9 @@ use OCA\Library\Http\ReviewQueryPolicy;
 use Throwable;
 
 class PageController extends Controller {
-    private const APP_VERSION = '0.6.1-rc.1';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-6-1-rc-1-comic-vine-apply-v50';
-    public const VUE_STYLE_ASSET = 'library-vue-0-6-1-rc-1-comic-vine-apply-v50';
+    private const APP_VERSION = '0.6.1-rc.2';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-6-1-rc-2-comic-vine-apply-v50';
+    public const VUE_STYLE_ASSET = 'library-vue-0-6-1-rc-2-comic-vine-apply-v50';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -412,6 +412,39 @@ class PageController extends Controller {
 
     #[NoAdminRequired]
     #[NoCSRFRequired]
+    public function titleSuggestions(): JSONResponse {
+        $uid = $this->userSession->getUser()?->getUID() ?? '';
+        $term = trim((string)$this->request->getParam('titleSearch', ''));
+        $headers = ['Cache-Control' => 'private, no-store'];
+        if ($uid === '' || mb_strlen($term) < 2 || mb_strlen($term) > 180) return new JSONResponse(['titles' => []], 200, $headers);
+        $filters = $this->catalogueFiltersFromRequest();
+        if ($filters['tag'] !== '') $filters['taggedFileIds'] = $this->fileTagService->fileIdsForExactVisibleTag($filters['tag']);
+        $filters['q'] = '';
+        $filters['searchScope'] = '';
+        $filters['sort'] = 'title';
+        $pagination = ['limit' => 6, 'deferTotal' => true];
+        $shared = $this->usesSharedCatalogue($uid, $filters);
+        $find = function (string $prefix) use ($filters, $uid, $pagination, $shared): array {
+            $filters['_titlePrefix'] = $prefix;
+            return ($shared
+                ? $this->shared->query($uid, $this->sharedGrants($uid), $filters, $pagination)
+                : $this->itemService->queryCatalogue($uid, $filters, $pagination, false))['items'];
+        };
+        $books = $find($term);
+        if ($books === [] && mb_strlen($term) >= 5) $books = $find(mb_substr($term, 0, -1));
+        $titles = array_map(fn(array $book): array => [
+            'id' => $book['id'],
+            'title' => $book['title'],
+            'author' => $book['displayCreators'] ?? $book['creators'] ?? '',
+            'year' => substr($book['publicationDate'] ?? '', 0, 4),
+            'format' => strtoupper($book['extension'] ?? ''),
+            'url' => $book['detailsUrl'] ?? ($this->urlGenerator->linkToRoute('library.page.index') . '?details=' . $book['id']),
+        ], $books);
+        return new JSONResponse(['titles' => $titles], 200, $headers);
+    }
+
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
     public function publicationSuggestions(): JSONResponse {
         $user = $this->userSession->getUser();
         $userId = $user !== null ? $user->getUID() : '';
@@ -649,13 +682,15 @@ class PageController extends Controller {
     }
 
     private function catalogueFiltersFromRequest(): array {
+        $scope = (string)$this->request->getParam('searchScope', '');
         $statistic = $this->request->getParam('statistic', '');
         return [
             'share' => trim((string)$this->request->getParam('share', '')),
             'sharedFolder' => trim((string)$this->request->getParam('sharedFolder', '')),
             'q' => trim((string)$this->request->getParam('q', '')),
             'statistic' => $statistic === '' ? '' : \OCA\Library\Service\LibraryStatisticsFilter::requestValue($statistic),
-            'searchScope' => $this->request->getParam('searchScope', '') === 'title_description' && trim((string)$this->request->getParam('q', '')) !== '' ? 'title_description' : '',
+            'searchScope' => in_array($scope, \OCA\Library\Service\CatalogueSearch::SCOPES, true)
+                && trim((string)$this->request->getParam('q', '')) !== '' ? $scope : '',
             'view' => trim((string)$this->request->getParam('view', 'compact')),
             'type' => trim((string)$this->request->getParam('type', '')),
             'publisher' => trim((string)$this->request->getParam('publisher', '')),
@@ -895,7 +930,7 @@ class PageController extends Controller {
         $query = $activeFilters['q'];
         $items = array_map(static function (array $item) use ($ownedItems, $query, $activeFilters): array {
             $projected = !empty($item['shared']) ? $item : $ownedItems[$item['id']];
-            if ($query !== '') {
+            if ($query !== '' && !in_array($activeFilters['searchScope'], ['title', 'author'], true)) {
                 $projected['searchMatch'] = \OCA\Library\Service\CatalogueSearch::matchField(
                     $item, $query, $activeFilters['searchScope'] === 'title_description',
                 );

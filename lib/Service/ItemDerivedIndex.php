@@ -15,6 +15,7 @@ final class ItemDerivedIndex {
         private IDBConnection $db,
         private ItemIdentifierReader $identifiers,
         private ?DuplicateIndexService $duplicateIndex,
+        private ?CataloguePhraseIndex $phraseIndex = null,
     ) {
     }
 
@@ -107,6 +108,7 @@ final class ItemDerivedIndex {
         if ($row === null) {
             return;
         }
+        $this->phraseIndex?->replace($userId, $itemId, $row);
         $table = $this->db->getQueryBuilder()->getTableName('library_item_search_grams');
         // 200 rows = 600 parameters, below SQLite's conservative 999 parameter limit.
         foreach (array_chunk(ItemSearchGrams::forText($this->searchDocumentForRow($row)), 200) as $grams) {

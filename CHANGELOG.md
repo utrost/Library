@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1-rc.2
+
+- Choose Title, Author or Everywhere, and use keyboard-friendly title suggestions to open a matching book.
+- Match complete words in titles and accelerate exact phrases with a positional index on MariaDB and MySQL.
+
 ## 0.6.1-rc.1
 
 - Match quoted searches as phrases, put exact titles first in the relevance sort, and explain matches outside the title.
