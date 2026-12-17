@@ -585,12 +585,12 @@ final class CatalogueQueryService {
         $sort = (string)($filters['sort'] ?? 'title');
         $query = (string)($filters['q'] ?? '');
         // Sorting a short candidate list is cheaper than probing every title for a match.
-        if ($sort === 'relevance' && !$boundedLiteralSearch && !$this->hasTitlePhrase($userId, $query)
-            && !$this->hasNameMatch($userId, $filters)) {
+        $names = $sort === 'relevance' ? $this->nameMatch($qb, $userId, $filters) : null;
+        if ($sort === 'relevance' && !$boundedLiteralSearch && $names === null && !$this->hasTitlePhrase($userId, $query)) {
             // Equal relevance can use the existing alphabetical cursor.
             $sort = 'title';
         }
-        $rank = $sort === 'relevance' ? $qb->createFunction($this->searchRank($qb, $userId, $filters) . ' AS search_rank') : null;
+        $rank = $sort === 'relevance' ? $qb->createFunction(CatalogueSearch::titleRank($qb, $query, $this->db->getDatabaseProvider(), $names) . ' AS search_rank') : null;
         if ($rank !== null) {
             $qb->addSelect($rank)->orderBy('search_rank', 'ASC')->addOrderBy('i.title', 'ASC')->addOrderBy('i.id', 'ASC');
         } else {
@@ -1650,19 +1650,17 @@ final class CatalogueQueryService {
             . $qb->expr()->like('folder_filter.cached_path', $prefixParameter) . ')';
     }
 
-    private function hasNameMatch(string $userId, array $filters): bool {
+    private function nameMatch(IQueryBuilder $qb, string $userId, array $filters): ?string {
         $query = (string)($filters['q'] ?? '');
         $scope = (string)($filters['searchScope'] ?? '');
-        return $scope !== 'title_description' && CatalogueSearch::quotedPhrase($query) === null
-            && $this->nameIndex?->any($this->db->getQueryBuilder(), $userId, $query, $scope) === true;
+        if ($scope === 'title_description' || CatalogueSearch::quotedPhrase($query) !== null) return null;
+        $predicate = $this->nameIndex?->matchingPredicate($qb, $userId, $query, $scope);
+        return $predicate === '1=0' && $scope !== 'title' ? null : $predicate;
     }
 
     private function searchRank(IQueryBuilder $qb, string $userId, array $filters): string {
-        $query = (string)($filters['q'] ?? '');
-        $scope = (string)($filters['searchScope'] ?? '');
-        $names = $scope === 'title_description' || CatalogueSearch::quotedPhrase($query) !== null
-            ? null : $this->nameIndex?->matchingIds($qb, $userId, $query, $scope);
-        return CatalogueSearch::titleRank($qb, $query, $this->db->getDatabaseProvider(), $names);
+        return CatalogueSearch::titleRank($qb, (string)($filters['q'] ?? ''),
+            $this->db->getDatabaseProvider(), $this->nameMatch($qb, $userId, $filters));
     }
 
     private function hasTitlePhrase(string $userId, string $query): bool {
@@ -2110,9 +2108,8 @@ final class CatalogueQueryService {
             $scope = $filters['searchScope'] ?? '';
             $titleDescription = $scope === 'title_description';
             $text = $phrase ?? $query;
-            $hasNames = $scope === 'title' || (!$titleDescription && $phrase === null && $this->hasNameMatch($userId, $filters));
-            $names = $phrase === null && $hasNames ? $this->nameIndex?->matchingIds($qb, $userId, $query, $scope) : null;
-            $nameMatch = $names === null ? null : $qb->expr()->in('i.id', $qb->createFunction($names));
+            $names = $this->nameMatch($qb, $userId, $filters);
+            $nameMatch = $names === null ? null : $qb->createFunction($names);
             if ($scope === 'author') {
                 $matches = [$qb->createFunction(CatalogueSearch::authorContains($qb, $text))];
                 $canonical = $this->canonicalAuthorSearchPredicate($qb, $userId, $text);
@@ -2185,10 +2182,10 @@ final class CatalogueQueryService {
                 }
             }
             $wholeWords = CatalogueSearch::usesWholeWords($query);
-            $positional = $wholeWords ? $this->phraseIndex?->candidates($qb, $userId, $query, false) : null;
+            $positional = $wholeWords ? $this->phraseIndex?->wordMatchPredicate($qb, $userId, $query) : null;
             $candidate = null;
             if ($positional !== null) {
-                $candidate = $qb->expr()->in('i.id', $qb->createFunction($positional));
+                if ($positional !== '1=0') $candidate = $qb->createFunction($positional);
             } elseif ($searchGrams !== []) {
                 $grouped = $identifierSearch !== null || !preg_match('/^\p{L}+$/uD', $query)
                     || !$this->suggestionFiltersAreEmpty(array_diff_key($filters, ['q' => true]));
