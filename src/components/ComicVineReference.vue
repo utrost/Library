@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { n, t } from '@nextcloud/l10n'
 import ComicVineCover from './ComicVineCover.vue'
 
-const props = defineProps({ item: Object, draft: Object, options: Object, requestToken: String, disabled: Boolean, staged: Boolean, canSave: Boolean })
+const props = defineProps({ item: Object, draft: Object, options: Object, requestToken: String, disabled: Boolean, staged: Boolean, canSave: Boolean, allowStage: { type: Boolean, default: true } })
 const emit = defineEmits(['stage'])
 const localSeries = computed(() => props.item.canonicalSeries?.[0]?.name || props.item.series || props.item.publication || '')
 const localNumber = computed(() => props.item.printedIssue || props.item.canonicalSeries?.[0]?.part || props.item.seriesNumber || '')
@@ -142,7 +142,7 @@ function stage(save = false) {
   if (!review.value || unavailable.value || busy.value || !selectedRows.value.length) return
   const fields = Object.fromEntries(selectedRows.value.map(row => [row.key, row.value]))
   emit('stage', fields, { comicVineToken: review.value.reviewToken, fields: Object.keys(fields) }, save)
-  selected.value = []
+  if (props.allowStage) selected.value = []
 }
 </script>
 
@@ -207,7 +207,7 @@ function stage(save = false) {
           </div>
           <div class="comic-vine-result">
             <button v-if="review" type="button" class="button primary" :disabled="unavailable || busy || !canSave || !selectedRows.length" @click="stage(true)">{{ t('library', 'Save selected details') }}</button>
-            <button v-if="review" type="button" :disabled="unavailable || busy || !selectedRows.length" @click="stage()">{{ t('library', 'Stage selected details') }}</button>
+            <button v-if="review && allowStage" type="button" :disabled="unavailable || busy || !selectedRows.length" @click="stage()">{{ t('library', 'Stage selected details') }}</button>
             <button v-if="!review && error" type="button" :disabled="unavailable || busy" @click="chooseIssue(issue)">{{ t('library', 'Retry') }}</button>
             <button v-if="results.rows.length > 1" type="button" :disabled="unavailable || busy" @click="chooseAnotherIssue">{{ t('library', 'Choose another issue') }}</button>
           </div>
