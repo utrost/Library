@@ -22,6 +22,11 @@ final class CatalogueSearch {
         return '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($query)) . '%';
     }
 
+    public static function titleContains(IQueryBuilder $qb, string $query): string {
+        $pattern = $qb->createNamedParameter(self::likePattern(self::quotedPhrase($query) ?? $query));
+        return "LOWER(i.title) LIKE $pattern ESCAPE '!'";
+    }
+
     public static function requirePhrase(IQueryBuilder $qb, string $phrase, bool $titleDescription, ?string $wholeWordsOn): void {
         $columns = $titleDescription ? ['i.title', 'i.description'] : self::PHRASE_COLUMNS;
         $matches = [];
@@ -56,8 +61,8 @@ final class CatalogueSearch {
     public static function titleRank(IQueryBuilder $qb, string $query): string {
         $text = self::quotedPhrase($query) ?? $query;
         $exact = $qb->createNamedParameter(mb_strtolower($text));
-        $phrase = $qb->createNamedParameter(self::likePattern($text));
-        return "CASE WHEN LOWER(i.title) = $exact THEN 0 WHEN LOWER(i.title) LIKE $phrase ESCAPE '!' THEN 1 ELSE 2 END";
+        $contains = self::titleContains($qb, $query);
+        return "CASE WHEN LOWER(i.title) = $exact THEN 0 WHEN $contains THEN 1 ELSE 2 END";
     }
 
     public static function matchField(array $item, string $query, bool $titleDescription): string {
@@ -79,9 +84,11 @@ final class CatalogueSearch {
                 'folder' => [$path === '' ? '' : dirname($path)],
             ];
         }
+        $pattern = $phrase === null ? null : '/(?<![\p{L}\p{N}])' . preg_quote($phrase, '/') . '(?![\p{L}\p{N}])/iu';
         foreach ($fields as $field => $values) {
             foreach ($values as $value) {
-                if (mb_stripos($value, $text) !== false) return $field === 'title' ? '' : $field;
+                $matches = $pattern === null ? mb_stripos($value, $text) !== false : preg_match($pattern, $value) === 1;
+                if ($matches) return $field === 'title' ? '' : $field;
             }
         }
         if ($phrase === null && !$titleDescription) {

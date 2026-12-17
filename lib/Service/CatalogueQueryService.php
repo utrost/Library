@@ -580,6 +580,10 @@ final class CatalogueQueryService {
         $metadataReviewProjection = ($filters['weakMetadata'] ?? '') === 'filename';
         $qb = $this->catalogueQueryBuilder($userId, $filters, $metadataReviewProjection);
         $sort = (string)($filters['sort'] ?? 'title');
+        if ($sort === 'relevance' && !$this->hasTitlePhrase($userId, (string)($filters['q'] ?? ''))) {
+            // With no title matches, title order is already relevance order and can use the existing cursor.
+            $sort = 'title';
+        }
         $rank = $sort === 'relevance' ? $qb->createFunction(CatalogueSearch::titleRank($qb, (string)($filters['q'] ?? '')) . ' AS search_rank') : null;
         if ($rank !== null) {
             $qb->addSelect($rank)->orderBy('search_rank', 'ASC')->addOrderBy('i.title', 'ASC')->addOrderBy('i.id', 'ASC');
@@ -1638,6 +1642,16 @@ final class CatalogueQueryService {
             . "WHERE `folder_filter`.`user_id` = {$userParameter} "
             . "AND (`folder_filter`.`cached_path` = {$folderParameter} OR "
             . $qb->expr()->like('folder_filter.cached_path', $prefixParameter) . ')';
+    }
+
+    private function hasTitlePhrase(string $userId, string $query): bool {
+        $qb = $this->db->getQueryBuilder();
+        $result = $qb->select('i.id')->from('library_items', 'i')
+            ->where($qb->expr()->eq('i.user_id', $qb->createNamedParameter($userId)))
+            ->andWhere($qb->createFunction(CatalogueSearch::titleContains($qb, $query)))
+            ->setMaxResults(1)->executeQuery();
+        try { return $result->fetchOne() !== false; }
+        finally { $result->closeCursor(); }
     }
 
     /**
