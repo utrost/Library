@@ -1604,6 +1604,8 @@ function closeDetailsDrawer({ historyMode = 'push', restoreFocus = true } = {}) 
 }
 
 function handleSidebarOpened() {
+  // The lookup can open before the sidebar finishes its slide transition.
+  if (sidebarLookupOpen.value) return
   // NcAppSidebar owns initial focus on mobile when it activates its trap after
   // the slide transition. On desktop there is no trap, so focus the named
   // application heading once the same transition has settled.
@@ -3194,7 +3196,7 @@ async function toggleStar(item, event) {
         <option v-if="quickScope === 'title_description'" value="title_description">{{ t('library', 'Title / description') }}</option>
       </select>
       <span class="library-search-input-wrap">
-        <input id="library-main-search" ref="quickSearchInput" v-model="quickSearch" data-library-quick-search type="search" name="q" role="combobox"
+        <input id="library-main-search" ref="quickSearchInput" v-model="quickSearch" data-library-quick-search type="search" name="q" role="combobox" autocomplete="off"
           aria-autocomplete="list" aria-controls="library-title-suggestions" :aria-expanded="titleSuggestions.length > 0"
           :aria-activedescendant="titleSuggestionIndex >= 0 ? 'library-title-suggestion-' + titleSuggestionIndex : undefined"
           :placeholder="t('library', 'Title, author, description, filename or folder')" @input="suggestTitles" @blur="closeTitleSuggestions" @keydown="titleSuggestionKey">
