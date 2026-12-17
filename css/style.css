@@ -257,27 +257,13 @@
     margin: 16px 0;
 }
 
-.library-add-shelf-card,
-.library-root-card {
+.library-add-shelf-card {
     background: linear-gradient(135deg, var(--color-main-background), var(--color-background-hover));
     border: 1px solid var(--color-border);
     border-radius: var(--border-radius-large, var(--border-radius));
     display: grid;
     gap: 0.75rem;
     padding: 1rem;
-}
-
-.library-root-card-header,
-.library-root-card-actions {
-    align-items: center;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem 0.75rem;
-    justify-content: space-between;
-}
-
-.library-root-card-header p {
-    margin: 0.15rem 0 0;
 }
 
 .library-root-edit-details {
@@ -288,21 +274,6 @@
 .library-root-edit-details > summary {
     cursor: pointer;
     font-weight: 600;
-}
-
-.library-root-edit-form {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
-}
-
-.library-root-edit-form input {
-    box-sizing: border-box;
-    max-inline-size: 100%;
-    min-inline-size: 0;
-    inline-size: 100%;
-}
-
-@media (max-width: 860px) {
-    .library-root-edit-form { grid-template-columns: minmax(0, 1fr); }
 }
 
 .library-root-danger-zone {
@@ -316,7 +287,6 @@
     font-weight: 700;
 }
 
-.library-root-list li:not(.library-root-card),
 .library-index-row {
     border: 1px solid var(--color-border-dark);
     border-radius: var(--border-radius);
@@ -339,12 +309,6 @@
 .library-settings-section-indexed-files .library-bidi-machine {
     overflow-wrap: anywhere;
     word-break: break-word;
-}
-
-.library-root-list li:not(.library-root-card) {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 16px;
 }
 
 .library-index-row h3 {

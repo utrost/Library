@@ -63,3 +63,53 @@ test('keeps global worker intervals unavailable to regular users', async ({ page
   expect(await inventory.json()).not.toHaveProperty('queueHealth')
   expect([302, 303, 403, 404]).toContain(result.status())
 })
+
+test('fits expanded shelf forms and confirmation within the settings panel', async ({ page }) => {
+  await login(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/settings/user/library')
+  const settings = page.locator('#library-settings')
+  await settings.getByRole('searchbox', { name: 'Search shelves' }).fill('/Settings fixture 28 LongShelfPath')
+  const row = settings.locator('[data-library-shelf-row]:visible')
+  await expect(row).toHaveCount(1)
+  await row.locator('.library-settings-shelf-actions > summary').press('Enter')
+  await row.getByText('Edit shelf', { exact: true }).press('Enter')
+  await row.getByText('Danger zone', { exact: true }).press('Enter')
+  await expect(row.getByRole('textbox', { name: 'Folder path' })).toHaveValue(/^\/Settings fixture 28 LongShelfPath/)
+  await expect(row.getByRole('button', { name: 'Enable shelf', exact: true })).toBeVisible()
+  const checklist = row.getByRole('region', { name: 'Shelf removal checklist' })
+  await expect(checklist.getByRole('listitem')).toHaveCount(4)
+  const confirmation = row.getByRole('textbox', { name: 'Type DELETE to confirm' })
+  await confirmation.fill('DELETE')
+  const remove = row.getByRole('button', { name: 'Remove shelf', exact: true })
+  await expect(remove).toBeVisible()
+
+  const clippedControls = () => row.evaluate(element => {
+    const panel = element.closest('.library-settings-section-roots')!.getBoundingClientRect()
+    const left = Math.max(0, panel.left)
+    const right = Math.min(document.documentElement.clientWidth, panel.right)
+    const targets = element.querySelectorAll([
+      '.library-settings-shelf-actions > summary',
+      '.library-root-edit-form :is(label, input[type="text"], button)',
+      '.library-root-card-actions button',
+      '.library-root-recovery-checklist li',
+      '.library-root-delete-form :is(label, input[type="text"], button)',
+    ].join(', '))
+    return [...targets].filter(target => {
+      const rect = target.getBoundingClientRect()
+      return rect.left < left - 1 || rect.right > right + 1
+        || (target instanceof HTMLElement && target.tagName !== 'INPUT' && target.scrollWidth > target.clientWidth + 2)
+    }).map(target => target.textContent?.trim().slice(0, 65) || target.getAttribute('name'))
+  })
+
+  for (const width of [1440, 1120, 900, 650, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect.poll(clippedControls, { message: `Shelf controls must fit at ${width}px` }).toEqual([])
+  }
+
+  await settings.evaluate(element => element.setAttribute('dir', 'rtl'))
+  await expect.poll(clippedControls).toEqual([])
+  await confirmation.focus()
+  await page.keyboard.press('Tab')
+  await expect(remove).toBeFocused()
+})

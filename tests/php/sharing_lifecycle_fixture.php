@@ -386,8 +386,9 @@ if ($mode === 'seed') {
     $roots = \OCP\Server::get(RootService::class);
     for ($i = 1; $i <= 29; $i++) {
         $name = sprintf('Settings fixture %02d', $i);
+        if ($i === 28) $name .= ' ' . str_repeat('LongShelfPath', 9);
         $root = folder($name);
-        $roots->saveRoot($owner, '/' . $name, $name, true);
+        $roots->saveRoot($owner, '/' . $name, $name, $i !== 28);
     }
 } elseif ($mode === 'restricted-picker') {
     $sharing = \OCP\Server::get(RootShareService::class);
