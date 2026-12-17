@@ -40,7 +40,7 @@ test('broadening a zero-result phrase preserves the catalogue filters', { tag: '
   await catalogue.getByRole('button', { name: 'Broaden search', exact: true }).click()
   await expect(page).toHaveURL(url => url.searchParams.get('q') === 'do art more'
     && url.searchParams.get('folder') === folder && url.searchParams.get('format') === 'pdf')
-  await expect(catalogue.locator('.library-cover-card')).toHaveCount(6)
+  await expect(catalogue.locator('.library-cover-card')).toHaveCount(4)
   await expect(catalogue.getByRole('form', { name: 'Catalogue toolbar' }).getByRole('combobox', { name: 'Sort' })).toHaveValue('relevance')
 })
 
@@ -79,4 +79,13 @@ test('title suggestions are selectable by keyboard and open the correct publicat
   await expect(suggestions.getByRole('option')).toHaveAttribute('aria-selected', 'true')
   await input.press('Enter')
   await expect(page).toHaveURL(url => url.searchParams.has('details'))
+})
+
+test('Everywhere matches literal text and excludes books with scattered fragments', { tag: '@dedicated-fixture' }, async ({ page }) => {
+  await login(page)
+  await page.goto('/apps/library/?' + new URLSearchParams({ q: 'Coliaro', folder }))
+  const catalogue = page.locator('#library-catalogue')
+  await expect(catalogue.locator('.library-cover-title-button')).toHaveText('A Gallery Guide')
+  await expect(catalogue.getByText('Matched in description', { exact: true })).toBeVisible()
+  await expect(catalogue.locator('.library-filter-result-summary')).toContainText('of 1 catalogue item')
 })
