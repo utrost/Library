@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.2-rc.5
+
+- Write reviewed ComicInfo edits directly to supported RAR4 and RAR5 comics, preserving page data, file identity, and a recoverable original.
+
 ## 0.6.2-rc.4
 
 - Sync comic author credits by ComicInfo role. Review CBR conversion to CBZ and restore the original from file sync.

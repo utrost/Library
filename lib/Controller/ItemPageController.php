@@ -115,7 +115,7 @@ final class ItemPageController extends Controller {
             $actions[$name] = $this->urlGenerator->linkToRoute($route, ['itemId' => $id]);
         }
         $fileWrites = [];
-        if (in_array(strtolower($item['extension'] ?? ''), ['epub', 'pdf', 'cbz', 'cbr'], true) && $this->bookAccess?->find($user->getUID(), (int)$id)) {
+        if (in_array(strtolower($item['extension'] ?? ''), ['epub', 'pdf', 'cbz', 'cbr', 'rar'], true) && $this->bookAccess?->find($user->getUID(), (int)$id)) {
             $fileWrites['sync'] = $this->fileSync?->latestForBook($user->getUID(), (int)$id);
             $fileWrites['provider'] = $this->providerFiles?->recent($user->getUID(), (int)$id)[0] ?? null;
         }

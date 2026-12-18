@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace OCA\Library\Service;
 
 use OCA\Library\Metadata\PublicationMetadataService;
-use OCA\Library\WriteBack\{ComicInfoWriter,EpubMetadataWriter,PdfMetadataWriter};
+use OCA\Library\WriteBack\{ComicInfoWriter,EpubMetadataWriter,PdfMetadataWriter,RarComicInfoWriter};
 use OCP\{IConfig,IDBConnection,ITempManager};
 use OCP\Files\File;
 
@@ -23,6 +23,7 @@ final class FileSyncDocuments {
         $item=$this->access->require($uid,$id);
         $book=$this->writer->writableFile($uid,(int)$item['fileId']);
         $format=strtolower(pathinfo($book->getName(),PATHINFO_EXTENSION));
+        if ($format === 'rar' && ($item['publicationType'] ?? '') === 'comic') $format = 'cbr';
         if (!in_array($format,['pdf','epub','cbz','cbr'],true)) throw new \DomainException('unsupported_format');
         if ($book->getSize()>$this->limit($format)) throw new \LengthException('file_limit');
         $files=[$format=>$book];
@@ -82,6 +83,7 @@ final class FileSyncDocuments {
         [$item, $files] = $this->layout($uid, $id);
         if ($item['metadataRevision'] !== $after['metadataRevision']) throw new \DomainException('metadata_changed');
         return [
+            'directRar' => true,
             'name' => $files[array_key_first($files)]->getName(),
             'fields' => array_keys($values),
             'values' => $values,
@@ -102,9 +104,9 @@ final class FileSyncDocuments {
         ], $files);
     }
 
-    public function inspect(string $uid,int $id,array $fields,?array $edit=null,?array $roles=null): array {
+    public function inspect(string $uid,int $id,array $fields,?array $edit=null,?array $roles=null,bool $directRar=false): array {
         [$item,$files]=$this->layout($uid,$id);
-        if ($edit === null && isset($files['cbz']) && in_array('printedIssue', $fields, true) && !in_array('seriesNumber', $fields, true)) {
+        if ($edit === null && (isset($files['cbz']) || isset($files['cbr'])) && in_array('printedIssue', $fields, true) && !in_array('seriesNumber', $fields, true)) {
             $fields[] = 'seriesNumber';
         }
         if ((isset($files['cbz']) || isset($files['cbr'])) && !isset($files['opf'])) {
@@ -129,7 +131,7 @@ final class FileSyncDocuments {
             'primaryId'=>(int)$item['fileId'],'values'=>$values,'destinations'=>[],'bytes'=>0,'stagingBytes'=>0];
         $status='unchanged';
         foreach ($files as $format=>$file) {
-            $part=$this->stage($uid,$id,$item,$file,$format,$values,null,null,null,$edit['editBaseline']['authors'] ?? null,$roles);
+            $part=$this->stage($uid,$id,$item,$file,$format,$values,null,null,null,$edit['editBaseline']['authors'] ?? null,$roles,$directRar);
             if ($edit !== null) {
                 $expected = $edit['source'][$format];
                 if ($part['fileId'] !== $expected['id'] || $part['path'] !== $expected['path']
@@ -147,11 +149,11 @@ final class FileSyncDocuments {
                 if (in_array($field, \OCA\Library\WriteBack\ComicCredits::ROLES, true)) continue;
                 if ($after === [] || ($hasSourceValue && $before !== ($edit['editBaseline'][$field] ?? null))) $destinationStatus='conflict';
             }
-            if ($format === 'cbr' || !empty($part['review']['needsRoles'])) $destinationStatus = 'conflict';
+            if (($format === 'cbr' && !$directRar) || !empty($part['review']['needsRoles'])) $destinationStatus = 'conflict';
             $part['comparison'] = $destinationStatus;
             if ($status === 'unchanged' || $destinationStatus === 'conflict') $status = $destinationStatus;
             $result['destinations'][$format]=$part;
-            if ($format === 'cbr' || $part['review']['before']!==$part['review']['after']) {
+            if (($format === 'cbr' && !$directRar) || $part['review']['before']!==$part['review']['after']) {
                 $result['bytes']+=$part['size'];
                 $result['stagingBytes']=max($result['stagingBytes'],3*$part['size']+self::PDF_GROWTH);
             }
@@ -159,7 +161,7 @@ final class FileSyncDocuments {
         return ['status'=>$status]+$result;
     }
 
-    private function stage(string $uid,int $id,array $item,File $file,string $format,array $values,?string $receipt,?array $expected,?string $run,?array $baseline=null,?array $roles=null): array {
+    private function stage(string $uid,int $id,array $item,File $file,string $format,array $values,?string $receipt,?array $expected,?string $run,?array $baseline=null,?array $roles=null,bool $directRar=false): array {
         $source=$this->temps->getTemporaryFile('.'.$format);
         $target=$receipt===null && $format!=='cbr' ? $source : $this->temps->getTemporaryFile('.'.$format);
         try {
@@ -172,31 +174,35 @@ final class FileSyncDocuments {
             finally { fclose($stream);fclose($out); }
             $hash=hash_file('sha256',$source);
             if ($expected && ($hash!==$expected['hash'] || $etag!==$expected['etag'] || $file->getPath()!==$expected['path'])) throw new \DomainException('source_changed');
-            if ($format === 'cbr') {
+            if ($format === 'cbr' && $directRar) {
+                $xml = $this->temps->getTemporaryFile('.xml');
+                $rarReview = RarComicInfoWriter::prepare($source,$target,$xml,$limit,$values,$receipt === null,$baseline,$roles);
+            } elseif ($format === 'cbr') {
                 $targetPath = substr($file->getPath(), 0, -3).'cbz';
                 $this->checkRename($file, $targetPath);
-                $converter = new \Symfony\Component\Process\Process(['python3', dirname(__DIR__).'/Metadata/reader/cbr_to_cbz.py',$source,$target,(string)$limit]);
+                $converter = new \Symfony\Component\Process\Process(['python3', '-B', dirname(__DIR__).'/Metadata/reader/cbr_to_cbz.py',$source,$target,(string)$limit]);
                 $converter->setTimeout(130);
                 $converter->disableOutput();
                 if ($converter->run() !== 0) throw new \DomainException('cbr_conversion_unavailable');
             } elseif ($target!==$source && !copy($source,$target)) throw new \RuntimeException('staging_failed');
             $fields=array_keys($values);
-            $review=match($format) {
+            $review=$rarReview ?? match($format) {
                 'cbz','cbr'=>ComicInfoWriter::prepare($target, $values, $receipt === null, $baseline, $roles),
                 'pdf'=>PdfMetadataWriter::prepare($target,['catalogue'=>true,'inspect'=>$receipt===null,'values'=>$values,'classifications'=>[]]),
                 'epub'=>$this->epub->prepare($target,$item,$fields),
                 'opf'=>$this->epub->prepareSidecar($target,$item,$fields)
             };
             $part=['fileId'=>(int)$file->getId(),'path'=>$file->getPath(),'name'=>$file->getName(),'etag'=>$etag,'size'=>$size,'hash'=>$hash,'review'=>$review];
+            if (isset($rarReview)) $part['directRar'] = true;
             if ($receipt!==null) {
                 if ($review['before']!==$expected['review']['before'] || $review['after']!==$expected['review']['after']) throw new \DomainException('review_changed');
                 $this->writer->retainSync($uid,$id,$receipt,['sync'=>true,'syncRun'=>$run,'catalogueEventId'=>$expected['catalogueEventId'] ?? null,'limit'=>$limit,'primaryId'=>(int)$item['fileId'],
-                    'fileId'=>$part['fileId'],'path'=>$part['path'],'conversionPath'=>$targetPath ?? null,'etag'=>$etag,'name'=>$part['name'],'sourceBytes'=>$size,
+                    'fileId'=>$part['fileId'],'path'=>$part['path'],'conversionPath'=>$targetPath ?? null,'directRar'=>isset($rarReview),'etag'=>$etag,'name'=>$part['name'],'sourceBytes'=>$size,
                     'values'=>$values,'sourceHash'=>$hash,'targetHash'=>hash_file('sha256',$target),'review'=>$review,'revision'=>$item['metadataRevision'],
                     'confirmUntil'=>time()+604800],$source,$target,$this->budget());
             }
             return $part;
-        } finally { if ($target!==$source && is_file($target)) unlink($target); if (is_file($source)) unlink($source); }
+        } finally { if (isset($xml) && is_file($xml)) unlink($xml); if ($target!==$source && is_file($target)) unlink($target); if (is_file($source)) unlink($source); }
     }
 
     private function receipt(string $run,int $id,string $format): string {
@@ -204,7 +210,7 @@ final class FileSyncDocuments {
     }
 
     public function execute(string $uid,string $run,int $id,array $row,bool $restore,?array &$destination=null): void {
-        if (isset($row['destinations']['cbr'])) {
+        if (isset($row['destinations']['cbr']) && empty($row['destinations']['cbr']['directRar'])) {
             $this->convert($uid,$run,$id,$row,$restore);
             return;
         }
@@ -226,7 +232,7 @@ final class FileSyncDocuments {
             $key=$this->receipt($run,$id,$format);
             $job=$this->writer->syncReceipt($uid,$key);
             $expected['catalogueEventId'] = $row['catalogueEventId'] ?? null;
-            if (!$job && !$restore) $this->stage($uid,$id,$item,$file,$format,$row['values'],$key,$expected,$run,$row['editBaseline']['authors'] ?? null,$row['creditRoles'] ?? null);
+            if (!$job && !$restore) $this->stage($uid,$id,$item,$file,$format,$row['values'],$key,$expected,$run,$row['editBaseline']['authors'] ?? null,$row['creditRoles'] ?? null,!empty($expected['directRar']));
             if ($restore && !$job) throw new \DomainException('backup_unavailable');
             if ($job && $job['status']==='applied') $this->verifyHash($uid,$expected,$format,$job['data']['targetHash']);
             $receipts[$format]=$key;
@@ -248,7 +254,9 @@ final class FileSyncDocuments {
             if (!$restore && in_array($key,$receipts,true)) $target=$this->writer->syncReceipt($uid,$key)['data']['targetHash'];
             $this->verifyHash($uid,$part,$format,$target);
         }
-        foreach ($receipts as $key) $this->writer->releaseSyncCandidate($uid,$key);
+        foreach ($receipts as $format=>$key) {
+            if (empty($row['destinations'][$format]['directRar'])) $this->writer->releaseSyncCandidate($uid,$key);
+        }
     }
 
     private function checkRename(File $file,string $path): void {
@@ -307,7 +315,7 @@ final class FileSyncDocuments {
         $part['path'] = $target;
         $this->verifyHash($uid,$part,'cbr',$desired);
         $fresh = $this->writer->writableFile($uid,$part['fileId']);
-        $extension = $restore ? 'cbr' : 'cbz';
+        $extension = $restore ? strtolower(pathinfo($original, PATHINFO_EXTENSION)) : 'cbz';
         $path = rtrim(dirname($item['cachedPath']),'/').'/'.basename($target);
         $this->db->executeStatement('UPDATE *PREFIX*library_files SET cached_path=?,extension=?,mime_type=?,size=?,mtime=?,etag=?,updated_at=? WHERE user_id=? AND file_id=?',
             [$path,$extension,$fresh->getMimeType(),$fresh->getSize(),$fresh->getMTime(),$fresh->getEtag(),time(),$uid,$part['fileId']]);
