@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.2-rc.1
+
+- File a selection into existing or new author folders, including shelves arranged by surname initial.
+- Queue approved moves, continue working in the same catalogue results, and follow progress from Moves.
+
 ## 0.6.1 — stable release
 
 - Search by title, author or across the catalogue. Exact titles rank first, quoted phrases match in order, and common accent and punctuation variants match.

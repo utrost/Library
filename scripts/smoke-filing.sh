@@ -28,3 +28,39 @@ occ files_external:option "$mount_id" readonly true
 docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 "$container" php /tmp/filing.php | tee "$LIBRARY_LISTS_WORK_DIR/transfers.log"
 PLAYWRIGHT_HTML_OUTPUT_DIR="$LIBRARY_LISTS_WORK_DIR/report" npx playwright test tests/gui/details/filing.spec.ts \
   --project=desktop-chromium --project=mobile-chromium --output="$LIBRARY_LISTS_WORK_DIR/results"
+
+fixture() { docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 "$container" php /tmp/filing.php "$@"; }
+worker_class='OCA\Library\BackgroundJob\QueuedWorkerJob'
+worker() { occ background-job:worker --interval 1 --stop_after 8s "$worker_class"; }
+check_worker() {
+  fixture worker-check "$1" | python3 -c '
+import json, sys
+result = json.load(sys.stdin)
+assert result["state"] == "finished", result
+timing = result["timing"]
+pickup = timing["startedAt"] - timing["queuedAt"]
+transfer = timing["finishedAt"] - timing["startedAt"]
+assert 0 <= pickup and 0 <= transfer, result
+if sys.argv[1] != "cron-fallback": assert pickup <= 6000, result
+print(f"filing_worker={sys.argv[1]} pickup_ms={pickup} transfer_ms={transfer}")' "$2"
+}
+# Register the job class before starting multiple workers. Nextcloud's first
+# registration inserts a unique row, which can race on a fresh instance.
+occ background-job:worker --once "$worker_class" >"$LIBRARY_LISTS_WORK_DIR/worker-register.log" 2>&1
+job=$(fixture worker-prepare)
+worker >"$LIBRARY_LISTS_WORK_DIR/worker-first.log" 2>&1 & first=$!
+worker >"$LIBRARY_LISTS_WORK_DIR/worker-concurrent.log" 2>&1 & concurrent=$!
+fixture worker-confirm "$job" >/dev/null
+wait "$first"
+wait "$concurrent"
+check_worker "$job" concurrent
+
+job=$(fixture worker-prepare)
+fixture worker-confirm "$job" >/dev/null
+worker >"$LIBRARY_LISTS_WORK_DIR/worker-restarted.log" 2>&1
+check_worker "$job" restart
+
+job=$(fixture worker-prepare)
+fixture worker-confirm "$job" >/dev/null
+docker exec -u www-data "$container" php -f /var/www/html/cron.php >"$LIBRARY_LISTS_WORK_DIR/worker-cron.log" 2>&1
+check_worker "$job" cron-fallback
