@@ -17,7 +17,7 @@ enableAutoUnmount(afterEach)
 // current disclosure menu. Links added since then are tested separately.
 function existingNavigationItems(wrapper) {
   const items = wrapper.findAllComponents(NcAppNavigationItem)
-    .filter(item => !['Series', 'Subjects', 'Shared libraries', 'Statistics'].includes(item.props('name')))
+    .filter(item => !['Series', 'Subjects', 'Shared libraries', 'Statistics', 'Moves'].includes(item.props('name')))
   const tools = wrapper.findAll('.library-navigation-tools nav a')
   const badge = wrapper.find('.library-navigation-tools-count')
   const count = badge.exists() ? badge.text() : ''
@@ -1319,6 +1319,22 @@ describe('Library catalogue Vue app', () => {
       const destinations = existingNavigationItems(wrapper)
       expect(destinations[3].props('active')).toBe(true)
       expect(destinations[0].props('active')).toBe(false)
+    } finally { window.history.replaceState({}, '', '/') }
+  })
+
+  it('links to Moves and marks it active when opened directly', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => [] }))
+    vi.stubGlobal('fetch', fetchMock)
+    const catalogueRootUrl = '/nc/index.php/apps/library/'
+    window.history.replaceState({}, '', catalogueRootUrl + '?moves=1')
+    try {
+      const wrapper = mount(App, { props: { state: { ...state, catalogueRootUrl } } })
+      const moves = wrapper.findAllComponents(NcAppNavigationItem).find(item => item.props('name') === 'Moves')
+      expect(moves.props('href')).toBe(catalogueRootUrl + '?moves=1')
+      expect(moves.props('active')).toBe(true)
+      await flushPromises()
+      expect(wrapper.text()).toContain('No moves yet.')
+      expect(fetchMock.mock.calls.some(([url]) => url.endsWith('/filing/recent'))).toBe(true)
     } finally { window.history.replaceState({}, '', '/') }
   })
 
