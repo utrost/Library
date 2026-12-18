@@ -325,6 +325,7 @@ check($rename['rows'][0]['target'] === $renamePath.'/'.$renamedFile, 'Incorrect 
 $duplicatePreview = $renamePreview();
 $queued = step($rename, 'confirm');
 check($jobs->itemStatus($uid, [$renamedId]) === [['item'=>$renamedId, 'state'=>'queued', 'job'=>$rename['id']]], 'Catalogue move queue did not return the approved book');
+check($jobs->itemStatus($uid, [$renamedId, ...range(1_000_000, 1_000_498)])[0]['state'] === 'queued', 'Filing status does not support a full 500-item catalogue page');
 check($jobs->itemStatus('someone-else', [$renamedId]) === [], 'Filing status leaked to another account');
 try { step($duplicatePreview, 'confirm'); throw new RuntimeException('An overlapping preview was approved'); }
 catch (DomainException $error) { check($error->getMessage() === 'Another move is in progress', 'Unexpected overlapping-preview response'); }
