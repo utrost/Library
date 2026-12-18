@@ -45,6 +45,45 @@ final class FilingJobs {
         return $jobs;
     }
 
+    private function eligibleItems(string $uid, array $ids): array {
+        $eligible = [];
+        foreach (array_chunk($ids, 500) as $chunk) {
+            $marks = implode(',', array_fill(0, count($chunk), '?'));
+            $busy = $this->rows("SELECT DISTINCT r.item_id FROM *PREFIX*library_filing_rows r
+                JOIN *PREFIX*library_filing_jobs j ON j.id=r.job_id
+                WHERE j.user_id=? AND j.status='moving' AND r.status IN ('ready','active') AND r.item_id IN ($marks)", [$uid, ...$chunk]);
+            $excluded = array_fill_keys(array_column($busy, 'item_id'), true);
+            foreach ($chunk as $id) if (!isset($excluded[$id])) $eligible[] = $id;
+        }
+        return $eligible;
+    }
+
+    public function itemStatus(string $uid, array $ids): array {
+        if (count($ids) > 250) throw new \InvalidArgumentException();
+        foreach ($ids as $id) if (!is_int($id) || $id < 1) throw new \InvalidArgumentException();
+        if (!$ids) return [];
+        $marks = implode(',', array_fill(0, count($ids), '?'));
+        $statuses = [];
+        foreach ($this->rows("SELECT r.item_id,r.status AS row_status,j.id,j.status,j.destination
+            FROM *PREFIX*library_filing_rows r JOIN *PREFIX*library_filing_jobs j ON j.id=r.job_id
+            WHERE j.user_id=? AND r.item_id IN ($marks) AND j.status IN ('moving','paused','finished')
+            AND r.status IN ('ready','active','attention','cleanup','moved')
+            ORDER BY CASE WHEN j.status='moving' AND r.status IN ('ready','active') THEN 0 ELSE 1 END,
+                j.created_at DESC,j.id DESC", [$uid, ...$ids]) as $row) {
+            $item = (int)$row['item_id'];
+            if (isset($statuses[$item])) continue;
+            $state = match ($row['row_status']) {
+                'moved' => 'moved',
+                'cleanup' => 'cleanup',
+                'ready' => $row['status'] === 'moving' ? 'queued' : 'attention',
+                'active' => $row['status'] !== 'moving' ? 'attention' : $this->progress('moving', json_decode($row['destination'], true, 32, JSON_THROW_ON_ERROR), ['active'=>1])['state'],
+                default => 'attention',
+            };
+            $statuses[$item] = ['item'=>$item, 'state'=>$state, 'job'=>$row['id']];
+        }
+        return array_values($statuses);
+    }
+
     private function progress(string $status, array $dest, array $counts): array {
         $timing = array_intersect_key($dest, array_flip(['queuedAt','startedAt','finishedAt']));
         // A move approved before these timestamps were introduced can already be in progress.
@@ -61,17 +100,19 @@ final class FilingJobs {
         $dest['queuedAt'] = (int)floor(microtime(true) * 1000);
         unset($dest['startedAt'], $dest['finishedAt']);
         $this->markMove($id, 'moving', $dest);
-        $this->workQueue?->wake('FilingJob');
     }
-    public function preview(string $uid,callable $selection,int $rootId,string $path,string $name,string $authorLayout=''): array {
+    public function preview(string $uid,callable $selection,int $rootId,string $path,string $name,string $authorLayout='', string $rename=''): array {
         if (!in_array($authorLayout, ['', 'name', 'initial'], true) || ($authorLayout !== '' && $name !== '')) {
             throw new \DomainException('Invalid author folder layout');
         }
+        if (!in_array($rename, ['', 'destination', 'author-title-year'], true)) throw new \InvalidArgumentException();
         $dest=$this->transfer->destination($uid,$rootId,$path,$name);
+        if ($rename !== '') $dest['rename'] = $rename;
         if ($authorLayout !== '') $dest += ['multiple'=>true, 'authorLayout'=>$authorLayout];
         return $this->create($uid,$selection(),$dest);
     }
-    public function reviewedShelfPreview(string $uid, array $rows): array {
+    public function reviewedShelfPreview(string $uid, array $rows, string $rename = ''): array {
+        if (!in_array($rename, ['', 'destination', 'author-title-year'], true)) throw new \InvalidArgumentException();
         if (!$rows || count($rows) > 50) throw new \InvalidArgumentException();
         $destinations = [];
         $entries = [];
@@ -84,6 +125,7 @@ final class FilingJobs {
             if (!isset($destinations[$root])) {
                 try { $destinations[$root] = $this->transfer->destination($uid, $root, $shelf['path'], ''); }
                 catch (\DomainException $error) { $destinations[$root] = ['path'=>$shelf['path'], 'error'=>$error->getMessage()]; }
+                if ($rename !== '') $destinations[$root]['rename'] = $rename;
             }
             $entries[$id] = ['destination'=>$destinations[$root], 'decision'=>$row['decision']];
         }
@@ -100,7 +142,10 @@ final class FilingJobs {
 
     public function create(string $uid,array $ids,array $dest,array $initial=[],array $entries=[]): array {
         if (!$ids) throw new \DomainException('No books selected');
-        $ids=array_unique($ids); $job=bin2hex(random_bytes(16));
+        foreach ($ids as $id) if (!is_int($id) || $id<1) throw new \InvalidArgumentException();
+        $ids = $this->eligibleItems($uid, array_unique($ids));
+        if (!$ids) throw new \DomainException('Another move is in progress');
+        $job=bin2hex(random_bytes(16));
         $this->db->beginTransaction();
         try {
             $this->db->executeStatement('INSERT INTO *PREFIX*library_filing_jobs (id,user_id,status,created_at,destination) VALUES (?,?,?,?,?)',
@@ -108,7 +153,6 @@ final class FilingJobs {
             foreach (array_chunk($ids,100) as $chunk) {
                 $values=[];
                 foreach ($chunk as $id) {
-                    if (!is_int($id) || $id<1) throw new \InvalidArgumentException();
                     array_push($values,$job,$id,'waiting',json_encode($entries[$id] ?? $initial,JSON_THROW_ON_ERROR));
                 }
                 $this->db->executeStatement('INSERT INTO *PREFIX*library_filing_rows (job_id,item_id,status,payload) VALUES '.implode(',',array_fill(0,count($chunk),'(?,?,?,?)')),$values);
@@ -126,7 +170,7 @@ final class FilingJobs {
         foreach ($this->rows('SELECT item_id,status,payload FROM *PREFIX*library_filing_rows WHERE job_id=? ORDER BY item_id LIMIT 40 OFFSET '.(40*($page-1)),[$id]) as $r) {
             $p=json_decode($r['payload'],true,32,JSON_THROW_ON_ERROR);
             $rows[]=['id'=>(int)$r['item_id'],'status'=>$r['status'],'source'=>$p['source']??null,'title'=>$p['title']??null,
-                'target'=>$p['target']??null,'destination'=>$p['destination']['path'] ?? null,
+                'target'=>$p['target']??null,'renameSkipped'=>$p['renameSkipped']??null,'destination'=>$p['destination']['path'] ?? null,
                 'newFolder'=>($p['destination']['name'] ?? '') !== '' && ($p['destination']['id'] ?? null) === null,'gains'=>$p['gains']??[],'losses'=>$p['losses']??[],
                 'atDestination'=>isset($p['parts']['book']['dest']),'linked'=>!empty($p['linked']),
                 'staging'=>array_merge($p['parts']['book']['unverified']??[],$p['parts']['opf']['unverified']??[]),'opf'=>$p['parts']['opf']['source']['path']??null,'crossMount'=>$p['crossMount']??false,'error'=>$p['error']??null];
@@ -152,9 +196,7 @@ final class FilingJobs {
                 if ($j['status']==='preparing') $this->step($uid,$j);
             }
             elseif ($action==='confirm' && $j['status']==='review') {
-                $ready=$this->rows("SELECT item_id FROM *PREFIX*library_filing_rows WHERE job_id=? AND status='ready' LIMIT 1",[$id]);
-                if (!$ready) throw new \DomainException('No eligible books');
-                $this->queueMove($id, $j['dest']);
+                $this->approve($uid, $id, $j['dest'], false);
             } elseif ($action==='exclude' && $j['status']==='review') {
                 $this->db->executeStatement("UPDATE *PREFIX*library_filing_rows SET status='excluded' WHERE job_id=? AND item_id=? AND status='ready'",[$id,$item]);
             } elseif ($action==='cancel' && in_array($j['status'],['review','preparing','moving','paused'],true)) {
@@ -164,8 +206,7 @@ final class FilingJobs {
                 if (isset($dest['queuedAt'])) $dest['finishedAt'] = (int)floor(microtime(true) * 1000);
                 $this->markMove($id, 'finished', $dest);
             } elseif ($action==='retry' && in_array($j['status'],['finished','paused'],true)) {
-                $this->db->executeStatement("UPDATE *PREFIX*library_filing_rows SET status='active' WHERE job_id=? AND status IN ('attention','cleanup')",[$id]);
-                $this->queueMove($id, $j['dest']);
+                $this->approve($uid, $id, $j['dest'], true);
             } elseif ($action==='undo' && $j['status']==='finished') {
                 $row=$this->rows("SELECT payload FROM *PREFIX*library_filing_rows WHERE job_id=? AND item_id=? AND status='moved'",[$id,$item])[0]??null;
                 if (!$row) throw new \DomainException('Undo unavailable');
@@ -177,6 +218,40 @@ final class FilingJobs {
             return $this->show($uid,$id,$page);
         });
     }
+    private function approve(string $uid, string $id, array $dest, bool $retry): void {
+        // Approvals for different batches must agree on which one owns the book.
+        $key = 'library-filing-approve:' . $uid;
+        $this->locks->acquireLock($key, ILockingProvider::LOCK_EXCLUSIVE);
+        try {
+            $filter = $retry ? "'ready','attention','cleanup'" : "'ready'";
+            $rows = $this->rows("SELECT item_id,status,payload FROM *PREFIX*library_filing_rows WHERE job_id=? AND status IN ($filter)", [$id]);
+            if (!$rows) throw new \DomainException('No eligible books');
+            $eligible = array_fill_keys($this->eligibleItems($uid, array_map('intval', array_column($rows, 'item_id'))), true);
+            if (!$eligible) throw new \DomainException('Another move is in progress');
+            $this->db->beginTransaction();
+            try {
+                foreach ($rows as $row) {
+                    $item = (int)$row['item_id'];
+                    if (isset($eligible[$item]) && (!$retry || $row['status'] === 'ready')) continue;
+                    $payload = json_decode($row['payload'], true, 32, JSON_THROW_ON_ERROR);
+                    if (isset($eligible[$item])) $this->saveRow($id, $item, 'active', $payload);
+                    elseif ($row['status'] === 'ready') {
+                        $payload['error'] = 'Another move is in progress';
+                        $this->saveRow($id, $item, 'blocked', $payload);
+                    }
+                }
+                $this->queueMove($id, $dest);
+                $this->db->commit();
+            } catch (\Throwable $error) {
+                $this->db->rollBack();
+                throw $error;
+            }
+        } finally {
+            $this->locks->releaseLock($key, ILockingProvider::LOCK_EXCLUSIVE);
+        }
+        $this->workQueue?->wake('FilingJob');
+    }
+
     public function background(): int {
         $processed = 0;
         // Drain more than one batch per cron tick while giving other jobs a turn.
@@ -221,9 +296,11 @@ final class FilingJobs {
         $id=$j['id']; $dest=$j['dest'];
         if ($j['status']==='preparing') {
             $rows=$this->rows("SELECT item_id,payload FROM *PREFIX*library_filing_rows WHERE job_id=? AND status='waiting' ORDER BY item_id LIMIT 25",[$id]);
+            $eligible = array_fill_keys($this->eligibleItems($uid, array_map('intval', array_column($rows, 'item_id'))), true);
             foreach ($rows as $row) {
                 $item=(int)$row['item_id']; $p=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
                 try {
+                    if (!isset($eligible[$item])) throw new \DomainException('Another move is in progress');
                     if (isset($p['destination']['error'])) throw new \DomainException($p['destination']['error']);
                     $this->checkDecision($uid,$item,$p);
                     $plan=isset($dest['authorLayout'])
@@ -233,7 +310,6 @@ final class FilingJobs {
                     if (isset($p['undoParts'])) {
                         foreach ($p['undoParts'] as $kind=>$original) {
                             if (($p['parts'][$kind]['source']??null)!==$original['dest']) throw new \DomainException('Moved file changed');
-                            $p['parts'][$kind]['name']=basename($original['source']['path']);
                         }
                         if (array_keys($p['parts'])!==array_keys($p['undoParts'])) throw new \DomainException('Sidecars changed');
                     }

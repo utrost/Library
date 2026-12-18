@@ -10,7 +10,8 @@ use OCP\{IConfig, IDBConnection};
 final class FilingTransfer {
     public function __construct(private IRootFolder $files, private RootService $roots, private ItemService $items,
         private PublicationMetadataService $metadata, private IDBConnection $db, private IConfig $config,
-        private \OCP\Files\IFilenameValidator $names) {}
+        private \OCP\Files\IFilenameValidator $names, private FilingFilename $filenames,
+        private ILockingProvider $locks) {}
 
     private function home(string $uid): Folder { return $this->files->getUserFolder($uid); }
     private function path(string $uid, Node $node): string {
@@ -77,14 +78,29 @@ final class FilingTransfer {
         $mount=$folder->getMountPoint(); $original=$mount->getStorage();
         $target=ltrim(rtrim($folder->getInternalPath(),'/').'/'.$name,'/');
         $entered=false;
-        $underLock=static function(callable $write) use(&$entered,$check,$sourceParent) {
-            if ($sourceParent) $sourceParent->changeLock(ILockingProvider::LOCK_EXCLUSIVE);
-            try {
+        $underLock=function(callable $write) use(&$entered,$check,$sourceParent,$folder) {
+            if (!$sourceParent) {
                 $check();
                 $entered=true;
                 return $write();
+            }
+            // View locks ancestors of both rename paths. Discount our second shared
+            // hold on a common parent so the upgrade still rejects other requests.
+            $commonParent = str_starts_with(rtrim($folder->getPath(), '/') . '/', rtrim($sourceParent->getPath(), '/') . '/');
+            $sourceStorage = $sourceParent->getStorage();
+            $parentPath = $sourceParent->getInternalPath();
+            if ($commonParent) $sourceStorage->releaseLock($parentPath, ILockingProvider::LOCK_SHARED, $this->locks);
+            try {
+                $sourceParent->changeLock(ILockingProvider::LOCK_EXCLUSIVE);
+                try {
+                    $check();
+                    $entered=true;
+                    return $write();
+                } finally {
+                    $sourceParent->changeLock(ILockingProvider::LOCK_SHARED);
+                }
             } finally {
-                if ($sourceParent) $sourceParent->changeLock(ILockingProvider::LOCK_SHARED);
+                if ($commonParent) $sourceStorage->acquireLock($parentPath, ILockingProvider::LOCK_SHARED, $this->locks);
             }
         };
         $mount->wrapStorage(fn($path,$storage)=>new FilingStorageGuard($storage,$target,$underLock));
@@ -151,7 +167,7 @@ final class FilingTransfer {
             $name = '';
         }
         $display['destination'] = $this->destination($uid, $base['root'], $path, $name);
-        return $this->planFile($uid, $item, $display['destination'], $display);
+        return $this->planFile($uid, $item, $display['destination'], $display, $base['rename'] ?? '');
     }
 
     public function checkAuthorRoute(string $uid, int $id, string $layout, array $reviewed): void {
@@ -162,7 +178,7 @@ final class FilingTransfer {
         }
     }
 
-    private function authorRoute(string $uid, array $item, string $layout): array {
+    private function authorRoute(string $uid, array $item, string $layout, bool $forFolder = true): array {
         $author = $item['canonicalAuthors'][0] ?? [];
         $name = trim((string)($author['name'] ?? $item['authors'][0] ?? ''));
         if ($name === '' || in_array(mb_strtolower($name), ['unknown', 'unbekannt'], true)) throw new \DomainException('Author required for filing');
@@ -182,8 +198,10 @@ final class FilingTransfer {
             $route['initial'] = preg_match('/^[A-Z0-9]$/D', $initial) ? $initial : '#';
             $route['name'] = $name;
         }
-        self::name($route['name']);
-        if (!$this->names->isFilenameValid($route['name'])) throw new \DomainException('Invalid folder name');
+        if ($forFolder) {
+            self::name($route['name']);
+            if (!$this->names->isFilenameValid($route['name'])) throw new \DomainException('Invalid folder name');
+        }
         return $route;
     }
 
@@ -194,10 +212,23 @@ final class FilingTransfer {
     }
 
     public function plan(string $uid,int $id,array $d,array &$display=[]): array {
-        return $this->planFile($uid, $this->filingItem($uid, $id), $d, $display);
+        $undoNames = [];
+        foreach ($display['undoParts'] ?? [] as $kind => $part) $undoNames[$kind] = basename($part['source']['path']);
+        return $this->planFile($uid, $this->filingItem($uid, $id), $d, $display, $d['rename'] ?? '', $undoNames);
     }
 
-    private function planFile(string $uid,array $item,array $d,array &$display): array {
+    private function filenameFields(string $uid, array $item): array {
+        $author = trim((string)($item['canonicalAuthors'][0]['name'] ?? $item['authors'][0] ?? ''));
+        $authorSort = '';
+        try { $authorSort = $this->authorRoute($uid, $item, 'initial', false)['name']; }
+        catch (\DomainException) { $author = ''; }
+        $year = substr((string)($item['publicationDate'] ?? ''), 0, 4);
+        $fields = ['author'=>$author, 'authorSort'=>$authorSort, 'year'=>preg_match('/^[0-9]{4}$/D', $year) && $year !== '0000' ? $year : ''];
+        foreach (['title','subtitle','series','seriesNumber','language','genre','publisher','isbn'] as $key) $fields[$key] = trim((string)($item[$key] ?? ''));
+        return $fields;
+    }
+
+    private function planFile(string $uid,array $item,array $d,array &$display,string $rename='',array $approvedNames=[]): array {
         $display['title']=$item['title'];
         $display['source']=$item['cachedPath'];
         $display['target']=rtrim($d['path'],'/').'/'.basename($item['cachedPath']);
@@ -205,23 +236,42 @@ final class FilingTransfer {
         if (!$book instanceof File || $book->getId()!==(int)$item['fileId']) throw new \DomainException('Source changed');
         $srcRoot=(int)$this->db->executeQuery('SELECT root_id FROM *PREFIX*library_files WHERE user_id=? AND id=?',[$uid,$item['libraryFileId']])->fetchOne();
         $parent=$this->folder($uid,$srcRoot,$this->path($uid,$book->getParent()));
-        if ($this->path($uid,$parent)===$d['path']) throw new \DomainException('Already here');
-        $folder=$this->openDestination($uid,$d,false);
-        $name=$book->getName();
-        $opfName=pathinfo($name,PATHINFO_FILENAME).'.opf';
-        $standalone=strtolower(pathinfo($name,PATHINFO_EXTENSION))==='opf';
+        $sourceName = $book->getName();
+        $name = $approvedNames['book'] ?? $sourceName;
+        unset($display['renameSkipped']);
+        if ($rename !== '' && !$approvedNames) {
+            if (strtolower(pathinfo($sourceName, PATHINFO_EXTENSION)) === 'opf') {
+                $display['renameSkipped'] = 'sidecar';
+            } else {
+                $proposal = $this->filenames->plan($uid, $d, $rename, $this->filenameFields($uid, $item), $sourceName);
+                $name = $proposal['name'];
+                if ($proposal['reason'] !== null) $display['renameSkipped'] = $proposal['reason'];
+            }
+        }
+        $display['target'] = rtrim($d['path'], '/') . '/' . $name;
+        $sameFolder = $this->path($uid, $parent) === $d['path'];
+        if ($sameFolder && $sourceName === $name) throw new \DomainException('Already here');
+        $folder = $this->openDestination($uid, $d, false);
+        $opfName = $approvedNames['opf'] ?? (pathinfo($name, PATHINFO_FILENAME) . '.opf');
+        $standalone = strtolower(pathinfo($name, PATHINFO_EXTENSION)) === 'opf';
         if ($standalone && $this->otherConsumer($book)) throw new \DomainException('Shared OPF needs review');
-        $owner=$book->getOwner(); $destOwner=$folder->getOwner();
-        if ($owner instanceof \OCP\IUser && $destOwner instanceof \OCP\IUser && $owner->getUID()!==$destOwner->getUID()) {
+        $owner = $book->getOwner(); $destOwner = $folder->getOwner();
+        if ($owner instanceof \OCP\IUser && $destOwner instanceof \OCP\IUser && $owner->getUID() !== $destOwner->getUID()) {
             throw new \DomainException('Move would change file ownership');
         }
-        if ($standalone && $d['id']!==null) $this->checkOpfDestination($folder,$name);
-        if ($d['id']!==null && ($folder->nodeExists($name) || $folder->nodeExists($opfName) || $folder->nodeExists('metadata.opf'))) {
-            throw new \DomainException('Destination filename or OPF conflict');
+        $parts = [];
+        $companion = $this->companion($book);
+        if ($d['id'] !== null) {
+            $bookId = $sameFolder ? $book->getId() : null;
+            if ($standalone || $companion) $this->checkOpfDestination($folder, $standalone ? $name : $opfName, $bookId);
+            $owned = $sameFolder ? [$bookId, $companion?->getId()] : [];
+            $targets = array_unique([$name, $opfName, 'metadata.opf', pathinfo($name, PATHINFO_FILENAME) . '.opf']);
+            foreach ($targets as $target) {
+                if ($folder->nodeExists($target) && !in_array($folder->get($target)->getId(), $owned, true)) {
+                    throw new \DomainException('Destination filename or OPF conflict');
+                }
+            }
         }
-        $parts=[];
-        $companion=$this->companion($book);
-        if ($companion && $d['id']!==null) $this->checkOpfDestination($folder,$opfName);
         $sourceAccess=$this->shelfRecipients($uid,$srcRoot);
         $destinationAccess=$this->shelfRecipients($uid,$d['root']);
         foreach (array_filter(['book'=>$book,'opf'=>$companion]) as $kind=>$file) {
@@ -307,13 +357,12 @@ final class FilingTransfer {
         if (!$p['crossMount']) {
             foreach ($p['parts'] as $part) $own[]=$part['source']['id'];
         }
-        foreach (array_unique(['metadata.opf',$stem.'.opf']) as $opf) {
+        foreach (array_unique(['metadata.opf',$stem.'.opf',$p['parts']['opf']['name'] ?? $stem.'.opf']) as $opf) {
             if ($folder->nodeExists($opf) && !in_array($folder->get($opf)->getId(),$own,true)) throw new \DomainException('Destination OPF conflict');
         }
         if (empty($p['started'])) {
-            $fresh=$this->plan($uid,$id,$d);
-            foreach ($fresh['parts'] as $kind=>&$expected) $expected['name']=$p['parts'][$kind]['name'] ?? '';
-            unset($expected);
+            $display = [];
+            $fresh = $this->planFile($uid, $this->filingItem($uid, $id), $d, $display, '', array_map(static fn ($part) => $part['name'], $p['parts']));
             if ($fresh['gains']!==$p['gains'] || $fresh['losses']!==$p['losses']) throw new \DomainException('Shelf access changed');
             if ($fresh['parts']!==$p['parts'] || $fresh['fileRow']!==$p['fileRow'] || $fresh['srcRoot']!==$p['srcRoot'] || $fresh['crossMount']!==$p['crossMount']) throw new \DomainException('Book or sidecar changed');
             $p['started']=true; $checkpoint($p);
