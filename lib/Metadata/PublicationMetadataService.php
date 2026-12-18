@@ -128,7 +128,7 @@ final class PublicationMetadataService {
             if ($extension === 'pdf' || $mimeType === 'application/pdf') {
                 return (new PdfInfoMetadataExtractor())->extract($file);
             }
-            if (in_array($extension, ['cbr', 'cbz'], true) || $mimeType === 'application/comicbook+zip' || $mimeType === 'application/x-cbz') {
+            if (in_array($extension, ['cbr', 'cbz', 'rar'], true) || $mimeType === 'application/comicbook+zip' || $mimeType === 'application/x-cbz') {
                 $extractor = new CbzComicInfoMetadataExtractor();
                 $metadata = $extractor->extract($file);
                 $this->lastError = $extractor->getLastError();

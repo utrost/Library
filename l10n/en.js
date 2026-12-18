@@ -1,6 +1,10 @@
 OC.L10N.register(
     "library",
     {
+        "Update original archive": "Update original archive",
+        "The worker needs Python rarfile and UnRAR. Keep the catalogue edit or review conversion to CBZ.": "The worker needs Python rarfile and UnRAR. Keep the catalogue edit or review conversion to CBZ.",
+        "This RAR variant cannot be updated directly. Keep the catalogue edit or review conversion to CBZ.": "This RAR variant cannot be updated directly. Keep the catalogue edit or review conversion to CBZ.",
+        "The staged RAR did not pass verification.": "The staged RAR did not pass verification.",
         "Move queued": "Move queued",
         "Move needs attention": "Move needs attention",
         "Rename files when filing": "Rename files when filing",

@@ -137,7 +137,7 @@ final class LibraryScanner {
                 continue;
             }
             if (!$node->isReadable()) throw new \RuntimeException('Changed publication is no longer readable');
-            if (!$this->isSupported($node)) continue;
+            if (!$this->isSupported($node,$userId)) continue;
             if ($this->isSuppressedOpfSidecar($node)) {
                 if ($this->cleanupSuppressedOpfSidecar($userId, $rootId, $node) !== null) $indexed++;
             } else {
@@ -462,7 +462,7 @@ final class LibraryScanner {
                 continue;
             }
 
-            if (!$node instanceof File || !$this->includeInTraversal($node, $summary)) {
+            if (!$node instanceof File || !$this->includeInTraversal($node, $summary,$userId)) {
                 continue;
             }
 
@@ -528,7 +528,7 @@ final class LibraryScanner {
                         if (!$node instanceof File || $node->getId() !== $fileId || $node->getStorage()->getId() !== $storageId) {
                             throw new \RuntimeException('Source identity changed during scan');
                         }
-                        if (!$this->includeInTraversal($node, $summary)) continue;
+                        if (!$this->includeInTraversal($node, $summary,$userId,$previous !== null)) continue;
                         if (!$node->getStorage()->file_exists($node->getInternalPath())) throw new NotFoundException();
                         if (!$node->isReadable() || !$node->getStorage()->isReadable($node->getInternalPath())) {
                             throw new \OCP\Files\NotPermittedException();
@@ -740,7 +740,7 @@ final class LibraryScanner {
             try { $fingerprint = $this->metadataService->metadataInputFingerprint($node, $rootId, $localObserver, $local['localRevision'] ?? null); }
             finally { $this->metrics['fingerprintDurationMs'] += $this->clock->elapsedMs($fingerprintStarted); }
             $revision = PublicationMetadataService::PIPELINE_REVISION;
-            $isComicArchive = in_array($file['extension'], ['cbz', 'cbr', 'cb7'], true);
+            $isComicArchive = in_array($file['extension'], ['cbz', 'cbr', 'cb7', 'rar'], true);
             if ($isComicArchive) $revision .= '-comic-1';
             $warningRevision = $isComicArchive ? $revision . '-archive-2' : $revision;
             // Avoid reopening unaffected archives after the conservative ISSN change.
@@ -905,8 +905,8 @@ final class LibraryScanner {
         }
     }
 
-    private function includeInTraversal(File $file, array &$summary): bool {
-        if ($this->isSupported($file)) return true;
+    private function includeInTraversal(File $file, array &$summary, string $userId, ?bool $indexed=null): bool {
+        if ($this->isSupported($file,$userId,$indexed)) return true;
         $extension = strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION));
         if (isset($summary['unsupportedArchives']) && in_array($extension, ScanSearchQuery::ARCHIVE_EXTENSIONS, true)) {
             $summary['unsupportedArchives']++;
@@ -914,8 +914,15 @@ final class LibraryScanner {
         return false;
     }
 
-    private function isSupported(File $file): bool {
+    private function isSupported(File $file, string $userId, ?bool $indexed=null): bool {
         $mimeType = $file->getMimetype();
+        if (strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)) === 'rar') {
+            if (in_array($mimeType, ['application/vnd.comicbook-rar','application/x-cbr'], true)) return true;
+            // Preserve a recognized comic when its reader is temporarily unavailable.
+            if ($indexed ?? ($this->fileIndexService->findByFileId($userId,(int)$file->getId()) !== null)) return true;
+            $comic = (new \OCA\Library\Metadata\CbzComicInfoMetadataExtractor())->extract($file);
+            return ($comic['metadataSource'] ?? '') === 'cbr-comicinfo';
+        }
         if (in_array($mimeType, self::SUPPORTED_MIME_TYPES, true)) {
             return true;
         }
