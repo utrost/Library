@@ -23,6 +23,14 @@ const states = {
   failed: 'Failed', skipped: 'Skipped', paused: 'Paused', restored: 'Original restored',
   restore_pending: 'Restoring', restore_failed: 'Restore needs attention', recovery_required: 'Recovery required',
 }
+function syncStatus(sync) {
+  if (sync.comicCredits) {
+    if (sync.status === 'applied') return t('library', 'Embedded credits verified')
+    if (['pending','queued'].includes(sync.status)) return t('library', 'File update pending')
+    if (['conflict','unsupported','changed'].includes(sync.status)) return t('library', 'Needs review')
+  }
+  return t('library', states[sync.status] || sync.status)
+}
 async function refresh() {
   refreshing.value = true
   failed.value = false
@@ -37,7 +45,7 @@ async function refresh() {
 <template>
   <section v-if="latest.sync || latest.provider" class="library-full-details-card">
     <h2>{{ t('library', 'File write status') }}</h2>
-    <p v-if="latest.sync">{{ t('library', 'File sync') }} · {{ t('library', states[latest.sync.status] || latest.sync.status) }}
+    <p v-if="latest.sync">{{ t('library', 'File sync') }} · {{ syncStatus(latest.sync) }}
       · <time>{{ new Date(latest.sync.created * 1000).toLocaleString() }}</time> · <a :href="syncLink">{{ t('library', 'View file sync') }}</a></p>
     <p v-if="latest.provider">{{ latest.provider.provider }} · {{ fileState(latest.provider.status) }}
       · <time>{{ new Date(Number(latest.provider.created_at) / 1000).toLocaleString() }}</time> · <span v-if="latest.provider.reason">{{ fileReason(latest.provider.reason) }}</span>

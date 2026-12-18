@@ -1,4 +1,5 @@
 <script setup>
+import ComicCreditReview from './ComicCreditReview.vue'
 import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
 import { generateUrl } from '@nextcloud/router'
 import { t } from '@nextcloud/l10n'
@@ -15,6 +16,11 @@ const names={authors:'Authors (in order)',publicationDate:'Publication or cover 
   unchanged:'Already in sync',conflict:'Conflicting values or deletions',ready:'Ready',changed:'Changed since preview',
   recovery_required:'Recovery required',restore_failed:'Restore needs attention',unsupported:'Unsupported or unavailable',edit_queued:'Queued'}
 function label(key){
+  if (key === 'invalid_credit_roles') return t('library', 'Assign every catalogue author to at least one role.')
+  if (key === 'cbr_conversion_unavailable') return t('library', 'This server could not safely read and convert the CBR archive.')
+  if (key === 'conversion_shared_file') return t('library', 'This file has a direct Files share. Its shared filename cannot be converted safely.')
+  if (key === 'conversion_name_taken') return t('library', 'A file already uses the proposed name.')
+  if (key === 'conversion_read_only') return t('library', 'The source cannot be renamed in this folder.')
   if (key === 'manual_compare') return t('library', 'Comparing edited fields')
   if (key === 'fields_needed') return t('library', 'Choose fields for this earlier edit')
   if (key === 'no_writable_edits') return t('library', 'No edited fields can be written to this file')
@@ -24,6 +30,7 @@ const actions=computed(()=>{
   if(!r)return []
   const a=[['list','All file syncs'],['show','Refresh']]
   if(focusedBatch.value)return a
+  if(r.phase==='review')a.push(['cancel','Cancel'])
   if(working.value || r.paused)a.push(r.paused?['resume','Resume']:['pause','Pause'])
   if(r.phase==='complete' && r.counts.changed)a.push(['recheck','Review changed files'])
   if(r.phase==='complete' && (r.counts.recovery_required||r.counts.failed))a.push(['retry','Retry approved changes'])
@@ -46,7 +53,7 @@ async function act(action,extra={}) {
     if(!response.ok) throw Error(data.error||t('library','Request failed'))
     if(action==='list'){available.value=data.fields;history.value=data.runs}
     else run.value=data
-  }catch(e){error.value=e.message}
+  }catch(e){error.value=label(e.message)}
   finally{busy.value=false;if(!closed && working.value) timer=setTimeout(()=>act('show'),3500)}
 }
 function toggleLegacyField(item,field,on) {
@@ -106,8 +113,10 @@ onMounted(() => props.initialRun ? open(props.initialRun) : list());onBeforeUnmo
           </fieldset>
           <button :disabled="busy || !legacyFields[row.item]?.length">{{t('library', 'Sync chosen fields')}}</button>
         </form>
-        <details v-for="dest in row.destinations" :key="dest.name" :open="focusItem === row.item && dest.format === initialFormat || undefined"><summary>{{ dest.format === 'cbz' ? dest.name + ' · ComicInfo.xml' : dest.name }}</summary>
-          <label v-if="run.phase==='review' && !focusedBatch && row.status==='conflict' && dest.differs">
+        <details v-for="dest in row.destinations" :key="dest.name" :open="dest.needsRoles || dest.format === 'cbr' || focusItem === row.item && dest.format === initialFormat || undefined"><summary>{{ dest.format === 'cbz' ? dest.name + ' · ComicInfo.xml' : dest.name }}</summary>
+          <p v-if="dest.format === 'cbr'">{{ t('library', 'CBR requires conversion. Approving replaces this file with {name} and keeps a recovery backup.', { name: dest.name.replace(/\.cbr$/i, '.cbz') }) }}</p>
+          <ComicCreditReview v-if="dest.needsRoles && run.phase === 'review'" :key="run.id + row.item" :destination="dest" :authors="row.values.authors" :busy="busy" @review="roles => act('chooseCredits', { selection: { item: row.item, roles } })" />
+          <label v-if="!dest.needsRoles && run.phase==='review' && !focusedBatch && row.status==='conflict' && dest.differs">
             <input v-model="destinations" type="checkbox" :value="row.item+':'+dest.format" :disabled="busy">
             {{t('library','Approve changes to {file}',{file:dest.name})}}
           </label>

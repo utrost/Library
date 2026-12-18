@@ -21,7 +21,10 @@
         "Back to moves": "Back to moves",
         "No moves yet.": "No moves yet.",
         "{completed} moved · {attention} need attention": "{completed} moved · {attention} need attention",
-        "_Queued %n book_::_Queued %n books_": ["Queued %n book", "Queued %n books"],
+        "_Queued %n book_::_Queued %n books_": [
+            "Queued %n book",
+            "Queued %n books"
+        ],
         "File into author folders": "File into author folders",
         "Author folder layout": "Author folder layout",
         "Author name": "Author name",
@@ -2970,7 +2973,20 @@
         "Today": "Today",
         "Used": "Used",
         "Files": "Files",
-        "Comic Vine": "Comic Vine"
+        "Comic Vine": "Comic Vine",
+        "CBR requires conversion. Approving replaces this file with {name} and keeps a recovery backup.": "CBR requires conversion. Approving replaces this file with {name} and keeps a recovery backup.",
+        "The source cannot be renamed in this folder.": "The source cannot be renamed in this folder.",
+        "Assign every catalogue author to at least one role.": "Assign every catalogue author to at least one role.",
+        "Preview credit changes": "Preview credit changes",
+        "Review conversion to CBZ": "Review conversion to CBZ",
+        "A file already uses the proposed name.": "A file already uses the proposed name.",
+        "Catalogue authors": "Catalogue authors",
+        "This server could not safely read and convert the CBR archive.": "This server could not safely read and convert the CBR archive.",
+        "Review ComicInfo credits": "Review ComicInfo credits",
+        "Assign each author to a role. Separate names with semicolons.": "Assign each author to a role. Separate names with semicolons.",
+        "Embedded credits verified": "Embedded credits verified",
+        "File update pending": "File update pending",
+        "This file has a direct Files share. Its shared filename cannot be converted safely.": "This file has a direct Files share. Its shared filename cannot be converted safely."
     },
     "pluralForm": "nplurals=2; plural=(n != 1);"
 }

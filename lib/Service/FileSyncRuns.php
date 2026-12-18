@@ -13,6 +13,11 @@ final class FileSyncRuns {
     public function __construct(private IDBConnection $db,private NamingRunService $selections,
         private FileSyncDocuments $documents,private BookAccessService $access,private ILockingProvider $locks, private ?WorkerQueue $workQueue = null, private ?ChangeHistoryService $history = null) {}
 
+    /** Book details sorts same-second runs by ID. Include microseconds before the random suffix. */
+    private function newRunId(): string {
+        return sprintf('%014x', (int)(microtime(true) * 1000000)).bin2hex(random_bytes(9));
+    }
+
     private function run(string $uid,string $id): array {
         return $this->db->executeQuery('SELECT * FROM '.self::RUN.' WHERE user_id=? AND id=?',[$uid,$id])->fetchAssociative() ?: throw new \OutOfBoundsException();
     }
@@ -71,6 +76,26 @@ final class FileSyncRuns {
         });
     }
 
+    public function chooseCredits(string $uid, string $id, array $selection): void {
+        $this->exclusive($id, function () use ($uid, $id, $selection) {
+            $item = $selection['item'] ?? null;
+            $roles = $selection['roles'] ?? null;
+            if (!is_int($item) || !is_array($roles) || $this->run($uid,$id)['phase'] !== 'review') throw new \DomainException('invalid_credit_roles');
+            $json = $this->db->executeQuery('SELECT payload FROM '.self::ROW." WHERE run_id=? AND item_id=? AND status='conflict'", [$id,$item])->fetchOne();
+            if (!$json) throw new \DomainException('invalid_transition');
+            $row = json_decode($json,true,64,JSON_THROW_ON_ERROR);
+            $format = isset($row['destinations']['cbr']) ? 'cbr' : 'cbz';
+            $previous = $row['destinations'][$format] ?? null;
+            if (!$previous || !isset($row['values']['authors'])) throw new \DomainException('invalid_credit_roles');
+            $review = $this->documents->inspect($uid,$item,$row['fields'],isset($row['source']) ? $row : null,$roles);
+            if ($review['revision'] !== $row['revision'] || $previous['hash'] !== $review['destinations'][$format]['hash']
+                || $previous['fileId'] !== $review['destinations'][$format]['fileId'] || $previous['etag'] !== $review['destinations'][$format]['etag']) throw new \DomainException('source_changed');
+            $row = array_replace($row,$review,['creditRoles'=>$roles]);
+            $this->db->executeStatement('UPDATE '.self::ROW.' SET status=?,payload=?,backup_bytes=?,stage_bytes=? WHERE run_id=? AND item_id=?',
+                [$review['status'],json_encode($row,JSON_THROW_ON_ERROR),$row['bytes'],$row['stagingBytes'],$id,$item]);
+        });
+    }
+
     /** Called inside the catalogue save transaction, with the owned item locked. */
     public function queueEdit(string $uid, int $item, array $before, array $after): bool {
         $edit = $this->documents->captureEdit($uid, $item, $before, $after);
@@ -110,7 +135,7 @@ final class FileSyncRuns {
             }
         }
 
-        $id = bin2hex(random_bytes(16));
+        $id = $this->newRunId();
         $this->db->executeStatement('INSERT INTO '.self::RUN.' (id,user_id,phase,created_at,paused,reason) VALUES (?,?,?,?,0,?)', [$id, $uid, 'edit_queued', time(), '']);
         $this->insert($id, $item, 'queued', $edit);
         $this->history?->linkQueuedEdit($uid, $item, $edit, $id);
@@ -130,7 +155,7 @@ final class FileSyncRuns {
     }
 
     private function freeze(string $uid,iterable $selection,string $phase = 'previewing'): string {
-        $id=bin2hex(random_bytes(16));
+        $id=$this->newRunId();
         $this->db->beginTransaction();
         try {
             $this->db->executeStatement('INSERT INTO '.self::RUN.' (id,user_id,phase,created_at,paused,reason) VALUES (?,?,?,?,0,?)',[$id,$uid,$phase,time(),'']);
@@ -163,12 +188,14 @@ final class FileSyncRuns {
 
     public function latestForBook(string $uid, int $item): ?array {
         $row = $this->db->executeQuery(
-            'SELECT r.id,r.paused,r.created_at,s.status FROM '.self::RUN.' r JOIN '.self::ROW.' s ON s.run_id=r.id
+            'SELECT r.id,r.paused,r.created_at,s.status,s.payload FROM '.self::RUN.' r JOIN '.self::ROW.' s ON s.run_id=r.id
              WHERE r.user_id=? AND s.item_id=? ORDER BY r.created_at DESC,r.id DESC LIMIT 1',
             [$uid, $item],
         )->fetchAssociative();
         if (!$row) return null;
-        return ['id' => $row['id'], 'status' => $row['paused'] ? 'paused' : $row['status'], 'created' => (int)$row['created_at']];
+        $data = json_decode($row['payload'], true);
+        $comicCredits = isset($data['values']['authors']) && (isset($data['destinations']['cbz']) || isset($data['destinations']['cbr']) || in_array(strtolower(pathinfo($data['name'] ?? '',PATHINFO_EXTENSION)),['cbz','cbr'],true));
+        return ['comicCredits' => $comicCredits, 'id' => $row['id'], 'status' => $row['paused'] ? 'paused' : $row['status'], 'created' => (int)$row['created_at']];
     }
 
     public function recent(string $uid): array {
@@ -190,7 +217,7 @@ final class FileSyncRuns {
             foreach ($visible ? ($d['destinations']??[]) : [] as $format=>$part) {
                 $receipt=$this->documents->destinationState($uid,$id,$item,$format,$part['fileId']);
                 if ($receipt===null) continue;
-                $parts[]=$receipt+['format'=>$format,'selected'=>!isset($d['approvedFormats']) || in_array($format,$d['approvedFormats'],true),'differs'=>$part['review']['before']!==$part['review']['after'],'name'=>$part['name'],'before'=>$part['review']['before'],'after'=>$part['review']['after']];
+                $parts[]=$receipt+['format'=>$format,'selected'=>!isset($d['approvedFormats']) || in_array($format,$d['approvedFormats'],true),'differs'=>$format === 'cbr' || $part['review']['before']!==$part['review']['after'],'needsRoles'=>!empty($part['review']['needsRoles']),'name'=>$part['name'],'before'=>$part['review']['before'],'after'=>$part['review']['after']];
             }
             $view[]=['item'=>$item,'name'=>$visible ? ($d['name']??$visible['title']) : '', 'status'=>$row['status'],
                 'values'=>$visible ? ($d['values']??[]) : [],'destinations'=>$parts,'reason'=>$d['reason']??''];
@@ -207,6 +234,9 @@ final class FileSyncRuns {
             try {
                 if ($action==='pause' || $action==='resume') {
                     $this->db->executeStatement('UPDATE '.self::RUN.' SET paused=?,reason=? WHERE id=?',[(int)($action==='pause'),'',$id]);
+                } elseif ($action==='cancel' && $phase==='review') {
+                    $this->db->executeStatement('UPDATE '.self::ROW." SET status='skipped' WHERE run_id=? AND status IN ('ready','conflict','fields_needed')", [$id]);
+                    $this->phase($id,'complete');
                 } elseif ($action==='approve' && $phase==='review') {
                     $this->approveDestinations($id, $destinations);
                     $this->phase($id,'applying');
@@ -229,7 +259,7 @@ final class FileSyncRuns {
     private function approveDestinations(string $id, array $choices): void {
         $byItem = [];
         foreach ($choices as $choice) {
-            if (!is_string($choice) || !preg_match('/^([1-9][0-9]*):(epub|pdf|opf|cbz)$/D', $choice, $match)) {
+            if (!is_string($choice) || !preg_match('/^([1-9][0-9]*):(epub|pdf|opf|cbz|cbr)$/D', $choice, $match)) {
                 throw new \InvalidArgumentException('invalid_destination');
             }
             $byItem[(int)$match[1]][$match[2]] = true;
@@ -242,7 +272,7 @@ final class FileSyncRuns {
             $data = json_decode($json, true, 64, JSON_THROW_ON_ERROR);
             foreach (array_keys($formats) as $format) {
                 $part = $data['destinations'][$format] ?? null;
-                if (!$part || $part['review']['before'] === $part['review']['after']) throw new \DomainException('invalid_destination');
+                if (!$part || !empty($part['review']['needsRoles']) || ($format !== 'cbr' && $part['review']['before'] === $part['review']['after'])) throw new \DomainException('invalid_destination');
             }
             $data['approvedFormats'] = array_keys($formats);
             $this->save($id, $item, 'pending', $data);

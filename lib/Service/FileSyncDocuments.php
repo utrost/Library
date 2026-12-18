@@ -13,19 +13,20 @@ final class FileSyncDocuments {
     private const PDF_GROWTH=8388608;
     public function __construct(private BookAccessService $access,private WriteBackService $writer,
         private EpubMetadataWriter $epub,private PublicationMetadataService $metadata,private IDBConnection $db,
-        private ITempManager $temps,private IConfig $config) {}
+        private ITempManager $temps,private IConfig $config, private ?FilingTransfer $filing=null) {}
 
     private function limit(string $format): int {
-        return match($format) {'pdf'=>self::PDF_LIMIT+self::PDF_GROWTH,'cbz','epub'=>EpubMetadataWriter::MAX_BYTES,'opf'=>2097152,default=>throw new \DomainException('unsupported_format')};
+        return match($format) {'pdf'=>self::PDF_LIMIT+self::PDF_GROWTH,'cbr','cbz','epub'=>EpubMetadataWriter::MAX_BYTES,'opf'=>2097152,default=>throw new \DomainException('unsupported_format')};
     }
 
     private function layout(string $uid,int $id): array {
         $item=$this->access->require($uid,$id);
         $book=$this->writer->writableFile($uid,(int)$item['fileId']);
         $format=strtolower(pathinfo($book->getName(),PATHINFO_EXTENSION));
-        if (!in_array($format,['pdf','epub','cbz'],true)) throw new \DomainException('unsupported_format');
+        if (!in_array($format,['pdf','epub','cbz','cbr'],true)) throw new \DomainException('unsupported_format');
         if ($book->getSize()>$this->limit($format)) throw new \LengthException('file_limit');
         $files=[$format=>$book];
+        if ($format === 'cbr') return [$item,$files];
         $side=$this->metadata->findOpfSidecar($book);
         $opfNames=$this->db->executeQuery("SELECT fileid FROM *PREFIX*filecache WHERE parent=? AND LOWER(name) IN (?,?) LIMIT 2",[
             $book->getParent()->getId(),mb_strtolower(pathinfo($book->getName(),PATHINFO_FILENAME)).'.opf','metadata.opf'
@@ -101,16 +102,18 @@ final class FileSyncDocuments {
         ], $files);
     }
 
-    public function inspect(string $uid,int $id,array $fields,?array $edit=null): array {
+    public function inspect(string $uid,int $id,array $fields,?array $edit=null,?array $roles=null): array {
         [$item,$files]=$this->layout($uid,$id);
         if ($edit === null && isset($files['cbz']) && in_array('printedIssue', $fields, true) && !in_array('seriesNumber', $fields, true)) {
             $fields[] = 'seriesNumber';
         }
-        if (isset($files['cbz']) && !isset($files['opf'])) {
-            $fields = array_values(array_intersect($fields, array_keys(ComicInfoWriter::FIELDS)));
+        if ((isset($files['cbz']) || isset($files['cbr'])) && !isset($files['opf'])) {
+            $fields = array_values(array_intersect($fields, array_merge(array_keys(ComicInfoWriter::FIELDS), ['authors'])));
             if (!$fields) throw new \DomainException('no_writable_edits');
         }
-        if (in_array('authors',$fields,true) && !in_array($item['authorSyncStatus'],[0,2],true)) throw new \DomainException('authors_not_ready');
+        // A saved comic edit carries the exact author list and revision, including while its directory links are indexing.
+        $capturedComicEdit = $edit !== null && (isset($files['cbz']) || isset($files['cbr']));
+        if (!$capturedComicEdit && in_array('authors',$fields,true) && !in_array($item['authorSyncStatus'],[0,2],true)) throw new \DomainException('authors_not_ready');
         $values=array_intersect_key($this->epub->proposed($item),array_flip($fields));
         if ($edit !== null) {
             $approvedValues = array_intersect_key($edit['values'], array_flip($fields));
@@ -126,7 +129,7 @@ final class FileSyncDocuments {
             'primaryId'=>(int)$item['fileId'],'values'=>$values,'destinations'=>[],'bytes'=>0,'stagingBytes'=>0];
         $status='unchanged';
         foreach ($files as $format=>$file) {
-            $part=$this->stage($uid,$id,$item,$file,$format,$values,null,null,null);
+            $part=$this->stage($uid,$id,$item,$file,$format,$values,null,null,null,$edit['editBaseline']['authors'] ?? null,$roles);
             if ($edit !== null) {
                 $expected = $edit['source'][$format];
                 if ($part['fileId'] !== $expected['id'] || $part['path'] !== $expected['path']
@@ -141,12 +144,14 @@ final class FileSyncDocuments {
                 if ($destinationStatus==='unchanged') $destinationStatus='ready';
                 // EPUB metadata can contain an explicit empty element instead of omitting the field.
                 $hasSourceValue = array_filter($before, static fn(string $value): bool => trim($value) !== '') !== [];
+                if (in_array($field, \OCA\Library\WriteBack\ComicCredits::ROLES, true)) continue;
                 if ($after === [] || ($hasSourceValue && $before !== ($edit['editBaseline'][$field] ?? null))) $destinationStatus='conflict';
             }
+            if ($format === 'cbr' || !empty($part['review']['needsRoles'])) $destinationStatus = 'conflict';
             $part['comparison'] = $destinationStatus;
             if ($status === 'unchanged' || $destinationStatus === 'conflict') $status = $destinationStatus;
             $result['destinations'][$format]=$part;
-            if ($part['review']['before']!==$part['review']['after']) {
+            if ($format === 'cbr' || $part['review']['before']!==$part['review']['after']) {
                 $result['bytes']+=$part['size'];
                 $result['stagingBytes']=max($result['stagingBytes'],3*$part['size']+self::PDF_GROWTH);
             }
@@ -154,9 +159,9 @@ final class FileSyncDocuments {
         return ['status'=>$status]+$result;
     }
 
-    private function stage(string $uid,int $id,array $item,File $file,string $format,array $values,?string $receipt,?array $expected,?string $run): array {
+    private function stage(string $uid,int $id,array $item,File $file,string $format,array $values,?string $receipt,?array $expected,?string $run,?array $baseline=null,?array $roles=null): array {
         $source=$this->temps->getTemporaryFile('.'.$format);
-        $target=$receipt===null ? $source : $this->temps->getTemporaryFile('.'.$format);
+        $target=$receipt===null && $format!=='cbr' ? $source : $this->temps->getTemporaryFile('.'.$format);
         try {
             $size=$file->getSize();$limit=$this->limit($format);
             if ($size<0 || $size>$limit) throw new \LengthException('file_limit');
@@ -167,10 +172,17 @@ final class FileSyncDocuments {
             finally { fclose($stream);fclose($out); }
             $hash=hash_file('sha256',$source);
             if ($expected && ($hash!==$expected['hash'] || $etag!==$expected['etag'] || $file->getPath()!==$expected['path'])) throw new \DomainException('source_changed');
-            if ($target!==$source && !copy($source,$target)) throw new \RuntimeException('staging_failed');
+            if ($format === 'cbr') {
+                $targetPath = substr($file->getPath(), 0, -3).'cbz';
+                $this->checkRename($file, $targetPath);
+                $converter = new \Symfony\Component\Process\Process(['python3', dirname(__DIR__).'/Metadata/reader/cbr_to_cbz.py',$source,$target,(string)$limit]);
+                $converter->setTimeout(130);
+                $converter->disableOutput();
+                if ($converter->run() !== 0) throw new \DomainException('cbr_conversion_unavailable');
+            } elseif ($target!==$source && !copy($source,$target)) throw new \RuntimeException('staging_failed');
             $fields=array_keys($values);
             $review=match($format) {
-                'cbz'=>ComicInfoWriter::prepare($target, $values, $receipt === null),
+                'cbz','cbr'=>ComicInfoWriter::prepare($target, $values, $receipt === null, $baseline, $roles),
                 'pdf'=>PdfMetadataWriter::prepare($target,['catalogue'=>true,'inspect'=>$receipt===null,'values'=>$values,'classifications'=>[]]),
                 'epub'=>$this->epub->prepare($target,$item,$fields),
                 'opf'=>$this->epub->prepareSidecar($target,$item,$fields)
@@ -179,7 +191,7 @@ final class FileSyncDocuments {
             if ($receipt!==null) {
                 if ($review['before']!==$expected['review']['before'] || $review['after']!==$expected['review']['after']) throw new \DomainException('review_changed');
                 $this->writer->retainSync($uid,$id,$receipt,['sync'=>true,'syncRun'=>$run,'catalogueEventId'=>$expected['catalogueEventId'] ?? null,'limit'=>$limit,'primaryId'=>(int)$item['fileId'],
-                    'fileId'=>$part['fileId'],'path'=>$part['path'],'etag'=>$etag,'name'=>$part['name'],'sourceBytes'=>$size,
+                    'fileId'=>$part['fileId'],'path'=>$part['path'],'conversionPath'=>$targetPath ?? null,'etag'=>$etag,'name'=>$part['name'],'sourceBytes'=>$size,
                     'values'=>$values,'sourceHash'=>$hash,'targetHash'=>hash_file('sha256',$target),'review'=>$review,'revision'=>$item['metadataRevision'],
                     'confirmUntil'=>time()+604800],$source,$target,$this->budget());
             }
@@ -192,6 +204,10 @@ final class FileSyncDocuments {
     }
 
     public function execute(string $uid,string $run,int $id,array $row,bool $restore,?array &$destination=null): void {
+        if (isset($row['destinations']['cbr'])) {
+            $this->convert($uid,$run,$id,$row,$restore);
+            return;
+        }
         [$item,$files]=$this->layout($uid,$id);
         if (array_keys($files)!==array_keys($row['destinations']) || (int)$item['fileId']!==$row['primaryId']) throw new \DomainException('source_changed');
         if (!$restore && ($row['revision']!==$item['metadataRevision'] || array_intersect_key($this->epub->proposed($item),$row['values'])!==$row['values'])) throw new \DomainException('metadata_changed');
@@ -210,7 +226,7 @@ final class FileSyncDocuments {
             $key=$this->receipt($run,$id,$format);
             $job=$this->writer->syncReceipt($uid,$key);
             $expected['catalogueEventId'] = $row['catalogueEventId'] ?? null;
-            if (!$job && !$restore) $this->stage($uid,$id,$item,$file,$format,$row['values'],$key,$expected,$run);
+            if (!$job && !$restore) $this->stage($uid,$id,$item,$file,$format,$row['values'],$key,$expected,$run,$row['editBaseline']['authors'] ?? null,$row['creditRoles'] ?? null);
             if ($restore && !$job) throw new \DomainException('backup_unavailable');
             if ($job && $job['status']==='applied') $this->verifyHash($uid,$expected,$format,$job['data']['targetHash']);
             $receipts[$format]=$key;
@@ -233,6 +249,87 @@ final class FileSyncDocuments {
             $this->verifyHash($uid,$part,$format,$target);
         }
         foreach ($receipts as $key) $this->writer->releaseSyncCandidate($uid,$key);
+    }
+
+    private function checkRename(File $file,string $path): void {
+        $parent = $file->getParent();
+        if ($this->db->executeQuery('SELECT 1 FROM *PREFIX*share WHERE file_source=? AND item_type=?',[$file->getId(),'file'])->fetchOne()) throw new \DomainException('conversion_shared_file');
+        if ($file->getMountPoint()->getMountType() === 'shared') throw new \DomainException('conversion_read_only');
+        if (!$parent->isCreatable() || !$file->isDeletable()) throw new \DomainException('conversion_read_only');
+        if ($parent->nodeExists(basename($path))) throw new \DomainException('conversion_name_taken');
+    }
+
+    private function convert(string $uid,string $run,int $id,array $row,bool $restore): void {
+        $part = $row['destinations']['cbr'];
+        $key = $this->receipt($run,$id,'cbr');
+        $item = $this->access->require($uid,$id);
+        if ((int)$item['fileId'] !== $part['fileId']) throw new \DomainException('source_changed');
+        $file = $this->writer->writableFile($uid,$part['fileId']);
+        $original = $part['path'];
+        $converted = substr($original, 0, -3).'cbz';
+        if (!in_array($file->getPath(),[$original,$converted],true)) throw new \DomainException('source_changed');
+        $job = $this->writer->syncReceipt($uid,$key);
+        if (!$restore && ($item['metadataRevision'] !== $row['revision'] || array_intersect_key($this->epub->proposed($item),$row['values']) !== $row['values'])) {
+            if (($job['status'] ?? '') === 'preview' && $file->getPath() === $converted) {
+                $this->moveConversion($uid,$file,$original,$part['hash']);
+            }
+            throw new \DomainException('metadata_changed');
+        }
+        if (!$restore && $file->getPath() === $original && (!$job || $job['status'] === 'preview') && $file->getEtag() !== $part['etag']) throw new \DomainException('source_changed');
+        if (!$job) {
+            if ($restore || $file->getPath() !== $original) throw new \DomainException('backup_unavailable');
+            $part['catalogueEventId'] = $row['catalogueEventId'] ?? null;
+            $this->stage($uid,$id,$item,$file,'cbr',$row['values'],$key,$part,$run,$row['editBaseline']['authors'] ?? null,$row['creditRoles'] ?? null);
+            $job = $this->writer->syncReceipt($uid,$key);
+        }
+        $target = $restore ? $original : $converted;
+        $desired = $restore ? $part['hash'] : $job['data']['targetHash'];
+        $previousPath = $restore ? $converted : $original;
+        $previousHash = $restore ? $job['data']['targetHash'] : $part['hash'];
+        if ($restore && $file->getPath() === $converted && in_array($job['status'],['writing','recovery_required','restored'],true)) {
+            $this->checkRename($file,$original);
+            $out = $this->writer->apply($uid,$key,true,true);
+            if ($out['status'] !== 'restored') throw new \DomainException('recovery_required');
+            $previousHash = $part['hash'];
+        }
+        if ($file->getPath() !== $target) {
+            $this->moveConversion($uid,$file,$target,$previousHash);
+        }
+        try {
+            $result = $this->writer->apply($uid,$key,$restore,true);
+            if ($result['status'] !== ($restore ? 'restored' : 'applied')) throw new \DomainException('recovery_required');
+        } catch (\Throwable $error) {
+            // A rejected write leaves the original bytes intact. Return their original filename too.
+            $current = $this->writer->writableFile($uid,$part['fileId']);
+            if ($current->getPath() === $target) $this->moveConversion($uid,$current,$previousPath,$previousHash);
+            throw $error;
+        }
+        $part['path'] = $target;
+        $this->verifyHash($uid,$part,'cbr',$desired);
+        $fresh = $this->writer->writableFile($uid,$part['fileId']);
+        $extension = $restore ? 'cbr' : 'cbz';
+        $path = rtrim(dirname($item['cachedPath']),'/').'/'.basename($target);
+        $this->db->executeStatement('UPDATE *PREFIX*library_files SET cached_path=?,extension=?,mime_type=?,size=?,mtime=?,etag=?,updated_at=? WHERE user_id=? AND file_id=?',
+            [$path,$extension,$fresh->getMimeType(),$fresh->getSize(),$fresh->getMTime(),$fresh->getEtag(),time(),$uid,$part['fileId']]);
+        // Both retained streams are needed to recognize interrupted conversions until the receipt expires.
+    }
+
+    private function moveConversion(string $uid,File $file,string $target,string $hash): void {
+        $this->checkRename($file,$target);
+        $expected = ['fileId'=>$file->getId(), 'path'=>$file->getPath()];
+        $transfer = $this->filing ?? \OCP\Server::get(FilingTransfer::class);
+        $transfer->renameComic($file,$target,function () use ($uid,$expected,$hash) {
+            // View has locked the node for rename. Reading its storage stream avoids reacquiring that lock.
+            $node = $this->writer->writableFile($uid,$expected['fileId']);
+            if ($node->getPath() !== $expected['path']) throw new \DomainException('source_changed');
+            $stream = $node->getStorage()->fopen($node->getInternalPath(),'rb');
+            if (!is_resource($stream)) throw new \DomainException('source_unavailable');
+            try {
+                $digest = hash_init('sha256');
+                hash_update_stream($digest,$stream,$this->limit('cbr')+1);
+                if (hash_final($digest) !== $hash) throw new \DomainException('source_changed');
+            } finally { fclose($stream); }
+        });
     }
 
     private function verifyHash(string $uid,array $part,string $format,string $target): void {

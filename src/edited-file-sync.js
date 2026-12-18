@@ -5,7 +5,7 @@ import { t } from '@nextcloud/l10n'
 export function useEditedFileSync(onStarted) {
   const busy = ref(false)
   const error = ref('')
-  async function start(requestToken, { ids, filters }) {
+  async function start(requestToken, { ids, filters, fields }) {
     if (busy.value) return
     busy.value = true
     error.value = ''
@@ -13,7 +13,7 @@ export function useEditedFileSync(onStarted) {
       const response = await fetch(generateUrl('/apps/library/api/file-sync'), {
         method: 'POST', credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', requesttoken: requestToken },
-        body: JSON.stringify({ ...filters, action: 'syncEdits', selection: { ids } }),
+        body: JSON.stringify({ ...filters, action: fields ? 'preview' : 'syncEdits', selection: { ids, fields } }),
       })
       const run = await response.json()
       if (!response.ok || !run.id) throw new Error(run.error === 'empty_selection'

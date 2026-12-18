@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.2-rc.4
+
+- Sync comic author credits by ComicInfo role. Review CBR conversion to CBZ and restore the original from file sync.
+
 ## 0.6.2-rc.3
 
 - See queued and moving books in catalogue results. The catalogue refreshes when visible books finish moving.
