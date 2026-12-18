@@ -74,7 +74,7 @@ export async function start(config) {
         ? 'The PDF could not be read. It may be damaged or unavailable.' : 'The comic could not be read.'))
     let source
     try {
-        source = config.pdf ? await (await import('./pdf-reader.mjs?v=11')).openPdf(config, {error, followDestination, linkLabel:tr('Go to linked passage'),
+        source = config.pdf ? await (await import('./pdf-reader.mjs?v=12')).openPdf(config, {error, followDestination, linkLabel:tr('Go to linked passage'),
             password: (unlock, reason) => {
                 const form = el('unlock-panel'), input = el('pdf-password')
                 form.hidden = false

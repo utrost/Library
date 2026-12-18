@@ -55,7 +55,7 @@ if ($mode === 'seed') {
     $fifth = $byFile['Foto und Labor 005.pdf'];
     $hidden = $byFile['Other hidden publication.pdf'];
     foreach ([
-        $first => ['Photography', 'Darkroom photography'],
+        $first => ['Photography', 'Fotografie', 'Darkroom photography'],
         $second => ['Chemistry'],
         $third => ['Photography', 'Chemistry', 'Photographic chemistry'],
         $fourth => ['Fotografie', 'Private taxonomy marker'],
@@ -115,6 +115,9 @@ if ($mode === 'verify') {
         ['limit' => 1, 'deferTotal' => true, 'cursor' => $nextBook['previousCursor']], false);
     need(array_column($back['items'], 'id') === [$state['first']], 'Moving backward through subject results skipped the first page');
     need($catalogue->countCatalogue($uid, ['subject' => 'Photography']) === 3, 'Subject count disagrees with the canonical and alias matches');
+    need($catalogue->countCatalogue($uid, ['subject' => 'Photography', 'format' => 'pdf']) === 3,
+        'The combined format and subject count disagrees with the single-subject path');
+    need($catalogue->catalogueBrowseFormats($uid) === ['pdf'], 'Catalogue formats did not reflect the visible fixture files');
     need($catalogue->countCatalogue($uid, []) === 206
         && $catalogue->countCatalogue($uid, ['format' => 'PDF']) === 206
         && $catalogue->countCatalogue($uid, ['shelf' => 'Subject discovery fixture']) === 206, 'A common catalogue count missed visible rows');

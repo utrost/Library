@@ -11,6 +11,7 @@ use OCP\Files\NotFoundException;
 final class FixedPageSource {
     public const FORMATS = ['pdf', 'cbz', 'cbr', 'cb7'];
     public const RANGE_LIMIT = 524288;
+    private const RANGE_BATCH_LIMIT = 8;
     public const REMOTE_PDF_LIMIT = 8388608;
 
     public function __construct(private ReadingFileAccess $access, private ArchiveCoverService $archives) {}
@@ -34,12 +35,32 @@ final class FixedPageSource {
 
     /** Fetch exactly one explicit, bounded interval from the authorized edition. */
     public function range(File $file, string $range): array {
+        if (!str_starts_with($range, 'bytes=') || str_contains($range, ',')) throw new \OutOfBoundsException();
+        return $this->ranges($file, substr($range, 6));
+    }
+
+    /** Read ordered, non-overlapping intervals through one authorized descriptor. */
+    public function ranges(File $file, string $ranges): array {
         $size = (int)$file->getSize();
-        if (!self::isPdf($file) || !preg_match('/^bytes=(\d{1,12})-(\d{1,12})$/D', $range, $m)) throw new \OutOfBoundsException();
-        $start = (int)$m[1];
-        $end = (int)$m[2];
-        $length = $end - $start + 1;
-        if ($length < 1 || $length > self::RANGE_LIMIT || $end >= $size) throw new \OutOfBoundsException();
+        if (!self::isPdf($file) || strlen($ranges) > 26 * self::RANGE_BATCH_LIMIT) throw new \OutOfBoundsException();
+        $parts = explode(',', $ranges);
+        if (count($parts) > self::RANGE_BATCH_LIMIT) throw new \OutOfBoundsException();
+        $intervals = $normalized = [];
+        $previousEnd = -1;
+        $total = 0;
+        foreach ($parts as $part) {
+            if (!preg_match('/^(\d{1,12})-(\d{1,12})$/D', $part, $match)) throw new \OutOfBoundsException();
+            $start = (int)$match[1];
+            $end = (int)$match[2];
+            $length = $end - $start + 1;
+            $total += $length;
+            if ($start <= $previousEnd || $length < 1 || $total > self::RANGE_LIMIT || $end >= $size) {
+                throw new \OutOfBoundsException();
+            }
+            $intervals[] = [$start, $length];
+            $normalized[] = "$start-$end";
+            $previousEnd = $end;
+        }
         $direct = $file->getStorage()->isLocal() && !$file->isEncrypted();
         if (!$direct && $size > self::REMOTE_PDF_LIMIT) throw new \LengthException('remote-pdf');
         $stream = $file->fopen('rb');
@@ -51,18 +72,25 @@ final class FixedPageSource {
             if ($size > self::REMOTE_PDF_LIMIT && $this->archives->localDescriptorPath($handle) === null) {
                 throw new \LengthException('remote-pdf');
             }
-            if ($start && !stream_get_meta_data($handle)['seekable']) {
-                // A fresh non-seekable stream starts at zero. Only small sources reach this fallback.
-                for ($left = $start; $left > 0; $left -= strlen($skip)) {
-                    $skip = fread($handle, min(65536, $left));
-                    if ($skip === false || $skip === '') throw new \UnexpectedValueException('source');
+            $seekable = stream_get_meta_data($handle)['seekable'];
+            $bytes = '';
+            $position = 0;
+            foreach ($intervals as [$start, $length]) {
+                if (!$seekable) {
+                    // Only small sources can reach the non-seekable fallback.
+                    for ($left = $start - $position; $left > 0; $left -= strlen($skip)) {
+                        $skip = fread($handle, min(65536, $left));
+                        if ($skip === false || $skip === '') throw new \UnexpectedValueException('source');
+                    }
+                } elseif ($start !== $position && fseek($handle, $start) !== 0) {
+                    throw new \LengthException('seek');
                 }
-            } elseif ($start && fseek($handle, $start) !== 0) {
-                throw new \LengthException('seek');
+                $data = stream_get_contents($handle, $length);
+                if ($data === false || strlen($data) !== $length) throw new \UnexpectedValueException('source');
+                $bytes .= $data;
+                $position = $start + $length;
             }
-            $bytes = stream_get_contents($handle, $length);
-            if ($bytes === false || strlen($bytes) !== $length) throw new \UnexpectedValueException('source');
-            return [$bytes, "bytes $start-$end/$size"];
+            return [$bytes, 'bytes ' . implode(',', $normalized) . "/$size"];
         } finally {
             if (is_resource($native)) fclose($native);
             fclose($stream);
