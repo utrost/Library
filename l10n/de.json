@@ -1,5 +1,14 @@
 {
     "translations": {
+        "File into author folders": "In Autorenordner ablegen",
+        "Author folder layout": "Struktur der Autorenordner",
+        "Author name": "Name des Autors",
+        "Initial / Surname, Given name": "Anfangsbuchstabe / Nachname, Vorname",
+        "Uses each book’s first author. The initial layout uses existing letter folders.": "Verwendet den ersten Autor jedes Buchs. Die alphabetische Struktur nutzt vorhandene Buchstabenordner.",
+        "Author required for filing": "Zum Ablegen ist ein Autor erforderlich",
+        "Author changed after preview": "Der Autor hat sich seit der Vorschau geändert",
+        "Author initial folder unavailable": "Der Ordner für den Anfangsbuchstaben des Autors ist nicht verfügbar",
+        "Invalid author folder layout": "Ungültige Struktur für Autorenordner",
         "Book suggestions": "Buchvorschläge",
         "Everywhere": "Überall",
         "Relevance": "Relevanz",

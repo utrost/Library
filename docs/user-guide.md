@@ -22,6 +22,9 @@ For the current release status, see the [roadmap](roadmap.md). The historical re
 - In **Incoming books**, choose **Done** and the Intake shelf. Use **File reviewed books shown** or check individual books. Set a destination for each genre or change an individual book or an entire group. Preview the paths and access changes, then approve ready moves. Unassigned books stay in Intake. Genre destinations are remembered when you prepare the preview.
 - In **Shared libraries**, expand **Share multiple shelves and people**, choose shelf folders and named users, then review the combinations. The owner arranges read-only folder access in Files and the reader accepts the invitation where necessary. One confirmation grants the ready combinations. **Recheck Files access** refreshes their status. Remove individual Library grants from **People with access**. Existing Files shares have their own removal controls.
 
+
+In catalogue results, select books and choose **Selection actions → Move to shelf or folder…**. Choose the shelf or subfolder, then enable **File into author folders**. **Author name** uses one folder per first author under the selected folder. **Initial / Surname, Given name** uses the first author’s sort name or the surname from their display name and places the author folder under an existing letter folder. Preview each destination before confirming. The move reuses existing author folders, creates missing author folders, and lists books without usable authors or an available letter folder under **Needs attention**.
+
 ## Library statistics
 
 Open **Statistics** from Library Home to see a snapshot of books in your own catalogue. Opening the dashboard queues a refresh when the snapshot is over 15 minutes old. The dashboard shows when its counts were calculated. **Opened books** counts each book with a recorded open once. **Marked finished** uses the explicit reading status on the book.

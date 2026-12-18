@@ -131,9 +131,71 @@ final class FilingTransfer {
         $rows=$this->db->executeQuery("SELECT DISTINCT recipient_user_id FROM *PREFIX*library_root_shares WHERE owner_user_id=? AND root_id=? AND revoked_at IS NULL AND (access_mode='files' OR access_mode IS NULL) ORDER BY recipient_user_id",[$uid,$root]);
         try { return array_column($rows->fetchAll(),'recipient_user_id'); } finally { $rows->closeCursor(); }
     }
-    public function plan(string $uid,int $id,array $d,array &$display=[]): array {
-        $item=$this->items->findItem($uid,$id);
+    public function planByAuthor(string $uid, int $id, array $base, array &$display): array {
+        $item = $this->filingItem($uid, $id);
+        $display['title'] = $item['title'];
+        $display['source'] = $item['cachedPath'];
+        $display['authorRoute'] = $route = $this->authorRoute($uid, $item, $base['authorLayout']);
+        $parent = $this->openDestination($uid, $base, false);
+        if (isset($route['initial'])) {
+            $display['target'] = rtrim($base['path'], '/') . '/' . $route['initial'] . '/' . $route['name'] . '/' . basename($item['cachedPath']);
+            if (!$parent->nodeExists($route['initial'])) throw new \DomainException('Author initial folder unavailable');
+            $parent = $parent->get($route['initial']);
+            if (!$parent instanceof Folder) throw new \DomainException('Author initial folder unavailable');
+        }
+        $path = $this->path($uid, $parent);
+        $name = $route['name'];
+        if ($parent->nodeExists($name)) {
+            if (!$parent->get($name) instanceof Folder) throw new \DomainException('Destination already exists');
+            $path = rtrim($path, '/') . '/' . $name;
+            $name = '';
+        }
+        $display['destination'] = $this->destination($uid, $base['root'], $path, $name);
+        return $this->planFile($uid, $item, $display['destination'], $display);
+    }
+
+    public function checkAuthorRoute(string $uid, int $id, string $layout, array $reviewed): void {
+        if ($this->authorRoute($uid, $this->filingItem($uid, $id), $layout) !== $reviewed) {
+            throw new \DomainException('Author changed after preview');
+        }
+    }
+
+    private function authorRoute(string $uid, array $item, string $layout): array {
+        $author = $item['canonicalAuthors'][0] ?? [];
+        $name = trim((string)($author['name'] ?? $item['authors'][0] ?? ''));
+        if ($name === '' || in_array(mb_strtolower($name), ['unknown', 'unbekannt'], true)) throw new \DomainException('Author required for filing');
+        $route = ['authorId' => $author['id'] ?? null, 'name' => $name];
+        if ($layout === 'initial') {
+            $profile = isset($author['id']) ? $this->db->executeQuery('SELECT sort_name,family_name,given_name FROM *PREFIX*library_authors WHERE user_id=? AND id=?',
+                [$uid, $author['id']])->fetchAssociative() : [];
+            $sort = trim((string)($profile['sort_name'] ?? $name));
+            if (str_contains($sort, ',')) {
+                $name = $sort;
+            } elseif (!empty($profile['family_name']) && !empty($profile['given_name'])) {
+                $name = $profile['family_name'] . ', ' . $profile['given_name'];
+            } elseif (preg_match('/^(.+)\s+(\S+)$/uD', $name, $parts)) {
+                $name = $parts[2] . ', ' . trim($parts[1]);
+            }
+            $initial = mb_strtoupper(mb_substr(\Normalizer::normalize($name, \Normalizer::FORM_D) ?: $name, 0, 1));
+            $route['initial'] = preg_match('/^[A-Z0-9]$/D', $initial) ? $initial : '#';
+            $route['name'] = $name;
+        }
+        self::name($route['name']);
+        if (!$this->names->isFilenameValid($route['name'])) throw new \DomainException('Invalid folder name');
+        return $route;
+    }
+
+    private function filingItem(string $uid, int $id): array {
+        $item = $this->items->findItem($uid, $id);
         if (!$item || !empty($item['markedForDeletionAt'])) throw new \DomainException('Book unavailable');
+        return $item;
+    }
+
+    public function plan(string $uid,int $id,array $d,array &$display=[]): array {
+        return $this->planFile($uid, $this->filingItem($uid, $id), $d, $display);
+    }
+
+    private function planFile(string $uid,array $item,array $d,array &$display): array {
         $display['title']=$item['title'];
         $display['source']=$item['cachedPath'];
         $display['target']=rtrim($d['path'],'/').'/'.basename($item['cachedPath']);

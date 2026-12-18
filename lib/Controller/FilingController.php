@@ -22,14 +22,14 @@ final class FilingController extends Controller {
         return $rules;
     }
     #[NoAdminRequired]
-    public function action(string $command,int $rootId=0,string $path='/',string $name='',array $ids=[],string $job='',int $item=0,int $page=1): JSONResponse {
+    public function action(string $command,int $rootId=0,string $path='/',string $name='',array $ids=[],string $job='',int $item=0,int $page=1,string $authorLayout=''): JSONResponse {
         $uid=$this->session->getUser()?->getUID();
         if ($uid===null) return new JSONResponse([],404);
         try {
             $result=match ($command) {
                 'browse'=>$this->files->browse($uid,$rootId,$path),
                 'recent'=>$this->jobs->recent($uid),
-                'preview'=>$this->jobs->preview($uid,static fn()=>$ids,$rootId,$path,$name),
+                'preview'=>$this->jobs->preview($uid,static fn()=>$ids,$rootId,$path,$name,$authorLayout),
                 'reviewedPreview'=>$this->jobs->reviewedShelfPreview($uid,$this->request->getParam('rows',[])),
                 'rules'=>json_decode(\OCP\Server::get(\OCP\IConfig::class)->getUserValue($uid,'library','filing_genre_rules','{}'),true) ?: [],
                 'saveRules'=>$this->saveRules($uid),
