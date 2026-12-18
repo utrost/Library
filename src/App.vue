@@ -44,7 +44,18 @@ import FilingWorkbench from './components/FilingWorkbench.vue'
 import CurationWorkbench from './components/CurationWorkbench.vue'
 import HomeDashboard from './components/HomeDashboard.vue'
 import LibraryStatistics from './components/LibraryStatistics.vue'
-const filingOpen = ref(new URLSearchParams(window.location.search).has('filing'))
+const filingHistory = ref(new URLSearchParams(window.location.search).has('moves'))
+const filingOpen = ref(filingHistory.value || new URLSearchParams(window.location.search).has('filing'))
+const moveNotice = ref('')
+function openMoves() {
+  const url = new URL(location.href)
+  url.searchParams.set('moves', '1')
+  url.searchParams.delete('filing')
+  history.replaceState(history.state, '', url)
+  filingHistory.value = true
+  filingOpen.value = true
+  moveNotice.value = ''
+}
 function closeOcr() {
   ocrOpen.value = false
   finishCatalogueAction()
@@ -53,10 +64,23 @@ function closeOcr() {
 const reviewedFiling = ref([])
 function openReviewedFiling(rows) { reviewedFiling.value = rows; filingOpen.value = true }
 function closeFiling(refresh) {
+  if (filingHistory.value) {
+    const url = new URL(location.href)
+    url.searchParams.delete('moves')
+    history.replaceState(history.state, '', url)
+    filingHistory.value = false
+    if (!curationOpen.value && !isShelves.value) refresh = true
+    nextTick(() => document.getElementById('library-moves-navigation')?.focus())
+  }
   reviewedFiling.value = []
   filingOpen.value = false
   finishCatalogueAction()
   if (refresh) void submitFiltersAjax(null, { params: navigation.currentParams(), historyMode: 'none' })
+}
+function filingQueued(count) {
+  closeFiling(false)
+  clearSelection()
+  moveNotice.value = n('library', 'Queued %n book', 'Queued %n books', count)
 }
 const curationOpen = ref(new URLSearchParams(window.location.search).get('curation') === '1' && new URLSearchParams(window.location.search).get('metadataLookup') !== '1')
 const bulkSubjectScope = ref(null)
@@ -1126,7 +1150,7 @@ function startCatalogueAction(action) {
     case 'sync': openFileSync(); break
     case 'ocr': shelfOcr.value = false; ocrOpen.value = true; break
     case 'naming': namingRulesOpen.value = true; break
-    case 'filing': filingOpen.value = true; break
+    case 'filing': moveNotice.value = ''; filingOpen.value = true; break
   }
 }
 async function confirmEditedSync() {
@@ -2889,6 +2913,9 @@ async function toggleStar(item, event) {
           <NcAppNavigationItem v-for="destination in catalogueNavigation.slice(0, 5)" :key="destination.key" :active="!curationOpen && !batchLookupOpen && destination.active" :href="destination.href" :name="destination.name">
             <template #icon><NavigationIcon :name="destination.key" /></template>
           </NcAppNavigationItem>
+          <NcAppNavigationItem v-if="canManageCatalogue" id="library-moves-navigation" :active="filingHistory" :href="catalogueRootUrl + '?moves=1'" :name="t('library', 'Moves')" @click.prevent="openMoves">
+            <template #icon><NavigationIcon name="review" /></template>
+          </NcAppNavigationItem>
           <li class="library-navigation-group-label"><h2>{{ t('library', 'Discover') }}</h2></li>
           <NcAppNavigationItem v-for="destination in catalogueNavigation.slice(5)" :key="destination.key" :active="!curationOpen && !batchLookupOpen && destination.active" :href="destination.href" :name="destination.name">
             <template #icon><NavigationIcon :name="destination.key" /></template>
@@ -2964,6 +2991,10 @@ async function toggleStar(item, event) {
     <NcAppContent>
       <DeletionNotice />
   <div id="library-app" class="library-vue-catalogue library-app" :lang="catalogueState.language || 'en'" :dir="catalogueState.direction || 'ltr'" tabindex="-1">
+  <div v-if="moveNotice" class="library-muted">
+    <span role="status">{{ moveNotice }}</span>
+    <button type="button" @click="openMoves">{{ t('library', 'View moves') }}</button>
+  </div>
   <FileMetadataSync v-if="syncOpen" :filters="actionFilters" :ids="actionIds" :locked-scope="!!actionScope" :naming-run="syncNamingRun" :initial-run="initialSyncRun" :initial-item="syncFocusItem" :initial-format="syncFocusFormat" :request-token="requestToken" @close="closeFileSync">
     <template v-if="actionScope" #scope><CatalogueActionScope :scope="actionScope" /></template>
   </FileMetadataSync>
@@ -2973,8 +3004,8 @@ async function toggleStar(item, event) {
   <OcrWorkbench v-else-if="ocrOpen" :item-ids="actionIds" :filters="actionFilters" :locked-scope="!!actionScope" :shelf-dispatch="shelfOcr" :request-token="requestToken" @close="closeOcr">
     <template v-if="actionScope" #scope><CatalogueActionScope :scope="actionScope" /></template>
   </OcrWorkbench>
-  <FilingWorkbench v-else-if="filingOpen" :item-ids="actionIds" :filters="actionFilters" :locked-scope="!!actionScope" :reviewed="reviewedFiling" :request-token="requestToken" @close="closeFiling">
-    <template v-if="actionScope" #scope><CatalogueActionScope :scope="actionScope" /></template>
+  <FilingWorkbench v-else-if="filingOpen" :key="filingHistory" :item-ids="actionIds" :filters="actionFilters" :locked-scope="!!actionScope" :reviewed="reviewedFiling" :history-only="filingHistory" :request-token="requestToken" @close="closeFiling" @queued="filingQueued">
+    <template v-if="actionScope && !filingHistory" #scope><CatalogueActionScope :scope="actionScope" /></template>
   </FilingWorkbench>
   <CurationWorkbench v-else-if="curationOpen" :request-token="requestToken" :item-ids="actionIds" :subject-scope="bulkSubjectScope" :locked-scope="!!actionScope" :scope-summary="bulkSubjectChips" :matched-count="pagination.total" @close="closeCuration()" @lookup="openIncomingLookup" @file="openReviewedFiling" @changed="batchLookupChanged = true">
     <template v-if="actionScope" #scope><CatalogueActionScope :scope="actionScope" /></template>
