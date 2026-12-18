@@ -28,8 +28,12 @@ final class FilingJobs {
     public function recent(string $uid): array {
         return $this->rows('SELECT id,status,created_at FROM *PREFIX*library_filing_jobs WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT 50',[$uid]);
     }
-    public function preview(string $uid,callable $selection,int $rootId,string $path,string $name): array {
+    public function preview(string $uid,callable $selection,int $rootId,string $path,string $name,string $authorLayout=''): array {
+        if (!in_array($authorLayout, ['', 'name', 'initial'], true) || ($authorLayout !== '' && $name !== '')) {
+            throw new \DomainException('Invalid author folder layout');
+        }
         $dest=$this->transfer->destination($uid,$rootId,$path,$name);
+        if ($authorLayout !== '') $dest += ['multiple'=>true, 'authorLayout'=>$authorLayout];
         return $this->create($uid,$selection(),$dest);
     }
     public function reviewedShelfPreview(string $uid, array $rows): array {
@@ -87,7 +91,8 @@ final class FilingJobs {
         foreach ($this->rows('SELECT item_id,status,payload FROM *PREFIX*library_filing_rows WHERE job_id=? ORDER BY item_id LIMIT 40 OFFSET '.(40*($page-1)),[$id]) as $r) {
             $p=json_decode($r['payload'],true,32,JSON_THROW_ON_ERROR);
             $rows[]=['id'=>(int)$r['item_id'],'status'=>$r['status'],'source'=>$p['source']??null,'title'=>$p['title']??null,
-                'target'=>$p['target']??null,'destination'=>$p['destination']['path'] ?? null,'gains'=>$p['gains']??[],'losses'=>$p['losses']??[],
+                'target'=>$p['target']??null,'destination'=>$p['destination']['path'] ?? null,
+                'newFolder'=>($p['destination']['name'] ?? '') !== '' && ($p['destination']['id'] ?? null) === null,'gains'=>$p['gains']??[],'losses'=>$p['losses']??[],
                 'atDestination'=>isset($p['parts']['book']['dest']),'linked'=>!empty($p['linked']),
                 'staging'=>array_merge($p['parts']['book']['unverified']??[],$p['parts']['opf']['unverified']??[]),'opf'=>$p['parts']['opf']['source']['path']??null,'crossMount'=>$p['crossMount']??false,'error'=>$p['error']??null];
         }
@@ -185,7 +190,9 @@ final class FilingJobs {
                 try {
                     if (isset($p['destination']['error'])) throw new \DomainException($p['destination']['error']);
                     $this->checkDecision($uid,$item,$p);
-                    $plan=$this->transfer->plan($uid,$item,$p['destination'] ?? $dest,$p);
+                    $plan=isset($dest['authorLayout'])
+                        ? $this->transfer->planByAuthor($uid,$item,$dest,$p)
+                        : $this->transfer->plan($uid,$item,$p['destination'] ?? $dest,$p);
                     $p=array_merge($p,$plan);
                     if (isset($p['undoParts'])) {
                         foreach ($p['undoParts'] as $kind=>$original) {
@@ -233,8 +240,15 @@ final class FilingJobs {
             unset($p['error']);
             try {
                 $rowDest = $p['destination'] ?? $dest;
-                if (empty($p['started'])) $this->checkDecision($uid,$item,$p);
+                if (empty($p['started'])) {
+                    $this->checkDecision($uid,$item,$p);
+                    if (isset($dest['authorLayout'])) $this->transfer->checkAuthorRoute($uid,$item,$dest['authorLayout'],$p['authorRoute']);
+                }
                 $this->reserve($uid,$id,$item,$p,$rowDest);
+                if (isset($dest['authorLayout']) && $rowDest['id'] === null) {
+                    $rowDest = $this->openAuthorFolder($uid, $id, $dest, $rowDest);
+                    $p['destination'] = $rowDest;
+                }
                 $save=fn(array $plan)=>$this->saveRow($id,$item,'active',$plan);
                 $save($p);
                 $this->transfer->execute($uid,$item,$rowDest,$p,$save);
@@ -254,6 +268,22 @@ final class FilingJobs {
         }
         if (count($rows)<5) $this->status($id,'finished');
     }
+    private function openAuthorFolder(string $uid, string $job, array &$dest, array $route): array {
+        $path = $route['path'];
+        if (isset($dest['createdFolders'][$path])) {
+            $route['id'] = $dest['createdFolders'][$path];
+            $this->transfer->openDestination($uid, $route, false);
+            return $route;
+        }
+        $route['id'] = $this->transfer->openDestination($uid, $route, true)->getId();
+        // Persist the exact folder identity before any file is moved into it.
+        $updated = $dest;
+        $updated['createdFolders'][$path] = $route['id'];
+        $this->db->executeStatement('UPDATE *PREFIX*library_filing_jobs SET destination=? WHERE id=?', [json_encode($updated, JSON_THROW_ON_ERROR), $job]);
+        $dest = $updated;
+        return $route;
+    }
+
     private function release(string $id,int $item): void {
         $this->db->executeStatement('DELETE FROM *PREFIX*library_filing_paths WHERE job_id=? AND item_id=?',[$id,$item]);
     }

@@ -1,5 +1,14 @@
 {
     "translations": {
+        "File into author folders": "File into author folders",
+        "Author folder layout": "Author folder layout",
+        "Author name": "Author name",
+        "Initial / Surname, Given name": "Initial / Surname, Given name",
+        "Uses each book’s first author. The initial layout uses existing letter folders.": "Uses each book’s first author. The initial layout uses existing letter folders.",
+        "Author required for filing": "Author required for filing",
+        "Author changed after preview": "Author changed after preview",
+        "Author initial folder unavailable": "Author initial folder unavailable",
+        "Invalid author folder layout": "Invalid author folder layout",
         "Book suggestions": "Book suggestions",
         "Everywhere": "Everywhere",
         "Relevance": "Relevance",

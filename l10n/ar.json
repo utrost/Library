@@ -1,5 +1,14 @@
 {
     "translations": {
+        "File into author folders": "إيداع الكتب في مجلدات المؤلفين",
+        "Author folder layout": "بنية مجلدات المؤلفين",
+        "Author name": "اسم المؤلف",
+        "Initial / Surname, Given name": "الحرف الأول / اسم العائلة، الاسم الشخصي",
+        "Uses each book’s first author. The initial layout uses existing letter folders.": "يُستخدم المؤلف الأول لكل كتاب. ويستخدم الترتيب الأبجدي مجلدات الحروف الموجودة.",
+        "Author required for filing": "يلزم تحديد مؤلف لإيداع الكتاب",
+        "Author changed after preview": "تغيّر المؤلف بعد المعاينة",
+        "Author initial folder unavailable": "مجلد الحرف الأول لاسم المؤلف غير متاح",
+        "Invalid author folder layout": "بنية مجلدات المؤلفين غير صالحة",
         "Book suggestions": "اقتراحات الكتب",
         "Everywhere": "في كل مكان",
         "Relevance": "الصلة",

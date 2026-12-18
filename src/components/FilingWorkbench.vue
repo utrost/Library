@@ -7,6 +7,7 @@ const props = defineProps({ itemIds: Array, filters: Object, lockedScope: Boolea
 const emit = defineEmits(['close'])
 const roots = ref([]), rootId = ref(0), path = ref(''), folders = ref([]), writable = ref(false)
 const recent = ref([]), job = ref(null), createFolder = ref(false), newName = ref('')
+const fileByAuthor = ref(false), authorLayout = ref('name')
 const scope = ref(props.itemIds.length ? 'selected' : 'matching'), busy = ref(false), error = ref('')
 const rules = ref({}), overrides = ref({})
 const genreChoices = computed(() => [...new Map(props.reviewed.flatMap(row => (row.genres || []).map(genre => [genre.id, genre]))).values()])
@@ -51,6 +52,10 @@ const labels = {
   excluded:t('library','Excluded'), moved:t('library','Moved'), active:t('library','In progress'), attention:t('library','Needs attention'), cleanup:t('library','Source cleanup pending'),
 }
 const reasons = {
+  'Author required for filing': t('library','Author required for filing'),
+  'Author changed after preview': t('library','Author changed after preview'),
+  'Author initial folder unavailable': t('library','Author initial folder unavailable'),
+  'Invalid author folder layout': t('library','Invalid author folder layout'),
   'Review decision changed': t('library','Review decision changed'),
   'Action unavailable': t('library','Action unavailable'),
   'Already here': t('library','Already here'),
@@ -136,7 +141,8 @@ function setJob(result) {
 }
 function preview() {
   return run(async () => {
-    const dest = { rootId:rootId.value, path:path.value, name:createFolder.value ? newName.value : '' }
+    const dest = { rootId:rootId.value, path:path.value, name:!fileByAuthor.value && createFolder.value ? newName.value : '',
+      authorLayout:fileByAuthor.value ? authorLayout.value : '' }
     const result = scope.value === 'selected'
       ? await api('preview',{ ...dest, ids:props.itemIds })
       : await api('matchingPreview',{ ...props.filters, ...dest })
@@ -201,11 +207,23 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer) })
             <option v-for="folder in folders" :key="folder" :value="folder">{{ folder }}</option>
           </select>
         </label>
-        <label><input v-model="createFolder" type="checkbox" :disabled="!writable || busy"> {{ t('library','New folder') }}</label>
-        <label v-if="createFolder">{{ t('library','New folder name') }} <input v-model="newName" :disabled="busy"></label>
+        <label><input v-model="fileByAuthor" type="checkbox" :disabled="!writable || busy"> {{ t('library','File into author folders') }}</label>
+        <template v-if="fileByAuthor">
+          <label>{{ t('library','Author folder layout') }}
+            <select v-model="authorLayout" :disabled="busy">
+              <option value="name">{{ t('library','Author name') }}</option>
+              <option value="initial">{{ t('library','Initial / Surname, Given name') }}</option>
+            </select>
+          </label>
+          <small>{{ t('library','Uses each book’s first author. The initial layout uses existing letter folders.') }}</small>
+        </template>
+        <template v-else>
+          <label><input v-model="createFolder" type="checkbox" :disabled="!writable || busy"> {{ t('library','New folder') }}</label>
+          <label v-if="createFolder">{{ t('library','New folder name') }} <input v-model="newName" :disabled="busy"></label>
+        </template>
         <p v-if="!writable && !busy" role="status">{{ t('library','Read-only destination') }}</p>
       </template>
-      <button type="button" class="primary" :disabled="busy || !writable || (createFolder && !newName.trim())" @click="preview">{{ t('library','Preview move') }}</button>
+      <button type="button" class="primary" :disabled="busy || !writable || (!fileByAuthor && createFolder && !newName.trim())" @click="preview">{{ t('library','Preview move') }}</button>
       <details v-if="recent.length"><summary>{{ t('library','Recent moves') }}</summary><ul><li v-for="r in recent" :key="r.id"><button type="button" @click="run(async () => setJob(await api('show',{job:r.id})))">{{ new Date(r.created_at*1000).toLocaleString() }} · {{ labels[r.status] }}</button></li></ul></details>
     </template>
     <template v-else>
@@ -218,6 +236,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer) })
       <p v-if="job.error" role="alert">{{ message(job.error) }}</p>
       <section v-for="[destination, rows] in destinationsOnPage" :key="destination">
       <h4 v-if="destination">{{ destination }}</h4>
+      <p v-if="job.status === 'review' && rows.some(row => row.newFolder && row.status === 'ready')">{{ t('library','Confirming this move creates the new folder.') }}</p>
       <ul class="filing-rows"><li v-for="row in rows" :key="row.id">
         <strong>{{ row.title || '#' + row.id }}</strong> · {{ labels[row.status] }}
         <p v-if="row.source"><bdi>{{ row.source }}</bdi> → <bdi>{{ row.target }}</bdi></p>

@@ -34,13 +34,20 @@ $item=$items->findItem($uid,$id);
 $items->updateItem($uid,$id,['title'=>'Reviewed filing test'],$item['metadataRevision']);
 $list=svc(PersonalListService::class)->create($uid,'Filing '.bin2hex(random_bytes(3)),'');
 svc(PersonalListService::class)->add($uid,$list['id'],$list['revision'],[$id]);
-if (($argv[1] ?? '') === 'browser') {
+if (in_array(($argv[1] ?? ''), ['browser', 'browser-author'], true)) {
     $label = 'Filing search ' . bin2hex(random_bytes(5));
     $items->updateItem($uid,$id,['title'=>$label.' A'],$items->findItem($uid,$id)['metadataRevision']);
     $local->newFile('Other.pdf',$pdf);
     svc(LibraryScanner::class)->scan($uid,$in['id']);
     $other=(int)$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE f.root_id=? AND f.extension=? AND i.id<>?',[$in['id'],'pdf',$id])->fetchOne();
     $items->updateItem($uid,$other,['title'=>$label.' B'],$items->findItem($uid,$other)['metadataRevision']);
+    if ($argv[1] === 'browser-author') {
+        $to->newFolder('A');
+        $to->newFolder('B')->newFolder('Bell, Sam');
+        $items->updateItem($uid,$id,['authors'=>['Rowan Ash']],$items->findItem($uid,$id)['metadataRevision']);
+        $items->updateItem($uid,$other,['authors'=>['Sam Bell']],$items->findItem($uid,$other)['metadataRevision']);
+        svc(\OCA\Library\Service\AuthorStorageService::class)->advance($uid,500);
+    }
     echo json_encode(['query'=>$label,'out'=>$out['id'],'outPath'=>$out['path'],'ext'=>$ext['id']],JSON_THROW_ON_ERROR);
     exit;
 }
@@ -199,3 +206,64 @@ try {
     throw new RuntimeException('Claimed an edited destination after interrupted rename');
 } catch (DomainException $error) { check($error->getMessage()==='Moved file changed','Unexpected recovery reason'); }
 echo "filing_checkpoint=resumed_native_rename,protected_edited_destination\n";
+
+// One reviewed selection can reuse or create different author folders on another mount.
+$authorSource = $folder->newFolder('Author books');
+$authorHome = $external->newFolder('ByAuthor-' . bin2hex(random_bytes(5)));
+foreach (['A', 'B', 'C', 'D'] as $letter) $authorHome->newFolder($letter);
+$authorHome->get('B')->newFolder('Bell, Sam');
+$catalogueAuthors = [
+    'First.pdf' => ['Rowan Ash', 'Jordan Reed'],
+    'Second.pdf' => ['Rowan Ash'],
+    'Existing.pdf' => ['Sam Bell'],
+    'Collision.pdf' => ['Casey Cook'],
+    'Changed.pdf' => ['Devin Dean'],
+    'Missing.pdf' => [],
+    'Invalid.pdf' => ['Alpha/Beta'],
+    'MissingInitial.pdf' => ['January Yates'],
+];
+foreach ($catalogueAuthors as $filename => $authors) $authorSource->newFile($filename, $pdf);
+$authorRoot = svc(RootService::class)->saveRoot($uid, $home->getRelativePath($authorSource->getPath()), 'Author source', true);
+svc(LibraryScanner::class)->scan($uid, $authorRoot['id']);
+$authorIds = [];
+foreach ($catalogueAuthors as $filename => $authors) {
+    $fileId = $authorSource->get($filename)->getId();
+    $bookId = (int)$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE f.file_id=? AND i.user_id=?', [$fileId, $uid])->fetchOne();
+    check($bookId > 0, 'Missing author filing fixture');
+    $items->updateItem($uid, $bookId, ['authors'=>$authors], $items->findItem($uid,$bookId)['metadataRevision']);
+    $authorIds[$filename] = $bookId;
+}
+svc(\OCA\Library\Service\AuthorStorageService::class)->advance($uid, 500);
+$authorPath = '/' . ltrim($home->getRelativePath($authorHome->getPath()), '/');
+$plain = advance($jobs->preview($uid, fn()=>[$authorIds['Existing.pdf']], $ext['id'], $authorPath, '', 'name'));
+check($plain['rows'][0]['target'] === $authorPath.'/Sam Bell/Existing.pdf' && $plain['rows'][0]['newFolder'], 'Plain author-folder layout');
+step($plain, 'cancel');
+check(!$authorHome->nodeExists('Sam Bell'), 'Cancelling an author preview created a folder');
+$authorJob = advance($jobs->preview($uid, fn()=>array_values($authorIds), $ext['id'], $authorPath, '', 'initial'));
+$authorRows = array_column($authorJob['rows'], null, 'id');
+check(($authorJob['counts']['ready'] ?? 0) === 5 && ($authorJob['counts']['blocked'] ?? 0) === 3, 'Author preview did not isolate unavailable routes: '.json_encode($authorJob['counts']));
+check($authorRows[$authorIds['First.pdf']]['target'] === $authorPath.'/A/Ash, Rowan/First.pdf' && $authorRows[$authorIds['First.pdf']]['newFolder'], 'Preview uses first author and shows new folder');
+check($authorRows[$authorIds['Second.pdf']]['destination'] === $authorRows[$authorIds['First.pdf']]['destination'], 'Same author gets one folder');
+check(!$authorRows[$authorIds['Existing.pdf']]['newFolder'], 'Existing author folder not reused');
+check($authorRows[$authorIds['Missing.pdf']]['error'] === 'Author required for filing', 'Missing author was not explained');
+check($authorRows[$authorIds['Invalid.pdf']]['error'] === 'Invalid folder name', 'An author name introduced a path component');
+check($authorRows[$authorIds['MissingInitial.pdf']]['error'] === 'Author initial folder unavailable', 'Missing letter folder was not explained');
+check(!$authorHome->nodeExists('A/Ash, Rowan'), 'Preview created an author folder');
+$authorHome->get('C')->newFolder('Cook, Casey');
+$changedId = $authorIds['Changed.pdf'];
+$items->updateItem($uid, $changedId, ['authors'=>['Darcy Drake']], $items->findItem($uid,$changedId)['metadataRevision']);
+svc(\OCA\Library\Service\AuthorStorageService::class)->advance($uid, 500);
+$authorJob = advance(step($authorJob, 'confirm'));
+$authorRows = array_column($authorJob['rows'], null, 'id');
+check(($authorJob['counts']['moved'] ?? 0) === 3, 'Expected three author moves: '.json_encode($authorJob));
+check($authorRows[$authorIds['Collision.pdf']]['error'] === 'Destination already exists' && $authorSource->nodeExists('Collision.pdf'), 'Claimed a newly occupied author folder');
+check($authorRows[$changedId]['error'] === 'Author changed after preview' && !$authorHome->nodeExists('D/Dean, Devin') && $authorSource->nodeExists('Changed.pdf'), 'Used stale author metadata');
+foreach (['First.pdf'=>'A/Ash, Rowan', 'Second.pdf'=>'A/Ash, Rowan', 'Existing.pdf'=>'B/Bell, Sam'] as $filename=>$destination) {
+    $moved = $authorHome->get($destination.'/'.$filename);
+    check($moved->getContent() === $pdf && !$authorSource->nodeExists($filename), 'Author move did not transfer exact source bytes');
+    check($items->findItem($uid,$authorIds[$filename])['cachedPath'] === $authorPath.'/'.$destination.'/'.$filename, 'Author move lost catalogue identity');
+}
+$removed = advance(step($authorJob, 'undo', $authorIds['First.pdf']));
+check(moved($removed)['counts']['moved'] === 1 && $authorSource->get('First.pdf')->getContent() === $pdf, 'Author move could not be undone');
+check($authorHome->nodeExists('A/Ash, Rowan/Second.pdf'), 'Undo removed another book in the same author folder');
+echo "filing_author_folders=preview,cancel,existing,new,reuse,cross_mount,missing_author,invalid_name,missing_initial,race,changed_author,undo\n";
