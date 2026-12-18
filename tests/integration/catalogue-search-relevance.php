@@ -102,6 +102,11 @@ if (($argv[1] ?? '') === 'verify-cutoff') {
             }
         }
     }
+    $complete = $items->queryCatalogue($uid, ['q' => 'Cutoff', 'sort' => 'relevance'],
+        ['limit' => 150, 'deferTotal' => true], false);
+    if ($complete['total'] !== 104 || $complete['hasNext'] || count($complete['items']) !== 104) {
+        throw new RuntimeException('An incomplete title window replaced the complete catalogue result');
+    }
     echo "Bounded counts verified at 100 and 101 matches.\n";
     exit;
 }
