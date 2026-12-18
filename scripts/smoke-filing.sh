@@ -13,6 +13,8 @@ trap 'bash scripts/dev-lists-instance.sh stop; echo "Filing test output in $LIBR
 bash scripts/dev-lists-instance.sh start >"$LIBRARY_LISTS_WORK_DIR/start.log" 2>&1
 source "$LIBRARY_LISTS_WORK_DIR/$NC_VERSION.env"
 occ() { docker exec -u www-data "$container" php occ "$@"; }
+# The disposable fixture only uses local services. Skip Nextcloud's network update checks.
+occ config:system:set has_internet_connection --type=boolean --value=false >/dev/null
 occ app:enable files_external
 occ config:system:set files_external_allow_create_new_local --type=boolean --value=true
 python3 scripts/generate-mixed-publications.py "$LIBRARY_LISTS_WORK_DIR/books" 4 >/dev/null
@@ -62,5 +64,11 @@ check_worker "$job" restart
 
 job=$(fixture worker-prepare)
 fixture worker-confirm "$job" >/dev/null
-docker exec -u www-data "$container" php -f /var/www/html/cron.php >"$LIBRARY_LISTS_WORK_DIR/worker-cron.log" 2>&1
+# Regular cron can finish a pass before visiting every eligible job. Verify
+# that subsequent periodic passes still claim the same durable filing job.
+for attempt in 1 2 3; do
+  docker exec -u www-data "$container" php -f /var/www/html/cron.php -- --verbose >>"$LIBRARY_LISTS_WORK_DIR/worker-cron.log" 2>&1
+  if fixture worker-check "$job" | python3 -c 'import json,sys; sys.exit(json.load(sys.stdin)["state"] != "finished")'; then break; fi
+  sleep 2
+done
 check_worker "$job" cron-fallback
