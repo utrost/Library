@@ -44,6 +44,9 @@ assert 0 <= pickup and 0 <= transfer, result
 if sys.argv[1] != "cron-fallback": assert pickup <= 6000, result
 print(f"filing_worker={sys.argv[1]} pickup_ms={pickup} transfer_ms={transfer}")' "$2"
 }
+# Register the job class before starting multiple workers. Nextcloud's first
+# registration inserts a unique row, which can race on a fresh instance.
+occ background-job:worker --once "$worker_class" >"$LIBRARY_LISTS_WORK_DIR/worker-register.log" 2>&1
 job=$(fixture worker-prepare)
 worker >"$LIBRARY_LISTS_WORK_DIR/worker-first.log" 2>&1 & first=$!
 worker >"$LIBRARY_LISTS_WORK_DIR/worker-concurrent.log" 2>&1 & concurrent=$!
