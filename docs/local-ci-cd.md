@@ -36,3 +36,24 @@ For a stable release, run the existing NC33–35 and database compatibility scri
 ## GitHub Actions status
 
 The repository's CI and Security workflows still have automatic GitHub triggers. Local commands do not consume Actions minutes, but pushing or opening/updating a PR may still schedule hosted jobs. Do not push solely to run these checks. Disabling the hosted workflows requires separate approval because it also removes the shared security checks.
+
+## Faster Library queue pickup
+
+A Nextcloud worker limited to `OCA\Library\BackgroundJob\QueuedWorkerJob` can pick up Library’s queued moves while the normal Nextcloud cron remains available. Run it in the same Nextcloud installation with the same database, Redis file locks and external storage mounts as cron. For a Compose installation with a service named `cron`, a worker can inherit those mounts and restart after bounded runs:
+
+```yaml
+services:
+  library-worker:
+    extends:
+      service: cron
+    user: www-data
+    working_dir: /var/www/html
+    entrypoint: [php, /var/www/html/occ, --no-warnings, background-job:worker]
+    command: [--interval, '3', --stop_after, 15m, 'OCA\Library\BackgroundJob\QueuedWorkerJob']
+    restart: unless-stopped
+    stop_grace_period: 2m
+```
+
+Start the worker after verifying the installed Library build. Stop it alongside cron for an app replacement and restart it so the process loads the new code. The class also serves Library’s other on-demand jobs. It polls every three seconds while idle and runs each claim under Nextcloud and Library locks. Normal cron can take over when the worker is down.
+
+`scripts/smoke-filing.sh` measures pickup from approval to the beginning of a filing run, and transfer from that start to completion. The test exercises concurrent pickup, a restarted worker and a CLI cron fallback. The Moves API exposes the corresponding `queuedAt`, `startedAt` and `finishedAt` values in milliseconds. Use a disposable file and an empty queue to compare pickup latency across deployments.
