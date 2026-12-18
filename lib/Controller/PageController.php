@@ -37,9 +37,9 @@ use OCA\Library\Http\ReviewQueryPolicy;
 use Throwable;
 
 class PageController extends Controller {
-    private const APP_VERSION = '0.6.2-rc.3';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-6-2-rc-3-filing-status-v53';
-    public const VUE_STYLE_ASSET = 'library-vue-0-6-2-rc-3-filing-status-v53';
+    private const APP_VERSION = '0.6.2-rc.4';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-6-2-rc-4-filing-status-v53';
+    public const VUE_STYLE_ASSET = 'library-vue-0-6-2-rc-4-filing-status-v53';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -737,6 +737,7 @@ class PageController extends Controller {
             if ($action==='list') $result=['runs'=>$service->recent($uid),'fields'=>\OCA\Library\WriteBack\EpubMetadataWriter::syncFields()];
             else {
                 if ($action==='syncEdits') $id=$service->syncManualEdits($uid,$this->catalogueFiltersFromRequest(),$selection['ids'] ?? null);
+                elseif ($action==='chooseCredits') $service->chooseCredits($uid,$id,$selection);
                 elseif ($action==='chooseFields') $service->chooseFields($uid,$id,$selection);
                 elseif ($action==='preview') $id=$service->create($uid,$this->catalogueFiltersFromRequest(),$selection);
                 elseif ($action==='recheck') $id=$service->reviewChanged($uid,$id);

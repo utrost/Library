@@ -74,6 +74,12 @@ final class FilingTransfer {
         if (!$create) return $parent;
         return $this->guardedTarget($parent,$d['name'],static fn()=>null,fn()=>$parent->newFolder($d['name']));
     }
+    /** Same-folder rename under the Files source and destination locks. Keeps the file ID and shares. */
+    public function renameComic(File $source, string $target, callable $verify): File {
+        $parent = $source->getParent();
+        return $this->guardedTarget($parent, basename($target), $verify, fn() => $source->move($target));
+    }
+
     private function guardedTarget(Folder $folder,string $name,callable $check,callable $operation,?Folder $sourceParent=null): mixed {
         $mount=$folder->getMountPoint(); $original=$mount->getStorage();
         $target=ltrim(rtrim($folder->getInternalPath(),'/').'/'.$name,'/');

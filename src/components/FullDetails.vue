@@ -907,7 +907,9 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
                   <a v-if="canDownload" class="button secondary" :href="item.downloadUrl" download>{{ t('library', 'Download source') }}</a>
                   <a class="button secondary" :href="item.filesUrl">{{ t('library', 'Show in Files') }}</a>
                   <SearchableCopyLink v-if="!editingDetails" :item="item" :request-token="requestToken" :revision="ocrCopyRevision" />
-                  <SyncEditedBooks v-if="!editingDetails && item.userEdited" :ids="[Number(item.id)]" :request-token="requestToken"
+                  <SyncEditedBooks v-if="!editingDetails && item.extension?.toLowerCase() === 'cbr'" :ids="[Number(item.id)]" :fields="['authors']" :request-token="requestToken"
+                    @started="openSyncRun">{{ t('library', 'Review conversion to CBZ') }}</SyncEditedBooks>
+                  <SyncEditedBooks v-else-if="!editingDetails && item.userEdited" :ids="[Number(item.id)]" :request-token="requestToken"
                     @started="openSyncRun">{{ t('library', 'Sync this book') }}</SyncEditedBooks>
                 </fieldset>
                 <fieldset v-if="canSyncReading || nativeReaderUrl || incomingPlace"><legend>{{ t('library', 'Reading apps') }}</legend>
