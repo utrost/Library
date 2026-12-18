@@ -245,6 +245,7 @@ $catalogueAuthors = [
     'Missing.pdf' => [],
     'Invalid.pdf' => ['Alpha/Beta'],
     'MissingInitial.pdf' => ['January Yates'],
+    'Linking.pdf' => ['Tari Arden'],
 ];
 foreach ($catalogueAuthors as $filename => $authors) $authorSource->newFile($filename, $pdf);
 $authorRoot = svc(RootService::class)->saveRoot($uid, $home->getRelativePath($authorSource->getPath()), 'Author source', true);
@@ -257,8 +258,16 @@ foreach ($catalogueAuthors as $filename => $authors) {
     $items->updateItem($uid, $bookId, ['authors'=>$authors], $items->findItem($uid,$bookId)['metadataRevision']);
     $authorIds[$filename] = $bookId;
 }
-svc(\OCA\Library\Service\AuthorStorageService::class)->advance($uid, 500);
 $authorPath = '/' . ltrim($home->getRelativePath($authorHome->getPath()), '/');
+$linkingId = $authorIds['Linking.pdf'];
+check(empty($items->findItem($uid, $linkingId)['canonicalAuthors']), 'Author already linked before the regression preview');
+$linkingJob = advance($jobs->preview($uid, fn()=>[$linkingId], $ext['id'], $authorPath, '', 'initial'));
+check($linkingJob['rows'][0]['target'] === $authorPath.'/A/Arden, Tari/Linking.pdf', 'Unlinked author preview has the wrong destination');
+svc(\OCA\Library\Service\AuthorStorageService::class)->advance($uid, 500);
+check(!empty($items->findItem($uid, $linkingId)['canonicalAuthors']), 'Background author linking did not run');
+moved($linkingJob);
+check($authorHome->get('A/Arden, Tari/Linking.pdf')->getContent() === $pdf && !$authorSource->nodeExists('Linking.pdf'), 'Linking alone invalidated the reviewed author folder');
+unset($authorIds['Linking.pdf']);
 $plain = advance($jobs->preview($uid, fn()=>[$authorIds['Existing.pdf']], $ext['id'], $authorPath, '', 'name'));
 check($plain['rows'][0]['target'] === $authorPath.'/Sam Bell/Existing.pdf' && $plain['rows'][0]['newFolder'], 'Plain author-folder layout');
 step($plain, 'cancel');
@@ -290,4 +299,4 @@ foreach (['First.pdf'=>'A/Ash, Rowan', 'Second.pdf'=>'A/Ash, Rowan', 'Existing.p
 $removed = advance(step($authorJob, 'undo', $authorIds['First.pdf']));
 check(moved($removed)['counts']['moved'] === 1 && $authorSource->get('First.pdf')->getContent() === $pdf, 'Author move could not be undone');
 check($authorHome->nodeExists('A/Ash, Rowan/Second.pdf'), 'Undo removed another book in the same author folder');
-echo "filing_author_folders=preview,cancel,existing,new,reuse,cross_mount,missing_author,invalid_name,missing_initial,race,changed_author,undo\n";
+echo "filing_author_folders=preview,cancel,existing,new,reuse,cross_mount,missing_author,invalid_name,missing_initial,race,changed_author,background_author_link,undo\n";

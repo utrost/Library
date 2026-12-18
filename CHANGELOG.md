@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.2-rc.2
+
+- Keep an approved author-folder route when background author linking leaves the reviewed destination unchanged.
+
 ## 0.6.2-rc.1
 
 - File a selection into existing or new author folders, including shelves arranged by surname initial.

@@ -155,7 +155,9 @@ final class FilingTransfer {
     }
 
     public function checkAuthorRoute(string $uid, int $id, string $layout, array $reviewed): void {
-        if ($this->authorRoute($uid, $this->filingItem($uid, $id), $layout) !== $reviewed) {
+        $current = $this->authorRoute($uid, $this->filingItem($uid, $id), $layout);
+        // Background author linking can assign a canonical ID without changing the reviewed folder.
+        if ($current['name'] !== $reviewed['name'] || ($current['initial'] ?? null) !== ($reviewed['initial'] ?? null)) {
             throw new \DomainException('Author changed after preview');
         }
     }
@@ -164,7 +166,7 @@ final class FilingTransfer {
         $author = $item['canonicalAuthors'][0] ?? [];
         $name = trim((string)($author['name'] ?? $item['authors'][0] ?? ''));
         if ($name === '' || in_array(mb_strtolower($name), ['unknown', 'unbekannt'], true)) throw new \DomainException('Author required for filing');
-        $route = ['authorId' => $author['id'] ?? null, 'name' => $name];
+        $route = ['name' => $name];
         if ($layout === 'initial') {
             $profile = isset($author['id']) ? $this->db->executeQuery('SELECT sort_name,family_name,given_name FROM *PREFIX*library_authors WHERE user_id=? AND id=?',
                 [$uid, $author['id']])->fetchAssociative() : [];
