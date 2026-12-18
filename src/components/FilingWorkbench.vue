@@ -2,12 +2,13 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { generateUrl } from '@nextcloud/router'
 import { t } from '@nextcloud/l10n'
+import FilingRenameOptions from './FilingRenameOptions.vue'
 
 const props = defineProps({ itemIds: Array, filters: Object, lockedScope: Boolean, reviewed: {type:Array, default:()=>[]}, historyOnly: Boolean, requestToken: String })
 const emit = defineEmits(['close', 'queued'])
 const roots = ref([]), rootId = ref(0), path = ref(''), folders = ref([]), writable = ref(false)
 const recent = ref([]), job = ref(null), createFolder = ref(false), newName = ref('')
-const fileByAuthor = ref(false), authorLayout = ref('name')
+const fileByAuthor = ref(false), authorLayout = ref('name'), renameMode = ref('')
 const scope = ref(props.itemIds.length ? 'selected' : 'matching'), busy = ref(false), error = ref('')
 const rules = ref({}), overrides = ref({})
 const genreChoices = computed(() => [...new Map(props.reviewed.flatMap(row => (row.genres || []).map(genre => [genre.id, genre]))).values()])
@@ -30,7 +31,7 @@ function previewReviewed() {
   return run(async () => {
     const rows = props.reviewed.filter(row => target(row)).map(row => ({id:row.id, decision:row.decisionId, target:target(row)}))
     await api('saveRules',{rules:Object.fromEntries(Object.entries(rules.value).filter(([,id]) => id))})
-    setJob(await api('reviewedPreview',{rows}))
+    setJob(await api('reviewedPreview',{rows, rename:renameMode.value}))
   })
 }
 const destinationsOnPage = computed(() => {
@@ -56,6 +57,15 @@ const labels = {
   paused:t('library','Paused'), finished:t('library','Finished'), waiting:t('library','Waiting'), ready:t('library','Ready to move'),
   already:t('library','Already here'), blocked:t('library','Needs attention'), collision:t('library','Filename conflict'),
   excluded:t('library','Excluded'), moved:t('library','Moved'), active:t('library','In progress'), attention:t('library','Needs attention'), cleanup:t('library','Source cleanup pending'),
+}
+const renameNotes = {
+  author:t('library','Original filename kept because the author is missing.'),
+  title:t('library','Original filename kept because the title is missing.'),
+  year:t('library','Original filename kept because the publication year is missing.'),
+  metadata:t('library','Original filename kept because the convention requires more metadata.'),
+  pattern:t('library','Original filename kept because the destination convention cannot generate a filename. Choose the author, title and year convention to rename it.'),
+  filename:t('library','Original filename kept because the proposed name is invalid.'),
+  sidecar:t('library','Original filename kept for a standalone OPF file.'),
 }
 const reasons = {
   'Author required for filing': t('library','Author required for filing'),
@@ -150,7 +160,7 @@ function setJob(result) {
 function preview() {
   return run(async () => {
     const dest = { rootId:rootId.value, path:path.value, name:!fileByAuthor.value && createFolder.value ? newName.value : '',
-      authorLayout:fileByAuthor.value ? authorLayout.value : '' }
+      authorLayout:fileByAuthor.value ? authorLayout.value : '', rename:renameMode.value }
     const result = scope.value === 'selected'
       ? await api('preview',{ ...dest, ids:props.itemIds })
       : await api('matchingPreview',{ ...props.filters, ...dest })
@@ -162,11 +172,10 @@ function control(action,item=0,page=job.value?.page || 1) {
 }
 function confirmMove() {
   return run(async () => {
-    const count = ready.value
     const result = await api('confirm', { job:job.value.id })
     if (!result) return
     remember('')
-    emit('queued', count)
+    emit('queued', result.counts?.ready || 0, result)
   })
 }
 async function loadRecent() { recent.value = await api('recent') || recent.value }
@@ -219,6 +228,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer) })
         <label>{{ t('library','Move entire group to') }} <select :value="id" @change="books.forEach(row => overrides[row.id] = Number($event.target.value))"><option :value="0">{{ t('library','Keep in Intake') }}</option><option v-for="shelf in roots" :key="shelf.id" :value="shelf.id">{{ shelf.label || shelf.path }}</option></select></label>
         <label v-for="row in books" :key="row.id">{{ row.title }} <select :value="id" @change="overrides[row.id] = Number($event.target.value)"><option :value="0">{{ t('library','Keep in Intake') }}</option><option v-for="shelf in roots" :key="shelf.id" :value="shelf.id">{{ shelf.label || shelf.path }}</option></select></label>
       </section>
+      <FilingRenameOptions v-model="renameMode" :disabled="busy" />
       <button type="button" :disabled="busy || !reviewed.some(row => target(row))" @click="previewReviewed">{{ t('library','Preview move') }}</button>
     </section>
     <template v-else-if="!job">
@@ -257,6 +267,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer) })
           <label><input v-model="createFolder" type="checkbox" :disabled="!writable || busy"> {{ t('library','New folder') }}</label>
           <label v-if="createFolder">{{ t('library','New folder name') }} <input v-model="newName" :disabled="busy"></label>
         </template>
+        <FilingRenameOptions v-model="renameMode" :disabled="!writable || busy" />
         <p v-if="!writable && !busy" role="status">{{ t('library','Read-only destination') }}</p>
       </template>
       <button type="button" class="primary" :disabled="busy || !writable || (!fileByAuthor && createFolder && !newName.trim())" @click="preview">{{ t('library','Preview move') }}</button>
@@ -275,6 +286,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer) })
       <ul class="filing-rows"><li v-for="row in rows" :key="row.id">
         <strong>{{ row.title || '#' + row.id }}</strong> · {{ rowLabel(row.status) }}
         <p v-if="row.source"><bdi>{{ row.source }}</bdi> → <bdi>{{ row.target }}</bdi></p>
+        <p v-if="renameNotes[row.renameSkipped]">{{ renameNotes[row.renameSkipped] }}</p>
         <p v-if="row.opf">{{ t('library','Companion OPF') }} · <bdi>{{ row.opf }}</bdi></p>
         <span v-if="row.crossMount">{{ t('library','Across storage mounts') }}</span>
         <p v-if="row.gains?.length">{{ t('library','Destination shelf recipients') }} ({{ row.gains.length }}): {{ row.gains.join(', ') }}</p>

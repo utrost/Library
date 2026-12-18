@@ -37,9 +37,9 @@ use OCA\Library\Http\ReviewQueryPolicy;
 use Throwable;
 
 class PageController extends Controller {
-    private const APP_VERSION = '0.6.2-rc.2';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-6-2-rc-2-filing-moves-v52';
-    public const VUE_STYLE_ASSET = 'library-vue-0-6-2-rc-2-filing-moves-v52';
+    private const APP_VERSION = '0.6.2-rc.3';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-6-2-rc-3-filing-status-v53';
+    public const VUE_STYLE_ASSET = 'library-vue-0-6-2-rc-3-filing-status-v53';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -667,16 +667,17 @@ class PageController extends Controller {
 
     /** @return array<string, mixed> */
     #[NoAdminRequired]
-    public function previewFilteredFiling(int $rootId,string $path,string $name='',string $authorLayout=''): JSONResponse {
+    public function previewFilteredFiling(int $rootId,string $path,string $name='',string $authorLayout='', string $rename=''): JSONResponse {
         $uid = $this->userSession->getUser()?->getUID();
         if ($uid === null) return new JSONResponse([], 404);
         $filters = $this->catalogueFiltersFromRequest();
         if ($filters['tag'] !== '') $filters['taggedFileIds'] = $this->fileTagService->fileIdsForExactVisibleTag($filters['tag']);
         try {
             $jobs = $this->filingJobs ?? \OCP\Server::get(\OCA\Library\Service\FilingJobs::class);
-            $result = $jobs->preview($uid, fn() => $this->itemService->filingSelection($uid, $filters), $rootId, $path, $name, $authorLayout);
+            $result = $jobs->preview($uid, fn() => $this->itemService->filingSelection($uid, $filters), $rootId, $path, $name, $authorLayout, $rename);
             return new JSONResponse($result, 200, ['Cache-Control'=>'private, no-store']);
-        } catch (\DomainException $error) { return new JSONResponse(['error'=>$error->getMessage()], 409); }
+        } catch (\InvalidArgumentException) { return new JSONResponse(['error'=>'Invalid selection'], 400); }
+        catch (\DomainException $error) { return new JSONResponse(['error'=>$error->getMessage()], 409); }
         catch (\OCP\Files\NotPermittedException) { return new JSONResponse(['error'=>'Permission denied'], 403); }
         catch (\OCP\Files\NotFoundException) { return new JSONResponse(['error'=>'File or shelf unavailable'], 404); }
     }
@@ -1093,6 +1094,7 @@ class PageController extends Controller {
             'metadataSidecarManifestUrl' => $this->urlGenerator->linkToRoute('library.export.sidecarManifest'),
             'metadataSidecarBundleUrl' => $this->urlGenerator->linkToRoute('library.export.sidecarBundle'),
             'catalogueEndpointUrl' => $this->urlGenerator->linkToRoute('library.page.catalogue'),
+            'filingItemStatusUrl' => $this->urlGenerator->linkToRoute('library.filing.action', ['command' => 'itemStatus']),
             'publicationSuggestionsUrl' => $this->urlGenerator->linkToRoute('library.page.publicationSuggestions'),
             'creatorSuggestionsUrl' => $this->urlGenerator->linkToRoute('library.page.creatorSuggestions'),
             'publisherSuggestionsUrl' => $this->urlGenerator->linkToRoute('library.page.publisherSuggestions'),
