@@ -16,6 +16,11 @@ $uid='library-smoke';
 svc(\OCP\IUserSession::class)->setUser(svc(\OCP\IUserManager::class)->get($uid));
 $home=svc(\OCP\Files\IRootFolder::class)->getUserFolder($uid);
 $db=svc(\OCP\IDBConnection::class);
+if (($argv[1] ?? '') === 'browser-conflict') {
+    check(preg_match('~^/Filing-[a-f0-9]{10}/To$~D', $argv[2] ?? '') === 1, 'Expected a disposable destination');
+    $home->get($argv[2])->newFile('Other.pdf', 'target appeared after confirmation');
+    exit;
+}
 if (in_array($argv[1] ?? '', ['worker-confirm','worker-check'], true)) {
     $jobs = svc(FilingJobs::class);
     if ($argv[1] === 'worker-confirm') $jobs->control($uid, $argv[2], 'confirm', 0, 1);
@@ -64,11 +69,11 @@ if (in_array(($argv[1] ?? ''), ['browser', 'browser-author'], true)) {
     if ($argv[1] === 'browser-author') {
         $to->newFolder('A');
         $to->newFolder('B')->newFolder('Bell, Sam');
-        $items->updateItem($uid,$id,['authors'=>['Rowan Ash']],$items->findItem($uid,$id)['metadataRevision']);
-        $items->updateItem($uid,$other,['authors'=>['Sam Bell']],$items->findItem($uid,$other)['metadataRevision']);
+        $items->updateItem($uid,$id,['authors'=>['Rowan Ash'],'publicationDate'=>'1984'],$items->findItem($uid,$id)['metadataRevision']);
+        $items->updateItem($uid,$other,['authors'=>['Sam Bell'],'publicationDate'=>'2001'],$items->findItem($uid,$other)['metadataRevision']);
         svc(\OCA\Library\Service\AuthorStorageService::class)->advance($uid,500);
     }
-    echo json_encode(['query'=>$label,'out'=>$out['id'],'outPath'=>$out['path'],'ext'=>$ext['id']],JSON_THROW_ON_ERROR);
+    echo json_encode(['query'=>$label,'out'=>$out['id'],'outPath'=>$out['path'],'inPath'=>$in['path'],'ext'=>$ext['id']],JSON_THROW_ON_ERROR);
     exit;
 }
 $jobs=svc(FilingJobs::class); $transfer=svc(FilingTransfer::class);
@@ -300,3 +305,83 @@ $removed = advance(step($authorJob, 'undo', $authorIds['First.pdf']));
 check(moved($removed)['counts']['moved'] === 1 && $authorSource->get('First.pdf')->getContent() === $pdf, 'Author move could not be undone');
 check($authorHome->nodeExists('A/Ash, Rowan/Second.pdf'), 'Undo removed another book in the same author folder');
 echo "filing_author_folders=preview,cancel,existing,new,reuse,cross_mount,missing_author,invalid_name,missing_initial,race,changed_author,background_author_link,undo\n";
+
+// Rename through the approved move and check both the file and sidecar identities on undo.
+$renameSource = $authorSource->newFolder('Rename same folder');
+$plainSource = $renameSource->newFile('Unsorted.PDF', $pdf);
+$renameSource->newFile('metadata.opf', '<package><metadata/></package>');
+svc(LibraryScanner::class)->scan($uid, $authorRoot['id']);
+function catalogueId(string $uid, int $fileId): int {
+    global $db;
+    return (int)$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE f.file_id=? AND i.user_id=?', [$fileId, $uid])->fetchOne();
+}
+$renamedId = catalogueId($uid, $plainSource->getId());
+$items->updateItem($uid, $renamedId, ['title'=>'Pride and Prejudice', 'authors'=>['Jane Austen'], 'publicationDate'=>'1813'], $items->findItem($uid, $renamedId)['metadataRevision']);
+$renamedFile = 'Austen, Jane - Pride and Prejudice (1813).PDF';
+$renamePath = '/' . ltrim($home->getRelativePath($renameSource->getPath()), '/');
+$renamePreview = static fn () => advance($jobs->preview($uid, fn () => [$renamedId], $authorRoot['id'], $renamePath, '', '', 'author-title-year'));
+$rename = $renamePreview();
+check($rename['rows'][0]['target'] === $renamePath.'/'.$renamedFile, 'Incorrect same-folder rename or changed extension');
+$duplicatePreview = $renamePreview();
+$queued = step($rename, 'confirm');
+check($jobs->itemStatus($uid, [$renamedId]) === [['item'=>$renamedId, 'state'=>'queued', 'job'=>$rename['id']]], 'Catalogue move queue did not return the approved book');
+check($jobs->itemStatus($uid, [$renamedId, ...range(1_000_000, 1_000_498)])[0]['state'] === 'queued', 'Filing status does not support a full 500-item catalogue page');
+check($jobs->itemStatus('someone-else', [$renamedId]) === [], 'Filing status leaked to another account');
+try { step($duplicatePreview, 'confirm'); throw new RuntimeException('An overlapping preview was approved'); }
+catch (DomainException $error) { check($error->getMessage() === 'Another move is in progress', 'Unexpected overlapping-preview response'); }
+try { $renamePreview(); throw new RuntimeException('An already queued book was previewed again'); }
+catch (DomainException $error) { check($error->getMessage() === 'Another move is in progress', 'Unexpected already-queued response'); }
+$rename = advance($queued);
+check($rename['counts'] === ['moved'=>1], 'Same-folder rename with exclusive OPF failed: '.json_encode($rename));
+check($jobs->itemStatus($uid, [$renamedId])[0]['state'] === 'moved', 'Completed move unavailable to catalogue polling');
+check($renameSource->get($renamedFile)->getContent() === $pdf && $renameSource->nodeExists(pathinfo($renamedFile, PATHINFO_FILENAME).'.opf'), 'Renamed PDF or OPF missing');
+$undo = advance(step($rename, 'undo', $renamedId));
+check($undo['rows'][0]['target'] === $renamePath.'/Unsorted.PDF', 'Undo preview does not show the original filename');
+moved($undo);
+check($renameSource->nodeExists('metadata.opf') && $renameSource->nodeExists('Unsorted.PDF') && !$renameSource->nodeExists($renamedFile), 'Undo did not restore original names');
+
+// A configured filename template can omit the year. With the explicit preset, missing values keep the reviewed name.
+$withoutYear = $authorSource->newFile('NoYear.pdf', $pdf);
+svc(LibraryScanner::class)->scan($uid, $authorRoot['id']);
+$noYearId = catalogueId($uid, $withoutYear->getId());
+$items->updateItem($uid, $noYearId, ['title'=>'Emma / A Novel', 'authors'=>['Jane Austen'], 'publicationDate'=>null], $items->findItem($uid,$noYearId)['metadataRevision']);
+$savedPattern = svc(\OCA\Library\Service\InferenceFolderRuleStore::class);
+$savedPattern->save($uid, ['version'=>1,'rootId'=>$ext['id'],'folderFileId'=>$authorHome->getId(),'rootFileId'=>$external->getId(),
+    'folder'=>basename($authorPath),'recursive'=>true,'definition'=>['kind'=>'pattern','name'=>'Fixture filename','pattern'=>'%folders%/%title% -- %author%.pdf']]);
+$missingYear = advance($jobs->preview($uid, fn()=>[$noYearId], $ext['id'], $authorPath, '', '', 'author-title-year'));
+check($missingYear['rows'][0]['renameSkipped'] === 'year' && $missingYear['rows'][0]['target'] === $authorPath.'/NoYear.pdf', 'Missing year did not retain the filename');
+step($missingYear, 'cancel');
+$templated = advance($jobs->preview($uid, fn()=>[$noYearId], $ext['id'], $authorPath, '', 'initial', 'destination'));
+$resolvedName = 'Emma - A Novel -- Jane Austen.pdf';
+check($templated['rows'][0]['target'] === $authorPath.'/A/Austen, Jane/'.$resolvedName, 'Saved destination rule or filename sanitization failed: '.json_encode($templated));
+moved($templated);
+check($authorHome->get('A/Austen, Jane/'.$resolvedName)->getContent() === $pdf && !$authorSource->nodeExists('NoYear.pdf'), 'Cross-mount rename verification failed');
+check($items->findItem($uid,$noYearId)['cachedPath'] === $authorPath.'/A/Austen, Jane/'.$resolvedName, 'Cross-mount rename lost catalogue identity');
+
+// Restore an interrupted native move from its receipt, with a name distinct from the original.
+$source = $renameSource->get('Unsorted.PDF');
+$localRenameFolder = $to->newFolder('Rename resume');
+$d = $transfer->destination($uid, $out['id'], '/' . ltrim($home->getRelativePath($localRenameFolder->getPath()), '/'), '') + ['rename'=>'author-title-year'];
+$plan = $transfer->plan($uid, $renamedId, $d);
+$checkpoint = $plan;
+try {
+    $transfer->execute($uid, $renamedId, $d, $plan, static function ($next) use (&$checkpoint) {
+        if (isset($next['parts']['book']['dest'])) throw new RuntimeException('rename interrupted');
+        $checkpoint = $next;
+    });
+    throw new RuntimeException('Expected to interrupt the renamed file');
+} catch (RuntimeException $error) { check($error->getMessage() === 'rename interrupted', 'Unexpected native rename failure: '.$error->getMessage()); }
+$transfer->execute($uid, $renamedId, $d, $checkpoint, static fn()=>null);
+check($localRenameFolder->get($renamedFile)->getId() === $source->getId() && $localRenameFolder->get($renamedFile)->getContent() === $pdf, 'Rename did not resume with the original identity');
+
+// Two inputs producing the same reviewed filename are flagged before any file is moved.
+foreach (['One.pdf','Two.pdf'] as $name) $authorSource->newFile($name, $pdf);
+svc(LibraryScanner::class)->scan($uid, $authorRoot['id']);
+$collisionIds = [];
+foreach (['One.pdf','Two.pdf'] as $name) {
+    $collisionIds[] = $duplicate = catalogueId($uid, $authorSource->get($name)->getId());
+    $items->updateItem($uid, $duplicate, ['title'=>'Same name','authors'=>['Jane Austen'],'publicationDate'=>'1813'], $items->findItem($uid,$duplicate)['metadataRevision']);
+}
+$collision = advance($jobs->preview($uid, fn()=> $collisionIds, $out['id'], $out['path'], '', '', 'author-title-year'));
+check($collision['counts'] === ['collision'=>2], 'The preview did not catch duplicate generated filenames');
+echo "filing_rename=admission,status,original_opf_undo,stored_template,missing_year,cross_mount,checkpoint,collision\n";

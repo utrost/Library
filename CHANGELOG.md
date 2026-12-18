@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.2-rc.3
+
+- See queued and moving books in catalogue results. The catalogue refreshes when visible books finish moving.
+- Optionally preview and rename files using a destination convention as part of a filing move.
+
 ## 0.6.2-rc.2
 
 - Keep an approved author-folder route when background author linking leaves the reviewed destination unchanged.
