@@ -608,6 +608,20 @@ final class CatalogueQueryService {
         $boundedLiteralSearch = false;
         $candidatePage = false;
         $qb = $this->catalogueQueryBuilder($userId, $filters, $metadataReviewProjection, $boundedLiteralSearch, $candidatePage);
+        if ($candidatePage && $page === 1 && !$includeTotal && empty($pagination['cursor'])) {
+            $leading = $this->leadingTitlePage($userId, $filters, $limit, $metadataReviewProjection);
+            if ($leading !== null) {
+                return [
+                    'items' => $this->projectAccessibleRows($userId, $leading),
+                    'nextCursor' => '',
+                    'previousCursor' => '',
+                    'total' => null,
+                    'hasNext' => true,
+                    'readableLookAhead' => true,
+                    'facets' => $includeFacets ? $this->catalogueFacets($userId, $filters) : $this->emptyCatalogueFacets(),
+                ];
+            }
+        }
         // Sorting a short candidate list is cheaper than probing every title for a match.
         $names = $sort === 'relevance' ? $this->nameMatch($qb, $userId, $filters) : null;
         if ($sort === 'relevance' && !$boundedLiteralSearch && $names === null && !$this->hasTitlePhrase($userId, $query)) {
@@ -1047,6 +1061,56 @@ final class CatalogueQueryService {
         $identifiers = $this->identifiers->catalogueIdentifiers($owner, array_map('intval', array_column($rows, 'id')));
         return $this->decorateSharedMetadata($owner, array_map(fn (array $row): array =>
             $this->normalizeJoinedItemRow($row, $identifiers[(int)$row['id']] ?? []), $rows));
+    }
+
+    private function leadingTitlePage(string $uid, array $filters, int $limit, bool $reviewProjection): ?array {
+        $size = min(1500, 10 * ($limit + 1));
+        $query = trim((string)$filters['q']);
+        $scope = array_diff_key($filters, ['q' => true]);
+        $parameters = $this->db->getQueryBuilder();
+        $owner = $parameters->createNamedParameter($uid);
+        $contains = CatalogueSearch::titleContains($parameters, $query);
+        $rank = CatalogueSearch::titleRank($parameters, $query, 'mysql');
+        $result = $this->db->executeQuery(
+            "SELECT i.id FROM *PREFIX*library_items i FORCE INDEX (library_items_usr_title)
+             WHERE i.user_id=$owner AND $contains ORDER BY $rank, i.title, i.id LIMIT $size",
+            $parameters->getParameters(),
+            $parameters->getParameterTypes(),
+        );
+        try {
+            $window = array_map('intval', $result->fetchFirstColumn());
+        } finally {
+            $result->closeCursor();
+        }
+        if (count($window) <= $limit) return null;
+
+        // Literal title matches outrank names and other fields. Verify normal
+        // membership in order so a partially built index cannot widen search.
+        $ids = [];
+        foreach (array_chunk($window, self::SEARCH_GRAM_INLINE_CANDIDATE_LIMIT) as $group) {
+            $verified = $this->catalogueFilteredQueryBuilder($uid, $filters, $group);
+            $verified->select('i.id')->andWhere($verified->expr()->in('i.id', $verified->createNamedParameter($group, IQueryBuilder::PARAM_INT_ARRAY)));
+            $result = $verified->executeQuery();
+            try {
+                array_push($ids, ...array_intersect($group, $result->fetchFirstColumn()));
+            } finally {
+                $result->closeCursor();
+            }
+            if (count($ids) > $limit) break;
+        }
+        // A complete page and lookahead prove we never need a lower-ranked match.
+        if (count($ids) <= $limit) return null;
+        $ids = array_slice($ids, 0, $limit);
+        $page = $this->catalogueQueryBuilder($uid, $scope, $reviewProjection);
+        $page->andWhere($page->expr()->in('i.id', $page->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)));
+        $result = $page->executeQuery();
+        try {
+            $byId = array_column($result->fetchAllAssociative(), null, 'id');
+        } finally {
+            $result->closeCursor();
+        }
+        if (count($byId) !== $limit) return null;
+        return array_map(static fn (int $id): array => $byId[$id], $ids);
     }
 
     private function catalogueQueryBuilder(string $userId, array $filters, bool $scannerConflictProjection = false, ?bool &$boundedLiteralSearch = null, ?bool &$candidatePage = null): IQueryBuilder {

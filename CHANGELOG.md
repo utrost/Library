@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.2-rc.7
+
+- Use the indexed title matches for the first page of broad searches whenever they already fill that page in relevance order.
+
 ## 0.6.2-rc.6
 
 - Load broad catalogue search results, initial Format choices and exact single-subject totals with less database work.
