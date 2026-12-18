@@ -65,7 +65,7 @@ scripts:
     command: bash scripts/smoke-comic-vine.sh
 
   comic-credit-sync:
-    description: Review comic credit roles, convert a CBR and restore its source.
+    description: Review comic credit roles, update a RAR in place or convert to CBZ, and restore its source.
     tags: [metadata, catalogue, regression]
     file: tests/gui/integrations/comic-credit-sync.spec.ts
     command: bash scripts/smoke-comic-credits.sh

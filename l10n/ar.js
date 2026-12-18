@@ -1,6 +1,10 @@
 OC.L10N.register(
     "library",
     {
+        "Update original archive": "تحديث الأرشيف الأصلي",
+        "The worker needs Python rarfile and UnRAR. Keep the catalogue edit or review conversion to CBZ.": "تفتقر خدمة المعالجة إلى أدوات قراءة أرشيفات رار. يمكنك الاحتفاظ بتعديل الفهرس أو مراجعة التحويل إلى صيغة القصص المصورة المضغوطة.",
+        "This RAR variant cannot be updated directly. Keep the catalogue edit or review conversion to CBZ.": "تعذّر تحديث هذا النوع من أرشيفات رار مباشرة. يمكنك الاحتفاظ بتعديل الفهرس أو مراجعة التحويل إلى صيغة القصص المصورة المضغوطة.",
+        "The staged RAR did not pass verification.": "تعذّر التحقق من نسخة أرشيف رار المجهزة.",
         "Move queued": "تمت جدولة النقل",
         "Move needs attention": "النقل يتطلب المراجعة",
         "Rename files when filing": "إعادة تسمية الملفات عند إيداعها",

@@ -26,58 +26,62 @@ final class ComicInfoWriter {
                 $member = $stat['name'];
             }
             $raw = $member === null ? '<ComicInfo/>' : $zip->getFromName($member, ArchiveCoverService::MAX_METADATA_BYTES + 1);
-            $doc = new DOMDocument();
-            if (!is_string($raw) || $raw === '' || stripos($raw, '<!DOCTYPE') !== false
-                || !@$doc->loadXML($raw, LIBXML_NONET) || $doc->doctype
-                || $doc->documentElement->tagName !== 'ComicInfo' || $doc->documentElement->namespaceURI !== null) {
-                throw new \DomainException('unsupported_format');
-            }
-
-            $root = $doc->documentElement;
-            $before = $after = [];
-            foreach (array_intersect_key($values, self::FIELDS) as $field => $proposed) {
-                $tag = self::FIELDS[$field];
-                $node = null;
-                foreach ($root->childNodes as $child) {
-                    if (!$child instanceof DOMElement || $child->tagName !== $tag || $child->namespaceURI !== null) continue;
-                    if ($node || $child->childElementCount || $child->hasAttributes()) throw new ComplexMetadataException($field);
-                    $node = $child;
-                }
-                if (count($proposed) > 1) throw new ComplexMetadataException($field);
-                $before[$field] = $node ? [$node->textContent] : [];
-                $after[$field] = $proposed;
-                if ($before[$field] === $proposed || $inspect) continue;
-                if (!$proposed) {
-                    $node?->parentNode->removeChild($node);
-                } else {
-                    $node ??= $root->appendChild($doc->createElement($tag));
-                    $node->textContent = $proposed[0];
-                }
-            }
-            $needsRoles = false;
-            if (isset($values['authors'])) {
-                $credits = ComicCredits::read($root);
-                [$selected, $needsRoles] = ComicCredits::compare($credits, $values['authors'], $baseline, $roles);
-                if (!$inspect) {
-                    if ($needsRoles) throw new \DomainException('choose_credit_roles');
-                    ComicCredits::write($root, $credits, $selected);
-                }
-                $before += $credits;
-                $after += $selected;
-            }
-            $changed = $before !== $after;
-            if ($changed && !$inspect) {
-                $xml = $doc->saveXML();
-                if ($xml === false || strlen($xml) > ArchiveCoverService::MAX_METADATA_BYTES
-                    || !$zip->addFromString($member ?? 'ComicInfo.xml', $xml)) throw new \RuntimeException('staging_failed');
-            }
+            [$review, $xml] = self::prepareXml($raw, $values, $inspect, $baseline, $roles);
+            if ($xml !== null && !$zip->addFromString($member ?? 'ComicInfo.xml', $xml)) throw new \RuntimeException('staging_failed');
         } finally {
             if (!$zip->close()) throw new \RuntimeException('staging_failed');
         }
-        if ($changed && !$inspect) {
+        if ($xml !== null) {
             $verified = self::prepare($path, $values, true, $baseline, $roles);
-            if ($verified['before'] !== $after) throw new \RuntimeException('staging_failed');
+            if ($verified['before'] !== $review['after']) throw new \RuntimeException('staging_failed');
         }
-        return ['entry'=>$member ?? 'ComicInfo.xml', 'before'=>$before, 'after'=>$after, 'modified'=>$changed, 'needsRoles'=>$needsRoles];
+        return ['entry'=>$member ?? 'ComicInfo.xml'] + $review;
+    }
+
+    /** Both archive formats use the same validated XML mutation and role comparison. */
+    public static function prepareXml(string|false $raw, array $values, bool $inspect, ?array $baseline, ?array $roles): array {
+        $doc = new DOMDocument();
+        if (!is_string($raw) || $raw === '' || stripos($raw, '<!DOCTYPE') !== false
+            || !@$doc->loadXML($raw, LIBXML_NONET) || $doc->doctype
+            || $doc->documentElement->tagName !== 'ComicInfo' || $doc->documentElement->namespaceURI !== null) {
+            throw new \DomainException('unsupported_format');
+        }
+
+        $root = $doc->documentElement;
+        $before = $after = [];
+        foreach (array_intersect_key($values, self::FIELDS) as $field => $proposed) {
+            $tag = self::FIELDS[$field];
+            $node = null;
+            foreach ($root->childNodes as $child) {
+                if (!$child instanceof DOMElement || $child->tagName !== $tag || $child->namespaceURI !== null) continue;
+                if ($node || $child->childElementCount || $child->hasAttributes()) throw new ComplexMetadataException($field);
+                $node = $child;
+            }
+            if (count($proposed) > 1) throw new ComplexMetadataException($field);
+            $before[$field] = $node ? [$node->textContent] : [];
+            $after[$field] = $proposed;
+            if ($before[$field] === $proposed || $inspect) continue;
+            if (!$proposed) {
+                $node?->parentNode->removeChild($node);
+            } else {
+                $node ??= $root->appendChild($doc->createElement($tag));
+                $node->textContent = $proposed[0];
+            }
+        }
+        $needsRoles = false;
+        if (isset($values['authors'])) {
+            $credits = ComicCredits::read($root);
+            [$selected, $needsRoles] = ComicCredits::compare($credits, $values['authors'], $baseline, $roles);
+            if (!$inspect) {
+                if ($needsRoles) throw new \DomainException('choose_credit_roles');
+                ComicCredits::write($root, $credits, $selected);
+            }
+            $before += $credits;
+            $after += $selected;
+        }
+        $changed = $before !== $after;
+        $xml = $changed && !$inspect ? $doc->saveXML() : null;
+        if ($xml === false || ($xml !== null && strlen($xml) > ArchiveCoverService::MAX_METADATA_BYTES)) throw new \RuntimeException('staging_failed');
+        return [['before'=>$before, 'after'=>$after, 'modified'=>$changed, 'needsRoles'=>$needsRoles], $xml];
     }
 }

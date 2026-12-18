@@ -1,6 +1,10 @@
 OC.L10N.register(
     "library",
     {
+        "Update original archive": "Originalarchiv aktualisieren",
+        "The worker needs Python rarfile and UnRAR. Keep the catalogue edit or review conversion to CBZ.": "Für die Hintergrundverarbeitung fehlen Werkzeuge zum Lesen von RAR-Dateien. Die Katalogänderung bleibt gespeichert. Eine Umwandlung in CBZ kann geprüft werden.",
+        "This RAR variant cannot be updated directly. Keep the catalogue edit or review conversion to CBZ.": "Dieses RAR-Format lässt sich nicht direkt aktualisieren. Die Katalogänderung bleibt gespeichert. Eine Umwandlung in CBZ kann geprüft werden.",
+        "The staged RAR did not pass verification.": "Die vorbereitete RAR-Datei konnte nicht verifiziert werden.",
         "Move queued": "Verschiebung eingereiht",
         "Move needs attention": "Verschiebung prüfen",
         "Rename files when filing": "Dateien beim Ablegen umbenennen",

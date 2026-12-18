@@ -17,10 +17,6 @@ const names={authors:'Authors (in order)',publicationDate:'Publication or cover 
   recovery_required:'Recovery required',restore_failed:'Restore needs attention',unsupported:'Unsupported or unavailable',edit_queued:'Queued'}
 function label(key){
   if (key === 'invalid_credit_roles') return t('library', 'Assign every catalogue author to at least one role.')
-  if (key === 'cbr_conversion_unavailable') return t('library', 'This server could not safely read and convert the CBR archive.')
-  if (key === 'conversion_shared_file') return t('library', 'This file has a direct Files share. Its shared filename cannot be converted safely.')
-  if (key === 'conversion_name_taken') return t('library', 'A file already uses the proposed name.')
-  if (key === 'conversion_read_only') return t('library', 'The source cannot be renamed in this folder.')
   if (key === 'manual_compare') return t('library', 'Comparing edited fields')
   if (key === 'fields_needed') return t('library', 'Choose fields for this earlier edit')
   if (key === 'no_writable_edits') return t('library', 'No edited fields can be written to this file')
@@ -103,7 +99,7 @@ onMounted(() => props.initialRun ? open(props.initialRun) : list());onBeforeUnmo
       </template>
       <label>{{tr('Review rows')}} <select v-model="status" @change="pageTo(1)" :disabled="busy"><option value="">{{tr('All')}}</option>
         <option v-for="key in Object.keys(run.counts)" :key="key" :value="key">{{label(key)}}</option></select></label>
-      <ul><li v-for="row in run.rows" :key="row.item"><strong>{{row.name}}</strong> · {{label(row.status)}} <span v-if="row.reason"> · {{label(row.reason)}}</span>
+      <ul><li v-for="row in run.rows" :key="row.item"><strong>{{row.name}}</strong> · {{label(row.status)}} <span v-if="row.reason"> · {{row.reasonText || label(row.reason)}}</span>
         <form v-if="row.status==='fields_needed' && run.phase==='review'" @submit.prevent="act('chooseFields',{selection:{item:row.item,fields:legacyFields[row.item]}})">
           <fieldset><legend>{{t('library', 'Choose which fields to compare for this earlier edit')}}</legend>
             <label v-for="field in run.fields" :key="field">
@@ -114,7 +110,7 @@ onMounted(() => props.initialRun ? open(props.initialRun) : list());onBeforeUnmo
           <button :disabled="busy || !legacyFields[row.item]?.length">{{t('library', 'Sync chosen fields')}}</button>
         </form>
         <details v-for="dest in row.destinations" :key="dest.name" :open="dest.needsRoles || dest.format === 'cbr' || focusItem === row.item && dest.format === initialFormat || undefined"><summary>{{ dest.format === 'cbz' ? dest.name + ' · ComicInfo.xml' : dest.name }}</summary>
-          <p v-if="dest.format === 'cbr'">{{ t('library', 'CBR requires conversion. Approving replaces this file with {name} and keeps a recovery backup.', { name: dest.name.replace(/\.cbr$/i, '.cbz') }) }}</p>
+          <p v-if="dest.conversion">{{ t('library', 'CBR requires conversion. Approving replaces this file with {name} and keeps a recovery backup.', { name: dest.name.replace(/\.(cbr|rar)$/i, '.cbz') }) }}</p>
           <ComicCreditReview v-if="dest.needsRoles && run.phase === 'review'" :key="run.id + row.item" :destination="dest" :authors="row.values.authors" :busy="busy" @review="roles => act('chooseCredits', { selection: { item: row.item, roles } })" />
           <label v-if="!dest.needsRoles && run.phase==='review' && !focusedBatch && row.status==='conflict' && dest.differs">
             <input v-model="destinations" type="checkbox" :value="row.item+':'+dest.format" :disabled="busy">

@@ -55,6 +55,7 @@ const folderPath = computed(() => {
   if (!filePath?.startsWith('/') || filePath.endsWith('/')) return ''
   return filePath.slice(0, filePath.lastIndexOf('/')) || '/'
 })
+const isRarComic = computed(() => item.value?.extension?.toLowerCase() === 'cbr' || (item.value?.extension?.toLowerCase() === 'rar' && item.value?.publicationType === 'comic'))
 const folderName = computed(() => folderPath.value.split('/').at(-1) || folderPath.value)
 const folderUrl = computed(() => `${props.catalogueUrl}?${new URLSearchParams({ folder: folderPath.value })}`)
 const context = ref(null)
@@ -62,7 +63,7 @@ const incomingPlace=ref(null)
 const readerPage=computed(()=>generateUrl('/apps/library/items/{id}/{reader}',{id:item.value.id,reader:item.value.extension?.toLowerCase()==='epub'?'read':'fixed'}))
 watch(()=>[item.value?.id,item.value?.extension,props.shareGrant],async ([id,extension,grant],_,onCleanup)=>{
   incomingPlace.value=null
-  if (!id || grant || !['pdf','epub','cbz','cbr'].includes(extension?.toLowerCase())) return
+  if (!id || grant || !['pdf','epub','cbz','cbr','rar'].includes(extension?.toLowerCase())) return
   const controller=new AbortController()
   onCleanup(()=>controller.abort())
   try {
@@ -907,7 +908,9 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
                   <a v-if="canDownload" class="button secondary" :href="item.downloadUrl" download>{{ t('library', 'Download source') }}</a>
                   <a class="button secondary" :href="item.filesUrl">{{ t('library', 'Show in Files') }}</a>
                   <SearchableCopyLink v-if="!editingDetails" :item="item" :request-token="requestToken" :revision="ocrCopyRevision" />
-                  <SyncEditedBooks v-if="!editingDetails && item.extension?.toLowerCase() === 'cbr'" :ids="[Number(item.id)]" :fields="['authors']" :request-token="requestToken"
+                  <SyncEditedBooks v-if="!editingDetails && isRarComic" :ids="[Number(item.id)]" :fields="['authors','title','publisher','publication','seriesNumber','description','language']" :request-token="requestToken"
+                    @started="openSyncRun">{{ t('library', 'Update original archive') }}</SyncEditedBooks>
+                  <SyncEditedBooks v-if="!editingDetails && isRarComic" convert-cbr :ids="[Number(item.id)]" :fields="['authors']" :request-token="requestToken"
                     @started="openSyncRun">{{ t('library', 'Review conversion to CBZ') }}</SyncEditedBooks>
                   <SyncEditedBooks v-else-if="!editingDetails && item.userEdited" :ids="[Number(item.id)]" :request-token="requestToken"
                     @started="openSyncRun">{{ t('library', 'Sync this book') }}</SyncEditedBooks>

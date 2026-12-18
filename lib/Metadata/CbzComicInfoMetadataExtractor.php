@@ -23,7 +23,7 @@ final class CbzComicInfoMetadataExtractor {
 public function extract(File $file): array {
     $this->lastError = null;
     $limits = new \OCA\Library\Service\ArchiveCoverService();
-    $cbr = strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)) === 'cbr';
+    $cbr = in_array(strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)), ['cbr','rar'], true);
     if ($cbr && $file->getSize() > $limits::MAX_SOURCE_BYTES) {
         $this->lastError = 'CBR exceeds archive limits';
         return [];
@@ -112,7 +112,7 @@ public function extract(File $file): array {
 public function parseComicInfoMetadata(string $comicInfoXml, string $source = 'cbz-comicinfo'): array {
     if (stripos($comicInfoXml, '<!DOCTYPE') !== false) return [];
     $xml = @simplexml_load_string($comicInfoXml, \SimpleXMLElement::class, LIBXML_NONET);
-    if ($xml === false) {
+    if ($xml === false || $xml->getName() !== 'ComicInfo') {
         return [];
     }
 
