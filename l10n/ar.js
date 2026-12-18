@@ -2316,7 +2316,20 @@ OC.L10N.register(
         "Today": "اليوم",
         "Used": "المستخدم",
         "Files": "الملفات",
-        "Comic Vine": "Comic Vine"
+        "Comic Vine": "Comic Vine",
+        "CBR requires conversion. Approving replaces this file with {name} and keeps a recovery backup.": "يتطلب CBR التحويل. تستبدل الموافقة هذا الملف بالملف {name} وتحفظ نسخة احتياطية للاستعادة.",
+        "The source cannot be renamed in this folder.": "لا يمكن تغيير اسم المصدر في هذا المجلد.",
+        "Assign every catalogue author to at least one role.": "عيّن دورًا واحدًا على الأقل لكل مؤلف في الفهرس.",
+        "Preview credit changes": "معاينة تغييرات المساهمين",
+        "Review conversion to CBZ": "مراجعة التحويل إلى CBZ",
+        "A file already uses the proposed name.": "يوجد ملف بالاسم المقترح بالفعل.",
+        "Catalogue authors": "مؤلفو الفهرس",
+        "This server could not safely read and convert the CBR archive.": "تعذرت قراءة أرشيف CBR وتحويله بأمان على هذا الخادم.",
+        "Review ComicInfo credits": "مراجعة المساهمين في ComicInfo",
+        "Assign each author to a role. Separate names with semicolons.": "عيّن دورًا لكل مؤلف وافصل الأسماء بفواصل منقوطة إنجليزية.",
+        "Embedded credits verified": "تم التحقق من بيانات المساهمين المضمّنة",
+        "File update pending": "تحديث الملف قيد الانتظار",
+        "This file has a direct Files share. Its shared filename cannot be converted safely.": "توجد مشاركة مباشرة لهذا الملف. لا يمكن تغيير اسم الملف المشترك بأمان."
     },
     "nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5);"
 );

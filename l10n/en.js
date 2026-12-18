@@ -2974,7 +2974,20 @@ OC.L10N.register(
         "Today": "Today",
         "Used": "Used",
         "Files": "Files",
-        "Comic Vine": "Comic Vine"
+        "Comic Vine": "Comic Vine",
+        "CBR requires conversion. Approving replaces this file with {name} and keeps a recovery backup.": "CBR requires conversion. Approving replaces this file with {name} and keeps a recovery backup.",
+        "The source cannot be renamed in this folder.": "The source cannot be renamed in this folder.",
+        "Assign every catalogue author to at least one role.": "Assign every catalogue author to at least one role.",
+        "Preview credit changes": "Preview credit changes",
+        "Review conversion to CBZ": "Review conversion to CBZ",
+        "A file already uses the proposed name.": "A file already uses the proposed name.",
+        "Catalogue authors": "Catalogue authors",
+        "This server could not safely read and convert the CBR archive.": "This server could not safely read and convert the CBR archive.",
+        "Review ComicInfo credits": "Review ComicInfo credits",
+        "Assign each author to a role. Separate names with semicolons.": "Assign each author to a role. Separate names with semicolons.",
+        "Embedded credits verified": "Embedded credits verified",
+        "File update pending": "File update pending",
+        "This file has a direct Files share. Its shared filename cannot be converted safely.": "This file has a direct Files share. Its shared filename cannot be converted safely."
     },
     "nplurals=2; plural=(n != 1);"
 );

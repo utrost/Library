@@ -147,6 +147,41 @@ final class WriteBackService {
         return array_map(function($row) { $row['data']=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);return $this->publicJob($row); },$rows);
     }
     private function digest($stream,int $limit=EpubMetadataWriter::MAX_BYTES): string { if (fseek($stream,0)!==0) throw new \DomainException('storage_not_seekable');$hash=hash_init('sha256');$count=hash_update_stream($hash,$stream,$limit+1);if ($count>$limit || !feof($stream)) throw new \LengthException('file_limit');return hash_final($hash); }
+    /** A stopped in-place copy consists of a prefix of the new bytes and the untouched old suffix. */
+    private function interruptedConversion(string $uid,string $id,array $p,$live,int $limit): bool {
+        $folder = $this->folder($uid);
+        $old = $folder->getFile($id.'-original.epub')->read();
+        $new = $folder->getFile($id.'-candidate.epub')->read();
+        if (!is_resource($old) || !is_resource($new)) throw new \DomainException('backup_unavailable');
+        try {
+            if ($this->digest($old,$limit) !== $p['sourceHash'] || $this->digest($new,$limit) !== $p['targetHash']) throw new \DomainException('backup_changed');
+            if ($p['conversionRestore']) [$old,$new] = [$new,$old];
+            $oldLength = ftell($old);
+            rewind($old); rewind($new); rewind($live);
+            $prefix = 0;
+            $suffix = false;
+            while (!feof($live)) {
+                $bytes = fread($live,65536);
+                if ($bytes === false || ($bytes === '' && !feof($live))) return false;
+                $length = strlen($bytes);
+                if (!$length) break;
+                $before = stream_get_contents($old,$length);
+                $after = stream_get_contents($new,$length);
+                if ($before === false || $after === false) return false;
+                if (!$suffix && $bytes === $after) { $prefix += $length; continue; }
+                $cut = 0;
+                if (!$suffix) {
+                    $common = min($length,strlen($after));
+                    while ($cut < $common && $bytes[$cut] === $after[$cut]) $cut++;
+                    $prefix += $cut;
+                    $suffix = true;
+                }
+                if (substr($bytes,$cut) !== substr($before,$cut)) return false;
+            }
+            return ftell($live) === max($oldLength,$prefix);
+        } finally { fclose($old); fclose($new); }
+    }
+
     /** Both Apply and recovery keep one exclusive file stream open through compare/write/verification. */
     public function apply(string $uid,string $id,bool $restore=false,bool $batch=false): array {
         $lock='library-writeback:'.substr(hash('sha256',$uid),0,46);$this->locks->acquireLock($lock,ILockingProvider::LOCK_EXCLUSIVE);$stream=null;$file=null;$mutated=false;
@@ -161,18 +196,19 @@ final class WriteBackService {
             $item=$this->access->require($uid,(int)$job['item_id']);
             if ((int)$item['fileId']!==($p['primaryId'] ?? $p['fileId']) || (!$restore && $status==='preview' && !hash_equals($item['metadataRevision'],$p['revision']))) throw new MetadataConflictException('metadata_changed');
             $file=$this->writableFile($uid,$p['fileId']);
-            if (!$restore && $status==='preview' && $file->getEtag()!==$p['etag']) throw new MetadataConflictException('source_changed');
+            if (!$restore && $status==='preview' && $file->getEtag()!==$p['etag'] && ($p['conversionPath'] ?? null)!==$file->getPath()) throw new MetadataConflictException('source_changed');
             // Nextcloud holds an exclusive mandatory lock for the lifetime of r+.
             // r+ does not truncate, so all checks precede the first changed byte.
             $stream=$file->fopen('r+');if (!is_resource($stream) || !stream_get_meta_data($stream)['seekable']) throw new \DomainException('storage_not_seekable');
             $fresh=$this->writableFile($uid,$p['fileId']);
-            if ((isset($p['path']) && $p['path']!==$fresh->getPath()) || $fresh->getId()!==$file->getId() || $fresh->getPath()!==$file->getPath()) throw new MetadataConflictException('source_changed');
+            if ((isset($p['path']) && $p['path']!==$fresh->getPath() && ($p['conversionPath'] ?? null)!==$fresh->getPath()) || $fresh->getId()!==$file->getId() || $fresh->getPath()!==$file->getPath()) throw new MetadataConflictException('source_changed');
             $actual=$this->digest($stream,$limit);$desired=$restore ? $p['sourceHash'] : $p['targetHash'];
             if ($actual===$desired && $status!=='preview') { $mutated=true;$this->save($job,$restore ? 'restored' : 'applied',$p);return $batch ? ['id'=>$id,'status'=>$this->job($uid,$id)['status']] : $this->publicJob($this->job($uid,$id)); }
             if (!$restore && $status==='writing' && !hash_equals($item['metadataRevision'],$p['revision'])) throw new MetadataConflictException('metadata_changed');
             $expected=$restore ? $p['targetHash'] : $p['sourceHash'];
             // Interrupted writes never authorize overwriting unexplained bytes; backup download remains available.
-            if (!hash_equals($expected,$actual)) throw new MetadataConflictException('source_changed');
+            if (!hash_equals($expected,$actual) && !(isset($p['conversionPath'],$p['conversionRestore'])
+                && in_array($status,['writing','recovery_required'],true) && $this->interruptedConversion($uid,$id,$p,$stream,$limit))) throw new MetadataConflictException('source_changed');
             $input=$this->folder($uid)->getFile($id.($restore ? '-original.epub' : '-candidate.epub'))->read();
             if (!is_resource($input)) throw new \RuntimeException('backup_unavailable');
             try {
@@ -190,6 +226,7 @@ final class WriteBackService {
                         array_intersect_key($this->writer->proposed($current),$p['values'])!==$p['values']) throw new MetadataConflictException('metadata_changed');
                     $this->writableFile($uid,$p['fileId']);
                 }
+                if (isset($p['conversionPath'])) $p['conversionRestore'] = $restore;
                 $this->save($job,'writing',$p);
                 if (isset($p['review']['ocr'])) {
                     // Set this before publishing new bytes. The scanner checks the exact digest.
@@ -256,7 +293,7 @@ final class WriteBackService {
             [$job['data']['sourceBytes'],$id,$uid]);
     }
 
-    public function backupFormat(string $uid,string $id): string { $ext=strtolower(pathinfo($this->job($uid,$id)['data']['name'],PATHINFO_EXTENSION));return in_array($ext,['pdf','opf','cbz'],true)?$ext:'epub'; }
+    public function backupFormat(string $uid,string $id): string { $ext=strtolower(pathinfo($this->job($uid,$id)['data']['name'],PATHINFO_EXTENSION));return in_array($ext,['pdf','opf','cbz','cbr'],true)?$ext:'epub'; }
     public function backup(string $uid,string $id): ISimpleFile { $job=$this->job($uid,$id);if (isset($job['data']['sync'])) $this->writableFile($uid,$job['data']['fileId']);return $this->folder($uid)->getFile($id.'-original.epub'); }
     public function delete(string $uid,string $id,bool $expired=false): void {
         $lock='library-writeback:'.substr(hash('sha256',$uid),0,46);$this->locks->acquireLock($lock,ILockingProvider::LOCK_EXCLUSIVE);

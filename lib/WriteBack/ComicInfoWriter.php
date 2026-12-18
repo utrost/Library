@@ -12,7 +12,7 @@ final class ComicInfoWriter {
     public const FIELDS = ['title'=>'Title', 'publisher'=>'Publisher', 'publication'=>'Series',
         'seriesNumber'=>'Number', 'description'=>'Summary', 'language'=>'LanguageISO'];
 
-    public static function prepare(string $path, array $values, bool $inspect): array {
+    public static function prepare(string $path, array $values, bool $inspect, ?array $baseline = null, ?array $roles = null): array {
         $zip = new ZipArchive();
         if ($zip->open($path, $inspect ? ZipArchive::RDONLY : 0) !== true) throw new \DomainException('unsupported_format');
         try {
@@ -54,6 +54,17 @@ final class ComicInfoWriter {
                     $node->textContent = $proposed[0];
                 }
             }
+            $needsRoles = false;
+            if (isset($values['authors'])) {
+                $credits = ComicCredits::read($root);
+                [$selected, $needsRoles] = ComicCredits::compare($credits, $values['authors'], $baseline, $roles);
+                if (!$inspect) {
+                    if ($needsRoles) throw new \DomainException('choose_credit_roles');
+                    ComicCredits::write($root, $credits, $selected);
+                }
+                $before += $credits;
+                $after += $selected;
+            }
             $changed = $before !== $after;
             if ($changed && !$inspect) {
                 $xml = $doc->saveXML();
@@ -64,9 +75,9 @@ final class ComicInfoWriter {
             if (!$zip->close()) throw new \RuntimeException('staging_failed');
         }
         if ($changed && !$inspect) {
-            $verified = self::prepare($path, $values, true);
+            $verified = self::prepare($path, $values, true, $baseline, $roles);
             if ($verified['before'] !== $after) throw new \RuntimeException('staging_failed');
         }
-        return ['entry'=>$member ?? 'ComicInfo.xml', 'before'=>$before, 'after'=>$after, 'modified'=>$changed];
+        return ['entry'=>$member ?? 'ComicInfo.xml', 'before'=>$before, 'after'=>$after, 'modified'=>$changed, 'needsRoles'=>$needsRoles];
     }
 }

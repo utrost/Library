@@ -2974,7 +2974,20 @@ OC.L10N.register(
         "Today": "Heute",
         "Used": "Verbraucht",
         "Files": "Dateien",
-        "Comic Vine": "Comic Vine"
+        "Comic Vine": "Comic Vine",
+        "CBR requires conversion. Approving replaces this file with {name} and keeps a recovery backup.": "CBR erfordert eine Konvertierung. Mit der Freigabe wird diese Datei durch {name} ersetzt und eine Sicherung zur Wiederherstellung aufbewahrt.",
+        "The source cannot be renamed in this folder.": "Die Quelldatei kann in diesem Ordner nicht umbenannt werden.",
+        "Assign every catalogue author to at least one role.": "Weise allen Personen aus dem Katalog mindestens eine Rolle zu.",
+        "Preview credit changes": "Änderungen an den Mitwirkenden prüfen",
+        "Review conversion to CBZ": "Konvertierung in CBZ prüfen",
+        "A file already uses the proposed name.": "Eine Datei mit dem vorgeschlagenen Namen ist bereits vorhanden.",
+        "Catalogue authors": "Autoren im Katalog",
+        "This server could not safely read and convert the CBR archive.": "Dieser Server konnte das CBR-Archiv nicht sicher lesen und konvertieren.",
+        "Review ComicInfo credits": "Mitwirkende in ComicInfo prüfen",
+        "Assign each author to a role. Separate names with semicolons.": "Weise allen Personen eine Rolle zu. Trenne mehrere Namen durch Semikolons.",
+        "Embedded credits verified": "Eingebettete Angaben zu Mitwirkenden überprüft",
+        "File update pending": "Dateiaktualisierung ausstehend",
+        "This file has a direct Files share. Its shared filename cannot be converted safely.": "Diese Datei ist direkt in Nextcloud Dateien freigegeben. Der freigegebene Dateiname kann nicht sicher geändert werden."
     },
     "nplurals=2; plural=(n != 1);"
 );
