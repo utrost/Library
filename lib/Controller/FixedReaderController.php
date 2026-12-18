@@ -112,7 +112,8 @@ final class FixedReaderController extends Controller {
                 'workspace'=>$this->urls->linkToRoute('library.reader_tools.workspace'),
                 'userKey'=>hash('sha256',$uid),'item'=>$itemId,'grant'=>$grant,
                 'read'=>$this->urls->linkToRoute('library.fixed_reader.show', ['itemId'=>$itemId]),
-                'module'=>$this->urls->linkTo('library', 'reader/fixed-v2.mjs').'?v=11'];
+                'batchPdfRanges'=>FixedPageSource::isPdf($file) && $file->getSize() > FixedPageSource::REMOTE_PDF_LIMIT,
+                'module'=>$this->urls->linkTo('library', 'reader/fixed-v2.mjs').'?v=12'];
             if ($grant===0 && \OCA\Library\Reader\ReaderSource::supports($file)) {
                 $params['nativeFile']=parse_url($this->urls->getAbsoluteURL('/f/'.$file->getId()),PHP_URL_PATH);
                 $params['download']=$this->files->getDownloadUrl($uid,$this->root->getUserFolder($uid)->getRelativePath($file->getPath()));
@@ -127,9 +128,14 @@ final class FixedReaderController extends Controller {
 
     #[NoAdminRequired]
     #[NoCSRFRequired]
-    public function bytes(int $itemId, string $revision, int $grant = 0): DataDisplayResponse|JSONResponse {
+    public function bytes(int $itemId, string $revision, int $grant = 0, string $ranges = ''): DataDisplayResponse|JSONResponse {
         try {
             $lease = $this->sources->lease($this->uid(), $itemId, $grant, $revision);
+            if ($ranges !== '') {
+                [$bytes, $description] = $this->sources->ranges($lease->file, $ranges);
+                return new DataDisplayResponse($bytes, 200, self::HEADERS + ['Content-Type'=>'application/octet-stream',
+                    'X-Library-Pdf-Ranges'=>$description, 'Content-Length'=>(string)strlen($bytes)]);
+            }
             [$bytes, $range] = $this->sources->range($lease->file, $this->request->getHeader('Range'));
             return new DataDisplayResponse($bytes, 206, self::HEADERS + ['Content-Type'=>'application/pdf',
                 'Content-Range'=>$range, 'Accept-Ranges'=>'bytes', 'Content-Length'=>(string)strlen($bytes)]);
