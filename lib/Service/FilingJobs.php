@@ -59,7 +59,8 @@ final class FilingJobs {
     }
 
     public function itemStatus(string $uid, array $ids): array {
-        if (count($ids) > 250) throw new \InvalidArgumentException();
+        // Match the catalogue's maximum page size.
+        if (count($ids) > 500) throw new \InvalidArgumentException();
         foreach ($ids as $id) if (!is_int($id) || $id < 1) throw new \InvalidArgumentException();
         if (!$ids) return [];
         $marks = implode(',', array_fill(0, count($ids), '?'));
