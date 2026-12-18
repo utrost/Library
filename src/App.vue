@@ -41,16 +41,19 @@ const shelfOcr = ref(false)
 import FileMetadataSync from './components/FileMetadataSync.vue'
 import CatalogueNamingRules from './components/CatalogueNamingRules.vue'
 import FilingWorkbench from './components/FilingWorkbench.vue'
+import FilingStatusLink from './components/FilingStatusLink.vue'
+import { filingIsActive, useCatalogueFilingStatus } from './catalogue-filing-status.js'
 import CurationWorkbench from './components/CurationWorkbench.vue'
 import HomeDashboard from './components/HomeDashboard.vue'
 import LibraryStatistics from './components/LibraryStatistics.vue'
 const filingHistory = ref(new URLSearchParams(window.location.search).has('moves'))
 const filingOpen = ref(filingHistory.value || new URLSearchParams(window.location.search).has('filing'))
 const moveNotice = ref('')
-function openMoves() {
+function openMoves(job = '') {
   const url = new URL(location.href)
   url.searchParams.set('moves', '1')
-  url.searchParams.delete('filing')
+  if (job) url.searchParams.set('filing', job)
+  else url.searchParams.delete('filing')
   history.replaceState(history.state, '', url)
   filingHistory.value = true
   filingOpen.value = true
@@ -77,9 +80,10 @@ function closeFiling(refresh) {
   finishCatalogueAction()
   if (refresh) void submitFiltersAjax(null, { params: navigation.currentParams(), historyMode: 'none' })
 }
-function filingQueued(count) {
+function filingQueued(count, job) {
   closeFiling(false)
   clearSelection()
+  filingStatus.accepted(job)
   moveNotice.value = n('library', 'Queued %n book', 'Queued %n books', count)
 }
 const curationOpen = ref(new URLSearchParams(window.location.search).get('curation') === '1' && new URLSearchParams(window.location.search).get('metadataLookup') !== '1')
@@ -1078,6 +1082,26 @@ const { selectedItemIds, isSelected, selectedEntries, visibleSelectedCount, togg
 function deletionTarget(id, title) {
   return { id: Number(id), title, url: generateUrl('/apps/library/items/{id}/deletion', { id }) }
 }
+const filingStatusUrl = computed(() => catalogueState.filingItemStatusUrl || '')
+const filingVisibility = computed(() => catalogueState.surface === 'index' && canManageCatalogue.value
+  && !filingOpen.value && !curationOpen.value && !batchLookupOpen.value && !syncOpen.value && !namingRulesOpen.value && !ocrOpen.value)
+const visibleFilingIds = computed(() => filingVisibility.value ? items.value.filter(item => !item.shared).map(item => Number(item.id)) : [])
+const filingStatus = useCatalogueFilingStatus(filingStatusUrl, requestToken, visibleFilingIds, refreshAfterFiling)
+const filingStatuses = filingStatus.statuses
+const filingSelectionIds = computed(() => selectedItemIds.value.filter(id => !filingIsActive(filingStatuses.value[id])))
+async function refreshAfterFiling() {
+  if (!filingVisibility.value || catalogueRequestState.loading) return false
+  invalidateCatalogueTotals()
+  const params = new URLSearchParams(navigation.currentParams())
+  const page = Number(pagination.value.page) || 1
+  const refreshed = await submitFiltersAjax(null, { params, historyMode: 'none' })
+  if (!refreshed || !catalogueRequest.isCurrent(refreshed)) return false
+  if (!items.value.length && page > 1) {
+    params.set('page', String(page - 1))
+    await submitFiltersAjax(null, { params, historyMode: 'replace' })
+  }
+  return true
+}
 const canManageSelection = computed(() => canManageCatalogue.value && !selectedEntries.value.some(entry => entry.shared))
 const actionsLabel = computed(() => selectedItemIds.value.length
   ? t('library', 'Selection actions') : t('library', 'Result actions'))
@@ -1125,7 +1149,8 @@ function switchBatchAction(action) {
 }
 function startCatalogueAction(action) {
   if (!showCatalogueActions.value || catalogueRequestState.loading) return
-  const ids = [...selectedItemIds.value]
+  const ids = [...(action === 'filing' ? filingSelectionIds.value : selectedItemIds.value)]
+  if (action === 'filing' && selectedItemIds.value.length && !ids.length) return
   if (['tag', 'untag', 'edit', 'covers', 'reset', 'sync-edits'].includes(action)) {
     switchBatchAction(action)
     return
@@ -1990,7 +2015,7 @@ function applyCatalogueState(nextState) {
     'publicationYears', 'publicationYearLandingUrls', 'creators', 'creatorLandingUrls', 'scanStatuses', 'workflowStatuses',
     'subjects', 'classifications', 'smartViewCounts', 'smartViewCountsPending', 'savedCollections',
   ] : [])
-  for (const key of ['shelves', 'formats', 'publicationTypes', 'publishers', 'publications', 'publicationSummaries', 'publicationIssueContext', 'publicationYears', 'publicationYearLandingUrls', 'creators', 'creatorLandingUrls', 'scanStatuses', 'workflowStatuses', 'subjects', 'classifications', 'cataloguePagination', 'catalogueRootUrl', 'reviewUrl', 'settingsUrl', 'metadataExportUrl', 'metadataSidecarManifestUrl', 'metadataSidecarBundleUrl', 'catalogueEndpointUrl', 'publicationSuggestionsUrl', 'creatorSuggestionsUrl', 'publisherSuggestionsUrl', 'subjectSuggestionsUrl', 'classificationSuggestionsUrl', 'tagSuggestionsUrl', 'folderSuggestionsUrl', 'yearSuggestionsUrl', 'itemSidebarUrlTemplate', 'batchTagUrl', 'batchTagRemoveUrl', 'batchMetadataResetUrl', 'batchMetadataEditPreviewUrl', 'batchCoverRefreshUrl', 'scannerConflictReviewUrl', 'metadataErrorsUrl', 'metadataErrorsTsvUrl', 'coverProbeUrl', 'importHealthSummaryUrl', 'smartViewCounts', 'smartViewCountsPending', 'savedCollections', 'savedCollectionSaveUrl', 'savedCollectionDeleteBaseUrl']) {
+  for (const key of ['shelves', 'formats', 'publicationTypes', 'publishers', 'publications', 'publicationSummaries', 'publicationIssueContext', 'publicationYears', 'publicationYearLandingUrls', 'creators', 'creatorLandingUrls', 'scanStatuses', 'workflowStatuses', 'subjects', 'classifications', 'cataloguePagination', 'catalogueRootUrl', 'reviewUrl', 'settingsUrl', 'metadataExportUrl', 'metadataSidecarManifestUrl', 'metadataSidecarBundleUrl', 'catalogueEndpointUrl', 'filingItemStatusUrl', 'publicationSuggestionsUrl', 'creatorSuggestionsUrl', 'publisherSuggestionsUrl', 'subjectSuggestionsUrl', 'classificationSuggestionsUrl', 'tagSuggestionsUrl', 'folderSuggestionsUrl', 'yearSuggestionsUrl', 'itemSidebarUrlTemplate', 'batchTagUrl', 'batchTagRemoveUrl', 'batchMetadataResetUrl', 'batchMetadataEditPreviewUrl', 'batchCoverRefreshUrl', 'scannerConflictReviewUrl', 'metadataErrorsUrl', 'metadataErrorsTsvUrl', 'coverProbeUrl', 'importHealthSummaryUrl', 'smartViewCounts', 'smartViewCountsPending', 'savedCollections', 'savedCollectionSaveUrl', 'savedCollectionDeleteBaseUrl']) {
     if (!deferredKeys.has(key) && Object.prototype.hasOwnProperty.call(nextState, key)) {
       catalogueState[key] = nextState[key]
     }
@@ -2913,7 +2938,7 @@ async function toggleStar(item, event) {
           <NcAppNavigationItem v-for="destination in catalogueNavigation.slice(0, 5)" :key="destination.key" :active="!curationOpen && !batchLookupOpen && destination.active" :href="destination.href" :name="destination.name">
             <template #icon><NavigationIcon :name="destination.key" /></template>
           </NcAppNavigationItem>
-          <NcAppNavigationItem v-if="canManageCatalogue" id="library-moves-navigation" :active="filingHistory" :href="catalogueRootUrl + '?moves=1'" :name="t('library', 'Moves')" @click.prevent="openMoves">
+          <NcAppNavigationItem v-if="canManageCatalogue" id="library-moves-navigation" :active="filingHistory" :href="catalogueRootUrl + '?moves=1'" :name="t('library', 'Moves')" @click.prevent="openMoves()">
             <template #icon><NavigationIcon name="review" /></template>
           </NcAppNavigationItem>
           <li class="library-navigation-group-label"><h2>{{ t('library', 'Discover') }}</h2></li>
@@ -2993,7 +3018,7 @@ async function toggleStar(item, event) {
   <div id="library-app" class="library-vue-catalogue library-app" :lang="catalogueState.language || 'en'" :dir="catalogueState.direction || 'ltr'" tabindex="-1">
   <div v-if="moveNotice" class="library-muted">
     <span role="status">{{ moveNotice }}</span>
-    <button type="button" @click="openMoves">{{ t('library', 'View moves') }}</button>
+    <button type="button" @click="openMoves()">{{ t('library', 'View moves') }}</button>
   </div>
   <FileMetadataSync v-if="syncOpen" :filters="actionFilters" :ids="actionIds" :locked-scope="!!actionScope" :naming-run="syncNamingRun" :initial-run="initialSyncRun" :initial-item="syncFocusItem" :initial-format="syncFocusFormat" :request-token="requestToken" @close="closeFileSync">
     <template v-if="actionScope" #scope><CatalogueActionScope :scope="actionScope" /></template>
@@ -3416,7 +3441,7 @@ async function toggleStar(item, event) {
         <NcActionSeparator />
         <NcActionCaption :name="t('library', 'Organisation')" />
         <NcActionButton v-if="selectedItemIds.length" @click="startCatalogueAction('organise')">{{ t('library', 'Organise selected books') }}</NcActionButton>
-        <NcActionButton @click="startCatalogueAction('filing')">{{ t('library', 'Move to shelf or folder…') }}</NcActionButton>
+        <NcActionButton :disabled="selectedItemIds.length > 0 && !filingSelectionIds.length" @click="startCatalogueAction('filing')">{{ t('library', 'Move to shelf or folder…') }}</NcActionButton>
         <NcActionButton @click="startCatalogueAction('naming')">{{ t('library', 'Magazine naming rules') }}</NcActionButton>
         <NcActionSeparator />
         <NcActionCaption :name="t('library', 'Files')" />
@@ -3503,7 +3528,7 @@ async function toggleStar(item, event) {
           <tr v-for="item in items" :key="item.id" class="library-catalogue-list-row" :class="{ 'library-catalogue-list-row--selected': isSelected(item.id), 'library-catalogue-list-row--open': sidebarOpen && Number(sidebarRequestedId) === Number(item.id) }">
             <td class="library-catalogue-list-selection"><label class="library-item-selection"><input type="checkbox" :checked="isSelected(item.id)" :aria-label="`${t('library', 'Select publication')}: ${item.title}`" @change="toggleItemSelection(item, $event.currentTarget.checked)"></label></td>
             <td class="library-catalogue-list-cover-cell"><a class="library-catalogue-list-cover" :href="detailsLink(item.detailsUrl)" @click="openCatalogueBook" :aria-label="`${t('library', 'Details')}: ${item.title}`"><img :src="catalogueCoverUrl(item.coverUrl)" alt="" loading="lazy" decoding="async"></a></td>
-            <th scope="row" class="library-catalogue-list-title-cell"><a class="library-cover-title-button library-catalogue-list-title" :href="detailsLink(item.detailsUrl)" @click="openCatalogueBook"><bdi class="library-bidi-human" dir="auto">{{ item.title }}</bdi></a><a v-if="duplicateHints[item.id]?.count" class="library-duplicate-badge" :href="`${catalogueRootUrl}?duplicates=1&bookId=${item.id}`">{{ t('library', 'Possible duplicates') }} · {{ duplicateHints[item.id].count }}{{ duplicateHints[item.id].status === 'partial' ? '+' : '' }}</a><small v-if="searchMatchLabels[item.searchMatch]" class="library-muted library-cover-context">{{ searchMatchLabels[item.searchMatch] }}</small><SearchExcerpt v-if="item.searchExcerpt?.length" :parts="item.searchExcerpt" /><small v-if="bookLanguageLabel(item.language)" class="library-result-language"><bdi dir="auto">{{ bookLanguageLabel(item.language) }}</bdi></small></th>
+            <th scope="row" class="library-catalogue-list-title-cell"><a class="library-cover-title-button library-catalogue-list-title" :href="detailsLink(item.detailsUrl)" @click="openCatalogueBook"><bdi class="library-bidi-human" dir="auto">{{ item.title }}</bdi></a><FilingStatusLink :status="item.shared ? undefined : filingStatuses[item.id]" :root="catalogueRootUrl" @open="openMoves" /><a v-if="duplicateHints[item.id]?.count" class="library-duplicate-badge" :href="`${catalogueRootUrl}?duplicates=1&bookId=${item.id}`">{{ t('library', 'Possible duplicates') }} · {{ duplicateHints[item.id].count }}{{ duplicateHints[item.id].status === 'partial' ? '+' : '' }}</a><small v-if="searchMatchLabels[item.searchMatch]" class="library-muted library-cover-context">{{ searchMatchLabels[item.searchMatch] }}</small><SearchExcerpt v-if="item.searchExcerpt?.length" :parts="item.searchExcerpt" /><small v-if="bookLanguageLabel(item.language)" class="library-result-language"><bdi dir="auto">{{ bookLanguageLabel(item.language) }}</bdi></small></th>
             <td class="library-catalogue-list-creators"><bdi v-if="item.creators" class="library-bidi-human" dir="auto">{{ item.displayCreators ?? item.creators }}</bdi><span v-else :aria-label="t('library', 'Unknown')">—</span></td>
             <td><time v-if="item.publicationDate" :datetime="item.publicationDate">{{ item.publicationDate }}</time><span v-else :aria-label="t('library', 'Unknown')">—</span></td>
             <td><bdi v-if="item.publication" class="library-bidi-human" dir="auto">{{ item.publication }}</bdi><span v-else :aria-label="t('library', 'Unknown')">—</span></td>
@@ -3539,6 +3564,7 @@ async function toggleStar(item, event) {
           </button>
           <span v-if="starErrors[item.id]" :data-library-star-error="item.id" class="library-star-feedback" role="alert">{{ starErrors[item.id] }}</span>
         </form>
+        <FilingStatusLink :status="item.shared ? undefined : filingStatuses[item.id]" :root="catalogueRootUrl" @open="openMoves" />
         <div class="library-cover-summary">
           <div class="library-cover-primary">
             <a v-if="duplicateHints[item.id]?.count" class="library-duplicate-badge" :href="`${catalogueRootUrl}?duplicates=1&bookId=${item.id}`">{{ t('library', 'Possible duplicates') }} · {{ duplicateHints[item.id].count }}{{ duplicateHints[item.id].status === 'partial' ? '+' : '' }}</a>

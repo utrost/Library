@@ -25,6 +25,10 @@ For the current release status, see the [roadmap](roadmap.md). The historical re
 
 In catalogue results, select books and choose **Selection actions → Move to shelf or folder…**. Choose the shelf or subfolder, then enable **File into author folders**. **Author name** uses one folder per first author under the selected folder. **Initial / Surname, Given name** uses the first author’s sort name or the surname from their display name and places the author folder under an existing letter folder. Preview each destination and choose **Queue move**. Library shows how many books you queued and returns you to the same catalogue results. Open **Moves** in the sidebar for completed counts, progress, and items to review. The move reuses existing author folders, creates missing author folders, and lists books without usable authors or an available letter folder under **Needs attention**.
 
+Enable **Rename files when filing** to preview a new filename in the same move. Library can reuse a saved destination filename pattern or a guided filename rule if it can reconstruct the name from metadata. The default **Surname, Given name - Title (Year)** format uses the first author, title and publication year. The preview explains when Library will retain the original name and flags collisions. An approved rename also follows an exclusive OPF companion. **Review undo** restores the original filename and folder.
+
+In covers and list views, **Move queued** and **Moving** link to the batch in **Moves**. Library excludes those books from new filing batches and refreshes the current results as they move. **Move needs attention** links to the details when a book still needs a decision or cleanup.
+
 ## Library statistics
 
 Open **Statistics** from Library Home to see a snapshot of books in your own catalogue. Opening the dashboard queues a refresh when the snapshot is over 15 minutes old. The dashboard shows when its counts were calculated. **Opened books** counts each book with a recorded open once. **Marked finished** uses the explicit reading status on the book.
