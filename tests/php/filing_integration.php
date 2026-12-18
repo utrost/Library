@@ -16,6 +16,18 @@ $uid='library-smoke';
 svc(\OCP\IUserSession::class)->setUser(svc(\OCP\IUserManager::class)->get($uid));
 $home=svc(\OCP\Files\IRootFolder::class)->getUserFolder($uid);
 $db=svc(\OCP\IDBConnection::class);
+if (in_array($argv[1] ?? '', ['worker-confirm','worker-check'], true)) {
+    $jobs = svc(FilingJobs::class);
+    if ($argv[1] === 'worker-confirm') $jobs->control($uid, $argv[2], 'confirm', 0, 1);
+    $check = $jobs->show($uid, $argv[2]);
+    if ($argv[1] === 'worker-check' && $check['state'] === 'finished') {
+        check($check['counts'] === ['moved'=>1], 'A worker did not move its book exactly once');
+        $row = $check['rows'][0];
+        check(!$home->nodeExists($row['source']) && hash('sha256', $home->get($row['target'])->getContent()) === hash_file('sha256', '/tmp/library-fixture.pdf'), 'Worker did not preserve the synthetic file');
+    }
+    echo json_encode(['state'=>$check['state'],'timing'=>$check['timing']], JSON_THROW_ON_ERROR), "\n";
+    exit;
+}
 $folder=$home->newFolder('Filing-'.bin2hex(random_bytes(5)));
 $external=$home->get('FilingExternal');
 $local=$folder->newFolder('From');
@@ -29,6 +41,14 @@ $ext=svc(RootService::class)->saveRoot($uid,'/FilingExternal','External filing s
 svc(LibraryScanner::class)->scan($uid,$in['id']);
 $id=(int)$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE f.root_id=? AND f.extension=?',[$in['id'],'pdf'])->fetchOne();
 check($id>0,'Missing fixture');
+if (($argv[1] ?? '') === 'worker-prepare') {
+    $jobs = svc(FilingJobs::class);
+    $preview = $jobs->preview($uid, fn()=>[$id], $ext['id'], $ext['path'], 'Worker-'.bin2hex(random_bytes(5)));
+    $preview = $jobs->control($uid, $preview['id'], 'advance', 0, 1);
+    check(($preview['counts']['ready'] ?? 0) === 1, 'Expected one approved-worker fixture ready for review');
+    echo $preview['id'], "\n";
+    exit;
+}
 $items=svc(ItemService::class);
 $item=$items->findItem($uid,$id);
 $items->updateItem($uid,$id,['title'=>'Reviewed filing test'],$item['metadataRevision']);
@@ -70,8 +90,12 @@ function preview(array $root,string $name): array {
 }
 function moved(array $job): array {
     check(($job['counts']['ready']??0)===1,'Expected ready: '.json_encode($job));
-    $result=advance(step($job,'confirm'));
+    $queued = step($job,'confirm');
+    check($queued['state'] === 'queued' && isset($queued['timing']->queuedAt) && !isset($queued['timing']->startedAt), 'Confirmation did not return a queued move');
+    $result = advance($queued);
     check(($result['counts']['moved']??0)===1,'Expected moved: '.json_encode($result));
+    $timing = $result['timing'];
+    check($result['state'] === 'finished' && $timing->queuedAt <= $timing->startedAt && $timing->startedAt <= $timing->finishedAt, 'Missing queue and transfer timing');
     return $result;
 }
 function verifyBook(array $root,string $path): void {
