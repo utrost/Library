@@ -290,7 +290,7 @@ For a periodical fixture, open its publication link and inspect **Publication co
 
 **Setup:** One real mixed-format folder and a disposable account for mutations. Include long titles and, if possible, German/Arabic plus Latin text.
 
-**Steps:** Check desktop and phone-width catalogue, list, author and series pages at 200% and 400% zoom. Navigate controls by keyboard; inspect labels, focus return, review announcements and the author **More actions → Merge or reassign** and series **Move or merge books** controls. Exercise the available NVDA, VoiceOver or Orca row in the [manual AT matrix](#manual-assistive-technology-matrix). Check Nextcloud Files before and after list, author, series, inference and deletion-boundary actions.
+**Steps:** Check desktop and phone-width catalogue, list, author and series pages at 200% and 400% zoom. Navigate controls by keyboard; inspect labels, focus return, review announcements and the author **Merge or reassign** and series **Move or merge books** controls. Exercise the available NVDA, VoiceOver or Orca row in the [manual AT matrix](#manual-assistive-technology-matrix). Check Nextcloud Files before and after list, author, series, inference and deletion-boundary actions.
 
 **Expected:** Controls remain reachable and understandable without sideways scrolling; keyboard and screen-reader users can identify what will change. Library-only organization leaves original publication files and OPF sidecars unchanged. Record manual AT testing pending for any platform not actually used.
 
@@ -388,7 +388,7 @@ Use a disposable account for Save/stale-edit checks. Developer smoke only stages
 
 ### H03-19 — Destination author selection
 
-1. Open an author, then **More actions → Merge or reassign**. Leave books unselected for a merge, or select books to reassign only those credits.
+1. Open an author, then **Merge or reassign**. Leave books unselected for a merge, or select books to reassign only those credits.
 2. Type two letters in **Destination author**: no search is sent. At three letters, suggestions appear automatically. Select a result directly, or use Arrow Up/Down and Enter. Escape closes suggestions; Tab moves onward.
 3. For a merge, check that **Apply** is enabled. Change the destination text and verify that the old selection clears and **Apply** becomes unavailable. Search quickly for a different name; outdated results must not replace the latest results.
 4. Search for a new name. Only after no matches are found should **Create new author** appear. Click it explicitly; the new author is selected but no books have moved. Choose **Cancel** before applying. The new unused author record remains available.

@@ -336,7 +336,11 @@ defineExpose({
       </section>
       <p v-if="data.author.merged_into"><a :href="`${catalogueUrl}?authors=1&authorId=${data.author.merged_into}`">{{ t('library', 'Open merged author') }}</a></p>
 
-      <button v-if="!editing && !assigning" :disabled="busy || !(data.canEditProfile ?? data.canEdit)" @click="edit">{{ t('library', 'Edit author') }}</button>
+      <div v-if="!editing && !assigning" class="author-actions">
+        <button type="button" :disabled="busy || !(data.canEditProfile ?? data.canEdit)" @click="edit">{{ t('library', 'Edit author') }}</button>
+        <button type="button" :aria-describedby="!data.canEdit && !data.author.merged_into ? 'author-linking-status' : undefined" :disabled="busy || !data.canEdit" @click="assigning = true">{{ t('library', 'Merge or reassign') }}</button>
+        <p v-if="!data.canEdit && !data.author.merged_into"><a href="#author-linking-status">{{ t('library', 'See why merging and reassignment are paused') }}</a></p>
+      </div>
       <form v-if="editing" class="author-editor" @submit.prevent="save">
         <p>{{ t('library', 'This edits the shared author record. Book credits and files stay unchanged.') }}</p>
         <label for="author-display">{{ t('library', 'Preferred name') }}</label>
@@ -355,11 +359,6 @@ defineExpose({
         <label v-if="data.author.photo_key"><input v-model="removePhoto" type="checkbox" :disabled="busy || !!photoFile" /> {{ t('library', 'Remove photo') }}</label>
         <FormActions :label="t('library', 'Save author')" :busy="busy" @discard="editing = false" />
       </form>
-      <details v-if="!editing && !assigning" class="author-actions">
-        <summary>{{ t('library', 'More actions') }}</summary>
-        <p v-if="!data.canEdit && !data.author.merged_into"><a href="#author-linking-status">{{ t('library', 'See why merging and reassignment are paused') }}</a></p>
-        <button :aria-describedby="!data.canEdit ? 'author-linking-status' : undefined" :disabled="busy || !data.canEdit" @click="assigning = true">{{ t('library', 'Merge or reassign') }}</button>
-      </details>
       <section v-if="assigning" class="author-assignment" :aria-label="t('library', 'Merge or reassign')">
         <label>{{ t('library', 'Books to change') }} <LabelHelp :text="t('library', 'Leave all books unselected to merge this author. Select individual books below to reassign only those credits, keeping both authors.')" /></label>
         <p role="status">{{ selected.length ? n('library', '%n selected book', '%n selected books', selected.length) : t('library', 'Merge all books into the chosen author') }}</p>
@@ -469,8 +468,8 @@ defineExpose({
 .author-biography { margin-block: 20px; }
 .author-biography p { white-space: pre-line; }
 .author-biography h2, .author-catalogue h2 { font-size: 20px; font-weight: 600; margin-block: 16px; }
-.author-actions { display: inline-block; margin-inline-start: 12px; vertical-align: top; }
-.author-actions[open] { display: block; margin: 12px 0; }
+.author-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.author-actions p { flex-basis: 100%; }
 .author-editor textarea { width: 100%; box-sizing: border-box; resize: vertical; }
 .author-editor input[type="checkbox"] { width: 20px; min-height: 20px; height: 20px; }
 .author-book-group h3 { font-size: 18px; font-weight: 600; margin-block: 20px 8px; }
