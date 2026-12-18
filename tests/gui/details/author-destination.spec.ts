@@ -36,7 +36,6 @@ async function destinationJourney(page: Page, testInfo: TestInfo) {
   })
   try {
     const existing = await authorRequest(page, '', { name: existingName }); created.push(existing.id)
-    await panel.locator('.author-actions summary').click()
     await panel.getByRole('button', { name: 'Merge or reassign', exact: true }).click()
     const destination = panel.getByRole('combobox', { name: 'Destination author' })
     const apply = panel.getByRole('button', { name: 'Apply', exact: true })
