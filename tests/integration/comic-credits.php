@@ -65,8 +65,69 @@ function credits($node,$pages=true): SimpleXMLElement {
     return $xml;
 }
 if (($argv[1]??'')==='advance') { settle($argv[2]); exit; }
+if (($argv[1] ?? '') === 'shared-hash') {
+    $id=(int)$argv[2];
+    $friend='rar-fixture-reader';
+    $nodes=Server::get(IRootFolder::class)->getUserFolder($friend)->getById($id);
+    check(count($nodes)===1,'recipient can open the shared source');
+    try {
+        Server::get(WriteBackService::class)->writableFile($friend,$id);
+        throw new RuntimeException('read-only share allowed source writes');
+    } catch (OutOfBoundsException) {}
+    echo hash('sha256',reset($nodes)->getContent());
+    exit;
+}
+function sharedHash(int $id): string {
+    $process=new \Symfony\Component\Process\Process([PHP_BINARY,__FILE__,'shared-hash',(string)$id]);
+    $process->mustRun();
+    return $process->getOutput();
+}
 $folder = $home->newFolder('Credit review '.bin2hex(random_bytes(5)));
 $root = Server::get(RootService::class)->saveRoot($uid,'/'.$folder->getName());
+if (($argv[1] ?? '') === 'direct') {
+    $shares = Server::get(\OCP\Share\IManager::class);
+    $friend = 'rar-fixture-reader';
+    $users = Server::get(\OCP\IUserManager::class);
+    if (!$users->userExists($friend)) $users->createUser($friend,bin2hex(random_bytes(24)));
+    foreach (['Direct.cbr'=>'/tmp/credit-fixture.cbr','Direct5.rar'=>'/tmp/credit-fixture5.cbr'] as $name=>$fixture) {
+        $original = file_get_contents($fixture);
+        [$id,$file] = createBook($name,$original);
+        $nodeId = $file->getId();
+        $share = $shares->newShare()->setShareType(\OCP\Share\IShare::TYPE_USER)->setSharedBy($uid)->setShareOwner($uid)
+            ->setSharedWith($friend)->setNode($file)->setPermissions(\OCP\Constants::PERMISSION_READ);
+        $created = $shares->createShare($share);
+        $shares->acceptShare($created,$friend);
+        edit($id,['New Writer'],true);
+        $run = $runs->latestForBook($uid,$id)['id'];
+        rowStatus($run,'applied');
+        $saved = $file->getContent();
+        check(sharedHash($nodeId) === hash('sha256',$saved) && $saved !== $original && $file->getName() === $name,'share follows direct update');
+        $metadata=(new \OCA\Library\Metadata\CbzComicInfoMetadataExtractor())->extract($file);
+        check(str_contains($metadata['creators'],'New Writer') && $metadata['title']==='Fixture Adventures','verified RAR metadata');
+        $scanner->scan($uid,$root['id']);
+        check((int)$items->findItem($uid,$id)['fileId']===$nodeId,'stable catalogue and Files IDs');
+        // Interrupt an in-place restore after some of the original bytes have been copied.
+        $key=substr(hash('sha256',$run.':'.$id.':cbr'),0,32);
+        $receipt=Server::get(WriteBackService::class)->syncReceipt($uid,$key)['data'];
+        $receipt['conversionRestore']=true;
+        $db->executeStatement("UPDATE *PREFIX*library_writeback_jobs SET status='writing',payload=? WHERE user_id=? AND id=?",
+            [json_encode($receipt,JSON_THROW_ON_ERROR),$uid,$key]);
+        $stream=$file->fopen('r+');fwrite($stream,substr($original,0,intdiv(strlen($original),2)));fclose($stream);
+        $runs->command($uid,$run,'restore');rowStatus($run,'restored');
+        check($file->getContent()===$original && sharedHash($nodeId)===hash('sha256',$original),'exact restore including shared access');
+        $authors->synchronize($uid,$id);
+        $review=$runs->create($uid,[],['ids'=>[$id],'fields'=>['authors']]);
+        rowStatus($review,'conflict');
+        $roles=array_fill_keys(ComicCredits::ROLES,[]);$roles['Writer']=['New Writer'];
+        $runs->chooseCredits($uid,$review,['item'=>$id,'roles'=>$roles]);
+        $file->putContent($original.'external');
+        $runs->command($uid,$review,'approve');rowStatus($review,'changed');
+        check($file->getContent()===$original.'external','external change retained');
+        $shares->deleteShare($created);
+    }
+    echo "Direct RAR4/5 writes, share access, rescan, interrupted restore and changed-source checks passed\n";
+    exit;
+}
 [$id,$file]=createBook('Writer.cbz',cbz('<Writer>Old</Writer>'));
 edit($id,['Doe, Jane'],true);
 $run=$runs->latestForBook($uid,$id)['id'];
@@ -108,13 +169,13 @@ try {
 } catch (DomainException $e) { check($e->getMessage()==='conversion_read_only','read-only archive explained'); }
 $nodeId=$file->getId();
 edit($id,['Reviewer'],false);
-$selection=['ids'=>[$id],'fields'=>['authors']];
+$selection=['ids'=>[$id],'fields'=>['authors'],'convertCbr'=>true];
 $run=$runs->create($uid,[],$selection);rowStatus($run,'conflict');
 $runs->command($uid,$run,'cancel');check($folder->get('Convert.cbr')->getContent()===$rar,'cancel preserves original');
 $bad=$folder->newFile('Broken.cbr','Unreadable archive');
 $scanner->scan($uid,$root['id']);
 $badId=(int)$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id WHERE i.user_id=? AND f.file_id=?',[$uid,$bad->getId()])->fetchOne();
-$badRun=$runs->create($uid,[],['ids'=>[$badId],'fields'=>['title']]);
+$badRun=$runs->create($uid,[],['ids'=>[$badId],'fields'=>['title'],'convertCbr'=>true]);
 check(rowStatus($badRun,'unsupported')['reason']==='cbr_conversion_unavailable','unsupported archive explained');
 $collision=$folder->newFile('Convert.cbz','existing');
 $run=$runs->create($uid,[],$selection);

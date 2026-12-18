@@ -24,6 +24,7 @@ const states = {
   restore_pending: 'Restoring', restore_failed: 'Restore needs attention', recovery_required: 'Recovery required',
 }
 function syncStatus(sync) {
+  if (sync.reasonText) return sync.reasonText
   if (sync.comicCredits) {
     if (sync.status === 'applied') return t('library', 'Embedded credits verified')
     if (['pending','queued'].includes(sync.status)) return t('library', 'File update pending')

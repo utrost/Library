@@ -96,6 +96,7 @@ for (const file of ['src/personal-lists-api.js', 'src/file-save-feedback.js']) {
 }
 
 const phpFiles = [
+  'lib/Service/FileSyncRuns.php',
   ...fs.readdirSync(path.join(root, 'templates')).filter((name) => name.endsWith('.php')).map((name) => `templates/${name}`),
   ...fs.readdirSync(path.join(root, 'lib/Controller')).filter((name) => name.endsWith('.php')).map((name) => `lib/Controller/${name}`),
   ...['Search','Reference','Dashboard','Reader'].flatMap(dir=>fs.readdirSync(path.join(root, 'lib',dir)).filter(name=>name.endsWith('.php')).map(name=>`lib/${dir}/${name}`)),
