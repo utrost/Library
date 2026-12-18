@@ -192,6 +192,22 @@ async function run() {
                     if (endpoint==='bytes') {
                         assert.deepEqual((await (await guest.request.get(config.marks)).json()).marks, [])
                         assert.equal((await guest.request.get(config.bytes,{headers:{Range:'bytes=0-524288'}})).status(),416)
+                        const batch = new URL(config.bytes, baseURL)
+                        batch.searchParams.set('ranges','0-15,32-47')
+                        const combined = await guest.request.get(batch.href)
+                        assert.equal(combined.status(),200)
+                        assert.equal(combined.headers()['x-library-pdf-ranges'], 'bytes 0-15,32-47/' + config.size)
+                        const separate = await Promise.all(['0-15','32-47'].map(async range => {
+                            const part = await guest.request.get(config.bytes,{headers:{Range:'bytes='+range}})
+                            assert.equal(part.status(),206)
+                            return part.body()
+                        }))
+                        assert.deepEqual(await combined.body(),Buffer.concat(separate))
+                        routes.push([batch.href,{}])
+                        batch.searchParams.set('ranges','0-15,8-23')
+                        assert.equal((await guest.request.get(batch.href)).status(),416)
+                        batch.searchParams.set('ranges','0-0,1-1,2-2,3-3,4-4,5-5,6-6,7-7,8-8')
+                        assert.equal((await guest.request.get(batch.href)).status(),416)
                         routes.push([config.marks,{}])
                     } else routes.push([config.index,{}])
                 }

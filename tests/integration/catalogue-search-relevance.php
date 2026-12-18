@@ -54,15 +54,24 @@ if (($argv[1] ?? '') === 'seed-cutoff') {
     $derived = Server::get(\OCA\Library\Service\ItemDerivedIndex::class);
     $pdf = file_get_contents('/tmp/library-search-fixture.pdf');
     $now = time();
-    for ($number = 1; $number <= 104; $number++) {
-        $title = sprintf($number <= 101 ? 'Cutoff Atlas %03d' : 'Cutoff Essays %03d', $number);
+    // Exceed the inline posting limit on MariaDB while keeping 104 visible
+    // matches for the cutoff and language checks.
+    $seedCount = $db->getDatabaseProvider() === 'mysql' ? 510 : 104;
+    for ($number = 1; $number <= $seedCount; $number++) {
+        $pattern = match (true) {
+            $number <= 101 => 'Cutoff Atlas %03d',
+            $number <= 104 => 'Cutoff Essays %03d',
+            default => 'Cutoff Missing %03d',
+        };
+        $title = sprintf($pattern, $number);
         if ($shelf->nodeExists($title . '.pdf')) continue;
         $node = $shelf->newFile($title . '.pdf', $pdf);
         $language = match (true) { $number === 101 => 'is', $number > 101 => 'es', default => 'en' };
         $db->executeStatement('INSERT INTO *PREFIX*library_files
             (user_id,root_id,file_id,cached_path,mime_type,extension,scan_status,last_scanned_at,created_at,updated_at)
             VALUES (?,?,?,?,?,?,?,?,?,?)',
-            [$uid, $root['id'], $node->getId(), '/Search cutoff fixture/' . $title . '.pdf', 'application/pdf', 'pdf', 'indexed', $now, $now, $now]);
+            [$uid, $root['id'], $node->getId(), '/Search cutoff fixture/' . $title . '.pdf', 'application/pdf', 'pdf',
+                $number <= 104 ? 'indexed' : 'missing', $now, $now, $now]);
         $file = (int)$db->lastInsertId('*PREFIX*library_files');
         $db->executeStatement('INSERT INTO *PREFIX*library_items
             (user_id,library_file_id,publication_type,title,creators,description,language,metadata_source,created_at,updated_at)
@@ -81,6 +90,17 @@ if (($argv[1] ?? '') === 'verify-cutoff') {
         || $items->boundedSearchCount($uid, ['q' => 'Cutoff']) !== 101
         || $items->countCatalogue($uid, ['q' => 'Cutoff']) !== 104) {
         throw new RuntimeException('Search cutoff, language restriction or exact count is incorrect');
+    }
+    foreach (['', 'pdf'] as $format) {
+        $filters = ['q' => 'Cutoff', 'sort' => 'relevance', 'format' => $format];
+        foreach ([1, 2] as $page) {
+            $data = $items->queryCatalogue($uid, $filters, ['page' => $page, 'limit' => 10, 'deferTotal' => true], false);
+            $expected = array_map(static fn (int $number): string => sprintf('Cutoff Atlas %03d', $number),
+                range(($page - 1) * 10 + 1, $page * 10));
+            if (array_column($data['items'], 'title') !== $expected || !$data['hasNext']) {
+                throw new RuntimeException('The ranked broad search lost its ordering, format or lookahead');
+            }
+        }
     }
     echo "Bounded counts verified at 100 and 101 matches.\n";
     exit;

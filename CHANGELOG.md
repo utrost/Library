@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.2-rc.6
+
+- Load broad catalogue search results, initial Format choices and exact single-subject totals with less database work.
+- Group the byte ranges requested together by the native reader when opening a large PDF.
+
 ## 0.6.2-rc.5
 
 - Write reviewed ComicInfo edits directly to supported RAR4 and RAR5 comics, preserving page data, file identity, and a recoverable original.

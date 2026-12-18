@@ -4,6 +4,76 @@ import {inkBounds,reflowLines} from './pdf-display.mjs?v=1'
 const asset = path => new URL('./pdfjs/' + path, import.meta.url).href
 engine.GlobalWorkerOptions.workerSrc = asset('pdf.worker.mjs')
 
+const rangeLimit = 524288
+const batchLimit = 8
+const parallelBatches = 4
+
+// PDF.js asks for many separate page-tree objects during startup. Combine
+// requests already made by the worker without guessing which bytes it needs.
+function batchPdfRanges(config, signal, readSingle) {
+    const pending = []
+    let timer
+    let active = 0
+
+    async function readBatch(batch, size) {
+        if (batch.length === 1) return [await readSingle(batch[0].begin, batch[0].end)]
+        const ranges = batch.map(({begin, end}) => begin + '-' + (end - 1)).join(',')
+        const url = new URL(config.bytes, document.baseURI)
+        url.searchParams.set('ranges', ranges)
+        const response = await fetch(url, {signal})
+        if (response.status !== 200 || response.headers.get('X-Library-Pdf-Ranges') !== 'bytes ' + ranges + '/' + config.size
+            || Number(response.headers.get('Content-Length')) !== size) {
+            if (!response.ok && response.headers.get('Content-Type')?.includes('application/json')) {
+                const error = await response.json().catch(() => ({}))
+                throw Error(error.error || 'range')
+            }
+            await response.body?.cancel()
+            throw Error('range')
+        }
+        const data = new Uint8Array(await response.arrayBuffer())
+        if (data.length !== size) throw Error('range')
+        let offset = 0
+        return batch.map(({begin, end}) => {
+            const start = offset
+            offset += end - begin
+            return data.subarray(start, offset)
+        })
+    }
+
+    function flush() {
+        timer = undefined
+        pending.sort((a, b) => a.begin - b.begin)
+        while (active < parallelBatches && pending.length) {
+            const batch = [pending.shift()]
+            let size = batch[0].end - batch[0].begin
+            while (batch.length < batchLimit && pending.length) {
+                const next = pending[0]
+                if (next.begin < batch.at(-1).end || size + next.end - next.begin > rangeLimit) break
+                size += next.end - next.begin
+                batch.push(pending.shift())
+            }
+            active++
+            void readBatch(batch, size).then(
+                pieces => batch.forEach((request, index) => request.resolve(pieces[index])),
+                error => batch.forEach(request => request.reject(error)),
+            ).finally(() => {
+                active--
+                if (pending.length && timer === undefined) flush()
+            })
+        }
+    }
+
+    signal.addEventListener('abort', () => {
+        clearTimeout(timer)
+        for (const request of pending.splice(0)) request.reject(signal.reason)
+    }, {once:true})
+    return (begin, end) => new Promise((resolve, reject) => {
+        signal.throwIfAborted()
+        pending.push({begin, end, resolve, reject})
+        if (timer === undefined && active < parallelBatches) timer = setTimeout(flush, 8)
+    })
+}
+
 export async function openPdf(config, ui, options = {}) {
     const controller = new AbortController()
     let remaining = options.byteBudget ?? Infinity
@@ -32,6 +102,8 @@ export async function openPdf(config, ui, options = {}) {
         return data
     }
     const chunk = 65536
+    const readRange = config.batchPdfRanges && options.byteBudget === undefined
+        ? batchPdfRanges(config, controller.signal, bytes) : bytes
     let initial
     try { if (!options.data) initial = await bytes(0, Math.min(config.size, chunk)) }
     catch (error) { options.signal?.removeEventListener('abort',cancel); throw error }
@@ -44,8 +116,8 @@ export async function openPdf(config, ui, options = {}) {
                 // PDF.js expects one response for each requested interval. Cap its allocation too.
                 if (end - begin > remaining || end - begin > 32 * 1024 * 1024) throw Error('range-budget')
                 const result = new Uint8Array(end - begin)
-                for (let offset = begin; offset < end; offset += 524288) {
-                    result.set(await bytes(offset, Math.min(end, offset + 524288)), offset - begin)
+                for (let offset = begin; offset < end; offset += rangeLimit) {
+                    result.set(await readRange(offset, Math.min(end, offset + rangeLimit)), offset - begin)
                 }
                 if (!controller.signal.aborted) this.onDataRange(begin, result)
             } catch (error) {

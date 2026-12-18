@@ -603,10 +603,11 @@ final class CatalogueQueryService {
         }
 
         $metadataReviewProjection = ($filters['weakMetadata'] ?? '') === 'filename';
-        $boundedLiteralSearch = false;
-        $qb = $this->catalogueQueryBuilder($userId, $filters, $metadataReviewProjection, $boundedLiteralSearch);
         $sort = (string)($filters['sort'] ?? 'title');
         $query = (string)($filters['q'] ?? '');
+        $boundedLiteralSearch = false;
+        $candidatePage = false;
+        $qb = $this->catalogueQueryBuilder($userId, $filters, $metadataReviewProjection, $boundedLiteralSearch, $candidatePage);
         // Sorting a short candidate list is cheaper than probing every title for a match.
         $names = $sort === 'relevance' ? $this->nameMatch($qb, $userId, $filters) : null;
         if ($sort === 'relevance' && !$boundedLiteralSearch && $names === null && !$this->hasTitlePhrase($userId, $query)) {
@@ -634,6 +635,7 @@ final class CatalogueQueryService {
         $smallSubjectScope = $cursor === null && $sort === 'title' && $this->db->getDatabaseProvider() === 'mysql'
             ? $this->singleSubjectPageValues($userId, $filters) : null;
         $thinPage = SubjectTopics::filters($filters) !== [] || ($cursor === null && ($offset > 0 || $sort !== 'title'));
+        $pageOrder = null;
         if ($smallSubjectScope !== null) {
             $ids = $this->subjectPageIds($userId, $smallSubjectScope, $offset, $includeTotal ? $limit : $limit + 1);
             $hasNext = count($ids) > $limit;
@@ -644,6 +646,24 @@ final class CatalogueQueryService {
                 ->orderBy('i.title', 'ASC')->addOrderBy('i.id', 'ASC');
             $qb->andWhere($ids === [] ? $qb->createFunction('1=0')
                 : $qb->expr()->in('i.id', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)));
+            $offset = 0;
+        } elseif ($candidatePage && $thinPage && $cursor === null) {
+            if ($this->catalogueProjectionRequiresDistinct($filters)) $qb->selectDistinct('i.id', 'i.title');
+            else $qb->select('i.id', 'i.title');
+            if ($rank !== null) $qb->addSelect($rank);
+            $selected = $qb->setFirstResult($offset)->setMaxResults($includeTotal ? $limit : $limit + 1)->executeQuery();
+            try {
+                $ids = array_map('intval', $selected->fetchFirstColumn());
+            } finally {
+                $selected->closeCursor();
+            }
+            $hasNext = count($ids) > $limit;
+            $pageOrder = array_slice($ids, 0, $limit);
+            // The ranked selection already applied search and the other filters.
+            $visibility = array_intersect_key($filters, array_flip(['status', 'markedForDeletion']));
+            $qb = $this->catalogueQueryBuilder($userId, $visibility, $metadataReviewProjection);
+            $qb->andWhere($pageOrder === [] ? $qb->createFunction('1=0')
+                : $qb->expr()->in('i.id', $qb->createNamedParameter($pageOrder, IQueryBuilder::PARAM_INT_ARRAY)));
             $offset = 0;
         } elseif ($thinPage) {
             // Page through a narrow projection, then load only this page's metadata.
@@ -685,6 +705,13 @@ final class CatalogueQueryService {
 
         $rows = $result->fetchAll();
         $result->closeCursor();
+        if ($pageOrder !== null) {
+            $byId = array_column($rows, null, 'id');
+            $rows = [];
+            foreach ($pageOrder as $id) {
+                if (isset($byId[$id])) $rows[] = $byId[$id];
+            }
+        }
         if (!$includeTotal && !$thinPage) {
             $hasNext = count($rows) > $limit;
             $rows = array_slice($rows, 0, $limit);
@@ -1022,8 +1049,8 @@ final class CatalogueQueryService {
             $this->normalizeJoinedItemRow($row, $identifiers[(int)$row['id']] ?? []), $rows));
     }
 
-    private function catalogueQueryBuilder(string $userId, array $filters, bool $scannerConflictProjection = false, ?bool &$boundedLiteralSearch = null): IQueryBuilder {
-        $qb = $this->catalogueFilteredQueryBuilder($userId, $filters, null, $boundedLiteralSearch);
+    private function catalogueQueryBuilder(string $userId, array $filters, bool $scannerConflictProjection = false, ?bool &$boundedLiteralSearch = null, ?bool &$candidatePage = null): IQueryBuilder {
+        $qb = $this->catalogueFilteredQueryBuilder($userId, $filters, null, $boundedLiteralSearch, $candidatePage);
         $columns = self::CATALOGUE_INTERNAL_COLUMNS;
         if ($scannerConflictProjection) {
             $columns = [...$columns, ...self::SCANNER_CONFLICT_INTERNAL_COLUMNS];
@@ -1045,7 +1072,7 @@ final class CatalogueQueryService {
             || trim((string)($filters['classification'] ?? '')) !== '';
     }
 
-    private function catalogueFilteredQueryBuilder(string $userId, array $filters, ?array $window = null, ?bool &$boundedLiteralSearch = null): IQueryBuilder {
+    private function catalogueFilteredQueryBuilder(string $userId, array $filters, ?array $window = null, ?bool &$boundedLiteralSearch = null, ?bool &$candidatePage = null): IQueryBuilder {
         $qb = $this->db->getQueryBuilder();
         $qb->from('library_items', 'i')
             ->innerJoin('i', 'library_files', 'f', $qb->expr()->eq('i.library_file_id', 'f.id'))
@@ -1069,7 +1096,7 @@ final class CatalogueQueryService {
             ));
         }
 
-        $this->applyCatalogueFilters($qb, $userId, $filters, $window, $boundedLiteralSearch);
+        $this->applyCatalogueFilters($qb, $userId, $filters, $window, $boundedLiteralSearch, $candidatePage);
         return $qb;
     }
 
@@ -1080,6 +1107,18 @@ final class CatalogueQueryService {
     private function countCatalogueItems(string $userId, array $filters): int {
         if ($this->commonCatalogueScope($filters) && $this->db->getDatabaseProvider() === 'mysql') {
             return $this->countCommonCatalogueItems($userId, $filters);
+        }
+        if ($this->db->getDatabaseProvider() === 'mysql') {
+            $subjects = $this->singleSubjectPageValues($userId, $filters);
+            if ($subjects !== null) {
+                if ($subjects === []) return 0;
+                $result = $this->singleSubjectQuery($userId, $subjects, 'COUNT(*)', '');
+                try {
+                    return (int)$result->fetchOne();
+                } finally {
+                    $result->closeCursor();
+                }
+            }
         }
         $qb = $this->catalogueFilteredQueryBuilder($userId, $filters);
         $count = $this->catalogueProjectionRequiresDistinct($filters) ? 'COUNT(DISTINCT i.id)' : 'COUNT(*)';
@@ -1137,11 +1176,12 @@ final class CatalogueQueryService {
                     WHERE f.user_id=? GROUP BY f.user_id,f.root_id,f.extension
                 ) available
                 JOIN *PREFIX*library_roots r ON r.id=available.root_id
-                WHERE EXISTS (
+                WHERE (
                     SELECT 1 FROM *PREFIX*library_files visible FORCE INDEX (library_files_usr_root_ext)
                     WHERE visible.user_id=? AND visible.root_id=available.root_id
                     AND visible.extension=available.extension AND visible.scan_status NOT IN (?, ?)
-                )';
+                    LIMIT 1
+                ) = 1';
             $params = [$uid, $uid, 'missing', 'sidecar'];
         } else {
             $sql = 'SELECT DISTINCT f.extension FROM *PREFIX*library_files f
@@ -1921,7 +1961,7 @@ final class CatalogueQueryService {
         return $sql;
     }
 
-    private function applyCatalogueFilters(IQueryBuilder $qb, string $userId, array $filters, ?array $window, ?bool &$boundedLiteralSearch = null): void {
+    private function applyCatalogueFilters(IQueryBuilder $qb, string $userId, array $filters, ?array $window, ?bool &$boundedLiteralSearch = null, ?bool &$candidatePage = null): void {
         if (($filters['statistic'] ?? '') !== '') {
             LibraryStatisticsFilter::apply($qb, (string)$filters['statistic']);
         }
@@ -2210,6 +2250,7 @@ final class CatalogueQueryService {
             $wholeWords = CatalogueSearch::usesWholeWords($query);
             $positional = $wholeWords ? $this->phraseIndex?->wordMatchPredicate($qb, $userId, $query) : null;
             $candidate = null;
+            $postingQuery = null;
             if ($positional !== null) {
                 if ($positional !== '1=0') $candidate = $qb->createFunction($positional);
             } elseif ($searchGrams !== []) {
@@ -2222,10 +2263,30 @@ final class CatalogueQueryService {
                 if ($searchGramItemIds !== null && $searchGramItemIds !== [] && count($searchGramItemIds) <= self::SEARCH_GRAM_INLINE_CANDIDATE_LIMIT) {
                     $candidate = $qb->expr()->in('i.id', $qb->createNamedParameter($searchGramItemIds, IQueryBuilder::PARAM_INT_ARRAY));
                 } elseif ($searchGramItemIds !== []) {
-                    $candidate = $qb->expr()->in('i.id', $qb->createFunction(
-                        $this->searchGramCandidateSubquery($qb, $userId, $searchGrams, $grouped),
-                    ));
+                    $candidatePage = $candidatePage !== null && $this->db->getDatabaseProvider() === 'mysql'
+                        && ($filters['sort'] ?? '') === 'relevance'
+                        && $identifierSearch === null && preg_match('/^\p{L}+$/uD', $query) === 1;
+                    $postingQuery = $this->searchGramCandidateSubquery($qb, $userId, $searchGrams, $grouped && !$candidatePage);
+                    $candidate = $qb->expr()->in('i.id', $qb->createFunction($postingQuery));
                 }
+            }
+            if ($candidatePage && $postingQuery !== null) {
+                // Keep the text verification on the posting set; an OR at the
+                // catalogue level lets MariaDB scan and rank the entire owner range.
+                $uid = $qb->createNamedParameter($userId);
+                $textMatch = CatalogueSearch::textMatches($qb, $query, null);
+                $formatMatch = $format === '' ? '' : ' AND LOWER(f.extension)=' . $qb->createNamedParameter($format);
+                $branches = ["SELECT i.id FROM ($postingQuery) postings
+                    STRAIGHT_JOIN *PREFIX*library_items i ON i.id=postings.item_id AND i.user_id=$uid
+                    STRAIGHT_JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=$uid
+                    WHERE ($textMatch)$formatMatch"];
+                if ($authorPredicate !== null) $searchPredicates[] = $authorPredicate;
+                foreach ($searchPredicates as $predicate) {
+                    $branches[] = "SELECT i.id FROM *PREFIX*library_items i WHERE i.user_id=$uid AND ($predicate)";
+                }
+                $union = implode(' UNION ', $branches);
+                $qb->andWhere($qb->createFunction("i.id IN (SELECT id FROM ($union) search_matches)"));
+                return;
             }
             if ($candidate !== null) {
                 $provider = $wholeWords ? $this->db->getDatabaseProvider() : null;
@@ -2342,11 +2403,20 @@ final class CatalogueQueryService {
 
     private function subjectPageIds(string $uid, array $subjects, int $offset, int $limit): array {
         if ($subjects === []) return [];
+        $result = $this->singleSubjectQuery($uid, $subjects, 'i.id', "ORDER BY i.title ASC, i.id ASC LIMIT {$limit} OFFSET {$offset}");
+        try {
+            return array_map('intval', $result->fetchFirstColumn());
+        } finally {
+            $result->closeCursor();
+        }
+    }
+
+    private function singleSubjectQuery(string $uid, array $subjects, string $projection, string $order): \OCP\DB\IResult {
         $slots = implode(',', array_fill(0, count($subjects), '?'));
         // Materialize unique topic IDs before the title sort. On MariaDB the
         // ordinary semijoin can choose a scan through the entire title index.
-        $result = $this->db->executeQuery(
-            "SELECT i.id FROM (
+        return $this->db->executeQuery(
+            "SELECT {$projection} FROM (
                 SELECT DISTINCT topic.item_id FROM *PREFIX*library_item_facets topic FORCE INDEX (library_facets_lookup)
                 WHERE topic.user_id=? AND topic.facet_type=? AND topic.normalized_value IN ({$slots})
             ) matches
@@ -2356,14 +2426,9 @@ final class CatalogueQueryService {
                 ON f.id=i.library_file_id AND f.user_id=i.user_id
             STRAIGHT_JOIN *PREFIX*library_roots r ON r.id=f.root_id
             WHERE f.scan_status NOT IN (?, ?)
-            ORDER BY i.title ASC, i.id ASC LIMIT {$limit} OFFSET {$offset}",
+            {$order}",
             [$uid, 'subject', ...$subjects, $uid, 'sidecar', 'missing'],
         );
-        try {
-            return array_map('intval', $result->fetchFirstColumn());
-        } finally {
-            $result->closeCursor();
-        }
     }
 
     private function subjectMembership(IQueryBuilder $query, string $uid, array $values) {
