@@ -32,7 +32,16 @@ const queueFilter = ref('all')
 const pinnedRow = ref(null)
 const searchDraft = ref(null)
 const selectedIds = [...props.itemIds]
-const createKey = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
+const requestKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
+const createKey = requestKey()
+const fileRuns = computed(() => {
+  const counts = new Map()
+  for (const row of job.value?.rows || shelfRun.value?.rows || []) {
+    const run = row.receipt?.syncRun || row.syncRun
+    if (run) counts.set(run, (counts.get(run) || 0) + 1)
+  }
+  return counts
+})
 let timer
 let disposed = false
 let generation = 0
@@ -180,6 +189,8 @@ async function shelfControl(action) {
 function applyShelf() {
   const approved = shelfRun.value.rows.filter(row => row.status === 'selected')
   act(async () => {
+    const writeApprovedFiles = writeFiles.value
+    const approvalGroup = requestKey()
     let count = 0, conflicts = 0
     const parts = new Map()
     for (const row of approved) {
@@ -189,7 +200,7 @@ function applyShelf() {
     try {
       for (const [part,rows] of parts) {
         for (let offset=0;offset<rows.length;offset+=10) {
-          const result = await request('/'+part+'/apply',{rows:rows.slice(offset,offset+10),writeFiles:writeFiles.value})
+          const result = await request('/'+part+'/apply',{rows:rows.slice(offset,offset+10),writeFiles:writeApprovedFiles,approvalGroup})
           count += result.outcomes.filter(row=>row.status==='applied').length
           conflicts += result.outcomes.filter(row=>row.status!=='applied').length
           if (disposed) return
@@ -251,11 +262,13 @@ function applySelected() {
   act(async () => {
     const id = job.value.id
     const rows = job.value.rows.filter(row => row.status === 'ready' && row.selected.length).map(row => ({ id: row.id, reviewVersion: row.reviewVersion }))
+    const writeApprovedFiles = writeFiles.value
+    const approvalGroup = requestKey()
     outcomes.value = []
     for (let offset = 0; offset < rows.length; offset += 10) {
       if (disposed) break
       notice.value = t('library', 'Applying reviewed changes: {done} of {total} books', { done: offset, total: rows.length })
-      const result = await request(`/${id}/apply`, { rows: rows.slice(offset, offset + 10), writeFiles: writeFiles.value })
+      const result = await request(`/${id}/apply`, { rows: rows.slice(offset, offset + 10), writeFiles: writeApprovedFiles, approvalGroup })
       job.value = result.job; outcomes.value.push(...result.outcomes)
       if (result.outcomes.some(row => row.status === 'applied')) emit('changed')
     }
@@ -309,6 +322,7 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
     <p v-if="busy" role="status">{{ t('library', 'Updating…') }}</p>
     <p v-if="error" role="alert">{{ error }} <button type="button" :disabled="busy" @click="job ? act(poll) : load()">{{ t('library', 'Retry') }}</button></p>
     <p v-if="notice" role="status">{{ notice }}</p>
+    <p v-for="[run, count] in fileRuns" :key="run"><a :href="generateUrl('/apps/library/') + '?fileSyncRun=' + run">{{ t('library', 'View file sync') }} · {{ n('library', '%n book', '%n books', count) }}</a></p>
     <section v-if="shelfRun && !job">
       <h3>{{ t('library','Shelf lookup') }} ({{ shelfRun.rows.length }})</h3>
       <button v-if="shelfRun.states.includes('running')" type="button" :disabled="busy" @click="shelfControl('pause')">{{ t('library','Pause') }}</button>
@@ -317,7 +331,7 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
       <button v-if="shelfRun.states.some(state => state !== 'archived')" type="button" :disabled="busy" @click="shelfControl('delete')">{{ t('library','Delete lookup') }}</button>
       <label>{{ t('library','Show books') }} <select v-model="shelfFilter" @change="shelfPage=0"><option value="all">{{ t('library','All') }}</option><option v-for="(count,state) in shelfRun.counts" :key="state" :value="state">{{ states[state] }} ({{ count }})</option></select></label>
       <p role="status"><span v-for="(count,state) in shelfRun.counts" :key="state">{{ states[state] }} ({{ count }}) · </span></p>
-      <label><input v-model="writeFiles" type="checkbox"> {{ t('library','Also write approved metadata to eligible files') }}</label>
+      <label><input v-model="writeFiles" type="checkbox" :disabled="busy"> {{ t('library','Also write approved metadata to eligible files') }}</label>
       <button type="button" class="primary" :disabled="busy || !shelfRun.counts.selected" @click="applyShelf">{{ n('library','Apply selected fields in %n book','Apply selected fields in %n books',shelfRun.counts.selected || 0) }}</button>
       <ul><li v-for="row in shelfRows.slice(shelfPage*40,shelfPage*40+40)" :key="row.id"><button type="button" :disabled="busy" @click="inspectShelfRow(row)">{{ row.title }}</button> · {{ states[row.status] }} <span v-if="row.fileStatus">· {{ fileState(row.fileStatus) }}</span></li></ul>
       <button type="button" :disabled="!shelfPage" @click="shelfPage--">{{ t('library','Previous') }}</button>
