@@ -42,7 +42,7 @@ final class FilingController extends Controller {
                 'rules'=>json_decode(\OCP\Server::get(\OCP\IConfig::class)->getUserValue($uid,'library','filing_genre_rules','{}'),true) ?: [],
                 'saveRules'=>$this->saveRules($uid),
                 'show'=>$this->jobs->show($uid,$job,$page),
-                'advance','confirm','exclude','cancel','retry','undo'=>$this->jobs->control($uid,$job,$command,$item,$page),
+                'advance','previewStandardName','confirm','exclude','cancel','retry','undo'=>$this->jobs->control($uid,$job,$command,$item,$page),
                 default=>throw new \InvalidArgumentException()
             };
             return new JSONResponse($result,200,['Cache-Control'=>'private, no-store']);
