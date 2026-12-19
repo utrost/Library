@@ -1,6 +1,13 @@
 OC.L10N.register(
     "library",
     {
+        "Also rename the file": "إعادة تسمية الملف أيضًا",
+        "Also update the folder and filename": "تحديث المجلد واسم الملف أيضًا",
+        "Use shelf rule": "استخدام قاعدة الرف",
+        "File already matches": "اسم الملف ومجلده مطابقان بالفعل",
+        "No usable shelf rule. Choose a filename convention for this book.": "لا توجد قاعدة رف مناسبة. اختر نمط تسمية لهذا الكتاب.",
+        "Book details saved. The file change could not be queued.": "حُفظت تفاصيل الكتاب وتعذرت إضافة تغيير الملف إلى قائمة الانتظار.",
+        "Save and queue file change": "حفظ وإضافة تغيير الملف إلى قائمة الانتظار",
         "Author credits are temporarily unavailable.": "أسماء المؤلفين غير متاحة مؤقتًا.",
         "Rename file in current folder": "إعادة تسمية الملف في المجلد الحالي",
         "Provider credits": "الأسماء الواردة من المزوّد",

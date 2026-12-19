@@ -32,6 +32,7 @@ final class FilingController extends Controller {
                 $previous[] = $author['sort_name'];
             }
             $result=match ($command) {
+                'inlinePreview'=>$this->files->inlinePreview($uid, $item, $this->request->getParam('draft', []), $this->request->getParam('filenameOnly') === true, $rename),
                 'browse'=>$this->files->browse($uid,$rootId,$path),
                 'recent'=>$this->jobs->recent($uid),
                 'itemStatus'=>$this->jobs->itemStatus($uid,$ids),

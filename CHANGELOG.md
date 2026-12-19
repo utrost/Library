@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.3-rc.4
+
+- Preview optional filename and author-folder changes directly in Book details, choose a naming rule for one book, and queue the reviewed change when saving.
+
 ## 0.6.3-rc.3
 
 - Review and correct ordered book and comic author credits, including new authors and same-name identities, before saving.
