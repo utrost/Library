@@ -215,7 +215,7 @@ EXPECTED_TABLES.update({
     },
     '*dbprefix*library_filing_rows': {
         'fields': {'job_id', 'item_id', 'status', 'target_key', 'stem_key', 'has_opf', 'payload'},
-        'indexes': {'primary', 'lib_filing_next', 'lib_filing_names'},
+        'indexes': {'primary', 'lib_filing_next', 'lib_filing_names', 'lib_filing_item_jobs'},
     },
     '*dbprefix*library_subject_topics': {
         'fields': {'user_id', 'links_json'},
