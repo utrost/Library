@@ -1,5 +1,9 @@
 # Release process
 
+## 0.6.2 stable
+
+This patch adds an index on filing rows so the catalogue can retrieve move status for the displayed books. Before upgrading, back up the database, configuration, installed app, Library appdata and original files together. Restore the matching backup to roll back. [Signed release and verification record](https://github.com/utrost/Library/releases/tag/v0.6.2)
+
 ## 0.6.1 stable
 
 This patch adds two catalogue search index tables for phrase, title and author matching. Back up the database, configuration, installed app, Library appdata and original files together before upgrading. Restore the matching backup to roll back. [Signed release and verification record](https://github.com/utrost/Library/releases/tag/v0.6.1)
