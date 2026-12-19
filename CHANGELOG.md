@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.2-rc.8
+
+- Enlarge covers from Catalogue, Home, Quick View, and Book Details. Fit the image to the screen or inspect it at actual size.
+
 ## 0.6.2-rc.7
 
 - Use the indexed title matches for the first page of broad searches whenever they already fill that page in relevance order.

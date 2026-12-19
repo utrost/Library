@@ -656,7 +656,6 @@ OC.L10N.register(
         "Cover date end": "Cover date end",
         "Cover date options": "Cover date options",
         "Cover date wording": "Cover date wording",
-        "Cover for": "Cover for",
         "Cover problems": "Cover problems",
         "Cover review": "Cover review",
         "Cover thumbnail cache": "Cover thumbnail cache",
@@ -2991,7 +2990,14 @@ OC.L10N.register(
         "Assign each author to a role. Separate names with semicolons.": "Assign each author to a role. Separate names with semicolons.",
         "Embedded credits verified": "Embedded credits verified",
         "File update pending": "File update pending",
-        "This file has a direct Files share. Its shared filename cannot be converted safely.": "This file has a direct Files share. Its shared filename cannot be converted safely."
+        "This file has a direct Files share. Its shared filename cannot be converted safely.": "This file has a direct Files share. Its shared filename cannot be converted safely.",
+        "Actual size": "Actual size",
+        "Cover for {title}": "Cover for {title}",
+        "Cover preview unavailable": "Cover preview unavailable",
+        "Enlarge cover for {title}": "Enlarge cover for {title}",
+        "Fit to screen": "Fit to screen",
+        "Loading cover…": "Loading cover…",
+        "Paste cover": "Paste cover"
     },
     "nplurals=2; plural=(n != 1);"
 );

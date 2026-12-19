@@ -5,6 +5,19 @@ async function catalogueJourney(page: Page, info: TestInfo) {
   const failures = collectBrowserFailures(page)
   await login(page)
   assertKnownNextcloudLoginFailuresAndClear(failures)
+  let largerCoverRequests = 0
+  let coverAvailable = true
+  await page.route(url => url.pathname.endsWith('/cover') && url.searchParams.get('large') === '1', async route => {
+    largerCoverRequests++
+    if (!coverAvailable) {
+      await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg"/>' })
+      return
+    }
+    await route.fulfill({
+      contentType: 'image/png',
+      body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQsMgAAAEkALlX8wrhAAAAAElFTkSuQmCC', 'base64'),
+    })
+  })
   await openLibrary(page)
   const search = page.locator('.library-catalogue-search')
   await expect(search).toBeVisible()
@@ -15,13 +28,41 @@ async function catalogueJourney(page: Page, info: TestInfo) {
   await expect(page.locator('#library-catalogue')).toHaveAttribute('aria-busy', 'false')
   const filtered = page.url()
   const card = page.locator('.library-cover-card').first()
-  await expect(card.locator('.library-cover-link')).toHaveAttribute('href', /details=/)
-  await card.locator('.library-cover-link').click()
-  await expect(page.locator('.library-full-details')).toBeVisible()
+  const cover = card.getByRole('button', { name: /^Enlarge cover for / })
+  const preview = page.locator('.library-cover-dialog')
+  expect(largerCoverRequests).toBe(0)
+  await cover.click()
+  await expect(preview).toBeVisible()
+  await expect(page).toHaveURL(filtered)
+  await expect(preview.getByRole('img')).toBeVisible()
+  expect(largerCoverRequests).toBe(1)
+  await preview.getByRole('button', { name: 'Actual size' }).click()
+  await expect(preview.getByRole('button', { name: 'Fit to screen' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(preview).toBeHidden()
+  await expect(cover).toBeFocused()
+
+  await expect(card.locator('.library-cover-title-button')).toHaveAttribute('href', /details=/)
+  await card.locator('.library-cover-title-button').click()
+  const details = page.locator('.library-full-details')
+  await expect(details).toBeVisible()
+  await details.getByRole('button', { name: /^Enlarge cover for / }).click()
+  await expect(preview.getByRole('img')).toBeVisible()
+  await preview.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(preview).toBeHidden()
   await page.locator('.library-full-details-back').click()
   await expect(page).toHaveURL(filtered)
   await card.locator('.library-quick-view').click()
-  await expect(page.locator('#app-sidebar-vue')).toBeVisible()
+  const sidebar = page.locator('#app-sidebar-vue')
+  await expect(sidebar).toBeVisible()
+  const sidebarCover = sidebar.getByRole('button', { name: /^Enlarge cover for / })
+  coverAvailable = false
+  await sidebarCover.click()
+  await expect(preview.getByRole('status')).toHaveText('Cover preview unavailable')
+  await page.keyboard.press('Escape')
+  await expect(preview).toBeHidden()
+  await expect(sidebarCover).toBeFocused()
+  await expect(sidebar).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.locator('#app-sidebar-vue')).toBeHidden()
   await attachCheckpoint(page, info, 'consistent-catalogue-search-and-links')
@@ -30,6 +71,10 @@ async function catalogueJourney(page: Page, info: TestInfo) {
   await expect(covers.first()).toBeVisible()
   await expect(covers.first()).toHaveCSS('opacity', '1')
   await expect.poll(() => covers.first().evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  coverAvailable = true
+  await covers.first().click()
+  await expect(preview.getByRole('img')).toBeVisible()
+  await preview.getByRole('button', { name: 'Close', exact: true }).click()
   await attachCheckpoint(page, info, 'home-visible-covers')
   failures.assertNone()
 }

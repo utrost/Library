@@ -20,14 +20,16 @@ final class PdfFirstPageCover {
             && $file->getStorage()->isLocal() && !$file->isEncrypted();
     }
 
-    public function render(File $file): ?string {
+    public function render(File $file, bool $large = false): ?string {
+        $width = $large ? CoverThumbnailService::LARGE_WIDTH : 360;
+        $height = $large ? CoverThumbnailService::LARGE_HEIGHT : 520;
         $url = $this->config->getSystemValueString('preview_imaginary_url', '');
         $providers = $this->config->getSystemValue('enabledPreviewProviders', []);
         if ($url === '' || !is_array($providers) || !in_array('OC\Preview\ImaginaryPDF', $providers, true)) return null;
         $page = $this->extract($file, self::PAGE_LIMIT);
         if (!$page) return null;
         try {
-            $operations = [['operation'=>'fit', 'params'=>['width'=>360, 'height'=>520, 'type'=>'jpeg', 'quality'=>82, 'stripmeta'=>true]]];
+            $operations = [['operation'=>'fit', 'params'=>['width'=>$width, 'height'=>$height, 'type'=>'jpeg', 'quality'=>82, 'stripmeta'=>true]]];
             $response = $this->clients->newClient()->post(rtrim($url,'/').'/pipeline', [
                 'query'=>['operations'=>json_encode($operations, JSON_THROW_ON_ERROR), 'key'=>$this->config->getSystemValueString('preview_imaginary_key','')],
                 'headers'=>['Content-Type'=>'application/pdf'], 'body'=>$page, 'stream'=>true,
@@ -42,7 +44,7 @@ final class PdfFirstPageCover {
             }
             if (!is_string($image) || strlen($image) > self::IMAGE_LIMIT) return null;
             $info = @getimagesizefromstring($image);
-            return $info && $info[2] === IMAGETYPE_JPEG && $info[0] <= 360 && $info[1] <= 520 ? $image : null;
+            return $info && $info[2] === IMAGETYPE_JPEG && $info[0] <= $width && $info[1] <= $height ? $image : null;
         } finally {
             // The HTTP client may already have closed the request stream.
             if (is_resource($page)) fclose($page);

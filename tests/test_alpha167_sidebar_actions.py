@@ -6,7 +6,8 @@ APP = (Path(__file__).resolve().parents[1] / "src/App.vue").read_text()
 
 
 def test_card_details_are_links_and_quick_view_is_explicit():
-    assert '<a :href="detailsLink(item.detailsUrl)" class="library-cover-link"' in APP
+    assert 'class="library-cover-link library-cover-enlarge" aria-haspopup="dialog"' in APP
+    assert '<a class="library-cover-title-button" :href="detailsLink(item.detailsUrl)"' in APP
     assert 'class="library-quick-view"' in APP
     assert '@click="openDetailsDrawer(item, $event)"' in APP
     assert 'class="library-cover-title-button"' in APP
