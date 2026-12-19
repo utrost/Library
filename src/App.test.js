@@ -524,7 +524,7 @@ describe('Library catalogue Vue app', () => {
       'Review',
       'Personal / display',
     ])
-    expect(panel.get('.library-mobile-filter-primary').text()).toBe('Show 842 items')
+    expect(panel.find('.library-mobile-filter-primary').exists()).toBe(false)
     expect(panel.get('.library-mobile-filter-clear').attributes('href')).toBe(state.catalogueRootUrl)
   })
 
@@ -546,10 +546,10 @@ describe('Library catalogue Vue app', () => {
     expect(document.activeElement).toBe(panel.get('select[name=type]').element)
 
     await wrapper.get('#library-main-search').setValue('bauhaus')
-    await panel.get('form.library-mobile-filter-form').trigger('submit')
+    await wrapper.get('.library-catalogue-search').trigger('submit')
 
     await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
-      '/apps/library/catalogue?q=bauhaus&type=book',
+      expect.stringMatching(/^(?=.*[?&]q=bauhaus)(?=.*[?&]type=book)/),
       expect.objectContaining({ credentials: 'same-origin' }),
     ))
   })
@@ -573,7 +573,7 @@ describe('Library catalogue Vue app', () => {
     const wrapper = mount(App, { props: { state: { ...state, catalogueEndpointUrl: '/apps/library/catalogue' } } })
 
     await wrapper.get('input[name="subjectSearch"]').setValue(' Social history ')
-    await wrapper.get('.library-subject-apply').trigger('click')
+    await wrapper.get('form.library-sidebar-filters').trigger('submit')
 
     await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
       '/apps/library/catalogue?subject=Social+history',
@@ -644,9 +644,10 @@ describe('Library catalogue Vue app', () => {
     await new Promise((resolve) => window.setTimeout(resolve, 250))
     expect(global.fetch).not.toHaveBeenCalled()
 
+    await wrapper.get('#library-tag-search').setValue('Y')
     await wrapper.get('form.library-sidebar-filters').trigger('submit')
     await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
-      '/apps/library/catalogue?creator=Li&subject=AI&classification=QA&publisher=Q&publication=AB&year=19&tag=X',
+      '/apps/library/catalogue?creator=Li&subject=AI&classification=QA&publisher=Q&publication=AB&year=19&tag=Y',
       expect.objectContaining({ credentials: 'same-origin' }),
     ))
   })
@@ -672,8 +673,8 @@ describe('Library catalogue Vue app', () => {
       '/apps/library/catalogue/subject-suggestions?format=epub&subjectSearch=hist',
       expect.objectContaining({ credentials: 'same-origin' }),
     ), { timeout: 1000 })
-    await vi.waitFor(() => expect(wrapper.findAll('.library-subject-suggestion')).toHaveLength(2))
-    await wrapper.findAll('.library-subject-suggestion')[0].trigger('click')
+    await vi.waitFor(() => expect(wrapper.findAll('.library-sidebar-filters .library-subject-suggestion')).toHaveLength(2))
+    await wrapper.findAll('.library-sidebar-filters .library-subject-suggestion')[0].trigger('click')
 
     await vi.waitFor(() => expect(global.fetch).toHaveBeenLastCalledWith(
       '/apps/library/catalogue?subject=Social+history&format=epub',
@@ -911,11 +912,11 @@ describe('Library catalogue Vue app', () => {
     expect(form.findAll('input[name="folder"]')).toHaveLength(1)
     expect(form.findAll('input[name="starred"]')).toHaveLength(1)
     expect(form.findAll('[name="scannerConflicts"]')).toHaveLength(1)
-    await wrapper.get('#library-main-search').setValue('bauhaus')
+    await form.get('input[placeholder="Search titles and descriptions"]').setValue('bauhaus')
     await form.trigger('submit')
 
     await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
-      '/apps/library/catalogue?searchScope=title&folder=%2FBooks%2FArt&starred=1&q=bauhaus',
+      '/apps/library/catalogue?q=bauhaus&searchScope=title_description&folder=%2FBooks%2FArt&starred=1',
       expect.objectContaining({ credentials: 'same-origin' }),
     ))
   })
@@ -1104,13 +1105,13 @@ describe('Library catalogue Vue app', () => {
     await wrapper.get('input[name="publisherSearch"]').setValue('Acme Press')
     await new Promise((resolve) => window.setTimeout(resolve, 400))
     expect(global.fetch.mock.calls.map(([url]) => new URL(url, window.location.origin).pathname)).not.toContain('/apps/library/catalogue')
-    expect(wrapper.get('[data-library-pending-draft="q"]').text()).toContain('Not applied yet')
-    expect(wrapper.get('[data-library-pending-draft="publisher"]').text()).toContain('Press Enter or Apply')
-    expect(wrapper.get('.library-publisher-apply').classes()).toContain('library-filter-apply--pending')
+    expect(wrapper.get('[data-library-pending-draft="q"]').text()).toContain('Press Enter to search')
+    expect(wrapper.get('[data-library-pending-draft="publisher"]').text()).toContain('Use Apply filters')
+    expect(wrapper.get('.library-sidebar-filters button[type=submit]').text()).toBe('Apply filters')
 
     await wrapper.get('form.library-sidebar-filters').trigger('submit')
     await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
-      '/apps/library/catalogue?q=bauhaus&publisher=Acme+Press',
+      '/apps/library/catalogue?publisher=Acme+Press',
       expect.objectContaining({ credentials: 'same-origin' }),
     ))
   })
@@ -1186,7 +1187,7 @@ describe('Library catalogue Vue app', () => {
     } } })
 
     await wrapper.get('input[name="subjectSearch"]').setValue('photolab')
-    await wrapper.get('.library-subject-apply').trigger('click')
+    await wrapper.get('form.library-sidebar-filters').trigger('submit')
 
     await vi.waitFor(() => expect(wrapper.text()).toContain('Filtered result'))
     expect(global.fetch).toHaveBeenCalledWith('/apps/library/catalogue?subject=photolab', expect.objectContaining({ credentials: 'same-origin' }))
@@ -1375,7 +1376,7 @@ describe('Library catalogue Vue app', () => {
     expect(wrapper.find('#library-catalogue form.library-sidebar-filters').exists()).toBe(false)
     expect(wrapper.find('#library-catalogue [data-library-control="sort"]').exists()).toBe(true)
     expect(wrapper.find('#library-catalogue [data-library-control="view"]').exists()).toBe(true)
-    expect(navigation.find('form.library-sidebar-filters button[type="submit"]').exists()).toBe(true)
+    expect(navigation.find('form.library-sidebar-filters button[type="submit"]').exists()).toBe(false)
     expect(wrapper.find('.library-workspace-panel--batch').exists()).toBe(false)
     expect(wrapper.find('.library-cover-creator').text()).toBe('Ada Reader')
     expect(wrapper.findAll('.library-cover-context')).toHaveLength(1)
@@ -1743,11 +1744,10 @@ describe('Library catalogue Vue app', () => {
     })
 
     await wrapper.find('.library-filter-bar input[name="yearSearch"]').setValue('1999')
-    await wrapper.find('.library-filter-bar select[name="type"]').setValue('book')
     await wrapper.find('.library-filter-bar').trigger('submit')
     await vi.waitFor(() => expect(global.fetch).toHaveBeenCalled())
 
-    expect(global.fetch).toHaveBeenCalledWith('/apps/library/catalogue?year=1999&type=book', expect.objectContaining({ credentials: 'same-origin' }))
+    expect(global.fetch).toHaveBeenCalledWith('/apps/library/catalogue?year=1999', expect.objectContaining({ credentials: 'same-origin' }))
     await vi.waitFor(() => expect(wrapper.find('.library-filter-bar input[name="yearSearch"]').element.value).toBe('1999'))
     expect(wrapper.findAll('.library-filter-chip').some((chip) => chip.text().includes('1999'))).toBe(true)
   })
@@ -1983,13 +1983,13 @@ describe('Library catalogue Vue app', () => {
     const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {})
     const wrapper = mount(App, { props: { state } })
 
-    await wrapper.find('input[type="search"]').setValue('first')
-    await wrapper.find('.library-filter-bar').trigger('submit')
-    await wrapper.find('input[type="search"]').setValue('second')
-    await wrapper.find('.library-filter-bar').trigger('submit')
+    await wrapper.find('#library-main-search').setValue('first')
+    await wrapper.find('.library-catalogue-search').trigger('submit')
+    await wrapper.find('#library-main-search').setValue('second')
+    await wrapper.find('.library-catalogue-search').trigger('submit')
     expect(requests[0].signal.aborted).toBe(true)
     requests[1].resolve({ ok: true, json: async () => ({ ...state, activeFilters: { ...state.activeFilters, q: 'second' } }) })
-    await vi.waitFor(() => expect(wrapper.find('input[type="search"]').element.value).toBe('second'))
+    await vi.waitFor(() => expect(wrapper.find('#library-main-search').element.value).toBe('second'))
     expect(submit).not.toHaveBeenCalled()
   })
 
@@ -2263,7 +2263,7 @@ describe('Library catalogue Vue app', () => {
     const requests = []
     globalThis.fetch = vi.fn((_url, options) => new Promise((resolve) => requests.push({ resolve, options })))
     const wrapper = mount(App, { props: { state: { ...state, catalogueEndpointUrl: '/apps/library/catalogue' } } })
-    const form = wrapper.find('form.library-sidebar-filters')
+    const form = wrapper.find('.library-catalogue-search')
 
     await wrapper.get('#library-main-search').setValue('first')
     await form.trigger('submit')
@@ -2291,7 +2291,7 @@ describe('Library catalogue Vue app', () => {
     const wrapper = mount(App, { props: { state: { ...state, catalogueEndpointUrl: '/apps/library/catalogue' } } })
     const input = wrapper.find('#library-main-search')
     expect(input.attributes('autocomplete')).toBe('off')
-    const form = wrapper.find('form.library-sidebar-filters')
+    const form = wrapper.find('.library-catalogue-search')
 
     await input.setValue('first')
     await form.trigger('submit')
@@ -2321,7 +2321,7 @@ describe('Library catalogue Vue app', () => {
     })
     const wrapper = mount(App, { props: { state: { ...state, catalogueEndpointUrl: '/apps/library/catalogue' } } })
     const input = wrapper.find('#library-main-search')
-    const form = wrapper.find('form.library-sidebar-filters')
+    const form = wrapper.find('.library-catalogue-search')
 
     await input.setValue('first')
     await form.trigger('submit')

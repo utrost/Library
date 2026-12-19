@@ -43,7 +43,7 @@ test('keeps catalogue controls and filtered results within the phone viewport @m
     const url = new URL(response.url())
     return url.pathname.endsWith('/apps/library/catalogue') && url.searchParams.get('q') === title
   })
-  await form.locator('.library-mobile-filter-primary').click()
+  await page.locator('.library-catalogue-search button[type=submit]').click()
   expect((await filteredResponse).ok()).toBeTruthy()
   await expect(catalogue).toHaveAttribute('aria-busy', 'false')
   const card = catalogue.locator('.library-cover-card').filter({ hasText: title })
