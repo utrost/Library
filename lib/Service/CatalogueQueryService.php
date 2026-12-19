@@ -605,11 +605,14 @@ final class CatalogueQueryService {
         $metadataReviewProjection = ($filters['weakMetadata'] ?? '') === 'filename';
         $sort = (string)($filters['sort'] ?? 'title');
         $query = (string)($filters['q'] ?? '');
-        $boundedLiteralSearch = false;
-        $candidatePage = false;
-        $qb = $this->catalogueQueryBuilder($userId, $filters, $metadataReviewProjection, $boundedLiteralSearch, $candidatePage);
-        if ($candidatePage && $page === 1 && !$includeTotal && empty($pagination['cursor'])) {
-            $leading = $this->leadingTitlePage($userId, $filters, $limit, $metadataReviewProjection);
+        // On a broad first page, verified literal title matches precede author
+        // and metadata matches. Try that page before building the global search.
+        if ($page === 1 && !$includeTotal && empty($pagination['cursor']) && $sort === 'relevance'
+            && empty($filters['searchScope']) && $this->db->getDatabaseProvider() === 'mysql'
+            && preg_match('/^\p{L}{3,}$/uD', $query) === 1) {
+            $grams = $this->searchGramsForQuery($query);
+            $leading = $this->selectiveSearchGram($userId, $grams, self::SEARCH_GRAM_INLINE_CANDIDATE_LIMIT) === null
+                ? $this->leadingTitlePage($userId, $filters, $limit, $metadataReviewProjection, $grams) : null;
             if ($leading !== null) {
                 return [
                     'items' => $this->projectAccessibleRows($userId, $leading),
@@ -622,6 +625,9 @@ final class CatalogueQueryService {
                 ];
             }
         }
+        $boundedLiteralSearch = false;
+        $candidatePage = false;
+        $qb = $this->catalogueQueryBuilder($userId, $filters, $metadataReviewProjection, $boundedLiteralSearch, $candidatePage);
         // Sorting a short candidate list is cheaper than probing every title for a match.
         $names = $sort === 'relevance' ? $this->nameMatch($qb, $userId, $filters) : null;
         if ($sort === 'relevance' && !$boundedLiteralSearch && $names === null && !$this->hasTitlePhrase($userId, $query)) {
@@ -1064,7 +1070,7 @@ final class CatalogueQueryService {
             $this->normalizeJoinedItemRow($row, $identifiers[(int)$row['id']] ?? []), $rows));
     }
 
-    private function leadingTitlePage(string $uid, array $filters, int $limit, bool $reviewProjection): ?array {
+    private function leadingTitlePage(string $uid, array $filters, int $limit, bool $reviewProjection, array $grams): ?array {
         $size = min(1500, 10 * ($limit + 1));
         $query = trim((string)$filters['q']);
         $scope = array_diff_key($filters, ['q' => true]);
@@ -1089,7 +1095,12 @@ final class CatalogueQueryService {
         // membership in order so a partially built index cannot widen search.
         $ids = [];
         foreach (array_chunk($window, self::SEARCH_GRAM_INLINE_CANDIDATE_LIMIT) as $group) {
-            $verified = $this->catalogueFilteredQueryBuilder($uid, $filters, $group);
+            // Every title in the window contains the literal term. If each
+            // also has its complete posting set, only the other filters remain.
+            // Incomplete postings still need the full membership check because
+            // an exact title, author or curated name can qualify independently.
+            $indexed = $this->searchGramCandidateIds($uid, $grams, $group, false);
+            $verified = $this->catalogueFilteredQueryBuilder($uid, count($indexed) === count($group) ? $scope : $filters, $group);
             $verified->select('i.id')->andWhere($verified->expr()->in('i.id', $verified->createNamedParameter($group, IQueryBuilder::PARAM_INT_ARRAY)));
             $result = $verified->executeQuery();
             try {
