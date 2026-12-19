@@ -165,7 +165,7 @@ onMounted(() => { if (tab.value === 'jobs' && initial.job) loadJob(initial.job, 
 </script>
 <template>
   <main class="library-panel curation">
-    <header><h2>{{ editingSubjects ? t('library', 'Edit subjects') : t('library', 'Review and organise') }}</h2><button type="button" @click="emit('close')">{{ t('library', 'Back to Library') }}</button></header>
+    <header><h2>{{ editingSubjects ? t('library', 'Edit subjects') : t('library', 'Organise books') }}</h2><button type="button" @click="emit('close')">{{ t('library', 'Back to Library') }}</button></header>
     <slot name="scope" />
     <nav v-if="!editingSubjects" :aria-label="t('library', 'Review sections')"><button type="button" :aria-pressed="tab === 'inbox'" :disabled="busy" @click="switchTab('inbox')">{{ t('library', 'Incoming books') }}</button><button type="button" :aria-pressed="tab === 'jobs'" :disabled="busy" @click="switchTab('jobs')">{{ t('library', 'Organisation jobs') }}</button></nav>
     <p v-if="busy" role="status">{{ t('library', 'Updating…') }}</p><p v-if="notice" role="status">{{ notice }}</p><p v-if="error" role="alert">{{ error }} <button type="button" :disabled="busy" @click="job ? loadJob(job.id, job.page) : switchTab(tab)">{{ t('library', 'Retry') }}</button></p>

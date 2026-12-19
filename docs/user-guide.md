@@ -1,5 +1,8 @@
 # Library user and admin guide
 
+Use **Home** or **Continue reading** to return to a book. **Shelves** browse the configured folders. **Lists** contain books you choose individually. **Saved searches** reopen a set of filters and show matching books as your catalogue changes. Owners can find **Moves**, **Organise books** and **Books needing review** under **Review and cleanup**.
+
+
 For duplicate discovery and private preferred-copy decisions, see [Finding possible duplicate books](duplicate-review.md).
 For curated genre labels and reviewed scan suggestions, see [Genre management](v0.3-genre-management.md).
 For source-language normalization and uncertain-value review, see [Language review](v0.3-language-review.md).
@@ -50,7 +53,7 @@ A **Source cleanup pending** result means the destination was verified and linke
 
 ## Restore curation into another account or installation
 
-1. On the source account, finish author and series linking. In **Review and organise → Curation archives**, choose **Prepare curation archive**, then **Download archive**. Pause edits during export if you need the records to describe the same point in time.
+1. On the source account, finish author and series linking. In **Organise books → Curation archives**, choose **Prepare curation archive**, then **Download archive**. Pause edits during export if you need the records to describe the same point in time.
 2. On the destination, back up Nextcloud before applying changes. Copy the books and linked note documents into Files, recreate the shelf paths and scan them. Library matches books against the destination catalogue using path and file size. Missing or ambiguous matches appear as conflicts.
 3. Choose **Review an archive to restore** and select the downloaded file. An interrupted upload can resume with the same file. Inspect the proposed changes, including covers and assignments. Skip any ready rows you want to keep as they are.
 4. Choose **Restore reviewed records** and confirm. Check the applied, skipped and conflicting rows. To retry a missing book, add it to Files, scan its shelf and review a new restore. For an indexing pause, finish linking in **Library Settings → Background jobs**, then resume the existing job.
@@ -650,7 +653,7 @@ Visible gaps:
 
 - no full-text search inside documents;
 - publication/series, publication-year and creator landing pages exist so far, and publication pages show **Publication contents** read-only issue/date grouping with stable issue/date order, year/month and volume buckets, conservative gap hints, and an **Unknown issue/date** bucket that keeps weak comics and periodicals visible; individual authors are supported; editable issue management remains future work;
-- built-in **Useful views** and in-app **Custom collections** provide saved smart-collection navigation without leaving Library;
+- built-in **Useful views** and in-app **Saved searches** provide saved smart-collection navigation without leaving Library;
 - no user-facing explanation of query performance limits for very large libraries.
 
 ### Story 6: Trusting scan health
@@ -748,7 +751,7 @@ This dated v0.1 review is retained for context. Scheduled scans and bounded priv
 3. Make corrected metadata portable back into a fresh install or files. Read-only export, no-write import preview, apply-to-matched-existing-items, sidecar manifest export, sidecar manifest imports, and sidecar ZIP export exist; source-folder JSON/OPF sidecar writing is intentionally left to external file-first tooling.
 4. Add repair-oriented scan lifecycle controls. Queued scans, progress, added, moved/renamed, unchanged, missing and metadata-error counts, a reload-safe post-scan completion summary, post-scan **Changes found** review links, human-readable scan change cards, metadata-error retry, metadata-error TSV export, **Recheck missing files**, **Cancel queued scan** and cooperative running-job cancellation work; scheduled scans do not.
 5. Improve the cover quality path. Preview, EPUB package cover, CBZ first image, placeholders, a refresh-cover retry affordance, and manual cover override/revert work; app-owned cover cache and crop/rebuild workflows do not.
-6. Add discovery by publication structure. Search/filter/pagination, Catalogue discovery links, Review's five focused groups, in-app **Custom collections** for named saved filter combinations, the dedicated publication discovery page with **Publication contents** read-only issue/date grouping, stable issue/date order, year/month and volume buckets, conservative gap hints, an **Unknown issue/date** bucket, the first dedicated publication year discovery page and the first dedicated creator discovery page exist; richer grouping/reordering polish does not.
+6. Add discovery by publication structure. Search/filter/pagination, Catalogue discovery links, Review's five focused groups, in-app **Saved searches** for named saved filter combinations, the dedicated publication discovery page with **Publication contents** read-only issue/date grouping, stable issue/date order, year/month and volume buckets, conservative gap hints, an **Unknown issue/date** bucket, the first dedicated publication year discovery page and the first dedicated creator discovery page exist; richer grouping/reordering polish does not.
 7. Polish root/onboarding/shared-library workflows. Root lifecycle exists with typed root-delete confirmation, root deletion recovery guidance and first-run guidance; richer validation and admin-managed shared roots remain future work.
 
 ## Historical v0.1 missing-feature candidates exposed by the guide
@@ -761,7 +764,7 @@ This historical list predates 0.2. Scheduled scans, private lists and filename/p
 4. **Tag UX** — tag add/remove, tag suggestions, one-click suggested tag buttons, tag result feedback, and bulk tagging apply/remove for explicitly selected visible items work. Review queue shortcuts can **Tag metadata-error rows** or **Tag scanner-conflict rows**; richer taxonomy batch workflows remain future work.
 5. **Cover quality path** — preview/CBZ/EPUB/placeholder covers, a refresh-cover retry affordance, and manual cover override/revert work, but app-owned cover cache and crop/rebuild workflows remain missing.
 6. **Shared-library administration** — Library respects Nextcloud permissions, but does not yet have an admin-managed shared root/catalogue story.
-7. **Discovery by publication structure** — search/filter, creator/publication/year filters, active chips, top-series shortcuts, Catalogue discovery links, Review's five focused groups, in-app **Custom collections** for named saved filter combinations, the first dedicated publication discovery page, the first dedicated publication year discovery page and the first dedicated creator discovery page exist; individual authors are supported; richer publication grouping remains future work.
+7. **Discovery by publication structure** — search/filter, creator/publication/year filters, active chips, top-series shortcuts, Catalogue discovery links, Review's five focused groups, in-app **Saved searches** for named saved filter combinations, the first dedicated publication discovery page, the first dedicated publication year discovery page and the first dedicated creator discovery page exist; individual authors are supported; richer publication grouping remains future work.
 8. **User-facing onboarding and empty states** — first-run root guidance, disabled-root guidance and filtered-empty recovery actions exist; richer guided tours and sample/demo fixtures remain future work.
 9. **Metadata portability beyond export/preview/apply** — corrected Library metadata can be exported as JSON, previewed for restore matches/field changes, applied to matched existing Library items, mapped to suggested `.library.json` paths with a read-only sidecar manifest and downloaded as a sidecar ZIP, while source-folder OPF/JSON sidecar writing and fresh-install sidecar restore are intentionally left to external file-first tooling.
 10. **Real-collection metadata hardening** — PDF hardening has improved, but more real EPUB/OPF/CBZ/PDF samples are needed to find weak metadata, cover and sidecar cases before release.
