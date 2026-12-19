@@ -1,9 +1,10 @@
 <script setup>
+import RefileAuthorChange from './RefileAuthorChange.vue'
 import { generateUrl } from '@nextcloud/router'
 import { t } from '@nextcloud/l10n'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { fileSaveFeedback } from '../file-save-feedback.js'
-import { applyLookupFields, metadataDraftForItem, metadataSaveBody } from '../metadata-draft.js'
+import { metadataFilingSelection, applyLookupFields, metadataDraftForItem, metadataSaveBody } from '../metadata-draft.js'
 import MetadataLookup from './MetadataLookup.vue'
 
 const props = defineProps({
@@ -17,6 +18,7 @@ const element = ref(null)
 const context = ref(null)
 const error = ref('')
 const feedback = ref('')
+const refileSelection = ref(null)
 const feedbackElement = ref(null)
 const busy = ref(false)
 const needsReload = ref(false)
@@ -73,6 +75,7 @@ async function save(fields, approval) {
     const response = await fetch(item.updateUrl, { method: 'POST', credentials: 'same-origin', body })
     const result = await response.json()
     if (!response.ok || !result.saved) throw new Error(result.error || t('library', 'Metadata was not saved.'))
+    refileSelection.value = metadataFilingSelection(item, draft)
     await reloadItem(item)
     if (!needsReload.value) feedback.value = result.fileSyncStatus ? fileSaveFeedback(result.fileSyncStatus) : t('library', 'Book details saved')
   } catch (cause) {
@@ -105,6 +108,7 @@ async function retryItem() {
       <button v-else type="button" @click="loadContext">{{ t('library', 'Retry') }}</button>
       <button type="button" @click="emit('close')">{{ t('library', 'Close') }}</button>
     </template>
+    <RefileAuthorChange v-if="refileSelection" :selection="refileSelection" :request-token="requestToken" :disabled="busy || needsReload" />
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-else-if="busy" role="status">{{ t('library', 'Saving…') }}</p>
     <p v-else-if="feedback" ref="feedbackElement" role="status" tabindex="-1">{{ feedback }}</p>

@@ -131,8 +131,11 @@ test('Review and save selected Comic Vine metadata @comic-vine-apply', async ({ 
   await expect(comparison.getByText('hidden evil()')).toHaveCount(0)
   await expect(comparison.getByRole('checkbox', { name: 'Title', exact: true })).not.toBeChecked()
   const chooseFields = async () => {
-    await comparison.getByRole('checkbox', { name: 'Synthetic Editor (editor)' }).check()
-    for (const field of ['Series', 'Issue number', 'Publisher', 'Description', 'Authors', 'In-store date', 'Cover date']) {
+    for (const name of ['Synthetic Writer', 'Synthetic Artist', 'Synthetic Editor']) {
+      await panel.getByLabel('Choose a credit').selectOption(name)
+      await panel.getByRole('button', { name: 'Update preview' }).click()
+    }
+    for (const field of ['Series', 'Issue number', 'Publisher', 'Description', 'In-store date', 'Cover date']) {
       await comparison.getByRole('checkbox', { name: field, exact: true }).check()
     }
   }
@@ -154,7 +157,9 @@ test('Review and save selected Comic Vine metadata @comic-vine-apply', async ({ 
     await panel.getByRole('button', { name: 'Save selected details' }).click()
   }
   await expect(page.getByText('Book details saved', { exact: true })).toBeVisible()
-  await page.reload()
+  await page.getByRole('button', { name: 'Refile and rename in current shelf' }).click()
+  await expect(page).toHaveURL(/[?&]filing=[a-f0-9]{32}/)
+  await page.goto('/apps/library/?details=' + id)
   await page.getByRole('button', { name: 'View details', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Local issue', exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Synthetic Writer', exact: true })).toBeVisible()
@@ -293,4 +298,18 @@ test('Provider limits and test results stay in their row', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const fits = await comic.evaluate(row => row.getBoundingClientRect().right <= window.innerWidth)
   expect(fits).toBe(true)
+})
+
+test('a saved title correction offers a same-folder rename preview @comic-vine-apply', async ({ page, browserName }) => {
+  const id = process.env.PW_LOOKUP_EPUB_ITEM
+  test.skip(!id, 'Requires the disposable EPUB fixture')
+  await login(page)
+  await page.goto('/apps/library/?details=' + id)
+  await page.getByRole('button', { name: 'Edit details' }).click()
+  const form = page.locator('#library-full-details-metadata-form')
+  await form.getByRole('textbox', { name: 'Title', exact: true }).fill('Corrected edition ' + browserName)
+  await page.getByRole('button', { name: 'Save book details' }).click()
+  await page.getByRole('button', { name: 'Rename file in current folder' }).click()
+  await expect(page).toHaveURL(/[?&]filing=[a-f0-9]{32}/)
+  await expect(page.getByRole('heading', { name: 'Moves', exact: true }).first()).toBeVisible()
 })

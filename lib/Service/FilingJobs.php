@@ -133,6 +133,18 @@ final class FilingJobs {
         return $this->create($uid, array_keys($entries), ['multiple'=>true, 'path'=>'', 'name'=>''], [], $entries);
     }
 
+    public function authorChangePreview(string $uid, array $ids, array $previous, string $operation, bool $filenameOnly = false): array {
+        if ($operation !== '') {
+            $record = $this->rows('SELECT payload FROM *PREFIX*library_author_operations WHERE user_id=? AND id=? AND undone=0', [$uid, $operation])[0] ?? null;
+            if (!$record) throw new \OutOfBoundsException();
+            $snapshot = json_decode($record['payload'], true, 64, JSON_THROW_ON_ERROR)['before'];
+            $ids = array_map('intval', array_keys($snapshot['links']));
+            $previous = [$snapshot['source']['display_name'], $snapshot['source']['sort_name']];
+        }
+        $names = AuthorNames::normalize(array_values(array_unique($previous)));
+        return $this->create($uid, $ids, ['multiple'=>true, 'path'=>'', 'name'=>'', 'previousAuthors'=>$names, 'filenameOnly'=>$filenameOnly]);
+    }
+
     private function checkDecision(string $uid, int $item, array $payload): void {
         if (!isset($payload['decision'])) return;
         $state = $this->rows('SELECT id,state,revision FROM *PREFIX*library_inbox_state WHERE user_id=? AND item_id=?', [$uid,$item])[0] ?? [];
@@ -144,7 +156,7 @@ final class FilingJobs {
     public function create(string $uid,array $ids,array $dest,array $initial=[],array $entries=[]): array {
         if (!$ids) throw new \DomainException('No books selected');
         foreach ($ids as $id) if (!is_int($id) || $id<1) throw new \InvalidArgumentException();
-        $ids = $this->eligibleItems($uid, array_unique($ids));
+        $ids = isset($dest['previousAuthors']) ? array_unique($ids) : $this->eligibleItems($uid, array_unique($ids));
         if (!$ids) throw new \DomainException('Another move is in progress');
         $job=bin2hex(random_bytes(16));
         $this->db->beginTransaction();
@@ -304,9 +316,12 @@ final class FilingJobs {
                     if (!isset($eligible[$item])) throw new \DomainException('Another move is in progress');
                     if (isset($p['destination']['error'])) throw new \DomainException($p['destination']['error']);
                     $this->checkDecision($uid,$item,$p);
-                    $plan=isset($dest['authorLayout'])
-                        ? $this->transfer->planByAuthor($uid,$item,$dest,$p)
-                        : $this->transfer->plan($uid,$item,$p['destination'] ?? $dest,$p);
+                    $base = isset($dest['previousAuthors'])
+                        ? $this->transfer->currentAuthorDestination($uid, $item, $dest['previousAuthors'], $p, $dest['filenameOnly'] ?? false)
+                        : ($p['destination'] ?? $dest);
+                    $plan=isset($base['authorLayout'])
+                        ? $this->transfer->planByAuthor($uid,$item,$base,$p)
+                        : $this->transfer->plan($uid,$item,$base,$p);
                     $p=array_merge($p,$plan);
                     if (isset($p['undoParts'])) {
                         foreach ($p['undoParts'] as $kind=>$original) {
@@ -359,10 +374,12 @@ final class FilingJobs {
                 $rowDest = $p['destination'] ?? $dest;
                 if (empty($p['started'])) {
                     $this->checkDecision($uid,$item,$p);
-                    if (isset($dest['authorLayout'])) $this->transfer->checkAuthorRoute($uid,$item,$dest['authorLayout'],$p['authorRoute']);
+                    if (isset($dest['previousAuthors'])) $this->transfer->checkCurrentAuthorDestination($uid, $item, $p);
+                    $layout = $p['refileLayout'] ?? $dest['authorLayout'] ?? null;
+                    if ($layout !== null) $this->transfer->checkAuthorRoute($uid,$item,$layout,$p['authorRoute']);
                 }
                 $this->reserve($uid,$id,$item,$p,$rowDest);
-                if (isset($dest['authorLayout']) && $rowDest['id'] === null) {
+                if ((isset($dest['authorLayout']) || isset($p['refileLayout'])) && $rowDest['id'] === null) {
                     $rowDest = $this->openAuthorFolder($uid, $id, $dest, $rowDest);
                     $p['destination'] = $rowDest;
                 }

@@ -483,6 +483,28 @@ $config->setAppValue('library','dnb_lookup_enabled','yes');
 $mobileBook=$ids[26];$items->updateItem($uid,$mobileBook,['title'=>'DNB fixture book','publisher'=>'','identifiers'=>[]]);
 $mobilePrepared=$service->prepareEditor($uid,$mobileBook,'dnb','123456789X');
 file_put_contents('/tmp/library-dnb-fixture.json',json_encode(['desktop'=>['itemId'=>$book,'edition'=>$dnbPrepared],'mobile'=>['itemId'=>$mobileBook,'edition'=>$mobilePrepared]],JSON_THROW_ON_ERROR));
+// Ordered relationship changes participate in the editor transaction and its conditional Undo.
+$creditBook = $ids[31];
+$cache->set(hash('sha256',$uid."\0edition\0OL777M"), [
+    'editionId'=>'OL777M', 'fields'=>[], 'authors'=>['Synthetic Coauthor'], 'isbn'=>[], 'url'=>'https://openlibrary.org/books/OL777M']);
+$creditReview = $service->prepareEditor($uid,$creditBook,'openlibrary','OL777M');
+$creditItem = $items->findItem($uid,$creditBook);
+$oldIds = array_map('intval',array_column($creditItem['canonicalAuthors'],'id'));
+$series = $creditItem['canonicalSeries'][0] ?? null;
+$genres = array_map('intval',array_column($creditItem['canonicalGenres'],'id'));
+$creditLinks = ['beforeAuthors'=>$oldIds, 'authors'=>[...$oldIds,['create'=>'Synthetic Coauthor']],
+    'beforeSeries'=>$series['id'] ?? null, 'series'=>$series['id'] ?? null,
+    'beforePart'=>(string)($series['part'] ?? ''), 'part'=>(string)($series['part'] ?? ''), 'beforeGenres'=>$genres, 'genres'=>$genres];
+$creditApproval = $creditReview['lookup'] + ['fields'=>['authors']];
+$invalidLinks = $creditLinks;
+$invalidLinks['authors'][] = ['create'=>'Unreviewed Author'];
+rejects(InvalidArgumentException::class,fn()=>$service->saveEditor($uid,$creditBook,$creditApproval,[],$creditItem['metadataRevision'],$invalidLinks));
+for ($retry=0; $retry<2; $retry++) $service->saveEditor($uid,$creditBook,$creditApproval,[],$creditItem['metadataRevision'],$creditLinks);
+$finalCredits = $items->findItem($uid,$creditBook)['canonicalAuthors'];
+check(array_column($finalCredits,'name') === [...array_column($creditItem['canonicalAuthors'],'name'),'Synthetic Coauthor'], 'append without losing local credit');
+check((int)$db->executeQuery('SELECT COUNT(*) FROM *PREFIX*library_authors WHERE user_id=? AND display_name=?',[$uid,'Synthetic Coauthor'])->fetchOne()===1,'retry duplicated author');
+review($service,$uid,$creditReview['lookup']['jobId'],$creditBook,'undo',[]);
+check($items->findItem($uid,$creditBook)['canonicalAuthors'] === $creditItem['canonicalAuthors'],'undo restores original identities');
 // LoC follows the same review, evidence and conditional Undo contract.
 $db->executeStatement('UPDATE *PREFIX*library_lookup_jobs SET status=? WHERE user_id=? AND status=?',['paused',$uid,'running']);
 $config->setAppValue('library','loc_lookup_enabled','yes');

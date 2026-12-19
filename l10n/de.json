@@ -1,5 +1,18 @@
 {
     "translations": {
+        "Rename file in current folder": "Datei im aktuellen Ordner umbenennen",
+        "Provider credits": "Mitwirkende laut Anbieter",
+        "Choose a credit": "Mitwirkenden auswählen",
+        "Library author": "Autor in der Bibliothek",
+        "Assignment": "Zuordnung",
+        "Replace {name}": "{name} ersetzen",
+        "Update preview": "Vorschau aktualisieren",
+        "Credits after saving": "Mitwirkende nach dem Speichern",
+        "Remove {name}": "{name} entfernen",
+        "Refile and rename in current shelf": "Im aktuellen Regal neu ablegen und umbenennen",
+        "Could not prepare filing preview.": "Die Ablagevorschau konnte nicht vorbereitet werden.",
+        "Filename convention needs review": "Dateinamensregel muss geprüft werden",
+        "Create author": "Autor erstellen",
         "Pinned searches": "Angeheftete Suchen",
         "Search name": "Name der Suche",
         "Saved searches show the books that currently match their filters.": "Gespeicherte Suchen zeigen die Bücher, die aktuell ihren Filtern entsprechen.",

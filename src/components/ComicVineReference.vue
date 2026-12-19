@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { n, t } from '@nextcloud/l10n'
+import LookupAuthorCredits from './LookupAuthorCredits.vue'
 import ComicVineCover from './ComicVineCover.vue'
 
 const props = defineProps({ item: Object, draft: Object, options: Object, requestToken: String, disabled: Boolean, staged: Boolean, canSave: Boolean, allowStage: { type: Boolean, default: true } })
@@ -19,12 +20,12 @@ const run = ref(null), issue = ref(null), results = ref(null), error = ref(''), 
 const previous = ref([]), offset = ref(0)
 const review = ref(null)
 const selected = ref([])
-const chosenAuthors = ref([])
+const authorLinks = ref(null)
 const unavailable = computed(() => props.disabled || props.staged)
 function resetReview() {
   review.value = null
   selected.value = []
-  chosenAuthors.value = []
+  authorLinks.value = null
 }
 let request
 function reset() {
@@ -105,8 +106,6 @@ async function chooseIssue(row) {
   const data = await requestDetails({ run: run.value.id, issue: row.id })
   if (!data) return
   review.value = data
-  const primary = data.credits.filter(credit => credit.roles.some(role => /\b(writer|artist|pencill?er)\b/i.test(role)))
-  chosenAuthors.value = (primary.length ? primary : data.credits).map(credit => credit.name)
   selected.value = comparison.value.filter(field => field.selectable && !field.current).map(field => field.key)
 }
 function chooseAnotherIssue() {
@@ -129,19 +128,20 @@ const comparison = computed(() => {
     ['coverDateLabel', t('library', 'Cover date'), props.draft.coverDateLabel, issue.value.coverDate, true],
     ['publicationDate', t('library', 'In-store date'), props.draft.publicationDate, issue.value.storeDate, true],
     ['description', t('library', 'Description'), props.draft.description, '', true],
-    ['authors', t('library', 'Authors'), props.draft.authorLinks?.map(author => author.name).join('\n'), '', props.item.authorSyncStatus === 0],
   ]
   return choices.map(([key, label, current, fallback, editable]) => {
-    const value = key === 'authors' ? chosenAuthors.value : fields[key]
+    const value = fields[key]
     const suggested = Array.isArray(value) ? value.join('\n') : value || fallback
     return { key, label, current, suggested, value, selectable: editable && !!fields[key] && !!suggested && suggested !== current }
   }).filter(row => row.suggested || row.current)
 })
 const selectedRows = computed(() => comparison.value.filter(row => row.selectable && selected.value.includes(row.key)))
 function stage(save = false) {
-  if (!review.value || unavailable.value || busy.value || !selectedRows.value.length) return
+  if (!review.value || unavailable.value || busy.value || (!selectedRows.value.length && !authorLinks.value)) return
   const fields = Object.fromEntries(selectedRows.value.map(row => [row.key, row.value]))
-  emit('stage', fields, { comicVineToken: review.value.reviewToken, fields: Object.keys(fields) }, save)
+  const keys = Object.keys(fields)
+  if (authorLinks.value) { fields.authorLinks = authorLinks.value; keys.push('authors') }
+  emit('stage', fields, { comicVineToken: review.value.reviewToken, fields: keys }, save)
   if (props.allowStage) selected.value = []
 }
 </script>
@@ -194,20 +194,15 @@ function stage(save = false) {
                     <template v-else>{{ row.label }}</template>
                   </th>
                   <td>{{ row.current || '—' }}</td>
-                  <td v-if="row.key === 'authors' && review?.credits.length">
-                    <label v-for="credit in review.credits" :key="credit.name" class="comic-vine-credit">
-                      <input v-model="chosenAuthors" type="checkbox" :value="credit.name" :disabled="unavailable || item.authorSyncStatus !== 0">
-                      <span>{{ credit.name }} <small v-if="credit.roles.length">({{ credit.roles.join(', ') }})</small></span>
-                    </label>
-                  </td>
-                  <td v-else>{{ row.suggested || '—' }}</td>
+                  <td>{{ row.suggested || '—' }}</td>
                 </tr>
               </tbody>
             </table>
           </div>
+          <LookupAuthorCredits v-if="review?.credits.length && item.authorSyncStatus === 0" :current="draft.authorLinks" :credits="review.credits" :matches="review.authorMatches" :disabled="unavailable" @change="authorLinks = $event" />
           <div class="comic-vine-result">
-            <button v-if="review" type="button" class="button primary" :disabled="unavailable || busy || !canSave || !selectedRows.length" @click="stage(true)">{{ t('library', 'Save selected details') }}</button>
-            <button v-if="review && allowStage" type="button" :disabled="unavailable || busy || !selectedRows.length" @click="stage()">{{ t('library', 'Stage selected details') }}</button>
+            <button v-if="review" type="button" class="button primary" :disabled="unavailable || busy || !canSave || (!selectedRows.length && !authorLinks)" @click="stage(true)">{{ t('library', 'Save selected details') }}</button>
+            <button v-if="review && allowStage" type="button" :disabled="unavailable || busy || (!selectedRows.length && !authorLinks)" @click="stage()">{{ t('library', 'Stage selected details') }}</button>
             <button v-if="!review && error" type="button" :disabled="unavailable || busy" @click="chooseIssue(issue)">{{ t('library', 'Retry') }}</button>
             <button v-if="results.rows.length > 1" type="button" :disabled="unavailable || busy" @click="chooseAnotherIssue">{{ t('library', 'Choose another issue') }}</button>
           </div>

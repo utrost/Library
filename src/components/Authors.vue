@@ -1,4 +1,5 @@
 <script setup>
+import RefileAuthorChange from './RefileAuthorChange.vue'
 import BookCollectionToolbar from './BookCollectionToolbar.vue'
 import BookCollectionItem from './BookCollectionItem.vue'
 import { pickerIndex } from '../picker-keyboard.js'
@@ -58,6 +59,7 @@ const id = ref(Number(new URLSearchParams(location.search).get('authorId')) || n
 const viewQuery = new URLSearchParams(location.search)
 const appliedBookSearch = ref((viewQuery.get('bookSearch') || '').slice(0, 255))
 const bookSearch = ref((viewQuery.get('bookDraft') ?? appliedBookSearch.value).slice(0, 255)), bookSort = ref(['title', 'newest', 'series'].includes(viewQuery.get('bookSort')) ? viewQuery.get('bookSort') : 'title'), bookView = ref(viewQuery.get('bookView') === 'list' ? 'list' : 'grid'), bioExpanded = ref(false), photoFailed = ref(false)
+const renameSelection = ref(null), savedOperation = ref(null)
 const draftRevision = ref(0)
 const photoFile = ref(null), removePhoto = ref(false)
 const draft = reactive({ display_name: '', sort_name: '', given_name: '', family_name: '', biography: '' })
@@ -167,7 +169,7 @@ async function save() {
     body.set('revision', String(draftRevision.value))
     body.set('remove_photo', removePhoto.value ? '1' : '0')
     if (photoFile.value) body.set('photo', photoFile.value)
-    await request(`/${id.value}`, body); editing.value = false; photoFailed.value = false; await load(1); notice.value = t('library', 'Author saved. Original book credits are preserved.') }
+    const result = await request(`/${id.value}`, body); renameSelection.value = result.refile; savedOperation.value = null; editing.value = false; photoFailed.value = false; await load(1); notice.value = t('library', 'Author saved. Original book credits are preserved.') }
   catch (e) { error.value = e.message } finally { busy.value = false }
 }
 function stopTargetSearch() {
@@ -244,6 +246,7 @@ async function applyAssignment() {
   try {
     const { token } = assignment.items.length ? review.value : await request(source + '/preview', assignment)
     const result = await request(source + '/assign', { ...assignment, token })
+    renameSelection.value = null; savedOperation.value = result.id || null
     notice.value = result.queued ? t('library', 'Author change queued. The books will update together when the background job finishes.') : t('library', 'Author assignments saved. Original credits are preserved. Undo is available in Recent changes.')
     cancelAssignment()
     await load(page.value)
@@ -288,6 +291,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', refreshLink
     </header>
     <p v-if="error" role="alert">{{ error }} <button :disabled="busy" @click="load(page)">{{ t('library', 'Reload') }}</button></p>
     <p v-if="notice" role="status">{{ notice }}</p>
+    <RefileAuthorChange v-if="renameSelection || savedOperation" :selection="renameSelection || { job: savedOperation }" :request-token="requestToken" :disabled="busy" />
     <p v-if="busy && id" role="status">{{ t('library', 'Loading') }}</p>
     <section v-if="data?.migration && (data.migration.pending || data.migration.failed || data.migration.conflict)" id="author-linking-status" :aria-label="t('library', 'Author linking')">
       <div role="status">
@@ -411,7 +415,8 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', refreshLink
       <ul><li v-for="operation in history" :id="'operation-' + operation.id" :key="operation.id" :data-operation-id="operation.id">
         <span>{{ operation.source }} → {{ operation.target }} · {{ n('library', '%n book', '%n books', Number(operation.books)) }}</span>
         <span v-if="Number(operation.undone)">{{ t('library', 'Undone') }}</span>
-        <button v-else :disabled="busy" @click="undo(operation)">{{ t('library', 'Undo') }}</button>
+        <RefileAuthorChange v-if="!Number(operation.undone)" :selection="{ job: operation.id }" :request-token="requestToken" :disabled="busy" />
+        <button v-if="!Number(operation.undone)" :disabled="busy" @click="undo(operation)">{{ t('library', 'Undo') }}</button>
       </li></ul>
     </details>
     <nav v-if="data && id" class="author-pagination" :aria-label="t('library', 'Author pages')">

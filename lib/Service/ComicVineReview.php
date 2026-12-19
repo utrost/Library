@@ -53,6 +53,7 @@ final class ComicVineReview {
         if (count($approved) !== count($fields)) throw new \InvalidArgumentException('lookup_approval');
         $authors = $links['authors'] ?? [];
         if (!is_array($authors)) throw new \InvalidArgumentException('editor_links');
+        ReviewedAuthorCredits::validate($authors, $approved['authors'] ?? []);
         foreach ($authors as $author) {
             if (is_string($author) && !in_array($author, $approved['authors'] ?? [], true)) throw new \InvalidArgumentException('lookup_approval');
         }

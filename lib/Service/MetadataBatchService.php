@@ -379,7 +379,16 @@ final class MetadataBatchService {
                     $original=$row['receipt']['cover']['before'];
                     $content=$original===null ? null : $this->covers()->read($uid,$job['id'],$original);
                 }
-                $this->items->updateItem($uid,$itemId,$row['receipt']['before'],$row['receipt']['afterRevision'],null,$row['receipt']['beforeSources'], 'undo', historySource: ['operationId'=>$job['id'], 'provider'=>$row['receipt']['provider']]);
+                $undoLinks = null;
+                if (isset($row['receipt']['authorUndo'])) {
+                    $current = $this->items->findItem($uid, $itemId);
+                    $series = $current['canonicalSeries'][0] ?? null;
+                    $genres = array_map('intval', array_column($current['canonicalGenres'], 'id'));
+                    $undoLinks = $row['receipt']['authorUndo'] + ['beforeSeries'=>$series ? (int)$series['id'] : null,
+                        'series'=>$series ? (int)$series['id'] : null, 'part'=>(string)($series['part'] ?? ''), 'beforePart'=>(string)($series['part'] ?? ''),
+                        'beforeGenres'=>$genres, 'genres'=>$genres];
+                }
+                $this->items->updateItem($uid,$itemId,$row['receipt']['before'],$row['receipt']['afterRevision'],$undoLinks,$row['receipt']['beforeSources'], 'undo', historySource: ['operationId'=>$job['id'], 'provider'=>$row['receipt']['provider']]);
                 if (isset($row['receipt']['cover'])) $this->restoreCover($uid,$itemId,$content,$original['mime'] ?? null,$row['receipt']['cover']['beforeSource'] ?? null,$row['receipt']['cover']['beforeUrl'] ?? '');
                 $row['status']='undone'; $row['receipt']['undoneAt']=time();
             } elseif ($action==='apply') {
@@ -559,7 +568,7 @@ final class MetadataBatchService {
         try {
             $adapter=$this->adapter($provider);
             $dispatches=$adapter->requestCount();
-            $edition=$adapter->edition($uid,$editionId);
+            $edition=$adapter instanceof OpenLibraryLookupService ? $adapter->reviewedEdition($uid,$editionId) : $adapter->edition($uid,$editionId);
             $cached=$adapter->requestCount()===$dispatches;
             return $this->transaction(function() use($uid,$job,$edition,$editionId,$cached) {
                 $stored=$this->read($uid,$job['id'],true); $row=&$stored['payload']['rows'][0];
@@ -590,6 +599,8 @@ final class MetadataBatchService {
             if ($reviewRevision !== null && !hash_equals(CurationInboxService::revision($current), $reviewRevision)) throw new MetadataConflictException('metadata_changed');
             if (!hash_equals($revision,$current['metadataRevision'])) throw new MetadataConflictException('metadata_changed');
             $allowed=array_column($this->proposals($job,$row),'key');
+            if (!empty($row['edition']['authors'])) $allowed[] = 'authors';
+            ReviewedAuthorCredits::validate($links['authors'] ?? [], in_array('authors', $approval['fields'], true) ? ($row['edition']['authors'] ?? []) : []);
             if (array_diff($approval['fields'],$allowed)) throw new \InvalidArgumentException('lookup_approval');
             $before=[]; $cover=in_array('cover',$approval['fields'],true);
             foreach ($approval['fields'] as $field) {
@@ -612,6 +623,14 @@ final class MetadataBatchService {
                 }
             }
             $after = $this->commitChanges($uid,$job,$row,$current,$draft,$before,$links,$cover);
+            if (in_array('authors', $approval['fields'], true) && $links !== null) {
+                $savedIds = array_map('intval', array_column($after['canonicalAuthors'], 'id'));
+                if ($savedIds !== $links['beforeAuthors']) {
+                    $row['receipt'] ??= ['version'=>1,'provider'=>$row['provider'],'editionId'=>$row['editionId'],'url'=>$row['edition']['url'],
+                        'appliedAt'=>time(),'expiresAt'=>time()+7776000,'before'=>[],'beforeSources'=>[],'after'=>[],'afterRevision'=>$after['metadataRevision']];
+                    $row['receipt']['authorUndo'] = ['beforeAuthors'=>$savedIds, 'authors'=>$links['beforeAuthors']];
+                }
+            }
             if (($approval['writeFile'] ?? false) === true) {
                 $this->queueFile($uid,$row);
             } elseif ($usePreference) {

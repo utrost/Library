@@ -1,4 +1,5 @@
 <script setup>
+import RefileAuthorChange from './RefileAuthorChange.vue'
 import SyncEditedBooks from './SyncEditedBooks.vue'
 import { fileSaveFeedback } from '../file-save-feedback.js'
 import { pickerIndex } from '../picker-keyboard.js'
@@ -16,7 +17,7 @@ import SearchableCopyLink from './SearchableCopyLink.vue'
 import OcrWorkbench from './OcrWorkbench.vue'
 import WriteBack from './WriteBack.vue'
 import ClassificationPicker from './ClassificationPicker.vue'
-import { applyLookupFields, languageText, metadataDraftForItem, metadataLines, metadataSaveBody, useMetadataDraft } from '../metadata-draft.js'
+import { metadataFilingSelection, applyLookupFields, languageText, metadataDraftForItem, metadataLines, metadataSaveBody, useMetadataDraft } from '../metadata-draft.js'
 import { reviewPdfTitle } from '../book-title-review.js'
 import { rustreaderLink } from '../rustreader-link.js'
 import ScannerEvidence from './ScannerEvidence.vue'
@@ -94,6 +95,7 @@ const loading = ref(true)
 const busy = ref(false)
 const error = ref('')
 const feedback = ref('')
+const refileSelection = ref(null)
 const tagName = ref('')
 const commentMessage = ref('')
 const coverFile = ref(null)
@@ -742,6 +744,7 @@ async function saveMetadata(intent = 'catalogue') {
     const response = await fetch(item.value.updateUrl, { method: 'POST', body, credentials: 'same-origin' })
     const result = await response.json()
     if (!response.ok || !result.saved) throw new Error(result.error || t('library', 'Metadata was not saved.'))
+    refileSelection.value = metadataFilingSelection(item.value, draft)
     // The mutation is committed even if the follow-up read fails. Re-enable
     // writes only after the current revision has been fetched.
     markSaved()
@@ -865,6 +868,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
     <p v-if="loading" role="status">{{ t('library', 'Loading publication details…') }}</p>
     <p v-if="error" role="alert" class="library-full-details-error">{{ error }} <button v-if="!item" type="button" class="button secondary" @click="load">{{ t('library', 'Retry') }}</button></p>
     <p v-if="feedback" role="status" class="library-full-details-feedback">{{ feedback }}</p>
+    <RefileAuthorChange v-if="refileSelection && refileSelection.ids[0] === item?.id" :selection="refileSelection" :request-token="requestToken" :disabled="busy || dirty || needsReload" />
     <p v-if="item?.markedForDeletionAt" role="status" class="library-full-details-feedback">{{ t('library', 'Marked for deletion in Library. The file remains in Nextcloud Files.') }} <button type="button" class="button secondary" :disabled="busy" @click="markBookForDeletion(false)">{{ t('library', 'Undo mark') }}</button></p>
     <template v-if="item && context">
       <header class="library-full-details-hero" :class="{ 'is-editing': editingDetails }" :inert="editorBlocked">
