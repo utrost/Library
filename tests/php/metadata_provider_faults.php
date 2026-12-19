@@ -244,4 +244,11 @@ $calls=$client->calls;$loc->search('loc-fixture','','No matches','');check($clie
 foreach($badBodies as $n=>$invalid){$reset('loc');$client->responses=[[200,$invalid,[]]];try{$loc->search('loc-fixture','','Bad XML '.$n,'');throw new LogicException('unsafe LoC XML accepted');}catch(RuntimeException $e){check($e->getMessage()==='provider_unavailable','LoC XML fails closed');}}
 $config->setAppValue('library','loc_lookup_enabled','no');$calls=$client->calls;try{$loc->search('loc-fixture','9780306406157','','');throw new LogicException('disabled LoC served cache');}catch(RuntimeException $e){check($e->getMessage()==='provider_disabled','LoC disable before cache');}check($calls===$client->calls,'disabled LoC makes no request');
 $config->setAppValue('library','loc_lookup_enabled','yes');$reset('loc');
+$reset('openlibrary');
+$client->responses = [[200,json_encode(['OLID:OL1M'=>['authors'=>[['name'=>'Synthetic Writer'],['name'=>'Surname, Given']]]]),[]]];
+$calls = $client->calls;
+$reviewed = $open->reviewedEdition('provider-fixture','OL1M');
+check($reviewed['authors'] === ['Synthetic Writer','Surname, Given'], 'exact edition author names retain order and punctuation');
+$open->reviewedEdition('provider-fixture','OL1M');
+check($client->calls === $calls+1, 'one account-cached author request per selected edition');
 echo "provider_fault_fixtures=passed public_network_requests=0\n";

@@ -1,14 +1,29 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { generateUrl } from '@nextcloud/router'
+import EntityPicker from './EntityPicker.vue'
 import { t } from '@nextcloud/l10n'
 
 const props = defineProps({ current: Array, credits: Array, matches: Object, disabled: Boolean })
 const emit = defineEmits(['change'])
 const final = ref([])
 const offered = ref(''), identity = ref(''), position = ref(-1)
-const candidates = computed(() => props.matches?.[offered.value] || [])
+const searchTerm = ref(''), picked = ref(null)
+const candidates = computed(() => {
+  const exact = props.matches?.[offered.value] || []
+  return picked.value && !exact.some(row => row.id === picked.value.id) ? [...exact, picked.value] : exact
+})
+async function searchAuthors(value, signal) {
+  const url = generateUrl('/apps/library/api/authors') + '?search=' + encodeURIComponent(value)
+  const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', signal })
+  if (!response.ok) throw Error()
+  const { authors } = await response.json()
+  return authors.map(row => ({ id: Number(row.id), name: row.display_name, sort: row.sort_name, label: row.display_name + ' · #' + row.id }))
+}
+function chooseAuthor(row) { picked.value = row; identity.value = String(row.id) }
 watch(() => props.current, value => { final.value = [...(value || [])]; emit('change', null) }, { immediate: true })
 watch(offered, () => {
+  picked.value = null; searchTerm.value = ''
   identity.value = candidates.value.length === 1 ? String(candidates.value[0].id) : candidates.value.length ? '' : 'create'
 })
 const choice = computed(() => identity.value === 'create'
@@ -44,8 +59,10 @@ function remove(index) { final.value.splice(index, 1); publish() }
       <label>{{ t('library', 'Library author') }} <select v-model="identity">
         <option v-if="!identity" value="">—</option>
         <option v-for="row in candidates" :key="row.id" :value="String(row.id)">{{ row.name }} · {{ row.sort }} · #{{ row.id }}</option>
+        <option value="search">{{ t('library', 'Search authors') }}</option>
         <option value="create">{{ t('library', 'Create author') }}</option>
       </select></label>
+      <EntityPicker v-if="identity === 'search'" v-model="searchTerm" :search="searchAuthors" :label="t('library', 'Search authors')" :disabled="disabled" @choose="chooseAuthor" />
       <label>{{ t('library', 'Assignment') }} <select v-model="position">
         <option :value="-1">{{ t('library', 'Add author') }}</option>
         <option v-for="(row, index) in final" :key="row.id ?? row.name" :value="index">{{ t('library', 'Replace {name}', { name: row.name }) }}</option>

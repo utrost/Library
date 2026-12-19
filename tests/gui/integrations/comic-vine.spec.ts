@@ -160,7 +160,6 @@ test('Review and save selected Comic Vine metadata @comic-vine-apply', async ({ 
   await page.getByRole('button', { name: 'Refile and rename in current shelf' }).click()
   await expect(page).toHaveURL(/[?&]filing=[a-f0-9]{32}/)
   await page.goto('/apps/library/?details=' + id)
-  await page.getByRole('button', { name: 'View details', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Local issue', exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Synthetic Writer', exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: /^Thanos Rising/ })).toBeVisible()
