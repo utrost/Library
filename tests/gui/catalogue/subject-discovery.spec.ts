@@ -33,8 +33,11 @@ test('keyboard subject suggestions respect the shared catalogue', { tag: '@dedic
   expect(new URL(response.url()).searchParams.get('share')).toBe(String(grant))
   expect((await response.json()).subjects).toEqual([])
   await input.fill('Chemi')
-  await expect(options).toHaveText(['Chemistry'])
+  await expect(options).toHaveText(['Chemistry', 'Photographic chemistry'])
   await input.press('ArrowDown')
+  await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true')
+  await input.press('ArrowUp')
+  await expect(options.first()).toHaveAttribute('aria-selected', 'true')
   await input.press('Enter')
   await expect(page).toHaveURL(url => url.searchParams.get('subject') === 'Chemistry' && url.searchParams.get('share') === String(grant))
   const bookIds = () => page.locator('.library-cover-title-button').evaluateAll(links =>
