@@ -145,6 +145,15 @@ final class FilingJobs {
         return $this->create($uid, $ids, ['multiple'=>true, 'path'=>'', 'name'=>'', 'previousAuthors'=>$names, 'filenameOnly'=>$filenameOnly]);
     }
 
+    public function queueInline(string $uid, int $item, array $previous, bool $filenameOnly, string $mode, string $approval): array {
+        if (!in_array($mode, ['current-shelf','author-title-year'], true) || !preg_match('/^[a-f0-9]{64}$/D', $approval)) throw new \InvalidArgumentException();
+        $job = $this->create($uid, [$item], ['multiple'=>true, 'path'=>'', 'name'=>'', 'previousAuthors'=>$previous,
+            'filenameOnly'=>$filenameOnly,'inlineRename'=>$mode,'approvedPath'=>$approval]);
+        $job = $this->control($uid, $job['id'], 'advance', 0, 1);
+        if (($job['rows'][0]['status'] ?? '') === 'ready') $job = $this->control($uid, $job['id'], 'confirm', 0, 1);
+        return $job;
+    }
+
     private function checkDecision(string $uid, int $item, array $payload): void {
         if (!isset($payload['decision'])) return;
         $state = $this->rows('SELECT id,state,revision FROM *PREFIX*library_inbox_state WHERE user_id=? AND item_id=?', [$uid,$item])[0] ?? [];
@@ -319,10 +328,14 @@ final class FilingJobs {
                     $base = isset($dest['previousAuthors'])
                         ? $this->transfer->currentAuthorDestination($uid, $item, $dest['previousAuthors'], $p, $dest['filenameOnly'] ?? false)
                         : ($p['destination'] ?? $dest);
+                    if (isset($dest['inlineRename'])) {
+                        $base['rename'] = $p['inlineRename'] = $dest['inlineRename'];
+                    }
                     $plan=isset($base['authorLayout'])
                         ? $this->transfer->planByAuthor($uid,$item,$base,$p)
                         : $this->transfer->plan($uid,$item,$base,$p);
                     $p=array_merge($p,$plan);
+                    if (isset($dest['approvedPath']) && FilingTransfer::inlineApproval($p) !== $dest['approvedPath']) throw new \DomainException('Destination changed');
                     if (isset($p['undoParts'])) {
                         foreach ($p['undoParts'] as $kind=>$original) {
                             if (($p['parts'][$kind]['source']??null)!==$original['dest']) throw new \DomainException('Moved file changed');
