@@ -1,5 +1,14 @@
 {
     "translations": {
+        "Rename subject": "Schlagwort umbenennen",
+        "Remove subject": "Schlagwort entfernen",
+        "Rename subject {subject}": "Schlagwort {subject} umbenennen",
+        "Remove recorded subject {subject}": "Erfasstes Schlagwort {subject} entfernen",
+        "Back to Subjects": "Zurück zu den Schlagwörtern",
+        "No publications in this scope have this exact subject.": "Keine Publikation in diesem Bereich hat genau dieses Schlagwort.",
+        "Review the catalogue changes first. You can compare and update supported files after applying them.": "Prüfen Sie zuerst die Katalogänderungen. Nach dem Anwenden können Sie unterstützte Dateien vergleichen und aktualisieren.",
+        "Review subject changes in files": "Schlagwortänderungen in Dateien prüfen",
+        "Could not prepare the file comparison. Try again.": "Der Dateivergleich konnte nicht vorbereitet werden. Versuchen Sie es erneut.",
         "Also rename the file": "Datei ebenfalls umbenennen",
         "Also update the folder and filename": "Ordner und Dateinamen ebenfalls aktualisieren",
         "Use shelf rule": "Regel des Regals verwenden",

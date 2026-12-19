@@ -11,16 +11,16 @@ import { detailsUrlWithReturn } from '../details-return.js'
 import CurationArchives from './CurationArchives.vue'
 import CurationEntityPicker from './CurationEntityPicker.vue'
 import MetadataValuePicker from './MetadataValuePicker.vue'
-const props = defineProps({ requestToken: String, itemIds: { type: Array, default: () => [] }, subjectScope: { type: String, default: null }, scopeSummary: { type: Array, default: () => [] }, matchedCount: Number, lockedScope: Boolean })
-const emit = defineEmits(['close', 'lookup', 'changed', 'file'])
+const props = defineProps({ requestToken: String, itemIds: { type: Array, default: () => [] }, subjectScope: { type: String, default: null }, scopeSummary: { type: Array, default: () => [] }, matchedCount: Number, lockedScope: Boolean, subjectDirectoryEdit: Object })
+const emit = defineEmits(['close', 'lookup', 'changed', 'file', 'subject-files'])
 const initial = readCurationContext()
 const editingSubjects = props.subjectScope !== null
-const scope = ref(props.itemIds.length ? 'selected' : 'matching')
+const scope = ref(props.itemIds.length && !props.subjectDirectoryEdit ? 'selected' : 'matching')
 let resuming = new URLSearchParams(window.location.search).get('resumeIncoming') === '1'
 const day = ref(initial.day), rootId = ref(initial.rootId), roots = ref([])
-const tab = ref((editingSubjects || props.itemIds.length) && !new URLSearchParams(window.location.search).has('curationTab') ? 'jobs' : initial.tab)
+const tab = ref(props.subjectDirectoryEdit ? 'jobs' : (editingSubjects || props.itemIds.length) && !new URLSearchParams(window.location.search).has('curationTab') ? 'jobs' : initial.tab)
 const filter = ref(initial.filter), inbox = ref([]), next = ref(null), before = ref(initial.before), pages = ref(initial.pages), selected = ref(initial.selected), jobs = ref([]), job = ref(null), busy = ref(false), error = ref(''), notice = ref(''), scanned = ref(0)
-const field = ref(editingSubjects ? 'subjects' : 'authors'), mode = ref('add'), entities = ref([]), value = ref(''), replacement = ref(''), requestId = ref('')
+const field = ref(editingSubjects ? 'subjects' : 'authors'), mode = ref(props.subjectDirectoryEdit?.mode || 'add'), entities = ref([]), value = ref(props.subjectDirectoryEdit?.label || ''), replacement = ref(''), requestId = ref('')
 const root = generateUrl('/apps/library/')
 const ids = computed(() => props.itemIds.length ? props.itemIds : selected.value)
 const entityField = computed(() => ['authors', 'series', 'genres'].includes(field.value))
@@ -86,19 +86,35 @@ function start() { return run(async (signal, token) => {
 }) }
 async function createSubjectJob(signal) {
   const subjectSelection = editingSubjects ? scope.value : 'selected'
-  const values = mode.value === 'replace' ? [value.value, replacement.value] : value.value.split('\n').filter(Boolean)
+  const values = mode.value === 'replace' ? [value.value, replacement.value]
+    : props.subjectDirectoryEdit ? [value.value] : value.value.split('\n').filter(Boolean)
   const response = await fetch(`${generateUrl('/apps/library/catalogue/subjects/add')}?${props.subjectScope || ''}`, {
     method: 'POST', credentials: 'same-origin', signal,
     headers: { 'Content-Type': 'application/json', Accept: 'application/json', requesttoken: props.requestToken },
-    body: JSON.stringify({ scope: subjectSelection, ids: subjectSelection === 'selected' ? ids.value : [], mode: mode.value, values, requestId: requestId.value }),
+    body: JSON.stringify({ scope: subjectSelection, ids: subjectSelection === 'selected' ? ids.value : [], mode: mode.value, values, requestId: requestId.value, subjectDirectory: Boolean(props.subjectDirectoryEdit) }),
   })
   const data = await response.json()
   if (!response.ok) {
     throw new Error(data.error === 'batch_limit'
       ? t('library', 'Narrow the search to at most 5,000 publications.')
-      : t('library', 'Could not prepare the subject changes. Check the selection and try again.'))
+      : data.error === 'no_recorded_subject' ? t('library', 'No publications in this scope have this exact subject.')
+        : t('library', 'Could not prepare the subject changes. Check the selection and try again.'))
   }
   return data
+}
+const canReviewSubjectFiles = computed(() => job.value?.subjectDirectory
+  && ['complete', 'cancelled'].includes(job.value.status)
+  && job.value.counts.some(row => row.status === 'applied' && Number(row.n) > 0))
+function reviewSubjectFiles() {
+  return run(async signal => {
+    const response = await fetch(generateUrl('/apps/library/api/file-sync'), {
+      method: 'POST', credentials: 'same-origin', signal,
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', requesttoken: props.requestToken },
+      body: JSON.stringify({ action: 'previewSubjectEdits', id: job.value.id }),
+    })
+    if (!response.ok) throw new Error(t('library', 'Could not prepare the file comparison. Try again.'))
+    emit('subject-files', (await response.json()).id)
+  })
 }
 async function control(action, itemId = 0) {
   if (['approve', 'undo', 'delete'].includes(action) && !await confirmAction(action === 'approve' ? t('library', 'Apply the ready rows in this reviewed job? Existing values in the selected field will be changed as shown.') : action === 'undo' ? t('library', 'Undo applied rows only where the book and its file have not changed?') : t('library', 'Delete this job and its Undo receipts? Book values will remain unchanged.'), action === 'approve' ? t('library', 'Apply reviewed changes') : action === 'undo' ? t('library', 'Undo') : t('library', 'Delete job'), action === 'delete')) return
@@ -134,7 +150,7 @@ function allJobs() { job.value=null;loadJobs() }
 function contextUrl() {
   return curationContextUrl(window.location.href, { tab: tab.value, day: day.value, rootId: rootId.value, filter: filter.value, before: before.value, pages: pages.value, selected: selected.value, job: job.value?.id || '', page: job.value?.page || 1 })
 }
-function persistContext() { window.history.replaceState(window.history.state, '', contextUrl()) }
+function persistContext() { if (props.subjectDirectoryEdit) return; window.history.replaceState(window.history.state, '', contextUrl()) }
 function bookUrl(id) { return detailsUrlWithReturn(`${root}?details=${id}`, root, contextUrl().href) }
 function inferenceUrl() {
   const url = new URL(`${root}?infer=1`, window.location.origin), source = contextUrl()
@@ -161,11 +177,11 @@ const entityFieldFor = key => ['authors', 'genres', 'series'].includes(key)
 watch(field, () => { entities.value = []; value.value = ''; mode.value = ['authors', 'genres', 'subjects'].includes(field.value) ? 'add' : 'set'; requestId.value = '' })
 watch(mode, () => { if (field.value === 'subjects') { value.value = ''; replacement.value = '' } })
 watch([mode, value, replacement, entities, scope], () => { requestId.value = '' }, { deep: true })
-onMounted(() => { if (tab.value === 'jobs' && initial.job) loadJob(initial.job, initial.page); else tab.value === 'inbox' ? loadInbox(before.value) : loadJobs() })
+onMounted(() => { if (props.subjectDirectoryEdit) return; if (tab.value === 'jobs' && initial.job) loadJob(initial.job, initial.page); else tab.value === 'inbox' ? loadInbox(before.value) : loadJobs() })
 </script>
 <template>
   <main class="library-panel curation">
-    <header><h2>{{ editingSubjects ? t('library', 'Edit subjects') : t('library', 'Organise books') }}</h2><button type="button" @click="emit('close')">{{ t('library', 'Back to Library') }}</button></header>
+    <header><h2>{{ props.subjectDirectoryEdit ? (mode === 'replace' ? t('library', 'Rename subject') : t('library', 'Remove subject')) : editingSubjects ? t('library', 'Edit subjects') : t('library', 'Organise books') }}</h2><button type="button" @click="emit('close')">{{ props.subjectDirectoryEdit ? t('library', 'Back to Subjects') : t('library', 'Back to Library') }}</button></header>
     <slot name="scope" />
     <nav v-if="!editingSubjects" :aria-label="t('library', 'Review sections')"><button type="button" :aria-pressed="tab === 'inbox'" :disabled="busy" @click="switchTab('inbox')">{{ t('library', 'Incoming books') }}</button><button type="button" :aria-pressed="tab === 'jobs'" :disabled="busy" @click="switchTab('jobs')">{{ t('library', 'Organisation jobs') }}</button></nav>
     <p v-if="busy" role="status">{{ t('library', 'Updating…') }}</p><p v-if="notice" role="status">{{ notice }}</p><p v-if="error" role="alert">{{ error }} <button type="button" :disabled="busy" @click="job ? loadJob(job.id, job.page) : switchTab(tab)">{{ t('library', 'Retry') }}</button></p>
@@ -200,7 +216,14 @@ onMounted(() => { if (tab.value === 'jobs' && initial.job) loadJob(initial.job, 
     </section>
     <section v-else>
       <form v-if="(editingSubjects || ids.length) && !job" @submit.prevent="start">
-        <fieldset v-if="editingSubjects && !lockedScope">
+        <template v-if="props.subjectDirectoryEdit">
+          <p>{{ t('library', 'Subject') }} · <bdi class="recorded-label">{{ value }}</bdi></p>
+          <p>{{ scopeSummary.length ? t('library', 'All matching publications') : t('library', 'All shelves') }}</p>
+          <ul v-if="scopeSummary.length" class="subject-scope-filters" :aria-label="t('library', 'Active filters')">
+            <li v-for="chip in scopeSummary" :key="chip.key"><strong>{{ chip.label }}</strong><template v-if="chip.displayValue"> · <bdi>{{ chip.displayValue }}</bdi></template></li>
+          </ul>
+        </template>
+        <fieldset v-else-if="editingSubjects && !lockedScope">
           <legend>{{ t('library', 'Publications to update') }}</legend>
           <label><input v-model="scope" type="radio" value="selected" :disabled="busy || !ids.length">{{ n('library', '%n book selected', '%n books selected', ids.length) }}</label>
           <label><input v-model="scope" type="radio" value="matching" :disabled="busy">{{ matchedCount == null ? t('library', 'All matching publications') : t('library', 'All matching publications ({count})', { count: matchedCount }) }}</label>
@@ -216,6 +239,12 @@ onMounted(() => { if (tab.value === 'jobs' && initial.job) loadJob(initial.job, 
         <label v-if="!editingSubjects">{{ t('library', 'Field') }}<select :aria-label="t('library', 'Field')" v-model="field" :disabled="busy"><option v-for="(label, key) in availableFields" :key="key" :value="key">{{ label }}</option></select></label>
         <label v-if="field === 'authors'">{{ t('library', 'Change') }}<select :aria-label="t('library', 'Change')" v-model="mode" :disabled="busy"><option value="add">{{ t('library', 'Add') }}</option><option value="remove">{{ t('library', 'Remove') }}</option><option value="set">{{ t('library', 'Replace all') }}</option></select></label>
         <CurationEntityPicker v-if="entityField" v-model="entities" :kind="field" :disabled="busy" />
+        <template v-else-if="props.subjectDirectoryEdit">
+          <label v-if="mode === 'replace'">{{ t('library', 'Replacement subject') }}
+            <input v-model.trim="replacement" :disabled="busy" maxlength="255" required>
+          </label>
+          <p>{{ t('library', 'Review the catalogue changes first. You can compare and update supported files after applying them.') }}</p>
+        </template>
         <template v-else-if="field === 'subjects'">
           <label>{{ t('library', 'Change') }}<select v-model="mode" :disabled="busy"><option v-for="(label, key) in subjectModes" :key="key" :value="key">{{ label }}</option></select></label>
           <MetadataValuePicker :key="mode" v-model="value" kind="subject" :disabled="busy" :single="mode === 'replace'"
@@ -231,6 +260,7 @@ onMounted(() => { if (tab.value === 'jobs' && initial.job) loadJob(initial.job, 
         <p v-if="['preparing', 'applying', 'undoing'].includes(job.status)" role="status">{{ t('library', 'The background worker continues while you leave this page. Updates appear automatically.') }}</p>
         <p v-for="count in job.counts" :key="count.status">{{ rowStatus(count.status) }}: {{ count.n }}</p>
         <div class="actions"><button v-if="['preparing', 'applying'].includes(job.status)" type="button" :disabled="busy" @click="control('pause')">{{ t('library', 'Pause') }}</button><button v-if="['paused', 'failed'].includes(job.status)" type="button" :disabled="busy" @click="control('resume')">{{ t('library', 'Resume') }}</button><button v-if="!['complete', 'undone', 'cancelled'].includes(job.status)" type="button" :disabled="busy" @click="control('cancel')">{{ t('library', 'Cancel job') }}</button><button v-if="['complete', 'cancelled'].includes(job.status) && job.counts.some(row => row.status === 'applied' && Number(row.n) > 0)" type="button" :disabled="busy" @click="control('undo')">{{ t('library', 'Undo') }}</button><button v-if="['complete', 'cancelled', 'undone', 'review'].includes(job.status)" type="button" :disabled="busy" @click="control('delete')">{{ t('library', 'Delete job') }}</button><button type="button" :disabled="busy" @click="allJobs">{{ t('library', 'All jobs') }}</button></div>
+        <button v-if="canReviewSubjectFiles" type="button" :disabled="busy" @click="reviewSubjectFiles">{{ t('library', 'Review subject changes in files') }}</button>
         <p v-if="['complete','cancelled','undone'].includes(job.status)">{{ t('library', 'Books changed: {count}', { count: job.counts.filter(row => ['applied','undo_conflict'].includes(row.status)).reduce((sum,row) => sum + Number(row.n), 0) }) }}
           <a href="#organisation-receipt">{{ t('library', 'View receipt') }}</a>
         </p>
@@ -251,6 +281,7 @@ onMounted(() => { if (tab.value === 'jobs' && initial.job) loadJob(initial.job, 
 </template>
 <style scoped>
 nav button[aria-pressed="true"] { background:var(--color-primary-element); color:var(--color-primary-element-text); } .curation { padding: 1.25rem; } header, nav, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-block: .75rem; } header { justify-content: space-between; } label { display: inline-flex; flex-direction: column; gap: .25rem; margin: .5rem; max-width: 100%; } button { white-space: normal; } .inbox-row { display: flex; align-items: center; gap: .75rem; border-block-end: 1px solid var(--color-border); padding-block: .75rem; } .inbox-row > div:first-of-type { flex: 1; min-width: 0; overflow-wrap: anywhere; } .inbox-row img { width: 42px; height: 60px; object-fit: contain; } p { margin-block: .5rem; } a { text-decoration: underline; color: var(--color-primary-element); } .table-wrap { overflow: auto; } th, td { padding: .5rem; text-align: start; vertical-align: top; overflow-wrap: anywhere; } table { width: 100%; } @media(max-width:600px) { .inbox-row { flex-wrap: wrap; } .inbox-row .actions { width:100%; } }
+.recorded-label { white-space: pre-wrap; overflow-wrap: anywhere; }
 .subject-scope-filters { display: flex; flex-wrap: wrap; gap: .75rem; list-style: none; padding: 0; }
 .mobile-label { display: none; }
 @media(max-width:600px) {

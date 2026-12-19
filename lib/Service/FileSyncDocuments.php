@@ -19,15 +19,16 @@ final class FileSyncDocuments {
         return match($format) {'pdf'=>self::PDF_LIMIT+self::PDF_GROWTH,'cbr','cbz','epub'=>EpubMetadataWriter::MAX_BYTES,'opf'=>2097152,default=>throw new \DomainException('unsupported_format')};
     }
 
-    private function layout(string $uid,int $id): array {
+    private function layout(string $uid,int $id,bool $subjectOnly=false): array {
         $item=$this->access->require($uid,$id);
         $book=$this->writer->writableFile($uid,(int)$item['fileId']);
         $format=strtolower(pathinfo($book->getName(),PATHINFO_EXTENSION));
         if ($format === 'rar' && ($item['publicationType'] ?? '') === 'comic') $format = 'cbr';
         if (!in_array($format,['pdf','epub','cbz','cbr'],true)) throw new \DomainException('unsupported_format');
-        if ($book->getSize()>$this->limit($format)) throw new \LengthException('file_limit');
+        $comicSidecarOnly = $subjectOnly && in_array($format, ['cbz', 'cbr'], true);
+        if (!$comicSidecarOnly && $book->getSize()>$this->limit($format)) throw new \LengthException('file_limit');
         $files=[$format=>$book];
-        if ($format === 'cbr') return [$item,$files];
+        if ($format === 'cbr' && !$comicSidecarOnly) return [$item,$files,$book->getName()];
         $side=$this->metadata->findOpfSidecar($book);
         $opfNames=$this->db->executeQuery("SELECT fileid FROM *PREFIX*filecache WHERE parent=? AND LOWER(name) IN (?,?) LIMIT 2",[
             $book->getParent()->getId(),mb_strtolower(pathinfo($book->getName(),PATHINFO_FILENAME)).'.opf','metadata.opf'
@@ -41,7 +42,7 @@ final class FileSyncDocuments {
             $sql="SELECT fileid,name FROM *PREFIX*filecache WHERE parent=? AND fileid<>? AND (";
             $params=[$folder->getId(),$book->getId()];
             $conditions=[];
-            foreach (['pdf','epub','cbz','cbr','cb7'] as $ext) {
+            foreach (['pdf','epub','cbz','cbr','cb7','rar'] as $ext) {
                 $conditions[]=$name==='metadata.opf'?'LOWER(name) LIKE ?':'LOWER(name)=?';
                 $params[]=$name==='metadata.opf'?'%.'.$ext:$stem.'.'.$ext;
             }
@@ -50,7 +51,11 @@ final class FileSyncDocuments {
             if ($writable->getPath()!==$side->getPath() || $side->getSize()>$this->limit('opf')) throw new \DomainException('unsupported_sidecar');
             $files['opf']=$writable;
         }
-        return [$item,$files];
+        if ($comicSidecarOnly) {
+            if (!isset($files['opf'])) throw new \DomainException('no_writable_edits');
+            $files = ['opf' => $files['opf']];
+        }
+        return [$item,$files,$book->getName()];
     }
 
     public function estimate(string $uid,int $id): array {
@@ -105,7 +110,7 @@ final class FileSyncDocuments {
     }
 
     public function inspect(string $uid,int $id,array $fields,?array $edit=null,?array $roles=null,FileWriteOperation $operation=FileWriteOperation::ConvertToCbz): array {
-        [$item,$files]=$this->layout($uid,$id);
+        [$item,$files,$name]=$this->layout($uid,$id,$edit === null && $fields === ['subjects']);
         if ($edit === null && (isset($files['cbz']) || isset($files['cbr'])) && in_array('printedIssue', $fields, true) && !in_array('seriesNumber', $fields, true)) {
             $fields[] = 'seriesNumber';
         }
@@ -127,8 +132,9 @@ final class FileSyncDocuments {
             }
             if ($this->sourceVersion($files) !== $edit['source']) throw new \DomainException('source_changed');
         }
-        $result=['name'=>$files[array_key_first($files)]->getName(),'revision'=>$item['metadataRevision'],
+        $result=['name'=>$name,'revision'=>$item['metadataRevision'],
             'primaryId'=>(int)$item['fileId'],'values'=>$values,'destinations'=>[],'bytes'=>0,'stagingBytes'=>0];
+        if (array_keys($files) === ['opf']) $result['comicSidecarOnly'] = true;
         $status='unchanged';
         foreach ($files as $format=>$file) {
             $destinationOperation = $format === 'cbr' ? $operation : FileWriteOperation::Metadata;
@@ -215,7 +221,8 @@ final class FileSyncDocuments {
             $this->convert($uid,$run,$id,$row,$restore);
             return;
         }
-        [$item,$files]=$this->layout($uid,$id);
+        $comicSidecarOnly = $row['comicSidecarOnly'] ?? false;
+        [$item,$files]=$this->layout($uid,$id,$comicSidecarOnly);
         if (array_keys($files)!==array_keys($row['destinations']) || (int)$item['fileId']!==$row['primaryId']) throw new \DomainException('source_changed');
         if (!$restore && ($row['revision']!==$item['metadataRevision'] || array_intersect_key($this->epub->proposed($item),$row['values'])!==$row['values'])) throw new \DomainException('metadata_changed');
         // RC2 approvals cover the complete group. RC3 keeps an explicit subset for conflicting rows.
@@ -242,7 +249,7 @@ final class FileSyncDocuments {
             $destination=['format'=>$format,'name'=>$row['destinations'][$format]['name']];
             $job=$this->writer->syncReceipt($uid,$key);
             if ($restore && in_array($job['status'],['preview','rolled_back'],true)) continue;
-            [, $current]=$this->layout($uid,$id);
+            [, $current]=$this->layout($uid,$id,$comicSidecarOnly);
             if (array_map(static fn(File $f)=>[$f->getId(),$f->getPath()],$current)!==array_map(static fn(File $f)=>[$f->getId(),$f->getPath()],$files)) throw new \DomainException('source_changed');
             $out=$this->writer->apply($uid,$key,$restore,true);
             if ($out['status']!==($restore?'restored':'applied')) throw new \DomainException('recovery_required');
