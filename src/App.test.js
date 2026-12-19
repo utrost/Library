@@ -895,7 +895,7 @@ describe('Library catalogue Vue app', () => {
 
     const coverButtons = wrapper.findAll('.library-home-card .library-cover-link')
     expect(coverButtons.map((button) => button.attributes('aria-label'))).toEqual([
-      'Details: Example Book',
+      'Enlarge cover for Example Book',
     ])
   })
 
@@ -2131,14 +2131,15 @@ describe('Library catalogue Vue app', () => {
     expect(wrapper.find('.library-cover-primary-actions').exists()).toBe(false)
     expect(wrapper.findAll('.library-cover-card')).toHaveLength(1)
     expect(wrapper.findComponent({ name: 'CatalogueCover' }).props('src')).toBe('/apps/library/items/7/cover')
-    expect(wrapper.find('.library-cover-link').element.tagName).toBe('A')
+    expect(wrapper.get('.library-cover-link').attributes('aria-haspopup')).toBe('dialog')
+    expect(wrapper.get('.library-cover-title-button').element.tagName).toBe('A')
     const starForm = wrapper.find('form.library-cover-star-form')
     expect(starForm.exists()).toBe(true)
     expect(starForm.attributes('action')).toBe('/apps/library/items/7/star')
     expect(starForm.find('input[name="requesttoken"]').element.value).toBe('test-token')
     expect(starForm.find('input[name="starred"]').element.value).toBe('1')
     expect(starForm.find('.library-cover-star-button').text()).toBe('☆')
-    expect(wrapper.text()).toContain('Details')
+    expect(wrapper.text()).toContain('Quick view')
     expect(wrapper.findComponent(NcAppNavigation).find('form.library-sidebar-filters').exists()).toBe(true)
     expect(wrapper.find('#library-catalogue .library-workspace-panel--refine').exists()).toBe(false)
     expect(wrapper.find('.library-workspace-panel--browse').exists()).toBe(false)
@@ -2158,7 +2159,7 @@ describe('Library catalogue Vue app', () => {
     expect(selectVisible.get('input[type="checkbox"]').exists()).toBe(true)
     expect(selectVisible.get('span').text()).toBe('Select this page')
     const thumbnail = wrapper.get('.library-catalogue-list-cover')
-    expect(thumbnail.attributes('aria-label')).toBe('Details: Example Book')
+    expect(thumbnail.attributes('aria-label')).toBe('Enlarge cover for Example Book')
     expect(thumbnail.get('img').attributes()).toEqual(expect.objectContaining({ src: '/apps/library/items/7/cover', alt: '', loading: 'lazy' }))
     expect(list.findAll('thead th[scope="col"]').map((header) => header.text())).toEqual([
       'Title', 'Authors', 'Publication date', 'Series', 'Format', 'Shelf', 'Actions',

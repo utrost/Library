@@ -155,6 +155,7 @@ const batchLookupOpen = ref(new URLSearchParams(window.location.search).get('met
 import ShelfTreeNode from './components/ShelfTreeNode.vue'
 import NavigationIcon from './components/NavigationIcon.vue'
 import CatalogueCover from './components/CatalogueCover.vue'
+import CoverLightbox from './components/CoverLightbox.vue'
 import PersonalLists from './components/PersonalLists.vue'
 import Authors from './components/Authors.vue'
 import Series from './components/Series.vue'
@@ -1256,6 +1257,13 @@ const sidebarMetadataState = reactive({ saving: false, saved: false, error: '' }
 const sidebarMetadataDraft = reactive({ title: '', publicationDate: '', series: '', seriesNumber: '', genre: '', identifiers: [] })
 const sidebarHeading = ref(null)
 const sidebarComponent = ref(null)
+const coverLightbox = ref(null)
+
+function enlargeCover(item, event) {
+  const focusTrap = sidebarComponent.value?.focusTrap
+  focusTrap?.pause()
+  coverLightbox.value.open(item.coverUrl, item.title, event.currentTarget, () => focusTrap?.unpause())
+}
 const sidebarIsMobile = ref(false)
 let sidebarOpener = null
 let sidebarMobileQuery = null
@@ -3016,6 +3024,7 @@ async function toggleStar(item, event) {
     <NcAppContent>
       <DeletionNotice />
   <div id="library-app" class="library-vue-catalogue library-app" :lang="catalogueState.language || 'en'" :dir="catalogueState.direction || 'ltr'" tabindex="-1">
+  <CoverLightbox ref="coverLightbox" />
   <div v-if="moveNotice" class="library-muted">
     <span role="status">{{ moveNotice }}</span>
     <button type="button" @click="openMoves()">{{ t('library', 'View moves') }}</button>
@@ -3045,7 +3054,7 @@ async function toggleStar(item, event) {
   <FullDetails v-else-if="isDetails" ref="fullDetails" :key="detailsItemId + ':' + detailsShareGrant"
     :item-id="detailsItemId" :share-grant="detailsShareGrant" :request-token="requestToken" :catalogue-url="catalogueRootUrl"
     :open-neighbor="openNeighborInPlace" @return-to-catalogue="backToCatalogue"
-    @catalogue-changed="inlineBook && (detailsVisit.changed = true)" />
+    @catalogue-changed="inlineBook && (detailsVisit.changed = true)" @enlarge-cover="enlargeCover" />
   <template v-else>
   <nav v-if="activeFilterChips.length > 0" class="library-active-filter-chips" :aria-label="t('library', 'Active filters')">
     <span>{{ t('library', 'Active filters') }}</span>
@@ -3083,7 +3092,7 @@ async function toggleStar(item, event) {
         <a v-if="metadataReviewWorkbench.item" class="button secondary" :href="metadataReviewWorkbench.skipUrl">{{ t('library', 'Skip to next suggestion') }}</a>
       </header>
       <article v-if="metadataReviewWorkbench.item" class="library-metadata-review-card">
-        <header class="library-metadata-review-item-heading"><a class="library-review-cover-link" :href="detailsLink(metadataReviewWorkbench.item.detailsUrl)" :aria-label="`${t('library', 'Details')}: ${metadataReviewWorkbench.item.title}`"><CatalogueCover :src="metadataReviewWorkbench.item.coverUrl" /></a><div><strong><bdi class="library-bidi-human" dir="auto">{{ metadataReviewWorkbench.item.title }}</bdi></strong><details><summary>{{ t('library', 'Location') }}</summary><bdi class="library-bidi-machine" dir="ltr">{{ metadataReviewWorkbench.item.cachedPath }}</bdi></details></div></header>
+        <header class="library-metadata-review-item-heading"><button type="button" class="library-review-cover-link library-cover-enlarge" aria-haspopup="dialog" :aria-label="t('library', 'Enlarge cover for {title}', { title: metadataReviewWorkbench.item.title })" @click="enlargeCover(metadataReviewWorkbench.item, $event)"><CatalogueCover :src="metadataReviewWorkbench.item.coverUrl" /></button><div><strong><bdi class="library-bidi-human" dir="auto">{{ metadataReviewWorkbench.item.title }}</bdi></strong><details><summary>{{ t('library', 'Location') }}</summary><bdi class="library-bidi-machine" dir="ltr">{{ metadataReviewWorkbench.item.cachedPath }}</bdi></details></div></header>
         <div class="library-metadata-review-fields">
           <article v-for="field in metadataReviewWorkbench.fields" :key="field.field" class="library-metadata-review-field">
             <h4><LabelHelp v-if="field.field === 'publication' || field.field === 'series'" :text="field.field === 'publication' ? t('library', 'The containing publication or periodical. This changes only Publication; a Series suggestion must be reviewed separately, even when the names match.') : t('library', 'The sequence this book belongs to. This changes only the series field; it does not apply a separate Publication suggestion.')">{{ reviewFieldLabel(field.field) }}</LabelHelp><bdi v-else class="library-bidi-human" dir="auto">{{ reviewFieldLabel(field.field) }}</bdi></h4>
@@ -3104,7 +3113,7 @@ async function toggleStar(item, event) {
     </div>
     <div v-else class="library-review-results" role="region" :aria-label="t('library', 'Review results')">
       <article v-for="item in items" :key="item.id" class="library-review-result-card">
-        <div class="library-review-result-main"><a class="library-review-cover-link" :href="detailsLink(item.detailsUrl)" :aria-label="`${t('library', 'Details')}: ${item.title}`"><CatalogueCover :src="catalogueCoverUrl(item.coverUrl)" /></a><div><h3><a class="library-cover-title-button" :href="detailsLink(item.detailsUrl)" @click="openCatalogueBook"><bdi class="library-bidi-human" dir="auto">{{ item.title }}</bdi></a></h3><p v-if="item.creators" class="library-muted"><bdi class="library-bidi-human" dir="auto">{{ item.displayCreators ?? item.creators }}</bdi></p><p v-if="item.scanError" class="library-scan-error"><bdi class="library-bidi-human" dir="auto">{{ item.scanError }}</bdi></p></div></div>
+        <div class="library-review-result-main"><button type="button" class="library-review-cover-link library-cover-enlarge" aria-haspopup="dialog" :aria-label="t('library', 'Enlarge cover for {title}', { title: item.title })" @click="enlargeCover(item, $event)"><CatalogueCover :src="catalogueCoverUrl(item.coverUrl)" /></button><div><h3><a class="library-cover-title-button" :href="detailsLink(item.detailsUrl)" @click="openCatalogueBook"><bdi class="library-bidi-human" dir="auto">{{ item.title }}</bdi></a></h3><p v-if="item.creators" class="library-muted"><bdi class="library-bidi-human" dir="auto">{{ item.displayCreators ?? item.creators }}</bdi></p><p v-if="item.scanError" class="library-scan-error"><bdi class="library-bidi-human" dir="auto">{{ item.scanError }}</bdi></p></div></div>
         <p><button type="button" class="button secondary" @click="openDetailsDrawer(item, $event)">{{ t('library', 'Quick view') }}</button><a class="button primary" :href="item.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(item, $event)">{{ t('library', 'Open') }}</a></p>
       </article>
     </div>
@@ -3139,7 +3148,7 @@ async function toggleStar(item, event) {
       <header><div><h3 id="library-continue-heading"><LabelHelp :text="t('library', 'Your saved reading places will appear here.')">{{ t('library', 'Continue reading') }}</LabelHelp></h3></div></header>
       <div v-if="savedReading.length" class="library-home-card-row">
         <article v-for="item in savedReading" :key="`continue-${item.id}`" class="library-cover-card library-home-card">
-          <a class="library-cover-link" :href="detailsLink(item.detailsUrl)" :aria-label="`${t('library', 'Details')}: ${item.title}`"><CatalogueCover :src="catalogueCoverUrl(item.coverUrl)" /></a>
+          <button type="button" class="library-cover-link library-cover-enlarge" aria-haspopup="dialog" :aria-label="t('library', 'Enlarge cover for {title}', { title: item.title })" @click="enlargeCover(item, $event)"><CatalogueCover :src="catalogueCoverUrl(item.coverUrl)" /></button>
           <div class="library-cover-summary"><h4><a class="library-cover-title-button" :href="detailsLink(item.detailsUrl)" @click="openCatalogueBook"><bdi dir="auto">{{ item.title }}</bdi></a></h4><p v-if="item.creators" class="library-cover-creator"><bdi dir="auto">{{ item.displayCreators ?? item.creators }}</bdi></p><p v-if="item.readingActivity" class="library-muted">{{ item.readingActivity.reader }} · {{ item.readingActivity.summary }}<template v-if="item.readingActivity.paired"> · {{ t('library', 'Resume in KOReader') }}</template><template v-if="item.readingActivity.receivedAt"> · {{ new Date(item.readingActivity.receivedAt * 1000).toLocaleString() }}</template><template v-if="item.readingActivity.device"> · {{ t('library', 'Device {device}', { device: item.readingActivity.device }) }}</template><template v-if="!item.readingActivity.sameRevision"> · {{ t('library', 'Earlier file revision') }}</template></p><p v-else class="library-muted">{{ t('library', 'Recently opened') }}</p><a class="library-cover-read" :href="item.readingActivity.resumeUrl || detailsLink(item.detailsUrl)" target="_blank" rel="noopener">{{ item.readingActivity.resumeUrl ? t('library','Resume in Library') : item.readingActivity.reader === 'KOReader' ? t('library','KOReader progress sync') : t('library','Reading history') }}</a></div>
         </article>
       </div>
@@ -3150,13 +3159,13 @@ async function toggleStar(item, event) {
       <header><h3>{{ t('library','Recently opened') }}</h3><a :href="`${catalogueRootUrl}?recentlyOpened=1&sort=lastOpened`">{{ t('library', 'View all') }}</a></header>
       <div class="library-home-card-row">
         <article class="library-home-card library-cover-card" v-for="book in recentReading" :key="book.id">
-          <a class="library-cover-link" :aria-label="t('library','Details')+': '+book.title" :href="detailsLink(book.detailsUrl)"><CatalogueCover :src="catalogueCoverUrl(book.coverUrl)" /></a>
+          <button type="button" class="library-cover-link library-cover-enlarge" aria-haspopup="dialog" :aria-label="t('library', 'Enlarge cover for {title}', { title: book.title })" @click="enlargeCover(book, $event)"><CatalogueCover :src="catalogueCoverUrl(book.coverUrl)" /></button>
           <a :href="detailsLink(book.detailsUrl)">{{ book.title }}</a>
           <a v-if="book.downloadUrl && !['epub','pdf','cbz','cbr','cb7'].includes(book.extension?.toLowerCase())" :href="book.downloadUrl" download>{{ t('library','Download for reader') }}</a>
         </article>
       </div>
     </section>
-    <HomeDashboard v-if="!continueOnly" :request-token="requestToken" :settings-url="settingsUrl" />
+    <HomeDashboard v-if="!continueOnly" :request-token="requestToken" :settings-url="settingsUrl" @enlarge-cover="enlargeCover" />
     <section v-if="!continueOnly" class="library-home-row" aria-labelledby="library-home-shelves-heading">
       <header><div><h3 id="library-home-shelves-heading"><LabelHelp :text="t('library', 'Browse the folders that organize your publications.')">{{ t('library', 'Shelves') }}</LabelHelp></h3></div><a :href="shelvesUrl">{{ t('library', 'View all') }}</a></header>
       <nav v-if="homeShelves.length" class="library-home-shelves" :aria-label="t('library', 'Shelves')"><a v-for="shelf in homeShelves" :key="shelf.id || shelf.shelf" :href="shelf.url"><strong><bdi dir="auto">{{ shelf.shelf }}</bdi></strong><span v-if="shelf.grant">{{ t('library', 'Shared read-only by {owner}', { owner: shelf.owner }) }}</span><span v-else>{{ n('library', '%n item', '%n items', Number(shelf.itemCount || 0)) }}</span></a></nav>
@@ -3527,7 +3536,7 @@ async function toggleStar(item, event) {
         <tbody>
           <tr v-for="item in items" :key="item.id" class="library-catalogue-list-row" :class="{ 'library-catalogue-list-row--selected': isSelected(item.id), 'library-catalogue-list-row--open': sidebarOpen && Number(sidebarRequestedId) === Number(item.id) }">
             <td class="library-catalogue-list-selection"><label class="library-item-selection"><input type="checkbox" :checked="isSelected(item.id)" :aria-label="`${t('library', 'Select publication')}: ${item.title}`" @change="toggleItemSelection(item, $event.currentTarget.checked)"></label></td>
-            <td class="library-catalogue-list-cover-cell"><a class="library-catalogue-list-cover" :href="detailsLink(item.detailsUrl)" @click="openCatalogueBook" :aria-label="`${t('library', 'Details')}: ${item.title}`"><img :src="catalogueCoverUrl(item.coverUrl)" alt="" loading="lazy" decoding="async"></a></td>
+            <td class="library-catalogue-list-cover-cell"><button type="button" class="library-catalogue-list-cover library-cover-enlarge" aria-haspopup="dialog" :aria-label="t('library', 'Enlarge cover for {title}', { title: item.title })" @click="enlargeCover(item, $event)"><img :src="catalogueCoverUrl(item.coverUrl)" alt="" loading="lazy" decoding="async"></button></td>
             <th scope="row" class="library-catalogue-list-title-cell"><a class="library-cover-title-button library-catalogue-list-title" :href="detailsLink(item.detailsUrl)" @click="openCatalogueBook"><bdi class="library-bidi-human" dir="auto">{{ item.title }}</bdi></a><FilingStatusLink :status="item.shared ? undefined : filingStatuses[item.id]" :root="catalogueRootUrl" @open="openMoves" /><a v-if="duplicateHints[item.id]?.count" class="library-duplicate-badge" :href="`${catalogueRootUrl}?duplicates=1&bookId=${item.id}`">{{ t('library', 'Possible duplicates') }} · {{ duplicateHints[item.id].count }}{{ duplicateHints[item.id].status === 'partial' ? '+' : '' }}</a><small v-if="searchMatchLabels[item.searchMatch]" class="library-muted library-cover-context">{{ searchMatchLabels[item.searchMatch] }}</small><SearchExcerpt v-if="item.searchExcerpt?.length" :parts="item.searchExcerpt" /><small v-if="bookLanguageLabel(item.language)" class="library-result-language"><bdi dir="auto">{{ bookLanguageLabel(item.language) }}</bdi></small></th>
             <td class="library-catalogue-list-creators"><bdi v-if="item.creators" class="library-bidi-human" dir="auto">{{ item.displayCreators ?? item.creators }}</bdi><span v-else :aria-label="t('library', 'Unknown')">—</span></td>
             <td><time v-if="item.publicationDate" :datetime="item.publicationDate">{{ item.publicationDate }}</time><span v-else :aria-label="t('library', 'Unknown')">—</span></td>
@@ -3542,10 +3551,9 @@ async function toggleStar(item, event) {
     <div v-else-if="items.length > 0" class="library-cover-gallery" :class="coverGalleryClasses">
       <article v-for="item in items" :key="item.id" class="library-cover-card" :class="{ 'library-cover-card--selected': isSelected(item.id), 'library-cover-card--open': sidebarOpen && Number(sidebarRequestedId) === Number(item.id) }">
         <label class="library-item-selection"><input type="checkbox" :checked="isSelected(item.id)" :aria-label="`${t('library', 'Select publication')}: ${item.title}`" @change="toggleItemSelection(item, $event.currentTarget.checked)"></label>
-        <a :href="detailsLink(item.detailsUrl)" class="library-cover-link" @click="openCatalogueBook" :aria-labelledby="`library-details-action-${item.id} library-card-title-${item.id}`">
-          <span :id="`library-details-action-${item.id}`" class="hidden-visually">{{ t('library', 'Details') }}</span>
+        <button type="button" class="library-cover-link library-cover-enlarge" aria-haspopup="dialog" :aria-label="t('library', 'Enlarge cover for {title}', { title: item.title })" @click="enlargeCover(item, $event)">
           <CatalogueCover :src="catalogueCoverUrl(item.coverUrl)" />
-        </a>
+        </button>
         <form method="post" :action="item.starUrl" class="library-cover-star-form" @submit.prevent="toggleStar(item, $event)">
           <input type="hidden" name="requesttoken" :value="requestToken">
           <input type="hidden" name="returnTo" value="catalogue">
@@ -3620,8 +3628,7 @@ async function toggleStar(item, event) {
         <template v-else-if="selectedDrawerItem">
           <p id="library-detail-drawer-keyboard-hint" class="hidden-visually">{{ t('library', 'Escape closes; arrow keys browse neighbouring visible items.') }}</p>
           <div class="library-sidebar-publication-header">
-            <span id="library-detail-drawer-cover-label" class="hidden-visually">{{ t('library', 'Cover for') }}</span>
-            <img class="library-detail-drawer-cover" :src="selectedDrawerItem.coverUrl" alt="" :aria-labelledby="'library-detail-drawer-cover-label library-detail-drawer-heading'" loading="lazy" decoding="async">
+            <button type="button" class="library-detail-drawer-cover-button library-cover-enlarge" aria-haspopup="dialog" :aria-label="t('library', 'Enlarge cover for {title}', { title: selectedDrawerItem.title })" @click="enlargeCover(selectedDrawerItem, $event)"><img class="library-detail-drawer-cover" :src="selectedDrawerItem.coverUrl" alt="" loading="lazy" decoding="async"></button>
             <div class="library-sidebar-publication-summary">
               <p class="library-muted library-catalogue-eyebrow"><bdi class="library-bidi-human" dir="auto">{{ selectedDrawerItem.publicationType || t('library', 'Publication') }}</bdi><span v-if="selectedDrawerItem.extension"> · <bdi class="library-bidi-machine" dir="ltr">{{ upper(selectedDrawerItem.extension) }}</bdi></span></p>
               <div class="library-detail-drawer-actions"><a class="button primary" :href="selectedDrawerItem.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(selectedDrawerItem, $event)">{{ t('library', 'Open') }}</a><SearchableCopyLink :item="selectedDrawerItem" :request-token="requestToken" /><a class="button secondary" :href="detailsLink(selectedDrawerItem.detailsUrl)" @click="openCatalogueBook">{{ t('library', 'Full details') }}</a><NcActions :aria-label="t('library', 'File actions')"><NcActionLink v-if="selectedDrawerItem.filesUrl" :href="selectedDrawerItem.filesUrl">{{ t('library', 'Show in Files') }}</NcActionLink><NcActionLink :href="selectedDrawerItem.downloadUrl">{{ t('library', 'Download') }}</NcActionLink></NcActions></div>
@@ -5544,7 +5551,21 @@ async function toggleStar(item, event) {
   position: relative;
 }
 
-.library-cover-gallery .library-cover-link {
+button.library-cover-enlarge {
+  background: transparent;
+  border: 0;
+  cursor: zoom-in;
+  display: block;
+  min-height: 0;
+  padding: 0;
+}
+button.library-cover-enlarge:focus-visible {
+  outline: 2px solid var(--color-primary-element);
+  outline-offset: 3px;
+}
+.library-cover-enlarge .library-detail-drawer-cover { display: block; }
+.library-cover-gallery .library-cover-link,
+.library-home-card .library-cover-link {
   color: inherit;
   display: block;
   inline-size: 100%;
