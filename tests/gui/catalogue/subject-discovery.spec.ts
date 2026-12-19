@@ -46,6 +46,43 @@ test('keyboard subject suggestions respect the shared catalogue', { tag: '@dedic
   expect(await bookIds()).not.toContain(String(privateBook))
 })
 
+test('multiline subject links preserve exact owned and shared results', { tag: '@dedicated-fixture' }, async ({ page, browser }) => {
+  const { first, hidden, grant, multilineSubject } = fixture()
+  const label = multilineSubject.replace(/\s+/g, ' ')
+  const directory = (view: Page) => view.locator('.library-subject-directory')
+  async function expectBooks(view: Page, ids: number[]) {
+    const titles = view.locator('.library-cover-card .library-cover-title-button')
+    await expect(titles).toHaveCount(ids.length)
+    expect(await titles.evaluateAll(links => links.map(link =>
+      Number(new URL((link as HTMLAnchorElement).href).searchParams.get('details'))))).toEqual(ids)
+  }
+
+  await login(page)
+  await page.goto('/apps/library/?subjects=1')
+  await directory(page).getByRole('link', { name: label, exact: true }).click()
+  await expect(page).toHaveURL(url => url.searchParams.get('subject') === multilineSubject)
+  await expectBooks(page, [first, hidden])
+
+  await page.goto('/apps/library/?subjects=1')
+  const row = directory(page).locator('.subject-list li').filter({
+    has: page.getByRole('link', { name: label, exact: true }),
+  })
+  await row.getByRole('button', { name: /^Toggle subject filter / }).click()
+  await directory(page).getByRole('button', { name: 'Toggle subject filter Photography', exact: true }).click()
+  await directory(page).getByRole('link', { name: 'Show publications', exact: true }).first().click()
+  await expectBooks(page, [first])
+
+  const viewer = await browser.newPage()
+  try {
+    await login(viewer, 'library-subject-recipient', 'Disposable-subject-recipient-2026')
+    await viewer.goto('/apps/library/?subjects=1&share=' + grant)
+    await directory(viewer).getByRole('link', { name: label, exact: true }).click()
+    await expect(viewer).toHaveURL(url => url.searchParams.get('subject') === multilineSubject
+      && url.searchParams.get('share') === String(grant))
+    await expectBooks(viewer, [first])
+  } finally { await viewer.close() }
+})
+
 test('existing subjects, combined filters and broader topics follow the catalogue and share permissions', { tag: '@dedicated-fixture' }, async ({ page, browser }) => {
   const data = fixture()
   await login(page)

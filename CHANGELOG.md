@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.3-rc.5
+
+- Apply the selected subject filter when an imported subject contains a line break.
+
 ## 0.6.3-rc.4
 
 - Preview optional filename and author-folder changes directly in Book details, choose a naming rule for one book, and queue the reviewed change when saving.

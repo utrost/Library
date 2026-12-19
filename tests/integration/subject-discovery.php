@@ -54,13 +54,14 @@ if ($mode === 'seed') {
     $fourth = $byFile['Foto und Labor 004.pdf'];
     $fifth = $byFile['Foto und Labor 005.pdf'];
     $hidden = $byFile['Other hidden publication.pdf'];
+    $multilineSubject = '"123456789X' . "\r\n" . '9781234567897"';
     foreach ([
-        $first => ['Photography', 'Darkroom photography'],
+        $first => ['Photography', 'Darkroom photography', $multilineSubject],
         $second => ['Chemistry'],
         $third => ['Photography', 'Chemistry', 'Photographic chemistry'],
         $fourth => ['Fotografie', 'Private taxonomy marker'],
         $fifth => ['Photographic chemistry'],
-        $hidden => ['Outside-shelf subject', ...array_map(static fn(int $id): string => sprintf('Indexed subject %02d', $id), range(1, 60))],
+        $hidden => ['Outside-shelf subject', $multilineSubject, ...array_map(static fn(int $id): string => sprintf('Indexed subject %02d', $id), range(1, 60))],
     ] as $id => $subjects) {
         $book = $items->findItem($uid, $id);
         $items->updateItem($uid, $id, ['subjects' => $subjects, 'genre' => 'Original source genre'], $book['metadataRevision']);
@@ -78,7 +79,7 @@ if ($mode === 'seed') {
     $grant = $sharing->grant($uid, $root['id'], $recipient, $preview['rootFileId'], 'library_only', $list['id'], $preview['selectionHash']);
     $state = ['first' => $first, 'second' => $second, 'third' => $third, 'fifth' => $fifth, 'hidden' => $hidden,
         'genre' => (int)$genre['id'], 'saved' => (int)$saved['id'], 'grant' => (int)$grant['id'],
-        'folder' => '/Subject discovery fixture/Foto und Labor', 'hash' => hash('sha256', $source), 'root' => (int)$root['id']];
+        'multilineSubject' => $multilineSubject, 'folder' => '/Subject discovery fixture/Foto und Labor', 'hash' => hash('sha256', $source), 'root' => (int)$root['id']];
     file_put_contents($statePath, json_encode($state, JSON_THROW_ON_ERROR));
     echo json_encode($state, JSON_THROW_ON_ERROR), "\n";
     exit;
@@ -97,6 +98,9 @@ if ($mode === 'late-match') {
     exit;
 }
 if ($mode === 'verify') {
+    need(SubjectTopics::label($state['multilineSubject']) === '', 'Topic editing must still reject multiline labels');
+    need(SubjectTopics::filters(['subject' => $state['multilineSubject']]) === [$state['multilineSubject']], 'Subject selection lost line breaks');
+    need(SubjectTopics::filters(['subject' => "Hidden\0control"]) === [], 'Subject selection accepted a disallowed control character');
     $topic = Server::get(SubjectTopics::class);
     $catalogue = Server::get(CatalogueQueryService::class);
     $filters = ['folder' => $state['folder']];
@@ -162,6 +166,8 @@ if ($mode === 'verify-edit') {
     $first = $items->findItem($uid, $state['first']);
     $third = $items->findItem($uid, $state['third']);
     $expectedFirst = $replace && $status === 'complete' ? ['Chemistry', 'Darkroom photography'] : ['Darkroom photography', 'Photography'];
+    $expectedFirst[] = $state['multilineSubject'];
+    sort($expectedFirst, SORT_NATURAL | SORT_FLAG_CASE);
     $expectedThird = $status === 'complete' ? ['Chemistry', 'Photographic chemistry'] : ['Chemistry', 'Photographic chemistry', 'Photography'];
     need($first['subjects'] === $expectedFirst && $third['subjects'] === $expectedThird, 'Edit or Undo changed the wrong subjects');
     need($items->findItem($uid, $state['second'])['subjects'] === ['Chemistry'], 'Edit changed a publication without the recorded label');
@@ -184,7 +190,8 @@ if ($mode === 'verify-bulk') {
     need(in_array('Darkroom photography', $changed['subjects'], true) && in_array('Chemistry', $changed['subjects'], true),
         'Bulk job replaced instead of appending the existing subjects');
     $untouched = $items->findItem($uid, $state['hidden']);
-    need(count($untouched['subjects']) === 61 && in_array('Outside-shelf subject', $untouched['subjects'], true)
+    need(count($untouched['subjects']) === 62 && in_array('Outside-shelf subject', $untouched['subjects'], true)
+        && in_array($state['multilineSubject'], $untouched['subjects'], true)
         && !in_array('Darkroom photography', $untouched['subjects'], true), 'Bulk job changed a publication outside the selected folder');
     $retry = $jobs->create($uid, [], ['field'=>'subjects','mode'=>'add','value'=>['Darkroom photography']], bin2hex(random_bytes(16)),
         ['folder'=>$state['folder'], 'q'=>'Foto und Labor']);
