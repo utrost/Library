@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.2 — stable release
+
+- Queue moves into author folders, including shelves grouped by surname initial. Preview destination filenames and follow progress in the catalogue or Moves.
+- Review comic credits by role. Write approved ComicInfo changes to supported RAR4 and RAR5 comics or review a conversion to CBZ. Retries preserve the approved operation.
+- Enlarge covers from Home, the catalogue, Quick View and Book Details. Switch between fit-to-screen and actual size.
+- Reduce database work for broad searches, Format options and subject counts. The PDF reader groups nearby byte-range requests, and catalogue filters cancel superseded suggestions.
+
 ## 0.6.2-rc.9
 
 - Keep the approved CBR operation through file sync, retries and recovery, including runs queued before the upgrade.
