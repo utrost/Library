@@ -31,6 +31,7 @@ final class ComicVineController extends Controller {
             $data = $issue > 0
                 ? ($this->reviews ?? \OCP\Server::get(ComicVineReview::class))->prepare($uid, $item, $run, $issue)
                 : $this->reference->lookup($uid, $series, $run, $number, $offset);
+            if ($issue > 0) $data['authorMatches'] = \OCP\Server::get(\OCA\Library\Service\ReviewedAuthorCredits::class)->matches($uid, array_column($data['credits'], 'name'));
             return new JSONResponse($data, 200, self::HEADERS);
         } catch (MetadataProviderRetryException $retry) {
             return new JSONResponse(['error' => 'rate_limited', 'seconds' => $retry->retryAfter], 429, self::HEADERS + ['Retry-After' => (string)$retry->retryAfter]);

@@ -303,9 +303,29 @@ final class OpenLibraryLookupService {
         $language = LanguageNormalizer::normalize(implode('; ', array_slice($languages, 0, 4)));
         if ($language !== null) $fields['language'] = $language;
         $result = ['provider' => 'Open Library', 'editionId' => $id, 'url' => self::BASE . '/books/' . $id, 'fields' => $fields,
-            'isbn' => array_values($identifiers), 'languages' => array_slice($languages, 0, 4)];
+            'loadAuthorCredits' => true, 'isbn' => array_values($identifiers), 'languages' => array_slice($languages, 0, 4)];
         foreach (array_slice(is_array($data['covers'] ?? null) ? $data['covers'] : [],0,4) as $cover) { if (is_int($cover) && $cover>0 && $cover<=2147483647) { $result['coverId']=$cover; break; } }
         return $result;
+    }
+
+    /** Fetch names for the exact edition in one bounded request, including ISBN lookups. */
+    public function reviewedEdition(string $uid, string $editionId): array {
+        $edition = $this->edition($uid, $editionId);
+        if (empty($edition['loadAuthorCredits'])) return $edition;
+        unset($edition['loadAuthorCredits']);
+        $bibkey = 'OLID:' . $edition['editionId'];
+        $cache = $this->caches->createDistributed('library-openlibrary-author-review-v1');
+        $key = hash('sha256', $uid . "\0" . $bibkey);
+        $names = $cache->get($key);
+        if (!is_array($names)) {
+            $query = http_build_query(['bibkeys'=>$bibkey, 'format'=>'json', 'jscmd'=>'data'], '', '&', PHP_QUERY_RFC3986);
+            $records = $this->fetchJson(self::BASE . '/api/books?' . $query, false, true, 'edition');
+            $authors = $records[$bibkey]['authors'] ?? [];
+            $names = $this->boundedStrings(is_array($authors) ? array_column($authors, 'name') : [], 32, 160);
+            $cache->set($key, $names, 900);
+        }
+        $edition['authors'] = $names;
+        return $edition;
     }
 
     private function editionId(string $value): ?string {

@@ -16,6 +16,17 @@ export function useMetadataDraft(draft) {
 
 export function metadataLines(value) { return String(value || '').split('\n').map(line => line.trim()).filter(Boolean) }
 
+export function metadataFilingSelection(item, draft) {
+  const previous = item.canonicalAuthors || []
+  const sameAuthors = previous.length === draft.authorLinks.length && previous.every((row, i) => Number(row.id) === draft.authorLinks[i].id)
+  if (sameAuthors) {
+    const year = value => String(value || '').match(/^[0-9]{4}/)?.[0] || ''
+    if ((item.title || '') === (draft.title || '') && year(item.publicationDate) === year(draft.publicationDate)) return null
+    return { ids: [item.id], filenameOnly: true }
+  }
+  return { ids: [item.id], previous: previous.slice(0, 1).map(row => row.name), previousAuthor: Number(previous[0]?.id || 0) }
+}
+
 export function metadataSaveBody({ requestToken, item, draft, original, approval, intent }) {
   const body = new FormData()
   body.set('requesttoken', requestToken)
@@ -28,7 +39,7 @@ export function metadataSaveBody({ requestToken, item, draft, original, approval
   if (approval) body.set('lookupApproval', JSON.stringify({ ...approval, writeFile: intent === 'providerFile' }))
   body.set('editorLinks', JSON.stringify({
     beforeAuthors: (item.canonicalAuthors || []).map(author => Number(author.id)),
-    authors: draft.authorLinks.map(author => author.id == null ? author.name : Number(author.id)),
+    authors: draft.authorLinks.map(author => author.create ? { create: author.name } : author.id == null ? author.name : Number(author.id)),
     beforeSeries: item.canonicalSeries?.[0] ? Number(item.canonicalSeries[0].id) : null,
     series: draft.seriesLink ? (draft.seriesLink.id == null ? draft.seriesLink.name : Number(draft.seriesLink.id)) : null,
     beforePart: String(item.canonicalSeries?.[0]?.part || ''),
@@ -79,6 +90,7 @@ export function metadataDraftForItem(source) {
 }
 
 export function applyLookupFields(draft, fields, comicVine) {
+  if (Array.isArray(fields.authorLinks)) draft.authorLinks = fields.authorLinks.map(author => ({ ...author }))
   if (comicVine) {
     if (fields.series) {
       if (draft.seriesLink?.name !== fields.series) draft.seriesLink = { id: null, name: fields.series }

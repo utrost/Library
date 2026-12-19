@@ -26,11 +26,17 @@ final class FilingController extends Controller {
         $uid=$this->session->getUser()?->getUID();
         if ($uid===null) return new JSONResponse([],404);
         try {
+            $previous = $this->request->getParam('previous', []);
+            if ($command === 'authorChangePreview' && $this->request->getParam('previousAuthor', 0)) {
+                $author = \OCP\Server::get(\OCA\Library\Service\AuthorDirectoryService::class)->profile($uid, (int)$this->request->getParam('previousAuthor'));
+                $previous[] = $author['sort_name'];
+            }
             $result=match ($command) {
                 'browse'=>$this->files->browse($uid,$rootId,$path),
                 'recent'=>$this->jobs->recent($uid),
                 'itemStatus'=>$this->jobs->itemStatus($uid,$ids),
                 'preview'=>$this->jobs->preview($uid,static fn()=>$ids,$rootId,$path,$name,$authorLayout,$rename),
+                'authorChangePreview'=>$this->jobs->authorChangePreview($uid, $ids, $previous, $job, $this->request->getParam('filenameOnly') === true),
                 'reviewedPreview'=>$this->jobs->reviewedShelfPreview($uid,$this->request->getParam('rows',[]),$rename),
                 'rules'=>json_decode(\OCP\Server::get(\OCP\IConfig::class)->getUserValue($uid,'library','filing_genre_rules','{}'),true) ?: [],
                 'saveRules'=>$this->saveRules($uid),

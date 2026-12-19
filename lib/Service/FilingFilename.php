@@ -11,8 +11,9 @@ final class FilingFilename {
 
     public function plan(string $uid, array $destination, string $mode, array $fields, string $sourceName): array {
         $extension = pathinfo($sourceName, PATHINFO_EXTENSION);
-        $definition = $mode === 'destination' ? $this->destinationRule($uid, $destination) : null;
+        $definition = in_array($mode, ['destination','current-shelf'], true) ? $this->destinationRule($uid, $destination) : null;
         try {
+            if ($mode === 'current-shelf' && $definition === null) return ['name'=>$sourceName, 'reason'=>'pattern'];
             if ($definition === null) {
                 foreach (['authorSort' => 'author', 'title' => 'title', 'year' => 'year'] as $field => $reason) {
                     if ($fields[$field] === '') return ['name'=>$sourceName, 'reason'=>$reason];

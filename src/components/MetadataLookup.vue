@@ -1,5 +1,6 @@
 <script setup>
 import { isbnFromTitle, filenameCandidate } from '../book-title-review.js'
+import LookupAuthorCredits from './LookupAuthorCredits.vue'
 import ComicVineReference from './ComicVineReference.vue'
 import { generateUrl } from '@nextcloud/router'
 import FieldChange from './FieldChange.vue'
@@ -63,6 +64,8 @@ const languageDiffers = computed(() => {
   const current = codes(props.draft.language), suggested = codes(edition.value?.fields?.language)
   return Boolean(current && suggested && current !== suggested)
 })
+const authorLinks = ref(null)
+watch(edition, () => { authorLinks.value = null }, { flush: 'sync' })
 const editionPage = ref(null)
 const activity = ref('search')
 const selectedFields = ref([])
@@ -234,8 +237,9 @@ function stage(save = false) {
   const ggkeys = rows.filter(row => row.key.startsWith('ggkey:')).map(row => row.suggested)
   if (ggkeys.length) selected.ggkey = ggkeys
   const cover = selectedFields.value.includes('cover')
-  if (!rows.length && !cover) return
+  if (!rows.length && !cover && !authorLinks.value) return
   const approved = [...new Set(rows.map(row => row.key.startsWith('isbn:') ? 'isbn' : row.key.startsWith('ggkey:') ? 'ggkey' : row.key))]
+  if (authorLinks.value) { selected.authorLinks = authorLinks.value; approved.push('authors') }
   if (cover) approved.push('cover')
   const approval = { ...edition.value.lookup, fields: approved }
   if (save) emit('stage', selected, approval, true)
@@ -291,7 +295,8 @@ function stage(save = false) {
           <p v-if="edition.languages?.length && !edition.fields.language">{{ t('library', 'Unrecognized language evidence. Review it manually; no language change is offered.') }}</p>
           <p v-if="languageDiffers" role="status">{{ t('library', 'The suggested language differs from this book. Check that the selected edition is the same language before approving a replacement.') }}</p>
           <p class="library-muted">{{ [edition.isbn?.length ? `ISBN ${edition.isbn.join(', ')}` : '', edition.languages?.length ? `${t('library', 'Language')}: ${edition.languages.join(', ')}` : ''].filter(Boolean).join(' · ') }}</p>
-          <p v-if="!fields.length" role="status">{{ t('library', 'This edition has no different supported details to suggest.') }}</p>
+          <LookupAuthorCredits v-if="edition.authors?.length && item.authorSyncStatus === 0" :credits="edition.authors.map(name => ({ name }))" :matches="edition.authorMatches" :current="draft.authorLinks" :disabled="disabled || staged" @change="authorLinks = $event" />
+          <p v-if="!fields.length && !edition.authors?.length" role="status">{{ t('library', 'This edition has no different supported details to suggest.') }}</p>
           <div v-if="fields.length > 1" class="library-metadata-lookup-actions">
             <button type="button" class="button secondary" :disabled="disabled || staged" @click="selectedFields = [...fields.map(row => row.key), ...selectedFields.filter(key => key === 'cover')]">{{ t('library', 'Select all metadata fields') }}</button>
             <button type="button" class="button secondary" :disabled="disabled || staged || !selectedFields.length" @click="selectedFields = []">{{ t('library', 'Clear selection') }}</button>
@@ -299,9 +304,9 @@ function stage(save = false) {
           <div v-for="row in reviewOrder(fields)" :key="row.key" class="library-metadata-lookup-field"><label><input v-model="selectedFields" type="checkbox" :value="row.key" :disabled="disabled || staged"><strong>{{ row.label }}<template v-if="row.key.startsWith('isbn:') || row.key.startsWith('ggkey:')"> {{ row.suggested }}</template></strong></label><FieldChange :before="row.current" :after="row.suggested" /></div>
           <LookupCover v-if="edition.coverId && edition.lookup" :job-id="edition.lookup.jobId" :item-id="item.id" :review-version="edition.lookup.reviewVersion" :request-token="requestToken" :disabled="disabled || staged" :selected="selectedFields.includes('cover')" @version="coverVersion" @select="selectedFields = $event ? [...selectedFields, 'cover'] : selectedFields.filter(f => f !== 'cover')" />
           <p v-if="provider === 'googlebooks'">{{ t('library', 'Saving covers from Google Books is not supported.') }}</p>
-          <div v-if="fields.length || edition.coverId" class="library-metadata-lookup-actions">
-            <button v-if="canSave" type="button" class="button primary" :disabled="disabled || staged || !selectedFields.length" @click="stage(true)">{{ t('library', 'Save selected details') }}</button>
-            <button v-if="allowStage" type="button" class="button secondary" :disabled="disabled || staged || !selectedFields.length" @click="stage()">{{ t('library', 'Stage selected details') }}</button>
+          <div v-if="fields.length || edition.coverId || authorLinks" class="library-metadata-lookup-actions">
+            <button v-if="canSave" type="button" class="button primary" :disabled="disabled || staged || (!selectedFields.length && !authorLinks)" @click="stage(true)">{{ t('library', 'Save selected details') }}</button>
+            <button v-if="allowStage" type="button" class="button secondary" :disabled="disabled || staged || (!selectedFields.length && !authorLinks)" @click="stage()">{{ t('library', 'Stage selected details') }}</button>
           </div>
         </div>
       </template>
