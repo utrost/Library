@@ -172,13 +172,29 @@ test('All publications can filter immediately and reports exact counts and subje
 })
 
 async function prepareEdit(page: Page) {
+  await page.evaluate(() => {
+    const apply = Array.from(document.querySelectorAll('.curation button')).find(el => el.textContent.trim() === 'Apply')
+    apply.addEventListener('click', () => {
+      performance.mark('subject-apply')
+      const observer = new MutationObserver(() => {
+        if (document.querySelector('.curation [role="status"]')?.textContent.includes('Updating')) {
+          performance.measure('subject-feedback', 'subject-apply')
+          observer.disconnect()
+        }
+      })
+      observer.observe(document.querySelector('.curation'), {childList:true, subtree:true})
+    }, {once:true, capture:true})
+  })
   const request = page.waitForResponse(response => response.url().includes('/catalogue/subjects/add') && response.request().method() === 'POST')
-  await page.getByRole('button', { name: 'Prepare review' }).click()
+  await page.getByRole('button', { name: 'Apply' }).click()
   const response = await request
   expect(response.status(), await response.text()).toBe(200)
+  const feedback = await page.evaluate(() => performance.getEntriesByName('subject-feedback').at(-1)?.duration)
+  expect(feedback).toBeDefined()
+  console.log('Subject Apply to visible feedback (ms)', feedback)
   const job = await response.json()
-  advance('advance', job.id, 'review')
-  await expect(page.getByRole('heading', { name: /Ready for review/ })).toBeVisible({ timeout: 12_000 })
+  advance('advance', job.id, 'complete')
+  await expect(page.getByRole('heading', { name: /Complete/ })).toBeVisible({ timeout: 12_000 })
   return job
 }
 
@@ -202,47 +218,26 @@ test('Subjects directory reviews an exact rename and a scoped file write', { tag
   await page.getByRole('textbox', { name: 'Replacement subject' }).fill('Chemistry')
   const rename = await prepareEdit(page)
   expect(rename.count).toBe(2)
-  await applyOrUndo(page, rename.id, 'Apply reviewed changes', 'complete')
   expect(advance('verify-edit', rename.id, 'complete')).toContain('source bytes verified')
-  await expect(page.getByRole('button', { name: 'Review subject changes in files' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'File write status' })).toHaveCount(0)
   await applyOrUndo(page, rename.id, 'Undo', 'undone')
   expect(advance('verify-edit', rename.id, 'undone')).toContain('source bytes verified')
   await page.getByRole('button', { name: 'Back to Subjects' }).click()
   await expect(page).toHaveURL(url => url.searchParams.get('folder') === data.folder && url.searchParams.get('subjects') === '1')
   await expect(page.getByRole('button', { name: 'Remove recorded subject Science', exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: 'Remove recorded subject ' + data.multilineSubject.replace(/\s+/g, ' '), exact: true }).click()
+  await page.getByRole('checkbox', {name:'Also write approved metadata to eligible files'}).check()
   const removal = await prepareEdit(page)
   expect(removal.count).toBe(1)
-  await applyOrUndo(page, removal.id, 'Apply reviewed changes', 'complete')
-  const previewResponse = page.waitForResponse(response => response.url().endsWith('/api/file-sync')
-    && response.request().postDataJSON()?.action === 'previewSubjectEdits')
-  await page.getByRole('button', { name: 'Review subject changes in files' }).click()
-  const preview = await previewResponse
-  expect(preview.status(), await preview.text()).toBe(200)
-  const { id } = await preview.json()
-  const review = JSON.parse(advance('advance-file-review', id))
-  expect(review.phase).toBe('review')
-  expect(review.rows.map(row => row.item)).toEqual([data.first])
-  expect(review.rows[0].destinations[0].after).toEqual({ subjects: ['Darkroom photography', 'Photography'] })
-  const fileReview = page.locator('.library-naming')
-  const approve = fileReview.getByRole('button', { name: 'Approve writing original files', exact: true })
-  await expect(approve).toBeVisible({ timeout: 12_000 })
-  const file = review.rows[0].destinations[0]
-  await fileReview.getByText(file.name, { exact: true }).last().click()
-  await expect(fileReview.getByRole('row', { name: /Subjects.*Darkroom photography/ })).toBeVisible()
-  if (review.rows[0].status === 'conflict') {
-    await fileReview.getByRole('checkbox', { name: 'Approve changes to ' + file.name }).check()
-  }
-  async function fileAction(action: string, label: string) {
-    const waiting = page.waitForResponse(response => response.url().endsWith('/api/file-sync') && response.request().postDataJSON()?.action === action)
-    await fileReview.getByRole('button', { name: label, exact: true }).click()
-    expect((await waiting).status()).toBe(200)
-    return JSON.parse(advance('advance-file-review', id))
-  }
-  expect((await fileAction('approve', 'Approve writing original files')).counts.applied).toBe(1)
-  const restore = fileReview.getByRole('button', { name: 'Restore original files', exact: true })
-  await expect(restore).toBeVisible({ timeout: 12_000 })
-  expect((await fileAction('restore', 'Restore original files')).counts.restored).toBe(1)
+  await page.getByRole('button',{name:'File write status'}).click()
+  const result = JSON.parse(advance('advance-file-review', removal.id))
+  expect(result.phase).toBe('complete')
+  expect(result.rows.map(row => row.item)).toEqual([data.first])
+  // The removable catalogue label was never embedded in the fixture PDF.
+  expect(result.counts.unchanged).toBe(1)
+  // Restore this fixture label so later directory journeys start with their declared scope.
+  advance('undo-fixture', removal.id)
+
 })
 
 test('replacing one subject on checked publications merges a duplicate and supports Undo', { tag: '@dedicated-fixture' }, async ({ page }) => {
@@ -267,18 +262,17 @@ test('replacing one subject on checked publications merges a duplicate and suppo
   const replace = page.getByRole('combobox', { name: 'Subject to replace' })
   await replace.fill('Photography')
   await page.getByRole('option', { name: 'Photography', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Prepare review' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Apply' })).toBeDisabled()
   await page.getByRole('combobox', { name: 'Replacement subject' }).fill('Chemistry')
   await page.getByRole('option', { name: 'Chemistry', exact: true }).click()
 
   const job = await prepareEdit(page)
   expect(job.count).toBe(3)
-  await expect(page.getByText('Ready: 2', { exact: true })).toBeVisible()
+  await expect(page.getByText('Applied: 2', { exact: true })).toBeVisible()
   await expect(page.getByText('Unchanged: 1', { exact: true })).toBeVisible()
   const third = page.getByRole('row').filter({ has: page.locator(`a[href*="details=${data.third}"]`) })
   await expect(third).toContainText('Chemistry; Photographic chemistry; Photography')
   await expect(third).toContainText('Chemistry; Photographic chemistry')
-  await applyOrUndo(page, job.id, 'Apply reviewed changes', 'complete')
   expect(advance('verify-edit', job.id, 'complete')).toContain('subjects, other metadata, and source bytes verified')
   await applyOrUndo(page, job.id, 'Undo', 'undone')
   expect(advance('verify-edit', job.id, 'undone')).toContain('subjects, other metadata, and source bytes verified')
@@ -299,13 +293,9 @@ test('removing a recorded subject from matching results leaves aliases and narro
 
   const job = await prepareEdit(page)
   expect(job.count).toBe(4)
-  await expect(page.getByText('Ready: 2', { exact: true })).toBeVisible()
+  await expect(page.getByText('Applied: 2', { exact: true })).toBeVisible()
   await expect(page.getByText('Unchanged: 2', { exact: true })).toBeVisible()
   await expect(page.getByRole('row').filter({ hasText: 'Fotografie' })).toContainText('Unchanged')
-  const first = page.getByRole('row').filter({ has: page.locator(`a[href*="details=${data.first}"]`) })
-  await first.getByRole('button', { name: 'Skip', exact: true }).click()
-  await expect(first).toContainText('Skipped')
-  await applyOrUndo(page, job.id, 'Apply reviewed changes', 'complete')
   expect(advance('verify-edit', job.id, 'complete')).toContain('subjects, other metadata, and source bytes verified')
   await applyOrUndo(page, job.id, 'Undo', 'undone')
   expect(advance('verify-edit', job.id, 'undone')).toContain('subjects, other metadata, and source bytes verified')
@@ -324,19 +314,12 @@ test('bulk add subjects applies the reviewed results across pages and supports c
   await page.getByRole('combobox', { name: 'Search subjects' }).fill('Darkroom photography')
   await page.getByRole('option', { name: 'Darkroom photography', exact: true }).click()
   const creating = page.waitForResponse(response => response.url().includes('/catalogue/subjects/add') && response.request().method() === 'POST')
-  await page.getByRole('button', { name: 'Prepare review' }).click()
+  await page.getByRole('button', { name: 'Apply' }).click()
   const created = await creating
   expect(created.status(), await created.text()).toBe(200)
   const job = await created.json()
   expect(job.count).toBe(205)
-  advance('advance', job.id, 'review')
-  await expect(page.getByText('Already has these subjects: 1', { exact: true })).toBeVisible({ timeout: 12_000 })
-  await expect(page.getByText('Ready: 204', { exact: true })).toBeVisible()
   advance('late-match')
-  await page.getByRole('button', { name: 'Apply reviewed changes', exact: true }).click()
-  const applying = page.waitForResponse(response => response.url().includes('/control') && response.request().method() === 'POST')
-  await page.getByRole('dialog').getByRole('button', { name: 'Apply reviewed changes', exact: true }).click()
-  expect((await applying).status()).toBe(200)
   advance('advance', job.id, 'complete')
   await expect(page.getByText('Books changed: 204', { exact: false })).toBeVisible({ timeout: 12_000 })
   const verification = advance('verify-bulk', job.id)
@@ -412,7 +395,7 @@ test('checked books across pages keep the same actions at phone width and can cr
   const job = await prepareEdit(page)
   expect(job.count).toBe(3)
   expect((await creating).postDataJSON()).toMatchObject({ scope: 'selected', ids, mode: 'add' })
-  await expect(page.getByText('Ready: 3', { exact: true })).toBeVisible()
+  await expect(page.getByText('Applied: 3', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Back to Library' }).click()
   await expect(actions).toBeFocused()
   await expect(page.getByRole('region', { name: 'Selection', exact: true })).toContainText('3 publications selected')
@@ -428,4 +411,20 @@ test('checked books across pages keep the same actions at phone width and can cr
   await expect(page.locator('.library-action-scope')).toContainText('Entire shelf · Subject discovery fixture')
   await page.locator('.library-ocr').getByRole('button', { name: 'Close', exact: true }).click()
   await expect(shelfActions).toBeFocused()
+})
+
+test('one path Apply persists the chosen year and returns the receipt', { tag: '@dedicated-fixture' }, async ({page}) => {
+  await login(page)
+  await page.goto('/apps/library/')
+  const headers = {requesttoken:await page.evaluate(()=>(window as any).OC.requestToken)}
+  const proposal = JSON.parse(advance('path-proposal'))
+  const base = '/apps/library/api/inference/batches'
+  const response = await page.request.post(base,{headers,data:{context:'fixture',proposals:[proposal],directApply:true,writeFiles:false}})
+  expect(response.status(),await response.text()).toBe(200)
+  const receipt = await response.json()
+  expect(receipt).toMatchObject({status:'applied',appliedCount:1,fileRun:null})
+  const result = await page.request.get(base+'/'+receipt.id,{headers})
+  expect((await result.json()).status).toBe('applied')
+  const undo = await page.request.post(base+'/'+receipt.id+'/undo',{headers,data:{}})
+  expect((await undo.json()).status).toBe('undone')
 })

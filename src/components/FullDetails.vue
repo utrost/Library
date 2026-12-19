@@ -1,4 +1,6 @@
 <script setup>
+import { useFileWriteChoice } from '../file-write-choice.js'
+const { writeFiles, resetWriteChoice } = useFileWriteChoice()
 import InlineFileChange from './InlineFileChange.vue'
 import SyncEditedBooks from './SyncEditedBooks.vue'
 import { fileSaveFeedback } from '../file-save-feedback.js'
@@ -739,7 +741,7 @@ function openSyncRun(id) {
 
 async function saveMetadata(intent = 'catalogue') {
   if (busy.value || needsReload.value || !item.value) return
-  const body = metadataSaveBody({ requestToken: props.requestToken, item: item.value, draft, original: originalDraft(), approval: lookupApproval.value, intent })
+  const body = metadataSaveBody({ requestToken: props.requestToken, item: item.value, draft, original: originalDraft(), approval: lookupApproval.value, writeFiles: writeFiles.value, intent })
   if (fileChangeBlocked.value) return
   if (fileChange.value?.state === 'ready') {
     body.set('fileChangeApproval', fileChange.value.approval)
@@ -758,6 +760,7 @@ async function saveMetadata(intent = 'catalogue') {
     markSaved()
     needsReload.value = true
     if (!await load({ silent: true })) throw new Error(t('library', 'Metadata was saved, but details could not be reloaded.'))
+    resetWriteChoice()
     if (result.fileSyncStatus) {
       feedback.value = fileSaveFeedback(result.fileSyncStatus)
     } else {
@@ -993,7 +996,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
         <BookActivity section="notes" :item-id="item.id" :share-grant="shareGrant" :request-token="requestToken" />
       </template>
       <template v-else>
-      <MetadataLookup v-show="lookupOpen" id="library-lookup-panel" :comic-vine="context.comicVine" @close="toggleLookup" class="library-full-details-lookup" :inert="editorBlocked" :options="context.lookupOptions" :item="item" :draft="draft"
+      <MetadataLookup v-model:write-files="writeFiles" v-show="lookupOpen" id="library-lookup-panel" :comic-vine="context.comicVine" @close="toggleLookup" class="library-full-details-lookup" :inert="editorBlocked" :options="context.lookupOptions" :item="item" :draft="draft"
         :base-url="itemBase" :request-token="requestToken" :disabled="busy" :staged="lookupApproval !== null" :can-save="!dirty" @stage="stageLookup" />
 
       <BookFileStatus v-if="item && context?.fileWrites" :key="item.id" :item-id="item.id" :writes="context.fileWrites"
@@ -1005,6 +1008,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
       <div v-if="dirty || incoming || needsReload" class="library-full-details-savebar" role="group" :aria-label="t('library', 'Book changes')">
         <span v-if="dirty" role="status">{{ t('library', 'Unsaved book changes') }}</span>
         <div class="library-full-details-savebar-actions">
+          <label v-if="dirty"><input v-model="writeFiles" type="checkbox" :disabled="busy"> {{ t('library', 'Also write approved metadata to eligible files') }}</label>
           <button v-if="needsReload" type="button" class="button secondary" :disabled="busy" @click="retryDetails">{{ t('library', 'Retry') }}</button>
           <button v-if="dirty" type="button" class="button secondary" :disabled="editorBusy" @click="discardBookChanges">{{ t('library', 'Discard changes') }}</button>
           <button v-if="dirty" type="submit" form="library-full-details-metadata-form" class="button" :class="incoming ? 'secondary' : 'primary'" :disabled="editorBusy || !!fileChangeBlocked">{{ busy ? t('library', 'Saving…') : fileChange?.state === 'ready' ? t('library', 'Save and queue file change') : t('library', 'Save book details') }}</button>

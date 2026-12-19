@@ -24,7 +24,10 @@ final class CurationJobService {
             || !in_array($spec['mode'] ?? '', ['remove', 'replace'], true))) {
             throw new \InvalidArgumentException('invalid_selection');
         }
+        $direct = ($spec['directApply'] ?? false) === true;
+        $write = $direct && ($spec['writeFiles'] ?? false) === true;
         $spec=$this->validate($spec, $subjectDirectory);
+        if ($direct) $spec += ['directApply'=>true,'writeFiles'=>$write];
         if ($matchingFilters !== null && $spec['field'] !== 'subjects') throw new \InvalidArgumentException('invalid_selection');
         $selectionKey = $matchingFilters === null ? null : hash('sha256', json_encode(array_diff_key($matchingFilters, ['taggedFileIds' => true]), JSON_THROW_ON_ERROR));
         if ($matchingFilters === null) $ids = $this->validatedIds($ids);
@@ -44,13 +47,22 @@ final class CurationJobService {
                 if ($subjectDirectory && !$ids) throw new \DomainException('no_recorded_subject');
                 $ids = $this->validatedIds($ids);
             }
-            $count=$this->rows('SELECT COUNT(*) AS n FROM *PREFIX*library_curation_jobs WHERE user_id=? AND expires_at>?',[$uid,time()])[0]['n'];
+            $count=$this->rows('SELECT COUNT(*) AS n FROM *PREFIX*library_curation_jobs WHERE user_id=? AND expires_at>? AND status NOT IN (\'complete\',\'undone\',\'cancelled\')',[$uid,time()])[0]['n'];
             if ((int)$count>=20) throw new \DomainException('job_limit');
-            $this->insert('library_curation_jobs',['id'=>$id,'user_id'=>$uid,'status'=>'preparing','payload'=>json_encode(['ids'=>$ids,'spec'=>$spec,'selectionKey'=>$selectionKey,'subjectDirectory'=>$subjectDirectory],JSON_THROW_ON_ERROR),'created_at'=>time(),'expires_at'=>time()+7776000,'work_cursor'=>0,'lease_until'=>0,'lease_token'=>'']);
+            $revisions=[];
+            if ($direct) foreach (array_chunk($ids,ItemService::CURATION_ITEMS_LIMIT) as $chunk) {
+                foreach ($this->items->curationItems($uid,$chunk) as $item) $revisions[$item['id']]=$this->selectionRevision($item,$spec['field']);
+            }
+            $this->insert('library_curation_jobs',['id'=>$id,'user_id'=>$uid,'status'=>'preparing','payload'=>json_encode(['ids'=>$ids,'revisions'=>$revisions,'spec'=>$spec,'selectionKey'=>$selectionKey,'subjectDirectory'=>$subjectDirectory],JSON_THROW_ON_ERROR),'created_at'=>time(),'expires_at'=>time()+7776000,'work_cursor'=>0,'lease_until'=>0,'lease_token'=>'']);
         } finally { $this->locks->releaseLock($lock,ILockingProvider::LOCK_EXCLUSIVE); }
         $this->workQueue?->wake('CurationJob');
         return $this->show($uid,$id);
     }
+    private function selectionRevision(array $item,string $field): string {
+        $links=in_array($field,['authors','genres','series','part'],true) ? $this->history->links($item) : [];
+        return hash('sha256',json_encode([$item['metadataRevision'],$item['fileId'],$links],JSON_THROW_ON_ERROR));
+    }
+
     private function validatedIds(array $ids): array {
         if (!array_is_list($ids) || !$ids || count($ids) > 5000) throw new \InvalidArgumentException('invalid_selection');
         foreach ($ids as $itemId) {
@@ -61,7 +73,11 @@ final class CurationJobService {
 
     private function validate(array $spec, bool $subjectDirectory): array {
         $field=$spec['field'] ?? ''; $mode=$spec['mode'] ?? 'set';$value=$spec['value'] ?? null;
-        if (!in_array($field,['authors','genres','series','part','language','publisher','subjects'],true) || ($field !== 'subjects' && !in_array($mode,['set','add','remove'],true))) throw new \InvalidArgumentException('invalid_change');
+        if (in_array($field,['publicationType','subtitle','creators','publication','sourceSeries','sourceSubjects','seriesNumber','genre','classifications'],true)) {
+            if ($mode!=='set' || !is_string($value) || mb_strlen($value)>4096) throw new \InvalidArgumentException('invalid_value');
+            return ['field'=>$field,'mode'=>'set','value'=>trim($value)];
+        }
+        if (!in_array($field,['authors','genres','series','part','language','publisher','subjects','title','publicationDate'],true) || ($field !== 'subjects' && !in_array($mode,['set','add','remove'],true))) throw new \InvalidArgumentException('invalid_change');
         if ($field === 'subjects') {
             if (!in_array($mode, ['add', 'remove', 'replace'], true) || !is_array($value) || !array_is_list($value)
                 || !$value || count($value) > 64 || ($mode === 'replace' && count($value) !== 2)
@@ -110,7 +126,7 @@ final class CurationJobService {
         elseif ($field==='part') { if ($links['series']===null) throw new \DomainException('series_required');$links['part']=$value; }
         elseif ($field === 'subjects') {
             $metadata['subjects'] = $this->proposeSubjects($uid, $item['subjects'], $spec['mode'], $value);
-        } else $metadata[$field]=$value;
+        } else $metadata[match($field) { 'sourceSeries'=>'series','sourceSubjects'=>'subjects',default=>$field }]=$value;
         foreach ($beforeLinks as $key=>$v) $links['before'.ucfirst($key)]=$v;
         return ['metadata'=>$metadata,'links'=>$links,'before'=>$this->history->snapshot($item),'beforeSources'=>$item['fieldSources'] ?? [],'revision'=>$item['metadataRevision'],'fileId'=>$item['fileId'],'etag'=>$item['liveEtag'],'title'=>$item['title']];
     }
@@ -163,7 +179,7 @@ final class CurationJobService {
     public function show(string $uid,string $id,int $page=1): array {
         $job=$this->job($uid,$id);$page=max(1,min(100,$page));
         $counts=$this->rows('SELECT status,COUNT(*) AS n FROM *PREFIX*library_curation_rows WHERE job_id=? AND user_id=? GROUP BY status',[$id,$uid]);
-        $rows=$this->rows('SELECT id,item_id,status,payload FROM *PREFIX*library_curation_rows WHERE job_id=? AND user_id=? ORDER BY id LIMIT 50 OFFSET '.(($page-1)*50),[$id,$uid]);
+        $rows=$this->rows('SELECT c.id,c.item_id,c.status,c.payload,f.status AS file_status FROM *PREFIX*library_curation_rows c LEFT JOIN *PREFIX*library_file_sync_rows f ON f.run_id=c.job_id AND f.item_id=c.item_id WHERE c.job_id=? AND c.user_id=? ORDER BY c.id LIMIT 50 OFFSET '.(($page-1)*50),[$id,$uid]);
         $field = $job['data']['spec']['field'];
         // Replacing a series can also clear the old part number.
         $beforeFields = $field === 'series' ? ['series'=>true, 'part'=>true] : [$field=>true];
@@ -182,10 +198,11 @@ final class CurationJobService {
                     'metadata'=>$p['metadata'],
                     'links'=>array_intersect_key($p['links'], array_flip(['authors','series','part','genres'])),
                 ] : null,
-                'error'=>$p['error'] ?? null, 'undoFields'=>$p['undoFields'] ?? null, 'names'=>$p['names'] ?? [],
+                'fileStatus'=>$row['file_status'] ?? $p['fileStatus'] ?? null,'error'=>$p['error'] ?? null, 'undoFields'=>$p['undoFields'] ?? null, 'names'=>$p['names'] ?? [],
             ];
         }
-        return ['id'=>$id,'status'=>$job['status'],'spec'=>$job['data']['spec'],'subjectDirectory'=>$job['data']['subjectDirectory'] ?? false,'count'=>count($job['data']['ids']),'prepared'=>(int)$job['work_cursor'],'counts'=>$counts,'rows'=>$rows,'page'=>$page,'hasNext'=>$page*50<(int)$job['work_cursor'],'expiresAt'=>(int)$job['expires_at']];
+        $hasFileRun = !empty($job['data']['spec']['writeFiles']) && (bool)$this->rows('SELECT id FROM *PREFIX*library_file_sync WHERE id=? AND user_id=?',[$id,$uid]);
+        return ['hasFileRun'=>$hasFileRun,'id'=>$id,'status'=>$job['status'],'spec'=>$job['data']['spec'],'subjectDirectory'=>$job['data']['subjectDirectory'] ?? false,'count'=>count($job['data']['ids']),'prepared'=>(int)$job['work_cursor'],'counts'=>$counts,'rows'=>$rows,'page'=>$page,'hasNext'=>$page*50<(int)$job['work_cursor'],'expiresAt'=>(int)$job['expires_at']];
     }
     public function list(string $uid): array { return $this->rows('SELECT id,status,created_at,expires_at FROM *PREFIX*library_curation_jobs WHERE user_id=? AND expires_at>? ORDER BY created_at DESC LIMIT 20',[$uid,time()]); }
     public function control(string $uid,string $id,string $action,int $itemId=0): array {
@@ -219,16 +236,17 @@ final class CurationJobService {
             if (!hash_equals($token,$j['lease_token']) || !in_array($j['status'],['preparing','applying','undoing'],true)) { $this->db->commit();return true; }
             if ($j['status']==='preparing') {
                 $cursor=(int)$j['work_cursor'];$itemId=$j['data']['ids'][$cursor] ?? null;
-                if ($itemId===null) $this->db->executeStatement("UPDATE *PREFIX*library_curation_jobs SET status='review' WHERE id=?",[$id]);
+                if ($itemId===null) $this->db->executeStatement('UPDATE *PREFIX*library_curation_jobs SET status=? WHERE id=?',[!empty($j['data']['spec']['directApply']) ? 'applying' : 'review',$id]);
                 else {
                     try {
                         $item=$this->access->require($uid,$itemId);
+                        if (!empty($j['data']['spec']['directApply']) && ($j['data']['revisions'][$itemId] ?? null) !== $this->selectionRevision($item,$j['data']['spec']['field'])) throw new \DomainException('metadata_changed');
                         $payload=$this->proposal($uid,$item,$j['data']['spec']);
                         $payload['names']=$this->entityNames($uid,$payload);
                         $status=$j['data']['spec']['field'] === 'subjects' && $payload['metadata']['subjects'] === $item['subjects']
                             ? 'unchanged' : 'ready';
                     }
-                    catch (\OutOfBoundsException|\DomainException|\InvalidArgumentException $e) { $payload=['error'=>$e instanceof \DomainException && $e->getMessage()==='series_required' ? 'series_required' : 'unavailable_or_invalid'];$status='failed'; }
+                    catch (\OutOfBoundsException|\DomainException|\InvalidArgumentException $e) { $stale=$e->getMessage()==='metadata_changed'; $payload=['error'=>$stale ? 'changed_or_unavailable' : ($e->getMessage()==='series_required' ? 'series_required' : 'unavailable_or_invalid')];$status=$stale ? 'conflict' : 'failed'; }
                     $this->insert('library_curation_rows',['user_id'=>$uid,'job_id'=>$id,'item_id'=>$itemId,'created_at'=>time(),'status'=>$status,'payload'=>json_encode($payload,JSON_THROW_ON_ERROR)]);
                     $this->db->executeStatement('UPDATE *PREFIX*library_curation_jobs SET work_cursor=work_cursor+1 WHERE id=?',[$id]);
                 }
@@ -253,8 +271,18 @@ final class CurationJobService {
                             $metadata=$p['before'];$links=$metadata['links'];$metadata=array_diff_key($metadata,array_flip(['links','starred','workflowStatus','markedForDeletionAt','coverRevision']));
                             foreach ($this->history->links($item) as $key=>$v) $links['before'.ucfirst($key)]=$v;
                             $this->items->updateItem($uid,$itemId,$metadata,$item['metadataRevision'],$links,$p['beforeSources'],'undo');
-                        } else $this->items->updateItem($uid,$itemId,$p['metadata'],$p['revision'],$p['links'],null,'organisation');
+                        } else $this->items->updateItem($uid,$itemId,$p['metadata'],$p['revision'],in_array($j['data']['spec']['field'],['authors','genres','series','part'],true) ? $p['links'] : null,null,'organisation');
                         $after=$this->items->findItem($uid,$itemId);$p['after']=$this->history->snapshot($after);$p['afterRevision']=$after['metadataRevision'];$status=$undo ? 'undone' : 'applied';
+                        if (!$undo && !empty($j['data']['spec']['writeFiles'])) {
+                            $field = $j['data']['spec']['field'];
+                            if ($field==='sourceSubjects') $field='subjects';
+                            if (!in_array($field,\OCA\Library\WriteBack\EpubMetadataWriter::syncFields(),true)) $p['fileStatus']='catalogue_only';
+                            else try {
+                                $p['fileStatus']=\OCP\Server::get(FileSyncRuns::class)->queueOrganisation($uid,$id,$itemId,$item,$after,$field,$j['data']['spec']);
+                            } catch (\DomainException|\LengthException|\OutOfBoundsException|\OCP\Files\NotPermittedException|\OCP\Files\NotFoundException|\OCP\Files\StorageNotAvailableException $e) {
+                                $p['fileStatus']='unavailable';
+                            }
+                        }
                     }
                     $this->db->executeStatement('UPDATE *PREFIX*library_curation_rows SET status=?,payload=? WHERE id=?',[$status,json_encode($p,JSON_THROW_ON_ERROR),$row['id']]);
                 }

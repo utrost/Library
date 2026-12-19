@@ -83,13 +83,14 @@ final class FileSyncDocuments {
         if ($retain && stat($data)['dev']===stat(dirname($temp))['dev'] && $available<2*$need+$floor) throw new \LengthException('insufficient_space');
     }
 
-    public function captureEdit(string $uid, int $id, array $before, array $after): ?array {
+    public function captureEdit(string $uid, int $id, array $before, array $after, ?string $onlyField=null): ?array {
         $previous = $this->epub->proposed($before);
         $saved = $this->epub->proposed($after);
         $values = array_filter($saved, static fn (array $value, string $field): bool => $value !== $previous[$field], ARRAY_FILTER_USE_BOTH);
+        if ($onlyField !== null) $values=array_intersect_key($values,[$onlyField=>true]);
         if ($values === []) return null;
 
-        [$item, $files] = $this->layout($uid, $id);
+        [$item, $files] = $this->layout($uid, $id, $onlyField === 'subjects');
         if ($item['metadataRevision'] !== $after['metadataRevision']) throw new \DomainException('metadata_changed');
         return [
             'operation' => FileWriteOperation::UpdateRar->value,
@@ -103,6 +104,15 @@ final class FileSyncDocuments {
         ];
     }
 
+    public function captureManualEpub(string $uid, int $id, array $fields, string $revision): array {
+        if (!$fields || !array_is_list($fields) || array_filter($fields, static fn($f) => !is_string($f)) || array_diff($fields, EpubMetadataWriter::FIELDS)) throw new \InvalidArgumentException('select_fields');
+        [$item,$files,$name] = $this->layout($uid,$id,false,true);
+        if (!isset($files['epub'])) throw new \DomainException('unsupported_format');
+        if ($revision !== $item['metadataRevision']) throw new \OCA\Library\Exception\MetadataConflictException('metadata_changed');
+        return ['primaryOnly'=>true,'name'=>$name,'revision'=>$revision,'source'=>$this->sourceVersion($files),
+            'fields'=>array_values(array_unique($fields)), 'values'=>array_intersect_key($this->epub->proposed($item),array_flip($fields))];
+    }
+
     private function sourceVersion(array $files): array {
         return array_map(static fn (File $file): array => [
             'id' => (int)$file->getId(),
@@ -114,7 +124,7 @@ final class FileSyncDocuments {
     }
 
     public function inspect(string $uid,int $id,array $fields,?array $edit=null,?array $roles=null,FileWriteOperation $operation=FileWriteOperation::ConvertToCbz): array {
-        [$item,$files,$name]=$this->layout($uid,$id,$edit === null && $fields === ['subjects']);
+        [$item,$files,$name]=$this->layout($uid,$id,($edit === null || isset($edit['subjectDelta'])) && $fields === ['subjects'],!empty($edit['primaryOnly']));
         if ($edit === null && (isset($files['cbz']) || isset($files['cbr'])) && in_array('printedIssue', $fields, true) && !in_array('seriesNumber', $fields, true)) {
             $fields[] = 'seriesNumber';
         }
@@ -142,7 +152,7 @@ final class FileSyncDocuments {
         $status='unchanged';
         foreach ($files as $format=>$file) {
             $destinationOperation = $format === 'cbr' ? $operation : FileWriteOperation::Metadata;
-            $part=$this->stage($uid,$id,$item,$file,$format,$values,null,null,null,$edit['editBaseline']['authors'] ?? null,$roles,$destinationOperation);
+            $part=$this->stage($uid,$id,$item,$file,$format,$values,null,null,null,$edit['editBaseline']['authors'] ?? null,$roles,$destinationOperation,null,$edit['subjectDelta'] ?? null);
             if ($edit !== null) {
                 $expected = $edit['source'][$format];
                 if ($part['fileId'] !== $expected['id'] || $part['path'] !== $expected['path']
@@ -192,7 +202,7 @@ final class FileSyncDocuments {
             'bytes'=>$changed ? $part['size'] : 0, 'stagingBytes'=>$changed ? 3*$part['size']+self::PDF_GROWTH : 0];
     }
 
-    private function stage(string $uid,int $id,array $item,File $file,string $format,array $values,?string $receipt,?array $expected,?string $run,?array $baseline,?array $roles,FileWriteOperation $operation,?array $providerPatch=null): array {
+    private function stage(string $uid,int $id,array $item,File $file,string $format,array $values,?string $receipt,?array $expected,?string $run,?array $baseline,?array $roles,FileWriteOperation $operation,?array $providerPatch=null,?array $subjectDelta=null): array {
         $source=$this->temps->getTemporaryFile('.'.$format);
         $target=$receipt===null && $format!=='cbr' ? $source : $this->temps->getTemporaryFile('.'.$format);
         try {
@@ -217,9 +227,10 @@ final class FileSyncDocuments {
                 if ($converter->run() !== 0) throw new \DomainException('cbr_conversion_unavailable');
             } elseif ($target!==$source && !copy($source,$target)) throw new \RuntimeException('staging_failed');
             $fields=array_keys($values);
+            if ($subjectDelta !== null) $item['subjectDelta']=$subjectDelta;
             $review=$rarReview ?? match($format) {
                 'cbz','cbr'=>ComicInfoWriter::prepare($target, $values, $receipt === null, $baseline, $roles),
-                'pdf'=>PdfMetadataWriter::prepare($target,$providerPatch !== null ? $providerPatch + ['inspect'=>$receipt===null] : ['catalogue'=>true,'inspect'=>$receipt===null,'values'=>$values,'classifications'=>[]]),
+                'pdf'=>PdfMetadataWriter::prepare($target,$providerPatch !== null ? $providerPatch + ['inspect'=>$receipt===null] : ['catalogue'=>true,'inspect'=>$receipt===null,'values'=>$values,'subjectDelta'=>$subjectDelta,'classifications'=>[]]),
                 'epub'=>$this->epub->prepare($target,$item,$providerPatch === null ? $fields : array_keys($providerPatch['values']),$providerPatch),
                 'opf'=>$this->epub->prepareSidecar($target,$item,$fields)
             };
@@ -240,13 +251,13 @@ final class FileSyncDocuments {
         return substr(hash('sha256',$run.':'.$id.':'.$format),0,32);
     }
 
-    public function execute(string $uid,string $run,int $id,array $row,bool $restore,?array &$destination=null): void {
+    public function execute(string $uid,string $run,int $id,array $row,bool $restore,?array &$destination=null, ?array &$verified=null): void {
         if (isset($row['destinations']['cbr']) && FileWriteOperation::fromDestination('cbr',$row['destinations']['cbr']) === FileWriteOperation::ConvertToCbz) {
             $this->convert($uid,$run,$id,$row,$restore);
             return;
         }
         $comicSidecarOnly = $row['comicSidecarOnly'] ?? false;
-        [$item,$files]=$this->layout($uid,$id,$comicSidecarOnly,isset($row['providerPatch']));
+        [$item,$files]=$this->layout($uid,$id,$comicSidecarOnly,isset($row['providerPatch']) || !empty($row['primaryOnly']));
         if (array_keys($files)!==array_keys($row['destinations']) || (int)$item['fileId']!==$row['primaryId']) throw new \DomainException('source_changed');
         if (!$restore && ($row['revision']!==$item['metadataRevision'] || array_intersect_key($this->epub->proposed($item),$row['values'])!==$row['values'])) throw new \DomainException('metadata_changed');
         // RC2 approvals cover the complete group. RC3 keeps an explicit subset for conflicting rows.
@@ -264,7 +275,7 @@ final class FileSyncDocuments {
             $key=$this->receipt($run,$id,$format);
             $job=$this->writer->syncReceipt($uid,$key);
             $expected['catalogueEventId'] = $row['catalogueEventId'] ?? null;
-            if (!$job && !$restore) $this->stage($uid,$id,$item,$file,$format,$row['values'],$key,$expected,$run,$row['editBaseline']['authors'] ?? null,$row['creditRoles'] ?? null,FileWriteOperation::fromDestination($format,$expected),$row['providerPatch'] ?? null);
+            if (!$job && !$restore) $this->stage($uid,$id,$item,$file,$format,$row['values'],$key,$expected,$run,$row['editBaseline']['authors'] ?? null,$row['creditRoles'] ?? null,FileWriteOperation::fromDestination($format,$expected),$row['providerPatch'] ?? null,$row['subjectDelta'] ?? null);
             if ($restore && !$job) throw new \DomainException('backup_unavailable');
             if ($job && $job['status']==='applied') $this->verifyHash($uid,$expected,$format,$job['data']['targetHash']);
             $receipts[$format]=$key;
@@ -273,7 +284,7 @@ final class FileSyncDocuments {
             $destination=['format'=>$format,'name'=>$row['destinations'][$format]['name']];
             $job=$this->writer->syncReceipt($uid,$key);
             if ($restore && in_array($job['status'],['preview','rolled_back'],true)) continue;
-            [, $current]=$this->layout($uid,$id,$comicSidecarOnly,isset($row['providerPatch']));
+            [, $current]=$this->layout($uid,$id,$comicSidecarOnly,isset($row['providerPatch']) || !empty($row['primaryOnly']));
             if (array_map(static fn(File $f)=>[$f->getId(),$f->getPath()],$current)!==array_map(static fn(File $f)=>[$f->getId(),$f->getPath()],$files)) throw new \DomainException('source_changed');
             $out=$this->writer->apply($uid,$key,$restore,true);
             if ($out['status']!==($restore?'restored':'applied')) throw new \DomainException('recovery_required');
@@ -284,7 +295,8 @@ final class FileSyncDocuments {
             $destination=['format'=>$format,'name'=>$part['name']];
             $key=$this->receipt($run,$id,$format);
             if (!$restore && in_array($key,$receipts,true)) $target=$this->writer->syncReceipt($uid,$key)['data']['targetHash'];
-            $this->verifyHash($uid,$part,$format,$target);
+            $written=$this->verifyHash($uid,$part,$format,$target);
+            $verified[$part['fileId']]=['originalEtag'=>$part['etag'],'originalSize'=>$part['size'],'etag'=>$written->getEtag(),'size'=>$written->getSize()];
         }
         foreach ($receipts as $format=>$key) {
             if (FileWriteOperation::fromDestination($format,$row['destinations'][$format]) !== FileWriteOperation::UpdateRar) $this->writer->releaseSyncCandidate($uid,$key);
@@ -372,13 +384,15 @@ final class FileSyncDocuments {
         });
     }
 
-    private function verifyHash(string $uid,array $part,string $format,string $target): void {
+    private function verifyHash(string $uid,array $part,string $format,string $target): File {
         $fresh=$this->writer->writableFile($uid,$part['fileId']);
+        $etag=$fresh->getEtag();
         $stream=$fresh->fopen('rb');
         if (!is_resource($stream)) throw new \DomainException('source_unavailable');
         try { $h=hash_init('sha256');hash_update_stream($h,$stream,$this->limit($format)+1);$actual=hash_final($h); }
         finally { fclose($stream); }
-        if ($fresh->getPath()!==$part['path'] || $actual!==$target) throw new \DomainException('source_changed');
+        if ($fresh->getPath()!==$part['path'] || $actual!==$target || $fresh->getEtag()!==$etag) throw new \DomainException('source_changed');
+        return $fresh;
     }
 
     public function destinationState(string $uid,string $run,int $id,string $format,int $fileId): ?array {

@@ -24,6 +24,14 @@ final class WriteBackController extends Controller {
     #[NoAdminRequired]
     public function preview(int $itemId): JSONResponse { return $this->respond(function($uid) use($itemId) { $fields=$this->request->getParam('fields',[]);if (!is_array($fields)) throw new \InvalidArgumentException();return $this->writer->preview($uid,$itemId,$fields); }); }
     #[NoAdminRequired]
+    public function queue(int $itemId): JSONResponse {
+        return $this->respond(function($uid) use ($itemId) {
+            $fields=$this->request->getParam('fields',[]);
+            if (!is_array($fields)) throw new \InvalidArgumentException();
+            return ['id'=>\OCP\Server::get(\OCA\Library\Service\FileSyncRuns::class)->queueManualEpub($uid,$itemId,$fields,(string)$this->request->getParam('revision',''))];
+        });
+    }
+    #[NoAdminRequired]
     public function jobs(): JSONResponse { return $this->respond(fn($uid)=>['jobs'=>$this->writer->list($uid,0)]); }
     #[NoAdminRequired]
     public function action(string $id): JSONResponse { return $this->respond(function($uid) use($id) {

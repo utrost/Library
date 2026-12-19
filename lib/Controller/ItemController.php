@@ -133,6 +133,7 @@ final class ItemController extends Controller {
         $metadataAutosave = (string)$this->request->getParam('metadataAutosave', '0') === '1';
         $queueFileSync = $metadataAutosave && (string)$this->request->getParam('queueFileSync', '0') === '1';
         $fileSyncStatus = null;
+        $syncRun = null;
         if ($user === null) {
             return $metadataAutosave
                 ? new JSONResponse(['saved' => false, 'error' => 'Sign in to edit this publication.'], 401, ['Cache-Control' => 'private, no-store'])
@@ -213,7 +214,7 @@ final class ItemController extends Controller {
                 $approval = $rawApproval === '' ? [] : json_decode($rawApproval, true);
                 if (!is_array($approval)) throw new \InvalidArgumentException('lookup_approval');
                 if ($rawApproval !== '' && !array_key_exists('comicVineToken', $approval)) {
-                    $savedReviewRevision = ($this->lookups ?? \OC::$server->get(\OCA\Library\Service\MetadataBatchService::class))->saveEditor($user->getUID(),$itemId,$approval,$draft,$revision,$links,$reviewRevision, $usePreference, $fileSyncStatus);
+                    $savedReviewRevision = ($this->lookups ?? \OC::$server->get(\OCA\Library\Service\MetadataBatchService::class))->saveEditor($user->getUID(),$itemId,$approval,$draft,$revision,$links,$reviewRevision, $queueFileSync, $fileSyncStatus, $syncRun);
                 } else {
                     $sources = null;
                     $historySource = [];
@@ -225,10 +226,10 @@ final class ItemController extends Controller {
                             $user->getUID(), $itemId, $revision, $approval, $draft, $links
                         );
                     }
-                    $afterSave = $queueFileSync ? function (array $before, array $after) use ($user, $itemId, &$fileSyncStatus): void {
+                    $afterSave = $queueFileSync ? function (array $before, array $after) use ($user, $itemId, &$fileSyncStatus, &$syncRun): void {
                         $sync = $this->fileSync ??= \OC::$server->get(\OCA\Library\Service\FileSyncRuns::class);
                         try {
-                            $fileSyncStatus = $sync->queueEdit($user->getUID(), $itemId, $before, $after) ? 'queued' : 'unchanged';
+                            $fileSyncStatus = $sync->queueEdit($user->getUID(), $itemId, $before, $after, $syncRun) ? 'queued' : 'unchanged';
                         } catch (\DomainException|\LengthException|\OutOfBoundsException|\OCP\Files\NotFoundException|\OCP\Files\NotPermittedException|\OCP\Files\StorageNotAvailableException|\OCP\Files\ConnectionLostException) {
                             $fileSyncStatus = 'unavailable';
                         }
@@ -281,15 +282,18 @@ final class ItemController extends Controller {
         if ($metadataAutosave) {
             $saved = $this->itemService->findItem($user->getUID(), $itemId);
             $payload = ['saved' => true, 'reviewRevision' => $savedReviewRevision, 'metadataRevision' => $saved['metadataRevision'] ?? null];
-            if ($fileApproval !== null) {
+            if ($fileApproval !== null && $fileSyncStatus==='unavailable') {
+                $payload['filingError']=true;
+            } elseif ($fileApproval !== null) {
                 try {
                     $sameAuthors = array_column($beforeFiling['canonicalAuthors'] ?? [], 'id') === array_column($saved['canonicalAuthors'] ?? [], 'id');
-                    $payload['filingJob'] = \OCP\Server::get(\OCA\Library\Service\FilingJobs::class)->queueInline($user->getUID(), $itemId, $previousNames, $sameAuthors, $renameMode, $fileApproval);
+                    $payload['filingJob'] = \OCP\Server::get(\OCA\Library\Service\FilingJobs::class)->queueInline($user->getUID(), $itemId, $previousNames, $sameAuthors, $renameMode, $fileApproval, $syncRun);
                 } catch (\Throwable $e) {
                     $payload['filingError'] = true;
                 }
             }
             if ($queueFileSync) $payload['fileSyncStatus'] = $fileSyncStatus;
+            if ($syncRun !== null) $payload['fileSyncRun']=$syncRun;
             return new JSONResponse($payload, 200, [
                 'Cache-Control' => 'private, no-store',
             ]);
@@ -440,9 +444,11 @@ final class ItemController extends Controller {
                 $itemIdsParamPresent = array_key_exists('itemIds', $this->request->getParams());
                 $requestedItemIds = $this->request->getParam('itemIds', null);
                 $explicitItemIds = SelectedItemIds::parse($itemIdsParamPresent ? $requestedItemIds : null);
+                $revisions=json_decode((string)$this->request->getParam('revisions',''),true);
+                if (!is_array($revisions)) $revisions=[];
                 $result = $this->itemService->applyBatchMetadataEdit($user->getUID(), $explicitItemIds,
                         (string)$this->request->getParam('bulkEditField', ''),
-                        (string)$this->request->getParam('bulkEditValue', ''),
+                        (string)$this->request->getParam('bulkEditValue', ''), $revisions,
                     );
                 $this->securityAudit?->warning('library.metadata_batch.edit', $user->getUID(), 'edit', 'metadata_batch', 'success', [
                     'target_count' => (int)($result['requestedItems'] ?? count($explicitItemIds)),

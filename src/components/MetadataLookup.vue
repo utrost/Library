@@ -1,4 +1,5 @@
 <script setup>
+const writeFiles = defineModel('writeFiles', { type:Boolean,default:false })
 import { isbnFromTitle, filenameCandidate } from '../book-title-review.js'
 import LookupAuthorCredits from './LookupAuthorCredits.vue'
 import ComicVineReference from './ComicVineReference.vue'
@@ -316,6 +317,7 @@ function stage(save = false) {
           <LookupCover v-if="edition.coverId && edition.lookup" :job-id="edition.lookup.jobId" :item-id="item.id" :review-version="edition.lookup.reviewVersion" :request-token="requestToken" :disabled="disabled || staged" :selected="selectedFields.includes('cover')" @version="coverVersion" @select="selectedFields = $event ? [...selectedFields, 'cover'] : selectedFields.filter(f => f !== 'cover')" />
           <p v-if="provider === 'googlebooks'">{{ t('library', 'Saving covers from Google Books is not supported.') }}</p>
           <div v-if="fields.length || edition.coverId || authorLinks" class="library-metadata-lookup-actions">
+            <label v-if="edition.lookup?.fileEligible"><input type="checkbox" v-model="writeFiles" :disabled="disabled || staged"> {{ t('library','Also write approved metadata to eligible files') }}</label>
             <button v-if="canSave && !(allowStage && (authorLinks || selectedFields.some(key => ['title','publicationDate'].includes(key))))" type="button" class="button primary" :disabled="disabled || staged || (!selectedFields.length && !authorLinks)" @click="stage(true)">{{ t('library', 'Save selected details') }}</button>
             <button v-if="allowStage" type="button" class="button secondary" :disabled="disabled || staged || (!selectedFields.length && !authorLinks)" @click="stage()">{{ t('library', 'Stage selected details') }}</button>
           </div>

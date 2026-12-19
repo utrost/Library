@@ -137,7 +137,7 @@ final class MetadataBatchService {
                 $state=$row['status'];
                 if ($state==='ready') $state=$row['selected'] ? 'selected' : 'review';
                 $counts[$state]=($counts[$state] ?? 0)+1;
-                $rows[]=['id'=>$row['id'],'title'=>$row['title'],'status'=>$state,'part'=>$part['id'],'reviewVersion'=>$row['reviewVersion'],'syncRun'=>$row['receipt']['syncRun'] ?? null,'fileId'=>$row['receipt']['fileId'] ?? null];
+                $rows[]=['id'=>$row['id'],'title'=>$row['title'],'status'=>$state,'applying'=>isset($row['pendingApproval']),'part'=>$part['id'],'reviewVersion'=>$row['reviewVersion'],'syncRun'=>$row['receipt']['syncRun'] ?? null,'fileId'=>$row['receipt']['fileId'] ?? null];
             }
         }
         $result->closeCursor();
@@ -233,10 +233,14 @@ final class MetadataBatchService {
         $work=$this->transaction(function() use($candidate) {
             $job=$this->read($candidate['user_id'],$candidate['id'],true);
             if ($job['status']!=='running' || (int)$job['lease_until']>time()) return null;
-            foreach ($job['payload']['rows'] as $index=>&$row) {
+            $indexes=array_keys($job['payload']['rows']);
+            usort($indexes,static fn($a,$b)=>isset($job['payload']['rows'][$b]['pendingApproval']) <=> isset($job['payload']['rows'][$a]['pendingApproval']));
+            foreach ($indexes as $index) {
+                $row=&$job['payload']['rows'][$index];
+                if (isset($job['payload']['resumeAfterApproval']) && !isset($row['pendingApproval'])) continue;
                 if (!in_array($row['status'],['queued','working'],true) || $row['retryAt']>time()) continue;
                 $row['status']='working'; $row['attempts']++;
-                if ($row['attempts']>4) { $row['status']='failed'; $row['error']='retry_limit'; continue; }
+                if (!isset($row['pendingApproval']) && $row['attempts']>4) { $row['status']='failed'; $row['error']='retry_limit'; continue; }
                 $job['lease_token']=bin2hex(random_bytes(16)); $job['lease_until']=time()+300;
                 $this->save($job);
                 return [$job,$index,$row];
@@ -245,6 +249,10 @@ final class MetadataBatchService {
         });
         if (!$work) return false;
         [$job,$index,$row]=$work;
+        if (isset($row['pendingApproval'])) {
+            $this->finishApproval($job,$index);
+            return true;
+        }
         $result=null; $error=null; $retryAfter=0; $exhausted=false;
         try {
             if ($row['phase']==='prepare') {
@@ -378,7 +386,10 @@ final class MetadataBatchService {
             if (!in_array($action,['pause','resume','cancel'],true) || ($job['status']==='cancelled' && $action!=='cancel')) throw new \DomainException('invalid_transition');
             $job['status']=match($action) {'pause'=>'paused','cancel'=>'cancelled',default=>'running'};
             // An authorized in-flight request may finish; cancelling never starts another.
-            if ($action==='cancel') foreach ($job['payload']['rows'] as &$row) if ($row['status']==='queued') $row['status']='cancelled';
+            unset($job['payload']['resumeAfterApproval']);
+            if ($action==='cancel') foreach ($job['payload']['rows'] as &$row) {
+                if ($row['status']==='queued') { $row['status']='cancelled'; unset($row['pendingApproval']); }
+            }
             unset($row); $job['wake_at']=0; $this->save($job);
             if ($action === 'resume') $this->workQueue?->wake('MetadataLookupJob');
             return $this->present($job);
@@ -392,6 +403,7 @@ final class MetadataBatchService {
             $index=array_search($itemId,array_column($job['payload']['rows'],'id'),true);
             if ($index===false) throw new \OutOfBoundsException('not_found');
             $row=&$job['payload']['rows'][$index];
+            if (isset($row['pendingApproval'])) throw new \DomainException('invalid_transition');
             if ($action==='retry_file' && isset($row['receipt']['fileId'])) {
                 if (!$this->files()->retry($uid,$itemId,$row['receipt']['fileId'])) throw new \DomainException('invalid_transition');
                 return $this->present($job);
@@ -425,29 +437,7 @@ final class MetadataBatchService {
                 $row['status']='undone'; $row['receipt']['undoneAt']=time();
             } elseif ($action==='apply') {
                 if ($row['status']==='applied') return $this->present($job);
-                if ($row['status']!=='ready' || !$row['selected']) throw new \DomainException('nothing_selected');
-                $current=$this->assertCurrent($uid,$row,null,true);
-                $changes=[]; $before=[];
-                foreach ($row['selected'] as $field) {
-                    if ($field==='cover') continue;
-                    if ($job['payload']['policy']==='missing' && !$this->emptyValue($this->fieldValue($current,$field))) throw new MetadataConflictException('metadata_changed');
-                    if (in_array($field,['isbn','ggkey'],true)) {
-                        $before['identifiers']=$current['identifiers'];
-                        $identifiers=$changes['identifiers'] ?? $current['identifiers'];
-                        foreach ($this->identifierValues($row,$field) as $value) $identifiers[]=['scheme'=>$field,'displayValue'=>$value];
-                        $changes['identifiers']=IdentifierService::normalizeIdentifierList($identifiers,'user',true);
-                    } else { $changes[$field]=$row['edition']['fields'][$field]; $before[$field]=$current[$field] ?? null; }
-                }
-                $this->commitChanges($uid,$job,$row,$current,$changes,$before,null,in_array('cover',$row['selected'],true));
-                if (($data['writeFile'] ?? false) === true) {
-                    if (($job['payload']['mode'] ?? 'batch') === 'editor') $this->queueFile($uid,$row);
-                    else {
-                        if (empty($row['fileEligible'])) throw new \DomainException('no_portable_fields');
-                        $scope = $job['shelf_parent'] ?: $job['id'];
-                        $key = $data['approvalGroup'] ?? bin2hex(random_bytes(16));
-                        $row['receipt']['syncRun'] = \OCP\Server::get(FileSyncRuns::class)->queueProviderWrite($uid, $scope, $key, $row);
-                    }
-                }
+                $this->applyRow($uid,$job,$row,$data);
             } elseif ($action==='select') {
                 if ($row['status']!=='ready' || !is_array($data['fields'] ?? null) || !array_is_list($data['fields'])) throw new \InvalidArgumentException('invalid_selection');
                 $allowed=array_column($this->proposals($job,$row),'key');
@@ -534,6 +524,83 @@ final class MetadataBatchService {
                 }); } catch (\Throwable) { /* Deleted/expired run or unavailable storage: the original failure remains authoritative. */ }
             }
             throw $error;
+        }
+    }
+
+    /** Freeze the displayed versions across all parts before acknowledging the click. */
+    public function queueApprovals(string $uid,string $scope,array $parts,bool $writeFiles,string $group): array {
+        if (!preg_match('/^[a-f0-9]{32}$/D',$group) || !$parts || count($parts)>50) throw new \InvalidArgumentException('invalid_selection');
+        ksort($parts);
+        $accepted=$this->transaction(function() use ($uid,$scope,$parts,$writeFiles,$group) {
+            $queued=0; $skipped=0;
+            foreach ($parts as $id=>$selected) {
+                $job=$this->read($uid,(string)$id,true);
+                if (($id!==$scope && $job['shelf_parent']!==$scope) || $job['status']==='archived') throw new \OutOfBoundsException();
+                if (!is_array($selected)) throw new \InvalidArgumentException('invalid_selection');
+                $versions=$this->selectionVersions($selected);
+                foreach ($job['payload']['rows'] as &$row) {
+                    if (!array_key_exists($row['id'],$versions)) continue;
+                    $version=$versions[$row['id']]; unset($versions[$row['id']]);
+                    if (($row['pendingApproval']['approvalGroup'] ?? null)===$group) { ++$queued; continue; }
+                    if ($row['status']!=='ready' || !$row['selected'] || $version!==(int)($row['reviewVersion'] ?? 0)) { ++$skipped; continue; }
+                    $row['pendingApproval']=['approvalGroup'=>$group,'writeFile'=>$writeFiles && !empty($row['fileEligible']) &&
+                        (bool)array_intersect($row['selected'],['title','publisher','isbn','ggkey','language','publicationDate','subjects','classifications'])];
+                    $row['status']='queued'; $row['retryAt']=0; $row['attempts']=0;
+                    unset($row['applyError']);
+                    ++$queued;
+                }
+                unset($row);
+                if ($versions) throw new \InvalidArgumentException('invalid_selection');
+                if (array_filter($job['payload']['rows'],static fn($r)=>isset($r['pendingApproval']))) {
+                    if (in_array($job['status'],['paused','cancelled'],true)) $job['payload']['resumeAfterApproval']=$job['status'];
+                    $job['status']='running'; $job['wake_at']=0;
+                    $this->save($job);
+                }
+            }
+            return ['queued'=>$queued,'skipped'=>$skipped];
+        });
+        if ($accepted['queued']) $this->workQueue?->wake('MetadataLookupJob');
+        return $accepted;
+    }
+
+    private function finishApproval(array $claim,int $index): void {
+        $finish=function(?string $error) use ($claim,$index) {
+            $job=$this->read($claim['user_id'],$claim['id'],true);
+            if (!hash_equals($job['lease_token'],$claim['lease_token'])) return;
+            $row=&$job['payload']['rows'][$index];
+            if ($row['status']==='working' && isset($row['pendingApproval'])) {
+                $data=$row['pendingApproval'];
+                unset($row['pendingApproval']);
+                $row['status']='ready';
+                if ($error===null) $this->applyRow($job['user_id'],$job,$row,$data);
+                else { $row['applyError']=$error; $row['selected']=[]; }
+                ++$row['reviewVersion'];
+            }
+            $job['lease_until']=0; $job['lease_token']='';
+            $this->schedule($job); $this->save($job);
+        };
+        try { $this->transaction(fn()=>$finish(null)); }
+        catch (MetadataConflictException|\OutOfBoundsException|\DomainException) { $this->transaction(fn()=>$finish('stale_book')); }
+        catch (\Throwable) { $this->transaction(fn()=>$finish('operation_failed')); }
+    }
+
+    private function applyRow(string $uid,array $job,array &$row,array $data): void {
+        if ($row['status']!=='ready' || !$row['selected']) throw new \DomainException('nothing_selected');
+        $current=$this->assertCurrent($uid,$row,null,true);
+        $changes=[]; $before=[];
+        foreach ($row['selected'] as $field) {
+            if ($field==='cover') continue;
+            if ($job['payload']['policy']==='missing' && !$this->emptyValue($this->fieldValue($current,$field))) throw new MetadataConflictException('metadata_changed');
+            if (in_array($field,['isbn','ggkey'],true)) {
+                $before['identifiers']=$current['identifiers'];
+                $identifiers=$changes['identifiers'] ?? $current['identifiers'];
+                foreach ($this->identifierValues($row,$field) as $value) $identifiers[]=['scheme'=>$field,'displayValue'=>$value];
+                $changes['identifiers']=IdentifierService::normalizeIdentifierList($identifiers,'user',true);
+            } else { $changes[$field]=$row['edition']['fields'][$field]; $before[$field]=$current[$field] ?? null; }
+        }
+        $this->commitChanges($uid,$job,$row,$current,$changes,$before,null,in_array('cover',$row['selected'],true));
+        if (($data['writeFile'] ?? false) === true) {
+            $this->queueFile($uid, $row, $job['shelf_parent'] ?: $job['id'], $data['approvalGroup'] ?? $job['id']);
         }
     }
 
@@ -627,15 +694,16 @@ final class MetadataBatchService {
     }
 
     /** One editor Save, one transaction. Modified staged values become manual edits. */
-    public function saveEditor(string $uid,int $itemId,array $approval,array $draft,string $revision,?array $links, ?string $reviewRevision = null, bool $usePreference = false, ?string &$fileSyncStatus = null): ?string {
+    public function saveEditor(string $uid,int $itemId,array $approval,array $draft,string $revision,?array $links, ?string $reviewRevision = null, bool $usePreference = false, ?string &$fileSyncStatus = null, ?string &$syncRun = null): ?string {
         $this->expire();
-        return $this->transaction(function() use($uid,$itemId,$approval,$draft,$revision,$links,$reviewRevision,$usePreference,&$fileSyncStatus) {
+        return $this->transaction(function() use($uid,$itemId,$approval,$draft,$revision,$links,$reviewRevision,$usePreference,&$fileSyncStatus,&$syncRun) {
             if (!is_string($approval['jobId'] ?? null) || !is_int($approval['reviewVersion'] ?? null) || !is_array($approval['fields'] ?? null) || !array_is_list($approval['fields']) || count($approval['fields'])>20) throw new \InvalidArgumentException('lookup_approval');
             $job=$this->read($uid,$approval['jobId'],true);
             if (($job['payload']['mode'] ?? '')!=='editor' || count($job['payload']['rows'])!==1 || $job['payload']['rows'][0]['id']!==$itemId) throw new \OutOfBoundsException('not_found');
             $row=&$job['payload']['rows'][0];
             $hash=hash('sha256',json_encode([$approval,$draft,$revision,$links],JSON_THROW_ON_ERROR));
             if ($row['status']==='applied' && hash_equals($row['editorHash'] ?? '',$hash)) {
+                $syncRun = $row['receipt']['syncRun'] ?? null;
                 $fileSyncStatus = $row['editorFileSyncStatus'] ?? null;
                 return $row['editorReviewRevision'] ?? null;
             }
@@ -669,19 +737,20 @@ final class MetadataBatchService {
             }
             $after = $this->commitChanges($uid,$job,$row,$current,$draft,$before,$links,$cover,in_array('authors',$approval['fields'],true));
             if (($approval['writeFile'] ?? false) === true) {
-                $this->queueFile($uid,$row);
+                $this->queueFile($uid, $row, $job['id'], $job['id']);
             } elseif ($usePreference) {
                 $fileSyncStatus = 'unchanged';
                 if (empty($row['fileEligible'])) $fileSyncStatus = 'unavailable';
                 elseif (array_intersect(array_keys($before), ['title','publisher','identifiers','language','publicationDate','subjects','classifications'])) {
                     try {
-                        $this->queueFile($uid,$row);
+                        $this->queueFile($uid, $row, $job['id'], $job['id']);
                         $fileSyncStatus = 'queued';
                     } catch (\DomainException) {
                         $fileSyncStatus = 'unavailable';
                     }
                 }
             }
+            $syncRun=$row['receipt']['syncRun'] ?? null;
             $token = CurationInboxService::revision($after);
             $row['editorReviewRevision'] = $token;
             $row['editorFileSyncStatus'] = $fileSyncStatus;
@@ -746,9 +815,9 @@ final class MetadataBatchService {
         return $after;
     }
 
-    private function queueFile(string $uid,array &$row): void {
+    private function queueFile(string $uid,array &$row,string $scope,string $group): void {
         if (empty($row['fileEligible']) || !isset($row['receipt'])) throw new \DomainException('no_portable_fields');
-        $row['receipt']['fileId']=$this->files()->enqueue($uid,$row);
+        $row['receipt']['syncRun'] = \OCP\Server::get(FileSyncRuns::class)->queueProviderWrite($uid, $scope, $group, $row);
     }
 
     private function restoreCover(string $uid,int $itemId,?string $content,?string $mime,?string $source,string $url=''): void {
@@ -857,6 +926,10 @@ final class MetadataBatchService {
             'candidateConflict'=>$candidate!==[] && $afterCodes!==[] && ($candidateCodes===[] || $candidateCodes!==$afterCodes)];
     }
     private function schedule(array &$job): void {
+        if (isset($job['payload']['resumeAfterApproval']) && !array_filter($job['payload']['rows'],static fn($r)=>isset($r['pendingApproval']))) {
+            $job['status']=$job['payload']['resumeAfterApproval'];
+            unset($job['payload']['resumeAfterApproval']);
+        }
         $pending=array_filter($job['payload']['rows'],static fn($row)=>in_array($row['status'],['queued','working'],true));
         $job['wake_at']=$pending ? max(time(),min(array_column($pending,'retryAt'))) : time();
         if ($job['status']==='running' && !$pending) $job['status']='review';
@@ -875,7 +948,8 @@ final class MetadataBatchService {
             $row['strongMissingFields']=$this->strongMissingFields($job,$row);
             if (isset($row['cover'])) $row['cover']=['expiresAt'=>$row['cover']['expiresAt']];
             if (isset($row['receipt']['cover'])) $row['receipt']['cover']=['changed'=>true];
-            unset($row['file'],$row['revision'],$row['before']);
+            $row['applying']=isset($row['pendingApproval']);
+            unset($row['pendingApproval'],$row['file'],$row['revision'],$row['before']);
         }
         unset($row);
         return ['id'=>$job['id'],'status'=>$job['status'],'wakeAt'=>(int)$job['wake_at'],'expiresAt'=>(int)$job['expires_at']]+$data;

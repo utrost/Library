@@ -24,7 +24,7 @@ for (const suffix of ['', ' @mobile']) test('German curation controls wrap with 
     if (query.startsWith('?details')) {
       const writeback = page.locator('details').filter({ has: page.locator('summary').filter({ hasText: labels['Write metadata to EPUB'] }) }).first()
       await writeback.locator('summary').click()
-      await expect(writeback.getByRole('button', { name: labels['Preview file changes'], exact: true })).toBeVisible()
+      await expect(writeback.getByRole('button', { name: labels['Write to EPUB'], exact: true })).toBeVisible()
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
     }
     await attachCheckpoint(page, info, `german-${query.startsWith('?details') ? 'details' : query.startsWith('?curation') ? 'review' : 'subjects'}`)
