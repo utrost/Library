@@ -2588,7 +2588,8 @@ final class CatalogueQueryService {
             }
             $label = 'CASE discovery_subject.normalized_value ' . implode(' ', $cases) . ' ELSE discovery_subject.facet_value END';
         }
-        $scope->selectAlias('i.id', 'book_id')->addSelect('discovery_subject.normalized_value')->addSelect($scope->createFunction($label . ' AS topic_label'));
+        $scope->selectAlias('i.id', 'book_id')->addSelect('discovery_subject.facet_value')
+            ->addSelect($scope->createFunction($label . ' AS topic_label'));
         $params = $scope->getParameters();
         $types = $scope->getParameterTypes();
         $where = '';
@@ -2605,7 +2606,7 @@ final class CatalogueQueryService {
         }
         $order = $global ? 'MIN(topic_label) ASC' : 'count DESC, MIN(topic_label) ASC';
         $pagination = $global ? '' : ' LIMIT 41 OFFSET ' . $offset;
-        $result = $this->db->executeQuery('SELECT MIN(topic_label) AS label, COUNT(DISTINCT book_id) AS count, MAX(CASE WHEN normalized_value = LOWER(topic_label) THEN 1 ELSE 0 END) AS recorded FROM ('
+        $result = $this->db->executeQuery('SELECT MIN(topic_label) AS label, COUNT(DISTINCT book_id) AS count, MAX(CASE WHEN facet_value = topic_label THEN 1 ELSE 0 END) AS recorded FROM ('
             . $scope->getSQL() . ') subject_scope' . $where
             . ' GROUP BY LOWER(topic_label) ORDER BY ' . $order . $pagination, $params, $types);
         try {

@@ -146,9 +146,11 @@ if ($mode === 'verify') {
     need(array_column($back['items'], 'id') === [$state['first']], 'Moving backward through subject results skipped the first page');
     need($catalogue->countCatalogue($uid, ['subject' => 'Photography']) === 3, 'Subject count disagrees with the canonical and alias matches');
     $first = $items->findItem($uid, $state['first']);
-    $items->updateItem($uid, $state['first'], ['subjects' => [...$first['subjects'], 'Fotografie']], $first['metadataRevision']);
+    $items->updateItem($uid, $state['first'], ['subjects' => [...$first['subjects'], 'Fotografie', 'Ästhetik']], $first['metadataRevision']);
     try {
         need($catalogue->countCatalogue($uid, ['subject' => 'Photography']) === 3, 'An alias counted the same publication twice');
+        $recorded = array_column($catalogue->subjectDirectory($uid, $filters, '', 0)['subjects'], 'recorded', 'label');
+        need(($recorded['Ästhetik'] ?? false), 'A recorded label with an accented uppercase letter must be editable');
     } finally {
         $current = $items->findItem($uid, $state['first']);
         $items->updateItem($uid, $state['first'], ['subjects' => $first['subjects']], $current['metadataRevision']);
