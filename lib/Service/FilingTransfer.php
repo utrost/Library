@@ -154,8 +154,8 @@ final class FilingTransfer {
         try { return array_column($rows->fetchAll(),'recipient_user_id'); } finally { $rows->closeCursor(); }
     }
     /** Recognise an existing author folder only when its name agrees with an affected credit. */
-    public function currentAuthorDestination(string $uid, int $id, array $previous, array &$display, bool $filenameOnly): array {
-        $item = $this->filingItem($uid, $id);
+    public function currentAuthorDestination(string $uid, int $id, array $previous, array &$display, bool $filenameOnly, ?array $item = null): array {
+        $item ??= $this->filingItem($uid, $id);
         $display['title'] = $item['title'];
         $display['source'] = $item['cachedPath'];
         $rootId = (int)$this->db->executeQuery('SELECT root_id FROM *PREFIX*library_files WHERE user_id=? AND id=?', [$uid, $item['libraryFileId']])->fetchOne();
@@ -187,14 +187,63 @@ final class FilingTransfer {
         return $dest;
     }
 
+    public function inlineOrigin(string $uid, array $item): array {
+        $names = [];
+        foreach (['name','initial'] as $layout) {
+            try { $names[] = $this->authorRoute($uid, $item, $layout, false)['name']; }
+            catch (\DomainException) { /* A book can gain its first author here. */ }
+        }
+        return $names;
+    }
+
+    /** Preview from a draft without persisting an author, folder or filing job. */
+    public function inlinePreview(string $uid, int $id, array $draft, bool $filenameOnly, string $mode): array {
+        $item = $this->filingItem($uid, $id);
+        $previous = $this->inlineOrigin($uid, $item);
+        if (!in_array($mode, ['current-shelf', 'author-title-year'], true)) throw new \InvalidArgumentException();
+        foreach (['title','publicationDate','subtitle','series','seriesNumber','language','genre','publisher','isbn'] as $field) {
+            if (!array_key_exists($field, $draft)) continue;
+            if (!is_string($draft[$field]) || strlen($draft[$field]) > 4096) throw new \InvalidArgumentException();
+            $item[$field] = trim($draft[$field]);
+        }
+        if (array_key_exists('author', $draft)) {
+            $author = $draft['author'];
+            if (!is_array($author) || !is_string($author['name'] ?? null) || strlen($author['name']) > 1024) throw new \InvalidArgumentException();
+            if (!empty($author['id'])) {
+                $author = $this->db->executeQuery('SELECT id,display_name AS name FROM *PREFIX*library_authors WHERE id=? AND user_id=? AND merged_into IS NULL',
+                    [(int)$author['id'], $uid])->fetchAssociative();
+                if (!$author) throw new \DomainException('Author changed after preview');
+            }
+            $item['canonicalAuthors'] = [$author];
+            $item['authors'] = [];
+        }
+        $display = ['inlineRename'=>$mode];
+        try {
+            $base = $this->currentAuthorDestination($uid, $id, $previous, $display, $filenameOnly, $item);
+            $base['rename'] = $mode;
+            $plan = isset($base['authorLayout']) ? $this->planByAuthor($uid, $id, $base, $display, $item)
+                : $this->planFile($uid, $item, $base, $display, $mode);
+            return ['state'=>'ready','source'=>$plan['source'],'target'=>$plan['target'],'approval'=>self::inlineApproval($plan + $display)];
+        } catch (\DomainException $error) {
+            return ['state'=>$error->getMessage() === 'Already here' ? 'already' : 'blocked',
+                'source'=>$display['source'] ?? $item['cachedPath'],'target'=>$display['target'] ?? null,
+                'reason'=>$display['renameSkipped'] ?? $error->getMessage()];
+        }
+    }
+
+    public static function inlineApproval(array $plan): string {
+        return hash('sha256', json_encode([$plan['source'], $plan['target'], $plan['parts'], $plan['srcParentId'],
+            $plan['destination']['parentId'], $plan['destination']['id'], $plan['gains'], $plan['losses'], $plan['crossMount']], JSON_THROW_ON_ERROR));
+    }
+
     public function checkCurrentAuthorDestination(string $uid, int $id, array $plan): void {
         $item = $this->filingItem($uid, $id);
-        $proposal = $this->filenames->plan($uid, $plan['destination'], 'current-shelf', $this->filenameFields($uid, $item), basename($item['cachedPath']));
+        $proposal = $this->filenames->plan($uid, $plan['destination'], $plan['inlineRename'] ?? 'current-shelf', $this->filenameFields($uid, $item), basename($item['cachedPath']));
         if ($proposal['reason'] !== null || $proposal['name'] !== basename($plan['target'])) throw new \DomainException('Destination changed');
     }
 
-    public function planByAuthor(string $uid, int $id, array $base, array &$display): array {
-        $item = $this->filingItem($uid, $id);
+    public function planByAuthor(string $uid, int $id, array $base, array &$display, ?array $item = null): array {
+        $item ??= $this->filingItem($uid, $id);
         $display['title'] = $item['title'];
         $display['source'] = $item['cachedPath'];
         $display['authorRoute'] = $route = $this->authorRoute($uid, $item, $base['authorLayout']);
@@ -294,7 +343,7 @@ final class FilingTransfer {
                 if ($proposal['reason'] !== null) $display['renameSkipped'] = $proposal['reason'];
             }
         }
-        if ($rename === 'current-shelf' && isset($display['renameSkipped'])) throw new \DomainException('Filename convention needs review');
+        if (($rename === 'current-shelf' || isset($display['inlineRename'])) && isset($display['renameSkipped'])) throw new \DomainException('Filename convention needs review');
         $display['target'] = rtrim($d['path'], '/') . '/' . $name;
         $sameFolder = $this->path($uid, $parent) === $d['path'];
         if ($sameFolder && $sourceName === $name) throw new \DomainException('Already here');

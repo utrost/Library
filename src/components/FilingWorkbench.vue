@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { generateUrl } from '@nextcloud/router'
 import { t } from '@nextcloud/l10n'
+import { labels, renameNotes, message } from '../filing-messages.js'
 import FilingRenameOptions from './FilingRenameOptions.vue'
 
 const props = defineProps({ itemIds: Array, filters: Object, lockedScope: Boolean, reviewed: {type:Array, default:()=>[]}, historyOnly: Boolean, requestToken: String })
@@ -52,72 +53,6 @@ function details({ counts }) {
   return t('library', '{completed} moved · {attention} need attention', { completed: counts.moved || 0, attention })
 }
 function rowLabel(state) { return labels[job.value.status === 'moving' && state === 'ready' ? 'queued' : state] }
-const labels = {
-  preparing:t('library','Preparing preview'), review:t('library','Review move'), queued:t('library','Queued'), moving:t('library','Moving'),
-  paused:t('library','Paused'), finished:t('library','Finished'), waiting:t('library','Waiting'), ready:t('library','Ready to move'),
-  already:t('library','Already here'), blocked:t('library','Needs attention'), collision:t('library','Filename conflict'),
-  excluded:t('library','Excluded'), moved:t('library','Moved'), active:t('library','In progress'), attention:t('library','Needs attention'), cleanup:t('library','Source cleanup pending'),
-}
-const renameNotes = {
-  author:t('library','Original filename kept because the author is missing.'),
-  title:t('library','Original filename kept because the title is missing.'),
-  year:t('library','Original filename kept because the publication year is missing.'),
-  metadata:t('library','Original filename kept because the convention requires more metadata.'),
-  pattern:t('library','Original filename kept because the destination convention cannot generate a filename. Choose the author, title and year convention to rename it.'),
-  filename:t('library','Original filename kept because the proposed name is invalid.'),
-  sidecar:t('library','Original filename kept for a standalone OPF file.'),
-}
-const reasons = {
-  'Author required for filing': t('library','Author required for filing'),
-  'Author changed after preview': t('library','Author changed after preview'),
-  'Author initial folder unavailable': t('library','Author initial folder unavailable'),
-  'Invalid author folder layout': t('library','Invalid author folder layout'),
-  'Review decision changed': t('library','Review decision changed'),
-  'Action unavailable': t('library','Action unavailable'),
-  'Already here': t('library','Already here'),
-  'Another move is in progress': t('library','Another move is in progress'),
-  'Book or sidecar changed': t('library','Book or sidecar changed'),
-  'Filename convention needs review': t('library','Filename convention needs review'),
-  'Book unavailable': t('library','Book unavailable'),
-  'Cannot read book': t('library','Cannot read book'),
-  'Catalogue identity changed': t('library','Catalogue identity changed'),
-  'Choose the nested shelf': t('library','Choose the nested shelf'),
-  'Destination OPF conflict': t('library','Destination OPF conflict'),
-  'Destination already exists': t('library','Destination already exists'),
-  'Destination changed': t('library','Destination changed'),
-  'Destination could not be claimed': t('library','Destination could not be claimed'),
-  'Destination filename or OPF conflict': t('library','Destination filename or OPF conflict'),
-  'File changed': t('library','File changed'),
-  'File locking is required': t('library','File locking is required'),
-  'File or shelf unavailable': t('library','File or shelf unavailable'),
-  'Folder creation failed': t('library','Folder creation failed'),
-  'Folder unavailable': t('library','Folder unavailable'),
-  'Incomplete transfer': t('library','Incomplete transfer'),
-  'Invalid folder name': t('library','Invalid folder name'),
-  'Invalid selection': t('library','Invalid selection'),
-  'Moved file changed': t('library','Moved file changed'),
-  'No books selected': t('library','No books selected'),
-  'No eligible books': t('library','No eligible books'),
-  'Original folder changed': t('library','Original folder changed'),
-  'Outside this shelf': t('library','Outside this shelf'),
-  'Outside your Files': t('library','Outside your Files'),
-  'Permission denied': t('library','Permission denied'),
-  'Read-only destination': t('library','Read-only destination'),
-  'Read-only source': t('library','Read-only source'),
-  'Shared OPF needs review': t('library','Shared OPF needs review'),
-  'Shelf access changed': t('library','Shelf access changed'),
-  'Shelf unavailable': t('library','Shelf unavailable'),
-  'Sidecars changed': t('library','Sidecars changed'),
-  'Source changed': t('library','Source changed'),
-  'Source cleanup pending': t('library','Source cleanup pending'),
-  'Source folder changed': t('library','Source folder changed'),
-  'Source unavailable before verification': t('library','Source unavailable before verification'),
-  'Move would change file ownership': t('library','Move would change file ownership'),
-  'Storage or catalogue operation failed': t('library','Storage or catalogue operation failed'),
-  'Transfer verification failed': t('library','Transfer verification failed'),
-  'Undo unavailable': t('library','Undo unavailable'),
-}
-function message(value) { return reasons[value] || value }
 let timer, disposed = false
 async function api(action, data = {}) {
   const route = action === 'matchingPreview' ? '/apps/library/api/filing-matching-preview' : '/apps/library/api/filing/' + action
