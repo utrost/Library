@@ -57,6 +57,7 @@ function toggleLegacyField(item,field,on) {
   legacyFields.value[item] = on ? [...values, field] : values.filter(value => value !== field)
 }
 function open(id){page.value=1;status.value='';destinations.value=[];act('show',{id})}
+function showAttention(){status.value='attention'; pageTo(1)}
 function showBatch(){focusItem.value=0;pageTo(1)}
 function list(){focusItem.value=0;run.value=null;page.value=1;status.value='';destinations.value=[];act('list')}
 function preview(){act('preview',{selection:{fields:fields.value,namingRun:props.namingRun||'',ids:(props.lockedScope ? props.ids?.length : checked.value) ? props.ids : null}})}
@@ -86,7 +87,7 @@ onMounted(() => props.initialRun ? open(props.initialRun) : list());onBeforeUnmo
       <p v-if="run.catalogueApplied">{{t('library','Catalogue')}} · {{t('library','Applied')}} {{run.catalogueApplied}}</p>
       <p v-if="run.pendingIndex">{{t('library','Indexing metadata')}} · {{run.pendingIndex}}</p>
       <p v-if="run.filing">{{t('library','Filing')}} · <a :href="generateUrl('/apps/library/')+'?moves=1&amp;filing='+run.filing.id">{{label(run.filing.status)}} (1)</a></p>
-      <button v-if="run.exceptions" @click="status='attention'; pageTo(1)" :disabled="busy">{{t('library','Needs attention')}} ({{run.exceptions}})</button>
+      <button v-if="run.exceptions" @click="showAttention" :disabled="busy">{{t('library','Needs attention')}} ({{run.exceptions}})</button>
       <p role="status">{{label(run.phase)}} <strong v-if="run.paused"> · {{tr('Paused')}} {{run.reason && label(run.reason)}}</strong></p>
       <p><span v-for="(n,key) in run.counts" :key="key">{{label(key)}} ({{n}}) · </span></p>
       <p>{{tr('Estimated original backups')}} {{size(run.backupBytes)}} · {{tr('Largest staging estimate')}} {{size(run.stagingBytes)}}</p>
