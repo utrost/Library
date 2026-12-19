@@ -145,10 +145,14 @@ final class FilingJobs {
         return $this->create($uid, $ids, ['multiple'=>true, 'path'=>'', 'name'=>'', 'previousAuthors'=>$names, 'filenameOnly'=>$filenameOnly]);
     }
 
-    public function queueInline(string $uid, int $item, array $previous, bool $filenameOnly, string $mode, string $approval): array {
+    public static function linkedId(string $run, int $item): string {
+        return substr(hash('sha256','filing:'.$run.':'.$item),0,32);
+    }
+
+    public function queueInline(string $uid, int $item, array $previous, bool $filenameOnly, string $mode, string $approval, ?string $syncRun=null): array {
         if (!in_array($mode, ['current-shelf','author-title-year'], true) || !preg_match('/^[a-f0-9]{64}$/D', $approval)) throw new \InvalidArgumentException();
         $job = $this->create($uid, [$item], ['multiple'=>true, 'path'=>'', 'name'=>'', 'previousAuthors'=>$previous,
-            'filenameOnly'=>$filenameOnly,'inlineRename'=>$mode,'approvedPath'=>$approval]);
+            'filenameOnly'=>$filenameOnly,'inlineRename'=>$mode,'approvedPath'=>$approval,'syncRun'=>$syncRun]);
         $job = $this->control($uid, $job['id'], 'advance', 0, 1);
         if (($job['rows'][0]['status'] ?? '') === 'ready') $job = $this->control($uid, $job['id'], 'confirm', 0, 1);
         return $job;
@@ -167,7 +171,8 @@ final class FilingJobs {
         foreach ($ids as $id) if (!is_int($id) || $id<1) throw new \InvalidArgumentException();
         $ids = isset($dest['previousAuthors']) ? array_unique($ids) : $this->eligibleItems($uid, array_unique($ids));
         if (!$ids) throw new \DomainException('Another move is in progress');
-        $job=bin2hex(random_bytes(16));
+        $job=empty($dest['syncRun']) ? bin2hex(random_bytes(16)) : self::linkedId($dest['syncRun'],$ids[0]);
+        if (!empty($dest['syncRun']) && $this->rows('SELECT id FROM *PREFIX*library_filing_jobs WHERE user_id=? AND id=?',[$uid,$job])) return $this->show($uid,$job);
         $this->db->beginTransaction();
         try {
             $this->db->executeStatement('INSERT INTO *PREFIX*library_filing_jobs (id,user_id,status,created_at,destination) VALUES (?,?,?,?,?)',
@@ -323,8 +328,8 @@ final class FilingJobs {
                     $this->locked($cursor, fn() => $this->step($uid, $this->job($uid, $cursor)));
                     $progress = true;
                     $processed++;
-                } catch (\OCP\Lock\LockedException) {
-                    // Another worker or preview request is handling this job.
+                } catch (\OCP\Lock\LockedException|\UnderflowException) {
+                    // Waiting for metadata sync or another worker or preview request is handling this job.
                 } catch (\Throwable $error) {
                     $this->logger->error('Filing worker failed', ['exception'=>$error, 'app'=>'library']);
                 }
@@ -362,7 +367,21 @@ final class FilingJobs {
                         ? $this->transfer->planByAuthor($uid,$item,$base,$p)
                         : $this->transfer->plan($uid,$item,$base,$p);
                     $p=array_merge($p,$plan);
-                    if (isset($dest['approvedPath']) && FilingTransfer::inlineApproval($p) !== $dest['approvedPath']) throw new \DomainException('Destination changed');
+                    if (isset($dest['approvedPath']) && FilingTransfer::inlineApproval($p) !== $dest['approvedPath']) {
+                        // A fast sync worker can finish between catalogue commit and filing preparation.
+                        $verified = !empty($dest['syncRun']) ? \OCP\Server::get(FileSyncRuns::class)->filingBaseline($uid,$dest['syncRun'],$item) : [];
+                        $original=$p;
+                        foreach ($original['parts'] as &$part) {
+                            $source=&$part['source']; $revision=$verified[$source['id']] ?? null;
+                            if ($revision && $source['etag']===$revision['etag'] && $source['size']===$revision['size']) {
+                                $source['etag']=$revision['originalEtag']; $source['size']=$revision['originalSize'];
+                            }
+                            unset($source);
+                        }
+                        unset($part);
+                        if (FilingTransfer::inlineApproval($original)!==$dest['approvedPath']) throw new \DomainException('Destination changed');
+                        $p['syncVerified']=true;
+                    }
                     if (isset($p['undoParts'])) {
                         foreach ($p['undoParts'] as $kind=>$original) {
                             if (($p['parts'][$kind]['source']??null)!==$original['dest']) throw new \DomainException('Moved file changed');
@@ -413,6 +432,22 @@ final class FilingJobs {
             try {
                 $rowDest = $p['destination'] ?? $dest;
                 if (empty($p['started'])) {
+                    if (!empty($dest['syncRun']) && empty($p['syncVerified'])) {
+                        $verified = \OCP\Server::get(FileSyncRuns::class)->filingBaseline($uid,$dest['syncRun'],$item);
+                        if ($verified === null) throw new \UnderflowException('waiting_for_sync');
+                        foreach ($p['parts'] as &$part) {
+                            $source=&$part['source'];
+                            $revision=$verified[$source['id']] ?? null;
+                            if ($revision !== null) {
+                                if ($source['etag']!==$revision['originalEtag'] || $source['size']!==$revision['originalSize']) throw new \DomainException('File changed');
+                                $source['etag']=$revision['etag'];
+                                $source['size']=$revision['size'];
+                            }
+                            unset($source);
+                        }
+                        unset($part);
+                        $p['syncVerified']=true;
+                    }
                     $this->checkDecision($uid,$item,$p);
                     if (isset($dest['previousAuthors'])) $this->transfer->checkCurrentAuthorDestination($uid, $item, $p);
                     $layout = $p['refileLayout'] ?? $dest['authorLayout'] ?? null;
@@ -434,7 +469,8 @@ final class FilingJobs {
                     foreach ([$p['source'],$p['target']] as $path) $this->changes->recordNodePath('/'.$uid.'/files'.$path);
                     $this->db->commit();
                 } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
-            } catch (\Throwable $e) {
+            } catch (\UnderflowException $e) { throw $e; }
+            catch (\Throwable $e) {
                 $p['error']=$this->reason($e);
                 if (empty($p['started'])) $this->release($id,$item);
                 $this->saveRow($id,$item,empty($p['linked'])?'attention':'cleanup',$p);

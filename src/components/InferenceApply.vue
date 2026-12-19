@@ -1,4 +1,6 @@
 <script setup>
+import { useFileWriteChoice } from '../file-write-choice.js'
+const { writeFiles, resetWriteChoice } = useFileWriteChoice()
 import { undoConflictText } from '../undo-conflict.js'
 import FieldChange from './FieldChange.vue'
 import { reviewOrder } from '../review-order.js'
@@ -55,8 +57,9 @@ async function run(action) { busy.value = true; error.value = ''; message.value 
 function reloadSample() { plan.value = null; error.value = ''; confirmation.value = ''; emit('changed', 'reload') }
 async function review() {
   const current = generation
-  return run(async () => { const prepared = await api('', { proposals: chosen.value, context: props.context }); if (current === generation) plan.value = prepared; await refreshHistory().catch(() => {}); return current === generation ? prepared : null })
+  return run(async () => { const prepared = await api('', { proposals: chosen.value, context: props.context, directApply:true }); if (current === generation) plan.value = prepared; await refreshHistory().catch(() => {}); return current === generation ? prepared : null })
 }
+async function applySelected() { if (await review()) await apply() }
 defineExpose({ review, apply })
 async function open(id) { await run(async () => { plan.value = await api(`/${id}`); confirmation.value = '' }) }
 async function undoFromReceipt() {
@@ -67,7 +70,7 @@ async function undoFromReceipt() {
 async function apply() {
   if (!plan.value || props.disabled) return
   const approved = plan.value, id = approved.id
-  return run(async () => { const result = await api(`/${id}/apply`, {}); plan.value = { ...approved, ...result }; lastReceipt.value = { id, count: approved.entries.length }; message.value = t('library', 'Selected metadata changes were applied. Source files were not changed.'); selected.value = []; emit('changed', 'applied'); await refreshHistory().catch(() => {}); return result })
+  return run(async () => { const result = await api(`/${id}/apply`, { writeFiles: writeFiles.value }); plan.value = { ...approved, ...result }; lastReceipt.value = { id, count: result.appliedCount ?? approved.entries.length }; message.value = writeFiles.value ? t('library', 'Applied') : t('library', 'Selected metadata changes were applied. Source files were not changed.'); resetWriteChoice(); selected.value = []; emit('changed', 'applied'); await refreshHistory().catch(() => {}); return result })
 }
 async function undo() {
   const approved = plan.value, id = approved.id
@@ -78,18 +81,21 @@ onMounted(() => run(refreshHistory))
 </script>
 <template>
   <section v-show="!compact || selected.length || plan || lastReceipt || history.length || historyError || busy || error || message" class="library-inference-apply" :aria-label="compact && !selected.length && !plan ? t('library', 'Recent metadata batches') : t('library', 'Review and apply metadata')" :aria-busy="busy ? 'true' : 'false'">
+    <label><input v-model="writeFiles" type="checkbox" :disabled="busy"> {{ t('library', 'Also write approved metadata to eligible files') }}</label>
     <h2 v-if="!compact || selected.length || plan"><LabelHelp :text="wholeFolder ? t('library','Choose fields from this page only. Existing values require individual selection. Apply and Undo operate on this reviewed batch of at most 40 books.') : t('library', 'Choose fields from this sample only. Replacements require individual selection. Authors are stored in their preview order, with exact duplicates removed.')">{{ t('library', 'Review and apply metadata') }}</LabelHelp></h2>
     <OperationStatus v-if="!compact || selected.length || plan || busy || error || message" :loading="busy" :error="error" :message="message" @retry="reloadSample" /><button v-if="plan?.blocked" class="button secondary" :disabled="busy" @click="reloadSample">{{ t('library', 'Load sample') }}</button>
     <p v-if="compact && selected.length" role="status">{{ t('library', '{count} fields selected for review.', { count: selected.length }) }}</p>
-    <div v-if="compact && selected.length" class="library-inference-presets"><button class="button primary" :disabled="busy || disabled || !chosen.length || plan?.status === 'prepared'" @click="review">{{ t('library', 'Review selected changes') }} ({{ selected.length }})</button></div>
+    <div v-if="compact && selected.length" class="library-inference-presets"><button class="button primary" :disabled="busy || disabled || !chosen.length || plan?.status === 'prepared'" @click="applySelected">{{ t('library', 'Apply') }} ({{ selected.length }})</button></div>
     <fieldset v-else-if="!compact" :disabled="busy || disabled" class="library-inference-approval-fields">
-      <div class="library-inference-presets"><button class="button secondary" :disabled="!candidates.length" @click="selectEmpty">{{ t('library', 'Select empty fields') }}</button><button class="button secondary" :disabled="!selected.length" @click="selected = []">{{ t('library', 'Clear selection') }}</button><button class="button primary" :disabled="!chosen.length || plan?.status === 'prepared'" @click="review">{{ t('library', 'Review selected changes') }} ({{ selected.length }})</button></div>
+      <div class="library-inference-presets"><button class="button secondary" :disabled="!candidates.length" @click="selectEmpty">{{ t('library', 'Select empty fields') }}</button><button class="button secondary" :disabled="!selected.length" @click="selected = []">{{ t('library', 'Clear selection') }}</button><button class="button primary" :disabled="!chosen.length || plan?.status === 'prepared'" @click="applySelected">{{ t('library', 'Apply') }} ({{ selected.length }})</button></div>
       <div class="library-inference-approval-candidates" :class="{ 'library-inference-approval-scroll': candidates.length > 8 }" role="region" tabindex="0" :aria-label="t('library','Select metadata fields')"><details v-for="item in candidates" :key="item.id" class="library-inference-result">
         <summary>{{ item.path }}</summary>
         <label v-for="change in reviewOrder(item.changes)" :key="change.field" class="library-inference-approval-field"><input v-model="selected" type="checkbox" :value="key(item, change)" :aria-label="`${labels[change.field]}: ${item.path}`"><span><strong>{{ labels[change.field] }}</strong><FieldChange :before="change.before" :after="change.value" /></span></label>
       </details></div>
     </fieldset>
     <p v-if="lastReceipt" role="status">{{ t('library', 'Books changed: {count}', { count: lastReceipt.count }) }}
+      <span v-if="plan?.skippedCount">{{ t('library','Changed or unavailable') }} · {{plan.skippedCount}}</span>
+      <a v-if="plan?.fileRun" :href="generateUrl('/apps/library/')+'?fileSyncRun='+plan.fileRun">{{t('library','File write status')}}</a>
       <button type="button" :disabled="busy" @click="open(lastReceipt.id)">{{ t('library', 'View receipt') }}</button>
       <button v-if="!plan || plan.id !== lastReceipt.id" type="button" :disabled="busy" @click="undoFromReceipt">{{ t('library', 'Undo this batch') }}</button>
     </p>

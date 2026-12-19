@@ -28,9 +28,9 @@ final class InferenceBatchController extends Controller {
     #[NoCSRFRequired]
     public function show(string $batchId): JSONResponse { return $this->respond(fn($uid) => $this->batches->get($uid, $batchId)); }
     #[NoAdminRequired]
-    public function prepare(): JSONResponse { return $this->respond(fn($uid) => $this->batches->prepare($uid, $this->request->getParam('proposals'), $this->request->getParam('context', ''))); }
+    public function prepare(): JSONResponse { return $this->respond(fn($uid) => $this->batches->prepare($uid, $this->request->getParam('proposals'), $this->request->getParam('context', ''),$this->request->getParam('directApply')===true)); }
     #[NoAdminRequired]
-    public function apply(string $batchId): JSONResponse { return $this->respond(fn($uid) => $this->batches->mutate($uid, $batchId, false)); }
+    public function apply(string $batchId): JSONResponse { return $this->respond(fn($uid) => $this->batches->mutate($uid, $batchId, false,$this->request->getParam('writeFiles') === true)); }
     #[NoAdminRequired]
     public function undo(string $batchId): JSONResponse { return $this->respond(fn($uid) => $this->batches->mutate($uid, $batchId, true)); }
     #[NoAdminRequired]

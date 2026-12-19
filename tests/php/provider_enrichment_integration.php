@@ -39,6 +39,15 @@ $queue=Server::get(ProviderFileQueue::class); $history=Server::get(ProviderHisto
 $ids=$db->executeQuery('SELECT id FROM *PREFIX*library_items WHERE user_id=? ORDER BY id',[$uid])->fetchAll(\PDO::FETCH_COLUMN);
 check(count($ids)===2,'two scanner records');
 
+$runs=Server::get(\OCA\Library\Service\FileSyncRuns::class);
+function drainIndividual($runs,string $uid,string $run): array {
+    for ($i=0;$i<6;$i++) {
+        $state=$runs->detail($uid,$run,1);
+        if ($state['paused'] || $state['phase']==='complete' || $state['phase']==='restored') return $state;
+        $runs->advance($uid,$run);
+    }
+    throw new RuntimeException('Individual sync did not finish');
+}
 foreach ($ids as $id) {
     $id=(int)$id; $item=$items->findItem($uid,$id);
     $node=$home->getById((int)$item['fileId'])[0]; $bytes=$node->getContent();
@@ -55,20 +64,21 @@ foreach ($ids as $id) {
     $calls=$client->calls;
     $fields=['publisher','classifications'];$draft=array_intersect_key($edition['fields'],array_flip($fields));
     $svc->saveEditor($uid,$id,$lookup+['fields'=>$fields,'writeFile'=>true],$draft,$item['metadataRevision'],null);
-    check($queue->recent($uid,$id)[0]['status']==='pending' && $node->getContent()===$bytes,'catalogue and file intent saved together');
-    check($queue->advance(),'worker found intent');
-    $file=$queue->recent($uid,$id)[0];
-    check($file['status']==='verified','worker verified file: '.$file['reason']);
+    $run=$runs->latestForBook($uid,$id);
+    check($run['status']==='pending' && $node->getContent()===$bytes,'catalogue and file intent saved together');
+    $state=drainIndividual($runs,$uid,$run['id']);
+    check($state['rows'][0]['status']==='applied','worker verified file '.json_encode($state['rows'][0]));
+    $file=['id'=>$state['rows'][0]['destinations'][0]['receipt']];
     $parsed=Server::get(\OCA\Library\Metadata\PublicationMetadataService::class)->extract($node);
     check(($parsed['publisher'] ?? '')==='Fixture Press' && !array_diff(['DDC: 401','LCC: P132'],$parsed['classifications'] ?? []),'production reader reopened '.pathinfo($node->getName(),PATHINFO_EXTENSION));
     check($node->getContent()!==$bytes && $calls===$client->calls,'file write consumed no calls');
     check(!$queue->recent('another-user',$id) && !$history->recent('another-user',$id),'history isolation');
     $written=$node->getContent();
     $db->executeStatement("UPDATE *PREFIX*library_writeback_jobs SET status='writing' WHERE user_id=? AND id=?",[$uid,$file['id']]);
-    $recovered=Server::get(WriteBackService::class)->apply($uid,$file['id']);
+    $recovered=Server::get(WriteBackService::class)->apply($uid,$file['id'],false,true);
     check($recovered['status']==='applied' && $node->getContent()===$written,'interrupted completion reconciled by digest');
-    Server::get(WriteBackService::class)->apply($uid,$file['id'],true);
-    check($node->getContent()===$bytes && $queue->recent($uid,$id)[0]['status']==='restored','conditional restore and status');
+    $runs->command($uid,$run['id'],'restore');
+    check(drainIndividual($runs,$uid,$run['id'])['phase']==='restored' && $node->getContent()===$bytes,'conditional restore and status');
 }
 $usage=Server::get(ProviderUsage::class);
 $baseline=$usage->report()['googlebooks']['today'];
@@ -119,7 +129,7 @@ $other=(int)$ids[1];$item=$items->findItem($uid,$other);
 $reset('googlebooks','FixtureOnlyReplacement');$client->responses=[[200,json_encode($volume),[]]];
 $edition=$svc->prepareEditor($uid,$other,'googlebooks','fixtureBulk');
 $svc->saveEditor($uid,$other,$edition['lookup']+['fields'=>['publisher'],'writeFile'=>true],['publisher'=>'Bulk Press'],$item['metadataRevision'],null);
-check($queue->advance() && $queue->recent($uid,$other)[0]['status']==='verified','Google edition saved to file');
+check(drainIndividual($runs,$uid,$runs->latestForBook($uid,$other)['id'])['counts']===['applied'=>1],'Google edition saved to file');
 $node=$home->getById((int)$item['fileId'])[0];
 check(Server::get(\OCA\Library\Metadata\PublicationMetadataService::class)->extract($node)['publisher']==='Bulk Press','Google publisher reopened by scanner');
 // One approval can span HTTP chunks and exceed the legacy five-original limit.
@@ -191,6 +201,19 @@ check(!(int)$db->executeQuery('SELECT COUNT(*) FROM *PREFIX*library_writeback_jo
 $runs->command($uid,$sync,'restore');
 check(($finish('restored')['counts']['restored'] ?? 0)===7,'batch restored');
 foreach (array_slice($payload['rows'],0,7) as $row) check($home->getById($row['file']['id'])[0]->getContent()===$originals[$row['id']],'exact original bytes restored');
+$manual=0;
+foreach ($payload['rows'] as $row) {
+    $id=$row['id'];$item=$items->findItem($uid,$id);
+    if ($item['extension'] !== 'epub') continue;
+    $items->updateItem($uid,$id,['title'=>'Direct title '.$id],$item['metadataRevision']);
+    $revision=$items->findItem($uid,$id)['metadataRevision'];
+    $run=$runs->queueManualEpub($uid,$id,['title'],$revision);
+    check(drainIndividual($runs,$uid,$run)['counts']===['applied'=>1],'individual selected EPUB fields');
+    $same=$runs->queueManualEpub($uid,$id,['title'],$revision);
+    check(drainIndividual($runs,$uid,$same)['counts']===['unchanged'=>1],'unchanged single manual write');
+    $manual++;
+}
+check($manual>=4 && $sidecar->getContent()==='<package><metadata/></package>','manual writes preserve sidecar');
 foreach (['2026-03-08T12:00:00Z'=>23,'2026-11-01T12:00:00Z'=>25] as $at=>$hours) {
     [$start,$end]=ProviderUsage::window('googlebooks',strtotime($at));
     check($end-$start===$hours*3600,'Pacific DST budget window');

@@ -114,6 +114,13 @@ final class EpubMetadataWriter {
                 $nodes=iterator_to_array($xp->query('/opf:package/opf:metadata/dc:'.$local));
                 $before[$field]=array_map(static fn($n)=>$n->textContent,$nodes);
                 $values=$proposed[$field];
+                if ($field === 'subjects' && isset($item['subjectDelta'])) {
+                    $delta = $item['subjectDelta'];
+                    $removed = array_map('mb_strtolower',$delta['remove']);
+                    $values = array_values(array_filter($before[$field],static fn($s)=>!in_array(mb_strtolower($s),$removed,true)));
+                    $add = empty($delta['requireRemoved']) || count($values)<count($before[$field]) ? $delta['add'] : [];
+                    foreach ($add as $s) if (!in_array(mb_strtolower($s),array_map('mb_strtolower',$values),true)) $values[]=$s;
+                }
                 if (in_array($field,['title','language'],true) && (!$values || trim($values[0])==='')) throw new \InvalidArgumentException('required_metadata');
                 if ($field==='title' && count($nodes)>1) throw new ComplexMetadataException($field);
                 if ($field==='identifiers') {

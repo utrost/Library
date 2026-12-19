@@ -471,3 +471,42 @@ foreach (['One.pdf','Two.pdf'] as $name) {
 $collision = advance($jobs->preview($uid, fn()=> $collisionIds, $out['id'], $out['path'], '', '', 'author-title-year'));
 check($collision['counts'] === ['collision'=>2], 'The preview did not catch duplicate generated filenames');
 echo "filing_rename=admission,status,original_opf_undo,stored_template,missing_year,cross_mount,checkpoint,collision\n";
+
+// The filename approval binds the pre-write etag. Only this verified write can advance it.
+$sync=svc(\OCA\Library\Service\FileSyncRuns::class);
+$renameSource=$authorSource->newFolder('Combined changes');
+$combinedBook=$renameSource->newFile('Unsorted.PDF',$pdf);
+svc(LibraryScanner::class)->scan($uid,$authorRoot['id']);
+$renamedId=catalogueId($uid,$combinedBook->getId());
+$items->updateItem($uid,$renamedId,['title'=>'Previous','authors'=>['Jane Austen'],'publicationDate'=>'2020'],$items->findItem($uid,$renamedId)['metadataRevision']);
+$inline=fn(array $draft,string $rule)=>$transfer->inlinePreview($uid,$renamedId,$draft,true,$rule);
+$renameSource->newFile('metadata.opf','<package xmlns="http://www.idpf.org/2007/opf" version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Fixture</dc:title></metadata><manifest/><spine/></package>');
+foreach (['move','collision','external'] as $case) {
+    $draft=['title'=>'Combined '.$case,'publicationDate'=>'2021'];
+    $proposal=$inline($draft,$mode);
+    check($proposal['state']==='ready','combined inline preview '.json_encode($proposal));
+    $before=$items->findItem($uid,$renamedId);
+    $items->updateItem($uid,$renamedId,$draft,$before['metadataRevision']);
+    $after=$items->findItem($uid,$renamedId);
+    $run=bin2hex(random_bytes(16));
+    $sync->queueOrganisation($uid,$run,$renamedId,$before,$after,'title');
+    $job=$jobs->queueInline($uid,$renamedId,[],true,$mode,$proposal['approval'],$run);
+    check($job['status']==='moving','move queued before write');
+    $jobs->background();
+    check($renameSource->nodeExists('Unsorted.PDF'),'filing waits for exact write');
+    for ($i=0;$i<4;$i++) $sync->advance($uid,$run);
+    $result=$sync->detail($uid,$run,1);
+    check($result['counts']===['applied'=>1],'combined write '.json_encode($result));
+    if ($case==='collision') $blocker=$renameSource->newFile(basename($proposal['target']),'Occupied');
+    if ($case==='external') $renameSource->get('Unsorted.PDF')->putContent($pdf);
+    $done=advance($job);
+    if ($case==='move') {
+        check($done['counts']===['moved'=>1],'move after write '.json_encode($done));
+        moved(advance(step($done,'undo',$renamedId)));
+    } else {
+        check(($done['counts']['attention'] ?? 0)===1,'changed or occupied filing target retained '.json_encode($done));
+        check($sync->detail($uid,$run,1)['counts']===['applied'=>1],'filing failure independent of verified file write');
+        if ($case==='collision') { check($blocker->getContent()==='Occupied','collision preserved');$blocker->delete(); }
+    }
+}
+echo "combined_filing=wait,verified_write,move,undo,collision,external_change\n";

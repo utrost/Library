@@ -163,6 +163,7 @@ return [
         ['name' => 'cover#batchrefresh', 'url' => '/bulk/covers/refresh', 'verb' => 'POST'],
         ['name' => 'item_page#sidebar', 'url' => '/items/{itemId}/sidebar', 'verb' => 'GET', 'requirements' => ['itemId' => '[^/]+']],
         ['name' => 'item_page#detailsContext', 'url' => '/items/{itemId}/details-context', 'verb' => 'GET', 'requirements' => ['itemId' => '[^/]+']],
+        ['name'=>'write_back#queue', 'url'=>'/api/writeback/books/{itemId}/queue', 'verb'=>'POST'],
         ['name'=>'write_back#preview', 'url'=>'/api/writeback/books/{itemId}/preview', 'verb'=>'POST'],
         ['name'=>'write_back#jobs', 'url'=>'/api/writeback/jobs', 'verb'=>'POST'],
         ['name'=>'write_back#action', 'url'=>'/api/writeback/{id}', 'verb'=>'POST'],

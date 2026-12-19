@@ -143,7 +143,7 @@ test('two files can use different patterns in one review request @inference @smo
   await attachCheckpoint(page, info, 'mixed-pattern-worklist')
   const posted = page.waitForRequest(request => new URL(request.url()).pathname.endsWith('/inference/batches') && request.method() === 'POST')
   await page.route('**/apps/library/api/inference/batches', route => route.fulfill({ status: 422, json: { error: 'test_review_only' } }))
-  await panel.getByRole('button', { name: 'Review selected changes (2)' }).click()
+  await panel.getByRole('button', { name: 'Apply (2)' }).click()
   const request = await posted
   const body = request.postDataJSON()
   expect(body.proposals).toHaveLength(2)

@@ -27,6 +27,7 @@ $batchSelectionError = !empty($result['batchSelectionError']);
                         <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
                         <input type="hidden" name="bulkEditField" value="<?php p((string)($result['field'] ?? '')); ?>">
                         <input type="hidden" name="bulkEditValue" value="<?php p((string)($result['value'] ?? '')); ?>">
+                        <input type="hidden" name="revisions" value="<?php p(json_encode($result['revisions'] ?? [])); ?>">
                         <input type="hidden" name="confirmBatchMetadataApply" value="APPLY">
                         <?php foreach ($filters as $key => $value): ?>
                             <input type="hidden" name="<?php p((string)$key); ?>" value="<?php p((string)$value); ?>">
