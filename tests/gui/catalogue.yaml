@@ -131,7 +131,7 @@ scripts:
     command: NC_VERSIONS=34.0.4 bash scripts/smoke-shared-lifecycle.sh
 
   author-destination:
-    description: Search after three letters, select or explicitly create a destination, review and cancel without moving books; repeat on mobile.
+    description: Search after three letters, select or explicitly create a destination, then cancel before Apply without moving books. Repeat on mobile.
     tags: [authors, smoke, mobile]
     file: tests/gui/details/author-destination.spec.ts
     command: npm run test:gui -- tests/gui/details/author-destination.spec.ts

@@ -236,9 +236,14 @@ async function previewAssignment() {
   catch (e) { error.value = e.message } finally { busy.value = false }
 }
 async function applyAssignment() {
+  if (busy.value || !target.value || !data.value?.canEdit) return
+  const assignment = { target: Number(target.value), items: [...selected.value] }
+  if (assignment.items.length && !review.value) return
+  const source = `/${id.value}`
   busy.value = true; error.value = ''
   try {
-    const result = await request(`/${id.value}/assign`, { target: Number(target.value), items: selected.value, token: review.value.token })
+    const { token } = assignment.items.length ? review.value : await request(source + '/preview', assignment)
+    const result = await request(source + '/assign', { ...assignment, token })
     notice.value = result.queued ? t('library', 'Author change queued. The books will update together when the background job finishes.') : t('library', 'Author assignments saved. Original credits are preserved. Undo is available in Recent changes.')
     cancelAssignment()
     await load(page.value)
@@ -358,10 +363,15 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', refreshLink
             <button :disabled="busy" @click="createTarget">{{ t('library', 'Create new author') }}</button>
           </div>
         </div>
-        <div><button :disabled="busy || !target" @click="previewAssignment">{{ t('library', 'Review change') }}</button> <button :disabled="busy" @click="cancelAssignment">{{ t('library', 'Cancel') }}</button></div>
+        <p v-if="!selected.length && target">{{ n('library', '%n book', '%n books', data.bookCount) }} · {{ t('library', 'Merge these authors. Future imports of the old name will use the destination author.') }}</p>
+        <div>
+          <button v-if="selected.length" :disabled="busy || !target || !data.canEdit" @click="previewAssignment">{{ t('library', 'Review change') }}</button>
+          <button v-else class="primary" :disabled="busy || !target || !data.canEdit" @click="applyAssignment">{{ t('library', 'Apply') }}</button>
+          <button :disabled="busy" @click="cancelAssignment">{{ t('library', 'Cancel') }}</button>
+        </div>
         <section v-if="review" class="author-review" :aria-label="t('library', 'Review change')">
           <h2>{{ review.source }} → {{ review.target }}</h2>
-          <p>{{ review.merge ? t('library', 'Merge these authors. Future imports of the old name will use the destination author.') : t('library', 'Reassign these books. Both author records remain available.') }}</p>
+          <p>{{ t('library', 'Reassign these books. Both author records remain available.') }}</p>
           <p>{{ n('library', '%n book', '%n books', review.bookCount) }}</p>
           <p v-if="review.queued">{{ t('library', 'The first 20 books are shown. This change will run in the background.') }}</p>
           <ul><li v-for="book in review.books" :key="book.id">{{ book.title }} — {{ t('library', 'Original credit: {credit}', { credit: book.credit || '—' }) }}</li></ul>
