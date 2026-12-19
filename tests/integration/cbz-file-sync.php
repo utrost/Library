@@ -5,6 +5,7 @@ if (getenv('LIBRARY_DISPOSABLE_FIXTURE') !== '1') exit(2);
 require '/var/www/html/lib/base.php';
 
 use OCA\Library\Service\{FileSyncDocuments,FileSyncRuns,ItemService,LibraryScanner,RootService,WriteBackService};
+use OCA\Library\WriteBack\FileWriteOperation;
 use OCP\{IDBConnection,Server};
 use OCP\Files\IRootFolder;
 
@@ -54,7 +55,7 @@ foreach ([false, true] as $hasXml) {
         $row = json_decode($db->executeQuery('SELECT payload FROM *PREFIX*library_file_sync_rows WHERE run_id=? AND item_id=?',[$run,$id])->fetchOne(),true,64,JSON_THROW_ON_ERROR);
         [$item,$targets] = (new ReflectionMethod($docs,'layout'))->invoke($docs,$uid,$id);
         $receipt = substr(hash('sha256',$run.':'.$id.':cbz'),0,32);
-        (new ReflectionMethod($docs,'stage'))->invoke($docs,$uid,$id,$item,$targets['cbz'],'cbz',$row['values'],$receipt,$row['destinations']['cbz'],$run);
+        (new ReflectionMethod($docs,'stage'))->invoke($docs,$uid,$id,$item,$targets['cbz'],'cbz',$row['values'],$receipt,$row['destinations']['cbz'],$run,null,null,FileWriteOperation::Metadata);
         Server::get(WriteBackService::class)->apply($uid,$receipt,false,true);
         $db->executeStatement("UPDATE *PREFIX*library_writeback_jobs SET status='writing' WHERE user_id=? AND id=?",[$uid,$receipt]);
     }
@@ -100,4 +101,4 @@ verify($file->getContent() === $comicBytes && str_contains($side->getContent(), 
 $runs->command($uid, $run, 'restore');
 verify((advance($runs, $uid, $run)['counts']['restored'] ?? 0) === 1 && $side->getContent() === $opf, 'Comic OPF restored byte for byte');
 
-echo "CBZ preview, apply, interrupted write, restore and stale source passed\n";
+echo "CBZ preview, apply, interrupted write, restore, stale source and OPF subject write passed\n";
