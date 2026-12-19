@@ -41,7 +41,7 @@ def test_subjects_classifications_are_visible_editable_filterable_and_not_genres
     vue = (ROOT / "src" / "App.vue").read_text()
     packaged_css = (ROOT / "css" / "style.css").read_text()
 
-    assert "'subject' => \\OCA\\Library\\Service\\SubjectTopics::label($this->request->getParam('subject', ''))" in page
+    assert "'subject' => \\OCA\\Library\\Service\\SubjectTopics::label($this->request->getParam('subject', ''), multiline: true)" in page
     assert "getParam('genre'" not in page
     assert "'classification' => trim((string)$this->request->getParam('classification', ''))" in page
     assert "'subjects'" in page
