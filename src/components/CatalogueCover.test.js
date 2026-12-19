@@ -22,3 +22,10 @@ it('waits for the viewport, disconnects, and resets after replacing a cover', as
   expect(wrapper.find('.library-cover-fallback').exists()).toBe(true)
   wrapper.unmount(); expect(disconnected).toBeGreaterThanOrEqual(2)
 })
+
+it('starts the first gallery thumbnail before intersection delivery', () => {
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  const wrapper = mount(CatalogueCover, { props: { src: '/first-cover', priority: true } })
+  expect(wrapper.get('img').attributes()).toMatchObject({ src: '/first-cover', loading: 'eager', fetchpriority: 'high' })
+  wrapper.unmount()
+})
