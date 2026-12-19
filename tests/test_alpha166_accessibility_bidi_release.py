@@ -35,8 +35,8 @@ def test_vue_has_field_specific_bidi_and_semantic_names_without_controls():
 def test_every_review_rediscover_and_sidebar_value_has_field_level_isolation_and_valid_names():
     app = read("src/App.vue")
     assert ":aria-describedby=\"sidebarIsMobile && selectedDrawerItem ? 'library-detail-drawer-keyboard-hint' : undefined\"" in app
-    assert ':aria-labelledby="\'library-detail-drawer-cover-label library-detail-drawer-heading\'"' in app
-    assert 'id="library-detail-drawer-cover-label"' in app
+    assert 'class="library-detail-drawer-cover-button library-cover-enlarge" aria-haspopup="dialog"' in app
+    assert "t('library', 'Enlarge cover for {title}', { title: selectedDrawerItem.title })" in app
     for value in [
         "metadataReviewWorkbench.item.title", "metadataReviewWorkbench.item.cachedPath",
         "field.currentValue", "field.scannerCandidate", "field.pathTemplateCandidate",
