@@ -10,6 +10,7 @@ OC.L10N.register(
         "Review the catalogue changes first. You can compare and update supported files after applying them.": "راجع تغييرات الفهرس أولًا. بعد تطبيقها يمكنك مقارنة الملفات المدعومة وتحديثها.",
         "Review subject changes in files": "مراجعة تغييرات المواضيع في الملفات",
         "Could not prepare the file comparison. Try again.": "تعذّر إعداد مقارنة الملفات. حاول مجددًا.",
+        "Preview Surname, Given name - Title (Year)": "معاينة اسم العائلة، الاسم الأول - العنوان (السنة)",
         "Also rename the file": "إعادة تسمية الملف أيضًا",
         "Also update the folder and filename": "تحديث المجلد واسم الملف أيضًا",
         "Use shelf rule": "استخدام قاعدة الرف",
