@@ -10,6 +10,7 @@ const out = createEvidenceDirectory('library-author-assignments')
 
 const docker = args => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
 for (const file of ['author_directory_fixture', 'author_assignment_integration']) docker(['cp', `tests/php/${file}.php`, `${container}:/tmp/${file}.php`])
+docker(['exec', container, 'chmod', '0644', '/tmp/author_directory_fixture.php', '/tmp/author_assignment_integration.php'])
 const fixture = action => JSON.parse(docker(['exec', '-u', 'www-data', container, 'php', '/tmp/author_directory_fixture.php', action]))
 let browser
 const results = []
@@ -36,11 +37,15 @@ try {
       if (mode === 'reassign') await panel.locator('.author-books input[type=checkbox]').last().check()
       await panel.locator('#target-search').fill('Doe,')
       await panel.getByRole('option').filter({ hasText: `#${state.target}` }).click()
-      await panel.getByRole('button', { name: 'Review change', exact: true }).click()
-      await expect(panel.locator('.author-review li')).toHaveCount(mode === 'merge' ? 2 : 1)
-      await page.screenshot({ path: `${out}/${engine}-${mode}-preview.png`, animations: 'disabled' })
+      if (mode === 'reassign') {
+        await panel.getByRole('button', { name: 'Review change', exact: true }).click()
+        await expect(panel.locator('.author-review li')).toHaveCount(1)
+      } else {
+        await expect(panel.getByRole('button', { name: 'Review change', exact: true })).toHaveCount(0)
+      }
+      await page.screenshot({ path: `${out}/${engine}-${mode}.png`, animations: 'disabled' })
       const responsePromise = page.waitForResponse(r => r.url().endsWith(`/authors/${state.source}/assign`) && r.request().method() === 'POST')
-      await panel.getByRole('button', { name: 'Confirm author change', exact: true }).click()
+      await panel.getByRole('button', { name: mode === 'merge' ? 'Apply' : 'Confirm author change', exact: true }).click()
       const response = await responsePromise
       assert.equal(response.status(), 200)
       const operation = await response.json()

@@ -870,7 +870,7 @@ For a reviewed format conversion on an owned CBR, open **Book details → More a
 1. Open the source author and choose **More actions → Merge or reassign**.
 2. Leave books unselected to merge the whole author. To move only particular credits, select those books. Selection is limited to the displayed page and resets on pagination.
 3. Type at least three letters into **Destination author**. Suggestions appear automatically; click a name or use the arrow keys and Enter. When no eligible author matches, choose **Create new author** to create and select one explicitly. Search failures never offer creation. Changing the text clears the previous selection and review.
-4. Choose **Review change**, check the titles and original credits, then **Confirm author change**. Creating an author alone does not move books. Cancel leaves any newly created unused author available for later use.
+4. For a whole-author merge, check the destination and book count, then choose **Apply**. For individual books, choose **Review change**, check the titles and original credits, then choose **Confirm author change**. Creating an author alone does not move books. Cancel leaves any newly created unused author available for later use.
 
 The destination retains its preferred name. A merge retires the source identity and routes later imports of that spelling to the destination. A reassignment keeps both identities. When a book credits both merged names, the earliest position is retained and the original book metadata remains intact.
 
