@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace OCA\Library\Service;
 
-use OCA\Library\WriteBack\EpubMetadataWriter;
+use OCA\Library\WriteBack\{EpubMetadataWriter,FileWriteOperation};
 use OCP\IDBConnection;
 use OCP\Lock\ILockingProvider;
 
@@ -39,7 +39,7 @@ final class FileSyncRuns {
                 if ($chosen) yield $item=>$chosen;
             }
         })();
-        return $this->freeze($uid,$selection,'previewing',empty($input['convertCbr']));
+        return $this->freeze($uid,$selection,'previewing',FileWriteOperation::forRequest($input));
     }
 
     public function syncManualEdits(string $uid, array $filters, mixed $ids): string {
@@ -91,7 +91,7 @@ final class FileSyncRuns {
             $format = isset($row['destinations']['cbr']) ? 'cbr' : 'cbz';
             $previous = $row['destinations'][$format] ?? null;
             if (!$previous || !isset($row['values']['authors'])) throw new \DomainException('invalid_credit_roles');
-            $review = $this->documents->inspect($uid,$item,$row['fields'],isset($row['source']) ? $row : null,$roles,!empty($previous['directRar']));
+            $review = $this->documents->inspect($uid,$item,$row['fields'],isset($row['source']) ? $row : null,$roles,FileWriteOperation::fromDestination($format,$previous));
             if ($review['revision'] !== $row['revision'] || $previous['hash'] !== $review['destinations'][$format]['hash']
                 || $previous['fileId'] !== $review['destinations'][$format]['fileId'] || $previous['etag'] !== $review['destinations'][$format]['etag']) throw new \DomainException('source_changed');
             $row = array_replace($row,$review,['creditRoles'=>$roles]);
@@ -122,6 +122,7 @@ final class FileSyncRuns {
                     $baseline = $previous['editBaseline'] + $edit['editBaseline'];
                     $values = array_replace($previous['values'], $edit['values']);
                     $values = array_filter($values, static fn (array $value, string $field): bool => $value !== $baseline[$field], ARRAY_FILTER_USE_BOTH);
+                    $edit['operation'] = FileWriteOperation::fromRun($previous)->value;
                     $edit['fields'] = array_keys($values);
                     $edit['values'] = $values;
                     $edit['editBaseline'] = array_intersect_key($baseline, $values);
@@ -154,22 +155,22 @@ final class FileSyncRuns {
             try {
                 while ($row=$rows->fetchAssociative()) {
                     $previous=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
-                    yield (int)$row['item_id']=>['fields'=>$previous['fields'],'directRar'=>!empty($previous['directRar'])];
+                    yield (int)$row['item_id']=>['fields'=>$previous['fields'],'operation'=>FileWriteOperation::fromRun($previous)->value];
                 }
             } finally { $rows->closeCursor(); }
         })();
         return $this->freeze($uid,$selection);
     }
 
-    private function freeze(string $uid,iterable $selection,string $phase = 'previewing',bool $directRar=true): string {
+    private function freeze(string $uid,iterable $selection,string $phase = 'previewing',FileWriteOperation $operation=FileWriteOperation::UpdateRar): string {
         $id=$this->newRunId();
         $this->db->beginTransaction();
         try {
             $this->db->executeStatement('INSERT INTO '.self::RUN.' (id,user_id,phase,created_at,paused,reason) VALUES (?,?,?,?,0,?)',[$id,$uid,$phase,time(),'']);
             $chunk=[];$seed=0;
             foreach ($selection as $item=>$chosen) {
-                $chunk[]=is_array($chosen) && array_key_exists('directRar',$chosen)
-                    ? [$item,$chosen['fields'],$chosen['directRar']] : [$item,$chosen,$directRar];
+                $chunk[]=is_array($chosen) && array_key_exists('operation',$chosen)
+                    ? [$item,$chosen['fields'],$chosen['operation']] : [$item,$chosen,$operation->value];
                 if (count($chunk)===100) { $this->insert($id,--$seed,'seed',$chunk);$chunk=[]; }
             }
             if ($chunk) $this->insert($id,--$seed,'seed',$chunk);
@@ -240,7 +241,7 @@ final class FileSyncRuns {
             foreach ($visible ? ($d['destinations']??[]) : [] as $format=>$part) {
                 $receipt=$this->documents->destinationState($uid,$id,$item,$format,$part['fileId']);
                 if ($receipt===null) continue;
-                $conversion = $format === 'cbr' && empty($part['directRar']);
+                $conversion = FileWriteOperation::fromDestination($format,$part) === FileWriteOperation::ConvertToCbz;
                 $parts[]=$receipt+['format'=>$format,'selected'=>!isset($d['approvedFormats']) || in_array($format,$d['approvedFormats'],true),'conversion'=>$conversion,'differs'=>$conversion || $part['review']['before']!==$part['review']['after'],'needsRoles'=>!empty($part['review']['needsRoles']),'name'=>$part['name'],'before'=>$part['review']['before'],'after'=>$part['review']['after']];
             }
             $view[]=['item'=>$item,'name'=>$visible ? ($d['name']??$visible['title']) : '', 'status'=>$row['status'],
@@ -296,7 +297,7 @@ final class FileSyncRuns {
             $data = json_decode($json, true, 64, JSON_THROW_ON_ERROR);
             foreach (array_keys($formats) as $format) {
                 $part = $data['destinations'][$format] ?? null;
-                if (!$part || !empty($part['review']['needsRoles']) || (($format !== 'cbr' || !empty($part['directRar'])) && $part['review']['before'] === $part['review']['after'])) throw new \DomainException('invalid_destination');
+                if (!$part || !empty($part['review']['needsRoles']) || (FileWriteOperation::fromDestination($format,$part) !== FileWriteOperation::ConvertToCbz && $part['review']['before'] === $part['review']['after'])) throw new \DomainException('invalid_destination');
             }
             $data['approvedFormats'] = array_keys($formats);
             $this->save($id, $item, 'pending', $data);
@@ -330,7 +331,7 @@ final class FileSyncRuns {
                         foreach (json_decode($seed['payload'],true,64,JSON_THROW_ON_ERROR) as $seedRow) {
                             [$item,$fields] = $seedRow;
                             $initial = match ($fields) { null => 'fields_needed', [] => 'unsupported', default => 'queued' };
-                            $this->insert($id,$item,$initial,['directRar'=>$seedRow[2] ?? false,'fields'=>$fields, 'reason'=>$fields === [] ? 'no_writable_edits' : '']);
+                            $this->insert($id,$item,$initial,['operation'=>FileWriteOperation::fromSeed($seedRow)->value,'fields'=>$fields, 'reason'=>$fields === [] ? 'no_writable_edits' : '']);
                         }
                         $this->db->executeStatement('DELETE FROM '.self::ROW.' WHERE run_id=? AND item_id=?',[$id,$seed['item_id']]);
                         $this->db->commit();
@@ -351,7 +352,7 @@ final class FileSyncRuns {
         $item=(int)$row['item_id'];$data=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
         try {
             if ($phase==='previewing' || $phase==='manual_compare' || $edit) {
-                $data = array_replace($data, $this->documents->inspect($uid, $item, $data['fields'], $edit ? $data : null,null,!empty($data['directRar'])));
+                $data = array_replace($data, $this->documents->inspect($uid, $item, $data['fields'], $edit ? $data : null,null,FileWriteOperation::fromRun($data)));
                 $status=$data['status'];
                 if ($phase === 'manual_compare' && $status === 'ready') $status = 'pending';
                 if (!$edit) $this->db->executeStatement('UPDATE '.self::ROW.' SET backup_bytes=?,stage_bytes=? WHERE run_id=? AND item_id=?',[$data['bytes'],$data['stagingBytes'],$id,$item]);
