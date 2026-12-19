@@ -142,9 +142,11 @@ function scheduleTaskPoll() {
 async function pollTasks() {
   taskTimer = null
   try {
-    const activeBefore = tasks.value.some(task => task.status === 'queued' || task.status === 'running')
+    const pending = new Set(tasks.value.filter(task => task.status === 'queued' || task.status === 'running').map(task => task.id))
     tasks.value = await request('/tasks')
-    if (activeBefore && !tasks.value.some(task => task.status === 'queued' || task.status === 'running')) {
+    const finished = tasks.value.find(task => pending.has(task.id) && task.status === 'completed' && task.action === 'merge')
+    if (finished) { renameSelection.value = null; savedOperation.value = finished.operation_id }
+    if (pending.size && !tasks.value.some(task => task.status === 'queued' || task.status === 'running')) {
       auxiliaryLoaded = false
       await load(page.value)
       return
@@ -254,7 +256,7 @@ async function applyAssignment() {
 }
 async function undo(operation) {
   busy.value = true; error.value = ''
-  try { const result = await request(`/history/${operation.id}/undo`, {}); notice.value = result.queued ? t('library', 'Author undo queued. The books will update together when the background job finishes.') : t('library', 'Author change undone.'); await load(page.value) }
+  try { const result = await request(`/history/${operation.id}/undo`, {}); if (savedOperation.value === operation.id) savedOperation.value = null; notice.value = result.queued ? t('library', 'Author undo queued. The books will update together when the background job finishes.') : t('library', 'Author change undone.'); await load(page.value) }
   catch (e) { error.value = e.message } finally { busy.value = false }
 }
 async function cancelTask(task) {
