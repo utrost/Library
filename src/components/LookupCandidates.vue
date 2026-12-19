@@ -10,6 +10,7 @@ const props = defineProps({
   bookIsbns: { type: Array, default: () => [] },
   results: { type: Array, default: () => [] },
   editionPage: { type: Object, default: null },
+  comparisonError: { type: Object, default: null },
   disabled: { type: Boolean, default: false },
   compareLabel: { type: String, default: '' },
 })
@@ -23,6 +24,15 @@ watch(() => props.editionPage ? `${props.editionPage.workId}:${props.editionPage
   const restoreRequestFocus = page && requestedFocus === page && document.activeElement === document.body
   if (page) requestedFocus = ''
   if (page && (browsingHere || restoreRequestFocus)) { await nextTick(); pageHeading.value?.focus({ preventScroll: true }) }
+})
+watch(() => props.comparisonError, async failure => {
+  if (!failure) return
+  const active = document.activeElement
+  if (active !== document.body && !candidateRoot.value?.contains(active)) return
+  await nextTick()
+  if (props.comparisonError === failure) {
+    candidateRoot.value?.querySelector('.library-lookup-compare-error')?.scrollIntoView?.({ block: 'nearest' })
+  }
 })
 function evidence(candidate) {
   return [candidate.authors?.join(', '), candidate.publisher, candidate.year, candidate.format,
@@ -78,6 +88,7 @@ function browse(workId, offset = 0) { requestedFocus = candidateRoot.value?.cont
           <button type="button" class="button secondary" :disabled="disabled" :aria-label="`${compareLabel || t('library', 'Review this edition')} ${candidate.editionId}: ${candidate.title}`" @click="emit('choose', candidate)">{{ compareLabel || t('library', 'Review this edition') }}</button>
           <button v-if="candidate.workId && !results.slice(0, index).some(row => row.workId === candidate.workId)" type="button" class="button secondary" :disabled="disabled" :aria-label="`${t('library', 'Other editions')}: ${candidate.title}`" @click="browse(candidate.workId)">{{ t('library', 'Other editions') }}</button>
         </div>
+        <p v-if="comparisonError?.candidate === candidate" role="alert" class="library-lookup-compare-error">{{ comparisonError.message }}</p>
       </li>
     </ul>
     <section v-if="editionPage" class="library-lookup-edition-page" :aria-label="t('library', 'Other editions')">
@@ -98,6 +109,7 @@ function browse(workId, offset = 0) { requestedFocus = candidateRoot.value?.cont
             <a :href="candidate.url" target="_blank" rel="noopener noreferrer">{{ t('library', 'Provider source') }}</a>
             <button type="button" class="button secondary" :disabled="disabled" :aria-label="`${compareLabel || t('library', 'Review this edition')} ${candidate.editionId}: ${candidate.title}`" @click="emit('choose', candidate)">{{ compareLabel || t('library', 'Review this edition') }}</button>
           </div>
+          <p v-if="comparisonError?.candidate === candidate" role="alert" class="library-lookup-compare-error">{{ comparisonError.message }}</p>
         </li>
       </ul>
       <nav class="library-lookup-candidate-actions" :aria-label="t('library', 'Edition pages')">
@@ -114,6 +126,7 @@ function browse(workId, offset = 0) { requestedFocus = candidateRoot.value?.cont
 .library-lookup-candidates, .library-lookup-candidates ul, .library-lookup-candidates li, .library-lookup-edition-page { display: grid; gap: .5rem; min-width: 0; }
 .library-lookup-candidates ul { list-style: none; margin: 0; padding: 0; }
 .library-lookup-candidates li { padding: .75rem 0; border-bottom: 1px solid var(--color-border); overflow-wrap: anywhere; }
+.library-lookup-compare-error { color: var(--color-error-text); }
 .library-lookup-candidates span:empty { display: none; }
 .library-lookup-candidates p, .library-lookup-candidates h4 { margin: 0; }
 .library-lookup-candidate-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }

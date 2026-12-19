@@ -55,6 +55,7 @@ const author = ref('')
 const unknownAuthorLabels = ['unknown', 'unbekannt', t('library', 'Unknown').toLowerCase()]
 const busy = ref(false)
 const error = ref('')
+const comparisonError = ref(null)
 const results = ref([])
 const searched = ref(false)
 const edition = ref(null)
@@ -100,6 +101,7 @@ watch(() => [props.draft.title, props.draft.authorLinks?.[0]?.name, props.draft.
 watch(() => [props.item.id, props.item.metadataRevision], ([id], [previousId] = []) => {
   cancelRequest()
   error.value = ''
+  comparisonError.value = null
   selectedFields.value = []
   if (id !== previousId) queryEdited.value = false
   if (!queryEdited.value) seedQuery()
@@ -113,6 +115,7 @@ watch(() => [props.item.id, props.item.metadataRevision], ([id], [previousId] = 
 watch(provider, () => {
   cancelRequest()
   error.value = ''
+  comparisonError.value = null
   results.value = []
   editionPage.value = null
   edition.value = null
@@ -154,6 +157,7 @@ async function search() {
   activity.value = 'search'
   busy.value = true
   error.value = ''
+  comparisonError.value = null
   results.value = []
   editionPage.value = null
   edition.value = null
@@ -183,6 +187,7 @@ async function browseEditions(values) {
   activity.value = 'editions'
   busy.value = true
   error.value = ''
+  comparisonError.value = null
   edition.value = null
   selectedFields.value = []
   requestController = new AbortController()
@@ -198,6 +203,7 @@ async function choose(candidate) {
   const current = ++generation
   busy.value = true
   error.value = ''
+  comparisonError.value = null
   edition.value = null
   selectedFields.value = []
   requestController = new AbortController()
@@ -211,7 +217,11 @@ async function choose(candidate) {
     if (current === generation && (active === document.body || panel.value?.contains(active))) {
       reviewHeading.value?.focus()
     }
-  } catch (cause) { if (current === generation && cause.name !== 'AbortError') error.value = cause.message }
+  } catch (cause) {
+    if (current === generation && cause.name !== 'AbortError') {
+      comparisonError.value = { candidate, message: cause.message }
+    }
+  }
   finally { if (current === generation) { busy.value = false; requestController = null } }
 }
 function display(value) { return Array.isArray(value) ? value.join('\n') : String(value ?? '') }
@@ -284,7 +294,7 @@ function stage(save = false) {
         <p v-if="error" role="alert" class="library-full-details-error">{{ error }}</p>
         <p v-if="searched && !results.length" role="status">{{ t('library', 'No matching editions found. Try the title and author search or edit the book directly.') }}</p>
         <p v-if="searched && results.length && !busy && !edition" role="status">{{ n('library', '%n matching edition found. Choose one to compare.', '%n matching editions found. Choose one to compare.', results.length) }}</p>
-        <LookupCandidates v-if="results.length" :results="results" :book-languages="draft.language" :book-isbns="(draft.identifiers || []).filter(id => id.scheme === 'isbn').map(id => id.displayValue)" :edition-page="editionPage" :disabled="busy || disabled || staged" :compare-label="t('library', 'Compare edition')" @choose="choose" @editions="browseEditions" />
+        <LookupCandidates v-if="results.length" :results="results" :book-languages="draft.language" :book-isbns="(draft.identifiers || []).filter(id => id.scheme === 'isbn').map(id => id.displayValue)" :edition-page="editionPage" :comparison-error="comparisonError" :disabled="busy || disabled || staged" :compare-label="t('library', 'Compare edition')" @choose="choose" @editions="browseEditions" />
         <div v-if="edition" class="library-metadata-lookup-review">
           <h3 ref="reviewHeading" tabindex="-1">{{ t('library', 'Selected edition') }} · {{ edition.editionId }}</h3>
           <p>{{ t('library', 'Choose which details to keep from this edition.') }} <a :href="edition.url" target="_blank" rel="noopener noreferrer">{{ t('library', 'View source at {provider}', { provider: providerName }) }}</a></p>
