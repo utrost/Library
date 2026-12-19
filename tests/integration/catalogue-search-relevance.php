@@ -107,6 +107,24 @@ if (($argv[1] ?? '') === 'verify-cutoff') {
     if ($complete['total'] !== 104 || $complete['hasNext'] || count($complete['items']) !== 104) {
         throw new RuntimeException('An incomplete title window replaced the complete catalogue result');
     }
+    // A rebuild can leave the earliest literal match without postings. An
+    // independent exact/curated-name match must still retain its true rank.
+    $db = Server::get(\OCP\IDBConnection::class);
+    $db->beginTransaction();
+    try {
+        $id = $db->executeQuery('SELECT id FROM *PREFIX*library_items WHERE user_id=? AND title=?',
+            [$uid, 'Cutoff Atlas 001'])->fetchOne();
+        $db->executeStatement('DELETE FROM *PREFIX*library_item_search_grams WHERE user_id=? AND item_id=?', [$uid, $id]);
+        $filters = ['q' => 'Cutoff', 'sort' => 'relevance', 'format' => 'pdf'];
+        $page = ['page' => 1, 'limit' => 10];
+        $complete = $items->queryCatalogue($uid, $filters, $page, false);
+        $fast = $items->queryCatalogue($uid, $filters, $page + ['deferTotal' => true], false);
+        if (array_column($complete['items'], 'id') !== array_column($fast['items'], 'id') || !$fast['hasNext']) {
+            throw new RuntimeException('Partial search postings changed the first page');
+        }
+    } finally {
+        $db->rollBack();
+    }
     echo "Bounded counts verified at 100 and 101 matches.\n";
     exit;
 }
