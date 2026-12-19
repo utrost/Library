@@ -36,10 +36,10 @@ finally:
     fixture('race-limit', 'clear')
 PY
 fixture_ids="$(fixture)"
-read -r PW_COMIC_VINE_ITEM PW_LOOKUP_EPUB_ITEM PW_COMIC_VINE_APPLY_CHROMIUM PW_COMIC_VINE_APPLY_FIREFOX <<< "$fixture_ids"
+read -r PW_COMIC_VINE_ITEM PW_LOOKUP_EPUB_ITEM PW_COMIC_VINE_APPLY_CHROMIUM PW_COMIC_VINE_APPLY_FIREFOX PW_LOOKUP_EPUB_FIREFOX <<< "$fixture_ids"
 [[ "$PW_COMIC_VINE_ITEM" =~ ^[1-9][0-9]*$ ]]
 [[ "$PW_LOOKUP_EPUB_ITEM" =~ ^[1-9][0-9]*$ ]]
-export PW_COMIC_VINE_ITEM PW_LOOKUP_EPUB_ITEM PW_COMIC_VINE_APPLY_CHROMIUM PW_COMIC_VINE_APPLY_FIREFOX
+export PW_COMIC_VINE_ITEM PW_LOOKUP_EPUB_ITEM PW_COMIC_VINE_APPLY_CHROMIUM PW_COMIC_VINE_APPLY_FIREFOX PW_LOOKUP_EPUB_FIREFOX
 before="$(fixture snapshot "$PW_COMIC_VINE_ITEM")"
 [[ "$before" =~ ^[0-9a-f]{64}$ ]]
 npx playwright test tests/gui/integrations/comic-vine.spec.ts --project=desktop-chromium --project=desktop-firefox --grep-invert @comic-vine-apply
@@ -47,5 +47,8 @@ after="$(fixture snapshot "$PW_COMIC_VINE_ITEM")"
 [[ "$before" == "$after" ]]
 echo "Comic Vine account, quota and source comparison fixtures passed"
 echo "Catalogue, provider receipts, exports and source CBZ unchanged"
+docker exec -u www-data "$container" php occ background-job:worker --interval 1 --stop_after 90s 'OCA\Library\BackgroundJob\QueuedWorkerJob' >"$LIBRARY_LISTS_WORK_DIR/inline-filing-worker.log" 2>&1 &
+worker=$!
 npx playwright test tests/gui/integrations/comic-vine.spec.ts --project=desktop-chromium --project=desktop-firefox --grep @comic-vine-apply
+wait "$worker"
 fixture verify-apply "$PW_COMIC_VINE_APPLY_CHROMIUM" "$PW_COMIC_VINE_APPLY_FIREFOX"

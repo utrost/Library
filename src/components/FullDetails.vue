@@ -1,5 +1,5 @@
 <script setup>
-import RefileAuthorChange from './RefileAuthorChange.vue'
+import InlineFileChange from './InlineFileChange.vue'
 import SyncEditedBooks from './SyncEditedBooks.vue'
 import { fileSaveFeedback } from '../file-save-feedback.js'
 import { pickerIndex } from '../picker-keyboard.js'
@@ -95,7 +95,10 @@ const loading = ref(true)
 const busy = ref(false)
 const error = ref('')
 const feedback = ref('')
-const refileSelection = ref(null)
+const fileChange = ref(null)
+const filingJob = ref(null)
+const filingSelection = computed(() => item.value && draft.authorLinks ? metadataFilingSelection(item.value, draft) : null)
+const fileChangeBlocked = computed(() => fileChange.value && !['ready','already'].includes(fileChange.value.state))
 const tagName = ref('')
 const commentMessage = ref('')
 const coverFile = ref(null)
@@ -637,7 +640,7 @@ async function stageLookup(fields, approval, save = false) {
   applyLookupFields(draft, fields, Boolean(approval.comicVineToken))
   feedback.value = t('library', 'Suggested details staged. Review them and save your book changes.')
   await openEditor(false)
-  if (saveNow && document.getElementById('library-full-details-metadata-form')?.reportValidity()) {
+  if (saveNow && !filingSelection.value && document.getElementById('library-full-details-metadata-form')?.reportValidity()) {
     await saveMetadata()
   }
 }
@@ -737,6 +740,11 @@ function openSyncRun(id) {
 async function saveMetadata(intent = 'catalogue') {
   if (busy.value || needsReload.value || !item.value) return
   const body = metadataSaveBody({ requestToken: props.requestToken, item: item.value, draft, original: originalDraft(), approval: lookupApproval.value, intent })
+  if (fileChangeBlocked.value) return
+  if (fileChange.value?.state === 'ready') {
+    body.set('fileChangeApproval', fileChange.value.approval)
+    body.set('fileChangeRule', fileChange.value.mode)
+  }
   busy.value = true
   error.value = ''
   feedback.value = ''
@@ -744,7 +752,7 @@ async function saveMetadata(intent = 'catalogue') {
     const response = await fetch(item.value.updateUrl, { method: 'POST', body, credentials: 'same-origin' })
     const result = await response.json()
     if (!response.ok || !result.saved) throw new Error(result.error || t('library', 'Metadata was not saved.'))
-    refileSelection.value = metadataFilingSelection(item.value, draft)
+    if (result.filingJob) filingJob.value = result.filingJob
     // The mutation is committed even if the follow-up read fails. Re-enable
     // writes only after the current revision has been fetched.
     markSaved()
@@ -755,6 +763,7 @@ async function saveMetadata(intent = 'catalogue') {
     } else {
       feedback.value = t('library', 'Book details saved')
     }
+    if (result.filingError) error.value = t('library', 'Book details saved. The file change could not be queued.')
     if (intent === 'review' && result.reviewRevision !== item.value.reviewRevision)
       throw new Error(t('library', 'The book changed. Review its current details before continuing.'))
     return result.reviewRevision
@@ -868,7 +877,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
     <p v-if="loading" role="status">{{ t('library', 'Loading publication details…') }}</p>
     <p v-if="error" role="alert" class="library-full-details-error">{{ error }} <button v-if="!item" type="button" class="button secondary" @click="load">{{ t('library', 'Retry') }}</button></p>
     <p v-if="feedback" role="status" class="library-full-details-feedback">{{ feedback }}</p>
-    <RefileAuthorChange v-if="refileSelection && refileSelection.ids[0] === item?.id" :selection="refileSelection" :request-token="requestToken" :disabled="busy || dirty || needsReload" />
+
     <p v-if="item?.markedForDeletionAt" role="status" class="library-full-details-feedback">{{ t('library', 'Marked for deletion in Library. The file remains in Nextcloud Files.') }} <button type="button" class="button secondary" :disabled="busy" @click="markBookForDeletion(false)">{{ t('library', 'Undo mark') }}</button></p>
     <template v-if="item && context">
       <header class="library-full-details-hero" :class="{ 'is-editing': editingDetails }" :inert="editorBlocked">
@@ -991,13 +1000,15 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
       :catalogue-url="catalogueUrl" :request-token="requestToken" :revision="item.metadataRevision" :disabled="busy || dirty" />
 
 
+      <InlineFileChange :key="item.id" v-model="fileChange" :item="item" :draft="draft" :selection="dirty ? filingSelection : null"
+        :job="filingJob?.rows?.[0]?.id === item.id ? filingJob : null" :disabled="editorBusy" :request-token="requestToken" />
       <div v-if="dirty || incoming || needsReload" class="library-full-details-savebar" role="group" :aria-label="t('library', 'Book changes')">
         <span v-if="dirty" role="status">{{ t('library', 'Unsaved book changes') }}</span>
         <div class="library-full-details-savebar-actions">
           <button v-if="needsReload" type="button" class="button secondary" :disabled="busy" @click="retryDetails">{{ t('library', 'Retry') }}</button>
           <button v-if="dirty" type="button" class="button secondary" :disabled="editorBusy" @click="discardBookChanges">{{ t('library', 'Discard changes') }}</button>
-          <button v-if="dirty" type="submit" form="library-full-details-metadata-form" class="button" :class="incoming ? 'secondary' : 'primary'" :disabled="editorBusy">{{ busy ? t('library', 'Saving…') : t('library', 'Save book details') }}</button>
-          <button v-if="incoming" type="button" class="button primary" :disabled="editorBusy" @click="finishReview">{{ reviewing ? t('library', 'Updating…') : dirty ? t('library', 'Save, mark reviewed and next') : t('library', 'Mark reviewed and next') }}</button>
+          <button v-if="dirty" type="submit" form="library-full-details-metadata-form" class="button" :class="incoming ? 'secondary' : 'primary'" :disabled="editorBusy || !!fileChangeBlocked">{{ busy ? t('library', 'Saving…') : fileChange?.state === 'ready' ? t('library', 'Save and queue file change') : t('library', 'Save book details') }}</button>
+          <button v-if="incoming" type="button" class="button primary" :disabled="editorBusy || !!fileChangeBlocked" @click="finishReview">{{ reviewing ? t('library', 'Updating…') : dirty ? t('library', 'Save, mark reviewed and next') : t('library', 'Mark reviewed and next') }}</button>
         </div>
       </div>
 

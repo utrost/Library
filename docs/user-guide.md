@@ -23,7 +23,7 @@ For the current release status, see the [roadmap](roadmap.md). The historical re
 
 In **Find book details**, compare **Local record** and **Provider credits**. Choose a provider credit and its Library author, or select **Create author**. Use **Assignment** to add the person or replace one credit, then choose **Update preview**. **Credits after saving** shows the final order. Remove a credit there if needed. **Save selected details** commits the changes together. Comic Vine lists each creator’s supplied roles.
 
-After saving a title or publication-year change, **Rename file in current folder** previews the new filename. After saving a manual or provider author change, **Refile and rename in current shelf** previews the affected book. The same action on the Authors page covers the affected books of a rename, merge or reassignment. Review each old and proposed path, exclude any unwanted moves, and choose **Queue move**. Each book uses its current shelf’s filename convention. Library recognises existing author folders by the credited names and reports missing conventions or unavailable destinations in the preview.
+When editing a title or publication year in **Book details**, select **Also rename the file** to preview a new name in its current folder. An author edit offers **Also update the folder and filename**. These options also apply to staged lookup results. Use the shelf rule or select **Surname, Given name - Title (Year)** for this book. Review the filenames and any folder change, then choose **Save and queue file change**. The move status appears beside the book, with **Review undo** after completion. Leave the checkbox clear to save just the catalogue edit.
 
 ## Three shelf workflows
 

@@ -22,7 +22,7 @@ final class FilingController extends Controller {
         return $rules;
     }
     #[NoAdminRequired]
-    public function action(string $command,int $rootId=0,string $path='/',string $name='',array $ids=[],string $job='',int $item=0,int $page=1,string $authorLayout='', string $rename=''): JSONResponse {
+    public function action(string $command,int $rootId=0,string $path='/',string $name='',array $ids=[],string $job='',int $item=0,int $page=1,string $authorLayout='', string $rename='', array $draft=[]): JSONResponse {
         $uid=$this->session->getUser()?->getUID();
         if ($uid===null) return new JSONResponse([],404);
         try {
@@ -32,6 +32,7 @@ final class FilingController extends Controller {
                 $previous[] = $author['sort_name'];
             }
             $result=match ($command) {
+                'inlinePreview'=>$this->files->inlinePreview($uid, $item, $draft, $this->request->getParam('filenameOnly') === true, $rename),
                 'browse'=>$this->files->browse($uid,$rootId,$path),
                 'recent'=>$this->jobs->recent($uid),
                 'itemStatus'=>$this->jobs->itemStatus($uid,$ids),
