@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.3-rc.4
+
+- Apply the selected subject filter when an imported subject contains a line break.
+
 ## 0.6.3-rc.3
 
 - Review and correct ordered book and comic author credits, including new authors and same-name identities, before saving.
