@@ -14,6 +14,9 @@ use OCP\IDBConnection;
 /** Private, disposable derivatives. At most 4096 thumbnails (16 per shard) per user. */
 final class CoverThumbnailService {
     public const MAX_BYTES = 102400;
+    public const LARGE_WIDTH = 1200;
+    public const LARGE_HEIGHT = 1600;
+    public const LARGE_BYTES = 524288;
     private const MAX_PIXELS = 16000000;
     private const PER_SHARD = 16;
     private const LOCK_WAIT_NS = 5_000_000_000;
@@ -211,15 +214,18 @@ final class CoverThumbnailService {
     }
 
     /** Bound decoding before allocating a raster; normalize originals and oversized previews. */
-    public function render(string $content, string $mime): ?array {
+    public function render(string $content, string $mime, bool $large = false): ?array {
+        $maxBytes = $large ? self::LARGE_BYTES : self::MAX_BYTES;
+        $maxWidth = $large ? self::LARGE_WIDTH : 360;
+        $maxHeight = $large ? self::LARGE_HEIGHT : 520;
         if ($mime === 'image/svg+xml') return strlen($content) <= self::MAX_BYTES ? [$content, $mime] : null;
         $size = @getimagesizefromstring($content);
         if (!$size || $size[0] < 1 || $size[1] < 1 || $size[0] * $size[1] > self::MAX_PIXELS) return null;
-        if ($size[0] <= 360 && $size[1] <= 520 && strlen($content) <= self::MAX_BYTES) return [$content, $size['mime']];
+        if ($size[0] <= $maxWidth && $size[1] <= $maxHeight && strlen($content) <= $maxBytes) return [$content, $size['mime']];
         if (!function_exists('imagecreatefromstring')) return null;
         $source = @imagecreatefromstring($content);
         if (!$source) return null;
-        $scale = min(1, 360 / $size[0], 520 / $size[1]);
+        $scale = min(1, $maxWidth / $size[0], $maxHeight / $size[1]);
         $width = max(1, (int)round($size[0] * $scale)); $height = max(1, (int)round($size[1] * $scale));
         $target = imagecreatetruecolor($width, $height);
         try {
@@ -227,7 +233,7 @@ final class CoverThumbnailService {
             imagecopyresampled($target, $source, 0, 0, 0, 0, $width, $height, $size[0], $size[1]);
             foreach ([82, 65, 45] as $quality) {
                 ob_start(); try { imagejpeg($target, null, $quality); $bytes = ob_get_contents(); } finally { ob_end_clean(); }
-                if (is_string($bytes) && strlen($bytes) <= self::MAX_BYTES) return [$bytes, 'image/jpeg'];
+                if (is_string($bytes) && strlen($bytes) <= $maxBytes) return [$bytes, 'image/jpeg'];
             }
             return null;
         } finally { imagedestroy($source); imagedestroy($target); }

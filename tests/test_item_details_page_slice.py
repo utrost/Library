@@ -44,7 +44,7 @@ def test_catalogue_cards_link_to_dedicated_details_page():
 
     assert "detailsUrl" in page
     assert "linkToRoute('library.page.index') . '?details='" in page
-    assert "t('library', 'Details')" in vue
+    assert 'class="library-cover-title-button" :href="detailsLink(item.detailsUrl)"' in vue
 
 
 def test_item_detail_template_has_layered_read_only_metadata_sections():

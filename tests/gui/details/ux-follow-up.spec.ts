@@ -49,7 +49,7 @@ async function returnJourney(page, info) {
   await page.goto('/apps/library/?limit=100')
   const cards = page.locator('#library-catalogue .library-cover-card')
   await expect(cards.nth(10)).toBeVisible()
-  const root = page.locator('#app-content-vue'), link = cards.nth(10).locator('.library-cover-link')
+  const root = page.locator('#app-content-vue'), link = cards.nth(10).locator('.library-cover-title-button')
   await link.scrollIntoViewIfNeeded()
   const before = await root.evaluate(el => el.scrollTop)
   expect(before).toBeGreaterThan(100)

@@ -21,7 +21,7 @@ try {
   await expect.poll(() => cards.locator('img').evaluateAll(images => images.filter(image => image.complete && image.naturalWidth > 0).length)).toBeGreaterThan(3)
   await expect.poll(() => cards.locator('img[src]').evaluateAll(images => images.every(image => image.complete)), { timeout: 30000 }).toBe(true)
   await page.screenshot({ path: out + '/appstore-catalogue.png', animations: 'disabled' })
-  await cards.first().locator('.library-cover-link').click()
+  await cards.first().locator('.library-cover-title-button').click()
   await expect(page.getByRole('heading', { name: 'Book details', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Edit details' })).toBeVisible()
   await page.screenshot({ path: out + '/appstore-details.png', animations: 'disabled' })

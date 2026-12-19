@@ -655,7 +655,6 @@
         "Cover date end": "Ende des auf dem Cover angegebenen Zeitraums",
         "Cover date options": "Optionen für das Coverdatum",
         "Cover date wording": "Datumsangabe auf dem Cover",
-        "Cover for": "Cover für",
         "Cover problems": "Cover-Probleme",
         "Cover review": "Coverprüfung",
         "Cover thumbnail cache": "Cache für Cover-Vorschaubilder",
@@ -2990,7 +2989,14 @@
         "Assign each author to a role. Separate names with semicolons.": "Weise allen Personen eine Rolle zu. Trenne mehrere Namen durch Semikolons.",
         "Embedded credits verified": "Eingebettete Angaben zu Mitwirkenden überprüft",
         "File update pending": "Dateiaktualisierung ausstehend",
-        "This file has a direct Files share. Its shared filename cannot be converted safely.": "Diese Datei ist direkt in Nextcloud Dateien freigegeben. Der freigegebene Dateiname kann nicht sicher geändert werden."
+        "This file has a direct Files share. Its shared filename cannot be converted safely.": "Diese Datei ist direkt in Nextcloud Dateien freigegeben. Der freigegebene Dateiname kann nicht sicher geändert werden.",
+        "Actual size": "Originalgröße",
+        "Cover for {title}": "Cover für {title}",
+        "Cover preview unavailable": "Covervorschau nicht verfügbar",
+        "Enlarge cover for {title}": "Cover für {title} vergrößern",
+        "Fit to screen": "An Bildschirm anpassen",
+        "Loading cover…": "Cover wird geladen …",
+        "Paste cover": "Cover einfügen"
     },
     "pluralForm": "nplurals=2; plural=(n != 1);"
 }

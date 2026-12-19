@@ -147,7 +147,7 @@ try {
   results.push({ label: 'shelf-editor', expands: true, scanRemainsAvailable: true })
 
   await page.goto(`${base}/apps/library/`, { waitUntil: 'domcontentloaded' })
-  await page.locator('.library-cover-card .library-cover-link').first().click()
+  await page.locator('.library-cover-card .library-cover-title-button').first().click()
   const detailLink = await page.locator('#app-sidebar-vue a').filter({ hasText: 'Full details' }).first().getAttribute('href')
   assert.ok(detailLink, 'Full details link on first book')
   await inspect(page, 'details-desktop', new URL(detailLink, base).pathname + new URL(detailLink, base).search, '.library-full-details', async () => {

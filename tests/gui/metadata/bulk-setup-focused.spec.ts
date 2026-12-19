@@ -10,7 +10,7 @@ for (const suffix of ['', ' @mobile']) test('selected-book setup shows only supp
   await page.goto('/apps/library/?q=Lookup&sort=title&limit=20&page=1')
   await expect(page.locator('#library-catalogue')).toHaveAttribute('aria-busy', 'false')
   const selection = page.locator('.library-item-selection input')
-  const firstDetails = await page.locator('.library-cover-link, .library-catalogue-list-title').first().getAttribute('href')
+  const firstDetails = await page.locator('.library-cover-title-button, .library-catalogue-list-title').first().getAttribute('href')
   const selectedId = Number(new URL(firstDetails!, page.url()).searchParams.get('details'))
   expect(selectedId).toBeGreaterThan(0)
   const submitted: Array<{ ids: number[], provider: string, fields: string[] }> = []

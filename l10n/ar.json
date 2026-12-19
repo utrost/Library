@@ -493,7 +493,6 @@
         "Could not save these changes. Check the selected values or use a smaller selection.": "تعذر حفظ هذه التغييرات. تحقق من القيم المحددة أو اختر مجموعة أصغر.",
         "Could not update star. Try again.": "لا يمكن تحديث النجمة. حاول ثانية.",
         "Cover": "الغلاف",
-        "Cover for": "غلاف",
         "Cover problems": "مشكلات الغلاف",
         "Cover review": "مراجعة الغلاف",
         "Cover thumbnail cache": "ذاكرة الصور المصغرة للأغلفة",
@@ -2332,7 +2331,14 @@
         "Assign each author to a role. Separate names with semicolons.": "عيّن دورًا لكل مؤلف وافصل الأسماء بفواصل منقوطة إنجليزية.",
         "Embedded credits verified": "تم التحقق من بيانات المساهمين المضمّنة",
         "File update pending": "تحديث الملف قيد الانتظار",
-        "This file has a direct Files share. Its shared filename cannot be converted safely.": "توجد مشاركة مباشرة لهذا الملف. لا يمكن تغيير اسم الملف المشترك بأمان."
+        "This file has a direct Files share. Its shared filename cannot be converted safely.": "توجد مشاركة مباشرة لهذا الملف. لا يمكن تغيير اسم الملف المشترك بأمان.",
+        "Actual size": "الحجم الفعلي",
+        "Cover for {title}": "غلاف {title}",
+        "Cover preview unavailable": "معاينة الغلاف غير متاحة",
+        "Enlarge cover for {title}": "تكبير غلاف {title}",
+        "Fit to screen": "ملاءمة الشاشة",
+        "Loading cover…": "جارٍ تحميل الغلاف…",
+        "Paste cover": "لصق الغلاف"
     },
     "pluralForm": "nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5);"
 }
