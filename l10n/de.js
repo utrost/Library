@@ -1,6 +1,7 @@
 OC.L10N.register(
     "library",
     {
+        "Author credits are temporarily unavailable.": "Angaben zu Mitwirkenden sind vorübergehend nicht verfügbar.",
         "Rename file in current folder": "Datei im aktuellen Ordner umbenennen",
         "Provider credits": "Mitwirkende laut Anbieter",
         "Choose a credit": "Mitwirkenden auswählen",

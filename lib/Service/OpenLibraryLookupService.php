@@ -319,7 +319,12 @@ final class OpenLibraryLookupService {
         $names = $cache->get($key);
         if (!is_array($names)) {
             $query = http_build_query(['bibkeys'=>$bibkey, 'format'=>'json', 'jscmd'=>'data'], '', '&', PHP_QUERY_RFC3986);
-            $records = $this->fetchJson(self::BASE . '/api/books?' . $query, false, true, 'edition');
+            try {
+                $records = $this->fetchJson(self::BASE . '/api/books?' . $query, false, true, 'edition');
+            } catch (\RuntimeException $error) {
+                if (!in_array($error->getMessage(), ['rate_limited','provider_unavailable'], true)) throw $error;
+                return $edition + ['authorCreditsUnavailable'=>true];
+            }
             $authors = $records[$bibkey]['authors'] ?? [];
             $names = $this->boundedStrings(is_array($authors) ? array_column($authors, 'name') : [], 32, 160);
             $cache->set($key, $names, 900);
