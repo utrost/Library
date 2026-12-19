@@ -28,7 +28,7 @@ const actions=computed(()=>{
   if(focusedBatch.value)return a
   if(r.phase==='review')a.push(['cancel','Cancel'])
   if(working.value || r.paused)a.push(r.paused?['resume','Resume']:['pause','Pause'])
-  if(r.phase==='complete' && r.counts.changed)a.push(['recheck','Review changed files'])
+  if(r.phase==='complete' && r.counts.changed && !r.providerRun)a.push(['recheck','Review changed files'])
   if(r.phase==='complete' && (r.counts.recovery_required||r.counts.failed))a.push(['retry','Retry approved changes'])
   if(['complete','restored'].includes(r.phase) && (r.counts.applied||r.counts.recovery_required||r.counts.restore_failed))a.push(['restore','Restore original files'])
   return a
@@ -100,6 +100,7 @@ onMounted(() => props.initialRun ? open(props.initialRun) : list());onBeforeUnmo
       <label>{{tr('Review rows')}} <select v-model="status" @change="pageTo(1)" :disabled="busy"><option value="">{{tr('All')}}</option>
         <option v-for="key in Object.keys(run.counts)" :key="key" :value="key">{{label(key)}}</option></select></label>
       <ul><li v-for="row in run.rows" :key="row.item"><strong>{{row.name}}</strong> · {{label(row.status)}} <span v-if="row.reason"> · {{row.reasonText || label(row.reason)}}</span>
+        <a v-if="run.providerRun && row.status==='changed' && row.name" :href="generateUrl('/apps/library/') + '?details=' + row.item">{{t('library','Book details')}}</a>
         <form v-if="row.status==='fields_needed' && run.phase==='review'" @submit.prevent="act('chooseFields',{selection:{item:row.item,fields:legacyFields[row.item]}})">
           <fieldset><legend>{{t('library', 'Choose which fields to compare for this earlier edit')}}</legend>
             <label v-for="field in run.fields" :key="field">

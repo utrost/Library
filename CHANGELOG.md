@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Bulk metadata lookup queues approved EPUB and PDF updates in a single background file sync with storage-budgeted backups and batch restore.
+
 ## 0.6.3-rc.7
 
 - Rename or remove recorded subjects from the Subjects directory, then review subject updates to supported source files.
