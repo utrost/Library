@@ -34,13 +34,12 @@ test('scans a configured root and finds its publication in the catalogue @scan @
   await attachCheckpoint(page, testInfo, 'scan-root-completed', '.library-scan-progress')
 
   await openLibrary(page)
-  const filters = page.getByRole('form', { name: 'Catalogue search and filters' })
   await page.locator('#library-main-search').fill(title)
   const catalogueResponse = page.waitForResponse((response) => {
     const url = new URL(response.url())
     return url.pathname.endsWith('/apps/library/catalogue') && url.searchParams.get('q') === title
   })
-  await filters.getByRole('button', { name: 'Apply filters' }).click()
+  await page.locator('.library-catalogue-search button[type=submit]').click()
   expect((await catalogueResponse).ok()).toBeTruthy()
   await expect(page).toHaveURL((url) => url.searchParams.get('q') === title)
   await expect(page.locator('#library-catalogue .library-cover-card')).toHaveCount(expectedCards)
