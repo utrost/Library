@@ -36,6 +36,8 @@ For a queue that stays pending, check Nextcloud’s background job status.
 If a provider is unavailable, check its settings or use **Refine search** to
 choose another enabled provider for that book.
 
+Single-book and bulk provider writes share the same background file worker and byte budget. See [Applying metadata changes](applying-metadata.md) for field scope, outcomes and retries.
+
 ## Storage, permissions and failure handling
 
 - `library_lookup_jobs` holds an immutable selection of owned book IDs, saved
@@ -56,10 +58,7 @@ choose another enabled provider for that book.
   revision, and rechecks the missing-field policy. It invokes the existing
   metadata writer, which updates manual protection and derived indexes.
   Book changes, source attribution and the receipt commit together.
-- Bulk Apply uses independent transactions per book and returns per-book
-  outcomes. The browser submits at most ten approved rows per request, showing
-  progress between requests; the request includes exact row IDs and review versions.
-  A conflict or failure does not undo other successful books.
+- Bulk Apply sends the selected row IDs and review versions in one request. Once the queue acknowledges them, you can leave the page. The background worker applies one book per transaction and records each outcome. A changed book needs a fresh decision.
 - **Undo catalogue changes in N books** reviews the applied receipts for the current batch in groups of up to ten. The result names restored, skipped, conflicted and failed books. Review a file write and its original separately from catalogue Undo.
 - Apply/Undo retries are idempotent. Undo retains manual-edit protection, while
   restoring the selected values and recorded field sources. It conservatively

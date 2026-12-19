@@ -505,7 +505,10 @@ foreach (['move','collision','external'] as $case) {
         moved(advance(step($done,'undo',$renamedId)));
     } else {
         check(($done['counts']['attention'] ?? 0)===1,'changed or occupied filing target retained '.json_encode($done));
-        check($sync->detail($uid,$run,1)['counts']===['applied'=>1],'filing failure independent of verified file write');
+        $attention=$sync->detail($uid,$run,1,'attention');
+        check($attention['counts']===['applied'=>1] && $attention['filing']['status']==='attention'
+            && $attention['exceptions']===1 && array_column($attention['rows'],'item')===[$renamedId],
+            'filing exception remains actionable independently of the verified write');
         if ($case==='collision') { check($blocker->getContent()==='Occupied','collision preserved');$blocker->delete(); }
     }
 }

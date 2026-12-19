@@ -64,3 +64,51 @@ for ($i=0;$i<$total;$i++) {
     expect(str_contains($actual,'>Embedded only<') && str_contains($actual,'>New<') && !str_contains($actual,'>Old<'),'exact embedded delta');
 }
 printf("catalogue=%d writes=%d read_only=%d acceptance_seconds=%.3f elapsed_seconds=%.3f\n",$total,$total-$readonly,$readonly,($accepted-$start)/1e9,$elapsed);
+
+if ($total>16) exit;
+// Use specific source IDs so scan order and the file cache cannot affect permissions.
+$pick=static fn(int $i):int => (int)$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE i.user_id=? AND f.file_id=?',[$uid,$folder->get("book-$i.epub")->getId()])->fetchOne();
+$a=$pick(2);$b=$pick(3);
+$submit=static function(array $ids,string $field,mixed $value,bool $write) use($uid,$jobs):array {
+    return $jobs->create($uid,$ids,['field'=>$field,'mode'=>'set','value'=>$value,'directApply'=>true,'writeFiles'=>$write],bin2hex(random_bytes(16)));
+};
+$finish=static function(string $id) use($uid,$jobs,$runs):array {
+    for ($i=0;$i<12;$i++) $jobs->advance();
+    $state=$jobs->show($uid,$id);
+    expect($state['status']==='complete','catalogue completion');
+    if ($state['hasFileRun']) for ($i=0;$i<8;$i++) $runs->advance($uid,$id);
+    return $state;
+};
+$title=$submit([$a,$b],'title','Corrected title',false);
+$current=$items->findItem($uid,$a);
+$items->updateItem($uid,$a,['title'=>'Newer title'],$current['metadataRevision']);
+$result=$finish($title['id']);
+expect(!$result['hasFileRun'] && $items->findItem($uid,$a)['title']==='Newer title' && $items->findItem($uid,$b)['title']==='Corrected title','mixed stale/current catalogue only');
+foreach ([\OCA\Library\Service\AuthorStorageService::class,\OCA\Library\Service\SeriesStorageService::class] as $storage) {
+    Server::get($storage)->advance($uid,200,5);
+}
+$author=Server::get(\OCA\Library\Service\AuthorDirectoryService::class)->create($uid,'Approved Author');
+foreach (['publicationDate'=>'2020','publisher'=>'Fixture Press','authors'=>[(int)$author['id']]] as $field=>$value) {
+    $job=$submit([$b],$field,$value,true);
+    $finished=$finish($job['id']);
+    expect($finished['hasFileRun'],$field.' queued '.json_encode($finished['rows']));
+    $outcome=$runs->detail($uid,$job['id'],1);
+    expect(($outcome['counts']['applied'] ?? 0)===1,$field.' exact write '.json_encode($outcome['counts']));
+    expect(array_keys($outcome['rows'][0]['values'])===[$field],$field.' field scope');
+}
+$inference=Server::get(\OCA\Library\Service\InferenceBatchService::class);
+$proposal=static fn(int $id):array => ['id'=>$id,'revision'=>\OCA\Library\Service\InferenceChangeSet::fingerprint($inference->snapshot($uid,$id)),'changes'=>['year'=>'2024']];
+$proposals=[$proposal($a),$proposal($b)];
+$prepared=$inference->prepare($uid,$proposals,'fixture',true);
+$current=$items->findItem($uid,$a);
+$items->updateItem($uid,$a,['title'=>'Later correction'],$current['metadataRevision']);
+$result=$inference->mutate($uid,$prepared['id'],false,true);
+expect($result['skippedCount']===1 && $result['appliedCount']===1 && $result['fileRun']===$prepared['id'],'path edits isolate stale books');
+for ($i=0;$i<6;$i++) $runs->advance($uid,$result['fileRun']);
+expect($runs->detail($uid,$result['fileRun'],1)['counts']===['applied'=>1],'path write');
+// Simulate lost worker acknowledgements in two otherwise completed rows.
+$db->executeStatement("UPDATE *PREFIX*library_file_sync_rows SET status='failed' WHERE run_id=? AND item_id IN (?,?)",[$j['id'],$a,$b]);
+$runs->command($uid,$j['id'],'retryItem',[$a]);
+$retry=array_column($db->executeQuery('SELECT item_id,status FROM *PREFIX*library_file_sync_rows WHERE run_id=? AND item_id IN (?,?)',[$j['id'],$a,$b])->fetchAllAssociative(),'status','item_id');
+expect($retry[$a]==='pending' && $retry[$b]==='failed','only the selected failure was retried');
+echo "mixed_stale=passed catalogue_only=passed year_publisher_author=passed path_inference=passed\n";

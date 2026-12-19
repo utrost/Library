@@ -61,8 +61,10 @@ final class InferenceBatchService {
             || !is_string($context) || strlen($context) > 65536) throw new \InvalidArgumentException('invalid_proposals');
         $this->prune($uid);
         $qb = $this->db->getQueryBuilder();
-        $count = $qb->selectAlias($qb->createFunction('COUNT(*)'), 'n')->from('library_inference_batches')
-            ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($uid)))->executeQuery()->fetchOne();
+        $qb->selectAlias($qb->createFunction('COUNT(*)'), 'n')->from('library_inference_batches')
+            ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($uid)));
+        if ($direct) $qb->andWhere($qb->expr()->eq('status',$qb->createNamedParameter('prepared')));
+        $count=$qb->executeQuery()->fetchOne();
         if ((int)$count >= 100) throw new \InvalidArgumentException('history_limit');
         $ids = array_column($proposals,'id');
         foreach ($ids as $itemId) if (!is_int($itemId) || $itemId < 1) throw new \InvalidArgumentException('invalid_proposals');
@@ -213,13 +215,23 @@ final class InferenceBatchService {
         $rows = $result->fetchAll(); $result->closeCursor(); return $rows;
     }
 
+    private function outcome(string $id,string $status,array $payload,int $expires): array {
+        return ['id'=>$id,'status'=>$status,'expiresAt'=>$expires,'fileRun'=>$payload['fileRun'] ?? null,
+            'skippedCount'=>count($payload['skipped'] ?? []),
+            'appliedCount'=>count(array_filter($payload['entries'],static fn($entry)=>empty($entry['skipped'])))];
+    }
+
     public function mutate(string $uid, string $id, bool $undo, bool $writeFiles=false): array {
         $this->db->beginTransaction();
         try {
             $row = $this->row($uid, $id, true);
             $target = $undo ? 'undone' : 'applied';
             // Safe retries: a lost response never applies or undoes a batch twice.
-            if ($row['status'] === $target) { $this->db->commit(); return ['id' => $id, 'status' => $target, 'expiresAt' => (int)$row['expires_at']]; }
+            if ($row['status'] === $target) {
+                $saved=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
+                $this->db->commit();
+                return $this->outcome($id,$target,$saved,(int)$row['expires_at']);
+            }
             if ($row['status'] !== ($undo ? 'applied' : 'prepared')) throw new \DomainException('invalid_transition');
             $payload = json_decode($row['payload'], true, 64, JSON_THROW_ON_ERROR);
             foreach ($payload['entries'] as &$entry) {
@@ -259,7 +271,7 @@ final class InferenceBatchService {
                 ->set('payload', $qb->createNamedParameter(json_encode($payload, JSON_THROW_ON_ERROR)))
                 ->set('expires_at', $qb->createNamedParameter(time() + 604800))
                 ->where($qb->expr()->eq('id', $qb->createNamedParameter($id)))->andWhere($qb->expr()->eq('user_id', $qb->createNamedParameter($uid)))->executeStatement();
-            $this->db->commit(); return ['id' => $id, 'status' => $target,'skippedCount'=>count($payload['skipped'] ?? []),'appliedCount'=>count(array_filter($payload['entries'],static fn($e)=>empty($e['skipped']))),'fileRun'=>$payload['fileRun'] ?? null, 'expiresAt' => time() + 604800];
+            $this->db->commit(); return $this->outcome($id,$target,$payload,time()+604800);
         } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
     }
 

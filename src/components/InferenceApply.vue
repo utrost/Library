@@ -55,12 +55,16 @@ async function refreshHistory() {
 }
 async function run(action) { busy.value = true; error.value = ''; message.value = ''; try { return await action() } catch(e) { error.value = e.message; emit('failed', error.value); return null } finally { busy.value = false } }
 function reloadSample() { plan.value = null; error.value = ''; confirmation.value = ''; emit('changed', 'reload') }
-async function review() {
+async function applySelected() {
+  if (busy.value || props.disabled || !chosen.value.length) return
   const current = generation
-  return run(async () => { const prepared = await api('', { proposals: chosen.value, context: props.context, directApply:true }); if (current === generation) plan.value = prepared; await refreshHistory().catch(() => {}); return current === generation ? prepared : null })
+  return run(async () => {
+    const result = await api('', {proposals:chosen.value, context:props.context, directApply:true, writeFiles:writeFiles.value})
+    if (current === generation) await showApplied(result)
+    return result
+  })
 }
-async function applySelected() { if (await review()) await apply() }
-defineExpose({ review, apply })
+defineExpose({ applySelected })
 async function open(id) { await run(async () => { plan.value = await api(`/${id}`); confirmation.value = '' }) }
 async function undoFromReceipt() {
   const id = lastReceipt.value.id
@@ -70,7 +74,19 @@ async function undoFromReceipt() {
 async function apply() {
   if (!plan.value || props.disabled) return
   const approved = plan.value, id = approved.id
-  return run(async () => { const result = await api(`/${id}/apply`, { writeFiles: writeFiles.value }); plan.value = { ...approved, ...result }; lastReceipt.value = { id, count: result.appliedCount ?? approved.entries.length }; message.value = writeFiles.value ? t('library', 'Applied') : t('library', 'Selected metadata changes were applied. Source files were not changed.'); resetWriteChoice(); selected.value = []; emit('changed', 'applied'); await refreshHistory().catch(() => {}); return result })
+  return run(async () => {
+    const result=await api('/'+id+'/apply',{writeFiles:writeFiles.value})
+    await showApplied({...approved,...result})
+  })
+}
+async function showApplied(result) {
+  plan.value=result
+  lastReceipt.value={id:result.id,count:result.appliedCount ?? result.entries.length}
+  message.value=writeFiles.value ? t('library','Applied') : t('library','Selected metadata changes were applied. Source files were not changed.')
+  resetWriteChoice()
+  selected.value=[]
+  emit('changed',lastReceipt.value.count ? 'applied' : 'skipped')
+  await refreshHistory()
 }
 async function undo() {
   const approved = plan.value, id = approved.id

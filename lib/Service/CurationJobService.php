@@ -51,13 +51,18 @@ final class CurationJobService {
             if ((int)$count>=20) throw new \DomainException('job_limit');
             $revisions=[];
             if ($direct) foreach (array_chunk($ids,ItemService::CURATION_ITEMS_LIMIT) as $chunk) {
-                foreach ($this->items->curationItems($uid,$chunk) as $item) $revisions[$item['id']]=$item['metadataRevision'];
+                foreach ($this->items->curationItems($uid,$chunk) as $item) $revisions[$item['id']]=$this->selectionRevision($item,$spec['field']);
             }
             $this->insert('library_curation_jobs',['id'=>$id,'user_id'=>$uid,'status'=>'preparing','payload'=>json_encode(['ids'=>$ids,'revisions'=>$revisions,'spec'=>$spec,'selectionKey'=>$selectionKey,'subjectDirectory'=>$subjectDirectory],JSON_THROW_ON_ERROR),'created_at'=>time(),'expires_at'=>time()+7776000,'work_cursor'=>0,'lease_until'=>0,'lease_token'=>'']);
         } finally { $this->locks->releaseLock($lock,ILockingProvider::LOCK_EXCLUSIVE); }
         $this->workQueue?->wake('CurationJob');
         return $this->show($uid,$id);
     }
+    private function selectionRevision(array $item,string $field): string {
+        $links=in_array($field,['authors','genres','series','part'],true) ? $this->history->links($item) : [];
+        return hash('sha256',json_encode([$item['metadataRevision'],$item['fileId'],$links],JSON_THROW_ON_ERROR));
+    }
+
     private function validatedIds(array $ids): array {
         if (!array_is_list($ids) || !$ids || count($ids) > 5000) throw new \InvalidArgumentException('invalid_selection');
         foreach ($ids as $itemId) {
@@ -235,7 +240,7 @@ final class CurationJobService {
                 else {
                     try {
                         $item=$this->access->require($uid,$itemId);
-                        if (!empty($j['data']['spec']['directApply']) && ($j['data']['revisions'][$itemId] ?? null) !== $item['metadataRevision']) throw new \DomainException('metadata_changed');
+                        if (!empty($j['data']['spec']['directApply']) && ($j['data']['revisions'][$itemId] ?? null) !== $this->selectionRevision($item,$j['data']['spec']['field'])) throw new \DomainException('metadata_changed');
                         $payload=$this->proposal($uid,$item,$j['data']['spec']);
                         $payload['names']=$this->entityNames($uid,$payload);
                         $status=$j['data']['spec']['field'] === 'subjects' && $payload['metadata']['subjects'] === $item['subjects']

@@ -243,7 +243,6 @@ OC.L10N.register(
         "Open Results": "Open Results",
         "Language note (choose recognition languages in FineReader)": "Language note (choose recognition languages in FineReader)",
         "Back to shelf lookup": "Back to shelf lookup",
-        "Catalogue updates: {count}. Changed or failed: {conflicts}.": "Catalogue updates: {count}. Changed or failed: {conflicts}.",
         "Choose shelves and people, up to 100 combinations.": "Choose shelves and people, up to 100 combinations.",
         "Compare Library of Congress and Google Books": "Compare Library of Congress and Google Books",
         "Destination shelf by genre": "Destination shelf by genre",
@@ -2052,7 +2051,6 @@ OC.L10N.register(
             "%n field selected",
             "%n fields selected"
         ],
-        "Applying reviewed changes: {done} of {total} books": "Applying reviewed changes: {done} of {total} books",
         "Compare covers": "Compare covers",
         "Cover preview is unavailable or expired. Retry before selecting it.": "Cover preview is unavailable or expired. Retry before selecting it.",
         "Cover replaced": "Cover replaced",

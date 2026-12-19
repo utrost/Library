@@ -183,6 +183,13 @@ if ($mode === 'verify') {
     echo "subject discovery, hierarchy, and legacy compatibility verified\n";
     exit;
 }
+if ($mode === 'path-proposal') {
+    $id=$state['first'];
+    $service=Server::get(\OCA\Library\Service\InferenceBatchService::class);
+    echo json_encode(['id'=>$id,'revision'=>\OCA\Library\Service\InferenceChangeSet::fingerprint($service->snapshot($uid,$id)),
+        'changes'=>['year'=>'2077']],JSON_THROW_ON_ERROR);
+    exit;
+}
 if ($mode === 'undo-fixture') {
     $id=$argv[2];
     $jobs->control($uid,$id,'undo');

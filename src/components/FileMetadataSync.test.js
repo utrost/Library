@@ -32,3 +32,22 @@ it('starts conflicts unchecked and submits only the chosen destination across pa
   await click('Approve writing original files')
   expect(calls.at(-1)).toMatchObject({ action: 'approve', destinations: ['1:opf'] })
 })
+
+it('filters to exceptions and retries just the chosen failed book', async () => {
+  const calls = []
+  vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
+    calls.push(JSON.parse(init.body))
+    return {ok:true, json:async () => ({id:'run', phase:'complete', catalogueApplied:3, pendingIndex:1,
+      counts:{failed:1, changed:1, applied:1}, exceptions:2,
+      rows:[{item:9, name:'Failed book', status:'failed'},{item:10, name:'Changed book', status:'changed'}]})}
+  }))
+  const wrapper = mount(FileMetadataSync, {props:{initialRun:'run', requestToken:'test'}})
+  await flushPromises()
+  await wrapper.findAll('button').find(button => button.text().includes('Needs attention')).trigger('click')
+  await flushPromises()
+  expect(calls.at(-1)).toMatchObject({action:'show',status:'attention',page:1})
+  const retry=wrapper.findAll('li button').filter(button=>button.text()==='Retry')
+  expect(retry).toHaveLength(1)
+  await retry[0].trigger('click')
+  expect(calls.at(-1)).toMatchObject({action:'retryItem',destinations:[9]})
+})

@@ -1990,7 +1990,6 @@ OC.L10N.register(
             "حُدد %n حقلًا",
             "حُدد %n حقل"
         ],
-        "Applying reviewed changes: {done} of {total} books": "جارٍ تطبيق التغييرات المراجعة: {done} من أصل {total} كتب",
         "Compare covers": "مقارنة الأغلفة",
         "Cover preview is unavailable or expired. Retry before selecting it.": "معاينة الغلاف غير متاحة أو انتهت صلاحيتها. أعد المحاولة قبل اختياره.",
         "Cover replaced": "تم استبدال الغلاف",
