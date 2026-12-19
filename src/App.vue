@@ -2831,7 +2831,7 @@ async function toggleStar(item, event) {
     </div>
     <div v-else class="library-review-results" role="region" :aria-label="t('library', 'Review results')">
       <article v-for="item in items" :key="item.id" class="library-review-result-card">
-        <div class="library-review-result-main"><button type="button" class="library-review-cover-link library-cover-enlarge" aria-haspopup="dialog" :aria-label="t('library', 'Enlarge cover for {title}', { title: item.title })" @click="enlargeCover(item, $event)"><CatalogueCover :src="catalogueCoverUrl(item.coverUrl)" /></button><div><h3><a class="library-cover-title-button" :href="detailsLink(item.detailsUrl)" @click="openCatalogueBook"><bdi class="library-bidi-human" dir="auto">{{ item.title }}</bdi></a></h3><p v-if="item.creators" class="library-muted"><bdi class="library-bidi-human" dir="auto">{{ item.displayCreators ?? item.creators }}</bdi></p><p v-if="item.scanError" class="library-scan-error"><bdi class="library-bidi-human" dir="auto">{{ item.scanError }}</bdi></p></div></div>
+        <div class="library-review-result-main"><button type="button" class="library-review-cover-link library-cover-enlarge" aria-haspopup="dialog" :aria-label="t('library', 'Enlarge cover for {title}', { title: item.title })" @click="enlargeCover(item, $event)"><CatalogueCover :src="catalogueCoverUrl(item.coverUrl)" :priority="index === 0" /></button><div><h3><a class="library-cover-title-button" :href="detailsLink(item.detailsUrl)" @click="openCatalogueBook"><bdi class="library-bidi-human" dir="auto">{{ item.title }}</bdi></a></h3><p v-if="item.creators" class="library-muted"><bdi class="library-bidi-human" dir="auto">{{ item.displayCreators ?? item.creators }}</bdi></p><p v-if="item.scanError" class="library-scan-error"><bdi class="library-bidi-human" dir="auto">{{ item.scanError }}</bdi></p></div></div>
         <p><button type="button" class="button secondary" @click="openDetailsDrawer(item, $event)">{{ t('library', 'Quick view') }}</button><a class="button primary" :href="item.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(item, $event)">{{ t('library', 'Open') }}</a></p>
       </article>
     </div>
@@ -2866,7 +2866,7 @@ async function toggleStar(item, event) {
       <header><div><h3 id="library-continue-heading"><LabelHelp :text="t('library', 'Your saved reading places will appear here.')">{{ t('library', 'Continue reading') }}</LabelHelp></h3></div></header>
       <div v-if="savedReading.length" class="library-home-card-row">
         <article v-for="item in savedReading" :key="`continue-${item.id}`" class="library-cover-card library-home-card">
-          <button type="button" class="library-cover-link library-cover-enlarge" aria-haspopup="dialog" :aria-label="t('library', 'Enlarge cover for {title}', { title: item.title })" @click="enlargeCover(item, $event)"><CatalogueCover :src="catalogueCoverUrl(item.coverUrl)" /></button>
+          <button type="button" class="library-cover-link library-cover-enlarge" aria-haspopup="dialog" :aria-label="t('library', 'Enlarge cover for {title}', { title: item.title })" @click="enlargeCover(item, $event)"><CatalogueCover :src="catalogueCoverUrl(item.coverUrl)" :priority="index === 0" /></button>
           <div class="library-cover-summary"><h4><a class="library-cover-title-button" :href="detailsLink(item.detailsUrl)" @click="openCatalogueBook"><bdi dir="auto">{{ item.title }}</bdi></a></h4><p v-if="item.creators" class="library-cover-creator"><bdi dir="auto">{{ item.displayCreators ?? item.creators }}</bdi></p><p v-if="item.readingActivity" class="library-muted">{{ item.readingActivity.reader }} · {{ item.readingActivity.summary }}<template v-if="item.readingActivity.paired"> · {{ t('library', 'Resume in KOReader') }}</template><template v-if="item.readingActivity.receivedAt"> · {{ new Date(item.readingActivity.receivedAt * 1000).toLocaleString() }}</template><template v-if="item.readingActivity.device"> · {{ t('library', 'Device {device}', { device: item.readingActivity.device }) }}</template><template v-if="!item.readingActivity.sameRevision"> · {{ t('library', 'Earlier file revision') }}</template></p><p v-else class="library-muted">{{ t('library', 'Recently opened') }}</p><a class="library-cover-read" :href="item.readingActivity.resumeUrl || detailsLink(item.detailsUrl)" target="_blank" rel="noopener">{{ item.readingActivity.resumeUrl ? t('library','Resume in Library') : item.readingActivity.reader === 'KOReader' ? t('library','KOReader progress sync') : t('library','Reading history') }}</a></div>
         </article>
       </div>
@@ -3269,10 +3269,10 @@ async function toggleStar(item, event) {
       </table>
     </div>
     <div v-else-if="items.length > 0" class="library-cover-gallery" :class="coverGalleryClasses">
-      <article v-for="item in items" :key="item.id" class="library-cover-card" :class="{ 'library-cover-card--selected': isSelected(item.id), 'library-cover-card--open': sidebarOpen && Number(sidebarRequestedId) === Number(item.id) }">
+      <article v-for="(item, index) in items" :key="item.id" class="library-cover-card" :class="{ 'library-cover-card--selected': isSelected(item.id), 'library-cover-card--open': sidebarOpen && Number(sidebarRequestedId) === Number(item.id) }">
         <label class="library-item-selection"><input type="checkbox" :checked="isSelected(item.id)" :aria-label="`${t('library', 'Select publication')}: ${item.title}`" @change="toggleItemSelection(item, $event.currentTarget.checked)"></label>
         <button type="button" class="library-cover-link library-cover-enlarge" aria-haspopup="dialog" :aria-label="t('library', 'Enlarge cover for {title}', { title: item.title })" @click="enlargeCover(item, $event)">
-          <CatalogueCover :src="catalogueCoverUrl(item.coverUrl)" />
+          <CatalogueCover :src="catalogueCoverUrl(item.coverUrl)" :priority="index === 0" />
         </button>
         <form method="post" :action="item.starUrl" class="library-cover-star-form" @submit.prevent="toggleStar(item, $event)">
           <input type="hidden" name="requesttoken" :value="requestToken">
