@@ -1,6 +1,7 @@
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { parse } from '@babel/parser'
 import { buildSync } from 'esbuild'
 import { MAX_RUNTIME_BYTES, MAX_RUNTIME_CHUNKS } from './runtime-budget.mjs'
 
@@ -28,8 +29,29 @@ if (vite.status !== 0) {
 const builtEntry = join(buildDir, 'library-main.mjs')
 // This is the final browser entry, not a published library consumed by another
 // bundler. Drop unused declarations from the final module and keep dynamic chunks separate.
+// Vue templates repeat the same translation domain thousands of times. Share
+// its value in the final module without changing source keys or lookup calls.
+function shareAppDomain(source) {
+  const name = '__libraryTranslationDomain'
+  if (source.includes(name)) throw new Error('Translation domain binding already exists')
+  const offsets = []
+  function visit(node) {
+    if (!node || typeof node !== 'object') return
+    const arg = node.type === 'CallExpression' && node.arguments[0]
+    if (arg?.type === 'StringLiteral' && arg.value === 'library') offsets.push(arg)
+    for (const child of Object.values(node)) visit(child)
+  }
+  visit(parse(source, { sourceType: 'module' }).program)
+  let end = 0
+  const parts = ["var " + name + " = 'library';\n"]
+  for (const arg of offsets.sort((a, b) => a.start - b.start)) {
+    parts.push(source.slice(end, arg.start), name)
+    end = arg.end
+  }
+  return parts.join('') + source.slice(end)
+}
 const optimizedEntry = buildSync({
-  entryPoints: [builtEntry], bundle: true, format: 'esm', external: ['./*.chunk.mjs'],
+  stdin: { contents: shareAppDomain(readFileSync(builtEntry, 'utf8')), resolveDir: buildDir }, bundle: true, format: 'esm', external: ['./*.chunk.mjs'],
   charset: 'utf8', minify: true, legalComments: 'inline', write: false,
 }).outputFiles[0].text
 writeFileSync(builtEntry, optimizedEntry.replace(/^ +\t/gm, '\t'))

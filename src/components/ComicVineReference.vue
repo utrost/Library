@@ -201,7 +201,7 @@ function stage(save = false) {
           </div>
           <LookupAuthorCredits v-if="review?.credits.length && item.authorSyncStatus === 0" :current="draft.authorLinks" :credits="review.credits" :matches="review.authorMatches" :disabled="unavailable" @change="authorLinks = $event" />
           <div class="comic-vine-result">
-            <button v-if="review" type="button" class="button primary" :disabled="unavailable || busy || !canSave || (!selectedRows.length && !authorLinks)" @click="stage(true)">{{ t('library', 'Save selected details') }}</button>
+            <button v-if="review && !(allowStage && (authorLinks || selectedRows.some(row => row.key === 'publicationDate')))" type="button" class="button primary" :disabled="unavailable || busy || !canSave || (!selectedRows.length && !authorLinks)" @click="stage(true)">{{ t('library', 'Save selected details') }}</button>
             <button v-if="review && allowStage" type="button" :disabled="unavailable || busy || (!selectedRows.length && !authorLinks)" @click="stage()">{{ t('library', 'Stage selected details') }}</button>
             <button v-if="!review && error" type="button" :disabled="unavailable || busy" @click="chooseIssue(issue)">{{ t('library', 'Retry') }}</button>
             <button v-if="results.rows.length > 1" type="button" :disabled="unavailable || busy" @click="chooseAnotherIssue">{{ t('library', 'Choose another issue') }}</button>
