@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.2-rc.9
+
+- Keep the approved CBR operation through file sync, retries and recovery, including runs queued before the upgrade.
+- Cancel superseded catalogue filter suggestions when the search or shared catalogue changes.
+- Verify Home cover previews, book title links, Series navigation and legacy Subjects links in the browser checks.
+
 ## 0.6.2-rc.8
 
 - Enlarge covers from Catalogue, Home, Quick View, and Book Details. Fit the image to the screen or inspect it at actual size.

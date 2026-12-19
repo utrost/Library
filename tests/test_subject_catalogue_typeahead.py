@@ -56,7 +56,7 @@ def test_vue_subject_filter_is_an_exact_match_typeahead_not_a_select():
     assert "Search subjects" in app
     assert "Apply subject" in app
     assert "subjectSuggestionsUrl" in app
-    assert "query.length < 3" in app
+    assert "subject: catalogueFacet('subject', 3, 'subjects')" in app
 
 
 def test_current_typeahead_bundle_uses_the_cache_busted_asset_basename():
