@@ -25,6 +25,8 @@ test('removes one desktop filter and clears selection filters while preserving s
 
   const sidebarFilters = page.getByRole('form', { name: 'Catalogue search and filters' })
   await page.locator('#library-main-search').fill(title)
+  await page.locator('.library-catalogue-search').getByRole('button', { name: 'Search', exact: true }).click()
+  await expect(page).toHaveURL(url => url.searchParams.get('q') === title && !url.searchParams.has('format'))
   const filteredResponse = page.waitForResponse((candidate) => {
     const url = new URL(candidate.url())
     return url.pathname.endsWith('/apps/library/catalogue')
