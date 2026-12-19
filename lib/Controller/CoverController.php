@@ -325,8 +325,8 @@ class CoverController extends Controller {
                     $file,
                     $this->largePreview ? CoverThumbnailService::LARGE_WIDTH : 360,
                     $this->largePreview ? CoverThumbnailService::LARGE_HEIGHT : 520,
-                    true,
-                    IPreview::MODE_COVER,
+                    !$this->largePreview,
+                    $this->largePreview ? IPreview::MODE_FILL : IPreview::MODE_COVER,
                 );
                 return $this->coverResponse(
                     $preview->getContent(),
