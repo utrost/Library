@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.3-rc.1
+
+- Group reading destinations and clarify saved searches and owner tools.
+- Apply selected filter suggestions immediately and submit typed filter values together on desktop and phone.
+- Reduce first-page database work for broad title matches while preserving result order.
+
 ## 0.6.2 — stable release
 
 - Queue moves into author folders, including shelves grouped by surname initial. Preview destination filenames and follow progress in the catalogue or Moves.
