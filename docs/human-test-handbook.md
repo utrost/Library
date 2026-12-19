@@ -398,7 +398,7 @@ Use a disposable account for Save/stale-edit checks. Developer smoke only stages
 ### H03-20 — Catalogue author search regression
 
 1. In All publications, clear filters. Search for `a known author` in Search; confirm the loading indicator finishes promptly and results remain usable.
-2. Clear filters; type `a known author` in **Author**, then use **Apply author** to search that fragment. Enter with loaded suggestions selects the highlighted full name instead. Expect author-linked books, rather than zero results. General Search can return more books because it also checks descriptions and paths.
+2. Clear filters; type `a known author` in **Author**, then use **Apply filters** to search that fragment. Enter with loaded suggestions selects the highlighted full name instead. Expect author-linked books, rather than zero results. General Search can return more books because it also checks descriptions and paths.
 3. Type three or more letters in Author and select a full name. Confirm the selected name is reflected in the filter chip and Back/Forward restores it.
 4. In a disposable test account, rename an author; search a distinctive part of their new display name and sort name. Both should find their books without rescanning.
 5. Repeat with a language filter and on a narrow screen. Filters must combine; no overflow or blank-screen errors. Saved exact author filters should still work.
@@ -488,7 +488,7 @@ Sidebar check: inspect **Library → Discover → Your lists → Review and clea
 
 1. **Readable feedback:** inspect scanner errors and failed requests in light and dark themes. Error text and danger labels must remain readable.
 2. **Profile search draft:** on both Authors and Series, type a nonmatching query without Search, switch Covers/List, open a book, then Back. The previous results and the typed draft must return. Repeat reload, browser Back, submitting/clearing the query and pagination.
-3. **Filter keyboards:** in desktop/mobile filters, test Publisher, Publication / periodical, Year, Author, Subject, Classification, Tag and Folder. A visible selected suggestion receives Enter; arrows wrap, Escape closes, pending/error states are explicit and Retry works. An explicit Apply author still accepts a free-text author search.
+3. **Filter keyboards:** in desktop/mobile filters, test Publisher, Publication / periodical, Year, Author, Subject, Classification, Tag and Folder. A visible selected suggestion receives Enter; arrows wrap, Escape closes, pending/error states are explicit and Retry works. An explicit Apply filters still accepts a free-text author search.
 4. **Header hit targets:** at 320/390 px, tap the start of Author, Series and List Back links. They must navigate back rather than open navigation. Review filter labels must also be unobscured.
 5. **View controls:** selected Covers/List is visually obvious and keyboard accessible in catalogue and profiles. Mobile Search remains beside its field; Sort and View wrap together without clipped controls.
 6. **Vocabulary:** Publication / periodical is distinct from Series in filters, Details, Quick view, Review and bulk previews. Folder selection uses Shelf.

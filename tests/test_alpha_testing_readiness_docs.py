@@ -27,7 +27,7 @@ def test_human_test_handbook_covers_recent_browsing_and_review_surfaces():
         "**Quick view**", "**Book details**", "**Save book details**",
         "**Discard changes**", "**Imported metadata and scan suggestions**",
         "**Metadata status**", "**File metadata**", "**Publication contents**",
-        "**Delete book**", "**Apply author**", "stale", "source files",
+        "**Delete book**", "**Apply filters**", "stale", "source files",
     ]
     for phrase in required_phrases:
         assert phrase in handbook

@@ -90,7 +90,7 @@ def test_vue_uses_ajax_refreshed_type_and_server_backed_publisher_filter():
     assert "name=\"publisher\" :value=\"activeFilters.publisher\"" in vue
     assert "v-for=\"(publisher, index) in publisherSuggestions\"" in vue
     assert "selectPublisherSuggestion(publisher, $event)" in vue
-    assert "Apply publisher" in vue
+    assert "Apply filters" in vue
 
     apply_state = vue.split("function applyCatalogueState", 1)[1].split(
         "async function fetchImportHealthSummary", 1
@@ -104,6 +104,6 @@ def test_publisher_lazy_payload_keeps_manual_exact_filter_and_active_label():
     smoke = (ROOT / "scripts" / "smoke-vue-page.mjs").read_text()
 
     assert "input: publisherSearch" in vue
-    assert "activeFilters.publisher = String(publisherSearch.value || '').trim()" in vue
+    assert "activeFilters[key] = facet.input.value.trim()" in vue
     assert "publisher: 'Publisher'" in vue
     assert "publisher_facet_payload_lazy" in smoke
