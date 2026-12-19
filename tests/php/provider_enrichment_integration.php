@@ -104,16 +104,17 @@ $reset('googlebooks','FixtureOnlyReplacement');check($svc->advance(),'bulk editi
 $current=$svc->get($uid,$job['id'])['rows'][0];
 $selected=$svc->review($uid,$job['id'],$book,'select',['fields'=>['publisher'],'reviewVersion'=>$current['reviewVersion']])['rows'][0];
 $done=$svc->applySelected($uid,$job['id'],[['id'=>$book,'reviewVersion'=>$selected['reviewVersion']]],true);
-check($done['job']['rows'][0]['fileWrite']['status']==='pending','bulk exposes pending file');
+$runs=Server::get(\OCA\Library\Service\FileSyncRuns::class);
+$run=$done['job']['rows'][0]['receipt']['syncRun'];
+check($runs->detail($uid,$run,1)['counts']===['pending'=>1],'bulk exposes pending file sync');
 $item=$items->findItem($uid,$book);
 $items->updateItem($uid,$book,['publisher'=>'Later manual edit'],$item['metadataRevision']);
 $calls=$client->calls;
 $node=$home->getById((int)$item['fileId'])[0];$original=$node->getContent();
-check($queue->advance(),'stale write examined');
-$file=$svc->get($uid,$job['id'])['rows'][0]['fileWrite'];
-check($file['status']==='failed' && $file['reason']==='source_changed','stale catalogue protected');
-check($queue->retry($uid,$book,$file['id']) && $queue->advance(),'retry consumed reviewed intent');
-check($client->calls===$calls && $original===$node->getContent(),'retry preserves bytes and uses zero requests');
+$runs->advance($uid,$run);
+$state=$runs->detail($uid,$run,1);
+check($state['rows'][0]['status']==='changed' && $state['rows'][0]['reason']==='metadata_changed','stale catalogue protected');
+check($client->calls===$calls && $original===$node->getContent(),'stale write preserves bytes and uses zero requests');
 $other=(int)$ids[1];$item=$items->findItem($uid,$other);
 $reset('googlebooks','FixtureOnlyReplacement');$client->responses=[[200,json_encode($volume),[]]];
 $edition=$svc->prepareEditor($uid,$other,'googlebooks','fixtureBulk');
@@ -121,8 +122,77 @@ $svc->saveEditor($uid,$other,$edition['lookup']+['fields'=>['publisher'],'writeF
 check($queue->advance() && $queue->recent($uid,$other)[0]['status']==='verified','Google edition saved to file');
 $node=$home->getById((int)$item['fileId'])[0];
 check(Server::get(\OCA\Library\Metadata\PublicationMetadataService::class)->extract($node)['publisher']==='Bulk Press','Google publisher reopened by scanner');
+// One approval can span HTTP chunks and exceed the legacy five-original limit.
+$epub=$folder->get('Test.epub')->getContent();
+for ($i=0;$i<9;$i++) $folder->newFile('Batch-'.$i.($i%2 ? '.pdf' : '.epub'),$i%2 ? examplePdf() : $epub);
+$sidecar=$folder->newFile('Batch-0.opf','<package><metadata/></package>');
+Server::get(LibraryScanner::class)->scan($uid,$root['id']);
+$all=$db->executeQuery('SELECT id FROM *PREFIX*library_items WHERE user_id=? ORDER BY id',[$uid])->fetchFirstColumn();
+$batchIds=array_map('intval',array_values(array_diff($all,$ids)));
+check(count($batchIds)===9,'nine synthetic sources');
+$job=$svc->create($uid,$batchIds,'loc',['publisher','classifications'],'review');
+$payload=json_decode($db->executeQuery('SELECT payload FROM *PREFIX*library_lookup_jobs WHERE id=?',[$job['id']])->fetchOne(),true);
+$originals=[];$selection=[];
+foreach ($payload['rows'] as $i=>&$row) {
+    $row['status']='ready';$row['editionId']='fixture-batch';
+    $row['edition']=['fields'=>['publisher'=>'Reviewed batch publisher','classifications'=>['DDC: 401','LCC: P132']],'url'=>'https://www.loc.gov/item/fixture/'];
+    $row['selected']=$i%2 ? ['classifications'] : ['publisher'];
+    $selection[]=['id'=>$row['id'],'reviewVersion'=>0];
+    $originals[$row['id']]=$home->getById($row['file']['id'])[0]->getContent();
+}
+unset($row);
+$db->executeStatement("UPDATE *PREFIX*library_lookup_jobs SET status='review',payload=? WHERE id=?",[json_encode($payload),$job['id']]);
+$group=bin2hex(random_bytes(16));
+$first=$svc->applySelected($uid,$job['id'],array_slice($selection,0,3),true,$group);
+$sync=$first['job']['rows'][0]['receipt']['syncRun'];
+$finish=static function(string $phase) use($runs,$uid,$sync): array {
+    for ($step=0;$step<40;$step++) {
+        $state=$runs->detail($uid,$sync,1);
+        if ($state['phase']===$phase || $state['paused']) return $state;
+        $runs->advance($uid,$sync);
+    }
+    throw new RuntimeException('worker did not finish');
+};
+$config->setAppValue('library','file_sync_backup_bytes','1');
+check($finish('complete')['reason']==='backup_budget','space pressure pauses batch');
+$config->deleteAppValue('library','file_sync_backup_bytes');
+$runs->command($uid,$sync,'resume');
+check($finish('complete')['counts']===['applied'=>3],'first chunk completes before next chunk arrives');
+$second=$svc->applySelected($uid,$job['id'],array_slice($selection,3,5),true,$group);
+check($second['job']['rows'][7]['receipt']['syncRun']===$sync,'same run across chunks');
+$only=$svc->applySelected($uid,$job['id'],[$selection[8]],false);
+check(!isset($only['job']['rows'][8]['receipt']['syncRun']),'catalogue-only book has no file intent');
+$source=$home->getById($payload['rows'][7]['file']['id'])[0];
+$source->putContent($originals[$batchIds[7]]."\n% later edit\n");
+$expectedChanged=$source->getContent();
+$result=$finish('complete');
+check(($result['counts']['applied'] ?? 0)===7 && ($result['counts']['changed'] ?? 0)===1,'seven writes and one changed file: '.json_encode($result['counts']));
+$parser=Server::get(\OCA\Library\Metadata\PublicationMetadataService::class);
+foreach (array_slice($payload['rows'],0,7) as $i=>$row) {
+    $parsed=$parser->extract($home->getById($row['file']['id'])[0]);
+    if ($i%2) check(in_array('LCC: P132',$parsed['classifications'] ?? [],true) && ($parsed['publisher'] ?? '')!=='Reviewed batch publisher','only approved classifications');
+    else check($parsed['publisher']==='Reviewed batch publisher' && !in_array('LCC: P132',$parsed['classifications'] ?? [],true),'only approved publisher');
+}
+check($source->getContent()===$expectedChanged && $sidecar->getContent()==='<package><metadata/></package>','changed source and sidecar preserved');
+check($home->getById($payload['rows'][8]['file']['id'])[0]->getContent()===$originals[$batchIds[8]],'catalogue-only file untouched');
+try { $runs->detail('another-user',$sync,1); throw new LogicException('run visible across owners'); } catch (OutOfBoundsException) {}
+// A subsequent approved receipt with the same fields and provider evidence needs no backup.
+$repeatGroup=bin2hex(random_bytes(16));
+foreach (array_slice($first['job']['rows'],0,2) as $row) {
+    $row['file']=Server::get(InferenceBatchService::class)->snapshot($uid,$row['id'])['file'];
+    $row['receipt']['afterRevision']=$items->findItem($uid,$row['id'])['metadataRevision'];
+    $db->beginTransaction();
+    $repeat=$runs->queueProviderWrite($uid,$job['id'],$repeatGroup,$row);
+    $db->commit();
+}
+for ($step=0;$step<3;$step++) $runs->advance($uid,$repeat);
+check($runs->detail($uid,$repeat,1)['counts']===['unchanged'=>2],'matching EPUB and PDF skipped');
+check(!(int)$db->executeQuery('SELECT COUNT(*) FROM *PREFIX*library_writeback_jobs WHERE sync_run_id=?',[$repeat])->fetchOne(),'no backup for unchanged documents');
+$runs->command($uid,$sync,'restore');
+check(($finish('restored')['counts']['restored'] ?? 0)===7,'batch restored');
+foreach (array_slice($payload['rows'],0,7) as $row) check($home->getById($row['file']['id'])[0]->getContent()===$originals[$row['id']],'exact original bytes restored');
 foreach (['2026-03-08T12:00:00Z'=>23,'2026-11-01T12:00:00Z'=>25] as $at=>$hours) {
     [$start,$end]=ProviderUsage::window('googlebooks',strtotime($at));
     check($end-$start===$hours*3600,'Pacific DST budget window');
 }
-echo "provider_enrichment=passed catalogues=2 verified_files=3 restored_files=2 public_network_requests=0\n";
+echo "provider_enrichment=passed bulk_verified=7 bulk_restored=7 bulk_source_changed=1 already_in_sync=2 catalogue_only=1 public_network_requests=0\n";

@@ -137,7 +137,7 @@ final class MetadataBatchService {
                 $state=$row['status'];
                 if ($state==='ready') $state=$row['selected'] ? 'selected' : 'review';
                 $counts[$state]=($counts[$state] ?? 0)+1;
-                $rows[]=['id'=>$row['id'],'title'=>$row['title'],'status'=>$state,'part'=>$part['id'],'reviewVersion'=>$row['reviewVersion'],'fileId'=>$row['receipt']['fileId'] ?? null];
+                $rows[]=['id'=>$row['id'],'title'=>$row['title'],'status'=>$state,'part'=>$part['id'],'reviewVersion'=>$row['reviewVersion'],'syncRun'=>$row['receipt']['syncRun'] ?? null,'fileId'=>$row['receipt']['fileId'] ?? null];
             }
         }
         $result->closeCursor();
@@ -439,7 +439,15 @@ final class MetadataBatchService {
                     } else { $changes[$field]=$row['edition']['fields'][$field]; $before[$field]=$current[$field] ?? null; }
                 }
                 $this->commitChanges($uid,$job,$row,$current,$changes,$before,null,in_array('cover',$row['selected'],true));
-                if (($data['writeFile'] ?? false) === true) $this->queueFile($uid,$row);
+                if (($data['writeFile'] ?? false) === true) {
+                    if (($job['payload']['mode'] ?? 'batch') === 'editor') $this->queueFile($uid,$row);
+                    else {
+                        if (empty($row['fileEligible'])) throw new \DomainException('no_portable_fields');
+                        $scope = $job['shelf_parent'] ?: $job['id'];
+                        $key = $data['approvalGroup'] ?? bin2hex(random_bytes(16));
+                        $row['receipt']['syncRun'] = \OCP\Server::get(FileSyncRuns::class)->queueProviderWrite($uid, $scope, $key, $row);
+                    }
+                }
             } elseif ($action==='select') {
                 if ($row['status']!=='ready' || !is_array($data['fields'] ?? null) || !array_is_list($data['fields'])) throw new \InvalidArgumentException('invalid_selection');
                 $allowed=array_column($this->proposals($job,$row),'key');
@@ -530,15 +538,17 @@ final class MetadataBatchService {
     }
 
     /** Each book commits separately, so a stale row cannot roll back other approvals. */
-    public function applySelected(string $uid,string $id,?array $selection=null,bool $writeFiles=false): array {
+    public function applySelected(string $uid,string $id,?array $selection=null,bool $writeFiles=false, ?string $approvalGroup=null): array {
         $this->expire();
         $job=$this->read($uid,$id); $outcomes=[];
+        $approvalGroup ??= bin2hex(random_bytes(16));
+        if (!preg_match('/^[a-f0-9]{32}$/D', $approvalGroup)) throw new \InvalidArgumentException('invalid_request');
         $versions = $selection === null ? null : $this->selectionVersions($selection);
         foreach ($job['payload']['rows'] as $row) {
             if ($selection!==null && !array_key_exists($row['id'],$versions)) continue;
             if ($selection!==null && $versions[$row['id']]!==(int)($row['reviewVersion'] ?? 0)) { $outcomes[]=['id'=>$row['id'],'status'=>'conflict']; continue; }
             if ($row['status']!=='ready' || !$row['selected']) continue;
-            try { $this->review($uid,$id,$row['id'],'apply',['reviewVersion'=>(int)($row['reviewVersion'] ?? 0),'writeFile'=>$writeFiles && !empty($row['fileEligible']) && (bool)array_intersect($row['selected'],['title','publisher','isbn','ggkey','language','publicationDate','subjects','classifications'])]); $outcomes[]=['id'=>$row['id'],'status'=>'applied']; }
+            try { $this->review($uid,$id,$row['id'],'apply',['reviewVersion'=>(int)($row['reviewVersion'] ?? 0),'approvalGroup'=>$approvalGroup,'writeFile'=>$writeFiles && !empty($row['fileEligible']) && (bool)array_intersect($row['selected'],['title','publisher','isbn','ggkey','language','publicationDate','subjects','classifications'])]); $outcomes[]=['id'=>$row['id'],'status'=>'applied']; }
             catch (MetadataConflictException|\OutOfBoundsException|\DomainException $e) { $outcomes[]=['id'=>$row['id'],'status'=>'conflict']; }
             catch (\Throwable) { $outcomes[]=['id'=>$row['id'],'status'=>'failed']; }
         }
