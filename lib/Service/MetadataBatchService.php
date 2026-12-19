@@ -62,8 +62,7 @@ final class MetadataBatchService {
                     return $this->present($existing);
                 }
             }
-            $history=$this->history($uid);
-            if (count($history)>=100 || count(array_filter($history,static fn($job)=>$job['status']!=='archived'))>=20 || count(array_filter($history,static fn($job)=>in_array($job['status'],['running','paused'],true)))>=2) throw new \DomainException('job_limit');
+            $this->assertLookupCapacity($uid);
             $rows = [];
             foreach (array_values(array_unique($ids)) as $id) {
                 $item = $this->items->findItem($uid,$id) ?? throw new \OutOfBoundsException('not_found');
@@ -106,9 +105,7 @@ final class MetadataBatchService {
                 if (($existing['payload']['shelfRoot'] ?? null)!==$root || ($existing['payload']['strategy'] ?? '')!==$strategy || $existing['payload']['policy']!==$policy) throw new \DomainException('request_changed');
                 return $this->shelfSummary($uid,$requestId);
             }
-            $history=$this->history($uid);
-            if (count($history)>=100 || count(array_filter($history,static fn($j)=>$j['status']!=='archived'))>=20
-                || count(array_filter($history,static fn($j)=>in_array($j['status'],['running','paused'],true)))>=2) throw new \DomainException('job_limit');
+            $this->assertLookupCapacity($uid);
             $books=$this->db->executeQuery('SELECT i.id,i.title,f.id AS source FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id JOIN *PREFIX*library_roots r ON r.id=f.root_id AND r.user_id=f.user_id WHERE i.user_id=? AND r.id=? AND r.enabled=1 AND i.marked_for_deletion_at IS NULL ORDER BY i.id LIMIT 1001',[$uid,$root])->fetchAll();
             if (!$books) throw new \DomainException('no_eligible_books');
             if (count($books)>1000) throw new \DomainException('shelf_limit');
@@ -172,6 +169,41 @@ final class MetadataBatchService {
     public function history(string $uid): array {
         $this->expire();
         return self::logicalRuns($this->db,$uid);
+    }
+
+    /** Called with the per-reader creation lock held. */
+    private function assertLookupCapacity(string $uid): void {
+        $runs = $this->history($uid);
+        $statuses = array_count_values(array_column($runs, 'status'));
+        if (count($runs) >= 100 || ($statuses['running'] ?? 0) + ($statuses['paused'] ?? 0) >= 2) {
+            throw new \DomainException('job_limit');
+        }
+        if (count($runs) - ($statuses['archived'] ?? 0) < 20) return;
+
+        // Older versions left successful single-book saves in the review queue.
+        foreach ($runs as $run) {
+            if ($run['status'] !== 'review' || $run['shelf_parent'] !== null) continue;
+            try {
+                $this->transaction(function () use ($uid, $run): void {
+                    $job = $this->read($uid, $run['id'], true);
+                    if ($job['status'] !== 'review' || ($job['payload']['mode'] ?? '') !== 'editor'
+                        || count($job['payload']['rows']) !== 1
+                        || !in_array($job['payload']['rows'][0]['status'], ['applied', 'undone'], true)) return;
+                    $this->archiveEditor($job);
+                    $this->save($job);
+                });
+            } catch (\OutOfBoundsException) {
+                // A reader or expiry worker removed the run after it was listed.
+            }
+        }
+
+        $open = array_filter(self::logicalRuns($this->db, $uid), static fn (array $run): bool => $run['status'] !== 'archived');
+        if (count($open) >= 20) throw new \DomainException('job_limit');
+    }
+
+    private function archiveEditor(array &$job): void {
+        // A save with only manual changes can still need its retry acknowledgement.
+        if (!$this->archiveReceipts($job)) $job['status'] = 'archived';
     }
 
     /** Settings and review history count a shelf once, even when its worker checkpoints finish at different times. */
@@ -474,7 +506,10 @@ final class MetadataBatchService {
                 $row['status']='queued'; $row['attempts']=0; $row['retryAt']=0; unset($row['error']); $job['status']='running';
             } else throw new \InvalidArgumentException('invalid_action');
             $row['reviewVersion']=(int)($row['reviewVersion'] ?? 0)+1;
-            unset($row); $this->schedule($job); $this->save($job);
+            unset($row);
+            if ($action === 'apply' && ($job['payload']['mode'] ?? '') === 'editor') $this->archiveEditor($job);
+            $this->schedule($job);
+            $this->save($job);
             if ($job['status'] === 'running') $this->workQueue?->wake('MetadataLookupJob', (int)$job['wake_at']);
             return $this->present($job);
         }); } catch (\Throwable $error) {
@@ -641,7 +676,9 @@ final class MetadataBatchService {
             $row['editorReviewRevision'] = $token;
             $row['editorFileSyncStatus'] = $fileSyncStatus;
             $row['editorHash']=$hash; $row['reviewVersion']++;
-            unset($row); $this->save($job);
+            unset($row);
+            $this->archiveEditor($job);
+            $this->save($job);
             return $token;
         });
     }
@@ -901,7 +938,7 @@ final class MetadataBatchService {
             if (!isset($row['receipt'])) continue;
             $until=$row['receipt']['expiresAt'] ?? $row['receipt']['appliedAt']+7776000;
             if ($until<=time()) continue;
-            $row=array_intersect_key($row,array_flip(['id','title','file','revision','provider','reviewVersion','status','receipt','editorHash']));
+            $row=array_intersect_key($row,array_flip(['id','title','file','revision','provider','reviewVersion','status','receipt','editorHash','editorReviewRevision','editorFileSyncStatus']));
             $row['before']=$row['receipt']['before']; $row['selected']=[]; $row['results']=[];
             $row['reviewVersion']=(int)($row['reviewVersion'] ?? 0)+1;
             $rows[]=$row; $expires=$expires===0 ? $until : min($expires,$until);
