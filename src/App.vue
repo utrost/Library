@@ -515,12 +515,12 @@ onBeforeUnmount(closeTitleSuggestions)
 onBeforeUnmount(() => window.removeEventListener('hashchange', openCollectionsFromHash))
 const catalogueNavigation = computed(() => [
   { key: 'home', name: t('library', 'Home'), href: homeUrl.value, active: isHome.value && !continueOnly },
+  { key: 'continue', name: t('library', 'Continue reading'), href: catalogueRootUrl.value + '?home=1&continue=1', active: isHome.value && continueOnly },
   { key: 'all', name: t('library', 'All publications'), href: catalogueRootUrl.value, active: allPublicationsActive.value },
   { key: 'starred', name: t('library', 'Favorites'), href: `${catalogueRootUrl.value}?starred=1`, active: activeFilters.starred === '1' },
-  { key: 'continue', name: t('library', 'Continue reading'), href: catalogueRootUrl.value + '?home=1&continue=1', active: isHome.value && continueOnly },
   { key: 'statistics', name: t('library', 'Statistics'), href: statisticsUrl.value, active: isStatistics.value || Boolean(activeFilters.statistic) },
   { key: 'shelves', name: t('library', 'Shelves'), href: shelvesUrl.value, active: isShelves.value || Boolean(activeFilters.shelf || activeFilters.share) },
-  { key: 'collections', name: t('library', 'Collections'), href: `${catalogueRootUrl.value}#library-collections`, active: false },
+  { key: 'collections', name: t('library', 'Saved searches'), href: `${catalogueRootUrl.value}#library-collections`, active: false },
 ])
 const savedCollectionNavigation = computed(() => savedCollections.value.map((collection) => ({
   key: `collection-${collection.id}`,
@@ -2471,7 +2471,7 @@ function savedCollectionDeleteUrl(collectionId) {
 }
 
 async function submitSavedCollectionDelete(collectionId) {
-  if (!await confirmAction(t('library', 'Delete this saved search? Books and files are kept.'), t('library', 'Delete collection'))) return
+  if (!await confirmAction(t('library', 'Delete this saved search? Books and files are kept.'), t('library', 'Delete saved search'))) return
   if (!requestToken.value) return
   const form = document.createElement('form')
   form.method = 'post'
@@ -2689,9 +2689,6 @@ async function toggleStar(item, event) {
           <NcAppNavigationItem v-for="destination in catalogueNavigation.slice(0, 5)" :key="destination.key" :active="!curationOpen && !batchLookupOpen && destination.active" :href="destination.href" :name="destination.name">
             <template #icon><NavigationIcon :name="destination.key" /></template>
           </NcAppNavigationItem>
-          <NcAppNavigationItem v-if="canManageCatalogue" id="library-moves-navigation" :active="filingHistory" :href="catalogueRootUrl + '?moves=1'" :name="t('library', 'Moves')" @click.prevent="openMoves()">
-            <template #icon><NavigationIcon name="review" /></template>
-          </NcAppNavigationItem>
           <li class="library-navigation-group-label"><h2>{{ t('library', 'Discover') }}</h2></li>
           <NcAppNavigationItem v-for="destination in catalogueNavigation.slice(5)" :key="destination.key" :active="!curationOpen && !batchLookupOpen && destination.active" :href="destination.href" :name="destination.name">
             <template #icon><NavigationIcon :name="destination.key" /></template>
@@ -2700,7 +2697,7 @@ async function toggleStar(item, event) {
             <NcAppNavigationItem class="library-navigation-saved-collection" :active="collection.active" :href="collection.href" :name="collection.name">
               <template #icon><NavigationIcon name="collections" /></template>
             </NcAppNavigationItem>
-            <button type="button" class="library-navigation-saved-collection-delete-action" :aria-label="`${t('library', 'Delete collection')}: ${collection.rawName}`" :title="`${t('library', 'Delete collection')}: ${collection.rawName}`" @click.stop.prevent="submitSavedCollectionDelete(collection.id)">✕</button>
+            <button type="button" class="library-navigation-saved-collection-delete-action" :aria-label="`${t('library', 'Delete saved search')}: ${collection.rawName}`" :title="`${t('library', 'Delete saved search')}: ${collection.rawName}`" @click.stop.prevent="submitSavedCollectionDelete(collection.id)">✕</button>
           </div>
           <NcAppNavigationItem :active="isAuthors" :href="`${catalogueRootUrl}?authors=1`" :name="t('library', 'Authors')"><template #icon><NavigationIcon name="authors" /></template></NcAppNavigationItem>
           <NcAppNavigationItem :active="isSeries" :href="`${catalogueRootUrl}?series=1`" :name="t('library', 'Series')"><template #icon><NavigationIcon name="series" /></template></NcAppNavigationItem>
@@ -2710,12 +2707,13 @@ async function toggleStar(item, event) {
           <NcAppNavigationItem :active="isLists" :href="listsUrl" :name="t('library', 'Lists')"><template #icon><NavigationIcon name="lists" /></template></NcAppNavigationItem>
           <NcAppNavigationItem v-for="list in personalListNavigation" :key="`personal-list-${list.id}`" class="library-navigation-personal-list" :href="`${listsUrl}&listId=${list.id}`" :name="list.name"><template #icon><NavigationIcon name="lists" /></template></NcAppNavigationItem>
           <li v-if="canManageCatalogue" class="library-navigation-tools">
-            <details :open="curationOpen || batchLookupOpen || isInference || reviewActive || isDuplicates">
+            <details :open="filingHistory || curationOpen || batchLookupOpen || isInference || reviewActive || isDuplicates">
               <summary><NavigationIcon name="chevron" class="library-navigation-disclosure-icon" /><span>{{ t('library', 'Review and cleanup') }}</span><span v-if="reviewCount > 0" class="library-navigation-tools-count">{{ reviewCount }}</span></summary>
               <nav :aria-label="t('library', 'Review and cleanup')">
-                <a :href="`${catalogueRootUrl}?curation=1`" :aria-current="curationOpen ? 'page' : undefined"><NavigationIcon name="review" /><span>{{ t('library', 'Review and organise') }}</span></a>
+                <a id="library-moves-navigation" :href="catalogueRootUrl + '?moves=1'" :aria-current="filingHistory ? 'page' : undefined" @click.prevent="openMoves()"><NavigationIcon name="review" /><span>{{ t('library', 'Moves') }}</span></a>
+                <a :href="`${catalogueRootUrl}?curation=1`" :aria-current="curationOpen ? 'page' : undefined"><NavigationIcon name="review" /><span>{{ t('library', 'Organise books') }}</span></a>
                 <a :href="`${catalogueRootUrl}?metadataLookup=1`" :aria-current="batchLookupOpen ? 'page' : undefined"><NavigationIcon name="review" /><span>{{ t('library', 'Book detail lookups') }}</span></a>
-                <a :href="reviewUrl" :aria-current="reviewActive ? 'page' : undefined"><NavigationIcon name="review" /><span>{{ t('library', 'Review') }}</span></a>
+                <a :href="reviewUrl" :aria-current="reviewActive ? 'page' : undefined"><NavigationIcon name="review" /><span>{{ t('library', 'Books needing review') }}</span></a>
                 <a :href="`${catalogueRootUrl}?infer=1`" :aria-current="isInference ? 'page' : undefined"><NavigationIcon name="infer" /><span>{{ t('library', 'Extract metadata') }}</span></a>
                 <a :href="`${catalogueRootUrl}?duplicates=1`" :aria-current="isDuplicates ? 'page' : undefined"><NavigationIcon name="duplicates" /><span>{{ t('library', 'Possible duplicates') }}</span></a>
                 <a :href="generateUrl('/apps/library/languages')"><NavigationIcon name="languages" /><span>{{ t('library', 'Review languages') }}</span></a>
@@ -2809,7 +2807,7 @@ async function toggleStar(item, event) {
   <section v-if="reviewActive" class="library-panel library-review-destination" aria-labelledby="library-review-heading">
     <header class="library-review-header">
       <p class="library-muted library-catalogue-eyebrow">{{ t('library', 'Review and cleanup') }}</p>
-      <h2 id="library-review-heading">{{ activeFilters.markedForDeletion === '1' ? t('library', 'To delete') : t('library', 'Review') }}</h2>
+      <h2 id="library-review-heading">{{ activeFilters.markedForDeletion === '1' ? t('library', 'To delete') : t('library', 'Books needing review') }}</h2>
       <LabelHelp :text="activeFilters.markedForDeletion === '1' ? t('library', 'These books are hidden from ordinary browsing. Their files remain in Nextcloud Files. Open a book to undo the mark or delete its file if permitted.') : t('library', 'Work through catalogue items that need a metadata decision. Source files remain in Nextcloud Files.')">{{ t('library', 'About this queue') }}</LabelHelp>
     </header>
     <nav class="library-review-queues" :aria-label="t('library', 'Review queues')">
@@ -2870,7 +2868,7 @@ async function toggleStar(item, event) {
       <a v-if="!continueOnly" :href="statisticsUrl">{{ t('library', 'View library statistics') }}</a>
     </header>
     <section v-if="!continueOnly && savedCollections.some(row => row.pinned)">
-      <h2>{{ t('library', 'Pinned collections') }}</h2>
+      <h2>{{ t('library', 'Pinned searches') }}</h2>
       <ul><li v-for="collection in savedCollections.filter(row => row.pinned)" :key="collection.id">
         <a :href="savedCollectionUrl(collection.filters)">{{ collection.name }}</a>
         <button type="button" :disabled="pinBusy" @click="togglePin(collection)">{{ t('library', 'Unpin') }}</button>
@@ -3070,16 +3068,16 @@ async function toggleStar(item, event) {
       </form>
     </details>
         <details v-if="canSaveCurrentView || savedCollections.length || collectionsExpanded" :open="collectionsExpanded" @toggle="collectionsExpanded = $event.target.open" id="library-collections" class="library-saved-collections library-save-search">
-          <summary>{{ canSaveCurrentView ? t('library', 'Save this search') : t('library', 'Collections') }}</summary>
+          <summary>{{ canSaveCurrentView ? t('library', 'Save this search') : t('library', 'Saved searches') }}</summary>
           <ul v-if="savedCollections.length"><li v-for="collection in savedCollections" :key="collection.id"><a :href="savedCollectionUrl(collection.filters)">{{ collection.name }}</a> <button type="button" :disabled="pinBusy" :aria-pressed="!!collection.pinned" @click="togglePin(collection)">{{ collection.pinned ? t('library', 'Unpin') : t('library', 'Pin to Home') }}</button></li></ul>
-          <p v-if="savedCollections.length">{{ t('library', 'Collections show the books that match their filters now.') }}</p>
+          <p v-if="savedCollections.length">{{ t('library', 'Saved searches show the books that currently match their filters.') }}</p>
           <p v-if="pinError" role="alert">{{ pinError }}</p>
-          <p v-if="!canSaveCurrentView">{{ t('library', 'Choose search terms or filters first, then save them as a custom collection.') }}</p>
-          <form v-if="canSaveCurrentView" method="post" :action="savedCollectionSaveUrl" class="library-saved-collection-save-form" :title="!canSaveCurrentView ? t('library', 'Choose search terms or filters first, then save them as a custom collection.') : ''">
+          <p v-if="!canSaveCurrentView">{{ t('library', 'Choose search terms or filters first, then save the search.') }}</p>
+          <form v-if="canSaveCurrentView" method="post" :action="savedCollectionSaveUrl" class="library-saved-collection-save-form" :title="!canSaveCurrentView ? t('library', 'Choose search terms or filters first, then save the search.') : ''">
             <input type="hidden" name="requesttoken" :value="requestToken">
             <input type="hidden" name="savedCollectionFilters" :value="currentSavableFiltersJson">
             <label>
-              <span class="library-control-label">{{ t('library', 'Collection name') }}</span>
+              <span class="library-control-label">{{ t('library', 'Search name') }}</span>
               <input type="text" name="savedCollectionName" :placeholder="t('library', 'e.g. Bremen photo books')" :disabled="!canSaveCurrentView" autocomplete="off">
             </label>
             <button type="submit" class="button secondary" :disabled="!canSaveCurrentView" :title="t('library', 'Save current view')">{{ t('library', 'Save') }}</button>
