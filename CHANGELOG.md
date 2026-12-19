@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.3-rc.2
+
+- Release the active lookup slot after saving reviewed book details and show comparison errors beside the selected result.
+
 ## 0.6.3-rc.1
 
 - Merge a whole author by selecting the destination and choosing Apply. Individual book reassignments retain their review.

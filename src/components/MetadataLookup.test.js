@@ -171,6 +171,36 @@ it('compares a single exact ISBN result and saves only selected details on reque
   expect(stage).toHaveBeenCalledExactlyOnceWith({ publisher: 'Fixture Press' }, { ...lookup, fields: ['publisher'] }, true)
 })
 
+it('shows lookup limit feedback beside the comparison that failed and clears it on a successful retry', async () => {
+  const candidates = [
+    { editionId: 'book1', title: 'First edition' },
+    { editionId: 'book2', title: 'Second edition' },
+  ]
+  let capped = true
+  vi.stubGlobal('fetch', vi.fn(async url => {
+    if (url.endsWith('/last-run')) return response({ run: null })
+    if (!url.endsWith('/edition')) return response({ results: candidates })
+    if (capped) return { ok: false, status: 409, json: async () => ({ error: 'job_limit' }) }
+    return response({ ...candidates[1], fields: { publisher: 'Fixture Press' } })
+  }))
+  const wrapper = mount(MetadataLookup, { props: {
+    item: { id: 1, title: 'Book' }, draft: {}, baseUrl: '/book', requestToken: 'fixture',
+    options: { defaultProvider: 'googlebooks' },
+  } })
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  const [first, second] = wrapper.findAll('.library-metadata-lookup-results > li')
+  await second.get('button').trigger('click')
+  await flushPromises()
+  expect(first.find('[role="alert"]').exists()).toBe(false)
+  expect(second.get('[role="alert"]').text()).toContain('delete an old run')
+  capped = false
+  await second.get('button').trigger('click')
+  await flushPromises()
+  expect(second.find('[role="alert"]').exists()).toBe(false)
+  expect(wrapper.get('.library-metadata-lookup-review').text()).toContain('Fixture Press')
+})
+
 it('leaves a single result requiring comparison when the candidate ISBN differs', async () => {
   const fetch = vi.fn(async () => response({
     results: [{ editionId: 'OL1M', title: 'Another edition', match: 'isbn', isbn: ['9780306406157'] }],
