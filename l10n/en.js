@@ -1,6 +1,7 @@
 OC.L10N.register(
     "library",
     {
+        "Nextcloud could not return the move information. Refresh to try again.": "Nextcloud could not return the move information. Refresh to try again.",
         "Rename subject": "Rename subject",
         "Remove subject": "Remove subject",
         "Rename subject {subject}": "Rename subject {subject}",

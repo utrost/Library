@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.3-rc.8
+
+- Recover the Moves list or the same saved review after a maintenance interruption.
+
 ## 0.6.3-rc.7
 
 - Rename or remove recorded subjects from the Subjects directory, then review subject updates to supported source files.
