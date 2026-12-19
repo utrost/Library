@@ -985,7 +985,11 @@ Open **Discover → Subjects** to browse the subjects Library has already indexe
 
 Choose **Manage broader topics** to link a narrower subject to one or more broader subjects. The relationship is explicit and applies within your Library. Broader subjects include their descendants and count each publication once. Subject counts in received libraries use the books you can currently read. Use **Continue counting** when a shared catalogue has more books to check.
 
-To edit subjects in bulk, search first and open **Result actions → Edit subjects…** for all matching editable publications across result pages, or check specific books and open **Selection actions → Edit subjects…**. **Add** appends missing subjects, **Remove** deletes the selected labels, and **Replace** changes one label to another. If the replacement already exists, the publication keeps a single copy. Remove and Replace match the recorded subject label. They leave its mapped variants and narrower subjects alone.
+On the **Subjects** list, use **Rename subject** or **Remove subject** on a recorded label. The review uses your current shelf, folder and filters. A broader topic can show matching publications even if they only have narrower labels. The edit only changes books that carry the recorded label.
+
+After applying the catalogue review, choose **Review subject changes in files** to compare the Subjects field for the books updated by that job. Approve writable EPUBs, PDFs and uniquely paired OPF sidecars in the file review. For CBZ and CBR comics, the subject comparison uses the paired OPF. File sync reports when it cannot write a destination and retains its usual conflict checks and backups.
+
+To add or edit subjects from a results page, search first and open **Result actions → Edit subjects…** for all matching editable publications across result pages, or check specific books and open **Selection actions → Edit subjects…**. **Add** appends missing subjects, **Remove** deletes the selected labels, and **Replace** changes one label to another. If the replacement already exists, the publication keeps a single copy. Remove and Replace match the recorded subject label. They leave its mapped variants and narrower subjects alone.
 
 Prepare a review of up to 5,000 publications. Check the before and after values and skip any rows you want to leave out before applying. Library records the edit in Change history and offers Undo for publications and files without later changes. Use **Sync metadata to files** to approve a separate write to supported publication files.
 

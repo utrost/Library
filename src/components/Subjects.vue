@@ -5,8 +5,9 @@ import { n, t } from '@nextcloud/l10n'
 import { setSubjectFilters, subjectFilters } from '../subject-filters.js'
 
 const props = defineProps({ requestToken: String, catalogueUrl: String, filters: { type: Object, required: true } })
+const emit = defineEmits(['edit-subject'])
 const currentUrl = new URL(window.location.href)
-const selected = ref([props.filters.subject, ...subjectFilters(props.filters.subjectFilters)].filter(Boolean))
+const selected = ref([currentUrl.searchParams.get('subject'), ...subjectFilters(currentUrl.searchParams.get('subjectFilters'))].filter(Boolean))
 const search = ref(currentUrl.searchParams.get('findSubject') || '')
 const activeSearch = ref(search.value)
 const topic = ref(currentUrl.searchParams.get('topic') || '')
@@ -46,6 +47,14 @@ function urlFor(labels = selected.value, extra = {}) {
   const url = new URL(props.catalogueUrl, window.location.origin)
   url.search = params.toString()
   return url.href
+}
+function edit(row, mode) {
+  emit('edit-subject', {
+    label: row.label,
+    mode,
+    filters: setSubjectFilters(new URLSearchParams(scope), selected.value).toString(),
+    selected: [...selected.value],
+  })
 }
 function toggle(label) {
   const lower = label.toLowerCase()
@@ -194,6 +203,10 @@ onMounted(() => load(true))
           <button class="subject-name" type="button" @click="inspect(row.label)">{{ row.label }}</button>
           <span>{{ n('library', '%n publication', '%n publications', row.count) }}</span>
           <a :href="urlFor([...selected, row.label])">{{ t('library', 'Show publications') }}</a>
+          <template v-if="mayEdit && row.recorded">
+            <button type="button" :aria-label="t('library', 'Rename subject {subject}', { subject: row.label }, { escape: false })" @click="edit(row, 'replace')">{{ t('library', 'Rename subject') }}</button>
+            <button type="button" :aria-label="t('library', 'Remove recorded subject {subject}', { subject: row.label }, { escape: false })" @click="edit(row, 'remove')">{{ t('library', 'Remove subject') }}</button>
+          </template>
         </li>
       </ul>
     </section>
@@ -211,6 +224,10 @@ onMounted(() => load(true))
           :disabled="selected.length >= 8 && !selected.some(label => label.toLowerCase() === row.label.toLowerCase())"
           @click="toggle(row.label)">{{ t('library', 'Filter') }}</button>
         <button v-if="!shared" type="button" :aria-label="t('library', 'Browse topic {subject}', { subject: row.label })" @click="inspect(row.label)">{{ t('library', 'Browse topic') }}</button>
+        <template v-if="mayEdit && row.recorded">
+          <button type="button" :aria-label="t('library', 'Rename subject {subject}', { subject: row.label }, { escape: false })" @click="edit(row, 'replace')">{{ t('library', 'Rename subject') }}</button>
+          <button type="button" :aria-label="t('library', 'Remove recorded subject {subject}', { subject: row.label }, { escape: false })" @click="edit(row, 'remove')">{{ t('library', 'Remove subject') }}</button>
+        </template>
       </li>
     </ul>
     <button v-if="shared && shownShared < rows.length" type="button" @click="shownShared += 40">{{ t('library', 'More subjects') }}</button>

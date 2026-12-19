@@ -90,12 +90,29 @@ function filingQueued(count, job) {
 const curationOpen = ref(new URLSearchParams(window.location.search).get('curation') === '1' && new URLSearchParams(window.location.search).get('metadataLookup') !== '1')
 const bulkSubjectScope = ref(null)
 const bulkSubjectChips = ref([])
+const subjectDirectoryEdit = ref(null)
 function openSubjectCuration() {
   bulkSubjectScope.value = new URLSearchParams(actionScope.value.filters).toString()
   bulkSubjectChips.value = actionScope.value.chips
   curationOpen.value = true
 }
+function openSubjectDirectoryEdit({ label, mode, filters, selected }) {
+  subjectDirectoryEdit.value = { label, mode }
+  bulkSubjectScope.value = filters
+  bulkSubjectChips.value = [
+    ...resettableFilterChips.value.filter(chip => chip.key !== 'subject' && !chip.key.startsWith('subjectFilters:')),
+    ...selected.map(subject => ({ key: 'subject:' + subject, label: t('library', 'Subject'), displayValue: subject })),
+  ]
+  curationOpen.value = true
+}
+function openSubjectFileReview(id) {
+  closeCuration()
+  showSyncRun(id)
+  subjectFileReview.value = true
+}
 function closeCuration() {
+  const fromSubjects = subjectDirectoryEdit.value !== null
+  subjectDirectoryEdit.value = null
   bulkSubjectScope.value = null
   bulkSubjectChips.value = []
   const current = new URL(location.href)
@@ -110,7 +127,7 @@ function closeCuration() {
   if (batchLookupChanged) {
     batchLookupChanged = false
     invalidateCatalogueTotals()
-    void submitFiltersAjax(null, { params: navigation.currentParams(), historyMode: 'none' })
+    if (!fromSubjects) void submitFiltersAjax(null, { params: navigation.currentParams(), historyMode: 'none' })
   }
 }
 function returningToIncoming() { return new URLSearchParams(window.location.search).get('curation') === '1' }
@@ -909,8 +926,9 @@ const syncQuery = new URLSearchParams(location.search)
 const syncFocusItem = ref(Number(syncQuery.get('fileSyncItem')) || 0)
 const syncFocusFormat = ref(syncQuery.get('fileSyncFormat') || '')
 const initialSyncRun = ref(/^[0-9a-f]{32}$/.test(requestedSyncRun) ? requestedSyncRun : '')
-const syncOpen = ref(Boolean(initialSyncRun.value)), syncNamingRun = ref('')
+const syncOpen = ref(Boolean(initialSyncRun.value)), syncNamingRun = ref(''), subjectFileReview = ref(false)
 function closeFileSync() {
+  subjectFileReview.value = false
   syncOpen.value = false
   if (!namingRulesOpen.value) finishCatalogueAction()
   if (initialSyncRun.value) {
@@ -2747,7 +2765,7 @@ async function toggleStar(item, event) {
     <span role="status">{{ moveNotice }}</span>
     <button type="button" @click="openMoves()">{{ t('library', 'View moves') }}</button>
   </div>
-  <FileMetadataSync v-if="syncOpen" :filters="actionFilters" :ids="actionIds" :locked-scope="!!actionScope" :naming-run="syncNamingRun" :initial-run="initialSyncRun" :initial-item="syncFocusItem" :initial-format="syncFocusFormat" :request-token="requestToken" @close="closeFileSync">
+  <FileMetadataSync v-if="syncOpen" :filters="actionFilters" :ids="actionIds" :locked-scope="!!actionScope" :naming-run="syncNamingRun" :initial-run="initialSyncRun" :initial-item="syncFocusItem" :initial-format="syncFocusFormat" :close-label="subjectFileReview ? t('library', 'Back to Subjects') : undefined" :request-token="requestToken" @close="closeFileSync">
     <template v-if="actionScope" #scope><CatalogueActionScope :scope="actionScope" /></template>
   </FileMetadataSync>
   <CatalogueNamingRules v-else-if="namingRulesOpen" @sync="openFileSync" :filters="actionFilters" :ids="actionIds" :locked-scope="!!actionScope" :request-token="requestToken" @close="closeNamingRules">
@@ -2759,7 +2777,7 @@ async function toggleStar(item, event) {
   <FilingWorkbench v-else-if="filingOpen" :key="filingHistory" :item-ids="actionIds" :filters="actionFilters" :locked-scope="!!actionScope" :reviewed="reviewedFiling" :history-only="filingHistory" :request-token="requestToken" @close="closeFiling" @queued="filingQueued">
     <template v-if="actionScope && !filingHistory" #scope><CatalogueActionScope :scope="actionScope" /></template>
   </FilingWorkbench>
-  <CurationWorkbench v-else-if="curationOpen" :request-token="requestToken" :item-ids="actionIds" :subject-scope="bulkSubjectScope" :locked-scope="!!actionScope" :scope-summary="bulkSubjectChips" :matched-count="pagination.total" @close="closeCuration()" @lookup="openIncomingLookup" @file="openReviewedFiling" @changed="batchLookupChanged = true">
+  <CurationWorkbench v-else-if="curationOpen" :request-token="requestToken" :item-ids="actionIds" :subject-scope="bulkSubjectScope" :subject-directory-edit="subjectDirectoryEdit" :locked-scope="!!actionScope" :scope-summary="bulkSubjectChips" :matched-count="pagination.total" @close="closeCuration()" @lookup="openIncomingLookup" @file="openReviewedFiling" @subject-files="openSubjectFileReview" @changed="batchLookupChanged = true">
     <template v-if="actionScope" #scope><CatalogueActionScope :scope="actionScope" /></template>
   </CurationWorkbench>
   <MetadataBatchLookup v-else-if="batchLookupOpen" :shelf="lookupShelf" :shelf-root-id="lookupShelfRoot" :item-ids="actionScope ? actionIds : (selectedItemIds.length ? selectedItemIds : readCurationContext().selected)" :return-to-incoming="returningToIncoming()" :request-token="requestToken" @changed="batchLookupChanged = true" @close="closeBatchLookup" />
@@ -2767,7 +2785,7 @@ async function toggleStar(item, event) {
   <PathInference v-else-if="isInference" :request-token="requestToken" />
   <Authors v-else-if="isAuthors" :settings-url="settingsUrl" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
   <Series v-else-if="isSeries" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
-  <Subjects v-else-if="isSubjects" :request-token="requestToken" :catalogue-url="catalogueRootUrl" :filters="activeFilters" />
+  <Subjects v-else-if="isSubjects" :request-token="requestToken" :catalogue-url="catalogueRootUrl" :filters="activeFilters" @edit-subject="openSubjectDirectoryEdit" />
   <PersonalLists @organise="ids => { replaceSelection(ids); curationOpen = true }" @lookup="ids => { replaceSelection(ids); batchLookupOpen = true }" @changed="refreshPersonalListNavigation" v-else-if="isLists" :request-token="requestToken" :catalogue-url="catalogueRootUrl" :lists-url="listsUrl" />
   <FullDetails v-else-if="isDetails" ref="fullDetails" :key="detailsItemId + ':' + detailsShareGrant"
     :item-id="detailsItemId" :share-grant="detailsShareGrant" :request-token="requestToken" :catalogue-url="catalogueRootUrl"

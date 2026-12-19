@@ -78,4 +78,26 @@ foreach ([false, true] as $hasXml) {
     verify((advance($runs,$uid,$stale)['counts']['changed'] ?? 0) === 1 && $file->getContent() === $original.'revision','stale preview rejected');
     unlink($path);
 }
+$file->putContent($original);
+$items->updateItem($uid, $id, ['subjects' => ['Reviewed comic subject']]);
+$run = $runs->previewSubjectEdits($uid, [$id]);
+$review = advance($runs, $uid, $run);
+verify($review['rows'][0]['reason'] === 'no_writable_edits', 'ComicInfo does not accept a subject write');
+
+$opf = '<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
+    . '<dc:title>Original comic title</dc:title><dc:subject>Original comic subject</dc:subject></metadata></package>';
+$side = $folder->newFile('book.opf', $opf);
+$comicBytes = $file->getContent();
+$run = $runs->previewSubjectEdits($uid, [$id]);
+$review = advance($runs, $uid, $run);
+$dest = $review['rows'][0]['destinations'];
+verify(count($dest) === 1 && $dest[0]['format'] === 'opf' && $dest[0]['after'] === ['subjects' => ['Reviewed comic subject']],
+    'Only the paired OPF participates in the comic subject review');
+$runs->command($uid, $run, 'approve', [$id . ':opf']);
+verify((advance($runs, $uid, $run)['counts']['applied'] ?? 0) === 1, 'Comic OPF subject write applied');
+verify($file->getContent() === $comicBytes && str_contains($side->getContent(), 'Reviewed comic subject')
+    && str_contains($side->getContent(), 'Original comic title'), 'OPF write preserved the archive and unrelated metadata');
+$runs->command($uid, $run, 'restore');
+verify((advance($runs, $uid, $run)['counts']['restored'] ?? 0) === 1 && $side->getContent() === $opf, 'Comic OPF restored byte for byte');
+
 echo "CBZ preview, apply, interrupted write, restore and stale source passed\n";
