@@ -2,6 +2,7 @@
 
 ## 0.6.3-rc.1
 
+- Merge a whole author by selecting the destination and choosing Apply. Individual book reassignments retain their review.
 - Group reading destinations and clarify saved searches and owner tools.
 - Apply selected filter suggestions immediately and submit typed filter values together on desktop and phone.
 - Reduce first-page database work for broad title matches while preserving result order.
