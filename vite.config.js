@@ -14,6 +14,8 @@ export default defineConfig({
     outDir: 'build/vue',
     emptyOutDir: false,
     sourcemap: false,
+    minify: 'terser',
+    terserOptions: { compress: { passes: 2 } },
     lib: {
       entry: 'src/main.js',
       formats: ['es'],
