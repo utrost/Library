@@ -1,6 +1,15 @@
 OC.L10N.register(
     "library",
     {
+        "Rename subject": "Rename subject",
+        "Remove subject": "Remove subject",
+        "Rename subject {subject}": "Rename subject {subject}",
+        "Remove recorded subject {subject}": "Remove recorded subject {subject}",
+        "Back to Subjects": "Back to Subjects",
+        "No publications in this scope have this exact subject.": "No publications in this scope have this exact subject.",
+        "Review the catalogue changes first. You can compare and update supported files after applying them.": "Review the catalogue changes first. You can compare and update supported files after applying them.",
+        "Review subject changes in files": "Review subject changes in files",
+        "Could not prepare the file comparison. Try again.": "Could not prepare the file comparison. Try again.",
         "Preview Surname, Given name - Title (Year)": "Preview Surname, Given name - Title (Year)",
         "Also rename the file": "Also rename the file",
         "Also update the folder and filename": "Also update the folder and filename",

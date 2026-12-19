@@ -4,7 +4,7 @@ declare(strict_types=1);
 if (getenv('LIBRARY_DISPOSABLE_FIXTURE') !== '1') exit(2);
 require '/var/www/html/lib/base.php';
 
-use OCA\Library\Service\{CatalogueQueryService, CurationJobService, GenreService, ItemService, LibraryScanner, MetadataValueMappingService, PersonalListService, RootService, RootShareService, SavedCollectionService, SubjectTopics};
+use OCA\Library\Service\{CatalogueQueryService, CurationJobService, FileSyncRuns, GenreService, ItemService, LibraryScanner, MetadataValueMappingService, PersonalListService, RootService, RootShareService, SavedCollectionService, SubjectTopics};
 use OCP\{IDBConnection, IUserManager, IUserSession, Server};
 use OCP\Files\IRootFolder;
 
@@ -92,6 +92,32 @@ if ($mode === 'advance') {
     echo json_encode(jobUntil($jobs, $uid, $jobID, $status), JSON_THROW_ON_ERROR), "\n";
     exit;
 }
+if ($mode === 'advance-file-review') {
+    $runs = Server::get(FileSyncRuns::class);
+    $id = $argv[2] ?? '';
+    for ($i = 0; $i < 12; ++$i) {
+        $runs->advance($uid, $id);
+        $run = $runs->detail($uid, $id, 1);
+        if (!in_array($run['phase'], ['previewing', 'applying', 'restoring'], true)) {
+            $first = $items->findItem($uid, $state['first']);
+            $hidden = $items->findItem($uid, $state['hidden']);
+            need(!in_array($state['multilineSubject'], $first['subjects'], true) && in_array($state['multilineSubject'], $hidden['subjects'], true),
+                'Directory removal lost its scope');
+            $bytes = $rootFolder->getById((int)$first['fileId'])[0]->getContent();
+            if (($run['counts']['applied'] ?? 0) === 1) {
+                need(hash('sha256', $bytes) !== $state['hash'], 'Approved file comparison did not update the source');
+            } else {
+                need(hash('sha256', $bytes) === $state['hash'], 'File preview or restore did not preserve the original bytes');
+            }
+            if ($run['phase'] === 'restored') {
+                $items->updateItem($uid, $state['first'], ['subjects' => [...$first['subjects'], $state['multilineSubject']]], $first['metadataRevision']);
+            }
+            echo json_encode($run, JSON_THROW_ON_ERROR), "\n";
+            exit;
+        }
+    }
+    throw new RuntimeException('File sync exceeded the fixture bound');
+}
 if ($mode === 'late-match') {
     $rootFolder->get(ltrim($state['folder'], '/'))->newFile('Foto und Labor 206.pdf', file_get_contents('/tmp/library-subject-fixture.pdf'));
     Server::get(LibraryScanner::class)->scan($uid, $state['root']);
@@ -120,9 +146,11 @@ if ($mode === 'verify') {
     need(array_column($back['items'], 'id') === [$state['first']], 'Moving backward through subject results skipped the first page');
     need($catalogue->countCatalogue($uid, ['subject' => 'Photography']) === 3, 'Subject count disagrees with the canonical and alias matches');
     $first = $items->findItem($uid, $state['first']);
-    $items->updateItem($uid, $state['first'], ['subjects' => [...$first['subjects'], 'Fotografie']], $first['metadataRevision']);
+    $items->updateItem($uid, $state['first'], ['subjects' => [...$first['subjects'], 'Fotografie', 'Ästhetik']], $first['metadataRevision']);
     try {
         need($catalogue->countCatalogue($uid, ['subject' => 'Photography']) === 3, 'An alias counted the same publication twice');
+        $recorded = array_column($catalogue->subjectDirectory($uid, $filters, '', 0)['subjects'], 'recorded', 'label');
+        need(($recorded['Ästhetik'] ?? false), 'A recorded label with an accented uppercase letter must be editable');
     } finally {
         $current = $items->findItem($uid, $state['first']);
         $items->updateItem($uid, $state['first'], ['subjects' => $first['subjects']], $current['metadataRevision']);
