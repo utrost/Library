@@ -137,7 +137,7 @@ $docs=Server::get(FileSyncDocuments::class);
 [$item,$targets]=(new ReflectionMethod($docs,'layout'))->invoke($docs,$uid,$id);
 foreach ($targets as $format=>$node) {
     $key=substr(hash('sha256',$run.':'.$id.':'.$format),0,32);
-    (new ReflectionMethod($docs,'stage'))->invoke($docs,$uid,$id,$item,$node,$format,$row['values'],$key,$row['destinations'][$format],$run);
+    (new ReflectionMethod($docs,'stage'))->invoke($docs,$uid,$id,$item,$node,$format,$row['values'],$key,$row['destinations'][$format],$run,null,null,\OCA\Library\WriteBack\FileWriteOperation::Metadata);
     if ($format==='pdf') $primary=$key;
 }
 $writer=Server::get(\OCA\Library\Service\WriteBackService::class);

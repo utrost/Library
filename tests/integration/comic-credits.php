@@ -109,6 +109,9 @@ if (($argv[1] ?? '') === 'direct') {
         // Interrupt an in-place restore after some of the original bytes have been copied.
         $key=substr(hash('sha256',$run.':'.$id.':cbr'),0,32);
         $receipt=Server::get(WriteBackService::class)->syncReceipt($uid,$key)['data'];
+        check($receipt['operation'] === 'update_rar','direct intent recorded in receipt');
+        unset($receipt['operation']);
+        $receipt['directRar']=true; // Receipt written by rc.8.
         $receipt['conversionRestore']=true;
         $db->executeStatement("UPDATE *PREFIX*library_writeback_jobs SET status='writing',payload=? WHERE user_id=? AND id=?",
             [json_encode($receipt,JSON_THROW_ON_ERROR),$uid,$key]);
@@ -182,6 +185,9 @@ $run=$runs->create($uid,[],$selection);
 check(rowStatus($run,'unsupported')['reason']==='conversion_name_taken','collision reported');
 $collision->delete();
 $run=$runs->create($uid,[],$selection);
+// A queued seed from before direct RAR support has only the item and fields.
+$db->executeStatement("UPDATE *PREFIX*library_file_sync_rows SET payload=? WHERE run_id=? AND status='seed'",
+    [json_encode([[$id,['authors']]],JSON_THROW_ON_ERROR),$run]);
 rowStatus($run,'conflict');$roles=array_fill_keys(ComicCredits::ROLES,[]);$roles['Writer']=['Reviewer'];
 if (($argv[1]??'')==='browser') { echo json_encode(['item'=>$id,'run'=>$run]);exit; }
 $runs->chooseCredits($uid,$run,['item'=>$id,'roles'=>$roles]);
@@ -190,11 +196,13 @@ $data=json_decode($db->executeQuery('SELECT payload FROM *PREFIX*library_file_sy
 $docs=Server::get(FileSyncDocuments::class);
 $receipt=substr(hash('sha256',$run.':'.$id.':cbr'),0,32);
 $part=$data['destinations']['cbr'];
-(new ReflectionMethod($docs,'stage'))->invoke($docs,$uid,$id,$items->findItem($uid,$id),$file,'cbr',$data['values'],$receipt,$part,$run,null,$roles);
+(new ReflectionMethod($docs,'stage'))->invoke($docs,$uid,$id,$items->findItem($uid,$id),$file,'cbr',$data['values'],$receipt,$part,$run,null,$roles,\OCA\Library\WriteBack\FileWriteOperation::ConvertToCbz);
 (new ReflectionMethod($docs,'moveConversion'))->invoke($docs,$uid,$file,substr($file->getPath(),0,-3).'cbz',$part['hash']);
 // Simulate process loss after the guarded rename and before write-back opens the node.
 $writer = Server::get(WriteBackService::class);
 $receiptData = $writer->syncReceipt($uid,$receipt)['data'];
+check($receiptData['operation'] === 'convert_to_cbz','legacy seed retains its conversion intent');
+unset($receiptData['operation']); // Resume using the original conversion receipt format.
 $receiptData['conversionRestore'] = false;
 $db->executeStatement("UPDATE *PREFIX*library_writeback_jobs SET status='writing',payload=? WHERE user_id=? AND id=?",
     [json_encode($receiptData,JSON_THROW_ON_ERROR),$uid,$receipt]);
