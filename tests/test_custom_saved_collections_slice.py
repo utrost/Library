@@ -54,7 +54,7 @@ def test_smokes_and_docs_track_custom_saved_collections():
 
     assert "browser_saved_collections" in browser_smoke
     assert "source_has_custom_saved_collections" in vue_smoke
-    assert "in-app custom collections" in readme.lower()
-    assert "Custom collections" in guide
+    assert "saved searches" in readme.lower()
+    assert "Saved searches" in guide
     assert "user-defined saved views" in feature_list
     assert "implemented" in feature_list.lower()
