@@ -1,5 +1,8 @@
 # Author and series authority in 0.3
 
+
+For the current Save and Apply workflows, see [Applying metadata changes](applying-metadata.md).
+
 Library keeps two related records for each book. `library_items.creators`,
 `authors_json`, `series_name`, and `series_number` are the book's **source
 observation**, including any direct correction made in the book metadata editor.

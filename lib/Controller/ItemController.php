@@ -282,7 +282,9 @@ final class ItemController extends Controller {
         if ($metadataAutosave) {
             $saved = $this->itemService->findItem($user->getUID(), $itemId);
             $payload = ['saved' => true, 'reviewRevision' => $savedReviewRevision, 'metadataRevision' => $saved['metadataRevision'] ?? null];
-            if ($fileApproval !== null) {
+            if ($fileApproval !== null && $fileSyncStatus==='unavailable') {
+                $payload['filingError']=true;
+            } elseif ($fileApproval !== null) {
                 try {
                     $sameAuthors = array_column($beforeFiling['canonicalAuthors'] ?? [], 'id') === array_column($saved['canonicalAuthors'] ?? [], 'id');
                     $payload['filingJob'] = \OCP\Server::get(\OCA\Library\Service\FilingJobs::class)->queueInline($user->getUID(), $itemId, $previousNames, $sameAuthors, $renameMode, $fileApproval, $syncRun);
@@ -291,6 +293,7 @@ final class ItemController extends Controller {
                 }
             }
             if ($queueFileSync) $payload['fileSyncStatus'] = $fileSyncStatus;
+            if ($syncRun !== null) $payload['fileSyncRun']=$syncRun;
             return new JSONResponse($payload, 200, [
                 'Cache-Control' => 'private, no-store',
             ]);

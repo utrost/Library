@@ -122,6 +122,8 @@ final class FileSyncRuns {
                 $merged = $this->exclusive($candidate, function () use ($uid, $candidate, $item, $before, $edit): ?bool {
                     $run = $this->run($uid, $candidate);
                     if ($run['phase'] !== 'edit_queued' || (bool)$run['paused']) return null;
+                    $linked=FilingJobs::linkedId($candidate,$item);
+                    if ($this->db->executeQuery('SELECT id FROM *PREFIX*library_filing_jobs WHERE user_id=? AND id=?',[$uid,$linked])->fetchOne() !== false) return null;
                     $payload = $this->db->executeQuery('SELECT payload FROM '.self::ROW." WHERE run_id=? AND item_id=? AND status='queued'", [$candidate, $item])->fetchOne();
                     if ($payload === false) return null;
                     $previous = json_decode($payload, true, 64, JSON_THROW_ON_ERROR);
@@ -345,7 +347,9 @@ final class FileSyncRuns {
         $counts=array_map('intval',array_column($counts,'n','status'));
         $exceptions=array_sum(array_intersect_key($counts,array_flip(['changed','conflict','unsupported','failed','fields_needed','recovery_required','restore_failed'])));
         if ($filingException) $exceptions=max(1,$exceptions);
-        if (isset($first['providerPatch']) || !empty($first['catalogueEventId'])) $catalogue=array_sum($counts);
+        if (isset($first['providerPatch']) || isset($first['editBaseline']) || !empty($first['explicitEdit'])) {
+            $catalogue=max($catalogue,array_sum($counts));
+        }
         return ['catalogueApplied'=>$catalogue,'pendingIndex'=>$pendingIndex,'filing'=>$linkedJob,'exceptions'=>$exceptions,'freshApproval'=>$this->requiresFreshApproval($first),'providerRun'=>isset($first['providerPatch']),'fields'=>EpubMetadataWriter::syncFields(),'id'=>$id,'phase'=>$run['phase'],'paused'=>(bool)$run['paused'],'reason'=>$run['reason'],'more'=>$more,'rows'=>$view,
             'counts'=>$counts,'backupBytes'=>(int)$space['backup'],'stagingBytes'=>(int)$space['staging']];
     }

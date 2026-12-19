@@ -52,3 +52,9 @@ it('tracks dirty edits and staged approvals against the saved snapshot', () => {
   expect(lookupApproval.value).toBeNull()
   expect(original().title).toBe('New title')
 })
+
+it.each([true, false])('uses the operation file-write choice (%s) independently of the preference', writeFiles => {
+  const body = metadataSaveBody({requestToken:'token', item, draft:previous, original:previous, intent:'catalogue', writeFiles})
+  expect(body.get('queueFileSync')).toBe(writeFiles ? '1' : '0')
+  expect(body.has('useFileSyncPreference')).toBe(false)
+})

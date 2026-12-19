@@ -412,3 +412,19 @@ test('checked books across pages keep the same actions at phone width and can cr
   await page.locator('.library-ocr').getByRole('button', { name: 'Close', exact: true }).click()
   await expect(shelfActions).toBeFocused()
 })
+
+test('one path Apply persists the chosen year and returns the receipt', { tag: '@dedicated-fixture' }, async ({page}) => {
+  await login(page)
+  await page.goto('/apps/library/')
+  const headers = {requesttoken:await page.evaluate(()=>(window as any).OC.requestToken)}
+  const proposal = JSON.parse(advance('path-proposal'))
+  const base = '/apps/library/api/inference/batches'
+  const response = await page.request.post(base,{headers,data:{context:'fixture',proposals:[proposal],directApply:true,writeFiles:false}})
+  expect(response.status(),await response.text()).toBe(200)
+  const receipt = await response.json()
+  expect(receipt).toMatchObject({status:'applied',appliedCount:1,fileRun:null})
+  const result = await page.request.get(base+'/'+receipt.id,{headers})
+  expect((await result.json()).status).toBe('applied')
+  const undo = await page.request.post(base+'/'+receipt.id+'/undo',{headers,data:{}})
+  expect((await undo.json()).status).toBe('undone')
+})

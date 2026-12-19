@@ -1,0 +1,25 @@
+# Applying metadata changes
+
+In Book Details, Quick view, Organise books, path extraction and metadata lookup, the file-write checkbox starts with your personal setting. Change it for the current operation beside Save or Apply. With the box clear, the catalogue receives the edit and the source file keeps its metadata.
+
+| Starting point | What Apply changes |
+| --- | --- |
+| Subjects or Edit subjects | Add, remove or replace the chosen recorded label on the checked books or the frozen matching result. A file write preserves unrelated embedded subjects. Aliases and broader topics remain discovery settings. |
+| Organise books and the bulk editor | Apply the specified field or relationship. Assigning a known author changes the linked identity. Editing an imported credit changes the source text. Eligible fields can also be written to files. |
+| Extract metadata from paths | Apply checked proposals for one row or several. A book changed since the proposal is skipped. |
+| Provider lookup | Choose an edition and fields. Google Books and Library of Congress can queue the approved portable patch for the selected source. Bulk Apply queues the selected row versions in one request. The worker continues after you leave, and the receipt retains the edition evidence. |
+| Manual EPUB write | Choose the fields to copy from the catalogue. The background worker compares the EPUB and saves the changed fields. |
+
+The file worker retains original bytes within the configured storage budget. A full storage budget can pause the worker. A read-only or changed source can leave a successful catalogue correction with a separate file exception.
+
+Renaming and moving require a separate selection on the editor. When a save also queues a file write, the move waits for that book's verified file revision. A destination collision leaves the successful metadata write intact.
+
+Reopen organisation jobs or **File write status** to check progress after leaving the page. **Needs attention** filters the file results. Retry a failed row after its cause is resolved. A changed source or an ambiguous choice needs a fresh decision. File restoration and move reversal remain available from their respective histories.
+
+## Focused verification
+
+On disposable Nextcloud 34.0.4 with MariaDB, a single recorded-subject replacement updated 800 catalogue records. The worker wrote 788 EPUBs, preserved an unrelated embedded subject in every writable file, and left the 12 read-only originals byte-identical. The persistent result listed those 12 exceptions. The queue acknowledged the request in 0.105 seconds. Draining both workers took 239 seconds including acknowledgement. These measurements exclude fixture creation and the final byte-by-byte inspection. Production completion time also depends on cron scheduling, file sizes and storage speed.
+
+Across five smaller Chromium interactions, the interval from clicking Apply to the updating status appearing in the DOM was 0.8–2.7 milliseconds. This measures the browser status update separately from database acceptance and file completion.
+
+The installed filing test also introduced a destination collision and an external file change after successful writes. In both cases the write remained successful and the move appeared under **Needs attention**. Provider tests used deterministic Google Books and Library of Congress responses, exercised a storage-budget pause and resume, and checked that a queued approval applied after the requesting client stopped, without a second provider call.

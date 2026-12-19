@@ -43,12 +43,7 @@ async function applyRow(row) {
   await nextTick()
   quickBusy.value = true
   try {
-    const prepared = await applyControl.value?.review()
-    if (!prepared) return
-    const hasReplacement = row.result.changes.some(change => fields.includes(`${row.id}:${change.field}`) && change.status === 'conflict')
-    if (hasReplacement) {
-      applyControl.value?.$el?.querySelector('.library-inference-confirm')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-    } else await applyControl.value?.apply()
+    await applyControl.value?.applySelected()
   } finally { quickBusy.value = false }
 }
 function worklistFailed(message) { if (quickRowId.value !== null) rowError.value = message }

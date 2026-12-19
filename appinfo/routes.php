@@ -198,6 +198,7 @@ return [
         ['name'=>'metadata_batch#review', 'url'=>'/api/metadata-batches/{id}/books/{itemId}', 'verb'=>'POST'],
         ['name'=>'metadata_batch#previewCover', 'url'=>'/api/metadata-batches/{id}/books/{itemId}/cover-preview', 'verb'=>'POST'],
         ['name'=>'metadata_batch#coverImage', 'url'=>'/api/metadata-batches/{id}/books/{itemId}/cover-image', 'verb'=>'POST'],
+        ['name'=>'metadata_batch#queueApprovals', 'url'=>'/api/metadata-batches/{id}/queue-approvals', 'verb'=>'POST'],
         ['name'=>'metadata_batch#apply', 'url'=>'/api/metadata-batches/{id}/apply', 'verb'=>'POST'],
         ['name'=>'metadata_batch#undo', 'url'=>'/api/metadata-batches/{id}/undo', 'verb'=>'POST'],
         ['name' => 'metadata_lookup#search', 'url' => '/items/{itemId}/metadata-lookup', 'verb' => 'POST', 'requirements' => ['itemId' => '[1-9][0-9]*']],
