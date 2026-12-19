@@ -409,10 +409,10 @@ final class RootShareController extends Controller {
     #[NoAdminRequired]
     #[NoCSRFRequired]
     public function cover(int $grantId, int $itemId): DataDownloadResponse {
-        return $this->coverForRecipient($this->session->getUser()?->getUID() ?? '', $grantId, $itemId);
+        return $this->coverForRecipient($this->session->getUser()?->getUID() ?? '', $grantId, $itemId, $this->request->getParam('large') === '1');
     }
 
-    public function coverForRecipient(string $uid, int $grantId, int $itemId): DataDownloadResponse {
+    public function coverForRecipient(string $uid, int $grantId, int $itemId, bool $large = false): DataDownloadResponse {
         $lease = $this->sharing->leaseBookFile($uid, $grantId, $itemId);
         if ($lease === null) {
             return new DataDownloadResponse('', 'unavailable', 'application/octet-stream', 404, ['Cache-Control' => 'private, no-store']);
@@ -420,21 +420,22 @@ final class RootShareController extends Controller {
         try {
             $grant = $this->sharing->visibleGrant($uid, $grantId);
             if ($grant !== null && $this->covers !== null) {
-                $cover = $this->covers->coverForAccount((string)$grant['owner_user_id'], $itemId, expectedFileId: (int)$lease->file->getId());
+                $cover = $this->covers->coverForAccount((string)$grant['owner_user_id'], $itemId, expectedFileId: (int)$lease->file->getId(), large: $large);
                 $headers = array_change_key_case($cover->getHeaders());
+                if ($large && $cover->getStatus() === 503) return $cover;
                 $mime = $headers['content-type'] ?? '';
                 if ($cover->getStatus() === 200 && in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
                     return new DataDownloadResponse($cover->render(), 'shared-book-cover', $mime, 200,
                         ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
                 }
             }
-            return $this->renderCover($uid, $grantId, $itemId);
+            return $this->renderCover($uid, $grantId, $itemId, $large);
         } finally {
             $lease->close();
         }
     }
 
-    private function renderCover(string $uid, int $grantId, int $itemId): DataDownloadResponse {
+    private function renderCover(string $uid, int $grantId, int $itemId, bool $large): DataDownloadResponse {
         $cover = $this->sharing->bookCover($uid, $grantId, $itemId);
         if ($cover === null) {
             return new DataDownloadResponse('', 'unavailable', 'application/octet-stream', 404, ['Cache-Control' => 'private, no-store']);
@@ -446,7 +447,7 @@ final class RootShareController extends Controller {
             $bytes = base64_decode($encoded, true);
             if (is_string($bytes)) {
                 try {
-                    $rendered = $this->thumbnails->render($bytes, $mime);
+                    $rendered = $this->thumbnails->render($bytes, $mime, $large);
                 } catch (\Throwable) {
                     $rendered = null;
                 }
@@ -458,11 +459,20 @@ final class RootShareController extends Controller {
         }
         try {
             if ($this->preview->isAvailable($file)) {
-                $preview = $this->preview->getPreview($file, 120, 180, true, IPreview::MODE_COVER);
+                $preview = $this->preview->getPreview(
+                    $file,
+                    $large ? CoverThumbnailService::LARGE_WIDTH : 120,
+                    $large ? CoverThumbnailService::LARGE_HEIGHT : 180,
+                    true,
+                    IPreview::MODE_COVER,
+                );
                 $mime = $preview->getMimeType();
                 $bytes = $preview->getContent();
                 if (in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true) && is_string($bytes) && strlen($bytes) <= 2 * 1024 * 1024) {
-                    return new DataDownloadResponse($bytes, 'shared-book-cover', $mime, 200, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+                    $rendered = $large ? $this->thumbnails->render($bytes, $mime, large: true) : [$bytes, $mime];
+                    if ($rendered !== null) {
+                        return new DataDownloadResponse($rendered[0], 'shared-book-cover', $rendered[1], 200, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+                    }
                 }
             }
         } catch (\Throwable) {

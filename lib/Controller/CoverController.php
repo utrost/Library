@@ -45,6 +45,7 @@ class CoverController extends Controller {
     private int $coverStartedAt = 0;
     private ?array $thumbnailContext = null;
     private bool $thumbnailHit = false;
+    private bool $largePreview = false;
     public function __construct(
         string $appName,
         IRequest $request,
@@ -74,9 +75,10 @@ class CoverController extends Controller {
     #[NoCSRFRequired]
     public function show(int $itemId): DataDownloadResponse {
         $user = $this->userSession->getUser();
-        $cachedOnly=$this->request->getParam('cachedOnly') === '1';
-        $response=$this->coverForAccount($user?->getUID() ?? '', $itemId, $this->isRefreshRequest(), $cachedOnly);
-        if (!$cachedOnly && $this->request->getParam('portable')==='1' && $this->browserPolicy?->enabled()
+        $large = $this->request->getParam('large') === '1';
+        $cachedOnly=!$large && $this->request->getParam('cachedOnly') === '1';
+        $response=$this->coverForAccount($user?->getUID() ?? '', $itemId, $this->isRefreshRequest(), $cachedOnly, large: $large);
+        if (!$large && !$cachedOnly && $this->request->getParam('portable')==='1' && $this->browserPolicy?->enabled()
             && ($response->getHeaders()['X-Library-Cover-Status'] ?? '')==='placeholder') {
             // A participating image element starts its on-demand browser workflow on error.
             // Keep the normal SVG response for every other caller, including shared links.
@@ -89,10 +91,11 @@ class CoverController extends Controller {
     }
 
     /** Called with an authenticated account identity, never a request parameter. */
-    public function coverForAccount(string $userId, int $itemId, bool $refreshRequested = false, bool $cachedOnly = false, ?int $expectedFileId = null): DataDownloadResponse {
+    public function coverForAccount(string $userId, int $itemId, bool $refreshRequested = false, bool $cachedOnly = false, ?int $expectedFileId = null, bool $large = false): DataDownloadResponse {
         $this->coverStartedAt = $this->clock->now();
         $this->thumbnailContext = null;
         $this->thumbnailHit = false;
+        $this->largePreview = $large;
         if ($userId === '') {
             return $this->placeholderResponse('LIB', 'not-authenticated');
         }
@@ -104,6 +107,24 @@ class CoverController extends Controller {
         $file = $this->findUserFileById($userId, (int)$source['file_id']);
         if (!$file instanceof File || !$file->isReadable()) {
             return $this->placeholderResponse('LIB', 'file-not-found');
+        }
+
+        if ($large) {
+            if ($this->thumbnails === null) return $this->placeholderResponse('LIB', 'preview-unavailable');
+            $lock = $this->thumbnails->acquireBuildLock($userId, $itemId);
+            if ($lock === null) return $this->busyCover('cover-in-progress');
+            try {
+                $response = $this->buildCover($userId, $itemId, $file, false);
+                if (($response->getHeaders()['X-Library-Cover-Status'] ?? '') === 'placeholder' && $this->browserPolicy?->allows($file)) {
+                    $cached = $this->thumbnails->get($userId, $itemId, $this->coverRevision($file, $source));
+                    if (($cached['reason'] ?? '') === 'browser-pdf-first-page') {
+                        return $this->coverResponse($cached['content'], $cached['filename'], $cached['mime'], $cached['status'], $cached['reason'], 0);
+                    }
+                }
+                return $response;
+            } finally {
+                $this->thumbnails->releaseBuildLock($lock['key']);
+            }
         }
 
         $revision = $this->coverRevision($file,$source);
@@ -289,6 +310,9 @@ class CoverController extends Controller {
             return $this->rarCover($file, $itemId);
         }
 
+        if ($this->largePreview && ($epubCover = $this->extractEpubCover($file, $itemId)) !== null) {
+            return $epubCover;
+        }
         $previewAvailable = false;
         $preferPdfPage = $this->pdfFirstPage?->prefers($file) ?? false;
         try {
@@ -297,7 +321,13 @@ class CoverController extends Controller {
                 if ($preferPdfPage && ($page = $this->renderPdfPage($file, $itemId, $refreshRequested)) !== null) {
                     return $page;
                 }
-                $preview = $this->previewManager->getPreview($file, 360, 520, true, IPreview::MODE_COVER);
+                $preview = $this->previewManager->getPreview(
+                    $file,
+                    $this->largePreview ? CoverThumbnailService::LARGE_WIDTH : 360,
+                    $this->largePreview ? CoverThumbnailService::LARGE_HEIGHT : 520,
+                    true,
+                    IPreview::MODE_COVER,
+                );
                 return $this->coverResponse(
                     $preview->getContent(),
                     'library-cover-' . $itemId . '.' . ($preview->getExtension() ?: 'jpg'),
@@ -318,8 +348,7 @@ class CoverController extends Controller {
                 ?? $this->placeholderResponse($this->coverInitials($file->getName()), 'pdf-page-unavailable');
         }
 
-        $epubCover = $this->extractEpubCover($file, $itemId);
-        if ($epubCover !== null) {
+        if (!$this->largePreview && ($epubCover = $this->extractEpubCover($file, $itemId)) !== null) {
             return $epubCover;
         }
 
@@ -342,7 +371,7 @@ class CoverController extends Controller {
 
     private function renderPdfPage(File $file, int $itemId, bool $refreshRequested): ?DataDownloadResponse {
         try {
-            $image = $this->pdfFirstPage?->render($file);
+            $image = $this->pdfFirstPage?->render($file, $this->largePreview);
             if ($image !== null) {
                 return $this->coverResponse($image, 'library-cover-' . $itemId . '.jpg', 'image/jpeg',
                     'preview', 'pdf-first-page', 3600, $refreshRequested);
@@ -736,7 +765,14 @@ class CoverController extends Controller {
     }
 
     private function coverResponse(string $content, string $filename, string $mimeType, string $status, string $reason, int $maxAge, bool $refreshRequested = false): DataDownloadResponse {
-        if ($this->thumbnails !== null && $this->thumbnailContext !== null && !$this->thumbnailHit) {
+        if ($this->largePreview && $status !== 'placeholder') {
+            $rendered = $this->thumbnails?->render($content, $mimeType, large: true);
+            if ($rendered === null || !in_array($rendered[1], ['image/jpeg', 'image/png', 'image/webp'], true)) {
+                return $this->placeholderResponse('LIB', 'preview-unavailable');
+            }
+            [$content, $mimeType] = $rendered;
+            $filename = pathinfo($filename, PATHINFO_FILENAME) . '.' . $this->coverExtension($mimeType);
+        } elseif ($this->thumbnails !== null && $this->thumbnailContext !== null && !$this->thumbnailHit) {
             $rendered = $this->thumbnails->render($content, $mimeType);
             if ($rendered === null) {
                 // Generated SVG is small and never decoded as a raster.
@@ -748,8 +784,9 @@ class CoverController extends Controller {
         }
         $headers = [
             'X-Library-Thumbnail-Cache' => $this->thumbnailHit ? 'hit' : 'miss',
-            'Cache-Control' => ($refreshRequested || $reason === 'browser-pdf-first-page') ? 'private, no-store' : 'private, max-age=' . $maxAge,
+            'Cache-Control' => ($this->largePreview || $refreshRequested || $reason === 'browser-pdf-first-page') ? 'private, no-store' : 'private, max-age=' . $maxAge,
             'X-Library-Cover-Status' => $status,
+            'X-Content-Type-Options' => 'nosniff',
             'X-Library-Cover-Reason' => mb_substr($reason, 0, 160),
         ];
         if ($refreshRequested) {

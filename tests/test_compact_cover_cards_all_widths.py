@@ -8,7 +8,7 @@ def test_cover_cards_use_compact_details_by_default_for_mobile_and_desktop():
     app = (ROOT / "src" / "App.vue").read_text()
     css = (ROOT / "css" / "style.css").read_text()
 
-    assert 'class="library-cover-link"' in app
+    assert 'class="library-cover-link library-cover-enlarge"' in app
     assert 'class="library-cover-title-button"' in app
     assert 'library-cover-details"' not in app
     assert "NcActions" in app
