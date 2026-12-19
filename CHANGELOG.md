@@ -1,9 +1,13 @@
 # Changelog
 
-## 0.6.3-rc.2
+## 0.6.3-rc.3
 
 - Review and correct ordered book and comic author credits, including new authors and same-name identities, before saving.
 - Preview filing and renaming affected books in their current shelves after an author rename, merge or reassignment. A saved title or publication-year change also offers a filename-only preview.
+
+## 0.6.3-rc.2
+
+- Release the active lookup slot after saving reviewed book details and show comparison errors beside the selected result.
 
 ## 0.6.3-rc.1
 
