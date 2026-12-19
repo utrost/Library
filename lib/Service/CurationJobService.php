@@ -16,11 +16,15 @@ final class CurationJobService {
         $j=$this->rows('SELECT * FROM *PREFIX*library_curation_jobs WHERE user_id=? AND id=? AND expires_at>?',[$uid,$id,time()])[0] ?? null;
         if (!$j) throw new \OutOfBoundsException('not_found');$j['data']=json_decode($j['payload'],true,64,JSON_THROW_ON_ERROR);return $j;
     }
-    public function create(string $uid,array $ids,array $spec,string $requestId, ?array $matchingFilters = null): array {
+    public function create(string $uid,array $ids,array $spec,string $requestId, ?array $matchingFilters = null, bool $subjectDirectory = false): array {
         if (!preg_match('/^[a-f0-9]{32}$/D',$requestId) || ($matchingFilters !== null && $ids !== [])) {
             throw new \InvalidArgumentException('invalid_selection');
         }
-        $spec=$this->validate($spec);
+        if ($subjectDirectory && ($matchingFilters === null || ($spec['field'] ?? '') !== 'subjects'
+            || !in_array($spec['mode'] ?? '', ['remove', 'replace'], true))) {
+            throw new \InvalidArgumentException('invalid_selection');
+        }
+        $spec=$this->validate($spec, $subjectDirectory);
         if ($matchingFilters !== null && $spec['field'] !== 'subjects') throw new \InvalidArgumentException('invalid_selection');
         $selectionKey = $matchingFilters === null ? null : hash('sha256', json_encode(array_diff_key($matchingFilters, ['taggedFileIds' => true]), JSON_THROW_ON_ERROR));
         if ($matchingFilters === null) $ids = $this->validatedIds($ids);
@@ -30,17 +34,19 @@ final class CurationJobService {
             $existing=$this->rows('SELECT payload FROM *PREFIX*library_curation_jobs WHERE user_id=? AND id=?',[$uid,$id]);
             if ($existing) {
                 $p=json_decode($existing[0]['payload'],true,64,JSON_THROW_ON_ERROR);
-                if (($p['selectionKey'] ?? null) !== $selectionKey || $p['spec'] !== $spec
+                if (($p['selectionKey'] ?? null) !== $selectionKey || ($p['subjectDirectory'] ?? false) !== $subjectDirectory || $p['spec'] !== $spec
                     || ($matchingFilters === null && $p['ids'] !== $ids)) throw new \DomainException('request_changed');
                 return $this->show($uid,$id);
             }
             if ($matchingFilters !== null) {
                 $catalogue = $this->catalogue ?? \OCP\Server::get(CatalogueQueryService::class);
-                $ids = $this->validatedIds($catalogue->subjectBulkSnapshot($uid, $matchingFilters, 5000));
+                $ids = $catalogue->subjectBulkSnapshot($uid, $matchingFilters, 5000, $subjectDirectory ? $spec['value'][0] : null);
+                if ($subjectDirectory && !$ids) throw new \DomainException('no_recorded_subject');
+                $ids = $this->validatedIds($ids);
             }
             $count=$this->rows('SELECT COUNT(*) AS n FROM *PREFIX*library_curation_jobs WHERE user_id=? AND expires_at>?',[$uid,time()])[0]['n'];
             if ((int)$count>=20) throw new \DomainException('job_limit');
-            $this->insert('library_curation_jobs',['id'=>$id,'user_id'=>$uid,'status'=>'preparing','payload'=>json_encode(['ids'=>$ids,'spec'=>$spec,'selectionKey'=>$selectionKey],JSON_THROW_ON_ERROR),'created_at'=>time(),'expires_at'=>time()+7776000,'work_cursor'=>0,'lease_until'=>0,'lease_token'=>'']);
+            $this->insert('library_curation_jobs',['id'=>$id,'user_id'=>$uid,'status'=>'preparing','payload'=>json_encode(['ids'=>$ids,'spec'=>$spec,'selectionKey'=>$selectionKey,'subjectDirectory'=>$subjectDirectory],JSON_THROW_ON_ERROR),'created_at'=>time(),'expires_at'=>time()+7776000,'work_cursor'=>0,'lease_until'=>0,'lease_token'=>'']);
         } finally { $this->locks->releaseLock($lock,ILockingProvider::LOCK_EXCLUSIVE); }
         $this->workQueue?->wake('CurationJob');
         return $this->show($uid,$id);
@@ -53,17 +59,20 @@ final class CurationJobService {
         return array_values(array_unique($ids));
     }
 
-    private function validate(array $spec): array {
+    private function validate(array $spec, bool $subjectDirectory): array {
         $field=$spec['field'] ?? ''; $mode=$spec['mode'] ?? 'set';$value=$spec['value'] ?? null;
         if (!in_array($field,['authors','genres','series','part','language','publisher','subjects'],true) || ($field !== 'subjects' && !in_array($mode,['set','add','remove'],true))) throw new \InvalidArgumentException('invalid_change');
         if ($field === 'subjects') {
             if (!in_array($mode, ['add', 'remove', 'replace'], true) || !is_array($value) || !array_is_list($value)
-                || !$value || count($value) > 64 || ($mode === 'replace' && count($value) !== 2)) {
+                || !$value || count($value) > 64 || ($mode === 'replace' && count($value) !== 2)
+                || ($subjectDirectory && $mode === 'remove' && count($value) !== 1)) {
                 throw new \InvalidArgumentException('invalid_value');
             }
-            foreach ($value as $subject) {
-                if (!is_string($subject) || !mb_check_encoding($subject, 'UTF-8') || trim($subject) === ''
-                    || mb_strlen(trim($subject)) > 255 || preg_match('/[\p{Cc}]/u', $subject)) throw new \InvalidArgumentException('invalid_value');
+            foreach ($value as $index => $subject) {
+                // Older files can contain a single recorded label with an embedded line break.
+                if (SubjectTopics::label($subject, multiline: $subjectDirectory && $index === 0) === '') {
+                    throw new \InvalidArgumentException('invalid_value');
+                }
             }
             if ($mode === 'replace') {
                 $value = array_map('trim', $value);
@@ -138,6 +147,19 @@ final class CurationJobService {
         }
         return $out;
     }
+    /** Only applied rows in the owner's finished subject directory job can enter file review. */
+    public function appliedSubjectItems(string $uid, string $id): array {
+        $job = $this->job($uid, $id);
+        if (!($job['data']['subjectDirectory'] ?? false) || !in_array($job['status'], ['complete', 'cancelled'], true)) {
+            throw new \DomainException('invalid_transition');
+        }
+        $rows = $this->rows(
+            "SELECT item_id FROM *PREFIX*library_curation_rows WHERE job_id=? AND user_id=? AND status='applied' ORDER BY item_id",
+            [$id, $uid],
+        );
+        return array_map('intval', array_column($rows, 'item_id'));
+    }
+
     public function show(string $uid,string $id,int $page=1): array {
         $job=$this->job($uid,$id);$page=max(1,min(100,$page));
         $counts=$this->rows('SELECT status,COUNT(*) AS n FROM *PREFIX*library_curation_rows WHERE job_id=? AND user_id=? GROUP BY status',[$id,$uid]);
@@ -163,7 +185,7 @@ final class CurationJobService {
                 'error'=>$p['error'] ?? null, 'undoFields'=>$p['undoFields'] ?? null, 'names'=>$p['names'] ?? [],
             ];
         }
-        return ['id'=>$id,'status'=>$job['status'],'spec'=>$job['data']['spec'],'count'=>count($job['data']['ids']),'prepared'=>(int)$job['work_cursor'],'counts'=>$counts,'rows'=>$rows,'page'=>$page,'hasNext'=>$page*50<(int)$job['work_cursor'],'expiresAt'=>(int)$job['expires_at']];
+        return ['id'=>$id,'status'=>$job['status'],'spec'=>$job['data']['spec'],'subjectDirectory'=>$job['data']['subjectDirectory'] ?? false,'count'=>count($job['data']['ids']),'prepared'=>(int)$job['work_cursor'],'counts'=>$counts,'rows'=>$rows,'page'=>$page,'hasNext'=>$page*50<(int)$job['work_cursor'],'expiresAt'=>(int)$job['expires_at']];
     }
     public function list(string $uid): array { return $this->rows('SELECT id,status,created_at,expires_at FROM *PREFIX*library_curation_jobs WHERE user_id=? AND expires_at>? ORDER BY created_at DESC LIMIT 20',[$uid,time()]); }
     public function control(string $uid,string $id,string $action,int $itemId=0): array {

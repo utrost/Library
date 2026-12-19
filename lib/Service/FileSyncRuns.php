@@ -42,6 +42,14 @@ final class FileSyncRuns {
         return $this->freeze($uid,$selection,'previewing',FileWriteOperation::forRequest($input));
     }
 
+    /** Freeze the successful catalogue rows for a separate subject-only file comparison. */
+    public function previewSubjectEdits(string $uid, array $ids): string {
+        $selection = (static function () use ($ids): iterable {
+            foreach ($ids as $item) yield $item => ['subjects'];
+        })();
+        return $this->freeze($uid, $selection);
+    }
+
     public function syncManualEdits(string $uid, array $filters, mixed $ids): string {
         if ($ids === null && ($filters['manuallyEdited'] ?? '') !== '1') throw new \InvalidArgumentException('choose_edited_books');
         $supported = EpubMetadataWriter::syncFields();

@@ -121,6 +121,7 @@ test('existing subjects, combined filters and broader topics follow the catalogu
     await expect(received.getByText('Private taxonomy marker', { exact: true })).toHaveCount(0)
     await expect(received.getByText('Outside-shelf subject', { exact: true })).toHaveCount(0)
     await expect(received.getByRole('button', { name: 'Manage broader topics' })).toHaveCount(0)
+    await expect(received.getByRole('button', { name: /^(Rename subject|Remove recorded subject)/ })).toHaveCount(0)
     await received.getByRole('button', { name: 'Toggle subject filter Photography' }).click()
     await received.getByRole('button', { name: 'Toggle subject filter Chemistry' }).click()
     await received.getByRole('link', { name: 'Show publications', exact: true }).first().click()
@@ -189,6 +190,60 @@ async function applyOrUndo(page: Page, id: string, label: string, status: 'compl
   advance('advance', id, status)
   await expect(page.getByRole('heading', { name: new RegExp(status, 'i') })).toBeVisible({ timeout: 12_000 })
 }
+
+test('Subjects directory reviews an exact rename and a scoped file write', { tag: '@dedicated-fixture' }, async ({ page }) => {
+  test.setTimeout(120_000)
+  const data = fixture()
+  await login(page)
+  const filters = new URLSearchParams({ subjects: '1', folder: data.folder })
+  await page.goto('/apps/library/?' + filters)
+  await page.getByRole('button', { name: 'Rename subject Photography', exact: true }).click()
+  await expect(page.getByRole('list', { name: 'Active filters' })).toContainText('Foto und Labor')
+  await page.getByRole('textbox', { name: 'Replacement subject' }).fill('Chemistry')
+  const rename = await prepareEdit(page)
+  expect(rename.count).toBe(2)
+  await applyOrUndo(page, rename.id, 'Apply reviewed changes', 'complete')
+  expect(advance('verify-edit', rename.id, 'complete')).toContain('source bytes verified')
+  await expect(page.getByRole('button', { name: 'Review subject changes in files' })).toBeVisible()
+  await applyOrUndo(page, rename.id, 'Undo', 'undone')
+  expect(advance('verify-edit', rename.id, 'undone')).toContain('source bytes verified')
+  await page.getByRole('button', { name: 'Back to Subjects' }).click()
+  await expect(page).toHaveURL(url => url.searchParams.get('folder') === data.folder && url.searchParams.get('subjects') === '1')
+  await expect(page.getByRole('button', { name: 'Remove recorded subject Science', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Remove recorded subject ' + data.multilineSubject.replace(/\s+/g, ' '), exact: true }).click()
+  const removal = await prepareEdit(page)
+  expect(removal.count).toBe(1)
+  await applyOrUndo(page, removal.id, 'Apply reviewed changes', 'complete')
+  const previewResponse = page.waitForResponse(response => response.url().endsWith('/api/file-sync')
+    && response.request().postDataJSON()?.action === 'previewSubjectEdits')
+  await page.getByRole('button', { name: 'Review subject changes in files' }).click()
+  const preview = await previewResponse
+  expect(preview.status(), await preview.text()).toBe(200)
+  const { id } = await preview.json()
+  const review = JSON.parse(advance('advance-file-review', id))
+  expect(review.phase).toBe('review')
+  expect(review.rows.map(row => row.item)).toEqual([data.first])
+  expect(review.rows[0].destinations[0].after).toEqual({ subjects: ['Darkroom photography', 'Photography'] })
+  const fileReview = page.locator('.library-naming')
+  const approve = fileReview.getByRole('button', { name: 'Approve writing original files', exact: true })
+  await expect(approve).toBeVisible({ timeout: 12_000 })
+  const file = review.rows[0].destinations[0]
+  await fileReview.getByText(file.name, { exact: true }).last().click()
+  await expect(fileReview.getByRole('row', { name: /Subjects.*Darkroom photography/ })).toBeVisible()
+  if (review.rows[0].status === 'conflict') {
+    await fileReview.getByRole('checkbox', { name: 'Approve changes to ' + file.name }).check()
+  }
+  async function fileAction(action: string, label: string) {
+    const waiting = page.waitForResponse(response => response.url().endsWith('/api/file-sync') && response.request().postDataJSON()?.action === action)
+    await fileReview.getByRole('button', { name: label, exact: true }).click()
+    expect((await waiting).status()).toBe(200)
+    return JSON.parse(advance('advance-file-review', id))
+  }
+  expect((await fileAction('approve', 'Approve writing original files')).counts.applied).toBe(1)
+  const restore = fileReview.getByRole('button', { name: 'Restore original files', exact: true })
+  await expect(restore).toBeVisible({ timeout: 12_000 })
+  expect((await fileAction('restore', 'Restore original files')).counts.restored).toBe(1)
+})
 
 test('replacing one subject on checked publications merges a duplicate and supports Undo', { tag: '@dedicated-fixture' }, async ({ page }) => {
   test.setTimeout(120_000)

@@ -3,7 +3,7 @@ import ComicCreditReview from './ComicCreditReview.vue'
 import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
 import { generateUrl } from '@nextcloud/router'
 import { t } from '@nextcloud/l10n'
-const props=defineProps({filters:Object,ids:Array,initialRun:String,initialItem:Number,initialFormat:String,namingRun:String,requestToken:String,lockedScope:Boolean})
+const props=defineProps({filters:Object,ids:Array,initialRun:String,initialItem:Number,initialFormat:String,namingRun:String,requestToken:String,lockedScope:Boolean,closeLabel:String})
 const emit=defineEmits(['close'])
 const available=ref([]), fields=ref([]), history=ref([]), run=ref(null), busy=ref(false), error=ref('')
 const legacyFields=ref({})
@@ -65,7 +65,7 @@ onMounted(() => props.initialRun ? open(props.initialRun) : list());onBeforeUnmo
 </script>
 <template>
   <section class="library-naming">
-    <button @click="emit('close')">{{tr('Back to results')}}</button>
+    <button @click="emit('close')">{{closeLabel || tr('Back to results')}}</button>
     <h2>{{tr('Sync metadata to files')}}</h2>
     <slot name="scope" />
     <p v-if="error" role="alert">{{ label(error) }}</p>

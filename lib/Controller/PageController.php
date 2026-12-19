@@ -37,9 +37,9 @@ use OCA\Library\Http\ReviewQueryPolicy;
 use Throwable;
 
 class PageController extends Controller {
-    private const APP_VERSION = '0.6.3-rc.6';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-6-3-rc-6-filing-status-v53';
-    public const VUE_STYLE_ASSET = 'library-vue-0-6-3-rc-6-filing-status-v53';
+    private const APP_VERSION = '0.6.3-rc.7';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-6-3-rc-7-filing-status-v53';
+    public const VUE_STYLE_ASSET = 'library-vue-0-6-3-rc-7-filing-status-v53';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -388,7 +388,8 @@ class PageController extends Controller {
         foreach ($counts as $label => $count) {
             $label = (string)$label;
             $key = mb_strtolower($label);
-            if ($count > 0 || isset($rows[$key])) $rows[$key] = ['label' => $label, 'count' => $count];
+            if (isset($rows[$key])) $rows[$key]['count'] = $count;
+            elseif ($count > 0) $rows[$key] = ['label' => $label, 'count' => $count, 'recorded' => false];
         }
         $result['subjects'] = array_values($rows);
         return new JSONResponse($result + ['parents' => $parents, 'children' => $children, 'mayEdit' => true,
@@ -429,6 +430,7 @@ class PageController extends Controller {
         try {
             $job = \OCP\Server::get(\OCA\Library\Service\CurationJobService::class)->create(
                 $uid, $ids, ['field' => 'subjects', 'mode' => $mode, 'value' => $values], $requestId, $scope === 'matching' ? $filters : null,
+                $this->request->getParam('subjectDirectory') === true,
             );
             return new JSONResponse($job, 200, ['Cache-Control' => 'private, no-store']);
         } catch (\OCA\Library\Exception\BatchLimitExceededException) {
@@ -737,6 +739,10 @@ class PageController extends Controller {
             if ($action==='list') $result=['runs'=>$service->recent($uid),'fields'=>\OCA\Library\WriteBack\EpubMetadataWriter::syncFields()];
             else {
                 if ($action==='syncEdits') $id=$service->syncManualEdits($uid,$this->catalogueFiltersFromRequest(),$selection['ids'] ?? null);
+                elseif ($action === 'previewSubjectEdits') {
+                    $ids = \OCP\Server::get(\OCA\Library\Service\CurationJobService::class)->appliedSubjectItems($uid, $id);
+                    $id = $service->previewSubjectEdits($uid, $ids);
+                }
                 elseif ($action==='chooseCredits') $service->chooseCredits($uid,$id,$selection);
                 elseif ($action==='chooseFields') $service->chooseFields($uid,$id,$selection);
                 elseif ($action==='preview') $id=$service->create($uid,$this->catalogueFiltersFromRequest(),$selection);

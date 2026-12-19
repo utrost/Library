@@ -573,9 +573,18 @@ final class CatalogueQueryService {
         return array_values(array_unique($ids));
     }
 
-    public function subjectBulkSnapshot(string $uid, array $filters, int $limit): array {
-        if (($filters['scannerConflicts'] ?? '') === '1') return $this->itemIdsForCatalogueFilters($uid, $filters, $limit);
+    public function subjectBulkSnapshot(string $uid, array $filters, int $limit, ?string $recorded = null): array {
+        $conflicts = ($filters['scannerConflicts'] ?? '') === '1';
+        if ($conflicts && $recorded === null) return $this->itemIdsForCatalogueFilters($uid, $filters, $limit);
         $query = $this->catalogueFilteredQueryBuilder($uid, $filters);
+        if ($recorded !== null) {
+            $query->andWhere($this->subjectMembership($query, $uid, [mb_strtolower($recorded)]));
+        }
+        if ($conflicts) {
+            $ids = $this->itemIdsForCatalogueFilters($uid, $filters, $limit);
+            if (!$ids) return [];
+            $query->andWhere($query->expr()->in('i.id', $query->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)));
+        }
         $result = $query->selectDistinct('i.id')->orderBy('i.id', 'ASC')->setMaxResults($limit + 1)->executeQuery();
         try {
             $ids = array_map('intval', $result->fetchFirstColumn());
@@ -2579,7 +2588,8 @@ final class CatalogueQueryService {
             }
             $label = 'CASE discovery_subject.normalized_value ' . implode(' ', $cases) . ' ELSE discovery_subject.facet_value END';
         }
-        $scope->selectAlias('i.id', 'book_id')->addSelect($scope->createFunction($label . ' AS topic_label'));
+        $scope->selectAlias('i.id', 'book_id')->addSelect('discovery_subject.facet_value')
+            ->addSelect($scope->createFunction($label . ' AS topic_label'));
         $params = $scope->getParameters();
         $types = $scope->getParameterTypes();
         $where = '';
@@ -2596,7 +2606,7 @@ final class CatalogueQueryService {
         }
         $order = $global ? 'MIN(topic_label) ASC' : 'count DESC, MIN(topic_label) ASC';
         $pagination = $global ? '' : ' LIMIT 41 OFFSET ' . $offset;
-        $result = $this->db->executeQuery('SELECT MIN(topic_label) AS label, COUNT(DISTINCT book_id) AS count FROM ('
+        $result = $this->db->executeQuery('SELECT MIN(topic_label) AS label, COUNT(DISTINCT book_id) AS count, MAX(CASE WHEN facet_value = topic_label THEN 1 ELSE 0 END) AS recorded FROM ('
             . $scope->getSQL() . ') subject_scope' . $where
             . ' GROUP BY LOWER(topic_label) ORDER BY ' . $order . $pagination, $params, $types);
         try {
@@ -2605,7 +2615,7 @@ final class CatalogueQueryService {
             $result->closeCursor();
         }
         return [
-            'subjects' => array_map(static fn(array $row): array => ['label' => $row['label'], 'count' => (int)$row['count']],
+            'subjects' => array_map(static fn(array $row): array => ['label' => $row['label'], 'count' => (int)$row['count'], 'recorded' => (bool)$row['recorded']],
                 $global ? $rows : array_slice($rows, 0, 40)),
             'nextOffset' => $global ? $nextOffset : (count($rows) > 40 ? $offset + 40 : null),
             'order' => $global ? 'name' : 'count',
