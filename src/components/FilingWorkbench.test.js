@@ -50,3 +50,22 @@ it.each([['selected', [4, 5], '/preview'], ['matching', [], '/filing-matching-pr
   const request = api.mock.calls.find(([url]) => url.endsWith(endpoint))
   expect(JSON.parse(request[1].body)).toEqual({ rootId: 8, path: '/Fiction', name: '', authorLayout: 'initial', rename: 'author-title-year', ...(itemIds.length ? { ids: itemIds } : { title: 'Book' }) })
 })
+
+it.each(['list', 'review'])('recovers the same %s after a non-JSON maintenance response', async destination => {
+  const id = destination === 'review' ? 'persisted-job' : ''
+  history.replaceState(null, '', '/?moves=1' + (id ? '&filing=' + id : ''))
+  const api = vi.fn()
+    .mockResolvedValueOnce(new Response('Nextcloud maintenance in progress', { status: 403 }))
+    .mockResolvedValueOnce(Response.json(id ? {id,status:'review',rows:[],counts:{}} : []))
+  vi.stubGlobal('fetch', api)
+  const page = mount(FilingWorkbench, { props: {itemIds:[],historyOnly:true,requestToken:'test'} })
+  await flushPromises()
+  expect(page.get('[role="alert"]').text()).toContain('Refresh to try again')
+  expect(page.text()).not.toContain('No moves yet.')
+  await page.findAll('button').find(button => button.text() === 'Refresh').trigger('click')
+  await flushPromises()
+  expect(page.find('[role="alert"]').exists()).toBe(false)
+  expect(api.mock.calls.map(([url]) => url.split('/').pop())).toEqual(Array(2).fill(id ? 'show' : 'recent'))
+  expect(page.text()).toContain(id ? 'Review move' : 'No moves yet.')
+  if (id) expect(JSON.parse(api.mock.calls[1][1].body).job).toBe(id)
+})
