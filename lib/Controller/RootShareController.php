@@ -463,8 +463,8 @@ final class RootShareController extends Controller {
                     $file,
                     $large ? CoverThumbnailService::LARGE_WIDTH : 120,
                     $large ? CoverThumbnailService::LARGE_HEIGHT : 180,
-                    true,
-                    IPreview::MODE_COVER,
+                    !$large,
+                    $large ? IPreview::MODE_FILL : IPreview::MODE_COVER,
                 );
                 $mime = $preview->getMimeType();
                 $bytes = $preview->getContent();
