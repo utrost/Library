@@ -64,7 +64,10 @@ test('multiline subject links preserve exact owned and shared results', { tag: '
   await expectBooks(page, [first, hidden])
 
   await page.goto('/apps/library/?subjects=1')
-  await directory(page).getByRole('button', { name: 'Toggle subject filter ' + label, exact: true }).click()
+  const row = directory(page).locator('.subject-list li').filter({
+    has: page.getByRole('link', { name: label, exact: true }),
+  })
+  await row.getByRole('button', { name: /^Toggle subject filter / }).click()
   await directory(page).getByRole('button', { name: 'Toggle subject filter Photography', exact: true }).click()
   await directory(page).getByRole('link', { name: 'Show publications', exact: true }).first().click()
   await expectBooks(page, [first])
