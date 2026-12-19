@@ -340,6 +340,33 @@ check($undo['rows'][0]['target'] === $renamePath.'/Unsorted.PDF', 'Undo preview 
 moved($undo);
 check($renameSource->nodeExists('metadata.opf') && $renameSource->nodeExists('Unsorted.PDF') && !$renameSource->nodeExists($renamedFile), 'Undo did not restore original names');
 
+// A draft can be previewed repeatedly without creating a move. The saved
+// metadata, source and destination must still match the approved proposal.
+$countJobs = fn() => (int)$db->executeQuery('SELECT COUNT(*) FROM *PREFIX*library_filing_jobs WHERE user_id=?', [$uid])->fetchOne();
+$beforeJobs = $countJobs();
+$draftTitle = ['title'=>'Inline preview'];
+$mode = 'author-title-year';
+$inline = fn(array $draft, string $rule) => $transfer->inlinePreview($uid, $renamedId, $draft, true, $rule);
+check($inline($draftTitle, 'current-shelf')['reason'] === 'pattern', 'Missing shelf rule was not explained');
+check($inline($draftTitle + ['publicationDate'=>''], $mode)['reason'] === 'year', 'Missing year was not explained');
+$proposal = $inline($draftTitle, $mode);
+check($proposal['state'] === 'ready' && basename($proposal['target']) === 'Austen, Jane - Inline preview (1813).PDF', 'Draft title missing from proposed filename');
+check($countJobs() === $beforeJobs && $renameSource->nodeExists('Unsorted.PDF'), 'Preview persisted a job or moved the book');
+$otherFile = $renameSource->newFolder(basename($proposal['target']));
+check($inline($draftTitle, $mode)['reason'] === 'Destination filename or OPF conflict', 'Existing filename collision omitted');
+$otherFile->delete();
+$stale = $jobs->queueInline($uid, $renamedId, [], true, $mode, $proposal['approval']);
+check($stale['rows'][0]['status'] === 'blocked' && $stale['rows'][0]['error'] === 'Destination changed', 'Unapproved filename was queued');
+$items->updateItem($uid, $renamedId, $draftTitle, $items->findItem($uid,$renamedId)['metadataRevision']);
+$ready = $jobs->queueInline($uid, $renamedId, [], true, $mode, $proposal['approval']);
+check($ready['status'] === 'moving', 'Approved inline change was not queued: '.json_encode($ready));
+$done = advance($ready);
+check($done['counts'] === ['moved'=>1] && $inline([], $mode)['state'] === 'already', 'Worker failed to apply inline filename');
+moved(advance(step($done, 'undo', $renamedId)));
+check($renameSource->get('Unsorted.PDF')->getContent() === $pdf && $renameSource->nodeExists('metadata.opf'), 'Undo did not restore the book and its OPF');
+$items->updateItem($uid, $renamedId, ['title'=>'Pride and Prejudice'], $items->findItem($uid,$renamedId)['metadataRevision']);
+echo "inline_filename=missing_rule,missing_year,collision,stale,queue,already,undo\n";
+
 // A configured filename template can omit the year. With the explicit preset, missing values keep the reviewed name.
 $withoutYear = $authorSource->newFile('NoYear.pdf', $pdf);
 svc(LibraryScanner::class)->scan($uid, $authorRoot['id']);
