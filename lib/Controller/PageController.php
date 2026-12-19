@@ -37,9 +37,9 @@ use OCA\Library\Http\ReviewQueryPolicy;
 use Throwable;
 
 class PageController extends Controller {
-    private const APP_VERSION = '0.6.3-rc.3';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-6-3-rc-3-filing-status-v53';
-    public const VUE_STYLE_ASSET = 'library-vue-0-6-3-rc-3-filing-status-v53';
+    private const APP_VERSION = '0.6.3-rc.4';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-6-3-rc-4-filing-status-v53';
+    public const VUE_STYLE_ASSET = 'library-vue-0-6-3-rc-4-filing-status-v53';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -349,7 +349,7 @@ class PageController extends Controller {
         $filters = $this->catalogueFiltersFromRequest();
         if ($filters['tag'] !== '') $filters['taggedFileIds'] = $this->fileTagService->fileIdsForExactVisibleTag($filters['tag']);
         $term = \OCA\Library\Service\SubjectTopics::label($this->request->getParam('findSubject', ''));
-        $focus = \OCA\Library\Service\SubjectTopics::label($this->request->getParam('topic', ''));
+        $focus = \OCA\Library\Service\SubjectTopics::label($this->request->getParam('topic', ''), multiline: true);
         $topics = \OCP\Server::get(\OCA\Library\Service\SubjectTopics::class);
         $headers = ['Cache-Control' => 'private, no-store'];
         $owned = (int)count($this->rootService->listEnabledRoots($uid)) > 0;
@@ -779,7 +779,7 @@ class PageController extends Controller {
             'ocrQuality' => $this->request->getParam('ocrQuality', ''),
             'ocrDispatch' => $this->request->getParam('ocrDispatch', ''),
             'workflowStatus' => trim((string)$this->request->getParam('workflowStatus', '')),
-            'subject' => \OCA\Library\Service\SubjectTopics::label($this->request->getParam('subject', '')),
+            'subject' => \OCA\Library\Service\SubjectTopics::label($this->request->getParam('subject', ''), multiline: true),
             'subjectFilters' => $this->subjectFiltersFromRequest(),
             'classification' => trim((string)$this->request->getParam('classification', '')),
             'manuallyEdited' => $this->request->getParam('manuallyEdited') === '1' ? '1' : '',

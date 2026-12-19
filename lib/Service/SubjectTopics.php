@@ -13,8 +13,11 @@ final class SubjectTopics {
 
     public function __construct(private IDBConnection $db, private MetadataValueMappingService $mappings) {}
 
-    public static function label(mixed $value): string {
-        if (!is_string($value) || !mb_check_encoding($value, 'UTF-8') || preg_match('/[\p{Cc}]/u', $value)) return '';
+    public static function label(mixed $value, bool $multiline = false): string {
+        if (!is_string($value) || !mb_check_encoding($value, 'UTF-8')) return '';
+        // Stored subjects can contain line breaks. Keep them in exact catalogue lookups.
+        $controls = $multiline ? '/(?![\r\n\t])\p{Cc}/u' : '/\p{Cc}/u';
+        if (preg_match($controls, $value)) return '';
         $value = trim($value);
         return mb_strlen($value) <= 255 ? $value : '';
     }
@@ -25,7 +28,7 @@ final class SubjectTopics {
         $extra = is_string($raw) && strlen($raw) <= 9000 ? json_decode($raw, true, 4) : null;
         $labels = [];
         foreach ([$params['subject'] ?? '', ...array_slice(is_array($extra) ? array_values($extra) : [], 0, self::MAX_FILTERS)] as $value) {
-            $label = self::label($value);
+            $label = self::label($value, multiline: true);
             if ($label !== '') $labels[mb_strtolower($label)] = $label;
         }
         return array_slice(array_values($labels), 0, self::MAX_FILTERS);
