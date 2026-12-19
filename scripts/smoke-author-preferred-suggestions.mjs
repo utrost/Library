@@ -38,7 +38,7 @@ try {
       // Apply deliberately submits a free-text author query; Enter selects a loaded suggestion.
       const [filteredCatalogue] = await Promise.all([
         page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/apps/library/catalogue') && new URL(response.url()).searchParams.get('creator') === 'Preferred', { timeout: 20000 }),
-        page.getByRole('button', { name: 'Apply author', exact: true }).click(),
+        page.getByRole('button', { name: 'Apply filters', exact: true }).click(),
       ])
       if (!filteredCatalogue.ok()) throw new Error(`${engine} author catalogue returned HTTP ${filteredCatalogue.status()}`)
       await expect(page).toHaveURL(url => url.searchParams.get('creator') === 'Preferred', { timeout: 20000 })

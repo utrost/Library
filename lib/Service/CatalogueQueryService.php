@@ -662,7 +662,8 @@ final class CatalogueQueryService {
                 : $qb->expr()->in('i.id', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)));
             $offset = 0;
         } elseif ($candidatePage && $thinPage && $cursor === null) {
-            if ($this->catalogueProjectionRequiresDistinct($filters)) $qb->selectDistinct('i.id', 'i.title');
+            // Nextcloud appends selectDistinct to the existing projection.
+            if ($this->catalogueProjectionRequiresDistinct($filters)) $qb->select([])->selectDistinct(['i.id', 'i.title']);
             else $qb->select('i.id', 'i.title');
             if ($rank !== null) $qb->addSelect($rank);
             $selected = $qb->setFirstResult($offset)->setMaxResults($includeTotal ? $limit : $limit + 1)->executeQuery();
@@ -693,7 +694,7 @@ final class CatalogueQueryService {
                 default => ['i.id', 'i.title'],
             };
             if ($rank !== null) $thinColumns[] = $rank;
-            if ($this->catalogueProjectionRequiresDistinct($filters)) $thin->selectDistinct($thinColumns);
+            if ($this->catalogueProjectionRequiresDistinct($filters)) $thin->select([])->selectDistinct($thinColumns);
             else $thin->select($thinColumns);
             $thin->setFirstResult($cursor === null ? $offset : 0)->setMaxResults($includeTotal ? $limit : $limit + 1);
             $selected = $thin->executeQuery();
@@ -705,7 +706,7 @@ final class CatalogueQueryService {
             $fullColumns = $metadataReviewProjection
                 ? [...self::CATALOGUE_INTERNAL_COLUMNS, ...self::SCANNER_CONFLICT_INTERNAL_COLUMNS]
                 : self::CATALOGUE_INTERNAL_COLUMNS;
-            if ($this->catalogueProjectionRequiresDistinct($filters)) $qb->selectDistinct($fullColumns);
+            if ($this->catalogueProjectionRequiresDistinct($filters)) $qb->select([])->selectDistinct($fullColumns);
             else $qb->select($fullColumns);
             if ($rank !== null) $qb->addSelect($rank);
             $qb->andWhere($ids === [] ? $qb->createFunction('1=0')
