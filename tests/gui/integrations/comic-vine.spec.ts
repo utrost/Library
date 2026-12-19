@@ -70,7 +70,7 @@ test('Compare an owned comic with a selected Comic Vine run', async ({ page }) =
   await expect(issueThumbnail).toHaveAttribute('src', 'https://static.comicvine.com/a/uploads/scale_avatar/1/1/cover-61.png')
   await issueThumbnail.scrollIntoViewIfNeeded()
   await expect.poll(() => issueThumbnail.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
-  await expect(panel.getByRole('button', { name: 'Save selected details' })).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Stage selected details' })).toBeVisible()
   await provider.selectOption('openlibrary')
   await provider.selectOption('comicvine')
   await expect(table).toHaveCount(0)
