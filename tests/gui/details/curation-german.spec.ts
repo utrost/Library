@@ -12,7 +12,7 @@ for (const suffix of ['', ' @mobile']) test('German curation controls wrap with 
   assertKnownNextcloudLoginFailuresAndClear(failures)
   const cases = [
     [`?details=${fixture.bookId}&edit=1`, labels['Book details']],
-    [`?curation=1&curationTab=jobs&curationJob=${fixture.germanJobId}`, labels['Review and organise']],
+    [`?curation=1&curationTab=jobs&curationJob=${fixture.germanJobId}`, labels['Organise books']],
     ['?subjects=1', labels['Subjects']],
   ]
   for (const [query, heading] of cases) {

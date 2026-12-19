@@ -24,13 +24,13 @@ function existingNavigationItems(wrapper) {
   const destination = (name) => {
     const link = tools.find(item => item.text() === name)
     return { props(key) {
-      if (key === 'name') return name === 'Review' && count ? `Review (${count})` : name
+      if (key === 'name') return name === 'Books needing review' && count ? `Books needing review (${count})` : name
       if (key === 'href') return link.attributes('href')
       if (key === 'active') return link.attributes('aria-current') === 'page'
       return undefined
     } }
   }
-  return [...items, destination('Extract metadata'), destination('Review'), destination('Possible duplicates')]
+  return [...items, destination('Extract metadata'), destination('Books needing review'), destination('Possible duplicates')]
 }
 
 let mediaQuery
@@ -249,7 +249,7 @@ describe('Library catalogue Vue app', () => {
     expect(collection.text()).not.toContain('0 items')
     expect(collection.text()).not.toContain('items')
     const deleteAction = wrapper.get('.library-navigation-saved-collection-delete-action')
-    expect(deleteAction.attributes('aria-label')).toContain('Delete collection')
+    expect(deleteAction.attributes('aria-label')).toContain('Delete saved search')
   })
 
   it('renders server-backed Home rows independently from catalogue items', async () => {
@@ -1287,10 +1287,10 @@ describe('Library catalogue Vue app', () => {
 
     const destinations = existingNavigationItems(wrapper)
     expect(destinations).toHaveLength(11)
-    expect(destinations.map((destination) => destination.props('name'))).toEqual(['Home', 'All publications', 'Favorites', 'Continue reading', 'Shelves', 'Collections', 'Authors', 'Lists', 'Extract metadata', 'Review', 'Possible duplicates'])
+    expect(destinations.map((destination) => destination.props('name'))).toEqual(['Home', 'Continue reading', 'All publications', 'Favorites', 'Shelves', 'Saved searches', 'Authors', 'Lists', 'Extract metadata', 'Books needing review', 'Possible duplicates'])
     expect(destinations[0].props('href')).toBe(state.homeUrl)
-    expect(destinations[1].props('href')).toBe(state.catalogueRootUrl)
-    expect(destinations[1].props('active')).toBe(true)
+    expect(destinations[2].props('href')).toBe(state.catalogueRootUrl)
+    expect(destinations[2].props('active')).toBe(true)
     expect(destinations[9].props('href')).toBe(state.reviewUrl)
     expect(destinations[9].props('active')).toBe(false)
 
@@ -1317,7 +1317,7 @@ describe('Library catalogue Vue app', () => {
     try {
       const wrapper = mount(App, { props: { state: { ...state, surface: 'home' } } })
       const destinations = existingNavigationItems(wrapper)
-      expect(destinations[3].props('active')).toBe(true)
+      expect(destinations[1].props('active')).toBe(true)
       expect(destinations[0].props('active')).toBe(false)
     } finally { window.history.replaceState({}, '', '/') }
   })
@@ -1329,24 +1329,24 @@ describe('Library catalogue Vue app', () => {
     window.history.replaceState({}, '', catalogueRootUrl + '?moves=1')
     try {
       const wrapper = mount(App, { props: { state: { ...state, catalogueRootUrl } } })
-      const moves = wrapper.findAllComponents(NcAppNavigationItem).find(item => item.props('name') === 'Moves')
-      expect(moves.props('href')).toBe(catalogueRootUrl + '?moves=1')
-      expect(moves.props('active')).toBe(true)
+      const moves = wrapper.get('.library-navigation-tools #library-moves-navigation')
+      expect(moves.attributes('href')).toBe(catalogueRootUrl + '?moves=1')
+      expect(moves.attributes('aria-current')).toBe('page')
       await flushPromises()
       expect(wrapper.text()).toContain('No moves yet.')
       expect(fetchMock.mock.calls.some(([url]) => url.endsWith('/filing/recent'))).toBe(true)
     } finally { window.history.replaceState({}, '', '/') }
   })
 
-  it('places Statistics immediately after Continue reading and activates it on the dashboard', () => {
+  it('places Statistics immediately after Favorites and activates it on the dashboard', () => {
     const catalogueRootUrl = '/nc/index.php/apps/library/'
     const wrapper = mount(App, {
       props: { state: { ...state, catalogueRootUrl, surface: 'statistics' } },
     })
     const links = wrapper.findComponent(NcAppNavigation).findAllComponents(NcAppNavigationItem)
-    const continueIndex = links.findIndex(item => item.props('name') === 'Continue reading')
-    expect(continueIndex).toBeGreaterThanOrEqual(0)
-    const statistics = links[continueIndex + 1]
+    const favoritesIndex = links.findIndex(item => item.props('name') === 'Favorites')
+    expect(favoritesIndex).toBeGreaterThanOrEqual(0)
+    const statistics = links[favoritesIndex + 1]
 
     expect(statistics.props('name')).toBe('Statistics')
     expect(statistics.props('href')).toBe(catalogueRootUrl + '?statistics=1')
@@ -1366,7 +1366,7 @@ describe('Library catalogue Vue app', () => {
     const destinations = existingNavigationItems(wrapper)
 
     expect(destinations.map((item) => item.props('name'))).toEqual([
-      'Home', 'All publications', 'Favorites', 'Continue reading', 'Shelves', 'Collections', 'Authors', 'Lists', 'Extract metadata', 'Review (5)', 'Possible duplicates',
+      'Home', 'Continue reading', 'All publications', 'Favorites', 'Shelves', 'Saved searches', 'Authors', 'Lists', 'Extract metadata', 'Books needing review (5)', 'Possible duplicates',
     ])
     expect(wrapper.find('#library-catalogue-heading').text()).toBe('All publications')
     const navigation = wrapper.findComponent(NcAppNavigation)
@@ -1393,9 +1393,9 @@ describe('Library catalogue Vue app', () => {
 
     expect(hrefs).toEqual([
       '/nc/index.php/apps/library/?home=1',
+      '/nc/index.php/apps/library/?home=1&continue=1',
       '/nc/index.php/apps/library/',
       '/nc/index.php/apps/library/?starred=1',
-      '/nc/index.php/apps/library/?home=1&continue=1',
       '/nc/index.php/apps/library/?shelves=1',
       '/nc/index.php/apps/library/#library-collections',
       '/nc/index.php/apps/library/?authors=1',
@@ -1422,9 +1422,9 @@ describe('Library catalogue Vue app', () => {
 
     expect(destinations.map((item) => item.props('href'))).toEqual([
       '/nc/index.php/apps/library/?home=1',
+      '/nc/index.php/apps/library/?home=1&continue=1',
       '/nc/index.php/apps/library/',
       '/nc/index.php/apps/library/?starred=1',
-      '/nc/index.php/apps/library/?home=1&continue=1',
       '/nc/index.php/apps/library/?shelves=1',
       '/nc/index.php/apps/library/#library-collections',
       '/nc/index.php/apps/library/?authors=1',
@@ -1457,9 +1457,9 @@ describe('Library catalogue Vue app', () => {
 
     expect(existingNavigationItems(wrapper).map((item) => item.props('href'))).toEqual([
       '/nc/index.php/apps/library/?home=1',
+      '/nc/index.php/apps/library/?home=1&continue=1',
       '/nc/index.php/apps/library/',
       '/nc/index.php/apps/library/?starred=1',
-      '/nc/index.php/apps/library/?home=1&continue=1',
       '/nc/index.php/apps/library/?shelves=1',
       '/nc/index.php/apps/library/#library-collections',
       '/nc/index.php/apps/library/?authors=1',
@@ -1478,7 +1478,7 @@ describe('Library catalogue Vue app', () => {
     window.history.replaceState({}, '', '/nc/index.php/apps/library/creators/Ada')
     const wrapper = mount(App, { props: { state: { ...state, catalogueRootUrl: encodedUrl } } })
 
-    expect(existingNavigationItems(wrapper)[1].props('href')).toBe(encodedUrl)
+    expect(existingNavigationItems(wrapper)[2].props('href')).toBe(encodedUrl)
   })
 
   it.each(['publication', 'year', 'creator'])('returns from the nested %s discovery page through the generated catalogue root', (discoveryPage) => {
@@ -1516,8 +1516,8 @@ describe('Library catalogue Vue app', () => {
     })
     const destinations = existingNavigationItems(wrapper)
 
-    expect(destinations[1].props('href')).toBe(state.catalogueRootUrl)
-    expect(destinations[1].props('active')).toBe(false)
+    expect(destinations[2].props('href')).toBe(state.catalogueRootUrl)
+    expect(destinations[2].props('active')).toBe(false)
     expect(destinations[9].props('href')).toBe(state.reviewUrl)
     expect(destinations[9].props('active')).toBe(true)
   })
@@ -1531,7 +1531,7 @@ describe('Library catalogue Vue app', () => {
     }))
 
     expect(review.map((item) => item.props('active'))).toEqual([false, false, false, false, false, false, false, false, false, true, false])
-    expect(library.map((item) => item.props('active'))).toEqual([false, true, false, false, false, false, false, false, false, false, false])
+    expect(library.map((item) => item.props('active'))).toEqual([false, false, true, false, false, false, false, false, false, false, false])
   })
 
   it.each([
@@ -1547,7 +1547,7 @@ describe('Library catalogue Vue app', () => {
 
     expect(wrapper.find('.library-review-destination').exists()).toBe(false)
     expect(wrapper.find('.library-catalogue-workspace').exists()).toBe(true)
-    expect(existingNavigationItems(wrapper).map((item) => item.props('active'))).toEqual([false, true, false, false, false, false, false, false, false, false, false])
+    expect(existingNavigationItems(wrapper).map((item) => item.props('active'))).toEqual([false, false, true, false, false, false, false, false, false, false, false])
     expect(wrapper.findAll('input[type="hidden"]').some((input) => input.attributes('name') === key && input.attributes('value') === value)).toBe(false)
   })
 
@@ -1562,7 +1562,7 @@ describe('Library catalogue Vue app', () => {
     })
 
     expect(wrapper.find('.library-review-destination').exists()).toBe(true)
-    expect(wrapper.find('#library-review-heading').text()).toBe('Review')
+    expect(wrapper.find('#library-review-heading').text()).toBe('Books needing review')
     expect(wrapper.find('.library-catalogue-workspace').exists()).toBe(false)
     expect(wrapper.find('.library-view-mode-toggle').exists()).toBe(false)
     expect(existingNavigationItems(wrapper).map((item) => item.props('active'))).toEqual([false, false, false, false, false, false, false, false, false, true, false])
@@ -1643,7 +1643,7 @@ describe('Library catalogue Vue app', () => {
     await vi.waitFor(() => expect(wrapper.find('.library-catalogue-workspace').exists()).toBe(true))
 
     expect(global.fetch).toHaveBeenCalledWith('/apps/library/catalogue?q=camera', expect.objectContaining({ credentials: 'same-origin' }))
-    expect(existingNavigationItems(wrapper).map((item) => item.props('active'))).toEqual([false, true, false, false, false, false, false, false, false, false, false])
+    expect(existingNavigationItems(wrapper).map((item) => item.props('active'))).toEqual([false, false, true, false, false, false, false, false, false, false, false])
   })
 
   it.each([
@@ -1669,7 +1669,7 @@ describe('Library catalogue Vue app', () => {
     await vi.waitFor(() => expect(wrapper.find('.library-catalogue-workspace').exists()).toBe(true))
 
     expect(global.fetch).toHaveBeenCalledWith('/apps/library/catalogue', expect.objectContaining({ credentials: 'same-origin' }))
-    expect(existingNavigationItems(wrapper).map((item) => item.props('active'))).toEqual([false, true, false, false, false, false, false, false, false, false, false])
+    expect(existingNavigationItems(wrapper).map((item) => item.props('active'))).toEqual([false, false, true, false, false, false, false, false, false, false, false])
     expect(wrapper.findAll('.library-filter-bar input[type="hidden"], .library-review-filter-form input[type="hidden"]')
       .some((input) => ['scannerConflicts', 'status'].includes(input.attributes('name')))).toBe(false)
   })
@@ -1686,7 +1686,7 @@ describe('Library catalogue Vue app', () => {
     await vi.waitFor(() => expect(global.fetch).toHaveBeenCalled())
 
     expect(global.fetch).toHaveBeenCalledWith('/apps/library/catalogue?status=indexed', expect.any(Object))
-    expect(existingNavigationItems(wrapper).map((item) => item.props('active'))).toEqual([false, true, false, false, false, false, false, false, false, false, false])
+    expect(existingNavigationItems(wrapper).map((item) => item.props('active'))).toEqual([false, false, true, false, false, false, false, false, false, false, false])
   })
 
   it('removes an active year filter chip through AJAX while preserving other filters', async () => {
@@ -2970,7 +2970,7 @@ describe('Library catalogue Vue app', () => {
     expect(save.attributes('action')).toBe('/apps/library/collections/save')
     expect(save.get('[name="requesttoken"]').element.value).toBe('test-token')
     expect(JSON.parse(save.get('[name="savedCollectionFilters"]').element.value)).toMatchObject({ format: 'epub' })
-    expect(save.get('label').text()).toBe('Collection name')
+    expect(save.get('label').text()).toBe('Search name')
     await save.get('[name="savedCollectionName"]').setValue('My books')
     expect(save.get('button[type="submit"]').element.disabled).toBe(false)
     expect(save.find('select').exists()).toBe(false)

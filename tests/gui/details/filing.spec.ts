@@ -79,6 +79,7 @@ test('preview two different author folders from one result scope', { tag: '@dedi
   await expect(main.getByText('Confirming this move creates the new folder.', { exact: true })).toHaveCount(1)
   await main.getByRole('button', { name: 'Queue move', exact: true }).click()
   await expect(page.getByText('Queued 2 books', { exact: true })).toBeVisible()
+  await page.locator('.library-navigation-tools summary').click()
   await page.getByRole('link', { name: 'Moves', exact: true }).click()
   await main.getByRole('button', { name: /Queued/ }).filter({ hasText: fixture.outPath }).click()
   execFileSync('docker', ['exec', '-u', 'www-data', '-e', 'LIBRARY_DISPOSABLE_FIXTURE=1', container, 'php', '/tmp/filing.php', 'worker'])
@@ -107,6 +108,7 @@ test('queue two cross-mount batches and reopen both in Moves', { tag: '@dedicate
     expect(new URL(page.url()).searchParams.get('q')).toBe(fixture.query)
     expect(new URL(page.url()).searchParams.get('limit')).toBe('1')
   }
+  await page.locator('.library-navigation-tools summary').click()
   await page.getByRole('link', { name: 'Moves', exact: true }).click()
   await expect(main.getByRole('heading', { name: 'Moves' })).toBeVisible()
   for (const fixture of batches) {
