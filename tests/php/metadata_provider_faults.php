@@ -245,6 +245,10 @@ foreach($badBodies as $n=>$invalid){$reset('loc');$client->responses=[[200,$inva
 $config->setAppValue('library','loc_lookup_enabled','no');$calls=$client->calls;try{$loc->search('loc-fixture','9780306406157','','');throw new LogicException('disabled LoC served cache');}catch(RuntimeException $e){check($e->getMessage()==='provider_disabled','LoC disable before cache');}check($calls===$client->calls,'disabled LoC makes no request');
 $config->setAppValue('library','loc_lookup_enabled','yes');$reset('loc');
 $reset('openlibrary');
+$client->responses = [[503,'{}',['retry-after'=>'2']]];
+$partial = $open->reviewedEdition('provider-fixture','OL1M');
+check(($partial['authorCreditsUnavailable'] ?? false) && isset($partial['fields']['title']), 'an unavailable optional lookup preserves the selected edition');
+$reset('openlibrary');
 $client->responses = [[200,json_encode(['OLID:OL1M'=>['authors'=>[['name'=>'Synthetic Writer'],['name'=>'Surname, Given']]]]),[]]];
 $calls = $client->calls;
 $reviewed = $open->reviewedEdition('provider-fixture','OL1M');

@@ -1,6 +1,7 @@
 OC.L10N.register(
     "library",
     {
+        "Author credits are temporarily unavailable.": "Author credits are temporarily unavailable.",
         "Rename file in current folder": "Rename file in current folder",
         "Provider credits": "Provider credits",
         "Choose a credit": "Choose a credit",

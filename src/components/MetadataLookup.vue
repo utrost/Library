@@ -295,6 +295,7 @@ function stage(save = false) {
           <p v-if="edition.languages?.length && !edition.fields.language">{{ t('library', 'Unrecognized language evidence. Review it manually; no language change is offered.') }}</p>
           <p v-if="languageDiffers" role="status">{{ t('library', 'The suggested language differs from this book. Check that the selected edition is the same language before approving a replacement.') }}</p>
           <p class="library-muted">{{ [edition.isbn?.length ? `ISBN ${edition.isbn.join(', ')}` : '', edition.languages?.length ? `${t('library', 'Language')}: ${edition.languages.join(', ')}` : ''].filter(Boolean).join(' · ') }}</p>
+          <p v-if="edition.authorCreditsUnavailable" role="status">{{ t('library', 'Author credits are temporarily unavailable.') }}</p>
           <LookupAuthorCredits v-if="edition.authors?.length && item.authorSyncStatus === 0" :credits="edition.authors.map(name => ({ name }))" :matches="edition.authorMatches" :current="draft.authorLinks" :disabled="disabled || staged" @change="authorLinks = $event" />
           <p v-if="!fields.length && !edition.authors?.length" role="status">{{ t('library', 'This edition has no different supported details to suggest.') }}</p>
           <div v-if="fields.length > 1" class="library-metadata-lookup-actions">
