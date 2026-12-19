@@ -82,8 +82,8 @@ def test_vue_uses_ajax_refreshed_type_and_server_backed_publisher_filter():
     vue = (ROOT / "src" / "App.vue").read_text()
 
     assert "const publicationTypes = computed(() => catalogueState.publicationTypes" in vue
-    assert "const publisherSearch = ref(activeFilters.publisher)" in vue
-    assert "const publisherSuggestions = computed(() => remotePublisherSuggestions.value || [])" in vue
+    assert "publisher: catalogueFacet('publisher', 3, 'publishers')" in vue
+    assert "options: publisherSuggestions" in vue
     assert "publisherSuggestionsUrl" in vue
     assert "publisher: catalogueState.activeFilters?.publisher || ''" in vue
     assert "v-model=\"publisherSearch\"" in vue
@@ -103,7 +103,7 @@ def test_publisher_lazy_payload_keeps_manual_exact_filter_and_active_label():
     vue = (ROOT / "src" / "App.vue").read_text()
     smoke = (ROOT / "scripts" / "smoke-vue-page.mjs").read_text()
 
-    assert "publisherSearch = ref(activeFilters.publisher)" in vue
+    assert "input: publisherSearch" in vue
     assert "activeFilters.publisher = String(publisherSearch.value || '').trim()" in vue
     assert "publisher: 'Publisher'" in vue
     assert "publisher_facet_payload_lazy" in smoke
