@@ -10,14 +10,14 @@ const props={results,labels:{seriesNumber:'Part in series',title:'Title',author:
 it('selects only empty supported fields; replacements are opt-in and authors retain ordered arrays',async()=>{
  const fetch=vi.fn().mockResolvedValue(response({batches:[]}));vi.stubGlobal('fetch',fetch)
  const wrapper=mount(InferenceApply,{props});await flushPromises()
- expect(wrapper.findAll('input[type=checkbox]')).toHaveLength(3)
+ expect(wrapper.findAll('.library-inference-approval-field input')).toHaveLength(3)
  await wrapper.findAll('button').find(b=>b.text()==='Select empty fields').trigger('click')
- expect(wrapper.findAll('input').map(i=>i.element.checked)).toEqual([false,true,true])
+ expect(wrapper.findAll('.library-inference-approval-field input').map(i=>i.element.checked)).toEqual([false,true,true])
  fetch.mockResolvedValueOnce(response({id:'p',status:'prepared',entries:[],expiresAt:1}))
- await wrapper.findAll('button').find(b=>b.text().startsWith('Review selected changes')).trigger('click');await flushPromises()
+ await wrapper.findAll('button').find(b=>b.text().startsWith('Apply (')).trigger('click');await flushPromises()
  expect(JSON.parse(fetch.mock.calls[1][1].body).proposals).toEqual([{id:1,revision:'r',changes:{seriesNumber:'01',author:['Joe']}}])
  expect(fetch.mock.calls[1][1].headers.requesttoken).toBe('csrf')
- expect(wrapper.text()).toContain('Apply reviewed changes')
+ expect(fetch.mock.calls.some(([url]) => url.endsWith('/p/apply'))).toBe(true)
  await wrapper.get('input[aria-label^="Title:"]').setValue(true);expect(wrapper.text()).not.toContain('Apply reviewed changes')
  await wrapper.setProps({context:'changed rule'});expect(wrapper.findAll('input').every(i=>!i.element.checked)).toBe(true)
 })
@@ -25,7 +25,7 @@ it('shows stale conflicts without claiming success',async()=>{
  const fetch=vi.fn().mockResolvedValueOnce(response({batches:[]})).mockResolvedValue({ok:false,status:409,json:async()=>({error:'stale_preview'})});vi.stubGlobal('fetch',fetch)
  const wrapper=mount(InferenceApply,{props});await flushPromises()
  await wrapper.findAll('button').find(b=>b.text()==='Select empty fields').trigger('click')
- await wrapper.findAll('button').find(b=>b.text().startsWith('Review selected changes')).trigger('click');await flushPromises()
+ await wrapper.findAll('button').find(b=>b.text().startsWith('Apply (')).trigger('click');await flushPromises()
  expect(wrapper.get('[role=alert]').text()).toContain('stale or expired');expect(wrapper.emitted('changed')).toBeUndefined()
 })
 it('keeps applied batch history visible when the compact worklist has no selected fields',async()=>{
@@ -34,7 +34,7 @@ it('keeps applied batch history visible when the compact worklist has no selecte
  expect(wrapper.isVisible()).toBe(true)
  expect(wrapper.get('.library-inference-history').isVisible()).toBe(true)
  expect(wrapper.find('h2').exists()).toBe(false)
- expect(wrapper.findAll('button').some(button=>button.text().startsWith('Review selected changes'))).toBe(false)
+ expect(wrapper.findAll('button').some(button=>button.text().startsWith('Apply ('))).toBe(false)
 })
 
 it('retries malformed history without losing field selection or logging a render error', async () => {

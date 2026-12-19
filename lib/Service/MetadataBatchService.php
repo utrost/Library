@@ -440,13 +440,7 @@ final class MetadataBatchService {
                 }
                 $this->commitChanges($uid,$job,$row,$current,$changes,$before,null,in_array('cover',$row['selected'],true));
                 if (($data['writeFile'] ?? false) === true) {
-                    if (($job['payload']['mode'] ?? 'batch') === 'editor') $this->queueFile($uid,$row);
-                    else {
-                        if (empty($row['fileEligible'])) throw new \DomainException('no_portable_fields');
-                        $scope = $job['shelf_parent'] ?: $job['id'];
-                        $key = $data['approvalGroup'] ?? bin2hex(random_bytes(16));
-                        $row['receipt']['syncRun'] = \OCP\Server::get(FileSyncRuns::class)->queueProviderWrite($uid, $scope, $key, $row);
-                    }
+                    $this->queueFile($uid, $row, $job['shelf_parent'] ?: $job['id'], $data['approvalGroup'] ?? $job['id']);
                 }
             } elseif ($action==='select') {
                 if ($row['status']!=='ready' || !is_array($data['fields'] ?? null) || !array_is_list($data['fields'])) throw new \InvalidArgumentException('invalid_selection');
@@ -627,15 +621,16 @@ final class MetadataBatchService {
     }
 
     /** One editor Save, one transaction. Modified staged values become manual edits. */
-    public function saveEditor(string $uid,int $itemId,array $approval,array $draft,string $revision,?array $links, ?string $reviewRevision = null, bool $usePreference = false, ?string &$fileSyncStatus = null): ?string {
+    public function saveEditor(string $uid,int $itemId,array $approval,array $draft,string $revision,?array $links, ?string $reviewRevision = null, bool $usePreference = false, ?string &$fileSyncStatus = null, ?string &$syncRun = null): ?string {
         $this->expire();
-        return $this->transaction(function() use($uid,$itemId,$approval,$draft,$revision,$links,$reviewRevision,$usePreference,&$fileSyncStatus) {
+        return $this->transaction(function() use($uid,$itemId,$approval,$draft,$revision,$links,$reviewRevision,$usePreference,&$fileSyncStatus,&$syncRun) {
             if (!is_string($approval['jobId'] ?? null) || !is_int($approval['reviewVersion'] ?? null) || !is_array($approval['fields'] ?? null) || !array_is_list($approval['fields']) || count($approval['fields'])>20) throw new \InvalidArgumentException('lookup_approval');
             $job=$this->read($uid,$approval['jobId'],true);
             if (($job['payload']['mode'] ?? '')!=='editor' || count($job['payload']['rows'])!==1 || $job['payload']['rows'][0]['id']!==$itemId) throw new \OutOfBoundsException('not_found');
             $row=&$job['payload']['rows'][0];
             $hash=hash('sha256',json_encode([$approval,$draft,$revision,$links],JSON_THROW_ON_ERROR));
             if ($row['status']==='applied' && hash_equals($row['editorHash'] ?? '',$hash)) {
+                $syncRun = $row['receipt']['syncRun'] ?? null;
                 $fileSyncStatus = $row['editorFileSyncStatus'] ?? null;
                 return $row['editorReviewRevision'] ?? null;
             }
@@ -669,19 +664,20 @@ final class MetadataBatchService {
             }
             $after = $this->commitChanges($uid,$job,$row,$current,$draft,$before,$links,$cover,in_array('authors',$approval['fields'],true));
             if (($approval['writeFile'] ?? false) === true) {
-                $this->queueFile($uid,$row);
+                $this->queueFile($uid, $row, $job['id'], $job['id']);
             } elseif ($usePreference) {
                 $fileSyncStatus = 'unchanged';
                 if (empty($row['fileEligible'])) $fileSyncStatus = 'unavailable';
                 elseif (array_intersect(array_keys($before), ['title','publisher','identifiers','language','publicationDate','subjects','classifications'])) {
                     try {
-                        $this->queueFile($uid,$row);
+                        $this->queueFile($uid, $row, $job['id'], $job['id']);
                         $fileSyncStatus = 'queued';
                     } catch (\DomainException) {
                         $fileSyncStatus = 'unavailable';
                     }
                 }
             }
+            $syncRun=$row['receipt']['syncRun'] ?? null;
             $token = CurationInboxService::revision($after);
             $row['editorReviewRevision'] = $token;
             $row['editorFileSyncStatus'] = $fileSyncStatus;
@@ -746,9 +742,9 @@ final class MetadataBatchService {
         return $after;
     }
 
-    private function queueFile(string $uid,array &$row): void {
+    private function queueFile(string $uid,array &$row,string $scope,string $group): void {
         if (empty($row['fileEligible']) || !isset($row['receipt'])) throw new \DomainException('no_portable_fields');
-        $row['receipt']['fileId']=$this->files()->enqueue($uid,$row);
+        $row['receipt']['syncRun'] = \OCP\Server::get(FileSyncRuns::class)->queueProviderWrite($uid, $scope, $group, $row);
     }
 
     private function restoreCover(string $uid,int $itemId,?string $content,?string $mime,?string $source,string $url=''): void {

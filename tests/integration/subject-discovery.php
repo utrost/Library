@@ -183,17 +183,24 @@ if ($mode === 'verify') {
     echo "subject discovery, hierarchy, and legacy compatibility verified\n";
     exit;
 }
+if ($mode === 'undo-fixture') {
+    $id=$argv[2];
+    $jobs->control($uid,$id,'undo');
+    jobUntil($jobs,$uid,$id,'undone');
+    exit;
+}
 if ($mode === 'verify-edit') {
     $job = $jobs->show($uid, $argv[2] ?? '');
     $status = $argv[3] ?? '';
     $replace = $job['spec']['mode'] === 'replace';
     need($job['status'] === $status, 'Edit job did not reach the expected status');
     if ($status === 'complete') {
-        need(countState($job, 'applied') === ($replace ? 2 : 1), 'Edit job changed the wrong number of publications');
+        need(countState($job, 'applied') === 2, 'Edit job changed the wrong number of publications');
     }
     $first = $items->findItem($uid, $state['first']);
     $third = $items->findItem($uid, $state['third']);
     $expectedFirst = $replace && $status === 'complete' ? ['Chemistry', 'Darkroom photography'] : ['Darkroom photography', 'Photography'];
+    if (!$replace && $status==='complete') $expectedFirst=['Darkroom photography'];
     $expectedFirst[] = $state['multilineSubject'];
     sort($expectedFirst, SORT_NATURAL | SORT_FLAG_CASE);
     $expectedThird = $status === 'complete' ? ['Chemistry', 'Photographic chemistry'] : ['Chemistry', 'Photographic chemistry', 'Photography'];

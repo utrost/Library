@@ -1,4 +1,5 @@
 <script setup>
+import { useFileWriteChoice } from '../file-write-choice.js'
 import { fileState, fileReason } from '../provider-runs.js'
 import { undoConflictText } from '../undo-conflict.js'
 import FieldChange from './FieldChange.vue'
@@ -17,7 +18,7 @@ const provider = ref('')
 const shelfRun = ref(null), shelfChoices = ref([]), shelfRoot = ref(0), strategy = ref('gaps')
 const shelfFilter = ref('all'), shelfPage = ref(0)
 const shelfRows = computed(() => (shelfRun.value?.rows || []).filter(row => shelfFilter.value === 'all' || row.status === shelfFilter.value))
-const writeFiles = ref(false)
+const { writeFiles, resetWriteChoice } = useFileWriteChoice()
 const portable = row => row.fileEligible && row.selected.some(key => ['title','publisher','isbn','ggkey','language','publicationDate','subjects','classifications'].includes(key))
 const policy = ref('missing'), historyFilter = ref('all')
 const fields = ref([])
@@ -207,6 +208,7 @@ function applyShelf() {
         }
       }
     } finally { if (!disposed) await refreshShelf(shelfRun.value.id) }
+    resetWriteChoice()
     if (count) emit('changed')
     notice.value=t('library','Catalogue updates: {count}. Changed or failed: {conflicts}.',{count,conflicts})
   })
@@ -246,6 +248,7 @@ async function showReceipt(row) {
 function rowAction(row, action, extra = {}) {
   act(async () => {
     job.value = await request(`/${job.value.id}/books/${row.id}`, { action, reviewVersion: row.reviewVersion, ...extra })
+    if (action === 'apply') resetWriteChoice()
     if (action === 'apply') outcomes.value = [{ id: row.id, status: 'applied' }]
     if (action === 'editions') notice.value = t('library', 'Other editions queued. Previous edition approvals were cleared; other books are unchanged.')
     if (['apply', 'undo'].includes(action)) emit('changed')
@@ -272,6 +275,7 @@ function applySelected() {
       job.value = result.job; outcomes.value.push(...result.outcomes)
       if (result.outcomes.some(row => row.status === 'applied')) emit('changed')
     }
+    resetWriteChoice()
     if (!disposed) notice.value = t('library', 'Batch finished. Check each outcome below.')
   })
 }

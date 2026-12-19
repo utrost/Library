@@ -15,7 +15,7 @@ const button = (wrapper, text) => wrapper.findAll('button').find(node => node.te
 it('disables source changes while the parent editor has unsaved changes', async () => {
   fetchMock.mockResolvedValue(reply({ jobs: [job('Fixture.epub', 'applied')] }))
   const wrapper = component({ disabled: true }); await open(wrapper)
-  expect(button(wrapper, 'Preview file changes').attributes('disabled')).toBeDefined()
+  expect(button(wrapper, 'Write to EPUB').attributes('disabled')).toBeDefined()
   expect(button(wrapper, 'Restore original').attributes('disabled')).toBeDefined()
   expect(wrapper.findAll('input').every(input => input.attributes('disabled') !== undefined)).toBe(true)
 })
@@ -30,29 +30,28 @@ it('shows a useful error when the server returns a non-JSON failure', async () =
 it('explains the remote-storage restriction while retaining ordinary metadata editing', async () => {
   fetchMock.mockResolvedValueOnce(reply({ jobs: [] })).mockResolvedValue({ ok: false, status: 422, json: async () => ({ error: 'storage_not_supported' }) })
   const wrapper = component(); await open(wrapper)
-  await button(wrapper, 'Preview file changes').trigger('click'); await flushPromises()
+  await button(wrapper, 'Write to EPUB').trigger('click'); await flushPromises()
   expect(wrapper.get('[role=alert]').text()).toContain('writable local filesystem storage')
   expect(wrapper.get('[role=alert]').text()).toContain('Library metadata edits still work')
-  expect(button(wrapper, 'Write to EPUB')).toBeUndefined()
+  expect(wrapper.find('[role=status] a').exists()).toBe(false)
 })
 
 it('names the selected EPUB field whose refinements must be preserved', async () => {
   fetchMock.mockResolvedValueOnce(reply({ jobs: [] })).mockResolvedValue({ ok: false, status: 422, json: async () => ({ error: 'complex_metadata', field: 'authors' }) })
   const wrapper = component(); await open(wrapper)
-  await button(wrapper, 'Preview file changes').trigger('click'); await flushPromises()
+  await button(wrapper, 'Write to EPUB').trigger('click'); await flushPromises()
   expect(wrapper.get('[role=alert]').text()).toContain('Authors: A selected field has complex EPUB refinements')
   expect(wrapper.get('[role=alert]').text()).toContain('Deselect that field')
-  expect(button(wrapper, 'Write to EPUB')).toBeUndefined()
+  expect(wrapper.find('[role=status] a').exists()).toBe(false)
 })
 
-it('ignores a late job refresh after previewing a different book', async () => {
+it('ignores a late queue acknowledgement after switching books', async () => {
   let finishOld
   fetchMock.mockResolvedValueOnce(reply({ jobs: [] }))
-    .mockResolvedValueOnce(reply(job()))
     .mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve }))
     .mockResolvedValue(reply({ jobs: [job('Current fixture.epub', 'restored')] }))
   const wrapper = component(); await open(wrapper)
-  await button(wrapper, 'Preview file changes').trigger('click'); await flushPromises()
+  await button(wrapper, 'Write to EPUB').trigger('click'); await flushPromises()
   await wrapper.setProps({ itemId: 2, revision: 'two' }); await flushPromises()
   finishOld(reply({ jobs: [job('Stale fixture.epub')] })); await flushPromises()
   expect(wrapper.text()).toContain('Current fixture.epub')
@@ -73,4 +72,14 @@ it('does not reload a new book when an earlier source-write refresh finishes', a
   expect(changed).not.toHaveBeenCalled()
   expect(wrapper.text()).toContain('Current fixture.epub')
   expect(wrapper.text()).not.toContain('Stale fixture.epub')
+})
+
+it('queues the chosen fields and the displayed revision once and exposes the receipt', async () => {
+  fetchMock.mockResolvedValueOnce(reply({jobs:[]})).mockResolvedValueOnce(reply({id:'run-one'}))
+  const wrapper=component(); await open(wrapper)
+  await wrapper.get('input[value=publisher]').setValue(false)
+  await button(wrapper,'Write to EPUB').trigger('click'); await flushPromises()
+  expect(fetchMock.mock.calls[1][0]).toMatch(/books\/1\/queue$/)
+  expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({fields:['title'],revision:'one'})
+  expect(wrapper.get('[role=status] a').attributes('href')).toContain('fileSyncRun=run-one')
 })

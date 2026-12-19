@@ -72,6 +72,14 @@ def update(doc, patch):
             if len(items) > 1:
                 raise ValueError("complex_metadata")
         before[key] = [text(li) for li in items]
+        if key == "subjects" and patch.get("subjectDelta") is not None:
+            delta = patch["subjectDelta"]
+            removed = {s.lower() for s in delta["remove"]}
+            values = [s for s in before[key] if s.lower() not in removed]
+            add = delta["add"] if not delta.get("requireRemoved") or len(values) < len(before[key]) else []
+            for label in add:
+                if label.lower() not in {s.lower() for s in values}:
+                    values.append(label)
         if key == "identifiers":
             values = before[key] + [v for v in values if v not in before[key]]
         for index, value in enumerate(values):
