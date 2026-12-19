@@ -49,7 +49,7 @@ test('existing subjects, combined filters and broader topics follow the catalogu
   const viewer = await browser.newPage()
   try {
     await login(viewer, 'library-subject-recipient', 'Disposable-subject-recipient-2026')
-    await viewer.goto('/apps/library/?subjects=1&share=' + data.grant)
+    await viewer.goto('/apps/library/?genres=1&share=' + data.grant)
     const received = viewer.locator('.library-subject-directory')
     await expect(received.getByRole('link', { name: 'Photography', exact: true })).toBeVisible()
     await expect(received.getByText('Private taxonomy marker', { exact: true })).toHaveCount(0)
