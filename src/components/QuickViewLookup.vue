@@ -1,4 +1,5 @@
 <script setup>
+import { useFileWriteChoice } from '../file-write-choice.js'
 import RefileAuthorChange from './RefileAuthorChange.vue'
 import { generateUrl } from '@nextcloud/router'
 import { t } from '@nextcloud/l10n'
@@ -14,6 +15,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['close'])
 const headingId = 'library-quick-view-lookup-heading'
+const { writeFiles, resetWriteChoice } = useFileWriteChoice()
 const element = ref(null)
 const context = ref(null)
 const error = ref('')
@@ -67,7 +69,7 @@ async function save(fields, approval) {
   const item = props.item
   const draft = metadataDraftForItem(item)
   applyLookupFields(draft, fields, Boolean(approval.comicVineToken))
-  const body = metadataSaveBody({ requestToken: props.requestToken, item, draft, original: currentDraft.value, approval })
+  const body = metadataSaveBody({ requestToken: props.requestToken, item, draft, original: currentDraft.value, approval, writeFiles: writeFiles.value })
   busy.value = true
   error.value = ''
   feedback.value = ''
@@ -75,6 +77,7 @@ async function save(fields, approval) {
     const response = await fetch(item.updateUrl, { method: 'POST', credentials: 'same-origin', body })
     const result = await response.json()
     if (!response.ok || !result.saved) throw new Error(result.error || t('library', 'Metadata was not saved.'))
+    resetWriteChoice()
     refileSelection.value = metadataFilingSelection(item, draft)
     await reloadItem(item)
     if (!needsReload.value) feedback.value = result.fileSyncStatus ? fileSaveFeedback(result.fileSyncStatus) : t('library', 'Book details saved')
@@ -99,7 +102,7 @@ async function retryItem() {
 
 <template>
   <div id="library-quick-view-lookup" ref="element" class="library-quick-view-lookup" @keydown.esc.stop="emit('close')">
-    <MetadataLookup v-if="context" :heading-id="headingId" :comic-vine="context.comicVine" :options="context.lookupOptions"
+    <MetadataLookup v-model:write-files="writeFiles" v-if="context" :heading-id="headingId" :comic-vine="context.comicVine" :options="context.lookupOptions"
       :item="item" :draft="currentDraft" :base-url="baseUrl" :request-token="requestToken"
       :disabled="busy || needsReload" :can-save="true" :allow-stage="false" @stage="save" @close="emit('close')" />
     <template v-else>

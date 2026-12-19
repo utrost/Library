@@ -100,6 +100,7 @@ class PageController extends Controller {
 
         $user = $this->userSession->getUser();
         $userId = $user !== null ? $user->getUID() : '';
+        $this->initialState->provideInitialState('writeFiles', $userId !== '' && \OCP\Server::get(\OCP\IConfig::class)->getUserValue($userId,'library','sync_manual_edits','0') === '1');
         $this->initialState->provideInitialState('duplicateSuggestions', $this->duplicateIndex?->status($userId)['enabled'] ?? false);
         $showStatistics = $this->request->getParam('statistics') === '1';
         $showHome = (string)$this->request->getParam('home', '0') === '1';
@@ -429,7 +430,7 @@ class PageController extends Controller {
         if ($filters['tag'] !== '') $filters['taggedFileIds'] = $this->fileTagService->fileIdsForExactVisibleTag($filters['tag']);
         try {
             $job = \OCP\Server::get(\OCA\Library\Service\CurationJobService::class)->create(
-                $uid, $ids, ['field' => 'subjects', 'mode' => $mode, 'value' => $values], $requestId, $scope === 'matching' ? $filters : null,
+                $uid, $ids, ['field' => 'subjects', 'mode' => $mode, 'value' => $values, 'directApply'=>$this->request->getParam('directApply') === true, 'writeFiles'=>$this->request->getParam('writeFiles') === true], $requestId, $scope === 'matching' ? $filters : null,
                 $this->request->getParam('subjectDirectory') === true,
             );
             return new JSONResponse($job, 200, ['Cache-Control' => 'private, no-store']);

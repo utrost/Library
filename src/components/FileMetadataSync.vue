@@ -28,7 +28,7 @@ const actions=computed(()=>{
   if(focusedBatch.value)return a
   if(r.phase==='review')a.push(['cancel','Cancel'])
   if(working.value || r.paused)a.push(r.paused?['resume','Resume']:['pause','Pause'])
-  if(r.phase==='complete' && r.counts.changed && !r.providerRun)a.push(['recheck','Review changed files'])
+  if(r.phase==='complete' && r.counts.changed && !r.providerRun && !r.freshApproval)a.push(['recheck','Review changed files'])
   if(r.phase==='complete' && (r.counts.recovery_required||r.counts.failed))a.push(['retry','Retry approved changes'])
   if(['complete','restored'].includes(r.phase) && (r.counts.applied||r.counts.recovery_required||r.counts.restore_failed))a.push(['restore','Restore original files'])
   return a
@@ -57,6 +57,7 @@ function toggleLegacyField(item,field,on) {
   legacyFields.value[item] = on ? [...values, field] : values.filter(value => value !== field)
 }
 function open(id){page.value=1;status.value='';destinations.value=[];act('show',{id})}
+function showAttention(){status.value='attention'; pageTo(1)}
 function showBatch(){focusItem.value=0;pageTo(1)}
 function list(){focusItem.value=0;run.value=null;page.value=1;status.value='';destinations.value=[];act('list')}
 function preview(){act('preview',{selection:{fields:fields.value,namingRun:props.namingRun||'',ids:(props.lockedScope ? props.ids?.length : checked.value) ? props.ids : null}})}
@@ -83,6 +84,10 @@ onMounted(() => props.initialRun ? open(props.initialRun) : list());onBeforeUnmo
         {{new Date(Number(entry.created_at)*1000).toLocaleString()}} · {{label(entry.phase)}}</button></li></ul>
     </template>
     <template v-else>
+      <p v-if="run.catalogueApplied">{{t('library','Catalogue')}} · {{t('library','Applied')}} {{run.catalogueApplied}}</p>
+      <p v-if="run.pendingIndex">{{t('library','Indexing metadata')}} · {{run.pendingIndex}}</p>
+      <p v-if="run.filing">{{t('library','Filing')}} · <a :href="generateUrl('/apps/library/')+'?moves=1&amp;filing='+run.filing.id">{{label(run.filing.status)}} (1)</a></p>
+      <button v-if="run.exceptions" @click="showAttention" :disabled="busy">{{t('library','Needs attention')}} ({{run.exceptions}})</button>
       <p role="status">{{label(run.phase)}} <strong v-if="run.paused"> · {{tr('Paused')}} {{run.reason && label(run.reason)}}</strong></p>
       <p><span v-for="(n,key) in run.counts" :key="key">{{label(key)}} ({{n}}) · </span></p>
       <p>{{tr('Estimated original backups')}} {{size(run.backupBytes)}} · {{tr('Largest staging estimate')}} {{size(run.stagingBytes)}}</p>
@@ -98,9 +103,10 @@ onMounted(() => props.initialRun ? open(props.initialRun) : list());onBeforeUnmo
         </button>
       </template>
       <label>{{tr('Review rows')}} <select v-model="status" @change="pageTo(1)" :disabled="busy"><option value="">{{tr('All')}}</option>
-        <option v-for="key in Object.keys(run.counts)" :key="key" :value="key">{{label(key)}}</option></select></label>
-      <ul><li v-for="row in run.rows" :key="row.item"><strong>{{row.name}}</strong> · {{label(row.status)}} <span v-if="row.reason"> · {{row.reasonText || label(row.reason)}}</span>
-        <a v-if="run.providerRun && row.status==='changed' && row.name" :href="generateUrl('/apps/library/') + '?details=' + row.item">{{t('library','Book details')}}</a>
+        <option value="attention">{{t('library','Needs attention')}}</option><option v-for="key in Object.keys(run.counts)" :key="key" :value="key">{{label(key)}}</option></select></label>
+      <ul><li v-for="row in run.rows" :key="row.item"><strong>{{row.name}}</strong> · {{label(row.status)}} <span v-if="row.reason"> · {{row.reasonText || label(row.reason)}}<template v-if="row.reasonField"> · {{label(row.reasonField)}}</template></span>
+        <a v-if="row.name && (status==='attention' || row.status==='changed')" :href="generateUrl('/apps/library/') + '?details=' + row.item">{{t('library','Book details')}}</a>
+        <button v-if="row.status==='failed' && run.phase==='complete'" :disabled="busy" @click="act('retryItem',{destinations:[row.item]})">{{tr('Retry')}}</button>
         <form v-if="row.status==='fields_needed' && run.phase==='review'" @submit.prevent="act('chooseFields',{selection:{item:row.item,fields:legacyFields[row.item]}})">
           <fieldset><legend>{{t('library', 'Choose which fields to compare for this earlier edit')}}</legend>
             <label v-for="field in run.fields" :key="field">

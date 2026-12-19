@@ -56,25 +56,28 @@ final class InferenceBatchService {
         return ['state' => $state, 'file' => $identity];
     }
 
-    public function prepare(string $uid, mixed $proposals, mixed $context): array {
+    public function prepare(string $uid, mixed $proposals, mixed $context, bool $direct=false): array {
         if (!is_array($proposals) || !array_is_list($proposals) || !$proposals || count($proposals) > 40
             || !is_string($context) || strlen($context) > 65536) throw new \InvalidArgumentException('invalid_proposals');
         $this->prune($uid);
         $qb = $this->db->getQueryBuilder();
-        $count = $qb->selectAlias($qb->createFunction('COUNT(*)'), 'n')->from('library_inference_batches')
-            ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($uid)))->executeQuery()->fetchOne();
+        $qb->selectAlias($qb->createFunction('COUNT(*)'), 'n')->from('library_inference_batches')
+            ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($uid)));
+        if ($direct) $qb->andWhere($qb->expr()->eq('status',$qb->createNamedParameter('prepared')));
+        $count=$qb->executeQuery()->fetchOne();
         if ((int)$count >= 100) throw new \InvalidArgumentException('history_limit');
         $ids = array_column($proposals,'id');
         foreach ($ids as $itemId) if (!is_int($itemId) || $itemId < 1) throw new \InvalidArgumentException('invalid_proposals');
         $snapshots = $this->snapshots($uid,$ids);
         $mixed = $this->mixedContext($context);
-        $entries = []; $seen = [];
+        $entries = []; $seen = []; $skipped=[];
         foreach ($proposals as $proposal) {
             if (!is_array($proposal) || !is_int($proposal['id'] ?? null) || $proposal['id'] < 1
                 || !is_string($proposal['revision'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D', $proposal['revision'])
                 || isset($seen[$proposal['id']])) throw new \InvalidArgumentException('invalid_proposals');
             $seen[$proposal['id']] = true;
             $changes = InferenceChangeSet::normalize($proposal['changes'] ?? null);
+            if ($direct && (!isset($snapshots[$proposal['id']]) || InferenceChangeSet::fingerprint($snapshots[$proposal['id']]) !== $proposal['revision'])) { $skipped[]=$proposal['id'];continue; }
             $before = $snapshots[$proposal['id']] ?? throw new \OutOfBoundsException('missing_item');
             if (!hash_equals(InferenceChangeSet::fingerprint($before), $proposal['revision'])) throw new \DomainException('stale_preview');
             if ($mixed !== null) $this->validateMixedProposal($proposal['id'], $changes, $before, $mixed);
@@ -110,9 +113,10 @@ final class InferenceBatchService {
             $write += ['metadata_source' => 'user', 'user_edited' => '1', 'field_sources' => json_encode($sources, JSON_THROW_ON_ERROR)];
             $entries[] = ['id' => $proposal['id'], 'before' => $before, 'write' => $write, 'review' => $review];
         }
+        if (!$entries && $skipped) throw new \DomainException('stale_preview');
         if (!$entries) throw new \InvalidArgumentException('no_changes');
         usort($entries, static fn($a, $b) => $a['id'] <=> $b['id']);
-        $payload = json_encode(['version' => 1, 'context' => $context, 'entries' => $entries], JSON_THROW_ON_ERROR);
+        $payload = json_encode(['version' => 1, 'context' => $context, 'direct'=>$direct, 'skipped'=>$skipped, 'entries' => $entries], JSON_THROW_ON_ERROR);
         if (strlen($payload) > 262144) throw new \InvalidArgumentException('plan_too_large');
         $id = bin2hex(random_bytes(16)); $now = time();
         $qb = $this->db->getQueryBuilder();
@@ -191,11 +195,16 @@ final class InferenceBatchService {
         $row = $this->row($uid, $id); $payload = json_decode($row['payload'], true, 64, JSON_THROW_ON_ERROR);
         $entries = [];
         foreach ($payload['entries'] as $entry) {
-            $live = $this->snapshot($uid, $entry['id']); // Recheck access before disclosing paths/history.
-            if ($live['file'] !== $entry['before']['file']) throw new \DomainException('stale_preview');
-            $entries[] = ['id' => $entry['id'], 'path' => $entry['before']['file']['path'], 'changes' => $entry['review']];
+            if (($entry['skipped'] ?? false)===true) continue;
+            try { $live = $this->snapshot($uid, $entry['id']); }
+            catch (\OutOfBoundsException $e) { if (empty($payload['direct'])) throw $e; continue; } // Recheck access before disclosing paths/history.
+            if ($live['file'] !== $entry['before']['file']) {
+                if (empty($payload['direct'])) throw new \DomainException('stale_preview');
+                if ($live['file']['id']!==$entry['before']['file']['id'] || $live['file']['path']!==$entry['before']['file']['path']) continue;
+            }
+            $entries[] = ['id' => $entry['id'], 'path' => $entry['before']['file']['path'], 'changes' => $entry['review'],'fileStatus'=>$entry['fileStatus'] ?? null];
         }
-        return ['id' => $id, 'status' => $row['status'], 'expiresAt' => (int)$row['expires_at'], 'createdAt' => (int)$row['created_at'], 'entries' => $entries];
+        return ['id' => $id, 'status' => $row['status'], 'expiresAt' => (int)$row['expires_at'], 'createdAt' => (int)$row['created_at'], 'entries' => $entries,'skippedCount'=>count($payload['skipped'] ?? []),'fileRun'=>$payload['fileRun'] ?? null];
     }
 
     public function history(string $uid): array {
@@ -206,19 +215,35 @@ final class InferenceBatchService {
         $rows = $result->fetchAll(); $result->closeCursor(); return $rows;
     }
 
-    public function mutate(string $uid, string $id, bool $undo): array {
+    private function outcome(string $id,string $status,array $payload,int $expires): array {
+        return ['id'=>$id,'status'=>$status,'expiresAt'=>$expires,'fileRun'=>$payload['fileRun'] ?? null,
+            'skippedCount'=>count($payload['skipped'] ?? []),
+            'appliedCount'=>count(array_filter($payload['entries'],static fn($entry)=>empty($entry['skipped'])))];
+    }
+
+    public function mutate(string $uid, string $id, bool $undo, bool $writeFiles=false): array {
         $this->db->beginTransaction();
         try {
             $row = $this->row($uid, $id, true);
             $target = $undo ? 'undone' : 'applied';
             // Safe retries: a lost response never applies or undoes a batch twice.
-            if ($row['status'] === $target) { $this->db->commit(); return ['id' => $id, 'status' => $target, 'expiresAt' => (int)$row['expires_at']]; }
+            if ($row['status'] === $target) {
+                $saved=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
+                $this->db->commit();
+                return $this->outcome($id,$target,$saved,(int)$row['expires_at']);
+            }
             if ($row['status'] !== ($undo ? 'applied' : 'prepared')) throw new \DomainException('invalid_transition');
             $payload = json_decode($row['payload'], true, 64, JSON_THROW_ON_ERROR);
             foreach ($payload['entries'] as &$entry) {
-                $live = $this->snapshot($uid, $entry['id'], true);
+                if (!empty($entry['skipped'])) continue;
+                try { $live = $this->snapshot($uid, $entry['id'], true); }
+                catch (\OutOfBoundsException $error) {
+                    if ($undo || empty($payload['direct'])) throw $error;
+                    $entry['skipped']=true;$payload['skipped'][]=$entry['id'];continue;
+                }
                 $expected = $undo ? $entry['after'] : $entry['before'];
                 if (!hash_equals(InferenceChangeSet::fingerprint($expected), InferenceChangeSet::fingerprint($live))) {
+                    if (!$undo && !empty($payload['direct'])) { $entry['skipped']=true;$payload['skipped'][]=$entry['id'];continue; }
                     if (!$undo) throw new \DomainException('stale_preview');
                     $changed = UndoConflict::changedKeys($expected['state'], $live['state']);
                     $fields = [];
@@ -229,7 +254,15 @@ final class InferenceBatchService {
                     throw new UndoConflict((int)$entry['id'], $fields);
                 }
                 $write = $undo ? array_intersect_key($entry['before']['state'], $entry['write']) : $entry['write'];
+                $beforeWrite=(!$undo && $writeFiles) ? $this->items->findItem($uid,$entry['id']) : null;
                 $this->items->writeInferenceState($uid, $entry['id'], $write);
+                if ($beforeWrite !== null) {
+                    try {
+                        $afterWrite=$this->items->findItem($uid,$entry['id']);
+                        $entry['fileStatus']=\OCP\Server::get(FileSyncRuns::class)->queueOrganisation($uid,$id,$entry['id'],$beforeWrite,$afterWrite,null);
+                        if ($entry['fileStatus']!=='unchanged') $payload['fileRun']=$id;
+                    } catch (\DomainException|\LengthException|\OutOfBoundsException|\OCP\Files\NotPermittedException|\OCP\Files\NotFoundException|\OCP\Files\StorageNotAvailableException) { $entry['fileStatus']='unavailable'; }
+                }
                 if (!$undo) $entry['after'] = $this->snapshot($uid, $entry['id']);
             }
             unset($entry);
@@ -238,7 +271,7 @@ final class InferenceBatchService {
                 ->set('payload', $qb->createNamedParameter(json_encode($payload, JSON_THROW_ON_ERROR)))
                 ->set('expires_at', $qb->createNamedParameter(time() + 604800))
                 ->where($qb->expr()->eq('id', $qb->createNamedParameter($id)))->andWhere($qb->expr()->eq('user_id', $qb->createNamedParameter($uid)))->executeStatement();
-            $this->db->commit(); return ['id' => $id, 'status' => $target, 'expiresAt' => time() + 604800];
+            $this->db->commit(); return $this->outcome($id,$target,$payload,time()+604800);
         } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
     }
 

@@ -44,6 +44,8 @@ import CatalogueNamingRules from './components/CatalogueNamingRules.vue'
 import FilingWorkbench from './components/FilingWorkbench.vue'
 import FilingStatusLink from './components/FilingStatusLink.vue'
 import { filingIsActive, useCatalogueFilingStatus } from './catalogue-filing-status.js'
+import { useFileWriteChoice } from './file-write-choice.js'
+import { curationRequest } from './curation-api.js'
 import CurationWorkbench from './components/CurationWorkbench.vue'
 import HomeDashboard from './components/HomeDashboard.vue'
 import LibraryStatistics from './components/LibraryStatistics.vue'
@@ -1346,6 +1348,30 @@ function removeSidebarIdentifier(index) {
   sidebarMetadataDraft.identifiers.splice(index, 1)
 }
 
+const { writeFiles: drawerWrites, resetWriteChoice: resetDrawerWrites } = useFileWriteChoice()
+const { writeFiles: batchWrites } = useFileWriteChoice()
+const editSubmitting = ref(false), editError=ref('')
+let editRequest
+async function applyBatchField(event) {
+  if (editSubmitting.value) return
+  editSubmitting.value=true
+  editError.value=''
+  try {
+    const data=new FormData(event.currentTarget)
+    const field=data.get('bulkEditField'), value=data.get('bulkEditValue')
+    const ids=[...selectedItemIds.value]
+    const spec = { field:field==='series' ? 'sourceSeries' : field, mode:'set', value, directApply:true, writeFiles:batchWrites.value }
+    const key=JSON.stringify([ids,spec])
+    if (editRequest?.key!==key) editRequest={key,id:Array.from(crypto.getRandomValues(new Uint8Array(16)), b=>b.toString(16).padStart(2,'0')).join('')}
+    const result=await curationRequest('/jobs/create',requestToken.value,{ids,spec,requestId:editRequest.id})
+    const url=new URL(catalogueRootUrl.value,location.origin)
+    url.searchParams.set('curation','1')
+    url.searchParams.set('curationTab','jobs')
+    url.searchParams.set('curationJob',result.id)
+    location.assign(url.href)
+  } catch (e) { editError.value=e.message }
+  finally { editSubmitting.value=false }
+}
 async function saveSidebarMetadata() {
   const item = selectedDrawerItem.value
   if (!item?.updateUrl || !item?.metadataRevision || sidebarState.loading || sidebarMetadataState.saving) return
@@ -1353,7 +1379,7 @@ async function saveSidebarMetadata() {
   const body = new FormData()
   body.set('requesttoken', requestToken.value)
   body.set('metadataAutosave', '1')
-  body.set('useFileSyncPreference', '1')
+  body.set('queueFileSync', drawerWrites.value ? '1' : '0')
   body.set('metadataRevision', item.metadataRevision || '')
   for (const field of ['publicationType', 'subtitle', 'creators', 'publication', 'language', 'publisher', 'description', 'personalRating']) {
     const value = item[field]
@@ -1385,6 +1411,7 @@ async function saveSidebarMetadata() {
       catalogueItem.title = item.title
       catalogueItem.publicationDate = item.publicationDate
     }
+    resetDrawerWrites()
     sidebarMetadataState.saved = fileSaveFeedback(payload.fileSyncStatus)
   } catch (error) {
     sidebarMetadataState.error = error?.message || t('library', 'Metadata could not be saved.')
@@ -3249,7 +3276,7 @@ async function toggleStar(item, event) {
           <form v-if="selectedBatchAction === 'tag'" method="post" :action="batchTagUrl" class="library-batch-action-card library-batch-tag-form"><input type="hidden" name="requesttoken" :value="requestToken"><label><span>{{ t('library', 'Add tag') }}</span><input type="text" name="nextcloudTagName" list="library-nextcloud-tag-suggestions" :placeholder="t('library', 'e.g. Review')" autocomplete="off"></label><button type="submit" class="button primary" :title="t('library', 'Applies only to the selected publications.')">{{ t('library', 'Apply') }}</button></form>
           <form v-if="selectedBatchAction === 'untag'" method="post" :action="batchTagRemoveUrl" class="library-batch-action-card library-batch-tag-remove-form"><input type="hidden" name="requesttoken" :value="requestToken"><label><span>{{ t('library', 'Remove tag') }}</span><input type="text" name="nextcloudTagName" list="library-nextcloud-tag-suggestions" :placeholder="t('library', 'e.g. Review')" autocomplete="off"></label><button type="submit" class="button secondary" :title="t('library', 'Removes the tag only from the selected publications.')">{{ t('library', 'Remove') }}</button></form>
           <form v-if="selectedBatchAction === 'reset'" method="post" :action="batchMetadataResetUrl" class="library-batch-action-card library-batch-metadata-reset-form"><input type="hidden" name="requesttoken" :value="requestToken"><input v-for="filter in batchHiddenFilters" :key="`reset-${filter.key}`" type="hidden" :name="filter.key" :value="filter.value"><input type="hidden" name="scannerConflicts" value="1"><p>{{ t('library', 'Reset conflicting fields in the selected publications to the last scanned values. This updates the catalogue record.') }}</p><button type="submit" class="button secondary">{{ t('library', 'Reset metadata') }}</button></form>
-          <form v-if="selectedBatchAction === 'edit'" method="post" :action="batchMetadataEditPreviewUrl" class="library-batch-action-card library-batch-action-card--wide library-batch-metadata-edit-preview-form" target="_blank"><input type="hidden" name="requesttoken" :value="requestToken"><input v-for="filter in batchHiddenFilters" :key="`edit-preview-${filter.key}`" type="hidden" :name="filter.key" :value="filter.value"><label><span>{{ t('library', 'Metadata field') }}</span><select name="bulkEditField"><option value="publicationType">{{ t('library', 'Publication type') }}</option><option value="subtitle">{{ t('library', 'Subtitle') }}</option><option value="creators">{{ t('library', 'Source author credits') }}</option><option value="publication">{{ t('library', 'Publication / periodical') }}</option><option value="series">{{ t('library', 'Source series name') }}</option><option value="seriesNumber">{{ t('library', 'Source part in series') }}</option><option value="genre">{{ t('library', 'Source genre') }}</option><option value="publicationDate">{{ t('library', 'Publication date') }}</option><option value="language">{{ t('library', 'Language') }}</option><option value="publisher">{{ t('library', 'Publisher') }}</option><option value="subjects">{{ t('library', 'Subjects') }}</option><option value="classifications">{{ t('library', 'Classifications') }}</option></select></label><label><span>{{ t('library', 'Value') }}</span><input type="text" name="bulkEditValue" :placeholder="t('library', 'magazine, de, photography…')" autocomplete="off"></label><button type="submit" class="button secondary" :title="t('library', 'Preview first, then apply from the review page.')">{{ t('library', 'Preview edit') }}</button></form>
+          <form v-if="selectedBatchAction === 'edit'" @submit.prevent="applyBatchField" class="library-batch-action-card library-batch-action-card--wide library-batch-metadata-edit-preview-form"><input type="hidden" name="requesttoken" :value="requestToken"><input v-for="filter in batchHiddenFilters" :key="`edit-preview-${filter.key}`" type="hidden" :name="filter.key" :value="filter.value"><label><span>{{ t('library', 'Metadata field') }}</span><select name="bulkEditField"><option value="title">{{ t('library','Title') }}</option><option value="publicationType">{{ t('library', 'Publication type') }}</option><option value="subtitle">{{ t('library', 'Subtitle') }}</option><option value="creators">{{ t('library', 'Source author credits') }}</option><option value="publication">{{ t('library', 'Publication / periodical') }}</option><option value="series">{{ t('library', 'Source series name') }}</option><option value="seriesNumber">{{ t('library', 'Source part in series') }}</option><option value="genre">{{ t('library', 'Source genre') }}</option><option value="publicationDate">{{ t('library', 'Publication date') }}</option><option value="language">{{ t('library', 'Language') }}</option><option value="publisher">{{ t('library', 'Publisher') }}</option><option value="sourceSubjects">{{ t('library', 'Subjects') }}</option><option value="classifications">{{ t('library', 'Classifications') }}</option></select></label><label><span>{{ t('library', 'Value') }}</span><input type="text" name="bulkEditValue" :placeholder="t('library', 'magazine, de, photography…')" autocomplete="off"></label><label><input type="checkbox" v-model="batchWrites"> {{ t('library','Also write approved metadata to eligible files') }}</label><p v-if="editError" role="alert">{{ editError }}</p><button type="submit" class="button primary" :disabled="editSubmitting">{{ editSubmitting ? t('library','Saving…') : t('library','Apply') }}</button></form>
           <form v-if="selectedBatchAction === 'covers'" method="post" :action="batchCoverRefreshUrl" class="library-batch-action-card library-batch-cover-refresh-form"><input type="hidden" name="requesttoken" :value="requestToken"><input v-for="filter in batchHiddenFilters" :key="`cover-${filter.key}`" type="hidden" :name="filter.key" :value="filter.value"><button type="submit" class="button secondary" :title="t('library', 'Batch actions for selected publications')">{{ t('library', 'Fresh covers') }}</button></form>
         <button type="button" class="button secondary" @click="switchBatchAction('')">{{ t('library', 'Cancel') }}</button>
     </section>
@@ -3404,6 +3431,7 @@ async function toggleStar(item, event) {
                 <label><LabelHelp :text="t('library', 'Genre metadata imported from the publication file.')">{{ t('library', 'Source genre') }}</LabelHelp><input v-model="sidebarMetadataDraft.genre" name="genre" maxlength="255"></label>
                 <label>{{ t('library', 'Publication date') }}<input v-model="sidebarMetadataDraft.publicationDate" name="publicationDate" inputmode="numeric" :placeholder="t('library', 'e.g. 2026')"></label>
                 <fieldset><legend>{{ t('library', 'Identifiers') }}</legend><div v-for="(identifier, index) in sidebarMetadataDraft.identifiers" :key="index" class="library-sidebar-identifier"><select v-model="identifier.scheme" :aria-label="t('library', 'Identifier type')"><option value="isbn">{{ t('library', 'ISBN') }}</option><option value="issn">{{ t('library', 'ISSN') }}</option><option value="asin">{{ t('library', 'ASIN') }}</option><option value="ggkey">{{ t('library', 'GGKEY') }}</option></select><input v-model="identifier.displayValue" :aria-label="t('library', 'Identifier value')"><button type="button" class="button secondary" @click="removeSidebarIdentifier(index)">{{ t('library', 'Remove') }}</button></div><button type="button" class="button secondary" @click="addSidebarIdentifier">{{ t('library', 'Add identifier') }}</button></fieldset>
+                <label><input v-model="drawerWrites" type="checkbox"> {{ t('library','Also write approved metadata to eligible files') }}</label>
                 <p v-if="sidebarMetadataState.error" role="alert">{{ sidebarMetadataState.error }}</p><p v-else-if="sidebarMetadataState.saved" role="status">{{ sidebarMetadataState.saved }}</p>
                 <button type="submit" class="button primary" :disabled="sidebarState.loading || !selectedDrawerItem.metadataRevision || sidebarMetadataState.saving">{{ sidebarMetadataState.saving ? t('library', 'Saving…') : t('library', 'Save metadata') }}</button>
               </form>

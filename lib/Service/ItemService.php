@@ -1017,12 +1017,14 @@ final class ItemService {
         $unchangedItems = 0;
         $skippedItems = 0;
         $examples = [];
+        $revisions = [];
         foreach ($ids as $itemId) {
             $item = $this->findItem($userId, $itemId);
             if ($item === null) {
                 $skippedItems++;
                 continue;
             }
+            $revisions[$itemId]=$item['metadataRevision'];
             $currentValue = $this->previewComparableValue($item, $field);
             $willChange = $currentValue !== $normalizedValue;
             if ($willChange) {
@@ -1050,11 +1052,11 @@ final class ItemService {
             'changedItems' => $changedItems,
             'unchangedItems' => $unchangedItems,
             'skippedItems' => $skippedItems,
-            'examples' => $examples,
+            'examples' => $examples,'revisions'=>$revisions,
         ];
     }
 
-    public function applyBatchMetadataEdit(string $userId, array $itemIds, string $field, string $value): array {
+    public function applyBatchMetadataEdit(string $userId, array $itemIds, string $field, string $value, ?array $revisions=null): array {
         $ids = $this->normalizeBulkItemIds($itemIds);
         $field = trim($field);
         $preview = $this->previewBatchMetadataEdit($userId, $ids, $field, $value);
@@ -1079,7 +1081,7 @@ final class ItemService {
                 $unchangedItems++;
                 continue;
             }
-            if ($this->updateSingleMetadataField($userId, $itemId, $field, $normalizedValue)) {
+            if ($this->updateSingleMetadataField($userId, $itemId, $field, $normalizedValue,$revisions===null ? null : ($revisions[$itemId] ?? ''))) {
                 $appliedItems++;
             } else {
                 $skippedItems++;
@@ -1096,7 +1098,7 @@ final class ItemService {
         ]);
     }
 
-    private function updateSingleMetadataField(string $userId, int $itemId, string $field, ?string $normalizedValue): bool {
+    private function updateSingleMetadataField(string $userId, int $itemId, string $field, ?string $normalizedValue, ?string $revision=null): bool {
         $column = $this->databaseColumnForField($field);
         if ($column === null || !in_array($field, ItemMetadata::PUBLICATION_FIELDS, true)) {
             return false;
@@ -1106,7 +1108,7 @@ final class ItemService {
         try {
             ItemWriteLock::lock($this->db, $userId, $itemId);
             $current = $this->findItem($userId, $itemId);
-            if ($current === null || $this->previewComparableValue($current, $field) === $normalizedValue) {
+            if ($current === null || ($revision!==null && $revision!==$current['metadataRevision']) || $this->previewComparableValue($current, $field) === $normalizedValue) {
                 $this->db->commit();
                 return false;
             }

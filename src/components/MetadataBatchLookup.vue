@@ -1,4 +1,5 @@
 <script setup>
+import { useFileWriteChoice } from '../file-write-choice.js'
 import { fileState, fileReason } from '../provider-runs.js'
 import { undoConflictText } from '../undo-conflict.js'
 import FieldChange from './FieldChange.vue'
@@ -17,7 +18,7 @@ const provider = ref('')
 const shelfRun = ref(null), shelfChoices = ref([]), shelfRoot = ref(0), strategy = ref('gaps')
 const shelfFilter = ref('all'), shelfPage = ref(0)
 const shelfRows = computed(() => (shelfRun.value?.rows || []).filter(row => shelfFilter.value === 'all' || row.status === shelfFilter.value))
-const writeFiles = ref(false)
+const { writeFiles, resetWriteChoice } = useFileWriteChoice()
 const portable = row => row.fileEligible && row.selected.some(key => ['title','publisher','isbn','ggkey','language','publicationDate','subjects','classifications'].includes(key))
 const policy = ref('missing'), historyFilter = ref('all')
 const fields = ref([])
@@ -186,29 +187,23 @@ async function shelfControl(action) {
     showShelf(next)
   })
 }
+async function queueApproval(scope, parts) {
+  const result = await request('/'+scope+'/queue-approvals',{
+    parts, writeFiles:writeFiles.value, approvalGroup:requestKey(),
+  })
+  resetWriteChoice()
+  notice.value = t('library','Queued')+' · '+result.queued
+  if (result.skipped) notice.value += ' · '+t('library','Changed or unavailable')+' · '+result.skipped
+  if (result.queued) emit('changed')
+}
 function applyShelf() {
-  const approved = shelfRun.value.rows.filter(row => row.status === 'selected')
   act(async () => {
-    const writeApprovedFiles = writeFiles.value
-    const approvalGroup = requestKey()
-    let count = 0, conflicts = 0
-    const parts = new Map()
-    for (const row of approved) {
-      if (!parts.has(row.part)) parts.set(row.part,[])
-      parts.get(row.part).push({id:row.id,reviewVersion:row.reviewVersion})
+    const parts = {}
+    for (const row of shelfRun.value.rows.filter(row=>row.status==='selected')) {
+      (parts[row.part] ??= []).push({id:row.id,reviewVersion:row.reviewVersion})
     }
-    try {
-      for (const [part,rows] of parts) {
-        for (let offset=0;offset<rows.length;offset+=10) {
-          const result = await request('/'+part+'/apply',{rows:rows.slice(offset,offset+10),writeFiles:writeApprovedFiles,approvalGroup})
-          count += result.outcomes.filter(row=>row.status==='applied').length
-          conflicts += result.outcomes.filter(row=>row.status!=='applied').length
-          if (disposed) return
-        }
-      }
-    } finally { if (!disposed) await refreshShelf(shelfRun.value.id) }
-    if (count) emit('changed')
-    notice.value=t('library','Catalogue updates: {count}. Changed or failed: {conflicts}.',{count,conflicts})
+    await queueApproval(shelfRun.value.id,parts)
+    if (!disposed) await refreshShelf(shelfRun.value.id)
   })
 }
 function inspectShelfRow(row) {
@@ -246,6 +241,7 @@ async function showReceipt(row) {
 function rowAction(row, action, extra = {}) {
   act(async () => {
     job.value = await request(`/${job.value.id}/books/${row.id}`, { action, reviewVersion: row.reviewVersion, ...extra })
+    if (action === 'apply') resetWriteChoice()
     if (action === 'apply') outcomes.value = [{ id: row.id, status: 'applied' }]
     if (action === 'editions') notice.value = t('library', 'Other editions queued. Previous edition approvals were cleared; other books are unchanged.')
     if (['apply', 'undo'].includes(action)) emit('changed')
@@ -261,18 +257,11 @@ function toggle(row, field, checked) {
 function applySelected() {
   act(async () => {
     const id = job.value.id
-    const rows = job.value.rows.filter(row => row.status === 'ready' && row.selected.length).map(row => ({ id: row.id, reviewVersion: row.reviewVersion }))
-    const writeApprovedFiles = writeFiles.value
-    const approvalGroup = requestKey()
-    outcomes.value = []
-    for (let offset = 0; offset < rows.length; offset += 10) {
-      if (disposed) break
-      notice.value = t('library', 'Applying reviewed changes: {done} of {total} books', { done: offset, total: rows.length })
-      const result = await request(`/${id}/apply`, { rows: rows.slice(offset, offset + 10), writeFiles: writeApprovedFiles, approvalGroup })
-      job.value = result.job; outcomes.value.push(...result.outcomes)
-      if (result.outcomes.some(row => row.status === 'applied')) emit('changed')
-    }
-    if (!disposed) notice.value = t('library', 'Batch finished. Check each outcome below.')
+    const rows = job.value.rows.filter(row=>row.status==='ready' && row.selected.length)
+      .map(row=>({id:row.id,reviewVersion:row.reviewVersion}))
+    outcomes.value=[]
+    await queueApproval(id,{[id]:rows})
+    if (!disposed) job.value=await request('/'+id)
   })
 }
 async function undoApplied() {
@@ -333,7 +322,7 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
       <p role="status"><span v-for="(count,state) in shelfRun.counts" :key="state">{{ states[state] }} ({{ count }}) · </span></p>
       <label><input v-model="writeFiles" type="checkbox" :disabled="busy"> {{ t('library','Also write approved metadata to eligible files') }}</label>
       <button type="button" class="primary" :disabled="busy || !shelfRun.counts.selected" @click="applyShelf">{{ n('library','Apply selected fields in %n book','Apply selected fields in %n books',shelfRun.counts.selected || 0) }}</button>
-      <ul><li v-for="row in shelfRows.slice(shelfPage*40,shelfPage*40+40)" :key="row.id"><button type="button" :disabled="busy" @click="inspectShelfRow(row)">{{ row.title }}</button> · {{ states[row.status] }} <span v-if="row.fileStatus">· {{ fileState(row.fileStatus) }}</span></li></ul>
+      <ul><li v-for="row in shelfRows.slice(shelfPage*40,shelfPage*40+40)" :key="row.id"><button type="button" :disabled="busy" @click="inspectShelfRow(row)">{{ row.title }}</button> · {{ row.applying && row.status==='working' ? t('library','Applying…') : states[row.status] }} <span v-if="row.fileStatus">· {{ fileState(row.fileStatus) }}</span></li></ul>
       <button type="button" :disabled="!shelfPage" @click="shelfPage--">{{ t('library','Previous') }}</button>
       <button type="button" :disabled="(shelfPage+1)*40>=shelfRows.length" @click="shelfPage++">{{ t('library','Next') }}</button>
     </section>
@@ -408,7 +397,7 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
       <article v-for="row in visibleRows" :key="row.id" class="library-batch-book">
         <header class="library-batch-toolbar">
           <img :src="generateUrl(`/apps/library/items/${row.id}/cover`)" alt="" loading="lazy" width="40" height="56">
-          <h3 :id="`lookup-book-${row.id}`" tabindex="-1">{{ row.title }}</h3><span>{{ states[row.status] }}</span><span class="library-muted">{{ providerName(row.provider) }}</span>
+          <h3 :id="`lookup-book-${row.id}`" tabindex="-1">{{ row.title }}</h3><span>{{ row.applying && row.status==='working' ? t('library','Applying…') : states[row.status] }}</span><span class="library-muted">{{ providerName(row.provider) }}</span>
           <p v-if="row.fileWrite" role="status">{{ fileState(row.fileWrite.status) }} {{ fileReason(row.fileWrite.reason) }} <button v-if="row.fileWrite.status === 'failed'" :disabled="busy" @click="rowAction(row, 'retry_file')">{{ t('library', 'Retry file write') }}</button></p>
           <button v-if="eligibleUndo(row)" type="button" :disabled="busy" @click="rowAction(row, 'undo')">{{ t('library', 'Undo') }}</button>
           <button v-if="['failed', 'no_match', 'skipped'].includes(row.status) && !['paused', 'cancelled', 'archived'].includes(job.status)" type="button" :disabled="busy" @click="rowAction(row, 'retry')">{{ t('library', 'Retry') }}</button>
