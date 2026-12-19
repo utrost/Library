@@ -41,7 +41,8 @@ test('applies and clears catalogue filters at a phone viewport @catalogue @filte
   await expect(page).toHaveURL((url) => url.searchParams.get('q') === title && url.searchParams.get('format') === 'epub')
   await expect(trigger).toHaveAccessibleName('Open filters panel; 2 active filters')
   await expect(trigger).toContainText('Filters (2)')
-  await expect(form.getByRole('button', { name: 'Show 1 item' })).toBeVisible()
+  await expect(trigger.locator('.library-mobile-filter-count')).toHaveText('1 item')
+  await expect(form.getByRole('button', { name: 'Apply filters' })).toHaveCount(0)
   await expect(page.locator('.library-cover-card').filter({ hasText: title })).toHaveCount(1)
   await attachCheckpoint(page, testInfo, 'mobile-filter-panel', '#library-catalogue')
 
