@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 namespace OCA\Library\Service;
+
+use OCA\Library\WriteBack\FileWriteOperation;
 use OCA\Library\WriteBack\EpubMetadataWriter;
 use OCP\Files\{File,IAppData,IRootFolder,NotFoundException};
 use OCP\Files\SimpleFS\{ISimpleFolder,ISimpleFile};
@@ -187,6 +189,7 @@ final class WriteBackService {
         $lock='library-writeback:'.substr(hash('sha256',$uid),0,46);$this->locks->acquireLock($lock,ILockingProvider::LOCK_EXCLUSIVE);$stream=null;$file=null;$mutated=false;
         try {
             $job=$this->job($uid,$id);$p=$job['data'];$status=$job['status'];
+            $operation=FileWriteOperation::fromReceipt($p);
             if (isset($p['sync']) && !$batch) throw new \DomainException('use_sync_run');
             $limit=$p['limit'] ?? EpubMetadataWriter::MAX_BYTES;
             if (!$restore && $status==='applied' || $restore && $status==='restored') return $batch ? ['id'=>$id,'status'=>$status] : $this->publicJob($job);
@@ -207,7 +210,7 @@ final class WriteBackService {
             if (!$restore && $status==='writing' && !hash_equals($item['metadataRevision'],$p['revision'])) throw new MetadataConflictException('metadata_changed');
             $expected=$restore ? $p['targetHash'] : $p['sourceHash'];
             // Interrupted writes never authorize overwriting unexplained bytes; backup download remains available.
-            if (!hash_equals($expected,$actual) && !(isset($p['conversionRestore']) && (isset($p['conversionPath']) || !empty($p['directRar']))
+            if (!hash_equals($expected,$actual) && !(isset($p['conversionRestore']) && ($operation !== FileWriteOperation::Metadata)
                 && in_array($status,['writing','recovery_required'],true) && $this->interruptedArchiveWrite($uid,$id,$p,$stream,$limit))) throw new MetadataConflictException('source_changed');
             $input=$this->folder($uid)->getFile($id.($restore ? '-original.epub' : '-candidate.epub'))->read();
             if (!is_resource($input)) throw new \RuntimeException('backup_unavailable');
@@ -226,7 +229,7 @@ final class WriteBackService {
                         array_intersect_key($this->writer->proposed($current),$p['values'])!==$p['values']) throw new MetadataConflictException('metadata_changed');
                     $this->writableFile($uid,$p['fileId']);
                 }
-                if (isset($p['conversionPath']) || !empty($p['directRar'])) $p['conversionRestore'] = $restore;
+                if ($operation !== FileWriteOperation::Metadata) $p['conversionRestore'] = $restore;
                 $this->save($job,'writing',$p);
                 if (isset($p['review']['ocr'])) {
                     // Set this before publishing new bytes. The scanner checks the exact digest.
