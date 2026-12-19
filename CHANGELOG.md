@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.6.3-rc.8
 
+- Recover the Moves list or the same saved review after a maintenance interruption.
 - Bulk metadata lookup queues approved EPUB and PDF updates in a single background file sync with storage-budgeted backups and batch restore.
 
 ## 0.6.3-rc.7

@@ -8,7 +8,7 @@ import FilingRenameOptions from './FilingRenameOptions.vue'
 const props = defineProps({ itemIds: Array, filters: Object, lockedScope: Boolean, reviewed: {type:Array, default:()=>[]}, historyOnly: Boolean, requestToken: String })
 const emit = defineEmits(['close', 'queued'])
 const roots = ref([]), rootId = ref(0), path = ref(''), folders = ref([]), writable = ref(false)
-const recent = ref([]), job = ref(null), createFolder = ref(false), newName = ref('')
+const recent = ref(null), job = ref(null), createFolder = ref(false), newName = ref('')
 const fileByAuthor = ref(false), authorLayout = ref('name'), renameMode = ref('')
 const scope = ref(props.itemIds.length ? 'selected' : 'matching'), busy = ref(false), error = ref('')
 const rules = ref({}), overrides = ref({})
@@ -47,7 +47,7 @@ const destinationsOnPage = computed(() => {
 const root = computed(() => roots.value.find(r => r.id === rootId.value))
 const moving = computed(() => ['preparing','moving'].includes(job.value?.status))
 const ready = computed(() => job.value?.counts.ready || 0)
-const activeMoves = computed(() => recent.value.some(move => move.status === 'moving'))
+const activeMoves = computed(() => recent.value?.some(move => move.status === 'moving'))
 function details({ counts }) {
   const attention = ['blocked', 'collision', 'attention', 'cleanup'].reduce((sum, state) => sum + (counts[state] || 0), 0)
   return t('library', '{completed} moved · {attention} need attention', { completed: counts.moved || 0, attention })
@@ -56,10 +56,15 @@ function rowLabel(state) { return labels[job.value.status === 'moving' && state 
 let timer, disposed = false
 async function api(action, data = {}) {
   const route = action === 'matchingPreview' ? '/apps/library/api/filing-matching-preview' : '/apps/library/api/filing/' + action
-  const response = await fetch(generateUrl(route), { method:'POST', headers:{ 'Content-Type':'application/json', requesttoken:props.requestToken }, body:JSON.stringify(data) })
-  if (response.status === 423) return null
-  const body = await response.json()
-  if (!response.ok) throw Error(body.error || t('library','Could not complete the operation. Check your input and try again.'))
+  let response, body
+  try {
+    response = await fetch(generateUrl(route), { method:'POST', headers:{ 'Content-Type':'application/json', requesttoken:props.requestToken }, body:JSON.stringify(data) })
+    if (response.status === 423) return null
+    body = await response.json()
+  } catch {
+    throw Error(t('library', 'Nextcloud could not return the move information. Refresh to try again.'))
+  }
+  if (!response.ok) throw Error(typeof body?.error === 'string' ? body.error : t('library','Could not complete the operation. Check your input and try again.'))
   return body
 }
 function remember(id) {
@@ -114,7 +119,18 @@ function confirmMove() {
     emit('queued', result.counts?.ready || 0, result)
   })
 }
-async function loadRecent() { recent.value = await api('recent') || recent.value }
+async function loadRecent() {
+  const result = await api('recent')
+  if (!Array.isArray(result)) throw Error(t('library', 'Nextcloud could not return the move information. Refresh to try again.'))
+  recent.value = result
+}
+async function loadMoves() {
+  const id = new URL(location.href).searchParams.get('filing')
+  if (!id) return loadRecent()
+  const result = await api('show',{job:id})
+  if (!result?.id) throw Error(t('library', 'Nextcloud could not return the move information. Refresh to try again.'))
+  setJob(result)
+}
 function showMoves() {
   job.value = null
   remember('')
@@ -127,10 +143,8 @@ function close() {
 }
 onMounted(() => run(async () => {
   const id = new URL(location.href).searchParams.get('filing')
-  if (id) setJob(await api('show',{job:id}))
-  if (props.historyOnly) {
-    if (!job.value) await loadRecent()
-  } else if (!job.value) {
+  if (id || props.historyOnly) await loadMoves()
+  else {
     roots.value = (await api('browse')).roots
     if (props.reviewed.length) rules.value = {...await api('rules')}
   }
@@ -144,8 +158,8 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer) })
     <slot name="scope" />
     <p v-if="error" role="alert">{{ error }}</p>
     <section v-if="!job && historyOnly" aria-live="polite">
-      <button type="button" :disabled="busy" @click="run(loadRecent)">{{ t('library','Refresh') }}</button>
-      <p v-if="!recent.length && !busy">{{ t('library','No moves yet.') }}</p>
+      <button type="button" :disabled="busy" @click="run(loadMoves)">{{ t('library','Refresh') }}</button>
+      <p v-if="recent?.length === 0 && !busy && !error">{{ t('library','No moves yet.') }}</p>
       <ul class="filing-rows"><li v-for="move in recent" :key="move.id">
         <button type="button" @click="run(async () => setJob(await api('show',{job:move.id})))">
           {{ labels[move.state] }} · <bdi>{{ move.destination || new Date(move.created_at*1000).toLocaleString() }}</bdi>

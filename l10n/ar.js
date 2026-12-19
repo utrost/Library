@@ -1,6 +1,7 @@
 OC.L10N.register(
     "library",
     {
+        "Nextcloud could not return the move information. Refresh to try again.": "تعذّر على نكست كلاود تحميل معلومات النقل. اضغط على تحديث للمحاولة مجددًا.",
         "Rename subject": "إعادة تسمية الموضوع",
         "Remove subject": "إزالة الموضوع",
         "Rename subject {subject}": "إعادة تسمية الموضوع {subject}",
