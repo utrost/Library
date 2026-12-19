@@ -39,7 +39,7 @@ async function destinationJourney(page: Page, testInfo: TestInfo) {
     await panel.locator('.author-actions summary').click()
     await panel.getByRole('button', { name: 'Merge or reassign', exact: true }).click()
     const destination = panel.getByRole('combobox', { name: 'Destination author' })
-    const review = panel.getByRole('button', { name: 'Review change', exact: true })
+    const apply = panel.getByRole('button', { name: 'Apply', exact: true })
     await destination.fill('De')
     await page.waitForTimeout(400)
     expect(searches).toBe(0)
@@ -50,12 +50,11 @@ async function destinationJourney(page: Page, testInfo: TestInfo) {
     await attachCheckpoint(page, testInfo, 'author-destination-results', '.author-assignment')
     await destination.press('ArrowDown')
     await destination.press('Enter')
-    await expect(review).toBeEnabled()
+    await expect(apply).toBeEnabled()
     expect(assigns).toBe(0)
-    await review.click()
-    await expect(panel.locator('.author-review')).toContainText(existingName)
+    await expect(panel.getByRole('button', { name: 'Review change', exact: true })).toHaveCount(0)
     await destination.fill(newName)
-    await expect(review).toBeDisabled()
+    await expect(apply).toBeDisabled()
     await expect(panel.locator('.author-review')).toHaveCount(0)
     const createButton = panel.getByRole('button', { name: 'Create new author', exact: true })
     await expect(createButton).toBeVisible()
@@ -65,9 +64,8 @@ async function destinationJourney(page: Page, testInfo: TestInfo) {
     const result = await (await creation).json(); created.push(result.id)
     await expect(destination).toHaveValue(newName)
     await expect(destination).toBeFocused()
-    await expect(review).toBeEnabled()
-    await review.click()
-    await expect(panel.locator('.author-review')).toContainText(newName)
+    await expect(apply).toBeEnabled()
+    await expect(panel.locator('.author-assignment')).toContainText('Future imports')
     expect(await panel.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
     await panel.getByRole('button', { name: 'Cancel', exact: true }).click()
     expect(assigns).toBe(0)
@@ -84,7 +82,7 @@ async function destinationJourney(page: Page, testInfo: TestInfo) {
   }
 }
 
-test('destination author typeahead selects or creates before explicit review @authors @smoke', async ({ page }, testInfo) => {
+test('destination author typeahead selects or creates before explicit Apply @authors @smoke', async ({ page }, testInfo) => {
   await destinationJourney(page, testInfo)
 })
 test('destination author search and creation fit mobile @authors @mobile', async ({ page }, testInfo) => {

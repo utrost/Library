@@ -26,7 +26,7 @@ async function type(wrapper, value) {
   await vi.advanceTimersByTimeAsync(250)
   await flushPromises()
 }
-it('debounces three Unicode letters, selects by keyboard and keeps review explicit', async () => {
+it('debounces three Unicode letters, selects by keyboard and merges only on Apply', async () => {
   const w = await open()
   await type(w, 'Be12'); expect(searches()).toHaveLength(0)
   await w.get('#target-search').setValue('Bét')
@@ -40,16 +40,38 @@ it('debounces three Unicode letters, selects by keyboard and keeps review explic
   expect(w.get('#target-search').attributes('aria-activedescendant')).toBe('target-option-0')
   await w.get('#target-search').trigger('keydown', { key: 'Enter' })
   expect(w.get('#target-search').element.value).toBe('Beth Pickens')
-  expect(button(w, 'Review change').attributes('disabled')).toBeUndefined()
-  expect(fetchMock.mock.calls.filter(([, options]) => options.method === 'POST')).toHaveLength(0)
-  fetchMock.mockResolvedValueOnce(response({ source: 'Source author', target: author.display_name, bookCount: 0, books: [], merge: true, token: 'review-token' }))
-  await button(w, 'Review change').trigger('click'); await flushPromises()
-  expect(JSON.parse(fetchMock.mock.calls.at(-1)[1].body)).toEqual({ target: 7, items: [] })
-  expect(button(w, 'Confirm author change')).toBeDefined()
-  await w.get('#target-search').setValue('New name')
-  expect(button(w, 'Confirm author change')).toBeUndefined()
-  expect(button(w, 'Review change').attributes('disabled')).toBeDefined()
+  expect(button(w, 'Review change')).toBeUndefined()
+  expect(button(w, 'Apply').element.disabled).toBe(false)
+  const posts = () => fetchMock.mock.calls.filter(([, options]) => options.method === 'POST')
+  expect(posts()).toHaveLength(0)
+  let finishPreview
+  fetchMock.mockImplementationOnce(() => new Promise(resolve => { finishPreview = resolve }))
+  await button(w, 'Apply').trigger('click')
+  expect(button(w, 'Apply').element.disabled).toBe(true)
+  expect(posts()).toHaveLength(1)
+  fetchMock.mockResolvedValueOnce(response({ queued: true }))
+  finishPreview(response({ token: 'merge-token' })); await flushPromises()
+  expect(posts().map(([url, options]) => [url, JSON.parse(options.body)])).toEqual([
+    ['/apps/library/api/authors/1/preview', { target: 7, items: [] }],
+    ['/apps/library/api/authors/1/assign', { target: 7, items: [], token: 'merge-token' }],
+  ])
+  expect(w.text()).toContain('Author change queued.')
 })
+it('keeps the form open after a stale merge and validates a retry again', async () => {
+  const w = await open()
+  await type(w, 'Beth'); await w.get('[role=option]').trigger('click')
+  fetchMock.mockResolvedValueOnce(response({ token: 'old-token' }))
+  fetchMock.mockResolvedValueOnce({ ok: false, status: 409, clone: () => response({}) })
+  await button(w, 'Apply').trigger('click'); await flushPromises()
+  expect(w.text()).toContain('The author or affected books changed.')
+  expect(w.get('#target-search').element.value).toBe(author.display_name)
+  fetchMock.mockRejectedValueOnce(new Error('Offline'))
+  await button(w, 'Apply').trigger('click'); await flushPromises()
+  expect(w.text()).toContain('Offline')
+  expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('/preview'))).toHaveLength(2)
+  expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('/assign'))).toHaveLength(1)
+})
+
 it('creates only after a successful empty search, then selects the new author without assigning books', async () => {
   const w = await open()
   expect(button(w, 'Create new author')).toBeUndefined()
@@ -60,7 +82,7 @@ it('creates only after a successful empty search, then selects the new author wi
   fetchMock.mockResolvedValueOnce(response({ ...author, display_name: 'New person' }))
   await button(w, 'Create new author').trigger('click'); await flushPromises()
   expect(JSON.parse(fetchMock.mock.calls.at(-1)[1].body)).toEqual({ name: 'New person' })
-  expect(button(w, 'Review change').attributes('disabled')).toBeUndefined()
+  expect(button(w, 'Apply').attributes('disabled')).toBeUndefined()
   expect(fetchMock.mock.calls.some(([url]) => url.endsWith('/assign'))).toBe(false)
 })
 it('ignores out-of-order results even when the server ignores cancellation', async () => {
@@ -83,7 +105,7 @@ it('shows search failures without offering creation or retaining an old destinat
   expect(w.get('[role=alert]').text()).toContain('Offline')
   expect(button(w, 'Retry')).toBeDefined()
   expect(button(w, 'Create new author')).toBeUndefined()
-  expect(button(w, 'Review change').attributes('disabled')).toBeDefined()
+  expect(button(w, 'Apply').attributes('disabled')).toBeDefined()
 })
 it('excludes the source author, closes with Escape and resets on cancel', async () => {
   const w = await open()
@@ -94,7 +116,7 @@ it('excludes the source author, closes with Escape and resets on cancel', async 
   await button(w, 'Cancel').trigger('click')
   await button(w, 'Merge or reassign').trigger('click')
   expect(w.get('#target-search').element.value).toBe('')
-  expect(button(w, 'Review change').attributes('disabled')).toBeDefined()
+  expect(button(w, 'Apply').attributes('disabled')).toBeDefined()
 })
 it('aborts search on unmount and cancels pending debounce on cancel', async () => {
   const w = await open()

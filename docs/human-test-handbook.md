@@ -240,9 +240,9 @@ For a periodical fixture, open its publication link and inspect **Publication co
 
 **Setup:** Two author identities in a disposable account; record their linked books and original credits. If they represent different people, test a selected-book move. If they represent the same person, test a whole-author merge.
 
-**Steps:** On a book's **Full details** page, choose **Change author**. Confirm that one or two typed letters do not start a search; type a third letter, select a suggestion without a separate Search click, and confirm that the selected author is visible before saving. Then open the source author, select a destination, inspect the preview and book count, confirm, and check both author pages and author filtering. Use **Undo** before further edits. For an author with more than 500 linked books, record the queued-task state instead of waiting on the page.
+**Steps:** On a book's **Full details** page, choose **Change author**. Confirm that one or two typed letters do not start a search; type a third letter, select a suggestion without a separate Search click, and confirm that the selected author is visible before saving. Then open the source author and select a destination. For a whole-author merge, check the book count and choose **Apply** once. For individual books, use **Review change** and **Confirm author change**. Check both author pages and author filtering. Use **Undo** before further edits. For an author with more than 500 linked books, record the queued-task state instead of waiting on the page.
 
-**Expected:** Only previewed relationships move; source credits and ebook files stay unchanged. A whole merge redirects later imports of the retired identity. Undo restores the original relationships when the operation is still current; stale operations explain that they cannot overwrite later work.
+**Expected:** Only relationships within the chosen scope move; source credits and ebook files stay unchanged. A whole merge redirects later imports of the retired identity. Undo restores the original relationships when the operation is still current; stale operations explain that they cannot overwrite later work.
 
 **Failure evidence:** Source/destination IDs and names, preview count, before/after book membership, task status, Undo result and screenshots.
 
@@ -390,8 +390,8 @@ Use a disposable account for Save/stale-edit checks. Developer smoke only stages
 
 1. Open an author, then **More actions → Merge or reassign**. Leave books unselected for a merge, or select books to reassign only those credits.
 2. Type two letters in **Destination author**: no search is sent. At three letters, suggestions appear automatically. Select a result directly, or use Arrow Up/Down and Enter. Escape closes suggestions; Tab moves onward.
-3. Review the change. Change the destination text: the old selection and review must clear. Search quickly for a different name; outdated results must not replace the latest results.
-4. Search for a new name. Only after no matches are found should **Create new author** appear. Click it explicitly; the new author is selected but no books have moved. Review again, then Cancel. The new unused author record remains available.
+3. For a merge, check that **Apply** is enabled. Change the destination text and verify that the old selection clears and **Apply** becomes unavailable. Search quickly for a different name; outdated results must not replace the latest results.
+4. Search for a new name. Only after no matches are found should **Create new author** appear. Click it explicitly; the new author is selected but no books have moved. Choose **Cancel** before applying. The new unused author record remains available.
 5. On disposable books only, repeat and confirm a reassignment/merge, then Undo through Recent changes. Check the affected books and preserved original credits.
 6. Repeat with long names at mobile width. Check readable suggestions, comfortable targets and no horizontal overflow. A failed search must show an error, never an invitation to create a duplicate.
 
