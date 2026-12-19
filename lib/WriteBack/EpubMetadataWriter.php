@@ -213,6 +213,11 @@ final class EpubMetadataWriter {
         } finally { $verify->close(); }
         if (filesize($path)>self::MAX_BYTES) throw new \LengthException('file_limit');
         if (isset($afterClasses)) $after+=$afterClasses;
+        if ($portable !== null) {
+            $records = static fn(string $json): array => array_map(static fn($record)=>json_encode($record, JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR), json_decode($json,true)['provider_records'] ?? []);
+            $before['provider_records'] = $records($raw);
+            $after['provider_records'] = $records($bibliography);
+        }
         return ['entry'=>$opf,'before'=>$before,'after'=>$after,'modified'=>$doc->documentElement->getAttribute('version')==='3.0'];
     }
 }
