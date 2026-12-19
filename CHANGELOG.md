@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.3-rc.6
+
+- Choose a one-book filename convention directly in an existing author-change move review. Preview the new path before queueing it.
+
 ## 0.6.3-rc.5
 
 - Apply the selected subject filter when an imported subject contains a line break.

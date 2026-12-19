@@ -192,6 +192,7 @@ final class FilingJobs {
         foreach ($this->rows('SELECT item_id,status,payload FROM *PREFIX*library_filing_rows WHERE job_id=? ORDER BY item_id LIMIT 40 OFFSET '.(40*($page-1)),[$id]) as $r) {
             $p=json_decode($r['payload'],true,32,JSON_THROW_ON_ERROR);
             $rows[]=['id'=>(int)$r['item_id'],'status'=>$r['status'],'source'=>$p['source']??null,'title'=>$p['title']??null,
+                'canPreviewStandardName'=>$this->canPreviewStandardName($j, $r['status'], $p),
                 'target'=>$p['target']??null,'renameSkipped'=>$p['renameSkipped']??null,'destination'=>$p['destination']['path'] ?? null,
                 'newFolder'=>($p['destination']['name'] ?? '') !== '' && ($p['destination']['id'] ?? null) === null,'gains'=>$p['gains']??[],'losses'=>$p['losses']??[],
                 'atDestination'=>isset($p['parts']['book']['dest']),'linked'=>!empty($p['linked']),
@@ -201,6 +202,30 @@ final class FilingJobs {
             'destination'=>$j['dest']['path'],'newFolder'=>$j['dest']['name']!=='','error'=>$j['dest']['error']??null]
             + $this->progress($j['status'], $j['dest'], $counts);
     }
+    private function canPreviewStandardName(array $job, string $status, array $row): bool {
+        return $job['status'] === 'review' && $status === 'blocked' && isset($job['dest']['previousAuthors'])
+            && !isset($job['dest']['approvedPath']) && (($row['renameSkipped'] ?? '') === 'pattern' || isset($row['reviewRename']));
+    }
+
+    /** Rebuild one preview under the existing job lock. Saving the catalogue or moving files is a separate action. */
+    private function previewStandardName(string $uid, array $job, int $item): void {
+        $id = $job['id'];
+        $row = $this->rows('SELECT status,payload FROM *PREFIX*library_filing_rows WHERE job_id=? AND item_id=?', [$id,$item])[0] ?? null;
+        if (!$row || !$this->canPreviewStandardName($job, $row['status'], json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR))) {
+            throw new \DomainException('Action unavailable');
+        }
+        $this->db->beginTransaction();
+        try {
+            $this->saveRow($id, $item, 'waiting', ['reviewRename'=>'author-title-year']);
+            $job['status'] = 'preparing';
+            $this->step($uid, $job);
+            $this->db->commit();
+        } catch (\Throwable $error) {
+            $this->db->rollBack();
+            throw $error;
+        }
+    }
+
     private function saveRow(string $job,int $item,string $status,array $p): void {
         $this->db->executeStatement('UPDATE *PREFIX*library_filing_rows SET status=?,payload=? WHERE job_id=? AND item_id=?',
             [$status,json_encode($p,JSON_THROW_ON_ERROR),$job,$item]);
@@ -217,6 +242,7 @@ final class FilingJobs {
                 // A browser may accelerate preview. File I/O belongs to the background worker.
                 if ($j['status']==='preparing') $this->step($uid,$j);
             }
+            elseif ($action==='previewStandardName') $this->previewStandardName($uid, $j, $item);
             elseif ($action==='confirm' && $j['status']==='review') {
                 $this->approve($uid, $id, $j['dest'], false);
             } elseif ($action==='exclude' && $j['status']==='review') {
@@ -328,8 +354,9 @@ final class FilingJobs {
                     $base = isset($dest['previousAuthors'])
                         ? $this->transfer->currentAuthorDestination($uid, $item, $dest['previousAuthors'], $p, $dest['filenameOnly'] ?? false)
                         : ($p['destination'] ?? $dest);
-                    if (isset($dest['inlineRename'])) {
-                        $base['rename'] = $p['inlineRename'] = $dest['inlineRename'];
+                    $rename = $p['reviewRename'] ?? $dest['inlineRename'] ?? null;
+                    if ($rename !== null) {
+                        $base['rename'] = $p['inlineRename'] = $rename;
                     }
                     $plan=isset($base['authorLayout'])
                         ? $this->transfer->planByAuthor($uid,$item,$base,$p)
@@ -352,10 +379,10 @@ final class FilingJobs {
                 }
             }
             if (count($rows)<25) {
-                foreach ($this->rows("SELECT target_key FROM *PREFIX*library_filing_rows WHERE job_id=? AND status='ready' GROUP BY target_key HAVING COUNT(*)>1",[$id]) as $r)
-                    $this->db->executeStatement("UPDATE *PREFIX*library_filing_rows SET status='collision' WHERE job_id=? AND target_key=?",[$id,$r['target_key']]);
+                foreach ($this->rows("SELECT target_key FROM *PREFIX*library_filing_rows WHERE job_id=? AND status IN ('ready','collision') GROUP BY target_key HAVING COUNT(*)>1",[$id]) as $r)
+                    $this->db->executeStatement("UPDATE *PREFIX*library_filing_rows SET status='collision' WHERE job_id=? AND status='ready' AND target_key=?",[$id,$r['target_key']]);
                 foreach ($this->rows("SELECT stem_key FROM *PREFIX*library_filing_rows WHERE job_id=? AND status IN ('ready','collision') GROUP BY stem_key HAVING COUNT(*)>1 AND MAX(has_opf)>0",[$id]) as $r) {
-                    $this->db->executeStatement("UPDATE *PREFIX*library_filing_rows SET status='collision' WHERE job_id=? AND stem_key=?",[$id,$r['stem_key']]);
+                    $this->db->executeStatement("UPDATE *PREFIX*library_filing_rows SET status='collision' WHERE job_id=? AND status='ready' AND stem_key=?",[$id,$r['stem_key']]);
                 }
                 $this->status($id,'review');
             }

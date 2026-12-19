@@ -1,6 +1,7 @@
 OC.L10N.register(
     "library",
     {
+        "Preview Surname, Given name - Title (Year)": "Vorschau für Nachname, Vorname - Titel (Jahr)",
         "Also rename the file": "Datei ebenfalls umbenennen",
         "Also update the folder and filename": "Ordner und Dateinamen ebenfalls aktualisieren",
         "Use shelf rule": "Regel des Regals verwenden",

@@ -55,6 +55,15 @@ if (($argv[1] ?? '') === 'worker-prepare') {
     exit;
 }
 $items=svc(ItemService::class);
+if (($argv[1] ?? '') === 'browser-saved-rule') {
+    $items->updateItem($uid,$id,['title'=>'Family Names','authors'=>['Patrick Hanks'],'publicationDate'=>'2016'],$items->findItem($uid,$id)['metadataRevision']);
+    $jobs = svc(FilingJobs::class);
+    $job = $jobs->authorChangePreview($uid, [$id], ['Previous Author'], '');
+    $job = $jobs->control($uid, $job['id'], 'advance', 0, 1);
+    check($job['rows'][0]['renameSkipped'] === 'pattern', 'Expected a persisted missing-rule preview');
+    echo $job['id'];
+    exit;
+}
 $item=$items->findItem($uid,$id);
 $items->updateItem($uid,$id,['title'=>'Reviewed filing test'],$item['metadataRevision']);
 $list=svc(PersonalListService::class)->create($uid,'Filing '.bin2hex(random_bytes(3)),'');
@@ -366,6 +375,24 @@ moved(advance(step($done, 'undo', $renamedId)));
 check($renameSource->get('Unsorted.PDF')->getContent() === $pdf && $renameSource->nodeExists('metadata.opf'), 'Undo did not restore the book and its OPF');
 $items->updateItem($uid, $renamedId, ['title'=>'Pride and Prejudice'], $items->findItem($uid,$renamedId)['metadataRevision']);
 echo "inline_filename=missing_rule,missing_year,collision,stale,queue,already,undo\n";
+
+// A review saved before per-book convention selection keeps its job ID and
+// original selection. Retrying one blocked book never approves the batch.
+$legacy = advance($jobs->authorChangePreview($uid, [$renamedId,$changedId], [], ''));
+$before = array_column($legacy['rows'],null,'id');
+check($before[$renamedId]['canPreviewStandardName'], 'Stored blocked review lacks its recovery action');
+try { $jobs->control('other-reader', $legacy['id'], 'previewStandardName', $renamedId, 1); throw new RuntimeException('Another reader changed the review'); }
+catch (OutOfBoundsException) {}
+$replanned = step($legacy, 'previewStandardName', $renamedId);
+$after = array_column($replanned['rows'],null,'id');
+check($replanned['id']===$legacy['id'] && $replanned['status']==='review' && $after[$renamedId]['status']==='ready'
+    && $after[$renamedId]['target']===$renamePath.'/'.$renamedFile && $before[$changedId]===$after[$changedId]
+    && $renameSource->nodeExists('Unsorted.PDF'), 'Changing convention changed another row, moved a file or approved the job');
+$resolved = moved($replanned);
+check($resolved['counts']['moved']===1 && $renameSource->get($renamedFile)->getContent()===$pdf, 'Worker ignored the reviewed convention');
+moved(advance(step($resolved,'undo',$renamedId)));
+check($renameSource->nodeExists('metadata.opf') && $renameSource->get('Unsorted.PDF')->getContent()===$pdf, 'Restoring resolved review failed');
+echo "saved_review_rule=existing_job,owner_scope,one_row,explicit_queue,worker,undo\n";
 
 // A configured filename template can omit the year. With the explicit preset, missing values keep the reviewed name.
 $withoutYear = $authorSource->newFile('NoYear.pdf', $pdf);

@@ -229,7 +229,8 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer) })
         <p v-if="row.losses?.length">{{ t('library','Source shelf recipients losing shelf access') }}: {{ row.losses.join(', ') }}</p>
         <p v-if="row.staging?.length">{{ t('library','Unverified temporary files to inspect') }}: {{ row.staging.join(', ') }}</p>
         <p v-if="row.status === 'attention' && row.atDestination && !row.linked">{{ t('library','The book file reached the destination. Catalogue or sidecar work is pending.') }}</p>
-        <p v-if="row.error">{{ message(row.error) }}</p>
+        <p v-if="row.error && !(row.renameSkipped && row.error === 'Filename convention needs review')">{{ message(row.error) }}</p>
+        <button v-if="row.canPreviewStandardName" type="button" :disabled="busy" @click="control('previewStandardName', row.id)">{{ t('library', 'Preview Surname, Given name - Title (Year)') }}</button>
         <button v-if="job.status === 'review' && row.status === 'ready'" :disabled="busy" @click="control('exclude',row.id)">{{ t('library','Exclude') }}</button>
         <button v-if="job.status === 'finished' && row.status === 'moved'" :disabled="busy" @click="control('undo',row.id)">{{ t('library','Review undo') }}</button>
       </li></ul>
