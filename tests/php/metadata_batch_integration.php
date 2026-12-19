@@ -513,4 +513,32 @@ $config->setAppValue('library','loc_lookup_enabled','yes');
 $mobileBook=$ids[28];$items->updateItem($uid,$mobileBook,['title'=>'LoC fixture book','publisher'=>'','identifiers'=>[]]);
 $mobilePrepared=$service->prepareEditor($uid,$mobileBook,'loc','2025000001');
 file_put_contents('/tmp/library-loc-fixture.json',json_encode(['desktop'=>['itemId'=>$book,'edition'=>$locPrepared],'mobile'=>['itemId'=>$mobileBook,'edition'=>$mobilePrepared]],JSON_THROW_ON_ERROR));
+// A saved single-book lookup frees a slot, including existing receipts left in review.
+$capacityBook = $ids[29];
+$items->updateItem($uid, $capacityBook, ['publisher' => '']);
+$prepared = $service->prepareEditor($uid, $capacityBook, 'loc', '2025000001');
+$legacyId = $prepared['lookup']['jobId'];
+$approval = $prepared['lookup'] + ['fields' => ['publisher']];
+$revision = $items->findItem($uid, $capacityBook)['metadataRevision'];
+$draft = ['publisher' => 'Fixture Press'];
+$saved = $service->saveEditor($uid, $capacityBook, $approval, $draft, $revision, null, null, true, $syncStatus);
+check($service->get($uid, $legacyId)['status'] === 'archived', 'a successful editor save releases its lookup slot');
+check($saved !== null && $service->saveEditor($uid, $capacityBook, $approval, $draft, $revision, null, null, true, $retryStatus) === $saved
+    && $syncStatus === $retryStatus, 'a retried editor save returns the original revision and file-sync status after archiving');
+$openRuns = static fn (): array => array_values(array_filter($service->history($uid), static fn (array $run): bool => $run['status'] !== 'archived'));
+$capacityRuns = [];
+while (count($openRuns()) < 19) {
+    $capacityRuns[] = $service->create($uid, [$mobileBook], 'loc', ['publisher'], 'review', null, 'editor')['id'];
+}
+$db->executeStatement('UPDATE *PREFIX*library_lookup_jobs SET status=? WHERE user_id=? AND id=?', ['review', $uid, $legacyId]);
+check(count($openRuns()) === 20, 'reproduces the full legacy lookup queue');
+$capacityRuns[] = $service->prepareEditor($uid, $mobileBook, 'loc', '2025000001')['lookup']['jobId'];
+check($service->get($uid, $legacyId)['status'] === 'archived', 'creating at capacity moves an existing applied lookup out of the active queue');
+check(count($openRuns()) === 20, 'pending comparisons still occupy their slots');
+rejects(\DomainException::class, fn () => $service->prepareEditor($uid, $mobileBook, 'loc', '2025000001'));
+review($service, $uid, $legacyId, $capacityBook, 'undo', []);
+check($items->findItem($uid, $capacityBook)['publisher'] === '', 'the archived legacy lookup can still be undone');
+foreach ($capacityRuns as $runId) $service->control($uid, $runId, 'delete');
+$service->control($uid, $legacyId, 'delete_receipts');
+echo "editor_lookup_slots_verified=true\n";
 echo json_encode(['passed'=>true,'books'=>50,'createMs'=>$createMs,'jobId'=>$job['id']],JSON_THROW_ON_ERROR)."\n";
