@@ -156,8 +156,29 @@ final class FileSyncRuns {
         return true;
     }
 
+    /** The caller commits this row and its reviewed catalogue receipt in the same transaction. */
+    public function queueProviderWrite(string $uid, string $scope, string $group, array $row): string {
+        $patch = \OCA\Library\WriteBack\ProviderPatch::fromReceipt($row['receipt']);
+        $id = substr(hash('sha256', json_encode(['provider', $uid, $scope, $group], JSON_THROW_ON_ERROR)), 0, 32);
+        $this->db->insertIgnoreConflict('library_file_sync', ['id'=>$id, 'user_id'=>$uid, 'phase'=>'applying', 'created_at'=>time(), 'paused'=>0, 'reason'=>'']);
+        // A worker can finish between two HTTP chunks of the same approval.
+        $this->db->executeStatement('UPDATE '.self::RUN." SET phase='applying' WHERE id=? AND user_id=? AND phase IN ('complete','applying')", [$id,$uid]);
+        if ($this->run($uid,$id)['phase'] !== 'applying') throw new \DomainException('invalid_transition');
+        $this->insert($id, $row['id'], 'pending', [
+            'fields'=>array_merge(array_keys($patch['values']), $patch['classifications'] ? ['classifications'] : []), 'revision'=>$row['receipt']['afterRevision'],
+            'name'=>$row['title'], 'providerPatch'=>$patch, 'providerSource'=>$row['file'],
+        ]);
+        $this->workQueue?->wake('FileSyncJob');
+        return $id;
+    }
+
+    private function isProviderRun(string $id): bool {
+        $payload = $this->db->executeQuery('SELECT payload FROM '.self::ROW.' WHERE run_id=? AND item_id>0 ORDER BY item_id LIMIT 1', [$id])->fetchOne();
+        return $payload && isset(json_decode($payload,true)['providerPatch']);
+    }
+
     public function reviewChanged(string $uid,string $prior): string {
-        if ($this->run($uid,$prior)['phase']!=='complete') throw new \DomainException('invalid_transition');
+        if ($this->run($uid,$prior)['phase']!=='complete' || $this->isProviderRun($prior)) throw new \DomainException('invalid_transition');
         $selection=(function() use ($prior) {
             $rows=$this->db->executeQuery("SELECT item_id,payload FROM ".self::ROW." WHERE run_id=? AND status='changed' ORDER BY item_id",[$prior]);
             try {
@@ -256,15 +277,17 @@ final class FileSyncRuns {
                 'values'=>$visible ? ($d['values']??[]) : [],'destinations'=>$parts,'reason'=>$d['reason']??'','reasonText'=>$this->archiveReason($d['reason']??'')];
         }
         $space=$this->db->executeQuery('SELECT SUM(backup_bytes) AS backup,MAX(stage_bytes) AS staging FROM '.self::ROW.' WHERE run_id=?',[$id])->fetchAssociative();
-        return ['fields'=>EpubMetadataWriter::syncFields(),'id'=>$id,'phase'=>$run['phase'],'paused'=>(bool)$run['paused'],'reason'=>$run['reason'],'more'=>$more,'rows'=>$view,
+        return ['providerRun'=>$this->isProviderRun($id),'fields'=>EpubMetadataWriter::syncFields(),'id'=>$id,'phase'=>$run['phase'],'paused'=>(bool)$run['paused'],'reason'=>$run['reason'],'more'=>$more,'rows'=>$view,
             'counts'=>array_map('intval',array_column($counts,'n','status')),'backupBytes'=>(int)$space['backup'],'stagingBytes'=>(int)$space['staging']];
     }
 
     public function command(string $uid,string $id,string $action,array $destinations=[]): void {
         $this->exclusive($id,function () use($uid,$id,$action,$destinations) {
-            $run=$this->run($uid,$id);$phase=$run['phase'];
             $this->db->beginTransaction();
             try {
+                // Appending another approved lookup chunk must serialize with restore and resume.
+                $this->db->executeStatement('UPDATE '.self::RUN.' SET phase=phase WHERE id=? AND user_id=?', [$id,$uid]);
+                $run=$this->run($uid,$id);$phase=$run['phase'];
                 if ($action==='pause' || $action==='resume') {
                     $this->db->executeStatement('UPDATE '.self::RUN.' SET paused=?,reason=? WHERE id=?',[(int)($action==='pause'),'',$id]);
                 } elseif ($action==='cancel' && $phase==='review') {
@@ -354,6 +377,16 @@ final class FileSyncRuns {
                 'restoring' => 'restored',
                 default => 'complete',
             };
+            if ($phase === 'applying' && $next === 'complete') {
+                // Serialize with appends and recheck after holding the run row lock.
+                $this->db->beginTransaction();
+                try {
+                    $this->db->executeStatement('UPDATE '.self::RUN.' SET phase=phase WHERE id=?', [$id]);
+                    if (!$this->db->executeQuery('SELECT 1 FROM '.self::ROW." WHERE run_id=? AND status='pending' LIMIT 1", [$id])->fetchOne()) $this->phase($id, $next);
+                    $this->db->commit();
+                } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
+                return;
+            }
             $this->phase($id, $next);
             return;
         }
@@ -364,6 +397,10 @@ final class FileSyncRuns {
                 $status=$data['status'];
                 if ($phase === 'manual_compare' && $status === 'ready') $status = 'pending';
                 if (!$edit) $this->db->executeStatement('UPDATE '.self::ROW.' SET backup_bytes=?,stage_bytes=? WHERE run_id=? AND item_id=?',[$data['bytes'],$data['stagingBytes'],$id,$item]);
+            } elseif ($phase === 'applying' && isset($data['providerPatch']) && !isset($data['destinations'])) {
+                $data = array_replace($data, $this->documents->inspectProvider($uid,$item,$data));
+                $status = $data['bytes'] ? 'pending' : 'unchanged';
+                $this->db->executeStatement('UPDATE '.self::ROW.' SET backup_bytes=?,stage_bytes=? WHERE run_id=? AND item_id=?', [$data['bytes'],$data['stagingBytes'],$id,$item]);
             } else {
                 $this->documents->execute($uid,$id,$item,$data,$phase==='restoring',$destination);
                 $status=$phase==='restoring'?'restored':'applied';
