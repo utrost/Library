@@ -10,6 +10,7 @@ OC.L10N.register(
         "Review the catalogue changes first. You can compare and update supported files after applying them.": "Review the catalogue changes first. You can compare and update supported files after applying them.",
         "Review subject changes in files": "Review subject changes in files",
         "Could not prepare the file comparison. Try again.": "Could not prepare the file comparison. Try again.",
+        "Preview Surname, Given name - Title (Year)": "Preview Surname, Given name - Title (Year)",
         "Also rename the file": "Also rename the file",
         "Also update the folder and filename": "Also update the folder and filename",
         "Use shelf rule": "Use shelf rule",
