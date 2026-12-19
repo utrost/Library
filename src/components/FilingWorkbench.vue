@@ -77,6 +77,7 @@ const reasons = {
   'Already here': t('library','Already here'),
   'Another move is in progress': t('library','Another move is in progress'),
   'Book or sidecar changed': t('library','Book or sidecar changed'),
+  'Filename convention needs review': t('library','Filename convention needs review'),
   'Book unavailable': t('library','Book unavailable'),
   'Cannot read book': t('library','Cannot read book'),
   'Catalogue identity changed': t('library','Catalogue identity changed'),

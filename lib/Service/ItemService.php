@@ -555,6 +555,13 @@ final class ItemService {
                 $links['authors'] = array_values(array_unique(array_map(static fn($author) => is_string($author) ? $resolved[$author] : $author, $links['authors']), SORT_REGULAR));
             }
         }
+        if (!is_array($links['authors']) || !array_is_list($links['authors']) || count($links['authors']) > 128) throw new \InvalidArgumentException('editor_links');
+        foreach ($links['authors'] as &$credit) {
+            if (!is_array($credit)) continue;
+            if (array_keys($credit) !== ['create'] || !is_string($credit['create'])) throw new \InvalidArgumentException('editor_links');
+            $credit = (int)\OCP\Server::get(AuthorDirectoryService::class)->create($uid, $credit['create'])['id'];
+        }
+        unset($credit);
         $authors = $ids($links['authors']);
         if ($reviewedNames && is_string($links['series'] ?? null)) {
             if ((int)$item['seriesSyncStatus'] !== SeriesStorageService::SYNCED) throw new MetadataConflictException('series_not_ready');

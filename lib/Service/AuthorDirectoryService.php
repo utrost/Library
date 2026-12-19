@@ -85,7 +85,7 @@ final class AuthorDirectoryService {
         } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
         return $this->page($uid, $id)['author'];
     }
-    public function update(string $uid, int $id, int $revision, array $fields, ?string $photo = null, bool $removePhoto = false): void {
+    public function update(string $uid, int $id, int $revision, array $fields, ?string $photo = null, bool $removePhoto = false): ?array {
         if ($revision < 1) throw new \InvalidArgumentException('revision');
         $values = [];
         foreach (['display_name', 'sort_name', 'given_name', 'family_name'] as $field) {
@@ -144,6 +144,11 @@ final class AuthorDirectoryService {
                 if (!$exists) throw new \OutOfBoundsException('author');
                 throw new ListConflictException('author_revision');
             }
+            $refile = null;
+            if ($changedNames) {
+                $ids = array_map('intval', array_column($this->rows('SELECT item_id FROM *PREFIX*library_item_authors WHERE user_id=? AND author_id=? ORDER BY item_id', [$uid, $id]), 'item_id'));
+                if ($ids) $refile = ['ids'=>$ids, 'previous'=>array_values(array_unique([$old['display_name'], $old['sort_name']]))];
+            }
             $this->db->commit();
         } catch (\Throwable $e) {
             $this->db->rollBack();
@@ -151,6 +156,7 @@ final class AuthorDirectoryService {
             throw $e;
         }
         if ($newPhoto !== null || $removePhoto) $this->photos?->remove($uid, $oldPhoto);
+        return $refile;
     }
 
     /** Delete only an unassigned identity with no live redirects or undo dependency. */

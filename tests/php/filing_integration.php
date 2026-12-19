@@ -358,6 +358,38 @@ moved($templated);
 check($authorHome->get('A/Austen, Jane/'.$resolvedName)->getContent() === $pdf && !$authorSource->nodeExists('NoYear.pdf'), 'Cross-mount rename verification failed');
 check($items->findItem($uid,$noYearId)['cachedPath'] === $authorPath.'/A/Austen, Jane/'.$resolvedName, 'Cross-mount rename lost catalogue identity');
 
+// A saved name correction selects the exact linked books across shelves and uses each shelf's own convention.
+svc(\OCA\Library\Service\AuthorStorageService::class)->advance($uid,500);
+$directory = svc(\OCA\Library\Service\AuthorDirectoryService::class);
+$janeId = (int)$items->findItem($uid,$noYearId)['canonicalAuthors'][0]['id'];
+$jane = $directory->profile($uid,$janeId);
+$selection = $directory->update($uid,$janeId,(int)$jane['revision'],['display_name'=>'Jane Bell','sort_name'=>'Bell, Jane']);
+check(in_array($renamedId,$selection['ids'],true) && in_array($noYearId,$selection['ids'],true),'rename omitted linked book');
+$savedPattern->save($uid,['version'=>1,'rootId'=>$authorRoot['id'],'folderFileId'=>$authorSource->getId(),'rootFileId'=>$authorSource->getId(),
+    'folder'=>'','recursive'=>true,'definition'=>['kind'=>'pattern','name'=>'Filename only','pattern'=>'%folders%/%author% - %title%.pdf']]);
+$refile = advance($jobs->authorChangePreview($uid,$selection['ids'],$selection['previous'],''));
+$refiled = array_column($refile['rows'],null,'id');
+check($refiled[$noYearId]['target'] === $authorPath.'/B/Bell, Jane/Emma - A Novel -- Jane Bell.pdf','initial and filename did not follow corrected author: '.json_encode($refile));
+check($refiled[$renamedId]['target'] === $renamePath.'/Jane Bell - Pride and Prejudice.PDF','filename-only shelf convention failed: '.json_encode($refile));
+$sameFolder = advance($jobs->authorChangePreview($uid, [$noYearId], [], '', true));
+check($sameFolder['rows'][0]['target'] === $authorPath.'/A/Austen, Jane/Emma - A Novel -- Jane Bell.pdf', 'filename-only preview changed the folder');
+step($sameFolder,'cancel');
+$refile = step($refile,'exclude',$renamedId);
+$completed = moved($refile);
+check($completed['rows'] && $items->findItem($uid,$noYearId)['cachedPath'] === $refiled[$noYearId]['target'],'confirmed refile failed');
+$already = advance($jobs->authorChangePreview($uid,[$noYearId],['Jane Austen'],''));
+check(($already['counts']['already'] ?? 0) === 1,'unchanged refile should be reported separately');
+$targetId = (int)$items->findItem($uid,$authorIds['Existing.pdf'])['canonicalAuthors'][0]['id'];
+$assignments = svc(\OCA\Library\Service\AuthorAssignmentService::class);
+$merge = $assignments->preview($uid,$janeId,$targetId,[]);
+$operation = $assignments->apply($uid,$janeId,$targetId,[],$merge['token']);
+$afterMerge = advance($jobs->authorChangePreview($uid,[],[],$operation['id']));
+check(!in_array($authorIds['Existing.pdf'],array_column($afterMerge['rows'],'id'),true) && count($afterMerge['rows']) === count($selection['ids']),'merge refile included target-only assignments');
+step($afterMerge,'cancel');
+$assignments->undo($uid,$operation['id']);
+$directory->update($uid,$janeId,(int)$directory->profile($uid,$janeId)['revision'],['display_name'=>$jane['display_name'],'sort_name'=>$jane['sort_name']]);
+echo "author_change_refile=initial,filename_only,multiple_shelves,explicit_queue,already,merge_snapshot\n";
+
 // Restore an interrupted native move from its receipt, with a name distinct from the original.
 $source = $renameSource->get('Unsorted.PDF');
 $localRenameFolder = $to->newFolder('Rename resume');

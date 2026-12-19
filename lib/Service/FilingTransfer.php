@@ -153,6 +153,46 @@ final class FilingTransfer {
         $rows=$this->db->executeQuery("SELECT DISTINCT recipient_user_id FROM *PREFIX*library_root_shares WHERE owner_user_id=? AND root_id=? AND revoked_at IS NULL AND (access_mode='files' OR access_mode IS NULL) ORDER BY recipient_user_id",[$uid,$root]);
         try { return array_column($rows->fetchAll(),'recipient_user_id'); } finally { $rows->closeCursor(); }
     }
+    /** Recognise an existing author folder only when its name agrees with an affected credit. */
+    public function currentAuthorDestination(string $uid, int $id, array $previous, array &$display, bool $filenameOnly): array {
+        $item = $this->filingItem($uid, $id);
+        $display['title'] = $item['title'];
+        $display['source'] = $item['cachedPath'];
+        $rootId = (int)$this->db->executeQuery('SELECT root_id FROM *PREFIX*library_files WHERE user_id=? AND id=?', [$uid, $item['libraryFileId']])->fetchOne();
+        $root = $this->roots->findRoot($uid, $rootId);
+        if (!$root || !$root['enabled']) throw new \DomainException('Shelf unavailable');
+        $parent = dirname($item['cachedPath']);
+        $base = rtrim($root['path'], '/') ?: '/';
+        $fields = $this->filenameFields($uid, $item);
+        if (!$filenameOnly && !$fields['author']) throw new \DomainException('Author required for filing');
+        $names = array_merge($previous, [$fields['author'], $fields['authorSort']]);
+        foreach ($previous as $name) {
+            if (!str_contains($name, ',') && preg_match('/^(.+)\\s+(\\S+)$/uD', $name, $parts)) $names[] = $parts[2] . ', ' . $parts[1];
+        }
+        $directory = basename($parent);
+        if (!$filenameOnly && $parent !== $base && in_array($directory, $names, true)) {
+            $parent = dirname($parent);
+            $initial = mb_strtoupper(mb_substr(\Normalizer::normalize($directory, \Normalizer::FORM_D) ?: $directory, 0, 1));
+            if ($parent !== $base && basename($parent) === (preg_match('/^[A-Z0-9]$/D', $initial) ? $initial : '#')) {
+                $display['refileLayout'] = 'initial';
+                $parent = dirname($parent);
+            } else {
+                $display['refileLayout'] = 'name';
+            }
+        }
+        $dest = $this->destination($uid, $rootId, $parent, '');
+        $dest['rename'] = 'current-shelf';
+        if (isset($display['refileLayout'])) $dest['authorLayout'] = $display['refileLayout'];
+        else $display['destination'] = $dest;
+        return $dest;
+    }
+
+    public function checkCurrentAuthorDestination(string $uid, int $id, array $plan): void {
+        $item = $this->filingItem($uid, $id);
+        $proposal = $this->filenames->plan($uid, $plan['destination'], 'current-shelf', $this->filenameFields($uid, $item), basename($item['cachedPath']));
+        if ($proposal['reason'] !== null || $proposal['name'] !== basename($plan['target'])) throw new \DomainException('Destination changed');
+    }
+
     public function planByAuthor(string $uid, int $id, array $base, array &$display): array {
         $item = $this->filingItem($uid, $id);
         $display['title'] = $item['title'];
@@ -254,6 +294,7 @@ final class FilingTransfer {
                 if ($proposal['reason'] !== null) $display['renameSkipped'] = $proposal['reason'];
             }
         }
+        if ($rename === 'current-shelf' && isset($display['renameSkipped'])) throw new \DomainException('Filename convention needs review');
         $display['target'] = rtrim($d['path'], '/') . '/' . $name;
         $sameFolder = $this->path($uid, $parent) === $d['path'];
         if ($sameFolder && $sourceName === $name) throw new \DomainException('Already here');

@@ -37,8 +37,8 @@ final class AuthorController extends Controller {
             $photo = is_array($upload) && ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE ? $this->uploads->validateUpload($upload)['content'] : null;
             $remove = $this->request->getParam('remove_photo', false);
             if (!in_array($remove, [false, true, '0', '1'], true)) throw new \InvalidArgumentException('remove_photo');
-            $this->authors->update($uid, $authorId, $this->integer('revision'), $fields, $photo, $remove === true || $remove === '1');
-            return $this->authors->page($uid, $authorId);
+            $refile = $this->authors->update($uid, $authorId, $this->integer('revision'), $fields, $photo, $remove === true || $remove === '1');
+            return $this->authors->page($uid, $authorId) + ['refile'=>$refile];
         });
     }
     #[NoAdminRequired]
