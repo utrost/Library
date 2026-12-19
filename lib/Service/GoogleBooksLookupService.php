@@ -147,6 +147,7 @@ final class GoogleBooksLookupService {
             'editionId' => $id,
             'url' => 'https://books.google.com/books?id=' . rawurlencode($id),
             'fields' => $fields,
+            'authors' => $this->boundedStrings($info['authors'] ?? null, 32, 160),
             'isbn' => array_slice(array_values($this->isbns($info)), 0, 8),
             'ggkey' => $id,
             'languages' => $this->boundedStrings(isset($info['language']) ? [$info['language']] : null, 1, 16),

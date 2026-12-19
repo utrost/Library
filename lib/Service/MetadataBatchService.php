@@ -411,7 +411,16 @@ final class MetadataBatchService {
                     $original=$row['receipt']['cover']['before'];
                     $content=$original===null ? null : $this->covers()->read($uid,$job['id'],$original);
                 }
-                $this->items->updateItem($uid,$itemId,$row['receipt']['before'],$row['receipt']['afterRevision'],null,$row['receipt']['beforeSources'], 'undo', historySource: ['operationId'=>$job['id'], 'provider'=>$row['receipt']['provider']]);
+                $undoLinks = null;
+                if (isset($row['receipt']['authorUndo'])) {
+                    $current = $this->items->findItem($uid, $itemId);
+                    $series = $current['canonicalSeries'][0] ?? null;
+                    $genres = array_map('intval', array_column($current['canonicalGenres'], 'id'));
+                    $undoLinks = $row['receipt']['authorUndo'] + ['beforeSeries'=>$series ? (int)$series['id'] : null,
+                        'series'=>$series ? (int)$series['id'] : null, 'part'=>(string)($series['part'] ?? ''), 'beforePart'=>(string)($series['part'] ?? ''),
+                        'beforeGenres'=>$genres, 'genres'=>$genres];
+                }
+                $this->items->updateItem($uid,$itemId,$row['receipt']['before'],$row['receipt']['afterRevision'],$undoLinks,$row['receipt']['beforeSources'], 'undo', historySource: ['operationId'=>$job['id'], 'provider'=>$row['receipt']['provider']]);
                 if (isset($row['receipt']['cover'])) $this->restoreCover($uid,$itemId,$content,$original['mime'] ?? null,$row['receipt']['cover']['beforeSource'] ?? null,$row['receipt']['cover']['beforeUrl'] ?? '');
                 $row['status']='undone'; $row['receipt']['undoneAt']=time();
             } elseif ($action==='apply') {
@@ -594,7 +603,7 @@ final class MetadataBatchService {
         try {
             $adapter=$this->adapter($provider);
             $dispatches=$adapter->requestCount();
-            $edition=$adapter->edition($uid,$editionId);
+            $edition=$adapter instanceof OpenLibraryLookupService ? $adapter->reviewedEdition($uid,$editionId) : $adapter->edition($uid,$editionId);
             $cached=$adapter->requestCount()===$dispatches;
             return $this->transaction(function() use($uid,$job,$edition,$editionId,$cached) {
                 $stored=$this->read($uid,$job['id'],true); $row=&$stored['payload']['rows'][0];
@@ -625,6 +634,8 @@ final class MetadataBatchService {
             if ($reviewRevision !== null && !hash_equals(CurationInboxService::revision($current), $reviewRevision)) throw new MetadataConflictException('metadata_changed');
             if (!hash_equals($revision,$current['metadataRevision'])) throw new MetadataConflictException('metadata_changed');
             $allowed=array_column($this->proposals($job,$row),'key');
+            if (!empty($row['edition']['authors'])) $allowed[] = 'authors';
+            ReviewedAuthorCredits::validate($links['authors'] ?? [], in_array('authors', $approval['fields'], true) ? ($row['edition']['authors'] ?? []) : []);
             if (array_diff($approval['fields'],$allowed)) throw new \InvalidArgumentException('lookup_approval');
             $before=[]; $cover=in_array('cover',$approval['fields'],true);
             foreach ($approval['fields'] as $field) {
@@ -646,7 +657,7 @@ final class MetadataBatchService {
                     if ($actual===$expected) $before[$field]=$current[$field] ?? null;
                 }
             }
-            $after = $this->commitChanges($uid,$job,$row,$current,$draft,$before,$links,$cover);
+            $after = $this->commitChanges($uid,$job,$row,$current,$draft,$before,$links,$cover,in_array('authors',$approval['fields'],true));
             if (($approval['writeFile'] ?? false) === true) {
                 $this->queueFile($uid,$row);
             } elseif ($usePreference) {
@@ -672,7 +683,7 @@ final class MetadataBatchService {
         });
     }
 
-    private function commitChanges(string $uid,array $job,array &$row,array $current,array $changes,array $before,?array $links,bool $cover): array {
+    private function commitChanges(string $uid,array $job,array &$row,array $current,array $changes,array $before,?array $links,bool $cover,bool $reviewedCredits=false): array {
         $provider=$row['provider'] ?? $job['payload']['provider'];
         $record=$row['edition'];
         $editionId=$row['editionId'];
@@ -705,8 +716,13 @@ final class MetadataBatchService {
         $this->items->updateItem($uid,$row['id'],$changes,$current['metadataRevision'],$links,$sources, historySource: ['operationId'=>$job['id'], 'provider'=>$provider]);
         if ($cover) $this->restoreCover($uid,$row['id'],$content,$row['cover']['image']['mime'],'provider:'.$provider);
         $after=$this->items->findItem($uid,$row['id']);
-        (new ProviderHistory($this->db))->record($uid,$row['id'],$provider,$row['query'],$before || $cover ? 'catalogue_saved' : 'no_change',false,$editionId,$job['id']);
-        if (!$before && !$cover) { unset($row['receipt']); $row['status']='applied'; return $after; }
+        $authorUndo = null;
+        if ($reviewedCredits && $links !== null) {
+            $savedIds = array_map('intval', array_column($after['canonicalAuthors'], 'id'));
+            if ($savedIds !== $links['beforeAuthors']) $authorUndo = ['beforeAuthors'=>$savedIds, 'authors'=>$links['beforeAuthors']];
+        }
+        (new ProviderHistory($this->db))->record($uid,$row['id'],$provider,$row['query'],$before || $cover || $authorUndo ? 'catalogue_saved' : 'no_change',false,$editionId,$job['id']);
+        if (!$before && !$cover && !$authorUndo) { unset($row['receipt']); $row['status']='applied'; return $after; }
         $row['receipt']=['version'=>1,'provider'=>$provider,'editionId'=>$editionId,'url'=>$record['url'] ?? '',
             'appliedAt'=>time(),'expiresAt'=>time()+7776000,'before'=>$before,'beforeSources'=>array_intersect_key($current['fieldSources'] ?? [],$before),
             'after'=>array_intersect_key($after,$before),'afterRevision'=>$after['metadataRevision']];
@@ -714,6 +730,7 @@ final class MetadataBatchService {
             $source=$row['sources'][$field] ?? null;
             if ($source && $source!==$provider) $row['receipt']['sources'][$field]=['provider'=>$source,'id'=>$row['evidence'][$source]['editionId'],'url'=>$row['evidence'][$source]['edition']['url']];
         }
+        if ($authorUndo !== null) $row['receipt']['authorUndo'] = $authorUndo;
         if ($coverReceipt!==null) $row['receipt']['cover']=$coverReceipt+['afterRevision'=>$after['coverCacheRevision']];
         $row['status']='applied';
         return $after;

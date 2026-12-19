@@ -3,7 +3,12 @@ import vue from '@vitejs/plugin-vue'
 import packageInfo from './package.json'
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue({ features: {
+    // Keep Vue's full 32-bit scope ID in a shorter CSS attribute.
+    componentIdGenerator(path, source, production, hash) {
+      return Number.parseInt(hash(path + (production ? source : '')), 16).toString(36)
+    },
+  } })],
   define: {
     appName: JSON.stringify('library'),
     appVersion: JSON.stringify(packageInfo.version),
@@ -14,6 +19,8 @@ export default defineConfig({
     outDir: 'build/vue',
     emptyOutDir: false,
     sourcemap: false,
+    minify: 'terser',
+    terserOptions: { ecma: 2020, compress: { passes: 3 } },
     lib: {
       entry: 'src/main.js',
       formats: ['es'],

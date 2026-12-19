@@ -88,6 +88,7 @@ final class MetadataLookupController extends Controller {
             $adapter=$this->provider();
             $edition = $this->batches->prepareEditor($userId,$itemId,match ($adapter) { $this->loc => 'loc', $this->dnb => 'dnb', $this->googleBooks => 'googlebooks', default => 'openlibrary' },$this->text('editionId'));
             $this->audit->info('library.metadata_lookup.edition', $userId, 'view', 'item', 'success', ['target_id' => $itemId]);
+            $edition['authorMatches'] = \OCP\Server::get(\OCA\Library\Service\ReviewedAuthorCredits::class)->matches($userId, $edition['authors'] ?? []);
             return $this->response($edition);
         } catch (\InvalidArgumentException) {
             $this->audit->warning('library.metadata_lookup.edition', $userId, 'view', 'item', 'rejected', ['target_id' => $itemId, 'reason' => 'invalid_edition']);

@@ -19,6 +19,12 @@ Library is a Nextcloud-native catalogue for publication-like files that already 
 
 For the current release status, see the [roadmap](roadmap.md). The historical review sections preserve earlier design discussions.
 
+## Correct author credits and refile a book
+
+In **Find book details**, compare **Local record** and **Provider credits**. Choose a provider credit and its Library author, or select **Create author**. Use **Assignment** to add the person or replace one credit, then choose **Update preview**. **Credits after saving** shows the final order. Remove a credit there if needed. **Save selected details** commits the changes together. Comic Vine lists each creator’s supplied roles.
+
+After saving a title or publication-year change, **Rename file in current folder** previews the new filename. After saving a manual or provider author change, **Refile and rename in current shelf** previews the affected book. The same action on the Authors page covers the affected books of a rename, merge or reassignment. Review each old and proposed path, exclude any unwanted moves, and choose **Queue move**. Each book uses its current shelf’s filename convention. Library recognises existing author folders by the credited names and reports missing conventions or unavailable destinations in the preview.
+
 ## Three shelf workflows
 
 - **Find book details for this shelf** appears in an owned shelf’s actions. Confirm the shelf path and book count, then choose Library of Congress first with Google Books filling gaps, or compare the providers. Each run covers up to 1,000 books. Both providers must be enabled and Google Books requires the reader’s personal key. Strong matches can fill missing fields after approval. Open a result to inspect editions, competing values and the provider source. Return to the combined queue to apply the selected fields. File writes are optional and have separate status. Reopen the run from **Book detail lookups**.
