@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { generateUrl } from '@nextcloud/router'
 import { t } from '@nextcloud/l10n'
+import { languageText } from '../metadata-draft.js'
 import { labels, message, renameNotes } from '../filing-messages.js'
 
 const props = defineProps({ item: Object, draft: Object, selection: Object, job: Object, disabled: Boolean, requestToken: String })
@@ -30,8 +31,12 @@ const request = computed(() => {
   const d = props.draft
   return JSON.stringify({ item: props.item.id, filenameOnly: !!props.selection.filenameOnly, rename: mode.value,
     draft: { title: d.title, subtitle: d.subtitle, publicationDate: d.publicationDate, publisher: d.publisher,
-      ...(props.selection.filenameOnly ? {} : { author: d.authorLinks[0] || { name: '' } }), series: d.seriesLink?.name || '', seriesNumber: d.seriesPart,
-      ...(d.language !== undefined && d.language !== (props.item.language || '') && typeof props.item.language === 'string' ? {language:d.language} : {}),
+      ...(props.selection.filenameOnly ? {} : { author: d.authorLinks[0] || { name: '' } }),
+      ...(d.seriesLink?.name !== props.item.canonicalSeries?.[0]?.name ? {series:d.seriesLink?.name || ''} : {}),
+      ...(d.seriesPart !== String(props.item.canonicalSeries?.[0]?.part || '') ? {seriesNumber:d.seriesPart} : {}),
+      ...(d.language !== undefined && d.language !== languageText(props.item.language) ? {language:d.language.split('\n').map(s => s.trim()).filter(Boolean).join('; ')} : {}),
+      ...(d.genres && d.genres.map(row => row.id).join() !== (props.item.canonicalGenres || []).map(row => row.id).join()
+        ? {genre:d.genres.map(row => row.name).join('; ')} : {}),
     } })
 })
 watch([request, retry], ([body], _, cleanup) => {
@@ -98,7 +103,10 @@ const folder = path => path?.slice(0, path.lastIndexOf('/') + 1)
         <p v-else-if="preview?.state === 'already'">{{ t('library', 'File already matches') }}</p>
         <template v-else-if="preview?.state === 'ready'">
           <p>{{ basename(preview.source) }} → <strong>{{ basename(preview.target) }}</strong></p>
-          <p v-if="folder(preview.source) !== folder(preview.target)">{{ folder(preview.source) }} → {{ folder(preview.target) }}</p>
+          <template v-if="folder(preview.source) !== folder(preview.target)">
+            <p>{{ folder(preview.source) }} → {{ folder(preview.target) }}</p>
+            <p>{{ t('library', 'People with access to the destination folder or shelf can gain access. Source-folder access may end. Across mounts, Files links and external reading progress may change.') }}</p>
+          </template>
         </template>
         <p v-else-if="preview?.reason">{{ preview.reason === 'pattern' ? t('library', 'No usable shelf rule. Choose a filename convention for this book.') : renameNotes[preview.reason] || message(preview.reason) }}</p>
       </div>
