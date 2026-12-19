@@ -146,6 +146,15 @@ final class ItemController extends Controller {
             try {
                 $revision = (string)$this->request->getParam('metadataRevision', '');
                 if (preg_match('/^[a-f0-9]{64}$/D', $revision) !== 1) throw new MetadataConflictException('metadata_revision_required');
+                $fileApproval = $metadataAutosave ? $this->request->getParam('fileChangeApproval') : null;
+                if ($fileApproval !== null) {
+                    if (!is_string($fileApproval) || !preg_match('/^[a-f0-9]{64}$/D', $fileApproval)) throw new \InvalidArgumentException();
+                    $renameMode = $this->request->getParam('fileChangeRule');
+                    if (!in_array($renameMode, ['current-shelf','author-title-year'], true)) throw new \InvalidArgumentException();
+                    $beforeFiling = $this->itemService->findItem($user->getUID(), $itemId);
+                    if (!$beforeFiling) throw new \InvalidArgumentException();
+                    $previousNames = \OCP\Server::get(\OCA\Library\Service\FilingTransfer::class)->inlineOrigin($user->getUID(), $beforeFiling);
+                }
                 $creatorNames = null;
                 $simpleEditor = (string)$this->request->getParam('simpleEditor', '0') === '1';
                 if (!$simpleEditor && $this->request->getParam('creatorFormat') === 'lines') {
@@ -272,6 +281,14 @@ final class ItemController extends Controller {
         if ($metadataAutosave) {
             $saved = $this->itemService->findItem($user->getUID(), $itemId);
             $payload = ['saved' => true, 'reviewRevision' => $savedReviewRevision, 'metadataRevision' => $saved['metadataRevision'] ?? null];
+            if ($fileApproval !== null) {
+                try {
+                    $sameAuthors = array_column($beforeFiling['canonicalAuthors'] ?? [], 'id') === array_column($saved['canonicalAuthors'] ?? [], 'id');
+                    $payload['filingJob'] = \OCP\Server::get(\OCA\Library\Service\FilingJobs::class)->queueInline($user->getUID(), $itemId, $previousNames, $sameAuthors, $renameMode, $fileApproval);
+                } catch (\Throwable $e) {
+                    $payload['filingError'] = true;
+                }
+            }
             if ($queueFileSync) $payload['fileSyncStatus'] = $fileSyncStatus;
             return new JSONResponse($payload, 200, [
                 'Cache-Control' => 'private, no-store',

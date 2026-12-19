@@ -1,5 +1,12 @@
 {
     "translations": {
+        "Also rename the file": "Datei ebenfalls umbenennen",
+        "Also update the folder and filename": "Ordner und Dateinamen ebenfalls aktualisieren",
+        "Use shelf rule": "Regel des Regals verwenden",
+        "File already matches": "Dateiname und Ordner stimmen bereits überein",
+        "No usable shelf rule. Choose a filename convention for this book.": "Keine anwendbare Regalregel. Wähle ein Dateinamensschema für dieses Buch.",
+        "Book details saved. The file change could not be queued.": "Buchdetails gespeichert. Die Dateiänderung konnte nicht eingereiht werden.",
+        "Save and queue file change": "Speichern und Dateiänderung einreihen",
         "Author credits are temporarily unavailable.": "Angaben zu Mitwirkenden sind vorübergehend nicht verfügbar.",
         "Rename file in current folder": "Datei im aktuellen Ordner umbenennen",
         "Provider credits": "Mitwirkende laut Anbieter",
