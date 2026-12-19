@@ -102,3 +102,35 @@ it('undoes eligible batch receipts and reports a later edit without hiding resto
   expect(document.activeElement).toBe(results.element)
   expect(changed).toHaveBeenCalledOnce()
 })
+
+it('links one file sync for all chunks of a bulk approval', async () => {
+  window.history.replaceState({}, '', '/apps/library/?metadataLookup=1')
+  const id = 'a'.repeat(32), syncRun = 'b'.repeat(32)
+  const rows = Array.from({ length: 11 }, (_, i) => ({
+    id: i + 1, title: 'Book ' + i, provider: 'loc', status: 'ready', reviewVersion: 1,
+    selected: ['publisher'], fileEligible: true, edition: { fields: { publisher: 'Press' } }, results: [], proposals: [],
+  }))
+  const job = { id, status: 'review', provider: 'loc', fields: ['publisher'], rows }
+  const chunks = []
+  const respond = data => ({ ok: true, json: async () => structuredClone(data) })
+  vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+    if (url.endsWith('/apply')) {
+      const body = JSON.parse(init.body)
+      chunks.push(body)
+      for (const { id } of body.rows) Object.assign(rows[id - 1], { status: 'applied', receipt: { syncRun, before: {}, after: {} } })
+      return respond({ job, outcomes: body.rows.map(({ id }) => ({ id, status: 'applied' })) })
+    }
+    return respond(url.endsWith(id) ? job : { options: { providers: [], limit: 50 }, jobs: [job] })
+  }))
+  const wrapper = mount(MetadataBatchLookup, { props: { requestToken: 'fixture' } })
+  await flushPromises()
+  await wrapper.get('li button').trigger('click'); await flushPromises()
+  await wrapper.findAll('label').find(el => el.text().includes('Also write approved')).get('input').setValue(true)
+  await wrapper.findAll('button').find(el => el.text().includes('Apply selected fields in 11 books')).trigger('click')
+  await flushPromises()
+  expect(chunks.map(chunk => chunk.rows.length)).toEqual([10, 1])
+  expect(chunks[0].approvalGroup).toMatch(/^[a-f0-9]{32}$/)
+  expect(chunks[1]).toMatchObject({ approvalGroup: chunks[0].approvalGroup, writeFiles: true })
+  expect(wrapper.findAll('a[href*="fileSyncRun"]')).toHaveLength(1)
+  expect(wrapper.get('a[href*="fileSyncRun"]').text()).toContain('11 books')
+})

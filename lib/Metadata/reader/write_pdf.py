@@ -117,8 +117,11 @@ def update(doc, patch):
     records = data.setdefault("provider_records", [])
     if not isinstance(records, list):
         raise ValueError("complex_metadata")
-    if patch["record"] not in records:
-        records.append(patch["record"])
+    before["provider_records"] = [json.dumps(record, ensure_ascii=False) for record in records]
+    for record in [patch["record"], *patch.get("additionalRecords", [])]:
+        if record not in records:
+            records.append(record)
+    after["provider_records"] = [json.dumps(record, ensure_ascii=False) for record in records]
     while bib.firstChild:
         bib.removeChild(bib.firstChild)
     bib.appendChild(doc.createTextNode(json.dumps(data, ensure_ascii=False)))
@@ -145,6 +148,8 @@ def write(path, patch):
     info = reader.metadata or {}
     if "title" in before and before["title"] and info.get("/Title") not in (None, before["title"][0]):
         raise ValueError("complex_metadata")
+    if patch.get("inspect"):
+        return {"entry": "Document XMP", "before": before, "after": after, "modified": before != after}
     writer = PdfWriter(path, incremental=True, strict=True)
     # pypdf can omit the previous cross-reference stream from its cloned
     # object list. Reserve its number before allocating another object.

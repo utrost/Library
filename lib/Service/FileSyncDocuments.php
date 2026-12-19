@@ -19,12 +19,16 @@ final class FileSyncDocuments {
         return match($format) {'pdf'=>self::PDF_LIMIT+self::PDF_GROWTH,'cbr','cbz','epub'=>EpubMetadataWriter::MAX_BYTES,'opf'=>2097152,default=>throw new \DomainException('unsupported_format')};
     }
 
-    private function layout(string $uid,int $id,bool $subjectOnly=false): array {
+    private function layout(string $uid,int $id,bool $subjectOnly=false,bool $primaryOnly=false): array {
         $item=$this->access->require($uid,$id);
         $book=$this->writer->writableFile($uid,(int)$item['fileId']);
         $format=strtolower(pathinfo($book->getName(),PATHINFO_EXTENSION));
         if ($format === 'rar' && ($item['publicationType'] ?? '') === 'comic') $format = 'cbr';
         if (!in_array($format,['pdf','epub','cbz','cbr'],true)) throw new \DomainException('unsupported_format');
+        if ($primaryOnly) {
+            if (!in_array($format, ['epub','pdf'], true) || $book->getSize() > EpubMetadataWriter::MAX_BYTES) throw new \DomainException('unsupported_format');
+            return [$item, [$format=>$book], $book->getName()];
+        }
         $comicSidecarOnly = $subjectOnly && in_array($format, ['cbz', 'cbr'], true);
         if (!$comicSidecarOnly && $book->getSize()>$this->limit($format)) throw new \LengthException('file_limit');
         $files=[$format=>$book];
@@ -168,7 +172,27 @@ final class FileSyncDocuments {
         return ['status'=>$status]+$result;
     }
 
-    private function stage(string $uid,int $id,array $item,File $file,string $format,array $values,?string $receipt,?array $expected,?string $run,?array $baseline,?array $roles,FileWriteOperation $operation): array {
+    public function inspectProvider(string $uid, int $id, array $row): array {
+        [$item,$files,$name] = $this->layout($uid,$id,false,true);
+        $format = array_key_first($files);
+        $file = $files[$format];
+        $source = $row['providerSource'];
+        if ($item['metadataRevision'] !== $row['revision']) throw new \DomainException('metadata_changed');
+        $home = \OCP\Server::get(\OCP\Files\IRootFolder::class)->getUserFolder($uid);
+        $expectedPath = $home->getPath().'/'.ltrim($source['path'],'/');
+        if ($file->getId() !== $source['id'] || $file->getEtag() !== $source['etag'] || $file->getMTime() !== $source['mtime']
+            || $file->getSize() !== $source['size'] || $file->getPath() !== $expectedPath) throw new \DomainException('source_changed');
+        $values = array_intersect_key($this->epub->proposed($item), $row['providerPatch']['values']);
+        $part = $this->stage($uid,$id,$item,$file,$format,$values,null,null,null,null,null,FileWriteOperation::Metadata,$row['providerPatch']);
+        if ($part['path'] !== $expectedPath || $part['etag'] !== $source['etag'] || $part['size'] !== $source['size']
+            || $file->getEtag() !== $source['etag']) throw new \DomainException('source_changed');
+        $changed = $part['review']['before'] !== $part['review']['after'];
+        $part['comparison'] = $changed ? 'ready' : 'unchanged';
+        return ['name'=>$name, 'primaryId'=>$source['id'], 'values'=>$values, 'destinations'=>[$format=>$part],
+            'bytes'=>$changed ? $part['size'] : 0, 'stagingBytes'=>$changed ? 3*$part['size']+self::PDF_GROWTH : 0];
+    }
+
+    private function stage(string $uid,int $id,array $item,File $file,string $format,array $values,?string $receipt,?array $expected,?string $run,?array $baseline,?array $roles,FileWriteOperation $operation,?array $providerPatch=null): array {
         $source=$this->temps->getTemporaryFile('.'.$format);
         $target=$receipt===null && $format!=='cbr' ? $source : $this->temps->getTemporaryFile('.'.$format);
         try {
@@ -195,8 +219,8 @@ final class FileSyncDocuments {
             $fields=array_keys($values);
             $review=$rarReview ?? match($format) {
                 'cbz','cbr'=>ComicInfoWriter::prepare($target, $values, $receipt === null, $baseline, $roles),
-                'pdf'=>PdfMetadataWriter::prepare($target,['catalogue'=>true,'inspect'=>$receipt===null,'values'=>$values,'classifications'=>[]]),
-                'epub'=>$this->epub->prepare($target,$item,$fields),
+                'pdf'=>PdfMetadataWriter::prepare($target,$providerPatch !== null ? $providerPatch + ['inspect'=>$receipt===null] : ['catalogue'=>true,'inspect'=>$receipt===null,'values'=>$values,'classifications'=>[]]),
+                'epub'=>$this->epub->prepare($target,$item,$providerPatch === null ? $fields : array_keys($providerPatch['values']),$providerPatch),
                 'opf'=>$this->epub->prepareSidecar($target,$item,$fields)
             };
             $part=['fileId'=>(int)$file->getId(),'path'=>$file->getPath(),'name'=>$file->getName(),'etag'=>$etag,'size'=>$size,'hash'=>$hash,'review'=>$review];
@@ -222,7 +246,7 @@ final class FileSyncDocuments {
             return;
         }
         $comicSidecarOnly = $row['comicSidecarOnly'] ?? false;
-        [$item,$files]=$this->layout($uid,$id,$comicSidecarOnly);
+        [$item,$files]=$this->layout($uid,$id,$comicSidecarOnly,isset($row['providerPatch']));
         if (array_keys($files)!==array_keys($row['destinations']) || (int)$item['fileId']!==$row['primaryId']) throw new \DomainException('source_changed');
         if (!$restore && ($row['revision']!==$item['metadataRevision'] || array_intersect_key($this->epub->proposed($item),$row['values'])!==$row['values'])) throw new \DomainException('metadata_changed');
         // RC2 approvals cover the complete group. RC3 keeps an explicit subset for conflicting rows.
@@ -240,7 +264,7 @@ final class FileSyncDocuments {
             $key=$this->receipt($run,$id,$format);
             $job=$this->writer->syncReceipt($uid,$key);
             $expected['catalogueEventId'] = $row['catalogueEventId'] ?? null;
-            if (!$job && !$restore) $this->stage($uid,$id,$item,$file,$format,$row['values'],$key,$expected,$run,$row['editBaseline']['authors'] ?? null,$row['creditRoles'] ?? null,FileWriteOperation::fromDestination($format,$expected));
+            if (!$job && !$restore) $this->stage($uid,$id,$item,$file,$format,$row['values'],$key,$expected,$run,$row['editBaseline']['authors'] ?? null,$row['creditRoles'] ?? null,FileWriteOperation::fromDestination($format,$expected),$row['providerPatch'] ?? null);
             if ($restore && !$job) throw new \DomainException('backup_unavailable');
             if ($job && $job['status']==='applied') $this->verifyHash($uid,$expected,$format,$job['data']['targetHash']);
             $receipts[$format]=$key;
@@ -249,7 +273,7 @@ final class FileSyncDocuments {
             $destination=['format'=>$format,'name'=>$row['destinations'][$format]['name']];
             $job=$this->writer->syncReceipt($uid,$key);
             if ($restore && in_array($job['status'],['preview','rolled_back'],true)) continue;
-            [, $current]=$this->layout($uid,$id,$comicSidecarOnly);
+            [, $current]=$this->layout($uid,$id,$comicSidecarOnly,isset($row['providerPatch']));
             if (array_map(static fn(File $f)=>[$f->getId(),$f->getPath()],$current)!==array_map(static fn(File $f)=>[$f->getId(),$f->getPath()],$files)) throw new \DomainException('source_changed');
             $out=$this->writer->apply($uid,$key,$restore,true);
             if ($out['status']!==($restore?'restored':'applied')) throw new \DomainException('recovery_required');
