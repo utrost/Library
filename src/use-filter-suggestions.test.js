@@ -46,7 +46,11 @@ it('ignores late successes and failures when searches are replaced or cleared', 
   await vi.advanceTimersByTimeAsync(0)
   expect(options.value).toEqual(['current'])
   expect(status).toEqual({ loading: false, error: '' })
+  input.value = 'fourth'
+  await vi.advanceTimersByTimeAsync(200)
   input.value = ''
+  expect(requests[3].signal.aborted).toBe(true)
+  requests[3].resolve(['cleared'])
   requests[1].resolve(['stale'])
   await vi.advanceTimersByTimeAsync(0)
   expect(options.value).toEqual([])
