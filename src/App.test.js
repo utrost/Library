@@ -2349,7 +2349,7 @@ describe('Library catalogue Vue app', () => {
       return new Promise((_resolve, reject) => { rejectRequest = reject })
     })
     const wrapper = mount(App, { props: { state: { ...state, catalogueEndpointUrl: '/apps/library/catalogue' } } })
-    const form = wrapper.find('form.library-sidebar-filters')
+    const form = wrapper.find('.library-catalogue-search')
     const nativeSubmit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {})
 
     await form.trigger('submit')
