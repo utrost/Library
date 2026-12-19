@@ -17,6 +17,32 @@ function advance(...args: string[]) {
     'php', '/tmp/library-subject-discovery.php', ...args], { encoding: 'utf8', timeout: 120_000 })
 }
 
+test('keyboard subject suggestions respect the shared catalogue', { tag: '@dedicated-fixture' }, async ({ page }) => {
+  const { grant, second, hidden: privateBook } = fixture()
+  await login(page, 'library-subject-recipient', 'Disposable-subject-recipient-2026')
+  await page.goto('/apps/library/?share=' + grant)
+  const input = page.locator('#library-subject-search')
+  const options = page.locator('#library-subject-suggestions').getByRole('option')
+  const hidden = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    return url.pathname.endsWith('/subject-suggestions') && url.searchParams.get('subjectSearch') === 'Outside'
+  })
+  await input.fill('Outside')
+  const response = await hidden
+  expect(response.ok()).toBe(true)
+  expect(new URL(response.url()).searchParams.get('share')).toBe(String(grant))
+  expect((await response.json()).subjects).toEqual([])
+  await input.fill('Chemi')
+  await expect(options).toHaveText(['Chemistry'])
+  await input.press('ArrowDown')
+  await input.press('Enter')
+  await expect(page).toHaveURL(url => url.searchParams.get('subject') === 'Chemistry' && url.searchParams.get('share') === String(grant))
+  const bookIds = () => page.locator('.library-cover-title-button').evaluateAll(links =>
+    links.map(link => new URL((link as HTMLAnchorElement).href).searchParams.get('details')))
+  await expect.poll(bookIds).toContain(String(second))
+  expect(await bookIds()).not.toContain(String(privateBook))
+})
+
 test('existing subjects, combined filters and broader topics follow the catalogue and share permissions', { tag: '@dedicated-fixture' }, async ({ page, browser }) => {
   const data = fixture()
   await login(page)

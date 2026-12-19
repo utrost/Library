@@ -76,7 +76,6 @@ def test_folder_combobox_keeps_plain_get_folder_field_and_remote_contract():
     assert 'name="folderSearch"' in app
     assert 'role="combobox"' in app
     assert 'input type="hidden" name="folder" :value="activeFilters.folder"' in app
-    assert "query.length < 3" in app
-    assert "fetchFolderSuggestions" in app
+    assert "folder: catalogueFacet('folder', 3, 'folders')" in app
     assert "selectFolderSuggestion" in app
     assert "params.delete('folderSearch')" in app

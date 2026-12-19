@@ -1,4 +1,5 @@
 <script setup>
+import { useFilterSuggestions } from './use-filter-suggestions.js'
 import { useEditedFileSync } from './edited-file-sync.js'
 import { useFolderScan } from './folder-scan.js'
 import { fileSaveFeedback } from './file-save-feedback.js'
@@ -310,8 +311,6 @@ for (const key of Object.keys(reviewFilterValues)) {
   if (key === 'status') continue
   if (!isCanonicalReviewFilter(key, activeFilters[key])) activeFilters[key] = ''
 }
-const suggestionStatus = reactive({publication: { loading: false, error: '' }, publisher: { loading: false, error: '' }, creator: { loading: false, error: '' }, folder: { loading: false, error: '' }, subject: { loading: false, error: '' }, classification: { loading: false, error: '' }, tag: { loading: false, error: '' }, year: { loading: false, error: '' }})
-const publicationSearch = ref(activeFilters.publication)
 const quickSearch = ref(activeFilters.q)
 const quickScope = ref(activeFilters.searchScope)
 const titleSuggestions = ref([])
@@ -396,171 +395,41 @@ watch(() => activeFilters.genreId, async id => {
     if (activeFilters.genreId === id) genreSelectedName.value = data.selectedGenre?.display_name || ''
   } catch { /* The legacy filter is still applied by its identifier. */ }
 }, { immediate: true })
-const publicationSearchFocused = ref(false)
-const remotePublicationSuggestions = ref(null)
-const publicationSuggestions = computed(() => {
-  const query = publicationSearch.value.trim().toLocaleLowerCase()
-  if (query.length < 3 || suggestionStatus.publication.loading || suggestionStatus.publication.error) return []
-  const candidates = remotePublicationSuggestions.value || []
-  return candidates.filter((publication) => query === '' || publication.toLocaleLowerCase().includes(query)).slice(0, PUBLICATION_SUGGESTION_LIMIT)
-})
-watch(() => activeFilters.publication, (publication) => { publicationSearch.value = publication || '' })
-watch(() => activeFilters.q, (query) => { quickSearch.value = query || '' })
-let publicationSuggestionTimer = null
-let publicationSuggestionController = null
-let publicationSuggestionGeneration = 0
-watch(publicationSearch, (value) => {
-  window.clearTimeout(publicationSuggestionTimer)
-  publicationSuggestionController?.abort()
-  publicationSuggestionController = null
-  remotePublicationSuggestions.value = null
-  const query = String(value || '').trim()
-  const generation = ++publicationSuggestionGeneration
-  suggestionStatus.publication.error = ''
-  suggestionStatus.publication.loading = query.length >= 3
-  if (query.length < 3) return
-  publicationSuggestionTimer = window.setTimeout(() => { void fetchPublicationSuggestions(query, generation) }, 200)
-})
-const publisherSearch = ref(activeFilters.publisher)
-const publisherSearchFocused = ref(false)
-const remotePublisherSuggestions = ref(null)
-const publisherSuggestions = computed(() => remotePublisherSuggestions.value || [])
-watch(() => activeFilters.publisher, (publisher) => { publisherSearch.value = publisher || '' })
-let publisherSuggestionTimer = null
-let publisherSuggestionController = null
-let publisherSuggestionGeneration = 0
-watch(publisherSearch, (value) => {
-  window.clearTimeout(publisherSuggestionTimer)
-  publisherSuggestionController?.abort()
-  publisherSuggestionController = null
-  remotePublisherSuggestions.value = null
-  const query = String(value || '').trim()
-  const generation = ++publisherSuggestionGeneration
-  suggestionStatus.publisher.error = ''
-  suggestionStatus.publisher.loading = query.length >= 3
-  if (query.length < 3) return
-  publisherSuggestionTimer = window.setTimeout(() => { void fetchPublisherSuggestions(query, generation) }, 200)
-})
-const creatorSearch = ref(activeFilters.creator)
-const creatorSearchFocused = ref(false)
-const remoteCreatorSuggestions = ref(null)
-const creatorSuggestions = computed(() => remoteCreatorSuggestions.value || [])
-watch(() => activeFilters.creator, (creator) => { creatorSearch.value = creator || '' })
-let creatorSuggestionTimer = null
-let creatorSuggestionController = null
-let creatorSuggestionGeneration = 0
-watch(creatorSearch, (value) => {
-  window.clearTimeout(creatorSuggestionTimer)
-  creatorSuggestionController?.abort()
-  creatorSuggestionController = null
-  remoteCreatorSuggestions.value = null
-  const query = String(value || '').trim()
-  const generation = ++creatorSuggestionGeneration
-  suggestionStatus.creator.error = ''
-  suggestionStatus.creator.loading = query.length >= 3
-  if (query.length < 3) return
-  creatorSuggestionTimer = window.setTimeout(() => { void fetchCreatorSuggestions(query, generation) }, 200)
-})
-const folderSearch = ref(activeFilters.folder)
-const folderSearchFocused = ref(false)
-const remoteFolderSuggestions = ref(null)
-const folderSuggestions = computed(() => remoteFolderSuggestions.value || [])
-watch(() => activeFilters.folder, (folder) => { folderSearch.value = folder || '' })
-let folderSuggestionTimer = null
-let folderSuggestionController = null
-let folderSuggestionGeneration = 0
-watch(folderSearch, (value) => {
-  window.clearTimeout(folderSuggestionTimer)
-  folderSuggestionController?.abort()
-  folderSuggestionController = null
-  remoteFolderSuggestions.value = null
-  const query = String(value || '').trim()
-  const generation = ++folderSuggestionGeneration
-  suggestionStatus.folder.error = ''
-  suggestionStatus.folder.loading = query.length >= 3
-  if (query.length < 3) return
-  folderSuggestionTimer = window.setTimeout(() => { void fetchFolderSuggestions(query, generation) }, 200)
-})
-const subjectSearch = ref(activeFilters.subject)
-const subjectSearchFocused = ref(false)
-const remoteSubjectSuggestions = ref(null)
-const subjectSuggestions = computed(() => remoteSubjectSuggestions.value || [])
-watch(() => activeFilters.subject, (subject) => { subjectSearch.value = subject || '' })
-let subjectSuggestionTimer = null
-let subjectSuggestionController = null
-let subjectSuggestionGeneration = 0
-watch(subjectSearch, (value) => {
-  window.clearTimeout(subjectSuggestionTimer)
-  subjectSuggestionController?.abort()
-  subjectSuggestionController = null
-  remoteSubjectSuggestions.value = null
-  const query = String(value || '').trim()
-  const generation = ++subjectSuggestionGeneration
-  suggestionStatus.subject.error = ''
-  suggestionStatus.subject.loading = query.length >= 3
-  if (query.length < 3) return
-  subjectSuggestionTimer = window.setTimeout(() => { void fetchSubjectSuggestions(query, generation) }, 200)
-})
-const classificationSearch = ref(activeFilters.classification)
-const classificationSearchFocused = ref(false)
-const remoteClassificationSuggestions = ref(null)
-const classificationSuggestions = computed(() => remoteClassificationSuggestions.value || [])
-watch(() => activeFilters.classification, (classification) => { classificationSearch.value = classification || '' })
-let classificationSuggestionTimer = null
-let classificationSuggestionController = null
-let classificationSuggestionGeneration = 0
-watch(classificationSearch, (value) => {
-  window.clearTimeout(classificationSuggestionTimer)
-  classificationSuggestionController?.abort()
-  classificationSuggestionController = null
-  remoteClassificationSuggestions.value = null
-  const query = String(value || '').trim()
-  const generation = ++classificationSuggestionGeneration
-  suggestionStatus.classification.error = ''
-  suggestionStatus.classification.loading = query.length >= 3
-  if (query.length < 3) return
-  classificationSuggestionTimer = window.setTimeout(() => { void fetchClassificationSuggestions(query, generation) }, 200)
-})
-const tagSearch = ref(activeFilters.tag)
-const tagSearchFocused = ref(false)
-const remoteTagSuggestions = ref(null)
-const tagSuggestions = computed(() => remoteTagSuggestions.value || [])
-watch(() => activeFilters.tag, (tag) => { tagSearch.value = tag || '' })
-let tagSuggestionTimer = null
-let tagSuggestionController = null
-let tagSuggestionGeneration = 0
-watch(tagSearch, (value) => {
-  window.clearTimeout(tagSuggestionTimer)
-  tagSuggestionController?.abort()
-  tagSuggestionController = null
-  remoteTagSuggestions.value = null
-  const query = String(value || '').trim()
-  const generation = ++tagSuggestionGeneration
-  suggestionStatus.tag.error = ''
-  suggestionStatus.tag.loading = query.length >= 2
-  if (query.length < 2) return
-  tagSuggestionTimer = window.setTimeout(() => { void fetchTagSuggestions(query, generation) }, 200)
-})
-const yearSearch = ref(activeFilters.year)
-const yearSearchFocused = ref(false)
-const remoteYearSuggestions = ref(null)
-const yearSuggestions = computed(() => remoteYearSuggestions.value || [])
-watch(() => activeFilters.year, (year) => { yearSearch.value = year || '' })
-let yearSuggestionTimer = null
-let yearSuggestionController = null
-let yearSuggestionGeneration = 0
-watch(yearSearch, (value) => {
-  window.clearTimeout(yearSuggestionTimer)
-  yearSuggestionController?.abort()
-  yearSuggestionController = null
-  remoteYearSuggestions.value = null
-  const query = String(value || '').trim()
-  const generation = ++yearSuggestionGeneration
-  suggestionStatus.year.error = ''
-  suggestionStatus.year.loading = query.length >= 2
-  if (query.length < 2) return
-  yearSuggestionTimer = window.setTimeout(() => { void fetchYearSuggestions(query, generation) }, 200)
-})
+function catalogueFacet(facet, minimum, payloadKey) {
+  const input = ref(activeFilters[facet] || '')
+  watch(() => activeFilters[facet], value => { input.value = value || '' })
+  const { options, status, clear, retry } = useFilterSuggestions(
+    input, () => [catalogueState.sharedCatalogue, activeFilters.share, activeFilters.sharedFolder].join('|'),
+    minimum, async (query, signal) => {
+      const payload = await fetchFacetSuggestions(facet, query, signal)
+      const values = Array.isArray(payload[payloadKey]) ? payload[payloadKey] : []
+      if (facet !== 'publication') return values
+      const term = query.toLocaleLowerCase()
+      return values.filter(value => value.toLocaleLowerCase().includes(term)).slice(0, PUBLICATION_SUGGESTION_LIMIT)
+    }, () => t('library', 'Could not load suggestions. Try again.'),
+  )
+  return { input, focused: ref(false), options, status, clear, retry }
+}
+const facets = {
+  publication: catalogueFacet('publication', 3, 'publications'),
+  publisher: catalogueFacet('publisher', 3, 'publishers'),
+  creator: catalogueFacet('creator', 3, 'creators'),
+  folder: catalogueFacet('folder', 3, 'folders'),
+  subject: catalogueFacet('subject', 3, 'subjects'),
+  classification: catalogueFacet('classification', 3, 'classifications'),
+  tag: catalogueFacet('tag', 2, 'tags'),
+  year: catalogueFacet('year', 2, 'years'),
+}
+const { input: publicationSearch, focused: publicationSearchFocused, options: publicationSuggestions } = facets.publication
+const { input: publisherSearch, focused: publisherSearchFocused, options: publisherSuggestions } = facets.publisher
+const { input: creatorSearch, focused: creatorSearchFocused, options: creatorSuggestions } = facets.creator
+const { input: folderSearch, focused: folderSearchFocused, options: folderSuggestions } = facets.folder
+const { input: subjectSearch, focused: subjectSearchFocused, options: subjectSuggestions } = facets.subject
+const { input: classificationSearch, focused: classificationSearchFocused, options: classificationSuggestions } = facets.classification
+const { input: tagSearch, focused: tagSearchFocused, options: tagSuggestions } = facets.tag
+const { input: yearSearch, focused: yearSearchFocused, options: yearSuggestions } = facets.year
+const suggestionStatus = Object.fromEntries(Object.entries(facets).map(([name, facet]) => [name, facet.status]))
+watch(() => activeFilters.q, query => { quickSearch.value = query || '' })
 const activeFilterDefaults = Object.fromEntries(Object.keys(activeFilters).map((key) => [key, key === 'sort' ? 'title' : (key === 'view' ? 'compact' : '')]))
 const libraryPathMarker = '/apps/library'
 const markerIndex = window.location.pathname.indexOf(libraryPathMarker)
@@ -693,14 +562,6 @@ const metadataSidecarManifestUrl = computed(() => catalogueState.metadataSidecar
 const metadataSidecarBundleUrl = computed(() => catalogueState.metadataSidecarBundleUrl || '')
 const catalogueEndpointUrl = computed(() => catalogueState.catalogueEndpointUrl || '/apps/library/catalogue')
 const shelfChildrenUrl = computed(() => catalogueState.shelfChildrenUrl || '/apps/library/shelves/children')
-const publicationSuggestionsUrl = computed(() => catalogueState.publicationSuggestionsUrl || '/apps/library/catalogue/publication-suggestions')
-const creatorSuggestionsUrl = computed(() => catalogueState.creatorSuggestionsUrl || '/apps/library/catalogue/creator-suggestions')
-const publisherSuggestionsUrl = computed(() => catalogueState.publisherSuggestionsUrl || '/apps/library/catalogue/publisher-suggestions')
-const subjectSuggestionsUrl = computed(() => catalogueState.subjectSuggestionsUrl || '/apps/library/catalogue/subject-suggestions')
-const classificationSuggestionsUrl = computed(() => catalogueState.classificationSuggestionsUrl || '/apps/library/catalogue/classification-suggestions')
-const tagSuggestionsUrl = computed(() => catalogueState.tagSuggestionsUrl || '/apps/library/catalogue/tag-suggestions')
-const folderSuggestionsUrl = computed(() => catalogueState.folderSuggestionsUrl || '/apps/library/catalogue/folder-suggestions')
-const yearSuggestionsUrl = computed(() => catalogueState.yearSuggestionsUrl || '/apps/library/catalogue/year-suggestions')
 const itemSidebarUrlTemplate = computed(() => catalogueState.itemSidebarUrlTemplate || `${webroot}/apps/library/items/__ITEM_ID__/sidebar`)
 const batchTagUrl = computed(() => catalogueState.batchTagUrl || '/apps/library/bulk/tags')
 const batchTagRemoveUrl = computed(() => catalogueState.batchTagRemoveUrl || '/apps/library/bulk/tags/remove')
@@ -1928,92 +1789,17 @@ function buildFilterParams(form) {
   return params
 }
 
-async function fetchFacetSuggestions(facet, query, generation) {
-  suggestionStatus[facet].error = ''
-  suggestionStatus[facet].loading = true
+async function fetchFacetSuggestions(facet, query, signal) {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(activeFilters)) {
     const normalized = String(value || '').trim()
     if (key !== facet && normalized !== '' && !(key === 'sort' && isDefaultCatalogueSort(normalized)) && !(key === 'view' && normalized === 'compact')) params.set(key, normalized)
   }
   params.set(`${facet}Search`, query)
-  const controller = new AbortController()
-  if (facet === 'creator') creatorSuggestionController = controller
-  else if (facet === 'publisher') publisherSuggestionController = controller
-  else if (facet === 'subject') subjectSuggestionController = controller
-  else if (facet === 'classification') classificationSuggestionController = controller
-  else if (facet === 'tag') tagSuggestionController = controller
-  else if (facet === 'folder') folderSuggestionController = controller
-  else yearSuggestionController = controller
-  const url = facet === 'creator' ? creatorSuggestionsUrl.value : (facet === 'publisher' ? publisherSuggestionsUrl.value : (facet === 'subject' ? subjectSuggestionsUrl.value : (facet === 'classification' ? classificationSuggestionsUrl.value : (facet === 'tag' ? tagSuggestionsUrl.value : (facet === 'folder' ? folderSuggestionsUrl.value : yearSuggestionsUrl.value)))))
-  try {
-    const response = await fetch(`${url}?${params}`, { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal: controller.signal })
-    if (!response.ok) throw new Error(`${facet} suggestions request failed: ${response.status}`)
-    const payload = await response.json()
-    const currentGeneration = facet === 'creator' ? creatorSuggestionGeneration : (facet === 'publisher' ? publisherSuggestionGeneration : (facet === 'subject' ? subjectSuggestionGeneration : (facet === 'classification' ? classificationSuggestionGeneration : (facet === 'tag' ? tagSuggestionGeneration : (facet === 'folder' ? folderSuggestionGeneration : yearSuggestionGeneration)))))
-    const currentSearch = facet === 'creator' ? creatorSearch.value : (facet === 'publisher' ? publisherSearch.value : (facet === 'subject' ? subjectSearch.value : (facet === 'classification' ? classificationSearch.value : (facet === 'tag' ? tagSearch.value : (facet === 'folder' ? folderSearch.value : yearSearch.value)))))
-    if (generation === currentGeneration && currentSearch.trim() === query) {
-      if (facet === 'creator') remoteCreatorSuggestions.value = Array.isArray(payload.creators) ? payload.creators : []
-      else if (facet === 'publisher') remotePublisherSuggestions.value = Array.isArray(payload.publishers) ? payload.publishers : []
-      else if (facet === 'subject') remoteSubjectSuggestions.value = Array.isArray(payload.subjects) ? payload.subjects : []
-      else if (facet === 'classification') remoteClassificationSuggestions.value = Array.isArray(payload.classifications) ? payload.classifications : []
-      else if (facet === 'tag') remoteTagSuggestions.value = Array.isArray(payload.tags) ? payload.tags : []
-      else if (facet === 'folder') remoteFolderSuggestions.value = Array.isArray(payload.folders) ? payload.folders : []
-      else remoteYearSuggestions.value = Array.isArray(payload.years) ? payload.years : []
-    }
-  } catch (error) {
-    if (error?.name !== 'AbortError') {
-      if (generation === facetGeneration(facet)) suggestionStatus[facet].error = t('library', 'Could not load suggestions. Try again.')
-      if (facet === 'creator' && generation === creatorSuggestionGeneration) remoteCreatorSuggestions.value = null
-      if (facet === 'publisher' && generation === publisherSuggestionGeneration) remotePublisherSuggestions.value = null
-      if (facet === 'subject' && generation === subjectSuggestionGeneration) remoteSubjectSuggestions.value = null
-      if (facet === 'classification' && generation === classificationSuggestionGeneration) remoteClassificationSuggestions.value = null
-      if (facet === 'tag' && generation === tagSuggestionGeneration) remoteTagSuggestions.value = null
-      if (facet === 'folder' && generation === folderSuggestionGeneration) remoteFolderSuggestions.value = null
-      if (facet === 'year' && generation === yearSuggestionGeneration) remoteYearSuggestions.value = null
-    }
-  } finally {
-    if (generation === facetGeneration(facet)) suggestionStatus[facet].loading = false
-  }
-}
-
-function fetchCreatorSuggestions(query, generation) { return fetchFacetSuggestions('creator', query, generation) }
-function fetchPublisherSuggestions(query, generation) { return fetchFacetSuggestions('publisher', query, generation) }
-function fetchSubjectSuggestions(query, generation) { return fetchFacetSuggestions('subject', query, generation) }
-function fetchClassificationSuggestions(query, generation) { return fetchFacetSuggestions('classification', query, generation) }
-function fetchTagSuggestions(query, generation) { return fetchFacetSuggestions('tag', query, generation) }
-function fetchFolderSuggestions(query, generation) { return fetchFacetSuggestions('folder', query, generation) }
-function fetchYearSuggestions(query, generation) { return fetchFacetSuggestions('year', query, generation) }
-
-async function fetchPublicationSuggestions(query, generation) {
-  suggestionStatus.publication.error = ''
-  suggestionStatus.publication.loading = true
-  const params = new URLSearchParams()
-  for (const [key, value] of Object.entries(activeFilters)) {
-    const normalized = String(value || '').trim()
-    if (key !== 'publication' && normalized !== '' && !(key === 'sort' && isDefaultCatalogueSort(normalized)) && !(key === 'view' && normalized === 'compact')) {
-      params.set(key, normalized)
-    }
-  }
-  params.set('publicationSearch', query)
-  const controller = new AbortController()
-  publicationSuggestionController = controller
-  try {
-    const response = await fetch(`${publicationSuggestionsUrl.value}?${params}`, {
-      headers: { Accept: 'application/json' },
-      credentials: 'same-origin',
-      signal: controller.signal,
-    })
-    if (!response.ok) throw new Error(`Publication suggestions request failed: ${response.status}`)
-    const payload = await response.json()
-    if (generation === publicationSuggestionGeneration && publicationSearch.value.trim() === query) {
-      remotePublicationSuggestions.value = Array.isArray(payload.publications) ? payload.publications : []
-    }
-  } catch (error) {
-    if (error?.name !== 'AbortError' && generation === publicationSuggestionGeneration) { remotePublicationSuggestions.value = null; suggestionStatus.publication.error = t('library', 'Could not load suggestions. Try again.') }
-  } finally {
-    if (generation === publicationSuggestionGeneration) { publicationSuggestionController = null; suggestionStatus.publication.loading = false }
-  }
+  const url = catalogueState[facet + 'SuggestionsUrl'] || '/apps/library/catalogue/' + facet + '-suggestions'
+  const response = await fetch(url + '?' + params, { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal })
+  if (!response.ok) throw new Error('Suggestions request failed')
+  return response.json()
 }
 
 function applyCatalogueState(nextState) {
@@ -2384,9 +2170,7 @@ function selectClassificationSuggestion(classification, event) { void applyFacet
 function selectTagSuggestion(tag, event) { void applyFacetFilter(event.currentTarget.form, 'tag', tag) }
 function selectFolderSuggestion(folder, event) { void applyFacetFilter(event.currentTarget.form, 'folder', folder) }
 function applySubjectFilter(form, subject = subjectSearch.value) {
-  window.clearTimeout(subjectSuggestionTimer)
-  subjectSuggestionController?.abort()
-  subjectSuggestionController = null
+  facets.subject.clear()
   void applyFacetFilter(form, 'subject', subject)
 }
 function applySubjectSearch(event) { applySubjectFilter(event.currentTarget.form) }
@@ -2403,49 +2187,16 @@ const suggestionActiveIndexes = reactive({
   subject: -1,
   classification: -1,
 })
-function suggestionOptions(facet) {
-  if (facet === 'publisher') return publisherSuggestions.value
-  if (facet === 'publication') return publicationSuggestions.value
-  if (facet === 'year') return yearSuggestions.value
-  if (facet === 'creator') return creatorSuggestions.value
-  if (facet === 'tag') return tagSuggestions.value
-  if (facet === 'folder') return folderSuggestions.value
-  if (facet === 'subject') return subjectSuggestions.value
-  if (facet === 'classification') return classificationSuggestions.value
-  return []
-}
-const facetInputs = { publication: publicationSearch, publisher: publisherSearch, creator: creatorSearch, folder: folderSearch, subject: subjectSearch, classification: classificationSearch, tag: tagSearch, year: yearSearch }
-function facetGeneration(facet) {
-  if (facet === 'publication') return publicationSuggestionGeneration
-  if (facet === 'publisher') return publisherSuggestionGeneration
-  if (facet === 'creator') return creatorSuggestionGeneration
-  if (facet === 'folder') return folderSuggestionGeneration
-  if (facet === 'subject') return subjectSuggestionGeneration
-  if (facet === 'classification') return classificationSuggestionGeneration
-  if (facet === 'tag') return tagSuggestionGeneration
-  if (facet === 'year') return yearSuggestionGeneration
-}
-function retryFacet(facet) {
-  const query = facetInputs[facet].value.trim(), generation = facetGeneration(facet)
-  if (facet === 'publication') void fetchPublicationSuggestions(query, generation)
-  else void fetchFacetSuggestions(facet, query, generation)
-}
-for (const facet of Object.keys(facetInputs)) watch(() => suggestionOptions(facet), options => { suggestionActiveIndexes[facet] = options.length ? 0 : -1 })
+function suggestionOptions(facet) { return facets[facet].options.value }
+function retryFacet(facet) { facets[facet].retry() }
+for (const [facet, state] of Object.entries(facets)) watch(state.options, options => { suggestionActiveIndexes[facet] = options.length ? 0 : -1 })
 function suggestionOptionId(scope, facet, index) { return `library-${scope}-${facet}-suggestion-${index}` }
 function activeSuggestionId(scope, facet) {
   const index = suggestionActiveIndexes[facet]
-  const focused = { publication: publicationSearchFocused, publisher: publisherSearchFocused, year: yearSearchFocused, creator: creatorSearchFocused, tag: tagSearchFocused, folder: folderSearchFocused, subject: subjectSearchFocused, classification: classificationSearchFocused }
-  return focused[facet].value && index >= 0 ? suggestionOptionId(scope, facet, index) : undefined
+  return facets[facet].focused.value && index >= 0 ? suggestionOptionId(scope, facet, index) : undefined
 }
 function setFacetSuggestionFocus(facet, focused) {
-  if (facet === 'publisher') publisherSearchFocused.value = focused
-  else if (facet === 'publication') publicationSearchFocused.value = focused
-  else if (facet === 'year') yearSearchFocused.value = focused
-  else if (facet === 'creator') creatorSearchFocused.value = focused
-  else if (facet === 'tag') tagSearchFocused.value = focused
-  else if (facet === 'folder') folderSearchFocused.value = focused
-  else if (facet === 'subject') subjectSearchFocused.value = focused
-  else if (facet === 'classification') classificationSearchFocused.value = focused
+  facets[facet].focused.value = focused
   if (!focused) suggestionActiveIndexes[facet] = -1
 }
 function openSuggestionFacet(facet) {
@@ -2880,14 +2631,6 @@ onBeforeUnmount(() => {
   drawerFocusRestore.cancel()
   window.removeEventListener('keydown', handleCatalogueKeyboardShortcuts)
   window.removeEventListener('popstate', restoreCatalogueFromHistory)
-  window.clearTimeout(publicationSuggestionTimer)
-  window.clearTimeout(creatorSuggestionTimer)
-  window.clearTimeout(subjectSuggestionTimer)
-  window.clearTimeout(yearSuggestionTimer)
-  publicationSuggestionController?.abort()
-  creatorSuggestionController?.abort()
-  subjectSuggestionController?.abort()
-  yearSuggestionController?.abort()
   catalogueRequest.advance()
   cancelBrowseTotalWarmup()
   if (initialAuxiliaryHydrationFrame !== null) window.cancelAnimationFrame(initialAuxiliaryHydrationFrame)
