@@ -1,8 +1,8 @@
 # Release process
 
-## Development branch since 0.6.2
+## 0.6.3 stable
 
-The shelf-sync and external-move records describe focused source-build checks. For the next signed package, rerun the documented managed-shelf, disk-refresh and relink journeys against that archive and record its checksum with the results. Include a Calibre volume change that renames the file, an unavailable mount and a batch with both an eligible match and an unresolved file. [Shelf sync verification](docs/managed-shelf-verification.md#external-edits-and-moved-books) · [Transfer checks](docs/shelf-conventions-verification.md#shelf-transfers-after-the-original-rollout)
+Upgrading from 0.6.2 adds managed shelf sync state and filing conventions. Existing shelves keep their settings. Before upgrading, back up the database, configuration, Library appdata and original files together. Restore the matching backup set for a rollback. [Signed archive and verification record](https://github.com/utrost/Library/releases/tag/v0.6.3) · [Shelf sync guide](docs/managed-shelves.md)
 
 ## 0.6.2 stable
 

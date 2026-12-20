@@ -28,12 +28,12 @@ def test_batch_metadata_apply_route_controller_and_service_write_filtered_result
     assert "batchMetadataSkipped" in body
     assert "confirmBatchMetadataApply" in body
 
-    assert "public function applyBatchMetadataEdit(string $userId, array $itemIds, string $field, string $value): array" in service
+    assert "public function applyBatchMetadataEdit(string $userId, array $itemIds, string $field, string $value, ?array $revisions=null): array" in service
     apply_body = service.split("public function applyBatchMetadataEdit", 1)[1].split("private function updateSingleMetadataField", 1)[0]
     assert "previewBatchMetadataEdit($userId, $ids, $field, $value)" in apply_body
     assert "'previewOnly' => false" in apply_body
     assert "'appliedItems'" in apply_body
-    assert "updateSingleMetadataField($userId, $itemId, $field, $normalizedValue)" in apply_body
+    assert "updateSingleMetadataField($userId, $itemId, $field, $normalizedValue,$revisions===null ? null : ($revisions[$itemId] ?? ''))" in apply_body
     assert "invalidField" in apply_body
 
     helper_body = service.split("private function updateSingleMetadataField", 1)[1].split("public function listItems", 1)[0]
@@ -68,8 +68,8 @@ def test_catalogue_batch_form_labels_apply_capable_preview():
     vue = read("src/App.vue")
 
     for source in (vue,):
-        assert "Preview & apply metadata edit" in source or "Preview edit" in source
-        assert "Preview first, then apply from the review page." in source
+        assert '@submit.prevent="applyBatchField"' in source
+        assert '<FileWriteMode v-model="batchFileMode"' in source
         assert "batchMetadataEditPreviewUrl" in source
         assert "Batch metadata apply updated" in source
         assert "library-batch-metadata-apply-result" in source

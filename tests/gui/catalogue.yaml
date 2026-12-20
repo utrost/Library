@@ -444,3 +444,15 @@ scripts:
     tags: [details, ocr, regression, mutation]
     file: tests/gui/details/ocr-replacement.spec.ts
     command: npm run test:gui -- tests/gui/details/ocr-replacement.spec.ts
+
+  shelf-filing-conventions:
+    description: "Assign a shelf convention and recover an occupied destination."
+    tags: [shelves, regression, mutation]
+    file: tests/gui/shelves/filing-conventions.spec.ts
+    command: npm run test:gui -- tests/gui/shelves/filing-conventions.spec.ts
+
+  shelf-managed-sync:
+    description: "Configure sync, resolve a conflict and relink moved books."
+    tags: [shelves, regression, mutation]
+    file: tests/gui/shelves/managed-sync.spec.ts
+    command: npm run test:gui -- tests/gui/shelves/managed-sync.spec.ts

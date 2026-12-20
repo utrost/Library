@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.6.3 — stable release
+
+- Choose how each shelf handles external edits, two-way metadata sync and automatic filing. Existing shelves keep their settings on upgrade.
+- Apply whole-author merges directly and queue supported file updates from bulk metadata lookup. Subject editing, reader navigation and catalogue filtering also include improvements from the 0.6.3 candidates.
 
 - Moving selected books or a filtered result applies the destination shelf’s filing and naming convention per book. Background sync also applies it after a recognised cross-shelf move in Files or a cross-shelf relink.
 - Managed shelves now reconcile subtitles, series and part numbers, and multiple genres in supported EPUB, PDF and OPF metadata. An external edit to a filing field can trigger a rename.

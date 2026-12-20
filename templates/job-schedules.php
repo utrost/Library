@@ -6,6 +6,7 @@ $titles = [
     'MetadataLookupJob' => $l->t('Metadata lookup and provider file writes'),
     'singleWrite' => $l->t('Single-book write-back'),
     'ScheduledScanJob' => $l->t('Check automatic scan schedules'),
+    'ManagedShelfJob' => $l->t('Shelf sync'),
     'ScanJob' => $l->t('Shelf scans'),
     'AuthorBackfillJob' => $l->t('Author linking'),
     'SeriesBackfillJob' => $l->t('Series linking'),
@@ -148,7 +149,9 @@ $countLabels = [
             <?php endif; ?>
         </div>
         <div>
-            <?php if ($default === null): ?>
+            <?php if ($job === 'ManagedShelfJob'): ?>
+                <div><span class="library-worker-label"><?php p($l->t('Minimum interval')); ?></span> <span data-seconds>—</span></div>
+            <?php elseif ($default === null): ?>
                 <?php p(match ($job) {
                     'singleWrite' => $l->t('Runs when requested from a book.'),
                     'ScanRecoveryJob' => $l->t('Checks scans during Nextcloud background passes.'),
