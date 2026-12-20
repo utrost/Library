@@ -1,6 +1,6 @@
 # Applying metadata changes
 
-In Book Details, Quick view, Organise books, path extraction and metadata lookup, the file-write checkbox starts with your personal setting. Change it for the current operation beside Save or Apply. With the box clear, the catalogue receives the edit and the source file keeps its metadata.
+For shelves using personal settings, the file-write choice in Book Details, Quick view, Organise books, path extraction and metadata lookup starts with your preference. Change it beside Save or Apply. On the development branch, bulk edits can also inherit each book’s shelf policy. Choose **Catalogue only** to keep the selected edits local or **Write eligible files** to request a write. [Managed shelf policies and supported fields](managed-shelves.md#choose-how-a-shelf-handles-edits)
 
 | Starting point | What Apply changes |
 | --- | --- |
@@ -12,7 +12,7 @@ In Book Details, Quick view, Organise books, path extraction and metadata lookup
 
 The file worker retains original bytes within the configured storage budget. A full storage budget can pause the worker. A read-only or changed source can leave a successful catalogue correction with a separate file exception.
 
-Renaming and moving require a separate selection on the editor. When a save also queues a file write, the move waits for that book's verified file revision. A destination collision leaves the successful metadata write intact.
+For a manual move, select the rename or filing option in the editor. On a managed shelf with an assigned convention, a change to a field used by the rule can also queue filing automatically. When a save also queues a file write, the move waits for that book's verified file revision. A destination collision leaves the successful metadata write intact.
 
 Reopen organisation jobs or **File write status** to check progress after leaving the page. **Needs attention** filters the file results. Retry a failed row after its cause is resolved. A changed source or an ambiguous choice needs a fresh decision. File restoration and move reversal remain available from their respective histories.
 

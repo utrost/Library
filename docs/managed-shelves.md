@@ -1,0 +1,45 @@
+# Sync a shelf with Nextcloud Files
+
+**Availability.** This guide describes the development branch after [#695](https://github.com/utrost/Library/pull/695). The latest stable release is [0.6.2](https://github.com/utrost/Library/releases/tag/v0.6.2). On that release you can scan shelves, request file writes and move books explicitly. The **Shelf sync** workflows below are on `main`.
+
+## Choose how a shelf handles edits
+
+Open **Shelves**, open the actions for a shelf you own, then choose **Shelf sync**. Choose the metadata policy and select **Save**.
+
+| What you want | Metadata setting |
+|---|---|
+| Continue using personal and per-action file-write choices | **Use personal settings** (default) |
+| Use an external editor such as Calibre as the source for changes | **Import changes from files**. This also works for a readable, read-only shelf. |
+| Edit eligible books either in Library or in their source files | **Sync supported fields both ways** on a writable shelf |
+
+Filing is a separate choice. **Keep my layout** preserves the folder and filename when no administrator convention is assigned. To assign a convention, open **Administration settings → Library → Manage shelf conventions**. Folder and filename templates can be set independently. Assignment leaves existing books in place. The shelf owner can choose **Apply convention to existing books** for a rollout. [Template examples and supported tags](human-test-handbook.md#configure-how-each-shelf-files-its-books)
+
+On first activation, Library records both the catalogue value and the file value. Look under **Needs attention** for existing differences. After that, independent edits can converge in the background. For example, change a book’s publisher in Library and its subtitle in Calibre. On a two-way shelf, both changes can be retained. If the title changes differently in both places, choose **Use file value**, **Use catalogue value** (two-way mode), or **Keep both values**. Clearing a value can also require a decision. If the embedded metadata disagrees with a companion OPF, correct the source disagreement or keep both values.
+
+Managed reconciliation covers EPUBs, PDFs and standalone OPFs, plus eligible companion OPFs. The fields are title, subtitle, credited authors, series and part number, genres, publisher, publication date, language, description, subjects, identifiers (ISBN, ISSN, ASIN and GGKEY), and classifications including Dewey and Library of Congress. For example, changing a Calibre series position from 2 to 3 updates Details and can rename a book under a `%series_number%` convention. An exclusive OPF can be updated alongside its book. Shared sidecars, conflicting representations and unsupported writes appear for attention. Lists, favourites and reading positions stay in Library.
+
+## What happens when a book moves
+
+| Action | What to expect |
+|---|---|
+| Move selected books or a filtered result in Library | The destination shelf’s assigned rule determines each book’s folder and filename. Books in one batch can end up in different folders. |
+| Rename or move a known book within its shelf in Files | When Library recognises the source, it updates the path and respects **Custom location**. Choose **Use shelf layout** to resume automatic filing. A rename alone does not change the embedded title. |
+| Move a known book between shelves in Files | When the scan recognises the original file, Library keeps the catalogue entry and applies the destination convention during background sync. |
+| Move files directly on storage | Nextcloud must discover the new paths. For a Local external mount, use the disk-refresh controls below. A cross-mount copy followed by deletion can create a new Nextcloud file ID. Use the original shelf to recover the existing catalogue entry. |
+| Move a file outside all enabled shelves | After a scan confirms absence, the original entry appears as missing. Bring the file back into an eligible shelf to relink it. |
+
+An occupied destination can block a move after metadata has already been saved. Check the move result and **Needs attention** before retrying. When one shelf is nested inside another, the more specific enabled shelf controls the book.
+
+## Recover a missing book after an external move
+
+1. Make sure the original storage is online and both locations have been scanned. Open **Shelf sync** on the **original** managed shelf.
+2. Choose **Find moved books on this page**. Compare the old and new paths, uncheck any exceptions, and select **Relink selected books**. The result gives separate relinked and unresolved counts. Repeat on the next page if needed.
+3. Open the original book to check its path, reading position and list memberships. A same-shelf relink keeps the chosen path. Across shelves, the destination’s assigned convention applies.
+
+Batch matching uses the previously recorded content of each missing book. It needs one missing record and one newly indexed, unused replacement with the same bytes and file extension. A book with the same ISBN can be a different edition. Library rechecks the live replacement on Apply. If a new file is awaiting relink, act from the original shelf, or choose **Use shelf layout** on the destination to file it independently.
+
+**Why no match?** The action covers up to 50 missing entries on the current page. Eligible files up to 2 GiB get a full SHA-256 fingerprint during managed sync. Without a current fingerprint, or with more than 64 catalogue files of the same size, batch matching skips that size group. An indexed replacement must be at most 24 hours old and unused. Identical copies, sharing, or independent reading or editing activity can also prevent relinking. If you know the replacement, enter its path under **New file path in Files**, choose **Check replacement source**, verify both paths, then **Relink source**. This individual workflow still checks ownership, storage, identity and usage.
+
+## Detect edits made directly on disk
+
+On an eligible Local external mount, an administrator can enable **Detect changes made directly on disk** in the owned shelf’s sync page and save it. Enable automatic scans for unattended discovery. The shelf owner can also choose **Scan now** to queue a refresh. **Last disk refresh** records a successful Nextcloud Files cache refresh. Metadata reconciliation and any resulting file move run separately in the background. [Scan schedules, command-line configuration and troubleshooting](automatic-scans.md#shelves-edited-directly-on-disk)

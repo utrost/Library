@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Moving selected books or a filtered result applies the destination shelf’s filing and naming convention per book. Background sync also applies it after a recognised cross-shelf move in Files or a cross-shelf relink.
+- Managed shelves now reconcile subtitles, series and part numbers, and multiple genres in supported EPUB, PDF and OPF metadata. An external edit to a filing field can trigger a rename.
+- Owners can find moved books by content and relink a page of unique matches while keeping the original books’ reading state and lists. Same-shelf relinks preserve custom locations.
+- Local external shelves have a direct-disk detection setting for administrators, a last-refresh timestamp and a **Scan now** action. [Workflow and limits](docs/managed-shelves.md)
+
 ## 0.6.3-rc.10 (development)
 
 - Administrators can assign folder and filename conventions independently per shelf. Shelf owners can apply a convention to existing books and track moves, custom locations and exceptions.
