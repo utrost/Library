@@ -434,3 +434,66 @@ test('one path Apply persists the chosen year and returns the receipt', { tag: '
   const undo = await page.request.post(base+'/'+receipt.id+'/undo',{headers,data:{}})
   expect((await undo.json()).status).toBe('undone')
 })
+
+
+test('merges recorded subjects with a reviewed snapshot and conflict-aware Undo', { tag: '@dedicated-fixture' }, async ({ page, browser }) => {
+  test.setTimeout(120_000)
+  const { labels, books } = JSON.parse(advance('merge-seed'))
+  const [target, , variant] = labels
+  await login(page)
+  await page.goto('/apps/library/?' + new URLSearchParams({ subjects: '1', folder: fixture().folder }))
+  await page.getByRole('button', { name: 'Select subjects to merge' }).click()
+  const search = page.getByRole('searchbox', { name: 'Find a subject' })
+  for (const label of labels) {
+    await search.fill(label)
+    await search.press('Enter')
+    await page.getByRole('checkbox', { name: label, exact: true }).check()
+  }
+  await page.getByRole('button', { name: 'Merge subjects', exact: true }).click()
+  await page.getByRole('combobox', { name: 'Subject to keep' }).selectOption(variant)
+  await page.getByRole('button', { name: 'Preview subject merge' }).click()
+  await expect(page.getByRole('alert')).toContainText('The subject to keep is mapped to another label')
+  await page.getByRole('combobox', { name: 'Subject to keep' }).selectOption(target)
+  const created = page.waitForResponse(response => response.url().endsWith('/jobs/subject-merge'))
+  await page.getByRole('button', { name: 'Preview subject merge' }).click()
+  const response = await created
+  expect(response.status(), await response.text()).toBe(200)
+  const job = await response.json()
+  expect(job.count).toBe(2)
+  const request = response.request().postDataJSON()
+  const headers = { requesttoken: response.request().headers().requesttoken }
+  const retry = await page.request.post('/apps/library/api/curation/jobs/subject-merge', { headers, data: request })
+  expect((await retry.json()).id).toBe(job.id)
+  advance('advance', job.id, 'review')
+  await expect(page.getByRole('heading', { name: /Ready for review/ })).toBeVisible()
+  await expect(page.getByText('1 book with overlapping subjects')).toBeVisible()
+  const overlap = page.getByRole('row').filter({ has: page.locator(`a[href*="details=${books[1]}"]`) })
+  await expect(overlap).toContainText('Overlapping subject assignments')
+  await expect(overlap).toContainText(variant)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: /Ready for review/ })).toBeVisible()
+
+  const received = await browser.newPage()
+  try {
+    await login(received, 'library-subject-recipient', 'Disposable-subject-recipient-2026')
+    await received.goto('/apps/library/?subjects=1&share=' + fixture().grant)
+    await expect(received.getByRole('link', { name: 'Photography', exact: true })).toBeVisible()
+    await expect(received.getByRole('button', { name: 'Select subjects to merge' })).toHaveCount(0)
+    const token = await received.evaluate(() => (window as any).OC.requestToken)
+    const inaccessible = await received.request.post('/apps/library/api/curation/jobs/' + job.id, { headers: { requesttoken: token }, data: {} })
+    expect(inaccessible.status()).toBe(404)
+  } finally { await received.close() }
+
+  advance('merge-drift')
+  await page.getByRole('button', { name: 'Merge subjects', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Merge subjects', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('The recorded subjects or matching books changed')
+  advance('merge-reset')
+  await applyOrUndo(page, job.id, 'Merge subjects', 'complete')
+  await expect(page.getByText('Books changed: 2')).toBeVisible()
+  expect(advance('merge-verify', 'complete')).toContain('filters, exports and file bytes verified')
+  advance('merge-edit')
+  await applyOrUndo(page, job.id, 'Undo', 'undone')
+  await expect(overlap).toContainText('Undo blocked by later changes')
+  expect(advance('merge-verify', 'undone')).toContain('filters, exports and file bytes verified')
+})

@@ -17,6 +17,9 @@ const props = defineProps({ requestToken: String, itemIds: { type: Array, defaul
 const emit = defineEmits(['close', 'lookup', 'changed', 'file', 'subject-files'])
 const initial = readCurationContext()
 const editingSubjects = props.subjectScope !== null
+const mergeLabels = props.subjectDirectoryEdit?.mode === 'merge' ? props.subjectDirectoryEdit.labels : []
+const mergeTarget = ref(mergeLabels[0] || '')
+const isMergeJob = computed(() => job.value?.spec.mode === 'merge')
 const scope = ref(props.itemIds.length && !props.subjectDirectoryEdit ? 'selected' : 'matching')
 let resuming = new URLSearchParams(window.location.search).get('resumeIncoming') === '1'
 const day = ref(initial.day), rootId = ref(initial.rootId), roots = ref([])
@@ -29,7 +32,7 @@ const entityField = computed(() => ['authors', 'series', 'genres'].includes(fiel
 const fieldLabels = { title: t('library','Title'), publicationDate: t('library','Publication date'), subjects: t('library', 'Subjects'), authors: t('library', 'Authors'), genres: t('library', 'Genres'), series: t('library', 'Series'), part: t('library', 'Part in series'), language: t('library', 'Language'), publisher: t('library', 'Publisher') }
 const sourceLabels = {sourceSubjects:t('library','Subjects'),sourceSeries:t('library','Source series name'),creators:t('library','Source author credits'),subtitle:t('library','Subtitle'),publication:t('library','Publication / periodical'),seriesNumber:t('library','Source part in series'),genre:t('library','Source genre'),classifications:t('library','Classifications'),publicationType:t('library','Publication type')}
 const availableFields = Object.fromEntries(Object.entries(fieldLabels).filter(([key]) => key !== 'genres'))
-const subjectModes = { add: t('library', 'Add'), remove: t('library', 'Remove'), replace: t('library', 'Replace') }
+const subjectModes = { add: t('library', 'Add'), remove: t('library', 'Remove'), replace: t('library', 'Replace'), merge: t('library', 'Merge subjects') }
 const canReviewSubjects = computed(() => !!value.value.trim()
   && (mode.value !== 'replace' || (!!replacement.value.trim() && value.value !== replacement.value))
   && ((editingSubjects && scope.value === 'matching') || ids.value.length > 0))
@@ -82,9 +85,11 @@ function loadJob(id, page = 1) { return run(async (signal, token) => { const dat
 function start() { return run(async (signal, token) => {
   if (!requestId.value) requestId.value = Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, '0')).join('')
   const spec = { directApply: true, writeFiles: writeFiles.value, inheritShelf: !explicitChoice.value, field: field.value, mode: mode.value, value: entityField.value ? (field.value === 'series' ? entities.value[0]?.id ?? null : entities.value.map(v => v.id)) : value.value }
-  const data = editingSubjects || field.value === 'subjects'
-    ? await createSubjectJob(signal)
-    : await curationRequest('/jobs/create', props.requestToken, { ids: ids.value, spec, requestId: requestId.value }, signal)
+  const data = mergeLabels.length
+    ? await curationRequest('/jobs/subject-merge', props.requestToken, { labels: mergeLabels, target: mergeTarget.value, requestId: requestId.value }, signal)
+    : editingSubjects || field.value === 'subjects'
+      ? await createSubjectJob(signal)
+      : await curationRequest('/jobs/create', props.requestToken, { ids: ids.value, spec, requestId: requestId.value }, signal)
   if (token !== generation) return; job.value = data; requestId.value = ''; resetWriteChoice(); tab.value = 'jobs'
 }) }
 async function createSubjectJob(signal) {
@@ -120,7 +125,9 @@ function reviewSubjectFiles() {
   })
 }
 async function control(action, itemId = 0) {
-  if (['approve', 'undo', 'delete'].includes(action) && !await confirmAction(action === 'approve' ? t('library', 'Apply the ready rows in this reviewed job? Existing values in the selected field will be changed as shown.') : action === 'undo' ? t('library', 'Undo applied rows only where the book and its file have not changed?') : t('library', 'Delete this job and its Undo receipts? Book values will remain unchanged.'), action === 'approve' ? t('library', 'Apply reviewed changes') : action === 'undo' ? t('library', 'Undo') : t('library', 'Delete job'), action === 'delete')) return
+  if (action === 'approve' && isMergeJob.value) {
+    if (!await confirmAction(t('library', 'Merge the reviewed subject assignments into {subject}?', { subject: job.value.spec.value[0] }), t('library', 'Merge subjects'))) return
+  } else if (['approve', 'undo', 'delete'].includes(action) && !await confirmAction(action === 'approve' ? t('library', 'Apply the ready rows in this reviewed job? Existing values in the selected field will be changed as shown.') : action === 'undo' ? t('library', 'Undo applied rows only where the book and its file have not changed?') : t('library', 'Delete this job and its Undo receipts? Book values will remain unchanged.'), action === 'approve' ? t('library', 'Apply reviewed changes') : action === 'undo' ? t('library', 'Undo') : t('library', 'Delete job'), action === 'delete')) return
   return run(async (signal, token) => { const data = await curationRequest(`/jobs/${job.value.id}/control`, props.requestToken, { action, itemId }, signal); if (token !== generation) return; job.value = data.deleted ? null : data; emit('changed') })
 }
 function decide(row, state) { return run(async (signal, token) => { const result = await curationRequest(`/inbox/${row.id}`, props.requestToken, { revision: row.revision, state }, signal); if (token !== generation) return; notice.value = t('library', 'Review state saved.'); if (filter.value !== 'all' && filter.value !== state) inbox.value = inbox.value.filter(r => r.id !== row.id); else Object.assign(row, { state, decisionId: result.decisionId }); selected.value = selected.value.filter(id => id !== row.id) }) }
@@ -153,7 +160,7 @@ function allJobs() { job.value=null;loadJobs() }
 function contextUrl() {
   return curationContextUrl(window.location.href, { tab: tab.value, day: day.value, rootId: rootId.value, filter: filter.value, before: before.value, pages: pages.value, selected: selected.value, job: job.value?.id || '', page: job.value?.page || 1 })
 }
-function persistContext() { if (props.subjectDirectoryEdit) return; window.history.replaceState(window.history.state, '', contextUrl()) }
+function persistContext() { if (props.subjectDirectoryEdit && !mergeLabels.length) return; window.history.replaceState(window.history.state, '', contextUrl()) }
 function bookUrl(id) { return detailsUrlWithReturn(`${root}?details=${id}`, root, contextUrl().href) }
 function inferenceUrl() {
   const url = new URL(`${root}?infer=1`, window.location.origin), source = contextUrl()
@@ -179,12 +186,12 @@ function rowStatus(status) {
 const entityFieldFor = key => ['authors', 'genres', 'series'].includes(key)
 watch(field, () => { entities.value = []; value.value = ''; mode.value = ['authors', 'genres', 'subjects'].includes(field.value) ? 'add' : 'set'; requestId.value = '' })
 watch(mode, () => { if (field.value === 'subjects') { value.value = ''; replacement.value = '' } })
-watch([mode, value, replacement, entities, scope, writeFiles], () => { requestId.value = '' }, { deep: true })
+watch([mode, value, replacement, entities, scope, writeFiles, mergeTarget], () => { requestId.value = '' }, { deep: true })
 onMounted(() => { if (props.subjectDirectoryEdit) return; if (tab.value === 'jobs' && initial.job) loadJob(initial.job, initial.page); else tab.value === 'inbox' ? loadInbox(before.value) : loadJobs() })
 </script>
 <template>
   <main class="library-panel curation">
-    <header><h2>{{ props.subjectDirectoryEdit ? (mode === 'replace' ? t('library', 'Rename subject') : t('library', 'Remove subject')) : editingSubjects ? t('library', 'Edit subjects') : t('library', 'Organise books') }}</h2><button type="button" @click="emit('close')">{{ props.subjectDirectoryEdit ? t('library', 'Back to Subjects') : t('library', 'Back to Library') }}</button></header>
+    <header><h2>{{ mergeLabels.length ? t('library', 'Merge subjects') : props.subjectDirectoryEdit ? (mode === 'replace' ? t('library', 'Rename subject') : t('library', 'Remove subject')) : editingSubjects ? t('library', 'Edit subjects') : t('library', 'Organise books') }}</h2><button type="button" @click="emit('close')">{{ props.subjectDirectoryEdit ? t('library', 'Back to Subjects') : t('library', 'Back to Library') }}</button></header>
     <slot name="scope" />
     <nav v-if="!editingSubjects" :aria-label="t('library', 'Review sections')"><button type="button" :aria-pressed="tab === 'inbox'" :disabled="busy" @click="switchTab('inbox')">{{ t('library', 'Incoming books') }}</button><button type="button" :aria-pressed="tab === 'jobs'" :disabled="busy" @click="switchTab('jobs')">{{ t('library', 'Organisation jobs') }}</button></nav>
     <p v-if="busy" role="status">{{ t('library', 'Updating…') }}</p><p v-if="notice" role="status">{{ notice }}</p><p v-if="error" role="alert">{{ error }} <button type="button" :disabled="busy" @click="job ? loadJob(job.id, job.page) : switchTab(tab)">{{ t('library', 'Retry') }}</button></p>
@@ -218,7 +225,16 @@ onMounted(() => { if (props.subjectDirectoryEdit) return; if (tab.value === 'job
       <div v-if="selected.length"><p role="status">{{ n('library', '%n book selected', '%n books selected', selected.length) }}</p><button type="button" :disabled="busy" @click="lookup">{{ t('library', 'Find book details') }}</button><button type="button" @click="switchTab('jobs')">{{ t('library', 'Organise selected books') }}</button></div>
     </section>
     <section v-else>
-      <form v-if="(editingSubjects || ids.length) && !job" @submit.prevent="start">
+      <form v-if="mergeLabels.length && !job" @submit.prevent="start">
+        <label>{{ t('library', 'Subject to keep') }}
+          <select v-model="mergeTarget" :disabled="busy">
+            <option v-for="label in mergeLabels" :key="label" :value="label">{{ label }}</option>
+          </select>
+        </label>
+        <p>{{ t('library', 'The merge updates your catalogue across all shelves. Files and existing spelling and translation mappings are preserved.') }}</p>
+        <button type="submit" class="primary" :disabled="busy">{{ t('library', 'Preview subject merge') }}</button>
+      </form>
+      <form v-else-if="(editingSubjects || ids.length) && !job" @submit.prevent="start">
         <template v-if="props.subjectDirectoryEdit">
           <p>{{ t('library', 'Subject') }} · <bdi class="recorded-label">{{ value }}</bdi></p>
           <p>{{ scopeSummary.length ? t('library', 'All matching publications') : t('library', 'All shelves') }}</p>
@@ -248,7 +264,7 @@ onMounted(() => { if (props.subjectDirectoryEdit) return; if (tab.value === 'job
           </label>
         </template>
         <template v-else-if="field === 'subjects'">
-          <label>{{ t('library', 'Change') }}<select v-model="mode" :disabled="busy"><option v-for="(label, key) in subjectModes" :key="key" :value="key">{{ label }}</option></select></label>
+          <label>{{ t('library', 'Change') }}<select v-model="mode" :disabled="busy"><option v-for="key in ['add', 'remove', 'replace']" :key="key" :value="key">{{ subjectModes[key] }}</option></select></label>
           <MetadataValuePicker :key="mode" v-model="value" kind="subject" :disabled="busy" :single="mode === 'replace'"
             :recorded-subject="mode !== 'add'" :field-label="mode === 'replace' ? t('library', 'Subject to replace') : mode === 'remove' ? t('library', 'Subjects to remove') : undefined" />
           <MetadataValuePicker v-if="mode === 'replace'" v-model="replacement" kind="subject" :disabled="busy" single :field-label="t('library', 'Replacement subject')" />
@@ -260,6 +276,11 @@ onMounted(() => { if (props.subjectDirectoryEdit) return; if (tab.value === 'job
       <template v-if="job">
         <button v-if="job.spec.writeFiles" type="button" :disabled="!job.hasFileRun" @click="emit('subject-files', job.id)">{{ t('library', 'File write status') }}</button>
         <h3>{{ fieldLabels[job.spec.field] || sourceLabels[job.spec.field] }}<template v-if="job.spec.field === 'subjects'"> · {{ subjectModes[job.spec.mode] }}</template> · {{ statuses[job.status] }}</h3><p>{{ job.prepared }} / {{ job.count }} · {{ t('library', 'Receipts available until') }} {{ new Date(job.expiresAt * 1000).toLocaleDateString() }}</p>
+        <template v-if="isMergeJob">
+          <p>{{ t('library', 'Subject to keep') }} · <bdi>{{ job.spec.value[0] }}</bdi></p>
+          <p>{{ t('library', 'Subjects to merge') }} · <bdi>{{ job.spec.value.slice(1).join('; ') }}</bdi></p>
+          <p>{{ n('library', '%n book with overlapping subjects', '%n books with overlapping subjects', job.mergeOverlaps) }}</p>
+        </template>
         <p v-if="['preparing', 'applying', 'undoing'].includes(job.status)" role="status">{{ t('library', 'The background worker continues while you leave this page. Updates appear automatically.') }}</p>
         <p v-for="count in job.counts" :key="count.status">{{ rowStatus(count.status) }}: {{ count.n }}</p>
         <div class="actions"><button v-if="['preparing', 'applying'].includes(job.status)" type="button" :disabled="busy" @click="control('pause')">{{ t('library', 'Pause') }}</button><button v-if="['paused', 'failed'].includes(job.status)" type="button" :disabled="busy" @click="control('resume')">{{ t('library', 'Resume') }}</button><button v-if="!['complete', 'undone', 'cancelled'].includes(job.status)" type="button" :disabled="busy" @click="control('cancel')">{{ t('library', 'Cancel job') }}</button><button v-if="['complete', 'cancelled'].includes(job.status) && job.counts.some(row => row.status === 'applied' && Number(row.n) > 0)" type="button" :disabled="busy" @click="control('undo')">{{ t('library', 'Undo') }}</button><button v-if="['complete', 'cancelled', 'undone', 'review'].includes(job.status)" type="button" :disabled="busy" @click="control('delete')">{{ t('library', 'Delete job') }}</button><button type="button" :disabled="busy" @click="allJobs">{{ t('library', 'All jobs') }}</button></div>
@@ -273,8 +294,8 @@ onMounted(() => { if (props.subjectDirectoryEdit) return; if (tab.value === 'job
             <strong>{{ fieldLabels.part }}</strong>
             <FieldChange :before="comparison(row, false, 'part')" :after="comparison(row, true, 'part')" />
           </template>
-        </template><span v-else>—</span></td><td role="cell"><span class="mobile-label" aria-hidden="true">{{ t('library', 'Status') }}</span>{{ rowStatus(row.status) }}<span v-if="row.fileStatus"> · {{ row.fileStatus === 'unavailable' ? t('library', 'Unavailable book') : row.fileStatus === 'catalogue_only' ? t('library', 'Catalogue only') : rowStatus(row.fileStatus) }}</span><p v-if="row.undoFields">{{ undoConflictText(row.title, row.undoFields, fieldLabels) }}</p><p v-else-if="row.error">{{ rowErrors[row.error] || t('library', 'Could not complete the operation. Check your input and try again.') }}</p> <button v-if="job.status === 'review' && ['ready', 'skipped'].includes(row.status)" type="button" :disabled="busy" @click="control(row.status === 'ready' ? 'skip' : 'include', row.id)">{{ row.status === 'ready' ? t('library', 'Skip') : t('library', 'Include') }}</button> <a v-if="row.managedSync" :href="generateUrl('/apps/library/shelves/' + row.managedSync.root + '/sync') + '?filter=all&amp;after=' + (row.id-1)">{{ row.managedSync.status === 'synced' ? t('library','In sync') : row.managedSync.status === 'pending' ? t('library','Syncing') : t('library','Needs attention') }}</a></td></tr></tbody></table></div>
-        <button v-if="job.status === 'review'" type="button" :disabled="busy" @click="control('approve')">{{ t('library', 'Apply reviewed changes') }}</button>
+        </template><span v-else>—</span></td><td role="cell"><span class="mobile-label" aria-hidden="true">{{ t('library', 'Status') }}</span>{{ rowStatus(row.status) }}<p v-if="row.mergeOverlap">{{ t('library', 'Overlapping subject assignments') }}</p><span v-if="row.fileStatus"> · {{ row.fileStatus === 'unavailable' ? t('library', 'Unavailable book') : row.fileStatus === 'catalogue_only' ? t('library', 'Catalogue only') : rowStatus(row.fileStatus) }}</span><p v-if="row.undoFields">{{ undoConflictText(row.title, row.undoFields, fieldLabels) }}</p><p v-else-if="row.error">{{ rowErrors[row.error] || t('library', 'Could not complete the operation. Check your input and try again.') }}</p> <button v-if="!isMergeJob && job.status === 'review' && ['ready', 'skipped'].includes(row.status)" type="button" :disabled="busy" @click="control(row.status === 'ready' ? 'skip' : 'include', row.id)">{{ row.status === 'ready' ? t('library', 'Skip') : t('library', 'Include') }}</button> <a v-if="row.managedSync" :href="generateUrl('/apps/library/shelves/' + row.managedSync.root + '/sync') + '?filter=all&amp;after=' + (row.id-1)">{{ row.managedSync.status === 'synced' ? t('library','In sync') : row.managedSync.status === 'pending' ? t('library','Syncing') : t('library','Needs attention') }}</a></td></tr></tbody></table></div>
+        <button v-if="job.status === 'review'" type="button" :disabled="busy || (isMergeJob && !job.counts.some(row => row.status === 'ready'))" @click="control('approve')">{{ isMergeJob ? t('library', 'Merge subjects') : t('library', 'Apply reviewed changes') }}</button>
         <nav :aria-label="t('library', 'Pagination')"><button :disabled="busy || job.page === 1" @click="loadJob(job.id, job.page - 1)">{{ t('library', 'Previous') }}</button><span>{{ t('library', 'Page') }} {{ job.page }}</span><button :disabled="busy || !job.hasNext" @click="loadJob(job.id, job.page + 1)">{{ t('library', 'Next') }}</button></nav>
       </template>
       <ul v-else><li v-for="row in jobs" :key="row.id"><button type="button" :disabled="busy" @click="loadJob(row.id)">{{ new Date(row.created_at * 1000).toLocaleString() }} · {{ statuses[row.status] }}</button></li></ul>
