@@ -111,10 +111,14 @@ final class FilingJobs {
         if ($convention!=='') {
             if ($convention==='0' || $convention!==$dest['ruleStamp']) throw new \DomainException('Shelf convention changed');
             $dest['directConvention']=true;
-            $dest['multiple']=true;
         }
-        if ($rename !== '') $dest['rename'] = $rename;
-        if ($authorLayout !== '') $dest += ['multiple'=>true, 'authorLayout'=>$authorLayout];
+        if ($dest['ruleStamp'] !== '0') {
+            // Each book has its own rendered destination, including for callers using the older preview workflow.
+            $dest['multiple'] = true;
+        } else {
+            if ($rename !== '') $dest['rename'] = $rename;
+            if ($authorLayout !== '') $dest += ['multiple'=>true, 'authorLayout'=>$authorLayout];
+        }
         return $this->create($uid,$selection(),$dest);
     }
     public function reviewedShelfPreview(string $uid, array $rows, string $rename = ''): array {
@@ -447,6 +451,10 @@ final class FilingJobs {
                 $this->locks->acquireLock(FilingConventions::LOCK,ILockingProvider::LOCK_SHARED);
                 $ruleLock=true;
                 $rowDest = $p['destination'] ?? $dest;
+                if (isset($p['conventionBase']) && $rowDest['id']===null && isset($dest['createdFolders'][$rowDest['path']])) {
+                    $rowDest['id']=$dest['createdFolders'][$rowDest['path']];
+                    $p['destination']=$rowDest;
+                }
                 if (empty($p['started'])) {
                     if (isset($dest['shelfPolicy'])) {
                         $guard=$dest['shelfPolicy'];
@@ -480,12 +488,16 @@ final class FilingJobs {
                 }
                 $this->reserve($uid,$id,$item,$p,$rowDest);
                 if (isset($p['conventionBase']) && $rowDest['id']===null) {
-                    $rowDest['id']=$this->transfer->openDestination($uid,$rowDest,true)->getId();
+                    if (isset($rowDest['components'])) {
+                        $rowDest['id']=$this->transfer->openDestination($uid,$rowDest,true)->getId();
+                    } else {
+                        $rowDest=$this->openJobFolder($uid,$id,$dest,$rowDest);
+                    }
                     $p['destination']=$rowDest;
                     $this->transfer->checkConvention($uid,$item,$p,$rowDest);
                 }
                 if ((isset($dest['authorLayout']) || isset($p['refileLayout'])) && $rowDest['id'] === null) {
-                    $rowDest = $this->openAuthorFolder($uid, $id, $dest, $rowDest);
+                    $rowDest = $this->openJobFolder($uid, $id, $dest, $rowDest);
                     $p['destination'] = $rowDest;
                 }
                 $save=fn(array $plan)=>$this->saveRow($id,$item,'active',$plan);
@@ -514,7 +526,7 @@ final class FilingJobs {
             $this->markMove($id, 'finished', $dest);
         }
     }
-    private function openAuthorFolder(string $uid, string $job, array &$dest, array $route): array {
+    private function openJobFolder(string $uid, string $job, array &$dest, array $route): array {
         $path = $route['path'];
         if (isset($dest['createdFolders'][$path])) {
             $route['id'] = $dest['createdFolders'][$path];

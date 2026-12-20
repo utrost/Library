@@ -126,6 +126,11 @@ final class FileIndexService {
                         throw new \RuntimeException('File index changed during scan; retry the file');
                     }
                 }
+                // A move in Files retains its catalogue row, which can predate the shelf's filing cutoff.
+                // A nested shelf taking over the same path is a configuration change, not a physical move.
+                if ($affected === 1 && (int)$existing['rootId'] !== $rootId && $existing['cachedPath'] !== $file['cachedPath']) {
+                    ManagedShelfEvents::arrived($this->db, $userId, $rootId, (int)$existing['id']);
+                }
                 $updated = [...$existing, ...$file, 'rootId' => $rootId, 'fileId' => $fileId, 'scanStatus' => 'indexed',
                     'scanError' => null, 'lastScannedAt' => $now, 'updatedAt' => $now];
                 $updated['changeStatus'] = $relinked ? 'relinked' : ($pathChanged ? 'path_updated' : 'unchanged');
