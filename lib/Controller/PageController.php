@@ -359,7 +359,8 @@ class PageController extends Controller {
         $owned = (int)count($this->rootService->listEnabledRoots($uid)) > 0;
         if ($filters['share'] !== '' || (!$owned && $filters['folder'] === '' && $this->usesSharedCatalogue($uid, $filters))) {
             $grants = $this->sharedGrants($uid);
-            $result = $this->shared?->subjectWindow($uid, $grants, $filters, $topics, (string)$this->request->getParam('subjectCursor', ''))
+            $result = $this->shared?->subjectWindow($uid, $grants, $filters, $topics, (string)$this->request->getParam('subjectCursor', ''),
+                $focus,max(0,(int)$this->request->getParam('relationOffset',0)))
                 ?? ['matches' => [], 'nextCursor' => ''];
             return new JSONResponse($result + ['shared' => true, 'mayEdit' => false], 200, $headers);
         }

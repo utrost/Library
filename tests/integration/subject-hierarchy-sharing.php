@@ -55,8 +55,17 @@ foreach ($before['matches'] as $match) {
     sort($labels);
     $expected = ['Art','Composition',$parent];
     sort($expected);
-    if ($labels !== $expected || count($match['edges']) !== 3) throw new RuntimeException('Overlapping grants or branches revealed other owner data');
+    if ($labels !== $expected || isset($match['edges'])) throw new RuntimeException('Overlapping grants or branches revealed other owner data');
 }
+$granted = $sharing->activeGrants($reader);
+if ($before['relations'] !== [['kind'=>'root','label'=>'Art']]) throw new RuntimeException('Unexpected visible roots');
+$expanded = $shared->subjectWindow($reader,$granted,[],$topics,'','Art');
+if (array_column($expanded['relations'],'label') !== ['Composition','Drawing','Photography']) throw new RuntimeException('Unexpected visible children');
+[$wideOwner] = $grants['Drawing'];
+for ($i=0;$i<42;$i++) $topics->edit($wideOwner,'Composition',sprintf('Wide %02d',$i),false);
+$first = $shared->subjectWindow($reader,$granted,[],$topics,'','Composition');
+$second = $shared->subjectWindow($reader,$granted,[],$topics,'','Composition',$first['nextRelations']);
+if (count($first['relations']) !== 40 || count($second['relations']) !== 5 || $second['matches'] || $second['nextRelations'] !== null) throw new RuntimeException('Unbounded or incomplete shared branch');
 [$owner,$grant] = $grants['Drawing'];
 $sharing->revoke($owner,$grant);
 $after = $read();

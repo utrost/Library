@@ -44,7 +44,11 @@ const nextParents = ref(null)
 const indexed = ref(false)
 const topicId = ref(currentUrl.searchParams.get('topicId') || '')
 const trail = ref(window.history.state?.subjectTrail || [])
-const sharedEdges = new Map()
+const sharedRootLabels = ref(new Set())
+const sharedParentLabels = new Set()
+const sharedChildLabels = new Set()
+const nextRelations = ref(null)
+let windowCursor = ''
 const childRows = computed(() => indexed.value ? branch.value : rows.value.filter(row => children.value.includes(row.label)))
 let request
 const branchHeading = ref(null)
@@ -81,11 +85,7 @@ function toggle(label) {
   selected.value = toggleSubject(selected.value, label)
   refresh()
 }
-const sharedRoots = computed(() => {
-  const hasParent = new Set(childrenOfShared.value.map(edge => edge.child))
-  return rows.value.filter(row => !hasParent.has(row.label))
-})
-const childrenOfShared = ref([])
+const sharedRoots = computed(() => rows.value.filter(row => sharedRootLabels.value.has(row.label)))
 function inspect(label, id = '', back = false) {
   focusBranch = true
   const pos = trail.value.indexOf(label)
@@ -132,7 +132,11 @@ async function load(reset = false, more = '') {
   error.value = ''
   if (reset) {
     branch.value = []; indexed.value = false; nextBranch.value = nextParents.value = null
-    sharedEdges.clear(); childrenOfShared.value = []
+    sharedRootLabels.value.clear()
+    sharedParentLabels.clear()
+    sharedChildLabels.clear()
+    nextRelations.value = null
+    windowCursor = ''
     rows.value = []
     parents.value = []
     children.value = []
@@ -151,7 +155,9 @@ async function load(reset = false, more = '') {
   if (more === 'branch') params.set('branchOffset',String(nextBranch.value))
   if (more === 'parents') params.set('parentOffset',String(nextParents.value))
   if (!more && nextOffset.value !== null) params.set('subjectOffset', String(nextOffset.value))
-  if (nextCursor.value) params.set('subjectCursor', nextCursor.value)
+  const cursor = more === 'relations' ? windowCursor : nextCursor.value
+  if (cursor) params.set('subjectCursor',cursor)
+  if (more === 'relations') params.set('relationOffset',String(nextRelations.value))
   try {
     const response = await fetch(directory + '?' + params, { credentials: 'same-origin', headers: { Accept: 'application/json' }, signal: controller.signal })
     if (!response.ok) throw new Error('subject_directory')
@@ -181,7 +187,6 @@ async function load(reset = false, more = '') {
       if (!reset && grantScope !== data.grantScope) { void load(true); return }
       grantScope = data.grantScope
       for (const book of data.matches) {
-        for (const edge of book.edges || []) sharedEdges.set(JSON.stringify(edge),edge)
         if (seen.has(book.id)) continue
         seen.add(book.id)
         const term = activeSearch.value.toLowerCase()
@@ -194,9 +199,15 @@ async function load(reset = false, more = '') {
         }
       }
       rows.value = [...counts.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
-      const edges = childrenOfShared.value = [...sharedEdges.values()]
-      parents.value = [...new Set(edges.filter(edge => edge.child === topic.value).map(edge => edge.parent))]
-      children.value = [...new Set(edges.filter(edge => edge.parent === topic.value).map(edge => edge.child))]
+      windowCursor = cursor || ''
+      nextRelations.value = data.nextRelations ?? null
+      for (const relation of data.relations || []) {
+        if (relation.kind === 'root') sharedRootLabels.value.add(relation.label)
+        if (relation.kind === 'parent') sharedParentLabels.add(relation.label)
+        if (relation.kind === 'child') sharedChildLabels.add(relation.label)
+      }
+      parents.value = [...sharedParentLabels]
+      children.value = [...sharedChildLabels]
     } else {
       rows.value = [...new Map([...rows.value, ...data.subjects].map(row => [row.label.toLowerCase(), row])).values()]
         .sort((a, b) => (data.order === 'name' ? 0 : b.count - a.count) || a.label.localeCompare(b.label))
@@ -335,7 +346,8 @@ onMounted(() => { window.addEventListener('popstate',restoreLocation); void load
       </li>
     </ul>
     <button v-if="shared && shownShared < rows.length" type="button" @click="shownShared += 40">{{ t('library', 'More subjects') }}</button>
-    <button v-if="nextOffset !== null || nextCursor" type="button" :disabled="loading" @click="load()">{{ shared ? t('library', 'Continue counting') : t('library', 'More subjects') }}</button>
+    <button v-if="nextRelations !== null" type="button" :disabled="loading" @click="load(false,'relations')">{{ t('library','More subjects') }}</button>
+    <button v-else-if="nextOffset !== null || nextCursor" type="button" :disabled="loading" @click="load()">{{ shared ? t('library', 'Continue counting') : t('library', 'More subjects') }}</button>
     <nav v-if="!merging && sharedShelves.length && !scope.has('folder') && !scope.has('shelf')" class="subject-tools" :aria-label="t('library', 'Shared shelves')">
       <a v-for="shelf in sharedShelves" :key="shelf.grant" :href="urlFor([], { subjects: '1', share: shelf.grant })">{{ shelf.label }}</a>
     </nav>
