@@ -1,5 +1,9 @@
 # Release process
 
+## Development branch since 0.6.2
+
+The shelf-sync and external-move records describe focused source-build checks. For the next signed package, rerun the documented managed-shelf, disk-refresh and relink journeys against that archive and record its checksum with the results. Include a Calibre volume change that renames the file, an unavailable mount and a batch with both an eligible match and an unresolved file. [Shelf sync verification](docs/managed-shelf-verification.md#external-edits-and-moved-books) · [Transfer checks](docs/shelf-conventions-verification.md#shelf-transfers-after-the-original-rollout)
+
 ## 0.6.2 stable
 
 This patch adds an index on filing rows so the catalogue can retrieve move status for the displayed books. Before upgrading, back up the database, configuration, installed app, Library appdata and original files together. Restore the matching backup to roll back. [Signed release and verification record](https://github.com/utrost/Library/releases/tag/v0.6.2)

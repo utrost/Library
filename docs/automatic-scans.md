@@ -35,13 +35,16 @@ A scoped root job fails if storage identity or membership changes. After storage
 
 ## Shelves edited directly on disk
 
-Administrators can opt individual **Local external storage** shelves into a
-Nextcloud Files cache refresh before Library scans them. Open **Shelf sync** for the selected shelf and enable **Detect changes made directly on disk**. **Scan now** queues an immediate refresh. Administrators can also set
-`occ config:app:set library direct_disk_root_ids --value='<Library root ID>[,<ID>...]'`.
-Use Library’s root IDs. Nextcloud external mount IDs use a separate numbering
-scheme. The next scheduled scan refreshes the selected shelf even when the file
-change journal is empty. A manual scan of that shelf uses the same refresh.
-The setting is empty by default, so other shelves keep their event-driven scans.
+For an enabled **Local external storage** shelf, an administrator can opt into a recursive Nextcloud Files cache refresh before Library scans that shelf. On the development branch, open **Shelf sync**, enable **Detect changes made directly on disk** and select **Save**. The shelf owner can use **Scan now** for a one-off queued refresh, even when scheduled disk detection is off. **Last disk refresh** shows when the cache refresh succeeded. Follow the scan job and then Shelf sync to see catalogue and filing results.
+
+On stable 0.6.2 or on the development branch, administrators can configure the same list through `occ`. Read the current value first. Setting the value replaces the entire comma-separated list. Use Library root IDs.
+
+```bash
+occ config:app:get library direct_disk_root_ids
+occ config:app:set library direct_disk_root_ids --value='<Library root ID>[,<ID>...]'
+```
+
+By default the list is empty. Enable an [automatic scan schedule](#timing-and-controls) for unattended discovery. Each scheduled scan refreshes the selected shelves even when the file-change journal is empty. A manual scan of a configured root also refreshes it.
 
 Use a targeted shelf for files edited with an OCR tool or modified directly on
 the server. A scan visits each selected subtree, so keep frequently refreshed

@@ -1,8 +1,8 @@
 # Metadata Storage and Nextcloud Integration
 
-Status: 0.3 source model, updated 2026-10-21; the new identifier and path-inference changes await exact-package compatibility verification. The main book editor saves publication fields and linked author, series and genre choices in one transaction while keeping imported credits and source-file bytes unchanged. The embedded-metadata importer section below records the beta.2 slice; the future-schema section is a proposal. See the [database schema reference](database-schema.md) for the current app tables and migration ownership, the [metadata field contract audit](metadata-field-contract-audit.md) for editing and discovery gaps, and the [author](v0.3-author-management.md) and [series](v0.3-series-management.md) guides for identity relationships.
+The database stores the catalogue and its relationships. A catalogue edit can also queue a verified write to eligible source files. On the development branch, a managed shelf records catalogue and file observations per field and compares later revisions against that baseline. Reading positions, lists and notes stay attached to the Library book ID when its source is relinked. [Shelf sync behavior](managed-shelves.md) · [Database schema](database-schema.md#managed-shelf-sync)
 
-The [v0.2 metadata and filing proposal](v0.2-metadata-and-filing.md) explores explicit OPF sidecar writing, later embedded metadata writers, and filing based on accepted metadata. Source-folder writes described there are proposed capabilities; the current development build keeps source documents intact.
+The historical [metadata field audit](metadata-field-contract-audit.md) and [filing proposal](v0.2-metadata-and-filing.md) explain earlier design choices. The [author](v0.3-author-management.md) and [series](v0.3-series-management.md) guides describe identity relationships.
 
 Library is file-first and Nextcloud-native, but the publication catalogue is richer than simple file properties. The storage model therefore deliberately separates file identity, catalogue metadata and Nextcloud-wide collaboration metadata.
 
@@ -14,7 +14,7 @@ Library is file-first and Nextcloud-native, but the publication catalogue is ric
 - Nextcloud system tags are used as a shared cross-archive classification layer.
 - Nextcloud comments are exposed as file-level discussion/notes, not structured metadata.
 - Nextcloud FilesMetadata can mirror selected Library summary fields later, but is not the primary catalogue database.
-- Sidecar manifest/ZIP export and matched-item import are portability tools, not primary storage; Library does not write sidecars into source folders.
+- Manifest and ZIP exports let you transfer catalogue values. Separately, the file writer can update an existing, exclusively paired OPF on eligible storage.
 
 ## Series and genre storage (alpha.15)
 

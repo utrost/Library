@@ -25,6 +25,10 @@ In **Find book details**, compare **Local record** and **Provider credits**. Cho
 
 When editing a title or publication year in **Book details**, select **Also rename the file** to preview a new name in its current folder. An author edit offers **Also update the folder and filename**. These options also apply to staged lookup results. Use the shelf rule or select **Surname, Given name - Title (Year)** for this book. Review the filenames and any folder change, then choose **Save and queue file change**. The move status appears beside the book, with **Review undo** after completion. Leave the checkbox clear to save just the catalogue edit.
 
+## Sync a shelf after external edits or moves
+
+On the development branch, open **Shelves → shelf actions → Shelf sync**. Choose **Import changes from files** if you maintain the books in an external editor, or **Sync supported fields both ways** to edit from either side. The first pass establishes a baseline. Later changes can update Details and refile the book when a naming tag changes. [Setup, field coverage and conflict handling](managed-shelves.md)
+
 ## Three shelf workflows
 
 - **Find book details for this shelf** appears in an owned shelf’s actions. Confirm the shelf path and book count, then choose Library of Congress first with Google Books filling gaps, or compare the providers. Each run covers up to 1,000 books. Both providers must be enabled and Google Books requires the reader’s personal key. Strong matches can fill missing fields after approval. Open a result to inspect editions, competing values and the provider source. Return to the combined queue to apply the selected fields. File writes are optional and have separate status. Reopen the run from **Book detail lookups**.
@@ -53,7 +57,9 @@ The format chart combines CBZ, CBR and CB7 under **Comics**. A book with several
 
 From a catalogue search, choose **Move to shelf or folder…**. To move only certain books, check them first, including on other pages. Choose **All books matching this search** to review the entire result. Books indexed after the selection was collected are excluded.
 
-Choose the destination shelf. You can use its top level, open an existing subfolder or select **New folder** and enter a name. Choose **Preview move**, inspect the paths, OPFs and shelf-access changes, and use **Exclude** for exceptions. A read-only source, shared OPF or conflicting filename is flagged for review. Cancelling the preview leaves the files and folders untouched.
+On the development branch, choosing a shelf with an assigned convention shows a **Move** action. The rule determines each book’s destination using its own metadata. [Destination rules and moves made outside Library](managed-shelves.md#what-happens-when-a-book-moves)
+
+For the preview workflow, choose the destination shelf. You can use its top level, open an existing subfolder or select **New folder** and enter a name. Choose **Preview move**, inspect the paths, OPFs and shelf-access changes, and use **Exclude** for exceptions. A read-only source, shared OPF or conflicting filename is flagged for review. Cancelling the preview leaves the files and folders untouched.
 
 **Move N books** approves the ready rows. Nextcloud's background worker processes them and creates the requested folder. Return to the catalogue while it works. Open **Move to shelf or folder… → Recent moves** to check progress later. The book keeps its Library ID, edits and list memberships across writable mounts. Nextcloud file IDs, direct Files links and progress in external readers can change on a storage transfer.
 
@@ -422,6 +428,8 @@ Library can add comments but does not yet provide a Library-specific comment man
 6. If a root-specific problem is suspected, use **Scan this shelf** rather than scanning every enabled root.
 
 ### Forgetting missing catalogue entries
+
+If you moved the book and want to keep its reading state, first check whether the original shelf can relink it. On the development branch, **Find moved books on this page** matches eligible files by content. [Recover a missing book](managed-shelves.md#recover-a-missing-book-after-an-external-move)
 
 The **Forget missing item** action only appears for missing catalogue entries on the item details page.
 

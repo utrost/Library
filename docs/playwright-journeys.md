@@ -6,6 +6,8 @@ The main Playwright suite covers repeatable browser workflows against an explici
 
 | Journey | Test | What it proves |
 |---|---|---|
+| Shelf sync and missing books (development branch) | [managed-sync.spec.ts](../tests/gui/shelves/managed-sync.spec.ts) | Desktop and mobile configure sync, resolve a field and resume automatic filing. Desktop selects and relinks two moved books together and checks the result count. |
+| Shelf conventions and transfers (development branch) | [filing-conventions.spec.ts](../tests/gui/shelves/filing-conventions.spec.ts) | Assign a rule, retry an occupied destination, then move filtered results and selected books using the destination convention. |
 | Search/filter → open | `catalogue-search-detail.spec.ts`, `mobile-catalogue-filters.spec.ts` | Query state, result count, sidebar content, keyboard close/focus return, and phone filter state. |
 | Settings task navigation and shelf management | `settings-workspace.spec.ts` | Keyboard filtering in a 29-shelf catalogue, settings widths, and separation of server-wide scheduling. |
 | Scan → browse | `scan-root-browse.spec.ts` | A newly completed scan for the named root is followed by finding the expected publication in Catalogue. |
