@@ -49,6 +49,10 @@ if (($argv[1] ?? '')==='external') {
     $svc=Server::get(ManagedShelfSync::class);
     check(!$svc->status($uid,$root)['writable'],'Nextcloud read-only mount detected');
     try { $svc->configure($uid,$root,'two-way','keep'); throw new RuntimeException('allowed write policy'); } catch (DomainException) {}
+    $store=Server::get(\OCA\Library\Service\FilingConventions::class);
+    $rule=$store->save(0,0,'Read-only fixture '.$suffix,['filename'=>'%title%']);
+    $store->assign($root,0,$rule,1);
+    try { $svc->applyConvention($uid,$root,bin2hex(random_bytes(16)),1); throw new RuntimeException('read-only rollout allowed'); } catch (DomainException) {}
     $svc->configure($uid,$root,'import','keep');$svc->discover($uid,$root);$svc->process($uid,$id);
     $items=Server::get(ItemService::class);
     $items->updateItem($uid,$id,['publisher'=>'Private catalogue value']);

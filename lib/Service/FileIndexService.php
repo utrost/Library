@@ -30,7 +30,7 @@ final class FileIndexService {
             // Recover an unambiguous Local rename or an older shelf's same-path entry.
             // In both cases the scanner must establish that the former ID is gone.
             $candidate = $this->findUniqueByPath($userId, $rootId, (string)$file['cachedPath']);
-            if ($candidate !== null && ($this->db->executeQuery('SELECT sync_mode FROM *PREFIX*library_roots WHERE user_id=? AND id=?',[$userId,$rootId])->fetchOne() ?: 'legacy') !== 'legacy'
+            if ($candidate !== null && ($this->db->executeQuery('SELECT CASE WHEN filing_rule<>0 THEN \'managed\' ELSE sync_mode END FROM *PREFIX*library_roots WHERE user_id=? AND id=?',[$userId,$rootId])->fetchOne() ?: 'legacy') !== 'legacy'
                 && (!isset($candidate['localIdentity'],$file['localIdentity']) || !hash_equals($candidate['localIdentity'],$file['localIdentity']))) {
                 $candidate = null;
             }
