@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 return [
     'routes' => [
+        ['name'=>'convention#index','url'=>'/admin/filing-conventions','verb'=>'GET'],
+        ['name'=>'convention#update','url'=>'/admin/filing-conventions','verb'=>'POST'],
+        ['name'=>'convention#preview','url'=>'/admin/filing-conventions/preview','verb'=>'POST'],
+
         ['name' => 'provider_settings#personalKey', 'url' => '/settings/{provider}/key', 'requirements' => ['provider' => 'google-books|comic-vine'], 'verb' => 'POST'],
         ['name'=>'item#saveFileSyncPreference','url'=>'/settings/manual-file-sync','verb'=>'POST'],
         ['name'=>'page#fileSync','url'=>'/api/file-sync','verb'=>'POST'],

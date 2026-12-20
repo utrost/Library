@@ -161,16 +161,19 @@ echo "filing_cases=cancel,new_folder,folder_race,ownership,same_mount,cross_moun
 $retryName='Retry-'.bin2hex(random_bytes(5));
 $retry=preview($ext,$retryName);
 $ownerFile=$to->get('New/Notebook.pdf');
-$mount=$ownerFile->getMountPoint(); $original=$mount->getStorage(); $internal=$ownerFile->getInternalPath();
-$mount->wrapStorage(fn($unused,$storage)=>new class($storage,$internal) extends \OC\Files\Storage\Wrapper\Wrapper {
-    public function __construct($storage,private string $blocked) { parent::__construct(['storage'=>$storage]); }
-    public function unlink(string $path): bool {
-        if ($path===$this->blocked) throw new \OCP\Files\NotPermittedException();
-        return parent::unlink($path);
-    }
-});
-try { $retry=advance(step($retry,'confirm')); }
-finally { $mount->wrapStorage(fn()=>$original); }
+function interruptSourceCleanup(\OCP\Files\File $file,callable $operation): array {
+    $mount=$file->getMountPoint(); $original=$mount->getStorage(); $internal=$file->getInternalPath();
+    $mount->wrapStorage(fn($unused,$storage)=>new class($storage,$internal) extends \OC\Files\Storage\Wrapper\Wrapper {
+        public function __construct($storage,private string $blocked) { parent::__construct(['storage'=>$storage]); }
+        public function unlink(string $path): bool {
+            if ($path===$this->blocked) throw new \OCP\Files\NotPermittedException();
+            return parent::unlink($path);
+        }
+    });
+    try { return $operation(); }
+    finally { $mount->wrapStorage(fn()=>$original); }
+}
+$retry=interruptSourceCleanup($ownerFile,fn()=>advance(step($retry,'confirm')));
 check(($retry['counts']['cleanup']??0)===1,'Missing source cleanup receipt: '.json_encode($retry));
 check($external->nodeExists($retryName.'/Notebook.pdf') && $to->nodeExists('New/Notebook.pdf'),'Partial move lost files');
 svc(LibraryScanner::class)->scan($uid,$out['id']);
@@ -513,3 +516,29 @@ foreach (['move','collision','external'] as $case) {
     }
 }
 echo "combined_filing=wait,verified_write,move,undo,collision,external_change\n";
+
+// Exercise the assigned convention on the same pair of independently writable storage mounts.
+$ruleStore=svc(\OCA\Library\Service\FilingConventions::class);
+$convention=$ruleStore->save(0,0,'Cross-mount fixture',['folder'=>'Convention/%language%','filename'=>'%title%','missing'=>'fallback','fallback'=>'und']);
+$ruleStore->assign((int)$ext['id'],0,$convention,1);
+$crossFolder=$folder->newFolder('ConventionSource');
+$crossRoot=svc(RootService::class)->saveRoot($uid,$home->getRelativePath($crossFolder->getPath()));
+$crossBook=$crossFolder->newFile('source.pdf',$pdf);
+$sidecar='<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Cross fixture</dc:title><dc:language>en</dc:language></metadata></package>';
+$crossFolder->newFile('source.opf',$sidecar);
+svc(LibraryScanner::class)->scan($uid,(int)$crossRoot['id']);
+$crossId=(int)$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE f.file_id=? AND i.user_id=?',[$crossBook->getId(),$uid])->fetchOne();
+$before=$items->findItem($uid,$crossId);
+$items->updateItem($uid,$crossId,['title'=>'Mapped book','language'=>'en'],$before['metadataRevision']);
+$dest=svc(FilingTransfer::class)->browse($uid,(int)$ext['id'],$ext['path']);
+$job=$jobs->preview($uid,fn()=>[$crossId],(int)$ext['id'],$ext['path'],'','','',$dest['convention']['stamp']);
+$partial=interruptSourceCleanup($crossBook,fn()=>advance($job));
+check(($partial['counts']['cleanup'] ?? 0)===1,'assigned cross-mount operation retains its cleanup checkpoint');
+check($crossFolder->nodeExists('source.pdf') && $external->nodeExists('Convention/en/Mapped book.pdf'),'both copies survive an interrupted cleanup');
+$done=advance(step($partial,'retry'));
+check(($done['counts']['moved'] ?? 0)===1,'convention cross-mount move: '.json_encode($done['rows']));
+check($external->get('Convention/en/Mapped book.pdf')->getContent()===$pdf && $external->get('Convention/en/Mapped book.opf')->getContent()===$sidecar,'convention keeps both verified files');
+check($items->findItem($uid,$crossId)['cachedPath']===$ext['path'].'/Convention/en/Mapped book.pdf','catalogue identity after assigned cross-mount move');
+$ruleStore->assign((int)$ext['id'],1,0,0);
+$ruleStore->remove($convention,1);
+echo "convention_cross_mount=verified_book_and_companion\n";

@@ -7,6 +7,7 @@ import FilingRenameOptions from './FilingRenameOptions.vue'
 
 const props = defineProps({ itemIds: Array, filters: Object, lockedScope: Boolean, reviewed: {type:Array, default:()=>[]}, historyOnly: Boolean, requestToken: String })
 const emit = defineEmits(['close', 'queued'])
+const convention = ref(null)
 const roots = ref([]), rootId = ref(0), path = ref(''), folders = ref([]), writable = ref(false)
 const recent = ref(null), job = ref(null), createFolder = ref(false), newName = ref('')
 const fileByAuthor = ref(false), authorLayout = ref('name'), renameMode = ref('')
@@ -89,10 +90,13 @@ async function run(work) {
   finally { busy.value = false; schedule() }
 }
 async function browse(target) {
+  convention.value = null
   writable.value = false; folders.value = []; newName.value = ''; createFolder.value = false
   path.value = target
   if (!root.value) return
   const result = await api('browse',{ rootId:rootId.value, path:target })
+  if (target !== path.value) return
+  convention.value = result.convention || null
   writable.value = result.writable; folders.value = result.folders
 }
 function setJob(result) {
@@ -102,6 +106,7 @@ function preview() {
   return run(async () => {
     const dest = { rootId:rootId.value, path:path.value, name:!fileByAuthor.value && createFolder.value ? newName.value : '',
       authorLayout:fileByAuthor.value ? authorLayout.value : '', rename:renameMode.value }
+    if (convention.value) Object.assign(dest, {name:'', authorLayout:'', rename:'', convention:convention.value.stamp})
     const result = scope.value === 'selected'
       ? await api('preview',{ ...dest, ids:props.itemIds })
       : await api('matchingPreview',{ ...props.filters, ...dest })
@@ -195,7 +200,8 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer) })
         </select>
       </label>
       <template v-if="root">
-        <p><strong>{{ t('library','Destination folder') }}</strong> <bdi>{{ path }}</bdi></p>
+        <p v-if="convention"><strong>{{ convention.name }}</strong></p>
+        <template v-if="!convention || convention.keepFolder"><p><strong>{{ t('library','Destination folder') }}</strong> <bdi>{{ path }}</bdi></p>
         <button v-if="path !== root.path" type="button" :disabled="busy" @click="run(() => browse(path.slice(0,path.lastIndexOf('/')) || '/'))">{{ t('library','Up one folder') }}</button>
         <label v-if="folders.length">{{ t('library','Open subfolder') }}
           <select :key="path" :disabled="busy" @change="run(() => browse(path.replace(/\/$/,'') + '/' + $event.target.value))">
@@ -203,7 +209,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer) })
             <option v-for="folder in folders" :key="folder" :value="folder">{{ folder }}</option>
           </select>
         </label>
-        <label><input v-model="fileByAuthor" type="checkbox" :disabled="!writable || busy"> {{ t('library','File into author folders') }}</label>
+        </template><template v-if="!convention"><label><input v-model="fileByAuthor" type="checkbox" :disabled="!writable || busy"> {{ t('library','File into author folders') }}</label>
         <template v-if="fileByAuthor">
           <label>{{ t('library','Author folder layout') }}
             <select v-model="authorLayout" :disabled="busy">
@@ -217,10 +223,10 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer) })
           <label><input v-model="createFolder" type="checkbox" :disabled="!writable || busy"> {{ t('library','New folder') }}</label>
           <label v-if="createFolder">{{ t('library','New folder name') }} <input v-model="newName" :disabled="busy"></label>
         </template>
-        <FilingRenameOptions v-model="renameMode" :disabled="!writable || busy" />
+        <FilingRenameOptions v-model="renameMode" :disabled="!writable || busy" /></template>
         <p v-if="!writable && !busy" role="status">{{ t('library','Read-only destination') }}</p>
       </template>
-      <button type="button" class="primary" :disabled="busy || !writable || (!fileByAuthor && createFolder && !newName.trim())" @click="preview">{{ t('library','Preview move') }}</button>
+      <button type="button" class="primary" :disabled="busy || !writable || (!fileByAuthor && createFolder && !newName.trim())" @click="preview">{{ convention ? t('library','Move') : t('library','Preview move') }}</button>
     </template>
     <template v-else>
       <button v-if="historyOnly" type="button" :disabled="busy" @click="showMoves">{{ t('library','Back to moves') }}</button>
