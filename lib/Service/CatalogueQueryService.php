@@ -1052,6 +1052,9 @@ final class CatalogueQueryService {
                     default => 'LOWER(i.creators)',
                 };
                 $match = $qb->createFunction("$expression LIKE $like ESCAPE '!'");
+                if ($field === 'subject' && !empty($filters['_branchSources'][$owner])) {
+                    $match = $qb->expr()->orX($match, $this->subjectMembership($qb, $owner, $filters['_branchSources'][$owner]));
+                }
                 if ($field === 'genre') {
                     $match = $qb->createFunction('EXISTS (SELECT 1 FROM *PREFIX*library_item_genres x '
                         . 'JOIN *PREFIX*library_genres g ON g.id=x.genre_id AND g.user_id=x.user_id '
@@ -2716,6 +2719,22 @@ final class CatalogueQueryService {
             'nextOffset' => $global ? $nextOffset : (count($rows) > 40 ? $offset + 40 : null),
             'order' => $global ? 'name' : 'count',
         ];
+    }
+
+    public function accessibleSubjectBranches(string $uid, array $filters, array $branches): array {
+        $visible = [];
+        foreach ($branches as $parent => $sources) {
+            $query = $this->catalogueFilteredQueryBuilder($uid,$filters);
+            $query->andWhere($this->subjectMembership($query,$uid,$sources));
+            $result = $query->select('i.id')->setMaxResults(1)->executeQuery();
+            try {
+                if ($result->fetchOne() !== false) $visible[] = (string)$parent;
+            } finally {
+                $result->closeCursor();
+            }
+            if (count($visible) === 20) break;
+        }
+        return $visible;
     }
 
     public function subjectCounts(string $uid, array $filters, array $labels): array {

@@ -29,6 +29,18 @@ const parent = ref('')
 const caption = ref('')
 const focusCaption = ref('')
 const editing = ref(false)
+const hasRelationships = ref(null)
+const childInput = ref(null)
+const draftForm = ref(null)
+const offerSetup = computed(() => mayEdit.value && hasRelationships.value === false && !loading.value && !merging.value
+  && !editing.value && !topic.value && !activeSearch.value && !selected.value.length && rows.value.length > 0)
+
+async function startSetup(draft) {
+  editing.value = true
+  await nextTick()
+  if (draft) draftForm.value?.openDraft()
+  else childInput.value?.focus()
+}
 const merging = ref(false)
 const mergeLabels = ref([])
 const saving = ref(false)
@@ -165,6 +177,7 @@ async function load(reset = false, more = '') {
     if (controller.signal.aborted) return
     shared.value = data.shared === true
     mayEdit.value = data.mayEdit === true
+    hasRelationships.value = data.hasRelationships ?? null
     if (reset) focusCaption.value = data.caption || ''
     if (data.topicId && data.focus) {
       topicId.value = data.topicId
@@ -270,17 +283,27 @@ onMounted(() => { window.addEventListener('popstate',restoreLocation); void load
     <form class="subject-tools" @submit.prevent="searchTopics">
       <label>{{ t('library', 'Find a subject') }} <input v-model="search" type="search" maxlength="255"></label>
       <button type="submit">{{ t('library', 'Search') }}</button>
-      <button v-if="mayEdit && !merging" type="button" :aria-expanded="editing" @click="editing = !editing">{{ t('library', 'Manage broader topics') }}</button>
+    </form>
+    <div v-if="mayEdit" role="group" :aria-label="t('library', 'Manage broader topics')" class="subject-tools subject-management">
+      <button v-if="!merging" type="button" :aria-expanded="editing" @click="editing = !editing">{{ t('library', 'Manage broader topics') }}</button>
       <a v-if="mayEdit && !merging" class="button secondary" :href="generateUrl('/apps/library/value-mappings') + '?field=subject'">{{ t('library', 'Group spellings and translations') }}</a>
       <button v-if="mayEdit" type="button" :aria-pressed="merging" @click="toggleMerging">{{ merging ? t('library', 'Cancel') : t('library', 'Select subjects to merge') }}</button>
-    </form>
+    </div>
+    <section v-if="offerSetup" class="subject-branch">
+      <h2>{{ t('library', 'Your subjects are currently a flat list') }}</h2>
+      <p>{{ t('library', 'Link a subject to a broader topic to start browsing by branch.') }}</p>
+      <div class="subject-tools">
+        <button type="button" @click="startSetup(false)">{{ t('library', 'Add a broader topic') }}</button>
+        <button type="button" @click="startSetup(true)">{{ t('library', 'Review a subject draft') }}</button>
+      </div>
+    </section>
     <form v-if="editing && mayEdit && !merging" class="subject-tools" @submit.prevent="editRelationship()">
-      <label>{{ t('library', 'Narrower subject') }} <input v-model="child" required maxlength="255"></label>
+      <label>{{ t('library', 'Narrower subject') }} <input ref="childInput" v-model="child" required maxlength="255"></label>
       <label>{{ t('library', 'Broader subject') }} <input v-model="parent" maxlength="255"></label>
       <label v-if="!parent">{{ t('library','Display name (optional)') }} <input v-model="caption" maxlength="255"></label>
       <button type="submit" :disabled="saving">{{ parent ? t('library', 'Add relationship') : t('library','Save topic') }}</button>
     </form>
-    <SubjectDraft v-if="mayEdit && editing && !merging" :request-token="requestToken" @changed="load(true)" />
+    <SubjectDraft ref="draftForm" v-if="mayEdit && editing && !merging" :request-token="requestToken" @changed="load(true)" />
     <p v-if="editError" role="alert">{{ editError }}</p>
     <div v-if="merging" class="subject-tools" :aria-label="t('library', 'Selected subjects')">
       <p>{{ t('library', 'Select two to eight recorded subjects. The merge covers all your shelves.') }}</p>
@@ -357,6 +380,7 @@ onMounted(() => { window.addEventListener('popstate',restoreLocation); void load
 <style scoped>
 .library-subject-directory { padding: clamp(1rem, 3vw, 1.5rem); }
 header,.subject-tools { display: flex; align-items: end; gap: .75rem; flex-wrap: wrap; margin-block: .75rem; }
+.subject-management { padding-block-start: .5rem; border-top: 1px solid var(--color-border); }
 header { justify-content: space-between; align-items: baseline; }
 label { display: grid; gap: .25rem; }
 .subject-list { list-style: none; padding: 0; margin-block: .75rem; }

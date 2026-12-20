@@ -171,6 +171,62 @@ final class SubjectTopics {
         return ['labels'=>$seen, 'edges'=>array_values($edges)];
     }
 
+    /** Candidate labels still need a scoped, readable publication before being suggested. */
+    public function matchingBranches(string $uid, string $term): array {
+        if ($this->hierarchy->indexed($uid)) {
+            $parents = $this->hierarchy->matchingParents($uid,$term);
+        } else {
+            $parents = array_filter(array_column($this->graph($uid),'parent'), static fn($label) => mb_stripos($label,$term) !== false);
+        }
+        $branches = [];
+        foreach (array_unique($parents) as $parent) {
+            $label = $this->canonical($uid,$parent);
+            $branches[$label] = $this->sources($uid,$label);
+        }
+        return $branches;
+    }
+
+    /** Bound the number of paths rendered for a diamond-shaped graph. The directory can navigate every parent. */
+    public function bookPaths(string $uid, array $subjects): array {
+        if (!$subjects) return [];
+        $hasLinks = $this->hierarchy->indexed($uid) ? $this->hierarchy->hasRelationships($uid) : (bool)$this->graph($uid);
+        if (!$hasLinks) return [];
+        $groups = [];
+        $nodes = [];
+        foreach (array_unique($subjects) as $direct) {
+            $walk = $this->walk($uid,$direct,true);
+            if (!$walk['edges']) continue;
+            $parents = [];
+            foreach ($walk['edges'] as $edge) {
+                $parents[mb_strtolower($edge['child'])][] = $edge['parent'];
+            }
+            $stack = [[$this->canonical($uid,$direct)]];
+            $paths = [];
+            while ($stack && count($paths) < 4) {
+                $path = array_pop($stack);
+                $up = $parents[mb_strtolower(end($path))] ?? [];
+                if ($up) {
+                    sort($up,SORT_STRING);
+                    foreach (array_reverse($up) as $parent) {
+                        if (!in_array($parent,$path,true)) $stack[] = [...$path,$parent];
+                    }
+                    continue;
+                }
+                $steps = [];
+                foreach (array_reverse($path) as $label) {
+                    if (!isset($nodes[$label])) {
+                        $id = $this->hierarchy->id($uid,$label);
+                        $nodes[$label] = ['label'=>$label,'caption'=>$id === null ? $label : ($this->hierarchy->caption($uid,$id) ?? $label)];
+                    }
+                    $steps[] = $nodes[$label];
+                }
+                $paths[] = $steps;
+            }
+            $groups[] = ['subject'=>$direct,'paths'=>$paths,'more'=>(bool)$stack];
+        }
+        return $groups;
+    }
+
     /** Display labels of every reachable parent, in deterministic file order. */
     public function fileParents(string $uid, array $direct): array {
         $this->invalidate($uid);
