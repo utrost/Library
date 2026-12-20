@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace OCA\Library\Service;
 
+use OCA\Library\BackgroundJob\ManagedShelfJob;
 use OCP\IAppConfig;
 use OCP\IDBConnection;
 
@@ -43,7 +44,7 @@ final class JobSchedules {
     }
 
     public function inventory(string $uid, string $scanStatus): array {
-        $classes = array_map(static fn(string $job): string => self::JOB_NAMESPACE . $job, array_keys(self::DEFAULTS));
+        $classes = array_map(static fn(string $job): string => self::JOB_NAMESPACE . $job, [...array_keys(self::DEFAULTS), 'ManagedShelfJob']);
         $marks = implode(',', array_fill(0, count($classes), '?'));
         $rows = $this->db->executeQuery(
             "SELECT class,last_run,reserved_at FROM *PREFIX*jobs WHERE class IN ($marks)", $classes
@@ -57,7 +58,7 @@ final class JobSchedules {
                 'status' => $worker === null ? 'unregistered' :
                     ((int)$worker['reserved_at'] > time() - 12 * 3600 ? 'reserved' : 'scheduled'),
                 'lastRun' => (int)($worker['last_run'] ?? 0) ?: null,
-                'seconds' => $this->interval($class),
+                'seconds' => $job === 'ManagedShelfJob' ? ManagedShelfJob::INTERVAL : $this->interval($class),
             ];
         }
         foreach (WorkerQueue::NAMES as $job) $inventory[$job] = ['status' => 'onDemand'];

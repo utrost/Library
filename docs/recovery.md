@@ -21,7 +21,7 @@ procedures; maintenance mode is the supported consistency boundary.
 
 ## Recover a moved file on a managed shelf
 
-If the book is missing after a storage move, first bring the original mount online and scan both locations. On the development branch, relinking associates the verified replacement with the original catalogue entry, including its lists and reading position. If the destination already has independent activity, Library preserves the separate entries. For a lost or corrupted source, use the appropriate storage or file backup. [Individual and batch relinking](managed-shelves.md#recover-a-missing-book-after-an-external-move)
+If the book is missing after a storage move, first bring the original mount online and scan both locations. In 0.6.3, relinking associates the verified replacement with the original catalogue entry, including its lists and reading position. If the destination already has independent activity, Library preserves the separate entries. For a lost or corrupted source, use the appropriate storage or file backup. [Individual and batch relinking](managed-shelves.md#recover-a-missing-book-after-an-external-move)
 
 ## Restore procedure
 
