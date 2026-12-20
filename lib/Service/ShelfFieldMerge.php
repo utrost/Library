@@ -4,7 +4,17 @@ namespace OCA\Library\Service;
 
 /** Catalogue and source have independent baselines, including when a reader keeps a local correction. */
 final class ShelfFieldMerge {
-    public const FIELDS = ['title', 'publisher', 'publicationDate', 'language', 'description', 'subjects', 'authors','identifiers','classifications'];
+    public const FIELDS = ['title', 'publisher', 'publicationDate', 'language', 'description', 'subjects', 'authors','identifiers','classifications','subtitle','series','seriesNumber','genres'];
+
+    public static function catalogue(array $item): array {
+        $series=$item['canonicalSeries'][0] ?? null;
+        if ($series) {
+            $item['series']=$series['name'];
+            $item['seriesNumber']=$series['part'];
+        }
+        $item['genres']=array_column($item['canonicalGenres'] ?? [],'name');
+        return $item;
+    }
 
     public static function values(string $field, mixed $raw): array {
         $values = is_array($raw) ? $raw : [$raw];
@@ -23,7 +33,7 @@ final class ShelfFieldMerge {
             }
             $result[] = trim(str_replace(["\r\n","\r"], "\n", $v));
         }
-        if (in_array($field, ['subjects','identifiers','classifications'], true)) {
+        if (in_array($field, ['subjects','identifiers','classifications','genres'], true)) {
             $result = array_values(array_unique($result));
             sort($result, SORT_STRING);
         }

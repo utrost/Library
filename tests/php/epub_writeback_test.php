@@ -42,4 +42,17 @@ $p=fixture();try{$old=hash_file('sha256',$p);$caught=false;try{$writer->prepare(
 $p=fixture('3.0','<dc:creator role="editor">Original editor</dc:creator><meta refines="#title" property="title-type">main</meta>');try{$review=$writer->prepare($p,$item,['publisher']);$z=new ZipArchive();$z->open($p);$xml=$z->getFromName('OEBPS/content.opf');$z->close();verify(str_contains($xml,'role="editor"') && str_contains($xml,'Original editor') && str_contains($xml,'refines="#title"'),'unselected complex metadata is preserved');verify($review['after']['publisher']===['Example Press'],'ordinary selected field remains writable beside complex metadata');}finally{unlink($p);}
 foreach([0,2] as $state){$p=fixture('2.0','<dc:creator>Old imported author</dc:creator>');try{$review=$writer->prepare($p,array_replace($item,['authorSyncStatus'=>$state,'canonicalAuthors'=>[]]),['authors']);verify($review['after']['authors']===[],'empty canonical authors never revive imported names');$z=new ZipArchive();$z->open($p);$xml=$z->getFromName('OEBPS/content.opf');$z->close();verify(!str_contains($xml,'dc:creator'),'reviewed empty authors remove ordinary creator elements');}finally{unlink($p);}}
 verify($writer->proposed(array_replace($item,['authorSyncStatus'=>0,'canonicalAuthors'=>[['name'=>'Second fixture'],['name'=>'First fixture']]]))['authors']===['Second fixture','First fixture'],'canonical author order is preserved');
+require_once __DIR__.'/../../lib/WriteBack/ShelfBookFields.php';
+require_once __DIR__.'/../../lib/Service/ShelfFieldMerge.php';
+$book=array_replace($item,['_managedShelf'=>true,'series'=>'North','seriesNumber'=>'3','subtitle'=>'Revised subtitle','genres'=>['Mystery','Travel']]);
+$p=fixture('3.0','<dc:title id="sub">Old subtitle</dc:title><meta property="title-type" refines="#sub">subtitle</meta><meta property="belongs-to-collection" id="cycle">North</meta><meta property="collection-type" refines="#cycle">series</meta><meta property="group-position" refines="#cycle">2</meta><meta name="ebooksorter:bibliography" content="{&quot;unknown&quot;:17}"/>');
+try {
+    $fields=['seriesNumber','subtitle','genres'];
+    $review=$writer->prepare($p,$book,$fields);
+    verify($review['before']['seriesNumber']===['2'] && $review['before']['subtitle']===['Old subtitle'],'managed EPUB3 edits resolve the precise refined elements');
+    $again=$writer->prepare($p,$book,$fields);
+    verify($again['before']===$again['after'],'all managed EPUB3 fields round-trip');
+    $z=new ZipArchive();$z->open($p);$xml=$z->getFromName('OEBPS/content.opf');$z->close();
+    verify(str_contains($xml,'&quot;unknown&quot;:17') && str_contains($xml,'refines="#sub"'),'unrelated bibliography and title refinements preserved');
+} finally { unlink($p); }
 echo "epub_writer_checks_complete=true\n";

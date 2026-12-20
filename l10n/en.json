@@ -1,5 +1,16 @@
 {
     "translations": {
+        "A missing book matches this file. Relink it from the original shelf or choose Use shelf layout.": "A missing book matches this file. Relink it from the original shelf or choose Use shelf layout.",
+        "Direct disk changes": "Direct disk changes",
+        "Detect changes made directly on disk": "Detect changes made directly on disk",
+        "Last disk refresh": "Last disk refresh",
+        "Never": "Never",
+        "Scan now": "Scan now",
+        "Find moved books on this page": "Find moved books on this page",
+        "Moved books": "Moved books",
+        "Unresolved": "Unresolved",
+        "Relinked": "Relinked",
+        "Relink selected books": "Relink selected books",
         "Convention changed. Reload and try again.": "Convention changed. Reload and try again.",
         "Destination path is too long": "Destination path is too long",
         "Enter a convention name": "Enter a convention name",

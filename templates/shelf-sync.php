@@ -6,14 +6,16 @@ $reasons=[
     'initial'=>$l->t('Values differed when sync was enabled'),
     'conflict'=>$l->t('Choose which value to use'),
     'sidecar_disagrees'=>$l->t('The companion OPF and embedded metadata disagree'),
+    'source_values_disagree'=>$l->t('Correct the conflicting source values and retry, or keep both values.'),
     'pdf_sources_disagree'=>$l->t('The two PDF metadata sources disagree'),
     'read_only'=>$l->t('The source is read-only'),
     'not_found'=>$l->t('Check that the source is available and writable'),
     'source_unavailable'=>$l->t('The source is unavailable'),
     'storage_unavailable'=>$l->t('Storage is unavailable. Library will retry.'),
+    'possible_relink'=>$l->t('A missing book matches this file. Relink it from the original shelf or choose Use shelf layout.'),
     'filing_blocked'=>$l->t('The file could not be moved'),
 ];
-$fields=['title'=>$l->t('Title'),'authors'=>$l->t('Authors'),'language'=>$l->t('Language'),'publicationDate'=>$l->t('Publication date'),'subjects'=>$l->t('Subjects'),'publisher'=>$l->t('Publisher'),'description'=>$l->t('Description'),'identifiers'=>$l->t('Identifiers'),'classifications'=>$l->t('Classifications')];
+$fields=['subtitle'=>$l->t('Subtitle'),'series'=>$l->t('Series'),'seriesNumber'=>$l->t('Part in series'),'genres'=>$l->t('Genres'),'title'=>$l->t('Title'),'authors'=>$l->t('Authors'),'language'=>$l->t('Language'),'publicationDate'=>$l->t('Publication date'),'subjects'=>$l->t('Subjects'),'publisher'=>$l->t('Publisher'),'description'=>$l->t('Description'),'identifiers'=>$l->t('Identifiers'),'classifications'=>$l->t('Classifications')];
 ?>
 <div id="app-content"><main class="library-sync-page">
 <h1><?php p($l->t('Shelf sync')); ?></h1>
@@ -42,6 +44,15 @@ $hidden=static function(string $action,int $id=0,string $field='',string $token=
 <option value="<?php p($value); ?>" <?php if ($p['sync_layout']===$value) print_unescaped('selected'); if ($value!=='keep' && !$_['writable']) print_unescaped(' disabled'); ?>><?php p($text); ?></option>
 <?php endforeach; ?></select></div>
 <?php endif; ?><button type="submit"><?php p($l->t('Save')); ?></button></form>
+<?php if ($_['diskAvailable']): ?><section><h3><?php p($l->t('Direct disk changes')); ?></h3>
+<?php if ($_['diskAdmin']): ?><form method="post" action="<?php p($_['action']); ?>"><?php $hidden('disk-configure'); ?>
+<label><input name="choice" value="enabled" type="checkbox" <?php if ($_['diskEnabled']) print_unescaped('checked'); ?>><?php p($l->t('Detect changes made directly on disk')); ?></label>
+<button><?php p($l->t('Save')); ?></button></form><?php endif; ?>
+<?php if ($job=$_['diskJob']):
+    $labels=['queued'=>$l->t('Queued'),'running'=>$l->t('Running'),'completed'=>$l->t('Completed'),'failed'=>$l->t('Failed'),'cancelled'=>$l->t('Cancelled')]; ?>
+<p role="status"><?php p($l->t('Scan now').' · '.(int)$job['id'].' · '.($labels[$job['status']] ?? $job['status'])); ?></p><?php endif; ?>
+<p><?php p($l->t('Last disk refresh').' · '.($_['diskRefresh'] ? gmdate('Y-m-d H:i T',$_['diskRefresh']) : $l->t('Never'))); ?></p>
+<form method="post" action="<?php p($_['action']); ?>"><?php $hidden('disk-scan'); ?><button><?php p($l->t('Scan now')); ?></button></form></section><?php endif; ?>
 <?php if ($rule): ?>
 <form method="post" action="<?php p($_['action']); ?>"><?php $hidden('apply-convention',0,'',bin2hex(random_bytes(16))); ?>
 <input type="hidden" name="generation" value="<?php p($p['filing_generation']); ?>">
@@ -62,6 +73,10 @@ foreach (['indexing'=>$l->t('Awaiting catalogue indexing'),'imports'=>$l->t('Cat
 <form method="get" action="<?php p($_['url']); ?>"><div><label for="sync-filter"><?php p($l->t('Show books')); ?></label>
 <select id="sync-filter" name="filter"><?php foreach (['all'=>$l->t('All')]+$states as $value=>$text): ?><option value="<?php p($value); ?>" <?php if ($value===$_['filter']) print_unescaped('selected'); ?>><?php p($text); ?></option><?php endforeach; ?></select></div>
 <button><?php p($l->t('Refresh')); ?></button></form>
+<?php $missing=array_filter($_['books'],static fn($book)=>$book['scan_status']==='missing'); if ($missing): ?>
+<form method="post" action="<?php p($_['action']); ?>"><?php $hidden('find-moves'); foreach ($missing as $book): ?>
+<input type="hidden" name="rows[<?php p((int)$book['item_id']); ?>]" value="1"><?php endforeach; ?>
+<button><?php p($l->t('Find moved books on this page')); ?></button></form><?php endif; ?>
 <?php foreach ($_['books'] as $b): ?>
 <section><h3><a href="<?php p($_['catalogue'].'?details='.(int)$b['item_id']); ?>"><bdi><?php p($b['title']); ?></bdi></a></h3>
 <p><?php p($states[$b['status']]); ?> <?php if ($b['last_ok']) p($l->t('Last synced').' '.gmdate('Y-m-d H:i \U\T\C',(int)$b['last_ok'])); ?></p>
@@ -70,8 +85,8 @@ foreach ($b['fields'] as $f=>$i): ?>
 <form method="post" action="<?php p($_['action']); ?>"><?php $hidden('resolve',(int)$b['item_id'],$f,$i['token']); ?>
 <fieldset><legend><?php p($fields[$f] ?? $f); ?> · <?php p($reasons[$i['state']] ?? str_replace('_',' ',$i['state'])); ?></legend>
 <p><?php p($l->t('File').' · '.(implode(' · ',$i['file']) ?: '—')); ?></p><p><?php p($l->t('Catalogue').' · '.(implode(' · ',$i['catalogue']) ?: '—')); ?></p>
-<?php foreach (['embedded'=>$l->t('Embedded metadata'),'info'=>'PDF Info','xmp'=>'XMP'] as $source=>$label) { if (isset($i[$source])) { ?><p><?php p($label.' · '.implode(' · ',(array)$i[$source])); ?></p><?php } } ?>
-<?php if (!isset($i['embedded']) && !isset($i['xmp'])): ?><button name="choice" value="file"><?php p($l->t('Use file value')); ?></button>
+<?php foreach (['embedded'=>$l->t('Embedded metadata'),'sidecar'=>$l->t('Companion OPF'),'info'=>'PDF Info','xmp'=>'XMP'] as $source=>$label) { if (isset($i[$source])) { ?><p><?php p($label.' · '.implode(' · ',(array)$i[$source])); ?></p><?php } } ?>
+<?php if (!isset($i['embedded']) && !isset($i['xmp']) && !isset($i['sidecar'])): ?><button name="choice" value="file"><?php p($l->t('Use file value')); ?></button>
 <?php if ($p['sync_mode']==='two-way'): ?><button name="choice" value="catalogue"><?php p($l->t('Use catalogue value')); ?></button><?php endif; else: ?><p><?php p($l->t('Correct the conflicting source values and retry, or keep both values.')); ?></p><?php endif; ?>
 <button name="choice" value="keep"><?php p($l->t('Keep both values')); ?></button></fieldset></form>
 <?php endforeach; if ($b['scan_status']==='missing'): ?>

@@ -55,6 +55,8 @@ final class ManagedShelfEvents {
         $json=$db->executeQuery('SELECT local_only FROM *PREFIX*library_shelf_sync WHERE user_id=? AND item_id=?',[$uid,$item])->fetchOne();
         if (!$json) return;
         $saved=json_decode($json,true,16,JSON_THROW_ON_ERROR);
+        $before=ShelfFieldMerge::catalogue($before);
+        $after=ShelfFieldMerge::catalogue($after);
         foreach (array_keys($saved) as $field) {
             if (ShelfFieldMerge::values($field,$before[$field] ?? null)!==ShelfFieldMerge::values($field,$after[$field] ?? null)) unset($saved[$field]);
         }
@@ -66,6 +68,8 @@ final class ManagedShelfEvents {
         if (!$p) return;
         self::changed($db,$uid,$item,$p);
         $saved=json_decode($db->executeQuery('SELECT local_only FROM *PREFIX*library_shelf_sync WHERE user_id=? AND item_id=?',[$uid,$item])->fetchOne() ?: '{}',true);
+        $before=ShelfFieldMerge::catalogue($before);
+        $after=ShelfFieldMerge::catalogue($after);
         foreach (ShelfFieldMerge::FIELDS as $field) {
             $value=ShelfFieldMerge::values($field,$after[$field] ?? null);
             if ($value!==ShelfFieldMerge::values($field,$before[$field] ?? null)) $saved[$field]=$value;

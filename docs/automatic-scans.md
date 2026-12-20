@@ -36,7 +36,7 @@ A scoped root job fails if storage identity or membership changes. After storage
 ## Shelves edited directly on disk
 
 Administrators can opt individual **Local external storage** shelves into a
-Nextcloud Files cache refresh before Library scans them. Set
+Nextcloud Files cache refresh before Library scans them. Open **Shelf sync** for the selected shelf and enable **Detect changes made directly on disk**. **Scan now** queues an immediate refresh. Administrators can also set
 `occ config:app:set library direct_disk_root_ids --value='<Library root ID>[,<ID>...]'`.
 Use Library’s root IDs. Nextcloud external mount IDs use a separate numbering
 scheme. The next scheduled scan refreshes the selected shelf even when the file

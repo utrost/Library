@@ -13,8 +13,12 @@ final class ShelfRelink {
     public function __construct(private IDBConnection $db,private IRootFolder $files,private RootService $roots,
         private ItemService $items,private ItemDeletionService $deletion,private IConfig $config) {}
 
-    private function inspect(string $uid,int $root,int $id,string $path): array {
+    private function validatePath(string $path): void {
         if (!str_starts_with($path,'/') || strlen($path)>1024 || preg_match('~[\x00-\x1f\\\\]|(?:^|/)\.{1,2}(?:/|$)|//~',$path)) throw new \InvalidArgumentException('invalid_path');
+    }
+
+    private function inspect(string $uid,int $root,int $id,string $path, ?string $expectedDigest=null,bool $useIndexedDigest=false): array {
+        $this->validatePath($path);
         $item=$this->items->findItem($uid,$id);
         $p=ManagedShelfEvents::policy($this->db,$uid,$id);
         if (!$item || !$p || (int)$p['id']!==$root || $item['scanStatus']!=='missing') throw new \OutOfBoundsException('book_unavailable');
@@ -33,12 +37,20 @@ final class ShelfRelink {
         foreach ($this->roots->listEnabledRoots($uid) as $r) {
             if (str_starts_with($path,rtrim($r['path'],'/').'/') && ($dest===null || strlen($r['path'])>strlen($dest['path']))) $dest=$r;
         }
-        if (!$dest || $dest['syncMode']==='legacy') throw new \DomainException('outside_shelf');
+        if (!$dest || ($dest['syncMode']==='legacy' && !\OCP\Server::get(FilingConventions::class)->effective($uid,(int)$dest['id']))) throw new \DomainException('outside_shelf');
         if ($this->db->executeQuery('SELECT 1 FROM *PREFIX*library_root_shares WHERE owner_user_id=? AND root_id IN (?,?) AND revoked_at IS NULL',[$uid,$root,$dest['id']])->fetchOne()) throw new \DomainException('shared_shelf');
         if ($this->db->executeQuery('SELECT 1 FROM *PREFIX*library_share_books WHERE item_id=? LIMIT 1',[$id])->fetchOne()) throw new \DomainException('shared_shelf');
         $candidate=$this->db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE f.user_id=? AND i.user_id=? AND f.file_id=?',[$uid,$uid,$target->getId()])->fetchOne();
         if (!$candidate && $this->db->executeQuery('SELECT 1 FROM *PREFIX*library_files WHERE user_id=? AND file_id=?',[$uid,$target->getId()])->fetchOne()) throw new \DomainException('candidate_in_use');
         $other=$candidate ? $this->items->findItem($uid,(int)$candidate):null;
+        // Batch previews only display indexed evidence. Always read the locked live bytes on Apply.
+        $digest=$useIndexedDigest && $expectedDigest!==null ? $expectedDigest : self::digest($target);
+        if ($expectedDigest!==null && !hash_equals($expectedDigest,$digest)) throw new \DomainException('source_changed');
+        $token=hash('sha256',json_encode([$uid,$id,$p['sync_epoch'],$item['metadataRevision'],$item['fileId'],$item['cachedPath'],$dest['id'],$path,$target->getId(),$target->getEtag(),$digest,$other['id'] ?? null,$other['metadataRevision'] ?? null],JSON_THROW_ON_ERROR));
+        return [$target,$item,$other,$dest,$token];
+    }
+
+    public static function digest(File $target): string {
         if ($target->getSize()>FileSyncDocuments::PDF_LIMIT) throw new \LengthException('file_limit');
         $stream=$target->fopen('rb');
         if (!is_resource($stream)) throw new \DomainException('source_unavailable');
@@ -46,9 +58,62 @@ final class ShelfRelink {
         try { $bytes=hash_update_stream($hash,$stream,FileSyncDocuments::PDF_LIMIT+1); }
         finally { fclose($stream); }
         if ($bytes!==$target->getSize()) throw new \DomainException('source_changed');
-        $digest=hash_final($hash);
-        $token=hash('sha256',json_encode([$uid,$id,$p['sync_epoch'],$item['metadataRevision'],$item['fileId'],$item['cachedPath'],$dest['id'],$path,$target->getId(),$target->getEtag(),$digest,$other['id'] ?? null,$other['metadataRevision'] ?? null],JSON_THROW_ON_ERROR));
-        return [$target,$item,$other,$dest,$token];
+        return hash_final($hash);
+    }
+
+    public function hasMissingCopy(string $uid,array $item,string $digest): bool {
+        $rows=$this->db->executeQuery("SELECT s.evidence FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id
+            JOIN *PREFIX*library_shelf_sync s ON s.item_id=i.id AND s.root_id=f.root_id WHERE f.user_id=? AND f.size=? AND f.scan_status='missing' LIMIT 65",
+            [$uid,$item['fileSize']])->fetchFirstColumn();
+        foreach ($rows as $raw) if ((json_decode($raw ?? '{}',true)['contentSha256'] ?? null)===$digest) return true;
+        return false;
+    }
+
+    /** Search by size first, then require exactly one missing and one live book with these bytes. */
+    private function match(string $uid,int $root,int $id): ?array {
+        $size=$this->db->executeQuery("SELECT f.size FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id WHERE i.user_id=? AND f.user_id=? AND f.root_id=? AND i.id=? AND f.scan_status='missing'",[$uid,$uid,$root,$id])->fetchOne();
+        if ($size===false) return null;
+        $rows=$this->db->executeQuery("SELECT i.id,f.scan_status,f.cached_path,f.etag,f.local_revision,s.evidence
+            FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id AND i.user_id=f.user_id
+            LEFT JOIN *PREFIX*library_shelf_sync s ON s.item_id=i.id AND s.root_id=f.root_id
+            WHERE f.user_id=? AND f.size=? AND f.scan_status IN ('indexed','missing') LIMIT 65",[$uid,$size])->fetchAllAssociative();
+        if (count($rows)>64) return null;
+        $missing=[]; $live=[];
+        foreach ($rows as $row) {
+            $e=json_decode($row['evidence'] ?? '{}',true);
+            if (empty($e['contentSha256']) || ($e['digestEtag'] ?? null)!==$row['etag'] || ($e['digestLocalRevision'] ?? null)!==$row['local_revision']) return null;
+            if ($row['scan_status']==='missing') $missing[$e['contentSha256']][]=(int)$row['id'];
+            else $live[$e['contentSha256']][]=$row['cached_path'];
+        }
+        foreach ($missing as $digest=>$ids) {
+            if ($ids===[$id] && count($live[$digest] ?? [])===1) return [$live[$digest][0],$digest];
+        }
+        return null;
+    }
+
+    public function batch(string $uid,int $root,array $rows,bool $apply): array {
+        if (count($rows)>50) throw new \InvalidArgumentException('batch_limit');
+        $matches=[]; $applied=0; $skipped=0;
+        foreach ($rows as $id=>$token) {
+            try {
+                if (!is_int($id) || $id<1 || !is_string($token)) { ++$skipped; continue; }
+                $match=$this->match($uid,$root,$id);
+                if (!$match) { ++$skipped; continue; }
+                [$path,$digest]=$match;
+                if ($apply) {
+                    $this->apply($uid,$root,$id,$path,(string)$token,$digest);
+                    ++$applied;
+                } else {
+                    [, $item,$other,,$current]=$this->inspect($uid,$root,$id,$path,$digest,true);
+                    if (!$other) throw new \DomainException('candidate_changed');
+                    $this->requireUnused($uid,$other);
+                    $matches[]=['item'=>$id,'old'=>$item['cachedPath'],'path'=>$path,'token'=>$current];
+                }
+            } catch (\DomainException|\OutOfBoundsException|\LengthException|\OCP\Files\NotFoundException|\OCP\Files\NotPermittedException|\OCP\Files\StorageNotAvailableException|\OCP\Lock\LockedException) {
+                ++$skipped;
+            }
+        }
+        return ['matches'=>$matches,'applied'=>$applied,'skipped'=>$skipped];
     }
 
     public function preview(string $uid,int $root,int $id,string $path): array {
@@ -59,6 +124,7 @@ final class ShelfRelink {
 
     private function requireUnused(string $uid,array $book): void {
         if (!empty($book['userEdited']) || !empty($book['starred']) || !empty($book['personalRating']) || !empty($book['lastOpenedAt']) || !empty($book['workflowStatus'])) throw new \DomainException('candidate_in_use');
+        if (\OCP\Server::get(\OCA\Library\Reader\ReaderPositions::class)->get($uid,(int)$book['id'])!=='') throw new \DomainException('candidate_in_use');
         $fresh=$this->db->executeQuery('SELECT created_at,cover_override_url,cover_revision FROM *PREFIX*library_items WHERE user_id=? AND id=?',[$uid,$book['id']])->fetchAssociative();
         if (!$fresh || (int)$fresh['created_at']<time()-86400 || !empty($fresh['cover_override_url']) || !empty($fresh['cover_revision'])) throw new \DomainException('candidate_in_use');
         if ($this->db->executeQuery('SELECT 1 FROM *PREFIX*library_shelf_sync WHERE item_id=? AND (writes>0 OR imports>0 OR moves>0 OR local_only IS NOT NULL)',[$book['id']])->fetchOne()) throw new \DomainException('candidate_in_use');
@@ -70,8 +136,11 @@ final class ShelfRelink {
         if ($this->db->executeQuery("SELECT 1 FROM *PREFIX*library_change_history WHERE user_id=? AND item_id=? AND kind<>'scan' LIMIT 1",[$uid,$book['id']])->fetchOne()) throw new \DomainException('candidate_in_use');
     }
 
-    public function apply(string $uid,int $root,int $id,string $path,string $token): void {
-        [$node]=$this->inspect($uid,$root,$id,$path);
+    public function apply(string $uid,int $root,int $id,string $path,string $token,?string $expectedDigest=null): void {
+        $this->validatePath($path);
+        // Resolve through the owner's namespace, then inspect the locked candidate before mutating any row.
+        $node=$this->files->getUserFolder($uid)->get(ltrim($path,'/'));
+        if (!$node instanceof File) throw new \DomainException('ineligible_source');
         $node->lock(ILockingProvider::LOCK_SHARED);
         try {
             $this->db->beginTransaction();
@@ -79,7 +148,8 @@ final class ShelfRelink {
                 RootLifetimeGuard::lockFirst($this->db,$uid);
                 RootLifetimeGuard::lock($this->db,$uid,$root);
                 ItemWriteLock::lock($this->db,$uid,$id);
-                [$target,$item,$other,$dest,$current]=$this->inspect($uid,$root,$id,$path);
+                if ($expectedDigest!==null && $this->match($uid,$root,$id)!==[$path,$expectedDigest]) throw new \DomainException('candidate_changed');
+                [$target,$item,$other,$dest,$current]=$this->inspect($uid,$root,$id,$path,$expectedDigest);
                 if (!hash_equals($current,$token) || $target->getId()!==$node->getId()) throw new \DomainException('decision_changed');
                 RootLifetimeGuard::lock($this->db,$uid,(int)$dest['id']);
                 if ($other) {
@@ -91,10 +161,14 @@ final class ShelfRelink {
                 $updated=$this->db->executeStatement("UPDATE *PREFIX*library_files SET file_id=?,root_id=?,cached_path=?,etag=?,mtime=?,size=?,scan_status='indexed',scan_error=NULL,local_identity=NULL,local_revision=NULL,local_sample=NULL,metadata_input_fingerprint=NULL WHERE user_id=? AND id=? AND file_id=? AND scan_status='missing'",[$target->getId(),$dest['id'],$path,$target->getEtag(),$target->getMTime(),$target->getSize(),$uid,$item['libraryFileId'],$item['fileId']]);
                 if ($updated!==1) throw new \DomainException('decision_changed');
                 $this->db->executeStatement('UPDATE *PREFIX*library_list_entries SET file_id=? WHERE item_id=? AND file_id=?',[$target->getId(),$id,$item['fileId']]);
-                $p=ManagedShelfEvents::policy($this->db,$uid,$id);
+                $p=ManagedShelfEvents::policy($this->db,$uid,$id,true);
                 if (!$p) throw new \DomainException('shelf_changed');
-                ManagedShelfEvents::changed($this->db,$uid,$id,$p);
-                $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET evidence=?,local_only=NULL,last_ok=0 WHERE user_id=? AND item_id=?',[json_encode(['custom'=>true,'path'=>$path],JSON_THROW_ON_ERROR),$uid,$id]);
+                if ($root !== (int)$dest['id'] && $p['filing_rule']) {
+                    ManagedShelfEvents::arrived($this->db,$uid,(int)$dest['id'],(int)$item['libraryFileId']);
+                } else {
+                    ManagedShelfEvents::changed($this->db,$uid,$id,$p);
+                    $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET evidence=?,local_only=NULL,last_ok=0 WHERE user_id=? AND item_id=?',[json_encode(['custom'=>true,'path'=>$path],JSON_THROW_ON_ERROR),$uid,$id]);
+                }
                 $this->db->commit();
             } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
             ShelfCountSnapshot::invalidate($this->config,$uid);
