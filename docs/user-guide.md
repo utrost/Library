@@ -6,7 +6,7 @@ Use **Home** or **Continue reading** to return to a book. **Shelves** browse the
 For duplicate discovery and private preferred-copy decisions, see [Finding possible duplicate books](duplicate-review.md).
 For curated genre labels and reviewed scan suggestions, see [Genre management](v0.3-genre-management.md).
 For source-language normalization and uncertain-value review, see [Language review](v0.3-language-review.md).
-For reversible publisher and subject spelling groups, see [Value mappings](metadata-value-mappings.md).
+For reversible spelling groups and the reviewed publisher merge workflow, see [Value mappings](metadata-value-mappings.md).
 
 Start with [Your first library](first-library.md) for a short illustrated walkthrough using English Gutenberg books.
 

@@ -7,9 +7,9 @@ export async function curationRequest(path, requestToken, data = {}, signal) {
   })
   const body = await response.json().catch(() => ({}))
   const messages = {
-    batch_limit: t('library', 'This merge affects more than 5,000 publications. Select fewer subjects.'),
+    batch_limit: t('library', 'This merge affects more than 5,000 publications. Select fewer names.'),
     subject_merge_target_mapped: t('library', 'The subject to keep is mapped to another label. Choose a different subject or update the mapping first.'),
-    subject_merge_selection_changed: t('library', 'The recorded subjects or matching books changed. Prepare a new subject merge preview.'),
+    metadata_merge_selection_changed: t('library', 'The recorded values or matching books changed. Prepare a new merge preview.'),
     catalogue_indexing: t('library', 'Author or series indexing is incomplete. Let background indexing finish, resolve any indexing errors, then retry. Completed archive records are retained.'),
     archive_size_limit: t('library', 'This archive exceeds the supported size limit. Retrying will not raise the limit. Use a Files and database backup for the full library.'),
     archive_limit: t('library', 'Archive storage is full. Delete an old archive and allow background cleanup to finish.'),

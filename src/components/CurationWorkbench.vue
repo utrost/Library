@@ -33,7 +33,7 @@ const fieldLabels = { title: t('library','Title'), publicationDate: t('library',
 const sourceLabels = {sourceSubjects:t('library','Subjects'),sourceSeries:t('library','Source series name'),creators:t('library','Source author credits'),subtitle:t('library','Subtitle'),publication:t('library','Publication / periodical'),seriesNumber:t('library','Source part in series'),genre:t('library','Source genre'),classifications:t('library','Classifications'),publicationType:t('library','Publication type')}
 const availableFields = Object.fromEntries(Object.entries(fieldLabels).filter(([key]) => key !== 'genres'))
 const subjectModes = { add: t('library', 'Add'), remove: t('library', 'Remove'), replace: t('library', 'Replace'), merge: t('library', 'Merge subjects') }
-const approveLabel = computed(() => isMergeJob.value ? subjectModes.merge : t('library', 'Apply reviewed changes'))
+const approveLabel = computed(() => isMergeJob.value && job.value.spec.field === 'subjects' ? subjectModes.merge : t('library', 'Apply reviewed changes'))
 const canReviewSubjects = computed(() => !!value.value.trim()
   && (mode.value !== 'replace' || (!!replacement.value.trim() && value.value !== replacement.value))
   && ((editingSubjects && scope.value === 'matching') || ids.value.length > 0))
@@ -275,7 +275,7 @@ onMounted(() => { if (props.subjectDirectoryEdit) return; if (tab.value === 'job
       <template v-if="job">
         <button v-if="job.spec.writeFiles" type="button" :disabled="!job.hasFileRun" @click="emit('subject-files', job.id)">{{ t('library', 'File write status') }}</button>
         <h3>{{ fieldLabels[job.spec.field] || sourceLabels[job.spec.field] }}<template v-if="job.spec.field === 'subjects'"> · {{ subjectModes[job.spec.mode] }}</template> · {{ statuses[job.status] }}</h3><p>{{ job.prepared }} / {{ job.count }} · {{ t('library', 'Receipts available until') }} {{ new Date(job.expiresAt * 1000).toLocaleDateString() }}</p>
-        <template v-if="isMergeJob">
+        <template v-if="isMergeJob && job.spec.field === 'subjects'">
           <p>{{ t('library', 'Subject to keep') }} · <bdi>{{ job.spec.value[0] }}</bdi></p>
           <p>{{ t('library', 'Subjects to merge') }} · <bdi>{{ job.spec.value.slice(1).join('; ') }}</bdi></p>
           <p>{{ n('library', '%n book with overlapping subjects', '%n books with overlapping subjects', job.mergeOverlaps) }}</p>
