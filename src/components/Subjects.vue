@@ -298,6 +298,10 @@ onMounted(() => { window.addEventListener('popstate',restoreLocation); void load
           <button class="subject-name" type="button" :aria-label="t('library', 'Expand {subject}', { subject: row.caption || row.label })" @click="inspect(row.label,row.id)">{{ row.caption || row.label }}</button>
           <span>{{ n('library', '%n publication', '%n publications', row.count) }}</span>
           <a :href="urlFor([...selected, row.label])">{{ t('library', 'Show publications') }}</a>
+          <button v-if="!rows.some(entry => entry.label === row.label)" type="button" :aria-pressed="hasSubject(selected, row.label)"
+            :aria-label="t('library', 'Toggle subject filter {subject}', { subject: row.label })"
+            :disabled="selected.length >= 8 && !hasSubject(selected, row.label)"
+            @click="toggle(row.label)">{{ t('library', 'Filter') }}</button>
           <template v-if="mayEdit && row.recorded && !merging">
             <button type="button" :aria-label="t('library', 'Rename subject {subject}', { subject: row.label }, { escape: false })" @click="edit(row, 'replace')">{{ t('library', 'Rename subject') }}</button>
             <button type="button" :aria-label="t('library', 'Remove recorded subject {subject}', { subject: row.label }, { escape: false })" @click="edit(row, 'remove')">{{ t('library', 'Remove subject') }}</button>
