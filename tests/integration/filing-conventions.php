@@ -135,7 +135,11 @@ if (($argv[1] ?? '')==='browser') {
         if (!str_starts_with($item['cachedPath'],$r['path'].'/')) throw new RuntimeException('unexpected book');
         $folder=$home->get(ltrim($r['path'],'/'));
         if ($argv[2]==='block') $folder->newFolder('Sorted')->newFile('Book One.epub','existing destination');
-        if ($argv[2]==='unblock') $folder->get('Sorted/Book One.epub')->move($folder->getPath().'/existing.epub');
+        if ($argv[2]==='unblock') {
+            $folder->get('Sorted/Book One.epub')->move($folder->getPath().'/existing.epub');
+            echo json_encode($item['cachedPath']);
+            exit;
+        }
         if ($argv[2]==='edit') $items->updateItem($uid,$id,['title'=>'New title'],$item['metadataRevision']);
         if ($argv[2]==='manual') {
             $home->get(ltrim($item['cachedPath'],'/'))->move($folder->getPath().'/custom.epub');
