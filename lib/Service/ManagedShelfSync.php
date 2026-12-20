@@ -152,7 +152,7 @@ final class ManagedShelfSync {
             $books=[];
             if ($p['enabled'] && ($p['sync_mode']!=='legacy' || $p['convention'])) {
                 $limit=min(512,max(1,$limit));
-                $books=$this->db->executeQuery("SELECT f.id,i.id AS item FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id AND i.user_id=f.user_id WHERE f.user_id=? AND f.root_id=? AND f.id>? AND (?<>0 OR f.extension IN ('epub','pdf','opf')) ORDER BY f.id LIMIT $limit",[$uid,$root,(int)$p['sync_cursor'],(int)$p['filing_rule']])->fetchAllAssociative();
+                $books=$this->db->executeQuery("SELECT f.id,i.id AS item FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id AND i.user_id=f.user_id WHERE f.user_id=? AND f.root_id=? AND f.id>? ".($p['filing_rule'] ? '' : " AND f.extension IN ('epub','pdf','opf')")." ORDER BY f.id LIMIT $limit",[$uid,$root,(int)$p['sync_cursor']])->fetchAllAssociative();
                 if ($books) {
                     $ids=array_map('intval',array_column($books,'item'));
                     $marks=implode(',',array_fill(0,count($ids),'?'));
@@ -221,8 +221,8 @@ final class ManagedShelfSync {
                 $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET filing_state=? WHERE user_id=? AND item_id=? AND filing_run=?',[$outcome,$uid,$id,$row['filing_run']]);
             }
             // Do not swallow a scan or Save acknowledged during this pass.
-            $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET filing_dirty=CASE WHEN generation=? AND ?=0 THEN 0 ELSE filing_dirty END,evidence=?,status=?,due_at=CASE WHEN generation=? THEN ? ELSE 0 END,last_ok=?,attempts=?,imports=imports+?,writes=writes+?,moves=moves+? WHERE user_id=? AND item_id=? AND epoch=?',
-                [$row['generation'],$attempts,json_encode($e,JSON_THROW_ON_ERROR),$status,$row['generation'],$due,$ok,$attempts,...array_values($effects),$uid,$id,$row['epoch']]);
+            $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET filing_dirty='.($attempts ? 'filing_dirty' : 'CASE WHEN generation=? THEN 0 ELSE filing_dirty END').',evidence=?,status=?,due_at=CASE WHEN generation=? THEN ? ELSE 0 END,last_ok=?,attempts=?,imports=imports+?,writes=writes+?,moves=moves+? WHERE user_id=? AND item_id=? AND epoch=?',
+                [...($attempts ? [] : [$row['generation']]),json_encode($e,JSON_THROW_ON_ERROR),$status,$row['generation'],$due,$ok,$attempts,...array_values($effects),$uid,$id,$row['epoch']]);
         }));
     }
 
@@ -454,7 +454,7 @@ final class ManagedShelfSync {
         $preview=$this->transfer->inlinePreview($uid,$id,[],$filenameOnly,$p['sync_layout']);
         if ($preview['state']==='already') { $e['layoutOutcome']='already'; unset($e['filingNeeded']); return; }
         if ($preview['state']!=='ready' || !empty($preview['accessChanges'])) { $e['error']='filing_blocked'; $e['filingReason']=$preview['reason'] ?? 'access_change'; return; }
-        $job=$this->filing->queueInline($uid,$id,$this->transfer->inlineOrigin($uid,$item),$filenameOnly,$p['sync_layout'],$preview['approval'],null,['root'=>(int)$p['id'],'epoch'=>(int)$p['sync_epoch'],'revision'=>$item['metadataRevision'],'request'=>hash('sha256',json_encode([$uid,$id,$p['sync_epoch'],$preview['approval'],$item['metadataRevision'],$e['filingAttempt'] ?? 0],JSON_THROW_ON_ERROR))]);
+        $job=$this->filing->queueInline($uid,$id,$this->transfer->inlineOrigin($uid,$item),$filenameOnly,$p['sync_layout'],$preview['approval'],null,['root'=>(int)$p['id'],'epoch'=>(int)$p['sync_epoch'],'filingGeneration'=>(int)$p['filing_generation'],'revision'=>$item['metadataRevision'],'request'=>hash('sha256',json_encode([$uid,$id,$p['sync_epoch'],$preview['approval'],$item['metadataRevision'],$e['filingAttempt'] ?? 0],JSON_THROW_ON_ERROR))]);
         $e['job']=$job['id'];
         unset($e['filingNeeded']);
     }

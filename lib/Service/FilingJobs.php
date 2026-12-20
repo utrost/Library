@@ -453,6 +453,7 @@ final class FilingJobs {
                         $policy=ManagedShelfEvents::policy($this->db,$uid,$item,true);
                         $live=\OCP\Server::get(ItemService::class)->findItem($uid,$item);
                         if (!$policy || (int)$policy['id']!==$guard['root'] || (int)$policy['sync_epoch']!==$guard['epoch']
+                            || (isset($guard['filingGeneration']) && (int)$policy['filing_generation']!==$guard['filingGeneration'])
                             || $guard['revision']!==($live['metadataRevision'] ?? null) || !empty($p['gains']) || !empty($p['losses'])) throw new \DomainException('Shelf policy or access changed');
                     }
                     if (!empty($dest['syncRun']) && empty($p['syncVerified'])) {

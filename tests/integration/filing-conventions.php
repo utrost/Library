@@ -46,6 +46,13 @@ if (in_array($argv[1] ?? '',['upgrade-seed','upgrade-check'],true)) {
     else {
         check($state===json_decode(file_get_contents($snapshot),true),'upgrade preserves managed policy, shelf, item, path, file ID and bytes');
         check(Server::get(FilingConventions::class)->effective($uid,(int)$state['shelf'])===null,'existing managed policy starts unassigned');
+        $connection=$db->getInner();
+        $migration=new \OCA\Library\Migration\Version000603Date20261220120000();
+        $schema=new \OC\DB\SchemaWrapper($connection);
+        $before=$connection->migrateToSchema($schema->getWrappedSchema(),true);
+        $result=$migration->changeSchema(new \OC\Migration\SimpleOutput(Server::get(\Psr\Log\LoggerInterface::class),'library'),fn()=>$schema,[]);
+        check($before===$connection->migrateToSchema($result->getWrappedSchema(),true),'migration rerun adds no schema changes');
+
     }
     exit;
 }
@@ -148,6 +155,11 @@ $book=['title'=>'North/West','canonicalAuthors'=>[['name'=>'A. van den Berg','so
 $path=fn($r,$b)=>$render->render($render->validate($r),$render->values($b,$render->validate($r)),'book.EPUB');
 check($path($rule,$book)===['folders'=>['V','van den Berg, A','Maps'],'name'=>'01 - North-West (1980).EPUB'],'compound surname, optional volume, year and source extension');
 unset($book['series'],$book['seriesNumber'],$book['publicationDate']);
+foreach ([['Émile','É'],['Plato','P'],['Archive Collective','A']] as [$name,$initial]) {
+    check($path(['folder'=>'%author_surname_initial%'],['authors'=>[$name]])['folders']===[$initial],'Unicode and single display credit '.$initial);
+}
+rejects(fn()=>$path(['filename'=>'[%series%]'],[]),'empty filename held');
+check($path(['filename'=>'%title%'],['title'=>'Reference.epub.EPUB'])['name']==='Reference.EPUB','append original extension exactly once');
 check($path($rule,$book)['name']==='North-West.EPUB','optional punctuation');
 $r=['folder'=>'%subject%/%language%/%dewey%/%lcc%','filename'=>'%publisher%', 'preferences'=>['subject'=>['Maps'],'language'=>['fr']]];
 $b=['subjects'=>['History','Maps'],'language'=>'de; fr','classifications'=>['DDC: 912','LCC: G1021'],'publisher'=>'Éditions'];

@@ -18,9 +18,9 @@ final class ConventionRollout {
             $old=json_decode($live['filing_batch'] ?? '{}',true);
             if (($old['id'] ?? '')!==$token) {
                 if ($old && $old['generation']==$live['filing_generation'] && (!$old['discovered'] ||
-                    $this->db->executeQuery("SELECT 1 FROM *PREFIX*library_shelf_sync WHERE root_id=? AND filing_run=? AND filing_state='pending' LIMIT 1",[$root['id'],$old['id']])->fetchOne())) throw new \DomainException('Batch in progress');
+                    !empty($this->counts((int)$root['id'],$old)['pending']))) throw new \DomainException('Batch in progress');
                 $last=$this->db->executeQuery('SELECT MAX(id) FROM *PREFIX*library_files WHERE user_id=? AND root_id=?',[$uid,$root['id']])->fetchOne();
-                $plan=['id'=>$token,'after'=>0,'end'=>(int)$last,'generation'=>(int)$live['filing_generation'],'discovered'=>false];
+                $plan=['id'=>$token,'after'=>0,'end'=>(int)$last,'generation'=>(int)$live['filing_generation'],'enrolled'=>0,'discovered'=>false];
                 $this->db->executeStatement('UPDATE *PREFIX*library_roots SET filing_batch=?,filing_discover=1 WHERE user_id=? AND id=?',[json_encode($plan,JSON_THROW_ON_ERROR),$uid,$root['id']]);
             }
             $this->db->commit();
@@ -42,6 +42,7 @@ final class ConventionRollout {
                         ManagedShelfEvents::changed($this->db,$uid,(int)$row['item'],['id'=>$root,'sync_epoch'=>$p['sync_epoch']]);
                         $this->db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET filing_dirty=?,filing_run=?,filing_state='pending' WHERE user_id=? AND item_id=?",[$p['filing_generation'],$plan['id'],$uid,$row['item']]);
                     }
+                    $plan['enrolled']=($plan['enrolled'] ?? 0)+count($rows);
                     if ($rows) $plan['after']=(int)end($rows)['id'];
                     $plan['discovered']=count($rows)<64 || $plan['after']>=$plan['end'];
                     $this->db->executeStatement('UPDATE *PREFIX*library_roots SET filing_batch=?,filing_discover=? WHERE id=?',[json_encode($plan,JSON_THROW_ON_ERROR),(int)!$plan['discovered'],$root]);
@@ -52,6 +53,14 @@ final class ConventionRollout {
     }
 
     public function counts(int $root,array $plan): array {
-        return array_column($this->db->executeQuery('SELECT filing_state,COUNT(*) AS n FROM *PREFIX*library_shelf_sync WHERE root_id=? AND filing_run=? GROUP BY filing_state',[$root,$plan['id']])->fetchAllAssociative(),'n','filing_state');
+        $rows=$this->db->executeQuery("SELECT CASE WHEN f.id IS NULL AND s.filing_state='pending' THEN 'skipped' ELSE s.filing_state END AS outcome, COUNT(*) AS n
+            FROM *PREFIX*library_shelf_sync s LEFT JOIN *PREFIX*library_items i ON i.id=s.item_id AND i.user_id=s.user_id
+            LEFT JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.root_id=s.root_id AND f.user_id=s.user_id
+            WHERE s.root_id=? AND s.filing_run=? GROUP BY outcome",[$root,$plan['id']])->fetchAllAssociative();
+        $counts=array_map('intval',array_column($rows,'n','outcome'));
+        // Items removed or transferred to another managed shelf no longer have a row in this cohort.
+        $departed=max(0,($plan['enrolled'] ?? 0)-array_sum($counts));
+        if ($departed) $counts['skipped']=($counts['skipped'] ?? 0)+$departed;
+        return $counts;
     }
 }
