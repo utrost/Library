@@ -56,7 +56,9 @@ final class SavedCollectionController extends Controller {
         if ($user !== null) {
             $this->savedCollectionService->deleteCollection($user->getUID(), $collectionId);
         }
-        return new RedirectResponse($this->urlGenerator->linkToRoute('library.page.index'));
+        $destination = $this->request->getParam('fromSavedSearches') === '1'
+            ? ['lists' => 1, 'savedSearches' => 1] : [];
+        return new RedirectResponse($this->urlGenerator->linkToRoute('library.page.index', $destination));
     }
 
     /**

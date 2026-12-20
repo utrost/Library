@@ -43,6 +43,7 @@ class Personal implements ISettings {
         Util::addScript(Application::APP_ID, 'settings-folder-picker-dialog');
         Util::addScript(Application::APP_ID, 'settings-workspace');
         Util::addStyle(Application::APP_ID, 'settings-workspace');
+        \OCA\Library\Service\UiAssets::maintenance();
 
         $language = $this->l10nFactory?->findLanguage(Application::APP_ID) ?? 'en';
         $publicationCountsByRoot = $this->fileIndexService->publicationCountsByRoot($this->userId);

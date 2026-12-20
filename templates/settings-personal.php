@@ -500,6 +500,7 @@ $scanStates = [
             <button type="submit" class="button primary library-localization-long-control"><?php p($l->t('Preview metadata import')); ?></button>
         </form>
 
+        <div id="library-curation-archives" data-library-curation-archives data-request-token="<?php p($_['requesttoken'] ?? ''); ?>"></div>
     </details>
 
     <details class="library-panel library-settings-section library-settings-section-diagnostics" aria-labelledby="library-indexed-files-heading">
