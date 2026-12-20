@@ -21,6 +21,10 @@ The worker processed 1,024 actual EPUBs on a local MariaDB-backed shelf. Each ru
 
 Workers were invoked directly for these measurements. Normal background scheduling adds time before a worker begins.
 
+## Shelf transfers after the original rollout
+
+[#690](https://github.com/utrost/Library/pull/690) exercised single, selected and filtered transfers on disposable NC34, including a batch split across destination folders and a previously indexed book moved through Files. [#695](https://github.com/utrost/Library/pull/695) added the changed-file-ID case. Relinking across shelves applied the destination convention, while a same-shelf relink kept its custom path. [External-edit verification](managed-shelf-verification.md#external-edits-and-moved-books)
+
 ## Repeat the focused checks
 
 Use a disposable instance with the packaged app installed. Set `LIBRARY_DISPOSABLE_FIXTURE=1` inside the container before invoking the PHP fixtures.

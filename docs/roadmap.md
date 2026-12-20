@@ -1,10 +1,10 @@
 # Library Roadmap
 
-**Current stable release: 0.3.0.** The accepted RC3 functionality is unchanged. The exact signed package passed NC33–35 certification and is published in the App Store Stable channel; see the [release verification record](release-verification.md).
-
 **Current stable release: 0.6.2.** See the [stable release and acceptance record](https://github.com/utrost/Library/releases/tag/v0.6.2).
 
-**Developer instance, signed 0.4.0-alpha.9.** Incoming review, scan reports, edition comparison and the seven browsing and curation improvements are available for testing. See the [implementation ledger](0.4-implementation-status.md) and the [alpha.9 deployment record](ux-alpha9-verification.md).
+**Implemented on main since 0.6.2.** Managed shelves support two-way metadata reconciliation, destination filing conventions, direct-disk refresh controls and content-based recovery of moved books. The external-edit and relink changes were verified locally on disposable Nextcloud 34.0.4. [Workflow and limits](managed-shelves.md) · [Verification record](managed-shelf-verification.md#external-edits-and-moved-books)
+
+**Earlier release milestones.** The signed 0.3.0 package passed its NC33–35 certification and shipped on the Stable channel. The 0.4.0-alpha.9 developer build added Incoming review, scan reports and edition comparison. [0.3 verification](release-verification.md) · [0.4 implementation ledger](0.4-implementation-status.md) · [Alpha.9 deployment record](ux-alpha9-verification.md)
 
 Previous deployment checkpoint: signed **0.3.0-alpha.36** added the mixed filename/path worklist. Its verification and deployment record remains historical; those features are retained in stable 0.3.0.
 

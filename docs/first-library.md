@@ -45,6 +45,8 @@ Scanning reads your files, extracts metadata and builds Library's catalogue. It 
 
 If the scan stays **queued**, ask your administrator to check Nextcloud's background jobs. If some files have metadata errors, use **Review** to investigate them; you do not need to fix every record before browsing.
 
+If you also organise books on disk or edit them in Calibre, the development branch offers an optional policy for each shelf. Start with **Import changes from files** on a small shelf and check **Needs attention** after the first pass. [Set up a managed shelf](managed-shelves.md)
+
 ## Browse and open a book
 
 1. Return to **Library** and choose **All publications**.

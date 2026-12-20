@@ -170,6 +170,8 @@ Migration `Version000603Date20261220080000` adds the metadata policy, filing rul
 
 `library_shelf_sync` has one record per catalogue item. The owner, effective root and policy generation scope every operation. Evidence holds separate normalized catalogue and file observations per field, unresolved candidates, revision-bound decisions, source identity, a pending write or filing operation and custom-location state. The due-time index drives background reconciliation. The shelf/status index supports the owner queue. Verified writes, catalogue imports, completed moves and the last successful reconciliation are recorded independently. Sync observations are discarded when an item is permanently removed.
 
+On the development branch, managed sync records a full SHA-256 digest for eligible sources up to 2 GiB. The digest, ETag and local revision are in the existing evidence JSON. A successful relink updates the original file-index row and the list entries’ file ID while retaining the Library item ID. The direct-disk root list (`direct_disk_root_ids`) and last successful refresh time (`disk_refresh_<root ID>`) are Library app configuration values. These additions reuse the existing schema. [Relink eligibility and limits](managed-shelves.md#recover-a-missing-book-after-an-external-move)
+
 ### Shelf filing conventions
 
 Migration `Version000603Date20261220120000` adds `library_filing_rules`. Each row stores a named definition and a revision used to reject stale edits. A shelf refers to it through `library_roots.filing_rule` (zero uses the existing filing settings). Changing a definition or assignment increments the shelf's `filing_generation` and records the last existing Library file row in `filing_cutoff`.
