@@ -1,6 +1,6 @@
 # Metadata Storage and Nextcloud Integration
 
-The database stores the catalogue and its relationships. A catalogue edit can also queue a verified write to eligible source files. On the development branch, a managed shelf records catalogue and file observations per field and compares later revisions against that baseline. Reading positions, lists and notes stay attached to the Library book ID when its source is relinked. [Shelf sync behavior](managed-shelves.md) · [Database schema](database-schema.md#managed-shelf-sync)
+The database stores the catalogue and its relationships. A catalogue edit can also queue a verified write to eligible source files. In 0.6.3, a managed shelf records catalogue and file observations per field and compares later revisions against that baseline. Reading positions, lists and notes stay attached to the Library book ID when its source is relinked. [Shelf sync behavior](managed-shelves.md) · [Database schema](database-schema.md#managed-shelf-sync)
 
 The historical [metadata field audit](metadata-field-contract-audit.md) and [filing proposal](v0.2-metadata-and-filing.md) explain earlier design choices. The [author](v0.3-author-management.md) and [series](v0.3-series-management.md) guides describe identity relationships.
 
