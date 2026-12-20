@@ -21,9 +21,11 @@ fixture() { docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 "$LIBRARY_LI
 export PW_SUBJECT_FIXTURE="$work/fixture.json"
 fixture seed > "$PW_SUBJECT_FIXTURE"
 fixture verify
-docker cp tests/integration/subject-hierarchy.php "$LIBRARY_LISTS_CONTAINER:/tmp/library-subject-hierarchy.php"
-docker exec "$LIBRARY_LISTS_CONTAINER" chmod 0644 /tmp/library-subject-hierarchy.php
-docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 "$LIBRARY_LISTS_CONTAINER" php /tmp/library-subject-hierarchy.php
+for fixture_name in subject-hierarchy subject-hierarchy-sharing; do
+  docker cp "tests/integration/$fixture_name.php" "$LIBRARY_LISTS_CONTAINER:/tmp/library-$fixture_name.php"
+  docker exec "$LIBRARY_LISTS_CONTAINER" chmod 0644 "/tmp/library-$fixture_name.php"
+  docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 "$LIBRARY_LISTS_CONTAINER" php "/tmp/library-$fixture_name.php"
+done
 
 # The publisher workflow reuses reviewed subject jobs and the same disposable catalogue.
 docker cp tests/integration/publisher-merge.php "$LIBRARY_LISTS_CONTAINER:/tmp/library-publisher-merge.php"
