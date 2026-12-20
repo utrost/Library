@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { login, requiredEnvironment } from '../fixtures/nextcloud'
 
 for (const suffix of ['', ' @mobile']) {
-  test('rescan one Local folder and recover missing books' + suffix, { tag: '@dedicated-fixture' }, async ({ page }) => {
+  test('rescan one Local folder and distinguish replacement books' + suffix, { tag: '@dedicated-fixture' }, async ({ page }) => {
     const container = requiredEnvironment('LIBRARY_LISTS_CONTAINER')
     expect(execFileSync('docker', ['inspect', '-f', '{{index .Config.Labels "library.disposable"}}', container], { encoding: 'utf8' }).trim()).toBe('personal-lists')
     const run = randomBytes(6).toString('hex')
@@ -51,16 +51,18 @@ for (const suffix of ['', ' @mobile']) {
     await expect(page.locator('.library-cover-card')).toHaveCount(2)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
 
-    fixture('restore')
+    fixture('replace')
     const [requeued] = await Promise.all([
       page.waitForResponse(r => r.url().endsWith('/scan/folder') && r.request().method() === 'POST'),
       scan.click(),
     ])
     expect(requeued.status()).toBe(202)
     const second = String((await requeued.json()).job.id)
-    const recovered = JSON.parse(fixture('run', second))
-    expect(recovered.visible).toEqual(expect.arrayContaining([changed.missing[0]]))
-    expect(recovered.missing).toEqual([])
+    const replaced = JSON.parse(fixture('run', second))
+    const replacements = replaced.visible.filter((row: [number, string, string]) => row[1] === 'Missing.pdf')
+    expect(replacements).toHaveLength(1)
+    expect(replacements[0][0]).not.toBe(seeded.id)
+    expect(replaced.missing).toEqual(changed.missing)
     await expect(status).toContainText('Folder scan complete.')
     await expect(page.locator('.library-cover-card')).toHaveCount(3)
 
