@@ -487,7 +487,7 @@ test('merges recorded subjects with a reviewed snapshot and conflict-aware Undo'
   advance('merge-drift')
   await page.getByRole('button', { name: 'Merge subjects', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Merge subjects', exact: true }).click()
-  await expect(page.getByRole('alert')).toContainText('The recorded subjects or matching books changed')
+  await expect(page.getByRole('alert')).toContainText('The recorded values or matching books changed')
   advance('merge-reset')
   await applyOrUndo(page, job.id, 'Merge subjects', 'complete')
   await expect(page.getByText('Books changed: 2')).toBeVisible()

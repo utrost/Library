@@ -21,4 +21,10 @@ fixture() { docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 "$LIBRARY_LI
 export PW_SUBJECT_FIXTURE="$work/fixture.json"
 fixture seed > "$PW_SUBJECT_FIXTURE"
 fixture verify
-npx playwright test tests/gui/catalogue/subject-discovery.spec.ts --project=desktop-chromium --workers=1
+
+# The publisher workflow reuses reviewed subject jobs and the same disposable catalogue.
+docker cp tests/integration/publisher-merge.php "$LIBRARY_LISTS_CONTAINER:/tmp/library-publisher-merge.php"
+docker exec "$LIBRARY_LISTS_CONTAINER" chmod 0644 /tmp/library-publisher-merge.php
+export PW_PUBLISHER_FIXTURE="$work/publishers.json"
+docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 "$LIBRARY_LISTS_CONTAINER" php /tmp/library-publisher-merge.php seed > "$PW_PUBLISHER_FIXTURE"
+npx playwright test tests/gui/catalogue/subject-discovery.spec.ts tests/gui/catalogue/publisher-merge.spec.ts --project=desktop-chromium --workers=1

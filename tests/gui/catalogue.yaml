@@ -5,6 +5,12 @@ scripts:
     command: bash scripts/smoke-subject-discovery.sh
     tags: [catalogue, filters, sharing, metadata, dedicated-fixture]
 
+  publisher-merge:
+    description: Review exact publisher credits, reject changed scope, and verify undo, account boundaries and source file preservation.
+    file: tests/gui/catalogue/publisher-merge.spec.ts
+    command: bash scripts/smoke-subject-discovery.sh
+    tags: [catalogue, metadata, ownership, dedicated-fixture]
+
   security-audit-events:
     description: Verify structured Library audit events in the installed Nextcloud file log.
     tags: [security, audit, regression]

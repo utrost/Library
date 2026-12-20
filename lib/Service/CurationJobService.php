@@ -17,33 +17,58 @@ final class CurationJobService {
         if (!$j) throw new \OutOfBoundsException('not_found');$j['data']=json_decode($j['payload'],true,64,JSON_THROW_ON_ERROR);return $j;
     }
     public function createSubjectMerge(string $uid, array $labels, string $target, string $requestId): array {
+        return $this->createMerge($uid, 'subjects', $labels, $target, $requestId);
+    }
+
+    public function createPublisherMerge(string $uid, array $sources, string $target, string $requestId): array {
+        return $this->createMerge($uid, 'publisher', [$target, ...$sources], $target, $requestId);
+    }
+
+    private function mergeLabel(mixed $value, bool $subject): string {
+        if ($subject) return SubjectTopics::label($value, multiline: true);
+        if (!is_string($value) || !mb_check_encoding($value, 'UTF-8') || preg_match('/[\p{Cc}]/u', $value)) return '';
+        $name = trim($value);
+        return mb_strlen($name) <= \OCA\Library\Metadata\ScannerMetadataFields::LIMITS['publisher'] ? $name : '';
+    }
+
+    private function createMerge(string $uid, string $field, array $labels, string $target, string $requestId): array {
+        $subjects = $field === 'subjects';
         if (!array_is_list($labels) || count($labels) < 2 || count($labels) > 8) {
             throw new \InvalidArgumentException('invalid_selection');
         }
-        $target = SubjectTopics::label($target, multiline: true);
+        $target = $this->mergeLabel($target, $subjects);
         $selected = [];
         foreach ($labels as $label) {
-            $label = SubjectTopics::label($label, multiline: true);
+            $label = $this->mergeLabel($label, $subjects);
             if ($label === '') throw new \InvalidArgumentException('invalid_value');
-            $selected[mb_strtolower($label)] = $label;
+            $selected[$subjects ? mb_strtolower($label) : $label] = $label;
         }
-        if ($target === '' || ($selected[mb_strtolower($target)] ?? null) !== $target || count($selected) !== count($labels)) {
+        $targetKey = $subjects ? mb_strtolower($target) : $target;
+        if ($target === '' || ($selected[$targetKey] ?? null) !== $target || count($selected) !== count($labels)) {
             throw new \InvalidArgumentException('invalid_selection');
         }
-        unset($selected[mb_strtolower($target)]);
+        unset($selected[$targetKey]);
         ksort($selected, SORT_STRING);
-        return $this->createJob($uid, [], ['field'=>'subjects', 'mode'=>'merge', 'value'=>[$target, ...array_values($selected)]],
+        return $this->createJob($uid, [], ['field'=>$field, 'mode'=>'merge', 'value'=>[$target, ...array_values($selected)]],
             $requestId, [], false, merge: true);
     }
 
-    private function mergeSnapshot(string $uid, array $values): array {
+    private function mergeSnapshot(string $uid, array $spec): array {
+        $values = $spec['value'];
         $catalogue = $this->catalogue ?? \OCP\Server::get(CatalogueQueryService::class);
+        if ($spec['field'] === 'publisher') {
+            $mappings = $this->valueMappings ?? \OCP\Server::get(MetadataValueMappingService::class);
+            if ($mappings->sourcesForSelection($uid, 'publisher', $values[0])[0] !== $values[0]) {
+                throw new \DomainException('publisher_merge_target_mapped');
+            }
+            return $catalogue->publisherMergeSnapshot($uid, $values, 5000);
+        }
         $topics = \OCP\Server::get(SubjectTopics::class);
         if (mb_strtolower($topics->canonical($uid, $values[0])) !== mb_strtolower($values[0])) {
             throw new \DomainException('subject_merge_target_mapped');
         }
         if (array_diff(array_map('mb_strtolower', $values), $catalogue->recordedSubjectLabels($uid, $values))) {
-            throw new \DomainException('subject_merge_selection_changed');
+            throw new \DomainException('metadata_merge_selection_changed');
         }
         return $catalogue->subjectBulkSnapshot($uid, [], 5000, array_slice($values, 1));
     }
@@ -67,7 +92,7 @@ final class CurationJobService {
         if (!$merge) $spec = $this->validate($spec, $subjectDirectory);
         if ($direct) $spec += ['directApply'=>true,'writeFiles'=>$write];
         if ($direct && $inherit) $spec['inheritShelf']=true;
-        if ($matchingFilters !== null && $spec['field'] !== 'subjects') throw new \InvalidArgumentException('invalid_selection');
+        if (!$merge && $matchingFilters !== null && $spec['field'] !== 'subjects') throw new \InvalidArgumentException('invalid_selection');
         $selectionKey = $matchingFilters === null ? null : hash('sha256', json_encode(array_diff_key($matchingFilters, ['taggedFileIds' => true]), JSON_THROW_ON_ERROR));
         if ($matchingFilters === null) $ids = $this->validatedIds($ids);
         $this->validateEntities($uid,$spec);$id=substr(hash('sha256',$uid."\0organisation\0".$requestId),0,32);
@@ -82,7 +107,7 @@ final class CurationJobService {
             }
             if ($matchingFilters !== null) {
                 $catalogue = $this->catalogue ?? \OCP\Server::get(CatalogueQueryService::class);
-                $ids = $merge ? $this->mergeSnapshot($uid, $spec['value'])
+                $ids = $merge ? $this->mergeSnapshot($uid, $spec)
                     : $catalogue->subjectBulkSnapshot($uid, $matchingFilters, 5000, $subjectDirectory ? $spec['value'][0] : null);
                 if ($subjectDirectory && !$ids) throw new \DomainException('no_recorded_subject');
                 $ids = $this->validatedIds($ids);
@@ -166,6 +191,8 @@ final class CurationJobService {
         elseif ($field==='part') { if ($links['series']===null) throw new \DomainException('series_required');$links['part']=$value; }
         elseif ($field === 'subjects') {
             $metadata['subjects'] = $this->proposeSubjects($uid, $item['subjects'], $spec['mode'], $value);
+        } elseif ($field === 'publisher' && $spec['mode'] === 'merge') {
+            $metadata['publisher'] = in_array($item['publisher'], array_slice($value, 1), true) ? $value[0] : $item['publisher'];
         } else $metadata[match($field) { 'sourceSeries'=>'series','sourceSubjects'=>'subjects',default=>$field }]=$value;
         foreach ($beforeLinks as $key=>$v) $links['before'.ucfirst($key)]=$v;
         return ['metadata'=>$metadata,'links'=>$links,'before'=>$this->history->snapshot($item),'beforeSources'=>$item['fieldSources'] ?? [],'revision'=>$item['metadataRevision'],'fileId'=>$item['fileId'],'etag'=>$item['liveEtag'],'title'=>$item['title']];
@@ -264,8 +291,8 @@ final class CurationJobService {
                 $this->db->executeStatement('UPDATE *PREFIX*library_curation_rows SET status=? WHERE job_id=? AND user_id=? AND item_id=? AND status=?',[$action==='skip' ? 'skipped' : 'ready',$id,$uid,$itemId,$action==='skip' ? 'ready' : 'skipped']);
             } elseif ($action==='approve' && $status==='review') {
                 $spec = $j['data']['spec'];
-                if (($spec['mode'] ?? '') === 'merge' && $this->mergeSnapshot($uid, $spec['value']) !== $j['data']['ids']) {
-                    throw new \DomainException('subject_merge_selection_changed');
+                if (($spec['mode'] ?? '') === 'merge' && $this->mergeSnapshot($uid, $spec) !== $j['data']['ids']) {
+                    throw new \DomainException('metadata_merge_selection_changed');
                 }
                 $status='applying';
             }
@@ -301,10 +328,11 @@ final class CurationJobService {
                         if (!empty($j['data']['spec']['directApply']) && ($j['data']['revisions'][$itemId] ?? null) !== $this->selectionRevision($item,$j['data']['spec']['field'])) throw new \DomainException('metadata_changed');
                         $payload=$this->proposal($uid,$item,$j['data']['spec']);
                         $payload['names']=$this->entityNames($uid,$payload);
-                        if ($merge) {
+                        $field = $j['data']['spec']['field'];
+                        if ($merge && $field === 'subjects') {
                             $payload['mergeOverlap'] = count($payload['metadata']['subjects']) < count($item['subjects']);
                         }
-                        $status=$j['data']['spec']['field'] === 'subjects' && $payload['metadata']['subjects'] === $item['subjects']
+                        $status=($field === 'subjects' || $merge) && $payload['metadata'][$field] === $item[$field]
                             ? 'unchanged' : 'ready';
                     }
                     catch (\OutOfBoundsException|\DomainException|\InvalidArgumentException $e) { $stale=$e->getMessage()==='metadata_changed'; $payload=['error'=>$stale ? 'changed_or_unavailable' : ($e->getMessage()==='series_required' ? 'series_required' : 'unavailable_or_invalid')];$status=$stale ? 'conflict' : 'failed'; }
@@ -334,7 +362,8 @@ final class CurationJobService {
                             throw new MetadataConflictException('metadata_changed');
                         }
                         if ($undo && $merge) {
-                            $this->items->updateItem($uid, $itemId, ['subjects'=>$p['before']['subjects']],
+                            $field = $j['data']['spec']['field'];
+                            $this->items->updateItem($uid, $itemId, [$field=>$p['before'][$field]],
                                 $item['metadataRevision'], null, $p['beforeSources'], 'undo');
                         } elseif ($undo) {
                             $metadata=$p['before'];$links=$metadata['links'];$metadata=array_diff_key($metadata,array_flip(['links','starred','workflowStatus','markedForDeletionAt','coverRevision']));

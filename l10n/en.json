@@ -1,5 +1,16 @@
 {
     "translations": {
+        "Merge publishers": "Merge publishers",
+        "Update the recorded publisher across your catalogue. Source files and spelling mappings are preserved.": "Update the recorded publisher across your catalogue. Source files and spelling mappings are preserved.",
+        "Preview a publisher merge": "Preview a publisher merge",
+        "This merge affects more than 5,000 publications. Select fewer publisher names.": "This merge affects more than 5,000 publications. Select fewer publisher names.",
+        "The publisher to keep is mapped to another name. Choose a different publisher or update the mapping first.": "The publisher to keep is mapped to another name. Choose a different publisher or update the mapping first.",
+        "One or more publisher names are no longer recorded. Choose existing publisher names.": "One or more publisher names are no longer recorded. Choose existing publisher names.",
+        "Finish or cancel an existing job before starting another.": "Finish or cancel an existing job before starting another.",
+        "Enter one to seven different source names and a different publisher to keep.": "Enter one to seven different source names and a different publisher to keep.",
+        "Publishers to merge (one exact name per line)": "Publishers to merge (one exact name per line)",
+        "Publisher to keep": "Publisher to keep",
+        "Preview publisher merge": "Preview publisher merge",
         "Select subjects to merge": "Select subjects to merge",
         "Select two to eight recorded subjects. The merge covers all your shelves.": "Select two to eight recorded subjects. The merge covers all your shelves.",
         "Merge subjects": "Merge subjects",
@@ -8,9 +19,9 @@
         "Preview subject merge": "Preview subject merge",
         "This changes catalogue assignments only.": "This changes catalogue assignments only.",
         "Overlapping subjects": "Overlapping subjects",
-        "This merge affects more than 5,000 publications. Select fewer subjects.": "This merge affects more than 5,000 publications. Select fewer subjects.",
+        "This merge affects more than 5,000 publications. Select fewer names.": "This merge affects more than 5,000 publications. Select fewer names.",
         "The subject to keep is mapped to another label. Choose a different subject or update the mapping first.": "The subject to keep is mapped to another label. Choose a different subject or update the mapping first.",
-        "The recorded subjects or matching books changed. Prepare a new subject merge preview.": "The recorded subjects or matching books changed. Prepare a new subject merge preview.",
+        "The recorded values or matching books changed. Prepare a new merge preview.": "The recorded values or matching books changed. Prepare a new merge preview.",
         "_%n book with overlapping subjects_::_%n books with overlapping subjects_": [
             "%n book with overlapping subjects",
             "%n books with overlapping subjects"

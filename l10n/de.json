@@ -1,5 +1,16 @@
 {
     "translations": {
+        "Merge publishers": "Verlage zusammenführen",
+        "Update the recorded publisher across your catalogue. Source files and spelling mappings are preserved.": "Aktualisiere den eingetragenen Verlag im gesamten Katalog. Quelldateien und Zuordnungen für Schreibweisen bleiben erhalten.",
+        "Preview a publisher merge": "Zusammenführung von Verlagen prüfen",
+        "This merge affects more than 5,000 publications. Select fewer publisher names.": "Diese Zusammenführung betrifft mehr als 5.000 Publikationen. Wähle weniger Verlagsnamen aus.",
+        "The publisher to keep is mapped to another name. Choose a different publisher or update the mapping first.": "Der beizubehaltende Verlag ist einem anderen Namen zugeordnet. Wähle einen anderen Verlag oder ändere zuerst die Zuordnung.",
+        "One or more publisher names are no longer recorded. Choose existing publisher names.": "Mindestens ein Verlagsname ist nicht mehr eingetragen. Wähle vorhandene Verlagsnamen.",
+        "Finish or cancel an existing job before starting another.": "Schließe einen laufenden Auftrag ab oder brich ihn ab, bevor du einen neuen startest.",
+        "Enter one to seven different source names and a different publisher to keep.": "Gib einen bis sieben unterschiedliche Quellnamen und einen anderen beizubehaltenden Verlag ein.",
+        "Publishers to merge (one exact name per line)": "Zusammenzuführende Verlage (ein exakter Name pro Zeile)",
+        "Publisher to keep": "Beizubehaltender Verlag",
+        "Preview publisher merge": "Vorschau der Verlagszusammenführung",
         "Select subjects to merge": "Schlagwörter zum Zusammenführen auswählen",
         "Select two to eight recorded subjects. The merge covers all your shelves.": "Wähle zwei bis acht vorhandene Schlagwörter aus. Die Zusammenführung gilt für alle deine Regale.",
         "Merge subjects": "Schlagwörter zusammenführen",
@@ -8,9 +19,9 @@
         "Preview subject merge": "Zusammenführung prüfen",
         "This changes catalogue assignments only.": "Dies ändert nur die Zuordnungen im Katalog.",
         "Overlapping subjects": "Überlappende Schlagwörter",
-        "This merge affects more than 5,000 publications. Select fewer subjects.": "Diese Zusammenführung betrifft mehr als 5.000 Publikationen. Wähle weniger Schlagwörter aus.",
+        "This merge affects more than 5,000 publications. Select fewer names.": "Diese Zusammenführung betrifft mehr als 5.000 Publikationen. Wähle weniger Namen aus.",
         "The subject to keep is mapped to another label. Choose a different subject or update the mapping first.": "Das beizubehaltende Schlagwort ist einem anderen Begriff zugeordnet. Wähle ein anderes Schlagwort oder ändere zuerst die Zuordnung.",
-        "The recorded subjects or matching books changed. Prepare a new subject merge preview.": "Die vorhandenen Schlagwörter oder die passenden Bücher haben sich geändert. Erstelle eine neue Vorschau für die Zusammenführung.",
+        "The recorded values or matching books changed. Prepare a new merge preview.": "Die vorhandenen Werte oder die passenden Bücher haben sich geändert. Erstelle eine neue Vorschau für die Zusammenführung.",
         "_%n book with overlapping subjects_::_%n books with overlapping subjects_": [
             "%n Buch mit überlappenden Schlagwörtern",
             "%n Bücher mit überlappenden Schlagwörtern"
