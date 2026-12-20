@@ -27,7 +27,7 @@ When editing a title or publication year in **Book details**, select **Also rena
 
 ## Sync a shelf after external edits or moves
 
-In 0.6.3, open **Shelves → shelf actions → Shelf sync**. Choose **Import changes from files** if you maintain the books in an external editor, or **Sync supported fields both ways** to edit from either side. The first pass establishes a baseline. Later changes can update Details and refile the book when a naming tag changes. [Setup, field coverage and conflict handling](managed-shelves.md)
+On the development branch, open **Personal settings → Library**, expand your shelf and choose **Shelf sync**. The Library shelf browser links to that row through **Shelf actions → Shelf settings**. In 0.6.3, open **Shelves → shelf actions → Shelf sync**. Choose **Import changes from files** if you maintain the books in an external editor, or **Sync supported fields both ways** to edit from either side. The first pass establishes a baseline. Later changes can update Details and refile the book when a naming tag changes. [Setup, field coverage and conflict handling](managed-shelves.md)
 
 ## Three shelf workflows
 

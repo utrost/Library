@@ -14,15 +14,17 @@ final class ConventionController extends Controller {
     }
 
     #[NoCSRFRequired]
-    public function index(int $edit=0,string $owner='',int $after=0): TemplateResponse {
-        return $this->page($edit,$owner,$after);
+    public function index(int $edit=0,string $owner='',int $after=0,int $fromShelf=0): TemplateResponse {
+        return $this->page($edit,$owner,$after,fromShelf:$fromShelf);
     }
 
-    private function page(int $edit,string $owner,int $after,string $error='',array $draft=[]): TemplateResponse {
+    private function page(int $edit,string $owner,int $after,string $error='',array $draft=[],int $fromShelf=0): TemplateResponse {
         $data=$this->rules->inventory($owner,max(0,$after));
         $selected=null;
         foreach ($data['rules'] as $r) if ((int)$r['id']===$edit) $selected=$r;
-        $r=new TemplateResponse('library','filing-conventions',$data+['selected'=>$selected,'draft'=>$draft,'owner'=>$owner,'after'=>$after,'error'=>$error,'token'=>\OCP\Util::callRegister(),
+        $r=new TemplateResponse('library','filing-conventions',$data+['fromShelf'=>$fromShelf,
+            'settingsUrl'=>$this->urls->linkToRoute('settings.PersonalSettings.index',['section'=>'library']).'#library-root-'.$fromShelf,
+            'selected'=>$selected,'draft'=>$draft,'owner'=>$owner,'after'=>$after,'error'=>$error,'token'=>\OCP\Util::callRegister(),
             'tags'=>['title'=>$this->l10n->t('Title'),
                 'subtitle'=>$this->l10n->t('Subtitle'),
                 'year'=>$this->l10n->t('Publication year'),
@@ -78,17 +80,22 @@ final class ConventionController extends Controller {
             'missing'=>$form['missing'] ?? 'hold','fallback'=>$form['fallback'] ?? '', 'preferences'=>$pref]);
     }
 
-    public function update(string $action,int $id=0,int $revision=0,string $name='',array $form=[],int $root=0,int $generation=0,string $assignment='',string $owner='',int $after=0): RedirectResponse|TemplateResponse {
+    public function update(string $action,int $id=0,int $revision=0,string $name='',array $form=[],int $root=0,int $generation=0,string $assignment='',string $owner='',int $after=0,int $fromShelf=0): RedirectResponse|TemplateResponse {
         try {
             if ($action==='save') $id=$this->rules->save($id,$revision,$name,$this->definition($form));
             elseif ($action==='remove') { $this->rules->remove($id,$revision); $id=0; }
             elseif ($action==='assign' && preg_match('/^(\d+):(\d+)$/D',$assignment,$m)) {
                 $id=(int)$m[1];
                 $this->rules->assign($root,$generation,$id,(int)$m[2]);
+                if ($fromShelf > 0 && $fromShelf === $root) {
+                    return new RedirectResponse($this->urls->linkToRoute('settings.PersonalSettings.index', [
+                        'section'=>'library', 'assignedShelf'=>$root,
+                    ]).'#library-root-'.$root);
+                }
             }
             else throw new \InvalidArgumentException('Unknown convention operation');
-            return new RedirectResponse($this->urls->linkToRoute('library.convention.index',['edit'=>$id,'owner'=>$owner,'after'=>$after]));
-        } catch (\DomainException|\InvalidArgumentException $e) { return $this->page($id,$owner,$after,$this->message($e->getMessage()),$action==='save' ? ['name'=>$name,'form'=>$form,'revision'=>$revision]:[]); }
+            return new RedirectResponse($this->urls->linkToRoute('library.convention.index',['edit'=>$id,'owner'=>$owner,'after'=>$after,'fromShelf'=>$fromShelf]));
+        } catch (\DomainException|\InvalidArgumentException $e) { return $this->page($id,$owner,$after,$this->message($e->getMessage()),$action==='save' ? ['name'=>$name,'form'=>$form,'revision'=>$revision]:[],$fromShelf); }
     }
 
     public function preview(array $form=[],string $sample='fiction'): JSONResponse {

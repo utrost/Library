@@ -1,6 +1,8 @@
 OC.L10N.register(
     "library",
     {
+        "Shelf settings": "إعدادات الرف",
+        "Shelf assignment saved.": "تم حفظ تعيين الرف.",
         "A missing book matches this file. Relink it from the original shelf or choose Use shelf layout.": "يطابق هذا الملف كتابًا مفقودًا. أعد ربطه من الرف الأصلي أو اختر استخدام ترتيب الرف.",
         "Direct disk changes": "تغييرات القرص المباشرة",
         "Detect changes made directly on disk": "اكتشاف التغييرات التي تُجرى مباشرةً على القرص",
