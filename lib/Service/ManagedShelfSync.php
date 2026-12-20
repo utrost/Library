@@ -110,7 +110,7 @@ final class ManagedShelfSync {
         $this->locked("shelf/$root", ILockingProvider::LOCK_EXCLUSIVE, function () use($uid,$root,$action) {
             $p=$this->policy($uid,$root);
             if (!$p['enabled'] || $p['sync_mode']==='legacy' || ($action==='catalogue' && $p['sync_mode']!=='two-way') ||
-                ($action==='layout' && $p['sync_layout']==='keep') || $p['sync_plan']!==null) throw new \DomainException('shelf_changed');
+                ($action==='layout' && ($p['convention'] || $p['sync_layout']==='keep')) || $p['sync_plan']!==null) throw new \DomainException('shelf_changed');
             $end=(int)$this->db->executeQuery('SELECT MAX(item_id) FROM *PREFIX*library_shelf_sync WHERE user_id=? AND root_id=? AND epoch=? AND evidence IS NOT NULL',[$uid,$root,$p['sync_epoch']])->fetchOne();
             if ($end) $this->db->executeStatement('UPDATE *PREFIX*library_roots SET sync_plan=? WHERE user_id=? AND id=?',[json_encode(['action'=>$action,'end'=>$end,'after'=>0,'at'=>microtime(true)],JSON_THROW_ON_ERROR),$uid,$root]);
         });
@@ -121,6 +121,10 @@ final class ManagedShelfSync {
             $p=$this->policy($uid,$root);
             if (!$p['enabled'] || !$p['sync_plan']) return;
             $plan=json_decode($p['sync_plan'],true,16,JSON_THROW_ON_ERROR);
+            if ($plan['action']==='layout' && $p['convention']) {
+                $this->db->executeStatement('UPDATE *PREFIX*library_roots SET sync_plan=NULL WHERE id=? AND user_id=?',[$root,$uid]);
+                return;
+            }
             $rows=$this->db->executeQuery('SELECT item_id,evidence FROM *PREFIX*library_shelf_sync WHERE user_id=? AND root_id=? AND epoch=? AND item_id>? AND item_id<=? ORDER BY item_id LIMIT 64',[$uid,$root,$p['sync_epoch'],$plan['after'],$plan['end']])->fetchAllAssociative();
             foreach ($rows as $row) {
                 $id=(int)$row['item_id'];
