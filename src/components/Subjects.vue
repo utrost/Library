@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import SubjectDraft from './SubjectDraft.vue'
 import { generateUrl } from '@nextcloud/router'
 import { n, t } from '@nextcloud/l10n'
@@ -47,6 +47,8 @@ const trail = ref(window.history.state?.subjectTrail || [])
 const sharedEdges = new Map()
 const childRows = computed(() => indexed.value ? branch.value : rows.value.filter(row => children.value.includes(row.label)))
 let request
+const branchHeading = ref(null)
+let focusBranch = false
 let grantScope = ''
 let editRequest
 onBeforeUnmount(() => { request?.abort(); editRequest?.abort() })
@@ -85,6 +87,7 @@ const sharedRoots = computed(() => {
 })
 const childrenOfShared = ref([])
 function inspect(label, id = '', back = false) {
+  focusBranch = true
   const pos = trail.value.indexOf(label)
   trail.value = !label ? [] : back && pos >= 0 ? trail.value.slice(0,pos+1) : [...trail.value.filter(entry => entry !== label),label]
   topic.value = label
@@ -201,7 +204,14 @@ async function load(reset = false, more = '') {
   } catch {
     if (!controller.signal.aborted) error.value = t('library', 'Could not load subjects. Try again.')
   } finally {
-    if (!controller.signal.aborted) loading.value = false
+    if (!controller.signal.aborted) {
+      loading.value = false
+      if (focusBranch) {
+        focusBranch = false
+        await nextTick()
+        branchHeading.value?.focus()
+      }
+    }
   }
 }
 async function editRelationship(narrower = child.value, broader = parent.value, remove = false) {
@@ -270,7 +280,7 @@ onMounted(() => { window.addEventListener('popstate',restoreLocation); void load
       <button v-for="label in selected" :key="label" type="button" :aria-label="t('library', 'Remove subject {subject}', { subject: label })" @click="toggle(label)">{{ label }} <span aria-hidden="true">×</span></button>
     </div>
     <section v-if="!merging && (topic || branch.length || nextBranch || (shared && sharedRoots.length))" class="subject-branch">
-      <header><h2>{{ focusCaption || topic || t('library', 'Top-level subjects') }}</h2><button v-if="topic" type="button" @click="inspect('')">{{ t('library', 'All subjects') }}</button></header>
+      <header><h2 ref="branchHeading" tabindex="-1">{{ focusCaption || topic || t('library', 'Top-level subjects') }}</h2><button v-if="topic" type="button" @click="inspect('')">{{ t('library', 'All subjects') }}</button></header>
       <nav v-if="trail.length > 1" :aria-label="t('library','Subject path')">
         <button v-for="label in trail.slice(0,-1)" :key="label" type="button" @click="inspect(label,'',true)">{{ label }}</button>
       </nav>

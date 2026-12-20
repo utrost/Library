@@ -18,6 +18,9 @@ const status = {
   already_linked: t('library','Already linked'), subject_cycle: t('library','This broader topic would create a cycle.'),
   no_recorded_subject: t('library','No matching subjects.'), mapped_label: t('library','Check existing spelling and translation mappings.'),
 }
+function publicationsUrl(subject) {
+  return generateUrl('/apps/library/') + '?' + new URLSearchParams({subject})
+}
 async function request(payload) {
   const response = await fetch(generateUrl('/apps/library/catalogue/subjects/proposals'), {
     method:'POST', credentials:'same-origin', headers:{ Accept:'application/json','Content-Type':'application/json',requesttoken:props.requestToken },
@@ -57,7 +60,7 @@ async function decide(row,action) {
     <p v-if="error" role="alert">{{ error }}</p>
     <ul><li v-for="row in rows" :key="row.key">
       <strong>{{ kinds[row.kind] }}</strong> · <bdi>{{ row.source }}</bdi> → <bdi>{{ row.target }}</bdi>
-      <p>{{ row.kind === 'broader' ? t('library','Show publications') : t('library','Publications with this recorded label') }} ({{ row.count }})</p>
+      <p><a :href="publicationsUrl(row.source)">{{ t('library','Show publications') }}</a> ({{ row.count }})</p>
       <ul><li v-for="book in row.books" :key="book.id"><a :href="generateUrl('/apps/library/')+'?details='+book.id">{{ book.title }}</a></li></ul>
       <ul v-if="row.impact?.length"><li v-for="edge in row.impact" :key="JSON.stringify(edge)">{{ edge.parent }} → {{ edge.child }} · {{ edge.reason === 'cycle' ? t('library','Cycle') : t('library','Duplicate link') }}</li></ul>
       <p v-if="row.decision || row.problem" role="status">{{ status[row.decision || row.problem] }}</p>
