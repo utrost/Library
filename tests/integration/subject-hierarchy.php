@@ -114,12 +114,15 @@ $job = $archives->create($source,'export')['id'];
 $until($source,$job,'complete');
 $records = array_map(static fn($line) => json_decode($line,true,64,JSON_THROW_ON_ERROR),iterator_to_array($archives->download($source,$job),false));
 array_shift($records);
-$job = $archives->create($recipient,'restore')['id'];
-foreach (array_chunk($records,50) as $page) $archives->upload($recipient,$job,$page);
-$archives->control($recipient,$job,'finish',count($records));
-$until($recipient,$job,'review');
-$archives->control($recipient,$job,'approve');
-$until($recipient,$job,'complete');
-checkHierarchy(count($topics->graph($recipient)) === 2,'Archive omitted edges');
-checkHierarchy($hierarchy->caption($recipient,$hierarchy->id($recipient,'Isolated') ?? 0) === 'Readable title','Archive lost standalone caption');
+// Restoring the same topic records twice must preserve membership and captions.
+for ($attempt=0; $attempt<2; $attempt++) {
+    $job = $archives->create($recipient,'restore')['id'];
+    foreach (array_chunk($records,50) as $page) $archives->upload($recipient,$job,$page);
+    $archives->control($recipient,$job,'finish',count($records));
+    $until($recipient,$job,'review');
+    $archives->control($recipient,$job,'approve');
+    $until($recipient,$job,'complete');
+    checkHierarchy(count($topics->graph($recipient)) === 2,'Archive omitted edges');
+    checkHierarchy($hierarchy->caption($recipient,$hierarchy->id($recipient,'Isolated') ?? 0) === 'Readable title','Archive lost standalone caption');
+}
 echo "subject hierarchy migration, identity, draft decisions and archive verified\n";

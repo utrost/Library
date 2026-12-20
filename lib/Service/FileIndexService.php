@@ -26,23 +26,13 @@ final class FileIndexService {
         if ($observation !== null && (($observation['userId'] ?? '') !== $userId || (int)($observation['fileId'] ?? 0) !== $fileId)) throw new \InvalidArgumentException('invalid_file_observation');
         $existing = $observation ?? $this->findByFileId($userId, $fileId);
         $relinked = false;
-        if ($existing === null && $oldFileIdUnavailable !== null) {
-            // Recover an unambiguous Local rename or an older shelf's same-path entry.
-            // In both cases the scanner must establish that the former ID is gone.
-            $candidate = $this->findUniqueByPath($userId, $rootId, (string)$file['cachedPath']);
-            if ($candidate !== null && ($this->db->executeQuery('SELECT CASE WHEN filing_rule<>0 THEN \'managed\' ELSE sync_mode END FROM *PREFIX*library_roots WHERE user_id=? AND id=?',[$userId,$rootId])->fetchOne() ?: 'legacy') !== 'legacy'
-                && (!isset($candidate['localIdentity'],$file['localIdentity']) || !hash_equals($candidate['localIdentity'],$file['localIdentity']))) {
-                $candidate = null;
-            }
-            if (isset($candidate['localSample'], $file['localSample'])
-                && !hash_equals($candidate['localSample'], $file['localSample'])) {
-                $candidate = null;
-            }
-            if ($candidate === null && isset($file['localIdentity'])) {
-                $candidates = $this->db->executeQuery('SELECT * FROM *PREFIX*library_files WHERE user_id=? AND root_id=? AND local_identity=? AND scan_status IN (?,?) LIMIT 2',
-                    [$userId, $rootId, $file['localIdentity'], 'indexed', 'missing'])->fetchAllAssociative();
-                if (count($candidates) === 1) $candidate = $this->normalizeIndexRow($candidates[0]);
-            }
+        if ($existing === null && $oldFileIdUnavailable !== null && isset($file['localIdentity'])) {
+            // A replacement may have the same path and format as an unrelated book.
+            $candidates = $this->db->executeQuery(
+                'SELECT * FROM *PREFIX*library_files WHERE user_id=? AND root_id=? AND local_identity=? AND scan_status IN (?,?) LIMIT 2',
+                [$userId, $rootId, $file['localIdentity'], 'indexed', 'missing']
+            )->fetchAllAssociative();
+            $candidate = count($candidates) === 1 ? $this->normalizeIndexRow($candidates[0]) : null;
             if ($candidate !== null && (int)$candidate['fileId'] !== $fileId
                 && strtolower((string)$candidate['extension']) === strtolower((string)$file['extension'])
                 && $oldFileIdUnavailable((int)$candidate['fileId'])) {
@@ -183,36 +173,6 @@ final class FileIndexService {
             if ($guarded) $this->db->rollBack();
             throw $e;
         }
-    }
-
-    /** A non-unique path is unsafe to use as an identity recovery key. */
-    private function findUniqueByPath(string $userId, int $rootId, string $path): ?array {
-        $qb = $this->db->getQueryBuilder();
-        $result = $qb->select('id', 'root_id', 'file_id', 'cached_path', 'mime_type', 'extension', 'etag', 'mtime', 'size', 'scan_status', 'scan_error', 'metadata_input_fingerprint', 'metadata_extractor_revision', 'last_scanned_at', 'local_identity', 'local_revision', 'local_sample')
-            ->from('library_files')
-            ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
-            ->andWhere($qb->expr()->eq('root_id', $qb->createNamedParameter($rootId)))
-            ->andWhere($qb->expr()->eq('cached_path', $qb->createNamedParameter($path)))
-            ->executeQuery();
-        $match = null;
-        $ambiguous = false;
-        while ($row = $result->fetch()) {
-            // Database collations may compare paths case insensitively. Nextcloud
-            // paths are identity keys here only when their bytes match exactly.
-            if ((string)$row['cached_path'] !== $path) {
-                continue;
-            }
-            if ($match !== null) {
-                $ambiguous = true;
-                break;
-            }
-            $match = $row;
-        }
-        $result->closeCursor();
-        if ($ambiguous) {
-            throw new \RuntimeException('Multiple Library records have the same path; resolve them before scanning this file');
-        }
-        return $match === null ? null : $this->normalizeIndexRow($match);
     }
 
     /** Avoid path lookups for every file on a root's first import. */

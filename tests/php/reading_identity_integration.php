@@ -133,9 +133,8 @@ try {
     verifyIdentity($onReplacement === null || (!$onReplacement['sameRevision'] && $onReplacement['resumeUrl'] === null), 'Replacement must not resume an older edition');
     $previous = $activity->forItem($uid,$id);
     verifyIdentity($previous === null || (!$previous['sameRevision'] && $previous['resumeUrl'] === null), 'Prior file must not offer a stale resume');
-    echo ($replacementId === $id
-        ? 'Same-path replacement retained logical publication with an invalidated checkpoint.'
-        : 'Same-path replacement has an independent catalogue publication.') . PHP_EOL;
+    verifyIdentity($replacementId !== $id && $onReplacement === null, 'Unverified replacement starts a separate reading history');
+    verifyIdentity($items->findItem($uid,$id)['scanStatus'] === 'missing', 'The old catalogue record is retained as missing');
     echo "Rename, move, identical copies, PDF page, metadata rewrite, replacement, status, last open and list membership passed.\n";
 } finally {
     if (is_file($temporary)) unlink($temporary);

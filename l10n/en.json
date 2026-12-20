@@ -1,5 +1,16 @@
 {
     "translations": {
+        "Edition formats": "Edition formats",
+        "A format changed or is unavailable. Review the current selection.": "A format changed or is unavailable. Review the current selection.",
+        "Check the selected field and value.": "Check the selected field and value.",
+        "Unlink format": "Unlink format",
+        "Link another format": "Link another format",
+        "Title or file path": "Title or file path",
+        "No matching formats": "No matching formats",
+        "Link format": "Link format",
+        "Shared bibliographic corrections": "Shared bibliographic corrections",
+        "Apply a catalogue correction to every linked format. Unlinking keeps the current values.": "Apply a catalogue correction to every linked format. Unlinking keeps the current values.",
+        "Apply to linked formats": "Apply to linked formats",
         "Your subjects are currently a flat list": "Your subjects are currently a flat list",
         "Link a subject to a broader topic to start browsing by branch.": "Link a subject to a broader topic to start browsing by branch.",
         "Add a broader topic": "Add a broader topic",

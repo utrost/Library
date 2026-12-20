@@ -99,6 +99,10 @@ Checks: `npm run check` and `npm run smoke:release-package`. For GUI workflows, 
 
 Library’s development reader includes EPUB, PDF and comics, trusted-device offline reading and opt-in reading-place exchange with RustReader. [Usage and limits](docs/rustreader-parity.md) Each phase has its own acceptance issues. [Reader roadmap](docs/built-in-reader-roadmap.md) · [Project roadmap](docs/roadmap.md)
 
+### Multiple formats of one edition
+
+Open an owned publication’s **Book details → Edition formats**. Search by title or file path and link another copy of the same edition. Each format keeps its own reading position, annotations and sharing permissions. Apply a title or publisher correction to all linked formats, or unlink one to manage it separately.
+
 ## More documentation
 
 - [Your first library](docs/first-library.md) — configure a folder, scan Gutenberg books and browse your first catalogue.
@@ -108,3 +112,4 @@ Library’s development reader includes EPUB, PDF and comics, trusted-device off
 - [Reusable Nextcloud UI starter](docs/nextcloud-ui-starter.md) and [app architecture guidelines](docs/nextcloud-app-guidelines.md) — lessons for new apps.
 - [Release process](RELEASE.md), [Changelog](CHANGELOG.md), [App Store listing](docs/app-store-listing.md), [App Store readiness roadmap](docs/app-store-readiness.md)
 - [Database schema reference](docs/database-schema.md), [Metadata storage and Nextcloud integration](docs/metadata-storage.md), [Human architecture review notes](docs/architecture-review.md)
+- [Full ER diagram and model](docs/library-data-model.md), [Field and index dictionary](docs/library-data-dictionary.md), [Process specification](docs/library-processes.md), [Relationship lifecycles](docs/relationship-lifecycles.md)

@@ -1,6 +1,18 @@
 OC.L10N.register(
     "library",
     {
+        "Edition formats": "صيغ هذه الطبعة",
+        "A format changed or is unavailable. Review the current selection.": "تغيّرت إحدى الصيغ أو لم تعد متاحة. راجع الاختيار الحالي.",
+        "Check the selected field and value.": "تحقق من الحقل المحدد وقيمته.",
+        "Unlink format": "فصل الصيغة",
+        "Link another format": "ربط صيغة أخرى",
+        "Title or file path": "العنوان أو مسار الملف",
+        "No matching formats": "لا توجد صيغ مطابقة",
+        "Link format": "ربط الصيغة",
+        "Shared bibliographic corrections": "تصحيحات ببليوغرافية مشتركة",
+        "Apply a catalogue correction to every linked format. Unlinking keeps the current values.": "طبّق التصحيح في الفهرس على كل الصيغ المرتبطة. تبقى القيم الحالية عند فصل الصيغة.",
+        "Apply to linked formats": "تطبيق على الصيغ المرتبطة",
+        "Book unavailable": "الكتاب غير متاح",
         "Your subjects are currently a flat list": "موضوعاتك حاليًا قائمة مسطحة",
         "Link a subject to a broader topic to start browsing by branch.": "اربط موضوعًا بموضوع أعمّ لبدء التصفح حسب الفرع.",
         "Add a broader topic": "إضافة موضوع أعمّ",

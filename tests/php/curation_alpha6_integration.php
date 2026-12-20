@@ -60,7 +60,7 @@ if ($mode==='archive-indexing') {
  $archives=service('CurationPortabilityService');drainExpiredArchives();$job=null;
  $original=$db->executeQuery('SELECT author_sync_status,series_sync_status FROM *PREFIX*library_items WHERE user_id=? AND id=?',[$uid,$id])->fetch();
  try {
-  foreach(['author_sync_status','series_sync_status'] as $column)foreach([1,3] as $status){
+  foreach(['author_sync_status'=>[1,3],'series_sync_status'=>[1,2]] as $column=>$blockedStates)foreach($blockedStates as $status){
    $db->executeStatement('UPDATE *PREFIX*library_items SET '.$column.'=? WHERE user_id=? AND id=?',[$status,$uid,$id]);
    $blocked=false;try{$archives->create($uid,'export');}catch(DomainException $e){$blocked=$e->getMessage()==='catalogue_indexing';}check($blocked,'export refuses incomplete '.$column.' state '.$status);
    $db->executeStatement('UPDATE *PREFIX*library_items SET '.$column.'=? WHERE user_id=? AND id=?',[$original[$column],$uid,$id]);
