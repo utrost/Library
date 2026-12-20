@@ -33,7 +33,6 @@ async function selectedBooksJourney(page: Page, browser: Browser, testInfo: Test
   const removeAccess = new RegExp(`Remove access for.*${escapedOtherUser}.*Lifecycle fixture`)
   await login(page, requiredEnvironment('PW_USER'), requiredEnvironment('PW_PASSWORD'))
   await page.goto('/apps/library/shares')
-  await page.getByRole('combobox', { name: 'Shelf', exact: true }).selectOption({ label: 'Lifecycle fixture' })
   const previous = page.getByRole('button', { name: removeAccess })
   if (await previous.count()) await clickNavigation(page, previous)
   await page.goto('/apps/library/?lists=1')
@@ -55,7 +54,7 @@ async function selectedBooksJourney(page: Page, browser: Browser, testInfo: Test
   await attachCheckpoint(page, testInfo, 'library-only-confirm')
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)).toBe(false)
   await clickNavigation(page, page.getByRole('button', { name: 'Share read-only' }))
-  await expect(page.getByRole('status')).toContainText('Library access was shared')
+  await expect(page.getByRole('status').filter({ hasText: 'Library access was shared' })).toBeVisible()
 
   const recipientContext = await browser.newContext({ baseURL: new URL(page.url()).origin,
     viewport: page.viewportSize() ?? undefined })

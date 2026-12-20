@@ -129,6 +129,9 @@ class PageController extends Controller {
             }
             $this->initialState->provideInitialState('catalogue', [
                 'surface' => $surface, 'detailsId' => $detailsId, 'detailsGrant' => $detailsGrant,
+                'savedCollections' => $userId !== '' && $surface === 'lists' && $this->request->getParam('savedSearches') === '1'
+                    ? $this->savedCollectionsPending($userId) : [],
+                'savedCollectionDeleteBaseUrl' => $this->urlGenerator->linkToRoute('library.saved_collection.delete', ['collectionId' => '__COLLECTION_ID__']),
                 'rootCount' => count($this->rootService->listRoots($userId)),
                 'enabledRootCount' => count($this->rootService->listEnabledRoots($userId)),
                 'sharedShelfCount' => count($this->sharedGrants($userId)), 'items' => [], 'activeFilters' => $showSubjects ? $this->catalogueFiltersFromRequest() : (object)[], 'cataloguePagination' => (object)[],
