@@ -37,9 +37,9 @@ use OCA\Library\Http\ReviewQueryPolicy;
 use Throwable;
 
 class PageController extends Controller {
-    private const APP_VERSION = '0.6.4-rc.6';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-6-4-rc-6-filing-rules-v55';
-    public const VUE_STYLE_ASSET = 'library-vue-0-6-4-rc-6-filing-rules-v55';
+    private const APP_VERSION = '0.6.4-rc.7';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-6-4-rc-7-filing-rules-v55';
+    public const VUE_STYLE_ASSET = 'library-vue-0-6-4-rc-7-filing-rules-v55';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -400,7 +400,7 @@ class PageController extends Controller {
             }
             unset($row);
             return new JSONResponse($result + [
-                'focus'=>$focus, 'topicId'=>$id, 'caption'=>$id === null ? null : $hierarchy->caption($uid,$id), 'branch'=>$branch,
+                'hasRelationships'=>$hierarchy->hasRelationships($uid), 'focus'=>$focus, 'topicId'=>$id, 'caption'=>$id === null ? null : $hierarchy->caption($uid,$id), 'branch'=>$branch,
                 'nextBranch'=>count($level)>40 ? $branchOffset+40 : null,
                 'nextParents'=>count($up)>40 ? $parentOffset+40 : null,
                 'parents'=>array_column(array_slice($up,0,40),'label'), 'children'=>array_column($branch,'label'),
@@ -438,7 +438,7 @@ class PageController extends Controller {
             elseif ($count > 0) $rows[$key] = ['label' => $label, 'count' => $count, 'recorded' => false];
         }
         $result['subjects'] = array_values($rows);
-        return new JSONResponse($result + ['parents' => $parents, 'children' => $children, 'mayEdit' => true,
+        return new JSONResponse($result + ['hasRelationships' => (bool)$edges, 'parents' => $parents, 'children' => $children, 'mayEdit' => true,
             'sharedShelves' => $offset === 0 ? $this->sharedShelves($uid) : []], 200, $headers);
     }
 
@@ -660,15 +660,21 @@ class PageController extends Controller {
         $query = trim((string)$this->request->getParam('subjectSearch', ''));
         $filters = $this->catalogueFiltersFromRequest();
         unset($filters['subject']);
+        $includeBranches = $this->request->getParam('includeBranches') === '1';
+        if ($includeBranches && $filters['tag'] !== '') $filters['taggedFileIds'] = $this->fileTagService->fileIdsForExactVisibleTag($filters['tag']);
         if ($this->usesSharedCatalogue($userId, $filters)) {
             return new JSONResponse(['subjects' => $this->shared->suggestions(
-                $userId, $this->sharedGrants($userId), $filters, 'subject', $query,
+                $userId, $this->sharedGrants($userId), $filters, 'subject', $query, $includeBranches,
             )], 200, ['Cache-Control' => 'private, no-store']);
         }
 
-        return new JSONResponse([
-            'subjects' => $userId === '' || mb_strlen($query) < 3 ? [] : $this->itemService->subjectSuggestions($userId, $filters, $query, 20),
-        ]);
+        $values = $userId === '' || mb_strlen($query) < 3 ? [] : $this->itemService->subjectSuggestions($userId, $filters, $query, 20);
+        if ($includeBranches && $userId !== '' && mb_strlen($query) >= 3 && mb_strlen($query) <= 160) {
+            $parentSources = \OCP\Server::get(\OCA\Library\Service\SubjectTopics::class)->matchingBranches($userId,$query);
+            $visible = \OCP\Server::get(\OCA\Library\Service\CatalogueQueryService::class)->accessibleSubjectBranches($userId,$filters,$parentSources);
+            $values = array_slice(array_values(array_unique([...$visible,...$values])),0,20);
+        }
+        return new JSONResponse(['subjects' => $values], 200, ['Cache-Control' => 'private, no-store']);
     }
 
     #[NoAdminRequired]

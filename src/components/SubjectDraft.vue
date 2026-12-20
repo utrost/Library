@@ -5,6 +5,13 @@ import { t } from '@nextcloud/l10n'
 
 const props = defineProps({ requestToken: String })
 const emit = defineEmits(['changed'])
+const disclosure = ref(null)
+const fileInput = ref(null)
+function openDraft() {
+  disclosure.value.open = true
+  fileInput.value.focus()
+}
+defineExpose({ openDraft })
 const rows = ref([])
 const busy = ref(false)
 const error = ref('')
@@ -52,10 +59,10 @@ async function decide(row,action) {
 }
 </script>
 <template>
-  <details class="subject-draft">
+  <details ref="disclosure" class="subject-draft">
     <summary>{{ t('library','Review a subject draft') }}</summary>
     <label>{{ t('library','Choose a subject draft (JSON)') }}
-      <input type="file" accept=".json,application/json" :disabled="busy" @change="openFile">
+      <input ref="fileInput" type="file" accept=".json,application/json" :disabled="busy" @change="openFile">
     </label>
     <p v-if="error" role="alert">{{ error }}</p>
     <ul><li v-for="row in rows" :key="row.key">

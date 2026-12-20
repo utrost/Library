@@ -33,6 +33,36 @@ function countState(array $job, string $state): int {
     return (int)(array_column($job['counts'], 'n', 'status')[$state] ?? 0);
 }
 
+if ($mode === 'tree-ui') {
+    $suffix = bin2hex(random_bytes(5));
+    $owner = 'topic-owner-'.$suffix;
+    $reader = 'topic-reader-'.$suffix;
+    $users = Server::get(IUserManager::class);
+    foreach ([$owner,$reader] as $account) $users->createUser($account,'Disposable-topic-browser-2026');
+    Server::get(IUserSession::class)->setUser($users->get($owner));
+    $folder = Server::get(IRootFolder::class)->getUserFolder($owner)->newFolder('Topic shelf');
+    $pdf = file_get_contents('/tmp/library-subject-fixture.pdf');
+    $books = ['Crossover'=>['Science fiction romance'], 'Orbit'=>['Hard science fiction'], 'Private'=>['Hidden leaf']];
+    foreach ($books as $name => $labels) $folder->newFile($name.'.pdf',$pdf);
+    $root = Server::get(RootService::class)->saveRoot($owner,'/Topic shelf','Topic shelf',true);
+    Server::get(LibraryScanner::class)->scan($owner,$root['id']);
+    $rows = $db->executeQuery('SELECT f.cached_path,i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE i.user_id=?',[$owner])->fetchAllAssociative();
+    $ids = [];
+    foreach ($rows as $row) {
+        $name = pathinfo($row['cached_path'], PATHINFO_FILENAME);
+        $ids[$name] = (int)$row['id'];
+        $items->updateItem($owner,$ids[$name],['title'=>$name,'subjects'=>$books[$name]]);
+    }
+    $lists = Server::get(PersonalListService::class);
+    $list = $lists->create($owner,'Readable titles','');
+    $lists->add($owner,$list['id'],$list['revision'],[$ids['Orbit'],$ids['Crossover']]);
+    $sharing = Server::get(RootShareService::class);
+    $preview = $sharing->previewGrant($owner,$root['id'],$reader,'library_only',$list['id']);
+    $grant = $sharing->grant($owner,$root['id'],$reader,$preview['rootFileId'],'library_only',$list['id'],$preview['selectionHash']);
+    echo json_encode(['owner'=>$owner,'reader'=>$reader,'grant'=>(int)$grant['id'],'book'=>$ids['Crossover']],JSON_THROW_ON_ERROR);
+    exit;
+}
+
 if ($mode === 'seed') {
     $owners = Server::get(IUserManager::class);
     if (!$owners->get($recipient)) $owners->createUser($recipient, 'Disposable-subject-recipient-2026');

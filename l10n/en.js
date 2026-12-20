@@ -1,6 +1,13 @@
 OC.L10N.register(
     "library",
     {
+        "Your subjects are currently a flat list": "Your subjects are currently a flat list",
+        "Link a subject to a broader topic to start browsing by branch.": "Link a subject to a broader topic to start browsing by branch.",
+        "Add a broader topic": "Add a broader topic",
+        "Browse subjects": "Browse subjects",
+        "Includes narrower subjects": "Includes narrower subjects",
+        "Subject paths": "Subject paths",
+        "Assign subjects directly here. When subjects sync to a file, Library also writes their broader topics.": "Assign subjects directly here. When subjects sync to a file, Library also writes their broader topics.",
         "Preview inherited subjects in files": "Preview inherited subjects in files",
         "Subjects added from the hierarchy": "Subjects added from the hierarchy",
         "Save topic": "Save topic",
@@ -962,7 +969,6 @@ OC.L10N.register(
         "Every occurrence": "Every occurrence",
         "Exact classification matches only": "Exact classification matches only",
         "Exact publisher matches only": "Exact publisher matches only",
-        "Exact subject matches only": "Exact subject matches only",
         "Example matched items": "Example matched items",
         "Example path": "Example path",
         "Existing spelling": "Existing spelling",

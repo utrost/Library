@@ -1,6 +1,13 @@
 OC.L10N.register(
     "library",
     {
+        "Your subjects are currently a flat list": "موضوعاتك حاليًا قائمة مسطحة",
+        "Link a subject to a broader topic to start browsing by branch.": "اربط موضوعًا بموضوع أعمّ لبدء التصفح حسب الفرع.",
+        "Add a broader topic": "إضافة موضوع أعمّ",
+        "Browse subjects": "تصفح الموضوعات",
+        "Includes narrower subjects": "يشمل الموضوعات الأخصّ",
+        "Subject paths": "مسارات الموضوعات",
+        "Assign subjects directly here. When subjects sync to a file, Library also writes their broader topics.": "عيّن الموضوعات مباشرةً هنا. عند مزامنتها مع ملف، تكتب المكتبة أيضًا موضوعاتها الأعمّ.",
         "Preview inherited subjects in files": "معاينة الموضوعات الموروثة في الملفات",
         "Subjects added from the hierarchy": "الموضوعات المضافة من التسلسل الهرمي",
         "Save topic": "حفظ الموضوع",
@@ -706,7 +713,6 @@ OC.L10N.register(
         "Every occurrence": "كل ظهور",
         "Exact classification matches only": "مطابقات التصنيف الدقيقة فقط",
         "Exact publisher matches only": "مطابقات الناشر التامة فقط",
-        "Exact subject matches only": "مطابقات تامة للموضوع فقط",
         "Example matched items": "أمثلة للعناصر المطابقة",
         "Example path": "مسار مثال",
         "Existing spelling": "الصياغة الحالية",
