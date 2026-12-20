@@ -28,6 +28,18 @@ try {
             if ($found['total'] !== 2) throw new RuntimeException('Partial canonical name/sort-name search missed linked books: ' . $filter . ':' . $term);
         }
     }
+    foreach (['Preferred', '"John Preferred"', 'Doe'] as $term) {
+        $scope = ['q' => $term, 'searchScope' => 'author', 'sort' => 'relevance'];
+        $first = $items->queryCatalogue($uid, $scope, ['page' => 1, 'limit' => 1], false);
+        $second = $items->queryCatalogue($uid, $scope, ['page' => 2, 'limit' => 1], false);
+        if ($first['total'] !== 2 || $second['total'] !== 2 || count($first['items']) !== 1 || count($second['items']) !== 1
+            || $first['items'][0]['id'] === $second['items'][0]['id']) {
+            throw new RuntimeException('Scoped author search did not return both distinct matches: ' . $term);
+        }
+        if ($items->queryCatalogue($uid, $scope, ['page' => 1, 'limit' => 10], false)['hasNext']) {
+            throw new RuntimeException('Scoped author search advertised a nonexistent page');
+        }
+    }
     if (!in_array('John Preferred', $items->creatorSuggestions($uid, [], 'Preferred'), true)) throw new RuntimeException('Surname inside display name missing from suggestions');
     foreach (['Pr', '%__', 'not-a-matching-author'] as $term) {
         if ($items->queryCatalogue($uid, ['creator' => $term], ['page' => 1, 'limit' => 10], false)['total'] !== 0) throw new RuntimeException('Partial author threshold/literal matching failed');

@@ -44,12 +44,24 @@ final class CatalogueNameIndex {
 
     public function replace(string $userId, int $itemId, array $row): void {
         $update = $this->db->getDatabaseProvider() === 'mysql'
-            ? 'ON DUPLICATE KEY UPDATE user_id=VALUES(user_id),title_key=VALUES(title_key),subtitle_key=VALUES(subtitle_key),author_key=VALUES(author_key),tokens=VALUES(tokens)'
-            : 'ON CONFLICT (item_id) DO UPDATE SET user_id=excluded.user_id,title_key=excluded.title_key,subtitle_key=excluded.subtitle_key,author_key=excluded.author_key,tokens=excluded.tokens';
+            ? 'ON DUPLICATE KEY UPDATE user_id=VALUES(user_id),title_key=VALUES(title_key),subtitle_key=VALUES(subtitle_key),author_key=VALUES(author_key),tokens=VALUES(tokens),source_credit=VALUES(source_credit)'
+            : 'ON CONFLICT (item_id) DO UPDATE SET user_id=excluded.user_id,title_key=excluded.title_key,subtitle_key=excluded.subtitle_key,author_key=excluded.author_key,tokens=excluded.tokens,source_credit=excluded.source_credit';
         $this->db->executeStatement(
-            'INSERT INTO *PREFIX*library_name_search (item_id,user_id,title_key,subtitle_key,author_key,tokens) VALUES (?,?,?,?,?,?) ' . $update,
-            [$itemId, $userId, ...self::fields($row)],
+            'INSERT INTO *PREFIX*library_name_search (item_id,user_id,title_key,subtitle_key,author_key,tokens,source_credit) VALUES (?,?,?,?,?,?,?) ' . $update,
+            [$itemId, $userId, ...self::fields($row), $row['creators'] ?? null],
         );
+    }
+
+    public function sourceCreditsPending(): bool {
+        return $this->db->getDatabaseProvider() === 'mysql'
+            && $this->config->getAppValue('library', 'name_credit_state', '') === '';
+    }
+
+    public function sourceCreditMatches(IQueryBuilder $qb, string $userId, string $text): ?string {
+        if ($this->config->getAppValue('library', 'name_credit_state', '') !== 'ready') return null;
+        $user = $qb->createNamedParameter($userId);
+        $match = CatalogueSearch::authorContains($qb, $text, 'source_credit');
+        return "SELECT item_id FROM *PREFIX*library_name_search WHERE user_id=$user AND ($match)";
     }
 
     /** Build the same verified name match for catalogue pages, totals and ranking. */
@@ -103,11 +115,13 @@ final class CatalogueNameIndex {
     }
 
     public function backfill(int $limit = 250): int {
-        if ($this->ready()) return 0;
+        $nameReady = $this->ready();
+        if ($nameReady && !$this->sourceCreditsPending()) return 0;
         $lock = 'library:name-search';
         try { $this->locks->acquireLock($lock, ILockingProvider::LOCK_EXCLUSIVE); }
         catch (LockedException) { return 0; }
         try {
+            if ($nameReady) return $this->backfillSourceCredits($limit);
             $cursor = (int)$this->config->getAppValue('library', 'name_search_cursor', '0');
             $result = $this->db->executeQuery(
                 'SELECT id,title,subtitle,creators FROM *PREFIX*library_items WHERE id>? ORDER BY id LIMIT ' . max(1, min(500, $limit)), [$cursor],
@@ -128,8 +142,8 @@ final class CatalogueNameIndex {
                     array_push($params, (int)$row['id'], ...self::fields($row));
                 }
                 $this->db->executeStatement(
-                    'INSERT INTO *PREFIX*library_name_search (item_id,user_id,title_key,subtitle_key,author_key,tokens)
-                     SELECT i.id,i.user_id,d.title_key,d.subtitle_key,d.author_key,d.tokens FROM (' . implode(' UNION ALL ', $values) . ') d
+                    'INSERT INTO *PREFIX*library_name_search (item_id,user_id,title_key,subtitle_key,author_key,tokens,source_credit)
+                     SELECT i.id,i.user_id,d.title_key,d.subtitle_key,d.author_key,d.tokens,i.creators FROM (' . implode(' UNION ALL ', $values) . ') d
                      INNER JOIN *PREFIX*library_items i ON i.id=d.item_id WHERE 1=1 ' . $ignore, $params,
                 );
             }
@@ -138,5 +152,51 @@ final class CatalogueNameIndex {
         } finally {
             $this->locks->releaseLock($lock, ILockingProvider::LOCK_EXCLUSIVE);
         }
+    }
+
+    /** Copy current raw credits in bounded batches without rebuilding normalized names. */
+    private function backfillSourceCredits(int $limit): int {
+        $cursor = (int)$this->config->getAppValue('library', 'name_credit_cursor', '0');
+        $selection = $this->db->executeQuery(
+            'SELECT id FROM *PREFIX*library_items WHERE id>? ORDER BY id LIMIT ' . max(1, min(500, $limit)), [$cursor],
+        );
+        try { $ids = $selection->fetchFirstColumn(); }
+        finally { $selection->closeCursor(); }
+        if ($ids === []) {
+            // Exact source matches require the same case and accent behavior as items.creators.
+            $prefix = $this->config->getSystemValueString('dbtableprefix', 'oc_');
+            $compatible = $this->db->executeQuery(
+                'SELECT COUNT(*) = 2 AND COUNT(DISTINCT COLLATION_NAME) = 1
+                   FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
+                     AND ((TABLE_NAME=? AND COLUMN_NAME=?) OR (TABLE_NAME=? AND COLUMN_NAME=?))',
+                [$prefix . 'library_items', 'creators', $prefix . 'library_name_search', 'source_credit'],
+            );
+            try { $sameCollation = (bool)$compatible->fetchOne(); }
+            finally { $compatible->closeCursor(); }
+            if (!$sameCollation) {
+                $this->config->setAppValue('library', 'name_credit_state', 'incompatible');
+                return 0;
+            }
+            $missing = $this->db->executeQuery(
+                'SELECT i.id FROM *PREFIX*library_items i LEFT JOIN *PREFIX*library_name_search n
+                   ON n.item_id=i.id AND n.user_id=i.user_id WHERE n.item_id IS NULL ORDER BY i.id LIMIT 1',
+            );
+            try { $missingId = $missing->fetchOne(); }
+            finally { $missing->closeCursor(); }
+            if ($missingId === false) {
+                $this->config->setAppValue('library', 'name_credit_state', 'ready');
+            } else {
+                // Use the ordinary catalogue query if this installation has missing name rows.
+                $this->config->setAppValue('library', 'name_credit_state', 'incomplete');
+            }
+            return 0;
+        }
+        $last = (int)$ids[array_key_last($ids)];
+        $this->db->executeStatement(
+            'UPDATE *PREFIX*library_items i INNER JOIN *PREFIX*library_name_search n ON n.item_id=i.id AND n.user_id=i.user_id
+             SET n.source_credit=i.creators WHERE i.id>? AND i.id<=? AND NOT (BINARY n.source_credit <=> BINARY i.creators)', [$cursor, $last],
+        );
+        $this->config->setAppValue('library', 'name_credit_cursor', (string)$last);
+        return count($ids);
     }
 }
