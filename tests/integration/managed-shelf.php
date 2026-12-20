@@ -9,9 +9,10 @@ require '/var/www/html/lib/base.php';
 if (getenv('LIBRARY_DISPOSABLE_FIXTURE')!=='1') throw new RuntimeException('Disposable instance required');
 set_exception_handler(static function(Throwable $e){fwrite(STDERR,$e."\n");exit(1);});
 function check(bool $ok,string $label): void { if (!$ok) throw new RuntimeException($label); echo "PASS $label\n"; }
-function epub(string $title,string $pub='',string $extra=''): string {
+function epub(string $title,string $pub='',string $extra='',int $padding=0): string {
     $opf='<package version="2.0" xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>'.$title.'</dc:title><dc:language>en</dc:language>'.($pub===''?'':'<dc:publisher>'.$pub.'</dc:publisher>').'<dc:subject>One</dc:subject><meta name="fixture:opaque" content="preserve"/>'.$extra.'</metadata><manifest/><spine/></package>';
     $tmp=tempnam(sys_get_temp_dir(),'shelf'); $z=new ZipArchive(); $z->open($tmp,ZipArchive::OVERWRITE);
+    if ($padding > 0) $z->setArchiveComment(str_repeat('x',$padding));
     $z->addFromString('mimetype','application/epub+zip');
     $z->addFromString('META-INF/container.xml','<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="package.opf"/></rootfiles></container>');
     $z->addFromString('package.opf',$opf);$z->close();$bytes=file_get_contents($tmp);unlink($tmp);return $bytes;
@@ -107,7 +108,13 @@ if (($argv[1] ?? '')==='browser') {
         $db=Server::get(IDBConnection::class);
         $nodes=[]; $content=[];
         foreach (['short','longer'] as $name) {
-            $content[$name]=epub($name.' '.$path,bin2hex(random_bytes($name==='short' ? 28 : 126)));
+            // Relinking deliberately rejects any same-sized candidate without verified evidence.
+            // Isolate this pair from other browser projects sharing the disposable account.
+            do {
+                $length = $name === 'short' ? random_int(2048,4095) : random_int(8192,12287);
+                $content[$name] = epub($name.' '.$path,'Fixture publisher','',$length);
+                $size = strlen($content[$name]);
+            } while ($db->executeQuery('SELECT 1 FROM *PREFIX*library_files WHERE user_id=? AND size=? LIMIT 1',[$uid,$size])->fetchOne());
             $nodes[$name]=$folder->newFile($name.'.epub',$content[$name]);
         }
         $index=static function() use ($scanner,$uid,$root,$svc,$db):void {
