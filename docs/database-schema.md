@@ -1,6 +1,10 @@
 # Database schema reference
 
-The 0.6.1 reference covers 77 app-owned tables through `Version000601Date20261217170000`. The phrase document table has a native full-text index on MariaDB and MySQL. SQLite and PostgreSQL use the portable phrase search. Subject topic relationships are private to each user. Catalogue indexes cover counts, subject filtering and author search. Shelf lookup jobs track their parent run. OCR return tasks track the next check and review token, and files retain the metadata digest used to verify replacement. Recipient preferences are keyed by user and book. Folder scans store their scope on the job, and Local shelves track file identity, revision and sampled content for reconciliation. It includes native reader state and device bindings, magazine issue fields, naming rules, queued file-sync rows and retained write-back data. The release checker also reports app-owned tables missing from the reference.
+See [relationship lifecycles](relationship-lifecycles.md) for removal, retention, invalidation and rebinding rules. Optional `items.edition_id` links owned formats to `library_editions`, which records the last shared title and publisher corrections.
+
+The current reference covers 83 app-owned tables through `Version000604Date20261220220000`. [Full ER diagram and model](library-data-model.md) · [Data dictionary](library-data-dictionary.md) · [Process specification](library-processes.md)
+
+The 0.6.1 reference covered 77 app-owned tables through `Version000601Date20261217170000`. The phrase document table has a native full-text index on MariaDB and MySQL. SQLite and PostgreSQL use the portable phrase search. Subject topic relationships are private to each user. Catalogue indexes cover counts, subject filtering and author search. Shelf lookup jobs track their parent run. OCR return tasks track the next check and review token, and files retain the metadata digest used to verify replacement. Recipient preferences are keyed by user and book. Folder scans store their scope on the job, and Local shelves track file identity, revision and sampled content for reconciliation. It includes native reader state and device bindings, magazine issue fields, naming rules, queued file-sync rows and retained write-back data. The release checker also reports app-owned tables missing from the reference.
 
 Provider enrichment adds four tables in `Version000400Date20261202090000`. `library_provider_days` holds an instance-wide call count per provider and reset window. `library_provider_calls` records dispatch attempts and their outcomes. Neither table stores book identifiers, queries or credentials. `library_provider_runs` indexes owner-scoped processing events by book and service. `library_provider_files` stores the approved patch, source identity, revision and retry state. Its ID also identifies the retained original in `library_writeback_jobs`.
 
@@ -20,8 +24,15 @@ The [Nextcloud database XSD](https://apps.nextcloud.com/schema/apps/database.xsd
 
 | Table | Fields | Indexes | Purpose |
 | --- | ---: | ---: | --- |
-| `library_name_search` | 6 | 2 | Normalized titles, subtitles and author credits. MariaDB and MySQL also index search tokens. |
-| `library_authors` | 13 | 3 | Per-user identities, conservative comparison keys, preferred/sort names and provenance. |
+| `library_phrase_docs` | 3 | 2 | Normalized book text for phrase search. |
+| `library_shelf_sync` | 17 | 4 | Per-item checkpoint and evidence for managed metadata sync and filing. |
+| `library_filing_rules` | 4 | 1 | Administrator-managed shelf filing definitions and revisions. |
+| `library_topic_nodes` | 5 | 3 | Account topic identities, labels and display captions. |
+| `library_topic_links` | 3 | 2 | Account topic edges from a parent topic ID to a child topic ID. |
+| `library_topic_decisions` | 4 | 1 | Per-owner decisions keyed by vocabulary proposal. |
+| `library_editions` | 4 | 2 | Owner-selected groups of publication formats and their last shared bibliographic corrections. |
+| `library_name_search` | 7 | 2 | Normalized titles, subtitles and author credits. MariaDB and MySQL also index search tokens. |
+| `library_authors` | 13 | 5 | Per-user identities, conservative comparison keys, preferred/sort names and provenance. |
 | `library_item_authors` | 9 | 3 | Ordered author relationships and original credits; unique user/item/position. |
 | `library_author_operations` | 9 | 2 | Account-private before/after journal, bounded payload, small history summaries and conditional undo. |
 | `library_author_tasks` | 13 | 3 | Account-private queued merge/undo state, worker claim, preview checkpoint and completion result. |
@@ -37,20 +48,20 @@ The [Nextcloud database XSD](https://apps.nextcloud.com/schema/apps/database.xsd
 | `library_language_candidates` | 5 | 2 | Per-book unresolved source-language evidence and application status. |
 | `library_language_mappings` | 3 | 1 | Account-wide language mapping or ignore decisions. |
 | `library_value_mappings` | 6 | 2 | Reversible account-wide publisher and subject spelling groups; publication metadata stays unchanged. |
-| `library_roots` | 8 | 3 | User-selected source folders and scan configuration. |
+| `library_roots` | 19 | 4 | User-selected source folders and scan configuration. |
 | `library_root_shares` | 11 | 4 | Named-user grants for one owned root, its Files identity, access mode and optional selected-list label. Legacy recovery marker remains for interrupted Files-share creation. |
 | `library_share_books` | 3 | 1 | Fixed selected-book snapshot for Library-only grants, bound to the source file ID. No publication or personal metadata is copied. |
 | `library_lookup_quota` | 2 | 1 | One global next-request slot per external metadata provider; no user queries or identifiers. |
-| `library_files` | 17 | 10 | Nextcloud file identity, observed paths/revisions, scan diagnostics and shelf/date/type worklist ordering. |
-| `library_items` | 48 | 31 | Catalogue metadata, ordered authors, series migration status, genre/language discovery markers, search-index version, provenance, field protection, review flags, reversible deletion mark and cover revision. |
-| `library_scan_jobs` | 24 | 2 | Scan history, counters, heartbeat and current progress. |
+| `library_files` | 21 | 14 | Nextcloud file identity, observed paths/revisions, scan diagnostics and shelf/date/type worklist ordering. |
+| `library_items` | 55 | 41 | Catalogue metadata, ordered authors, series migration status, genre/language discovery markers, search-index version, provenance, field protection, review flags, reversible deletion mark and cover revision. |
+| `library_scan_jobs` | 27 | 2 | Scan history, counters, heartbeat and current progress. |
 | `library_saved_collections` | 6 | 3 | Named saved filter definitions. |
 | `library_item_identifiers` | 11 | 3 | Normalized ISBN, ISSN, ASIN and GGKEY values and identifier provenance. |
 | `library_item_facets` | 6 | 4 | Indexed creators, subjects, classifications and tag/filter values. |
 | `library_item_search_grams` | 4 | 3 | Materialized substring-search keys. |
 | `library_lists` | 7 | 2 | Private list owners, names, descriptions and revision tokens. |
-| `library_list_entries` | 7 | 3 | List membership, source file IDs, order and private book notes. |
-| `library_lookup_jobs` | 9 | 4 | Private selected-book lookup runs, worker leases, review choices and conditional Undo receipts; 30-day retention. |
+| `library_list_entries` | 8 | 3 | List membership, source file IDs, order and private book notes. |
+| `library_lookup_jobs` | 10 | 5 | Private selected-book lookup runs, worker leases, review choices and conditional Undo receipts; 30-day retention. |
 | `library_inference_batches` | 6 | 3 | Prepared/applied review snapshots and conditional Undo history. |
 | `library_infer_jobs` | 12 | 3 | Frozen whole-folder rule definitions, scope, progress and expiry. |
 | `library_infer_results` | 5 | 3 | Saved per-book extraction proposals and review status. |
