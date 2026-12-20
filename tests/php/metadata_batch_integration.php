@@ -245,10 +245,10 @@ check($scanner->scan($uid, $mutationRoot['id'])['errors'] === [], 'rescan indexe
 $result = $db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id WHERE i.user_id=? AND f.file_id=?', [$uid, $replacement->getId()]);
 $replacementId = (int)$result->fetchOne();
 $result->closeCursor();
-check($replacementId === $mutationIds['replaced'], 'scanner relinks the catalogue record to the replacement at the same path');
+check($replacementId > 0 && $replacementId !== $mutationIds['replaced'], 'a new file at the same path gets a separate catalogue item');
 $retryAfterRelink = $service->applySelected($uid, $mutationJob['id']);
-check(array_column($retryAfterRelink['outcomes'], 'status', 'id')[$replacementId] === 'conflict'
-    && $items->findItem($uid, $replacementId)['publisher'] === '', 'the rejected approval stays stale after the scanner relinks the catalogue record');
+check(array_column($retryAfterRelink['outcomes'], 'status', 'id')[$mutationIds['replaced']] === 'conflict'
+    && $items->findItem($uid, $replacementId)['publisher'] === '', 'the rejected approval stays stale after the scanner indexes the new publication');
 $service->control($uid, $mutationJob['id'], 'delete');
 $service->control($uid, $mutationJob['id'], 'delete_receipts');
 $rootService->deleteRoot($uid, $mutationRoot['id']);

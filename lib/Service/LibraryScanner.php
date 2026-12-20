@@ -616,8 +616,6 @@ final class LibraryScanner {
             $internal = trim($mount->getInternalPath($absolute), '/');
             if ($internal==='') return false;
             if ($storage->file_exists($internal)) {
-                $shelf=$this->rootService->findRoot($uid,$root);
-                if (empty($shelf['filingConventionId']) && ($shelf['syncMode'] ?? 'legacy')==='legacy') return false;
                 $replacement=$userFolder->get(ltrim($path,'/'));
                 if (!$replacement instanceof File || !$replacement->isReadable() || $replacement->getId()===$fileId) return false;
                 $indexed=$this->fileIndexService->findByFileId($uid,$replacement->getId());

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 return [
     'routes' => [
+        ['name'=>'edition#index','url'=>'/editions/{item}','verb'=>'GET','requirements'=>['item'=>'[1-9][0-9]*']],
+        ['name'=>'edition#update','url'=>'/editions/{item}','verb'=>'POST','requirements'=>['item'=>'[1-9][0-9]*']],
         ['name'=>'convention#index','url'=>'/admin/filing-conventions','verb'=>'GET'],
         ['name'=>'convention#update','url'=>'/admin/filing-conventions','verb'=>'POST'],
         ['name'=>'convention#preview','url'=>'/admin/filing-conventions/preview','verb'=>'POST'],

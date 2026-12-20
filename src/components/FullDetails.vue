@@ -1022,6 +1022,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
       <MetadataLookup v-model:write-files="writeFiles" v-show="lookupOpen" id="library-lookup-panel" :comic-vine="context.comicVine" @close="toggleLookup" class="library-full-details-lookup" :inert="editorBlocked" :options="context.lookupOptions" :item="item" :draft="draft"
         :base-url="itemBase" :request-token="requestToken" :disabled="busy" :staged="lookupApproval !== null" :can-save="!dirty" @stage="stageLookup" />
 
+      <a v-if="!shared && !editingDetails" :href="generateUrl('/apps/library/editions/{item}', { item: item.id })">{{ t('library', 'Edition formats') }}</a>
       <a v-if="context?.shelfSync" :href="context.shelfSync.url">{{ t('library', 'Shelf sync') }} · {{ context.shelfSync.status === 'synced' ? t('library', 'In sync') : context.shelfSync.status === 'pending' ? t('library', 'Syncing') : t('library', 'Needs attention') }}</a>
       <BookFileStatus v-if="item && context?.fileWrites" :key="item.id" :item-id="item.id" :writes="context.fileWrites"
       :catalogue-url="catalogueUrl" :request-token="requestToken" :revision="item.metadataRevision" :disabled="busy || dirty" />

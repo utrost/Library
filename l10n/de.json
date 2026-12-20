@@ -1,5 +1,16 @@
 {
     "translations": {
+        "Edition formats": "Formate dieser Ausgabe",
+        "A format changed or is unavailable. Review the current selection.": "Ein Format wurde geändert oder ist nicht verfügbar. Prüfen Sie die aktuelle Auswahl.",
+        "Check the selected field and value.": "Prüfen Sie das gewählte Feld und den Wert.",
+        "Unlink format": "Format trennen",
+        "Link another format": "Weiteres Format verknüpfen",
+        "Title or file path": "Titel oder Dateipfad",
+        "No matching formats": "Keine passenden Formate",
+        "Link format": "Format verknüpfen",
+        "Shared bibliographic corrections": "Gemeinsame bibliografische Korrekturen",
+        "Apply a catalogue correction to every linked format. Unlinking keeps the current values.": "Die Katalogkorrektur gilt für alle verknüpften Formate. Beim Trennen bleiben die aktuellen Werte erhalten.",
+        "Apply to linked formats": "Auf verknüpfte Formate anwenden",
         "Your subjects are currently a flat list": "Ihre Themen bilden derzeit eine flache Liste",
         "Link a subject to a broader topic to start browsing by branch.": "Verknüpfen Sie ein Thema mit einem Oberthema, um nach Zweigen zu stöbern.",
         "Add a broader topic": "Oberthema hinzufügen",

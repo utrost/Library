@@ -69,8 +69,8 @@ switch ($action) {
         $put('Magazines/Added.pdf', $source . "\n% New publication\n", $time + 60);
         $put('MagazinesNext/NewSibling.pdf', $source . "\n% Outside folder scope\n", $time + 60);
         break;
-    case 'restore':
-        $put('Magazines/nested/Missing.pdf', $source . "\n% folder fixture: Missing\n", $time + 90);
+    case 'replace':
+        $put('Magazines/nested/Missing.pdf', $source . "\n% different publication at the same path\n", $time + 90);
         break;
     case 'run':
         $job = (int)($argv[3] ?? 0);

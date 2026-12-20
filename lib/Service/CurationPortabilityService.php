@@ -29,9 +29,12 @@ final class CurationPortabilityService {
         if ($mode==='export') {
             \OCP\Server::get(SubjectTopics::class)->transaction($uid,static fn() => null);
             // An incomplete relationship backfill would produce an archive with missing assignments.
-            foreach (['author_sync_status','series_sync_status'] as $column) {
-                if ($this->rows('SELECT id FROM *PREFIX*library_items WHERE user_id=? AND '.$column.' IN (1,3) LIMIT 1',[$uid])) throw new \DomainException('catalogue_indexing');
-            }
+            $incomplete = $this->rows('SELECT id FROM *PREFIX*library_items WHERE user_id=?
+                AND (author_sync_status IN (?,?) OR series_sync_status IN (?,?)) LIMIT 1', [
+                $uid, AuthorStorageService::PENDING, AuthorStorageService::FAILED,
+                SeriesStorageService::PENDING, SeriesStorageService::FAILED,
+            ]);
+            if ($incomplete) throw new \DomainException('catalogue_indexing');
         }
         $this->db->beginTransaction();
         try {
