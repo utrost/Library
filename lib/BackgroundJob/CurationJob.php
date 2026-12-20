@@ -15,6 +15,8 @@ final class CurationJob extends TimedJob {
         $failure = null;
         try { $total += (int)$this->homeHealth->refreshOne(); }
         catch (\Throwable $error) { $failure = $error; }
+        try { $total += (int)\OCP\Server::get(\OCA\Library\Service\SubjectTopics::class)->migrateOne(); }
+        catch (\Throwable $error) { $failure ??= $error; }
         $deadline=microtime(true)+20;$organisationAvailable=true;$archivesAvailable=true;
         while (microtime(true)<$deadline) {
             $organisationProgress=false;$archiveProgress=false;

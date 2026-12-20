@@ -29,29 +29,41 @@ if (vite.status !== 0) {
 const builtEntry = join(buildDir, 'library-main.mjs')
 // This is the final browser entry, not a published library consumed by another
 // bundler. Drop unused declarations from the final module and keep dynamic chunks separate.
-// Vue templates repeat the same translation domain thousands of times. Share
-// its value in the final module without changing source keys or lookup calls.
-function shareAppDomain(source) {
-  const name = '__libraryTranslationDomain'
-  if (source.includes(name)) throw new Error('Translation domain binding already exists')
-  const offsets = []
+// Vue emits repeated call arguments for each control. Pool frequent string values
+// before final minification. Only literal arguments change, never keys or directives.
+function poolCallArguments(source) {
+  const prefix = '__libraryPooledString'
+  if (source.includes(prefix)) throw new Error('Generated binding already exists')
+  const uses = new Map()
   function visit(node) {
     if (!node || typeof node !== 'object') return
-    const arg = node.type === 'CallExpression' && node.arguments[0]
-    if (arg?.type === 'StringLiteral' && arg.value === 'library') offsets.push(arg)
+    if (node.type === 'CallExpression') {
+      for (const arg of node.arguments) {
+        if (arg.type !== 'StringLiteral') continue
+        if (!uses.has(arg.value)) uses.set(arg.value, [])
+        uses.get(arg.value).push(arg)
+      }
+    }
     for (const child of Object.values(node)) visit(child)
   }
   visit(parse(source, { sourceType: 'module' }).program)
+  const parts = []
+  const replacements = []
+  for (const [value, occurrences] of uses) {
+    if (occurrences.length < 20 || value.length < 4) continue
+    const name = prefix + parts.length
+    parts.push('var ' + name + '=' + JSON.stringify(value) + ';\n')
+    for (const arg of occurrences) replacements.push({ start: arg.start, end: arg.end, name })
+  }
   let end = 0
-  const parts = ["var " + name + " = 'library';\n"]
-  for (const arg of offsets.sort((a, b) => a.start - b.start)) {
-    parts.push(source.slice(end, arg.start), name)
+  for (const arg of replacements.sort((a, b) => a.start - b.start)) {
+    parts.push(source.slice(end, arg.start), arg.name)
     end = arg.end
   }
   return parts.join('') + source.slice(end)
 }
 const optimizedEntry = buildSync({
-  stdin: { contents: shareAppDomain(readFileSync(builtEntry, 'utf8')), resolveDir: buildDir }, bundle: true, format: 'esm', external: ['./*.chunk.mjs'],
+  stdin: { contents: poolCallArguments(readFileSync(builtEntry, 'utf8')), resolveDir: buildDir }, bundle: true, format: 'esm', external: ['./*.chunk.mjs'],
   charset: 'utf8', minify: true, legalComments: 'inline', write: false,
 }).outputFiles[0].text
 writeFileSync(builtEntry, optimizedEntry.replace(/^ +\t/gm, '\t'))

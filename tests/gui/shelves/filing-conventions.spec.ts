@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { login, requiredEnvironment } from '../fixtures/nextcloud'
 
-for (const suffix of ['', ' @mobile']) test('assign a shelf convention, apply it and retry one occupied destination' + suffix, async ({ page, browser }) => {
+for (const suffix of ['', ' @mobile']) test('assign a shelf convention, apply it and retry one occupied destination' + suffix, { tag: '@dedicated-fixture' }, async ({ page, browser }) => {
   test.setTimeout(120_000)
   const fixture = (...args: string[]) => JSON.parse(execFileSync('docker', ['exec', '-u', 'www-data', '-e', 'LIBRARY_DISPOSABLE_FIXTURE=1',
     '-e', 'LIBRARY_FIXTURE_USER=' + requiredEnvironment('PW_USER'), requiredEnvironment('LIBRARY_LISTS_CONTAINER'),

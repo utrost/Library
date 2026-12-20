@@ -27,6 +27,7 @@ final class CurationPortabilityService {
     public function create(string $uid,string $mode): array {
         if (!in_array($mode,['export','restore'],true)) throw new \InvalidArgumentException();
         if ($mode==='export') {
+            \OCP\Server::get(SubjectTopics::class)->transaction($uid,static fn() => null);
             // An incomplete relationship backfill would produce an archive with missing assignments.
             foreach (['author_sync_status','series_sync_status'] as $column) {
                 if ($this->rows('SELECT id FROM *PREFIX*library_items WHERE user_id=? AND '.$column.' IN (1,3) LIMIT 1',[$uid])) throw new \DomainException('catalogue_indexing');
@@ -131,7 +132,12 @@ final class CurationPortabilityService {
         } elseif ($kind==='redirect') {
             $data=$this->rows('SELECT id AS source_id,merged_into,0 AS entity_kind FROM *PREFIX*library_authors WHERE user_id=? AND merged_into IS NOT NULL UNION ALL SELECT id AS source_id,merged_into,1 AS entity_kind FROM *PREFIX*library_series WHERE user_id=? AND merged_into IS NOT NULL ORDER BY entity_kind,source_id LIMIT 1 OFFSET '.(int)$job['work_cursor'],[$uid,$uid])[0] ?? null;
         } elseif ($kind==='mapping') {
-            $data=$this->rows("SELECT 'genre' AS kind,candidate_key AS source_key,genre_id AS genre_id,NULL AS source_value,NULL AS target_value,NULL AS field_type FROM *PREFIX*library_genre_mappings WHERE user_id=? UNION ALL SELECT 'language',source_key,NULL,NULL,language_codes,NULL FROM *PREFIX*library_language_mappings WHERE user_id=? UNION ALL SELECT 'value',source_key,NULL,source_value,target_value,field_type FROM *PREFIX*library_value_mappings WHERE user_id=? ORDER BY kind,source_key,field_type LIMIT 1 OFFSET ".(int)$job['work_cursor'],[$uid,$uid,$uid])[0] ?? null;
+            $data=$this->rows("SELECT 'genre' AS kind,candidate_key AS source_key,genre_id AS genre_id,NULL AS source_value,NULL AS target_value,NULL AS field_type FROM *PREFIX*library_genre_mappings WHERE user_id=? UNION ALL SELECT 'language',source_key,NULL,NULL,language_codes,NULL FROM *PREFIX*library_language_mappings WHERE user_id=? UNION ALL SELECT 'value',source_key,NULL,source_value,target_value,field_type FROM *PREFIX*library_value_mappings WHERE user_id=?
+                UNION ALL SELECT 'topic',label_key,NULL,label,caption,NULL FROM *PREFIX*library_topic_nodes WHERE user_id=?
+                UNION ALL SELECT 'topic_link',p.label_key,NULL,c.label,p.label,c.label_key FROM *PREFIX*library_topic_links e
+                    JOIN *PREFIX*library_topic_nodes p ON p.user_id=e.user_id AND p.id=e.parent_id
+                    JOIN *PREFIX*library_topic_nodes c ON c.user_id=e.user_id AND c.id=e.child_id WHERE e.user_id=?
+                ORDER BY kind,source_key,field_type LIMIT 1 OFFSET ".(int)$job['work_cursor'],[$uid,$uid,$uid,$uid,$uid])[0] ?? null;
         }
         if (in_array($kind,['preference','redirect','mapping'],true)) {
             if ($data===null) $this->db->executeStatement('UPDATE *PREFIX*library_portable_jobs SET stage=stage+1,work_cursor=0 WHERE id=?',[$job['id']]);
@@ -300,6 +306,30 @@ final class CurationPortabilityService {
         if ($kind==='mapping') {
             $key=$this->text($d,'source_key',64);if (!preg_match('/^[a-f0-9]{64}$/D',$key)) throw new \InvalidArgumentException('mapping');
             $type=$d['kind'] ?? '';$values=['user_id'=>$uid];
+            if (in_array($type,['topic','topic_link'],true)) {
+                $label = SubjectTopics::label($d['source_value'] ?? null);
+                $parent = SubjectTopics::label($d['target_value'] ?? null);
+                if ($label === '' || ($type === 'topic_link' && $parent === '')) throw new \InvalidArgumentException('invalid_topic');
+                $topics = \OCP\Server::get(SubjectTopics::class);
+                $topics->transaction($uid,function () use ($uid,$topics,$type,$label,$parent,$d) {
+                    if ($type === 'topic') {
+                        $hierarchy = new SubjectHierarchy($this->db);
+                        $id = $hierarchy->id($uid,$label,true);
+                        if (!empty($d['target_value'])) {
+                            if ($parent === '') throw new \InvalidArgumentException('invalid_topic');
+                            $before = $hierarchy->caption($uid,$id);
+                            if ($before !== null && $before !== $parent) throw new \DomainException('existing_mapping_differs');
+                            $hierarchy->setCaption($uid,$id,$parent);
+                        }
+                    } else {
+                        foreach ($topics->graph($uid) as $edge) {
+                            if (mb_strtolower($edge['child']) === mb_strtolower($label) && mb_strtolower($edge['parent']) === mb_strtolower($parent)) return;
+                        }
+                        $topics->changeLocked($uid,$label,$parent,false);
+                    }
+                });
+                return null;
+            }
             if ($type==='genre') { $table='library_genre_mappings';$values+=['candidate_key'=>$key,'genre_id'=>$this->target($job,'genre',$d['genre_id'] ?? null)];$keys=['user_id','candidate_key']; }
             elseif ($type==='language') { $table='library_language_mappings';$codes=$d['target_value']===null ? null : LanguageNormalizer::reviewedCodes($this->text($d,'target_value',64));$values+=['source_key'=>$key,'language_codes'=>$codes];$keys=['user_id','source_key']; }
             elseif ($type==='value') { $table='library_value_mappings';$field=$this->text($d,'field_type',16);if (!in_array($field,['publisher','subject'],true)) throw new \InvalidArgumentException('mapping');$values+=['source_key'=>$key,'field_type'=>$field,'source_value'=>$this->text($d,'source_value',255),'target_value'=>$this->text($d,'target_value',255),'created_at'=>time()];$keys=['user_id','field_type','source_key']; }

@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { login, requiredEnvironment } from '../fixtures/nextcloud'
 
-for (const suffix of ['', ' @mobile']) test('configure shelf sync, resolve a field and resume layout' + suffix, async ({ page }) => {
+for (const suffix of ['', ' @mobile']) test('configure shelf sync, resolve a field and resume layout' + suffix, { tag: '@dedicated-fixture' }, async ({ page }) => {
   const box = requiredEnvironment('LIBRARY_LISTS_CONTAINER')
   const user = requiredEnvironment('PW_USER')
   const run = (...args: string[]) => execFileSync('docker', ['exec', '-u', 'www-data', '-e', 'LIBRARY_DISPOSABLE_FIXTURE=1',
@@ -34,7 +34,7 @@ for (const suffix of ['', ' @mobile']) test('configure shelf sync, resolve a fie
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy()
 })
 
-test('relink a page of moved books in one action', async ({ page }) => {
+test('relink a page of moved books in one action', { tag: '@dedicated-fixture' }, async ({ page }) => {
   const box = requiredEnvironment('LIBRARY_LISTS_CONTAINER')
   const user = requiredEnvironment('PW_USER')
   const { root } = JSON.parse(execFileSync('docker', ['exec', '-u', 'www-data', '-e', 'LIBRARY_DISPOSABLE_FIXTURE=1',

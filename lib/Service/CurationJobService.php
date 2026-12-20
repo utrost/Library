@@ -280,7 +280,10 @@ final class CurationJobService {
             ];
         }
         $hasFileRun = !empty($job['data']['spec']['writeFiles']) && (bool)$this->rows('SELECT id FROM *PREFIX*library_file_sync WHERE id=? AND user_id=?',[$id,$uid]);
-        return ['hasFileRun'=>$hasFileRun,'id'=>$id,'status'=>$job['status'],'spec'=>$job['data']['spec'],'mergeOverlaps'=>$job['data']['mergeOverlaps'] ?? 0,'subjectDirectory'=>$job['data']['subjectDirectory'] ?? false,'count'=>count($job['data']['ids']),'prepared'=>(int)$job['work_cursor'],'counts'=>$counts,'rows'=>$rows,'page'=>$page,'hasNext'=>$page*50<(int)$job['work_cursor'],'expiresAt'=>(int)$job['expires_at']];
+        $spec = $job['data']['spec'];
+        $impact = $spec['field'] === 'subjects' && $spec['mode'] === 'merge'
+            ? \OCP\Server::get(SubjectTopics::class)->mergeImpact($uid,array_slice($spec['value'],1),$spec['value'][0]) : [];
+        return ['topicImpact'=>$impact,'hasFileRun'=>$hasFileRun,'id'=>$id,'status'=>$job['status'],'spec'=>$job['data']['spec'],'mergeOverlaps'=>$job['data']['mergeOverlaps'] ?? 0,'subjectDirectory'=>$job['data']['subjectDirectory'] ?? false,'count'=>count($job['data']['ids']),'prepared'=>(int)$job['work_cursor'],'counts'=>$counts,'rows'=>$rows,'page'=>$page,'hasNext'=>$page*50<(int)$job['work_cursor'],'expiresAt'=>(int)$job['expires_at']];
     }
     public function list(string $uid): array { return $this->rows('SELECT id,status,created_at,expires_at FROM *PREFIX*library_curation_jobs WHERE user_id=? AND expires_at>? ORDER BY created_at DESC LIMIT 20',[$uid,time()]); }
     public function control(string $uid,string $id,string $action,int $itemId=0): array {
