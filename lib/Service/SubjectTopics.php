@@ -171,6 +171,25 @@ final class SubjectTopics {
         return ['labels'=>$seen, 'edges'=>array_values($edges)];
     }
 
+    /** Display labels of every reachable parent, in deterministic file order. */
+    public function fileParents(string $uid, array $direct): array {
+        $this->invalidate($uid);
+        $parents = [];
+        foreach ($direct as $label) {
+            $walk = $this->walk($uid,$label,true);
+            foreach ($walk['edges'] as $edge) {
+                $parent = $edge['parent'];
+                $key = mb_strtolower($parent);
+                if (isset($parents[$key])) continue;
+                $id = $this->hierarchy->id($uid,$parent);
+                $parents[$key] = $id === null ? $parent : ($this->hierarchy->caption($uid,$id) ?? $parent);
+            }
+        }
+        $labels = array_values(array_unique($parents));
+        sort($labels,SORT_STRING);
+        return $labels;
+    }
+
     public function sources(string $uid, string $label): array {
         $labels = $this->walk($uid,$label)['labels'];
         foreach ($this->aliases($uid) as $source => $target) {

@@ -529,3 +529,19 @@ for (const mobile of [false, true]) test('browse a topic path and review an offl
   await draft.getByRole('button', {name:'Undo'}).press('Enter')
   await expect(draft.getByRole('button', {name:'Approve',exact:true})).toBeEnabled()
 })
+
+for (const suffix of ['', ' @mobile']) test('preview inherited subjects for filtered publications and cancel without writing' + suffix, { tag: '@dedicated-fixture' }, async ({ page }) => {
+  await login(page)
+  await page.goto('/apps/library/?subject=Chemistry')
+  await page.getByRole('button', { name: 'Result actions', exact: true }).click()
+  await page.getByText('Sync metadata to files', { exact: true }).last().click()
+  const action = (name: string) => page.waitForRequest(request =>
+    request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/api/file-sync') && request.postDataJSON().action === name)
+  const preview = action('preview')
+  await page.getByRole('button', { name: 'Preview inherited subjects in files' }).click()
+  expect((await preview).postDataJSON()).toMatchObject({ subject: 'Chemistry', selection: { fields: ['subjects'], refreshParents: true } })
+  const cancel = action('cancel')
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await cancel
+  await expect(page.locator('.library-naming [role="status"]')).toContainText('Complete')
+})

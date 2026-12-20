@@ -1,6 +1,8 @@
 OC.L10N.register(
     "library",
     {
+        "Preview inherited subjects in files": "Geerbte Themen in Dateien prüfen",
+        "Subjects added from the hierarchy": "Aus der Hierarchie hinzugefügte Themen",
         "Save topic": "Thema speichern",
         "Display name (optional)": "Anzeigename (optional)",
         "Expand {subject}": "{subject} aufklappen",

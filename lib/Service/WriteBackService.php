@@ -15,7 +15,7 @@ use OCA\Library\Metadata\PublicationMetadataService;
 final class WriteBackService {
     private const OCR_BACKUP_BYTES = 4294967296;
 
-    public function __construct(private IDBConnection $db,private IAppData $appData,private IRootFolder $root,private ITempManager $temps,private BookAccessService $access,private ItemService $items,private EpubMetadataWriter $writer,private ILockingProvider $locks,private ScanChangeJournal $journal,private IURLGenerator $urls,private ChangeHistoryService $history,private PublicationMetadataService $metadata) {}
+    public function __construct(private IDBConnection $db,private IAppData $appData,private IRootFolder $root,private ITempManager $temps,private BookAccessService $access,private ItemService $items,private EpubMetadataWriter $writer,private ILockingProvider $locks,private ScanChangeJournal $journal,private IURLGenerator $urls,private ChangeHistoryService $history,private PublicationMetadataService $metadata, private SubjectTopics $topics) {}
     private function rows(string $sql,array $params=[]): array { $r=$this->db->executeQuery($sql,$params);try { return $r->fetchAll(); } finally { $r->closeCursor(); } }
     private function folder(string $uid): ISimpleFolder {
         $name='writeback-'.hash('sha256',$uid);
@@ -66,6 +66,10 @@ final class WriteBackService {
         $file=$this->folder($uid)->newFile($name);$source=fopen($path,'rb');$target=$file->write();
         try { $this->copy($source,$target,$limit); } finally { if (is_resource($source)) fclose($source);if (is_resource($target)) fclose($target); }
     }
+    public function subjectPolicy(string $uid, array $direct, array $remove = []): array {
+        return ['parents'=>$this->topics->fileParents($uid,$direct),'remove'=>array_values(array_diff($remove,$direct))];
+    }
+
     public function eligible(string $uid,int $fileId): bool {
         try {
             $file=$this->writableFile($uid,$fileId);
@@ -103,6 +107,12 @@ final class WriteBackService {
             try { $this->copy($source,$target); } finally { if (is_resource($source)) fclose($source);fclose($target); }
             $patch=$intent['patch'] ?? null;
             $retainedBytes = null;
+            $direct = $patch['values']['subjects'] ?? (in_array('subjects',$fields,true) ? ($item['subjects'] ?? []) : null);
+            if (!$ocr && $direct !== null) {
+                $subjectPolicy = $this->subjectPolicy($uid,$direct);
+                $item['subjectPolicy'] = $subjectPolicy;
+                if ($patch !== null) $patch['subjectPolicy'] = $subjectPolicy;
+            }
             if ($ocr) {
                 $returned = $intent['ocrResult'];
                 if (!$returned instanceof File || $format !== 'pdf' || !hash_equals($intent['sourceHash'],hash_file('sha256',$original))) throw new MetadataConflictException('source_changed');
@@ -117,10 +127,12 @@ final class WriteBackService {
                 if (!copy($original,$candidate)) throw new \RuntimeException('staging_failed');
                 $review=$format==='pdf' ? \OCA\Library\WriteBack\PdfMetadataWriter::prepare($candidate,$patch) : $this->writer->prepare($candidate,$item,$fields,$patch);
             }
+            if (!$ocr && ($review['before'] ?? null) === ($review['after'] ?? null) && !copy($original,$candidate)) throw new \RuntimeException('staging_failed');
             $stagingStarted=true;
             try {
                 $this->keep($uid,$id.'-original.epub',$original);$this->keep($uid,$id.'-candidate.epub',$candidate);
                 $payload=['fileId'=>(int)$file->getId(),'name'=>$file->getName(),'etag'=>$etag,'revision'=>$item['metadataRevision'],'sourceHash'=>hash_file('sha256',$original),'targetHash'=>hash_file('sha256',$candidate),'review'=>$review,'confirmUntil'=>time()+($intent ? 604800 : 900)];
+                if (isset($subjectPolicy)) $payload['subjectPlan'] = ['direct'=>$direct,'parents'=>$subjectPolicy['parents']];
                 $insertStarted=true;
                 $q=$this->db->getQueryBuilder();$q->insert('library_writeback_jobs')->values(array_map(fn($v)=>$q->createNamedParameter($v),['id'=>$id,'user_id'=>$uid,'item_id'=>$itemId,'status'=>'preview','payload'=>json_encode($payload,JSON_THROW_ON_ERROR),'created_at'=>time(),'expires_at'=>time()+604800,'retained_bytes'=>$retainedBytes]))->executeStatement();
                 return $this->publicJob($this->job($uid,$id));
@@ -198,6 +210,8 @@ final class WriteBackService {
             if (!$restore && $status==='preview' && $p['confirmUntil']<time()) throw new MetadataConflictException('preview_expired');
             $item=$this->access->require($uid,(int)$job['item_id']);
             if ((int)$item['fileId']!==($p['primaryId'] ?? $p['fileId']) || (!$restore && $status==='preview' && !hash_equals($item['metadataRevision'],$p['revision']))) throw new MetadataConflictException('metadata_changed');
+            if (!$restore && $status === 'preview' && isset($p['subjectPlan']) &&
+                $this->topics->fileParents($uid,$p['subjectPlan']['direct']) !== $p['subjectPlan']['parents']) throw new MetadataConflictException('review_changed');
             $file=$this->writableFile($uid,$p['fileId']);
             if (!$restore && $status==='preview' && $file->getEtag()!==$p['etag'] && ($p['conversionPath'] ?? null)!==$file->getPath()) throw new MetadataConflictException('source_changed');
             // Nextcloud holds an exclusive mandatory lock for the lifetime of r+.
@@ -206,7 +220,7 @@ final class WriteBackService {
             $fresh=$this->writableFile($uid,$p['fileId']);
             if ((isset($p['path']) && $p['path']!==$fresh->getPath() && ($p['conversionPath'] ?? null)!==$fresh->getPath()) || $fresh->getId()!==$file->getId() || $fresh->getPath()!==$file->getPath()) throw new MetadataConflictException('source_changed');
             $actual=$this->digest($stream,$limit);$desired=$restore ? $p['sourceHash'] : $p['targetHash'];
-            if ($actual===$desired && $status!=='preview') { $mutated=true;$this->save($job,$restore ? 'restored' : 'applied',$p);return $batch ? ['id'=>$id,'status'=>$this->job($uid,$id)['status']] : $this->publicJob($this->job($uid,$id)); }
+            if ($actual===$desired && ($status!=='preview' || $actual===$p['sourceHash'])) { $mutated=$status!=='preview';$this->save($job,$restore ? 'restored' : 'applied',$p);return $batch ? ['id'=>$id,'status'=>$this->job($uid,$id)['status']] : $this->publicJob($this->job($uid,$id)); }
             if (!$restore && $status==='writing' && !hash_equals($item['metadataRevision'],$p['revision'])) throw new MetadataConflictException('metadata_changed');
             $expected=$restore ? $p['targetHash'] : $p['sourceHash'];
             // Interrupted writes never authorize overwriting unexplained bytes; backup download remains available.
