@@ -119,6 +119,7 @@ if (($argv[1] ?? '')==='browser') {
         $folder->newFile('source.epub',epub('Book One'));
         $source=$home->newFolder($path.'-incoming');
         $source->newFile('transfer.epub',epub($path.' Transfer'));
+        foreach (['A','B','C'] as $label) $source->newFile('item-'.$label.'.epub',epub($path.' Group '.$label));
         $incomingRoot=$roots->saveRoot($uid,'/'.$path.'-incoming')['id'];
         $scan->scan($uid,$incomingRoot);
         $root=$roots->saveRoot($uid,'/'.$path,$path)['id'];
@@ -273,3 +274,56 @@ $sync->process($uid,$twoId);
 check(Server::get(PublicationMetadataService::class)->extract($twoFile)['publisher']==='New Press','two-way metadata verified before filing worker');
 $jobs->background();$sync->process($uid,$twoId);
 check($two->get('New Press/Source title.epub')->getId()===$twoFile->getId(),'managed write and filing share the same book');
+
+// Index source books first so that their existing file rows predate the destination assignment.
+$sourceShelf=$home->newFolder('TransferSource');
+$targetShelf=$home->newFolder('TransferTarget');
+$sourceRoot=$roots->saveRoot($uid,'/TransferSource')['id'];
+$targetRoot=$roots->saveRoot($uid,'/TransferTarget')['id'];
+$transfers=[];
+foreach (['Standard'=>'North Press','Companion'=>'South Press','Third'=>'North Press','From Files'=>'West Press','Reviewed'=>'East Press'] as $title=>$publisher) {
+    $transfers[$title]=$sourceShelf->newFile('in-'.count($transfers).'.epub',epub($title,$publisher));
+}
+$scan->scan($uid,$sourceRoot);
+$ids=[];
+foreach ($transfers as $title=>$node) {
+    $ids[$title]=(int)$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id WHERE i.user_id=? AND f.file_id=?',[$uid,$node->getId()])->fetchOne();
+}
+$sourceRule=$rules->save(0,0,'Source '.$uid,['folder'=>'SourceOnly','filename'=>'Original - %title%']);
+$rules->assign($sourceRoot,0,$sourceRule,1);
+$targetShelf->newFile('pre-existing.epub',epub('Resident','West Press'));
+$scan->scan($uid,$targetRoot);
+$ruleId=$rules->save(0,0,'Destination '.$uid,['folder'=>'%publisher%','filename'=>'%title%']);
+$rules->assign($targetRoot,0,$ruleId,1);
+$revision=$transfer->browse($uid,$targetRoot,'/TransferTarget')['convention']['stamp'];
+$direct=$jobs->preview($uid,fn()=>[$ids['Standard'],$ids['Companion'],$ids['Third']],$targetRoot,'/TransferTarget','','','',$revision);
+$jobs->background();
+check(($jobs->show($uid,$direct['id'])['counts']['moved'] ?? 0)===3,'one selected batch files each book using its own metadata');
+foreach (['Standard'=>'North Press','Companion'=>'South Press','Third'=>'North Press'] as $title=>$publisher) {
+    check($targetShelf->get("$publisher/$title.epub")->getId()===$transfers[$title]->getId(),'destination rule preserves file identity for '.$title);
+}
+// A client that requests the older author-folder preview must still respect the assigned destination.
+$review=$jobs->preview($uid,fn()=>[$ids['Reviewed']],$targetRoot,'/TransferTarget','','initial','author-title-year');
+$review=$jobs->control($uid,$review['id'],'advance',0,1);
+check(($review['counts']['ready'] ?? 0)===1,'reviewed move has a destination');
+$jobs->control($uid,$review['id'],'confirm',0,1);
+$jobs->background();
+check($targetShelf->get('East Press/Reviewed.epub')->getId()===$transfers['Reviewed']->getId(),'reviewed move uses assigned rule instead of the legacy author layout');
+$external=$transfers['From Files'];
+$externalId=$external->getId();
+$external->move($targetShelf->getPath().'/unfiled.epub');
+$scan->scan($uid,$targetRoot);
+$sync->discover($uid,$targetRoot);
+$work($ids['From Files']);
+check($targetShelf->nodeExists('West Press/From Files.epub'),'previously indexed book moved in Files uses the destination convention');
+check($targetShelf->get('West Press/From Files.epub')->getId()===$externalId && $items->findItem($uid,$ids['From Files'])['cachedPath']==='/TransferTarget/West Press/From Files.epub','Files transfer preserves original book and file IDs');
+check($targetShelf->nodeExists('pre-existing.epub'),'destination residents stay in place');
+
+$rules->save($ruleId,1,'Filename only '.$uid,['filename'=>'%title% - %publisher%']);
+$pending=$jobs->preview($uid,fn()=>[$ids['Standard'],$ids['Third']],$targetRoot,'/TransferTarget','Chosen');
+$jobs->control($uid,$pending['id'],'advance',0,1);
+$jobs->control($uid,$pending['id'],'confirm',0,1);
+$jobs->background();
+foreach (['Standard','Third'] as $title) {
+    check($targetShelf->get("Chosen/$title - North Press.epub")->getId()===$transfers[$title]->getId(),'filename-only rule shares the chosen new directory for '.$title);
+}
