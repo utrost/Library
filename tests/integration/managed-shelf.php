@@ -1,0 +1,215 @@
+<?php
+declare(strict_types=1);
+use OCP\{Server,IDBConnection,IUserManager,IUserSession};
+use OCP\Files\IRootFolder;
+use OCA\Library\Service\{ManagedShelfSync,ManagedShelfEvents,ItemService,RootService,LibraryScanner};
+use OCA\Library\Metadata\PublicationMetadataService;
+define('OC_CONSOLE',true);
+require '/var/www/html/lib/base.php';
+if (getenv('LIBRARY_DISPOSABLE_FIXTURE')!=='1') throw new RuntimeException('Disposable instance required');
+set_exception_handler(static function(Throwable $e){fwrite(STDERR,$e."\n");exit(1);});
+function check(bool $ok,string $label): void { if (!$ok) throw new RuntimeException($label); echo "PASS $label\n"; }
+function epub(string $title,string $pub=''): string {
+    $opf='<package version="2.0" xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>'.$title.'</dc:title><dc:language>en</dc:language>'.($pub===''?'':'<dc:publisher>'.$pub.'</dc:publisher>').'<dc:subject>One</dc:subject><meta name="fixture:opaque" content="preserve"/></metadata><manifest/><spine/></package>';
+    $tmp=tempnam(sys_get_temp_dir(),'shelf'); $z=new ZipArchive(); $z->open($tmp,ZipArchive::OVERWRITE);
+    $z->addFromString('mimetype','application/epub+zip');
+    $z->addFromString('META-INF/container.xml','<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="package.opf"/></rootfiles></container>');
+    $z->addFromString('package.opf',$opf);$z->close();$bytes=file_get_contents($tmp);unlink($tmp);return $bytes;
+}
+function paper(string $xmpTitle=''): string {
+    $packet='<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/"><rdf:Description rdf:about=""><dc:title><rdf:Alt><rdf:li xml:lang="x-default">'.$xmpTitle.'</rdf:li></rdf:Alt></dc:title></rdf:Description></rdf:RDF>';
+    $objects=['<< /Type /Catalog /Pages 2 0 R '.($xmpTitle!=='' ? '/Metadata 5 0 R':'').' >>','<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 150 200] /Resources << >> >>','<< /Title (Paper) /EBX_PUBLISHER (Original) >>'];
+    if ($xmpTitle!=='') $objects[]="<< /Type /Metadata /Subtype /XML /Length ".strlen($packet)." >>\nstream\n".$packet."\nendstream";
+    $pdf="%PDF-1.6\n";$offsets=[];
+    foreach ($objects as $i=>$obj) { $offsets[]=strlen($pdf); $pdf.=($i+1)." 0 obj\n".$obj."\nendobj\n"; }
+    $xref=strlen($pdf);$size=count($objects)+1;
+    $pdf.="xref\n0 $size\n0000000000 65535 f \n";
+    foreach ($offsets as $off) $pdf.=sprintf("%010d 00000 n \n",$off);
+    return $pdf."trailer\n<< /Size $size /Root 1 0 R /Info 4 0 R >>\nstartxref\n$xref\n%%EOF\n";
+}
+if (($argv[1] ?? '')==='browser') {
+    $uid=getenv('LIBRARY_FIXTURE_USER');
+    $user=Server::get(IUserManager::class)->get($uid);
+    if (!$user) throw new RuntimeException('fixture user missing');
+    Server::get(IUserSession::class)->setUser($user);
+    $svc=Server::get(ManagedShelfSync::class);
+    $roots=Server::get(RootService::class);$items=Server::get(ItemService::class);
+    $home=Server::get(IRootFolder::class)->getUserFolder($uid);
+    if ($argv[2]==='create') {
+        $path='Managed-'.bin2hex(random_bytes(5));
+        $folder=$home->newFolder($path);
+        $folder->newFile('source.epub',epub('File title'));
+        $root=$roots->saveRoot($uid,'/'.$path)['id'];
+        Server::get(LibraryScanner::class)->scan($uid,$root);
+        $db=Server::get(IDBConnection::class);
+        $id=(int)$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id WHERE i.user_id=? AND f.root_id=?',[$uid,$root])->fetchOne();
+        $items->updateItem($uid,$id,['title'=>'Catalogue title']);
+        echo json_encode(['root'=>$root,'id'=>$id]);
+    } else {
+        $root=(int)$argv[3];$id=(int)$argv[4];$p=$roots->findRoot($uid,$root);
+        if (!$p || !preg_match('~^/Managed-[a-f0-9]{10}$~D',$p['path'])) throw new RuntimeException('fixture scope');
+        $item=$items->findItem($uid,$id);
+        if (!str_starts_with($item['cachedPath'],$p['path'].'/')) throw new RuntimeException('book scope');
+        if ($argv[2]==='move') {
+            $home->get(ltrim($item['cachedPath'],'/'))->move($home->getPath().$p['path'].'/custom.epub');
+            Server::get(LibraryScanner::class)->scan($uid,$root);
+        }
+        $svc->discover($uid,$root);$svc->process($uid,$id);
+    }
+    exit;
+}
+$uid='managed-'.bin2hex(random_bytes(5));
+$user=Server::get(IUserManager::class)->createUser($uid,bin2hex(random_bytes(16)));
+Server::get(IUserSession::class)->setUser($user);
+$db=Server::get(IDBConnection::class);$sync=Server::get(ManagedShelfSync::class);
+$items=Server::get(ItemService::class);$roots=Server::get(RootService::class);$scanner=Server::get(LibraryScanner::class);
+$metadata=Server::get(PublicationMetadataService::class);
+$home=Server::get(IRootFolder::class)->getUserFolder($uid);$folder=$home->newFolder('Books');
+$file=$folder->newFile('book.epub',epub('Start','Original'));
+$root=$roots->saveRoot($uid,'/Books')['id'];
+$scan=fn()=>$scanner->scan($uid,$root);
+$scan();
+$id=(int)$db->executeQuery('SELECT id FROM *PREFIX*library_items WHERE user_id=?',[$uid])->fetchOne();
+$item=fn()=>$items->findItem($uid,$id);
+$read=fn()=>$metadata->extract($folder->get('book.epub'));
+$row=fn()=>$sync->status($uid,$root,'all')['books'][0];
+$process=fn()=>$sync->process($uid,$id);
+$edit=fn($v)=>$items->updateItem($uid,$id,$v,$item()['metadataRevision']);
+check($sync->status($uid,$root)['policy']['sync_mode']==='legacy','legacy default');
+$edit(['title'=>'Earlier catalogue title']);
+$hash=hash('sha256',$file->getContent());
+$sync->configure($uid,$root,'two-way','keep');
+$sync->discover($uid,$root);$process();
+check(isset($row()['fields']['title']) && hash('sha256',$file->getContent())===$hash,'opt-in records pre-existing difference without writing');
+$sync->decide($uid,$root,$id,'title','file',$row()['fields']['title']['token']);$process();
+check($item()['title']==='Start','adopt file title once');
+$file->putContent(epub('External title','Original'));
+$edit(['publisher'=>'Catalogue press']);
+$scan();$process();
+check($item()['title']==='External title' && $read()['publisher']==='Catalogue press','independent edits converge in both directions');
+$hash=hash('sha256',$file->getContent());$scan();$process();
+check($hash===hash('sha256',$file->getContent()) && $row()['status']==='synced','own write is idempotent');
+$file->putContent(epub('From file','Catalogue press'));
+$edit(['title'=>'From catalogue']);
+$scan();$process();
+check(($row()['fields']['title']['state'] ?? '')==='conflict','two incompatible title edits preserved');
+$sync->decide($uid,$root,$id,'title','catalogue',$row()['fields']['title']['token']);
+$file->putContent(epub('Later file title','Catalogue press'));$process();
+check($read()['title']==='Later file title' && isset($row()['fields']['title']),'stale decision cannot overwrite later edit');
+$sync->decide($uid,$root,$id,'title','catalogue',$row()['fields']['title']['token']);$process();
+check($read()['title']==='From catalogue','fresh field decision converges');
+$before=$item();$after=$edit(['publisher'=>'Catalogue only']);ManagedShelfEvents::localOnly($db,$uid,$id,$before,$after);
+$scan();$process();
+check($read()['publisher']==='Catalogue press' && $item()['publisher']==='Catalogue only','catalogue-only exception survives rescan');
+try {$sync->configure('another-user',$root,'two-way','keep');throw new RuntimeException('Owner check failed');} catch (OutOfBoundsException) {}
+$edit(['title'=>'Pending title']);$sync->configure($uid,$root,'import','keep');$sync->discover($uid,$root);$process();
+check($read()['title']==='From catalogue','policy switch stops pending file write');
+$file->move($folder->getPath().'/renamed.epub');$scan();$process();
+check($item()['cachedPath']==='/Books/renamed.epub' && $row()['custom'],'external rename preserves identity and pins custom location');
+$folder->newFile('book.epub',epub('Another copy'));$scan();
+check((int)$db->executeQuery('SELECT COUNT(*) FROM *PREFIX*library_items WHERE user_id=?',[$uid])->fetchOne()===2,'copy is an independent book');
+$paper=$folder->newFile('paper.pdf',paper());
+$sideXml='<package version="2.0" xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Standalone</dc:title><meta name="fixture:opaque" content="preserve"/></metadata></package>';
+$standalone=$folder->newFile('separate.opf',$sideXml);
+$scan();
+$sync->configure($uid,$root,'two-way','keep');
+$sync->discover($uid,$root);
+foreach ([$paper,$standalone] as $node) {
+    $book=(int)$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id WHERE i.user_id=? AND f.file_id=?',[$uid,$node->getId()])->fetchOne();
+    check($book>0,'catalogued '.$node->getName());
+    $sync->process($uid,$book);
+    $items->updateItem($uid,$book,['publisher'=>'Changed press','classifications'=>['DDC: 401','LCC: P132']]);
+    $sync->process($uid,$book);
+    $live=$metadata->extract($folder->get($node->getName()));
+    check($live['publisher']==='Changed press' && in_array('LCC: P132',$live['classifications'] ?? [],true),'publisher and classifications round-trip for '.$node->getName());
+}
+check(str_contains($standalone->getContent(),'fixture:opaque'),'unknown OPF metadata survives');
+$original=$folder->newFile('relocate.epub',epub('Relocated book'));$scan();
+$bookId=fn($n)=>(int)$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id WHERE i.user_id=? AND f.file_id=?',[$uid,$n->getId()])->fetchOne();
+$old=$bookId($original);$sync->discover($uid,$root);$sync->process($uid,$old);
+$items->setStarred($uid,$old,true);
+$original->delete();
+$replacement=$folder->newFile('relocate.epub',epub('Independent replacement'));
+$copy=$folder->newFile('new-path.epub',epub('Relocated book'));
+$scan();
+check($items->findItem($uid,$old)['scanStatus']==='missing' && $bookId($replacement)!==$old,'replacement at old path cannot take private state');
+$relink=Server::get(\OCA\Library\Service\ShelfRelink::class);
+$proposed=$relink->preview($uid,$root,$old,'/Books/new-path.epub');
+$copy->putContent(epub('Revised copy'));
+try { $relink->apply($uid,$root,$old,$proposed['path'],$proposed['token']);throw new RuntimeException('stale relink accepted'); } catch (DomainException) {}
+$proposed=$relink->preview($uid,$root,$old,'/Books/new-path.epub');
+$relink->apply($uid,$root,$old,$proposed['path'],$proposed['token']);
+check($bookId($copy)===$old && $items->findItem($uid,$old)['starred'],'explicit relink keeps original book and private state');
+$ambiguous=$folder->newFile('different.pdf',paper('XMP title'));
+$paired=$folder->newFile('pair.epub',epub('Embedded title','Publisher'));
+$side=$folder->newFile('pair.opf',str_replace('Standalone','Sidecar title',$sideXml));
+$scan(); $sync->discover($uid,$root);
+foreach ([[$ambiguous,'pdf_sources_disagree'],[$paired,'sidecar_disagrees']] as [$node,$reason]) {
+    $book=$bookId($node);$sync->process($uid,$book);
+    $rows=$sync->status($uid,$root,'attention',$book-1)['books'];
+    check(($rows[0]['fields']['title']['state'] ?? '')===$reason,'show divergent '.$reason.' evidence');
+}
+$pairedId=$bookId($paired);
+$items->updateItem($uid,$pairedId,['publisher'=>'New house']);$sync->process($uid,$pairedId);
+check($metadata->extract($paired)['publisher']==='New house' && $metadata->extract($side)['publisher']==='New house','exclusive OPF and embedded publisher converge despite title conflict');
+$folder->newFile('pair.pdf',paper());$scan();$items->updateItem($uid,$pairedId,['publisher'=>'Next house']);$sync->process($uid,$pairedId);
+check($metadata->extract($side)['publisher']==='New house','shared OPF retained');
+$layoutFile=$folder->newFile('before.epub',epub('Layout book'));$scan();
+$layoutId=$bookId($layoutFile);
+$sync->configure($uid,$root,'two-way','author-title-year');
+$sync->discover($uid,$root);$sync->process($uid,$layoutId);
+$items->updateItem($uid,$layoutId,['authors'=>['Ada Example'],'title'=>'Changed title','publicationDate'=>'2020']);
+Server::get(\OCA\Library\Service\AuthorStorageService::class)->synchronize($uid,$layoutId);
+$sync->process($uid,$layoutId);
+$jobs=Server::get(\OCA\Library\Service\FilingJobs::class);
+for ($i=0;$i<6;$i++) $jobs->background();
+$sync->process($uid,$layoutId);
+$placed=$items->findItem($uid,$layoutId);
+check(str_contains($placed['cachedPath'],'Changed title') && !str_ends_with($placed['cachedPath'],'before.epub'),'verified file write precedes automatic filing');
+
+$originalPath=$placed['cachedPath'];
+$source=$home->get(ltrim($originalPath,'/'));
+$source->move($folder->getPath().'/custom-layout.epub');
+$scan();$sync->process($uid,$layoutId);
+$items->updateItem($uid,$layoutId,['title'=>'Independent revision']);
+$sync->process($uid,$layoutId);$jobs->background();
+check($folder->nodeExists('custom-layout.epub'),'another edit respects a custom location');
+$live=$items->findItem($uid,$layoutId);
+$transfer=Server::get(\OCA\Library\Service\FilingTransfer::class);
+$proposal=$transfer->inlinePreview($uid,$layoutId,[],false,'author-title-year');
+$target=$proposal['target'] ?? throw new RuntimeException('missing target');
+$targetFolder=$home->get(trim(dirname($target),'/'));
+$collision=$targetFolder->newFile(basename($target),'reserved destination');
+$sync->decide($uid,$root,$layoutId,'','layout','');$sync->process($uid,$layoutId);
+$result=$sync->status($uid,$root,'attention',$layoutId-1)['books'][0] ?? [];
+check(($result['error'] ?? '')==='filing_blocked' && $collision->getContent()==='reserved destination' && $folder->nodeExists('custom-layout.epub'),'destination collision preserves both files and reports the failed move');
+$collision->delete();
+$sync->decide($uid,$root,$layoutId,'','retry','');$sync->process($uid,$layoutId);
+$sync->configure($uid,$root,'legacy','keep');$jobs->background();
+check($folder->nodeExists('custom-layout.epub'),'disabling managed sync cancels an unstarted move');
+
+$sync->configure($uid,$root,'import','author-title-year');
+check($sync->status($uid,$root)['policy']['sync_layout']==='author-title-year','writable import-only shelf can independently request automatic layout');
+$sync->configure($uid,$root,'two-way','keep');
+$sync->discover($uid,$root);$sync->process($uid,$layoutId);
+$node=$folder->get('custom-layout.epub');
+$items->updateItem($uid,$layoutId,['publisher'=>'Resumed publishing']);
+$documents=Server::get(\OCA\Library\Service\FileSyncDocuments::class);
+$plan=$documents->inspect($uid,$layoutId,['publisher'],managed:true);
+$run=bin2hex(random_bytes(16));
+$evidence=json_decode($db->executeQuery('SELECT evidence FROM *PREFIX*library_shelf_sync WHERE user_id=? AND item_id=?',[$uid,$layoutId])->fetchOne(),true,64,JSON_THROW_ON_ERROR);
+$evidence['intent']=['field'=>'publisher','value'=>['Resumed publishing'],'plan'=>$plan,'run'=>$run];
+$db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET evidence=? WHERE user_id=? AND item_id=?',[json_encode($evidence,JSON_THROW_ON_ERROR),$uid,$layoutId]);
+$documents->execute($uid,$run,$layoutId,$plan,false);
+$afterWrite=hash('sha256',$node->getContent());
+$sync->process($uid,$layoutId);$sync->process($uid,$layoutId);
+$writeCount=$db->executeQuery('SELECT writes FROM *PREFIX*library_shelf_sync WHERE user_id=? AND item_id=?',[$uid,$layoutId])->fetchOne();
+check((int)$writeCount===1 && hash('sha256',$node->getContent())===$afterWrite && $metadata->extract($node)['publisher']==='Resumed publishing','restart after file replacement recognises the receipt without rewriting');
+$folder->move($home->getPath().'/Offline');
+$sync->process($uid,$layoutId);
+$offline=$sync->status($uid,$root,'attention',$layoutId-1)['books'][0] ?? [];
+check(!empty($offline['error']) && $offline['last_ok']>0,'unavailable shelf retains the last successful reconciliation');
+$home->get('Offline')->move($home->getPath().'/Books');
+$sync->process($uid,$layoutId);
+check($items->findItem($uid,$layoutId)['publisher']==='Resumed publishing' && hash('sha256',$home->get('Books/custom-layout.epub')->getContent())===$afterWrite,'returning shelf resumes without recreating the source');

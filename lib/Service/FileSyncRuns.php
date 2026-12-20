@@ -110,6 +110,10 @@ final class FileSyncRuns {
 
     /** Called inside the catalogue save transaction, with the owned item locked. */
     public function queueEdit(string $uid, int $item, array $before, array $after, ?string &$runId=null): bool {
+        if ($policy=ManagedShelfEvents::policy($this->db,$uid,$item)) {
+            ManagedShelfEvents::changed($this->db,$uid,$item,$policy);
+            return $policy['sync_mode']==='two-way';
+        }
         $edit = $this->documents->captureEdit($uid, $item, $before, $after);
         if ($edit === null) return false;
 
@@ -162,6 +166,10 @@ final class FileSyncRuns {
 
     public function queueOrganisation(string $uid, string $run, int $item, array $before, array $after, ?string $field, ?array $subjectOperation=null): string {
         try {
+            if ($policy=ManagedShelfEvents::policy($this->db,$uid,$item)) {
+                ManagedShelfEvents::changed($this->db,$uid,$item,$policy);
+                return $policy['sync_mode']==='two-way' ? 'queued':'catalogue_only';
+            }
             $payload=$this->documents->captureEdit($uid,$item,$before,$after,$field);
         } catch (\DomainException|\LengthException|\OutOfBoundsException|\OCP\Files\NotPermittedException|\OCP\Files\NotFoundException|\OCP\Files\StorageNotAvailableException) {
             $this->appendApproved($uid,$run,$item,['fields'=>$field===null ? [] : [$field],'explicitEdit'=>true,'name'=>$after['title'],'reason'=>'access_changed'],'unsupported');

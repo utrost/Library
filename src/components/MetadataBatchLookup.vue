@@ -18,7 +18,7 @@ const provider = ref('')
 const shelfRun = ref(null), shelfChoices = ref([]), shelfRoot = ref(0), strategy = ref('gaps')
 const shelfFilter = ref('all'), shelfPage = ref(0)
 const shelfRows = computed(() => (shelfRun.value?.rows || []).filter(row => shelfFilter.value === 'all' || row.status === shelfFilter.value))
-const { writeFiles, resetWriteChoice } = useFileWriteChoice()
+const { writeFiles, explicitChoice, resetWriteChoice } = useFileWriteChoice()
 const portable = row => row.fileEligible && row.selected.some(key => ['title','publisher','isbn','ggkey','language','publicationDate','subjects','classifications'].includes(key))
 const policy = ref('missing'), historyFilter = ref('all')
 const fields = ref([])
@@ -189,7 +189,7 @@ async function shelfControl(action) {
 }
 async function queueApproval(scope, parts) {
   const result = await request('/'+scope+'/queue-approvals',{
-    parts, writeFiles:writeFiles.value, approvalGroup:requestKey(),
+    parts, inheritShelf:!explicitChoice.value, writeFiles:writeFiles.value, approvalGroup:requestKey(),
   })
   resetWriteChoice()
   notice.value = t('library','Queued')+' · '+result.queued
@@ -448,7 +448,7 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
             <input type="checkbox" :checked="row.selected.includes(proposal.key)" :disabled="busy" @change="toggle(row, proposal.key, $event.target.checked)">
             <span><strong>{{ labels[proposal.key] }}</strong> <span v-if="row.sources?.[proposal.key]">{{ providerName(row.sources[proposal.key]) }}</span><FieldChange :before="display(proposal.before)" :after="display(proposal.after)" /></span>
           </label>
-          <button v-if="row.status === 'ready'" type="button" class="button primary" :disabled="busy || !row.selected.length" @click="rowAction(row, 'apply', { writeFile: writeFiles && portable(row) })">{{ t('library', 'Apply now') }}</button>
+          <button v-if="row.status === 'ready'" type="button" class="button primary" :disabled="busy || !row.selected.length" @click="rowAction(row, 'apply', { inheritShelf: !explicitChoice, writeFile: writeFiles && portable(row) })">{{ t('library', 'Apply now') }}</button>
         </template>
       </article>
     </template>

@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from write_pdf import DC, RDF, SHAPES, child, elements, find_property, packet, text, update
+from write_pdf import DC, RDF, SORTER, SHAPES, child, elements, find_property, packet, text, update
 from pypdf import PdfReader
 from pypdf.generic import (DecodedStreamObject, DictionaryObject, IndirectObject, NameObject,
                            NumberObject, TextStringObject)
@@ -90,6 +90,37 @@ def append_revision(stream, reader, doc, info_values):
     stream.write(suffix.getbuffer())
     stream.flush()
 
+def update_classifications(doc, descriptions, values):
+    prop = find_property(descriptions, SORTER, "bibliography")
+    if prop is not None and elements(prop):
+        raise ValueError("complex_metadata")
+    data = json.loads(text(prop)) if prop is not None else {}
+    if not isinstance(data, dict):
+        raise ValueError("complex_metadata")
+    keys = {"DDC": "dewey_decimal_class", "LCC": "lc_classifications"}
+    desired = {key: [] for key in keys}
+    before = []
+    for value in values:
+        scheme, sep, code = value.partition(":")
+        if not sep or scheme not in keys or not code.strip():
+            raise ValueError("complex_metadata")
+        desired[scheme].append(code.strip())
+    for scheme, key in keys.items():
+        old = data.get(key, [])
+        if not isinstance(old, list) or not all(isinstance(v, str) for v in old):
+            raise ValueError("complex_metadata")
+        before.extend(f"{scheme}: {v}" for v in old)
+        if old != desired[scheme]:
+            data[key] = desired[scheme]
+    if sorted(before) != sorted(values):
+        if prop is None:
+            prop = child(descriptions[0], SORTER, "ebooksorter:bibliography")
+        while prop.firstChild:
+            prop.removeChild(prop.firstChild)
+        prop.appendChild(doc.createTextNode(json.dumps(data, ensure_ascii=False)))
+    return sorted(before), sorted(values)
+
+
 def review(path, fields, inspect=False, subject_delta=None):
     with open(path, "rb" if inspect else "r+b") as stream:
         size = os.fstat(stream.fileno()).st_size
@@ -100,7 +131,7 @@ def review(path, fields, inspect=False, subject_delta=None):
         if reader.is_encrypted or any(k in reader.root_object for k in ("/Perms","/AcroForm","/DSS")):
             raise ValueError("protected_pdf")
         doc = packet(reader.root_object)
-        standard = {k:v for k,v in fields.items() if k not in EXTRA}
+        standard = {k:v for k,v in fields.items() if k not in EXTRA and k != "classifications"}
         before, after = update(doc, {"values":standard, "catalogue":True, "subjectDelta":subject_delta})
         info = reader.metadata or {}
         info_values = {}
@@ -114,6 +145,8 @@ def review(path, fields, inspect=False, subject_delta=None):
                 raise ValueError("complex_metadata")
             info_values[prop] = "; ".join(after[key])
         descriptions = elements(doc.getElementsByTagNameNS(RDF,"RDF")[0],RDF,"Description")
+        if "classifications" in fields:
+            before["classifications"], after["classifications"] = update_classifications(doc, descriptions, fields["classifications"])
         for key, (ns, name) in EXTRA.items():
             if key not in fields:
                 continue

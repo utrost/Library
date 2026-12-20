@@ -1,6 +1,6 @@
 <script setup>
 import { useFileWriteChoice } from '../file-write-choice.js'
-const { writeFiles, resetWriteChoice } = useFileWriteChoice()
+const { writeFiles, explicitChoice, resetWriteChoice } = useFileWriteChoice()
 import { undoConflictText } from '../undo-conflict.js'
 import FieldChange from './FieldChange.vue'
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
@@ -81,7 +81,7 @@ function loadJobs() { return run(async (signal, token) => { const data = await c
 function loadJob(id, page = 1) { return run(async (signal, token) => { const data = await curationRequest(`/jobs/${id}`, props.requestToken, { page }, signal); if (token !== generation) return; job.value = data; tab.value = 'jobs' }) }
 function start() { return run(async (signal, token) => {
   if (!requestId.value) requestId.value = Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, '0')).join('')
-  const spec = { directApply: true, writeFiles: writeFiles.value, field: field.value, mode: mode.value, value: entityField.value ? (field.value === 'series' ? entities.value[0]?.id ?? null : entities.value.map(v => v.id)) : value.value }
+  const spec = { directApply: true, writeFiles: writeFiles.value, inheritShelf: !explicitChoice.value, field: field.value, mode: mode.value, value: entityField.value ? (field.value === 'series' ? entities.value[0]?.id ?? null : entities.value.map(v => v.id)) : value.value }
   const data = editingSubjects || field.value === 'subjects'
     ? await createSubjectJob(signal)
     : await curationRequest('/jobs/create', props.requestToken, { ids: ids.value, spec, requestId: requestId.value }, signal)
@@ -94,7 +94,7 @@ async function createSubjectJob(signal) {
   const response = await fetch(`${generateUrl('/apps/library/catalogue/subjects/add')}?${props.subjectScope || ''}`, {
     method: 'POST', credentials: 'same-origin', signal,
     headers: { 'Content-Type': 'application/json', Accept: 'application/json', requesttoken: props.requestToken },
-    body: JSON.stringify({ directApply: true, writeFiles: writeFiles.value, scope: subjectSelection, ids: subjectSelection === 'selected' ? ids.value : [], mode: mode.value, values, requestId: requestId.value, subjectDirectory: Boolean(props.subjectDirectoryEdit) }),
+    body: JSON.stringify({ directApply: true, writeFiles: writeFiles.value, inheritShelf: !explicitChoice.value, scope: subjectSelection, ids: subjectSelection === 'selected' ? ids.value : [], mode: mode.value, values, requestId: requestId.value, subjectDirectory: Boolean(props.subjectDirectoryEdit) }),
   })
   const data = await response.json()
   if (!response.ok) {
@@ -273,7 +273,7 @@ onMounted(() => { if (props.subjectDirectoryEdit) return; if (tab.value === 'job
             <strong>{{ fieldLabels.part }}</strong>
             <FieldChange :before="comparison(row, false, 'part')" :after="comparison(row, true, 'part')" />
           </template>
-        </template><span v-else>—</span></td><td role="cell"><span class="mobile-label" aria-hidden="true">{{ t('library', 'Status') }}</span>{{ rowStatus(row.status) }}<span v-if="row.fileStatus"> · {{ row.fileStatus === 'unavailable' ? t('library', 'Unavailable book') : row.fileStatus === 'catalogue_only' ? t('library', 'Catalogue only') : rowStatus(row.fileStatus) }}</span><p v-if="row.undoFields">{{ undoConflictText(row.title, row.undoFields, fieldLabels) }}</p><p v-else-if="row.error">{{ rowErrors[row.error] || t('library', 'Could not complete the operation. Check your input and try again.') }}</p> <button v-if="job.status === 'review' && ['ready', 'skipped'].includes(row.status)" type="button" :disabled="busy" @click="control(row.status === 'ready' ? 'skip' : 'include', row.id)">{{ row.status === 'ready' ? t('library', 'Skip') : t('library', 'Include') }}</button></td></tr></tbody></table></div>
+        </template><span v-else>—</span></td><td role="cell"><span class="mobile-label" aria-hidden="true">{{ t('library', 'Status') }}</span>{{ rowStatus(row.status) }}<span v-if="row.fileStatus"> · {{ row.fileStatus === 'unavailable' ? t('library', 'Unavailable book') : row.fileStatus === 'catalogue_only' ? t('library', 'Catalogue only') : rowStatus(row.fileStatus) }}</span><p v-if="row.undoFields">{{ undoConflictText(row.title, row.undoFields, fieldLabels) }}</p><p v-else-if="row.error">{{ rowErrors[row.error] || t('library', 'Could not complete the operation. Check your input and try again.') }}</p> <button v-if="job.status === 'review' && ['ready', 'skipped'].includes(row.status)" type="button" :disabled="busy" @click="control(row.status === 'ready' ? 'skip' : 'include', row.id)">{{ row.status === 'ready' ? t('library', 'Skip') : t('library', 'Include') }}</button> <a v-if="row.managedSync" :href="generateUrl('/apps/library/shelves/' + row.managedSync.root + '/sync') + '?filter=all&amp;after=' + (row.id-1)">{{ row.managedSync.status === 'synced' ? t('library','In sync') : row.managedSync.status === 'pending' ? t('library','Syncing') : t('library','Needs attention') }}</a></td></tr></tbody></table></div>
         <button v-if="job.status === 'review'" type="button" :disabled="busy" @click="control('approve')">{{ t('library', 'Apply reviewed changes') }}</button>
         <nav :aria-label="t('library', 'Pagination')"><button :disabled="busy || job.page === 1" @click="loadJob(job.id, job.page - 1)">{{ t('library', 'Previous') }}</button><span>{{ t('library', 'Page') }} {{ job.page }}</span><button :disabled="busy || !job.hasNext" @click="loadJob(job.id, job.page + 1)">{{ t('library', 'Next') }}</button></nav>
       </template>

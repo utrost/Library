@@ -223,7 +223,7 @@ final class FilingTransfer {
             $base['rename'] = $mode;
             $plan = isset($base['authorLayout']) ? $this->planByAuthor($uid, $id, $base, $display, $item)
                 : $this->planFile($uid, $item, $base, $display, $mode);
-            return ['state'=>'ready','source'=>$plan['source'],'target'=>$plan['target'],'approval'=>self::inlineApproval($plan + $display)];
+            return ['state'=>'ready','source'=>$plan['source'],'target'=>$plan['target'],'accessChanges'=>!empty($plan['gains']) || !empty($plan['losses']), 'approval'=>self::inlineApproval($plan + $display)];
         } catch (\DomainException $error) {
             return ['state'=>$error->getMessage() === 'Already here' ? 'already' : 'blocked',
                 'source'=>$display['source'] ?? $item['cachedPath'],'target'=>$display['target'] ?? null,
