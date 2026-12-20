@@ -73,10 +73,16 @@
 #library-settings .library-settings-shelf-actions[open] .library-shelf-actions-label::before { transform: rotate(45deg); }
 #library-settings .library-shelf-action-body {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: .65rem;
     min-inline-size: 0;
     padding: .25rem .5rem .85rem;
     overflow-wrap: anywhere;
+}
+#library-settings .library-shelf-action-body :is(select, form, details, label) {
+    box-sizing: border-box;
+    min-inline-size: 0;
+    max-inline-size: 100%;
 }
 #library-settings .library-shelf-action-body button {
     max-inline-size: 100%;

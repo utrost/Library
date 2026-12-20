@@ -190,23 +190,39 @@ final class SharedCatalogue {
         return array_slice(array_values($values), 0, 20);
     }
 
-    public function subjectWindow(string $uid, array $grants, array $filters, SubjectTopics $topics, string $cursor): array {
+    public function subjectWindow(string $uid, array $grants, array $filters, SubjectTopics $topics, string $cursor, string $focus = '', int $offset = 0): array {
         $page = $this->query($uid, $grants, $filters, ['limit' => 120, 'cursor' => $cursor], false);
-        $matches = [];
-        $ownerLabels = [];
+        $matches = $relations = $ownerLabels = [];
+        $focusKey = mb_strtolower($focus);
         foreach ($page['items'] as $item) {
             $owner = $item['shareOwner'];
-            $labels = $aliases = $edges = [];
+            $labels = $aliases = [];
             foreach ($item['subjects'] ?? [] as $subject) {
-                $branch = $ownerLabels[$owner][$subject] ??= $topics->walk($owner, $subject, true);
-                $labels += $branch['labels'];
-                foreach ($branch['edges'] as $edge) $edges[json_encode($edge, JSON_THROW_ON_ERROR)] = $edge;
+                if (!isset($ownerLabels[$owner][$subject])) {
+                    $branch = $topics->walk($owner, $subject, true);
+                    $ownerLabels[$owner][$subject] = $branch['labels'];
+                    $roots = $branch['labels'];
+                    foreach ($branch['edges'] as $edge) {
+                        $child = mb_strtolower($edge['child']);
+                        $parent = mb_strtolower($edge['parent']);
+                        unset($roots[$child]);
+                        if ($parent === $focusKey) $relations['child:'.$child] = ['kind'=>'child','label'=>$edge['child']];
+                        if ($child === $focusKey) $relations['parent:'.$parent] = ['kind'=>'parent','label'=>$edge['parent']];
+                    }
+                    if ($focus === '') {
+                        foreach ($roots as $key=>$label) $relations['root:'.$key] = ['kind'=>'root','label'=>$label];
+                    }
+                }
+                $labels += $ownerLabels[$owner][$subject];
                 $aliases[$topics->canonical($owner, $subject)][] = $subject;
             }
-            $matches[] = ['id'=>$item['id'], 'labels'=>array_values($labels), 'aliases'=>(object)$aliases, 'edges'=>array_values($edges)];
+            if ($offset === 0) $matches[] = ['id'=>$item['id'],'labels'=>array_values($labels),'aliases'=>(object)$aliases];
         }
-        return ['matches' => $matches, 'nextCursor' => $page['nextCursor'],
-            'grantScope' => hash('sha256',json_encode(array_keys($grants),JSON_THROW_ON_ERROR))];
+        ksort($relations,SORT_STRING);
+        return ['matches'=>$matches,'nextCursor'=>$page['nextCursor'],
+            'relations'=>array_values(array_slice($relations,$offset,40)),
+            'nextRelations'=>count($relations)>$offset+40 ? $offset+40 : null,
+            'grantScope'=>hash('sha256',json_encode(array_keys($grants),JSON_THROW_ON_ERROR))];
     }
 
     private function anchor(array $row): array {
