@@ -196,7 +196,7 @@ test('a pinned collection opens live catalogue filters and can be unpinned from 
   await expect(pinned.getByRole('link', { name, exact: true })).toHaveCount(0)
   await page.goto('/apps/library/?lists=1&savedSearches=1')
   await collection.getByRole('button', { name: /Delete saved search/ }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete saved search', exact: true }).click()
   await expect(page).toHaveURL(/lists=1.*savedSearches=1/)
   await expect(collection).toHaveCount(0)
 })
