@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<!-- Schema reference for 0.6.3, through Version000604Date20261220170000.
+<!-- Schema reference for 0.6.4-rc.8, through Version000604Date20261220220000.
      lib/Migration is authoritative for installation and upgrades; see docs/database-schema.md. -->
 <database xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
           xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/database.xsd">
@@ -330,6 +330,8 @@
     <table>
         <name>*dbprefix*library_items</name>
         <declaration>
+            <field><name>edition_id</name><type>string</type><length>32</length><notnull>false</notnull></field>
+            <index><name>lib_items_edition</name><field><name>user_id</name></field><field><name>edition_id</name></field><field><name>id</name></field></index>
             <field><name>author_source_hash</name><type>string</type><length>64</length><notnull>false</notnull></field>
             <field><name>author_sync_status</name><type>smallint</type><notnull>true</notnull><default>1</default></field>
             <field><name>scanner_index_hash</name><type>string</type><length>64</length><notnull>false</notnull></field>
@@ -2046,4 +2048,12 @@
             <index><name>lib_topic_dec_pk</name><primary>true</primary><unique>true</unique><field><name>user_id</name></field><field><name>proposal_key</name></field></index>
         </declaration>
     </table>
+    <table><name>*dbprefix*library_editions</name><declaration>
+        <field><name>id</name><type>string</type><length>32</length><notnull>true</notnull></field>
+        <field><name>user_id</name><type>string</type><length>64</length><notnull>true</notnull></field>
+        <field><name>title</name><type>string</type><length>255</length><notnull>false</notnull></field>
+        <field><name>publisher</name><type>string</type><length>255</length><notnull>false</notnull></field>
+        <index><name>lib_edition_pk</name><primary>true</primary><unique>true</unique><field><name>id</name></field></index>
+        <index><name>lib_editions_owner</name><field><name>user_id</name></field><field><name>id</name></field></index>
+    </declaration></table>
 </database>

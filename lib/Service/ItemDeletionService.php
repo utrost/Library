@@ -28,7 +28,7 @@ final class ItemDeletionService {
             if ($this->db->getDatabaseProvider() === 'sqlite') {
                 $this->db->executeStatement('UPDATE *PREFIX*library_items SET id=id WHERE user_id=? AND id=?', [$uid, $itemId]);
             }
-            $sql = 'SELECT i.library_file_id,i.user_edited,f.scan_status FROM *PREFIX*library_items i '
+            $sql = 'SELECT i.library_file_id,i.edition_id,i.user_edited,f.scan_status FROM *PREFIX*library_items i '
                 . 'INNER JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id '
                 . 'WHERE i.user_id=? AND i.id=?';
             if ($this->db->getDatabaseProvider() !== 'sqlite') $sql .= ' FOR UPDATE';
@@ -44,11 +44,11 @@ final class ItemDeletionService {
             $this->duplicateIndex?->lockForDeletion($uid);
             $this->deleteChildren($uid, 'item_id=?', [$itemId]);
             $this->db->executeStatement('DELETE FROM *PREFIX*library_dup_hints WHERE user_id=? AND (left_id=? OR right_id=?)', [$uid, $itemId, $itemId]);
-            $this->clearDuplicateSnapshots($uid);
             $this->db->executeStatement('DELETE FROM *PREFIX*library_items WHERE user_id=? AND id=?', [$uid, $itemId]);
             if ($deleteMissingFile) {
                 $this->db->executeStatement('DELETE FROM *PREFIX*library_files WHERE user_id=? AND id=? AND scan_status=?', [$uid, (int)$row['library_file_id'], 'missing']);
             }
+            if ($row['edition_id'] !== null) EditionService::removeEmpty($this->db, $uid, $row['edition_id']);
             $this->db->commit();
             if ($this->config !== null) ShelfCountSnapshot::invalidate($this->config, $uid);
             return true;
@@ -87,12 +87,12 @@ final class ItemDeletionService {
             $this->db->executeStatement('DELETE FROM *PREFIX*library_dup_hints WHERE user_id=? AND '
                 . '(left_id IN (' . $itemSql . ') OR right_id IN (' . $itemSql . '))',
                 [$uid, ...$itemArgs, ...$itemArgs]);
-            $this->clearDuplicateSnapshots($uid);
             $this->db->executeStatement('DELETE FROM *PREFIX*library_items WHERE user_id=? AND library_file_id IN '
                 . '(SELECT id FROM *PREFIX*library_files WHERE user_id=? AND root_id=?)', [$uid, $uid, $rootId]);
             $this->db->executeStatement('DELETE FROM *PREFIX*library_files WHERE user_id=? AND root_id=?', [$uid, $rootId]);
             $this->db->executeStatement('DELETE FROM *PREFIX*library_roots WHERE user_id=? AND id=?', [$uid, $rootId]);
             $this->db->executeStatement('DELETE FROM *PREFIX*library_scan_changes WHERE user_id=?', [$uid]);
+            EditionService::removeEmpty($this->db, $uid);
             $this->db->commit();
             return true;
         } catch (\Throwable $error) { $this->db->rollBack(); throw $error; }
@@ -101,13 +101,6 @@ final class ItemDeletionService {
     private function deleteChildren(string $uid, string $condition, array $args): void {
         foreach (self::ITEM_CHILDREN as $table) {
             $this->db->executeStatement('DELETE FROM *PREFIX*' . $table . ' WHERE user_id=? AND ' . $condition, [$uid, ...$args]);
-        }
-    }
-
-    /** A comparison payload embeds books, so item-key deletion alone leaves stale UI. */
-    private function clearDuplicateSnapshots(string $uid): void {
-        foreach (['library_dup_pairs', 'library_dup_books', 'library_dup_keys', 'library_dup_jobs'] as $table) {
-            $this->db->executeStatement('DELETE FROM *PREFIX*' . $table . ' WHERE user_id=?', [$uid]);
         }
     }
 }

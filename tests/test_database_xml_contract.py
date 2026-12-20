@@ -358,6 +358,13 @@ EXPECTED_TABLES['*dbprefix*library_roots']['indexes'].add('lib_root_filing_rule'
 EXPECTED_TABLES['*dbprefix*library_files']['indexes'].add('lib_shelf_sync_cursor')
 
 
+EXPECTED_TABLES['*dbprefix*library_items']['fields'].add('edition_id')
+EXPECTED_TABLES['*dbprefix*library_items']['indexes'].add('lib_items_edition')
+EXPECTED_TABLES['*dbprefix*library_editions'] = {
+    'fields': {'id', 'user_id', 'title', 'publisher'}, 'indexes': {'lib_edition_pk', 'lib_editions_owner'},
+}
+
+
 def child_text(element: ET.Element, name: str) -> str:
     found = element.find(name)
     assert found is not None, f"missing <{name}> in {ET.tostring(element, encoding='unicode')}"
@@ -414,3 +421,48 @@ def test_database_xml_preserves_key_types_defaults_and_uniqueness():
     saved_declaration = required_declaration(tables, "*dbprefix*library_saved_collections")
     saved_indexes = {child_text(index, "name"): index for index in saved_declaration.findall("index")}
     assert child_text(saved_indexes["library_saved_coll_user_name"], "unique") == "true"
+
+
+def test_relationship_lifecycle_inventory_covers_declared_tables():
+    import re
+    expected = {name.removeprefix('*dbprefix*library_') for name in EXPECTED_TABLES}
+    policy = (ROOT / 'docs/relationship-lifecycles.md').read_text()
+    groups = [line.split('|')[1] for line in policy.splitlines() if line.startswith('| `')]
+    names = re.findall(r'`(\w+)`', ' '.join(groups))
+    assert len(names) == len(set(names))
+    assert set(names) == expected
+
+
+def test_catalogue_covering_index_column_order():
+    root = ET.parse(DATABASE_XML)
+    indexes = {index.findtext('name'): [field.text for field in index.findall('field/name')]
+               for index in root.findall('table/declaration/index')}
+    expected = {
+        'lib_catalogue_count_files': ['user_id', 'id', 'scan_status', 'root_id', 'extension'],
+        'lib_catalogue_count_items': ['user_id', 'marked_for_deletion_at', 'library_file_id'],
+        'lib_catalogue_topic_page': ['id', 'user_id', 'marked_for_deletion_at', 'title', 'library_file_id'],
+        'lib_author_search_names': ['user_id', 'merged_into', 'display_name', 'sort_name'],
+        'library_facets_lookup': ['user_id', 'facet_type', 'normalized_value', 'facet_value', 'item_id'],
+    }
+    assert {name: indexes[name] for name in expected} == expected
+
+
+def test_model_and_dictionary_match_the_schema():
+    import re
+    declarations = ET.parse(DATABASE_XML).findall('table')
+    dictionary = (ROOT / 'docs/library-data-dictionary.md').read_text()
+    sections = {section.splitlines()[0]: section for section in dictionary.split('### ')[1:]}
+    model = (ROOT / 'docs/library-data-model.md').read_text()
+    edges = re.findall(r'^    (\w+) [|o{}.]+ (\w+) :', model, re.MULTILINE)
+    entities = {entity for edge in edges for entity in edge}
+    tables = {t.findtext('name').removeprefix('*dbprefix*') for t in declarations}
+    assert set(sections) == tables
+    assert entities - {'account', 'node', 'provider'} == {n.removeprefix('library_') for n in tables}
+    for table in declarations:
+        section = sections[table.findtext('name').removeprefix('*dbprefix*')]
+        assert re.findall(r'^\| `(\w+)` \|', section, re.MULTILINE) == [
+            field.findtext('name') for field in table.findall('declaration/field')]
+        keys = re.findall(r'^\| (?:Primary|Unique|Index) \| `(\w+)` \| (.+?) \|$', section, re.MULTILINE)
+        assert [(name, re.findall(r'`(\w+)`', columns)) for name, columns in keys] == [
+            (idx.findtext('name'), [col.text for col in idx.findall('field/name')])
+            for idx in table.findall('declaration/index')]
