@@ -366,22 +366,29 @@ final class ManagedShelfSync {
         foreach ($writes as $field=>$pair) {
             try {
                 $this->checkRevision($uid,$p,$row,$revision);
-                $plan=$this->documents->inspect($uid,$id,[$field],managed:true,removedSubjects:$field === 'subjects' ? $pair['file'] : []);
+                $oldDirect = $field === 'subjects' ? ($previous[$field]['catalogue'] ?? []) : [];
+                $plan=$this->documents->inspect($uid,$id,[$field],managed:true,removedSubjects:$oldDirect);
+                $fileValue=$pair['catalogue'];
                 if ($plan['revision']!==$item['metadataRevision']) throw new \DomainException('metadata_changed');
                 foreach ($plan['destinations'] as $d) {
                     $expected=$d['fileId']===$node->getId() ? $node : $side;
                     if (!$expected || $d['fileId']!==$expected->getId() || $d['path']!==$expected->getPath()) throw new \DomainException('source_identity_changed');
                     $before=ShelfFieldMerge::values($field,$d['review']['before'][$field] ?? null);
                     $after=ShelfFieldMerge::values($field,$d['review']['after'][$field] ?? null);
+                    $expectedAfter=$pair['catalogue'];
                     if ($field === 'subjects') {
                         $before = array_values(array_diff($before,$d['review']['before']['inheritedSubjects'] ?? []));
                         $after = array_values(array_diff($after,$d['review']['after']['inheritedSubjects'] ?? []));
+                        if ($plan['subjectPolicy']['parents'] || !empty($d['review']['before']['inheritedSubjects'])) {
+                            $expectedAfter = ShelfFieldMerge::values('subjects',array_merge($pair['catalogue'],array_diff($before,$oldDirect)));
+                        }
+                        if ($expected === $node || $after) $fileValue=$after;
                     }
-                    if (($before!==[] && $before!==$pair['file']) || $after!==$pair['catalogue']) throw new \DomainException('unrepresentable_field');
+                    if (($before!==[] && $before!==$pair['file']) || $after!==$expectedAfter) throw new \DomainException('unrepresentable_field');
                 }
                 $this->checkRevision($uid,$p,$row,$revision);
                 $run=substr(hash('sha256',json_encode([$uid,$id,$p['sync_epoch'],$field,$revision,$pair],JSON_THROW_ON_ERROR)),0,32);
-                $e['intent']=['field'=>$field,'value'=>$pair['catalogue'],'plan'=>$plan,'run'=>$run,'affectsLayout'=>in_array($field,$layoutFields,true)];
+                $e['intent']=['field'=>$field,'value'=>$pair['catalogue'],'fileValue'=>$fileValue,'plan'=>$plan,'run'=>$run,'affectsLayout'=>in_array($field,$layoutFields,true)];
                 $this->checkpoint($uid,$id,$row,$e);
                 $this->completeWrite($uid,$id,$row,$e);
                 $revision=$this->metadata->metadataInputFingerprint($this->source($uid,$p,$row),$root);
@@ -443,7 +450,8 @@ final class ManagedShelfSync {
         $intent=$e['intent'];
         $this->documents->execute($uid,$intent['run'],$id,$intent['plan'],false);
         $field=$intent['field'];
-        $e['base'][$field]=['catalogue'=>$intent['value'],'file'=>$intent['value'],'state'=>'agree'];
+        $fileValue=$intent['fileValue'] ?? $intent['value'];
+        $e['base'][$field]=['catalogue'=>$intent['value'],'file'=>$fileValue,'state'=>$fileValue===$intent['value'] ? 'agree' : 'keep'];
         if ($intent['affectsLayout'] ?? in_array($field,['title','authors','publicationDate'],true)) $e['filingNeeded']=true;
         unset($e['intent'],$e['decisions'][$field],$e['issues'][$field]);
         $this->checkpoint($uid,$id,$row,$e,1);
