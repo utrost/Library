@@ -26,6 +26,24 @@ final class ManagedShelfEvents {
         if ($old!==$new) $db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET filing_dirty=? WHERE user_id=? AND item_id=?',[$p['filing_generation'],$uid,$item]);
     }
 
+    /** The scanner holds the destination root lock and has confirmed the change of path and shelf. */
+    public static function arrived(IDBConnection $db, string $uid, int $root, int $fileRow): void {
+        $policy = $db->executeQuery(
+            'SELECT r.id, r.sync_epoch, r.filing_generation, i.id AS item_id
+             FROM *PREFIX*library_roots r JOIN *PREFIX*library_items i ON i.user_id=r.user_id
+             WHERE r.id=? AND r.user_id=? AND r.enabled=1 AND r.filing_rule<>0 AND i.library_file_id=?',
+            [$root, $uid, $fileRow],
+        )->fetchAssociative();
+        if (!$policy) return;
+        $item = (int)$policy['item_id'];
+        self::changed($db, $uid, $item, $policy);
+        // A custom location or metadata baseline from a previous stay on this shelf no longer applies.
+        $db->executeStatement(
+            'UPDATE *PREFIX*library_shelf_sync SET evidence=NULL, local_only=NULL, filing_dirty=? WHERE user_id=? AND item_id=?',
+            [$policy['filing_generation'], $uid, $item],
+        );
+    }
+
     /** Called under the catalogue item or shelf lock in the originating transaction. */
     public static function changed(IDBConnection $db,string $uid,int $item,array $p): void {
         $db->insertIfNotExist('*PREFIX*library_shelf_sync',['user_id'=>$uid,'item_id'=>$item,'root_id'=>(int)$p['id'],'epoch'=>(int)$p['sync_epoch']],['item_id']);

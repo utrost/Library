@@ -222,11 +222,11 @@ final class ManagedShelfSync {
             }
             if ($p['convention'] && $row['filing_run'] && in_array($row['filing_state'],['pending','attention'],true)) {
                 $outcome=($e['custom'] ?? false) ? 'custom' : ($effects['moves'] ? 'moved' : ($status==='attention' ? 'attention' : ($e['layoutOutcome'] ?? 'pending')));
-                $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET filing_state=? WHERE user_id=? AND item_id=? AND filing_run=?',[$outcome,$uid,$id,$row['filing_run']]);
+                $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET filing_state=? WHERE user_id=? AND item_id=? AND root_id=? AND filing_run=?',[$outcome,$uid,$id,$root,$row['filing_run']]);
             }
             // Do not swallow a scan or Save acknowledged during this pass.
-            $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET filing_dirty='.($attempts ? 'filing_dirty' : 'CASE WHEN generation=? THEN 0 ELSE filing_dirty END').',evidence=?,status=?,due_at=CASE WHEN generation=? THEN ? ELSE 0 END,last_ok=?,attempts=?,imports=imports+?,writes=writes+?,moves=moves+? WHERE user_id=? AND item_id=? AND epoch=?',
-                [...($attempts ? [] : [$row['generation']]),json_encode($e,JSON_THROW_ON_ERROR),$status,$row['generation'],$due,$ok,$attempts,...array_values($effects),$uid,$id,$row['epoch']]);
+            $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET filing_dirty='.($attempts ? 'filing_dirty' : 'CASE WHEN generation=? THEN 0 ELSE filing_dirty END').',evidence=?,status=?,due_at=CASE WHEN generation=? THEN ? ELSE 0 END,last_ok=?,attempts=?,imports=imports+?,writes=writes+?,moves=moves+? WHERE user_id=? AND item_id=? AND root_id=? AND epoch=?',
+                [...($attempts ? [] : [$row['generation']]),json_encode($e,JSON_THROW_ON_ERROR),$status,$row['generation'],$due,$ok,$attempts,...array_values($effects),$uid,$id,$root,$row['epoch']]);
         }));
     }
 

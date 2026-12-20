@@ -70,4 +70,23 @@ for (const suffix of ['', ' @mobile']) test('assign a shelf convention, apply it
   await expect(filing.getByRole('heading', { name: 'Finished' })).toBeVisible()
   await expect(filing.locator('.filing-rows li').filter({ hasText: 'Moved' })).toContainText('Sorted/' + path + ' Transfer.epub')
 
+  await page.goto('/apps/library/?q=' + encodeURIComponent(path + ' Group'))
+  const chosen = suffix ? ['A'] : ['A', 'B']
+  for (const label of chosen) {
+    await page.getByRole('checkbox', { name: 'Select publication: ' + path + ' Group ' + label, exact: true }).check()
+  }
+  await page.getByRole('button', { name: 'Selection actions' }).click()
+  await page.getByRole('menuitem', { name: 'Move to shelf or folder…' }).click()
+  await filing.getByLabel('Destination shelf').selectOption(String(root))
+  const selection = page.waitForResponse(response => response.url().endsWith('/api/filing/preview') && response.request().method() === 'POST')
+  await filing.getByRole('button', { name: 'Move', exact: true }).click()
+  expect((await selection).ok()).toBeTruthy()
+  work('tick')
+  await expect(filing.getByRole('heading', { name: 'Finished' })).toBeVisible()
+  const moved = filing.locator('.filing-rows li').filter({ hasText: 'Moved' })
+  await expect(moved).toHaveCount(chosen.length)
+  for (const label of chosen) {
+    await expect(moved.filter({ hasText: 'Sorted/' + path + ' Group ' + label + '.epub' })).toHaveCount(1)
+  }
+
 })
