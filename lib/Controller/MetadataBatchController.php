@@ -30,14 +30,14 @@ final class MetadataBatchController extends Controller {
     #[NoAdminRequired]
     public function control(string $id): JSONResponse { return $this->respond(fn($uid)=>$this->batches->control($uid,$id,$this->text('action'))); }
     #[NoAdminRequired]
-    public function review(string $id,int $itemId): JSONResponse { return $this->respond(fn($uid)=>$this->batches->review($uid,$id,$itemId,$this->text('action'),['writeFile'=>$this->request->getParam('writeFile') === true,'workId'=>$this->text('workId'),'offset'=>$this->request->getParam('offset',0),'fields'=>$this->list('fields'),'editionId'=>$this->text('editionId'),'provider'=>$this->text('provider'),'isbn'=>$this->text('isbn'),'title'=>$this->text('title',800),'author'=>$this->text('author',800),'reviewVersion'=>$this->request->getParam('reviewVersion',0)])); }
+    public function review(string $id,int $itemId): JSONResponse { return $this->respond(fn($uid)=>$this->batches->review($uid,$id,$itemId,$this->text('action'),['inheritShelf'=>$this->request->getParam('inheritShelf')===true,'writeFile'=>$this->request->getParam('writeFile') === true,'workId'=>$this->text('workId'),'offset'=>$this->request->getParam('offset',0),'fields'=>$this->list('fields'),'editionId'=>$this->text('editionId'),'provider'=>$this->text('provider'),'isbn'=>$this->text('isbn'),'title'=>$this->text('title',800),'author'=>$this->text('author',800),'reviewVersion'=>$this->request->getParam('reviewVersion',0)])); }
     #[NoAdminRequired]
     public function queueApprovals(string $id): JSONResponse {
         return $this->respond(fn($uid)=>$this->batches->queueApprovals($uid,$id,(array)$this->request->getParam('parts',[]),
-            $this->request->getParam('writeFiles')===true,$this->text('approvalGroup',32)));
+            $this->request->getParam('writeFiles')===true,$this->text('approvalGroup',32),$this->request->getParam('inheritShelf')===true));
     }
     #[NoAdminRequired]
-    public function apply(string $id): JSONResponse { return $this->respond(fn($uid)=>$this->batches->applySelected($uid,$id,$this->selectedRows(),$this->request->getParam('writeFiles') === true,$this->text('approvalGroup',32) ?: null)); }
+    public function apply(string $id): JSONResponse { return $this->respond(fn($uid)=>$this->batches->applySelected($uid,$id,$this->selectedRows(),$this->request->getParam('writeFiles') === true,$this->text('approvalGroup',32) ?: null,$this->request->getParam('inheritShelf')===true)); }
     #[NoAdminRequired]
     public function undo(string $id): JSONResponse { return $this->respond(fn($uid)=>$this->batches->undoSelected($uid,$id,$this->selectedRows())); }
     #[NoAdminRequired]

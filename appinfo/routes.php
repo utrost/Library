@@ -40,6 +40,8 @@ return [
 
         ['name'=>'ocr#action','url'=>'/api/ocr/{command}','verb'=>'POST'],
         ['name'=>'page#ocrSelection','url'=>'/api/ocr-selection','verb'=>'POST'],
+        ['name'=>'shelfSync#index','url'=>'/shelves/{root}/sync','verb'=>'GET'],
+        ['name'=>'shelfSync#update','url'=>'/shelves/{root}/sync','verb'=>'POST'],
         ['name'=>'filing#action','url'=>'/api/filing/{command}','verb'=>'POST'],
         ['name'=>'page#previewFilteredFiling','url'=>'/api/filing-matching-preview','verb'=>'POST'],
         ['name' => 'page#index', 'url' => '/', 'verb' => 'GET'],

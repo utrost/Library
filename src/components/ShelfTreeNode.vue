@@ -1,5 +1,6 @@
 <script setup>
 import { ref } from 'vue'
+import { generateUrl } from '@nextcloud/router'
 import { n, t } from '@nextcloud/l10n'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
@@ -58,6 +59,7 @@ async function loadChildren() {
     </a>
     <NcActions v-if="showShelfActions && node.rootId && !node.grant" ref="shelfActions" class="library-shelf-tools" :data-shelf-root-id="node.rootId"
       :menu-name="t('library', 'Shelf actions for {shelf}', { shelf: node.label })" force-menu>
+      <NcActionButton :href="generateUrl('/apps/library/shelves/' + node.rootId + '/sync')">{{ t('library', 'Shelf sync') }}</NcActionButton>
       <NcActionButton @click="invoke('lookup')">{{ t('library', 'Find book details for this shelf') }}</NcActionButton>
       <NcActionButton @click="invoke('ocr')">{{ t('library', 'Send shelf PDFs needing OCR') }}</NcActionButton>
     </NcActions>

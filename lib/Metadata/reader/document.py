@@ -617,6 +617,7 @@ def extract(path, fmt, inspect_pages=True):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("files", nargs="+", type=Path)
+    parser.add_argument("--managed", action="store_true", help="include ambiguous source fields in catalogue output")
     parser.add_argument("--format", choices=("epub", "pdf"))
     parser.add_argument(
         "--catalogue", action="store_true", help="emit scanner fields for one file"
@@ -647,6 +648,23 @@ def main():
         record = extract(path, fmt, inspect_pages=not args.catalogue)
         if args.catalogue:
             result = catalogue(record)
+            if args.managed:
+                if record.get("errors"):
+                    raise ValueError("metadata_unreadable")
+                props = {}
+                for row in record["occurrences"]:
+                    value = row["value"]
+                    if isinstance(value, dict):
+                        value = "; ".join(i["value"] for i in value["items"] if isinstance(i["value"], str))
+                    if isinstance(value, str) and value.strip():
+                        props.setdefault(row["field"], []).append(value.strip())
+                ambiguous = {}
+                for key, info, name in (("authors", "/Author", "creator"), ("title", "/Title", "title"), ("publisher", "/EBX_PUBLISHER", "publisher")):
+                    info_values = props.get(info, [])
+                    dc_values = props.get("{" + DC + "}" + name, [])
+                    if info_values and dc_values and info_values != dc_values:
+                        ambiguous[key] = {"info": info_values, "xmp": dc_values}
+                result["_ambiguous"] = ambiguous
         else:
             with path.open("rb") as stream:
                 digest = hashlib.sha256()

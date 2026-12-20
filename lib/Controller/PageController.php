@@ -37,9 +37,9 @@ use OCA\Library\Http\ReviewQueryPolicy;
 use Throwable;
 
 class PageController extends Controller {
-    private const APP_VERSION = '0.6.3-rc.8';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-6-3-rc-8-filing-status-v53';
-    public const VUE_STYLE_ASSET = 'library-vue-0-6-3-rc-8-filing-status-v53';
+    private const APP_VERSION = '0.6.3-rc.9';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-6-3-rc-9-shelf-sync-v54';
+    public const VUE_STYLE_ASSET = 'library-vue-0-6-3-rc-9-shelf-sync-v54';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -430,7 +430,7 @@ class PageController extends Controller {
         if ($filters['tag'] !== '') $filters['taggedFileIds'] = $this->fileTagService->fileIdsForExactVisibleTag($filters['tag']);
         try {
             $job = \OCP\Server::get(\OCA\Library\Service\CurationJobService::class)->create(
-                $uid, $ids, ['field' => 'subjects', 'mode' => $mode, 'value' => $values, 'directApply'=>$this->request->getParam('directApply') === true, 'writeFiles'=>$this->request->getParam('writeFiles') === true], $requestId, $scope === 'matching' ? $filters : null,
+                $uid, $ids, ['field' => 'subjects', 'mode' => $mode, 'value' => $values, 'inheritShelf'=>$this->request->getParam('inheritShelf') === true, 'directApply'=>$this->request->getParam('directApply') === true, 'writeFiles'=>$this->request->getParam('writeFiles') === true], $requestId, $scope === 'matching' ? $filters : null,
                 $this->request->getParam('subjectDirectory') === true,
             );
             return new JSONResponse($job, 200, ['Cache-Control' => 'private, no-store']);

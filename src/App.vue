@@ -1348,8 +1348,8 @@ function removeSidebarIdentifier(index) {
   sidebarMetadataDraft.identifiers.splice(index, 1)
 }
 
-const { writeFiles: drawerWrites, resetWriteChoice: resetDrawerWrites } = useFileWriteChoice()
-const { writeFiles: batchWrites } = useFileWriteChoice()
+const { writeFiles: drawerWrites, explicitChoice: drawerExplicit, resetWriteChoice: resetDrawerWrites } = useFileWriteChoice()
+const { writeFiles: batchWrites, explicitChoice: batchExplicit } = useFileWriteChoice()
 const editSubmitting = ref(false), editError=ref('')
 let editRequest
 async function applyBatchField(event) {
@@ -1360,7 +1360,7 @@ async function applyBatchField(event) {
     const data=new FormData(event.currentTarget)
     const field=data.get('bulkEditField'), value=data.get('bulkEditValue')
     const ids=[...selectedItemIds.value]
-    const spec = { field:field==='series' ? 'sourceSeries' : field, mode:'set', value, directApply:true, writeFiles:batchWrites.value }
+    const spec = { field:field==='series' ? 'sourceSeries' : field, mode:'set', value, directApply:true, writeFiles:batchWrites.value, inheritShelf:!batchExplicit.value }
     const key=JSON.stringify([ids,spec])
     if (editRequest?.key!==key) editRequest={key,id:Array.from(crypto.getRandomValues(new Uint8Array(16)), b=>b.toString(16).padStart(2,'0')).join('')}
     const result=await curationRequest('/jobs/create',requestToken.value,{ids,spec,requestId:editRequest.id})
@@ -1379,6 +1379,7 @@ async function saveSidebarMetadata() {
   const body = new FormData()
   body.set('requesttoken', requestToken.value)
   body.set('metadataAutosave', '1')
+  body.set('inheritShelf', drawerExplicit.value ? '0' : '1')
   body.set('queueFileSync', drawerWrites.value ? '1' : '0')
   body.set('metadataRevision', item.metadataRevision || '')
   for (const field of ['publicationType', 'subtitle', 'creators', 'publication', 'language', 'publisher', 'description', 'personalRating']) {

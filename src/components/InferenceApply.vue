@@ -1,6 +1,6 @@
 <script setup>
 import { useFileWriteChoice } from '../file-write-choice.js'
-const { writeFiles, resetWriteChoice } = useFileWriteChoice()
+const { writeFiles, explicitChoice, resetWriteChoice } = useFileWriteChoice()
 import { undoConflictText } from '../undo-conflict.js'
 import FieldChange from './FieldChange.vue'
 import { reviewOrder } from '../review-order.js'
@@ -59,7 +59,7 @@ async function applySelected() {
   if (busy.value || props.disabled || !chosen.value.length) return
   const current = generation
   return run(async () => {
-    const result = await api('', {proposals:chosen.value, context:props.context, directApply:true, writeFiles:writeFiles.value})
+    const result = await api('', {proposals:chosen.value, context:props.context, directApply:true, writeFiles:writeFiles.value, inheritShelf:!explicitChoice.value})
     if (current === generation) await showApplied(result)
     return result
   })
@@ -75,14 +75,14 @@ async function apply() {
   if (!plan.value || props.disabled) return
   const approved = plan.value, id = approved.id
   return run(async () => {
-    const result=await api('/'+id+'/apply',{writeFiles:writeFiles.value})
+    const result=await api('/'+id+'/apply',{writeFiles:writeFiles.value, inheritShelf:!explicitChoice.value})
     await showApplied({...approved,...result})
   })
 }
 async function showApplied(result) {
   plan.value=result
   lastReceipt.value={id:result.id,count:result.appliedCount ?? result.entries.length}
-  message.value=writeFiles.value ? t('library','Applied') : t('library','Selected metadata changes were applied. Source files were not changed.')
+  message.value=writeFiles.value || !explicitChoice.value ? t('library','Applied') : t('library','Selected metadata changes were applied. Source files were not changed.')
   resetWriteChoice()
   selected.value=[]
   emit('changed',lastReceipt.value.count ? 'applied' : 'skipped')
