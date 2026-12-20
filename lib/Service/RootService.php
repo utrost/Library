@@ -17,12 +17,15 @@ final class RootService {
     /**
      * @return array<int, array<string, mixed>>
      */
-    public function listRoots(string $userId): array {
+    public function listRoots(string $userId, bool $includeConvention = false): array {
         $qb = $this->db->getQueryBuilder();
-        $result = $qb->select('*')
-            ->from('library_roots')
-            ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
-            ->orderBy('id', 'ASC')
+        $qb->select('r.*')->from('library_roots', 'r');
+        if ($includeConvention) {
+            $qb->selectAlias('c.name', 'convention_name')
+                ->leftJoin('r', 'library_filing_rules', 'c', $qb->expr()->eq('c.id', 'r.filing_rule'));
+        }
+        $result = $qb->where($qb->expr()->eq('r.user_id', $qb->createNamedParameter($userId)))
+            ->orderBy('r.id', 'ASC')
             ->executeQuery();
 
         $roots = [];
@@ -175,6 +178,8 @@ final class RootService {
             'label' => $row['label'] !== null ? (string)$row['label'] : null,
             'enabled' => (bool)$row['enabled'],
             'filingConventionId' => (int)($row['filing_rule'] ?? 0),
+            'filingConventionName' => $row['convention_name'] ?? null,
+            'filingGeneration' => (int)($row['filing_generation'] ?? 0),
             'syncMode' => $row['sync_mode'] ?? 'legacy',
             'lastScanAt' => $row['last_scan_at'] !== null ? (int)$row['last_scan_at'] : null,
         ];

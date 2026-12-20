@@ -28,7 +28,7 @@ $hidden=static function(string $action,int $id=0,string $field='',string $token=
 <input type="hidden" name="<?php p($name); ?>" value="<?php p($value); ?>"><?php }
 };
 ?>
-<a href="<?php p($_['catalogue'].'?shelves=1'); ?>"><?php p($l->t('Shelves')); ?></a>
+<a href="<?php p($_['settingsUrl']); ?>"><?php p($l->t('Shelf settings')); ?></a>
 <h2><bdi><?php p($p['path']); ?></bdi></h2>
 <p><?php p($_['writable'] ? $l->t('Writable shelf') : $l->t('Read-only or unavailable shelf')); ?></p>
 <form action="<?php p($_['action']); ?>" method="post"><?php $hidden('configure'); ?>

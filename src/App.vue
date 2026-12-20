@@ -2971,7 +2971,7 @@ async function toggleStar(item, event) {
     <p v-else-if="landingHydrationState.error" role="alert">{{ landingHydrationState.error }} <button type="button" @click="hydrateLanding">{{ t('library', 'Retry') }}</button></p>
     <nav v-if="shelfTree.length" :aria-label="t('library', 'Shelves')">
       <ul class="library-shelf-tree">
-        <ShelfTreeNode v-for="node in shelfTree" :key="node.id" :node="node" :children-url="shelfChildrenUrl" :show-shelf-actions="!node.grant" @shelf-action="openShelfAction" />
+        <ShelfTreeNode v-for="node in shelfTree" :key="node.id" :node="node" :children-url="shelfChildrenUrl" :show-shelf-actions="!node.grant" :settings-url="settingsUrl" @shelf-action="openShelfAction" />
       </ul>
     </nav>
     <section v-else-if="!landingHydrationState.loading && !landingHydrationState.error" class="library-shelves-empty" role="status">

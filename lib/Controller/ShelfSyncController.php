@@ -42,7 +42,7 @@ final class ShelfSyncController extends Controller {
             $data['diskEnabled'] = in_array($root,$this->disk->rootIds(),true);
             $data['diskRefresh'] = $this->disk->lastRefresh($root);
             $data+=['requestToken'=>\OCP\Util::callRegister(),'filter'=>$filter,'after'=>$after,'action'=>$this->urls->linkToRoute('library.shelfsync.update', ['root'=>$root]),
-                'url'=>$this->urls->linkToRoute('library.shelfsync.index',['root'=>$root]), 'catalogue'=>$this->urls->linkToRoute('library.page.index')];
+                'url'=>$this->urls->linkToRoute('library.shelfsync.index',['root'=>$root]), 'settingsUrl'=>$this->urls->linkToRoute('settings.PersonalSettings.index',['section'=>'library']).'#library-root-'.$root];
             return new TemplateResponse('library','shelf-sync',$data);
         } catch (\InvalidArgumentException|\OutOfBoundsException) { return $this->error(404); }
     }

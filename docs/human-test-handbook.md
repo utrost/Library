@@ -695,7 +695,7 @@ Repeat with an account that can read a source but cannot update it. Confirm cata
 
 ## Work with a managed shelf
 
-Open **Shelves**, open the actions for a shelf and choose **Shelf sync**. Leave **Use personal settings** selected to keep the existing workflow. For a read-only mount, choose **Import changes from files** and **Keep my layout**. For a writable Incoming folder, choose **Sync supported fields both ways** with **Keep my layout**. For an organised collection, choose a filing rule as well. If a folder belongs to overlapping shelves, the more specific enabled root controls it.
+Open **Shelves**, select **Shelf settings** from an owned shelf’s actions, and verify that the matching shelf is expanded in Personal settings. Choose **Shelf sync**. Leave **Use personal settings** selected to keep the existing workflow. For a read-only mount, choose **Import changes from files** and **Keep my layout**. For a writable Incoming folder, choose **Sync supported fields both ways** with **Keep my layout**. For an organised collection, choose a filing rule as well. If a folder belongs to overlapping shelves, the more specific enabled root controls it.
 
 On first activation Library records what is already in the catalogue and in each eligible source. Existing differences appear under **Needs attention**. Open a book there to choose a value, or open **Initial shelf differences** to apply a choice to the differences already discovered. Applying a layout to existing books is a separate action. A normal Save on a managed shelf queues work. For a mixed batch, **File updates** defaults to **Use shelf or personal settings**. Choose **Catalogue only** to keep those edits local, or **Write eligible files** to request a write where the shelf and storage allow it. Private lists, favourites, reading activity and author identity management stay in Library.
 
@@ -722,7 +722,9 @@ Installed integration fixtures in `tests/integration/managed-shelf*.php` require
 
 ### Configure how each shelf files its books
 
-An administrator opens **Administration settings → Library → Manage shelf conventions**. Give a rule a name and edit **Folder structure** and **Filename** independently. An empty field keeps that part of the destination. Insert tags from either selector and check **Example path**. Switch between a book in a series, a standalone book without a year and a reference work. The preview uses sample data. Saving a convention and assigning it to a shelf leave existing files in place.
+As an administrator, open **Manage shelf conventions** in the expanded personal shelf row. Save a convention, follow **Shelf settings** back to the row, select the convention and choose **Assign convention**. Check the confirmation and the selected name. As a regular owner, check that the assigned name is visible and assignment controls are absent. Administrators can still manage conventions across accounts under **Administration settings → Library → Manage shelf conventions**. Give a rule a name and edit **Folder structure** and **Filename** independently. An empty field keeps that part of the destination. Insert tags from either selector and check **Example path**. Switch between a book in a series, a standalone book without a year and a reference work. The preview uses sample data. Saving a convention and assigning it to a shelf leave existing files in place.
+
+On a fresh installation, select **Author initial - Author and title** in the editor. The fiction example should read `L/Ursula K. Le Guin - A Wizard of Earthsea (1968).epub`. Choose **Use as new convention**, change the filename and save it under a new name. Reopen the original to check that its template is intact. [All three starter conventions](managed-shelves.md#start-with-a-filing-convention)
 
 | Shelf | Folder structure | Filename |
 |---|---|---|
