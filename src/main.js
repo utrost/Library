@@ -22,7 +22,7 @@ function validInitialState(value) {
 }
 
 try {
-  if (document.querySelector('.library-maintenance-shell')) {
+  if (document.querySelector('.library-maintenance-shell, [data-library-curation-archives]')) {
     mountMaintenance()
   } else {
     const initialState = loadState('library', 'catalogue', null)

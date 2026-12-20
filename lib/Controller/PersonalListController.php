@@ -5,17 +5,20 @@ namespace OCA\Library\Controller;
 
 use OCA\Library\Exception\ListConflictException;
 use OCA\Library\Service\PersonalListService;
+use OCA\Library\Service\RootShareService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\IRequest;
+use OCP\IURLGenerator;
 use OCP\IUserSession;
 use Psr\Log\LoggerInterface;
 
 final class PersonalListController extends Controller {
     public function __construct(string $appName, IRequest $request,
-        private PersonalListService $lists, private IUserSession $userSession, private LoggerInterface $logger) {
+        private PersonalListService $lists, private IUserSession $userSession, private LoggerInterface $logger,
+        private RootShareService $sharing, private IURLGenerator $urls) {
         parent::__construct($appName, $request);
     }
 
@@ -29,7 +32,13 @@ final class PersonalListController extends Controller {
     #[NoAdminRequired]
     #[NoCSRFRequired]
     public function show(int $listId): JSONResponse {
-        return $this->respond(fn (string $uid): array => $this->lists->page($uid, $listId, $this->integer('page', 1)));
+        return $this->respond(function (string $uid) use ($listId): array {
+            $page = $this->lists->page($uid, $listId, $this->integer('page', 1));
+            if ($page['total'] > 0 && $this->sharing->indexedListShareRoot($uid, $listId) > 0) {
+                $page['shareUrl'] = $this->urls->linkToRoute('library.root_share.index', ['listId' => $listId]) . '#library-sharing-heading';
+            }
+            return $page;
+        });
     }
 
     #[NoAdminRequired]

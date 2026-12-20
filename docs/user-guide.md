@@ -1,6 +1,6 @@
 # Library user and admin guide
 
-Use **Home** or **Continue reading** to return to a book. **Shelves** browse the configured folders. **Lists** contain books you choose individually. **Saved searches** reopen a set of filters and show matching books as your catalogue changes. Owners can find **Moves**, **Organise books** and **Books needing review** under **Review and cleanup**.
+Use **Home** or **Continue reading** to return to a book. **Shelves** browse the configured folders. **Lists** contain books you choose individually. Under **Your collections**, **Saved searches** reopen a set of filters and show matching books as your catalogue changes. Use **Save this search** in the catalogue to create one. Open **Your collections → Saved searches** to reopen, pin to Home, or delete it. Owners can find **Moves**, **Organise books** and **Books needing review** under **Review and cleanup**.
 
 
 For duplicate discovery and private preferred-copy decisions, see [Finding possible duplicate books](duplicate-review.md).
@@ -67,7 +67,7 @@ A **Source cleanup pending** result means the destination was verified and linke
 
 ## Restore curation into another account or installation
 
-1. On the source account, finish author and series linking. In **Organise books → Curation archives**, choose **Prepare curation archive**, then **Download archive**. Pause edits during export if you need the records to describe the same point in time.
+1. On the source account, finish author and series linking. In **Personal settings → Library → Import and export → Curation archives**, choose **Prepare curation archive**, then **Download archive**. Pause edits during export if you need the records to describe the same point in time.
 2. On the destination, back up Nextcloud before applying changes. Copy the books and linked note documents into Files, recreate the shelf paths and scan them. Library matches books against the destination catalogue using path and file size. Missing or ambiguous matches appear as conflicts.
 3. Choose **Review an archive to restore** and select the downloaded file. An interrupted upload can resume with the same file. Inspect the proposed changes, including covers and assignments. Skip any ready rows you want to keep as they are.
 4. Choose **Restore reviewed records** and confirm. Check the applied, skipped and conflicting rows. To retry a missing book, add it to Files, scan its shelf and review a new restore. For an indexing pause, finish linking in **Library Settings → Background jobs**, then resume the existing job.
@@ -636,7 +636,7 @@ Current support: partial.
 
 Acceptance checks:
 
-- The owner enables a shelf in Library settings. For selected books, create a personal list with 1–100 books from that shelf, then choose **Selected books only — no Files share** in **Shared libraries**. Expand **Review selected books** to check the exact titles and paths, then confirm the list and recipient. Later list edits do not change the shared selection; revoke and grant again to change it.
+- The owner enables a shelf in Library settings. For selected books, create a personal list with 1–100 available books from that shelf. Open the list and choose **Share books from this list**. Library opens the sharing form with the list and shelf selected. Expand **Review selected books** to check the exact titles and paths, then confirm the list and recipient. Later list edits do not change the shared selection; revoke and grant again to change it.
 - Alternatively, share the shelf folder read-only in Nextcloud Files, have the recipient accept it, and choose **Existing read-only Files share**.
 - In **Shared libraries**, the owner selects a shelf and a user, reviews the access summary, and grants Library browsing. Accepted shelves appear in the recipient’s **Shelves**, **Home**, and **Shared with me**. **All publications** and the **Library books** provider in Nextcloud search both include accessible shares. Select a shelf to search it alone and use **Covers** or **List**. Files-backed shelves show readable subfolders. A selected-book share exposes the publications selected at grant time.
 - Shared Book details show the shelf, owner, and available publication metadata. Follow authors, series and subjects within that shelf. Use **Back to results** to return to the same search, sort, folder, and page. Files-backed shares also offer **Show in Files** and **Open in Nextcloud** where supported.
@@ -991,7 +991,7 @@ Discovery only reads catalogue data. Counts are estimates until Library verifies
 
 ### Browse and edit subjects
 
-Open **Discover → Subjects** to browse the subjects Library has already indexed. Open it from a catalogue, shelf or folder view to keep that scope. Choose **Filter** on multiple subjects to require each of them, or select a subject to open its publications. Remove subjects individually from the active filters on the results page. Approved spelling and language mappings in **Publisher and subject names** group equivalent labels.
+Open **Discover → Subjects** to browse the subjects Library has already indexed. Open it from a catalogue, shelf or folder view to keep that scope. Choose **Filter** on multiple subjects to require each of them, or select a subject to open its publications. Remove subjects individually from the active filters on the results page. Choose **Group spellings and translations** on **Subjects** to reach the subject mappings. Approved spelling and language mappings group equivalent labels.
 
 Choose **Manage broader topics** to link a narrower subject to one or more broader subjects. The relationship is explicit and applies within your Library. Broader subjects include their descendants and count each publication once. Subject counts in received libraries use the books you can currently read. Use **Continue counting** when a shared catalogue has more books to check.
 
