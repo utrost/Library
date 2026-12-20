@@ -220,7 +220,7 @@ final class WriteBackService {
             $fresh=$this->writableFile($uid,$p['fileId']);
             if ((isset($p['path']) && $p['path']!==$fresh->getPath() && ($p['conversionPath'] ?? null)!==$fresh->getPath()) || $fresh->getId()!==$file->getId() || $fresh->getPath()!==$file->getPath()) throw new MetadataConflictException('source_changed');
             $actual=$this->digest($stream,$limit);$desired=$restore ? $p['sourceHash'] : $p['targetHash'];
-            if ($actual===$desired && ($status!=='preview' || $actual===$p['sourceHash'])) { $mutated=true;$this->save($job,$restore ? 'restored' : 'applied',$p);return $batch ? ['id'=>$id,'status'=>$this->job($uid,$id)['status']] : $this->publicJob($this->job($uid,$id)); }
+            if ($actual===$desired && ($status!=='preview' || $actual===$p['sourceHash'])) { $mutated=$status!=='preview';$this->save($job,$restore ? 'restored' : 'applied',$p);return $batch ? ['id'=>$id,'status'=>$this->job($uid,$id)['status']] : $this->publicJob($this->job($uid,$id)); }
             if (!$restore && $status==='writing' && !hash_equals($item['metadataRevision'],$p['revision'])) throw new MetadataConflictException('metadata_changed');
             $expected=$restore ? $p['targetHash'] : $p['sourceHash'];
             // Interrupted writes never authorize overwriting unexplained bytes; backup download remains available.
