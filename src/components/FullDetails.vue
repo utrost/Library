@@ -44,6 +44,7 @@ async function toggleLookup() {
 const ocrCopyRevision=ref(0)
 const props = defineProps({
   openNeighbor: Function,
+  cataloguePages: Map,
   itemId: { type: String, required: true },
   shareGrant: { type: Number, default: 0 },
   requestToken: { type: String, required: true },
@@ -267,7 +268,7 @@ async function loadNeighbors() {
   neighborsController = controller
   neighborsBusy.value = true
   const navigationFrom = new URLSearchParams(location.search).get('navigationFrom') || returnContext.value.url
-  try { neighbors.value = await bookNeighbors(props.catalogueUrl, navigationFrom, itemId.value, controller.signal) }
+  try { neighbors.value = await bookNeighbors(props.catalogueUrl, navigationFrom, itemId.value, controller.signal, props.cataloguePages) }
   catch { if (!controller.signal.aborted) neighbors.value = { previous: null, next: null } }
   finally { if (neighborsController === controller) neighborsBusy.value = false }
 }

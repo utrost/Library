@@ -34,20 +34,41 @@ async function fetchPage(source, descriptor, signal) {
   if (!response.ok) throw new Error('origin_unavailable')
   const data = await response.json()
   const books = descriptor.kind === 'catalogue' ? data.items || [] : descriptor.kind === 'list' ? (data.entries || []).map(entry => entry.book).filter(Boolean) : data.books || []
+  const page = Math.max(1, Number(source.searchParams.get(descriptor.key)) || 1)
+  const hasNext = descriptor.kind === 'catalogue' ? Boolean(data.cataloguePagination?.nextUrl) : descriptor.kind === 'list' ? page < Number(data.pages || 1) : Boolean(data.hasNext)
+  return pageBooks(books, page, hasNext, data.cataloguePagination)
+}
+
+function pageBooks(books, page, hasNext, pagination = null) {
   const ids = books.map(book => Number(book.id)).filter(id => Number.isSafeInteger(id) && id > 0)
   const grants = new Map(books.map(book => [Number(book.id), Number(book.shareGrant) || 0]))
   const titles = new Map(books.map(book => [Number(book.id), String(book.title || '')]))
-  const page = Math.max(1, Number(source.searchParams.get(descriptor.key)) || 1)
-  const hasNext = descriptor.kind === 'catalogue' ? Boolean(data.cataloguePagination?.nextUrl) : descriptor.kind === 'list' ? page < Number(data.pages || 1) : Boolean(data.hasNext)
-  return { ids, titles, grants, page, hasNext, pagination: data.cataloguePagination || null }
+  return { ids, titles, grants, page, hasNext, pagination }
 }
 
-export async function bookNeighbors(catalogueUrl, returnUrl, itemId, signal) {
+export function catalogueNeighborPages(url, books, pagination) {
+  const { page, nextUrl, previousUrl } = pagination
+  return new Map([[url, pageBooks(books, Number(page) || 1, Boolean(nextUrl), { nextUrl, previousUrl })]])
+}
+
+export async function bookNeighbors(catalogueUrl, returnUrl, itemId, signal, cataloguePages) {
   const source = new URL(returnUrl, location.origin)
   const catalogue = new URL(catalogueUrl, location.origin)
   if (source.origin !== catalogue.origin || source.pathname !== catalogue.pathname || source.searchParams.has('details')) return { previous: null, next: null }
   const descriptor = originPage(source)
-  const current = await fetchPage(source, descriptor, signal)
+  const pages = descriptor.kind === 'catalogue' ? cataloguePages : null
+  async function readPage(url, containingId) {
+    const cached = pages?.get(url.href)
+    if (cached && (containingId === undefined || cached.ids.includes(containingId))) return cached
+    const page = await fetchPage(url, descriptor, signal)
+    if (pages && !signal?.aborted) {
+      pages.set(url.href, page)
+      // Keep just the pages around the current book for this details visit.
+      if (pages.size > 3) pages.delete(pages.keys().next().value)
+    }
+    return page
+  }
+  const current = await readPage(source, Number(itemId))
   const index = current.ids.indexOf(Number(itemId))
   if (index < 0) return { previous: null, next: null }
   const nearby = async (direction) => {
@@ -56,7 +77,12 @@ export async function bookNeighbors(catalogueUrl, returnUrl, itemId, signal) {
     if (direction === 'previous' && current.page <= 1 || direction === 'next' && !current.hasNext) return null
     const targetPage = current.page + (direction === 'previous' ? -1 : 1)
     const targetSource = pageUrl(source, descriptor, targetPage, current.pagination, direction)
-    const target = await fetchPage(targetSource, descriptor, signal)
+    const target = await readPage(targetSource)
+    if (pages && target.pagination) {
+      // A reverse cursor can address the page we already have under a different URL.
+      const reciprocal = direction === 'previous' ? 'nextUrl' : 'previousUrl'
+      if (target.pagination[reciprocal]) target.pagination[reciprocal] = source.href
+    }
     const id = direction === 'previous' ? target.ids.at(-1) : target.ids[0]
     return id ? { id, shareGrant: target.grants.get(id), title: target.titles.get(id) || '', returnTo: targetSource.pathname + targetSource.search + targetSource.hash } : null
   }

@@ -20,7 +20,8 @@ final class WorkerQueue {
     private array $indexingSignalled = [];
 
     public function __construct(private IDBConnection $db, private IJobList $jobs,
-        private ILockingProvider $locks, private LoggerInterface $logger, private LibraryCleanupService $cleanup) {}
+        private ILockingProvider $locks, private LoggerInterface $logger, private LibraryCleanupService $cleanup,
+        private CatalogueNameIndex $nameIndex) {}
 
     public function wake(string $worker, int $after = 0): void {
         if (!in_array($worker, self::NAMES, true)) throw new \InvalidArgumentException('Unknown worker');
@@ -108,6 +109,9 @@ final class WorkerQueue {
             'SearchIndexBackfillJob' => 'SELECT updated_at AS queued_at,0 AS ready_at FROM *PREFIX*library_items WHERE search_index_version IS NULL OR search_index_version<>' . ItemDerivedIndex::SEARCH_INDEX_VERSION,
             'LanguageReviewJob' => 'SELECT updated_at AS queued_at,0 AS ready_at FROM *PREFIX*library_items WHERE language_review_hash IS NULL UNION ALL SELECT 0 AS queued_at,0 AS ready_at FROM *PREFIX*library_language_candidates c JOIN *PREFIX*library_language_mappings m ON m.user_id=c.user_id AND m.source_key=c.source_key WHERE c.applied_code IS NULL AND m.language_codes IS NOT NULL',
         };
+        if ($worker === 'SearchIndexBackfillJob' && $this->nameIndex->sourceCreditsPending()) {
+            $query .= ' UNION ALL SELECT 0 AS queued_at,0 AS ready_at';
+        }
         $row = $this->db->executeQuery("SELECT COUNT(CASE WHEN ready_at<=$now THEN 1 END) AS ready,
             MIN(CASE WHEN ready_at<=$now AND queued_at>0 THEN CASE WHEN queued_at>1000000000000 THEN queued_at/1000000 ELSE queued_at END END) AS oldest,
             MIN(CASE WHEN ready_at>$now THEN ready_at END) AS next_at FROM ($query) work")->fetchAssociative();

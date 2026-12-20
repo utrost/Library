@@ -74,6 +74,7 @@ final class CatalogueQueryService {
     private const SEARCH_GRAM_MAX_QUERY_GRAMS = 32;
 
     private const SEARCH_GRAM_INLINE_CANDIDATE_LIMIT = 500;
+    private const AUTHOR_PAGE_CANDIDATE_LIMIT = 4000;
 
     public function __construct(
         private IDBConnection $db,
@@ -1886,6 +1887,27 @@ final class CatalogueQueryService {
         finally { $result->closeCursor(); }
     }
 
+    /** Collect selective matches before the catalogue joins and ranking. */
+    private function boundedAuthorMatches(string $userId, string $query, ?string $phrase): ?array {
+        $lookup = $this->db->getQueryBuilder();
+        $raw = $this->nameIndex?->sourceCreditMatches($lookup, $userId, $phrase ?? $query);
+        if ($raw === null) return null;
+        $branches = [$raw];
+        $canonical = $this->canonicalAuthorSearchPredicate($lookup, $userId, $phrase ?? $query);
+        if ($canonical !== null) {
+            $owner = $lookup->createNamedParameter($userId);
+            $branches[] = "SELECT i.id FROM *PREFIX*library_items i WHERE i.user_id=$owner AND ($canonical)";
+        }
+        $indexed = $phrase === null ? $this->nameIndex?->matchingIds($lookup, $userId, $query, 'author') : null;
+        if ($indexed !== null) $branches[] = $indexed;
+        $limit = self::AUTHOR_PAGE_CANDIDATE_LIMIT;
+        $sql = implode(' UNION ', $branches) . ' LIMIT ' . ($limit + 1);
+        $result = $this->db->executeQuery($sql, $lookup->getParameters(), $lookup->getParameterTypes());
+        try { $ids = array_map('intval', $result->fetchFirstColumn()); }
+        finally { $result->closeCursor(); }
+        return count($ids) > $limit ? null : $ids;
+    }
+
     /** Keep selective searches on book primary keys, including freshly renamed authors. */
     private function canonicalAuthorSearchPredicate(IQueryBuilder $qb, string $userId, string $query): mixed {
         $exact = $this->exactAuthorIds($userId, $query);
@@ -2259,16 +2281,25 @@ final class CatalogueQueryService {
             $scope = $filters['searchScope'] ?? '';
             $titleDescription = $scope === 'title_description';
             $text = $phrase ?? $query;
-            $names = $this->nameMatch($qb, $userId, $filters);
-            $nameMatch = $names === null ? null : $qb->createFunction($names);
             if ($scope === 'author') {
+                if ($window === null && $this->db->getDatabaseProvider() === 'mysql') {
+                    $ids = $this->boundedAuthorMatches($userId, $query, $phrase);
+                    if ($ids !== null) {
+                        $qb->andWhere($ids === [] ? $qb->createFunction('1=0')
+                            : $qb->expr()->in('i.id', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)));
+                        return;
+                    }
+                }
                 $matches = [$qb->createFunction(CatalogueSearch::authorContains($qb, $text))];
                 $canonical = $this->canonicalAuthorSearchPredicate($qb, $userId, $text);
                 if ($canonical !== null) $matches[] = $canonical;
-                if ($nameMatch !== null) $matches[] = $nameMatch;
+                $names = $this->nameMatch($qb, $userId, $filters);
+                if ($names !== null) $matches[] = $qb->createFunction($names);
                 $qb->andWhere($qb->expr()->orX(...$matches));
                 return;
             }
+            $names = $this->nameMatch($qb, $userId, $filters);
+            $nameMatch = $names === null ? null : $qb->createFunction($names);
             if ($scope === 'title' && $nameMatch !== null) {
                 $qb->andWhere($nameMatch);
                 return;
