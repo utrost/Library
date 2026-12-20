@@ -47,6 +47,20 @@ final class SubjectHierarchy {
             WHERE e.user_id=? ORDER BY c.id,p.id', [$uid])->fetchAllAssociative();
     }
 
+    public function hasRelationships(string $uid): bool {
+        return (bool)$this->db->executeQuery('SELECT 1 FROM *PREFIX*library_topic_links WHERE user_id=? LIMIT 1', [$uid])->fetchOne();
+    }
+
+    /** Only nodes with children can extend recorded-label suggestions. */
+    public function matchingParents(string $uid, string $term): array {
+        $pattern = '%' . strtr(mb_strtolower($term), ['!'=>'!!', '%'=>'!%', '_'=>'!_']) . '%';
+        return $this->db->executeQuery("SELECT n.label FROM *PREFIX*library_topic_nodes n
+            WHERE n.user_id=? AND (LOWER(n.label) LIKE ? ESCAPE '!' OR LOWER(n.caption) LIKE ? ESCAPE '!')
+            AND EXISTS (SELECT 1 FROM *PREFIX*library_topic_links e WHERE e.user_id=n.user_id AND e.parent_id=n.id)
+            ORDER BY CASE WHEN LOWER(n.label)=? OR LOWER(n.caption)=? THEN 0 ELSE 1 END,n.label LIMIT 40",
+            [$uid,$pattern,$pattern,mb_strtolower($term),mb_strtolower($term)])->fetchFirstColumn();
+    }
+
     public function connect(string $uid, string $parent, string $child): void {
         $this->db->insertIfNotExist('*PREFIX*library_topic_links', ['user_id'=>$uid, 'parent_id'=>$this->id($uid,$parent,true), 'child_id'=>$this->id($uid,$child,true)], ['user_id','parent_id','child_id']);
     }

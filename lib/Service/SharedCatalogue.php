@@ -166,13 +166,25 @@ final class SharedCatalogue {
         return ['genres' => array_slice(array_values($genres), 0, 20), 'selectedGenre' => $genres[$selectedId] ?? null];
     }
 
-    public function suggestions(string $uid, array $grants, array $filters, string $field, string $term): array {
+    public function suggestions(string $uid, array $grants, array $filters, string $field, string $term, bool $includeBranches = false): array {
         if (mb_strlen($term) < ($field === 'year' ? 2 : 3) || mb_strlen($term) > 160) return [];
         $filters['_suggestionField'] = $field;
         $filters['_suggestionTerm'] = $term;
+        $topics = $field === 'subject' ? \OCP\Server::get(SubjectTopics::class) : null;
+        $branches = [];
+        if ($topics && $includeBranches) {
+            $selected = (string)($filters['share'] ?? '');
+            $owners = $selected === '' ? [$uid] : [];
+            foreach ($grants as $id => $grant) {
+                if ($selected === '' || $selected === (string)$id) $owners[] = $grant['owner_user_id'];
+            }
+            foreach (array_unique($owners) as $owner) {
+                $branches[$owner] = $topics->matchingBranches($owner,$term);
+                $filters['_branchSources'][$owner] = array_values(array_unique(array_merge([], ...array_values($branches[$owner]))));
+            }
+        }
         $page = $this->query($uid, $grants, $filters, ['limit' => 80]);
         $values = [];
-        $topics = $field === 'subject' ? \OCP\Server::get(SubjectTopics::class) : null;
         foreach ($page['items'] as $item) {
             $candidates = match ($field) {
                 'creator' => array_column($item['canonicalAuthors'] ?? [], 'name') ?: [$item['creators'] ?? ''],
@@ -181,6 +193,12 @@ final class SharedCatalogue {
                 'classification' => $item['classifications'] ?? [],
                 default => [$item[$field] ?? ''],
             };
+            if ($includeBranches && $topics) {
+                $recorded = array_map('mb_strtolower',$candidates);
+                foreach ($branches[$item['shareOwner'] ?? $uid] ?? [] as $parent => $sources) {
+                    if (array_intersect($recorded,$sources)) $values[$parent] = (string)$parent;
+                }
+            }
             foreach ($candidates as $value) {
                 $label = $topics?->canonical($item['shareOwner'] ?? $uid, $value) ?? $value;
                 if ($label !== '' && (mb_stripos($label, $term) !== false || mb_stripos($value, $term) !== false)) $values[$label] = $label;
@@ -339,11 +357,14 @@ final class SharedCatalogue {
         return $this->sharing->bookFile($recipient, $grantId, $itemId) !== null;
     }
 
-    public function detail(string $uid, int $grantId, int $itemId): ?array {
+    public function detail(string $uid, int $grantId, int $itemId, bool $includePaths = false): ?array {
         $grant = $this->sharing->visibleGrant($uid, $grantId);
         $book = $grant === null ? null : $this->sharing->book($uid, $grantId, $itemId, includeLocation: true);
         if ($book === null) return null;
         $item = $this->sharedItem($book, $grant, $this->preferences->forItems($uid, [$itemId])[$itemId] ?? []);
+        if ($includePaths) {
+            $item['subjectPaths'] = \OCP\Server::get(SubjectTopics::class)->bookPaths($item['shareOwner'],$item['subjects'] ?? []);
+        }
         if ($item['filesUrl'] !== '' && !empty($book['fileLocation'])) $item['fileLocation'] = $book['fileLocation'];
         $item['readingActivities'] = $this->reading->readersForItem($uid, $itemId, $grantId, $item['extension']);
         $item['readingActivity'] = $item['readingActivities'][0] ?? null;

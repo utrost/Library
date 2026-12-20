@@ -496,7 +496,7 @@ describe('Library catalogue Vue app', () => {
     expect(filters.get('input[name="yearSearch"]').exists()).toBe(true)
     expect(filters.get('input[name="creatorSearch"]').exists()).toBe(true)
     expect(filters.get('input[name="subjectSearch"]').attributes('role')).toBe('combobox')
-    expect(filters.get('input[name="subjectSearch"]').attributes('title')).toBe('Exact subject matches only')
+    expect(filters.get('input[name="subjectSearch"]').attributes('title')).toBe('Includes narrower subjects')
     expect(filters.get('input[type="hidden"][name="subject"]').exists()).toBe(true)
     expect(filters.get('select[name="format"]').exists()).toBe(true)
     expect(filters.get('select[name="status"]').exists()).toBe(true)
@@ -622,7 +622,7 @@ describe('Library catalogue Vue app', () => {
     const query = 'a'.repeat(minimum)
     await input.setValue(` ${query} `)
     await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
-      `/apps/library/catalogue/${facet}-suggestions?${facet}Search=${query}`,
+      `/apps/library/catalogue/${facet}-suggestions?${facet === 'subject' ? 'includeBranches=1&' : ''}${facet}Search=${query}`,
       expect.objectContaining({ credentials: 'same-origin' }),
     ), { timeout: 1000 })
   })
@@ -672,7 +672,7 @@ describe('Library catalogue Vue app', () => {
     await input.trigger('focus')
     await input.setValue('hist')
     await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
-      '/apps/library/catalogue/subject-suggestions?format=epub&subjectSearch=hist',
+      '/apps/library/catalogue/subject-suggestions?format=epub&includeBranches=1&subjectSearch=hist',
       expect.objectContaining({ credentials: 'same-origin' }),
     ), { timeout: 1000 })
     await vi.waitFor(() => expect(wrapper.findAll('.library-sidebar-filters .library-subject-suggestion')).toHaveLength(2))

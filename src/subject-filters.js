@@ -1,3 +1,11 @@
+export function subjectTopicUrl(directory, topic, grant = 0) {
+  const url = new URL(directory, window.location.href)
+  url.searchParams.set('subjects', '1')
+  url.searchParams.set('topic', topic)
+  if (grant) url.searchParams.set('share', String(grant))
+  return url.pathname + url.search
+}
+
 export function subjectFilters(value) {
   try {
     const labels = JSON.parse(value || '[]')

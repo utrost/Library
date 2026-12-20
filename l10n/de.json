@@ -1,5 +1,12 @@
 {
     "translations": {
+        "Your subjects are currently a flat list": "Ihre Themen bilden derzeit eine flache Liste",
+        "Link a subject to a broader topic to start browsing by branch.": "Verknüpfen Sie ein Thema mit einem Oberthema, um nach Zweigen zu stöbern.",
+        "Add a broader topic": "Oberthema hinzufügen",
+        "Browse subjects": "Themen durchsuchen",
+        "Includes narrower subjects": "Enthält auch Unterthemen",
+        "Subject paths": "Themenpfade",
+        "Assign subjects directly here. When subjects sync to a file, Library also writes their broader topics.": "Weisen Sie hier Themen direkt zu. Beim Abgleich der Themen mit einer Datei schreibt Library auch die Oberthemen.",
         "Preview inherited subjects in files": "Geerbte Themen in Dateien prüfen",
         "Subjects added from the hierarchy": "Aus der Hierarchie hinzugefügte Themen",
         "Save topic": "Thema speichern",
@@ -961,7 +968,6 @@
         "Every occurrence": "Bei jedem Vorkommen",
         "Exact classification matches only": "Nur exakt übereinstimmende Klassifikationen",
         "Exact publisher matches only": "Nur exakt übereinstimmende Verlage",
-        "Exact subject matches only": "Nur exakt übereinstimmende Themen",
         "Example matched items": "Beispiele für passende Einträge",
         "Example path": "Beispielpfad",
         "Existing spelling": "Vorhandene Schreibweise",
