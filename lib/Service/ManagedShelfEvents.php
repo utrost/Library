@@ -5,8 +5,25 @@ namespace OCA\Library\Service;
 use OCP\IDBConnection;
 
 final class ManagedShelfEvents {
-    public static function policy(IDBConnection $db,string $uid,int $item): ?array {
-        return $db->executeQuery("SELECT r.id,r.sync_mode,r.sync_epoch FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id JOIN *PREFIX*library_roots r ON r.id=f.root_id WHERE i.user_id=? AND i.id=? AND r.user_id=i.user_id AND r.enabled=1 AND r.sync_mode<>'legacy' AND f.extension IN ('epub','pdf','opf')",[$uid,$item])->fetchAssociative() ?: null;
+    public static function policy(IDBConnection $db,string $uid,int $item,bool $includeFiling=false): ?array {
+        $eligible=$includeFiling ? "((r.sync_mode<>'legacy' AND f.extension IN ('epub','pdf','opf')) OR r.filing_rule<>0)" : "(r.sync_mode<>'legacy' AND f.extension IN ('epub','pdf','opf'))";
+        return $db->executeQuery("SELECT r.id,r.sync_mode,r.sync_epoch,r.filing_rule,r.filing_generation FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id JOIN *PREFIX*library_roots r ON r.id=f.root_id WHERE i.user_id=? AND i.id=? AND r.user_id=i.user_id AND r.enabled=1 AND $eligible",[$uid,$item])->fetchAssociative() ?: null;
+    }
+
+    public static function edited(IDBConnection $db,string $uid,int $item,array $p,?array $before,array $after): void {
+        self::changed($db,$uid,$item,$p);
+        if (!empty($p['filing_rule']) && $before) self::markFilingChange($db,$uid,$item,$p,$before,$after);
+    }
+
+    public static function markFilingChange(IDBConnection $db,string $uid,int $item,array $p,array $before,array $after): void {
+        $rules=\OCP\Server::get(FilingConventions::class);
+        $rule=$rules->effective($uid,(int)$p['id']);
+        if (!$rule) return;
+        $renderer=\OCP\Server::get(FilingConvention::class);
+        $keys=array_flip(FilingConvention::tags($rule['definition']));
+        $old=array_intersect_key($renderer->values($before,$rule['definition']),$keys);
+        $new=array_intersect_key($renderer->values($after,$rule['definition']),$keys);
+        if ($old!==$new) $db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET filing_dirty=? WHERE user_id=? AND item_id=?',[$p['filing_generation'],$uid,$item]);
     }
 
     /** Called under the catalogue item or shelf lock in the originating transaction. */

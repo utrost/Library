@@ -34,11 +34,19 @@ $hidden=static function(string $action,int $id=0,string $field='',string $token=
 <select id="sync-mode" name="mode"><?php foreach (['legacy'=>$l->t('Use personal settings'),'import'=>$l->t('Import changes from files'),'two-way'=>$l->t('Sync supported fields both ways')] as $value=>$text): ?>
 <option value="<?php p($value); ?>" <?php if ($p['sync_mode']===$value) print_unescaped('selected'); if ($value==='two-way' && !$_['writable']) print_unescaped(' disabled'); ?>><?php p($text); ?></option>
 <?php endforeach; ?></select></div>
-<div><label for="sync-layout"><?php p($l->t('Filing')); ?></label>
+<?php if ($rule=$p['convention']): ?><input type="hidden" name="layout" value="<?php p($p['sync_layout']); ?>">
+<p><strong><?php p($l->t('Filing convention')); ?></strong> <bdi><?php p($rule['name']); ?></bdi></p>
+<p><bdi><?php p($rule['definition']['folder'] ?: $l->t('Keep current folder')); ?></bdi> / <bdi><?php p($rule['definition']['filename'] ?: $l->t('Keep current filename')); ?></bdi></p>
+<?php else: ?><div><label for="sync-layout"><?php p($l->t('Filing')); ?></label>
 <select id="sync-layout" name="layout"><?php foreach (['keep'=>$l->t('Keep my layout'),'current-shelf'=>$l->t('Use the shelf filename rule'),'author-title-year'=>$l->t('Use author, title and year')] as $value=>$text): ?>
 <option value="<?php p($value); ?>" <?php if ($p['sync_layout']===$value) print_unescaped('selected'); if ($value!=='keep' && !$_['writable']) print_unescaped(' disabled'); ?>><?php p($text); ?></option>
 <?php endforeach; ?></select></div>
-<button type="submit"><?php p($l->t('Save')); ?></button></form>
+<?php endif; ?><button type="submit"><?php p($l->t('Save')); ?></button></form>
+<?php if ($rule): ?>
+<form method="post" action="<?php p($_['action']); ?>"><?php $hidden('apply-convention',0,'',bin2hex(random_bytes(16))); ?>
+<input type="hidden" name="generation" value="<?php p($p['filing_generation']); ?>">
+<button <?php if (!$_['writable'] || ($_['filingBatch'] && (!$_['filingBatch']['discovered'] || !empty($_['filingCounts']['pending'])))) print_unescaped('disabled'); ?>><?php p($l->t('Apply convention to existing books')); ?></button></form>
+<?php if ($_['filingBatch']): ?><dl><?php foreach (['pending'=>$l->t('Pending'),'moved'=>$l->t('Completed moves'),'already'=>$l->t('Already filed'),'custom'=>$l->t('Custom location'),'attention'=>$l->t('Needs attention')] as $key=>$label): ?><dt><?php p($label); ?></dt><dd><?php p((int)($_['filingCounts'][$key] ?? 0)); ?></dd><?php endforeach; ?></dl><?php endif; endif; ?>
 <?php if ($p['sync_mode']!=='legacy'): ?>
 <p><?php p($l->t('The first scan records existing differences. New edits are processed in the background.')); ?></p>
 <details><summary><?php p($l->t('Initial shelf differences')); ?></summary>
@@ -47,9 +55,9 @@ $hidden=static function(string $action,int $id=0,string $field='',string $token=
 <button name="choice" value="file"><?php p($l->t('Import initial differences')); ?></button>
 <?php if ($p['sync_mode']==='two-way'): ?><button name="choice" value="catalogue"><?php p($l->t('Write initial catalogue values')); ?></button><?php endif; ?>
 <button name="choice" value="keep"><?php p($l->t('Keep initial differences')); ?></button>
-<?php if ($p['sync_layout']!=='keep'): ?><button name="choice" value="layout"><?php p($l->t('Apply layout to existing books')); ?></button><?php endif; ?>
-</form><?php endif; ?></details>
-<dl><?php foreach ($_['counts'] as $c): ?><dt><?php p($states[$c['status']]); ?></dt><dd><?php p($c['books']); ?></dd><?php endforeach;
+<?php if (!$rule && $p['sync_layout']!=='keep'): ?><button name="choice" value="layout"><?php p($l->t('Apply layout to existing books')); ?></button><?php endif; ?>
+</form><?php endif; ?></details><?php endif; ?>
+<?php if ($rule || $p['sync_mode']!=='legacy'): ?><dl><?php foreach ($_['counts'] as $c): ?><dt><?php p($states[$c['status']]); ?></dt><dd><?php p($c['books']); ?></dd><?php endforeach;
 foreach (['indexing'=>$l->t('Awaiting catalogue indexing'),'imports'=>$l->t('Catalogue updates'),'writes'=>$l->t('Verified file writes'),'moves'=>$l->t('Completed moves')] as $key=>$name): ?><dt><?php p($name); ?></dt><dd><?php p(array_sum(array_column($_['counts'],$key))); ?></dd><?php endforeach; ?></dl>
 <form method="get" action="<?php p($_['url']); ?>"><div><label for="sync-filter"><?php p($l->t('Show books')); ?></label>
 <select id="sync-filter" name="filter"><?php foreach (['all'=>$l->t('All')]+$states as $value=>$text): ?><option value="<?php p($value); ?>" <?php if ($value===$_['filter']) print_unescaped('selected'); ?>><?php p($text); ?></option><?php endforeach; ?></select></div>
@@ -74,7 +82,7 @@ foreach ($b['fields'] as $f=>$i): ?>
 <form method="post" action="<?php p($_['action']); ?>"><?php $hidden('resolve',(int)$b['item_id']); ?>
 <?php if ($b['status']==='attention'): ?><button name="choice" value="retry"><?php p($l->t('Retry')); ?></button><?php endif; ?>
 <?php if ($b['custom']): ?><span><?php p($l->t('Custom location')); ?></span><?php endif; ?>
-<?php if ($p['sync_layout']!=='keep'): ?><button name="choice" value="layout"><?php p($l->t('Use shelf layout')); ?></button><?php endif; ?></form></section>
+<?php if ($rule || $p['sync_layout']!=='keep'): ?><button name="choice" value="layout"><?php p($l->t('Use shelf layout')); ?></button><?php endif; ?></form></section>
 <?php endforeach; if (!$_['books']): ?><p><?php p($l->t('No books in this view.')); ?></p><?php endif;
 if ($_['more']): ?><a href="<?php p($_['url'].'?'.http_build_query(['filter'=>$_['filter'],'after'=>end($_['books'])['item_id']])); ?>"><?php p($l->t('Next')); ?></a><?php endif; endif; endif; ?>
 </main></div>

@@ -137,9 +137,11 @@ final class ItemService {
     private function ensureScannerItem(string $userId, array $file, array $metadataCandidate, bool $invalidAuthors): void {
         $existing = $this->scannerItemRow($userId, (int)$file['id']);
         if ($existing !== null) {
-            if ($policy = ManagedShelfEvents::policy($this->db,$userId,(int)$existing['id'])) {
+            if ($policy = ManagedShelfEvents::policy($this->db,$userId,(int)$existing['id'],true)) {
+                $beforeFiling=null;
                 ManagedShelfEvents::changed($this->db,$userId,(int)$existing['id'],$policy);
-                return;
+                if ($policy['sync_mode']!=='legacy' && in_array(strtolower($file['extension'] ?? ''),['epub','opf','pdf'],true)) return;
+                if ($policy['filing_rule']) $beforeFiling=$this->findItem($userId,(int)$existing['id']);
             }
             $formatSort = strtolower((string)($file['extension'] ?? ''));
             if ((string)$existing['format_sort'] !== $formatSort) {
@@ -194,6 +196,10 @@ final class ItemService {
             }
             $existing = $this->loadScannerLargeColumns($userId, $existing, $largeColumns);
             $this->refreshInferredItem($userId, (int)$existing['id'], $file, $metadataCandidate, $existing, $invalidAuthors);
+            if (!empty($beforeFiling)) {
+                $after=$this->findItem($userId,(int)$existing['id']);
+                if ($after) ManagedShelfEvents::markFilingChange($this->db,$userId,(int)$existing['id'],$policy,$beforeFiling,$after);
+            }
             return;
         }
         $now = time();
@@ -406,7 +412,7 @@ final class ItemService {
         $this->refreshReviewFilterFlags($userId, $itemId);
         $this->refreshItemFacetIndex($userId, $itemId, $item['subjects'], $item['classifications'], $this->indexes->typeaheadScalarFacets($item));
         $this->indexes->refreshItemSearchIndex($userId, $itemId);
-        if ($policy=ManagedShelfEvents::policy($this->db,$userId,$itemId)) ManagedShelfEvents::changed($this->db,$userId,$itemId,$policy);
+        if ($item && ($policy=ManagedShelfEvents::policy($this->db,$userId,$itemId,true))) ManagedShelfEvents::edited($this->db,$userId,$itemId,$policy,$before,$item);
         if ($before && $item) $this->changeHistory?->record($userId,$itemId,'path',$before,$item);
     }
 
@@ -519,8 +525,8 @@ final class ItemService {
             $this->indexes->refreshItemSearchIndex($userId, $itemId);
             $saved = $this->findItem($userId, $itemId);
             $historyId = $saved === null ? null : $this->changeHistory?->record($userId, $itemId, $acceptedSources !== null && $changeKind === 'manual' && !isset($historySource['comicVineUrl']) ? 'provider' : $changeKind, $existing, $saved, $historySource + ($acceptedSources ?? []));
-            if ($saved !== null && $changeKind !== 'scan' && ($policy=ManagedShelfEvents::policy($this->db,$userId,$itemId))) {
-                ManagedShelfEvents::changed($this->db,$userId,$itemId,$policy);
+            if ($saved !== null && $changeKind !== 'scan' && ($policy=ManagedShelfEvents::policy($this->db,$userId,$itemId,true))) {
+                ManagedShelfEvents::edited($this->db,$userId,$itemId,$policy,$existing,$saved);
                 ManagedShelfEvents::forgetChangedOverrides($this->db,$userId,$itemId,$existing,$saved);
             }
             if ($saved !== null && $afterSave !== null) $afterSave($existing, $saved + ['catalogueEventId'=>$historyId]);

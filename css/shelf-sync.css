@@ -4,3 +4,7 @@
 .library-sync-page section { border-block-start:1px solid var(--color-border); padding-block:.75rem; }
 .library-sync-page dl { display:grid; grid-template-columns:max-content auto; gap:.25rem 1rem; }
 .library-sync-page fieldset { min-width:0; border:1px solid var(--color-border); padding:.75rem; border-radius:var(--border-radius-large); }
+#library-convention-editor { display:grid; align-items:start; }
+#library-convention-editor > div { display:flex; flex-wrap:wrap; gap:.75rem; }
+#library-convention-editor label, #library-convention-editor input, #library-convention-editor select, .library-sync-page select { max-width:100%; min-width:0; }
+#library-convention-editor button { justify-self:start; }

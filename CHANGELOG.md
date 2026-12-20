@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.6.3-rc.9 (development)
+## 0.6.3-rc.10 (development)
+
+- Administrators can assign folder and filename conventions independently per shelf. Shelf owners can apply a convention to existing books and track moves, custom locations and exceptions.
+
+## 0.6.3-rc.9
 
 - Shelves can import external corrections or synchronize supported metadata in both directions. Filing is optional. Existing shelves keep their current settings.
 

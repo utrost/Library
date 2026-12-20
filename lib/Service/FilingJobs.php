@@ -102,12 +102,17 @@ final class FilingJobs {
         unset($dest['startedAt'], $dest['finishedAt']);
         $this->markMove($id, 'moving', $dest);
     }
-    public function preview(string $uid,callable $selection,int $rootId,string $path,string $name,string $authorLayout='', string $rename=''): array {
+    public function preview(string $uid,callable $selection,int $rootId,string $path,string $name,string $authorLayout='', string $rename='',string $convention=''): array {
         if (!in_array($authorLayout, ['', 'name', 'initial'], true) || ($authorLayout !== '' && $name !== '')) {
             throw new \DomainException('Invalid author folder layout');
         }
         if (!in_array($rename, ['', 'destination', 'author-title-year'], true)) throw new \InvalidArgumentException();
         $dest=$this->transfer->destination($uid,$rootId,$path,$name);
+        if ($convention!=='') {
+            if ($convention==='0' || $convention!==$dest['ruleStamp']) throw new \DomainException('Shelf convention changed');
+            $dest['directConvention']=true;
+            $dest['multiple']=true;
+        }
         if ($rename !== '') $dest['rename'] = $rename;
         if ($authorLayout !== '') $dest += ['multiple'=>true, 'authorLayout'=>$authorLayout];
         return $this->create($uid,$selection(),$dest);
@@ -150,7 +155,7 @@ final class FilingJobs {
     }
 
     public function queueInline(string $uid, int $item, array $previous, bool $filenameOnly, string $mode, string $approval, ?string $syncRun=null, ?array $shelfPolicy=null): array {
-        if (!in_array($mode, ['current-shelf','author-title-year'], true) || !preg_match('/^[a-f0-9]{64}$/D', $approval)) throw new \InvalidArgumentException();
+        if (!in_array($mode, ['current-shelf','author-title-year','convention'], true) || !preg_match('/^[a-f0-9]{64}$/D', $approval)) throw new \InvalidArgumentException();
         $job = $this->create($uid, [$item], ['multiple'=>true, 'path'=>'', 'name'=>'', 'previousAuthors'=>$previous,
             'filenameOnly'=>$filenameOnly,'inlineRename'=>$mode,'approvedPath'=>$approval,'syncRun'=>$syncRun,'shelfPolicy'=>$shelfPolicy]);
         $job = $this->control($uid, $job['id'], 'advance', 0, 1);
@@ -368,6 +373,7 @@ final class FilingJobs {
                         ? $this->transfer->planByAuthor($uid,$item,$base,$p)
                         : $this->transfer->plan($uid,$item,$base,$p);
                     $p=array_merge($p,$plan);
+                    if (!empty($dest['directConvention']) && (!empty($p['gains']) || !empty($p['losses']))) throw new \DomainException('Move would change shelf access');
                     if (isset($dest['approvedPath']) && FilingTransfer::inlineApproval($p) !== $dest['approvedPath']) {
                         // A fast sync worker can finish between catalogue commit and filing preparation.
                         $verified = !empty($dest['syncRun']) ? \OCP\Server::get(FileSyncRuns::class)->filingBaseline($uid,$dest['syncRun'],$item) : [];
@@ -404,7 +410,8 @@ final class FilingJobs {
                 foreach ($this->rows("SELECT stem_key FROM *PREFIX*library_filing_rows WHERE job_id=? AND status IN ('ready','collision') GROUP BY stem_key HAVING COUNT(*)>1 AND MAX(has_opf)>0",[$id]) as $r) {
                     $this->db->executeStatement("UPDATE *PREFIX*library_filing_rows SET status='collision' WHERE job_id=? AND status='ready' AND stem_key=?",[$id,$r['stem_key']]);
                 }
-                $this->status($id,'review');
+                if (!empty($dest['directConvention'])) $this->queueMove($id,$dest);
+                else $this->status($id,'review');
             }
             return;
         }
@@ -430,18 +437,20 @@ final class FilingJobs {
         foreach ($rows as $row) {
             $item=(int)$row['item_id']; $p=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
             unset($p['error']);
-            $shelfLock=null;
+            $shelfLock=null; $ruleLock=false;
             try {
                 if (isset($dest['shelfPolicy'])) {
                     $key=hash('sha256','library-managed/shelf/'.$dest['shelfPolicy']['root']);
                     $this->locks->acquireLock($key,ILockingProvider::LOCK_SHARED);
                     $shelfLock=$key;
                 }
+                $this->locks->acquireLock(FilingConventions::LOCK,ILockingProvider::LOCK_SHARED);
+                $ruleLock=true;
                 $rowDest = $p['destination'] ?? $dest;
                 if (empty($p['started'])) {
                     if (isset($dest['shelfPolicy'])) {
                         $guard=$dest['shelfPolicy'];
-                        $policy=ManagedShelfEvents::policy($this->db,$uid,$item);
+                        $policy=ManagedShelfEvents::policy($this->db,$uid,$item,true);
                         $live=\OCP\Server::get(ItemService::class)->findItem($uid,$item);
                         if (!$policy || (int)$policy['id']!==$guard['root'] || (int)$policy['sync_epoch']!==$guard['epoch']
                             || $guard['revision']!==($live['metadataRevision'] ?? null) || !empty($p['gains']) || !empty($p['losses'])) throw new \DomainException('Shelf policy or access changed');
@@ -463,11 +472,17 @@ final class FilingJobs {
                         $p['syncVerified']=true;
                     }
                     $this->checkDecision($uid,$item,$p);
-                    if (isset($dest['previousAuthors'])) $this->transfer->checkCurrentAuthorDestination($uid, $item, $p);
+                    if (empty($p['undoParts'])) $this->transfer->checkConvention($uid,$item,$p,$rowDest);
+                    if (isset($dest['previousAuthors']) && !isset($p['conventionBase'])) $this->transfer->checkCurrentAuthorDestination($uid, $item, $p);
                     $layout = $p['refileLayout'] ?? $dest['authorLayout'] ?? null;
                     if ($layout !== null) $this->transfer->checkAuthorRoute($uid,$item,$layout,$p['authorRoute']);
                 }
                 $this->reserve($uid,$id,$item,$p,$rowDest);
+                if (isset($p['conventionBase']) && $rowDest['id']===null) {
+                    $rowDest['id']=$this->transfer->openDestination($uid,$rowDest,true)->getId();
+                    $p['destination']=$rowDest;
+                    $this->transfer->checkConvention($uid,$item,$p,$rowDest);
+                }
                 if ((isset($dest['authorLayout']) || isset($p['refileLayout'])) && $rowDest['id'] === null) {
                     $rowDest = $this->openAuthorFolder($uid, $id, $dest, $rowDest);
                     $p['destination'] = $rowDest;
@@ -489,6 +504,7 @@ final class FilingJobs {
                 if (empty($p['started'])) $this->release($id,$item);
                 $this->saveRow($id,$item,empty($p['linked'])?'attention':'cleanup',$p);
             } finally {
+                if ($ruleLock) $this->locks->releaseLock(FilingConventions::LOCK,ILockingProvider::LOCK_SHARED);
                 if ($shelfLock!==null) $this->locks->releaseLock($shelfLock,ILockingProvider::LOCK_SHARED);
             }
         }

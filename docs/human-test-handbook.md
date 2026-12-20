@@ -713,3 +713,24 @@ On first activation Library records what is already in the catalogue and in each
 5. Switch back to **Use personal settings** and **Keep my layout** to stop unstarted work. Completed writes and moves remain. After a worker interruption, let cron resume. The worker rechecks identities and verified writes before proceeding. Use the ordinary file-write history for recovery where an original was retained.
 
 Installed integration fixtures in `tests/integration/managed-shelf*.php` require a disposable Nextcloud account or instance. The 100k fixture measures MariaDB discovery and in-memory field comparisons. The 800-book fixture separately exercises real EPUB reads, batch edits, writes and per-source content verification.
+
+### Configure how each shelf files its books
+
+An administrator opens **Administration settings → Library → Manage shelf conventions**. Give a rule a name and edit **Folder structure** and **Filename** independently. An empty field keeps that part of the destination. Insert tags from either selector and check **Example path**. Switch between a book in a series, a standalone book without a year and a reference work. The preview uses sample data. Saving a convention and assigning it to a shelf leave existing files in place.
+
+| Shelf | Folder structure | Filename |
+|---|---|---|
+| Incoming | Leave empty | Leave empty |
+| Fiction | `%author_surname_initial%/%author_sort%/[%series%]` | `[%series_number% - ]%title%[ (%year%)]` |
+| Nonfiction | `%language%/%dewey%` | `%title%[ - %publisher%]` |
+
+Use `%author%` for the first credited author's display name, `%author_sort%` for their sort form, and `%author_surname_initial%` for the first character of their recorded family name or filing form. The other available tags are `%title%`, `%subtitle%`, `%year%`, `%publisher%`, `%language%`, `%subject%`, `%genre%`, `%series%`, `%series_number%`, `%dewey%` and `%lcc%`. The filename keeps the original extension, including case. An explicit `.%extension%` belongs at the end of the filename.
+
+A slash in the folder template starts another directory. Slashes inside metadata become hyphens. Put optional text and its punctuation in brackets. For a required missing value choose to leave the book in place, skip that folder level or keep the current filename, or supply fallback text. For multiple languages, subjects, genres and classifications, enter preferred values in priority order, separated by semicolons. Without a matching preference Library chooses the first value in bytewise sort order.
+
+1. Find the shelf under **Shelf assignments**, choose a convention and assign it. Shelf owners can see the effective templates under **Shelf sync**. The assigned rule governs the destination shelf. Unassigned shelves continue using their existing filing settings. A nested enabled shelf governs its own files. Metadata sync direction remains a separate choice.
+2. Select books in Incoming and move them to Fiction. Check folder, filename, list membership and reading state. Edit a field used by the template and allow the background worker to finish. A manual move in Files establishes a custom location. Choose **Use shelf layout** on that book to resume automatic filing.
+3. For books already in place, open **Shelf sync → Apply convention to existing books**. Return to this screen to see pending, moved, already filed, custom and attention counts. Test an occupied destination, fix the collision and choose **Retry** on the affected book. Check another book in the same batch completed normally.
+4. Edit or remove an assignment while work is pending. Check the old operation cannot file a book using a superseded rule. Reapply the current rule when ready. An assigned convention must be unassigned before deletion. Read-only storage can still supply metadata.
+
+**Extract metadata from paths** reads existing names into catalogue fields. Filing conventions take saved catalogue fields and generate destination paths.
