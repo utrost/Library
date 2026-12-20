@@ -85,3 +85,9 @@ docker cp tests/php/folder_scan_fixture.php "$container:/tmp/library-folder-scan
 docker exec "$container" chmod 0644 /tmp/library-folder-scan-fixture.php
 node node_modules/playwright/cli.js test --project=desktop-chromium --project=mobile-chromium \
     tests/gui/catalogue/folder-actions.spec.ts
+
+# These journeys create shelves and run their workers inside this disposable Nextcloud.
+docker cp tests/integration/managed-shelf.php "$container:/tmp/managed.php"
+docker cp tests/integration/filing-conventions.php "$container:/tmp/conventions.php"
+docker exec "$container" chmod 0644 /tmp/managed.php /tmp/conventions.php
+node node_modules/playwright/cli.js test tests/gui/shelves/managed-sync.spec.ts tests/gui/shelves/filing-conventions.spec.ts
