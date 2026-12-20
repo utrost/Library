@@ -1,11 +1,24 @@
 import { createApp, h, ref } from 'vue'
 import MetadataValuePicker from './components/MetadataValuePicker.vue'
+import CurationArchives from './components/CurationArchives.vue'
 import ReadingCheckpoints from './components/ReadingCheckpoints.vue'
 import { enhanceShelfEligibility } from './shelf-eligibility.js'
 import ShareRecipientPicker from './components/ShareRecipientPicker.vue'
 
 /** Enhance server-rendered review forms without changing their POST/CSRF contract. */
 export function mountMaintenance() {
+  const archives = document.querySelector('[data-library-curation-archives]')
+  const importExport = archives?.closest('details')
+  if (importExport) {
+    const openArchives = () => {
+      if (!importExport.open) return
+      importExport.removeEventListener('toggle', openArchives)
+      createApp(CurationArchives, { requestToken: archives.dataset.requestToken }).mount(archives)
+    }
+    importExport.addEventListener('toggle', openArchives)
+    openArchives()
+  }
+
   for (const mount of document.querySelectorAll('[data-library-reading-activity]')) {
     createApp(ReadingCheckpoints, {
       state: JSON.parse(mount.dataset.libraryReadingActivity),

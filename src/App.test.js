@@ -195,7 +195,7 @@ describe('Library catalogue Vue app', () => {
     await vi.waitFor(() => expect(wrapper.get('select[name="format"]').findAll('option')).toHaveLength(3))
     expect(wrapper.text()).toContain('Initial first-paint item')
     expect(wrapper.text()).not.toContain('API item must not replace first paint')
-    expect(wrapper.get('.library-navigation-saved-collection').text()).toContain('12')
+    expect(wrapper.find('#library-saved-searches-heading').exists()).toBe(false)
     expect(global.fetch).toHaveBeenCalledTimes(1)
   })
 
@@ -239,16 +239,18 @@ describe('Library catalogue Vue app', () => {
   })
 
   it('does not display a pending saved collection count as zero', () => {
+    history.replaceState(null, '', '/apps/library/?lists=1&savedSearches=1')
     const wrapper = mount(App, { props: { state: {
       ...state,
+      surface: 'lists',
       savedCollections: [{ id: 9, name: 'Unread', filters: { workflowStatus: 'unread' }, count: null, countPending: true }],
     } } })
 
-    const collection = wrapper.get('.library-navigation-saved-collection')
+    const collection = wrapper.get('.library-saved-collection-link')
     expect(collection.text()).toContain('Unread')
     expect(collection.text()).not.toContain('0 items')
     expect(collection.text()).not.toContain('items')
-    const deleteAction = wrapper.get('.library-navigation-saved-collection-delete-action')
+    const deleteAction = wrapper.get('.library-saved-collection-card button[type=submit]')
     expect(deleteAction.attributes('aria-label')).toContain('Delete saved search')
   })
 
@@ -1192,7 +1194,7 @@ describe('Library catalogue Vue app', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('Filtered result'))
     expect(global.fetch).toHaveBeenCalledWith('/apps/library/catalogue?subject=photolab', expect.objectContaining({ credentials: 'same-origin' }))
     expect(wrapper.get('select[name="format"]').findAll('option').map((option) => option.text())).toEqual(['All formats', 'EPUB', 'PDF'])
-    expect(wrapper.get('.library-navigation-saved-collection').text()).toContain('12')
+    expect(wrapper.find('#library-saved-searches-heading').exists()).toBe(false)
   })
 
   it.each(['home', 'shelves'])('offers active filter resets on %s and navigates to the canonical catalogue', async (surface) => {
@@ -1288,7 +1290,7 @@ describe('Library catalogue Vue app', () => {
 
     const destinations = existingNavigationItems(wrapper)
     expect(destinations).toHaveLength(11)
-    expect(destinations.map((destination) => destination.props('name'))).toEqual(['Home', 'Continue reading', 'All publications', 'Favorites', 'Shelves', 'Saved searches', 'Authors', 'Lists', 'Extract metadata', 'Books needing review', 'Possible duplicates'])
+    expect(destinations.map((destination) => destination.props('name'))).toEqual(['Home', 'Continue reading', 'All publications', 'Favorites', 'Shelves', 'Authors', 'Lists', 'Saved searches', 'Extract metadata', 'Books needing review', 'Possible duplicates'])
     expect(destinations[0].props('href')).toBe(state.homeUrl)
     expect(destinations[2].props('href')).toBe(state.catalogueRootUrl)
     expect(destinations[2].props('active')).toBe(true)
@@ -1367,7 +1369,7 @@ describe('Library catalogue Vue app', () => {
     const destinations = existingNavigationItems(wrapper)
 
     expect(destinations.map((item) => item.props('name'))).toEqual([
-      'Home', 'Continue reading', 'All publications', 'Favorites', 'Shelves', 'Saved searches', 'Authors', 'Lists', 'Extract metadata', 'Books needing review (5)', 'Possible duplicates',
+      'Home', 'Continue reading', 'All publications', 'Favorites', 'Shelves', 'Authors', 'Lists', 'Saved searches', 'Extract metadata', 'Books needing review (5)', 'Possible duplicates',
     ])
     expect(wrapper.find('#library-catalogue-heading').text()).toBe('All publications')
     const navigation = wrapper.findComponent(NcAppNavigation)
@@ -1398,9 +1400,9 @@ describe('Library catalogue Vue app', () => {
       '/nc/index.php/apps/library/',
       '/nc/index.php/apps/library/?starred=1',
       '/nc/index.php/apps/library/?shelves=1',
-      '/nc/index.php/apps/library/#library-collections',
       '/nc/index.php/apps/library/?authors=1',
       '/nc/index.php/apps/library/?lists=1',
+      '/nc/index.php/apps/library/?lists=1&savedSearches=1',
       '/nc/index.php/apps/library/?infer=1',
       '/nc/index.php/apps/library/?scannerConflicts=1',
       '/nc/index.php/apps/library/?duplicates=1',
@@ -1427,9 +1429,9 @@ describe('Library catalogue Vue app', () => {
       '/nc/index.php/apps/library/',
       '/nc/index.php/apps/library/?starred=1',
       '/nc/index.php/apps/library/?shelves=1',
-      '/nc/index.php/apps/library/#library-collections',
       '/nc/index.php/apps/library/?authors=1',
       '/nc/index.php/apps/library/?lists=1',
+      '/nc/index.php/apps/library/?lists=1&savedSearches=1',
       '/nc/index.php/apps/library/?infer=1',
       '/nc/index.php/apps/library/?scannerConflicts=1',
       '/nc/index.php/apps/library/?duplicates=1',
@@ -1462,9 +1464,9 @@ describe('Library catalogue Vue app', () => {
       '/nc/index.php/apps/library/',
       '/nc/index.php/apps/library/?starred=1',
       '/nc/index.php/apps/library/?shelves=1',
-      '/nc/index.php/apps/library/#library-collections',
       '/nc/index.php/apps/library/?authors=1',
       '/nc/index.php/apps/library/?lists=1',
+      '/nc/index.php/apps/library/?lists=1&savedSearches=1',
       '/nc/index.php/apps/library/?infer=1',
       '/nc/index.php/apps/library/?scannerConflicts=1',
       '/nc/index.php/apps/library/?duplicates=1',

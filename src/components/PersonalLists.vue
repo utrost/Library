@@ -140,6 +140,7 @@ onMounted(async () => {
       <p v-if="detail.list.description && !editing" class="library-list-description" dir="auto">{{ detail.list.description }}</p>
       <div class="library-list-actions" v-if="!editing">
         <a class="button primary" :href="`${catalogueUrl}?addToList=${detail.list.id}`">{{ t('library', 'Add books from catalogue') }}</a>
+        <a v-if="detail.shareUrl" class="button secondary" :href="detail.shareUrl">{{ t('library', 'Share books from this list') }}</a>
         <button type="button" class="button secondary" :disabled="!canChange" @click="edit">{{ t('library', 'Edit list') }}</button>
         <button type="button" class="button secondary" :disabled="!canChange" @click="action({ action: 'delete' }, t('library', 'List deleted.'))">{{ t('library', 'Delete list') }}</button>
       </div>

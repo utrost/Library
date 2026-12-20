@@ -11,7 +11,6 @@ import { curationRequest } from '../curation-api.js'
 import { confirmAction } from '../confirm-action.js'
 import { readCurationContext, curationContextUrl } from '../curation-context.js'
 import { detailsUrlWithReturn } from '../details-return.js'
-import CurationArchives from './CurationArchives.vue'
 import CurationEntityPicker from './CurationEntityPicker.vue'
 import MetadataValuePicker from './MetadataValuePicker.vue'
 const props = defineProps({ requestToken: String, itemIds: { type: Array, default: () => [] }, subjectScope: { type: String, default: null }, scopeSummary: { type: Array, default: () => [] }, matchedCount: Number, lockedScope: Boolean, subjectDirectoryEdit: Object })
@@ -280,7 +279,7 @@ onMounted(() => { if (props.subjectDirectoryEdit) return; if (tab.value === 'job
       </template>
       <ul v-else><li v-for="row in jobs" :key="row.id"><button type="button" :disabled="busy" @click="loadJob(row.id)">{{ new Date(row.created_at * 1000).toLocaleString() }} · {{ statuses[row.status] }}</button></li></ul>
     </section>
-    <CurationArchives v-if="!editingSubjects" id="library-curation-archives" :request-token="requestToken" />
+    <a v-if="!editingSubjects" id="library-curation-archives" :href="generateUrl('/settings/user/library') + '#library-curation-archives'">{{ t('library', 'Open curation archives') }}</a>
   </main>
 </template>
 <style scoped>

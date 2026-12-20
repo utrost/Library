@@ -1,6 +1,9 @@
 OC.L10N.register(
     "library",
     {
+        "Group spellings and translations": "تجميع طرق الكتابة والترجمات",
+        "Share books from this list": "مشاركة كتب من هذه القائمة",
+        "Your collections": "مجموعاتك",
         "Author in given name–surname order": "المؤلف بترتيب الاسم الأول ثم اسم العائلة",
         "Surname initial (last word if unknown)": "الحرف الأول من اسم العائلة (أو من الكلمة الأخيرة إذا كان مجهولًا)",
         "Use as new convention": "استخدام كقاعدة جديدة",
@@ -1476,7 +1479,6 @@ OC.L10N.register(
         "Yes": "نعم",
         "Your draft": "مسودتك",
         "Your library": "مكتبتك",
-        "Your lists": "قوائمك",
         "Your marked publications and reference items.": "منشوراتك المميزة والمواد المرجعية.",
         "Your note for this book in this list": "ملاحظتك لهذا الكتاب في هذه القائمة",
         "Your private rating. Choose one to five stars, or clear it.": "تقييمك الخاص. اختر من نجمة إلى خمس نجوم أو امسح التقييم.",

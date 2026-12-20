@@ -178,8 +178,9 @@ test('a pinned collection opens live catalogue filters and can be unpinned from 
   const collections = page.locator('#library-collections')
   await collections.getByRole('textbox', { name: 'Search name' }).fill(name)
   await collections.getByRole('button', { name: 'Save', exact: true }).click()
-  await page.goto('/apps/library/?format=pdf#library-collections')
-  const collection = collections.getByRole('listitem').filter({ hasText: name })
+  await page.goto('/apps/library/?lists=1&savedSearches=1')
+  const savedSearches = page.getByRole('region', { name: 'Saved searches', exact: true })
+  const collection = savedSearches.getByRole('listitem').filter({ hasText: name })
   await collection.getByRole('button', { name: 'Pin to Home' }).click()
   await expect(collection.getByRole('button', { name: 'Unpin' })).toBeVisible()
   await page.goto('/apps/library/?home=1')
@@ -193,6 +194,11 @@ test('a pinned collection opens live catalogue filters and can be unpinned from 
   await page.reload()
   await expect(page.getByRole('button', { name: 'Customise Home' })).toBeVisible()
   await expect(pinned.getByRole('link', { name, exact: true })).toHaveCount(0)
+  await page.goto('/apps/library/?lists=1&savedSearches=1')
+  await collection.getByRole('button', { name: /Delete saved search/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click()
+  await expect(page).toHaveURL(/lists=1.*savedSearches=1/)
+  await expect(collection).toHaveCount(0)
 })
 
 test('catalogue selection spans pages and opens lookup with exactly the remaining books', { tag: '@dedicated-fixture' }, async ({ page }) => {
