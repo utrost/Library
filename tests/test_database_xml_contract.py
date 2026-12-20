@@ -217,8 +217,20 @@ EXPECTED_TABLES.update({
         'fields': {'job_id', 'item_id', 'status', 'target_key', 'stem_key', 'has_opf', 'payload'},
         'indexes': {'primary', 'lib_filing_next', 'lib_filing_names', 'lib_filing_item_jobs'},
     },
+    '*dbprefix*library_topic_nodes': {
+        'fields': {'id', 'user_id', 'caption', 'label_key', 'label'},
+        'indexes': {'lib_topic_node_pk', 'lib_topic_node_key', 'lib_topic_node_label'},
+    },
+    '*dbprefix*library_topic_links': {
+        'fields': {'user_id','parent_id','child_id'},
+        'indexes': {'lib_topic_edge_pk','lib_topic_parents'},
+    },
+    '*dbprefix*library_topic_decisions': {
+        'fields': {'user_id','proposal_key','decision','payload'},
+        'indexes': {'lib_topic_dec_pk'},
+    },
     '*dbprefix*library_subject_topics': {
-        'fields': {'user_id', 'links_json'},
+        'fields': {'user_id', 'links_json', 'indexed'},
         'indexes': {'library_subject_topics_pk'},
     },
     '*dbprefix*library_genre_tree': {

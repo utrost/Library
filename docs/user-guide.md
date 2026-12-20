@@ -1009,3 +1009,30 @@ To add or edit subjects from a results page, search first and open **Result acti
 Prepare a review of up to 5,000 publications. Check the before and after values and skip any rows you want to leave out before applying. Library records the edit in Change history and offers Undo for publications and files without later changes. Use **Sync metadata to files** to approve a separate write to supported publication files.
 
 A former Genres bookmark opens Subjects and provides a link to **Curation archives**. Saved genre filters still find their original assignments, including when a reader opens an older scoped shared link. To use Subjects for that collection, review the legacy filter, add your chosen subjects in bulk, and save a search using those subjects. Export a curation archive to retain the old genre assignments, hierarchy and saved collection definitions. Imported source genre metadata is available with the other file metadata.
+
+### Browse and curate subjects
+
+Open **Discover → Subjects**. Expand a top-level subject to follow its narrower topics. **Show publications** opens the distinct books in that branch and keeps your catalogue filters. A breadcrumb records the path you took. Broader subjects show the other paths into the same topic. In a shared library, counts cover accessible books checked so far. Use **Continue counting** when another page is available.
+
+Owners can open **Manage broader topics** and enter a narrower and broader subject. Leave the broader subject empty to create a standalone topic or change its display name. Enter the original subject label when changing the display name. The topic keeps its identity, relationships, and label-based links. A publication can reach Fiction through several branches and counts once. Recorded subject renames, merges and their Undo operate on the selected books. Use **Group spellings and translations** for equivalent labels. A grouping can collapse paths, and its preview in a subject draft shows the affected links.
+
+**Review a subject draft** opens an offline JSON file. This example starts a Fiction branch and an Art branch.
+
+```json
+{
+  "version": 1,
+  "proposals": [
+    {"kind":"broader","source":"Science fiction","target":"Fiction"},
+    {"kind":"broader","source":"Hard science fiction","target":"Science fiction"},
+    {"kind":"broader","source":"Romance","target":"Fiction"},
+    {"kind":"broader","source":"Science fiction romance","target":"Romance"},
+    {"kind":"broader","source":"Science fiction romance","target":"Science fiction"},
+    {"kind":"equivalent","source":"Sci-Fi","target":"Science fiction"},
+    {"kind":"broader","source":"Photography","target":"Art"},
+    {"kind":"broader","source":"Photographic composition","target":"Photography"},
+    {"kind":"review","source":"Bildkomposition","target":"Photographic composition"}
+  ]
+}
+```
+
+Preview the counts and sample titles, then approve or reject individual rows. Reopening the same draft restores your decisions and offers Undo. For an individual review, open the matching publications and edit each book where appropriate. **Mark reviewed** records that you have finished that review. The draft stays on your instance. A curation archive carries topic identities by label, display names and relationships to another library.

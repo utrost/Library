@@ -196,19 +196,17 @@ final class SharedCatalogue {
         $ownerLabels = [];
         foreach ($page['items'] as $item) {
             $owner = $item['shareOwner'];
-            $labels = $aliases = [];
+            $labels = $aliases = $edges = [];
             foreach ($item['subjects'] ?? [] as $subject) {
-                if (!isset($ownerLabels[$owner][$subject])) {
-                    $canonical = $topics->canonical($owner, $subject);
-                    $links = array_map(static fn(array $edge): array => ['parent' => $edge['child'], 'child' => $edge['parent']], $topics->graph($owner));
-                    $ownerLabels[$owner][$subject] = SubjectTopics::descendants($links, $canonical);
-                }
-                $labels += $ownerLabels[$owner][$subject];
+                $branch = $ownerLabels[$owner][$subject] ??= $topics->walk($owner, $subject, true);
+                $labels += $branch['labels'];
+                foreach ($branch['edges'] as $edge) $edges[json_encode($edge, JSON_THROW_ON_ERROR)] = $edge;
                 $aliases[$topics->canonical($owner, $subject)][] = $subject;
             }
-            $matches[] = ['id' => $item['id'], 'labels' => array_values($labels), 'aliases' => (object)$aliases];
+            $matches[] = ['id'=>$item['id'], 'labels'=>array_values($labels), 'aliases'=>(object)$aliases, 'edges'=>array_values($edges)];
         }
-        return ['matches' => $matches, 'nextCursor' => $page['nextCursor']];
+        return ['matches' => $matches, 'nextCursor' => $page['nextCursor'],
+            'grantScope' => hash('sha256',json_encode(array_keys($grants),JSON_THROW_ON_ERROR))];
     }
 
     private function anchor(array $row): array {

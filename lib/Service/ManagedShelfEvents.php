@@ -7,7 +7,7 @@ use OCP\IDBConnection;
 final class ManagedShelfEvents {
     public static function policy(IDBConnection $db,string $uid,int $item,bool $includeFiling=false): ?array {
         $eligible=$includeFiling ? "((r.sync_mode<>'legacy' AND f.extension IN ('epub','pdf','opf')) OR r.filing_rule<>0)" : "(r.sync_mode<>'legacy' AND f.extension IN ('epub','pdf','opf'))";
-        return $db->executeQuery("SELECT r.id,r.sync_mode,r.sync_epoch,r.filing_rule,r.filing_generation FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id JOIN *PREFIX*library_roots r ON r.id=f.root_id WHERE i.user_id=? AND i.id=? AND r.user_id=i.user_id AND r.enabled=1 AND $eligible",[$uid,$item])->fetchAssociative() ?: null;
+        return $db->executeQuery("SELECT r.id,r.sync_mode,r.sync_epoch,r.filing_rule,r.filing_generation FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id JOIN *PREFIX*library_roots r ON r.id=f.root_id WHERE i.user_id=? AND i.id=? AND r.user_id=i.user_id AND r.enabled=TRUE AND $eligible",[$uid,$item])->fetchAssociative() ?: null;
     }
 
     public static function edited(IDBConnection $db,string $uid,int $item,array $p,?array $before,array $after): void {
@@ -31,7 +31,7 @@ final class ManagedShelfEvents {
         $policy = $db->executeQuery(
             'SELECT r.id, r.sync_epoch, r.filing_generation, i.id AS item_id
              FROM *PREFIX*library_roots r JOIN *PREFIX*library_items i ON i.user_id=r.user_id
-             WHERE r.id=? AND r.user_id=? AND r.enabled=1 AND r.filing_rule<>0 AND i.library_file_id=?',
+             WHERE r.id=? AND r.user_id=? AND r.enabled=TRUE AND r.filing_rule<>0 AND i.library_file_id=?',
             [$root, $uid, $fileRow],
         )->fetchAssociative();
         if (!$policy) return;
