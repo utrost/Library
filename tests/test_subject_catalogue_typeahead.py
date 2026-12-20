@@ -52,7 +52,7 @@ def test_vue_subject_filter_is_an_exact_match_typeahead_not_a_select():
     assert 'name="subjectSearch"' in app
     assert 'name="subject"' in app
     assert 'select v-model="activeFilters.subject" name="subject"' not in app
-    assert "Exact subject matches only" in app
+    assert "Includes narrower subjects" in app
     assert "Search subjects" in app
     assert "Apply filters" in app
     assert "subjectSuggestionsUrl" in app

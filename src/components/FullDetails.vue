@@ -29,6 +29,7 @@ import { curationRequest } from '../curation-api.js'
 import ReadingCheckpoints from './ReadingCheckpoints.vue'
 import { readCurationContext } from '../curation-context.js'
 import BookFileStatus from './BookFileStatus.vue'
+import { subjectTopicUrl } from '../subject-filters.js'
 import { bookDetailsUrl, detailsReturnContext } from '../details-return.js'
 import { bookNeighbors } from '../details-neighbors.js'
 import { confirmAction } from '../confirm-action.js'
@@ -44,6 +45,7 @@ async function toggleLookup() {
 const ocrCopyRevision=ref(0)
 const props = defineProps({
   openNeighbor: Function,
+  subjectDirectoryUrl: String,
   cataloguePages: Map,
   itemId: { type: String, required: true },
   shareGrant: { type: Number, default: 0 },
@@ -172,6 +174,11 @@ const originParams = new URL(returnContext.value.url, window.location.origin).se
 const editingDetails = ref(!shared.value && (originParams.get('curation') === '1' || new URLSearchParams(window.location.search).get('edit') === '1'))
 const titleFinding = computed(() => reviewPdfTitle(item.value))
 const expandedSubjects = ref(false)
+const pathsOpen = ref(false)
+const subjectPaths = computed(() => context.value?.subjectPaths || item.value?.subjectPaths || [])
+function topicUrl(label) {
+  return subjectTopicUrl(props.subjectDirectoryUrl || props.catalogueUrl, label, props.shareGrant)
+}
 const requestedList = new URLSearchParams(location.search).has('addToList')
 const listsOpened = ref(requestedList)
 const subjects = computed(() => {
@@ -655,7 +662,7 @@ async function load({ silent = false } = {}) {
   error.value = ''
   try {
     if (shared.value) {
-      const url = generateUrl('/apps/library/shares/{grant}/books/{id}/details', { grant: props.shareGrant, id: itemId.value })
+      const url = generateUrl('/apps/library/shares/{grant}/books/{id}/details', { grant: props.shareGrant, id: itemId.value }) + '?subjectPaths=1'
       const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store' })
       if (!response.ok) {
         item.value = null
@@ -965,6 +972,19 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
             <button v-if="subjects.length > 3" type="button" :aria-expanded="expandedSubjects" @click="expandedSubjects = !expandedSubjects">{{ expandedSubjects ? t('library', 'Show less') : t('library', 'Show all ({count})', { count: subjects.length }) }}</button>
           </div>
 
+          <div v-if="!editingDetails && subjectPaths.length" class="library-subject-paths">
+            <button type="button" class="button secondary" :aria-expanded="pathsOpen" aria-controls="library-book-subject-paths" @click="pathsOpen = !pathsOpen">{{ t('library', 'Subject paths') }}</button>
+            <div v-if="pathsOpen" id="library-book-subject-paths">
+            <ul v-for="group in subjectPaths" :key="group.subject" :aria-label="group.subject">
+              <li v-for="path in group.paths" :key="JSON.stringify(path.map(step => step.label))">
+                <template v-for="(step, index) in path" :key="step.label">
+                  <span v-if="index" aria-hidden="true"> → </span><a :href="topicUrl(step.label)"><bdi>{{ step.caption }}</bdi></a>
+                </template>
+              </li>
+              <li v-if="group.more"><a :href="topicUrl(group.subject)">{{ t('library', 'Browse topic {subject}', { subject: group.subject }) }}</a></li>
+            </ul>
+            </div>
+          </div>
           <div v-if="!editingDetails && reviewList(item.classifications).length" class="library-full-details-chips">
             <strong>{{ t('library', 'Classifications') }}</strong>
             <a v-for="classification in reviewList(item.classifications)" :key="classification" :href="browse({ classification })" class="library-full-details-chip">{{ classification }}</a>
@@ -1115,7 +1135,9 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
               </details>
               <EntityPicker v-model="draft.publisher" :label="t('library', 'Publisher')" :search="searchPublishers" :disabled="busy" @choose="draft.publisher = $event.label" />
               <MetadataValuePicker v-model="draft.language" kind="language" :disabled="busy" />
-              <MetadataValuePicker v-model="draft.subjects" kind="subject" :disabled="busy" />
+              <div><MetadataValuePicker v-model="draft.subjects" kind="subject" :disabled="busy" />
+                <small>{{ t('library', 'Assign subjects directly here. When subjects sync to a file, Library also writes their broader topics.') }}</small>
+              </div>
               <ClassificationPicker v-model="draft.classifications" :request-token="requestToken" :disabled="busy" />
               <StarRating :model-value="draft.personalRating" :disabled="busy" @update:model-value="draft.personalRating = $event" />
               <label class="library-full-details-wide">{{ t('library', 'Description') }}<textarea v-model="draft.description" rows="8"></textarea></label>
@@ -1185,6 +1207,8 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
 </template>
 
 <style scoped>
+.library-subject-paths a { text-decoration: underline; }
+.library-subject-paths li { overflow-wrap: anywhere; }
 .library-full-details { box-sizing: border-box; container-type: inline-size; max-width: 1280px; margin: 0 auto; padding: 24px; }
 .library-full-details-back { display: inline-block; margin-bottom: 20px; }
 .library-full-details-error { color: var(--color-error-text, var(--color-error)); }

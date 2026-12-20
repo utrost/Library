@@ -44,6 +44,7 @@ final class ItemPageController extends Controller {
         private ?\OCA\Library\Service\BookAccessService $bookAccess = null,
         private ?\OCA\Library\Service\ComicVineReference $comicVine = null,
         private ?\OCP\IDBConnection $syncDb = null,
+        private ?\OCA\Library\Service\SubjectTopics $subjectTopics = null,
     ) {
         parent::__construct($appName, $request);
     }
@@ -133,6 +134,7 @@ final class ItemPageController extends Controller {
                     'settings' => $this->urlGenerator->linkToRoute('settings.PersonalSettings.index', ['section' => 'library']) . '#library-comicvine-key']
                 : null,
             'fileWrites' => $fileWrites,
+            'subjectPaths' => $this->subjectTopics?->bookPaths($user->getUID(), $item['subjects'] ?? []) ?? [],
             'tags' => $currentTags,
             'tagSuggestions' => $this->unassignedTagSuggestions($this->fileTagService->visibleAssignableTagNames(), $currentTags),
             'comments' => $comments[$fileId] ?? ['count' => 0, 'recent' => []],

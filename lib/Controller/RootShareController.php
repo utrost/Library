@@ -316,7 +316,7 @@ final class RootShareController extends Controller {
     #[NoCSRFRequired]
     public function details(int $grantId, int $itemId): JSONResponse {
         $uid = $this->session->getUser()?->getUID() ?? '';
-        $item = $this->catalogue?->detail($uid, $grantId, $itemId);
+        $item = $this->catalogue?->detail($uid, $grantId, $itemId, $this->request->getParam('subjectPaths') === '1');
         return new JSONResponse($item === null ? [] : ['item' => $item], $item === null ? 404 : 200,
             ['Cache-Control' => 'private, no-store']);
     }
