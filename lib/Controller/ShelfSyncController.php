@@ -9,15 +9,38 @@ use OCP\AppFramework\Http\Attribute\{NoAdminRequired,NoCSRFRequired};
 use OCP\{IRequest,IURLGenerator,IUserSession};
 
 final class ShelfSyncController extends Controller {
-    public function __construct(string $appName,IRequest $request,private IUserSession $session,private IURLGenerator $urls,private ManagedShelfSync $sync, private \OCA\Library\Service\ShelfRelink $relink) { parent::__construct($appName,$request); }
+    public function __construct(string $appName,IRequest $request,private IUserSession $session,private IURLGenerator $urls,private ManagedShelfSync $sync, private \OCA\Library\Service\ShelfRelink $relink,
+        private \OCA\Library\Service\DirectDiskScan $disk, private \OCA\Library\Service\RootService $roots,
+        private \OCP\Files\IRootFolder $files, private \OCP\IGroupManager $groups,
+        private \OCP\Lock\ILockingProvider $locks, private \OCA\Library\Service\ScanJobService $scans,
+        private \OCP\BackgroundJob\IJobList $jobs) { parent::__construct($appName,$request); }
+
+    private function diskPath(string $uid, int $root): ?string {
+        $shelf = $this->roots->findRoot($uid, $root);
+        if (!$shelf || !$shelf['enabled']) return null;
+        try {
+            $home = $this->files->getUserFolder($uid);
+            $path = trim($shelf['path'], '/');
+            $node = $path === '' ? $home : $home->get($path);
+            return $node instanceof \OCP\Files\Folder && $this->disk->supports($node) ? $shelf['path'] : null;
+        } catch (\OCP\Files\NotFoundException|\OCP\Files\NotPermittedException|\OCP\Files\StorageNotAvailableException) {
+            return null;
+        }
+    }
 
     #[NoAdminRequired]
     #[NoCSRFRequired]
-    public function index(int $root,string $filter='attention',int $after=0): TemplateResponse {
+    public function index(int $root,string $filter='attention',int $after=0,int $queued=0): TemplateResponse {
         $uid=$this->session->getUser()?->getUID();
         try {
             if (!$uid) throw new \OutOfBoundsException();
             $data=$this->sync->status($uid,$root,$filter,max(0,$after));
+            $job=$queued>0 ? $this->scans->getJob($uid,$queued) : null;
+            $data['diskJob']=$job && (int)$job['rootId']===$root && $job['scopeType']==='folder' ? $job : null;
+            $data['diskAvailable'] = $this->diskPath($uid,$root) !== null;
+            $data['diskAdmin'] = $this->groups->isAdmin($uid);
+            $data['diskEnabled'] = in_array($root,$this->disk->rootIds(),true);
+            $data['diskRefresh'] = $this->disk->lastRefresh($root);
             $data+=['requestToken'=>\OCP\Util::callRegister(),'filter'=>$filter,'after'=>$after,'action'=>$this->urls->linkToRoute('library.shelfsync.update', ['root'=>$root]),
                 'url'=>$this->urls->linkToRoute('library.shelfsync.index',['root'=>$root]), 'catalogue'=>$this->urls->linkToRoute('library.page.index')];
             return new TemplateResponse('library','shelf-sync',$data);
@@ -31,14 +54,32 @@ final class ShelfSyncController extends Controller {
     }
 
     #[NoAdminRequired]
-    public function update(int $root,string $action,string $mode='',string $layout='',int $item=0,string $field='',string $choice='',string $token='',string $filter='attention',int $after=0,string $path='',int $generation=0): TemplateResponse|RedirectResponse {
+    public function update(int $root,string $action,string $mode='',string $layout='',int $item=0,string $field='',string $choice='',string $token='',string $filter='attention',int $after=0,string $path='',int $generation=0,array $rows=[]): TemplateResponse|RedirectResponse {
         $uid=$this->session->getUser()?->getUID();
         if (!$uid) return $this->error(404);
         try {
             if ($action==='configure') $this->sync->configure($uid,$root,$mode,$layout);
+            elseif ($action==='disk-configure' || $action==='disk-scan') {
+                if ($action==='disk-configure' && !$this->groups->isAdmin($uid)) return $this->error(403);
+                $diskPath = $this->diskPath($uid,$root);
+                if ($diskPath === null) return $this->error(404);
+                if ($action==='disk-configure') $this->disk->configure($root,$choice==='enabled',$this->locks);
+                else {
+                    $job=$this->scans->queueFolder($uid,$root,$diskPath);
+                    $this->jobs->add(\OCA\Library\BackgroundJob\ScanJob::class,['userId'=>$uid,'jobId'=>$job['id']]);
+                    return new RedirectResponse($this->urls->linkToRoute('library.shelfsync.index',['root'=>$root,'queued'=>$job['id'],'filter'=>$filter,'after'=>$after]));
+                }
+            }
             elseif ($action==='inspect-source') {
                 $preview=$this->relink->preview($uid,$root,$item,$path);
                 return new TemplateResponse('library','shelf-relink',['preview'=>$preview,'requestToken'=>\OCP\Util::callRegister(),
+                    'action'=>$this->urls->linkToRoute('library.shelfsync.update',['root'=>$root]),'filter'=>$filter,'after'=>$after]);
+            }
+            elseif (in_array($action,['find-moves','relink-moves'],true)) {
+                if (!$this->roots->findRoot($uid,$root)) return $this->error(404);
+                $result=$this->relink->batch($uid,$root,$rows,$action==='relink-moves');
+                return new TemplateResponse('library','shelf-moved-books',$result+['done'=>$action==='relink-moves',
+                    'requestToken'=>\OCP\Util::callRegister(),'url'=>$this->urls->linkToRoute('library.shelfsync.index',['root'=>$root,'filter'=>$filter,'after'=>$after]),
                     'action'=>$this->urls->linkToRoute('library.shelfsync.update',['root'=>$root]),'filter'=>$filter,'after'=>$after]);
             }
             elseif ($action==='relink') $this->relink->apply($uid,$root,$item,$path,$token);

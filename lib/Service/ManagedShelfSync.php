@@ -54,7 +54,7 @@ final class ManagedShelfSync {
     }
 
     private function row(string $uid,int $item): array {
-        return $this->db->executeQuery('SELECT s.*,i.title,f.cached_path,f.file_id,f.id AS source_row,f.extension,f.scan_status FROM *PREFIX*library_shelf_sync s JOIN *PREFIX*library_items i ON i.id=s.item_id AND i.user_id=s.user_id JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.root_id=s.root_id AND f.user_id=s.user_id JOIN *PREFIX*library_roots r ON r.id=s.root_id AND r.user_id=s.user_id AND r.sync_epoch=s.epoch WHERE s.user_id=? AND s.item_id=?',[$uid,$item])->fetchAssociative() ?: throw new \OutOfBoundsException('book_unavailable');
+        return $this->db->executeQuery('SELECT s.*,i.title,f.cached_path,f.file_id,f.id AS source_row,f.extension,f.scan_status,f.local_revision FROM *PREFIX*library_shelf_sync s JOIN *PREFIX*library_items i ON i.id=s.item_id AND i.user_id=s.user_id JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.root_id=s.root_id AND f.user_id=s.user_id JOIN *PREFIX*library_roots r ON r.id=s.root_id AND r.user_id=s.user_id AND r.sync_epoch=s.epoch WHERE s.user_id=? AND s.item_id=?',[$uid,$item])->fetchAssociative() ?: throw new \OutOfBoundsException('book_unavailable');
     }
 
     public function status(string $uid,int $root,string $filter='attention',int $after=0): array {
@@ -274,6 +274,7 @@ final class ManagedShelfSync {
             $revision=$this->metadata->metadataInputFingerprint($node,$root);
             if (!$revision) throw new \DomainException('source_unavailable');
         }
+        $item=ShelfFieldMerge::catalogue($item);
         $pdf=strtolower(pathinfo($node->getName(),PATHINFO_EXTENSION))==='pdf';
         $meta=$pdf ? \OCA\Library\Metadata\DocumentReader::pdf($node,true) : $this->metadata->extract($node);
         if (!$meta || isset($meta['error']) || (!$pdf && $this->metadata->getLastError()!==null)) throw new \DomainException('metadata_unreadable');
@@ -298,13 +299,14 @@ final class ManagedShelfSync {
             if ($s) $f=$s;
             $variants=$divergent ? ['embedded'=>ShelfFieldMerge::values($field,$meta[$field])] : [];
             $variants+=$meta['_ambiguous'][$field] ?? [];
+            if (isset($other['_ambiguous'][$field])) $variants['sidecarVariants']=$other['_ambiguous'][$field];
             $token=$this->fieldToken($row,$field,$c,$f,$variants);
             [$choice,$expected]=$e['decisions'][$field] ?? [null,null];
             $choice=$expected===$token ? $choice : null;
             $action=ShelfFieldMerge::decide($previous[$field] ?? null,$c,$f,$p['sync_mode'],$choice);
             if ($choice===null && ($localOnly[$field] ?? null)===$c && in_array($action,['write','initial'],true)) $action='keep';
             if ($divergent && $action!=='keep') $action='sidecar_disagrees';
-            if (isset($meta['_ambiguous'][$field]) && $action!=='keep') $action='pdf_sources_disagree';
+            if ((isset($meta['_ambiguous'][$field]) || isset($other['_ambiguous'][$field])) && $action!=='keep') $action=$pdf && !isset($other['_ambiguous'][$field]) ? 'pdf_sources_disagree' : 'source_values_disagree';
             if ($action==='import' && $f===[] && $field==='title') $action='required_title';
             if ($action==='write' && $field==='authors' && $c!==array_column($item['canonicalAuthors'] ?? [],'name')) $action='credit_identity_changed';
             $pair=['catalogue'=>$c,'file'=>$f,'state'=>$action];
@@ -315,7 +317,7 @@ final class ManagedShelfSync {
             } elseif ($action==='import') {
                 $imports[$field]=match($field) {
                     'identifiers'=>$s ? $other[$field] : ($meta[$field] ?? []),
-                    'authors','subjects','classifications'=>$f,
+                    'authors','subjects','classifications','genres'=>$f,
                     'language'=>implode('; ',$f),
                     default=>$f[0] ?? '',
                 };
@@ -325,6 +327,7 @@ final class ManagedShelfSync {
                 $issues[$field]=$pair+['token'=>$token];
                 if ($divergent) $issues[$field]['embedded']=ShelfFieldMerge::values($field,$meta[$field]);
                 if (isset($meta['_ambiguous'][$field])) $issues[$field]+=$meta['_ambiguous'][$field];
+                if (isset($other['_ambiguous'][$field])) $issues[$field]['sidecar']=$other['_ambiguous'][$field]['embedded'] ?? [];
             }
         }
         $e['issues']=$issues;
@@ -333,7 +336,22 @@ final class ManagedShelfSync {
             $beforeImport=$e;
             $this->db->beginTransaction();
             try {
-                $item=$this->items->updateItem($uid,$id,$imports,$item['metadataRevision'],null,null,'scan') ?? throw new \DomainException('metadata_changed');
+                $links=$this->importLinks($uid,$id,$item,$imports);
+                $fields=$imports;
+                if (isset($fields['genres'])) {
+                    $fields['genre']=$fields['genres'][0] ?? '';
+                    unset($fields['genres']);
+                }
+                $item=$this->items->updateItem($uid,$id,$fields,$item['metadataRevision'],$links,null,'scan') ?? throw new \DomainException('metadata_changed');
+                if (array_intersect(['series','seriesNumber'],array_keys($imports))) {
+                    if ($links!==null && $links['series']!==null) {
+                        $this->db->executeStatement('UPDATE *PREFIX*library_item_series SET source_name=?,source_number=? WHERE user_id=? AND item_id=? AND slot=0 AND series_id=?',
+                            [(string)($item['series'] ?? ''),$item['seriesNumber'] ?? null,$uid,$id,$links['series']]);
+                    }
+                    \OCP\Server::get(SeriesStorageService::class)->synchronize($uid,$id);
+                    $item=$this->items->findItem($uid,$id);
+                }
+                $item=ShelfFieldMerge::catalogue($item);
                 foreach ($imports as $field=>$_) {
                     $v=ShelfFieldMerge::values($field,$item[$field] ?? null);
                     $e['base'][$field]=['catalogue'=>$v,'file'=>ShelfFieldMerge::values($field,$other[$field] ?? $meta[$field] ?? null),'state'=>'agree'];
@@ -370,11 +388,46 @@ final class ManagedShelfSync {
                 $e['issues'][$field]=array_replace($pair,['state'=>$this->reason($error),'token'=>$this->fieldToken($row,$field,$pair['catalogue'],$pair['file'])]);
             }
         }
+        // A metadata write can replace the source. Its previous Files node still describes the old size and ETag.
+        if ($completed) $node=$this->source($uid,$p,$row);
+        if ($node->getSize()<=FileSyncDocuments::PDF_LIMIT && ($revision!==($e['revision'] ?? null) || empty($e['contentSha256'])
+            || ($e['digestLocalRevision'] ?? null)!==$row['local_revision'])) {
+            $digest=ShelfRelink::digest($node);
+            $this->checkRevision($uid,$p,$row,$revision);
+            $e['contentSha256']=$digest;
+            $e['digestEtag']=$node->getEtag();
+            $e['digestLocalRevision']=$row['local_revision'];
+        }
         $this->location($uid,$id,$p,$row,$item,$e,$effects,array_merge(array_keys($imports),$completed));
         $e['revision']=$revision;
         $e['storage']=hash('sha256',$node->getStorage()->getId());
         $e['fileId']=(int)$row['file_id'];
         $e['path']=$row['cached_path'];
+    }
+
+    private function importLinks(string $uid,int $id,array $item,array $imports): ?array {
+        if (!array_intersect(['genres','series','seriesNumber'],array_keys($imports))) return null;
+        ItemWriteLock::lock($this->db,$uid,$id);
+        $authors=array_column($item['canonicalAuthors'] ?? [],'id');
+        $series=$item['canonicalSeries'][0] ?? [];
+        $genres=array_column($item['canonicalGenres'] ?? [],'id');
+        $links=['authors'=>$authors,'beforeAuthors'=>$authors,'series'=>$series['id'] ?? null,'beforeSeries'=>$series['id'] ?? null,
+            'part'=>(string)($series['part'] ?? ''),'beforePart'=>(string)($series['part'] ?? ''),'beforeGenres'=>$genres,'genres'=>$genres];
+        if (isset($imports['genres'])) {
+            $links['genres']=[];
+            $service=\OCP\Server::get(GenreService::class);
+            foreach ($imports['genres'] as $name) $links['genres'][]=(int)$service->create($uid,$name)['id'];
+            $links['genres']=array_values(array_unique($links['genres']));
+        }
+        if (array_key_exists('series',$imports) || array_key_exists('seriesNumber',$imports)) {
+            // Pending scanner assignments are built by the series indexer from the scalar fields.
+            if ($item['seriesSyncStatus']===SeriesStorageService::SYNCED) {
+                $name=$imports['series'] ?? $item['series'] ?? '';
+                $links['series']=$name==='' ? null : \OCP\Server::get(SeriesStorageService::class)->resolveReviewedName($uid,$name);
+                $links['part']=$links['series']===null ? '' : (string)($imports['seriesNumber'] ?? $item['seriesNumber'] ?? '');
+            } elseif (!isset($imports['genres'])) return null;
+        }
+        return $links;
     }
 
     private function checkpoint(string $uid,int $id,array $row,array $e,int $writes=0,int $imports=0): void {
@@ -402,7 +455,7 @@ final class ManagedShelfSync {
 
     private function layoutFields(string $uid,array $p,array $row): array {
         if ($rule=$p['convention']) {
-            $map=['author'=>'authors','author_sort'=>'authors','author_surname_initial'=>'authors','year'=>'publicationDate','subject'=>'subjects','dewey'=>'classifications','lcc'=>'classifications','series_number'=>'seriesNumber'];
+            $map=['author'=>'authors','author_sort'=>'authors','author_surname_initial'=>'authors','year'=>'publicationDate','subject'=>'subjects','genre'=>'genres','dewey'=>'classifications','lcc'=>'classifications','series_number'=>'seriesNumber'];
             return array_map(static fn($tag)=>$map[$tag] ?? $tag,FilingConvention::tags($rule['definition']));
         }
         return $p['sync_layout']==='current-shelf' ? $this->filenames->dependencies($uid,(int)$p['id'],dirname($row['cached_path'])) : ['title','authors','publicationDate'];
@@ -410,6 +463,7 @@ final class ManagedShelfSync {
 
     private function location(string $uid,int $id,array $p,array $row,array $item,array &$e,array &$effects,array $changed): void {
         $path=$row['cached_path'];
+        $explicit=!empty($e['explicitLayout']);
         $e['layoutOutcome']='pending';
         if ($rule=$p['convention']) {
             $tags=array_flip(FilingConvention::tags($rule['definition']));
@@ -442,6 +496,14 @@ final class ManagedShelfSync {
         if ($p['sync_layout']==='keep' || empty($e['filingNeeded']) || !empty($e['custom']) || !empty($e['job'])
             || array_intersect($layoutFields,array_keys($e['issues'] ?? []))) return;
         if (!$this->writable($uid,$p)) { $e['error']='read_only'; return; }
+        // Keep a newly discovered matching file eligible until its owner can recover the original record.
+        if ($p['convention'] && !$explicit && (!$row['last_ok'] || !empty($e['awaitingRelink']))
+            && !empty($e['contentSha256']) && \OCP\Server::get(ShelfRelink::class)->hasMissingCopy($uid,$item,$e['contentSha256'])) {
+            $e['awaitingRelink']=true;
+            $e['error']='possible_relink';
+            return;
+        }
+        unset($e['awaitingRelink']);
         if ($rule && $p['sync_mode']==='legacy') {
             $writer=\OCP\Server::get(FileSyncRuns::class)->latestForBook($uid,$id);
             if ($writer && in_array($writer['status'],['pending','queued','ready','paused'],true)) {

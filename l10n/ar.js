@@ -1,6 +1,17 @@
 OC.L10N.register(
     "library",
     {
+        "A missing book matches this file. Relink it from the original shelf or choose Use shelf layout.": "يطابق هذا الملف كتابًا مفقودًا. أعد ربطه من الرف الأصلي أو اختر استخدام ترتيب الرف.",
+        "Direct disk changes": "تغييرات القرص المباشرة",
+        "Detect changes made directly on disk": "اكتشاف التغييرات التي تُجرى مباشرةً على القرص",
+        "Last disk refresh": "آخر تحديث من القرص",
+        "Never": "أبدًا",
+        "Scan now": "افحص الآن",
+        "Find moved books on this page": "ابحث عن الكتب المنقولة في هذه الصفحة",
+        "Moved books": "الكتب المنقولة",
+        "Unresolved": "غير محسوم",
+        "Relinked": "أُعيد ربطها",
+        "Relink selected books": "أعد ربط الكتب المحددة",
         "Catalogue only": "الفهرس فقط",
         "Filing": "تنظيم الملفات",
         "Catalogue": "الفهرس",
