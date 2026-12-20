@@ -225,6 +225,10 @@ final class WriteBackService {
                 }
                 if (!$restore && isset($p['sync'])) {
                     $current=$this->access->require($uid,(int)$job['item_id']);
+                    if (!empty($p['managed'])) {
+                        $current=ShelfFieldMerge::catalogue($current);
+                        $current['_managedShelf']=true;
+                    }
                     if ($current['metadataRevision']!==$p['revision'] ||
                         array_intersect_key($this->writer->proposed($current),$p['values'])!==$p['values']) throw new MetadataConflictException('metadata_changed');
                     $this->writableFile($uid,$p['fileId']);

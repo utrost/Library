@@ -21,6 +21,10 @@ final class FileSyncDocuments {
 
     private function layout(string $uid,int $id,bool $subjectOnly=false,bool $primaryOnly=false,bool $managed=false): array {
         $item=$this->access->require($uid,$id);
+        if ($managed) {
+            $item=ShelfFieldMerge::catalogue($item);
+            $item['_managedShelf']=true;
+        }
         $book=$this->writer->writableFile($uid,(int)$item['fileId']);
         $format=strtolower(pathinfo($book->getName(),PATHINFO_EXTENSION));
         if ($managed && $format==='opf') {
@@ -250,7 +254,7 @@ final class FileSyncDocuments {
             $part['operation'] = $operation->value;
             if ($receipt!==null) {
                 if ($review['before']!==$expected['review']['before'] || $review['after']!==$expected['review']['after']) throw new \DomainException('review_changed');
-                $this->writer->retainSync($uid,$id,$receipt,['sync'=>true,'syncRun'=>$run,'catalogueEventId'=>$expected['catalogueEventId'] ?? null,'limit'=>$limit,'primaryId'=>(int)$item['fileId'],
+                $this->writer->retainSync($uid,$id,$receipt,['sync'=>true,'managed'=>!empty($item['_managedShelf']),'syncRun'=>$run,'catalogueEventId'=>$expected['catalogueEventId'] ?? null,'limit'=>$limit,'primaryId'=>(int)$item['fileId'],
                     'fileId'=>$part['fileId'],'path'=>$part['path'],'conversionPath'=>$targetPath ?? null,'operation'=>$operation->value,'etag'=>$etag,'name'=>$part['name'],'sourceBytes'=>$size,
                     'values'=>$values,'sourceHash'=>$hash,'targetHash'=>hash_file('sha256',$target),'review'=>$review,'revision'=>$item['metadataRevision'],
                     'confirmUntil'=>time()+604800],$source,$target,$this->budget());

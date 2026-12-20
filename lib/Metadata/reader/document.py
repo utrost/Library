@@ -468,6 +468,9 @@ def normalized(record, package=None):
             "date": "publicationDate",
         }.get(local, local)
         key = {
+            "{http://calibre-ebook.com/xmp-namespace}series": "series",
+            "{http://calibre-ebook.com/xmp-namespace}series_index": "seriesNumber",
+            "{https://github.com/utrost/Library/ns/metadata/1/}subtitle": "subtitle",
             "{http://prismstandard.org/namespaces/basic/2.0/}number": "printedIssue",
             "{http://prismstandard.org/namespaces/basic/2.0/}publicationName": "publication",
             "{https://github.com/utrost/Library/ns/metadata/1/}coverDateLabel": "coverDateLabel",
@@ -527,7 +530,7 @@ def catalogue(record):
         "publisher",
         "publicationDate",
         "language",
-        "description", "printedIssue", "publication", "coverDateLabel", "coverDateEnd", "seriesNumber",
+        "description", "series", "printedIssue", "publication", "coverDateLabel", "coverDateEnd", "seriesNumber",
     )
     output = {key: normal[key][0]["value"] for key in simple if normal.get(key)}
     for key in ("authors", "subjects", "classifications"):
@@ -594,7 +597,12 @@ def catalogue(record):
             ids = output.setdefault("identifiers", [])
             if not any(i["scheme"]==scheme and i["displayValue"]==code for i in ids):
                 ids.append({"scheme":scheme,"displayValue":code,"userEdited":False})
+    if normal.get("subtitle"):
+        explicit = [row["value"] for row in record["occurrences"] if row["field"] == "{https://github.com/utrost/Library/ns/metadata/1/}subtitle" and isinstance(row["value"], str)]
+        if explicit:
+            output["subtitle"] = explicit[0]
     if normal.get("genres"):
+        output["genres"] = [row["value"] for row in normal["genres"]]
         output["genre"] = normal["genres"][0]["value"]
     return output
 
@@ -664,6 +672,12 @@ def main():
                     dc_values = props.get("{" + DC + "}" + name, [])
                     if info_values and dc_values and info_values != dc_values:
                         ambiguous[key] = {"info": info_values, "xmp": dc_values}
+                calibre_index = props.get("{http://calibre-ebook.com/xmp-namespace}series_index", [])
+                local_index = props.get("{https://github.com/utrost/Library/ns/metadata/1/}collectionPosition", [])
+                if calibre_index and local_index and calibre_index != local_index:
+                    ambiguous["seriesNumber"] = {"xmp": calibre_index + local_index}
+                if result.get("subtitle") == result.get("description") and not props.get("{https://github.com/utrost/Library/ns/metadata/1/}subtitle"):
+                    result.pop("subtitle", None)
                 result["_ambiguous"] = ambiguous
         else:
             with path.open("rb") as stream:

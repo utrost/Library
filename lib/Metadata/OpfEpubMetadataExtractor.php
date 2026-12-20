@@ -179,8 +179,29 @@ public function parseOpfMetadata(string $opfXml, string $source): array {
                 if (is_string($code) && trim($code) !== '') $metadata['classifications'][] = $scheme . ': ' . trim($code);
             }
         }
+        foreach (is_array($data['genre'] ?? null) ? $data['genre'] : [] as $genre) {
+            if (is_string($genre) && trim($genre)!=='') $metadata['genres'][]=trim($genre);
+        }
         if (is_string($data['genre'][0] ?? null) && trim($data['genre'][0]) !== '') $metadata['genre'] = trim($data['genre'][0]);
     }
+
+    $xml->registerXPathNamespace('dc', 'http://purl.org/dc/elements/1.1/');
+    $subtitles=[]; $subtitleIds=[];
+    foreach ($xml->xpath('/pkg:package/pkg:metadata/pkg:meta[@property="title-type"]') ?: [] as $type) {
+        if (trim((string)$type)!=='subtitle') continue;
+        $ref=(string)$type['refines'];
+        if (!str_starts_with($ref,'#') || strlen($ref)<2) continue;
+        foreach ($dc->title as $part) if ($ref==='#'.(string)$part['id']) {
+            $subtitles[]=trim((string)$part);
+            $subtitleIds[substr($ref,1)]=true;
+        }
+    }
+    foreach ($xml->xpath('/pkg:package/pkg:metadata/pkg:meta[@name="calibre:subtitle" or @property="calibre:subtitle"]') ?: [] as $part) $subtitles[]=trim((string)($part['content'] ?? $part));
+    if ($subtitleIds) foreach ($dc->title as $part) {
+        if (!isset($subtitleIds[(string)$part['id']])) { $metadata['title']=trim((string)$part); break; }
+    }
+    if ($subtitles) $metadata['subtitle']=$subtitles[0];
+    if (count(array_unique($subtitles))>1) $metadata['_ambiguous']['subtitle']=['embedded'=>$subtitles];
 
     $description = $this->firstXmlValue($dc->description ?? null);
     if ($description !== null) {
@@ -195,7 +216,7 @@ public function parseOpfMetadata(string $opfXml, string $source): array {
         $metadata['subjects'] = $subjects;
     }
 
-    $series = $this->extractSeries($xml);
+    $series = $this->extractSeries($xml,$metadata);
     if ($series !== null) {
         $metadata['publication'] = $series['name'];
         $metadata['series'] = $series['name'];
@@ -267,9 +288,10 @@ private function extractIdentifiers(mixed $nodes, string $source): array {
 }
 
 /** @return array{name:string, number:?string}|null */
-private function extractSeries(\SimpleXMLElement $xml): ?array {
+private function extractSeries(\SimpleXMLElement $xml, array &$metadata): ?array {
     $calibreSeries = null;
     $calibreNumber = null;
+    $variants=['series'=>[],'seriesNumber'=>[]];
     $opf3Collections = [];
     $opf3SeriesIds = [];
     $opf3Positions = [];
@@ -287,8 +309,10 @@ private function extractSeries(\SimpleXMLElement $xml): ?array {
 
         if ($name === 'calibre:series' || $property === 'calibre:series') {
             $calibreSeries ??= $value;
+            $variants['series'][]=$value;
         } elseif ($name === 'calibre:series_index' || $property === 'calibre:series_index') {
             $calibreNumber ??= $value;
+            $variants['seriesNumber'][]=$value;
         }
 
         $refines = trim((string)($meta['refines'] ?? ''));
@@ -305,6 +329,14 @@ private function extractSeries(\SimpleXMLElement $xml): ?array {
         }
     }
 
+    foreach ($opf3SeriesIds as $id) {
+        if (isset($opf3Collections[$id])) $variants['series'][]=$opf3Collections[$id];
+        if (isset($opf3Positions[$id])) $variants['seriesNumber'][]=$opf3Positions[$id];
+    }
+    foreach ($variants as $field=>$entries) {
+        $distinct=array_values(array_unique($entries));
+        if (count($distinct)>1) $metadata['_ambiguous'][$field]=['embedded'=>$distinct];
+    }
     // Preserve the existing Calibre-name precedence and keep its position paired
     // with that name. A missing position stays unknown (never implicitly book 1).
     if ($calibreSeries !== null) {

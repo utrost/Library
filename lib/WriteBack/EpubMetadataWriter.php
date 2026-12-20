@@ -62,6 +62,9 @@ final class EpubMetadataWriter {
                 break;
             }
         }
+        if (!empty($item['_managedShelf'])) {
+            foreach (['series','subtitle','genres'] as $field) $periodical[$field]=\OCA\Library\Service\ShelfFieldMerge::values($field,$item[$field] ?? null);
+        }
         return $periodical + ['classifications'=>$item['classifications'] ?? [],'title'=>[(string)$item['title']],
             // A reviewed empty assignment means remove creators; do not resurrect imported names.
             'authors'=>in_array($item['authorSyncStatus'] ?? null,[0,2],true) ? array_column($item['canonicalAuthors'] ?? [],'name') : ($item['authors'] ?? []),
@@ -76,6 +79,10 @@ final class EpubMetadataWriter {
         $proposed=$portable['values'] ?? $this->proposed($item);$before=[];$after=[];
             $names=self::DC_NAMES;
             foreach ($fields as $field) {
+                if (!empty($item['_managedShelf']) && in_array($field,['series','seriesNumber','subtitle','genres'],true)) {
+                    [$before[$field],$after[$field]]=ShelfBookFields::edit($doc,$xp,$metadata,$field,$proposed[$field]);
+                    continue;
+                }
                 if ($field === 'classifications') {
                     [$before[$field],$after[$field]] = $this->classifications($doc,$xp,$metadata,$proposed[$field]);
                     continue;
@@ -190,7 +197,7 @@ final class EpubMetadataWriter {
     }
 
     public function prepareSidecar(string $path,array $item,array $fields): array {
-        if (filesize($path)>2097152 || array_diff($fields,[...self::syncFields(),'classifications'])) throw new \DomainException('unsupported_opf');
+        if (filesize($path)>2097152 || array_diff($fields,[...self::syncFields(),'classifications',...(!empty($item['_managedShelf']) ? ['series','subtitle','genres'] : [])])) throw new \DomainException('unsupported_opf');
         $doc=$this->xml(file_get_contents($path));
         if ($doc->getElementsByTagNameNS('http://www.w3.org/2000/09/xmldsig#','Signature')->length ||
             $doc->getElementsByTagNameNS('http://www.w3.org/2001/04/xmlenc#','EncryptedData')->length) throw new \DomainException('protected_opf');
@@ -210,7 +217,7 @@ final class EpubMetadataWriter {
     }
 
     public function prepare(string $path,array $item,array $fields,?array $portable=null): array {
-        if (!array_is_list($fields) || (!$fields && !$portable) || array_diff($fields,[...self::syncFields(),'classifications']) || count($fields)!==count(array_unique($fields))) throw new \InvalidArgumentException('fields');
+        if (!array_is_list($fields) || (!$fields && !$portable) || array_diff($fields,[...self::syncFields(),'classifications',...(!empty($item['_managedShelf']) ? ['series','subtitle','genres'] : [])]) || count($fields)!==count(array_unique($fields))) throw new \InvalidArgumentException('fields');
         $zip=new ZipArchive();if ($zip->open($path)!==true) throw new \DomainException('unsupported_epub');
         try {
             [$opf,$doc,$xp,$metadata,$entries]=$this->package($zip);[$before,$after]=$this->edit($doc,$xp,$metadata,$item,$fields,$portable);
@@ -236,7 +243,7 @@ final class EpubMetadataWriter {
         } finally { if (!$zip->close()) throw new \RuntimeException('staging_failed'); }
         $verify=new ZipArchive();if ($verify->open($path,ZipArchive::CHECKCONS)!==true) throw new \RuntimeException('staging_failed');
         try {
-            [$newPath,$unused,$xp2,$unused2,$newEntries]=$this->package($verify);
+            [$newPath,$doc2,$xp2,$unused2,$newEntries]=$this->package($verify);
             if ($newPath!==$opf || array_keys($entries)!==array_keys($newEntries)) throw new \RuntimeException('staging_failed');
             foreach ($entries as $name=>$value) if ($name!==$opf && $newEntries[$name]!==$value) throw new \RuntimeException('content_changed');
             if ($portable !== null) {
@@ -249,7 +256,9 @@ final class EpubMetadataWriter {
                 }
             }
             foreach ($after as $field=>$values) {
-                if (isset(self::PERIODICAL[$field])) {
+                if (!empty($item['_managedShelf']) && in_array($field,['series','seriesNumber','subtitle','genres'],true)) {
+                    [$actual]=ShelfBookFields::edit($doc2,$xp2,$xp2->query('/opf:package/opf:metadata')->item(0),$field,$values);
+                } elseif (isset(self::PERIODICAL[$field])) {
                     $name=self::PERIODICAL[$field];
                     $actual=array_map(static fn($n)=>$n->hasAttribute('name') ? $n->getAttribute('content') : $n->textContent,iterator_to_array($xp2->query('/opf:package/opf:metadata/opf:meta[@name="'.$name.'" or @property="'.$name.'"]')));
                 } else                $actual=array_map(static fn($n)=>$n->textContent,iterator_to_array($xp2->query('/opf:package/opf:metadata/dc:'.(self::DC_NAMES[$field] ?? $field))));

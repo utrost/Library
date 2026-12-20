@@ -389,6 +389,7 @@ final class LibraryScanner {
                 $this->reportProgress($progress, $rootsTotal, $indexed, count($errors), 'Refreshing Nextcloud Files cache',
                     $summary, ++$traversalUnits, $path);
                 $this->directDiskScan->refresh($folder);
+                if ($path === $root['path']) $this->directDiskScan->refreshed($rootId);
                 $folder = $resolve();
                 $this->observeLocal = true;
             }
