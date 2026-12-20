@@ -2069,6 +2069,12 @@ function detailDestination(href) {
   return { id, grant: Number(target.searchParams.get('grant') || 0), href: target.href }
 }
 
+function openDrawerBook(event) {
+  // On phones the drawer owns a modal focus trap until its closing animation
+  // ends. Native navigation opens Book details with its own scroll and focus.
+  if (!sidebarIsMobile.value) openCatalogueBook(event)
+}
+
 function openCatalogueBook(event) {
   if (!isCatalogueLinkActivation(event) || event.currentTarget.target === '_blank') return
   const fromCatalogue = Boolean(event.currentTarget.closest('#library-catalogue'))
@@ -3418,7 +3424,7 @@ async function toggleStar(item, event) {
             <button type="button" class="library-detail-drawer-cover-button library-cover-enlarge" aria-haspopup="dialog" :aria-label="t('library', 'Enlarge cover for {title}', { title: selectedDrawerItem.title })" @click="enlargeCover(selectedDrawerItem, $event)"><img class="library-detail-drawer-cover" :src="selectedDrawerItem.coverUrl" alt="" loading="lazy" decoding="async"></button>
             <div class="library-sidebar-publication-summary">
               <p class="library-muted library-catalogue-eyebrow"><bdi class="library-bidi-human" dir="auto">{{ selectedDrawerItem.publicationType || t('library', 'Publication') }}</bdi><span v-if="selectedDrawerItem.extension"> · <bdi class="library-bidi-machine" dir="ltr">{{ upper(selectedDrawerItem.extension) }}</bdi></span></p>
-              <div class="library-detail-drawer-actions"><a class="button primary" :href="selectedDrawerItem.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(selectedDrawerItem, $event)">{{ t('library', 'Open') }}</a><SearchableCopyLink :item="selectedDrawerItem" :request-token="requestToken" /><a class="button secondary" :href="detailsLink(selectedDrawerItem.detailsUrl)" @click="openCatalogueBook">{{ t('library', 'Full details') }}</a><NcActions :aria-label="t('library', 'File actions')"><NcActionLink v-if="selectedDrawerItem.filesUrl" :href="selectedDrawerItem.filesUrl">{{ t('library', 'Show in Files') }}</NcActionLink><NcActionLink :href="selectedDrawerItem.downloadUrl">{{ t('library', 'Download') }}</NcActionLink></NcActions></div>
+              <div class="library-detail-drawer-actions"><a class="button primary" :href="selectedDrawerItem.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(selectedDrawerItem, $event)">{{ t('library', 'Open') }}</a><SearchableCopyLink :item="selectedDrawerItem" :request-token="requestToken" /><a class="button secondary" :href="detailsLink(selectedDrawerItem.detailsUrl)" @click="openDrawerBook">{{ t('library', 'Full details') }}</a><NcActions :aria-label="t('library', 'File actions')"><NcActionLink v-if="selectedDrawerItem.filesUrl" :href="selectedDrawerItem.filesUrl">{{ t('library', 'Show in Files') }}</NcActionLink><NcActionLink :href="selectedDrawerItem.downloadUrl">{{ t('library', 'Download') }}</NcActionLink></NcActions></div>
             </div>
           </div>
           <button v-if="canLookupSidebarItem" ref="sidebarLookupTrigger" type="button" class="button secondary"
