@@ -28,6 +28,50 @@ function paper(string $xmpTitle=''): string {
     foreach ($offsets as $off) $pdf.=sprintf("%010d 00000 n \n",$off);
     return $pdf."trailer\n<< /Size $size /Root 1 0 R /Info 4 0 R >>\nstartxref\n$xref\n%%EOF\n";
 }
+if (($argv[1] ?? '')==='external') {
+    // Requires a read-only local Nextcloud mount /SyncMount on a disposable instance.
+    $uid=getenv('LIBRARY_FIXTURE_USER');
+    $user=Server::get(IUserManager::class)->get($uid);
+    if (!$user) throw new RuntimeException('fixture user missing');
+    Server::get(IUserSession::class)->setUser($user);
+    $suffix=$argv[2] ?? '';
+    if (!preg_match('/^[a-f0-9]{6}$/D',$suffix)) throw new RuntimeException('fixture suffix required');
+    $local='/tmp/library-managed-external-'.$suffix;
+    if (!is_dir($local) || file_exists($local.'/sample.epub') || file_exists($local.'-offline')) throw new RuntimeException('fresh fixture required');
+    $original=epub('External original');
+    file_put_contents($local.'/sample.epub',$original);
+    $root=Server::get(RootService::class)->saveRoot($uid,'/SyncMount-'.$suffix)['id'];
+    $scan=Server::get(LibraryScanner::class);
+    $scan->scan($uid,$root);
+    $db=Server::get(IDBConnection::class);
+    $id=(int)$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE f.root_id=? AND i.user_id=?',[$root,$uid])->fetchOne();
+    check($id>0,'external book indexed');
+    $svc=Server::get(ManagedShelfSync::class);
+    check(!$svc->status($uid,$root)['writable'],'Nextcloud read-only mount detected');
+    try { $svc->configure($uid,$root,'two-way','keep'); throw new RuntimeException('allowed write policy'); } catch (DomainException) {}
+    $svc->configure($uid,$root,'import','keep');$svc->discover($uid,$root);$svc->process($uid,$id);
+    $items=Server::get(ItemService::class);
+    $items->updateItem($uid,$id,['publisher'=>'Private catalogue value']);
+    $svc->process($uid,$id);
+    check(file_get_contents($local.'/sample.epub')===$original,'catalogue correction leaves read-only source untouched');
+    rename($local,$local.'-offline');
+    try {
+        $svc->process($uid,$id);
+        $failure=$svc->status($uid,$root,'attention')['books'][0] ?? [];
+        check(!empty($failure['error']) && $failure['last_ok']>0,'mount outage leaves a dated exception');
+    } finally { rename($local.'-offline',$local); }
+    $start=hrtime(true);
+    file_put_contents($local.'/sample.epub',epub('New external title after reconnect'));
+    $svc->process($uid,$id);
+    check($items->findItem($uid,$id)['title']==='New external title after reconnect','disk edit imports on reconciliation without a file event');
+    echo 'reconciliation_ms='.round((hrtime(true)-$start)/1e6,2)."\n";
+    $other=Server::get(IUserManager::class)->createUser('recipient-'.bin2hex(random_bytes(5)),bin2hex(random_bytes(16)));
+    Server::get(IUserSession::class)->setUser($other);
+    try { $svc->status($other->getUID(),$root); throw new RuntimeException('disclosed owner queue'); } catch (OutOfBoundsException) {}
+    try { $svc->decide($other->getUID(),$root,$id,'','retry',''); throw new RuntimeException('allowed foreign resolution'); } catch (OutOfBoundsException) {}
+    check($items->findItem($other->getUID(),$id)===null,'another account cannot read owner details or control the owner queue');
+    exit;
+}
 if (($argv[1] ?? '')==='browser') {
     $uid=getenv('LIBRARY_FIXTURE_USER');
     $user=Server::get(IUserManager::class)->get($uid);
@@ -213,3 +257,17 @@ check(!empty($offline['error']) && $offline['last_ok']>0,'unavailable shelf reta
 $home->get('Offline')->move($home->getPath().'/Books');
 $sync->process($uid,$layoutId);
 check($items->findItem($uid,$layoutId)['publisher']==='Resumed publishing' && hash('sha256',$home->get('Books/custom-layout.epub')->getContent())===$afterWrite,'returning shelf resumes without recreating the source');
+
+$inner=$home->get('Books')->newFolder('Nested');
+$nestedRoot=$roots->saveRoot($uid,'/Books/Nested')['id'];
+$nestedFile=$inner->newFile('edition.epub',epub('Nested before'));
+$scanner->scan($uid,$nestedRoot);
+$nestedBook=$bookId($nestedFile);
+$items->updateItem($uid,$nestedBook,['title'=>'Previous correction']);
+$sync->configure($uid,$nestedRoot,'import','keep');
+$scanner->scan($uid,$root);$scanner->scan($uid,$nestedRoot);
+$sync->discover($uid,$nestedRoot);$sync->process($uid,$nestedBook);
+check((int)ManagedShelfEvents::policy($db,$uid,$nestedBook)['id']===$nestedRoot,'nested shelf owns the effective policy after parent scan');
+$sync->initialBatch($uid,$nestedRoot,'file');
+$sync->background(1);$sync->process($uid,$nestedBook);
+check($items->findItem($uid,$nestedBook)['title']==='Nested before','one-time import applies the observed initial difference');

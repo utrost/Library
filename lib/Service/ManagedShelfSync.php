@@ -35,9 +35,17 @@ final class ManagedShelfSync {
         });
     }
 
+    /** Check the backing storage before dereferencing potentially stale Files cache entries. */
+    private function storageAvailable(string $absolutePath): bool {
+        $mount=$this->files->getMount($absolutePath);
+        $storage=$mount->getStorage();
+        return $storage!==null && $storage->is_dir('') && $storage->isReadable('');
+    }
+
     private function writable(string $uid, array $p): bool {
         try {
             $home = $this->files->getUserFolder($uid);
+            if (!$this->storageAvailable($home->getPath().'/'.ltrim($p['path'],'/'))) return false;
             $folder = trim($p['path'],'/') === '' ? $home : $home->get(trim($p['path'],'/'));
             return $folder->isUpdateable() && $folder->getMountPoint()->getMountType() !== 'shared';
         } catch (\OCP\Files\NotFoundException|\OCP\Files\StorageNotAvailableException|\OCP\Files\NotPermittedException) { return false; }
@@ -211,6 +219,7 @@ final class ManagedShelfSync {
             if (strlen($nested)>strlen(rtrim($prefix,'/')) && str_starts_with($path,$nested.'/')) throw new \DomainException('outside_shelf');
         }
         if ($prefix!=='/' && !str_starts_with($path,$prefix.'/')) throw new \DomainException('outside_shelf');
+        if (!$this->storageAvailable($home->getPath().$path)) throw new \DomainException('storage_unavailable');
         $node=$home->get(ltrim($path,'/'));
         if (!$node instanceof File || $node->getPath()!==$home->getPath().$path || !$node->isReadable() || (int)$node->getId()!==(int)$row['file_id']) throw new \DomainException('source_identity_changed');
         return $node;
