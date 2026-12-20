@@ -2,7 +2,11 @@
 declare(strict_types=1);
 namespace OCA\Library\Controller;
 
+use OCA\Library\Exception\BatchLimitExceededException;
+use OCA\Library\Service\CatalogueQueryService;
+use OCA\Library\Service\CurationJobService;
 use OCA\Library\Service\MetadataValueMappingService;
+use OCP\Server;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
@@ -28,19 +32,27 @@ final class ValueMappingController extends Controller {
         if (!in_array($field, ['publisher','subject'], true)) throw new \InvalidArgumentException('field');
         return $field;
     }
-    private function page(?array $preview = null, string $message = ''): TemplateResponse {
+    private function page(?array $preview = null, string $message = '', array $merge = []): TemplateResponse {
         Util::addStyle('library', 'style');
         \OCP\Util::addStyle('library', 'ui-contract');
         \OCA\Library\Service\UiAssets::maintenance();
         $uid = $this->uid();
         $field = $this->field();
         $search = trim((string)$this->request->getParam('search', ''));
+        $publisherMerge = $field === 'publisher' && $this->request->getParam('merge') === '1';
+        $values = [];
+        if (mb_strlen($search) >= 3) {
+            $values = $publisherMerge ? Server::get(CatalogueQueryService::class)->publisherMergeValues($uid, $search)
+                : $this->mappings->popularValues($uid, $field, $search);
+        }
         return new TemplateResponse('library', 'value-mappings', [
             'field'=>$field, 'search'=>$search,
             'selectedSource' => trim((string)$this->request->getParam('source', '')),
-            'values'=>mb_strlen($search) >= 3 ? $this->mappings->popularValues($uid, $field, $search) : [],
-            'mappings'=>$this->mappings->mappings($uid, $field),
+            'values'=>$values,
+            'mappings'=>$publisherMerge ? [] : $this->mappings->mappings($uid, $field),
             'preview'=>$preview, 'message'=>$message,
+            'publisherMerge'=>$publisherMerge,
+            'merge'=>$merge + ['target'=>'','sources'=>trim((string)$this->request->getParam('source', '')), 'requestId'=>bin2hex(random_bytes(16)), 'error'=>''],
             'baseUrl'=>$this->urls->linkToRoute('library.value_mapping.index'),
             'catalogueUrl'=>$this->urls->linkToRoute('library.page.index'),
             'languageUrl'=>$this->urls->linkToRoute('library.language_review.index'),
@@ -65,6 +77,31 @@ final class ValueMappingController extends Controller {
                 (string)$this->request->getParam('source', ''), (string)$this->request->getParam('target', ''));
             return $this->page($preview);
         } catch (\InvalidArgumentException) { return $this->redirect('publisher', 'invalid'); }
+    }
+    #[NoAdminRequired]
+    public function previewPublisherMerge(): TemplateResponse|RedirectResponse {
+        if ($this->request->getParam('field') !== 'publisher' || $this->request->getParam('merge') !== '1') {
+            return $this->redirect('publisher', 'invalid');
+        }
+        $target = $this->request->getParam('target', '');
+        $sources = $this->request->getParam('sources', '');
+        $requestId = $this->request->getParam('mergeRequestId', '');
+        if (!is_string($target) || strlen($target) > 2048 || !is_string($sources) || strlen($sources) > 14400 || !is_string($requestId)) {
+            return $this->page(merge: ['error'=>'invalid_selection']);
+        }
+        $labels = preg_split('/\R/u', trim($sources), -1, PREG_SPLIT_NO_EMPTY);
+        $draft = ['target'=>$target, 'sources'=>$sources];
+        try {
+            if ($labels === false) throw new \InvalidArgumentException('invalid_selection');
+            $labels = array_values(array_filter(array_map('trim', $labels), static fn(string $label): bool => $label !== ''));
+            $job = Server::get(CurationJobService::class)->createPublisherMerge($this->uid(), $labels, $target, $requestId);
+            $url = $this->urls->linkToRoute('library.page.index', ['curation'=>'1','curationTab'=>'jobs','curationJob'=>$job['id']]);
+            return new RedirectResponse($url);
+        } catch (BatchLimitExceededException) {
+            return $this->page(merge: $draft + ['error'=>'batch_limit']);
+        } catch (\DomainException|\InvalidArgumentException $error) {
+            return $this->page(merge: $draft + ['error'=>$error->getMessage()]);
+        }
     }
     #[NoAdminRequired]
     public function save(): RedirectResponse {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\Library\Service;
 
+use OCA\Library\Metadata\ScannerMetadataFields;
 use OCP\IDBConnection;
 use OCP\IConfig;
 
@@ -13,6 +14,7 @@ final class SavedCollectionService {
         'searchScope',
         'type',
         'publication',
+        'publisher',
         'year',
         'creator',
         'genreId',
@@ -133,7 +135,10 @@ final class SavedCollectionService {
             if ($key === 'subjectFilters') {
                 $labels = SubjectTopics::filters(['subjectFilters' => $value]);
                 if ($labels) $normalized[$key] = json_encode($labels, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
-            } else $normalized[$key] = mb_substr($value, 0, 255);
+            } else {
+                $limit = $key === 'publisher' ? ScannerMetadataFields::LIMITS['publisher'] : 255;
+                $normalized[$key] = mb_substr($value, 0, $limit);
+            }
         }
         ksort($normalized);
         return $normalized;
