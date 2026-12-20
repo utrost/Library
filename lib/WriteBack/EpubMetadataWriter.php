@@ -224,7 +224,10 @@ final class EpubMetadataWriter {
             [$actual]=$this->edit($again,$verify,$verify->query('/opf:package/opf:metadata')->item(0),$item,$fields,null);
             // A removed marker is omitted by the reader.
             if (isset($after['inheritedSubjects'])) $actual['inheritedSubjects'] ??= [];
-            if ($actual!=$after) throw new \DomainException('metadata_roundtrip_failed');
+            foreach ($after as $field=>$values) {
+                if (($actual[$field] ?? null) !== $values) throw new \DomainException('metadata_roundtrip_failed');
+            }
+            if (count($actual)!==count($after)) throw new \DomainException('metadata_roundtrip_failed');
         }
         return ['entry'=>'OPF sidecar','before'=>$before,'after'=>$after,'modified'=>$before!==$after];
     }
