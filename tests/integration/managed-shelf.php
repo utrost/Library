@@ -271,3 +271,17 @@ check((int)ManagedShelfEvents::policy($db,$uid,$nestedBook)['id']===$nestedRoot,
 $sync->initialBatch($uid,$nestedRoot,'file');
 $sync->background(1);$sync->process($uid,$nestedBook);
 check($items->findItem($uid,$nestedBook)['title']==='Nested before','one-time import applies the observed initial difference');
+
+$recipient=Server::get(IUserManager::class)->createUser('sync-reader-'.bin2hex(random_bytes(5)),bin2hex(random_bytes(16)));
+$lists=Server::get(\OCA\Library\Service\PersonalListService::class);
+$list=$lists->create($uid,'Reading selection','');
+$lists->add($uid,$list['id'],$list['revision'],[$nestedBook]);
+$sharing=Server::get(\OCA\Library\Service\RootShareService::class);
+$reader=$recipient->getUID();
+$preview=$sharing->previewGrant($uid,$nestedRoot,$reader,'library_only',$list['id']);
+$grant=$sharing->grant($uid,$nestedRoot,$reader,(int)$preview['rootFileId'],'library_only',$list['id'],$preview['selectionHash']);
+Server::get(IUserSession::class)->setUser($recipient);
+check($sharing->book($reader,$grant['id'],$nestedBook)!==null,'recipient can browse the granted book');
+try { $sync->status($reader,$nestedRoot); throw new RuntimeException('leaked sync status'); } catch (OutOfBoundsException) {}
+try { $sync->configure($reader,$nestedRoot,'two-way','keep'); throw new RuntimeException('recipient changed policy'); } catch (OutOfBoundsException) {}
+check($items->findItem($reader,$nestedBook)===null,'read-only grant does not expose owner reconciliation or editing');

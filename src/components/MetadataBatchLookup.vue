@@ -1,4 +1,5 @@
 <script setup>
+import FileWriteMode from './FileWriteMode.vue'
 import { useFileWriteChoice } from '../file-write-choice.js'
 import { fileState, fileReason } from '../provider-runs.js'
 import { undoConflictText } from '../undo-conflict.js'
@@ -18,7 +19,7 @@ const provider = ref('')
 const shelfRun = ref(null), shelfChoices = ref([]), shelfRoot = ref(0), strategy = ref('gaps')
 const shelfFilter = ref('all'), shelfPage = ref(0)
 const shelfRows = computed(() => (shelfRun.value?.rows || []).filter(row => shelfFilter.value === 'all' || row.status === shelfFilter.value))
-const { writeFiles, explicitChoice, resetWriteChoice } = useFileWriteChoice()
+const { writeFiles, fileMode, explicitChoice, resetWriteChoice } = useFileWriteChoice()
 const portable = row => row.fileEligible && row.selected.some(key => ['title','publisher','isbn','ggkey','language','publicationDate','subjects','classifications'].includes(key))
 const policy = ref('missing'), historyFilter = ref('all')
 const fields = ref([])
@@ -320,7 +321,7 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
       <button v-if="shelfRun.states.some(state => state !== 'archived')" type="button" :disabled="busy" @click="shelfControl('delete')">{{ t('library','Delete lookup') }}</button>
       <label>{{ t('library','Show books') }} <select v-model="shelfFilter" @change="shelfPage=0"><option value="all">{{ t('library','All') }}</option><option v-for="(count,state) in shelfRun.counts" :key="state" :value="state">{{ states[state] }} ({{ count }})</option></select></label>
       <p role="status"><span v-for="(count,state) in shelfRun.counts" :key="state">{{ states[state] }} ({{ count }}) · </span></p>
-      <label><input v-model="writeFiles" type="checkbox" :disabled="busy"> {{ t('library','Also write approved metadata to eligible files') }}</label>
+      <FileWriteMode v-model="fileMode" :disabled="busy" />
       <button type="button" class="primary" :disabled="busy || !shelfRun.counts.selected" @click="applyShelf">{{ n('library','Apply selected fields in %n book','Apply selected fields in %n books',shelfRun.counts.selected || 0) }}</button>
       <ul><li v-for="row in shelfRows.slice(shelfPage*40,shelfPage*40+40)" :key="row.id"><button type="button" :disabled="busy" @click="inspectShelfRow(row)">{{ row.title }}</button> · {{ row.applying && row.status==='working' ? t('library','Applying…') : states[row.status] }} <span v-if="row.fileStatus">· {{ fileState(row.fileStatus) }}</span></li></ul>
       <button type="button" :disabled="!shelfPage" @click="shelfPage--">{{ t('library','Previous') }}</button>
@@ -375,11 +376,11 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
           <option value="selected">{{ t('library', 'Ready to apply') }}</option><option value="applied">{{ t('library', 'Applied') }}</option>
           <option value="no_match">{{ t('library', 'No matches') }}</option><option value="failed">{{ t('library', 'Needs attention') }}</option>
         </select></label>
-        <label v-if="job.rows.some(row => row.status === 'ready' && portable(row))"><input v-model="writeFiles" type="checkbox" :disabled="busy"> {{ t('library', 'Also write approved metadata to eligible files') }} ({{ job.rows.filter(row => row.status === 'ready' && portable(row)).length }} / {{ selectedCount }})</label>
+        <FileWriteMode v-if="job.rows.some(row => row.status === 'ready' && portable(row))" v-model="fileMode" :disabled="busy" />
       <button v-if="job.status !== 'archived'" type="button" :disabled="busy || !strongCount" @click="control('select_missing')">{{ t('library', 'Select missing fields from strong matches') }}</button>
       </div>
       <p v-if="job.status !== 'archived'" role="status">{{ n('library', '%n book selected', '%n books selected', selectedCount) }} · {{ n('library', '%n field selected', '%n fields selected', selectedFields) }} — {{ t('library', 'Across all filters') }}</p>
-      <p v-if="writeFiles && selectedCount">{{ t('library', '{files} eligible for file write · {catalogue} catalogue only · {skipped} unselected', { files: job.rows.filter(row => row.status === 'ready' && portable(row)).length, catalogue: selectedCount - job.rows.filter(row => row.status === 'ready' && portable(row)).length, skipped: job.rows.length - selectedCount }) }}</p>
+      <p v-if="explicitChoice && writeFiles && selectedCount">{{ t('library', '{files} eligible for file write · {catalogue} catalogue only · {skipped} unselected', { files: job.rows.filter(row => row.status === 'ready' && portable(row)).length, catalogue: selectedCount - job.rows.filter(row => row.status === 'ready' && portable(row)).length, skipped: job.rows.length - selectedCount }) }}</p>
       <button v-if="job.status !== 'archived'" type="button" class="button primary" :disabled="busy || !selectedCount" @click="applySelected">{{ n('library', 'Apply selected fields in %n book', 'Apply selected fields in %n books', selectedCount) }}</button>
       <button v-if="undoRows.length" type="button" :disabled="busy" @click="undoApplied">{{ n('library', 'Undo catalogue changes in %n book', 'Undo catalogue changes in %n books', undoRows.length) }}</button>
       <section v-if="undoResults.length" id="library-batch-undo-results" tabindex="-1" aria-live="polite">
