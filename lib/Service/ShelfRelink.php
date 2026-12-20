@@ -37,6 +37,7 @@ final class ShelfRelink {
         if ($this->db->executeQuery('SELECT 1 FROM *PREFIX*library_root_shares WHERE owner_user_id=? AND root_id IN (?,?) AND revoked_at IS NULL',[$uid,$root,$dest['id']])->fetchOne()) throw new \DomainException('shared_shelf');
         if ($this->db->executeQuery('SELECT 1 FROM *PREFIX*library_share_books WHERE item_id=? LIMIT 1',[$id])->fetchOne()) throw new \DomainException('shared_shelf');
         $candidate=$this->db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE f.user_id=? AND i.user_id=? AND f.file_id=?',[$uid,$uid,$target->getId()])->fetchOne();
+        if (!$candidate && $this->db->executeQuery('SELECT 1 FROM *PREFIX*library_files WHERE user_id=? AND file_id=?',[$uid,$target->getId()])->fetchOne()) throw new \DomainException('candidate_in_use');
         $other=$candidate ? $this->items->findItem($uid,(int)$candidate):null;
         if ($target->getSize()>FileSyncDocuments::PDF_LIMIT) throw new \LengthException('file_limit');
         $stream=$target->fopen('rb');
@@ -61,6 +62,8 @@ final class ShelfRelink {
         $fresh=$this->db->executeQuery('SELECT created_at,cover_override_url,cover_revision FROM *PREFIX*library_items WHERE user_id=? AND id=?',[$uid,$book['id']])->fetchAssociative();
         if (!$fresh || (int)$fresh['created_at']<time()-86400 || !empty($fresh['cover_override_url']) || !empty($fresh['cover_revision'])) throw new \DomainException('candidate_in_use');
         if ($this->db->executeQuery('SELECT 1 FROM *PREFIX*library_shelf_sync WHERE item_id=? AND (writes>0 OR imports>0 OR moves>0 OR local_only IS NOT NULL)',[$book['id']])->fetchOne()) throw new \DomainException('candidate_in_use');
+        $baseline=json_decode($this->db->executeQuery('SELECT evidence FROM *PREFIX*library_shelf_sync WHERE user_id=? AND item_id=?',[$uid,$book['id']])->fetchOne() ?: '{}',true);
+        if (!empty($baseline['intent']) || !empty($baseline['decisions']) || !empty($baseline['job']) || !empty($baseline['custom'])) throw new \DomainException('candidate_in_use');
         foreach (['library_book_notes','library_curation_rows','library_file_sync_rows','library_filing_rows','library_inbox_state','library_list_entries','library_naming_rows','library_ocr_state','library_ocr_tasks','library_provider_files','library_provider_runs','library_read_documents','library_read_state','library_shared_preferences','library_share_books','library_writeback_jobs'] as $table) {
             if ($this->db->executeQuery('SELECT 1 FROM *PREFIX*'.$table.' WHERE item_id=? LIMIT 1',[$book['id']])->fetchOne()) throw new \DomainException('candidate_in_use');
         }

@@ -30,10 +30,6 @@ final class ShelfFieldMerge {
         return $result;
     }
 
-    public static function token(string $field, array $catalogue, array $file): string {
-        return hash('sha256', json_encode([$field,$catalogue,$file], JSON_THROW_ON_ERROR));
-    }
-
     public static function decide(?array $base, array $catalogue, array $file, string $mode, ?string $decision): string {
         if ($catalogue === $file) return 'agree';
         if ($decision === 'file') return 'import';
