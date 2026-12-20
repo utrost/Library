@@ -1,6 +1,9 @@
 OC.L10N.register(
     "library",
     {
+        "Write eligible files": "Write eligible files",
+        "Use shelf or personal settings": "Use shelf or personal settings",
+        "File updates": "File updates",
         "Correct the conflicting source values and retry, or keep both values.": "Correct the conflicting source values and retry, or keep both values.",
         "Write initial catalogue values": "Write initial catalogue values",
         "Values differed when sync was enabled": "Values differed when sync was enabled",

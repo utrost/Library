@@ -226,7 +226,7 @@ test('Subjects directory reviews an exact rename and a scoped file write', { tag
   await expect(page).toHaveURL(url => url.searchParams.get('folder') === data.folder && url.searchParams.get('subjects') === '1')
   await expect(page.getByRole('button', { name: 'Remove recorded subject Science', exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: 'Remove recorded subject ' + data.multilineSubject.replace(/\s+/g, ' '), exact: true }).click()
-  await page.getByRole('checkbox', {name:'Also write approved metadata to eligible files'}).check()
+  await page.getByRole('combobox', {name:/File updates/}).selectOption('write')
   const removal = await prepareEdit(page)
   expect(removal.count).toBe(1)
   await page.getByRole('button',{name:'File write status'}).click()

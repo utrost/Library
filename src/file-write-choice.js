@@ -6,5 +6,12 @@ export function useFileWriteChoice() {
   const choice = ref(preferred)
   const explicitChoice = ref(false)
   const writeFiles = computed({ get: () => choice.value, set(value) { choice.value = value; explicitChoice.value = true } })
-  return { writeFiles, explicitChoice, resetWriteChoice: () => { choice.value = preferred; explicitChoice.value = false } }
+  const fileMode = computed({
+    get: () => !explicitChoice.value ? 'inherit' : choice.value ? 'write' : 'catalogue',
+    set(mode) {
+      explicitChoice.value = mode !== 'inherit'
+      choice.value = mode === 'inherit' ? preferred : mode === 'write'
+    },
+  })
+  return { writeFiles, explicitChoice, fileMode, resetWriteChoice: () => { choice.value = preferred; explicitChoice.value = false } }
 }

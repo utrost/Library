@@ -1,6 +1,7 @@
 <script setup>
+import FileWriteMode from './FileWriteMode.vue'
 import { useFileWriteChoice } from '../file-write-choice.js'
-const { writeFiles, explicitChoice, resetWriteChoice } = useFileWriteChoice()
+const { writeFiles, fileMode, explicitChoice, resetWriteChoice } = useFileWriteChoice()
 import { undoConflictText } from '../undo-conflict.js'
 import FieldChange from './FieldChange.vue'
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
@@ -254,7 +255,7 @@ onMounted(() => { if (props.subjectDirectoryEdit) return; if (tab.value === 'job
           <MetadataValuePicker v-if="mode === 'replace'" v-model="replacement" kind="subject" :disabled="busy" single :field-label="t('library', 'Replacement subject')" />
         </template>
         <label v-else>{{ t('library', 'New value') }}<input v-model="value" :disabled="busy" :maxlength="field === 'part' ? 64 : 255"></label>
-        <label v-if="!['genres','series','part'].includes(field)"><input v-model="writeFiles" type="checkbox" :disabled="busy"> {{ t('library', 'Also write approved metadata to eligible files') }}</label>
+        <FileWriteMode v-if="!['genres','series','part'].includes(field)" v-model="fileMode" :disabled="busy" />
         <button type="submit" class="primary" :disabled="busy || (field === 'subjects' ? !canReviewSubjects : mode !== 'set' && !entities.length)">{{ t('library', 'Apply') }}</button>
       </form>
       <template v-if="job">

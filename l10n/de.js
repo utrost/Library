@@ -1,6 +1,9 @@
 OC.L10N.register(
     "library",
     {
+        "Write eligible files": "Geeignete Dateien aktualisieren",
+        "Use shelf or personal settings": "Regal- oder persönliche Einstellungen verwenden",
+        "File updates": "Dateiaktualisierungen",
         "Correct the conflicting source values and retry, or keep both values.": "Korrigieren Sie die widersprüchlichen Quelldaten und versuchen Sie es erneut, oder behalten Sie beide Werte bei.",
         "Write initial catalogue values": "Anfängliche Katalogwerte in Dateien schreiben",
         "Values differed when sync was enabled": "Beim Aktivieren des Abgleichs waren die Werte verschieden",
