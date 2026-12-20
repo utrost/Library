@@ -19,7 +19,6 @@ OC.L10N.register(
         "The proposal could not be applied. Reopen the draft to refresh its preview.": "Der Vorschlag konnte nicht angewendet werden. Öffnen Sie den Entwurf erneut, um die Vorschau zu aktualisieren.",
         "Review a subject draft": "Themenentwurf prüfen",
         "Choose a subject draft (JSON)": "Themenentwurf wählen (JSON)",
-        "Publications with this recorded label": "Publikationen mit dieser erfassten Bezeichnung",
         "Mark reviewed": "Als geprüft markieren",
         "Approve": "Genehmigen",
         "Merge publishers": "Verlage zusammenführen",

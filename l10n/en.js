@@ -19,7 +19,6 @@ OC.L10N.register(
         "The proposal could not be applied. Reopen the draft to refresh its preview.": "The proposal could not be applied. Reopen the draft to refresh its preview.",
         "Review a subject draft": "Review a subject draft",
         "Choose a subject draft (JSON)": "Choose a subject draft (JSON)",
-        "Publications with this recorded label": "Publications with this recorded label",
         "Mark reviewed": "Mark reviewed",
         "Approve": "Approve",
         "Merge publishers": "Merge publishers",
