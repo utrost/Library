@@ -9,7 +9,7 @@ use ZipArchive;
 /** Changes selected package metadata only. Never extracts archive paths to the filesystem. */
 final class EpubMetadataWriter {
     public const MAX_BYTES=134217728;
-    private const OPF='http://www.idpf.org/2007/opf';
+    public const OPF='http://www.idpf.org/2007/opf';
     private const DC='http://purl.org/dc/elements/1.1/';
     public const FIELDS=['title','authors','publisher','language','publicationDate','description','subjects','identifiers'];
     public const PERIODICAL = ['publication'=>'prism:publicationName','printedIssue'=>'prism:number','coverDateLabel'=>'library:coverDateLabel','coverDateEnd'=>'library:coverDateEnd','seriesNumber'=>'library:collectionPosition'];
@@ -132,6 +132,17 @@ final class EpubMetadataWriter {
                     $add = empty($delta['requireRemoved']) || count($values)<count($before[$field]) ? $delta['add'] : [];
                     foreach ($add as $s) if (!in_array(mb_strtolower($s),array_map('mb_strtolower',$values),true)) $values[]=$s;
                 }
+                if ($field === 'subjects' && isset($item['subjectPolicy'])) {
+                    $delta = $item['subjectDelta'] ?? [];
+                    $matches = array_intersect(array_map('mb_strtolower',$before[$field]),array_map('mb_strtolower',$delta['remove'] ?? []));
+                    if (empty($delta['requireRemoved']) || $matches) {
+                        [$values,$previous,$inherited] = InheritedSubjects::edit($xp,$metadata,$before[$field],$proposed[$field],$item['subjectPolicy'],$values);
+                        if ($previous || $inherited) {
+                            $before['inheritedSubjects'] = $previous;
+                            $after['inheritedSubjects'] = $inherited;
+                        }
+                    }
+                }
                 if (in_array($field,['title','language'],true) && (!$values || trim($values[0])==='')) throw new \InvalidArgumentException('required_metadata');
                 if ($field==='title' && count($nodes)>1) throw new ComplexMetadataException($field);
                 if ($field==='identifiers') {
@@ -211,7 +222,12 @@ final class EpubMetadataWriter {
             $again=$this->xml(file_get_contents($path));
             $verify=new DOMXPath($again); $verify->registerNamespace('opf',self::OPF); $verify->registerNamespace('dc',self::DC);
             [$actual]=$this->edit($again,$verify,$verify->query('/opf:package/opf:metadata')->item(0),$item,$fields,null);
-            if ($actual!==$after) throw new \DomainException('metadata_roundtrip_failed');
+            // A removed marker is omitted by the reader.
+            if (isset($after['inheritedSubjects'])) $actual['inheritedSubjects'] ??= [];
+            foreach ($after as $field=>$values) {
+                if (($actual[$field] ?? null) !== $values) throw new \DomainException('metadata_roundtrip_failed');
+            }
+            if (count($actual)!==count($after)) throw new \DomainException('metadata_roundtrip_failed');
         }
         return ['entry'=>'OPF sidecar','before'=>$before,'after'=>$after,'modified'=>$before!==$after];
     }
@@ -256,7 +272,10 @@ final class EpubMetadataWriter {
                 }
             }
             foreach ($after as $field=>$values) {
-                if (!empty($item['_managedShelf']) && in_array($field,['series','seriesNumber','subtitle','genres'],true)) {
+                if ($field === 'inheritedSubjects') {
+                    $marker = $xp2->query('/opf:package/opf:metadata/opf:meta[@name="library:inheritedSubjects" or @property="library:inheritedSubjects"]')->item(0);
+                    $actual = $marker ? InheritedSubjects::decode($marker->hasAttribute('name') ? $marker->getAttribute('content') : $marker->textContent) : [];
+                } elseif (!empty($item['_managedShelf']) && in_array($field,['series','seriesNumber','subtitle','genres'],true)) {
                     [$actual]=ShelfBookFields::edit($doc2,$xp2,$xp2->query('/opf:package/opf:metadata')->item(0),$field,$values);
                 } elseif (isset(self::PERIODICAL[$field])) {
                     $name=self::PERIODICAL[$field];

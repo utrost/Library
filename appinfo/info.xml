@@ -9,7 +9,7 @@
 Library 0.6.3 includes optional book-detail lookup through Open Library, Google Books, DNB and Library of Congress, Comic Vine lookup for owned comics, reviewed bulk metadata changes, and read-only sharing of shelves or selected books with other Nextcloud users. Curation tools include incoming-book review, change history, portable curation archives, linked Files notes, subject browsing and classification controls. Nextcloud Search, Smart Picker and Dashboard integrations keep books accessible from other apps.
 
 Each shelf can keep catalogue edits local, import external metadata changes, or sync supported fields both ways. Administrators can assign folder and filename conventions. Library can relink moved books while keeping their lists and reading positions. Eligible EPUB, PDF and CBZ files support explicit metadata writes on writable local filesystem storage. Remote and encrypted source storage is not supported by that write-back workflow. Library includes readers for supported EPUBs, PDFs and comics, a private OPDS catalogue and optional KOReader progress and private EPUB annotation sync. PDF OCR review can send working copies to FineReader and compare returned text and metadata before accepting a searchable copy. This version targets Nextcloud 33–35.]]></description>
-    <version>0.6.4-rc.5</version>
+    <version>0.6.4-rc.6</version>
     <licence>AGPL-3.0-or-later</licence>
     <author>Library contributors</author>
     <namespace>Library</namespace>

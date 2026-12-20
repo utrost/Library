@@ -1,6 +1,8 @@
 OC.L10N.register(
     "library",
     {
+        "Preview inherited subjects in files": "معاينة الموضوعات الموروثة في الملفات",
+        "Subjects added from the hierarchy": "الموضوعات المضافة من التسلسل الهرمي",
         "Save topic": "حفظ الموضوع",
         "Display name (optional)": "اسم العرض (اختياري)",
         "Expand {subject}": "توسيع {subject}",

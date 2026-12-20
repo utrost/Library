@@ -105,7 +105,7 @@ final class FileSyncDocuments {
         if ($onlyField !== null) $values=array_intersect_key($values,[$onlyField=>true]);
         if ($values === []) return null;
 
-        [$item, $files] = $this->layout($uid, $id, $onlyField === 'subjects');
+        [$item, $files] = $this->layout($uid, $id, array_keys($values) === ['subjects']);
         if ($item['metadataRevision'] !== $after['metadataRevision']) throw new \DomainException('metadata_changed');
         return [
             'operation' => FileWriteOperation::UpdateRar->value,
@@ -138,8 +138,8 @@ final class FileSyncDocuments {
         ], $files);
     }
 
-    public function inspect(string $uid,int $id,array $fields,?array $edit=null,?array $roles=null,FileWriteOperation $operation=FileWriteOperation::ConvertToCbz,bool $managed=false): array {
-        [$item,$files,$name]=$this->layout($uid,$id,($edit === null || isset($edit['subjectDelta'])) && $fields === ['subjects'],!empty($edit['primaryOnly']),$managed);
+    public function inspect(string $uid,int $id,array $fields,?array $edit=null,?array $roles=null,FileWriteOperation $operation=FileWriteOperation::ConvertToCbz,bool $managed=false,array $removedSubjects=[],bool $refreshParents=false): array {
+        [$item,$files,$name]=$this->layout($uid,$id,$fields === ['subjects'],!empty($edit['primaryOnly']),$managed);
         if ($edit === null && (isset($files['cbz']) || isset($files['cbr'])) && in_array('printedIssue', $fields, true) && !in_array('seriesNumber', $fields, true)) {
             $fields[] = 'seriesNumber';
         }
@@ -164,6 +164,10 @@ final class FileSyncDocuments {
         $result=['name'=>$name,'revision'=>$item['metadataRevision'],
             'primaryId'=>(int)$item['fileId'],'values'=>$values,'destinations'=>[],'bytes'=>0,'stagingBytes'=>0];
         if (array_keys($files) === ['opf']) $result['comicSidecarOnly'] = true;
+        if (isset($values['subjects'])) {
+            $removed = $edit['subjectDelta']['remove'] ?? $edit['editBaseline']['subjects'] ?? $removedSubjects;
+            $result['subjectPolicy'] = $item['subjectPolicy'] = $this->writer->subjectPolicy($uid,$values['subjects'],$removed) + ['refresh'=>$refreshParents];
+        }
         if ($managed) $result['managed']=true;
         $status='unchanged';
         foreach ($files as $format=>$file) {
@@ -183,6 +187,11 @@ final class FileSyncDocuments {
                 if ($destinationStatus==='unchanged') $destinationStatus='ready';
                 // EPUB metadata can contain an explicit empty element instead of omitting the field.
                 $hasSourceValue = array_filter($before, static fn(string $value): bool => trim($value) !== '') !== [];
+                if ($field === 'inheritedSubjects' || ($refreshParents && $field === 'subjects')) continue;
+                if ($field === 'subjects' && isset($edit['editBaseline']['subjects'])) {
+                    $directBefore = array_values(array_diff($before,$part['review']['before']['inheritedSubjects'] ?? []));
+                    if ($directBefore === $edit['editBaseline']['subjects'] && $after) continue;
+                }
                 if (in_array($field, \OCA\Library\WriteBack\ComicCredits::ROLES, true)) continue;
                 if ($after === [] || ($hasSourceValue && $before !== ($edit['editBaseline'][$field] ?? null))) $destinationStatus='conflict';
             }
@@ -209,12 +218,13 @@ final class FileSyncDocuments {
         if ($file->getId() !== $source['id'] || $file->getEtag() !== $source['etag'] || $file->getMTime() !== $source['mtime']
             || $file->getSize() !== $source['size'] || $file->getPath() !== $expectedPath) throw new \DomainException('source_changed');
         $values = array_intersect_key($this->epub->proposed($item), $row['providerPatch']['values']);
+        if (isset($row['providerPatch']['values']['subjects'])) $item['subjectPolicy'] = $this->writer->subjectPolicy($uid,$row['providerPatch']['values']['subjects']);
         $part = $this->stage($uid,$id,$item,$file,$format,$values,null,null,null,null,null,FileWriteOperation::Metadata,$row['providerPatch']);
         if ($part['path'] !== $expectedPath || $part['etag'] !== $source['etag'] || $part['size'] !== $source['size']
             || $file->getEtag() !== $source['etag']) throw new \DomainException('source_changed');
         $changed = $part['review']['before'] !== $part['review']['after'];
         $part['comparison'] = $changed ? 'ready' : 'unchanged';
-        return ['name'=>$name, 'primaryId'=>$source['id'], 'values'=>$values, 'destinations'=>[$format=>$part],
+        return (isset($item['subjectPolicy']) ? ['subjectPolicy'=>$item['subjectPolicy']] : []) + ['name'=>$name, 'primaryId'=>$source['id'], 'values'=>$values, 'destinations'=>[$format=>$part],
             'bytes'=>$changed ? $part['size'] : 0, 'stagingBytes'=>$changed ? 3*$part['size']+self::PDF_GROWTH : 0];
     }
 
@@ -244,9 +254,10 @@ final class FileSyncDocuments {
             } elseif ($target!==$source && !copy($source,$target)) throw new \RuntimeException('staging_failed');
             $fields=array_keys($values);
             if ($subjectDelta !== null) $item['subjectDelta']=$subjectDelta;
+            if ($providerPatch !== null && isset($item['subjectPolicy'])) $providerPatch['subjectPolicy'] = $item['subjectPolicy'];
             $review=$rarReview ?? match($format) {
                 'cbz','cbr'=>ComicInfoWriter::prepare($target, $values, $receipt === null, $baseline, $roles),
-                'pdf'=>PdfMetadataWriter::prepare($target,$providerPatch !== null ? $providerPatch + ['inspect'=>$receipt===null] : ['catalogue'=>true,'inspect'=>$receipt===null,'values'=>$values,'subjectDelta'=>$subjectDelta,'classifications'=>[]]),
+                'pdf'=>PdfMetadataWriter::prepare($target,$providerPatch !== null ? $providerPatch + ['inspect'=>$receipt===null] : ['catalogue'=>true,'inspect'=>$receipt===null,'values'=>$values,'subjectDelta'=>$subjectDelta,'subjectPolicy'=>$item['subjectPolicy'] ?? null,'classifications'=>[]]),
                 'epub'=>$this->epub->prepare($target,$item,$providerPatch === null ? $fields : array_keys($providerPatch['values']),$providerPatch),
                 'opf'=>$this->epub->prepareSidecar($target,$item,$fields)
             };
@@ -254,7 +265,7 @@ final class FileSyncDocuments {
             $part['operation'] = $operation->value;
             if ($receipt!==null) {
                 if ($review['before']!==$expected['review']['before'] || $review['after']!==$expected['review']['after']) throw new \DomainException('review_changed');
-                $this->writer->retainSync($uid,$id,$receipt,['sync'=>true,'managed'=>!empty($item['_managedShelf']),'syncRun'=>$run,'catalogueEventId'=>$expected['catalogueEventId'] ?? null,'limit'=>$limit,'primaryId'=>(int)$item['fileId'],
+                $this->writer->retainSync($uid,$id,$receipt,['sync'=>true,'subjectPlan'=>isset($item['subjectPolicy']) ? ['direct'=>$providerPatch['values']['subjects'] ?? $values['subjects'],'parents'=>$item['subjectPolicy']['parents']] : null,'managed'=>!empty($item['_managedShelf']),'syncRun'=>$run,'catalogueEventId'=>$expected['catalogueEventId'] ?? null,'limit'=>$limit,'primaryId'=>(int)$item['fileId'],
                     'fileId'=>$part['fileId'],'path'=>$part['path'],'conversionPath'=>$targetPath ?? null,'operation'=>$operation->value,'etag'=>$etag,'name'=>$part['name'],'sourceBytes'=>$size,
                     'values'=>$values,'sourceHash'=>$hash,'targetHash'=>hash_file('sha256',$target),'review'=>$review,'revision'=>$item['metadataRevision'],
                     'confirmUntil'=>time()+604800],$source,$target,$this->budget());
@@ -276,6 +287,11 @@ final class FileSyncDocuments {
         [$item,$files]=$this->layout($uid,$id,$comicSidecarOnly,isset($row['providerPatch']) || !empty($row['primaryOnly']),!empty($row['managed']));
         if (array_keys($files)!==array_keys($row['destinations']) || (int)$item['fileId']!==$row['primaryId']) throw new \DomainException('source_changed');
         if (!$restore && ($row['revision']!==$item['metadataRevision'] || array_intersect_key($this->epub->proposed($item),$row['values'])!==$row['values'])) throw new \DomainException('metadata_changed');
+        if (!$restore && isset($row['subjectPolicy'])) {
+            $direct = $row['providerPatch']['values']['subjects'] ?? $row['values']['subjects'];
+            $item['subjectPolicy'] = $this->writer->subjectPolicy($uid,$direct,$row['subjectPolicy']['remove']) + array_intersect_key($row['subjectPolicy'],['refresh'=>true]);
+            if ($item['subjectPolicy'] !== $row['subjectPolicy']) throw new \DomainException('review_changed');
+        }
         // RC2 approvals cover the complete group. RC3 keeps an explicit subset for conflicting rows.
         $approved = isset($row['approvedFormats']) ? array_intersect_key($files, array_flip($row['approvedFormats'])) : $files;
         $receipts=[];

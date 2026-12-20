@@ -128,7 +128,7 @@ def update_classifications(doc, descriptions, values, genres=False):
     return sorted(before), sorted(values)
 
 
-def review(path, fields, inspect=False, subject_delta=None):
+def review(path, fields, inspect=False, subject_delta=None, subject_policy=None):
     with open(path, "rb" if inspect else "r+b") as stream:
         size = os.fstat(stream.fileno()).st_size
         if size > LIMIT + GROWTH:
@@ -139,7 +139,7 @@ def review(path, fields, inspect=False, subject_delta=None):
             raise ValueError("protected_pdf")
         doc = packet(reader.root_object)
         standard = {k:v for k,v in fields.items() if k not in EXTRA and k not in ("classifications","genres")}
-        before, after = update(doc, {"values":standard, "catalogue":True, "subjectDelta":subject_delta})
+        before, after = update(doc, {"values":standard, "catalogue":True, "subjectDelta":subject_delta, "subjectPolicy":subject_policy})
         info = reader.metadata or {}
         info_values = {}
         for key, prop in INFO.items():
@@ -194,7 +194,7 @@ if __name__ == "__main__":
     signal.alarm(900)
     try:
         patch=json.load(sys.stdin)
-        print(json.dumps(review(sys.argv[1],patch["values"],patch.get("inspect",False),patch.get("subjectDelta"))))
+        print(json.dumps(review(sys.argv[1],patch["values"],patch.get("inspect",False),patch.get("subjectDelta"),patch.get("subjectPolicy"))))
     except Exception as exc:
         reasons={"complex_metadata","protected_pdf","metadata_roundtrip_failed","source_changed","file_limit","metadata_limit"}
         print(json.dumps({"error":str(exc) if str(exc) in reasons else "unsupported_pdf"}))
