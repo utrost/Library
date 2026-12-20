@@ -1,5 +1,8 @@
 {
     "translations": {
+        "Author in given name–surname order": "المؤلف بترتيب الاسم الأول ثم اسم العائلة",
+        "Surname initial (last word if unknown)": "الحرف الأول من اسم العائلة (أو من الكلمة الأخيرة إذا كان مجهولًا)",
+        "Use as new convention": "استخدام كقاعدة جديدة",
         "Shelf settings": "إعدادات الرف",
         "Shelf assignment saved.": "تم حفظ تعيين الرف.",
         "A missing book matches this file. Relink it from the original shelf or choose Use shelf layout.": "يطابق هذا الملف كتابًا مفقودًا. أعد ربطه من الرف الأصلي أو اختر استخدام ترتيب الرف.",

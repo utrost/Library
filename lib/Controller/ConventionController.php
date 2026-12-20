@@ -14,14 +14,24 @@ final class ConventionController extends Controller {
     }
 
     #[NoCSRFRequired]
-    public function index(int $edit=0,string $owner='',int $after=0,int $fromShelf=0): TemplateResponse {
-        return $this->page($edit,$owner,$after,fromShelf:$fromShelf);
+    public function index(int $edit=0,string $owner='',int $after=0,int $fromShelf=0,int $copy=0): TemplateResponse {
+        return $this->page($edit,$owner,$after,fromShelf:$fromShelf,copy:$copy);
     }
 
-    private function page(int $edit,string $owner,int $after,string $error='',array $draft=[],int $fromShelf=0): TemplateResponse {
+    private function page(int $edit,string $owner,int $after,string $error='',array $draft=[],int $fromShelf=0,int $copy=0): TemplateResponse {
         $data=$this->rules->inventory($owner,max(0,$after));
         $selected=null;
         foreach ($data['rules'] as $r) if ((int)$r['id']===$edit) $selected=$r;
+        if ($copy > 0 && !$edit) {
+            foreach ($data['rules'] as $original) {
+                if ((int)$original['id'] === $copy) {
+                    $draft = ['name'=>'', 'form'=>$original['definition'] + ['prefer'=>array_map(
+                        static fn(array $values): string => implode('; ', $values), $original['definition']['preferences'] ?? []
+                    )]];
+                    break;
+                }
+            }
+        }
         $r=new TemplateResponse('library','filing-conventions',$data+['fromShelf'=>$fromShelf,
             'settingsUrl'=>$this->urls->linkToRoute('settings.PersonalSettings.index',['section'=>'library']).'#library-root-'.$fromShelf,
             'selected'=>$selected,'draft'=>$draft,'owner'=>$owner,'after'=>$after,'error'=>$error,'token'=>\OCP\Util::callRegister(),
@@ -29,6 +39,8 @@ final class ConventionController extends Controller {
                 'subtitle'=>$this->l10n->t('Subtitle'),
                 'year'=>$this->l10n->t('Publication year'),
                 'author'=>$this->l10n->t('First credited author'),
+                'author_given_family'=>$this->l10n->t('Author in given name–surname order'),
+                'author_last_initial'=>$this->l10n->t('Surname initial (last word if unknown)'),
                 'author_sort'=>$this->l10n->t('Author sort name'),
                 'author_surname_initial'=>$this->l10n->t('Surname filing initial'),
                 'publisher'=>$this->l10n->t('Publisher'),

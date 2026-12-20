@@ -18,6 +18,20 @@ On first activation, Library records both the catalogue value and the file value
 
 Managed reconciliation covers EPUBs, PDFs and standalone OPFs, plus eligible companion OPFs. The fields are title, subtitle, credited authors, series and part number, genres, publisher, publication date, language, description, subjects, identifiers (ISBN, ISSN, ASIN and GGKEY), and classifications including Dewey and Library of Congress. For example, changing a Calibre series position from 2 to 3 updates Details and can rename a book under a `%series_number%` convention. An exclusive OPF can be updated alongside its book. Shared sidecars, conflicting representations and unsupported writes appear for attention. Lists, favourites and reading positions stay in Library.
 
+## Start with a filing convention
+
+On the development branch, the **Filing convention** selector includes three ready-to-assign samples. Paths start inside the destination shelf.
+
+| Convention | Example path |
+|---|---|
+| Author initial - Author and title | `H/Frank Herbert - Dune (1965).epub` |
+| Author folders - Series and volume | `Le Guin, Ursula K./Earthsea/01 - A Wizard of Earthsea.epub` |
+| Language and Dewey - Title | `en/912/Maps of the World.pdf` |
+
+The first sample’s folder template is `%author_last_initial%` and its filename template is `%author_given_family% - %title%[ (%year%)]`. It uses the first credited author. It takes the initial from the recorded family name, then from an inverted credit or sort name. With an unstructured name such as “Frank Herbert”, it uses the last word. Set the family name on the author profile to file a compound surname accurately. A missing year drops the parentheses. Every sample preserves the source extension, including PDF and EPUB.
+
+To adapt a sample, open it in **Manage shelf conventions**, choose **Use as new convention**, enter a name and save. Assign the copy to the desired shelf. Existing shelves keep their current assignments.
+
 ## What happens when a book moves
 
 | Action | What to expect |

@@ -724,6 +724,8 @@ Installed integration fixtures in `tests/integration/managed-shelf*.php` require
 
 As an administrator, open **Manage shelf conventions** in the expanded personal shelf row. Save a convention, follow **Shelf settings** back to the row, select the convention and choose **Assign convention**. Check the confirmation and the selected name. As a regular owner, check that the assigned name is visible and assignment controls are absent. Administrators can still manage conventions across accounts under **Administration settings → Library → Manage shelf conventions**. Give a rule a name and edit **Folder structure** and **Filename** independently. An empty field keeps that part of the destination. Insert tags from either selector and check **Example path**. Switch between a book in a series, a standalone book without a year and a reference work. The preview uses sample data. Saving a convention and assigning it to a shelf leave existing files in place.
 
+On a fresh installation, select **Author initial - Author and title** in the editor. The fiction example should read `L/Ursula K. Le Guin - A Wizard of Earthsea (1968).epub`. Choose **Use as new convention**, change the filename and save it under a new name. Reopen the original to check that its template is intact. [All three starter conventions](managed-shelves.md#start-with-a-filing-convention)
+
 | Shelf | Folder structure | Filename |
 |---|---|---|
 | Incoming | Leave empty | Leave empty |

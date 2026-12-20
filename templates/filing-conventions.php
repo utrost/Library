@@ -33,7 +33,8 @@ if ($tag==='extension' && $key==='folder') continue; ?><option value="<?php p('%
 <label><?php p($l->t('Example book')); ?> <select name="sample"><option value="fiction"><?php p($l->t('Fiction in a series')); ?></option><option value="standalone"><?php p($l->t('Standalone without year')); ?></option><option value="nonfiction"><?php p($l->t('Nonfiction with classifications')); ?></option></select></label>
 <p><strong><?php p($l->t('Example path')); ?></strong> <output aria-live="polite"></output></p>
 <button type="submit"><?php p($l->t('Save convention')); ?></button></form>
-<?php if ($selected): ?><form method="post" action="<?php p($_['action']); ?>"><?php $post('remove');$hidden('id',$selected['id']);$hidden('revision',$selected['revision']); ?>
+<?php if ($selected): ?><a href="<?php p($link(['copy'=>$selected['id']])); ?>"><?php p($l->t('Use as new convention')); ?></a>
+<form method="post" action="<?php p($_['action']); ?>"><?php $post('remove');$hidden('id',$selected['id']);$hidden('revision',$selected['revision']); ?>
 <button <?php if ((int)$selected['assignments']) print_unescaped('disabled'); ?>><?php p($l->t('Delete convention')); ?></button>
 <?php p($l->t('Assigned shelves').' · '.$selected['assignments']); ?></form><?php endif; ?></section>
 <?php if ($_['fromShelf'] === 0): ?><section><h2><?php p($l->t('Shelf assignments')); ?></h2><form method="get" action="<?php p($_['index']); ?>"><label><?php p($l->t('Account ID')); ?> <input name="owner" value="<?php p($_['owner']); ?>"></label><button><?php p($l->t('Filter')); ?></button></form>
