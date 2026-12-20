@@ -191,6 +191,7 @@ return [
         ['name'=>'curation#dashboard', 'url'=>'/api/curation/dashboard', 'verb'=>'POST'],
         ['name'=>'curation#jobs', 'url'=>'/api/curation/jobs', 'verb'=>'POST'],
         ['name'=>'curation#create', 'url'=>'/api/curation/jobs/create', 'verb'=>'POST'],
+        ['name'=>'curation#mergeSubjects', 'url'=>'/api/curation/jobs/subject-merge', 'verb'=>'POST'],
         ['name'=>'curation#show', 'url'=>'/api/curation/jobs/{id}', 'verb'=>'POST'],
         ['name'=>'curation#control', 'url'=>'/api/curation/jobs/{id}/control', 'verb'=>'POST'],
         ['name'=>'metadata_batch#index', 'url'=>'/api/metadata-batches', 'verb'=>'POST'],

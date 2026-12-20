@@ -1,6 +1,25 @@
 OC.L10N.register(
     "library",
     {
+        "Select subjects to merge": "اختيار مواضيع للدمج",
+        "Select two to eight recorded subjects. The merge covers all your shelves.": "اختر من موضوعين إلى ثمانية مواضيع مسجّلة. يشمل الدمج كل رفوفك.",
+        "Merge subjects": "دمج المواضيع",
+        "Subject to keep": "الموضوع المراد الاحتفاظ به",
+        "Subjects to merge": "المواضيع المراد دمجها",
+        "Preview subject merge": "معاينة دمج المواضيع",
+        "This changes catalogue assignments only.": "يغيّر هذا الإجراء تعيينات الفهرس فقط.",
+        "Overlapping subjects": "مواضيع متداخلة",
+        "This merge affects more than 5,000 publications. Select fewer subjects.": "يؤثر هذا الدمج على أكثر من 5,000 منشور. اختر عددًا أقل من المواضيع.",
+        "The subject to keep is mapped to another label. Choose a different subject or update the mapping first.": "الموضوع المراد الاحتفاظ به معيّن إلى تسمية أخرى. اختر موضوعًا مختلفًا أو حدّث التعيين أولًا.",
+        "The recorded subjects or matching books changed. Prepare a new subject merge preview.": "تغيّرت المواضيع المسجّلة أو الكتب المطابقة. أنشئ معاينة جديدة لدمج المواضيع.",
+        "_%n book with overlapping subjects_::_%n books with overlapping subjects_": [
+            "%n كتاب بمواضيع متداخلة",
+            "%n كتاب بمواضيع متداخلة",
+            "%n كتابان بمواضيع متداخلة",
+            "%n كتب بمواضيع متداخلة",
+            "%n كتابًا بمواضيع متداخلة",
+            "%n كتاب بمواضيع متداخلة"
+        ],
         "Group spellings and translations": "تجميع طرق الكتابة والترجمات",
         "Share books from this list": "مشاركة كتب من هذه القائمة",
         "Your collections": "مجموعاتك",

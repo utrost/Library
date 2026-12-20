@@ -16,6 +16,7 @@ final class CurationController extends Controller {
         catch (MetadataConflictException) { return new JSONResponse(['error'=>'changed'],409,$headers); }
         catch (\OutOfBoundsException|\OCP\Files\NotFoundException) { return new JSONResponse(['error'=>'not_found'],404,$headers); }
         catch (\OCP\Files\NotPermittedException) { return new JSONResponse(['error'=>'not_permitted'],403,$headers); }
+        catch (\OCA\Library\Exception\BatchLimitExceededException) { return new JSONResponse(['error'=>'batch_limit'],400,$headers); }
         catch (\DomainException $e) { return new JSONResponse(['error'=>$e->getMessage()],409,$headers); }
         catch (\InvalidArgumentException|\LengthException) { return new JSONResponse(['error'=>'invalid_input'],400,$headers); }
     }
@@ -85,6 +86,12 @@ final class CurationController extends Controller {
     public function jobs(): JSONResponse { return $this->respond(fn($uid)=>['jobs'=>$this->jobs->list($uid)]); }
     #[NoAdminRequired]
     public function create(): JSONResponse { return $this->respond(function($uid) { $spec=$this->request->getParam('spec',[]);if (!is_array($spec)) throw new \InvalidArgumentException();return $this->jobs->create($uid,$this->list('ids'),$spec,$this->text('requestId',32)); }); }
+    #[NoAdminRequired]
+    public function mergeSubjects(): JSONResponse {
+        return $this->respond(fn(string $uid) => $this->jobs->createSubjectMerge(
+            $uid, $this->list('labels'), $this->text('target'), $this->text('requestId',32),
+        ));
+    }
     #[NoAdminRequired]
     public function show(string $id): JSONResponse { return $this->respond(fn($uid)=>$this->jobs->show($uid,$id,(int)$this->request->getParam('page',1))); }
     #[NoAdminRequired]

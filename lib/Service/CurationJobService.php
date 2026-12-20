@@ -16,7 +16,44 @@ final class CurationJobService {
         $j=$this->rows('SELECT * FROM *PREFIX*library_curation_jobs WHERE user_id=? AND id=? AND expires_at>?',[$uid,$id,time()])[0] ?? null;
         if (!$j) throw new \OutOfBoundsException('not_found');$j['data']=json_decode($j['payload'],true,64,JSON_THROW_ON_ERROR);return $j;
     }
+    public function createSubjectMerge(string $uid, array $labels, string $target, string $requestId): array {
+        if (!array_is_list($labels) || count($labels) < 2 || count($labels) > 8) {
+            throw new \InvalidArgumentException('invalid_selection');
+        }
+        $target = SubjectTopics::label($target, multiline: true);
+        $selected = [];
+        foreach ($labels as $label) {
+            $label = SubjectTopics::label($label, multiline: true);
+            if ($label === '') throw new \InvalidArgumentException('invalid_value');
+            $selected[mb_strtolower($label)] = $label;
+        }
+        if ($target === '' || ($selected[mb_strtolower($target)] ?? null) !== $target || count($selected) !== count($labels)) {
+            throw new \InvalidArgumentException('invalid_selection');
+        }
+        unset($selected[mb_strtolower($target)]);
+        ksort($selected, SORT_STRING);
+        return $this->createJob($uid, [], ['field'=>'subjects', 'mode'=>'merge', 'value'=>[$target, ...array_values($selected)]],
+            $requestId, [], false, merge: true);
+    }
+
+    private function mergeSnapshot(string $uid, array $values): array {
+        $catalogue = $this->catalogue ?? \OCP\Server::get(CatalogueQueryService::class);
+        $topics = \OCP\Server::get(SubjectTopics::class);
+        if (mb_strtolower($topics->canonical($uid, $values[0])) !== mb_strtolower($values[0])) {
+            throw new \DomainException('subject_merge_target_mapped');
+        }
+        if (array_diff(array_map('mb_strtolower', $values), $catalogue->recordedSubjectLabels($uid, $values))) {
+            throw new \DomainException('subject_merge_selection_changed');
+        }
+        return $catalogue->subjectBulkSnapshot($uid, [], 5000, array_slice($values, 1));
+    }
+
     public function create(string $uid,array $ids,array $spec,string $requestId, ?array $matchingFilters = null, bool $subjectDirectory = false): array {
+        return $this->createJob($uid, $ids, $spec, $requestId, $matchingFilters, $subjectDirectory);
+    }
+
+    private function createJob(string $uid, array $ids, array $spec, string $requestId, ?array $matchingFilters,
+        bool $subjectDirectory, bool $merge = false): array {
         if (!preg_match('/^[a-f0-9]{32}$/D',$requestId) || ($matchingFilters !== null && $ids !== [])) {
             throw new \InvalidArgumentException('invalid_selection');
         }
@@ -24,10 +61,10 @@ final class CurationJobService {
             || !in_array($spec['mode'] ?? '', ['remove', 'replace'], true))) {
             throw new \InvalidArgumentException('invalid_selection');
         }
-        $direct = ($spec['directApply'] ?? false) === true;
+        $direct = !$merge && ($spec['directApply'] ?? false) === true;
         $write = $direct && ($spec['writeFiles'] ?? false) === true;
         $inherit=($spec['inheritShelf'] ?? false)===true;
-        $spec=$this->validate($spec, $subjectDirectory);
+        if (!$merge) $spec = $this->validate($spec, $subjectDirectory);
         if ($direct) $spec += ['directApply'=>true,'writeFiles'=>$write];
         if ($direct && $inherit) $spec['inheritShelf']=true;
         if ($matchingFilters !== null && $spec['field'] !== 'subjects') throw new \InvalidArgumentException('invalid_selection');
@@ -45,7 +82,8 @@ final class CurationJobService {
             }
             if ($matchingFilters !== null) {
                 $catalogue = $this->catalogue ?? \OCP\Server::get(CatalogueQueryService::class);
-                $ids = $catalogue->subjectBulkSnapshot($uid, $matchingFilters, 5000, $subjectDirectory ? $spec['value'][0] : null);
+                $ids = $merge ? $this->mergeSnapshot($uid, $spec['value'])
+                    : $catalogue->subjectBulkSnapshot($uid, $matchingFilters, 5000, $subjectDirectory ? $spec['value'][0] : null);
                 if ($subjectDirectory && !$ids) throw new \DomainException('no_recorded_subject');
                 $ids = $this->validatedIds($ids);
             }
@@ -133,6 +171,16 @@ final class CurationJobService {
         return ['metadata'=>$metadata,'links'=>$links,'before'=>$this->history->snapshot($item),'beforeSources'=>$item['fieldSources'] ?? [],'revision'=>$item['metadataRevision'],'fileId'=>$item['fileId'],'etag'=>$item['liveEtag'],'title'=>$item['title']];
     }
     private function proposeSubjects(string $uid, array $subjects, string $mode, array $values): array {
+        if ($mode === 'merge') {
+            $target = $values[0];
+            $sources = array_fill_keys(array_map('mb_strtolower', array_slice($values, 1)), true);
+            if (!array_intersect_key($sources, array_flip(array_map('mb_strtolower', $subjects)))) return $subjects;
+            $sources[mb_strtolower($target)] = true;
+            return ItemMetadata::normalizeMultiValueField(array_map(
+                static fn(string $subject): string => isset($sources[mb_strtolower($subject)]) ? $target : $subject,
+                $subjects,
+            ));
+        }
         if ($mode === 'add') {
             $folded = array_map('mb_strtolower', $subjects);
             foreach ($values as $subject) {
@@ -201,20 +249,26 @@ final class CurationJobService {
                     'links'=>array_intersect_key($p['links'], array_flip(['authors','series','part','genres'])),
                 ] : null,
                 'managedSync'=>empty($row['managed_root']) ? null : ['root'=>(int)$row['managed_root'],'status'=>$row['managed_status']],
-                'fileStatus'=>$row['file_status'] ?? $p['fileStatus'] ?? null,'error'=>$p['error'] ?? null, 'undoFields'=>$p['undoFields'] ?? null, 'names'=>$p['names'] ?? [],
+                'fileStatus'=>$row['file_status'] ?? $p['fileStatus'] ?? null,'error'=>$p['error'] ?? null, 'undoFields'=>$p['undoFields'] ?? null, 'mergeOverlap'=>$p['mergeOverlap'] ?? false, 'names'=>$p['names'] ?? [],
             ];
         }
         $hasFileRun = !empty($job['data']['spec']['writeFiles']) && (bool)$this->rows('SELECT id FROM *PREFIX*library_file_sync WHERE id=? AND user_id=?',[$id,$uid]);
-        return ['hasFileRun'=>$hasFileRun,'id'=>$id,'status'=>$job['status'],'spec'=>$job['data']['spec'],'subjectDirectory'=>$job['data']['subjectDirectory'] ?? false,'count'=>count($job['data']['ids']),'prepared'=>(int)$job['work_cursor'],'counts'=>$counts,'rows'=>$rows,'page'=>$page,'hasNext'=>$page*50<(int)$job['work_cursor'],'expiresAt'=>(int)$job['expires_at']];
+        return ['hasFileRun'=>$hasFileRun,'id'=>$id,'status'=>$job['status'],'spec'=>$job['data']['spec'],'mergeOverlaps'=>$job['data']['mergeOverlaps'] ?? 0,'subjectDirectory'=>$job['data']['subjectDirectory'] ?? false,'count'=>count($job['data']['ids']),'prepared'=>(int)$job['work_cursor'],'counts'=>$counts,'rows'=>$rows,'page'=>$page,'hasNext'=>$page*50<(int)$job['work_cursor'],'expiresAt'=>(int)$job['expires_at']];
     }
     public function list(string $uid): array { return $this->rows('SELECT id,status,created_at,expires_at FROM *PREFIX*library_curation_jobs WHERE user_id=? AND expires_at>? ORDER BY created_at DESC LIMIT 20',[$uid,time()]); }
     public function control(string $uid,string $id,string $action,int $itemId=0): array {
         $this->db->beginTransaction();
         try {
             $this->db->executeStatement('UPDATE *PREFIX*library_curation_jobs SET id=id WHERE id=? AND user_id=?',[$id,$uid]);$j=$this->job($uid,$id);$status=$j['status'];
-            if (in_array($action,['skip','include'],true) && $status==='review') {
+            if (in_array($action,['skip','include'],true) && $status==='review' && ($j['data']['spec']['mode'] ?? '') !== 'merge') {
                 $this->db->executeStatement('UPDATE *PREFIX*library_curation_rows SET status=? WHERE job_id=? AND user_id=? AND item_id=? AND status=?',[$action==='skip' ? 'skipped' : 'ready',$id,$uid,$itemId,$action==='skip' ? 'ready' : 'skipped']);
-            } elseif ($action==='approve' && $status==='review') $status='applying';
+            } elseif ($action==='approve' && $status==='review') {
+                $spec = $j['data']['spec'];
+                if (($spec['mode'] ?? '') === 'merge' && $this->mergeSnapshot($uid, $spec['value']) !== $j['data']['ids']) {
+                    throw new \DomainException('subject_merge_selection_changed');
+                }
+                $status='applying';
+            }
             elseif ($action==='cancel' && !in_array($status,['complete','undone'],true)) $status='cancelled';
             elseif ($action==='pause' && in_array($status,['preparing','applying'],true)) { $j['data']['resume']=$status;$status='paused'; }
             elseif ($action==='resume' && in_array($status,['paused','failed'],true)) $status=$j['data']['resume'] ?? 'preparing';
@@ -237,6 +291,7 @@ final class CurationJobService {
         try {
             $this->db->executeStatement('UPDATE *PREFIX*library_curation_jobs SET id=id WHERE id=?',[$id]);$j=$this->job($uid,$id);
             if (!hash_equals($token,$j['lease_token']) || !in_array($j['status'],['preparing','applying','undoing'],true)) { $this->db->commit();return true; }
+            $merge = ($j['data']['spec']['mode'] ?? '') === 'merge';
             if ($j['status']==='preparing') {
                 $cursor=(int)$j['work_cursor'];$itemId=$j['data']['ids'][$cursor] ?? null;
                 if ($itemId===null) $this->db->executeStatement('UPDATE *PREFIX*library_curation_jobs SET status=? WHERE id=?',[!empty($j['data']['spec']['directApply']) ? 'applying' : 'review',$id]);
@@ -246,11 +301,19 @@ final class CurationJobService {
                         if (!empty($j['data']['spec']['directApply']) && ($j['data']['revisions'][$itemId] ?? null) !== $this->selectionRevision($item,$j['data']['spec']['field'])) throw new \DomainException('metadata_changed');
                         $payload=$this->proposal($uid,$item,$j['data']['spec']);
                         $payload['names']=$this->entityNames($uid,$payload);
+                        if ($merge) {
+                            $payload['mergeOverlap'] = count($payload['metadata']['subjects']) < count($item['subjects']);
+                        }
                         $status=$j['data']['spec']['field'] === 'subjects' && $payload['metadata']['subjects'] === $item['subjects']
                             ? 'unchanged' : 'ready';
                     }
                     catch (\OutOfBoundsException|\DomainException|\InvalidArgumentException $e) { $stale=$e->getMessage()==='metadata_changed'; $payload=['error'=>$stale ? 'changed_or_unavailable' : ($e->getMessage()==='series_required' ? 'series_required' : 'unavailable_or_invalid')];$status=$stale ? 'conflict' : 'failed'; }
                     $this->insert('library_curation_rows',['user_id'=>$uid,'job_id'=>$id,'item_id'=>$itemId,'created_at'=>time(),'status'=>$status,'payload'=>json_encode($payload,JSON_THROW_ON_ERROR)]);
+                    if (!empty($payload['mergeOverlap'])) {
+                        $j['data']['mergeOverlaps'] = ($j['data']['mergeOverlaps'] ?? 0) + 1;
+                        $this->db->executeStatement('UPDATE *PREFIX*library_curation_jobs SET payload=? WHERE id=?',
+                            [json_encode($j['data'], JSON_THROW_ON_ERROR), $id]);
+                    }
                     $this->db->executeStatement('UPDATE *PREFIX*library_curation_jobs SET work_cursor=work_cursor+1 WHERE id=?',[$id]);
                 }
             } else {
@@ -270,12 +333,16 @@ final class CurationJobService {
                         } elseif ((int)$item['fileId'] !== (int)$p['fileId'] || $item['liveEtag'] !== $p['etag'] || $item['metadataRevision'] !== $p['revision']) {
                             throw new MetadataConflictException('metadata_changed');
                         }
-                        if ($undo) {
+                        if ($undo && $merge) {
+                            $this->items->updateItem($uid, $itemId, ['subjects'=>$p['before']['subjects']],
+                                $item['metadataRevision'], null, $p['beforeSources'], 'undo');
+                        } elseif ($undo) {
                             $metadata=$p['before'];$links=$metadata['links'];$metadata=array_diff_key($metadata,array_flip(['links','starred','workflowStatus','markedForDeletionAt','coverRevision']));
                             foreach ($this->history->links($item) as $key=>$v) $links['before'.ucfirst($key)]=$v;
                             $this->items->updateItem($uid,$itemId,$metadata,$item['metadataRevision'],$links,$p['beforeSources'],'undo');
                         } else $this->items->updateItem($uid,$itemId,$p['metadata'],$p['revision'],in_array($j['data']['spec']['field'],['authors','genres','series','part'],true) ? $p['links'] : null,null,'organisation');
                         $after=$this->items->findItem($uid,$itemId);$p['after']=$this->history->snapshot($after);$p['afterRevision']=$after['metadataRevision'];$status=$undo ? 'undone' : 'applied';
+                        if ($merge) ManagedShelfEvents::localOnly($this->db, $uid, $itemId, $item, $after);
                         if (!$undo && array_key_exists('writeFiles',$j['data']['spec']) && !$j['data']['spec']['writeFiles'] && empty($j['data']['spec']['inheritShelf'])) ManagedShelfEvents::localOnly($this->db,$uid,$itemId,$item,$after);
                         if (!$undo && !empty($j['data']['spec']['writeFiles'])) {
                             $field = $j['data']['spec']['field'];

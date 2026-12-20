@@ -109,6 +109,11 @@ function openSubjectDirectoryEdit({ label, mode, filters, selected }) {
   ]
   curationOpen.value = true
 }
+function openSubjectMerge(labels) {
+  subjectDirectoryEdit.value = { mode: 'merge', labels }
+  bulkSubjectScope.value = ''
+  curationOpen.value = true
+}
 function openSubjectFileReview(id) {
   closeCuration()
   showSyncRun(id)
@@ -2802,7 +2807,7 @@ async function toggleStar(item, event) {
   <PathInference v-else-if="isInference" :request-token="requestToken" />
   <Authors v-else-if="isAuthors" :settings-url="settingsUrl" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
   <Series v-else-if="isSeries" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
-  <Subjects v-else-if="isSubjects" :request-token="requestToken" :catalogue-url="catalogueRootUrl" :filters="activeFilters" @edit-subject="openSubjectDirectoryEdit" />
+  <Subjects v-else-if="isSubjects" :request-token="requestToken" :catalogue-url="catalogueRootUrl" :filters="activeFilters" @edit-subject="openSubjectDirectoryEdit" @merge-subjects="openSubjectMerge" />
   <section v-else-if="showSavedSearches" class="library-panel" aria-labelledby="library-saved-searches-heading">
     <h1 id="library-saved-searches-heading">{{ t('library', 'Saved searches') }}</h1>
     <p v-if="!savedSearchEntries.length">{{ t('library', 'Choose search terms or filters first, then save the search.') }}</p>
