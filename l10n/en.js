@@ -1,6 +1,21 @@
 OC.L10N.register(
     "library",
     {
+        "Select subjects to merge": "Select subjects to merge",
+        "Select two to eight recorded subjects. The merge covers all your shelves.": "Select two to eight recorded subjects. The merge covers all your shelves.",
+        "Merge subjects": "Merge subjects",
+        "Subject to keep": "Subject to keep",
+        "Subjects to merge": "Subjects to merge",
+        "Preview subject merge": "Preview subject merge",
+        "This changes catalogue assignments only.": "This changes catalogue assignments only.",
+        "Overlapping subjects": "Overlapping subjects",
+        "This merge affects more than 5,000 publications. Select fewer subjects.": "This merge affects more than 5,000 publications. Select fewer subjects.",
+        "The subject to keep is mapped to another label. Choose a different subject or update the mapping first.": "The subject to keep is mapped to another label. Choose a different subject or update the mapping first.",
+        "The recorded subjects or matching books changed. Prepare a new subject merge preview.": "The recorded subjects or matching books changed. Prepare a new subject merge preview.",
+        "_%n book with overlapping subjects_::_%n books with overlapping subjects_": [
+            "%n book with overlapping subjects",
+            "%n books with overlapping subjects"
+        ],
         "Group spellings and translations": "Group spellings and translations",
         "Share books from this list": "Share books from this list",
         "Your collections": "Your collections",

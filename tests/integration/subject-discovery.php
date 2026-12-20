@@ -196,6 +196,67 @@ if ($mode === 'undo-fixture') {
     jobUntil($jobs,$uid,$id,'undone');
     exit;
 }
+if ($mode === 'merge-seed') {
+    $labels = ['Merge fixture survivor', 'Merge fixture retired', 'Merge fixture variant'];
+    $owners = [$uid => $rootFolder, $recipient => Server::get(IRootFolder::class)->getUserFolder($recipient)];
+    $bytes = file_get_contents('/tmp/library-subject-fixture.pdf');
+    $records = [];
+    foreach ($owners as $owner => $home) {
+        Server::get(IUserSession::class)->setUser(Server::get(IUserManager::class)->get($owner));
+        $shelf = $home->newFolder('Subject merge fixture');
+        $assignments = $owner === $uid ? [[$labels[1], 'Keep this other subject'], [$labels[0], $labels[2]], [$labels[0]]] : [[$labels[1]]];
+        foreach ($assignments as $index => $subjects) $shelf->newFile('Merge test book ' . $index . '.pdf', $bytes);
+        $root = Server::get(RootService::class)->saveRoot($owner, '/Subject merge fixture', 'Subject merge fixture', true);
+        Server::get(LibraryScanner::class)->scan($owner, $root['id']);
+        $ids = array_map('intval', $db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE i.user_id=? AND f.root_id=? ORDER BY f.cached_path',
+            [$owner, $root['id']])->fetchFirstColumn());
+        need(count($ids) === count($assignments), 'Could not index merge fixture books');
+        foreach ($ids as $index => $id) {
+            $book = $items->findItem($owner, $id);
+            $items->updateItem($owner, $id, ['subjects'=>$assignments[$index], 'classifications'=>['DDC: 770']], $book['metadataRevision']);
+        }
+        $records[$owner] = $ids;
+    }
+    Server::get(IUserSession::class)->setUser(Server::get(IUserManager::class)->get($uid));
+    $mapping = Server::get(MetadataValueMappingService::class);
+    $mapping->save($uid, 'subject', $labels[2], $labels[0]);
+    $saved = Server::get(SavedCollectionService::class)->saveCollection($uid, 'Retired fixture subject', ['subject'=>$labels[1]]);
+    $merge = ['labels'=>$labels, 'books'=>$records[$uid], 'other'=>$records[$recipient][0], 'filters'=>$saved['filters']];
+    file_put_contents('/tmp/library-subject-merge-fixture.json', json_encode($merge, JSON_THROW_ON_ERROR));
+    echo json_encode($merge, JSON_THROW_ON_ERROR), "\n";
+    exit;
+}
+if (in_array($mode, ['merge-drift', 'merge-reset', 'merge-edit', 'merge-verify'], true)) {
+    $merge = json_decode(file_get_contents('/tmp/library-subject-merge-fixture.json'), true, 12, JSON_THROW_ON_ERROR);
+    [$survivor, $retired, $variant] = $merge['labels'];
+    [$first, $overlap, $targetOnly] = $merge['books'];
+    if ($mode !== 'merge-verify') {
+        $id = $mode === 'merge-edit' ? $overlap : $targetOnly;
+        $new = match ($mode) { 'merge-drift'=>[$survivor, $retired], 'merge-reset'=>[$survivor], 'merge-edit'=>['Later catalogue edit'] };
+        $items->updateItem($uid, $id, ['subjects'=>$new], $items->findItem($uid, $id)['metadataRevision']);
+        exit;
+    }
+    $undone = ($argv[2] ?? '') === 'undone';
+    $firstBook = $items->findItem($uid, $first);
+    $overlapBook = $items->findItem($uid, $overlap);
+    $targetBook = $items->findItem($uid, $targetOnly);
+    $expectedFirst = ['Keep this other subject', $undone ? $retired : $survivor];
+    need($firstBook['subjects'] === $expectedFirst, 'Merge or undo lost an unrelated assignment');
+    need($overlapBook['subjects'] === ($undone ? ['Later catalogue edit'] : [$survivor]), 'Deduplication or protection of a later edit failed');
+    need($targetBook['subjects'] === [$survivor], 'The target-only book changed');
+    need($items->findItem($recipient, $merge['other'])['subjects'] === [$retired], 'Merge changed a different owner’s catalogue');
+    $catalogue = Server::get(CatalogueQueryService::class);
+    need($catalogue->countCatalogue($uid, $merge['filters']) === ($undone ? 1 : 0), 'The saved source filter returned unexpected books');
+    need($catalogue->countCatalogue($uid, ['subject'=>$variant]) === ($undone ? 1 : 3), 'The existing mapping was lost');
+    $export = array_column($items->exportCorrectedMetadata($uid)['items'], 'subjects', 'id');
+    need($export[$first] === $expectedFirst, 'Catalogue export did not reflect the assignments');
+    foreach ([$firstBook, $overlapBook, $targetBook] as $book) {
+        need($book['classifications'] === ['DDC: 770'], 'Merge altered a classification code');
+        need(hash('sha256', $rootFolder->getById((int)$book['fileId'])[0]->getContent()) === $state['hash'], 'Merge wrote source bytes');
+    }
+    echo "merge assignments, owner scope, filters, exports and file bytes verified\n";
+    exit;
+}
 if ($mode === 'verify-edit') {
     $job = $jobs->show($uid, $argv[2] ?? '');
     $status = $argv[3] ?? '';

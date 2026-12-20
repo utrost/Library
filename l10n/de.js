@@ -1,6 +1,21 @@
 OC.L10N.register(
     "library",
     {
+        "Select subjects to merge": "Schlagwörter zum Zusammenführen auswählen",
+        "Select two to eight recorded subjects. The merge covers all your shelves.": "Wähle zwei bis acht vorhandene Schlagwörter aus. Die Zusammenführung gilt für alle deine Regale.",
+        "Merge subjects": "Schlagwörter zusammenführen",
+        "Subject to keep": "Beizubehaltendes Schlagwort",
+        "Subjects to merge": "Zusammenzuführende Schlagwörter",
+        "Preview subject merge": "Zusammenführung prüfen",
+        "This changes catalogue assignments only.": "Dies ändert nur die Zuordnungen im Katalog.",
+        "Overlapping subjects": "Überlappende Schlagwörter",
+        "This merge affects more than 5,000 publications. Select fewer subjects.": "Diese Zusammenführung betrifft mehr als 5.000 Publikationen. Wähle weniger Schlagwörter aus.",
+        "The subject to keep is mapped to another label. Choose a different subject or update the mapping first.": "Das beizubehaltende Schlagwort ist einem anderen Begriff zugeordnet. Wähle ein anderes Schlagwort oder ändere zuerst die Zuordnung.",
+        "The recorded subjects or matching books changed. Prepare a new subject merge preview.": "Die vorhandenen Schlagwörter oder die passenden Bücher haben sich geändert. Erstelle eine neue Vorschau für die Zusammenführung.",
+        "_%n book with overlapping subjects_::_%n books with overlapping subjects_": [
+            "%n Buch mit überlappenden Schlagwörtern",
+            "%n Bücher mit überlappenden Schlagwörtern"
+        ],
         "Group spellings and translations": "Schreibweisen und Übersetzungen gruppieren",
         "Share books from this list": "Bücher aus dieser Liste teilen",
         "Your collections": "Deine Sammlungen",

@@ -993,6 +993,11 @@ Discovery only reads catalogue data. Counts are estimates until Library verifies
 
 Open **Discover → Subjects** to browse the subjects Library has already indexed. Open it from a catalogue, shelf or folder view to keep that scope. Choose **Filter** on multiple subjects to require each of them, or select a subject to open its publications. Remove subjects individually from the active filters on the results page. Choose **Group spellings and translations** on **Subjects** to reach the subject mappings. Approved spelling and language mappings group equivalent labels.
 
+To consolidate assignments, choose **Select subjects to merge** in **Subjects**. Search and check two to eight recorded labels, choose **Merge subjects**, then pick the **Subject to keep**. The preview covers your catalogue across all shelves and shows the affected publications and overlapping assignments. Confirm **Merge subjects** to keep one assignment per publication. Book details, filters, suggestions, and metadata exports use the updated assignments. The merge only writes catalogue metadata. Use **Undo** in the job receipt to restore assignments on unchanged books. Books or files that changed later are listed as conflicts.
+
+Existing spelling and translation mappings, broader-topic links, and saved searches keep their definitions. A saved search for a merged label still follows its existing mappings and broader-topic relationships. With neither, it matches only books that still carry that recorded label and may return zero results. To keep the chosen label visible in suggestions, choose one that is not itself mapped to a different label.
+
+
 Choose **Manage broader topics** to link a narrower subject to one or more broader subjects. The relationship is explicit and applies within your Library. Broader subjects include their descendants and count each publication once. Subject counts in received libraries use the books you can currently read. Use **Continue counting** when a shared catalogue has more books to check.
 
 On the **Subjects** list, use **Rename subject** or **Remove subject** on a recorded label. The review uses your current shelf, folder and filters. A broader topic can show matching publications even if they only have narrower labels. The edit only changes books that carry the recorded label.
