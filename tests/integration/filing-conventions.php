@@ -128,7 +128,9 @@ if (($argv[1] ?? '')==='browser') {
         $reader='reader-'.bin2hex(random_bytes(5));
         $password=bin2hex(random_bytes(20));
         Server::get(IUserManager::class)->createUser($reader,$password);
-        echo json_encode(compact('path','root','id','reader','password'));
+        Server::get(IRootFolder::class)->getUserFolder($reader)->newFolder('My shelf');
+        $readerRoot=$roots->saveRoot($reader,'/My shelf')['id'];
+        echo json_encode(compact('path','root','id','reader','password','readerRoot'));
     } else {
         $root=(int)$argv[3];$id=(int)$argv[4];$r=$roots->findRoot($uid,$root);
         if (!$r || !preg_match('~^/Convention-[a-f0-9]{10}$~D',$r['path'])) throw new RuntimeException('unexpected shelf');

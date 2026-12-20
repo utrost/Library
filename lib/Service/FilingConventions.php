@@ -9,6 +9,10 @@ final class FilingConventions {
     public const LOCK='library-filing-conventions';
     public function __construct(private IDBConnection $db, private ILockingProvider $locks, private FilingConvention $renderer) {}
 
+    public function assignmentOptions(): array {
+        return $this->db->executeQuery('SELECT id,name,revision FROM *PREFIX*library_filing_rules ORDER BY name,id')->fetchAllAssociative();
+    }
+
     /** Admin callers see only shelf identifiers and user-supplied labels. */
     public function inventory(string $owner='',int $after=0): array {
         $rules=$this->db->executeQuery('SELECT c.*, (SELECT COUNT(*) FROM *PREFIX*library_roots r WHERE r.filing_rule=c.id) AS assignments FROM *PREFIX*library_filing_rules c ORDER BY c.name,c.id')->fetchAllAssociative();

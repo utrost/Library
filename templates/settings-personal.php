@@ -329,9 +329,34 @@ $scanStates = [
                                     <span><small><?php p($l->t('Publications')); ?></small><?php p((int)$root['publicationCount']); ?></span>
                                     <span><small><?php p($l->t('Last scan')); ?></small><?php p($root['lastScanAt'] ? date('Y-m-d H:i', $root['lastScanAt']) : '—'); ?></span>
                                 </span>
-                                <span class="library-shelf-actions-label"><?php p($l->t('Actions')); ?></span>
+                                <span class="library-shelf-actions-label"><?php p($l->t('Shelf settings')); ?></span>
                             </summary>
                             <div class="library-shelf-action-body">
+                                <?php if ($root['enabled']): ?><a href="<?php p($root['syncUrl']); ?>"><?php p($l->t('Shelf sync')); ?></a><?php endif; ?>
+                                <?php if (isset($_['conventionOptions'])): ?>
+                                    <form method="post" class="library-root-card-actions" action="<?php p($_['conventionAssignUrl']); ?>">
+                                        <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
+                                        <input type="hidden" name="action" value="assign">
+                                        <input type="hidden" name="root" value="<?php p($root['id']); ?>">
+                                        <input type="hidden" name="fromShelf" value="<?php p($root['id']); ?>">
+                                        <input type="hidden" name="generation" value="<?php p($root['filingGeneration']); ?>">
+                                        <label><?php p($l->t('Filing convention')); ?>
+                                            <select name="assignment">
+                                                <option value="0:0"><?php p($l->t('Use existing filing settings')); ?></option>
+                                                <?php foreach ($_['conventionOptions'] as $rule): ?>
+                                                    <option value="<?php p($rule['id'].':'.$rule['revision']); ?>" <?php if ((int)$rule['id'] === $root['filingConventionId']) print_unescaped('selected'); ?>><?php p($rule['name']); ?></option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                        </label>
+                                        <button type="submit"><?php p($l->t('Assign convention')); ?></button>
+                                        <a href="<?php p($root['conventionsUrl']); ?>"><?php p($l->t('Manage shelf conventions')); ?></a>
+                                    </form>
+                                    <?php if ((int)filter_input(INPUT_GET, 'assignedShelf', FILTER_VALIDATE_INT) === (int)$root['id']): ?>
+                                        <p role="status"><?php p($l->t('Shelf assignment saved.')); ?></p>
+                                    <?php endif; ?>
+                                <?php else: ?>
+                                    <p><?php p($l->t('Filing convention')); ?> · <bdi><?php p($root['filingConventionName'] ?? $l->t('Use existing filing settings')); ?></bdi></p>
+                                <?php endif; ?>
                                 <?php if ($root['enabled']): ?><a href="<?php p($root['rootShareUrl']); ?>"><?php p($l->t('Share shelf')); ?></a><?php endif; ?>
                                 <details class="library-root-edit-details">
                                     <summary><?php p($l->t('Edit shelf')); ?></summary>

@@ -1,6 +1,8 @@
 OC.L10N.register(
     "library",
     {
+        "Shelf settings": "Shelf settings",
+        "Shelf assignment saved.": "Shelf assignment saved.",
         "A missing book matches this file. Relink it from the original shelf or choose Use shelf layout.": "A missing book matches this file. Relink it from the original shelf or choose Use shelf layout.",
         "Direct disk changes": "Direct disk changes",
         "Detect changes made directly on disk": "Detect changes made directly on disk",

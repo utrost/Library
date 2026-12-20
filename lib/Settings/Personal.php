@@ -28,6 +28,7 @@ class Personal implements ISettings {
         private ?\OCP\IGroupManager $groups = null,
         private ?ReadingApps $readingApps = null,
         private ?\OCA\Library\Service\PersonalProviderKeys $providerKeys = null,
+        private ?\OCA\Library\Service\FilingConventions $filingConventions = null,
     ) {
     }
 
@@ -45,7 +46,8 @@ class Personal implements ISettings {
 
         $language = $this->l10nFactory?->findLanguage(Application::APP_ID) ?? 'en';
         $publicationCountsByRoot = $this->fileIndexService->publicationCountsByRoot($this->userId);
-        $roots = $this->rootsWithActionUrls($this->rootService->listRoots($this->userId), $publicationCountsByRoot);
+        $roots = $this->rootsWithActionUrls($this->rootService->listRoots($this->userId, includeConvention: true), $publicationCountsByRoot);
+        $admin = $this->groups?->isAdmin($this->userId) ?? false;
         $providers = [];
         foreach (['googlebooks' => 'google-books', 'comicvine' => 'comic-vine'] as $section => $provider) {
             $providers[$section] = [
@@ -71,6 +73,8 @@ class Personal implements ISettings {
             'language' => $language,
             'direction' => $this->l10nFactory?->getLanguageDirection($language) ?? 'ltr',
             'roots' => $roots,
+            'conventionOptions' => $admin ? $this->filingConventions?->assignmentOptions() : null,
+            'conventionAssignUrl' => $this->urlGenerator->linkToRoute('library.convention.update'),
             'totalPublications' => array_sum($publicationCountsByRoot),
             'fileStatusCounts' => $this->fileIndexService->fileStatusCounts($this->userId),
             'healthMeasuredAt' => time(),
@@ -110,6 +114,10 @@ class Personal implements ISettings {
             $root['rootUpdateUrl'] = $this->urlGenerator->linkToRoute('library.root.update', ['rootId' => $rootId]);
             $root['rootToggleUrl'] = $this->urlGenerator->linkToRoute('library.root.toggle', ['rootId' => $rootId]);
             $root['rootDeleteUrl'] = $this->urlGenerator->linkToRoute('library.root.delete', ['rootId' => $rootId]);
+            $root['syncUrl'] = $this->urlGenerator->linkToRoute('library.shelfsync.index', ['root' => $rootId]);
+            $root['conventionsUrl'] = $this->urlGenerator->linkToRoute('library.convention.index', [
+                'edit' => $root['filingConventionId'] ?? 0, 'fromShelf' => $rootId,
+            ]);
             $root['rootShareUrl'] = $this->urlGenerator->linkToRoute('library.root_share.index', ['rootId' => $rootId]);
             $root['rootScanUrl'] = $this->urlGenerator->linkToRoute('library.scan.runRoot', ['rootId' => $rootId]);
             return $root;

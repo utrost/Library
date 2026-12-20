@@ -4,7 +4,7 @@ Shelf sync is available in [Library 0.6.3](https://github.com/utrost/Library/rel
 
 ## Choose how a shelf handles edits
 
-Open **Shelves**, open the actions for a shelf you own, then choose **Shelf sync**. Choose the metadata policy and select **Save**.
+On the development branch, open **Personal settings → Library**, expand the shelf and choose **Shelf sync**. From the Library shelf browser, **Shelf actions → Shelf settings** opens that same row. In stable 0.6.3, use **Shelf actions → Shelf sync**. Choose the metadata policy and select **Save**.
 
 | What you want | Metadata setting |
 |---|---|
@@ -12,7 +12,7 @@ Open **Shelves**, open the actions for a shelf you own, then choose **Shelf sync
 | Use an external editor such as Calibre as the source for changes | **Import changes from files**. This also works for a readable, read-only shelf. |
 | Edit eligible books either in Library or in their source files | **Sync supported fields both ways** on a writable shelf |
 
-Filing is a separate choice. **Keep my layout** preserves the folder and filename when no administrator convention is assigned. To assign a convention, open **Administration settings → Library → Manage shelf conventions**. Folder and filename templates can be set independently. Assignment leaves existing books in place. The shelf owner can choose **Apply convention to existing books** for a rollout. [Template examples and supported tags](human-test-handbook.md#configure-how-each-shelf-files-its-books)
+Filing is a separate choice. **Keep my layout** preserves the folder and filename when no administrator convention is assigned. On the development branch, administrators can choose **Filing convention → Assign convention** directly in the shelf row. **Manage shelf conventions** opens the reusable template editor and **Shelf settings** returns to the same shelf. Other owners can see the assigned name. In stable 0.6.3, assignments are under **Administration settings → Library → Manage shelf conventions**. Folder and filename templates can be set independently. Assignment leaves existing books in place. The shelf owner can choose **Apply convention to existing books** for a rollout. [Template examples and supported tags](human-test-handbook.md#configure-how-each-shelf-files-its-books)
 
 On first activation, Library records both the catalogue value and the file value. Look under **Needs attention** for existing differences. After that, independent edits can converge in the background. For example, change a book’s publisher in Library and its subtitle in Calibre. On a two-way shelf, both changes can be retained. If the title changes differently in both places, choose **Use file value**, **Use catalogue value** (two-way mode), or **Keep both values**. Clearing a value can also require a decision. If the embedded metadata disagrees with a companion OPF, correct the source disagreement or keep both values.
 
