@@ -42,6 +42,42 @@ def find_property(descriptions, ns, name):
     return found[0] if found else None
 
 
+SUBJECT_NS = "https://github.com/utrost/Library/ns/metadata/1/"
+
+
+def project_subjects(descriptions, existing, direct, policy, fallback):
+    marker = find_property(descriptions, SUBJECT_NS, "inheritedSubjects")
+    if marker is None and not policy["parents"] and not policy.get("refresh"):
+        return fallback, [], []
+    if marker is not None and elements(marker):
+        raise ValueError("complex_metadata")
+    old = json.loads(text(marker)) if marker is not None else []
+    if not isinstance(old, list) or not all(isinstance(s, str) and s for s in old):
+        raise ValueError("complex_metadata")
+    remove = {s.lower() for s in old + policy["remove"]}
+    values = {}
+    for value in existing:
+        if value.lower() not in remove:
+            values.setdefault(value.lower(), value)
+    for value in direct:
+        values.setdefault(value.lower(), value)
+    owned = []
+    for value in policy["parents"]:
+        if value.lower() not in values:
+            values[value.lower()] = value
+            owned.append(value)
+    if old != owned:
+        if not owned:
+            marker.parentNode.removeChild(marker)
+        else:
+            if marker is None:
+                marker = child(descriptions[0], SUBJECT_NS, "library:inheritedSubjects")
+            while marker.firstChild:
+                marker.removeChild(marker.firstChild)
+            marker.appendChild(marker.ownerDocument.createTextNode(json.dumps(owned, ensure_ascii=False)))
+    return list(values.values()), old, owned
+
+
 def update(doc, patch):
     roots = doc.getElementsByTagNameNS(RDF, "RDF")
     if len(roots) != 1:
@@ -80,6 +116,13 @@ def update(doc, patch):
             for label in add:
                 if label.lower() not in {s.lower() for s in values}:
                     values.append(label)
+        if key == "subjects" and patch.get("subjectPolicy") is not None:
+            delta = patch.get("subjectDelta") or {}
+            matched = {s.lower() for s in before[key]}.intersection(s.lower() for s in delta.get("remove", []))
+            if not delta.get("requireRemoved") or matched:
+                values, old, owned = project_subjects(desc, before[key], patch["values"][key], patch["subjectPolicy"], values)
+                if old or owned:
+                    before["inheritedSubjects"], after["inheritedSubjects"] = old, owned
         if key == "identifiers":
             values = before[key] + [v for v in values if v not in before[key]]
         for index, value in enumerate(values):

@@ -21,7 +21,10 @@ fixture() { docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 "$LIBRARY_LI
 export PW_SUBJECT_FIXTURE="$work/fixture.json"
 fixture seed > "$PW_SUBJECT_FIXTURE"
 fixture verify
-for fixture_name in subject-hierarchy subject-hierarchy-sharing; do
+cp tests/fixtures/comic-archives/Fixture4.cbr "$work/books/"
+docker cp "$work/books" "$LIBRARY_LISTS_CONTAINER:/tmp/library-subject-books"
+docker exec "$LIBRARY_LISTS_CONTAINER" chmod -R a+rX /tmp/library-subject-books
+for fixture_name in subject-hierarchy subject-hierarchy-sharing inherited-subjects; do
   docker cp "tests/integration/$fixture_name.php" "$LIBRARY_LISTS_CONTAINER:/tmp/library-$fixture_name.php"
   docker exec "$LIBRARY_LISTS_CONTAINER" chmod 0644 "/tmp/library-$fixture_name.php"
   docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 "$LIBRARY_LISTS_CONTAINER" php "/tmp/library-$fixture_name.php"

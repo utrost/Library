@@ -1016,6 +1016,10 @@ Open **Discover → Subjects**. Expand a top-level subject to follow its narrowe
 
 Owners can open **Manage broader topics** and enter a narrower and broader subject. Leave the broader subject empty to create a standalone topic or change its display name. Enter the original subject label when changing the display name. The topic keeps its identity, relationships, and label-based links. A publication can reach Fiction through several branches and counts once. Recorded subject renames, merges and their Undo operate on the selected books. Use **Group spellings and translations** for equivalent labels. A grouping can collapse paths, and its preview in a subject draft shows the affected links.
 
+A supported subject write includes all parents of the assigned subjects. For example, a book assigned **Hard science fiction** can carry **Hard science fiction**, **Science fiction** and **Fiction** in the file. Library remembers which labels it added as parents. On rescan those labels stay separate from the book’s direct assignments. A subject already present in the file keeps its independent status.
+
+Renaming a topic or changing its parents takes effect in Discover immediately. Existing books keep their file metadata until a subject sync. To refresh older files, filter the catalogue or check individual books, then choose **Sync metadata to files → Preview inherited subjects in files**. Review the counts and file comparisons, then choose **Approve writing original files**. Cancel leaves every source untouched.
+
 **Review a subject draft** opens an offline JSON file. This example starts a Fiction branch and an Art branch.
 
 ```json

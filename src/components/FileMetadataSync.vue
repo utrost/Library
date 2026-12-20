@@ -16,6 +16,7 @@ const names={authors:'Authors (in order)',publicationDate:'Publication or cover 
   unchanged:'Already in sync',conflict:'Conflicting values or deletions',ready:'Ready',changed:'Changed since preview',
   recovery_required:'Recovery required',restore_failed:'Restore needs attention',unsupported:'Unsupported or unavailable',edit_queued:'Queued'}
 function label(key){
+  if (key === 'inheritedSubjects') return t('library','Subjects added from the hierarchy')
   if (key === 'invalid_credit_roles') return t('library', 'Assign every catalogue author to at least one role.')
   if (key === 'manual_compare') return t('library', 'Comparing edited fields')
   if (key === 'fields_needed') return t('library', 'Choose fields for this earlier edit')
@@ -26,7 +27,7 @@ const actions=computed(()=>{
   if(!r)return []
   const a=[['list','All file syncs'],['show','Refresh']]
   if(focusedBatch.value)return a
-  if(r.phase==='review')a.push(['cancel','Cancel'])
+  if(['review','previewing'].includes(r.phase))a.push(['cancel','Cancel'])
   if(working.value || r.paused)a.push(r.paused?['resume','Resume']:['pause','Pause'])
   if(r.phase==='complete' && r.counts.changed && !r.providerRun && !r.freshApproval)a.push(['recheck','Review changed files'])
   if(r.phase==='complete' && (r.counts.recovery_required||r.counts.failed))a.push(['retry','Retry approved changes'])
@@ -60,7 +61,7 @@ function open(id){page.value=1;status.value='';destinations.value=[];act('show',
 function showAttention(){status.value='attention'; pageTo(1)}
 function showBatch(){focusItem.value=0;pageTo(1)}
 function list(){focusItem.value=0;run.value=null;page.value=1;status.value='';destinations.value=[];act('list')}
-function preview(){act('preview',{selection:{fields:fields.value,namingRun:props.namingRun||'',ids:(props.lockedScope ? props.ids?.length : checked.value) ? props.ids : null}})}
+function preview(refreshParents=false){act('preview',{selection:{fields:refreshParents ? ['subjects'] : fields.value,refreshParents,namingRun:props.namingRun||'',ids:(props.lockedScope ? props.ids?.length : checked.value) ? props.ids : null}})}
 function pageTo(n){page.value=n;act('show')}
 onMounted(() => props.initialRun ? open(props.initialRun) : list());onBeforeUnmount(()=>{closed=true;clearTimeout(timer)})
 </script>
@@ -78,7 +79,8 @@ onMounted(() => props.initialRun ? open(props.initialRun) : list());onBeforeUnmo
           <label v-for="field in available" :key="field"><input type="checkbox" :value="field" v-model="fields"> {{label(field)}} </label>
         </fieldset>
       </template>
-      <button :disabled="busy || (!namingRun && !fields.length)" @click="preview">{{tr('Prepare file comparison')}}</button>
+      <button :disabled="busy || (!namingRun && !fields.length)" @click="preview()">{{tr('Prepare file comparison')}}</button>
+      <button v-if="!namingRun" :disabled="busy" @click="preview(true)">{{t('library','Preview inherited subjects in files')}}</button>
       <h3 v-if="history.length">{{tr('Recent file syncs')}}</h3>
       <ul><li v-for="entry in history" :key="entry.id"><button :disabled="busy" @click="open(entry.id)">
         {{new Date(Number(entry.created_at)*1000).toLocaleString()}} · {{label(entry.phase)}}</button></li></ul>

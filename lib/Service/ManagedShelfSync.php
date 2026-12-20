@@ -366,13 +366,17 @@ final class ManagedShelfSync {
         foreach ($writes as $field=>$pair) {
             try {
                 $this->checkRevision($uid,$p,$row,$revision);
-                $plan=$this->documents->inspect($uid,$id,[$field],managed:true);
+                $plan=$this->documents->inspect($uid,$id,[$field],managed:true,removedSubjects:$field === 'subjects' ? $pair['file'] : []);
                 if ($plan['revision']!==$item['metadataRevision']) throw new \DomainException('metadata_changed');
                 foreach ($plan['destinations'] as $d) {
                     $expected=$d['fileId']===$node->getId() ? $node : $side;
                     if (!$expected || $d['fileId']!==$expected->getId() || $d['path']!==$expected->getPath()) throw new \DomainException('source_identity_changed');
                     $before=ShelfFieldMerge::values($field,$d['review']['before'][$field] ?? null);
                     $after=ShelfFieldMerge::values($field,$d['review']['after'][$field] ?? null);
+                    if ($field === 'subjects') {
+                        $before = array_values(array_diff($before,$d['review']['before']['inheritedSubjects'] ?? []));
+                        $after = array_values(array_diff($after,$d['review']['after']['inheritedSubjects'] ?? []));
+                    }
                     if (($before!==[] && $before!==$pair['file']) || $after!==$pair['catalogue']) throw new \DomainException('unrepresentable_field');
                 }
                 $this->checkRevision($uid,$p,$row,$revision);

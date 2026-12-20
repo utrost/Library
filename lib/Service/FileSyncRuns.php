@@ -10,6 +10,7 @@ use OCP\Lock\ILockingProvider;
 final class FileSyncRuns {
     private const RUN='*PREFIX*library_file_sync';
     private const ROW='*PREFIX*library_file_sync_rows';
+    private const SEED_SIZE=100;
     public function __construct(private IDBConnection $db,private NamingRunService $selections,
         private FileSyncDocuments $documents,private BookAccessService $access,private ILockingProvider $locks, private ?WorkerQueue $workQueue = null, private ?ChangeHistoryService $history = null) {}
 
@@ -30,6 +31,8 @@ final class FileSyncRuns {
 
     public function create(string $uid,array $filters,array $input): string {
         $naming=$input['namingRun']??'';
+        $refresh = ($input['refreshParents'] ?? false) === true;
+        if ($refresh && ($naming !== '' || ($input['fields'] ?? null) !== ['subjects'])) throw new \InvalidArgumentException('select_fields');
         $fields=$input['fields']??[];
         if (!is_string($naming) || !is_array($fields) || !array_is_list($fields) || array_filter($fields,static fn($f)=>!is_string($f)) ||
             array_diff($fields,EpubMetadataWriter::syncFields()) || (!$naming && !$fields)) throw new \InvalidArgumentException('select_fields');
@@ -39,7 +42,7 @@ final class FileSyncRuns {
                 if ($chosen) yield $item=>$chosen;
             }
         })();
-        return $this->freeze($uid,$selection,'previewing',FileWriteOperation::forRequest($input));
+        return $this->freeze($uid,$selection,'previewing',FileWriteOperation::forRequest($input),$refresh);
     }
 
     /** Freeze the successful catalogue rows for a separate subject-only file comparison. */
@@ -236,14 +239,14 @@ final class FileSyncRuns {
             try {
                 while ($row=$rows->fetchAssociative()) {
                     $previous=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
-                    yield (int)$row['item_id']=>['fields'=>$previous['fields'],'operation'=>FileWriteOperation::fromRun($previous)->value];
+                    yield (int)$row['item_id']=>['fields'=>$previous['fields'],'operation'=>FileWriteOperation::fromRun($previous)->value,'refreshParents'=>$previous['refreshParents'] ?? false];
                 }
             } finally { $rows->closeCursor(); }
         })();
         return $this->freeze($uid,$selection);
     }
 
-    private function freeze(string $uid,iterable $selection,string $phase = 'previewing',FileWriteOperation $operation=FileWriteOperation::UpdateRar): string {
+    private function freeze(string $uid,iterable $selection,string $phase = 'previewing',FileWriteOperation $operation=FileWriteOperation::UpdateRar,bool $refreshParents=false): string {
         $id=$this->newRunId();
         $this->db->beginTransaction();
         try {
@@ -251,8 +254,8 @@ final class FileSyncRuns {
             $chunk=[];$seed=0;
             foreach ($selection as $item=>$chosen) {
                 $chunk[]=is_array($chosen) && array_key_exists('operation',$chosen)
-                    ? [$item,$chosen['fields'],$chosen['operation']] : [$item,$chosen,$operation->value];
-                if (count($chunk)===100) { $this->insert($id,--$seed,'seed',$chunk);$chunk=[]; }
+                    ? [$item,$chosen['fields'],$chosen['operation'],$chosen['refreshParents'] ?? false] : [$item,$chosen,$operation->value,$refreshParents];
+                if (count($chunk)===self::SEED_SIZE) { $this->insert($id,--$seed,'seed',$chunk);$chunk=[]; }
             }
             if ($chunk) $this->insert($id,--$seed,'seed',$chunk);
             if ($seed===0) throw new \DomainException('empty_selection');
@@ -353,6 +356,15 @@ final class FileSyncRuns {
         $catalogue=(int)$this->db->executeQuery("SELECT COUNT(*) FROM *PREFIX*library_curation_rows WHERE job_id=? AND user_id=? AND status='applied'",[$id,$uid])->fetchOne();
         $pendingIndex=(int)$this->db->executeQuery('SELECT COUNT(*) FROM '.self::ROW.' s JOIN *PREFIX*library_items i ON i.id=s.item_id AND i.user_id=? WHERE s.run_id=? AND (i.search_index_version IS NULL OR i.search_index_version<>? OR i.author_sync_status=1 OR i.series_sync_status=1)',[$uid,$id,ItemDerivedIndex::SEARCH_INDEX_VERSION])->fetchOne();
         $counts=array_map('intval',array_column($counts,'n','status'));
+        if (!empty($counts['seed'])) {
+            // Seeds are expanded from -1 downwards. Only the last chunk can be short.
+            $last=$this->db->executeQuery('SELECT payload FROM '.self::ROW." WHERE run_id=? AND status='seed' ORDER BY item_id LIMIT 1",[$id])->fetchOne();
+            if ($last !== false) {
+                $key=$run['phase']==='complete' ? 'skipped' : 'queued';
+                $counts[$key]=($counts[$key] ?? 0)+($counts['seed']-1)*self::SEED_SIZE+count(json_decode($last,true,64,JSON_THROW_ON_ERROR));
+            }
+            unset($counts['seed']);
+        }
         $exceptions=array_sum(array_intersect_key($counts,array_flip(['changed','conflict','unsupported','failed','fields_needed','recovery_required','restore_failed'])));
         if ($filingException) $exceptions=max(1,$exceptions);
         if (isset($first['providerPatch']) || isset($first['editBaseline']) || !empty($first['explicitEdit'])) {
@@ -371,8 +383,9 @@ final class FileSyncRuns {
                 $run=$this->run($uid,$id);$phase=$run['phase'];
                 if ($action==='pause' || $action==='resume') {
                     $this->db->executeStatement('UPDATE '.self::RUN.' SET paused=?,reason=? WHERE id=?',[(int)($action==='pause'),'',$id]);
-                } elseif ($action==='cancel' && $phase==='review') {
-                    $this->db->executeStatement('UPDATE '.self::ROW." SET status='skipped' WHERE run_id=? AND status IN ('ready','conflict','fields_needed')", [$id]);
+                } elseif ($action==='cancel' && in_array($phase,['previewing','review'],true)) {
+                    $this->db->executeStatement('UPDATE '.self::ROW." SET status='skipped' WHERE run_id=? AND status IN ('queued','ready','conflict','fields_needed')", [$id]);
+                    $this->db->executeStatement('UPDATE '.self::RUN." SET paused=0,reason='' WHERE id=?",[$id]);
                     $this->phase($id,'complete');
                 } elseif ($action==='approve' && $phase==='review') {
                     $this->approveDestinations($id, $destinations);
@@ -447,7 +460,7 @@ final class FileSyncRuns {
                         foreach (json_decode($seed['payload'],true,64,JSON_THROW_ON_ERROR) as $seedRow) {
                             [$item,$fields] = $seedRow;
                             $initial = match ($fields) { null => 'fields_needed', [] => 'unsupported', default => 'queued' };
-                            $this->insert($id,$item,$initial,['operation'=>FileWriteOperation::fromSeed($seedRow)->value,'fields'=>$fields, 'reason'=>$fields === [] ? 'no_writable_edits' : '']);
+                            $this->insert($id,$item,$initial,['refreshParents'=>$seedRow[3] ?? false,'operation'=>FileWriteOperation::fromSeed($seedRow)->value,'fields'=>$fields, 'reason'=>$fields === [] ? 'no_writable_edits' : '']);
                         }
                         $this->db->executeStatement('DELETE FROM '.self::ROW.' WHERE run_id=? AND item_id=?',[$id,$seed['item_id']]);
                         $this->db->commit();
@@ -478,7 +491,7 @@ final class FileSyncRuns {
         $item=(int)$row['item_id'];$data=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
         try {
             if ($phase==='previewing' || $phase==='manual_compare' || $edit) {
-                $data = array_replace($data, $this->documents->inspect($uid, $item, $data['fields'], $edit ? $data : null,null,FileWriteOperation::fromRun($data)));
+                $data = array_replace($data, $this->documents->inspect($uid, $item, $data['fields'], $edit ? $data : null,null,FileWriteOperation::fromRun($data),refreshParents:!empty($data['refreshParents'])));
                 $status=$data['status'];
                 if ($phase === 'manual_compare' && $status === 'ready') $status = 'pending';
                 if (!$edit) $this->db->executeStatement('UPDATE '.self::ROW.' SET backup_bytes=?,stage_bytes=? WHERE run_id=? AND item_id=?',[$data['bytes'],$data['stagingBytes'],$id,$item]);

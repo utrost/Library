@@ -536,6 +536,18 @@ def catalogue(record):
     for key in ("authors", "subjects", "classifications"):
         if key in normal:
             output[key] = [item["value"] for item in normal[key]]
+    if "subjects" in output:
+        markers = [row["value"] for row in record["occurrences"]
+                   if row["field"] == "{https://github.com/utrost/Library/ns/metadata/1/}inheritedSubjects"
+                   or row.get("key") == "library:inheritedSubjects"]
+        if len(markers) == 1 and isinstance(markers[0], str):
+            try:
+                owned = json.loads(markers[0])
+            except ValueError:
+                owned = None
+            if isinstance(owned, list) and all(isinstance(s, str) for s in owned):
+                inherited = set(owned)
+                output["subjects"] = [s for s in output["subjects"] if s not in inherited]
     if "authors" in output:
         xmp_credits = [
             v["value"]
