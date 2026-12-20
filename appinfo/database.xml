@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<!-- Schema reference for 0.6.3, through Version000603Date20261220120000.
+<!-- Schema reference for 0.6.3, through Version000604Date20261220170000.
      lib/Migration is authoritative for installation and upgrades; see docs/database-schema.md. -->
 <database xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
           xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/database.xsd">
@@ -1490,6 +1490,7 @@
         <index><name>library_series_ops_user</name><field><name>user_id</name></field><field><name>created_at</name></field><field><name>id</name></field></index>
     </declaration></table>
     <table><name>*dbprefix*library_subject_topics</name><declaration>
+            <field><name>indexed</name><type>integer</type><notnull>true</notnull><default>0</default></field>
         <field><name>user_id</name><type>string</type><length>64</length><notnull>true</notnull></field>
         <field><name>links_json</name><type>text</type><notnull>true</notnull></field>
         <index><name>library_subject_topics_pk</name><primary>true</primary><unique>true</unique><field><name>user_id</name></field></index>
@@ -2010,6 +2011,39 @@
             <field><name>revision</name><type>integer</type><length>4</length><default>1</default><notnull>true</notnull></field>
             <field><name>definition</name><type>text</type><notnull>true</notnull></field>
             <index><name>library_filing_rules_pk</name><primary>true</primary><unique>true</unique><field><name>id</name></field></index>
+        </declaration>
+    </table>
+    <table>
+        <name>*dbprefix*library_topic_nodes</name>
+        <declaration>
+            <field><name>id</name><type>bigint</type><autoincrement>true</autoincrement><notnull>true</notnull></field>
+            <field><name>user_id</name><type>string</type><length>64</length><notnull>true</notnull></field>
+            <field><name>label_key</name><type>string</type><length>64</length><notnull>true</notnull></field>
+            <field><name>label</name><type>string</type><length>255</length><notnull>true</notnull></field>
+            <field><name>caption</name><type>string</type><length>255</length><notnull>false</notnull></field>
+            <index><name>lib_topic_node_pk</name><primary>true</primary><unique>true</unique><field><name>id</name></field></index>
+            <index><name>lib_topic_node_key</name><unique>true</unique><field><name>user_id</name></field><field><name>label_key</name></field></index>
+            <index><name>lib_topic_node_label</name><field><name>user_id</name></field><field><name>label</name></field></index>
+        </declaration>
+    </table>
+    <table>
+        <name>*dbprefix*library_topic_links</name>
+        <declaration>
+            <field><name>user_id</name><type>string</type><length>64</length><notnull>true</notnull></field>
+            <field><name>parent_id</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>child_id</name><type>bigint</type><notnull>true</notnull></field>
+            <index><name>lib_topic_edge_pk</name><primary>true</primary><unique>true</unique><field><name>user_id</name></field><field><name>parent_id</name></field><field><name>child_id</name></field></index>
+            <index><name>lib_topic_parents</name><field><name>user_id</name></field><field><name>child_id</name></field><field><name>parent_id</name></field></index>
+        </declaration>
+    </table>
+    <table>
+        <name>*dbprefix*library_topic_decisions</name>
+        <declaration>
+            <field><name>user_id</name><type>string</type><length>64</length><notnull>true</notnull></field>
+            <field><name>proposal_key</name><type>string</type><length>64</length><notnull>true</notnull></field>
+            <field><name>decision</name><type>string</type><length>12</length><notnull>true</notnull></field>
+            <field><name>payload</name><type>text</type><notnull>true</notnull></field>
+            <index><name>lib_topic_dec_pk</name><primary>true</primary><unique>true</unique><field><name>user_id</name></field><field><name>proposal_key</name></field></index>
         </declaration>
     </table>
 </database>

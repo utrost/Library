@@ -278,6 +278,8 @@ onMounted(() => { if (props.subjectDirectoryEdit) return; if (tab.value === 'job
         <template v-if="isMergeJob && job.spec.field === 'subjects'">
           <p>{{ t('library', 'Subject to keep') }} · <bdi>{{ job.spec.value[0] }}</bdi></p>
           <p>{{ t('library', 'Subjects to merge') }} · <bdi>{{ job.spec.value.slice(1).join('; ') }}</bdi></p>
+          <p v-if="job.topicImpact?.length">{{ t('library','These discovery links would conflict if the labels were grouped. This book edit preserves the links.') }}</p>
+          <ul v-if="job.topicImpact?.length"><li v-for="edge in job.topicImpact" :key="JSON.stringify(edge)">{{ edge.parent }} → {{ edge.child }} · {{ edge.reason === 'cycle' ? t('library','Cycle') : t('library','Duplicate link') }}</li></ul>
           <p>{{ n('library', '%n book with overlapping subjects', '%n books with overlapping subjects', job.mergeOverlaps) }}</p>
         </template>
         <p v-if="['preparing', 'applying', 'undoing'].includes(job.status)" role="status">{{ t('library', 'The background worker continues while you leave this page. Updates appear automatically.') }}</p>
