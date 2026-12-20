@@ -19,7 +19,6 @@ OC.L10N.register(
         "The proposal could not be applied. Reopen the draft to refresh its preview.": "تعذر تطبيق المقترح. افتح المسودة مجددًا لتحديث المعاينة.",
         "Review a subject draft": "مراجعة مسودة الموضوعات",
         "Choose a subject draft (JSON)": "اختيار مسودة موضوعات (JSON)",
-        "Publications with this recorded label": "المنشورات التي تحمل هذه التسمية",
         "Mark reviewed": "وضع علامة تمت المراجعة",
         "Approve": "موافقة",
         "Merge publishers": "دمج الناشرين",
