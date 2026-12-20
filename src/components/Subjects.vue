@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import SubjectDraft from './SubjectDraft.vue'
 import { generateUrl } from '@nextcloud/router'
 import { n, t } from '@nextcloud/l10n'
 import { setSubjectFilters, subjectFilters } from '../subject-filters.js'
@@ -25,6 +26,8 @@ const shownShared = ref(40)
 const sharedShelves = ref([])
 const child = ref('')
 const parent = ref('')
+const caption = ref('')
+const focusCaption = ref('')
 const editing = ref(false)
 const merging = ref(false)
 const mergeLabels = ref([])
@@ -35,8 +38,16 @@ const scope = new URLSearchParams(Object.entries(props.filters).filter(([key, va
 const legacy = currentUrl.searchParams.get('genres') === '1'
 const archivesUrl = generateUrl('/settings/user/library') + '#library-curation-archives'
 const directory = generateUrl('/apps/library/catalogue/subjects')
-const childRows = computed(() => rows.value.filter(row => children.value.includes(row.label)))
+const branch = ref([])
+const nextBranch = ref(null)
+const nextParents = ref(null)
+const indexed = ref(false)
+const topicId = ref(currentUrl.searchParams.get('topicId') || '')
+const trail = ref(window.history.state?.subjectTrail || [])
+const sharedEdges = new Map()
+const childRows = computed(() => indexed.value ? branch.value : rows.value.filter(row => children.value.includes(row.label)))
 let request
+let grantScope = ''
 let editRequest
 onBeforeUnmount(() => { request?.abort(); editRequest?.abort() })
 
@@ -68,11 +79,32 @@ function toggle(label) {
   selected.value = toggleSubject(selected.value, label)
   refresh()
 }
-function inspect(label) {
+const sharedRoots = computed(() => {
+  const hasParent = new Set(childrenOfShared.value.map(edge => edge.child))
+  return rows.value.filter(row => !hasParent.has(row.label))
+})
+const childrenOfShared = ref([])
+function inspect(label, id = '', back = false) {
+  const pos = trail.value.indexOf(label)
+  trail.value = !label ? [] : back && pos >= 0 ? trail.value.slice(0,pos+1) : [...trail.value.filter(entry => entry !== label),label]
   topic.value = label
-  refresh()
+  topicId.value = id
+  activeSearch.value = search.value = ''
+  refresh(true)
 }
+function restoreLocation() {
+  const params = new URLSearchParams(location.search)
+  topic.value = params.get('topic') || ''
+  topicId.value = params.get('topicId') || ''
+  activeSearch.value = search.value = params.get('findSubject') || ''
+  selected.value = [params.get('subject'), ...subjectFilters(params.get('subjectFilters'))].filter(Boolean)
+  trail.value = history.state?.subjectTrail || []
+  void load(true)
+}
+onBeforeUnmount(() => window.removeEventListener('popstate',restoreLocation))
 function searchTopics() {
+  topic.value = topicId.value = ''
+  trail.value = []
   activeSearch.value = search.value.trim()
   if (merging.value) void load(true)
   else refresh()
@@ -85,17 +117,19 @@ function toggleMerging() {
 function toggleMergeLabel(label) {
   mergeLabels.value = toggleSubject(mergeLabels.value, label)
 }
-function refresh() {
-  window.history.replaceState(window.history.state, '', urlFor(selected.value, { subjects: '1', findSubject: activeSearch.value, topic: topic.value }))
+function refresh(push = false) {
+  window.history[push ? 'pushState' : 'replaceState']({ ...window.history.state, subjectTrail: [...trail.value] }, '', urlFor(selected.value, { subjects: '1', findSubject: activeSearch.value, topic: topic.value, topicId: topicId.value }))
   void load(true)
 }
-async function load(reset = false) {
+async function load(reset = false, more = '') {
   request?.abort()
   const controller = new AbortController()
   request = controller
   loading.value = true
   error.value = ''
   if (reset) {
+    branch.value = []; indexed.value = false; nextBranch.value = nextParents.value = null
+    sharedEdges.clear(); childrenOfShared.value = []
     rows.value = []
     parents.value = []
     children.value = []
@@ -110,7 +144,10 @@ async function load(reset = false) {
     : setSubjectFilters(new URLSearchParams(scope), selected.value)
   if (activeSearch.value) params.set('findSubject', activeSearch.value)
   if (topic.value && !merging.value) params.set('topic', topic.value)
-  if (nextOffset.value !== null) params.set('subjectOffset', String(nextOffset.value))
+  if (topicId.value && !merging.value) params.set('topicId',topicId.value)
+  if (more === 'branch') params.set('branchOffset',String(nextBranch.value))
+  if (more === 'parents') params.set('parentOffset',String(nextParents.value))
+  if (!more && nextOffset.value !== null) params.set('subjectOffset', String(nextOffset.value))
   if (nextCursor.value) params.set('subjectCursor', nextCursor.value)
   try {
     const response = await fetch(directory + '?' + params, { credentials: 'same-origin', headers: { Accept: 'application/json' }, signal: controller.signal })
@@ -119,13 +156,29 @@ async function load(reset = false) {
     if (controller.signal.aborted) return
     shared.value = data.shared === true
     mayEdit.value = data.mayEdit === true
-    parents.value = data.parents || []
+    if (reset) focusCaption.value = data.caption || ''
+    if (data.topicId && data.focus) {
+      topicId.value = data.topicId
+      topic.value = data.focus
+      history.replaceState(history.state,'',urlFor(selected.value,{subjects:'1',findSubject:activeSearch.value,topic:topic.value,topicId:topicId.value}))
+    }
+    if (data.branch && (reset || more === 'branch')) {
+      indexed.value = true
+      branch.value.push(...data.branch)
+      nextBranch.value = data.nextBranch
+    }
+    if (more === 'parents') parents.value.push(...data.parents)
+    else if (reset) parents.value = data.parents || []
+    if (reset || more === 'parents') nextParents.value = data.nextParents
     children.value = data.children || []
     if (data.sharedShelves) sharedShelves.value = data.sharedShelves
-    nextOffset.value = data.nextOffset ?? null
-    nextCursor.value = data.nextCursor || ''
+    if (!more) nextOffset.value = data.nextOffset ?? null
+    if (!more) nextCursor.value = data.nextCursor || ''
     if (shared.value) {
+      if (!reset && grantScope !== data.grantScope) { void load(true); return }
+      grantScope = data.grantScope
       for (const book of data.matches) {
+        for (const edge of book.edges || []) sharedEdges.set(JSON.stringify(edge),edge)
         if (seen.has(book.id)) continue
         seen.add(book.id)
         const term = activeSearch.value.toLowerCase()
@@ -138,6 +191,9 @@ async function load(reset = false) {
         }
       }
       rows.value = [...counts.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+      const edges = childrenOfShared.value = [...sharedEdges.values()]
+      parents.value = [...new Set(edges.filter(edge => edge.child === topic.value).map(edge => edge.parent))]
+      children.value = [...new Set(edges.filter(edge => edge.parent === topic.value).map(edge => edge.child))]
     } else {
       rows.value = [...new Map([...rows.value, ...data.subjects].map(row => [row.label.toLowerCase(), row])).values()]
         .sort((a, b) => (data.order === 'name' ? 0 : b.count - a.count) || a.label.localeCompare(b.label))
@@ -158,7 +214,7 @@ async function editRelationship(narrower = child.value, broader = parent.value, 
     const response = await fetch(directory + '/relationship', {
       method: 'POST', credentials: 'same-origin', signal: controller.signal,
       headers: { 'Content-Type': 'application/json', Accept: 'application/json', requesttoken: props.requestToken },
-      body: JSON.stringify({ child: narrower, parent: broader, remove }),
+      body: JSON.stringify({ child: narrower.trim(), parent: broader.trim(), remove, topicOnly: !broader && !remove, caption: caption.value.trim() }),
     })
     const data = await response.json()
     if (!response.ok) {
@@ -168,7 +224,8 @@ async function editRelationship(narrower = child.value, broader = parent.value, 
       return
     }
     child.value = ''
-    parent.value = ''
+    parent.value = caption.value = ''
+    topicId.value = ''
     topic.value = narrower
     refresh()
   } catch {
@@ -177,7 +234,7 @@ async function editRelationship(narrower = child.value, broader = parent.value, 
     if (!controller.signal.aborted) saving.value = false
   }
 }
-onMounted(() => load(true))
+onMounted(() => { window.addEventListener('popstate',restoreLocation); void load(true) })
 </script>
 
 <template>
@@ -198,9 +255,11 @@ onMounted(() => load(true))
     </form>
     <form v-if="editing && mayEdit && !merging" class="subject-tools" @submit.prevent="editRelationship()">
       <label>{{ t('library', 'Narrower subject') }} <input v-model="child" required maxlength="255"></label>
-      <label>{{ t('library', 'Broader subject') }} <input v-model="parent" required maxlength="255"></label>
-      <button type="submit" :disabled="saving">{{ t('library', 'Add relationship') }}</button>
+      <label>{{ t('library', 'Broader subject') }} <input v-model="parent" maxlength="255"></label>
+      <label v-if="!parent">{{ t('library','Display name (optional)') }} <input v-model="caption" maxlength="255"></label>
+      <button type="submit" :disabled="saving">{{ parent ? t('library', 'Add relationship') : t('library','Save topic') }}</button>
     </form>
+    <SubjectDraft v-if="mayEdit && editing && !merging" :request-token="requestToken" @changed="load(true)" />
     <p v-if="editError" role="alert">{{ editError }}</p>
     <div v-if="merging" class="subject-tools" :aria-label="t('library', 'Selected subjects')">
       <p>{{ t('library', 'Select two to eight recorded subjects. The merge covers all your shelves.') }}</p>
@@ -210,8 +269,12 @@ onMounted(() => load(true))
     <div v-if="!merging && selected.length" class="subject-tools" :aria-label="t('library', 'Selected subjects')">
       <button v-for="label in selected" :key="label" type="button" :aria-label="t('library', 'Remove subject {subject}', { subject: label })" @click="toggle(label)">{{ label }} <span aria-hidden="true">×</span></button>
     </div>
-    <section v-if="topic && !shared && !merging" class="subject-branch">
-      <header><h2>{{ topic }}</h2><button type="button" @click="inspect('')">{{ t('library', 'All subjects') }}</button></header>
+    <section v-if="!merging && (topic || branch.length || nextBranch || (shared && sharedRoots.length))" class="subject-branch">
+      <header><h2>{{ focusCaption || topic || t('library', 'Top-level subjects') }}</h2><button v-if="topic" type="button" @click="inspect('')">{{ t('library', 'All subjects') }}</button></header>
+      <nav v-if="trail.length > 1" :aria-label="t('library','Subject path')">
+        <button v-for="label in trail.slice(0,-1)" :key="label" type="button" @click="inspect(label,'',true)">{{ label }}</button>
+      </nav>
+      <a v-if="topic" :href="urlFor([...selected,topic])">{{ t('library','Show publications') }}</a>
       <div v-if="parents.length" class="subject-tools">
         <strong>{{ t('library', 'Broader subjects') }}</strong>
         <span v-for="label in parents" :key="label" class="subject-tools">
@@ -219,9 +282,10 @@ onMounted(() => load(true))
           <button v-if="editing && mayEdit" type="button" :disabled="saving" :aria-label="t('library', 'Remove broader subject {subject}', { subject: label })" @click="editRelationship(topic, label, true)">×</button>
         </span>
       </div>
-      <ul v-if="childRows.length" class="subject-list" :aria-label="t('library', 'Narrower subjects')">
-        <li v-for="row in childRows" :key="row.label">
-          <button class="subject-name" type="button" @click="inspect(row.label)">{{ row.label }}</button>
+      <button v-if="nextParents" type="button" @click="load(false,'parents')">{{ t('library','More broader subjects') }}</button>
+      <ul v-if="(shared && !topic ? sharedRoots : childRows).length" class="subject-list" :aria-label="topic ? t('library', 'Narrower subjects') : t('library', 'Top-level subjects')">
+        <li v-for="row in (shared && !topic ? sharedRoots.slice(0,shownShared) : childRows)" :key="row.label">
+          <button class="subject-name" type="button" :aria-label="t('library', 'Expand {subject}', { subject: row.caption || row.label })" @click="inspect(row.label,row.id)">{{ row.caption || row.label }}</button>
           <span>{{ n('library', '%n publication', '%n publications', row.count) }}</span>
           <a :href="urlFor([...selected, row.label])">{{ t('library', 'Show publications') }}</a>
           <template v-if="mayEdit && row.recorded && !merging">
@@ -230,12 +294,13 @@ onMounted(() => load(true))
           </template>
         </li>
       </ul>
+      <button v-if="nextBranch" type="button" @click="load(false,'branch')">{{ t('library','More subjects') }}</button>
     </section>
     <h2 v-if="!merging && selected.length">{{ t('library', 'Subjects in these results') }}</h2>
     <p v-if="loading" role="status">{{ t('library', 'Loading subjects…') }}</p>
     <p v-if="error" role="alert">{{ error }} <button type="button" @click="load()">{{ t('library', 'Retry') }}</button></p>
     <p v-if="shared && nextCursor" class="library-muted">{{ t('library', 'Counts include the publications checked so far. Continue to count more of this shared catalogue.') }}</p>
-    <p v-if="!rows.length && !loading && !error">{{ t('library', 'No matching subjects.') }}</p>
+    <p v-if="!topic && !rows.length && !branch.length && !loading && !error">{{ t('library', 'No matching subjects.') }}</p>
     <ul class="subject-list">
       <li v-for="row in rows.slice(0, shared ? shownShared : rows.length)" :key="row.label">
         <label v-if="merging" class="subject-name merge-choice">
@@ -248,7 +313,7 @@ onMounted(() => load(true))
           :aria-label="t('library', 'Toggle subject filter {subject}', { subject: row.label })"
           :disabled="selected.length >= 8 && !hasSubject(selected, row.label)"
           @click="toggle(row.label)">{{ t('library', 'Filter') }}</button>
-        <button v-if="!shared && !merging" type="button" :aria-label="t('library', 'Browse topic {subject}', { subject: row.label })" @click="inspect(row.label)">{{ t('library', 'Browse topic') }}</button>
+        <button v-if="!merging" type="button" :aria-label="t('library', 'Browse topic {subject}', { subject: row.label })" @click="inspect(row.label)">{{ t('library', 'Browse topic') }}</button>
         <template v-if="mayEdit && row.recorded && !merging">
           <button type="button" :aria-label="t('library', 'Rename subject {subject}', { subject: row.label }, { escape: false })" @click="edit(row, 'replace')">{{ t('library', 'Rename subject') }}</button>
           <button type="button" :aria-label="t('library', 'Remove recorded subject {subject}', { subject: row.label }, { escape: false })" @click="edit(row, 'remove')">{{ t('library', 'Remove subject') }}</button>

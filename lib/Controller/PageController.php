@@ -37,9 +37,9 @@ use OCA\Library\Http\ReviewQueryPolicy;
 use Throwable;
 
 class PageController extends Controller {
-    private const APP_VERSION = '0.6.3';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-6-3-filing-rules-v55';
-    public const VUE_STYLE_ASSET = 'library-vue-0-6-3-filing-rules-v55';
+    private const APP_VERSION = '0.6.4-rc.5';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-6-4-rc-5-filing-rules-v55';
+    public const VUE_STYLE_ASSET = 'library-vue-0-6-4-rc-5-filing-rules-v55';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -369,7 +369,44 @@ class PageController extends Controller {
             return new JSONResponse($catalogue->subjectDirectory($uid, [], $term, $offset, recordedOnly: true)
                 + ['mayEdit' => true], 200, $headers);
         }
-        $result = $catalogue->subjectDirectory($uid, $filters, $term, $offset);
+        $hierarchy = \OCP\Server::get(\OCA\Library\Service\SubjectHierarchy::class);
+        if ($hierarchy->indexed($uid)) {
+            $topicId = (int)$this->request->getParam('topicId',0);
+            if ($topicId > 0) $focus = $hierarchy->label($uid,$topicId) ?? $focus;
+            $id = $focus === '' ? null : $hierarchy->id($uid,$topics->canonical($uid,$focus));
+            $result = $focus === '' || $term !== ''
+                ? $catalogue->subjectDirectory($uid,$filters,$term,$offset)
+                : ['subjects'=>[], 'nextOffset'=>null,'order'=>'name'];
+            $branchOffset = max(0,(int)$this->request->getParam('branchOffset',0));
+            $parentOffset = max(0,(int)$this->request->getParam('parentOffset',0));
+            $level = $id !== null || $focus === '' ? $hierarchy->page($uid,$id,false,$branchOffset,$term) : [];
+            $up = $id === null ? [] : $hierarchy->page($uid,$id,true,$parentOffset);
+            if ($topics->hasMappedNodes($uid)) {
+                $focus = $topics->canonical($uid,$focus);
+                $level = $topics->mappedPage($uid,$focus === '' ? null : $focus,false,$branchOffset,$term);
+                $up = $focus === '' ? [] : $topics->mappedPage($uid,$focus,true,$parentOffset);
+            }
+            $counts = $catalogue->subjectCounts($uid,$filters,array_unique(array_column(array_slice($level,0,40),'label')));
+            $unscoped = !array_filter(array_diff_key($filters,array_flip(['view','sort','searchScope'])));
+            $branch = [];
+            foreach (array_slice($level,0,40) as $node) {
+                $count = $counts[$node['label']] ?? 0;
+                if ($count || $unscoped) $branch[] = $node + ['count'=>$count];
+            }
+            $visible = array_intersect(array_column($result['subjects'],'label'),array_keys($counts));
+            foreach ($result['subjects'] as &$row) {
+                if (in_array($row['label'],$visible,true)) $row['count'] = $counts[$row['label']];
+            }
+            unset($row);
+            return new JSONResponse($result + [
+                'focus'=>$focus, 'topicId'=>$id, 'caption'=>$id === null ? null : $hierarchy->caption($uid,$id), 'branch'=>$branch,
+                'nextBranch'=>count($level)>40 ? $branchOffset+40 : null,
+                'nextParents'=>count($up)>40 ? $parentOffset+40 : null,
+                'parents'=>array_column(array_slice($up,0,40),'label'), 'children'=>array_column($branch,'label'),
+                'mayEdit'=>true, 'sharedShelves'=>$offset===0 ? $this->sharedShelves($uid) : [],
+            ],200,$headers);
+        }
+        $result = $catalogue->subjectDirectory($uid,$filters,$term,$offset);
         $edges = $topics->graph($uid);
         $parents = [];
         $children = [];
@@ -405,11 +442,45 @@ class PageController extends Controller {
     }
 
     #[NoAdminRequired]
+    public function subjectProposals(): JSONResponse {
+        $uid = $this->userSession->getUser()?->getUID() ?? '';
+        if ($uid === '' || !$this->rootService->listEnabledRoots($uid)) return new JSONResponse(['error'=>'forbidden'],403);
+        $service = \OCP\Server::get(\OCA\Library\Service\SubjectProposals::class);
+        $headers = ['Cache-Control'=>'private, no-store'];
+        try {
+            $draft = $this->request->getParam('draft');
+            if ($draft !== null) {
+                if (!is_array($draft) || ($draft['version'] ?? null) !== 1 || !is_array($draft['proposals'] ?? null)
+                    || !array_is_list($draft['proposals']) || !$draft['proposals'] || count($draft['proposals']) > 40) throw new \InvalidArgumentException('invalid_draft');
+                $rows = [];
+                foreach ($draft['proposals'] as $input) {
+                    if (!is_array($input)) throw new \InvalidArgumentException('invalid_proposal');
+                    $row = $service->preview($uid,$input);
+                    $rows[$row['key']] = $row;
+                }
+                return new JSONResponse(['rows'=>array_values($rows)],200,$headers);
+            }
+            $input = $this->request->getParam('proposal');
+            if (!is_array($input)) throw new \InvalidArgumentException('invalid_proposal');
+            $row = $service->decide($uid,$input,(string)$this->request->getParam('action'),(string)$this->request->getParam('token'));
+            return new JSONResponse(['row'=>$row],200,$headers);
+        } catch (\DomainException|\OutOfBoundsException $e) {
+            return new JSONResponse(['error'=>$e->getMessage()],409,$headers);
+        } catch (\InvalidArgumentException $e) {
+            return new JSONResponse(['error'=>$e->getMessage()],400,$headers);
+        }
+    }
+
+    #[NoAdminRequired]
     public function subjectRelationship(): JSONResponse {
         $uid = $this->userSession->getUser()?->getUID() ?? '';
-        if ($uid === '') return new JSONResponse(['error' => 'forbidden'], 403);
+        if ($uid === '' || !$this->rootService->listEnabledRoots($uid)) return new JSONResponse(['error' => 'forbidden'], 403);
         $topics = \OCP\Server::get(\OCA\Library\Service\SubjectTopics::class);
         try {
+            if ($this->request->getParam('topicOnly') === true) {
+                $id = $topics->saveTopic($uid,(string)$this->request->getParam('child',''),(string)$this->request->getParam('caption',''));
+                return new JSONResponse(['id'=>$id],200,['Cache-Control'=>'private, no-store']);
+            }
             $edges = $topics->edit(
                 $uid, $topics::label($this->request->getParam('child')), $topics::label($this->request->getParam('parent')),
                 $this->request->getParam('remove') === true,

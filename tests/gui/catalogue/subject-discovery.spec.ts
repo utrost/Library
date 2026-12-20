@@ -497,3 +497,35 @@ test('merges recorded subjects with a reviewed snapshot and conflict-aware Undo'
   await expect(overlap).toContainText('Undo blocked by later changes')
   expect(advance('merge-verify', 'undone')).toContain('filters, exports and file bytes verified')
 })
+
+for (const mobile of [false, true]) test('browse a topic path and review an offline proposal with the keyboard' + (mobile ? ' @mobile' : ''), { tag: '@dedicated-fixture' }, async ({ page }, testInfo) => {
+  await login(page)
+  const suffix = testInfo.project.name + '-' + Date.now()
+  const parent = 'Fixture Art ' + suffix
+  const leaf = 'Fixture Composition ' + suffix
+  await page.goto('/apps/library/?subjects=1')
+  const directory = page.locator('.library-subject-directory')
+  await directory.getByRole('button', { name: 'Manage broader topics' }).click()
+  const draft = directory.locator('.subject-draft')
+  await draft.locator('summary').press('Enter')
+  const file = {
+    name: 'subjects.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({version: 1, proposals: [{kind: 'broader', source: leaf, target: parent}]})),
+  }
+  await draft.locator('input').setInputFiles(file)
+  await draft.getByRole('button', { name: 'Approve', exact: true }).press('Enter')
+  await expect(draft.getByRole('status')).toHaveText('Approved')
+  await draft.locator('input').setInputFiles(file)
+  await expect(draft.getByRole('button', { name: 'Undo' })).toBeVisible()
+  await directory.getByLabel('Find a subject').fill(parent)
+  await directory.getByRole('button', {name:'Search',exact:true}).press('Enter')
+  await directory.getByRole('button', { name: 'Expand ' + parent }).press('Enter')
+  await expect(page).toHaveURL(url => url.searchParams.has('topicId'))
+  await directory.getByRole('button', { name: 'Expand ' + leaf }).press('Enter')
+  await expect(directory.getByRole('navigation', { name: 'Subject path' })).toContainText(parent)
+  await expect(directory.locator('.subject-branch').getByRole('link', {name:'Show publications',exact:true})).toHaveAttribute('href',/subject=/)
+  await page.goBack()
+  await expect(directory.locator('.subject-branch h2')).toHaveText(parent)
+  await draft.getByRole('button', {name:'Undo'}).press('Enter')
+  await expect(draft.getByRole('button', {name:'Approve',exact:true})).toBeEnabled()
+})
