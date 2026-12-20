@@ -213,6 +213,14 @@ public function parseOpfMetadata(string $opfXml, string $source): array {
 
     $subjects = $this->xmlValues($dc->subject ?? null);
     if ($subjects !== []) {
+        $marker = $xml->xpath('/pkg:package/pkg:metadata/pkg:meta[@name="library:inheritedSubjects" or @property="library:inheritedSubjects"]') ?: [];
+        if (count($marker) === 1) {
+            $entry = $marker[0];
+            $owned = json_decode(isset($entry['content']) ? (string)$entry['content'] : (string)$entry,true);
+            if (is_array($owned) && array_is_list($owned) && !array_filter($owned, static fn($s)=>!is_string($s))) {
+                $subjects = array_values(array_diff($subjects,$owned));
+            }
+        }
         $metadata['subjects'] = $subjects;
     }
 

@@ -1,6 +1,8 @@
 OC.L10N.register(
     "library",
     {
+        "Preview inherited subjects in files": "Preview inherited subjects in files",
+        "Subjects added from the hierarchy": "Subjects added from the hierarchy",
         "Save topic": "Save topic",
         "Display name (optional)": "Display name (optional)",
         "Expand {subject}": "Expand {subject}",

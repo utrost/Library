@@ -51,3 +51,26 @@ it('filters to exceptions and retries just the chosen failed book', async () => 
   await retry[0].trigger('click')
   expect(calls.at(-1)).toMatchObject({action:'retryItem',destinations:[9]})
 })
+
+it('previews only inherited subjects for the selected books and can cancel before comparison finishes', async () => {
+  const calls = []
+  vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
+    const body = JSON.parse(init.body)
+    calls.push(body)
+    const result = body.action === 'list' ? { fields: ['title', 'subjects'], runs: [] }
+      : { id: 'preview', phase: body.action === 'cancel' ? 'complete' : 'previewing', counts: { queued: 2 }, rows: [] }
+    return { ok: true, json: async () => result }
+  }))
+  const wrapper = mount(FileMetadataSync, { props: { filters: { subject: 'Fiction' }, ids: [7, 9], requestToken: 'test' } })
+  await flushPromises()
+  const click = async name => {
+    await wrapper.findAll('button').find(button => button.text() === name).trigger('click')
+    await flushPromises()
+  }
+  await click('Preview inherited subjects in files')
+  expect(calls.at(-1)).toMatchObject({
+    action: 'preview', subject: 'Fiction', selection: { fields: ['subjects'], refreshParents: true, ids: [7, 9] },
+  })
+  await click('Cancel')
+  expect(calls.map(call => call.action)).toEqual(['list', 'preview', 'cancel'])
+})
