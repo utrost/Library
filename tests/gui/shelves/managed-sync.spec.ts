@@ -33,3 +33,19 @@ for (const suffix of ['', ' @mobile']) test('configure shelf sync, resolve a fie
   await expect(main.getByText('Custom location', { exact: true })).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy()
 })
+
+test('relink a page of moved books in one action', async ({ page }) => {
+  const box = requiredEnvironment('LIBRARY_LISTS_CONTAINER')
+  const user = requiredEnvironment('PW_USER')
+  const { root } = JSON.parse(execFileSync('docker', ['exec', '-u', 'www-data', '-e', 'LIBRARY_DISPOSABLE_FIXTURE=1',
+    '-e', 'LIBRARY_FIXTURE_USER=' + user, box, 'php', '/tmp/managed.php', 'browser', 'moved-books'], { encoding: 'utf8' }))
+  await login(page)
+  await page.goto('/index.php/apps/library/shelves/' + root + '/sync?filter=all')
+  await page.getByRole('button', { name: 'Find moved books on this page' }).click()
+  const main = page.locator('main.library-sync-page')
+  await expect(main.getByRole('checkbox')).toHaveCount(2)
+  await main.getByRole('button', { name: 'Relink selected books' }).click()
+  await expect(main.getByRole('status')).toContainText('Relinked · 2')
+  await main.getByRole('link', { name: 'Shelf sync' }).click()
+  await expect(main.getByRole('button', { name: 'Find moved books on this page' })).toHaveCount(0)
+})

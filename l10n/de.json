@@ -1,5 +1,16 @@
 {
     "translations": {
+        "A missing book matches this file. Relink it from the original shelf or choose Use shelf layout.": "Diese Datei passt zu einem fehlenden Buch. Verknüpfe es im ursprünglichen Regal neu oder wähle die Ablageregel des Regals.",
+        "Direct disk changes": "Direkte Änderungen am Datenträger",
+        "Detect changes made directly on disk": "Direkte Änderungen am Datenträger erkennen",
+        "Last disk refresh": "Letzte Datenträgerprüfung",
+        "Never": "Nie",
+        "Scan now": "Jetzt scannen",
+        "Find moved books on this page": "Verschobene Bücher auf dieser Seite suchen",
+        "Moved books": "Verschobene Bücher",
+        "Unresolved": "Ungeklärt",
+        "Relinked": "Neu verknüpft",
+        "Relink selected books": "Ausgewählte Bücher neu verknüpfen",
         "Convention changed. Reload and try again.": "Die Regel wurde geändert. Bitte neu laden und erneut versuchen.",
         "Destination path is too long": "Der Zielpfad ist zu lang",
         "Enter a convention name": "Bitte einen Namen für die Regel eingeben",

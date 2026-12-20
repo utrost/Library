@@ -9,8 +9,8 @@ require '/var/www/html/lib/base.php';
 if (getenv('LIBRARY_DISPOSABLE_FIXTURE')!=='1') throw new RuntimeException('Disposable instance required');
 set_exception_handler(static function(Throwable $e){fwrite(STDERR,$e."\n");exit(1);});
 function check(bool $ok,string $label): void { if (!$ok) throw new RuntimeException($label); echo "PASS $label\n"; }
-function epub(string $title,string $pub=''): string {
-    $opf='<package version="2.0" xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>'.$title.'</dc:title><dc:language>en</dc:language>'.($pub===''?'':'<dc:publisher>'.$pub.'</dc:publisher>').'<dc:subject>One</dc:subject><meta name="fixture:opaque" content="preserve"/></metadata><manifest/><spine/></package>';
+function epub(string $title,string $pub='',string $extra=''): string {
+    $opf='<package version="2.0" xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>'.$title.'</dc:title><dc:language>en</dc:language>'.($pub===''?'':'<dc:publisher>'.$pub.'</dc:publisher>').'<dc:subject>One</dc:subject><meta name="fixture:opaque" content="preserve"/>'.$extra.'</metadata><manifest/><spine/></package>';
     $tmp=tempnam(sys_get_temp_dir(),'shelf'); $z=new ZipArchive(); $z->open($tmp,ZipArchive::OVERWRITE);
     $z->addFromString('mimetype','application/epub+zip');
     $z->addFromString('META-INF/container.xml','<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="package.opf"/></rootfiles></container>');
@@ -47,6 +47,18 @@ if (($argv[1] ?? '')==='external') {
     $id=(int)$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE f.root_id=? AND i.user_id=?',[$root,$uid])->fetchOne();
     check($id>0,'external book indexed');
     $svc=Server::get(ManagedShelfSync::class);
+    $disk=Server::get(\OCA\Library\Service\DirectDiskScan::class);
+    $ctrl=Server::get(\OCA\Library\Controller\ShelfSyncController::class);
+    check(Server::get(\OCP\IGroupManager::class)->isAdmin($uid),'fixture administrator');
+    $ctrl->update($root,'disk-configure',choice:'enabled');
+    check(in_array($root,$disk->rootIds(),true),'shelf setting enables disk refresh');
+    $ctrl->update($root,'disk-scan');
+    $job=Server::get(\OCA\Library\Service\ScanJobService::class)->latestJob($uid);
+    check($job['scopeType']==='folder' && (int)$job['rootId']===$root,'scan now queues the selected local shelf');
+    $scan->scan($uid,$root);
+    check($disk->lastRefresh($root)>0,'successful disk refresh recorded');
+    $ctrl->update($root,'disk-configure');
+    check(!in_array($root,$disk->rootIds(),true),'shelf setting disables disk refresh');
     check(!$svc->status($uid,$root)['writable'],'Nextcloud read-only mount detected');
     try { $svc->configure($uid,$root,'two-way','keep'); throw new RuntimeException('allowed write policy'); } catch (DomainException) {}
     $store=Server::get(\OCA\Library\Service\FilingConventions::class);
@@ -73,6 +85,8 @@ if (($argv[1] ?? '')==='external') {
     Server::get(IUserSession::class)->setUser($other);
     try { $svc->status($other->getUID(),$root); throw new RuntimeException('disclosed owner queue'); } catch (OutOfBoundsException) {}
     try { $svc->decide($other->getUID(),$root,$id,'','retry',''); throw new RuntimeException('allowed foreign resolution'); } catch (OutOfBoundsException) {}
+    check($ctrl->update($root,'disk-configure',choice:'enabled')->getStatus()===403,'direct disk configuration restricted to administrators');
+    check($ctrl->update($root,'disk-scan')->getStatus()===404,'other accounts cannot queue a shelf disk scan');
     check($items->findItem($other->getUID(),$id)===null,'another account cannot read owner details or control the owner queue');
     exit;
 }
@@ -84,6 +98,27 @@ if (($argv[1] ?? '')==='browser') {
     $svc=Server::get(ManagedShelfSync::class);
     $roots=Server::get(RootService::class);$items=Server::get(ItemService::class);
     $home=Server::get(IRootFolder::class)->getUserFolder($uid);
+    if ($argv[2]==='moved-books') {
+        $path='Batch-'.bin2hex(random_bytes(6));
+        $folder=$home->newFolder($path);
+        $root=$roots->saveRoot($uid,'/'.$path)['id'];
+        $svc->configure($uid,$root,'import','keep');
+        $scanner=Server::get(LibraryScanner::class);
+        $db=Server::get(IDBConnection::class);
+        $nodes=[]; $content=[];
+        foreach (['short','longer'] as $name) {
+            $content[$name]=epub($name.' '.$path,bin2hex(random_bytes($name==='short' ? 28 : 126)));
+            $nodes[$name]=$folder->newFile($name.'.epub',$content[$name]);
+        }
+        $index=static function() use ($scanner,$uid,$root,$svc,$db):void {
+            $scanner->scan($uid,$root); $svc->discover($uid,$root);
+            foreach ($db->executeQuery("SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id WHERE i.user_id=? AND f.root_id=? AND f.scan_status='indexed'",[$uid,$root])->fetchFirstColumn() as $id) $svc->process($uid,(int)$id);
+        };
+        $index();
+        foreach ($nodes as $name=>$old) { $old->delete(); $folder->newFile('moved-'.$name.'.epub',$content[$name]); }
+        $index();
+        echo json_encode(['root'=>$root]); exit;
+    }
     if ($argv[2]==='create') {
         $path='Managed-'.bin2hex(random_bytes(5));
         $folder=$home->newFolder($path);
@@ -124,6 +159,94 @@ $read=fn()=>$metadata->extract($folder->get('book.epub'));
 $row=fn()=>$sync->status($uid,$root,'all')['books'][0];
 $process=fn()=>$sync->process($uid,$id);
 $edit=fn($v)=>$items->updateItem($uid,$id,$v,$item()['metadataRevision']);
+if (($argv[1] ?? '')==='external-edits') {
+    $sync->configure($uid,$root,'two-way','keep');
+    $sync->discover($uid,$root);
+    Server::get(\OCA\Library\Service\SeriesStorageService::class)->synchronize($uid,$id);
+    $process();
+    $extra='<meta name="calibre:series" content="Cycle"/><meta name="calibre:series_index" content="3"/><meta name="calibre:subtitle" content="Another view"/><meta name="ebooksorter:bibliography" content="{&quot;genre&quot;:[&quot;Fiction&quot;,&quot;Humor&quot;]}"/>';
+    $file->putContent(epub('Start','Original',$extra));
+    $scan(); $process();
+    $updated=$item();
+    check($updated['series']==='Cycle' && $updated['seriesNumber']==='3' && $updated['subtitle']==='Another view','external Calibre fields import');
+    check(array_column($updated['canonicalGenres'],'name')===['Fiction','Humor'],'all embedded genres assigned');
+    $edit(['subtitle'=>'Inside Library']); $process();
+    check($read()['subtitle']==='Inside Library','catalogue subtitle written into EPUB');
+    $edit(['subtitle'=>'Catalogue edit']);
+    $file->putContent(epub('Start','Original',str_replace('Another view','Outside edit',$extra))); $process();
+    check($row()['fields']['subtitle']['state']==='conflict','simultaneous subtitle edits protected');
+
+    $pdf=$folder->newFile('metadata.pdf',paper());
+    $scan(); $sync->discover($uid,$root);
+    $bookId=fn($node)=>(int)$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id WHERE i.user_id=? AND f.file_id=?',[$uid,$node->getId()])->fetchOne();
+    $pdfId=$bookId($pdf); $sync->process($uid,$pdfId);
+    $tmp=tempnam(sys_get_temp_dir(),'shelf-pdf');
+    try {
+        file_put_contents($tmp,$pdf->getContent());
+        $values=['series'=>['PDF Cycle'],'seriesNumber'=>['2'],'genres'=>['Reference','Travel'],'subtitle'=>['PDF subtitle']];
+        $patch=['catalogue'=>true,'values'=>$values,'classifications'=>[]];
+        \OCA\Library\WriteBack\PdfMetadataWriter::prepare($tmp,$patch);
+        check(!\OCA\Library\WriteBack\PdfMetadataWriter::prepare($tmp,$patch)['modified'],'repeated PDF field write leaves bytes unchanged');
+        $pdf->putContent(file_get_contents($tmp));
+    } finally { unlink($tmp); }
+    $scan(); $sync->process($uid,$pdfId);
+    $pdfBook=$items->findItem($uid,$pdfId);
+    check($pdfBook['series']==='PDF Cycle' && $pdfBook['seriesNumber']==='2' && $pdfBook['subtitle']==='PDF subtitle' && array_column($pdfBook['canonicalGenres'],'name')===['Reference','Travel'],'PDF field and genre changes import from XMP');
+
+    $destFolder=$home->newFolder('Arrivals');
+    $dest=$roots->saveRoot($uid,'/Arrivals')['id'];
+    $sync->configure($uid,$dest,'import','keep');
+    $rules=Server::get(\OCA\Library\Service\FilingConventions::class);
+    $rule=$rules->save(0,0,'Arrange '.$uid,['folder'=>'Sorted','filename'=>'%title%']);
+    $rules->assign($dest,0,$rule,1);
+    $original=$folder->newFile('before.epub',epub('Relocated fixture with unique size 324987'));
+    $scan(); $sync->discover($uid,$root);
+    $old=$bookId($original);
+    $sync->process($uid,$old);
+    $items->setStarred($uid,$old,true);
+    Server::get(\OCA\Library\Service\PersonalListService::class)->createWithBook($uid,'Reading queue','',$old);
+    $positions=Server::get(\OCA\Library\Reader\ReaderPositions::class);
+    $position='{"page":4}';
+    check($positions->save($uid,$old,hash('sha256',$positions->get($uid,$old)),$position),'fixture reading position saved');
+    $bytes=$original->getContent();
+    $original->delete();
+    $copy=$destFolder->newFile('after.epub',$bytes);
+    $duplicate=$destFolder->newFile('duplicate.epub',$bytes);
+    $scan(); $scanner->scan($uid,$dest); $sync->discover($uid,$dest);
+    $sync->process($uid,$bookId($copy)); $sync->process($uid,$bookId($duplicate));
+    $relink=Server::get(\OCA\Library\Service\ShelfRelink::class);
+    check(!$relink->batch($uid,$root,[$old=>''],false)['matches'],'identical live copies are ambiguous');
+    $duplicate->putContent(epub('Different document with a different size!'));
+    $scanner->scan($uid,$dest);
+    $match=$relink->batch($uid,$root,[$old=>''],false)['matches'];
+    check(count($match)===1 && $match[0]['path']==='/Arrivals/after.epub','batch locates unique byte-identical copy');
+    $copy->putContent(epub('An independent replacement'));
+    check($relink->batch($uid,$root,[$old=>$match[0]['token']],true)['skipped']===1,'changed candidate rejected without scan');
+    $copy->putContent($bytes); $scanner->scan($uid,$dest); $sync->process($uid,$bookId($copy));
+    $match=$relink->batch($uid,$root,[$old=>''],false)['matches'];
+    check(count($match)===1,'unique match available after source is restored');
+    $applied=$relink->batch($uid,$root,[$old=>$match[0]['token'],0=>'invalid'],true);
+    check($applied['applied']===1 && $applied['skipped']===1,'batch returns separate successful and unresolved counts');
+    $sync->process($uid,$old);
+    Server::get(\OCA\Library\Service\FilingJobs::class)->background();
+    $now=$items->findItem($uid,$old);
+    check(str_starts_with($now['cachedPath'],'/Arrivals/Sorted/') && $now['starred'],'destination rule applied to original book');
+    check((int)$db->executeQuery('SELECT file_id FROM *PREFIX*library_list_entries WHERE item_id=?',[$old])->fetchOne()===$now['fileId'],'original list membership follows new file identity');
+    check($positions->get($uid,$old)===$position,'original reading position survives relink');
+    $rules->save($rule,1,'Arrange '.$uid,['folder'=>'%series%','filename'=>'%series_number% - %title%']);
+    $volume=$destFolder->newFile('external-volume.epub',epub('Volume','Original',str_replace('content="3"','content="2"',$extra)));
+    $scanner->scan($uid,$dest); $sync->discover($uid,$dest);
+    $volumeId=$bookId($volume);
+    Server::get(\OCA\Library\Service\SeriesStorageService::class)->synchronize($uid,$volumeId);
+    $sync->process($uid,$volumeId);
+    $jobs=Server::get(\OCA\Library\Service\FilingJobs::class);
+    $jobs->background(); $sync->process($uid,$volumeId);
+    $partTwo=$home->get('Arrivals/Cycle/2 - Volume.epub');
+    $partTwo->putContent(epub('Volume','Original',$extra));
+    $scanner->scan($uid,$dest); $sync->process($uid,$volumeId); $jobs->background();
+    check($bookId($home->get('Arrivals/Cycle/3 - Volume.epub'))===$volumeId,'external Calibre series number refiles the original book');
+    exit;
+}
 check($sync->status($uid,$root)['policy']['sync_mode']==='legacy','legacy default');
 $edit(['title'=>'Earlier catalogue title']);
 $hash=hash('sha256',$file->getContent());
@@ -189,6 +312,7 @@ try { $relink->apply($uid,$root,$old,$proposed['path'],$proposed['token']);throw
 $proposed=$relink->preview($uid,$root,$old,'/Books/new-path.epub');
 $relink->apply($uid,$root,$old,$proposed['path'],$proposed['token']);
 check($bookId($copy)===$old && $items->findItem($uid,$old)['starred'],'explicit relink keeps original book and private state');
+check(json_decode($db->executeQuery('SELECT evidence FROM *PREFIX*library_shelf_sync WHERE item_id=?',[$old])->fetchOne(),true)['custom']===true,'same-shelf relink keeps chosen location');
 $ambiguous=$folder->newFile('different.pdf',paper('XMP title'));
 $paired=$folder->newFile('pair.epub',epub('Embedded title','Publisher'));
 $side=$folder->newFile('pair.opf',str_replace('Standalone','Sidecar title',$sideXml));

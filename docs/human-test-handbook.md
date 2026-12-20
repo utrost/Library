@@ -701,7 +701,7 @@ On first activation Library records what is already in the catalogue and in each
 
 | Source | What to check |
 | --- | --- |
-| EPUB package or standalone OPF | Change title, credited author names, publisher, language, description, publication date, subjects, identifiers or classifications. The writer verifies that the field can be represented. Keep year-only dates and unrelated contributor roles, schemes and package metadata intact. |
+| EPUB package or standalone OPF | Change title, subtitle, credited author names, series and part, genres, publisher, language, description, publication date, subjects, identifiers or classifications. The writer verifies that the field can be represented. Keep year-only dates and unrelated contributor roles, schemes and package metadata intact. |
 | PDF | Compare document Info and XMP. If both express the same field differently, inspect both in Shelf sync. Correct the source disagreement or keep the difference. A protected or unreadable source becomes an exception. |
 | Companion OPF | An exclusive companion can be updated with the embedded metadata. Divergent values or a shared OPF require attention. Check the actual files after a write. |
 | Other formats | Managed reconciliation covers EPUB, PDF and OPF. Other formats continue through their existing workflows. |
@@ -711,6 +711,10 @@ On first activation Library records what is already in the catalogue and in each
 3. Reserve the proposed destination filename with a disposable file. Verify the catalogue edit, source write and blocked move separately. Clear the collision and retry. A move which changes sharing requires an explicit filing decision.
 4. Take the shelf offline, then restore it. Check the last successful sync, persistent book ID and source bytes. Nextcloud must discover changes made directly on storage before its event/scan pipeline can report them. Use the Files scanner appropriate to the mount if notifications are unavailable. Library also revisits known books through cron. A successful book becomes due for periodic reconciliation after one day. Choose **Retry** for an earlier attempt.
 5. Switch back to **Use personal settings** and **Keep my layout** to stop unstarted work. Completed writes and moves remain. After a worker interruption, let cron resume. The worker rechecks identities and verified writes before proceeding. Use the ordinary file-write history for recovery where an original was retained.
+
+For a Local external mount, an administrator can enable **Detect changes made directly on disk** on the shelf’s sync page. **Scan now** queues a disk refresh for that shelf. Check **Last disk refresh** after the worker finishes.
+
+On a managed shelf, edit a Calibre series, part number, subtitle and two genres in an EPUB. Check Details after a scan. Change a field used by the shelf’s naming rule and verify its new path. For a file moved outside Library, open **Find moved books on this page**. Select the matching paths and relink them together. Cross-shelf relinks use the destination convention. A same-shelf relink keeps the chosen path. Suggestions require an earlier content fingerprint, one matching missing book and one fresh unused destination. The first managed sync records a full content hash for eligible files up to 2 GiB. If more than 64 catalogue files have the same size, or matching-size files lack a current fingerprint, use the individual relink action. Ambiguous or changed files remain unresolved.
 
 Installed integration fixtures in `tests/integration/managed-shelf*.php` require a disposable Nextcloud account or instance. The 100k fixture measures MariaDB discovery and in-memory field comparisons. The 800-book fixture separately exercises real EPUB reads, batch edits, writes and per-source content verification.
 

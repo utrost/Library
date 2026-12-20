@@ -18,7 +18,8 @@ LIMIT = 2 << 30
 GROWTH = 8 << 20
 PRISM = "http://prismstandard.org/namespaces/basic/2.0/"
 LIBRARY = "https://github.com/utrost/Library/ns/metadata/1/"
-EXTRA = {"publication": (PRISM,"prism:publicationName"), "printedIssue": (PRISM,"prism:number"),
+CALIBRE = "http://calibre-ebook.com/xmp-namespace"
+EXTRA = {"series": (CALIBRE,"calibre:series"), "subtitle": (LIBRARY,"library:subtitle"), "publication": (PRISM,"prism:publicationName"), "printedIssue": (PRISM,"prism:number"),
          "coverDateEnd": (LIBRARY,"library:coverDateEnd"), "coverDateLabel": (LIBRARY,"library:coverDateLabel"),
          "seriesNumber": (LIBRARY,"library:collectionPosition")}
 INFO = {"title": "/Title", "authors": "/Author", "publisher": "/EBX_PUBLISHER"}
@@ -90,7 +91,7 @@ def append_revision(stream, reader, doc, info_values):
     stream.write(suffix.getbuffer())
     stream.flush()
 
-def update_classifications(doc, descriptions, values):
+def update_classifications(doc, descriptions, values, genres=False):
     prop = find_property(descriptions, SORTER, "bibliography")
     if prop is not None and elements(prop):
         raise ValueError("complex_metadata")
@@ -100,12 +101,18 @@ def update_classifications(doc, descriptions, values):
     keys = {"DDC": "dewey_decimal_class", "LCC": "lc_classifications"}
     desired = {key: [] for key in keys}
     before = []
-    for value in values:
+    if genres:
+        old = data.get("genre", [])
+        if not isinstance(old, list) or not all(isinstance(v, str) for v in old):
+            raise ValueError("complex_metadata")
+        before = sorted(old)
+        data["genre"] = sorted(values)
+    for value in ([] if genres else values):
         scheme, sep, code = value.partition(":")
         if not sep or scheme not in keys or not code.strip():
             raise ValueError("complex_metadata")
         desired[scheme].append(code.strip())
-    for scheme, key in keys.items():
+    for scheme, key in ([] if genres else keys.items()):
         old = data.get(key, [])
         if not isinstance(old, list) or not all(isinstance(v, str) for v in old):
             raise ValueError("complex_metadata")
@@ -131,7 +138,7 @@ def review(path, fields, inspect=False, subject_delta=None):
         if reader.is_encrypted or any(k in reader.root_object for k in ("/Perms","/AcroForm","/DSS")):
             raise ValueError("protected_pdf")
         doc = packet(reader.root_object)
-        standard = {k:v for k,v in fields.items() if k not in EXTRA and k != "classifications"}
+        standard = {k:v for k,v in fields.items() if k not in EXTRA and k not in ("classifications","genres")}
         before, after = update(doc, {"values":standard, "catalogue":True, "subjectDelta":subject_delta})
         info = reader.metadata or {}
         info_values = {}
@@ -147,10 +154,18 @@ def review(path, fields, inspect=False, subject_delta=None):
         descriptions = elements(doc.getElementsByTagNameNS(RDF,"RDF")[0],RDF,"Description")
         if "classifications" in fields:
             before["classifications"], after["classifications"] = update_classifications(doc, descriptions, fields["classifications"])
+        if "genres" in fields:
+            before["genres"], after["genres"] = update_classifications(doc, descriptions, fields["genres"], True)
         for key, (ns, name) in EXTRA.items():
             if key not in fields:
                 continue
             node = find_property(descriptions,ns,name.split(":")[1])
+            if key == "seriesNumber":
+                calibre = find_property(descriptions, CALIBRE, "series_index")
+                if calibre is not None:
+                    if node is not None:
+                        raise ValueError("complex_metadata")
+                    ns, name, node = CALIBRE, "calibre:series_index", calibre
             if node is not None and elements(node):
                 raise ValueError("complex_metadata")
             before[key] = [text(node)] if node is not None else []
