@@ -574,12 +574,12 @@ final class CatalogueQueryService {
         return array_values(array_unique($ids));
     }
 
-    public function subjectBulkSnapshot(string $uid, array $filters, int $limit, ?string $recorded = null): array {
+    public function subjectBulkSnapshot(string $uid, array $filters, int $limit, string|array|null $recorded = null): array {
         $conflicts = ($filters['scannerConflicts'] ?? '') === '1';
         if ($conflicts && $recorded === null) return $this->itemIdsForCatalogueFilters($uid, $filters, $limit);
         $query = $this->catalogueFilteredQueryBuilder($uid, $filters);
         if ($recorded !== null) {
-            $query->andWhere($this->subjectMembership($query, $uid, [mb_strtolower($recorded)]));
+            $query->andWhere($this->subjectMembership($query, $uid, array_map('mb_strtolower', (array)$recorded)));
         }
         if ($conflicts) {
             $ids = $this->itemIdsForCatalogueFilters($uid, $filters, $limit);
@@ -594,6 +594,23 @@ final class CatalogueQueryService {
         }
         if (count($ids) > $limit) throw new BatchLimitExceededException($limit);
         return $ids;
+    }
+
+
+    /** Verify exact recorded labels with the same index used by the subject directory. */
+    public function recordedSubjectLabels(string $uid, array $labels): array {
+        $query = $this->db->getQueryBuilder();
+        $keys = array_map('mb_strtolower', $labels);
+        $result = $query->selectDistinct('normalized_value')->from('library_item_facets')
+            ->where($query->expr()->eq('user_id', $query->createNamedParameter($uid)))
+            ->andWhere($query->expr()->eq('facet_type', $query->createNamedParameter('subject')))
+            ->andWhere($query->expr()->in('normalized_value', $query->createNamedParameter($keys, IQueryBuilder::PARAM_STR_ARRAY)))
+            ->executeQuery();
+        try {
+            return $result->fetchFirstColumn();
+        } finally {
+            $result->closeCursor();
+        }
     }
 
 
@@ -2592,8 +2609,8 @@ final class CatalogueQueryService {
     }
 
     /** Aggregate only the current catalogue scope. Aliases collapse before distinct-book counting. */
-    public function subjectDirectory(string $uid, array $filters, string $term, int $offset): array {
-        $aliases = $this->subjectTopics?->aliases($uid) ?? [];
+    public function subjectDirectory(string $uid, array $filters, string $term, int $offset, bool $recordedOnly = false): array {
+        $aliases = $recordedOnly ? [] : ($this->subjectTopics?->aliases($uid) ?? []);
         $global = !array_filter(array_diff_key($filters, array_flip(['view', 'sort', 'searchScope'])));
         $nextOffset = null;
         $keys = [];

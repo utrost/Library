@@ -365,6 +365,10 @@ class PageController extends Controller {
         }
         $catalogue = \OCP\Server::get(\OCA\Library\Service\CatalogueQueryService::class);
         $offset = max(0, min(40000, (int)$this->request->getParam('subjectOffset', 0)));
+        if ($this->request->getParam('recordedSubjects') === '1') {
+            return new JSONResponse($catalogue->subjectDirectory($uid, [], $term, $offset, recordedOnly: true)
+                + ['mayEdit' => true], 200, $headers);
+        }
         $result = $catalogue->subjectDirectory($uid, $filters, $term, $offset);
         $edges = $topics->graph($uid);
         $parents = [];
