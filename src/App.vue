@@ -9,6 +9,7 @@ const navigation = createCatalogueNavigation()
 const drawerFocusRestore = createDrawerFocusRestore()
 const { catalogue: catalogueRequest, sidebar: sidebarRequest } = navigation
 import { useBrowsePosition } from './browse-position.js'
+import { catalogueNeighborPages } from './details-neighbors.js'
 const browsePosition = useBrowsePosition()
 import { confirmAction } from './confirm-action.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
@@ -2055,13 +2056,14 @@ function detailDestination(href) {
 
 function openCatalogueBook(event) {
   if (!isCatalogueLinkActivation(event) || event.currentTarget.target === '_blank') return
-  if (openDetailsInCatalogue(event.currentTarget.href)) event.preventDefault()
+  const fromCatalogue = Boolean(event.currentTarget.closest('#library-catalogue'))
+  if (openDetailsInCatalogue(event.currentTarget.href, false, fromCatalogue)) event.preventDefault()
 }
 
-function openDetailsInCatalogue(href, returnToSearch = false) {
+function openDetailsInCatalogue(href, returnToSearch = false, fromCatalogue = false) {
   const book = detailDestination(href)
   if (!book) return false
-  const source = detailsReturnContext(catalogueRootUrl.value, book.href).url
+  const source = new URL(detailsReturnContext(catalogueRootUrl.value, book.href).url, window.location.href).href
   // The card belongs to the currently displayed page. Stop a pending refresh
   // from replacing that page underneath the book the user chose.
   if (catalogueRequestState.loading) {
@@ -2073,7 +2075,8 @@ function openDetailsInCatalogue(href, returnToSearch = false) {
   closeDetailsDrawer({ historyMode: 'none', restoreFocus: false })
   history.replaceState(history.state, '', source)
   history.pushState(null, '', book.href)
-  detailsVisit = { book, source: new URL(source, window.location.href).href, changed: false, returnToSearch }
+  const cataloguePages = fromCatalogue ? catalogueNeighborPages(source, items.value, pagination.value) : undefined
+  detailsVisit = { book, source, changed: false, returnToSearch, cataloguePages }
   inlineBook.value = book
   void nextTick(() => fullDetails.value?.focusReturnLink())
   return true
@@ -2093,6 +2096,12 @@ function backToCatalogue(event) {
   if (!inlineBook.value || !isCatalogueLinkActivation(event)) return
   event.preventDefault()
   history.back()
+}
+
+function detailChangedCatalogue() {
+  if (!inlineBook.value) return
+  detailsVisit.changed = true
+  detailsVisit.cataloguePages?.clear()
 }
 
 function restoreInlineDetails() {
@@ -2818,8 +2827,8 @@ async function toggleStar(item, event) {
   <PersonalLists @organise="ids => { replaceSelection(ids); curationOpen = true }" @lookup="ids => { replaceSelection(ids); batchLookupOpen = true }" @changed="refreshPersonalListNavigation" v-else-if="isLists" :request-token="requestToken" :catalogue-url="catalogueRootUrl" :lists-url="listsUrl" />
   <FullDetails v-else-if="isDetails" ref="fullDetails" :key="detailsItemId + ':' + detailsShareGrant"
     :item-id="detailsItemId" :share-grant="detailsShareGrant" :request-token="requestToken" :catalogue-url="catalogueRootUrl"
-    :open-neighbor="openNeighborInPlace" @return-to-catalogue="backToCatalogue"
-    @catalogue-changed="inlineBook && (detailsVisit.changed = true)" @enlarge-cover="enlargeCover" />
+    :open-neighbor="openNeighborInPlace" :catalogue-pages="inlineBook ? detailsVisit.cataloguePages : undefined" @return-to-catalogue="backToCatalogue"
+    @catalogue-changed="detailChangedCatalogue" @enlarge-cover="enlargeCover" />
   <template v-else>
   <nav v-if="activeFilterChips.length > 0" class="library-active-filter-chips" :aria-label="t('library', 'Active filters')">
     <span>{{ t('library', 'Active filters') }}</span>
