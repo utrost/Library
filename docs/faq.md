@@ -41,11 +41,15 @@ Library indexes supported publication files: PDF, EPUB, CBZ and standalone OPF. 
 
 ## Why is some metadata sparse or wrong?
 
-Library reads local embedded metadata and conservative filename/folder hints. It does not contact internet metadata services. Open **Advanced details** to correct fields. Manual Library edits are preserved across rescans; current scanner candidates remain available for comparison and reset.
+The scanner reads embedded metadata, OPF sidecars and filename or folder hints. Open **Book details** to correct fields or choose **Find book details** to query an enabled external provider. On the development branch, managed shelves compare external edits with the last observed values. [Applying metadata changes](applying-metadata.md)
 
 ## Does Library change or delete my source files?
 
-Normal scanning and Library metadata editing do not rewrite publication files. Library stores its index, corrected metadata and workflow state in app-owned database tables. Deleting a Library root removes that root's Library catalogue data, not the files in Nextcloud Files. Nextcloud tag and comment actions intentionally update the backing file's Nextcloud metadata.
+An ordinary catalogue scan reads the source files. An explicit file write, move or confirmed **Delete book** action changes the selected source. Removing a shelf removes its Library catalogue data and leaves the files in Nextcloud Files. On the development branch, a writable two-way shelf can also write changed fields in the background, and an assigned filing rule can move or rename books. [Shelf sync policies](managed-shelves.md#choose-how-a-shelf-handles-edits)
+
+## Why did moving a book leave a missing entry and another copy?
+
+A transfer between mounts can give the file a new Nextcloud ID. If this was a move, keep the missing catalogue entry until you have recovered its list memberships and reading state. On the development branch, scan both locations, then open the original shelf’s **Shelf sync → Find moved books on this page**. If an external mount is offline, restore access first. [Matching limits and individual recovery](managed-shelves.md#recover-a-missing-book-after-an-external-move)
 
 ## Why does an author's preferred name differ from the book's credit?
 

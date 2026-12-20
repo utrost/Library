@@ -8,6 +8,8 @@ Library is an open-source Nextcloud app ([AGPL-3.0-or-later](LICENSE)) with a se
 
 Current release: [`0.6.2`](https://github.com/utrost/Library/releases/tag/v0.6.2). Library supports Nextcloud 33–35. Browse the [stable listing](https://apps.nextcloud.com/apps/library) or download the signed archive and its verification record from GitHub.
 
+On the development branch, managed shelves can import Calibre edits, sync supported fields both ways, and apply the destination shelf’s naming rules when a book moves. If an external move changes its file ID, you can relink the original catalogue entry and keep its reading position and lists. [Shelf sync and external moves](docs/managed-shelves.md)
+
 ## Release highlights
 
 The stable App Store release is **0.6.2**. Queue filing moves into author folders, preview filenames and follow progress from Moves. Enlarge covers and review comic credits before writing them back. Readers manage their Google Books and Comic Vine keys in personal Library settings.
