@@ -671,6 +671,7 @@ async function load({ silent = false } = {}) {
     if (!itemResponse.ok || !contextResponse.ok) throw new Error(t('library', 'Publication details could not be loaded.'))
     item.value = (await itemResponse.json()).item
     context.value = await contextResponse.json()
+    if (context.value?.shelfSync) writeFiles.value = context.value.shelfSync.mode === 'two-way'
     if (!item.value || !context.value) throw new Error(t('library', 'Publication not found.'))
     setDraft(item.value)
     needsReload.value = false
@@ -761,6 +762,7 @@ async function saveMetadata(intent = 'catalogue') {
     needsReload.value = true
     if (!await load({ silent: true })) throw new Error(t('library', 'Metadata was saved, but details could not be reloaded.'))
     resetWriteChoice()
+    if (context.value?.shelfSync) writeFiles.value = context.value.shelfSync.mode === 'two-way'
     if (result.fileSyncStatus) {
       feedback.value = fileSaveFeedback(result.fileSyncStatus)
     } else {
@@ -999,6 +1001,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
       <MetadataLookup v-model:write-files="writeFiles" v-show="lookupOpen" id="library-lookup-panel" :comic-vine="context.comicVine" @close="toggleLookup" class="library-full-details-lookup" :inert="editorBlocked" :options="context.lookupOptions" :item="item" :draft="draft"
         :base-url="itemBase" :request-token="requestToken" :disabled="busy" :staged="lookupApproval !== null" :can-save="!dirty" @stage="stageLookup" />
 
+      <a v-if="context?.shelfSync" :href="context.shelfSync.url">{{ t('library', 'Shelf sync') }} · {{ context.shelfSync.status === 'synced' ? t('library', 'In sync') : context.shelfSync.status === 'pending' ? t('library', 'Syncing') : t('library', 'Needs attention') }}</a>
       <BookFileStatus v-if="item && context?.fileWrites" :key="item.id" :item-id="item.id" :writes="context.fileWrites"
       :catalogue-url="catalogueUrl" :request-token="requestToken" :revision="item.metadataRevision" :disabled="busy || dirty" />
 

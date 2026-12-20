@@ -58,6 +58,11 @@
     <table>
         <name>*dbprefix*library_roots</name>
         <declaration>
+            <field><name>sync_mode</name><type>text</type><length>16</length><notnull>true</notnull><default>legacy</default></field>
+            <field><name>sync_layout</name><type>text</type><length>20</length><notnull>true</notnull><default>keep</default></field>
+            <field><name>sync_epoch</name><type>integer</type><length>4</length><notnull>true</notnull><default>0</default></field>
+            <field><name>sync_cursor</name><type>integer</type><length>8</length><notnull>true</notnull><default>0</default></field>
+            <field><name>sync_plan</name><type>clob</type></field>
             <field>
                 <name>id</name>
                 <type>integer</type>
@@ -142,6 +147,7 @@
     <table>
         <name>*dbprefix*library_files</name>
         <declaration>
+            <index><name>lib_shelf_sync_cursor</name><field><name>root_id</name></field><field><name>id</name></field></index>
             <field>
                 <name>id</name>
                 <type>integer</type>
@@ -1961,6 +1967,28 @@
             <field><name>last_opened_at</name><type>bigint</type><notnull>true</notnull><default>0</default></field>
             <index><name>library_share_prefs_pk</name><primary>true</primary><unique>true</unique><field><name>user_id</name></field><field><name>item_id</name></field></index>
             <index><name>library_share_prefs_item_idx</name><field><name>item_id</name></field></index>
+        </declaration>
+    </table>
+    <table>
+        <name>*dbprefix*library_shelf_sync</name>
+        <declaration>
+            <field><name>item_id</name><type>integer</type><length>8</length><notnull>true</notnull></field>
+            <field><name>root_id</name><type>integer</type><length>8</length><notnull>true</notnull></field>
+            <field><name>user_id</name><type>text</type><length>64</length><notnull>true</notnull></field>
+            <field><name>epoch</name><type>integer</type><length>4</length><notnull>true</notnull><default>0</default></field>
+            <field><name>due_at</name><type>integer</type><length>4</length><notnull>true</notnull><default>0</default></field>
+            <field><name>generation</name><type>integer</type><length>4</length><notnull>true</notnull><default>0</default></field>
+            <field><name>last_ok</name><type>integer</type><length>4</length><notnull>true</notnull><default>0</default></field>
+            <field><name>attempts</name><type>integer</type><length>4</length><notnull>true</notnull><default>0</default></field>
+            <field><name>imports</name><type>integer</type><length>4</length><notnull>true</notnull><default>0</default></field>
+            <field><name>writes</name><type>integer</type><length>4</length><notnull>true</notnull><default>0</default></field>
+            <field><name>moves</name><type>integer</type><length>4</length><notnull>true</notnull><default>0</default></field>
+            <field><name>status</name><type>text</type><length>16</length><notnull>true</notnull><default>pending</default></field>
+            <field><name>local_only</name><type>clob</type></field>
+            <field><name>evidence</name><type>clob</type></field>
+            <index><name>library_shelf_sync_pk</name><primary>true</primary><unique>true</unique><field><name>item_id</name></field></index>
+            <index><name>lib_shelf_sync_work</name><field><name>due_at</name></field><field><name>item_id</name></field></index>
+            <index><name>lib_shelf_sync_view</name><field><name>root_id</name></field><field><name>epoch</name></field><field><name>status</name></field><field><name>item_id</name></field></index>
         </declaration>
     </table>
 </database>

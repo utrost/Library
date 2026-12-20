@@ -63,6 +63,25 @@ final class FilingFilename {
         return ($part['prefix'] ?? '') . $value . ($part['suffix'] ?? '');
     }
 
+    /** Catalogue fields whose unresolved values can change this filename. */
+    public function dependencies(string $uid, int $root, string $parent): array {
+        $definition=$this->destinationRule($uid,['root'=>$root,'path'=>$parent]);
+        $fields=[];
+        if (($definition['kind'] ?? '')==='pattern') {
+            preg_match_all('/%([A-Za-z]+)%/',basename($definition['pattern']),$matches);
+            $fields=$matches[1];
+        } elseif (($definition['kind'] ?? '')==='guided') {
+            $parts=$definition['rule']['parts'] ?? [];
+            $visit=static function(array $part) use (&$visit,&$fields): void {
+                if (isset($part['field'])) $fields[]=$part['field'];
+                foreach ($part['split']['children'] ?? [] as $child) $visit($child);
+            };
+            if ($parts) $visit(end($parts));
+        }
+        $map=['author'=>'authors','year'=>'publicationDate','isbn'=>'identifiers'];
+        return array_unique(array_map(static fn(string $f): string=>$map[$f] ?? $f,$fields));
+    }
+
     private function destinationRule(string $uid, array $destination): ?array {
         $root = $this->roots->findRoot($uid, $destination['root']);
         $base = rtrim($root['path'] ?? '', '/');

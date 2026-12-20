@@ -43,6 +43,7 @@ final class ItemPageController extends Controller {
         private ?\OCA\Library\Service\ProviderFileQueue $providerFiles = null,
         private ?\OCA\Library\Service\BookAccessService $bookAccess = null,
         private ?\OCA\Library\Service\ComicVineReference $comicVine = null,
+        private ?\OCP\IDBConnection $syncDb = null,
     ) {
         parent::__construct($appName, $request);
     }
@@ -119,8 +120,11 @@ final class ItemPageController extends Controller {
             $fileWrites['sync'] = $this->fileSync?->latestForBook($user->getUID(), (int)$id);
             $fileWrites['provider'] = $this->providerFiles?->recent($user->getUID(), (int)$id)[0] ?? null;
         }
+        $syncDb=$this->syncDb;
+        $policy=$syncDb ? \OCA\Library\Service\ManagedShelfEvents::policy($syncDb,$user->getUID(),(int)$id) : null;
         $comicVineEnabled = $this->comicVine?->enabled() ?? false;
         return new JSONResponse([
+            'shelfSync' => !$policy ? null : ['mode'=>$policy['sync_mode'],'status'=>$syncDb->executeQuery('SELECT status FROM *PREFIX*library_shelf_sync WHERE user_id=? AND item_id=? AND root_id=? AND epoch=?',[$user->getUID(),$id,$policy['id'],$policy['sync_epoch']])->fetchOne() ?: 'pending','url'=>$this->urlGenerator->linkToRoute('library.shelfsync.index',['root'=>$policy['id'],'filter'=>'all','after'=>(int)$id-1])],
             'comicVine' => $this->comicVine !== null && \OCA\Library\Service\ComicVineReference::eligible($item)
                 ? ['enabled' => $comicVineEnabled,
                     'configured' => $comicVineEnabled && $this->comicVine->configured($user->getUID()),

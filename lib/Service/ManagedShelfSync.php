@@ -1,0 +1,400 @@
+<?php
+declare(strict_types=1);
+namespace OCA\Library\Service;
+
+use OCA\Library\Metadata\PublicationMetadataService;
+use OCA\Library\WriteBack\EpubMetadataWriter;
+use OCP\Files\{File,IRootFolder};
+use OCP\IDBConnection;
+use OCP\Lock\ILockingProvider;
+
+/** Durable reconciliation for explicitly managed shelves. Source paths are always resolved in the owner's Files namespace. */
+final class ManagedShelfSync {
+    public function __construct(private IDBConnection $db, private IRootFolder $files, private ItemService $items,
+        private PublicationMetadataService $metadata, private FileSyncDocuments $documents, private ILockingProvider $locks,
+        private FilingTransfer $transfer, private FilingJobs $filing, private RootService $roots, private FilingFilename $filenames) {}
+
+    private function policy(string $uid, int $root): array {
+        return $this->db->executeQuery('SELECT id,path,enabled,sync_mode,sync_layout,sync_epoch,sync_cursor,sync_plan FROM *PREFIX*library_roots WHERE user_id=? AND id=?',[$uid,$root])->fetchAssociative() ?: throw new \OutOfBoundsException('shelf_unavailable');
+    }
+
+    private function locked(string $key, int $type, callable $action): mixed {
+        $key = hash('sha256','library-managed/'.$key);
+        $this->locks->acquireLock($key,$type);
+        try { return $action(); } finally { $this->locks->releaseLock($key,$type); }
+    }
+
+    public function configure(string $uid, int $root, string $mode, string $layout): void {
+        if (!in_array($mode,['legacy','import','two-way'],true) || !in_array($layout,['keep','current-shelf','author-title-year'],true)
+            || ($mode === 'legacy' && $layout !== 'keep')) throw new \InvalidArgumentException('invalid_policy');
+        $this->locked("shelf/$root", ILockingProvider::LOCK_EXCLUSIVE, function () use ($uid,$root,$mode,$layout) {
+            $p = $this->policy($uid,$root);
+            if (($mode === 'two-way' || $layout !== 'keep') && !$this->writable($uid,$p)) throw new \DomainException('read_only_shelf');
+            if ($p['sync_mode'] === $mode && $p['sync_layout'] === $layout) return;
+            $this->db->executeStatement('UPDATE *PREFIX*library_roots SET sync_mode=?,sync_layout=?,sync_epoch=sync_epoch+1,sync_cursor=0,sync_plan=NULL WHERE user_id=? AND id=?',[$mode,$layout,$uid,$root]);
+        });
+    }
+
+    /** Check the backing storage before dereferencing potentially stale Files cache entries. */
+    private function storageAvailable(string $absolutePath): bool {
+        $mount=$this->files->getMount($absolutePath);
+        $storage=$mount->getStorage();
+        return $storage!==null && $storage->is_dir('') && $storage->isReadable('');
+    }
+
+    private function writable(string $uid, array $p): bool {
+        try {
+            $home = $this->files->getUserFolder($uid);
+            if (!$this->storageAvailable($home->getPath().'/'.ltrim($p['path'],'/'))) return false;
+            $folder = trim($p['path'],'/') === '' ? $home : $home->get(trim($p['path'],'/'));
+            return $folder->isUpdateable() && $folder->getMountPoint()->getMountType() !== 'shared';
+        } catch (\OCP\Files\NotFoundException|\OCP\Files\StorageNotAvailableException|\OCP\Files\NotPermittedException) { return false; }
+    }
+
+    private function row(string $uid,int $item): array {
+        return $this->db->executeQuery('SELECT s.*,i.title,f.cached_path,f.file_id,f.scan_status FROM *PREFIX*library_shelf_sync s JOIN *PREFIX*library_items i ON i.id=s.item_id AND i.user_id=s.user_id JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.root_id=s.root_id AND f.user_id=s.user_id JOIN *PREFIX*library_roots r ON r.id=s.root_id AND r.user_id=s.user_id AND r.sync_epoch=s.epoch WHERE s.user_id=? AND s.item_id=?',[$uid,$item])->fetchAssociative() ?: throw new \OutOfBoundsException('book_unavailable');
+    }
+
+    public function status(string $uid,int $root,string $filter='attention',int $after=0): array {
+        $p = $this->policy($uid,$root);
+        if (!in_array($filter,['all','pending','attention','synced'],true)) throw new \InvalidArgumentException('invalid_filter');
+        $args=[$uid,$root,$p['sync_epoch']];
+        $from=' FROM *PREFIX*library_shelf_sync s JOIN *PREFIX*library_items i ON i.id=s.item_id AND i.user_id=s.user_id JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.root_id=s.root_id WHERE s.user_id=? AND s.root_id=? AND s.epoch=?';
+        $counts=$this->db->executeQuery('SELECT status,COUNT(*) AS books,SUM(imports) AS imports,SUM(writes) AS writes,SUM(moves) AS moves,MAX(last_ok) AS last_ok,SUM(CASE WHEN i.author_sync_status=1 OR i.series_sync_status=1 THEN 1 ELSE 0 END) AS indexing'.$from.' GROUP BY status',$args)->fetchAllAssociative();
+        $rows=$this->db->executeQuery('SELECT item_id,title,status,evidence,last_ok,f.scan_status'.$from.' AND item_id>?'.($filter==='all'?'':' AND status=?').' ORDER BY item_id LIMIT 51',[...$args,$after,...($filter==='all'?[]:[$filter])])->fetchAllAssociative();
+        $more=count($rows)>50;
+        if ($more) array_pop($rows);
+        foreach ($rows as &$r) {
+            $e=json_decode($r['evidence'] ?? '{}',true);
+            unset($r['evidence']);
+            $r['fields']=$e['issues'] ?? [];
+            $r['error']=$e['error'] ?? null;
+            $r['filingReason']=$e['filingReason'] ?? null;
+            $r['custom']=!empty($e['custom']);
+        }
+        return ['policy'=>$p,'writable'=>$this->writable($uid,$p),'counts'=>$counts,'books'=>$rows,'more'=>$more];
+    }
+
+    public function decide(string $uid,int $root,int $id,string $field,string $choice,string $token): void {
+        $this->locked("book/$id", ILockingProvider::LOCK_EXCLUSIVE,function () use($uid,$root,$id,$field,$choice,$token) {
+            $row=$this->row($uid,$id);
+            if ((int)$row['root_id']!==$root) throw new \OutOfBoundsException();
+            $e=json_decode($row['evidence'] ?? '{}',true);
+            if ($choice==='retry' && !empty($e['failedJob'])) {
+                $e['filingNeeded']=true;
+                $e['filingAttempt']=1+($e['filingAttempt'] ?? 0);
+                unset($e['failedJob'],$e['filingReason']);
+            }
+            if ($choice==='layout') { $e['custom']=false; $e['filingNeeded']=true; }
+            elseif ($choice!=='retry') {
+                $issue=$e['issues'][$field] ?? null;
+                if (!$issue || !hash_equals($issue['token'],$token) || !in_array($choice,['file','catalogue','keep'],true)) throw new \DomainException('decision_changed');
+                $e['decisions'][$field]=[$choice,$token];
+            }
+            $this->db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET evidence=?,due_at=0,status='pending',generation=generation+1 WHERE user_id=? AND item_id=?",[json_encode($e,JSON_THROW_ON_ERROR),$uid,$id]);
+        });
+    }
+
+    /** Only books with an observed baseline at the time of this explicit action are eligible. */
+    public function initialBatch(string $uid,int $root,string $action): void {
+        if (!in_array($action,['file','catalogue','keep','layout'],true)) throw new \InvalidArgumentException();
+        $this->locked("shelf/$root", ILockingProvider::LOCK_EXCLUSIVE, function () use($uid,$root,$action) {
+            $p=$this->policy($uid,$root);
+            if (!$p['enabled'] || $p['sync_mode']==='legacy' || ($action==='catalogue' && $p['sync_mode']!=='two-way') ||
+                ($action==='layout' && $p['sync_layout']==='keep') || $p['sync_plan']!==null) throw new \DomainException('shelf_changed');
+            $end=(int)$this->db->executeQuery('SELECT MAX(item_id) FROM *PREFIX*library_shelf_sync WHERE user_id=? AND root_id=? AND epoch=? AND evidence IS NOT NULL',[$uid,$root,$p['sync_epoch']])->fetchOne();
+            if ($end) $this->db->executeStatement('UPDATE *PREFIX*library_roots SET sync_plan=? WHERE user_id=? AND id=?',[json_encode(['action'=>$action,'end'=>$end,'after'=>0,'at'=>microtime(true)],JSON_THROW_ON_ERROR),$uid,$root]);
+        });
+    }
+
+    private function advanceInitial(string $uid,int $root): void {
+        $this->locked("shelf/$root", ILockingProvider::LOCK_EXCLUSIVE,function () use($uid,$root) {
+            $p=$this->policy($uid,$root);
+            if (!$p['enabled'] || !$p['sync_plan']) return;
+            $plan=json_decode($p['sync_plan'],true,16,JSON_THROW_ON_ERROR);
+            $rows=$this->db->executeQuery('SELECT item_id,evidence FROM *PREFIX*library_shelf_sync WHERE user_id=? AND root_id=? AND epoch=? AND item_id>? AND item_id<=? ORDER BY item_id LIMIT 64',[$uid,$root,$p['sync_epoch'],$plan['after'],$plan['end']])->fetchAllAssociative();
+            foreach ($rows as $row) {
+                $id=(int)$row['item_id'];
+                $e=json_decode($row['evidence'] ?? '{}',true);
+                if (($e['firstSeen'] ?? PHP_INT_MAX)>$plan['at']) continue;
+                try {
+                if ($plan['action']==='layout') {
+                    if (empty($e['custom'])) $this->decide($uid,$root,$id,'','layout','');
+                } else foreach ($e['issues'] ?? [] as $field=>$issue) {
+                    if ($issue['state']==='initial') $this->decide($uid,$root,$id,$field,$plan['action'],$issue['token']);
+                }
+                } catch (\OutOfBoundsException|\DomainException) {
+                    // A removed book or changed field no longer belongs to this snapshot.
+                    continue;
+                }
+            }
+            if ($rows) $plan['after']=(int)end($rows)['item_id'];
+            $next=count($rows)===64 && $plan['after']<$plan['end'] ? json_encode($plan,JSON_THROW_ON_ERROR):null;
+            $this->db->executeStatement('UPDATE *PREFIX*library_roots SET sync_plan=? WHERE user_id=? AND id=? AND sync_epoch=?',[$next,$uid,$root,$p['sync_epoch']]);
+        });
+    }
+
+    /** Keyset by indexed shelf/file identity. The cursor and queue rows commit together. */
+    public function discover(string $uid,int $root,int $limit=64): int {
+        $this->db->beginTransaction();
+        try {
+            RootLifetimeGuard::lock($this->db,$uid,$root);
+            $p=$this->policy($uid,$root);
+            $books=[];
+            if ($p['enabled'] && $p['sync_mode']!=='legacy') {
+                $limit=min(512,max(1,$limit));
+                $books=$this->db->executeQuery("SELECT f.id,i.id AS item FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id AND i.user_id=f.user_id WHERE f.user_id=? AND f.root_id=? AND f.id>? AND f.extension IN ('epub','pdf','opf') ORDER BY f.id LIMIT $limit",[$uid,$root,(int)$p['sync_cursor']])->fetchAllAssociative();
+                if ($books) {
+                    $ids=array_map('intval',array_column($books,'item'));
+                    $marks=implode(',',array_fill(0,count($ids),'?'));
+                    $sql="INSERT INTO *PREFIX*library_shelf_sync (item_id,user_id,root_id,epoch) SELECT i.id,i.user_id,?,? FROM *PREFIX*library_items i WHERE i.user_id=? AND i.id IN ($marks)";
+                    $sql.=$this->db->getDatabaseProvider()==='mysql' ? ' ON DUPLICATE KEY UPDATE item_id=VALUES(item_id)' : ' ON CONFLICT(item_id) DO NOTHING';
+                    $this->db->executeStatement($sql,[$root,$p['sync_epoch'],$uid,...$ids]);
+                    $this->db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET root_id=?,epoch=?,evidence=NULL,local_only=NULL,status='pending',due_at=0,last_ok=0,attempts=0,imports=0,writes=0,moves=0,generation=generation+1 WHERE user_id=? AND item_id IN ($marks) AND (root_id<>? OR epoch<>?)",[$root,$p['sync_epoch'],$uid,...$ids,$root,$p['sync_epoch']]);
+                }
+                if ($books) $this->db->executeStatement('UPDATE *PREFIX*library_roots SET sync_cursor=? WHERE user_id=? AND id=?',[end($books)['id'],$uid,$root]);
+            }
+            $this->db->commit();
+            return count($books);
+        } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
+    }
+
+    public function background(int $limit=24): int {
+        $limit=max(1,min(100,$limit));
+        $roots=$this->db->executeQuery("SELECT r.user_id,r.id FROM *PREFIX*library_roots r WHERE r.enabled=1 AND r.sync_mode<>'legacy' AND EXISTS (SELECT 1 FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id WHERE f.root_id=r.id AND f.id>r.sync_cursor AND f.extension IN ('epub','pdf','opf')) ORDER BY r.sync_cursor,r.id LIMIT 8")->fetchAllAssociative();
+        $plans=$this->db->executeQuery('SELECT user_id,id FROM *PREFIX*library_roots WHERE enabled=1 AND sync_plan IS NOT NULL ORDER BY id LIMIT 8')->fetchAllAssociative();
+        foreach ($plans as $plan) $this->advanceInitial($plan['user_id'],(int)$plan['id']);
+        foreach ($roots as $r) $this->discover($r['user_id'],(int)$r['id']);
+        $rows=$this->db->executeQuery("SELECT s.user_id,s.item_id FROM *PREFIX*library_shelf_sync s JOIN *PREFIX*library_roots r ON r.id=s.root_id AND r.sync_epoch=s.epoch JOIN *PREFIX*library_items i ON i.id=s.item_id JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.root_id=s.root_id WHERE r.enabled=1 AND r.sync_mode<>'legacy' AND s.due_at<=? ORDER BY s.due_at,s.item_id LIMIT $limit",[time()])->fetchAllAssociative();
+        foreach ($rows as $r) {
+            try { $this->process($r['user_id'],(int)$r['item_id']); }
+            catch (\OCP\Lock\LockedException|\OutOfBoundsException) { continue; }
+        }
+        return count($rows);
+    }
+
+    public function process(string $uid,int $id): void {
+        $root=(int)$this->row($uid,$id)['root_id'];
+        $this->locked("shelf/$root", ILockingProvider::LOCK_SHARED, fn()=> $this->locked("book/$id", ILockingProvider::LOCK_EXCLUSIVE,function () use ($uid,$id,$root) {
+            $row=$this->row($uid,$id);
+            $p=$this->policy($uid,$root);
+            if (!$p['enabled'] || $p['sync_mode']==='legacy' || (int)$row['root_id']!==$root) return;
+            $e=json_decode($row['evidence'] ?? '{}',true,64,JSON_THROW_ON_ERROR);
+            $ok=(int)$row['last_ok'];
+            $attempts=0;
+            $effects=['imports'=>0,'writes'=>0,'moves'=>0];
+            try {
+                unset($e['error']);
+                $this->reconcile($uid,$id,$p,$row,$e,$effects);
+                $status=empty($e['issues']) && empty($e['error']) ? 'synced':'attention';
+                if ($status==='synced') $ok=time();
+                $due=!empty($e['job']) ? time()+10 : time()+86400;
+                if (!empty($e['job'])) $status='pending';
+            } catch (\Throwable $error) {
+                if ($error instanceof \OCP\DB\Exception || $error instanceof \Doctrine\DBAL\Exception || $error instanceof \Error) throw $error;
+                $e['error']=$this->reason($error);
+                $status='attention';
+                $attempts=min(10,(int)$row['attempts']+1);
+                $due=time()+min(3600,15*(2**$attempts));
+            }
+            // Do not swallow a scan or Save acknowledged during this pass.
+            $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET evidence=?,status=?,due_at=CASE WHEN generation=? THEN ? ELSE 0 END,last_ok=?,attempts=?,imports=imports+?,writes=writes+?,moves=moves+? WHERE user_id=? AND item_id=? AND epoch=?',
+                [json_encode($e,JSON_THROW_ON_ERROR),$status,$row['generation'],$due,$ok,$attempts,...array_values($effects),$uid,$id,$row['epoch']]);
+        }));
+    }
+
+    private function reason(\Throwable $error): string {
+        if ($error instanceof \OCP\Files\NotFoundException) return 'source_unavailable';
+        if ($error instanceof \OCP\Files\StorageNotAvailableException) return 'storage_unavailable';
+        if ($error instanceof \OCP\Files\NotPermittedException) return 'read_only';
+        return preg_match('/^[a-z_]{2,64}$/D',$error->getMessage()) ? $error->getMessage() : 'source_or_operation_unavailable';
+    }
+
+    private function source(string $uid,array $p,array $row): File {
+        $home=$this->files->getUserFolder($uid);
+        $path='/'.trim($row['cached_path'],'/');
+        $prefix='/'.trim($p['path'],'/');
+        foreach ($this->roots->listEnabledRoots($uid) as $candidate) {
+            $nested=rtrim($candidate['path'],'/');
+            if (strlen($nested)>strlen(rtrim($prefix,'/')) && str_starts_with($path,$nested.'/')) throw new \DomainException('outside_shelf');
+        }
+        if ($prefix!=='/' && !str_starts_with($path,$prefix.'/')) throw new \DomainException('outside_shelf');
+        if (!$this->storageAvailable($home->getPath().$path)) throw new \DomainException('storage_unavailable');
+        $node=$home->get(ltrim($path,'/'));
+        if (!$node instanceof File || $node->getPath()!==$home->getPath().$path || !$node->isReadable() || (int)$node->getId()!==(int)$row['file_id']) throw new \DomainException('source_identity_changed');
+        return $node;
+    }
+
+    private function reconcile(string $uid,int $id,array $p,array $row,array &$e,array &$effects): void {
+        $node=$this->source($uid,$p,$row);
+        $root=(int)$p['id'];
+        $revision=$this->metadata->metadataInputFingerprint($node,$root);
+        if (!$revision) throw new \DomainException('source_unavailable');
+        $item=$this->items->findItem($uid,$id) ?? throw new \OutOfBoundsException();
+        // Re-open the immutable plan after an interrupted write. The writer verifies every destination
+        // hash and recognises already-applied receipts before touching another source byte.
+        if (isset($e['intent'])) {
+            $intent=$e['intent'];
+            try {
+                if ($p['sync_mode']!=='two-way' || $intent['plan']['revision']!==$item['metadataRevision']) throw new \DomainException('metadata_changed');
+                $this->completeWrite($uid,$id,$row,$e);
+            } catch (\DomainException $error) {
+                if (!in_array($error->getMessage(),['source_changed','metadata_changed','content_changed','review_changed'],true)) throw $error;
+                unset($e['intent']);
+                $this->checkpoint($uid,$id,$row,$e);
+            }
+            $node=$this->source($uid,$p,$row);
+            $revision=$this->metadata->metadataInputFingerprint($node,$root);
+            if (!$revision) throw new \DomainException('source_unavailable');
+        }
+        $pdf=strtolower(pathinfo($node->getName(),PATHINFO_EXTENSION))==='pdf';
+        $meta=$pdf ? \OCA\Library\Metadata\DocumentReader::pdf($node,true) : $this->metadata->extract($node);
+        if (!$meta || isset($meta['error']) || (!$pdf && $this->metadata->getLastError()!==null)) throw new \DomainException('metadata_unreadable');
+        $side=$this->metadata->findOpfSidecar($node);
+        $other=null;
+        if ($side && $side->getId()!==$node->getId()) {
+            if ($side->getSize()>2097152) throw new \DomainException('unsupported_sidecar');
+            $other=(new \OCA\Library\Metadata\OpfEpubMetadataExtractor())->parseOpfMetadata($side->getContent(),'sidecar-opf');
+            if (!$other) throw new \DomainException('sidecar_unreadable');
+        }
+        $this->checkRevision($uid,$p,$row,$revision);
+        $e['firstSeen'] ??= microtime(true);
+        $issues=[]; $imports=[]; $writes=[];
+        $layoutFields=$p['sync_layout']==='current-shelf' ? $this->filenames->dependencies($uid,(int)$p['id'],dirname($row['cached_path'])) : ['title','authors','publicationDate'];
+        $previous=$e['base'] ?? [];
+        $localOnly=json_decode($row['local_only'] ?? '{}',true);
+        foreach (ShelfFieldMerge::FIELDS as $field) {
+            $c=ShelfFieldMerge::values($field,$item[$field] ?? null);
+            $f=ShelfFieldMerge::values($field,$meta[$field] ?? null);
+            $s=$other===null ? [] : ShelfFieldMerge::values($field,$other[$field] ?? null);
+            $divergent=$other!==null && $s && $f && $s!==$f;
+            if ($s) $f=$s;
+            $variants=$divergent ? ['embedded'=>ShelfFieldMerge::values($field,$meta[$field])] : [];
+            $variants+=$meta['_ambiguous'][$field] ?? [];
+            $token=$this->fieldToken($row,$field,$c,$f,$variants);
+            [$choice,$expected]=$e['decisions'][$field] ?? [null,null];
+            $choice=$expected===$token ? $choice : null;
+            $action=ShelfFieldMerge::decide($previous[$field] ?? null,$c,$f,$p['sync_mode'],$choice);
+            if ($choice===null && ($localOnly[$field] ?? null)===$c && in_array($action,['write','initial'],true)) $action='keep';
+            if ($divergent && $action!=='keep') $action='sidecar_disagrees';
+            if (isset($meta['_ambiguous'][$field]) && $action!=='keep') $action='pdf_sources_disagree';
+            if ($action==='import' && $f===[] && $field==='title') $action='required_title';
+            if ($action==='write' && $field==='authors' && $c!==array_column($item['canonicalAuthors'] ?? [],'name')) $action='credit_identity_changed';
+            $pair=['catalogue'=>$c,'file'=>$f,'state'=>$action];
+            if (in_array($action,['agree','keep'],true)) {
+                if ($action==='agree' && isset($previous[$field]) && $previous[$field]['catalogue']!==$c && in_array($field,$layoutFields,true)) $e['filingNeeded']=true;
+                $e['base'][$field]=$pair;
+                unset($e['decisions'][$field]);
+            } elseif ($action==='import') {
+                $imports[$field]=match($field) {
+                    'identifiers'=>$s ? $other[$field] : ($meta[$field] ?? []),
+                    'authors','subjects','classifications'=>$f,
+                    'language'=>implode('; ',$f),
+                    default=>$f[0] ?? '',
+                };
+            } elseif ($action==='write') $writes[$field]=$pair;
+            else {
+                $e['base'][$field] ??= $pair;
+                $issues[$field]=$pair+['token'=>$token];
+                if ($divergent) $issues[$field]['embedded']=ShelfFieldMerge::values($field,$meta[$field]);
+                if (isset($meta['_ambiguous'][$field])) $issues[$field]+=$meta['_ambiguous'][$field];
+            }
+        }
+        $e['issues']=$issues;
+        if ($imports) {
+            $this->checkRevision($uid,$p,$row,$revision);
+            $beforeImport=$e;
+            $this->db->beginTransaction();
+            try {
+                $item=$this->items->updateItem($uid,$id,$imports,$item['metadataRevision'],null,null,'scan') ?? throw new \DomainException('metadata_changed');
+                foreach ($imports as $field=>$_) {
+                    $v=ShelfFieldMerge::values($field,$item[$field] ?? null);
+                    $e['base'][$field]=['catalogue'=>$v,'file'=>ShelfFieldMerge::values($field,$other[$field] ?? $meta[$field] ?? null),'state'=>'agree'];
+                    unset($e['decisions'][$field]);
+                }
+                if (array_intersect($layoutFields,array_keys($imports))) $e['filingNeeded']=true;
+                $this->checkpoint($uid,$id,$row,$e,0,1);
+                $this->db->commit();
+            } catch (\Throwable $err) { $this->db->rollBack(); $e=$beforeImport; throw $err; }
+        }
+        $completed=[];
+        foreach ($writes as $field=>$pair) {
+            try {
+                $this->checkRevision($uid,$p,$row,$revision);
+                $plan=$this->documents->inspect($uid,$id,[$field],managed:true);
+                if ($plan['revision']!==$item['metadataRevision']) throw new \DomainException('metadata_changed');
+                foreach ($plan['destinations'] as $d) {
+                    $expected=$d['fileId']===$node->getId() ? $node : $side;
+                    if (!$expected || $d['fileId']!==$expected->getId() || $d['path']!==$expected->getPath()) throw new \DomainException('source_identity_changed');
+                    $before=ShelfFieldMerge::values($field,$d['review']['before'][$field] ?? null);
+                    $after=ShelfFieldMerge::values($field,$d['review']['after'][$field] ?? null);
+                    if (($before!==[] && $before!==$pair['file']) || $after!==$pair['catalogue']) throw new \DomainException('unrepresentable_field');
+                }
+                $this->checkRevision($uid,$p,$row,$revision);
+                $run=substr(hash('sha256',json_encode([$uid,$id,$p['sync_epoch'],$field,$revision,$pair],JSON_THROW_ON_ERROR)),0,32);
+                $e['intent']=['field'=>$field,'value'=>$pair['catalogue'],'plan'=>$plan,'run'=>$run,'affectsLayout'=>in_array($field,$layoutFields,true)];
+                $this->checkpoint($uid,$id,$row,$e);
+                $this->completeWrite($uid,$id,$row,$e);
+                $revision=$this->metadata->metadataInputFingerprint($this->source($uid,$p,$row),$root);
+                if (!$revision) throw new \DomainException('source_unavailable');
+                $completed[]=$field;
+            } catch (\DomainException|\InvalidArgumentException|\LengthException|\OCP\Files\NotPermittedException $error) {
+                if (isset($e['intent'])) throw $error;
+                $e['issues'][$field]=array_replace($pair,['state'=>$this->reason($error),'token'=>$this->fieldToken($row,$field,$pair['catalogue'],$pair['file'])]);
+            }
+        }
+        $this->location($uid,$id,$p,$row,$item,$e,$effects,array_merge(array_keys($imports),$completed));
+        $e['revision']=$revision;
+        $e['storage']=hash('sha256',$node->getStorage()->getId());
+        $e['fileId']=(int)$row['file_id'];
+        $e['path']=$row['cached_path'];
+    }
+
+    private function checkpoint(string $uid,int $id,array $row,array $e,int $writes=0,int $imports=0): void {
+        $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET evidence=?,writes=writes+?,imports=imports+? WHERE user_id=? AND item_id=? AND root_id=? AND epoch=?',
+            [json_encode($e,JSON_THROW_ON_ERROR),$writes,$imports,$uid,$id,$row['root_id'],$row['epoch']]);
+    }
+
+    private function completeWrite(string $uid,int $id,array $row,array &$e): void {
+        $intent=$e['intent'];
+        $this->documents->execute($uid,$intent['run'],$id,$intent['plan'],false);
+        $field=$intent['field'];
+        $e['base'][$field]=['catalogue'=>$intent['value'],'file'=>$intent['value'],'state'=>'agree'];
+        if ($intent['affectsLayout'] ?? in_array($field,['title','authors','publicationDate'],true)) $e['filingNeeded']=true;
+        unset($e['intent'],$e['decisions'][$field],$e['issues'][$field]);
+        $this->checkpoint($uid,$id,$row,$e,1);
+    }
+
+    private function fieldToken(array $row,string $field,array $catalogue,array $file,array $embedded=[]): string {
+        return hash('sha256',json_encode([$row['item_id'],$row['file_id'],$row['epoch'],$field,$catalogue,$file,$embedded],JSON_THROW_ON_ERROR));
+    }
+
+    private function checkRevision(string $uid,array $p,array $row,string $expected): void {
+        if ($this->metadata->metadataInputFingerprint($this->source($uid,$p,$row),(int)$p['id'])!==$expected) throw new \DomainException('source_changed');
+    }
+
+    private function location(string $uid,int $id,array $p,array $row,array $item,array &$e,array &$effects,array $changed): void {
+        $path=$row['cached_path'];
+        if (!empty($e['job'])) {
+            $job=$this->filing->show($uid,$e['job']);
+            $result=$job['rows'][0] ?? [];
+            if (isset($e['path']) && $e['path']!==$path && $path!==($result['target'] ?? null)) $e['custom']=true;
+            if (($result['status'] ?? '')==='moved') { $effects['moves']++; $e['path']=$result['target']; unset($e['job']); }
+            elseif (in_array($result['status'] ?? '', ['attention','cleanup','blocked','failed','skipped','conflict'],true)) { $e['error']='filing_blocked'; $e['filingReason']=$result['error'] ?? null; $e['failedJob']=$e['job']; unset($e['job']); }
+            else return;
+        }
+        if (isset($e['path']) && $e['path']!==$path) $e['custom']=true;
+        if (!empty($e['failedJob'])) $e['error']='filing_blocked';
+        $layoutFields=$p['sync_layout']==='current-shelf' ? $this->filenames->dependencies($uid,(int)$p['id'],dirname($row['cached_path'])) : ['title','authors','publicationDate'];
+        if (array_intersect($layoutFields,$changed)) $e['filingNeeded']=true;
+        if ($p['sync_layout']==='keep' || empty($e['filingNeeded']) || !empty($e['custom']) || !empty($e['job'])
+            || array_intersect($layoutFields,array_keys($e['issues']))) return;
+        $filenameOnly=$p['sync_layout']==='current-shelf';
+        $preview=$this->transfer->inlinePreview($uid,$id,[],$filenameOnly,$p['sync_layout']);
+        if ($preview['state']==='already') { unset($e['filingNeeded']); return; }
+        if ($preview['state']!=='ready' || !empty($preview['accessChanges'])) { $e['error']='filing_blocked'; $e['filingReason']=$preview['reason'] ?? 'access_change'; return; }
+        $job=$this->filing->queueInline($uid,$id,$this->transfer->inlineOrigin($uid,$item),$filenameOnly,$p['sync_layout'],$preview['approval'],null,['root'=>(int)$p['id'],'epoch'=>(int)$p['sync_epoch'],'revision'=>$item['metadataRevision'],'request'=>hash('sha256',json_encode([$uid,$id,$p['sync_epoch'],$preview['approval'],$item['metadataRevision'],$e['filingAttempt'] ?? 0],JSON_THROW_ON_ERROR))]);
+        $e['job']=$job['id'];
+        unset($e['filingNeeded']);
+    }
+}

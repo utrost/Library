@@ -137,6 +137,10 @@ final class ItemService {
     private function ensureScannerItem(string $userId, array $file, array $metadataCandidate, bool $invalidAuthors): void {
         $existing = $this->scannerItemRow($userId, (int)$file['id']);
         if ($existing !== null) {
+            if ($policy = ManagedShelfEvents::policy($this->db,$userId,(int)$existing['id'])) {
+                ManagedShelfEvents::changed($this->db,$userId,(int)$existing['id'],$policy);
+                return;
+            }
             $formatSort = strtolower((string)($file['extension'] ?? ''));
             if ((string)$existing['format_sort'] !== $formatSort) {
                 $this->db->executeStatement('UPDATE *PREFIX*library_items SET format_sort=? WHERE user_id=? AND id=?', [$formatSort, $userId, (int)$existing['id']]);
@@ -402,6 +406,7 @@ final class ItemService {
         $this->refreshReviewFilterFlags($userId, $itemId);
         $this->refreshItemFacetIndex($userId, $itemId, $item['subjects'], $item['classifications'], $this->indexes->typeaheadScalarFacets($item));
         $this->indexes->refreshItemSearchIndex($userId, $itemId);
+        if ($policy=ManagedShelfEvents::policy($this->db,$userId,$itemId)) ManagedShelfEvents::changed($this->db,$userId,$itemId,$policy);
         if ($before && $item) $this->changeHistory?->record($userId,$itemId,'path',$before,$item);
     }
 
@@ -514,6 +519,10 @@ final class ItemService {
             $this->indexes->refreshItemSearchIndex($userId, $itemId);
             $saved = $this->findItem($userId, $itemId);
             $historyId = $saved === null ? null : $this->changeHistory?->record($userId, $itemId, $acceptedSources !== null && $changeKind === 'manual' && !isset($historySource['comicVineUrl']) ? 'provider' : $changeKind, $existing, $saved, $historySource + ($acceptedSources ?? []));
+            if ($saved !== null && $changeKind !== 'scan' && ($policy=ManagedShelfEvents::policy($this->db,$userId,$itemId))) {
+                ManagedShelfEvents::changed($this->db,$userId,$itemId,$policy);
+                ManagedShelfEvents::forgetChangedOverrides($this->db,$userId,$itemId,$existing,$saved);
+            }
             if ($saved !== null && $afterSave !== null) $afterSave($existing, $saved + ['catalogueEventId'=>$historyId]);
             $this->db->commit();
             $this->workQueue?->indexing($userId);

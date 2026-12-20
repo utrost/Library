@@ -10,8 +10,8 @@ final class DocumentReader {
     private const MAX_BYTES = 268435456;
     private const MAX_OUTPUT_BYTES = 1048576;
 
-    public static function pdf(File $file): ?array {
-        return self::inspect($file);
+    public static function pdf(File $file,bool $managed=false): ?array {
+        return self::inspect($file,$managed ? 'managed':'catalogue');
     }
 
     public static function quality(File $file, bool $review = false, array $pages = []): array {
@@ -25,7 +25,8 @@ final class DocumentReader {
     private static function inspect(File $file, string $mode = 'catalogue', array $pages = []): ?array {
         if (!function_exists('proc_open') || !method_exists($file,'fopen')) return null;
         $large = $file->getSize() > self::MAX_BYTES;
-        if ($large && ($mode !== 'catalogue' || $file->getSize()>2155872256 || !$file->isReadable()
+        $structured=in_array($mode,['catalogue','managed'],true);
+        if ($large && (!$structured || $file->getSize()>2155872256 || !$file->isReadable()
             || !$file->getStorage()->isLocal() || $file->isEncrypted())) return null;
         $input = $large ? $file->fopen('rb') : tmpfile();
         if (!is_resource($input)) return null;
@@ -48,7 +49,8 @@ final class DocumentReader {
                 $path=stream_get_meta_data($input)['uri'];
             }
             $command = ['python3','-I','-B',__DIR__.'/reader/document.py','--catalogue','--format','pdf',$path];
-            if ($mode !== 'catalogue') {
+            if ($mode==='managed') $command[]='--managed';
+            if (!$structured) {
                 $path = stream_get_meta_data($input)['uri'];
                 $command = ['python3','-I','-B',__DIR__.'/reader/ocr_quality.py',$path,$mode];
                 if ($pages) $command[] = implode(',', array_map('intval',$pages));
@@ -58,7 +60,7 @@ final class DocumentReader {
             try {
                 stream_set_blocking($pipes[1], false);
                 $output = '';
-                $deadline = microtime(true) + ($mode === 'catalogue' ? 15 : 30);
+                $deadline = microtime(true) + ($structured ? 15 : 30);
                 while (!feof($pipes[1])) {
                     $read = [$pipes[1]];
                     $write = $except = null;
@@ -68,7 +70,7 @@ final class DocumentReader {
                     $output .= $chunk;
                 }
                 $result = json_decode($output, true);
-                if ($mode !== 'catalogue' && is_array($result)) $result['sha256'] = hash_file('sha256',$path);
+                if (!$structured && is_array($result)) $result['sha256'] = hash_file('sha256',$path);
                 return is_array($result) ? $result : null;
             } finally {
                 fclose($pipes[1]);

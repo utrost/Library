@@ -19,10 +19,20 @@ final class FileSyncDocuments {
         return match($format) {'pdf'=>self::PDF_LIMIT+self::PDF_GROWTH,'cbr','cbz','epub'=>EpubMetadataWriter::MAX_BYTES,'opf'=>2097152,default=>throw new \DomainException('unsupported_format')};
     }
 
-    private function layout(string $uid,int $id,bool $subjectOnly=false,bool $primaryOnly=false): array {
+    private function layout(string $uid,int $id,bool $subjectOnly=false,bool $primaryOnly=false,bool $managed=false): array {
         $item=$this->access->require($uid,$id);
         $book=$this->writer->writableFile($uid,(int)$item['fileId']);
         $format=strtolower(pathinfo($book->getName(),PATHINFO_EXTENSION));
+        if ($managed && $format==='opf') {
+            if ($book->getSize()>$this->limit('opf')) throw new \LengthException('file_limit');
+            $name=mb_strtolower($book->getName());
+            $stem=pathinfo($name,PATHINFO_FILENAME);
+            foreach (['epub','pdf','cbz','cbr','cb7','rar'] as $ext) {
+                $condition=$name==='metadata.opf' ? 'LOWER(name) LIKE ?' : 'LOWER(name)=?';
+                if ($this->db->executeQuery('SELECT fileid FROM *PREFIX*filecache WHERE parent=? AND '.$condition.' LIMIT 1',[$book->getParent()->getId(),$name==='metadata.opf' ? '%.'.$ext : $stem.'.'.$ext])->fetchOne()!==false) throw new \DomainException('shared_sidecar');
+            }
+            return [$item,['opf'=>$book],$book->getName()];
+        }
         if ($format === 'rar' && ($item['publicationType'] ?? '') === 'comic') $format = 'cbr';
         if (!in_array($format,['pdf','epub','cbz','cbr'],true)) throw new \DomainException('unsupported_format');
         if ($primaryOnly) {
@@ -86,6 +96,7 @@ final class FileSyncDocuments {
     public function captureEdit(string $uid, int $id, array $before, array $after, ?string $onlyField=null): ?array {
         $previous = $this->epub->proposed($before);
         $saved = $this->epub->proposed($after);
+        unset($saved['classifications']); // The provider and managed-shelf workflows carry a scheme-qualified selection.
         $values = array_filter($saved, static fn (array $value, string $field): bool => $value !== $previous[$field], ARRAY_FILTER_USE_BOTH);
         if ($onlyField !== null) $values=array_intersect_key($values,[$onlyField=>true]);
         if ($values === []) return null;
@@ -123,8 +134,8 @@ final class FileSyncDocuments {
         ], $files);
     }
 
-    public function inspect(string $uid,int $id,array $fields,?array $edit=null,?array $roles=null,FileWriteOperation $operation=FileWriteOperation::ConvertToCbz): array {
-        [$item,$files,$name]=$this->layout($uid,$id,($edit === null || isset($edit['subjectDelta'])) && $fields === ['subjects'],!empty($edit['primaryOnly']));
+    public function inspect(string $uid,int $id,array $fields,?array $edit=null,?array $roles=null,FileWriteOperation $operation=FileWriteOperation::ConvertToCbz,bool $managed=false): array {
+        [$item,$files,$name]=$this->layout($uid,$id,($edit === null || isset($edit['subjectDelta'])) && $fields === ['subjects'],!empty($edit['primaryOnly']),$managed);
         if ($edit === null && (isset($files['cbz']) || isset($files['cbr'])) && in_array('printedIssue', $fields, true) && !in_array('seriesNumber', $fields, true)) {
             $fields[] = 'seriesNumber';
         }
@@ -149,6 +160,7 @@ final class FileSyncDocuments {
         $result=['name'=>$name,'revision'=>$item['metadataRevision'],
             'primaryId'=>(int)$item['fileId'],'values'=>$values,'destinations'=>[],'bytes'=>0,'stagingBytes'=>0];
         if (array_keys($files) === ['opf']) $result['comicSidecarOnly'] = true;
+        if ($managed) $result['managed']=true;
         $status='unchanged';
         foreach ($files as $format=>$file) {
             $destinationOperation = $format === 'cbr' ? $operation : FileWriteOperation::Metadata;
@@ -257,7 +269,7 @@ final class FileSyncDocuments {
             return;
         }
         $comicSidecarOnly = $row['comicSidecarOnly'] ?? false;
-        [$item,$files]=$this->layout($uid,$id,$comicSidecarOnly,isset($row['providerPatch']) || !empty($row['primaryOnly']));
+        [$item,$files]=$this->layout($uid,$id,$comicSidecarOnly,isset($row['providerPatch']) || !empty($row['primaryOnly']),!empty($row['managed']));
         if (array_keys($files)!==array_keys($row['destinations']) || (int)$item['fileId']!==$row['primaryId']) throw new \DomainException('source_changed');
         if (!$restore && ($row['revision']!==$item['metadataRevision'] || array_intersect_key($this->epub->proposed($item),$row['values'])!==$row['values'])) throw new \DomainException('metadata_changed');
         // RC2 approvals cover the complete group. RC3 keeps an explicit subset for conflicting rows.
@@ -284,7 +296,7 @@ final class FileSyncDocuments {
             $destination=['format'=>$format,'name'=>$row['destinations'][$format]['name']];
             $job=$this->writer->syncReceipt($uid,$key);
             if ($restore && in_array($job['status'],['preview','rolled_back'],true)) continue;
-            [, $current]=$this->layout($uid,$id,$comicSidecarOnly,isset($row['providerPatch']) || !empty($row['primaryOnly']));
+            [, $current]=$this->layout($uid,$id,$comicSidecarOnly,isset($row['providerPatch']) || !empty($row['primaryOnly']),!empty($row['managed']));
             if (array_map(static fn(File $f)=>[$f->getId(),$f->getPath()],$current)!==array_map(static fn(File $f)=>[$f->getId(),$f->getPath()],$files)) throw new \DomainException('source_changed');
             $out=$this->writer->apply($uid,$key,$restore,true);
             if ($out['status']!==($restore?'restored':'applied')) throw new \DomainException('recovery_required');

@@ -38,6 +38,7 @@ async function loadContext() {
   error.value = ''
   try {
     context.value = await read('/details-context', { signal: contextRequest.signal })
+    if (context.value?.shelfSync) writeFiles.value = context.value.shelfSync.mode === 'two-way'
     const restoreFocus = element.value?.contains(document.activeElement)
     await nextTick()
     if (restoreFocus) element.value?.querySelector('#' + headingId)?.focus()
