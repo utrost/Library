@@ -42,9 +42,9 @@ final class CatalogueSearch {
         $qb->andWhere($qb->expr()->orX(...$fields));
     }
 
-    public static function authorContains(IQueryBuilder $qb, string $text): string {
+    public static function authorContains(IQueryBuilder $qb, string $text, string $column = 'i.creators'): string {
         $pattern = $qb->createNamedParameter(self::likePattern($text));
-        return "LOWER(i.creators) LIKE $pattern ESCAPE '!'";
+        return "LOWER($column) LIKE $pattern ESCAPE '!'";
     }
 
     private static function likePattern(string $query): string {

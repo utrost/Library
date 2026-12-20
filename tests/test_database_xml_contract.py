@@ -85,7 +85,7 @@ EXPECTED_TABLES = {
         },
     },
     "*dbprefix*library_name_search": {
-        "fields": {"item_id", "user_id", "title_key", "subtitle_key", "author_key", "tokens"},
+        "fields": {"item_id", "user_id", "title_key", "subtitle_key", "author_key", "source_credit", "tokens"},
         "indexes": {"library_name_search_pk", "library_name_search_user"},
     },
     "*dbprefix*library_phrase_docs": {
