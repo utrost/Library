@@ -39,7 +39,7 @@ def test_scanner_marks_missing_files_after_root_scan_without_deleting_items():
     file_index = (ROOT / "lib" / "Service" / "FileIndexService.php").read_text()
     settings = (ROOT / "templates" / "settings-personal.php").read_text()
     assert "$seenLibraryFileIds" in scanner
-    assert "markMissingExcept($userId, $rootId, $seenLibraryFileIds, $this->absenceCheck($userFolder))" in scanner
+    assert "markMissingExcept($userId, $rootId, $seenLibraryFileIds, $this->absenceCheck($userFolder,$userId,$rootId))" in scanner
     assert "public function markMissingExcept(string $userId, int $rootId, array $seenLibraryFileIds, callable $confirmAbsent): int" in file_index
     assert "scan_status', $qb->createNamedParameter('missing')" in file_index
     assert "missing" in settings

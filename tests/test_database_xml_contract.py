@@ -329,6 +329,23 @@ EXPECTED_TABLES['*dbprefix*library_shared_preferences'] = {
 
 
 
+EXPECTED_TABLES['*dbprefix*library_shelf_sync'] = {
+    'fields': {'item_id', 'root_id', 'user_id', 'epoch', 'due_at', 'generation', 'last_ok', 'attempts',
+               'imports', 'writes', 'moves', 'status', 'local_only', 'evidence', 'filing_dirty', 'filing_run', 'filing_state'},
+    'indexes': {'library_shelf_sync_pk', 'lib_shelf_sync_work', 'lib_shelf_sync_view', 'lib_filing_batch'},
+}
+EXPECTED_TABLES['*dbprefix*library_filing_rules'] = {
+    'fields': {'id', 'name', 'revision', 'definition'},
+    'indexes': {'library_filing_rules_pk'},
+}
+EXPECTED_TABLES['*dbprefix*library_roots']['fields'].update({
+    'sync_mode', 'sync_layout', 'sync_epoch', 'sync_cursor', 'sync_plan', 'filing_rule', 'filing_generation',
+    'filing_cutoff', 'filing_discover', 'filing_batch',
+})
+EXPECTED_TABLES['*dbprefix*library_roots']['indexes'].add('lib_root_filing_rule')
+EXPECTED_TABLES['*dbprefix*library_files']['indexes'].add('lib_shelf_sync_cursor')
+
+
 def child_text(element: ET.Element, name: str) -> str:
     found = element.find(name)
     assert found is not None, f"missing <{name}> in {ET.tostring(element, encoding='unicode')}"

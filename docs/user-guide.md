@@ -27,7 +27,7 @@ When editing a title or publication year in **Book details**, select **Also rena
 
 ## Sync a shelf after external edits or moves
 
-On the development branch, open **Shelves → shelf actions → Shelf sync**. Choose **Import changes from files** if you maintain the books in an external editor, or **Sync supported fields both ways** to edit from either side. The first pass establishes a baseline. Later changes can update Details and refile the book when a naming tag changes. [Setup, field coverage and conflict handling](managed-shelves.md)
+In 0.6.3, open **Shelves → shelf actions → Shelf sync**. Choose **Import changes from files** if you maintain the books in an external editor, or **Sync supported fields both ways** to edit from either side. The first pass establishes a baseline. Later changes can update Details and refile the book when a naming tag changes. [Setup, field coverage and conflict handling](managed-shelves.md)
 
 ## Three shelf workflows
 
@@ -57,7 +57,7 @@ The format chart combines CBZ, CBR and CB7 under **Comics**. A book with several
 
 From a catalogue search, choose **Move to shelf or folder…**. To move only certain books, check them first, including on other pages. Choose **All books matching this search** to review the entire result. Books indexed after the selection was collected are excluded.
 
-On the development branch, choosing a shelf with an assigned convention shows a **Move** action. The rule determines each book’s destination using its own metadata. [Destination rules and moves made outside Library](managed-shelves.md#what-happens-when-a-book-moves)
+In 0.6.3, choosing a shelf with an assigned convention shows a **Move** action. The rule determines each book’s destination using its own metadata. [Destination rules and moves made outside Library](managed-shelves.md#what-happens-when-a-book-moves)
 
 For the preview workflow, choose the destination shelf. You can use its top level, open an existing subfolder or select **New folder** and enter a name. Choose **Preview move**, inspect the paths, OPFs and shelf-access changes, and use **Exclude** for exceptions. A read-only source, shared OPF or conflicting filename is flagged for review. Cancelling the preview leaves the files and folders untouched.
 
@@ -429,7 +429,7 @@ Library can add comments but does not yet provide a Library-specific comment man
 
 ### Forgetting missing catalogue entries
 
-If you moved the book and want to keep its reading state, first check whether the original shelf can relink it. On the development branch, **Find moved books on this page** matches eligible files by content. [Recover a missing book](managed-shelves.md#recover-a-missing-book-after-an-external-move)
+If you moved the book and want to keep its reading state, first check whether the original shelf can relink it. In 0.6.3, **Find moved books on this page** matches eligible files by content. [Recover a missing book](managed-shelves.md#recover-a-missing-book-after-an-external-move)
 
 The **Forget missing item** action only appears for missing catalogue entries on the item details page.
 

@@ -1,6 +1,6 @@
 # Applying metadata changes
 
-For shelves using personal settings, the file-write choice in Book Details, Quick view, Organise books, path extraction and metadata lookup starts with your preference. Change it beside Save or Apply. On the development branch, bulk edits can also inherit each book’s shelf policy. Choose **Catalogue only** to keep the selected edits local or **Write eligible files** to request a write. [Managed shelf policies and supported fields](managed-shelves.md#choose-how-a-shelf-handles-edits)
+For shelves using personal settings, the file-write choice in Book Details, Quick view, Organise books, path extraction and metadata lookup starts with your preference. Change it beside Save or Apply. In 0.6.3, bulk edits can also inherit each book’s shelf policy. Choose **Catalogue only** to keep the selected edits local or **Write eligible files** to request a write. [Managed shelf policies and supported fields](managed-shelves.md#choose-how-a-shelf-handles-edits)
 
 | Starting point | What Apply changes |
 | --- | --- |

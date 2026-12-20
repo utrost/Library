@@ -35,9 +35,9 @@ A scoped root job fails if storage identity or membership changes. After storage
 
 ## Shelves edited directly on disk
 
-For an enabled **Local external storage** shelf, an administrator can opt into a recursive Nextcloud Files cache refresh before Library scans that shelf. On the development branch, open **Shelf sync**, enable **Detect changes made directly on disk** and select **Save**. The shelf owner can use **Scan now** for a one-off queued refresh, even when scheduled disk detection is off. **Last disk refresh** shows when the cache refresh succeeded. Follow the scan job and then Shelf sync to see catalogue and filing results.
+For an enabled **Local external storage** shelf, an administrator can opt into a recursive Nextcloud Files cache refresh before Library scans that shelf. In 0.6.3, open **Shelf sync**, enable **Detect changes made directly on disk** and select **Save**. The shelf owner can use **Scan now** for a one-off queued refresh, even when scheduled disk detection is off. **Last disk refresh** shows when the cache refresh succeeded. Follow the scan job and then Shelf sync to see catalogue and filing results.
 
-On stable 0.6.2 or on the development branch, administrators can configure the same list through `occ`. Read the current value first. Setting the value replaces the entire comma-separated list. Use Library root IDs.
+From version 0.6.2 onward, administrators can configure the same list through `occ`. Read the current value first. Setting the value replaces the entire comma-separated list. Use Library root IDs.
 
 ```bash
 occ config:app:get library direct_disk_root_ids

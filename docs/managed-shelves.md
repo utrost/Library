@@ -1,6 +1,6 @@
 # Sync a shelf with Nextcloud Files
 
-**Availability.** This guide describes the development branch after [#695](https://github.com/utrost/Library/pull/695). The latest stable release is [0.6.2](https://github.com/utrost/Library/releases/tag/v0.6.2). On that release you can scan shelves, request file writes and move books explicitly. The **Shelf sync** workflows below are on `main`.
+Shelf sync is available in [Library 0.6.3](https://github.com/utrost/Library/releases/tag/v0.6.3). Existing shelves keep their settings until you choose a policy.
 
 ## Choose how a shelf handles edits
 
