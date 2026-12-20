@@ -12,13 +12,13 @@ $navigationIcon = static function (string $name): void {
     <a href="<?php p($catalogue . '?statistics=1'); ?>"><?php $navigationIcon('statistics'); ?><span><?php p($l->t('Statistics')); ?></span></a>
     <strong><?php p($l->t('Discover')); ?></strong>
     <a href="<?php p($catalogue . '?shelves=1'); ?>"><?php $navigationIcon('shelves'); ?><span><?php p($l->t('Shelves')); ?></span></a>
-    <a href="<?php p($catalogue . '#library-collections'); ?>"><?php $navigationIcon('collections'); ?><span><?php p($l->t('Saved searches')); ?></span></a>
     <a href="<?php p($catalogue . '?authors=1'); ?>"><?php $navigationIcon('authors'); ?><span><?php p($l->t('Authors')); ?></span></a>
     <a href="<?php p($catalogue . '?series=1'); ?>"><?php $navigationIcon('series'); ?><span><?php p($l->t('Series')); ?></span></a>
     <a href="<?php p($catalogue . '?subjects=1'); ?>"><?php $navigationIcon('genres'); ?><span><?php p($l->t('Subjects')); ?></span></a>
     <a href="<?php p(rtrim($catalogue, '/') . '/shares'); ?>"<?php if ($active === 'shares') print_unescaped(' aria-current="page"'); ?>><?php $navigationIcon('shelves'); ?><span><?php p($l->t('Shared libraries')); ?></span></a>
-    <strong><?php p($l->t('Your lists')); ?></strong>
+    <strong><?php p($l->t('Your collections')); ?></strong>
     <a href="<?php p($catalogue . '?lists=1'); ?>"><?php $navigationIcon('lists'); ?><span><?php p($l->t('Lists')); ?></span></a>
+    <a href="<?php p($catalogue . '?lists=1&savedSearches=1'); ?>"><?php $navigationIcon('collections'); ?><span><?php p($l->t('Saved searches')); ?></span></a>
     <a class="library-maintenance-create-list" href="<?php p($catalogue . '?lists=1&new=1'); ?>"><?php $navigationIcon('add'); ?><span><?php p($l->t('Create a new list')); ?></span></a>
     <?php if ($_["canManageCatalogue"] ?? true): ?>
     <details class="library-maintenance-tools" open>

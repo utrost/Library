@@ -2,7 +2,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils'
 import CurationWorkbench from './CurationWorkbench.vue'
 const { request } = vi.hoisted(() => ({ request: vi.fn() }))
-vi.mock('./CurationArchives.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('./CurationEntityPicker.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('../curation-api.js', () => ({ curationRequest: request }))
 vi.mock('../confirm-action.js', () => ({ confirmAction: vi.fn(async () => true) }))
@@ -11,7 +10,7 @@ vi.mock('@nextcloud/l10n', () => ({ t: (_app, text, values = {}) => text.replace
 enableAutoUnmount(afterEach)
 const row = id => ({ id, title: `Book ${id}`, creators: 'Fixture', missing: [], state: 'pending', revision: 'fixture', batchDay: '2026-11-09', rootId: 7, rootPath: '/Incoming' })
 const page = (rows, next = null) => ({ rows, next, scanned: 50, roots: [{ id: 7, label: 'Incoming', path: '/Incoming' }] })
-const create = () => mount(CurationWorkbench, { props: { requestToken: 'fixture' }, global: { stubs: { CurationArchives: true, CurationEntityPicker: true } } })
+const create = () => mount(CurationWorkbench, { props: { requestToken: 'fixture' }, global: { stubs: { CurationEntityPicker: true } } })
 const button = (w, name) => w.findAll('button').find(b => b.text() === name)
 beforeEach(() => { window.history.replaceState({}, '', '/apps/library/?curation=1'); request.mockReset().mockResolvedValue(page([row(90)], 50)) })
 

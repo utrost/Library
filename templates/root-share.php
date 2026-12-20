@@ -68,11 +68,11 @@ $messages = [
                     <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
                     <label><?php p($l->t('Access')); ?><select name="filesMode" data-library-share-mode>
                         <option value="reuse"><?php p($l->t('Existing read-only Files share')); ?></option>
-                        <option value="library_only"><?php p($l->t('Selected books only — no Files share')); ?></option>
+                        <option value="library_only"<?php if ($_['selectedBooksMode'] ?? false) print_unescaped(' selected'); ?>><?php p($l->t('Selected books only — no Files share')); ?></option>
                     </select></label>
                     <label data-library-share-list-label><?php p($l->t('Books to share')); ?><select name="listId" data-library-share-list>
                         <option value=""><?php p($l->t('Choose a list')); ?></option>
-                        <?php foreach (($_['shareableLists'] ?? []) as $list): ?><option value="<?php p((string)$list['id']); ?>"><?php p((string)$list['name'] . ' (' . (int)$list['count'] . ')'); ?></option><?php endforeach; ?>
+                        <?php foreach (($_['shareableLists'] ?? []) as $list): ?><option value="<?php p((string)$list['id']); ?>"<?php if ($list['id'] === ($_['selectedListId'] ?? 0)) print_unescaped(' selected'); ?>><?php p((string)$list['name'] . ' (' . (int)$list['count'] . ')'); ?></option><?php endforeach; ?>
                     </select></label>
                     <p class="library-muted" data-library-share-list-help><?php p($l->t('The list must contain 1–100 available books from this shelf. Only those books will be shared. Later list changes do not change this share. Recipients can download these books; opening them in Nextcloud requires a separate Files share.')); ?></p>
                     <label><?php p($l->t('Nextcloud username')); ?><input name="recipient" maxlength="64" required autocomplete="off"></label>

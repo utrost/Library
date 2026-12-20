@@ -142,11 +142,21 @@ final class RootShareService {
             'name' => (string)$row['name'], 'count' => (int)$row['entry_count']], $rows);
     }
 
-    /** @return array{name:string, books:array<int, array{itemId:int,fileId:int}>, reviewBooks:array, hash:string} */
-    private function selectedBooks(string $owner, int $rootId, int $listId): array {
-        if ($listId <= 0) {
-            throw new \InvalidArgumentException('invalid_selection');
+    /** Find a likely share target from the index. The sharing review checks live access. */
+    public function indexedListShareRoot(string $owner, int $listId): int {
+        if ($listId <= 0) return 0;
+        $rows = $this->listShareEntries($owner, $listId);
+        if ($rows === [] || count($rows) > self::LIBRARY_ONLY_LIMIT) return 0;
+        $rootId = (int)$rows[0]['root_id'];
+        if ($rootId <= 0) return 0;
+        foreach ($rows as $row) {
+            if (!$this->isIndexedListBook($row, $rootId)) return 0;
         }
+        $root = $this->roots->findRoot($owner, $rootId);
+        return $root !== null && $root['enabled'] && $root['path'] !== '/' ? $rootId : 0;
+    }
+
+    private function listShareEntries(string $owner, int $listId): array {
         $result = $this->db->executeQuery('SELECT l.name,e.item_id,e.file_id,i.id AS present_item,i.title,i.marked_for_deletion_at, '
             . 'f.root_id,f.scan_status,f.file_id AS current_file_id,f.cached_path FROM *PREFIX*library_lists l '
             . 'INNER JOIN *PREFIX*library_list_entries e ON e.list_id=l.id '
@@ -155,6 +165,21 @@ final class RootShareService {
             . 'WHERE l.user_id=? AND l.id=? ORDER BY e.item_id ASC LIMIT 101', [$owner, $listId]);
         $rows = $result->fetchAll();
         $result->closeCursor();
+        return $rows;
+    }
+
+    private function isIndexedListBook(array $row, int $rootId): bool {
+        return $row['present_item'] !== null && (int)$row['root_id'] === $rootId
+            && $row['scan_status'] === 'indexed' && $row['marked_for_deletion_at'] === null
+            && (int)$row['file_id'] === (int)$row['current_file_id'];
+    }
+
+    /** @return array{name:string, books:array<int, array{itemId:int,fileId:int}>, reviewBooks:array, hash:string} */
+    private function selectedBooks(string $owner, int $rootId, int $listId): array {
+        if ($listId <= 0) {
+            throw new \InvalidArgumentException('invalid_selection');
+        }
+        $rows = $this->listShareEntries($owner, $listId);
         if ($rows === [] || count($rows) > self::LIBRARY_ONLY_LIMIT) {
             throw new \InvalidArgumentException('invalid_selection');
         }
@@ -170,9 +195,7 @@ final class RootShareService {
         $source = ['owner_user_id' => $owner, 'path' => $root['path'], 'root_file_id' => (int)$rootNode->getId()];
         $books = [];
         foreach ($rows as $row) {
-            if ($row['present_item'] === null || (int)$row['root_id'] !== $rootId
-                || $row['scan_status'] !== 'indexed' || $row['marked_for_deletion_at'] !== null
-                || (int)$row['file_id'] !== (int)$row['current_file_id'] || $this->ownerFile($source, $row) === null) {
+            if (!$this->isIndexedListBook($row, $rootId) || $this->ownerFile($source, $row) === null) {
                 throw new \InvalidArgumentException('invalid_selection');
             }
             $books[] = ['itemId' => (int)$row['item_id'], 'fileId' => (int)$row['file_id']];

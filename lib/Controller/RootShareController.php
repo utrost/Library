@@ -51,22 +51,27 @@ final class RootShareController extends Controller {
 
     #[NoAdminRequired]
     #[NoCSRFRequired]
-    public function index(): TemplateResponse {
+    public function index(int $listId = 0): TemplateResponse {
         $uid = $this->session->getUser()?->getUID() ?? '';
         $roots = array_values(array_filter($this->roots->listRoots($uid), static fn (array $root): bool => $root['enabled'] && $root['path'] !== '/'));
         $notice = $this->request->getParam('result', '');
         $before = $this->request->getParam('before', '');
         $received = $this->sharing->receivedPage($uid, is_string($before) && ctype_digit($before) ? (int)$before : 0, 100, true);
+        $lists = $this->sharing->shareableLists($uid);
+        $listRoot = in_array($listId, array_column($lists, 'id'), true)
+            ? $this->sharing->indexedListShareRoot($uid, $listId) : 0;
         return $this->page([
             'view' => 'index',
+            'selectedBooksMode' => $listId > 0,
+            'selectedListId' => $listRoot > 0 ? $listId : 0,
             'roots' => $roots,
-            'selectedRootId' => (int)$this->request->getParam('rootId', 0),
-            'shareableLists' => $this->sharing->shareableLists($uid),
+            'selectedRootId' => $listRoot ?: (int)$this->request->getParam('rootId', 0),
+            'shareableLists' => $lists,
             'owned' => $this->sharing->owned($uid),
             'received' => $received['items'],
             'unavailable' => $received['unavailable'],
             'receivedNext' => $received['nextCursor'],
-            'notice' => is_string($notice) ? $notice : '',
+            'notice' => $listId > 0 && $listRoot === 0 ? 'invalid_selection' : (is_string($notice) ? $notice : ''),
         ]);
     }
 

@@ -30,7 +30,7 @@ def test_root_service_is_list_based_not_singleton():
     service = service_path.read_text()
     assert "namespace OCA\\Library\\Service" in service
     assert "final class RootService" in service
-    assert "public function listRoots(string $userId): array" in service
+    assert "public function listRoots(string $userId, bool $includeConvention = false): array" in service
     assert "public function saveRoot(string $userId, string $path" in service
     assert "public function listEnabledRoots(string $userId): array" in service
     assert "LIMIT 1" not in service
@@ -61,7 +61,7 @@ def test_page_routes_expose_root_save_and_manual_scan_actions():
     settings = (ROOT / "lib" / "Settings" / "Personal.php").read_text()
     assert "RootService $rootService" in settings
     assert "FileIndexService $fileIndexService" in settings
-    assert "listRoots($this->userId)" in settings
+    assert "listRoots($this->userId, includeConvention: true)" in settings
     assert "listFiles($this->userId)" not in settings
     assert "fileStatusCounts($this->userId)" in settings
 

@@ -31,10 +31,7 @@ const counts = new Map()
 const seen = new Set()
 const scope = new URLSearchParams(Object.entries(props.filters).filter(([key, value]) => value && !['subject', 'subjectFilters', 'view', 'sort'].includes(key)))
 const legacy = currentUrl.searchParams.get('genres') === '1'
-const archivesUrl = new URL(props.catalogueUrl, window.location.origin)
-archivesUrl.searchParams.set('curation', '1')
-archivesUrl.searchParams.set('curationTab', 'jobs')
-archivesUrl.hash = 'library-curation-archives'
+const archivesUrl = generateUrl('/settings/user/library') + '#library-curation-archives'
 const directory = generateUrl('/apps/library/catalogue/subjects')
 const childRows = computed(() => rows.value.filter(row => children.value.includes(row.label)))
 let request
@@ -173,12 +170,13 @@ onMounted(() => load(true))
       <a class="button primary" :href="urlFor()">{{ t('library', 'Show publications') }}</a>
     </header>
     <p v-if="legacy">{{ t('library', 'Subjects now appear under Discover. Use the curation archive to export your former genre assignments.') }}
-      <a :href="archivesUrl.href">{{ t('library', 'Open curation archives') }}</a>
+      <a :href="archivesUrl">{{ t('library', 'Open curation archives') }}</a>
     </p>
     <form class="subject-tools" @submit.prevent="searchTopics">
       <label>{{ t('library', 'Find a subject') }} <input v-model="search" type="search" maxlength="255"></label>
       <button type="submit">{{ t('library', 'Search') }}</button>
       <button v-if="mayEdit" type="button" :aria-expanded="editing" @click="editing = !editing">{{ t('library', 'Manage broader topics') }}</button>
+      <a v-if="mayEdit" class="button secondary" :href="generateUrl('/apps/library/value-mappings') + '?field=subject'">{{ t('library', 'Group spellings and translations') }}</a>
     </form>
     <form v-if="editing && mayEdit" class="subject-tools" @submit.prevent="editRelationship()">
       <label>{{ t('library', 'Narrower subject') }} <input v-model="child" required maxlength="255"></label>
