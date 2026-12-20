@@ -17,14 +17,15 @@ final class FilingTransfer {
         return $rule ? $rule['id'].':'.$rule['revision'].':'.$rule['filing_generation'] : '0';
     }
 
-    /** Fetch the canonical first credit's recorded sort and family names. Never infer a surname from the last word. */
+    /** Supply the first credit's recorded name parts before rendering the shelf convention. */
     public function conventionValues(string $uid,array $item,array $definition): array {
         if (isset($item['canonicalAuthors'][0]['id'])) {
-            $profile=$this->db->executeQuery('SELECT sort_name,family_name FROM *PREFIX*library_authors WHERE user_id=? AND id=?',
+            $profile=$this->db->executeQuery('SELECT sort_name,family_name,given_name FROM *PREFIX*library_authors WHERE user_id=? AND id=?',
                 [$uid,$item['canonicalAuthors'][0]['id']])->fetchAssociative();
             if ($profile) {
                 $item['canonicalAuthors'][0]['sortName']=$profile['sort_name'];
                 $item['canonicalAuthors'][0]['familyName']=$profile['family_name'];
+                $item['canonicalAuthors'][0]['givenName']=$profile['given_name'];
             }
         }
         return $this->renderer->values($item,$definition);

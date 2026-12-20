@@ -32,9 +32,11 @@ Each shelf can keep catalogue edits local, import external metadata changes, or 
     <repair-steps>
         <install>
             <step>OCA\Library\Migration\EnableSharing</step>
+            <step>OCA\Library\Migration\SeedFilingConventions</step>
         </install>
         <post-migration>
             <step>OCA\Library\Migration\ReplacePollingWorkers</step>
+            <step>OCA\Library\Migration\SeedFilingConventions</step>
         </post-migration>
         <uninstall>
             <step>OCA\Library\Migration\RevokeManagedShares</step>

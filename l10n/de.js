@@ -1,6 +1,9 @@
 OC.L10N.register(
     "library",
     {
+        "Author in given name–surname order": "Autor mit Vorname vor Nachname",
+        "Surname initial (last word if unknown)": "Anfangsbuchstabe des Nachnamens (sonst des letzten Wortes)",
+        "Use as new convention": "Als neue Konvention verwenden",
         "Shelf settings": "Regaleinstellungen",
         "Shelf assignment saved.": "Regalzuweisung gespeichert.",
         "A missing book matches this file. Relink it from the original shelf or choose Use shelf layout.": "Diese Datei passt zu einem fehlenden Buch. Verknüpfe es im ursprünglichen Regal neu oder wähle die Ablageregel des Regals.",

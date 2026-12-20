@@ -65,6 +65,43 @@ $items=Server::get(ItemService::class);
 $jobs=Server::get(FilingJobs::class);
 $transfer=Server::get(FilingTransfer::class);
 $scan=Server::get(LibraryScanner::class);
+if (($argv[1] ?? '') === 'seed-existing') {
+    // Use a disposable installation before its first starter-rule setup.
+    $name = 'Author initial - Author and title';
+    $custom = ['folder'=>'Custom', 'filename'=>'%title%'];
+    $id = $rules->save(0, 0, $name, $custom);
+    $step = Server::get(\OCA\Library\Migration\SeedFilingConventions::class);
+    $output = new \OC\Migration\SimpleOutput(Server::get(\Psr\Log\LoggerInterface::class), 'library');
+    $step->run($output);
+    $inventory = array_column($rules->inventory()['rules'], null, 'name');
+    check(count($inventory) === 3 && (int)$inventory[$name]['id'] === $id && $inventory[$name]['definition']['folder'] === 'Custom', 'existing same-name convention preserved');
+    $series = $inventory['Author folders - Series and volume'];
+    $rules->remove((int)$series['id'], (int)$series['revision']);
+    $step->run($output);
+    check(count($rules->assignmentOptions()) === 2, 'repeat setup respects a removed sample');
+    exit;
+}
+if (($argv[1] ?? '') === 'samples') {
+    $samples = array_column($rules->inventory()['rules'], 'definition', 'name');
+    $rule = $samples['Author initial - Author and title'];
+    $apply = static fn(array $definition, array $book, string $source) =>
+        $render->render($definition, $render->values($book, $definition), $source);
+    foreach (['epub', 'pdf'] as $ext) {
+        check($apply($rule, ['authors'=>['Frank Herbert'], 'title'=>'Dune', 'publicationDate'=>'1965'], 'source.'.$ext)
+            === ['folders'=>['H'], 'name'=>'Frank Herbert - Dune (1965).'.$ext], 'natural author name and source extension '.$ext);
+    }
+    check($apply($rule, ['authors'=>['Herbert, Frank'], 'title'=>'Dune'], 'scan.PDF')
+        === ['folders'=>['H'], 'name'=>'Frank Herbert - Dune.PDF'], 'inverted name, absent year and original extension case');
+    $book = ['canonicalAuthors'=>[['name'=>'U. Le Guin', 'givenName'=>'Ursula K.', 'familyName'=>'Le Guin']],
+        'title'=>'A Wizard of Earthsea'];
+    check($apply($rule, $book, 'book.epub') === ['folders'=>['L'], 'name'=>'Ursula K. Le Guin - A Wizard of Earthsea.epub'], 'structured compound surname');
+    check($apply($samples['Author folders - Series and volume'], ['authors'=>['Plato'], 'title'=>'Republic'], 'book.pdf')
+        === ['folders'=>['Plato'], 'name'=>'Republic.pdf'], 'series sample also handles standalone books');
+    check($apply($samples['Language and Dewey - Title'], ['language'=>'en', 'classifications'=>['DDC: 912'], 'title'=>'Atlas'], 'book.pdf')
+        === ['folders'=>['en', '912'], 'name'=>'Atlas.pdf'], 'language and Dewey sample');
+    rejects(fn() => $apply($rule, ['title'=>'Dune'], 'source.pdf'), 'missing author holds the book');
+    exit;
+}
 if (($argv[1] ?? '')==='scale') {
     $count=1024;
     $uid='filing-scale-'.bin2hex(random_bytes(5));
