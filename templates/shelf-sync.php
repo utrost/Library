@@ -46,7 +46,7 @@ $hidden=static function(string $action,int $id=0,string $field='',string $token=
 <form method="post" action="<?php p($_['action']); ?>"><?php $hidden('apply-convention',0,'',bin2hex(random_bytes(16))); ?>
 <input type="hidden" name="generation" value="<?php p($p['filing_generation']); ?>">
 <button <?php if (!$_['writable'] || ($_['filingBatch'] && (!$_['filingBatch']['discovered'] || !empty($_['filingCounts']['pending'])))) print_unescaped('disabled'); ?>><?php p($l->t('Apply convention to existing books')); ?></button></form>
-<?php if ($_['filingBatch']): ?><dl><?php foreach (['pending'=>$l->t('Pending'),'moved'=>$l->t('Completed moves'),'already'=>$l->t('Already filed'),'custom'=>$l->t('Custom location'),'attention'=>$l->t('Needs attention')] as $key=>$label): ?><dt><?php p($label); ?></dt><dd><?php p((int)($_['filingCounts'][$key] ?? 0)); ?></dd><?php endforeach; ?></dl><?php endif; endif; ?>
+<?php if ($_['filingBatch']): ?><dl><?php foreach (['pending'=>$l->t('Pending'),'moved'=>$l->t('Completed moves'),'already'=>$l->t('Already filed'),'custom'=>$l->t('Custom location'),'skipped'=>$l->t('Skipped'),'attention'=>$l->t('Needs attention')] as $key=>$label): ?><dt><?php p($label); ?></dt><dd><?php p((int)($_['filingCounts'][$key] ?? 0)); ?></dd><?php endforeach; ?></dl><?php endif; endif; ?>
 <?php if ($p['sync_mode']!=='legacy'): ?>
 <p><?php p($l->t('The first scan records existing differences. New edits are processed in the background.')); ?></p>
 <details><summary><?php p($l->t('Initial shelf differences')); ?></summary>
