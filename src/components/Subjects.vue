@@ -55,13 +55,17 @@ function edit(row, mode) {
     selected: [...selected.value],
   })
 }
+function hasSubject(labels, label) {
+  const key = label.toLowerCase()
+  return labels.some(value => value.toLowerCase() === key)
+}
+function toggleSubject(labels, label) {
+  return hasSubject(labels, label)
+    ? labels.filter(value => value.toLowerCase() !== label.toLowerCase())
+    : labels.length < 8 ? [...labels, label] : labels
+}
 function toggle(label) {
-  const lower = label.toLowerCase()
-  if (selected.value.some(entry => entry.toLowerCase() === lower)) {
-    selected.value = selected.value.filter(entry => entry.toLowerCase() !== lower)
-  } else if (selected.value.length < 8) {
-    selected.value = [...selected.value, label]
-  }
+  selected.value = toggleSubject(selected.value, label)
   refresh()
 }
 function inspect(label) {
@@ -78,12 +82,8 @@ function toggleMerging() {
   mergeLabels.value = []
   void load(true)
 }
-function mergeSelected(label) {
-  return mergeLabels.value.some(value => value.toLowerCase() === label.toLowerCase())
-}
 function toggleMergeLabel(label) {
-  if (mergeSelected(label)) mergeLabels.value = mergeLabels.value.filter(value => value.toLowerCase() !== label.toLowerCase())
-  else if (mergeLabels.value.length < 8) mergeLabels.value = [...mergeLabels.value, label]
+  mergeLabels.value = toggleSubject(mergeLabels.value, label)
 }
 function refresh() {
   window.history.replaceState(window.history.state, '', urlFor(selected.value, { subjects: '1', findSubject: activeSearch.value, topic: topic.value }))
@@ -194,7 +194,7 @@ onMounted(() => load(true))
       <button type="submit">{{ t('library', 'Search') }}</button>
       <button v-if="mayEdit && !merging" type="button" :aria-expanded="editing" @click="editing = !editing">{{ t('library', 'Manage broader topics') }}</button>
       <a v-if="mayEdit && !merging" class="button secondary" :href="generateUrl('/apps/library/value-mappings') + '?field=subject'">{{ t('library', 'Group spellings and translations') }}</a>
-      <button v-if="mayEdit" type="button" :aria-pressed="merging" @click="toggleMerging">{{ merging ? t('library', 'Cancel subject selection') : t('library', 'Select subjects to merge') }}</button>
+      <button v-if="mayEdit" type="button" :aria-pressed="merging" @click="toggleMerging">{{ merging ? t('library', 'Cancel') : t('library', 'Select subjects to merge') }}</button>
     </form>
     <form v-if="editing && mayEdit && !merging" class="subject-tools" @submit.prevent="editRelationship()">
       <label>{{ t('library', 'Narrower subject') }} <input v-model="child" required maxlength="255"></label>
@@ -202,9 +202,9 @@ onMounted(() => load(true))
       <button type="submit" :disabled="saving">{{ t('library', 'Add relationship') }}</button>
     </form>
     <p v-if="editError" role="alert">{{ editError }}</p>
-    <div v-if="merging" class="subject-tools" :aria-label="t('library', 'Subjects selected for merge')">
+    <div v-if="merging" class="subject-tools" :aria-label="t('library', 'Selected subjects')">
       <p>{{ t('library', 'Select two to eight recorded subjects. The merge covers all your shelves.') }}</p>
-      <button v-for="label in mergeLabels" :key="label" type="button" :aria-label="t('library', 'Deselect subject {subject}', { subject: label })" @click="toggleMergeLabel(label)">{{ label }} <span aria-hidden="true">×</span></button>
+      <button v-for="label in mergeLabels" :key="label" type="button" :aria-label="t('library', 'Remove subject {subject}', { subject: label })" @click="toggleMergeLabel(label)">{{ label }} <span aria-hidden="true">×</span></button>
       <button v-if="mergeLabels.length >= 2" type="button" class="primary" @click="emit('merge-subjects', [...mergeLabels])">{{ t('library', 'Merge subjects') }}</button>
     </div>
     <div v-if="!merging && selected.length" class="subject-tools" :aria-label="t('library', 'Selected subjects')">
@@ -239,14 +239,14 @@ onMounted(() => load(true))
     <ul class="subject-list">
       <li v-for="row in rows.slice(0, shared ? shownShared : rows.length)" :key="row.label">
         <label v-if="merging" class="subject-name merge-choice">
-          <input type="checkbox" :checked="mergeSelected(row.label)" :disabled="mergeLabels.length >= 8 && !mergeSelected(row.label)" @change="toggleMergeLabel(row.label)">
+          <input type="checkbox" :checked="hasSubject(mergeLabels, row.label)" :disabled="mergeLabels.length >= 8 && !hasSubject(mergeLabels, row.label)" @change="toggleMergeLabel(row.label)">
           <bdi>{{ row.label }}</bdi>
         </label>
         <a v-else class="subject-name" :href="urlFor([...selected, row.label])">{{ row.label }}</a>
         <span>{{ n('library', '%n publication', '%n publications', row.count) }}</span>
-        <button v-if="!merging" type="button" :aria-pressed="selected.some(label => label.toLowerCase() === row.label.toLowerCase())"
+        <button v-if="!merging" type="button" :aria-pressed="hasSubject(selected, row.label)"
           :aria-label="t('library', 'Toggle subject filter {subject}', { subject: row.label })"
-          :disabled="selected.length >= 8 && !selected.some(label => label.toLowerCase() === row.label.toLowerCase())"
+          :disabled="selected.length >= 8 && !hasSubject(selected, row.label)"
           @click="toggle(row.label)">{{ t('library', 'Filter') }}</button>
         <button v-if="!shared && !merging" type="button" :aria-label="t('library', 'Browse topic {subject}', { subject: row.label })" @click="inspect(row.label)">{{ t('library', 'Browse topic') }}</button>
         <template v-if="mayEdit && row.recorded && !merging">

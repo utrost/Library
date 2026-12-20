@@ -468,7 +468,7 @@ test('merges recorded subjects with a reviewed snapshot and conflict-aware Undo'
   await expect(page.getByRole('heading', { name: /Ready for review/ })).toBeVisible()
   await expect(page.getByText('1 book with overlapping subjects')).toBeVisible()
   const overlap = page.getByRole('row').filter({ has: page.locator(`a[href*="details=${books[1]}"]`) })
-  await expect(overlap).toContainText('Overlapping subject assignments')
+  await expect(overlap).toContainText('Overlapping subjects')
   await expect(overlap).toContainText(variant)
   await page.reload()
   await expect(page.getByRole('heading', { name: /Ready for review/ })).toBeVisible()
