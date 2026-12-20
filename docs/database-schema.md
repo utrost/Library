@@ -163,3 +163,9 @@ Completed full scans store the count of unsupported archives in the nullable `li
 `library_ocr_state` stores the owner's manual or automatic decision, file ID, etag and sampled evidence per catalogue item. The catalogue joins on the current indexed revision. `library_ocr_tasks` stores individual assessment or handoff tasks grouped by batch. Dispatch and review records include the source and result identities and checksums, working folder IDs, requested languages and decision. Accepted copies live in the owner's Files. Source replacement and conditional recovery reuse the write-back job and retained original.
 
 The `Version000601Date20261217170000` migration adds `library_name_search` for normalized titles, subtitles and author credits. The catalogue keeps using its existing search while a bounded job fills the new table. MariaDB and MySQL use a full-text token index to narrow candidates before checking the normalized names.
+
+## Managed shelf sync
+
+Migration `Version000603Date20261220080000` adds the metadata policy, filing rule, policy generation, discovery cursor and optional initial batch to `library_roots`. Existing roots default to personal settings and retain their layout. An index on the root and file IDs bounds discovery. Enabling a root does not populate the table in the web request.
+
+`library_shelf_sync` has one record per catalogue item. The owner, effective root and policy generation scope every operation. Evidence holds separate normalized catalogue and file observations per field, unresolved candidates, revision-bound decisions, source identity, a pending write or filing operation and custom-location state. The due-time index drives background reconciliation. The shelf/status index supports the owner queue. Verified writes, catalogue imports, completed moves and the last successful reconciliation are recorded independently. Sync observations are discarded when an item is permanently removed.

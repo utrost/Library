@@ -528,10 +528,10 @@ final class MetadataBatchService {
     }
 
     /** Freeze the displayed versions across all parts before acknowledging the click. */
-    public function queueApprovals(string $uid,string $scope,array $parts,bool $writeFiles,string $group): array {
+    public function queueApprovals(string $uid,string $scope,array $parts,bool $writeFiles,string $group,bool $inheritShelf=false): array {
         if (!preg_match('/^[a-f0-9]{32}$/D',$group) || !$parts || count($parts)>50) throw new \InvalidArgumentException('invalid_selection');
         ksort($parts);
-        $accepted=$this->transaction(function() use ($uid,$scope,$parts,$writeFiles,$group) {
+        $accepted=$this->transaction(function() use ($uid,$scope,$parts,$writeFiles,$group,$inheritShelf) {
             $queued=0; $skipped=0;
             foreach ($parts as $id=>$selected) {
                 $job=$this->read($uid,(string)$id,true);
@@ -543,7 +543,7 @@ final class MetadataBatchService {
                     $version=$versions[$row['id']]; unset($versions[$row['id']]);
                     if (($row['pendingApproval']['approvalGroup'] ?? null)===$group) { ++$queued; continue; }
                     if ($row['status']!=='ready' || !$row['selected'] || $version!==(int)($row['reviewVersion'] ?? 0)) { ++$skipped; continue; }
-                    $row['pendingApproval']=['approvalGroup'=>$group,'writeFile'=>$writeFiles && !empty($row['fileEligible']) &&
+                    $row['pendingApproval']=['inheritShelf'=>$inheritShelf,'approvalGroup'=>$group,'writeFile'=>$writeFiles && !empty($row['fileEligible']) &&
                         (bool)array_intersect($row['selected'],['title','publisher','isbn','ggkey','language','publicationDate','subjects','classifications'])];
                     $row['status']='queued'; $row['retryAt']=0; $row['attempts']=0;
                     unset($row['applyError']);
@@ -599,13 +599,14 @@ final class MetadataBatchService {
             } else { $changes[$field]=$row['edition']['fields'][$field]; $before[$field]=$current[$field] ?? null; }
         }
         $this->commitChanges($uid,$job,$row,$current,$changes,$before,null,in_array('cover',$row['selected'],true));
+        if (array_key_exists('writeFile',$data) && !$data['writeFile'] && empty($data['inheritShelf'])) ManagedShelfEvents::localOnly($this->db,$uid,(int)$row['id'],$current,$this->items->findItem($uid,(int)$row['id']));
         if (($data['writeFile'] ?? false) === true) {
             $this->queueFile($uid, $row, $job['shelf_parent'] ?: $job['id'], $data['approvalGroup'] ?? $job['id']);
         }
     }
 
     /** Each book commits separately, so a stale row cannot roll back other approvals. */
-    public function applySelected(string $uid,string $id,?array $selection=null,bool $writeFiles=false, ?string $approvalGroup=null): array {
+    public function applySelected(string $uid,string $id,?array $selection=null,bool $writeFiles=false, ?string $approvalGroup=null,bool $inheritShelf=false): array {
         $this->expire();
         $job=$this->read($uid,$id); $outcomes=[];
         $approvalGroup ??= bin2hex(random_bytes(16));
@@ -615,7 +616,7 @@ final class MetadataBatchService {
             if ($selection!==null && !array_key_exists($row['id'],$versions)) continue;
             if ($selection!==null && $versions[$row['id']]!==(int)($row['reviewVersion'] ?? 0)) { $outcomes[]=['id'=>$row['id'],'status'=>'conflict']; continue; }
             if ($row['status']!=='ready' || !$row['selected']) continue;
-            try { $this->review($uid,$id,$row['id'],'apply',['reviewVersion'=>(int)($row['reviewVersion'] ?? 0),'approvalGroup'=>$approvalGroup,'writeFile'=>$writeFiles && !empty($row['fileEligible']) && (bool)array_intersect($row['selected'],['title','publisher','isbn','ggkey','language','publicationDate','subjects','classifications'])]); $outcomes[]=['id'=>$row['id'],'status'=>'applied']; }
+            try { $this->review($uid,$id,$row['id'],'apply',['reviewVersion'=>(int)($row['reviewVersion'] ?? 0),'approvalGroup'=>$approvalGroup,'inheritShelf'=>$inheritShelf,'writeFile'=>$writeFiles && !empty($row['fileEligible']) && (bool)array_intersect($row['selected'],['title','publisher','isbn','ggkey','language','publicationDate','subjects','classifications'])]); $outcomes[]=['id'=>$row['id'],'status'=>'applied']; }
             catch (MetadataConflictException|\OutOfBoundsException|\DomainException $e) { $outcomes[]=['id'=>$row['id'],'status'=>'conflict']; }
             catch (\Throwable) { $outcomes[]=['id'=>$row['id'],'status'=>'failed']; }
         }
@@ -694,9 +695,9 @@ final class MetadataBatchService {
     }
 
     /** One editor Save, one transaction. Modified staged values become manual edits. */
-    public function saveEditor(string $uid,int $itemId,array $approval,array $draft,string $revision,?array $links, ?string $reviewRevision = null, bool $usePreference = false, ?string &$fileSyncStatus = null, ?string &$syncRun = null): ?string {
+    public function saveEditor(string $uid,int $itemId,array $approval,array $draft,string $revision,?array $links, ?string $reviewRevision = null, bool $usePreference = false, ?string &$fileSyncStatus = null, ?string &$syncRun = null, bool $catalogueOnly = false): ?string {
         $this->expire();
-        return $this->transaction(function() use($uid,$itemId,$approval,$draft,$revision,$links,$reviewRevision,$usePreference,&$fileSyncStatus,&$syncRun) {
+        return $this->transaction(function() use($uid,$itemId,$approval,$draft,$revision,$links,$reviewRevision,$usePreference,&$fileSyncStatus,&$syncRun,$catalogueOnly) {
             if (!is_string($approval['jobId'] ?? null) || !is_int($approval['reviewVersion'] ?? null) || !is_array($approval['fields'] ?? null) || !array_is_list($approval['fields']) || count($approval['fields'])>20) throw new \InvalidArgumentException('lookup_approval');
             $job=$this->read($uid,$approval['jobId'],true);
             if (($job['payload']['mode'] ?? '')!=='editor' || count($job['payload']['rows'])!==1 || $job['payload']['rows'][0]['id']!==$itemId) throw new \OutOfBoundsException('not_found');
@@ -736,6 +737,7 @@ final class MetadataBatchService {
                 }
             }
             $after = $this->commitChanges($uid,$job,$row,$current,$draft,$before,$links,$cover,in_array('authors',$approval['fields'],true));
+            if ($catalogueOnly && empty($approval['writeFile'])) ManagedShelfEvents::localOnly($this->db,$uid,$itemId,$current,$after);
             if (($approval['writeFile'] ?? false) === true) {
                 $this->queueFile($uid, $row, $job['id'], $job['id']);
             } elseif ($usePreference) {
@@ -816,6 +818,10 @@ final class MetadataBatchService {
     }
 
     private function queueFile(string $uid,array &$row,string $scope,string $group): void {
+        if ($policy=ManagedShelfEvents::policy($this->db,$uid,(int)$row['id'])) {
+            ManagedShelfEvents::changed($this->db,$uid,(int)$row['id'],$policy);
+            return;
+        }
         if (empty($row['fileEligible']) || !isset($row['receipt'])) throw new \DomainException('no_portable_fields');
         $row['receipt']['syncRun'] = \OCP\Server::get(FileSyncRuns::class)->queueProviderWrite($uid, $scope, $group, $row);
     }

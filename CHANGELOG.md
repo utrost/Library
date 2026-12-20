@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.3-rc.9 (development)
+
+- Shelves can import external corrections or synchronize supported metadata in both directions. Filing is optional. Existing shelves keep their current settings.
+
 ## 0.6.3-rc.8
 
 - Recover the Moves list or the same saved review after a maintenance interruption.

@@ -30,6 +30,10 @@ final class FileIndexService {
             // Recover an unambiguous Local rename or an older shelf's same-path entry.
             // In both cases the scanner must establish that the former ID is gone.
             $candidate = $this->findUniqueByPath($userId, $rootId, (string)$file['cachedPath']);
+            if ($candidate !== null && ($this->db->executeQuery('SELECT sync_mode FROM *PREFIX*library_roots WHERE user_id=? AND id=?',[$userId,$rootId])->fetchOne() ?: 'legacy') !== 'legacy'
+                && (!isset($candidate['localIdentity'],$file['localIdentity']) || !hash_equals($candidate['localIdentity'],$file['localIdentity']))) {
+                $candidate = null;
+            }
             if (isset($candidate['localSample'], $file['localSample'])
                 && !hash_equals($candidate['localSample'], $file['localSample'])) {
                 $candidate = null;
@@ -318,6 +322,7 @@ final class FileIndexService {
                     ->andWhere($qb->expr()->eq('scan_status', $qb->createNamedParameter($row['scan_status'])))
                     ->executeStatement();
                 if ($changed !== 1) throw new \RuntimeException('Catalogue identity changed during missing-file reconciliation');
+                $this->wakeMissing($userId,(int)$row['id']);
                 ++$missing;
             }
             $this->db->commit();
@@ -328,9 +333,13 @@ final class FileIndexService {
         return $missing;
     }
 
+    private function wakeMissing(string $uid,int $libraryFileId): void {
+        $this->db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET status='pending',due_at=0,generation=generation+1 WHERE user_id=? AND item_id IN (SELECT id FROM *PREFIX*library_items WHERE user_id=? AND library_file_id=?)",[$uid,$uid,$libraryFileId]);
+    }
+
     public function markMissingAtPath(string $userId, int $rootId, string $path): int {
         $qb = $this->db->getQueryBuilder();
-        return $qb->update('library_files')
+        $changed=$qb->update('library_files')
             ->set('scan_status', $qb->createNamedParameter('missing'))
             ->set('scan_error', $qb->createNamedParameter('File was not found during the latest incremental scan'))
             ->set('updated_at', $qb->createNamedParameter(time()))
@@ -340,6 +349,10 @@ final class FileIndexService {
             ->andWhere($qb->expr()->neq('scan_status', $qb->createNamedParameter('missing')))
             ->andWhere($qb->expr()->neq('scan_status', $qb->createNamedParameter('sidecar')))
             ->executeStatement();
+        if ($changed) {
+            foreach ($this->db->executeQuery('SELECT id FROM *PREFIX*library_files WHERE user_id=? AND root_id=? AND cached_path=?',[$userId,$rootId,$path])->fetchFirstColumn() as $id) $this->wakeMissing($userId,(int)$id);
+        }
+        return $changed;
     }
 
     /**

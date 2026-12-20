@@ -149,10 +149,10 @@ final class FilingJobs {
         return substr(hash('sha256','filing:'.$run.':'.$item),0,32);
     }
 
-    public function queueInline(string $uid, int $item, array $previous, bool $filenameOnly, string $mode, string $approval, ?string $syncRun=null): array {
+    public function queueInline(string $uid, int $item, array $previous, bool $filenameOnly, string $mode, string $approval, ?string $syncRun=null, ?array $shelfPolicy=null): array {
         if (!in_array($mode, ['current-shelf','author-title-year'], true) || !preg_match('/^[a-f0-9]{64}$/D', $approval)) throw new \InvalidArgumentException();
         $job = $this->create($uid, [$item], ['multiple'=>true, 'path'=>'', 'name'=>'', 'previousAuthors'=>$previous,
-            'filenameOnly'=>$filenameOnly,'inlineRename'=>$mode,'approvedPath'=>$approval,'syncRun'=>$syncRun]);
+            'filenameOnly'=>$filenameOnly,'inlineRename'=>$mode,'approvedPath'=>$approval,'syncRun'=>$syncRun,'shelfPolicy'=>$shelfPolicy]);
         $job = $this->control($uid, $job['id'], 'advance', 0, 1);
         if (($job['rows'][0]['status'] ?? '') === 'ready') $job = $this->control($uid, $job['id'], 'confirm', 0, 1);
         return $job;
@@ -171,8 +171,9 @@ final class FilingJobs {
         foreach ($ids as $id) if (!is_int($id) || $id<1) throw new \InvalidArgumentException();
         $ids = isset($dest['previousAuthors']) ? array_unique($ids) : $this->eligibleItems($uid, array_unique($ids));
         if (!$ids) throw new \DomainException('Another move is in progress');
-        $job=empty($dest['syncRun']) ? bin2hex(random_bytes(16)) : self::linkedId($dest['syncRun'],$ids[0]);
-        if (!empty($dest['syncRun']) && $this->rows('SELECT id FROM *PREFIX*library_filing_jobs WHERE user_id=? AND id=?',[$uid,$job])) return $this->show($uid,$job);
+        $job=isset($dest['shelfPolicy']) ? substr($dest['shelfPolicy']['request'],0,32)
+            : (empty($dest['syncRun']) ? bin2hex(random_bytes(16)) : self::linkedId($dest['syncRun'],$ids[0]));
+        if ((isset($dest['shelfPolicy']) || !empty($dest['syncRun'])) && $this->rows('SELECT id FROM *PREFIX*library_filing_jobs WHERE user_id=? AND id=?',[$uid,$job])) return $this->show($uid,$job);
         $this->db->beginTransaction();
         try {
             $this->db->executeStatement('INSERT INTO *PREFIX*library_filing_jobs (id,user_id,status,created_at,destination) VALUES (?,?,?,?,?)',
@@ -429,9 +430,22 @@ final class FilingJobs {
         foreach ($rows as $row) {
             $item=(int)$row['item_id']; $p=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
             unset($p['error']);
+            $shelfLock=null;
             try {
+                if (isset($dest['shelfPolicy'])) {
+                    $key=hash('sha256','library-managed/shelf/'.$dest['shelfPolicy']['root']);
+                    $this->locks->acquireLock($key,ILockingProvider::LOCK_SHARED);
+                    $shelfLock=$key;
+                }
                 $rowDest = $p['destination'] ?? $dest;
                 if (empty($p['started'])) {
+                    if (isset($dest['shelfPolicy'])) {
+                        $guard=$dest['shelfPolicy'];
+                        $policy=ManagedShelfEvents::policy($this->db,$uid,$item);
+                        $live=\OCP\Server::get(ItemService::class)->findItem($uid,$item);
+                        if (!$policy || (int)$policy['id']!==$guard['root'] || (int)$policy['sync_epoch']!==$guard['epoch']
+                            || $guard['revision']!==($live['metadataRevision'] ?? null) || !empty($p['gains']) || !empty($p['losses'])) throw new \DomainException('Shelf policy or access changed');
+                    }
                     if (!empty($dest['syncRun']) && empty($p['syncVerified'])) {
                         $verified = \OCP\Server::get(FileSyncRuns::class)->filingBaseline($uid,$dest['syncRun'],$item);
                         if ($verified === null) throw new \UnderflowException('waiting_for_sync');
@@ -474,6 +488,8 @@ final class FilingJobs {
                 $p['error']=$this->reason($e);
                 if (empty($p['started'])) $this->release($id,$item);
                 $this->saveRow($id,$item,empty($p['linked'])?'attention':'cleanup',$p);
+            } finally {
+                if ($shelfLock!==null) $this->locks->releaseLock($shelfLock,ILockingProvider::LOCK_SHARED);
             }
         }
         if (count($rows)<5) {

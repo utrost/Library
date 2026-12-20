@@ -214,7 +214,7 @@ final class ItemController extends Controller {
                 $approval = $rawApproval === '' ? [] : json_decode($rawApproval, true);
                 if (!is_array($approval)) throw new \InvalidArgumentException('lookup_approval');
                 if ($rawApproval !== '' && !array_key_exists('comicVineToken', $approval)) {
-                    $savedReviewRevision = ($this->lookups ?? \OC::$server->get(\OCA\Library\Service\MetadataBatchService::class))->saveEditor($user->getUID(),$itemId,$approval,$draft,$revision,$links,$reviewRevision, $queueFileSync, $fileSyncStatus, $syncRun);
+                    $savedReviewRevision = ($this->lookups ?? \OC::$server->get(\OCA\Library\Service\MetadataBatchService::class))->saveEditor($user->getUID(),$itemId,$approval,$draft,$revision,$links,$reviewRevision, $queueFileSync, $fileSyncStatus, $syncRun,$this->request->getParam('queueFileSync')==='0' && $this->request->getParam('inheritShelf')!=='1');
                 } else {
                     $sources = null;
                     $historySource = [];
@@ -233,7 +233,7 @@ final class ItemController extends Controller {
                         } catch (\DomainException|\LengthException|\OutOfBoundsException|\OCP\Files\NotFoundException|\OCP\Files\NotPermittedException|\OCP\Files\StorageNotAvailableException|\OCP\Files\ConnectionLostException) {
                             $fileSyncStatus = 'unavailable';
                         }
-                    } : null;
+                    } : ($this->request->getParam('queueFileSync') === '0' && $this->request->getParam('inheritShelf')!=='1' ? fn(array $before,array $after)=>\OCA\Library\Service\ManagedShelfEvents::localOnly(\OCP\Server::get(\OCP\IDBConnection::class),$user->getUID(),$itemId,$before,$after) : null);
                     $saved = $this->itemService->updateItem($user->getUID(), $itemId, $draft, $revision, $links, $sources, reviewRevision: $reviewRevision, afterSave: $afterSave, historySource: $historySource);
                     $savedReviewRevision = $saved ? \OCA\Library\Service\CurationInboxService::revision($saved) : null;
                 }

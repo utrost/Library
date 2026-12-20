@@ -21,6 +21,7 @@ final class LibraryScanner {
     private array $metrics = [];
     /** @var array<string,bool> Whether each root had file rows before this scan began. */
     private array $reconciliationRoots = [];
+    private array $managedRootScopes = [];
     private int $scanStartedAt = 0;
     private bool $observeLocal = false;
     private const SUPPORTED_MIME_TYPES = [
@@ -89,14 +90,14 @@ final class LibraryScanner {
                         foreach ($roots as $root) {
                             if ($root['path'] === $path) throw new \RuntimeException('Configured root is unavailable');
                         }
-                        $summary['filesMissing'] += $this->fileIndexService->markMissingUnderPathExcept($userId, $rootId, $path, [], $this->absenceCheck($userFolder));
+                        $summary['filesMissing'] += $this->fileIndexService->markMissingUnderPathExcept($userId, $rootId, $path, [], $this->absenceCheck($userFolder,$userId,$rootId));
                         continue;
                     }
                     $this->scanFolder($userId, $rootId, $folder, $seen, $summary, $indexed, $units,
                         function (int $count, int $traversal, string $current) use ($progress, $roots, &$errors, &$summary): void {
                             $this->reportProgress($progress, count($roots), $count, count($errors), 'Scanning changed directory', $summary, $traversal, $current);
                         });
-                    $summary['filesMissing'] += $this->fileIndexService->markMissingUnderPathExcept($userId, $rootId, $path, $seen, $this->absenceCheck($userFolder));
+                    $summary['filesMissing'] += $this->fileIndexService->markMissingUnderPathExcept($userId, $rootId, $path, $seen, $this->absenceCheck($userFolder,$userId,$rootId));
                 } else {
                     $this->scanChangedFileTarget($userId, $rootId, $userFolder, $path, $summary, $indexed, $units, $progress, count($roots));
                 }
@@ -404,9 +405,9 @@ final class LibraryScanner {
                     if ($folder->getId() !== $current->getId() || $folder->getStorage()->getId() !== $current->getStorage()->getId()) {
                         throw new \RuntimeException('The folder changed during the scan');
                     }
-                    $summary['filesMissing'] += $this->fileIndexService->markMissingUnderPathExcept($userId, $rootId, $folderPath, $seenLibraryFileIds, $this->absenceCheck($userFolder));
+                    $summary['filesMissing'] += $this->fileIndexService->markMissingUnderPathExcept($userId, $rootId, $folderPath, $seenLibraryFileIds, $this->absenceCheck($userFolder,$userId,$rootId));
                 } else {
-                    $summary['filesMissing'] += $this->fileIndexService->markMissingExcept($userId, $rootId, $seenLibraryFileIds, $this->absenceCheck($userFolder));
+                    $summary['filesMissing'] += $this->fileIndexService->markMissingExcept($userId, $rootId, $seenLibraryFileIds, $this->absenceCheck($userFolder,$userId,$rootId));
                 }
             } finally {
                 $this->metrics['missingUpdateDurationMs'] += $this->clock->elapsedMs($started);
@@ -602,8 +603,8 @@ final class LibraryScanner {
     }
 
     /** Check both the saved ID and physical path, including cache misses and nested mounts. */
-    private function absenceCheck(Folder $userFolder): callable {
-        return function (int $fileId, string $path) use ($userFolder): bool {
+    private function absenceCheck(Folder $userFolder,string $uid,int $root): callable {
+        return function (int $fileId, string $path) use ($userFolder,$uid,$root): bool {
             foreach ($userFolder->getById($fileId) as $node) {
                 if ($node->getStorage()->file_exists($node->getInternalPath())) return false;
             }
@@ -612,7 +613,14 @@ final class LibraryScanner {
             $storage = $mount->getStorage();
             if (!$storage || !$storage->is_dir('') || !$storage->isReadable('')) return false;
             $internal = trim($mount->getInternalPath($absolute), '/');
-            if ($internal === '' || $storage->file_exists($internal)) return false;
+            if ($internal==='') return false;
+            if ($storage->file_exists($internal)) {
+                if (($this->rootService->findRoot($uid,$root)['syncMode'] ?? 'legacy')==='legacy') return false;
+                $replacement=$userFolder->get(ltrim($path,'/'));
+                if (!$replacement instanceof File || !$replacement->isReadable() || $replacement->getId()===$fileId) return false;
+                $indexed=$this->fileIndexService->findByFileId($uid,$replacement->getId());
+                return $indexed && $indexed['cachedPath']===$path && (int)$indexed['rootId']===$root;
+            }
             // A missing child under an unreadable ancestor is inconclusive.
             $parent = '';
             foreach (explode('/', $internal) as $component) {
@@ -637,6 +645,7 @@ final class LibraryScanner {
     }
 
     private function beginMetrics(): int {
+        $this->managedRootScopes=[];
         $this->reconciliationRoots = [];
         $this->metrics = [
             'fingerprintSkips' => 0, 'cachedWarningSkips'=>0, 'metadataExtractions' => 0, 'itemRefreshes' => 0,
@@ -711,6 +720,17 @@ final class LibraryScanner {
                 $file['cachedPath'] = $repair['path'];
             } else {
                 $file['cachedPath'] = $this->displayPath($node, $userId);
+            }
+            if (!array_key_exists($userId,$this->managedRootScopes)) {
+                $roots=$this->rootService->listEnabledRoots($userId);
+                $managed=array_filter($roots,static fn(array $r):bool=>($r['syncMode'] ?? 'legacy')!=='legacy');
+                $this->managedRootScopes[$userId]=$managed ? $roots : [];
+            }
+            $longest=-1;
+            foreach ($this->managedRootScopes[$userId] as $candidate) {
+                if ($this->pathIsWithinRoot($file['cachedPath'],$candidate['path']) && strlen($candidate['path'])>$longest) {
+                    $rootId=(int)$candidate['id']; $longest=strlen($candidate['path']);
+                }
             }
             $canReconcile = $this->rootHadFilesAtStart($userId, $rootId);
             if (($local = $localObserver?->observe($node)) !== null) {

@@ -1,6 +1,7 @@
 <script setup>
+import FileWriteMode from './FileWriteMode.vue'
 import { useFileWriteChoice } from '../file-write-choice.js'
-const { writeFiles, resetWriteChoice } = useFileWriteChoice()
+const { writeFiles, fileMode, explicitChoice, resetWriteChoice } = useFileWriteChoice()
 import { undoConflictText } from '../undo-conflict.js'
 import FieldChange from './FieldChange.vue'
 import { reviewOrder } from '../review-order.js'
@@ -59,7 +60,7 @@ async function applySelected() {
   if (busy.value || props.disabled || !chosen.value.length) return
   const current = generation
   return run(async () => {
-    const result = await api('', {proposals:chosen.value, context:props.context, directApply:true, writeFiles:writeFiles.value})
+    const result = await api('', {proposals:chosen.value, context:props.context, directApply:true, writeFiles:writeFiles.value, inheritShelf:!explicitChoice.value})
     if (current === generation) await showApplied(result)
     return result
   })
@@ -75,14 +76,14 @@ async function apply() {
   if (!plan.value || props.disabled) return
   const approved = plan.value, id = approved.id
   return run(async () => {
-    const result=await api('/'+id+'/apply',{writeFiles:writeFiles.value})
+    const result=await api('/'+id+'/apply',{writeFiles:writeFiles.value, inheritShelf:!explicitChoice.value})
     await showApplied({...approved,...result})
   })
 }
 async function showApplied(result) {
   plan.value=result
   lastReceipt.value={id:result.id,count:result.appliedCount ?? result.entries.length}
-  message.value=writeFiles.value ? t('library','Applied') : t('library','Selected metadata changes were applied. Source files were not changed.')
+  message.value=writeFiles.value || !explicitChoice.value ? t('library','Applied') : t('library','Selected metadata changes were applied. Source files were not changed.')
   resetWriteChoice()
   selected.value=[]
   emit('changed',lastReceipt.value.count ? 'applied' : 'skipped')
@@ -97,7 +98,7 @@ onMounted(() => run(refreshHistory))
 </script>
 <template>
   <section v-show="!compact || selected.length || plan || lastReceipt || history.length || historyError || busy || error || message" class="library-inference-apply" :aria-label="compact && !selected.length && !plan ? t('library', 'Recent metadata batches') : t('library', 'Review and apply metadata')" :aria-busy="busy ? 'true' : 'false'">
-    <label><input v-model="writeFiles" type="checkbox" :disabled="busy"> {{ t('library', 'Also write approved metadata to eligible files') }}</label>
+    <FileWriteMode v-model="fileMode" :disabled="busy" />
     <h2 v-if="!compact || selected.length || plan"><LabelHelp :text="wholeFolder ? t('library','Choose fields from this page only. Existing values require individual selection. Apply and Undo operate on this reviewed batch of at most 40 books.') : t('library', 'Choose fields from this sample only. Replacements require individual selection. Authors are stored in their preview order, with exact duplicates removed.')">{{ t('library', 'Review and apply metadata') }}</LabelHelp></h2>
     <OperationStatus v-if="!compact || selected.length || plan || busy || error || message" :loading="busy" :error="error" :message="message" @retry="reloadSample" /><button v-if="plan?.blocked" class="button secondary" :disabled="busy" @click="reloadSample">{{ t('library', 'Load sample') }}</button>
     <p v-if="compact && selected.length" role="status">{{ t('library', '{count} fields selected for review.', { count: selected.length }) }}</p>

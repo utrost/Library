@@ -1,0 +1,50 @@
+<?php
+declare(strict_types=1);
+namespace OCA\Library\Service;
+
+/** Catalogue and source have independent baselines, including when a reader keeps a local correction. */
+final class ShelfFieldMerge {
+    public const FIELDS = ['title', 'publisher', 'publicationDate', 'language', 'description', 'subjects', 'authors','identifiers','classifications'];
+
+    public static function values(string $field, mixed $raw): array {
+        $values = is_array($raw) ? $raw : [$raw];
+        $result = [];
+        foreach ($values as $v) {
+            if ($field === 'identifiers' && is_array($v)) {
+                $scheme = strtolower((string)($v['scheme'] ?? ''));
+                $id = $v['normalizedValue'] ?? $v['displayValue'] ?? $v['value'] ?? '';
+                if ($id === '' || !in_array($scheme, ['isbn','issn','asin','ggkey'], true)) continue;
+                $v = strtoupper($scheme).':'.$id;
+            }
+            if (!is_string($v) || trim($v) === '') continue;
+            if ($field==='language' && ($normalized=LanguageNormalizer::normalize($v))!==null) {
+                array_push($result,...explode('; ',$normalized));
+                continue;
+            }
+            $result[] = trim(str_replace(["\r\n","\r"], "\n", $v));
+        }
+        if (in_array($field, ['subjects','identifiers','classifications'], true)) {
+            $result = array_values(array_unique($result));
+            sort($result, SORT_STRING);
+        }
+        return $result;
+    }
+
+    public static function decide(?array $base, array $catalogue, array $file, string $mode, ?string $decision): string {
+        if ($catalogue === $file) return 'agree';
+        if ($decision === 'file') return 'import';
+        if ($decision === 'catalogue' && $mode === 'two-way') return 'write';
+        if ($decision === 'keep') return 'keep';
+        if ($base === null) return 'initial';
+        $local = $base['catalogue'] !== $catalogue;
+        $external = $base['file'] !== $file;
+        if (!$local && !$external) return $base['state'];
+        if ($local && $external) return 'conflict';
+        if (in_array($base['state'],['initial','conflict','sidecar_disagrees'],true)) return 'conflict';
+        if ($base['state']==='keep' && $external && $base['catalogue']!==$base['file']) return 'conflict';
+        // Missing metadata is ambiguous. Clearing a value needs field-specific approval.
+        if ($external) return $file === [] ? 'conflict' : 'import';
+        if ($mode === 'import') return 'keep';
+        return $catalogue === [] ? 'conflict' : 'write';
+    }
+}

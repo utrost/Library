@@ -221,7 +221,7 @@ final class InferenceBatchService {
             'appliedCount'=>count(array_filter($payload['entries'],static fn($entry)=>empty($entry['skipped'])))];
     }
 
-    public function mutate(string $uid, string $id, bool $undo, bool $writeFiles=false): array {
+    public function mutate(string $uid, string $id, bool $undo, bool $writeFiles=false,bool $inheritShelf=false): array {
         $this->db->beginTransaction();
         try {
             $row = $this->row($uid, $id, true);
@@ -254,9 +254,11 @@ final class InferenceBatchService {
                     throw new UndoConflict((int)$entry['id'], $fields);
                 }
                 $write = $undo ? array_intersect_key($entry['before']['state'], $entry['write']) : $entry['write'];
-                $beforeWrite=(!$undo && $writeFiles) ? $this->items->findItem($uid,$entry['id']) : null;
+                $beforeWrite=(!$undo && ($writeFiles || (!$inheritShelf && ManagedShelfEvents::policy($this->db,$uid,$entry['id'])))) ? $this->items->findItem($uid,$entry['id']) : null;
                 $this->items->writeInferenceState($uid, $entry['id'], $write);
-                if ($beforeWrite !== null) {
+                if ($beforeWrite !== null && !$writeFiles) {
+                    ManagedShelfEvents::localOnly($this->db,$uid,$entry['id'],$beforeWrite,$this->items->findItem($uid,$entry['id']));
+                } elseif ($beforeWrite !== null) {
                     try {
                         $afterWrite=$this->items->findItem($uid,$entry['id']);
                         $entry['fileStatus']=\OCP\Server::get(FileSyncRuns::class)->queueOrganisation($uid,$id,$entry['id'],$beforeWrite,$afterWrite,null);

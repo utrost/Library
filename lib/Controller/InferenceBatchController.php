@@ -33,12 +33,12 @@ final class InferenceBatchController extends Controller {
             $direct=$this->request->getParam('directApply')===true;
             $plan=$this->batches->prepare($uid,$this->request->getParam('proposals'),$this->request->getParam('context',''),$direct);
             if (!$direct) return $plan;
-            $result=$this->batches->mutate($uid,$plan['id'],false,$this->request->getParam('writeFiles')===true);
+            $result=$this->batches->mutate($uid,$plan['id'],false,$this->request->getParam('writeFiles')===true,$this->request->getParam('inheritShelf')===true);
             return $result+$this->batches->get($uid,$plan['id']);
         });
     }
     #[NoAdminRequired]
-    public function apply(string $batchId): JSONResponse { return $this->respond(fn($uid) => $this->batches->mutate($uid, $batchId, false,$this->request->getParam('writeFiles') === true)); }
+    public function apply(string $batchId): JSONResponse { return $this->respond(fn($uid) => $this->batches->mutate($uid, $batchId, false,$this->request->getParam('writeFiles') === true,$this->request->getParam('inheritShelf')===true)); }
     #[NoAdminRequired]
     public function undo(string $batchId): JSONResponse { return $this->respond(fn($uid) => $this->batches->mutate($uid, $batchId, true)); }
     #[NoAdminRequired]

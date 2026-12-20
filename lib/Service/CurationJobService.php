@@ -26,8 +26,10 @@ final class CurationJobService {
         }
         $direct = ($spec['directApply'] ?? false) === true;
         $write = $direct && ($spec['writeFiles'] ?? false) === true;
+        $inherit=($spec['inheritShelf'] ?? false)===true;
         $spec=$this->validate($spec, $subjectDirectory);
         if ($direct) $spec += ['directApply'=>true,'writeFiles'=>$write];
+        if ($direct && $inherit) $spec['inheritShelf']=true;
         if ($matchingFilters !== null && $spec['field'] !== 'subjects') throw new \InvalidArgumentException('invalid_selection');
         $selectionKey = $matchingFilters === null ? null : hash('sha256', json_encode(array_diff_key($matchingFilters, ['taggedFileIds' => true]), JSON_THROW_ON_ERROR));
         if ($matchingFilters === null) $ids = $this->validatedIds($ids);
@@ -179,7 +181,7 @@ final class CurationJobService {
     public function show(string $uid,string $id,int $page=1): array {
         $job=$this->job($uid,$id);$page=max(1,min(100,$page));
         $counts=$this->rows('SELECT status,COUNT(*) AS n FROM *PREFIX*library_curation_rows WHERE job_id=? AND user_id=? GROUP BY status',[$id,$uid]);
-        $rows=$this->rows('SELECT c.id,c.item_id,c.status,c.payload,f.status AS file_status FROM *PREFIX*library_curation_rows c LEFT JOIN *PREFIX*library_file_sync_rows f ON f.run_id=c.job_id AND f.item_id=c.item_id WHERE c.job_id=? AND c.user_id=? ORDER BY c.id LIMIT 50 OFFSET '.(($page-1)*50),[$id,$uid]);
+        $rows=$this->rows('SELECT c.id,c.item_id,c.status,c.payload,f.status AS file_status,ms.status AS managed_status,mr.id AS managed_root FROM *PREFIX*library_curation_rows c LEFT JOIN *PREFIX*library_file_sync_rows f ON f.run_id=c.job_id AND f.item_id=c.item_id LEFT JOIN *PREFIX*library_shelf_sync ms ON ms.item_id=c.item_id AND ms.user_id=c.user_id LEFT JOIN *PREFIX*library_roots mr ON mr.id=ms.root_id AND mr.user_id=c.user_id AND mr.sync_epoch=ms.epoch AND mr.enabled=1 WHERE c.job_id=? AND c.user_id=? ORDER BY c.id LIMIT 50 OFFSET '.(($page-1)*50),[$id,$uid]);
         $field = $job['data']['spec']['field'];
         // Replacing a series can also clear the old part number.
         $beforeFields = $field === 'series' ? ['series'=>true, 'part'=>true] : [$field=>true];
@@ -198,6 +200,7 @@ final class CurationJobService {
                     'metadata'=>$p['metadata'],
                     'links'=>array_intersect_key($p['links'], array_flip(['authors','series','part','genres'])),
                 ] : null,
+                'managedSync'=>empty($row['managed_root']) ? null : ['root'=>(int)$row['managed_root'],'status'=>$row['managed_status']],
                 'fileStatus'=>$row['file_status'] ?? $p['fileStatus'] ?? null,'error'=>$p['error'] ?? null, 'undoFields'=>$p['undoFields'] ?? null, 'names'=>$p['names'] ?? [],
             ];
         }
@@ -273,6 +276,7 @@ final class CurationJobService {
                             $this->items->updateItem($uid,$itemId,$metadata,$item['metadataRevision'],$links,$p['beforeSources'],'undo');
                         } else $this->items->updateItem($uid,$itemId,$p['metadata'],$p['revision'],in_array($j['data']['spec']['field'],['authors','genres','series','part'],true) ? $p['links'] : null,null,'organisation');
                         $after=$this->items->findItem($uid,$itemId);$p['after']=$this->history->snapshot($after);$p['afterRevision']=$after['metadataRevision'];$status=$undo ? 'undone' : 'applied';
+                        if (!$undo && array_key_exists('writeFiles',$j['data']['spec']) && !$j['data']['spec']['writeFiles'] && empty($j['data']['spec']['inheritShelf'])) ManagedShelfEvents::localOnly($this->db,$uid,$itemId,$item,$after);
                         if (!$undo && !empty($j['data']['spec']['writeFiles'])) {
                             $field = $j['data']['spec']['field'];
                             if ($field==='sourceSubjects') $field='subjects';
