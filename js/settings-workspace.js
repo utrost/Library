@@ -20,6 +20,15 @@
         for (let section = target; section && section !== settings; section = section.parentElement) {
             if (section instanceof HTMLDetailsElement) section.open = true;
         }
+        if (target.matches('[data-library-shelf-row]')) {
+            if (target.hidden && shelfFilter) {
+                shelfFilter.value = '';
+                shelfFilter.dispatchEvent(new Event('input'));
+            }
+            const details = target.querySelector('.library-settings-shelf-actions');
+            details.open = true;
+            details.querySelector('summary').focus({ preventScroll: true });
+        }
         target.scrollIntoView({ block: 'start' });
     }
 

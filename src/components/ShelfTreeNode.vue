@@ -1,11 +1,11 @@
 <script setup>
 import { ref } from 'vue'
-import { generateUrl } from '@nextcloud/router'
 import { n, t } from '@nextcloud/l10n'
 import NcActions from '@nextcloud/vue/components/NcActions'
+import NcActionLink from '@nextcloud/vue/components/NcActionLink'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 
-const props = defineProps({ node: { type: Object, required: true }, childrenUrl: { type: String, required: true }, showShelfActions: Boolean })
+const props = defineProps({ node: { type: Object, required: true }, childrenUrl: { type: String, required: true }, showShelfActions: Boolean, settingsUrl: String })
 const emit = defineEmits(['shelf-action'])
 const shelfActions = ref(null)
 function invoke(action) { emit('shelf-action', action, props.node, shelfActions.value?.$el?.querySelector('button')) }
@@ -59,7 +59,7 @@ async function loadChildren() {
     </a>
     <NcActions v-if="showShelfActions && node.rootId && !node.grant" ref="shelfActions" class="library-shelf-tools" :data-shelf-root-id="node.rootId"
       :menu-name="t('library', 'Shelf actions for {shelf}', { shelf: node.label })" force-menu>
-      <NcActionButton :href="generateUrl('/apps/library/shelves/' + node.rootId + '/sync')">{{ t('library', 'Shelf sync') }}</NcActionButton>
+      <NcActionLink :href="settingsUrl + '#library-root-' + node.rootId" target="_self">{{ t('library', 'Shelf settings') }}</NcActionLink>
       <NcActionButton @click="invoke('lookup')">{{ t('library', 'Find book details for this shelf') }}</NcActionButton>
       <NcActionButton @click="invoke('ocr')">{{ t('library', 'Send shelf PDFs needing OCR') }}</NcActionButton>
     </NcActions>

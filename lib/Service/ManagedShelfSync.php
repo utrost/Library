@@ -455,7 +455,7 @@ final class ManagedShelfSync {
 
     private function layoutFields(string $uid,array $p,array $row): array {
         if ($rule=$p['convention']) {
-            $map=['author'=>'authors','author_sort'=>'authors','author_surname_initial'=>'authors','year'=>'publicationDate','subject'=>'subjects','genre'=>'genres','dewey'=>'classifications','lcc'=>'classifications','series_number'=>'seriesNumber'];
+            $map=['author'=>'authors','author_sort'=>'authors','author_surname_initial'=>'authors','author_last_initial'=>'authors','author_given_family'=>'authors','year'=>'publicationDate','subject'=>'subjects','genre'=>'genres','dewey'=>'classifications','lcc'=>'classifications','series_number'=>'seriesNumber'];
             return array_map(static fn($tag)=>$map[$tag] ?? $tag,FilingConvention::tags($rule['definition']));
         }
         return $p['sync_layout']==='current-shelf' ? $this->filenames->dependencies($uid,(int)$p['id'],dirname($row['cached_path'])) : ['title','authors','publicationDate'];

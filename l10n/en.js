@@ -1,6 +1,11 @@
 OC.L10N.register(
     "library",
     {
+        "Author in given name–surname order": "Author in given name–surname order",
+        "Surname initial (last word if unknown)": "Surname initial (last word if unknown)",
+        "Use as new convention": "Use as new convention",
+        "Shelf settings": "Shelf settings",
+        "Shelf assignment saved.": "Shelf assignment saved.",
         "A missing book matches this file. Relink it from the original shelf or choose Use shelf layout.": "A missing book matches this file. Relink it from the original shelf or choose Use shelf layout.",
         "Direct disk changes": "Direct disk changes",
         "Detect changes made directly on disk": "Detect changes made directly on disk",

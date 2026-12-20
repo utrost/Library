@@ -7,7 +7,7 @@ use OCP\Files\IFilenameValidator;
 
 /** Render metadata as path components; only separators in the folder template create directories. */
 final class FilingConvention {
-    public const TAGS = ['title', 'subtitle', 'year', 'author', 'author_sort', 'author_surname_initial', 'publisher', 'language', 'subject', 'genre', 'series', 'series_number', 'dewey', 'lcc', 'extension'];
+    public const TAGS = ['title', 'subtitle', 'year', 'author', 'author_sort', 'author_surname_initial', 'author_last_initial', 'author_given_family', 'publisher', 'language', 'subject', 'genre', 'series', 'series_number', 'dewey', 'lcc', 'extension'];
     private const MULTIPLE = ['language','subject','genre','dewey','lcc'];
     private const TOKEN = '/%([a-z_]+)%/';
 
@@ -64,8 +64,28 @@ final class FilingConvention {
         $author=$book['canonicalAuthors'][0] ?? [];
         $name=$author['name'] ?? $book['authors'][0] ?? '';
         $sort=trim((string)($author['sortName'] ?? '')) ?: $name;
-        $family=trim((string)($author['familyName'] ?? '')) ?: explode(',',$sort,2)[0];
+        $recordedFamily = trim((string)($author['familyName'] ?? ''));
+        $family=$recordedFamily ?: explode(',',$sort,2)[0];
         $initial=mb_strtoupper(mb_substr(trim($family),0,1));
+        $given = trim((string)($author['givenName'] ?? ''));
+        $naturalName = trim($name);
+        $filenameFamily = $recordedFamily;
+        if ($given !== '' && $recordedFamily !== '') {
+            $naturalName = $given . ' ' . $recordedFamily;
+        } elseif (substr_count($naturalName, ',') === 1) {
+            [$firstPart, $secondPart] = array_map('trim', explode(',', $naturalName, 2));
+            if ($firstPart !== '' && $secondPart !== '') {
+                $naturalName = $secondPart . ' ' . $firstPart;
+                $filenameFamily = $filenameFamily ?: $firstPart;
+            }
+        }
+        if ($filenameFamily === '' && str_contains($sort, ',')) {
+            $filenameFamily = trim(explode(',', $sort, 2)[0]);
+        }
+        if ($filenameFamily === '') {
+            $words = preg_split('/\s+/u', $naturalName);
+            $filenameFamily = end($words);
+        }
         $classification=['dewey'=>[],'lcc'=>[]];
         foreach ($book['classifications'] ?? [] as $c) {
             if (is_string($c) && preg_match('/^(DDC|Dewey(?: Decimal)?|LCC)\s*[: ]\s*(.+)$/iu',$c,$m)) {
@@ -87,6 +107,7 @@ final class FilingConvention {
         $series=$book['canonicalSeries'][0] ?? [];
         $values+=['title'=>$book['title'] ?? '', 'subtitle'=>$book['subtitle'] ?? '',
             'year'=>preg_match('/^(\d{4})(?:$|[-T])/',(string)($book['publicationDate'] ?? ''),$m)?$m[1]:'',
+            'author_given_family'=>$naturalName,'author_last_initial'=>mb_strtoupper(mb_substr($filenameFamily,0,1)),
             'author'=>$name,'author_sort'=>$sort,'author_surname_initial'=>$initial,'publisher'=>$book['publisher'] ?? '',
             'series'=>$series['name'] ?? $book['series'] ?? '', 'series_number'=>$series['part'] ?? $book['seriesNumber'] ?? ''];
         foreach ($values as &$v) $v=trim(preg_replace('~[/\\\\\x00-\x1f<>:"|?*]+~u','-',(string)$v));
