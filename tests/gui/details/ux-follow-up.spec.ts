@@ -46,7 +46,7 @@ test('short directory queries keep their applied scope through sorting and retur
 
 async function returnJourney(page, info) {
   await login(page)
-  await page.goto('/apps/library/?limit=100')
+  await page.goto('/apps/library/?limit=100', { waitUntil: 'domcontentloaded' })
   const cards = page.locator('#library-catalogue .library-cover-card')
   await expect(cards.nth(10)).toBeVisible()
   const root = page.locator('#app-content-vue'), link = cards.nth(10).locator('.library-cover-title-button')
