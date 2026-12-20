@@ -137,3 +137,4 @@ $settings = $_['thumbnailSettings'];
     <button type="button" data-refresh><?php p($l->t('Refresh')); ?></button>
     <span data-connection role="status"></span>
 </section>
+<div class="section"><h2><?php p($l->t('Filing and naming')); ?></h2><a href="<?php p($_['filingConventionsUrl']); ?>"><?php p($l->t('Manage shelf conventions')); ?></a></div>

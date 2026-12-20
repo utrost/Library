@@ -31,7 +31,7 @@ final class ShelfSyncController extends Controller {
     }
 
     #[NoAdminRequired]
-    public function update(int $root,string $action,string $mode='',string $layout='',int $item=0,string $field='',string $choice='',string $token='',string $filter='attention',int $after=0,string $path=''): TemplateResponse|RedirectResponse {
+    public function update(int $root,string $action,string $mode='',string $layout='',int $item=0,string $field='',string $choice='',string $token='',string $filter='attention',int $after=0,string $path='',int $generation=0): TemplateResponse|RedirectResponse {
         $uid=$this->session->getUser()?->getUID();
         if (!$uid) return $this->error(404);
         try {
@@ -42,6 +42,7 @@ final class ShelfSyncController extends Controller {
                     'action'=>$this->urls->linkToRoute('library.shelfsync.update',['root'=>$root]),'filter'=>$filter,'after'=>$after]);
             }
             elseif ($action==='relink') $this->relink->apply($uid,$root,$item,$path,$token);
+            elseif ($action==='apply-convention') $this->sync->applyConvention($uid,$root,$token,$generation);
             elseif ($action==='initial') $this->sync->initialBatch($uid,$root,$choice);
             elseif ($action==='resolve') $this->sync->decide($uid,$root,$item,$field,$choice,$token);
             else throw new \InvalidArgumentException();

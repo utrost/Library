@@ -37,9 +37,9 @@ use OCA\Library\Http\ReviewQueryPolicy;
 use Throwable;
 
 class PageController extends Controller {
-    private const APP_VERSION = '0.6.3-rc.9';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-6-3-rc-9-shelf-sync-v54';
-    public const VUE_STYLE_ASSET = 'library-vue-0-6-3-rc-9-shelf-sync-v54';
+    private const APP_VERSION = '0.6.3-rc.10';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-6-3-rc-10-filing-rules-v55';
+    public const VUE_STYLE_ASSET = 'library-vue-0-6-3-rc-10-filing-rules-v55';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -677,7 +677,7 @@ class PageController extends Controller {
         if ($filters['tag'] !== '') $filters['taggedFileIds'] = $this->fileTagService->fileIdsForExactVisibleTag($filters['tag']);
         try {
             $jobs = $this->filingJobs ?? \OCP\Server::get(\OCA\Library\Service\FilingJobs::class);
-            $result = $jobs->preview($uid, fn() => $this->itemService->filingSelection($uid, $filters), $rootId, $path, $name, $authorLayout, $rename);
+            $result = $jobs->preview($uid, fn() => $this->itemService->filingSelection($uid, $filters), $rootId, $path, $name, $authorLayout, $rename,(string)$this->request->getParam('convention',''));
             return new JSONResponse($result, 200, ['Cache-Control'=>'private, no-store']);
         } catch (\InvalidArgumentException) { return new JSONResponse(['error'=>'Invalid selection'], 400); }
         catch (\DomainException $error) { return new JSONResponse(['error'=>$error->getMessage()], 409); }

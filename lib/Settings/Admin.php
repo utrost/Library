@@ -30,6 +30,7 @@ final class Admin implements ISettings {
             'coverTestUrl' => $this->urls->linkToRoute('library.cover.show',['itemId'=>123456789]),
             'thumbnailSettings' => $this->covers->settings(),
             'saveUrl' => $this->urls->linkToRoute('library.thumbnail_settings.save'),
+            'filingConventionsUrl'=>$this->urls->linkToRoute('library.convention.index'),
             'usage' => $this->usage->report(),
             'testUrl' => $this->urls->linkToRoute('library.provider_settings.test'),
             'comicVineEnabled' => $this->config->getAppValue('library', 'comicvine_enabled', 'no') === 'yes',

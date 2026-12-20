@@ -11,7 +11,97 @@ final class FilingTransfer {
     public function __construct(private IRootFolder $files, private RootService $roots, private ItemService $items,
         private PublicationMetadataService $metadata, private IDBConnection $db, private IConfig $config,
         private \OCP\Files\IFilenameValidator $names, private FilingFilename $filenames,
-        private ILockingProvider $locks) {}
+        private ILockingProvider $locks,private FilingConventions $conventions,private FilingConvention $renderer) {}
+
+    private function conventionStamp(?array $rule): string {
+        return $rule ? $rule['id'].':'.$rule['revision'].':'.$rule['filing_generation'] : '0';
+    }
+
+    /** Fetch the canonical first credit's recorded sort and family names. Never infer a surname from the last word. */
+    public function conventionValues(string $uid,array $item,array $definition): array {
+        if (isset($item['canonicalAuthors'][0]['id'])) {
+            $profile=$this->db->executeQuery('SELECT sort_name,family_name FROM *PREFIX*library_authors WHERE user_id=? AND id=?',
+                [$uid,$item['canonicalAuthors'][0]['id']])->fetchAssociative();
+            if ($profile) {
+                $item['canonicalAuthors'][0]['sortName']=$profile['sort_name'];
+                $item['canonicalAuthors'][0]['familyName']=$profile['family_name'];
+            }
+        }
+        return $this->renderer->values($item,$definition);
+    }
+
+    /** Pin the deepest existing ancestor. Missing directory components are created only after queueing. */
+    private function conventionPlan(string $uid,array $item,array $base,array &$display,array $rule): array {
+        $stamp=$this->conventionStamp($rule);
+        if (($base['ruleStamp'] ?? '0')!==$stamp) throw new \DomainException('Shelf convention changed');
+        $rendered=$this->renderer->render($rule['definition'],$this->conventionValues($uid,$item,$rule['definition']),basename($item['cachedPath']));
+        if ($rendered['folders']===null) {
+            $d=$base;
+        } else {
+            $path=rtrim($rule['path'],'/') ?: '/';
+            $parent=$this->folder($uid,$base['root'],$path);
+            $remaining=[];
+            foreach ($rendered['folders'] as $name) {
+                if ($remaining || !$parent->nodeExists($name)) { $remaining[]=$name; continue; }
+                $child=$parent->get($name);
+                if (!$child instanceof Folder || $child->getMountPoint()->getMountPoint()!==$parent->getMountPoint()->getMountPoint()) throw new \DomainException('Destination folder conflict');
+                $parent=$child;
+            }
+            $anchor=$this->path($uid,$parent);
+            $d=$this->destination($uid,$base['root'],$anchor,'');
+            if ($remaining) {
+                $d['path']=rtrim($anchor,'/').'/'.implode('/',$remaining);
+                $d['id']=null;
+                $d['components']=$remaining;
+            }
+        }
+        $this->checkNestedShelf($uid,$d,$rule);
+        $d['ruleStamp']=$stamp;
+        $display['destination']=$d;
+        $display['conventionBase']=$base;
+        $display['ruleStamp']=$stamp;
+        $plan=$this->planFile($uid,$item,$d,$display,'',['book'=>$rendered['name']]);
+        $this->checkConventionAccess($uid,$plan,$d);
+        return $plan;
+    }
+
+    private function checkNestedShelf(string $uid,array $d,array $rule): void {
+        foreach ($this->roots->listEnabledRoots($uid) as $other) {
+            $nested=rtrim($other['path'],'/');
+            if ((int)$other['id']!==(int)$d['root'] && strlen($nested)>strlen(rtrim($rule['path'],'/')) &&
+                ($d['path']===$nested || str_starts_with($d['path'],$nested.'/'))) throw new \DomainException('Choose the nested shelf');
+        }
+    }
+
+    private function checkConventionAccess(string $uid,array $plan,array $destination): void {
+        $from=$this->folder($uid,$plan['srcRoot'],$plan['srcParent']);
+        $to=$this->openDestination($uid,$destination,false);
+        if ($from->getId()===$to->getId() && !$plan['crossMount']) return;
+        $shares=\OCP\Server::get(\OCP\Share\IManager::class);
+        $access=static function(Node $node) use($shares,$uid): array {
+            $list=$shares->getAccessList($node,true,true);
+            unset($list['users'][$uid]); // The owner's entry describes the node itself.
+            return $list;
+        };
+        $sourceAccess=$access($from);
+        $targetAccess=$access($to);
+        if ($sourceAccess!=$targetAccess || !empty($sourceAccess['public']) || !empty($targetAccess['public'])) throw new \DomainException('Move would change file access');
+        if ($plan['crossMount']) foreach ($plan['parts'] as $part) {
+            if ($access($this->file($uid,$part['source']))!=$targetAccess) throw new \DomainException('Move would change file access');
+        }
+    }
+
+    public function checkConvention(string $uid,int $item,array $plan,array $destination): void {
+        $rule=$this->conventions->effective($uid,(int)$destination['root']);
+        if (($plan['ruleStamp'] ?? '0')!==$this->conventionStamp($rule)) throw new \DomainException('Shelf convention changed');
+        if (!$rule) return;
+        $this->checkNestedShelf($uid,$destination,$rule);
+        $current=$this->filingItem($uid,$item);
+        $rendered=$this->renderer->render($rule['definition'],$this->conventionValues($uid,$current,$rule['definition']),basename($current['cachedPath']));
+        $parent=$rendered['folders']===null ? $plan['conventionBase']['path'] : rtrim($rule['path'],'/').'/'.implode('/',$rendered['folders']);
+        if (rtrim($parent,'/').'/'.$rendered['name']!==$plan['target']) throw new \DomainException('Destination changed');
+        $this->checkConventionAccess($uid,$plan,$destination);
+    }
 
     private function home(string $uid): Folder { return $this->files->getUserFolder($uid); }
     private function path(string $uid, Node $node): string {
@@ -41,7 +131,8 @@ final class FilingTransfer {
         $names=[];
         foreach ($folder->getDirectoryListing() as $child) if ($child instanceof Folder && $child->isReadable()) $names[]=$child->getName();
         natcasesort($names);
-        return ['folders'=>array_values($names),'writable'=>$folder->isCreatable()];
+        $rule=$this->conventions->effective($uid,$rootId);
+        return ['folders'=>array_values($names),'writable'=>$folder->isCreatable(),'convention'=>$rule ? ['name'=>$rule['name'],'stamp'=>$this->conventionStamp($rule),'keepFolder'=>$rule['definition']['folder']===''] : null];
     }
     public function destination(string $uid,int $rootId,string $path,string $name): array {
         if (!$this->config->getSystemValueBool('filelocking.enabled',true)) throw new \DomainException('File locking is required');
@@ -58,7 +149,7 @@ final class FilingTransfer {
             if (!$this->names->isFilenameValid($name)) throw new \DomainException('Invalid folder name');
             if ($parent->nodeExists($name)) throw new \DomainException('Destination already exists');
         }
-        return ['root'=>$rootId,'parent'=>$path,'parentId'=>$parent->getId(),'name'=>$name,
+        return ['ruleStamp'=>$this->conventionStamp($this->conventions->effective($uid,$rootId)),'root'=>$rootId,'parent'=>$path,'parentId'=>$parent->getId(),'name'=>$name,
             'path'=>$name===''?$path:rtrim($path,'/').'/'.$name,'id'=>$name===''?$parent->getId():null];
     }
     public function openDestination(string $uid,array $d,bool $create): Folder {
@@ -69,6 +160,18 @@ final class FilingTransfer {
             $folder=$this->folder($uid,$d['root'],$d['path']);
             if ($folder->getId()!==$d['id'] || !$folder->isCreatable()) throw new \DomainException('Destination changed');
             return $folder;
+        }
+        if (isset($d['components'])) {
+            if (!$create) return $parent;
+            $mount=$parent->getMountPoint()->getMountPoint();
+            foreach ($d['components'] as $name) {
+                self::name($name);
+                $child=$parent->nodeExists($name) ? $parent->get($name) : $this->guardedTarget($parent,$name,static fn()=>null,fn()=>$parent->newFolder($name));
+                if (!$child instanceof Folder || $child->getMountPoint()->getMountPoint()!==$mount || !$child->isCreatable()) throw new \DomainException('Destination folder changed');
+                $parent=$child;
+            }
+            if ($this->path($uid,$parent)!==$d['path']) throw new \DomainException('Destination changed');
+            return $parent;
         }
         if ($parent->nodeExists($d['name'])) throw new \DomainException('Destination already exists');
         if (!$create) return $parent;
@@ -163,6 +266,7 @@ final class FilingTransfer {
         if (!$root || !$root['enabled']) throw new \DomainException('Shelf unavailable');
         $parent = dirname($item['cachedPath']);
         $base = rtrim($root['path'], '/') ?: '/';
+        if ($this->conventions->effective($uid,$rootId)) return $this->destination($uid,$rootId,$parent,'');
         $fields = $this->filenameFields($uid, $item);
         if (!$filenameOnly && !$fields['author']) throw new \DomainException('Author required for filing');
         $names = array_merge($previous, [$fields['author'], $fields['authorSort']]);
@@ -200,7 +304,7 @@ final class FilingTransfer {
     public function inlinePreview(string $uid, int $id, array $draft, bool $filenameOnly, string $mode): array {
         $item = $this->filingItem($uid, $id);
         $previous = $this->inlineOrigin($uid, $item);
-        if (!in_array($mode, ['current-shelf', 'author-title-year'], true)) throw new \InvalidArgumentException();
+        if (!in_array($mode, ['current-shelf', 'author-title-year','convention'], true)) throw new \InvalidArgumentException();
         foreach (['title','publicationDate','subtitle','series','seriesNumber','language','genre','publisher','isbn'] as $field) {
             if (!array_key_exists($field, $draft)) continue;
             if (!is_string($draft[$field]) || strlen($draft[$field]) > 4096) throw new \InvalidArgumentException();
@@ -221,10 +325,12 @@ final class FilingTransfer {
         try {
             $base = $this->currentAuthorDestination($uid, $id, $previous, $display, $filenameOnly, $item);
             $base['rename'] = $mode;
-            $plan = isset($base['authorLayout']) ? $this->planByAuthor($uid, $id, $base, $display, $item)
-                : $this->planFile($uid, $item, $base, $display, $mode);
+            $rule=$this->conventions->effective($uid,$base['root']);
+            $plan=$rule ? $this->conventionPlan($uid,$item,$base,$display,$rule) : (isset($base['authorLayout'])
+                ? $this->planByAuthor($uid,$id,$base,$display,$item)
+                : $this->planFile($uid,$item,$base,$display,$mode));
             return ['state'=>'ready','source'=>$plan['source'],'target'=>$plan['target'],'accessChanges'=>!empty($plan['gains']) || !empty($plan['losses']), 'approval'=>self::inlineApproval($plan + $display)];
-        } catch (\DomainException $error) {
+        } catch (\DomainException|\InvalidArgumentException $error) {
             return ['state'=>$error->getMessage() === 'Already here' ? 'already' : 'blocked',
                 'source'=>$display['source'] ?? $item['cachedPath'],'target'=>$display['target'] ?? null,
                 'reason'=>$display['renameSkipped'] ?? $error->getMessage()];
@@ -233,7 +339,7 @@ final class FilingTransfer {
 
     public static function inlineApproval(array $plan): string {
         return hash('sha256', json_encode([$plan['source'], $plan['target'], $plan['parts'], $plan['srcParentId'],
-            $plan['destination']['parentId'], $plan['destination']['id'], $plan['gains'], $plan['losses'], $plan['crossMount']], JSON_THROW_ON_ERROR));
+            $plan['destination']['parentId'], $plan['destination']['id'], $plan['gains'], $plan['losses'], $plan['crossMount'],...(!empty($plan['conventionBase']) ? [$plan['ruleStamp']] : [])], JSON_THROW_ON_ERROR));
     }
 
     public function checkCurrentAuthorDestination(string $uid, int $id, array $plan): void {
@@ -246,6 +352,7 @@ final class FilingTransfer {
         $item ??= $this->filingItem($uid, $id);
         $display['title'] = $item['title'];
         $display['source'] = $item['cachedPath'];
+        if ($rule=$this->conventions->effective($uid,$base['root'])) return $this->conventionPlan($uid,$item,$base,$display,$rule);
         $display['authorRoute'] = $route = $this->authorRoute($uid, $item, $base['authorLayout']);
         $parent = $this->openDestination($uid, $base, false);
         if (isset($route['initial'])) {
@@ -309,7 +416,11 @@ final class FilingTransfer {
     public function plan(string $uid,int $id,array $d,array &$display=[]): array {
         $undoNames = [];
         foreach ($display['undoParts'] ?? [] as $kind => $part) $undoNames[$kind] = basename($part['source']['path']);
-        return $this->planFile($uid, $this->filingItem($uid, $id), $d, $display, $d['rename'] ?? '', $undoNames);
+        $book=$this->filingItem($uid,$id);
+        $rule=$this->conventions->effective($uid,$d['root']);
+        if (!$undoNames && ($d['ruleStamp'] ?? '0')!==$this->conventionStamp($rule)) throw new \DomainException('Shelf convention changed');
+        if (!$undoNames && $rule) return $this->conventionPlan($uid,$book,$d,$display,$rule);
+        return $this->planFile($uid,$book,$d,$display,$d['rename'] ?? '',$undoNames);
     }
 
     private function filenameFields(string $uid, array $item): array {
@@ -413,7 +524,7 @@ final class FilingTransfer {
         $sourceHash=$this->digest($source);
         try {
             if ($sourceHash===$this->digest($stage)) return $stage;
-        } catch (\DomainException $error) {
+        } catch (\DomainException|\InvalidArgumentException $error) {
             if ($error->getMessage()!=='Incomplete transfer') throw $error;
         }
 

@@ -24,6 +24,7 @@ export function releaseFrontendFiles(_version) {
     'js/library-dashboard.js',
     'css/ui-contract.css',
     'css/shelf-sync.css',
+    'js/filing-conventions-v1.js',
     `css/${styleAsset}.css`,
     'js/library-help.js',
     'js/pdf-covers-v1.js',

@@ -12,10 +12,12 @@ use OCP\Lock\ILockingProvider;
 final class ManagedShelfSync {
     public function __construct(private IDBConnection $db, private IRootFolder $files, private ItemService $items,
         private PublicationMetadataService $metadata, private FileSyncDocuments $documents, private ILockingProvider $locks,
-        private FilingTransfer $transfer, private FilingJobs $filing, private RootService $roots, private FilingFilename $filenames) {}
+        private FilingTransfer $transfer, private FilingJobs $filing, private RootService $roots, private FilingFilename $filenames,private FilingConventions $conventions,private ConventionRollout $rollout) {}
 
     private function policy(string $uid, int $root): array {
-        return $this->db->executeQuery('SELECT id,path,enabled,sync_mode,sync_layout,sync_epoch,sync_cursor,sync_plan FROM *PREFIX*library_roots WHERE user_id=? AND id=?',[$uid,$root])->fetchAssociative() ?: throw new \OutOfBoundsException('shelf_unavailable');
+        $p=$this->db->executeQuery('SELECT id,path,enabled,sync_mode,sync_layout,sync_epoch,sync_cursor,sync_plan,filing_rule,filing_generation,filing_cutoff,filing_batch FROM *PREFIX*library_roots WHERE user_id=? AND id=?',[$uid,$root])->fetchAssociative() ?: throw new \OutOfBoundsException('shelf_unavailable');
+        $p['convention']=$p['filing_rule'] ? $this->conventions->effective($uid,$root) : null;
+        return $p;
     }
 
     private function locked(string $key, int $type, callable $action): mixed {
@@ -52,7 +54,7 @@ final class ManagedShelfSync {
     }
 
     private function row(string $uid,int $item): array {
-        return $this->db->executeQuery('SELECT s.*,i.title,f.cached_path,f.file_id,f.scan_status FROM *PREFIX*library_shelf_sync s JOIN *PREFIX*library_items i ON i.id=s.item_id AND i.user_id=s.user_id JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.root_id=s.root_id AND f.user_id=s.user_id JOIN *PREFIX*library_roots r ON r.id=s.root_id AND r.user_id=s.user_id AND r.sync_epoch=s.epoch WHERE s.user_id=? AND s.item_id=?',[$uid,$item])->fetchAssociative() ?: throw new \OutOfBoundsException('book_unavailable');
+        return $this->db->executeQuery('SELECT s.*,i.title,f.cached_path,f.file_id,f.id AS source_row,f.extension,f.scan_status FROM *PREFIX*library_shelf_sync s JOIN *PREFIX*library_items i ON i.id=s.item_id AND i.user_id=s.user_id JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.root_id=s.root_id AND f.user_id=s.user_id JOIN *PREFIX*library_roots r ON r.id=s.root_id AND r.user_id=s.user_id AND r.sync_epoch=s.epoch WHERE s.user_id=? AND s.item_id=?',[$uid,$item])->fetchAssociative() ?: throw new \OutOfBoundsException('book_unavailable');
     }
 
     public function status(string $uid,int $root,string $filter='attention',int $after=0): array {
@@ -72,7 +74,8 @@ final class ManagedShelfSync {
             $r['filingReason']=$e['filingReason'] ?? null;
             $r['custom']=!empty($e['custom']);
         }
-        return ['policy'=>$p,'writable'=>$this->writable($uid,$p),'counts'=>$counts,'books'=>$rows,'more'=>$more];
+        $batch=json_decode($p['filing_batch'] ?? '{}',true);
+        return ['filingBatch'=>$batch,'filingCounts'=>$batch ? $this->rollout->counts($root,$batch):[],'policy'=>$p,'writable'=>$this->writable($uid,$p),'counts'=>$counts,'books'=>$rows,'more'=>$more];
     }
 
     public function decide(string $uid,int $root,int $id,string $field,string $choice,string $token): void {
@@ -85,17 +88,23 @@ final class ManagedShelfSync {
                 $e['filingAttempt']=1+($e['filingAttempt'] ?? 0);
                 unset($e['failedJob'],$e['filingReason']);
             }
-            if ($choice==='layout') { $e['custom']=false; $e['filingNeeded']=true; }
+            if ($choice==='layout') { $e['explicitLayout']=true; $e['custom']=false; $e['filingNeeded']=true; }
             elseif ($choice!=='retry') {
                 $issue=$e['issues'][$field] ?? null;
                 if (!$issue || !hash_equals($issue['token'],$token) || !in_array($choice,['file','catalogue','keep'],true)) throw new \DomainException('decision_changed');
                 $e['decisions'][$field]=[$choice,$token];
             }
-            $this->db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET evidence=?,due_at=0,status='pending',generation=generation+1 WHERE user_id=? AND item_id=?",[json_encode($e,JSON_THROW_ON_ERROR),$uid,$id]);
+            $this->db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET evidence=?,due_at=0,status='pending',filing_state=CASE WHEN filing_state='attention' THEN 'pending' ELSE filing_state END,generation=generation+1 WHERE user_id=? AND item_id=?",[json_encode($e,JSON_THROW_ON_ERROR),$uid,$id]);
         });
     }
 
     /** Only books with an observed baseline at the time of this explicit action are eligible. */
+    public function applyConvention(string $uid,int $root,string $token,int $generation): void {
+        $p=$this->policy($uid,$root);
+        if (!$p['convention'] || $generation!=(int)$p['filing_generation'] || !$this->writable($uid,$p)) throw new \DomainException('Shelf assignment changed');
+        $this->rollout->start($uid,$p,$token);
+    }
+
     public function initialBatch(string $uid,int $root,string $action): void {
         if (!in_array($action,['file','catalogue','keep','layout'],true)) throw new \InvalidArgumentException();
         $this->locked("shelf/$root", ILockingProvider::LOCK_EXCLUSIVE, function () use($uid,$root,$action) {
@@ -141,9 +150,9 @@ final class ManagedShelfSync {
             RootLifetimeGuard::lock($this->db,$uid,$root);
             $p=$this->policy($uid,$root);
             $books=[];
-            if ($p['enabled'] && $p['sync_mode']!=='legacy') {
+            if ($p['enabled'] && ($p['sync_mode']!=='legacy' || $p['convention'])) {
                 $limit=min(512,max(1,$limit));
-                $books=$this->db->executeQuery("SELECT f.id,i.id AS item FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id AND i.user_id=f.user_id WHERE f.user_id=? AND f.root_id=? AND f.id>? AND f.extension IN ('epub','pdf','opf') ORDER BY f.id LIMIT $limit",[$uid,$root,(int)$p['sync_cursor']])->fetchAllAssociative();
+                $books=$this->db->executeQuery("SELECT f.id,i.id AS item FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id AND i.user_id=f.user_id WHERE f.user_id=? AND f.root_id=? AND f.id>? AND (?<>0 OR f.extension IN ('epub','pdf','opf')) ORDER BY f.id LIMIT $limit",[$uid,$root,(int)$p['sync_cursor'],(int)$p['filing_rule']])->fetchAllAssociative();
                 if ($books) {
                     $ids=array_map('intval',array_column($books,'item'));
                     $marks=implode(',',array_fill(0,count($ids),'?'));
@@ -161,11 +170,12 @@ final class ManagedShelfSync {
 
     public function background(int $limit=24): int {
         $limit=max(1,min(100,$limit));
-        $roots=$this->db->executeQuery("SELECT r.user_id,r.id FROM *PREFIX*library_roots r WHERE r.enabled=1 AND r.sync_mode<>'legacy' AND EXISTS (SELECT 1 FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id WHERE f.root_id=r.id AND f.id>r.sync_cursor AND f.extension IN ('epub','pdf','opf')) ORDER BY r.sync_cursor,r.id LIMIT 8")->fetchAllAssociative();
+        $this->rollout->discover();
+        $roots=$this->db->executeQuery("SELECT r.user_id,r.id FROM *PREFIX*library_roots r WHERE r.enabled=1 AND (r.sync_mode<>'legacy' OR r.filing_rule<>0) AND EXISTS (SELECT 1 FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id WHERE f.root_id=r.id AND f.id>r.sync_cursor AND (r.filing_rule<>0 OR f.extension IN ('epub','pdf','opf'))) ORDER BY r.sync_cursor,r.id LIMIT 8")->fetchAllAssociative();
         $plans=$this->db->executeQuery('SELECT user_id,id FROM *PREFIX*library_roots WHERE enabled=1 AND sync_plan IS NOT NULL ORDER BY id LIMIT 8')->fetchAllAssociative();
         foreach ($plans as $plan) $this->advanceInitial($plan['user_id'],(int)$plan['id']);
         foreach ($roots as $r) $this->discover($r['user_id'],(int)$r['id']);
-        $rows=$this->db->executeQuery("SELECT s.user_id,s.item_id FROM *PREFIX*library_shelf_sync s JOIN *PREFIX*library_roots r ON r.id=s.root_id AND r.sync_epoch=s.epoch JOIN *PREFIX*library_items i ON i.id=s.item_id JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.root_id=s.root_id WHERE r.enabled=1 AND r.sync_mode<>'legacy' AND s.due_at<=? ORDER BY s.due_at,s.item_id LIMIT $limit",[time()])->fetchAllAssociative();
+        $rows=$this->db->executeQuery("SELECT s.user_id,s.item_id FROM *PREFIX*library_shelf_sync s JOIN *PREFIX*library_roots r ON r.id=s.root_id AND r.sync_epoch=s.epoch JOIN *PREFIX*library_items i ON i.id=s.item_id JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.root_id=s.root_id WHERE r.enabled=1 AND (r.sync_mode<>'legacy' OR r.filing_rule<>0) AND s.due_at<=? ORDER BY s.due_at,s.item_id LIMIT $limit",[time()])->fetchAllAssociative();
         foreach ($rows as $r) {
             try { $this->process($r['user_id'],(int)$r['item_id']); }
             catch (\OCP\Lock\LockedException|\OutOfBoundsException) { continue; }
@@ -178,18 +188,27 @@ final class ManagedShelfSync {
         $this->locked("shelf/$root", ILockingProvider::LOCK_SHARED, fn()=> $this->locked("book/$id", ILockingProvider::LOCK_EXCLUSIVE,function () use ($uid,$id,$root) {
             $row=$this->row($uid,$id);
             $p=$this->policy($uid,$root);
-            if (!$p['enabled'] || $p['sync_mode']==='legacy' || (int)$row['root_id']!==$root) return;
+            if (!$p['enabled'] || ($p['sync_mode']==='legacy' && !$p['convention']) || (int)$row['root_id']!==$root) return;
             $e=json_decode($row['evidence'] ?? '{}',true,64,JSON_THROW_ON_ERROR);
             $ok=(int)$row['last_ok'];
             $attempts=0;
             $effects=['imports'=>0,'writes'=>0,'moves'=>0];
             try {
                 unset($e['error']);
-                $this->reconcile($uid,$id,$p,$row,$e,$effects);
+                if ($p['sync_mode']!=='legacy' && in_array(strtolower($row['extension']),['pdf','epub','opf'],true)) {
+                    $this->reconcile($uid,$id,$p,$row,$e,$effects);
+                } else {
+                    $this->source($uid,$p,$row);
+                    $item=$this->items->findItem($uid,$id) ?? throw new \OutOfBoundsException();
+                    $e['issues']=[];
+                    $this->location($uid,$id,$p,$row,$item,$e,$effects,[]);
+                    $e['path']=$row['cached_path'];
+                }
                 $status=empty($e['issues']) && empty($e['error']) ? 'synced':'attention';
                 if ($status==='synced') $ok=time();
-                $due=!empty($e['job']) ? time()+10 : time()+86400;
-                if (!empty($e['job'])) $status='pending';
+                $pending=!empty($e['job']) || !empty($e['waitingWrite']);
+                $due=$pending ? time()+10 : time()+86400;
+                if ($pending && empty($e['error'])) $status='pending';
             } catch (\Throwable $error) {
                 if ($error instanceof \OCP\DB\Exception || $error instanceof \Doctrine\DBAL\Exception || $error instanceof \Error) throw $error;
                 $e['error']=$this->reason($error);
@@ -197,9 +216,13 @@ final class ManagedShelfSync {
                 $attempts=min(10,(int)$row['attempts']+1);
                 $due=time()+min(3600,15*(2**$attempts));
             }
+            if ($p['convention'] && $row['filing_run'] && in_array($row['filing_state'],['pending','attention'],true)) {
+                $outcome=($e['custom'] ?? false) ? 'custom' : ($effects['moves'] ? 'moved' : ($status==='attention' ? 'attention' : ($e['layoutOutcome'] ?? 'pending')));
+                $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET filing_state=? WHERE user_id=? AND item_id=? AND filing_run=?',[$outcome,$uid,$id,$row['filing_run']]);
+            }
             // Do not swallow a scan or Save acknowledged during this pass.
-            $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET evidence=?,status=?,due_at=CASE WHEN generation=? THEN ? ELSE 0 END,last_ok=?,attempts=?,imports=imports+?,writes=writes+?,moves=moves+? WHERE user_id=? AND item_id=? AND epoch=?',
-                [json_encode($e,JSON_THROW_ON_ERROR),$status,$row['generation'],$due,$ok,$attempts,...array_values($effects),$uid,$id,$row['epoch']]);
+            $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET filing_dirty=CASE WHEN generation=? AND ?=0 THEN 0 ELSE filing_dirty END,evidence=?,status=?,due_at=CASE WHEN generation=? THEN ? ELSE 0 END,last_ok=?,attempts=?,imports=imports+?,writes=writes+?,moves=moves+? WHERE user_id=? AND item_id=? AND epoch=?',
+                [$row['generation'],$attempts,json_encode($e,JSON_THROW_ON_ERROR),$status,$row['generation'],$due,$ok,$attempts,...array_values($effects),$uid,$id,$row['epoch']]);
         }));
     }
 
@@ -260,7 +283,7 @@ final class ManagedShelfSync {
         $this->checkRevision($uid,$p,$row,$revision);
         $e['firstSeen'] ??= microtime(true);
         $issues=[]; $imports=[]; $writes=[];
-        $layoutFields=$p['sync_layout']==='current-shelf' ? $this->filenames->dependencies($uid,(int)$p['id'],dirname($row['cached_path'])) : ['title','authors','publicationDate'];
+        $layoutFields=$this->layoutFields($uid,$p,$row);
         $previous=$e['base'] ?? [];
         $localOnly=json_decode($row['local_only'] ?? '{}',true);
         foreach (ShelfFieldMerge::FIELDS as $field) {
@@ -373,8 +396,33 @@ final class ManagedShelfSync {
         if ($this->metadata->metadataInputFingerprint($this->source($uid,$p,$row),(int)$p['id'])!==$expected) throw new \DomainException('source_changed');
     }
 
+    private function layoutFields(string $uid,array $p,array $row): array {
+        if ($rule=$p['convention']) {
+            $map=['author'=>'authors','author_sort'=>'authors','author_surname_initial'=>'authors','year'=>'publicationDate','subject'=>'subjects','dewey'=>'classifications','lcc'=>'classifications','series_number'=>'seriesNumber'];
+            return array_map(static fn($tag)=>$map[$tag] ?? $tag,FilingConvention::tags($rule['definition']));
+        }
+        return $p['sync_layout']==='current-shelf' ? $this->filenames->dependencies($uid,(int)$p['id'],dirname($row['cached_path'])) : ['title','authors','publicationDate'];
+    }
+
     private function location(string $uid,int $id,array $p,array $row,array $item,array &$e,array &$effects,array $changed): void {
         $path=$row['cached_path'];
+        $e['layoutOutcome']='pending';
+        if ($rule=$p['convention']) {
+            $tags=array_flip(FilingConvention::tags($rule['definition']));
+            $values=array_intersect_key($this->transfer->conventionValues($uid,$item,$rule['definition']),$tags);
+            $fingerprint=hash('sha256',json_encode($values,JSON_THROW_ON_ERROR));
+            $same=($e['ruleGeneration'] ?? null)===(int)$p['filing_generation'];
+            if (!$same) {
+                $e['filingNeeded']=false;
+                unset($e['failedJob']);
+            }
+            if (($same && $fingerprint!==($e['filingValues'] ?? null)) || (!$same && (int)$row['source_row']>(int)$p['filing_cutoff']) ||
+                (int)$row['filing_dirty']===(int)$p['filing_generation']) $e['filingNeeded']=true;
+            if (!empty($e['explicitLayout'])) { $e['filingNeeded']=true; unset($e['explicitLayout']); }
+            $e['ruleGeneration']=(int)$p['filing_generation'];
+            $e['filingValues']=$fingerprint;
+            $p['sync_layout']='convention';
+        }
         if (!empty($e['job'])) {
             $job=$this->filing->show($uid,$e['job']);
             $result=$job['rows'][0] ?? [];
@@ -385,13 +433,26 @@ final class ManagedShelfSync {
         }
         if (isset($e['path']) && $e['path']!==$path) $e['custom']=true;
         if (!empty($e['failedJob'])) $e['error']='filing_blocked';
-        $layoutFields=$p['sync_layout']==='current-shelf' ? $this->filenames->dependencies($uid,(int)$p['id'],dirname($row['cached_path'])) : ['title','authors','publicationDate'];
+        $layoutFields=$this->layoutFields($uid,$p,$row);
         if (array_intersect($layoutFields,$changed)) $e['filingNeeded']=true;
         if ($p['sync_layout']==='keep' || empty($e['filingNeeded']) || !empty($e['custom']) || !empty($e['job'])
-            || array_intersect($layoutFields,array_keys($e['issues']))) return;
-        $filenameOnly=$p['sync_layout']==='current-shelf';
+            || array_intersect($layoutFields,array_keys($e['issues'] ?? []))) return;
+        if (!$this->writable($uid,$p)) { $e['error']='read_only'; return; }
+        if ($rule && $p['sync_mode']==='legacy') {
+            $writer=\OCP\Server::get(FileSyncRuns::class)->latestForBook($uid,$id);
+            if ($writer && in_array($writer['status'],['pending','queued','ready','paused'],true)) {
+                $e['waitingWrite']=$writer['id'];
+                return;
+            }
+            if (!empty($e['waitingWrite']) && ($writer['id'] ?? null)===$e['waitingWrite'] && !in_array($writer['status'],['applied','unchanged'],true)) {
+                $e['error']='file_write_failed';
+                return;
+            }
+        }
+        unset($e['waitingWrite']);
+        $filenameOnly=$p['sync_layout']!=='author-title-year';
         $preview=$this->transfer->inlinePreview($uid,$id,[],$filenameOnly,$p['sync_layout']);
-        if ($preview['state']==='already') { unset($e['filingNeeded']); return; }
+        if ($preview['state']==='already') { $e['layoutOutcome']='already'; unset($e['filingNeeded']); return; }
         if ($preview['state']!=='ready' || !empty($preview['accessChanges'])) { $e['error']='filing_blocked'; $e['filingReason']=$preview['reason'] ?? 'access_change'; return; }
         $job=$this->filing->queueInline($uid,$id,$this->transfer->inlineOrigin($uid,$item),$filenameOnly,$p['sync_layout'],$preview['approval'],null,['root'=>(int)$p['id'],'epoch'=>(int)$p['sync_epoch'],'revision'=>$item['metadataRevision'],'request'=>hash('sha256',json_encode([$uid,$id,$p['sync_epoch'],$preview['approval'],$item['metadataRevision'],$e['filingAttempt'] ?? 0],JSON_THROW_ON_ERROR))]);
         $e['job']=$job['id'];

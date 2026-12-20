@@ -169,3 +169,9 @@ The `Version000601Date20261217170000` migration adds `library_name_search` for n
 Migration `Version000603Date20261220080000` adds the metadata policy, filing rule, policy generation, discovery cursor and optional initial batch to `library_roots`. Existing roots default to personal settings and retain their layout. An index on the root and file IDs bounds discovery. Enabling a root does not populate the table in the web request.
 
 `library_shelf_sync` has one record per catalogue item. The owner, effective root and policy generation scope every operation. Evidence holds separate normalized catalogue and file observations per field, unresolved candidates, revision-bound decisions, source identity, a pending write or filing operation and custom-location state. The due-time index drives background reconciliation. The shelf/status index supports the owner queue. Verified writes, catalogue imports, completed moves and the last successful reconciliation are recorded independently. Sync observations are discarded when an item is permanently removed.
+
+### Shelf filing conventions
+
+Migration `Version000603Date20261220120000` adds `library_filing_rules`. Each row stores a named definition and a revision used to reject stale edits. A shelf refers to it through `library_roots.filing_rule` (zero uses the existing filing settings). Changing a definition or assignment increments the shelf's `filing_generation` and records the last existing Library file row in `filing_cutoff`.
+
+An explicit rollout stores its token, assignment generation, discovery cursor and upper file ID in `filing_batch`. `filing_discover` flags discovery work. The managed book row records `filing_dirty` for the relevant generation and tracks `filing_run` and `filing_state`. File moves use the existing filing job checkpoints. Upgraded shelves begin with zero assignments.

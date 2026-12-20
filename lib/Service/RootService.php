@@ -174,6 +174,7 @@ final class RootService {
             'path' => (string)$row['path'],
             'label' => $row['label'] !== null ? (string)$row['label'] : null,
             'enabled' => (bool)$row['enabled'],
+            'filingConventionId' => (int)($row['filing_rule'] ?? 0),
             'syncMode' => $row['sync_mode'] ?? 'legacy',
             'lastScanAt' => $row['last_scan_at'] !== null ? (int)$row['last_scan_at'] : null,
         ];
