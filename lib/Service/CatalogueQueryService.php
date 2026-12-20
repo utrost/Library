@@ -597,6 +597,54 @@ final class CatalogueQueryService {
     }
 
 
+    /** List full publisher credits rather than display prefixes from the suggestion index. */
+    public function publisherMergeValues(string $uid, string $search): array {
+        if (mb_strlen($search) > 512 || !mb_check_encoding($search, 'UTF-8')) throw new \InvalidArgumentException('search');
+        $prefix = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($search)) . '%';
+        $query = $this->catalogueFilteredQueryBuilder($uid, []);
+        $result = $query->selectAlias('i.publisher', 'facet_value')
+            ->addSelect($query->createFunction('COUNT(*) AS book_count'))
+            ->andWhere('LOWER(i.publisher) LIKE ' . $query->createNamedParameter($prefix) . " ESCAPE '!'")
+            ->groupBy('i.publisher')->orderBy('book_count', 'DESC')->addOrderBy('i.publisher', 'ASC')
+            ->setMaxResults(30)->executeQuery();
+        try {
+            return $result->fetchAll();
+        } finally {
+            $result->closeCursor();
+        }
+    }
+
+    /** Capture the union of the exact source credits, independent of browsing aliases. */
+    public function publisherMergeSnapshot(string $uid, array $labels, int $limit): array {
+        $scope = $this->catalogueFilteredQueryBuilder($uid, []);
+        $scope->andWhere($scope->expr()->in('i.publisher', $scope->createNamedParameter($labels, IQueryBuilder::PARAM_STR_ARRAY)));
+        $result = $scope->selectDistinct('i.publisher')->executeQuery();
+        try {
+            $recorded = $result->fetchFirstColumn();
+        } finally {
+            $result->closeCursor();
+        }
+        if (array_diff($labels, $recorded)) throw new \DomainException('metadata_merge_selection_changed');
+
+        $sources = array_slice($labels, 1);
+        $query = $this->catalogueFilteredQueryBuilder($uid, []);
+        $result = $query->select('i.id', 'i.publisher')
+            ->andWhere($query->expr()->in('i.publisher', $query->createNamedParameter($sources, IQueryBuilder::PARAM_STR_ARRAY)))
+            ->orderBy('i.id', 'ASC')->setMaxResults($limit + 1)->executeQuery();
+        $ids = [];
+        $matched = 0;
+        try {
+            while (($row = $result->fetchAssociative()) !== false) {
+                if (++$matched > $limit) throw new BatchLimitExceededException($limit);
+                if (!in_array($row['publisher'], $sources, true)) continue;
+                $ids[] = (int)$row['id'];
+            }
+        } finally {
+            $result->closeCursor();
+        }
+        return $ids;
+    }
+
     /** Verify exact recorded labels with the same index used by the subject directory. */
     public function recordedSubjectLabels(string $uid, array $labels): array {
         $query = $this->db->getQueryBuilder();
