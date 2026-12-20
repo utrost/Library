@@ -153,7 +153,10 @@ if (($argv[1] ?? '')==='browser') {
 $rule=['folder'=>'%author_surname_initial%/%author_sort%/[%series%]', 'filename'=>'[%series_number% - ]%title%[ (%year%)].%extension%'];
 $book=['title'=>'North/West','canonicalAuthors'=>[['name'=>'A. van den Berg','sortName'=>'van den Berg, A.','familyName'=>'van den Berg']],'series'=>'Maps','seriesNumber'=>'01','publicationDate'=>'1980'];
 $path=fn($r,$b)=>$render->render($render->validate($r),$render->values($b,$render->validate($r)),'book.EPUB');
-check($path($rule,$book)===['folders'=>['V','van den Berg, A','Maps'],'name'=>'01 - North-West (1980).EPUB'],'compound surname, optional volume, year and source extension');
+check($path($rule,$book)===['folders'=>['V','van den Berg, A.','Maps'],'name'=>'01 - North-West (1980).EPUB'],'compound surname, optional volume, year and source extension');
+$example=['title'=>'A Wizard of Earthsea','publicationDate'=>'1968','canonicalAuthors'=>[['name'=>'Ursula K. Le Guin','familyName'=>'Le Guin','sortName'=>'Le Guin, Ursula K.']]];
+$exampleRule=$render->validate(['folder'=>'%author_surname_initial%/%author_sort%','filename'=>'%title% - %year%.%extension%']);
+check($render->render($exampleRule,$render->values($example,$exampleRule),'original.epub')===['folders'=>['L','Le Guin, Ursula K.'],'name'=>'A Wizard of Earthsea - 1968.epub'],'reference fiction convention exactly preserves the stored initials');
 unset($book['series'],$book['seriesNumber'],$book['publicationDate']);
 foreach ([['Émile','É'],['Plato','P'],['Archive Collective','A']] as [$name,$initial]) {
     check($path(['folder'=>'%author_surname_initial%'],['authors'=>[$name]])['folders']===[$initial],'Unicode and single display credit '.$initial);
@@ -251,3 +254,18 @@ check($preview['state']==='blocked' && str_contains($preview['reason'],'nested')
 $rules->assign($root,$generation+1,0,0);
 $rules->remove($cid,2);
 check($rules->effective($uid,$root)===null,'unassign restores original policy');
+
+$two=$home->newFolder('TwoWay');
+$twoFile=$two->newFile('source.epub',epub('Source title','Old Press'));
+$twoRoot=$roots->saveRoot($uid,'/TwoWay')['id'];
+$scan->scan($uid,$twoRoot);
+$twoId=(int)$db->executeQuery('SELECT id FROM *PREFIX*library_items WHERE user_id=? AND title=?',[$uid,'Source title'])->fetchOne();
+$twoRule=$rules->save(0,0,'Publisher fixture '.$uid,['folder'=>'%publisher%','filename'=>'%title%']);
+$rules->assign($twoRoot,0,$twoRule,1);
+$sync->configure($uid,$twoRoot,'two-way','keep');
+$sync->discover($uid,$twoRoot);$work($twoId);
+$items->updateItem($uid,$twoId,['publisher'=>'New Press'],$items->findItem($uid,$twoId)['metadataRevision']);
+$sync->process($uid,$twoId);
+check(Server::get(PublicationMetadataService::class)->extract($twoFile)['publisher']==='New Press','two-way metadata verified before filing worker');
+$jobs->background();$sync->process($uid,$twoId);
+check($two->get('New Press/Source title.epub')->getId()===$twoFile->getId(),'managed write and filing share the same book');

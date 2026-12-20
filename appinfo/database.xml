@@ -58,17 +58,17 @@
     <table>
         <name>*dbprefix*library_roots</name>
         <declaration>
-            <field><name>sync_mode</name><type>text</type><length>16</length><notnull>true</notnull><default>legacy</default></field>
-            <field><name>sync_layout</name><type>text</type><length>20</length><notnull>true</notnull><default>keep</default></field>
+            <field><name>sync_mode</name><type>string</type><length>16</length><notnull>true</notnull><default>legacy</default></field>
+            <field><name>sync_layout</name><type>string</type><length>20</length><notnull>true</notnull><default>keep</default></field>
             <field><name>sync_epoch</name><type>integer</type><length>4</length><notnull>true</notnull><default>0</default></field>
-            <field><name>sync_cursor</name><type>integer</type><length>8</length><notnull>true</notnull><default>0</default></field>
+            <field><name>sync_cursor</name><type>bigint</type><length>8</length><notnull>true</notnull><default>0</default></field>
             <field><name>filing_rule</name><type>integer</type><length>4</length><notnull>true</notnull><default>0</default></field>
             <field><name>filing_generation</name><type>integer</type><length>4</length><notnull>true</notnull><default>0</default></field>
-            <field><name>filing_cutoff</name><type>integer</type><length>8</length><notnull>true</notnull><default>0</default></field>
+            <field><name>filing_cutoff</name><type>bigint</type><length>8</length><notnull>true</notnull><default>0</default></field>
             <field><name>filing_discover</name><type>integer</type><length>4</length><notnull>true</notnull><default>0</default></field>
-            <field><name>filing_batch</name><type>clob</type></field>
+            <field><name>filing_batch</name><type>text</type></field>
             <index><name>lib_root_filing_rule</name><field><name>filing_rule</name></field></index>
-            <field><name>sync_plan</name><type>clob</type></field>
+            <field><name>sync_plan</name><type>text</type></field>
             <field>
                 <name>id</name>
                 <type>integer</type>
@@ -1979,12 +1979,12 @@
         <name>*dbprefix*library_shelf_sync</name>
         <declaration>
             <field><name>filing_dirty</name><type>integer</type><length>4</length><notnull>true</notnull><default>0</default></field>
-            <field><name>filing_run</name><type>text</type><length>32</length></field>
-            <field><name>filing_state</name><type>text</type><length>16</length></field>
+            <field><name>filing_run</name><type>string</type><length>32</length></field>
+            <field><name>filing_state</name><type>string</type><length>16</length></field>
             <index><name>lib_filing_batch</name><field><name>root_id</name></field><field><name>filing_run</name></field><field><name>filing_state</name></field></index>
-            <field><name>item_id</name><type>integer</type><length>8</length><notnull>true</notnull></field>
-            <field><name>root_id</name><type>integer</type><length>8</length><notnull>true</notnull></field>
-            <field><name>user_id</name><type>text</type><length>64</length><notnull>true</notnull></field>
+            <field><name>item_id</name><type>bigint</type><length>8</length><notnull>true</notnull></field>
+            <field><name>root_id</name><type>bigint</type><length>8</length><notnull>true</notnull></field>
+            <field><name>user_id</name><type>string</type><length>64</length><notnull>true</notnull></field>
             <field><name>epoch</name><type>integer</type><length>4</length><notnull>true</notnull><default>0</default></field>
             <field><name>due_at</name><type>integer</type><length>4</length><notnull>true</notnull><default>0</default></field>
             <field><name>generation</name><type>integer</type><length>4</length><notnull>true</notnull><default>0</default></field>
@@ -1993,9 +1993,9 @@
             <field><name>imports</name><type>integer</type><length>4</length><notnull>true</notnull><default>0</default></field>
             <field><name>writes</name><type>integer</type><length>4</length><notnull>true</notnull><default>0</default></field>
             <field><name>moves</name><type>integer</type><length>4</length><notnull>true</notnull><default>0</default></field>
-            <field><name>status</name><type>text</type><length>16</length><notnull>true</notnull><default>pending</default></field>
-            <field><name>local_only</name><type>clob</type></field>
-            <field><name>evidence</name><type>clob</type></field>
+            <field><name>status</name><type>string</type><length>16</length><notnull>true</notnull><default>pending</default></field>
+            <field><name>local_only</name><type>text</type></field>
+            <field><name>evidence</name><type>text</type></field>
             <index><name>library_shelf_sync_pk</name><primary>true</primary><unique>true</unique><field><name>item_id</name></field></index>
             <index><name>lib_shelf_sync_work</name><field><name>due_at</name></field><field><name>item_id</name></field></index>
             <index><name>lib_shelf_sync_view</name><field><name>root_id</name></field><field><name>epoch</name></field><field><name>status</name></field><field><name>item_id</name></field></index>
@@ -2005,9 +2005,9 @@
         <name>*dbprefix*library_filing_rules</name>
         <declaration>
             <field><name>id</name><type>integer</type><length>4</length><autoincrement>true</autoincrement><notnull>true</notnull></field>
-            <field><name>name</name><type>text</type><length>120</length><notnull>true</notnull></field>
+            <field><name>name</name><type>string</type><length>120</length><notnull>true</notnull></field>
             <field><name>revision</name><type>integer</type><length>4</length><default>1</default><notnull>true</notnull></field>
-            <field><name>definition</name><type>clob</type><notnull>true</notnull></field>
+            <field><name>definition</name><type>text</type><notnull>true</notnull></field>
             <index><name>library_filing_rules_pk</name><primary>true</primary><unique>true</unique><field><name>id</name></field></index>
         </declaration>
     </table>

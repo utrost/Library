@@ -48,7 +48,7 @@ final class FilingConvention {
     }
 
     private function component(string $value): string {
-        if ($value==='' || in_array($value,['.','..'],true) || str_ends_with($value,'.') || strlen($value)>255 ||
+        if ($value==='' || in_array($value,['.','..'],true) || strlen($value)>255 ||
             preg_match('~[/\\\\\x00-\x1f<>:"|?*]~u',$value) || preg_match('/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i',$value) || !$this->names->isFilenameValid($value)) {
             throw new \InvalidArgumentException('Invalid or overlong path component');
         }
@@ -116,7 +116,6 @@ final class FilingConvention {
         $path=[];
         if ($rule['folder']!=='') foreach (explode('/',$rule['folder']) as $part) {
             $value=$expand($part);
-            if (str_contains($part,'%') && trim($value,'. ')!=='') $value=rtrim($value,'. ');
             if ($value!=='') $path[]=$this->component($value);
         }
         $name=$source;
