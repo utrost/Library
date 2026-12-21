@@ -55,6 +55,11 @@ final class ShelfFieldMerge {
         if ($decision === 'file') return 'import';
         if ($decision === 'catalogue' && $mode === 'two-way') return 'write';
         if ($decision === 'keep') return 'keep';
+        // An observed blank can be filled. Preserve a clear or a decision to keep different values.
+        if ($base === null || in_array($base['state'], ['agree', 'initial'], true)) {
+            if ($catalogue === [] && ($base['catalogue'] ?? []) === []) return 'import';
+            if ($file === [] && ($base['file'] ?? []) === []) return $mode === 'two-way' ? 'write' : 'keep';
+        }
         if ($base === null) return 'initial';
         $local = !self::sameValues($field, $base['catalogue'], $catalogue);
         $external = !self::sameValues($field, $base['file'], $file);

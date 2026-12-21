@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.4-rc.15
+
+- Fill empty metadata fields during Shelf sync according to the shelf's sync mode. Queue existing one-sided values for reconciliation.
+
 ## 0.6.4-rc.14
 
 - Treat a publication timestamp and the same calendar date as equal in Shelf sync. Clear existing review entries that only differed in date formatting.
