@@ -49,7 +49,7 @@ test('reviews and saves provider details and a cover in Quick View', async ({ pa
   await lookup.getByRole('checkbox', { name: 'Use this cover, replacing the current cover if present', exact: true }).check()
   await expect.poll(() => lookup.evaluate(element => element.scrollWidth <= element.clientWidth + 2)).toBe(true)
   expect(await getCover()).toEqual(originalCover)
-  await expect(lookup.getByRole('button', { name: 'Stage selected details' })).toHaveCount(0)
+  await expect(lookup.getByRole('button', { name: 'Edit before saving' })).toHaveCount(0)
 
   await lookup.getByRole('button', { name: 'Save selected details' }).click()
   await expect(sidebar.getByRole('status').filter({ hasText: 'Book details saved' })).toBeVisible()

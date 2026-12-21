@@ -849,7 +849,6 @@ OC.L10N.register(
         "Check the folder and rule. You can save up to 100 folder assignments.": "Check the folder and rule. You can save up to 100 folder assignments.",
         "Check the name, text length and selected books, then try again.": "Check the name, text length and selected books, then try again.",
         "Checking possible duplicates": "Checking possible duplicates",
-        "Choose which details to keep from this edition.": "Choose which details to keep from this edition.",
         "Choose a folder for this Library shelf": "Choose a folder for this Library shelf",
         "Choose a folder from Nextcloud Files, or edit its path manually.": "Choose a folder from Nextcloud Files, or edit its path manually.",
         "Choose a folder from Nextcloud Files, or enter its path manually.": "Choose a folder from Nextcloud Files, or enter its path manually.",
@@ -2149,7 +2148,6 @@ OC.L10N.register(
         "Suggested details staged. Review them and save your book changes.": "Suggested details staged. Review them and save your book changes.",
         "Search by": "Search by",
         "Search titles and authors": "Search titles and authors",
-        "Selected edition": "Selected edition",
         "Share one of my shelves": "Share one of my shelves",
         "Share read-only": "Share read-only",
         "Shared books": "Shared books",
@@ -2157,7 +2155,6 @@ OC.L10N.register(
         "Shared libraries": "Shared libraries",
         "Shared read-only by": "Shared read-only by",
         "Shared with me": "Shared with me",
-        "Stage selected details": "Stage selected details",
         "The Files share could not be removed. The shelf was left unchanged. Retry removing access from Shared libraries.": "The Files share could not be removed. The shelf was left unchanged. Retry removing access from Shared libraries.",
         "Another Library shelf already uses that folder. No sharing changes were made.": "Another Library shelf already uses that folder. No sharing changes were made.",
         "This edition has no different supported details to suggest.": "This edition has no different supported details to suggest.",
@@ -3249,7 +3246,10 @@ OC.L10N.register(
         "Enlarge cover for {title}": "Enlarge cover for {title}",
         "Fit to screen": "Fit to screen",
         "Loading cover…": "Loading cover…",
-        "Paste cover": "Paste cover"
+        "Paste cover": "Paste cover",
+        "Save to catalogue": "Save to catalogue",
+        "Save and write to file": "Save and write to file",
+        "Edit before saving": "Edit before saving"
     },
     "nplurals=2; plural=(n != 1);"
 );

@@ -1,10 +1,9 @@
 <script setup>
-const writeFiles = defineModel('writeFiles', { type:Boolean,default:false })
 import { isbnFromTitle, filenameCandidate } from '../book-title-review.js'
 import LookupAuthorCredits from './LookupAuthorCredits.vue'
 import ComicVineReference from './ComicVineReference.vue'
 import { generateUrl } from '@nextcloud/router'
-import FieldChange from './FieldChange.vue'
+import ReviewValues from './ReviewValues.vue'
 import { reviewOrder } from '../review-order.js'
 import { isbnComparisonKey } from '../path-inference.js'
 import { runLabel } from '../provider-runs.js'
@@ -26,12 +25,25 @@ const props = defineProps({
   headingId: { type: String, default: 'library-book-metadata-lookup' },
   allowStage: { type: Boolean, default: true },
   canSave: { type: Boolean, default: false },
+  preferFile: { type: Boolean, default: false },
 })
-const emit = defineEmits(['stage', 'close'])
+const emit = defineEmits(['stage', 'save', 'close'])
 const provider = ref(props.options.defaultProvider || props.options.providers?.[0] || (props.comicVine?.enabled && props.comicVine.configured ? 'comicvine' : 'openlibrary'))
 const googleSettings = generateUrl('/settings/user/library') + '#library-googlebooks-key'
 const panel = ref(null)
 const reviewHeading = ref(null)
+let compareTrigger = null
+function clearComparison() {
+  edition.value = null
+  selectedFields.value = []
+}
+async function backToResults() {
+  clearComparison()
+  await nextTick()
+  if (compareTrigger?.isConnected) compareTrigger.focus()
+  else panel.value?.querySelector('button[type="submit"]')?.focus()
+}
+defineExpose({ clearComparison })
 const unavailable = computed(() => props.options.unavailable?.[provider.value])
 const queryEdited = ref(false)
 const inferred = ref(false)
@@ -199,8 +211,9 @@ async function browseEditions(values) {
   } catch (cause) { if (current === generation && cause.name !== 'AbortError') error.value = cause.message }
   finally { if (current === generation) { busy.value = false; requestController = null } }
 }
-async function choose(candidate) {
+async function choose(candidate, trigger) {
   if (busy.value || props.disabled || props.staged) return
+  compareTrigger = trigger ?? (panel.value?.contains(document.activeElement) ? document.activeElement : null)
   activity.value = 'edition'
   const current = ++generation
   busy.value = true
@@ -212,7 +225,7 @@ async function choose(candidate) {
   try {
     const result = await request('/edition', { editionId: candidate.editionId }, requestController.signal)
     if (current !== generation) return
-    edition.value = result
+    edition.value = { ...result, title: result.title || candidate.title }
     selectedFields.value = fields.value.filter(row => Object.hasOwn(labels, row.key) && !row.current.trim()).map(row => row.key)
     await nextTick()
     const active = document.activeElement
@@ -237,7 +250,11 @@ const fields = computed(() => Object.entries(edition.value?.fields || {}).filter
     : [],
 ))
 function coverVersion(job) { edition.value.lookup.reviewVersion = job.rows[0].reviewVersion; selectedFields.value = selectedFields.value.filter(f => f !== 'cover') }
-function stage(save = false) {
+const portableFields = ['title', 'publisher', 'isbn', 'ggkey', 'language', 'publicationDate', 'subjects', 'classifications']
+const selectionCount = computed(() => selectedFields.value.length + Number(!!authorLinks.value))
+const fileOption = computed(() => edition.value?.lookup?.fileEligible
+  && selectedFields.value.some(key => portableFields.includes(key.split(':', 1)[0])))
+function approve(destination) {
   if (busy.value || props.disabled || props.staged || !edition.value?.lookup) return
   const rows = fields.value.filter(row => selectedFields.value.includes(row.key))
   const selected = Object.fromEntries(rows.filter(row => !row.key.startsWith('isbn:') && !row.key.startsWith('ggkey:')).map(row => [row.key, row.suggested]))
@@ -251,18 +268,25 @@ function stage(save = false) {
   if (authorLinks.value) { selected.authorLinks = authorLinks.value; approved.push('authors') }
   if (cover) approved.push('cover')
   const approval = { ...edition.value.lookup, fields: approved }
-  if (save) emit('stage', selected, approval, true)
-  else emit('stage', selected, approval)
-  if (props.allowStage) selectedFields.value = []
+  if (destination) {
+    emit('save', selected, { ...approval, destination }, destination === 'file')
+  } else {
+    emit('stage', selected, approval)
+    selectedFields.value = []
+  }
 }
 </script>
 
 <template>
   <section ref="panel" @keydown.esc.stop="$emit('close')" class="library-metadata-lookup library-full-details-card" :aria-labelledby="headingId" @focusin.once="loadLastRun">
-    <h2 :id="headingId" tabindex="-1">{{ t('library', 'Find book details') }}</h2>
-    <button class="library-lookup-close" type="button" @click="$emit('close')">{{ t('library', 'Close') }}</button>
+    <header class="library-lookup-header">
+      <h2 :id="headingId" tabindex="-1">{{ t('library', 'Find book details') }}</h2>
+      <button type="button" @click="$emit('close')">{{ t('library', 'Close') }}</button>
+    </header>
+    <slot name="notice" />
+    <p v-if="staged && provider !== 'comicvine'">{{ t('library', 'Save or discard staged suggestions before choosing another edition.') }}</p>
     <div class="library-metadata-lookup-content">
-      <label>{{ t('library', 'Provider') }}
+      <label v-show="!edition">{{ t('library', 'Provider') }}
         <select v-model="provider" :disabled="disabled || staged">
           <option value="openlibrary">{{ t('library', 'Open Library') }}</option>
           <option value="googlebooks">{{ t('library', 'Google Books') }}</option>
@@ -272,35 +296,40 @@ function stage(save = false) {
         </select>
       </label>
       <ComicVineReference v-if="provider === 'comicvine' && comicVine" :item="item" :draft="draft" :options="comicVine" :request-token="requestToken"
-        :disabled="disabled" :staged="staged" :can-save="canSave" :allow-stage="allowStage" @stage="(...args) => emit('stage', ...args)" />
+        :disabled="disabled" :staged="staged" :can-save="canSave" :allow-stage="allowStage" @stage="(...args) => emit('stage', ...args)" @save="(...args) => emit('save', ...args)" />
       <template v-else>
-        <form class="library-metadata-lookup-form" @submit.prevent="search">
-          <div class="library-lookup-inputs">
-            <label>{{ t('library', 'Search by') }} <select v-model="mode" @input="queryEdited = true" :disabled="busy || disabled || staged"><option value="isbn">{{ t('library', 'ISBN') }}</option><option value="title">{{ t('library', 'Title and author') }}</option></select></label>
-            <label v-if="mode === 'isbn'">{{ t('library', 'Search ISBN') }} <input v-model="isbn" @input="queryEdited = true" inputmode="text" maxlength="50" :disabled="busy || disabled || staged"></label>
-            <template v-else><label>{{ t('library', 'Search title') }} <input v-model="title" @input="queryEdited = true" maxlength="200" :disabled="busy || disabled || staged"></label><label>{{ t('library', 'Search author') }} <input v-model="author" @input="queryEdited = true" maxlength="200" :disabled="busy || disabled || staged"></label></template>
+        <div v-show="!edition" class="library-lookup-search">
+          <form class="library-metadata-lookup-form" @submit.prevent="search">
+            <div class="library-lookup-inputs">
+              <label>{{ t('library', 'Search by') }} <select v-model="mode" @input="queryEdited = true" :disabled="busy || disabled || staged"><option value="isbn">{{ t('library', 'ISBN') }}</option><option value="title">{{ t('library', 'Title and author') }}</option></select></label>
+              <label v-if="mode === 'isbn'">{{ t('library', 'Search ISBN') }} <input v-model="isbn" @input="queryEdited = true" inputmode="text" maxlength="50" :disabled="busy || disabled || staged"></label>
+              <template v-else><label>{{ t('library', 'Search title') }} <input v-model="title" @input="queryEdited = true" maxlength="200" :disabled="busy || disabled || staged"></label><label>{{ t('library', 'Search author') }} <input v-model="author" @input="queryEdited = true" maxlength="200" :disabled="busy || disabled || staged"></label></template>
+            </div>
+            <button type="submit" class="button primary" :disabled="!canSearch">{{ busy && activity === 'search' ? t('library', 'Searching…') : t('library', 'Search {provider}', { provider: providerName }) }}</button>
+            <button v-if="busy" type="button" class="button secondary" @click="cancelRequest">{{ t('library', 'Cancel') }}</button>
+          </form>
+          <div class="library-lookup-source">
+            <p class="library-muted">{{ t('library', 'Search sends your query to the selected provider.') }}</p>
+            <GoogleBooksAttribution v-if="provider === 'googlebooks'" />
           </div>
-          <button type="submit" class="button primary" :disabled="!canSearch">{{ busy && activity === 'search' ? t('library', 'Searching…') : t('library', 'Search {provider}', { provider: providerName }) }}</button>
-          <button v-if="busy" type="button" class="button secondary" @click="cancelRequest">{{ t('library', 'Cancel') }}</button>
-        </form>
-        <div class="library-lookup-source">
-          <p class="library-muted">{{ t('library', 'Search sends your query to the selected provider.') }}</p>
-          <GoogleBooksAttribution v-if="provider === 'googlebooks'" />
+          <p v-if="lastRun">{{ t('library', 'Last processed with {provider} on {date}', { provider: providerName, date: new Date(Number(lastRun.started) / 1000).toLocaleString() }) }} · {{ runLabel(lastRun.outcome) }}</p>
+          <p v-if="unavailable === 'key_missing'" role="status"><a :href="googleSettings">{{ t('library', 'Add your Google Books API key in Personal settings → Library.') }}</a></p>
+          <p v-else-if="unavailable" role="status">{{ t('library', '{provider} lookup is disabled on this Nextcloud server.', { provider: providerName }) }}</p>
+          <p v-if="mode === 'isbn' && inferred && isbn === isbnFromTitle(item.title)">{{ t('library', 'ISBN suggested from the saved title') }}</p>
+          <p v-if="mode === 'title' && filenameQuery && title === filenameQuery">{{ t('library', 'Title suggested from the filename') }}</p>
+          <p v-if="busy" role="status" aria-live="polite">{{ activity === 'editions' ? t('library', 'Loading other editions…') : activity === 'edition' ? t('library', 'Loading edition details…') : t('library', 'Searching {provider}…', { provider: providerName }) }}</p>
+          <p v-if="error" role="alert" class="library-full-details-error">{{ error }}</p>
+          <p v-if="searched && !results.length" role="status">{{ t('library', 'No matching editions found. Try the title and author search or edit the book directly.') }}</p>
+          <p v-if="searched && results.length && !busy && !edition" role="status">{{ n('library', '%n matching edition found. Choose one to compare.', '%n matching editions found. Choose one to compare.', results.length) }}</p>
+          <LookupCandidates v-if="results.length" :results="results" :book-languages="draft.language" :book-isbns="(draft.identifiers || []).filter(id => id.scheme === 'isbn').map(id => id.displayValue)" :edition-page="editionPage" :comparison-error="comparisonError" :disabled="busy || disabled || staged" :compare-label="t('library', 'Compare edition')" @choose="choose" @editions="browseEditions" />
         </div>
-        <p v-if="staged">{{ t('library', 'Save or discard staged suggestions before choosing another edition.') }}</p>
-        <p v-if="lastRun">{{ t('library', 'Last processed with {provider} on {date}', { provider: providerName, date: new Date(Number(lastRun.started) / 1000).toLocaleString() }) }} · {{ runLabel(lastRun.outcome) }}</p>
-        <p v-if="unavailable === 'key_missing'" role="status"><a :href="googleSettings">{{ t('library', 'Add your Google Books API key in Personal settings → Library.') }}</a></p>
-        <p v-else-if="unavailable" role="status">{{ t('library', '{provider} lookup is disabled on this Nextcloud server.', { provider: providerName }) }}</p>
-        <p v-if="mode === 'isbn' && inferred && isbn === isbnFromTitle(item.title)">{{ t('library', 'ISBN suggested from the saved title') }}</p>
-        <p v-if="mode === 'title' && filenameQuery && title === filenameQuery">{{ t('library', 'Title suggested from the filename') }}</p>
-        <p v-if="busy" role="status" aria-live="polite">{{ activity === 'editions' ? t('library', 'Loading other editions…') : activity === 'edition' ? t('library', 'Loading edition details…') : t('library', 'Searching {provider}…', { provider: providerName }) }}</p>
-        <p v-if="error" role="alert" class="library-full-details-error">{{ error }}</p>
-        <p v-if="searched && !results.length" role="status">{{ t('library', 'No matching editions found. Try the title and author search or edit the book directly.') }}</p>
-        <p v-if="searched && results.length && !busy && !edition" role="status">{{ n('library', '%n matching edition found. Choose one to compare.', '%n matching editions found. Choose one to compare.', results.length) }}</p>
-        <LookupCandidates v-if="results.length" :results="results" :book-languages="draft.language" :book-isbns="(draft.identifiers || []).filter(id => id.scheme === 'isbn').map(id => id.displayValue)" :edition-page="editionPage" :comparison-error="comparisonError" :disabled="busy || disabled || staged" :compare-label="t('library', 'Compare edition')" @choose="choose" @editions="browseEditions" />
         <div v-if="edition" class="library-metadata-lookup-review">
-          <h3 ref="reviewHeading" tabindex="-1">{{ t('library', 'Selected edition') }} · {{ edition.editionId }}</h3>
-          <p>{{ t('library', 'Choose which details to keep from this edition.') }} <a :href="edition.url" target="_blank" rel="noopener noreferrer">{{ t('library', 'View source at {provider}', { provider: providerName }) }}</a></p>
+          <div class="library-lookup-source">
+            <button type="button" :disabled="disabled || staged" @click="backToResults">{{ t('library', 'Back to results') }}</button>
+            <a v-if="edition.url" :href="edition.url" target="_blank" rel="noopener noreferrer">{{ t('library', 'View source at {provider}', { provider: providerName }) }}</a>
+            <GoogleBooksAttribution v-if="provider === 'googlebooks'" />
+          </div>
+          <h3 ref="reviewHeading" tabindex="-1"><bdi>{{ edition.title || edition.editionId }}</bdi></h3>
           <p v-if="edition.languages?.length && !edition.fields.language">{{ t('library', 'Unrecognized language evidence. Review it manually; no language change is offered.') }}</p>
           <p v-if="languageDiffers" role="status">{{ t('library', 'The suggested language differs from this book. Check that the selected edition is the same language before approving a replacement.') }}</p>
           <p class="library-muted">{{ [edition.isbn?.length ? `ISBN ${edition.isbn.join(', ')}` : '', edition.languages?.length ? `${t('library', 'Language')}: ${edition.languages.join(', ')}` : ''].filter(Boolean).join(' · ') }}</p>
@@ -311,13 +340,20 @@ function stage(save = false) {
             <button type="button" class="button secondary" :disabled="disabled || staged" @click="selectedFields = [...fields.map(row => row.key), ...selectedFields.filter(key => key === 'cover')]">{{ t('library', 'Select all metadata fields') }}</button>
             <button type="button" class="button secondary" :disabled="disabled || staged || !selectedFields.length" @click="selectedFields = []">{{ t('library', 'Clear selection') }}</button>
           </div>
-          <div v-for="row in reviewOrder(fields)" :key="row.key" class="library-metadata-lookup-field"><label><input v-model="selectedFields" type="checkbox" :value="row.key" :disabled="disabled || staged"><strong>{{ row.label }}<template v-if="row.key.startsWith('isbn:') || row.key.startsWith('ggkey:')"> {{ row.suggested }}</template></strong></label><FieldChange :before="row.current" :after="row.suggested" /></div>
+          <div v-for="row in reviewOrder(fields)" :key="row.key" class="library-metadata-lookup-field">
+            <label><input v-model="selectedFields" type="checkbox" :value="row.key" :disabled="disabled || staged"><strong>{{ row.label }}<template v-if="row.key.startsWith('isbn:') || row.key.startsWith('ggkey:')"> {{ row.suggested }}</template></strong></label>
+            <ReviewValues :current="row.current" :proposed="row.suggested" />
+          </div>
           <LookupCover v-if="edition.coverId && edition.lookup" :job-id="edition.lookup.jobId" :item-id="item.id" :review-version="edition.lookup.reviewVersion" :request-token="requestToken" :disabled="disabled || staged" :selected="selectedFields.includes('cover')" @version="coverVersion" @select="selectedFields = $event ? [...selectedFields, 'cover'] : selectedFields.filter(f => f !== 'cover')" />
-          <p v-if="provider === 'googlebooks'">{{ t('library', 'Saving covers from Google Books is not supported.') }}</p>
-          <div v-if="fields.length || edition.coverId || authorLinks" class="library-metadata-lookup-actions">
-            <label v-if="edition.lookup?.fileEligible"><input type="checkbox" v-model="writeFiles" :disabled="disabled || staged"> {{ t('library','Also write approved metadata to eligible files') }}</label>
-            <button v-if="canSave && !(allowStage && (authorLinks || selectedFields.some(key => ['title','publicationDate'].includes(key))))" type="button" class="button primary" :disabled="disabled || staged || (!selectedFields.length && !authorLinks)" @click="stage(true)">{{ t('library', 'Save selected details') }}</button>
-            <button v-if="allowStage" type="button" class="button secondary" :disabled="disabled || staged || (!selectedFields.length && !authorLinks)" @click="stage()">{{ t('library', 'Stage selected details') }}</button>
+          <div v-if="fields.length || edition.coverId || authorLinks" class="library-lookup-save">
+            <div class="library-lookup-save-options">
+              <span role="status">{{ n('library', '%n field selected', '%n fields selected', selectionCount) }}</span>
+              <button v-if="allowStage" type="button" class="button" :class="canSave ? 'secondary' : 'primary'" :disabled="disabled || staged || !selectionCount" @click="approve()">{{ t('library', 'Edit before saving') }}</button>
+            </div>
+            <div v-if="canSave" class="library-metadata-lookup-actions">
+              <button type="button" class="button" :class="fileOption && preferFile ? 'secondary' : 'primary'" :disabled="disabled || staged || !selectionCount" @click="approve('catalogue')">{{ fileOption ? t('library', 'Save to catalogue') : t('library', 'Save selected details') }}</button>
+              <button v-if="fileOption" type="button" class="button" :class="preferFile ? 'primary' : 'secondary'" :disabled="disabled || staged" @click="approve('file')">{{ t('library', 'Save and write to file') }}</button>
+            </div>
           </div>
         </div>
       </template>
@@ -326,9 +362,13 @@ function stage(save = false) {
 </template>
 
 <style scoped>
-.library-metadata-lookup-content { display: grid; gap: .75rem; }
-.library-metadata-lookup h2 { display: inline-block; margin: 0 0 .75rem; }
-.library-lookup-close { float: inline-end; }
+.library-metadata-lookup-content, .library-lookup-search, .library-metadata-lookup-review { display: grid; gap: .65rem; min-width: 0; }
+.library-lookup-header { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: .65rem; }
+.library-lookup-header h2, .library-metadata-lookup-review h3 { margin: 0; }
+
+.library-metadata-lookup { container: metadata-lookup / inline-size; }
+.library-lookup-header h2 { font-size: clamp(1.2rem, 4cqw, 1.65rem); }
+.library-metadata-lookup-review h3 { font-size: clamp(1.05rem, 3cqw, 1.3rem); justify-self: start; }
 .library-metadata-lookup h2:focus, .library-metadata-lookup h3:focus { outline: 2px solid var(--color-primary-element); outline-offset: 3px; }
 .library-metadata-lookup h2, .library-metadata-lookup h3 { scroll-margin-top: 5rem; }
 .library-metadata-lookup-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
@@ -339,9 +379,20 @@ function stage(save = false) {
 .library-metadata-lookup-form label { display: grid; gap: .25rem; min-width: min(100%, 8rem); flex: 1; }
 .library-metadata-lookup-form :is(select, input) { min-width: 0; width: 100%; }
 .library-metadata-lookup-form button { max-width: 100%; white-space: normal; }
-.library-metadata-lookup-review { display: grid; gap: .75rem; }
-.library-metadata-lookup-field { display: grid; grid-template-columns: minmax(8rem, .8fr) minmax(0, 2fr); gap: .75rem; padding: .65rem 0; border-top: 1px solid var(--color-border); }
-.library-metadata-lookup-field p { white-space: pre-wrap; overflow-wrap: anywhere; }
-.library-metadata-lookup-field label { display: flex; align-items: start; gap: .4rem; }
-@media (max-width: 650px) { .library-metadata-lookup-field { grid-template-columns: 1fr; gap: .25rem; } }
+.library-metadata-lookup-field { display: grid; gap: .25rem; padding: .5rem 0; border-top: 1px solid var(--color-border); }
+.library-metadata-lookup-field label { display: flex; align-items: center; gap: .4rem; margin: 0; }
+.library-metadata-lookup-field :deep(.library-review-values) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; margin: 0; }
+.library-metadata-lookup-field :deep(.library-review-values > div) { padding: .35rem .5rem; background: var(--color-background-hover); border-radius: var(--border-radius); }
+.library-metadata-lookup-field :deep(.library-review-values :is(dt, dd)) { margin: 0; padding: 0; text-align: start; white-space: pre-line; overflow-wrap: anywhere; }
+.library-metadata-lookup-field :deep(.library-review-values dt) { color: var(--color-text-maxcontrast); font-size: .85em; }
+.library-lookup-save { position: sticky; inset-block-end: 0; z-index: 1; background: var(--color-main-background); border-top: 1px solid var(--color-border); padding: .5rem 0; }
+.library-lookup-save-options { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .5rem; }
+.library-lookup-save-options button { margin: 0; }
+@container metadata-lookup (min-width: 38rem) {
+  .library-metadata-lookup-field { grid-template-columns: minmax(7rem, .3fr) minmax(0, 1fr); align-items: start; gap: .65rem; }
+}
+@container metadata-lookup (max-width: 30rem) {
+  .library-metadata-lookup-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: .3rem; }
+  .library-metadata-lookup-actions button { min-width: 0; }
+}
 </style>

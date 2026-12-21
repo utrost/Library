@@ -25,6 +25,7 @@ import { reviewPdfTitle } from '../book-title-review.js'
 import { rustreaderLink } from '../rustreader-link.js'
 import ScannerEvidence from './ScannerEvidence.vue'
 import MetadataLookup from './MetadataLookup.vue'
+import RefileAuthorChange from './RefileAuthorChange.vue'
 import { formatFileSize } from '../file-size.js'
 import { curationRequest } from '../curation-api.js'
 import ReadingCheckpoints from './ReadingCheckpoints.vue'
@@ -37,6 +38,9 @@ import { confirmAction } from '../confirm-action.js'
 
 const lookupOpen = ref(false)
 const lookupTrigger = ref(null)
+const lookupPanel = ref(null)
+const lookupNotice = ref(null)
+const lookupStatus = ref(null)
 async function toggleLookup() {
   lookupOpen.value = !lookupOpen.value
   await nextTick()
@@ -643,17 +647,33 @@ function discardBookChanges() {
   feedback.value = t('library', 'Book changes discarded')
 }
 
-async function stageLookup(fields, approval, save = false) {
-  if (busy.value || reviewing.value) return
-  const saveNow = save && !dirty.value
+async function stageLookup(fields, approval) {
+  if (editorBusy.value) return
+  lookupNotice.value = null
   lookupApproval.value = approval.jobId && lookupApproval.value?.jobId === approval.jobId
     ? { ...approval, fields: [...new Set([...lookupApproval.value.fields, ...approval.fields])] } : approval
   applyLookupFields(draft, fields, Boolean(approval.comicVineToken))
   feedback.value = t('library', 'Suggested details staged. Review them and save your book changes.')
-  await openEditor(false)
-  if (saveNow && !filingSelection.value && document.getElementById('library-full-details-metadata-form')?.reportValidity()) {
-    await saveMetadata()
-  }
+  await openEditor()
+}
+
+async function saveLookup(fields, approval, write) {
+  if (editorBusy.value || dirty.value || !item.value) return
+  const selected = metadataDraftForItem(item.value)
+  applyLookupFields(selected, fields, Boolean(approval.comicVineToken))
+  const filing = metadataFilingSelection(item.value, selected)
+  lookupNotice.value = null
+  const result = await saveMetadata('catalogue', { selected, approval, write })
+  if (needsReload.value) return
+
+  lookupNotice.value = { text: error.value || feedback.value, error: !!error.value, filing: result === undefined ? null : filing }
+  error.value = ''
+  feedback.value = ''
+  const active = document.activeElement
+  const restoreFocus = active === document.body || lookupPanel.value?.$el.contains(active)
+  if (result !== undefined) lookupPanel.value?.clearComparison()
+  await nextTick()
+  if (lookupOpen.value && restoreFocus) lookupStatus.value?.focus()
 }
 
 async function load({ silent = false } = {}) {
@@ -749,14 +769,14 @@ function openSyncRun(id) {
   window.location.assign(url.href)
 }
 
-async function saveMetadata(intent = 'catalogue') {
-  if (busy.value || needsReload.value || !item.value) return
-  const body = metadataSaveBody({ requestToken: props.requestToken, item: item.value, draft, original: originalDraft(), approval: lookupApproval.value, writeFiles: writeFiles.value, intent })
-  if (fileChangeBlocked.value) return
+async function saveMetadata(intent = 'catalogue', lookup) {
+  if (busy.value || needsReload.value || !item.value || (!lookup && fileChangeBlocked.value)) return
+  const body = metadataSaveBody({ requestToken: props.requestToken, item: item.value, draft: lookup?.selected ?? draft,
+    original: originalDraft(), approval: lookup?.approval ?? lookupApproval.value, writeFiles: lookup?.write ?? writeFiles.value, intent })
   const stamp = context.value?.outcomes?.stamps?.[item.value.id]
   if (stamp) body.set('outcomeStamp', stamp)
-  if (!explicitChoice.value) body.set('inheritShelf', '1')
-  if (fileChange.value?.state === 'ready') {
+  if (lookup?.write === undefined && !explicitChoice.value) body.set('inheritShelf', '1')
+  if (!lookup && fileChange.value?.state === 'ready') {
     body.set('fileChangeApproval', fileChange.value.approval)
     body.set('fileChangeRule', fileChange.value.mode)
   }
@@ -783,7 +803,7 @@ async function saveMetadata(intent = 'catalogue') {
     if (result.filingError) error.value = t('library', 'Book details saved. The file change could not be queued.')
     if (intent === 'review' && result.reviewRevision !== item.value.reviewRevision)
       throw new Error(t('library', 'The book changed. Review its current details before continuing.'))
-    return result.reviewRevision
+    return lookup ? true : result.reviewRevision
   } catch (cause) { error.value = cause.message || t('library', 'Metadata was not saved.') }
   finally { busy.value = false }
 }
@@ -1023,8 +1043,13 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
         <BookActivity section="notes" :item-id="item.id" :share-grant="shareGrant" :request-token="requestToken" />
       </template>
       <template v-else>
-      <MetadataLookup v-model:write-files="writeFiles" v-show="lookupOpen" id="library-lookup-panel" :comic-vine="context.comicVine" @close="toggleLookup" class="library-full-details-lookup" :inert="editorBlocked" :options="context.lookupOptions" :item="item" :draft="draft"
-        :base-url="itemBase" :request-token="requestToken" :disabled="busy" :staged="lookupApproval !== null" :can-save="!dirty" @stage="stageLookup" />
+      <MetadataLookup v-show="lookupOpen" id="library-lookup-panel" ref="lookupPanel" :comic-vine="context.comicVine" @close="toggleLookup" class="library-full-details-lookup" :inert="editorBlocked" :options="context.lookupOptions" :item="item" :draft="draft"
+        :base-url="itemBase" :request-token="requestToken" :disabled="busy" :staged="lookupApproval !== null" :can-save="!dirty" :prefer-file="writeFiles" @stage="stageLookup" @save="saveLookup">
+        <template #notice>
+          <p v-if="lookupNotice?.text" ref="lookupStatus" :role="lookupNotice.error ? 'alert' : 'status'" tabindex="-1">{{ lookupNotice.text }}</p>
+          <RefileAuthorChange v-if="lookupNotice?.filing" :selection="lookupNotice.filing" :request-token="requestToken" :disabled="busy" />
+        </template>
+      </MetadataLookup>
 
       <a v-if="!shared && !editingDetails" :href="generateUrl('/apps/library/editions/{item}', { item: item.id })">{{ t('library', 'Edition formats') }}</a>
       <a v-if="context?.shelfSync" :href="context.shelfSync.url">{{ t('library', 'Shelf sync') }} · {{ context.shelfSync.status === 'synced' ? t('library', 'In sync') : context.shelfSync.status === 'pending' ? t('library', 'Syncing') : t('library', 'Needs attention') }}</a>
