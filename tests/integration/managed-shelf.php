@@ -195,6 +195,39 @@ $read=fn()=>$metadata->extract($folder->get('book.epub'));
 $row=fn()=>$sync->status($uid,$root,'all')['books'][0];
 $process=fn()=>$sync->process($uid,$id);
 $edit=fn($v)=>$items->updateItem($uid,$id,$v,$item()['metadataRevision']);
+if (in_array($argv[1] ?? '', ['fill-empty', 'fill-empty-seed'], true)) {
+    $mode = ($argv[2] ?? '') === 'import' ? 'import' : 'two-way';
+    $fileTitle = ($argv[2] ?? '') === 'mixed' ? 'Different file title' : 'Start';
+    $genre = '<meta name="ebooksorter:bibliography" content="{&quot;genre&quot;:[&quot;Fantasy&quot;]}"/>';
+    $bytes = epub($fileTitle, '', $genre);
+    $file->putContent($bytes);
+    $edit(['publisher' => 'Catalogue press']);
+    $sync->configure($uid, $root, $mode, 'keep');
+    $sync->discover($uid, $root);
+    $process();
+    if ($argv[1] === 'fill-empty-seed') {
+        $fields = $row()['fields'];
+        if (!isset($fields['genres'], $fields['publisher']) || $row()['status'] !== 'attention') {
+            throw new RuntimeException('Expected an older release to flag the empty fields for review');
+        }
+        echo json_encode(['uid' => $uid, 'root' => $root, 'id' => $id, 'bytes' => hash('sha256', $bytes)], JSON_THROW_ON_ERROR);
+        exit;
+    }
+
+    check(array_column($item()['canonicalGenres'], 'name') === ['Fantasy'], 'file genre fills an empty catalogue field');
+    check($row()['status'] === 'synced' && !$row()['fields'], 'a new value in an empty field needs no review');
+    if ($mode === 'import') {
+        check($item()['publisher'] === 'Catalogue press' && $folder->get('book.epub')->getContent() === $bytes,
+            'import-only sync keeps catalogue-only values and leaves the file intact');
+    } else {
+        check($read()['publisher'] === 'Catalogue press', 'two-way sync fills an empty field in the file');
+        $folder->get('book.epub')->putContent($bytes);
+        $process();
+        check(($row()['fields']['publisher']['state'] ?? '') === 'conflict' && $item()['publisher'] === 'Catalogue press',
+            'clearing a previously populated file field still requires review');
+    }
+    exit;
+}
 if (($argv[1] ?? '')==='external-edits') {
     $sync->configure($uid,$root,'two-way','keep');
     $sync->discover($uid,$root);
