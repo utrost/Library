@@ -1,5 +1,7 @@
 {
     "translations": {
+        "Choice queued.": "Choice queued.",
+        "Could not confirm the choice. Refresh the list before trying again.": "Could not confirm the choice. Refresh the list before trying again.",
         "Sync settings": "Sync settings",
         "Save sync settings": "Save sync settings",
         "Save disk settings": "Save disk settings",

@@ -69,7 +69,9 @@ final class ManagedShelfSync {
         foreach ($rows as &$r) {
             $e=json_decode($r['evidence'] ?? '{}',true);
             unset($r['evidence']);
-            $r['fields']=$e['issues'] ?? [];
+            $r['fields'] = array_filter($e['issues'] ?? [], static fn (array $issue, string $field): bool =>
+                !isset($e['decisions'][$field][1]) || $e['decisions'][$field][1] !== $issue['token'],
+                ARRAY_FILTER_USE_BOTH);
             $r['error']=$e['error'] ?? null;
             $r['filingReason']=$e['filingReason'] ?? null;
             $r['custom']=!empty($e['custom']);
