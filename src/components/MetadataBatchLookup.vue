@@ -25,6 +25,7 @@ const policy = ref('missing'), historyFilter = ref('all')
 const fields = ref([])
 const history = ref([])
 const job = ref(null)
+const finished = computed(() => ['archived', 'completed'].includes(job.value?.status))
 const busy = ref(false)
 const error = ref('')
 const notice = ref('')
@@ -57,7 +58,7 @@ const states = {
   queued: t('library', 'Queued'), working: t('library', 'Searching…'), matches: t('library', 'Choose a match'),
   ready: t('library', 'Ready to review'), no_match: t('library', 'No matches'), failed: t('library', 'Needs attention'),
   applied: t('library', 'Applied'), skipped: t('library', 'Skipped'), cancelled: t('library', 'Cancelled'), undone: t('library', 'Undone'),
-  archived: t('library', 'Change receipts'), running: t('library', 'Finding matches'), paused: t('library', 'Paused'), review: t('library', 'Ready for review'),
+  archived: t('library', 'Change receipts'), completed: t('library', 'Completed'), running: t('library', 'Finding matches'), paused: t('library', 'Paused'), review: t('library', 'Ready for review'),
 }
 const providerName = id => id === 'loc' ? t('library', 'Library of Congress') : id === 'dnb' ? t('library', 'DNB (German National Library)') : id === 'googlebooks' ? t('library', 'Google Books') : t('library', 'Open Library')
 const availableFields = computed(() => options.value.fieldsByProvider?.[provider.value] || [])
@@ -179,8 +180,13 @@ function showShelf(run) {
 function historyReplace(url) { window.history.replaceState(window.history.state,'',url) }
 async function refreshShelf(id) { showShelf(await request('/' + id + '/shelf-status')) }
 function startShelf() { act(async () => showShelf(await request('/shelf-start',{root:shelfRoot.value,strategy:strategy.value,policy:policy.value,requestId:createKey}))) }
+function deleteLookupMessage(retainUndo) {
+  return retainUndo === false
+    ? t('library', 'Delete this lookup? Applied metadata stays in your books.')
+    : t('library', 'Delete lookup suggestions? Applied-change receipts remain available for 90 days after application.')
+}
 async function shelfControl(action) {
-  if (action === 'delete' && !await confirmAction(t('library','Delete lookup suggestions? Applied-change receipts remain available for 90 days after application.'),t('library','Delete lookup'))) return
+  if (action === 'delete' && !await confirmAction(deleteLookupMessage(shelfRun.value.retainUndo),t('library','Delete lookup'))) return
   act(async () => {
     const next = await request('/'+shelfRun.value.id+'/shelf-control',{action})
     if (next.deleted) { close(); return }
@@ -286,7 +292,7 @@ async function undoApplied() {
 }
 async function remove() {
   const archived = job.value.status === 'archived'
-  const message = archived ? t('library', 'Delete these change receipts and their Undo history? Applied metadata stays in your books.') : t('library', 'Delete lookup suggestions? Applied-change receipts remain available for 90 days after application.')
+  const message = archived ? t('library', 'Delete these change receipts and their Undo history? Applied metadata stays in your books.') : deleteLookupMessage(job.value.retainUndo)
   if (!await confirmAction(message, archived ? t('library', 'Delete receipts') : t('library', 'Delete lookup'))) return
   await act(async () => {
     await request(`/${job.value.id}/control`, { action: archived ? 'delete_receipts' : 'delete' })
@@ -321,6 +327,7 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
       <label>{{ t('library','Show books') }} <select v-model="shelfFilter" @change="shelfPage=0"><option value="all">{{ t('library','All') }}</option><option v-for="(count,state) in shelfRun.counts" :key="state" :value="state">{{ states[state] }} ({{ count }})</option></select></label>
       <p role="status"><span v-for="(count,state) in shelfRun.counts" :key="state">{{ states[state] }} ({{ count }}) · </span></p>
       <FileWriteMode v-model="fileMode" :disabled="busy" />
+      <p v-if="shelfRun.retainUndo === false && shelfRun.counts.selected">{{ t('library', 'Lookup changes are final once applied.') }}</p>
       <button type="button" class="primary" :disabled="busy || !shelfRun.counts.selected" @click="applyShelf">{{ n('library','Apply selected fields in %n book','Apply selected fields in %n books',shelfRun.counts.selected || 0) }}</button>
       <ul><li v-for="row in shelfRows.slice(shelfPage*40,shelfPage*40+40)" :key="row.id"><button type="button" :disabled="busy" @click="inspectShelfRow(row)">{{ row.title }}</button> · {{ row.applying && row.status==='working' ? t('library','Applying…') : states[row.status] }} <span v-if="row.fileStatus">· {{ fileState(row.fileStatus) }}</span></li></ul>
       <button type="button" :disabled="!shelfPage" @click="shelfPage--">{{ t('library','Previous') }}</button>
@@ -353,7 +360,7 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
       </form>
       <p v-else>{{ t('library', 'Select up to 50 books in your catalogue or a list, then choose Find book details.') }}</p>
       <h3>{{ t('library', 'Recent lookups') }}</h3>
-      <p>{{ t('library', 'Lookup suggestions expire after 30 days. Applied-change receipts and Undo remain available for 90 days after application. Applied book metadata is retained.') }}</p>
+      <p>{{ t('library', 'Lookup suggestions expire after 30 days. Earlier Undo receipts keep their original expiration dates.') }}</p>
       <ul><li v-for="run in history" :key="run.id"><button type="button" :disabled="busy" @click="run.shelf_parent ? act(() => refreshShelf(run.shelf_parent)) : open(run.id)">{{ new Date(Number(run.created_at) * 1000).toLocaleString() }} · {{ states[run.status] }}</button></li></ul>
     </template>
     <template v-else>
@@ -367,7 +374,7 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
         <button v-if="['running', 'paused'].includes(job.status)" type="button" :disabled="busy" @click="control('cancel')">{{ t('library', 'Cancel lookup') }}</button>
         <button type="button" :disabled="busy" @click="remove">{{ job.status === 'archived' ? t('library', 'Delete receipts') : t('library', 'Delete lookup') }}</button>
       </div>
-      <p v-if="job.status !== 'archived'">{{ t('library', 'Review editions carefully: an ISBN match alone does not guarantee the correct edition. Cancel stops new work; an in-flight request may finish. Completed suggestions remain available.') }}</p>
+      <p v-if="!finished">{{ t('library', 'Review editions carefully: an ISBN match alone does not guarantee the correct edition. Cancel stops new work; an in-flight request may finish. Completed suggestions remain available.') }}</p>
       <p v-if="job.status === 'archived'">{{ t('library', 'Suggestions have been removed. Change receipts remain available; Undo still protects later edits.') }}</p>
       <div class="library-batch-toolbar">
         <label>{{ t('library', 'Show books') }}<select v-model="queueFilter" @change="pinnedRow = null">
@@ -376,18 +383,19 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
           <option value="no_match">{{ t('library', 'No matches') }}</option><option value="failed">{{ t('library', 'Needs attention') }}</option>
         </select></label>
         <FileWriteMode v-if="job.rows.some(row => row.status === 'ready' && portable(row))" v-model="fileMode" :disabled="busy" />
-      <button v-if="job.status !== 'archived'" type="button" :disabled="busy || !strongCount" @click="control('select_missing')">{{ t('library', 'Select missing fields from strong matches') }}</button>
+      <button v-if="!finished" type="button" :disabled="busy || !strongCount" @click="control('select_missing')">{{ t('library', 'Select missing fields from strong matches') }}</button>
       </div>
-      <p v-if="job.status !== 'archived'" role="status">{{ n('library', '%n book selected', '%n books selected', selectedCount) }} · {{ n('library', '%n field selected', '%n fields selected', selectedFields) }} — {{ t('library', 'Across all filters') }}</p>
+      <p v-if="!finished" role="status">{{ n('library', '%n book selected', '%n books selected', selectedCount) }} · {{ n('library', '%n field selected', '%n fields selected', selectedFields) }} — {{ t('library', 'Across all filters') }}</p>
       <p v-if="explicitChoice && writeFiles && selectedCount">{{ t('library', '{files} eligible for file write · {catalogue} catalogue only · {skipped} unselected', { files: job.rows.filter(row => row.status === 'ready' && portable(row)).length, catalogue: selectedCount - job.rows.filter(row => row.status === 'ready' && portable(row)).length, skipped: job.rows.length - selectedCount }) }}</p>
-      <button v-if="job.status !== 'archived'" type="button" class="button primary" :disabled="busy || !selectedCount" @click="applySelected">{{ n('library', 'Apply selected fields in %n book', 'Apply selected fields in %n books', selectedCount) }}</button>
+      <p v-if="!finished && job.retainUndo === false">{{ t('library', 'Lookup changes are final once applied.') }}</p>
+      <button v-if="!finished" type="button" class="button primary" :disabled="busy || !selectedCount" @click="applySelected">{{ n('library', 'Apply selected fields in %n book', 'Apply selected fields in %n books', selectedCount) }}</button>
       <button v-if="undoRows.length" type="button" :disabled="busy" @click="undoApplied">{{ n('library', 'Undo catalogue changes in %n book', 'Undo catalogue changes in %n books', undoRows.length) }}</button>
       <section v-if="undoResults.length" id="library-batch-undo-results" tabindex="-1" aria-live="polite">
         <strong>{{ t('library', 'Batch finished. Check each outcome below.') }}</strong>
         <ul><li v-for="row in undoResults" :key="row.id">{{ row.book?.title || row.id }} · {{ row.book?.undoFields?.length ? undoConflictText(row.book.title, row.book.undoFields, labels) : undoLabels[row.status] }}</li></ul>
       </section>
       <section v-if="outcomes.length" aria-live="polite">
-        <strong>{{ t('library', 'Books changed: {count}', { count: outcomeRows.filter(row => row.status === 'applied' && row.book?.receipt && row.book.status !== 'undone').length }) }}</strong>
+        <strong>{{ t('library', 'Books changed: {count}', { count: outcomeRows.filter(row => row.status === 'applied' && (row.book?.receipt || row.book?.changed) && row.book.status !== 'undone').length }) }}</strong>
         <ul><li v-for="row in outcomeRows" :key="row.id">{{ row.book?.title }} · {{ row.status === 'applied' ? states[row.book?.status] : t('library', 'Not applied; review this book again.') }}
           <button v-if="row.book?.receipt" type="button" @click="showReceipt(row.book)">{{ t('library', 'View receipt') }}</button>
           <button v-if="eligibleUndo(row.book)" type="button" :disabled="busy" @click="rowAction(row.book, 'undo')">{{ t('library', 'Undo') }}</button>
@@ -400,9 +408,9 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer) })
           <h3 :id="`lookup-book-${row.id}`" tabindex="-1">{{ row.title }}</h3><span>{{ row.applying && row.status==='working' ? t('library','Applying…') : states[row.status] }}</span><span class="library-muted">{{ providerName(row.provider) }}</span>
           <p v-if="row.fileWrite" role="status">{{ fileState(row.fileWrite.status) }} {{ fileReason(row.fileWrite.reason) }} <button v-if="row.fileWrite.status === 'failed'" :disabled="busy" @click="rowAction(row, 'retry_file')">{{ t('library', 'Retry file write') }}</button></p>
           <button v-if="eligibleUndo(row)" type="button" :disabled="busy" @click="rowAction(row, 'undo')">{{ t('library', 'Undo') }}</button>
-          <button v-if="['failed', 'no_match', 'skipped'].includes(row.status) && !['paused', 'cancelled', 'archived'].includes(job.status)" type="button" :disabled="busy" @click="rowAction(row, 'retry')">{{ t('library', 'Retry') }}</button>
+          <button v-if="['failed', 'no_match', 'skipped'].includes(row.status) && !finished && !['paused', 'cancelled'].includes(job.status)" type="button" :disabled="busy" @click="rowAction(row, 'retry')">{{ t('library', 'Retry') }}</button>
           <button v-if="!['applied', 'undone', 'skipped'].includes(row.status)" type="button" :disabled="busy" @click="rowAction(row, 'skip')">{{ t('library', 'Skip') }}</button>
-          <button v-if="!['applied', 'undone'].includes(row.status) && !['paused', 'cancelled', 'archived'].includes(job.status)" type="button" :disabled="busy" @click="refine(row)">{{ t('library', 'Refine search') }}</button>
+          <button v-if="!['applied', 'undone'].includes(row.status) && !finished && !['paused', 'cancelled'].includes(job.status)" type="button" :disabled="busy" @click="refine(row)">{{ t('library', 'Refine search') }}</button>
         </header>
         <div v-if="row.evidence && ['matches','ready','failed','no_match'].includes(row.status)">
           <button v-for="(evidence, source) in row.evidence" :key="source" type="button" :disabled="busy || !evidence.results?.length" @click="rowAction(row,'provider_view',{provider:source})">{{ providerName(source) }} ({{ evidence.results.length }})</button>

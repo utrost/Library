@@ -1,5 +1,8 @@
 {
     "translations": {
+        "Delete this lookup? Applied metadata stays in your books.": "Delete this lookup? Applied metadata stays in your books.",
+        "Lookup changes are final once applied.": "Lookup changes are final once applied.",
+        "Lookup suggestions expire after 30 days. Earlier Undo receipts keep their original expiration dates.": "Lookup suggestions expire after 30 days. Earlier Undo receipts keep their original expiration dates.",
         "Choice queued.": "Choice queued.",
         "Could not confirm the choice. Refresh the list before trying again.": "Could not confirm the choice. Refresh the list before trying again.",
         "Sync settings": "Sync settings",
@@ -2271,7 +2274,6 @@
         "Delete lookup suggestions? Applied-change receipts remain available for 90 days after application.": "Delete lookup suggestions? Applied-change receipts remain available for 90 days after application.",
         "Delete receipts": "Delete receipts",
         "Delete these change receipts and their Undo history? Applied metadata stays in your books.": "Delete these change receipts and their Undo history? Applied metadata stays in your books.",
-        "Lookup suggestions expire after 30 days. Applied-change receipts and Undo remain available for 90 days after application. Applied book metadata is retained.": "Lookup suggestions expire after 30 days. Applied-change receipts and Undo remain available for 90 days after application. Applied book metadata is retained.",
         "No books match this filter.": "No books match this filter.",
         "Ready to apply": "Ready to apply",
         "Refine search": "Refine search",

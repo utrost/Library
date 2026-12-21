@@ -1,6 +1,9 @@
 OC.L10N.register(
     "library",
     {
+        "Delete this lookup? Applied metadata stays in your books.": "Diesen Suchlauf löschen? Übernommene Metadaten bleiben in Ihren Büchern erhalten.",
+        "Lookup changes are final once applied.": "Änderungen aus einer Suche sind nach der Übernahme endgültig.",
+        "Lookup suggestions expire after 30 days. Earlier Undo receipts keep their original expiration dates.": "Suchvorschläge verfallen nach 30 Tagen. Für frühere Rückgängig-Belege gelten weiterhin die ursprünglichen Ablaufdaten.",
         "Choice queued.": "Auswahl zur Verarbeitung vorgemerkt.",
         "Could not confirm the choice. Refresh the list before trying again.": "Die Auswahl konnte nicht bestätigt werden. Aktualisieren Sie die Liste, bevor Sie es erneut versuchen.",
         "Sync settings": "Synchronisierungseinstellungen",
@@ -2272,7 +2275,6 @@ OC.L10N.register(
         "Delete lookup suggestions? Applied-change receipts remain available for 90 days after application.": "Suchvorschläge löschen? Nachweise über übernommene Änderungen bleiben ab dem Zeitpunkt der Übernahme 90 Tage lang verfügbar.",
         "Delete receipts": "Nachweise löschen",
         "Delete these change receipts and their Undo history? Applied metadata stays in your books.": "Diese Änderungsnachweise und die zugehörigen Daten zum Rückgängigmachen löschen? Die übernommenen Metadaten bleiben in Ihren Büchern erhalten.",
-        "Lookup suggestions expire after 30 days. Applied-change receipts and Undo remain available for 90 days after application. Applied book metadata is retained.": "Suchvorschläge verfallen nach 30 Tagen. Nach der Übernahme sind die Änderungsnachweise und die Funktion „Rückgängig machen“ 90 Tage lang verfügbar. Die übernommenen Buchmetadaten bleiben erhalten.",
         "No books match this filter.": "Keine Bücher entsprechen diesem Filter.",
         "Ready to apply": "Bereit zur Anwendung",
         "Refine search": "Suche anpassen",
