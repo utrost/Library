@@ -297,7 +297,7 @@ final class ManagedShelfSync {
             $c=ShelfFieldMerge::values($field,$item[$field] ?? null);
             $f=ShelfFieldMerge::values($field,$meta[$field] ?? null);
             $s=$other===null ? [] : ShelfFieldMerge::values($field,$other[$field] ?? null);
-            $divergent=$other!==null && $s && $f && $s!==$f;
+            $divergent=$other!==null && $s && $f && !ShelfFieldMerge::sameValues($field,$s,$f);
             if ($s) $f=$s;
             $variants=$divergent ? ['embedded'=>ShelfFieldMerge::values($field,$meta[$field])] : [];
             $variants+=$meta['_ambiguous'][$field] ?? [];
@@ -305,15 +305,15 @@ final class ManagedShelfSync {
             $token=$this->fieldToken($row,$field,$c,$f,$variants);
             [$choice,$expected]=$e['decisions'][$field] ?? [null,null];
             $choice=$expected===$token ? $choice : null;
-            $action=ShelfFieldMerge::decide($previous[$field] ?? null,$c,$f,$p['sync_mode'],$choice);
-            if ($choice===null && ($localOnly[$field] ?? null)===$c && in_array($action,['write','initial'],true)) $action='keep';
+            $action=ShelfFieldMerge::decide($field,$previous[$field] ?? null,$c,$f,$p['sync_mode'],$choice);
+            if ($choice===null && isset($localOnly[$field]) && ShelfFieldMerge::sameValues($field,$localOnly[$field],$c) && in_array($action,['write','initial'],true)) $action='keep';
             if ($divergent && $action!=='keep') $action='sidecar_disagrees';
             if ((isset($meta['_ambiguous'][$field]) || isset($other['_ambiguous'][$field])) && $action!=='keep') $action=$pdf && !isset($other['_ambiguous'][$field]) ? 'pdf_sources_disagree' : 'source_values_disagree';
             if ($action==='import' && $f===[] && $field==='title') $action='required_title';
             if ($action==='write' && $field==='authors' && $c!==array_column($item['canonicalAuthors'] ?? [],'name')) $action='credit_identity_changed';
             $pair=['catalogue'=>$c,'file'=>$f,'state'=>$action];
             if (in_array($action,['agree','keep'],true)) {
-                if ($action==='agree' && isset($previous[$field]) && $previous[$field]['catalogue']!==$c && in_array($field,$layoutFields,true)) $e['filingNeeded']=true;
+                if ($action==='agree' && isset($previous[$field]) && !ShelfFieldMerge::sameValues($field,$previous[$field]['catalogue'],$c) && in_array($field,$layoutFields,true)) $e['filingNeeded']=true;
                 $e['base'][$field]=$pair;
                 unset($e['decisions'][$field]);
             } elseif ($action==='import') {
@@ -386,7 +386,7 @@ final class ManagedShelfSync {
                         }
                         if ($expected === $node || $after) $fileValue=$after;
                     }
-                    if (($before!==[] && $before!==$pair['file']) || $after!==$expectedAfter) throw new \DomainException('unrepresentable_field');
+                    if (($before!==[] && !ShelfFieldMerge::sameValues($field,$before,$pair['file'])) || !ShelfFieldMerge::sameValues($field,$after,$expectedAfter)) throw new \DomainException('unrepresentable_field');
                 }
                 $this->checkRevision($uid,$p,$row,$revision);
                 $run=substr(hash('sha256',json_encode([$uid,$id,$p['sync_epoch'],$field,$revision,$pair],JSON_THROW_ON_ERROR)),0,32);
@@ -453,7 +453,7 @@ final class ManagedShelfSync {
         $this->documents->execute($uid,$intent['run'],$id,$intent['plan'],false);
         $field=$intent['field'];
         $fileValue=$intent['fileValue'] ?? $intent['value'];
-        $e['base'][$field]=['catalogue'=>$intent['value'],'file'=>$fileValue,'state'=>$fileValue===$intent['value'] ? 'agree' : 'keep'];
+        $e['base'][$field]=['catalogue'=>$intent['value'],'file'=>$fileValue,'state'=>ShelfFieldMerge::sameValues($field,$fileValue,$intent['value']) ? 'agree' : 'keep'];
         if ($intent['affectsLayout'] ?? in_array($field,['title','authors','publicationDate'],true)) $e['filingNeeded']=true;
         unset($e['intent'],$e['decisions'][$field],$e['issues'][$field]);
         $this->checkpoint($uid,$id,$row,$e,1);

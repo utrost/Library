@@ -2,6 +2,8 @@
 declare(strict_types=1);
 namespace OCA\Library\Service;
 
+use OCA\Library\Presentation\PublicationDate;
+
 /** Catalogue and source have independent baselines, including when a reader keeps a local correction. */
 final class ShelfFieldMerge {
     public const FIELDS = ['title', 'publisher', 'publicationDate', 'language', 'description', 'subjects', 'authors','identifiers','classifications','subtitle','series','seriesNumber','genres'];
@@ -40,18 +42,26 @@ final class ShelfFieldMerge {
         return $result;
     }
 
-    public static function decide(?array $base, array $catalogue, array $file, string $mode, ?string $decision): string {
-        if ($catalogue === $file) return 'agree';
+    public static function sameValues(string $field, array $left, array $right): bool {
+        if ($field === 'publicationDate') {
+            return array_map(PublicationDate::forEditor(...), $left) === array_map(PublicationDate::forEditor(...), $right);
+        }
+
+        return $left === $right;
+    }
+
+    public static function decide(string $field, ?array $base, array $catalogue, array $file, string $mode, ?string $decision): string {
+        if (self::sameValues($field, $catalogue, $file)) return 'agree';
         if ($decision === 'file') return 'import';
         if ($decision === 'catalogue' && $mode === 'two-way') return 'write';
         if ($decision === 'keep') return 'keep';
         if ($base === null) return 'initial';
-        $local = $base['catalogue'] !== $catalogue;
-        $external = $base['file'] !== $file;
+        $local = !self::sameValues($field, $base['catalogue'], $catalogue);
+        $external = !self::sameValues($field, $base['file'], $file);
         if (!$local && !$external) return $base['state'];
         if ($local && $external) return 'conflict';
         if (in_array($base['state'],['initial','conflict','sidecar_disagrees'],true)) return 'conflict';
-        if ($base['state']==='keep' && $external && $base['catalogue']!==$base['file']) return 'conflict';
+        if ($base['state']==='keep' && $external && !self::sameValues($field, $base['catalogue'], $base['file'])) return 'conflict';
         // Missing metadata is ambiguous. Clearing a value needs field-specific approval.
         if ($external) return $file === [] ? 'conflict' : 'import';
         if ($mode === 'import') return 'keep';
