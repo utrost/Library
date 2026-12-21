@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.4-rc.13
+
+- Keep the Shelf sync review in place after choosing conflict values. Show publication dates without timestamps and fit more reviews on screen.
+
 ## 0.6.4-rc.12
 
 - Shelf sync groups settings, direct disk scans, filing conventions and sync activity, with a direct return to the same shelf in Settings.
