@@ -3190,7 +3190,6 @@ OC.L10N.register(
         "Legacy genre": "Früheres Genre",
         "Loading subjects…": "Schlagwörter werden geladen…",
         "Manage broader topics": "Oberbegriffe verwalten",
-        "More subjects": "Weitere Schlagwörter",
         "Narrow the search to at most 5,000 publications.": "Die Suche auf höchstens 5.000 Publikationen eingrenzen.",
         "Narrower subject": "Unterbegriff",
         "Narrower subjects": "Unterbegriffe",

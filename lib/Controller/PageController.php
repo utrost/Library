@@ -404,7 +404,7 @@ class PageController extends Controller {
                 'nextBranch'=>count($level)>40 ? $branchOffset+40 : null,
                 'nextParents'=>count($up)>40 ? $parentOffset+40 : null,
                 'parents'=>array_column(array_slice($up,0,40),'label'), 'children'=>array_column($branch,'label'),
-                'mayEdit'=>true, 'sharedShelves'=>$offset===0 ? $this->sharedShelves($uid) : [],
+                'mayEdit'=>true, 'sharedShelves'=>$filters['folder'] === '' && $filters['shelf'] === '' ? $this->sharedShelves($uid) : [],
             ],200,$headers);
         }
         $result = $catalogue->subjectDirectory($uid,$filters,$term,$offset);
@@ -439,7 +439,7 @@ class PageController extends Controller {
         }
         $result['subjects'] = array_values($rows);
         return new JSONResponse($result + ['hasRelationships' => (bool)$edges, 'parents' => $parents, 'children' => $children, 'mayEdit' => true,
-            'sharedShelves' => $offset === 0 ? $this->sharedShelves($uid) : []], 200, $headers);
+            'sharedShelves' => $filters['folder'] === '' && $filters['shelf'] === '' ? $this->sharedShelves($uid) : []], 200, $headers);
     }
 
     #[NoAdminRequired]
