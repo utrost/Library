@@ -37,9 +37,9 @@ use OCA\Library\Http\ReviewQueryPolicy;
 use Throwable;
 
 class PageController extends Controller {
-    private const APP_VERSION = '0.6.4-rc.15';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-6-4-rc-15-filing-rules-v55';
-    public const VUE_STYLE_ASSET = 'library-vue-0-6-4-rc-15-filing-rules-v55';
+    private const APP_VERSION = '0.6.4-rc.16';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-6-4-rc-16-filing-rules-v55';
+    public const VUE_STYLE_ASSET = 'library-vue-0-6-4-rc-16-filing-rules-v55';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -105,7 +105,7 @@ class PageController extends Controller {
         $showStatistics = $this->request->getParam('statistics') === '1';
         $showHome = (string)$this->request->getParam('home', '0') === '1';
         $showShelves = (string)$this->request->getParam('shelves', '0') === '1';
-        $showSubjects = $this->request->getParam('subjects') === '1' || $this->request->getParam('genres') === '1';
+        $showSubjects = in_array($this->request->getParam('subjects'), ['1', ''], true) || $this->request->getParam('genres') === '1';
         $detailsId = (string)$this->request->getParam('details', '');
         $detailsGrant = max(0, (int)$this->request->getParam('grant', 0));
         if ($showSubjects || $showStatistics || (string)$this->request->getParam('authors', '0') === '1' || (string)$this->request->getParam('series', '0') === '1' || (string)$this->request->getParam('duplicates', '0') === '1' || (string)$this->request->getParam('lists', '0') === '1' || (string)$this->request->getParam('infer', '0') === '1' || $detailsId !== '' || (string)$this->request->getParam('curation', '0') === '1' || (string)$this->request->getParam('metadataLookup', '0') === '1') {

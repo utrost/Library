@@ -218,7 +218,7 @@ test('existing subjects, combined filters and broader topics follow the catalogu
 
 test('Subjects uses the directory pager and keeps the selected results page in the URL', { tag: '@dedicated-fixture' }, async ({ page }) => {
   await login(page)
-  await page.goto('/apps/library/?subjects=1&findSubject=Indexed+subject')
+  await page.goto('/apps/library/?subjects&findSubject=Indexed+subject')
   const directory = page.locator('.library-subject-directory')
   const pager = directory.getByRole('navigation', { name: 'Pagination', exact: true })
   const previous = pager.getByRole('button', { name: 'Previous', exact: true })
