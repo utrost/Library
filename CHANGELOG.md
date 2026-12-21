@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.4-rc.12
+
+- Shelf sync groups settings, direct disk scans, filing conventions and sync activity, with a direct return to the same shelf in Settings.
+
 ## 0.6.4-rc.11
 
 - Filing convention settings give templates room, show separate folder and filename examples, and return to the same shelf after editing.
