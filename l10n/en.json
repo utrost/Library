@@ -1,5 +1,14 @@
 {
     "translations": {
+        "Back to shelf settings": "Back to shelf settings",
+        "Back to Library settings": "Back to Library settings",
+        "Convention saved.": "Convention saved.",
+        "Open a convention": "Open a convention",
+        "Start from a preset": "Start from a preset",
+        "Example folder": "Example folder",
+        "Example filename": "Example filename",
+        "Shelf root": "Shelf root",
+        "Edit convention": "Edit convention",
         "File sync runs": "File sync runs",
         "File write": "File write",
         "No retained originals.": "No retained originals.",
