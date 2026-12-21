@@ -32,7 +32,24 @@ final class WriteBackController extends Controller {
         });
     }
     #[NoAdminRequired]
-    public function jobs(): JSONResponse { return $this->respond(fn($uid)=>['jobs'=>$this->writer->list($uid,0)]); }
+    public function jobs(): JSONResponse {
+        return $this->respond(function (string $uid): array {
+            $item = $this->request->getParam('itemId');
+            $requestedPage = $this->request->getParam('page', 1);
+            $scope = $this->request->getParam('scope');
+            $page = is_int($requestedPage) || is_string($requestedPage)
+                ? filter_var($requestedPage, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1, 'max_range'=>1000]]) : false;
+            $itemId = is_int($item) || is_string($item)
+                ? filter_var($item, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]) : false;
+            if ($item === null && $scope === 'account') {
+                $itemId = 0;
+            } elseif ($scope !== null) {
+                throw new \InvalidArgumentException('scope');
+            }
+            if ($itemId === false || $page === false) throw new \InvalidArgumentException('scope');
+            return $this->writer->listPage($uid, $itemId, $page);
+        });
+    }
     #[NoAdminRequired]
     public function action(string $id): JSONResponse { return $this->respond(function($uid) use($id) {
         return match($this->request->getParam('action')) {

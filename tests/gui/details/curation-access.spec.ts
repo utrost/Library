@@ -69,3 +69,67 @@ test('curation HTTP endpoints isolate accounts and require mutation CSRF tokens'
     expect((await post(`curation/books/${fixture.bookId}/notes`)).status()).toBe(200)
   } finally { await outsiderContext.close(); await guest.close() }
 })
+
+test('retained originals follow the book and account recovery acts on the named receipt', { tag: '@dedicated-fixture' }, async ({ browser, browserName, page }) => {
+  const fixture = JSON.parse(readFileSync(requiredEnvironment('PW_CURATION_HTTP_FIXTURE'), 'utf8'))
+  expect(fixture.owner).toMatch(/^library-http-owner-/)
+  const receipt = fixture.providerBackups[browserName]
+  const token = await signIn(page, fixture.owner, fixture.password)
+  const jobs = (data: object) => page.request.post('/apps/library/api/writeback/jobs', { data, headers: { requesttoken: token } })
+  expect((await jobs({})).status()).toBe(422)
+  expect((await jobs({ itemId: false })).status()).toBe(422)
+  expect((await jobs({ scope: 'account', itemId: fixture.emptyBookId })).status()).toBe(422)
+  expect((await jobs({ itemId: fixture.emptyBookId, page: 0 })).status()).toBe(422)
+
+  const outsider = await browser.newContext({ baseURL: new URL(page.url()).origin })
+  try {
+    const outsiderToken = await signIn(await outsider.newPage(), fixture.outsider, fixture.password)
+    const outsiderJobs = (data: object) => outsider.request.post('/apps/library/api/writeback/jobs', { data, headers: { requesttoken: outsiderToken } })
+    expect((await outsiderJobs({ itemId: receipt.bookId })).status()).toBe(404)
+    const outsiderHistory = await outsiderJobs({ scope: 'account' })
+    expect(await outsiderHistory.json()).toEqual({ jobs: [], more: false })
+  } finally { await outsider.close() }
+
+  async function bookPanel(id: number) {
+    await page.goto(`/apps/library/?details=${id}&edit=1`)
+    const panel = page.locator('details').filter({ has: page.locator('summary', { hasText: /^Write metadata to EPUB$/ }) })
+    await panel.locator('summary').click()
+    return panel
+  }
+  const own = await bookPanel(fixture.bookId)
+  await expect(own.locator('article')).toHaveCount(1)
+  await expect(own.locator('article')).toContainText('private.epub')
+  await expect(own.getByRole('button', { name: 'Write to EPUB', exact: true })).toBeVisible()
+
+  const empty = await bookPanel(fixture.emptyBookId)
+  await expect(empty.getByText('No retained backups for this book.')).toBeVisible()
+  await expect(empty.locator('article')).toHaveCount(0)
+  await empty.getByRole('link', { name: 'Recent file syncs' }).click()
+  await expect(page.getByRole('heading', { name: 'Recent file syncs' })).toBeVisible()
+  const provider = page.locator('article').filter({ hasText: receipt.name })
+  await expect(provider).toContainText('Google Books')
+  await expect(provider).toContainText('Written to source file')
+  await expect(page.locator('article').filter({ hasText: 'private.epub' })).toBeVisible()
+  await provider.getByRole('button', { name: 'View review' }).click()
+  await expect(page.getByText('Fixture provider publisher', { exact: false })).toBeVisible()
+  const original = await page.request.get((await provider.getByRole('link', { name: 'Download original' }).getAttribute('href'))!)
+  expect(original.status()).toBe(200)
+  expect(createHash('sha256').update(await original.body()).digest('hex')).toBe(fixture.sourceHash)
+
+  for (const [label, action] of [['Restore original', 'restore'], ['Delete backup', 'delete']]) {
+    await provider.getByRole('button', { name: label, exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: label })
+    await expect(dialog).toContainText(receipt.name)
+    const responsePromise = page.waitForResponse(response => response.url().endsWith(`/writeback/${receipt.receiptId}`))
+    await dialog.getByRole('button', { name: label, exact: true }).click()
+    const response = await responsePromise
+    expect(response.status()).toBe(200)
+    expect(response.request().postDataJSON()).toEqual({ action })
+    if (action === 'restore') {
+      await expect(provider).toContainText('Original restored')
+    } else {
+      await expect(provider).toHaveCount(0)
+      await expect(page.locator('article').filter({ hasText: 'private.epub' })).toBeVisible()
+    }
+  }
+})
