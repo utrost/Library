@@ -64,18 +64,21 @@ test('relink a page of moved books in one action', { tag: '@dedicated-fixture' }
 for (const suffix of ['', ' @mobile']) test('shelf decisions stay in place and show date-only comparisons' + suffix, { tag: '@dedicated-fixture' }, async ({ page }) => {
   const box = requiredEnvironment('LIBRARY_LISTS_CONTAINER')
   const user = requiredEnvironment('PW_USER')
-  const { root } = JSON.parse(execFileSync('docker', ['exec', '-u', 'www-data', '-e', 'LIBRARY_DISPOSABLE_FIXTURE=1',
+  const { root, dateOnly, dateAndTitle } = JSON.parse(execFileSync('docker', ['exec', '-u', 'www-data', '-e', 'LIBRARY_DISPOSABLE_FIXTURE=1',
     '-e', 'LIBRARY_FIXTURE_USER=' + user, box, 'php', '/tmp/managed.php', 'browser', 'review-queue'], { encoding: 'utf8' }))
   await login(page)
   await page.goto('/apps/library/shelves/' + root + '/sync?filter=attention')
   const review = page.getByRole('region', { name: 'Sync activity' })
   const books = review.getByRole('article')
-  await expect(books).toHaveCount(8)
+  await expect(books).toHaveCount(9)
+  await expect(review.locator('#library-shelf-book-' + dateOnly)).toHaveCount(0)
+  const titleConflict = review.locator('#library-shelf-book-' + dateAndTitle)
+  await expect(titleConflict.locator('legend')).toHaveText('Title · Values differed when sync was enabled')
   const current = books.nth(4)
   const currentId = await current.getAttribute('id')
   const nextId = await books.nth(5).getAttribute('id')
   const currentDate = current.locator('fieldset').filter({ hasText: 'Publication date' })
-  await expect(currentDate.locator('dd')).toHaveText(['2011-10-08', '2011-10-08'])
+  await expect(currentDate.locator('dd')).toHaveText(['2011-10-08', '2011-10-09'])
   await expect(review).not.toContainText('T22:00:00')
   const comparison = currentDate.locator('dl > div').first()
   const fileLabel = (await comparison.locator('dt').boundingBox())!
@@ -92,7 +95,7 @@ for (const suffix of ['', ' @mobile']) test('shelf decisions stay in place and s
 
   await expect(review.getByRole('status')).toHaveText('Choice queued.')
   await expect(review.locator('#' + currentId)).toHaveCount(0)
-  await expect(books).toHaveCount(7)
+  await expect(books).toHaveCount(8)
   const next = review.locator('#' + nextId).locator('fieldset').first()
   await expect(next).toBeFocused()
   await expect(next).toBeInViewport()
@@ -106,6 +109,6 @@ for (const suffix of ['', ' @mobile']) test('shelf decisions stay in place and s
   })
   await next.getByRole('button', { name: 'Use file value' }).click()
   await expect(next.getByRole('alert')).toHaveText('Could not confirm the choice. Refresh the list before trying again.')
-  await expect(books).toHaveCount(7)
+  await expect(books).toHaveCount(8)
   await expect(page.locator('html')).toHaveAttribute('data-review-continuity', 'same page')
 })

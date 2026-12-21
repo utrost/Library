@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.4-rc.14
+
+- Treat a publication timestamp and the same calendar date as equal in Shelf sync. Clear existing review entries that only differed in date formatting.
+
 ## 0.6.4-rc.13
 
 - Keep the Shelf sync review in place after choosing conflict values. Show publication dates without timestamps and fit more reviews on screen.
