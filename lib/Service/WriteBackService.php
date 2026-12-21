@@ -156,9 +156,32 @@ final class WriteBackService {
         $p=$job['data'];return ['id'=>$job['id'],'status'=>$job['status'],'name'=>$p['name'],'review'=>$p['review'],'confirmUntil'=>$p['confirmUntil'],'reconciliationPending'=>$p['reconciliationPending'] ?? false,'itemId'=>(int)$job['item_id'],'expiresAt'=>(int)$job['expires_at'],'backupUrl'=>$this->urls->linkToRoute('library.write_back.backup',['id'=>$job['id']])];
     }
     public function list(string $uid,int $itemId): array {
-        if ($itemId>0 && !$this->items->findItem($uid,$itemId)) throw new \OutOfBoundsException();
-        $rows=$this->rows('SELECT * FROM *PREFIX*library_writeback_jobs WHERE user_id=? AND sync_run_id IS NULL'.($itemId>0 ? ' AND item_id=?' : '').' ORDER BY created_at DESC LIMIT 5',$itemId>0 ? [$uid,$itemId] : [$uid]);
-        return array_map(function($row) { $row['data']=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);return $this->publicJob($row); },$rows);
+        return $this->listPage($uid, $itemId, 1)['jobs'];
+    }
+
+    public function listPage(string $uid, int $itemId, int $page): array {
+        if ($itemId > 0 && !$this->items->findItem($uid, $itemId)) throw new \OutOfBoundsException();
+        $query = $this->db->getQueryBuilder();
+        $query->select('w.*')->selectAlias('p.provider', 'provider')->from('library_writeback_jobs', 'w')
+            ->leftJoin('w', 'library_provider_files', 'p', $query->expr()->andX(
+                $query->expr()->eq('p.user_id', 'w.user_id'), $query->expr()->eq('p.item_id', 'w.item_id'),
+                $query->expr()->eq('p.id', 'w.id')))
+            ->where($query->expr()->eq('w.user_id', $query->createNamedParameter($uid)))
+            ->andWhere($query->expr()->isNull('w.sync_run_id'));
+        if ($itemId > 0) $query->andWhere($query->expr()->eq('w.item_id', $query->createNamedParameter($itemId)));
+        $result = $query->orderBy('w.created_at', 'DESC')->addOrderBy('w.id', 'DESC')
+            ->setFirstResult(($page - 1) * 5)->setMaxResults(6)->executeQuery();
+        try {
+            $rows = $result->fetchAll();
+        } finally {
+            $result->closeCursor();
+        }
+        $jobs = [];
+        foreach (array_slice($rows, 0, 5) as $row) {
+            $row['data'] = json_decode($row['payload'], true, 32, JSON_THROW_ON_ERROR);
+            $jobs[] = $this->publicJob($row) + ['source' => $row['provider'] ?? (isset($row['data']['review']['ocr']) ? 'ocr' : '')];
+        }
+        return ['jobs'=>$jobs, 'more'=>count($rows) > 5];
     }
     private function digest($stream,int $limit=EpubMetadataWriter::MAX_BYTES): string { if (fseek($stream,0)!==0) throw new \DomainException('storage_not_seekable');$hash=hash_init('sha256');$count=hash_update_stream($hash,$stream,$limit+1);if ($count>$limit || !feof($stream)) throw new \LengthException('file_limit');return hash_final($hash); }
     /** A stopped in-place copy consists of a prefix of the new bytes and the untouched old suffix. */
