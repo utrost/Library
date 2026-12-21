@@ -1,6 +1,10 @@
 OC.L10N.register(
     "library",
     {
+        "Sync settings": "إعدادات المزامنة",
+        "Save sync settings": "حفظ إعدادات المزامنة",
+        "Save disk settings": "حفظ إعدادات القرص",
+        "Sync activity": "نشاط المزامنة",
         "Back to shelf settings": "العودة إلى إعدادات الرف",
         "Back to Library settings": "العودة إلى إعدادات المكتبة",
         "Convention saved.": "تم حفظ قاعدة التسمية.",

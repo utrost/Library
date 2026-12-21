@@ -15,7 +15,7 @@ final class ManagedShelfSync {
         private FilingTransfer $transfer, private FilingJobs $filing, private RootService $roots, private FilingFilename $filenames,private FilingConventions $conventions,private ConventionRollout $rollout) {}
 
     private function policy(string $uid, int $root): array {
-        $p=$this->db->executeQuery('SELECT id,path,enabled,sync_mode,sync_layout,sync_epoch,sync_cursor,sync_plan,filing_rule,filing_generation,filing_cutoff,filing_batch FROM *PREFIX*library_roots WHERE user_id=? AND id=?',[$uid,$root])->fetchAssociative() ?: throw new \OutOfBoundsException('shelf_unavailable');
+        $p=$this->db->executeQuery('SELECT id,path,label,enabled,sync_mode,sync_layout,sync_epoch,sync_cursor,sync_plan,filing_rule,filing_generation,filing_cutoff,filing_batch FROM *PREFIX*library_roots WHERE user_id=? AND id=?',[$uid,$root])->fetchAssociative() ?: throw new \OutOfBoundsException('shelf_unavailable');
         $p['convention']=$p['filing_rule'] ? $this->conventions->effective($uid,$root) : null;
         return $p;
     }

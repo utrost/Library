@@ -1,6 +1,10 @@
 OC.L10N.register(
     "library",
     {
+        "Sync settings": "Synchronisierungseinstellungen",
+        "Save sync settings": "Synchronisierungseinstellungen speichern",
+        "Save disk settings": "Einstellungen für Datenträger speichern",
+        "Sync activity": "Synchronisierungsaktivität",
         "Back to shelf settings": "Zurück zu den Regaleinstellungen",
         "Back to Library settings": "Zurück zu den Bibliothekseinstellungen",
         "Convention saved.": "Benennungsregel gespeichert.",
