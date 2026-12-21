@@ -114,7 +114,7 @@ class ScanJob extends QueuedJob {
                 if ($argument['shelfFull']) $snapshot = $journal->page($userId,'',ScanChangeJournal::PAGE_SIZE,$rootId);
             }
             $result = match (true) {
-                $shelfScheduled && !$argument['shelfFull'] => $this->scanner->scanIncremental($userId,$progress,'',$rootId),
+                $shelfScheduled => $this->scanner->scanScheduledShelf($userId,$rootId,(bool)$argument['shelfFull'],$progress),
                 $retryMetadataErrors => $this->scanner->retryMetadataErrors($userId, $progress),
                 $recheckMissingFiles => $this->scanner->recheckMissingFiles($userId, $progress),
                 $scopeType === 'incremental' => $this->scanner->scanIncremental(
