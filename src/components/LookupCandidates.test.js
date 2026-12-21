@@ -14,8 +14,9 @@ it('retains provider order, marks mismatches and offers one work browser per wor
   expect(browse).toHaveLength(1)
   await browse[0].trigger('click')
   expect(onEditions).toHaveBeenCalledExactlyOnceWith({ workId: 'OL1W', offset: 0 })
-  await wrapper.findAll('button').find(button => button.attributes('aria-label')?.includes('OL2M:')).trigger('click')
-  expect(onChoose).toHaveBeenCalledExactlyOnceWith(props.results[1])
+  const chosen = wrapper.findAll('button').find(button => button.attributes('aria-label')?.includes('OL2M:'))
+  await chosen.trigger('click')
+  expect(onChoose).toHaveBeenCalledExactlyOnceWith(props.results[1], chosen.element)
 })
 
 it('moves keyboard focus to a newly requested edition page and respects page bounds', async () => {

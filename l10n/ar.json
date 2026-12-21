@@ -1966,7 +1966,6 @@
         "Suggested details staged. Review them and save your book changes.": "أُضيفت البيانات المقترحة إلى المسودة. راجع تغييرات الكتاب واحفظها.",
         "Search by": "البحث باستخدام",
         "Search titles and authors": "البحث في العناوين والمؤلفين",
-        "Selected edition": "الطبعة المحددة",
         "Share one of my shelves": "مشاركة أحد رفوفي",
         "Share read-only": "مشاركة للقراءة فقط",
         "Shared books": "كتب مشتركة",
@@ -1974,7 +1973,6 @@
         "Shared libraries": "مكتبات مشتركة",
         "Shared read-only by": "مشاركة للقراءة فقط من",
         "Shared with me": "تمت مشاركتها معي",
-        "Stage selected details": "إضافة البيانات المحددة إلى المسودة",
         "The Files share could not be removed. The shelf was left unchanged. Retry removing access from Shared libraries.": "تعذّرت إزالة مشاركة الملفات، وبقي الرف دون تغيير. أعد محاولة إزالة الوصول من «المكتبات المشتركة».",
         "Another Library shelf already uses that folder. No sharing changes were made.": "يستخدم رف آخر في المكتبة هذا المجلد بالفعل. لم تُجرَ أي تغييرات على المشاركة.",
         "This edition has no different supported details to suggest.": "لا تحتوي هذه الطبعة على بيانات مدعومة مختلفة لاقتراحها.",
@@ -2498,7 +2496,10 @@
         "Enlarge cover for {title}": "تكبير غلاف {title}",
         "Fit to screen": "ملاءمة الشاشة",
         "Loading cover…": "جارٍ تحميل الغلاف…",
-        "Paste cover": "لصق الغلاف"
+        "Paste cover": "لصق الغلاف",
+        "Save to catalogue": "حفظ في الفهرس",
+        "Save and write to file": "حفظ وكتابة في الملف",
+        "Edit before saving": "تعديل قبل الحفظ"
     },
     "pluralForm": "nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5);"
 }

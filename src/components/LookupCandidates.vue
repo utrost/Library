@@ -85,7 +85,7 @@ function browse(workId, offset = 0) { requestedFocus = candidateRoot.value?.cont
         </details>
         <div class="library-lookup-candidate-actions">
           <a :href="candidate.url" target="_blank" rel="noopener noreferrer">{{ t('library', 'Provider source') }}</a>
-          <button type="button" class="button secondary" :disabled="disabled" :aria-label="`${compareLabel || t('library', 'Review this edition')} ${candidate.editionId}: ${candidate.title}`" @click="emit('choose', candidate)">{{ compareLabel || t('library', 'Review this edition') }}</button>
+          <button type="button" class="button secondary" :disabled="disabled" :aria-label="`${compareLabel || t('library', 'Review this edition')} ${candidate.editionId}: ${candidate.title}`" @click="emit('choose', candidate, $event.currentTarget)">{{ compareLabel || t('library', 'Review this edition') }}</button>
           <button v-if="candidate.workId && !results.slice(0, index).some(row => row.workId === candidate.workId)" type="button" class="button secondary" :disabled="disabled" :aria-label="`${t('library', 'Other editions')}: ${candidate.title}`" @click="browse(candidate.workId)">{{ t('library', 'Other editions') }}</button>
         </div>
         <p v-if="comparisonError?.candidate === candidate" role="alert" class="library-lookup-compare-error">{{ comparisonError.message }}</p>
@@ -107,7 +107,7 @@ function browse(workId, offset = 0) { requestedFocus = candidateRoot.value?.cont
           </details>
           <div class="library-lookup-candidate-actions">
             <a :href="candidate.url" target="_blank" rel="noopener noreferrer">{{ t('library', 'Provider source') }}</a>
-            <button type="button" class="button secondary" :disabled="disabled" :aria-label="`${compareLabel || t('library', 'Review this edition')} ${candidate.editionId}: ${candidate.title}`" @click="emit('choose', candidate)">{{ compareLabel || t('library', 'Review this edition') }}</button>
+            <button type="button" class="button secondary" :disabled="disabled" :aria-label="`${compareLabel || t('library', 'Review this edition')} ${candidate.editionId}: ${candidate.title}`" @click="emit('choose', candidate, $event.currentTarget)">{{ compareLabel || t('library', 'Review this edition') }}</button>
           </div>
           <p v-if="comparisonError?.candidate === candidate" role="alert" class="library-lookup-compare-error">{{ comparisonError.message }}</p>
         </li>

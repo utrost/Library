@@ -17,6 +17,7 @@ const emit = defineEmits(['close'])
 const headingId = 'library-quick-view-lookup-heading'
 const { writeFiles, resetWriteChoice } = useFileWriteChoice()
 const element = ref(null)
+const lookupPanel = ref(null)
 const context = ref(null)
 const error = ref('')
 const feedback = ref('')
@@ -38,7 +39,7 @@ async function loadContext() {
   error.value = ''
   try {
     context.value = await read('/details-context', { signal: contextRequest.signal })
-    if (context.value?.shelfSync) writeFiles.value = context.value.shelfSync.mode === 'two-way'
+    if (context.value?.shelfSync) resetWriteChoice(context.value.shelfSync.mode === 'two-way')
     const restoreFocus = element.value?.contains(document.activeElement)
     await nextTick()
     if (restoreFocus) element.value?.querySelector('#' + headingId)?.focus()
@@ -65,12 +66,13 @@ async function reloadItem(item = props.item) {
   }
 }
 
-async function save(fields, approval) {
+async function save(fields, approval, write) {
   if (busy.value || needsReload.value) return
   const item = props.item
   const draft = metadataDraftForItem(item)
   applyLookupFields(draft, fields, Boolean(approval.comicVineToken))
-  const body = metadataSaveBody({ requestToken: props.requestToken, item, draft, original: currentDraft.value, approval, writeFiles: writeFiles.value })
+  const body = metadataSaveBody({ requestToken: props.requestToken, item, draft, original: currentDraft.value, approval, writeFiles: write ?? writeFiles.value })
+  if (write === undefined) body.set('inheritShelf', '1')
   busy.value = true
   error.value = ''
   feedback.value = ''
@@ -78,10 +80,12 @@ async function save(fields, approval) {
     const response = await fetch(item.updateUrl, { method: 'POST', credentials: 'same-origin', body })
     const result = await response.json()
     if (!response.ok || !result.saved) throw new Error(result.error || t('library', 'Metadata was not saved.'))
-    resetWriteChoice()
     refileSelection.value = metadataFilingSelection(item, draft)
     await reloadItem(item)
-    if (!needsReload.value) feedback.value = result.fileSyncStatus ? fileSaveFeedback(result.fileSyncStatus) : t('library', 'Book details saved')
+    if (!needsReload.value) {
+      lookupPanel.value?.clearComparison()
+      feedback.value = result.fileSyncStatus ? fileSaveFeedback(result.fileSyncStatus) : t('library', 'Book details saved')
+    }
   } catch (cause) {
     error.value = cause.message || t('library', 'Metadata was not saved.')
   } finally {
@@ -103,24 +107,27 @@ async function retryItem() {
 
 <template>
   <div id="library-quick-view-lookup" ref="element" class="library-quick-view-lookup" @keydown.esc.stop="emit('close')">
-    <MetadataLookup v-model:write-files="writeFiles" v-if="context" :heading-id="headingId" :comic-vine="context.comicVine" :options="context.lookupOptions"
+    <MetadataLookup v-if="context" ref="lookupPanel" :heading-id="headingId" :comic-vine="context.comicVine" :options="context.lookupOptions"
       :item="item" :draft="currentDraft" :base-url="baseUrl" :request-token="requestToken"
-      :disabled="busy || needsReload" :can-save="true" :allow-stage="false" @stage="save" @close="emit('close')" />
+      :disabled="busy || needsReload" :can-save="true" :allow-stage="false" :prefer-file="writeFiles" @save="save" @close="emit('close')">
+      <template #notice>
+        <p v-if="error" ref="feedbackElement" role="alert" tabindex="-1">{{ error }}</p>
+        <p v-else-if="busy" role="status">{{ t('library', 'Saving…') }}</p>
+        <p v-else-if="feedback" ref="feedbackElement" role="status" tabindex="-1">{{ feedback }}</p>
+        <button v-if="needsReload" type="button" :disabled="busy" @click="retryItem">{{ t('library', 'Retry') }}</button>
+        <RefileAuthorChange v-if="refileSelection" :selection="refileSelection" :request-token="requestToken" :disabled="busy || needsReload" />
+      </template>
+    </MetadataLookup>
     <template v-else>
       <h2 :id="headingId" tabindex="-1">{{ t('library', 'Find book details') }}</h2>
-      <p v-if="!error" role="status">{{ t('library', 'Loading publication details…') }}</p>
-      <button v-else type="button" @click="loadContext">{{ t('library', 'Retry') }}</button>
+      <p v-if="error" role="alert">{{ error }}</p>
+      <p v-else role="status">{{ t('library', 'Loading publication details…') }}</p>
+      <button v-if="error" type="button" @click="loadContext">{{ t('library', 'Retry') }}</button>
       <button type="button" @click="emit('close')">{{ t('library', 'Close') }}</button>
     </template>
-    <RefileAuthorChange v-if="refileSelection" :selection="refileSelection" :request-token="requestToken" :disabled="busy || needsReload" />
-    <p v-if="error" role="alert">{{ error }}</p>
-    <p v-else-if="busy" role="status">{{ t('library', 'Saving…') }}</p>
-    <p v-else-if="feedback" ref="feedbackElement" role="status" tabindex="-1">{{ feedback }}</p>
-    <button v-if="needsReload" type="button" :disabled="busy" @click="retryItem">{{ t('library', 'Retry') }}</button>
   </div>
 </template>
 
 <style scoped>
 .library-quick-view-lookup { min-inline-size: 0; overflow-wrap: anywhere; }
-.library-quick-view-lookup :deep(.library-metadata-lookup-field) { grid-template-columns: minmax(0, 1fr); }
 </style>

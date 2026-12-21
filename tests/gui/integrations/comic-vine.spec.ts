@@ -70,7 +70,7 @@ test('Compare an owned comic with a selected Comic Vine run', async ({ page }) =
   await expect(issueThumbnail).toHaveAttribute('src', 'https://static.comicvine.com/a/uploads/scale_avatar/1/1/cover-61.png')
   await issueThumbnail.scrollIntoViewIfNeeded()
   await expect.poll(() => issueThumbnail.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
-  await expect(panel.getByRole('button', { name: 'Stage selected details' })).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Edit before saving' })).toBeVisible()
   await provider.selectOption('openlibrary')
   await provider.selectOption('comicvine')
   await expect(table).toHaveCount(0)
@@ -140,7 +140,7 @@ test('Review and save selected Comic Vine metadata @comic-vine-apply', async ({ 
     }
   }
   await chooseFields()
-  const stage = panel.getByRole('button', { name: 'Stage selected details' })
+  const stage = panel.getByRole('button', { name: 'Edit before saving' })
   await stage.click()
   const editor = page.locator('#library-full-details-metadata-form')
   await expect(editor.getByRole('textbox', { name: 'Description' })).toHaveValue(/A reviewed & readable synopsis/)
@@ -154,8 +154,8 @@ test('Review and save selected Comic Vine metadata @comic-vine-apply', async ({ 
     const trigger = page.getByRole('button', { name: 'Find book details', exact: true })
     if ((await trigger.getAttribute('aria-expanded')) === 'false') await trigger.click()
     await chooseFields()
-    await expect(panel.getByRole('button', { name: 'Save selected details' })).toHaveCount(0)
-    await panel.getByRole('button', { name: 'Stage selected details' }).click()
+    await expect(panel.getByRole('button', { name: 'Save selected details' })).toBeEnabled()
+    await panel.getByRole('button', { name: 'Edit before saving' }).click()
     const fileChange = page.getByRole('checkbox', { name: 'Also update the folder and filename' })
     await expect(fileChange).not.toBeChecked()
     await fileChange.check()

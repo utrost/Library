@@ -9,6 +9,8 @@ async function journey(page, testInfo) {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message))
   await login(page)
   const base = `/apps/library/items/${fixture.itemId}`
+  const read = async () => (await (await page.request.get(`${base}/sidebar`)).json()).item
+  const original = await read()
   let searches = 0
   // Synthetic provider search; the prepared server approval and Save/Undo endpoints are real.
   await page.route(`**${base}/metadata-lookup`, route => {
@@ -29,16 +31,40 @@ async function journey(page, testInfo) {
   await lookup.getByRole('link', { name: 'View source at Library of Congress' }).scrollIntoViewIfNeeded()
   await page.screenshot({ path: testInfo.outputPath('loc-comparison.png') })
   await expect(lookup.getByRole('checkbox', { name: 'Publisher', exact: true })).toBeChecked()
+  await expect(lookup.getByRole('button', { name: 'Compare edition 2025000001: LOC fixture book' })).toBeHidden()
+  await lookup.getByRole('button', { name: 'Back to results', exact: true }).click()
+  const comparisonButton = lookup.getByRole('button', { name: /Compare edition 2025000001/ })
+  await expect(comparisonButton).toBeFocused()
+  await comparisonButton.click()
+  expect(searches).toBe(1)
   await page.getByRole('button', { name: 'Edit details', exact: true }).click()
   await page.getByRole('textbox', { name: 'Title', exact: true }).fill('Unrelated draft title')
-  await expect(lookup.getByRole('button', { name: 'Save selected details', exact: true })).toHaveCount(0)
-  await lookup.getByRole('button', { name: 'Stage selected details' }).click()
+  await expect(lookup.getByRole('button', { name: /^(Save to catalogue|Save selected details)$/ })).toHaveCount(0)
+  await lookup.getByRole('button', { name: 'Edit before saving' }).click()
   await page.getByRole('button', { name: 'Discard changes', exact: true }).click()
-  await expect.poll(async () => (await (await page.request.get(`${base}/sidebar`)).json()).item.publisher).toBe('')
+  await expect.poll(async () => (await read()).publisher).toBe('')
+  await page.getByRole('button', { name: 'View details', exact: true }).click()
+  const detailsUrl = page.url()
   await lookup.getByRole('checkbox', { name: 'Publisher', exact: true }).check()
-  await lookup.getByRole('button', { name: 'Save selected details', exact: true }).click()
-  await expect(page.getByText('Book details saved', { exact: true })).toBeVisible()
-  expect((await (await page.request.get(`${base}/sidebar`)).json()).item.fieldSources.publisher).toBe('provider:loc')
+  await lookup.getByRole('checkbox', { name: 'Title', exact: true }).check()
+  const writeFile = testInfo.project.name === 'mobile-chromium'
+  const response = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith(original.updateUrl))
+  await lookup.getByRole('button', { name: writeFile ? 'Save and write to file' : 'Save to catalogue', exact: true }).click()
+  const saved = await response
+  expect(saved.ok()).toBe(true)
+  expect(saved.request().postData()).toContain(`name="queueFileSync"\r\n\r\n${writeFile ? '1' : '0'}\r\n`)
+  await expect(lookup.getByRole('status').filter({ hasText: /^Book details saved/ })).toBeFocused()
+  await expect(page).toHaveURL(detailsUrl)
+  await expect(page.getByRole('button', { name: 'Save book details', exact: true })).toHaveCount(0)
+  const after = await read()
+  expect(after.fieldSources.publisher).toBe('provider:loc')
+  expect(after.title).toBe('LoC reviewed title')
+  expect(after.cachedPath).toBe(original.cachedPath)
+  await expect(lookup.getByRole('button', { name: 'Rename file in current folder', exact: true })).toBeVisible()
+  if (writeFile) {
+    expect((await saved.json()).fileSyncStatus).toBe('queued')
+    await expect(lookup.getByText('Book details saved. The file update is queued.', { exact: true })).toBeVisible()
+  }
   const activity = page.locator('details').filter({ has: page.locator(':scope > summary', { hasText: /^Change history$/ }) })
   await activity.locator(':scope > summary').click()
   const history = activity.locator('details').filter({ has: page.locator(':scope > summary', { hasText: /^Lookup change history$/ }) })
