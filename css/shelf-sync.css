@@ -4,7 +4,85 @@
 .library-sync-page section { border-block-start:1px solid var(--color-border); padding-block:.75rem; }
 .library-sync-page dl { display:grid; grid-template-columns:max-content auto; gap:.25rem 1rem; }
 .library-sync-page fieldset { min-width:0; border:1px solid var(--color-border); padding:.75rem; border-radius:var(--border-radius-large); }
-#library-convention-editor { display:grid; align-items:start; }
-#library-convention-editor > div { display:flex; flex-wrap:wrap; gap:.75rem; }
-#library-convention-editor label, #library-convention-editor input, #library-convention-editor select, .library-sync-page select { max-width:100%; min-width:0; }
-#library-convention-editor button { justify-self:start; }
+.library-sync-page select { max-inline-size: 100%; }
+
+.library-convention-heading {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .75rem 1rem;
+    align-items: baseline;
+    margin-block-end: 1rem;
+}
+.library-convention-heading h1 { margin: 0; }
+.library-convention-chooser {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+    gap: 0 1rem;
+}
+.library-convention-chooser form label { flex: 1 1 11rem; min-inline-size: 0; }
+#library-convention-editor {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .9rem;
+    align-items: start;
+}
+.library-conventions :is(input, select) {
+    box-sizing: border-box;
+    inline-size: 100%;
+    max-inline-size: 100%;
+    min-inline-size: 0;
+}
+.library-conventions [hidden] { display: none; }
+#library-convention-editor > label { max-inline-size: 32rem; }
+.library-convention-template {
+    display: grid;
+    gap: .6rem;
+    margin: 0;
+}
+.library-convention-template legend { font-weight: 600; }
+.library-convention-template input {
+    font-family: var(--font-face-monospace, monospace);
+    text-align: left;
+}
+.library-convention-actions {
+    display: flex;
+    align-items: end;
+    flex-wrap: wrap;
+    gap: .5rem .75rem;
+}
+.library-conventions :is(a.button, button) {
+    max-inline-size: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.library-convention-actions label {
+    max-inline-size: 100%;
+    inline-size: 16rem;
+}
+.library-convention-options, .library-convention-example {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+    align-items: start;
+    gap: .75rem 1rem;
+}
+.library-convention-example {
+    padding: .8rem;
+    border-radius: var(--border-radius-large);
+    background-color: var(--color-background-hover);
+}
+.library-convention-example dl {
+    grid-template-columns: minmax(0, 1fr);
+    margin: 0;
+}
+.library-convention-example dt { font-weight: 600; }
+.library-convention-example dd {
+    min-inline-size: 0;
+    margin: 0;
+    padding-block-end: .25rem;
+}
+.library-convention-preferences label {
+    display: inline-grid;
+    inline-size: min(100%, 17rem);
+    padding-inline-end: .5rem;
+    box-sizing: border-box;
+}

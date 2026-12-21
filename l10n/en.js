@@ -1,6 +1,15 @@
 OC.L10N.register(
     "library",
     {
+        "Back to shelf settings": "Back to shelf settings",
+        "Back to Library settings": "Back to Library settings",
+        "Convention saved.": "Convention saved.",
+        "Open a convention": "Open a convention",
+        "Start from a preset": "Start from a preset",
+        "Example folder": "Example folder",
+        "Example filename": "Example filename",
+        "Shelf root": "Shelf root",
+        "Edit convention": "Edit convention",
         "Compare the companion OPF for subject changes.": "Compare the companion OPF for subject changes.",
         "Compare the publication and any eligible companion OPF.": "Compare the publication and any eligible companion OPF.",
         "Current file path": "Current file path",
