@@ -75,7 +75,7 @@ The [Nextcloud database XSD](https://apps.nextcloud.com/schema/apps/database.xsd
 | `library_dup_terms` | 3 | 2 | Candidate terms for bounded browsing lookups. |
 | `library_dup_hints` | 6 | 2 | Pair hints and decisions for catalogue/detail suggestions. |
 | `library_scan_schedule` | 7 | 2 | Automatic scan interval, full checkpoint, scanner/root revisions and last job. |
-| `library_scan_changes` | 6 | 2 | Coalesced owner-scoped file and directory events with generations. |
+| `library_scan_changes` | 6 | 2 | File and directory events coalesced by owner, shelf and target, with a generation for acknowledgement. |
 | `library_thumbnail_users` | 1 | 1 | Thumbnail-cache owners, retained after root removal. |
 
 ## Compatibility and retained columns
@@ -182,6 +182,10 @@ Migration `Version000603Date20261220080000` adds the metadata policy, filing rul
 `library_shelf_sync` has one record per catalogue item. The owner, effective root and policy generation scope every operation. Evidence holds separate normalized catalogue and file observations per field, unresolved candidates, revision-bound decisions, source identity, a pending write or filing operation and custom-location state. The due-time index drives background reconciliation. The shelf/status index supports the owner queue. Verified writes, catalogue imports, completed moves and the last successful reconciliation are recorded independently. Sync observations are discarded when an item is permanently removed.
 
 In 0.6.3, managed sync records a full SHA-256 digest for eligible sources up to 2 GiB. The digest, ETag and local revision are in the existing evidence JSON. A successful relink updates the original file-index row and the list entries’ file ID while retaining the Library item ID. The direct-disk root list (`direct_disk_root_ids`) and last successful refresh time (`disk_refresh_<root ID>`) are Library app configuration values. These additions reuse the existing schema. [Relink eligibility and limits](managed-shelves.md#recover-a-missing-book-after-an-external-move)
+
+### Per-shelf scan schedules in rc.9
+
+Migration `Version000604Date20261221100000` adds a nullable `scan_interval` and per-shelf due time, job ID and full-scan checkpoint to `library_roots`. Existing shelves inherit the personal schedule. In `library_scan_changes`, pre-upgrade entries start with `root_id = 0`. Before a selective scan, the worker copies a bounded page of those events to the relevant shelves and acknowledges the old generations in the same transaction. [Scheduling and journal lifecycle](library-processes.md#1-register-a-shelf-and-schedule-work)
 
 ### Shelf filing conventions
 
