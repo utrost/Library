@@ -115,8 +115,8 @@ $current=$svc->get($uid,$job['id'])['rows'][0];
 $selected=$svc->review($uid,$job['id'],$book,'select',['fields'=>['publisher'],'reviewVersion'=>$current['reviewVersion']])['rows'][0];
 $done=$svc->applySelected($uid,$job['id'],[['id'=>$book,'reviewVersion'=>$selected['reviewVersion']]],true);
 $runs=Server::get(\OCA\Library\Service\FileSyncRuns::class);
-$run=$done['job']['rows'][0]['receipt']['syncRun'];
-check($runs->detail($uid,$run,1)['counts']===['pending'=>1],'bulk exposes pending file sync');
+$run=$done['job']['rows'][0]['syncRun'];
+check(!isset($done['job']['rows'][0]['receipt']) && $runs->detail($uid,$run,1)['counts']===['pending'=>1],'bulk exposes pending file sync without an Undo receipt');
 $item=$items->findItem($uid,$book);
 $items->updateItem($uid,$book,['publisher'=>'Later manual edit'],$item['metadataRevision']);
 $calls=$client->calls;
@@ -154,7 +154,7 @@ unset($row);
 $db->executeStatement("UPDATE *PREFIX*library_lookup_jobs SET status='review',payload=? WHERE id=?",[json_encode($payload),$job['id']]);
 $group=bin2hex(random_bytes(16));
 $first=$svc->applySelected($uid,$job['id'],array_slice($selection,0,3),true,$group);
-$sync=$first['job']['rows'][0]['receipt']['syncRun'];
+$sync=$first['job']['rows'][0]['syncRun'];
 $finish=static function(string $phase) use($runs,$uid,$sync): array {
     for ($step=0;$step<40;$step++) {
         $state=$runs->detail($uid,$sync,1);
@@ -178,9 +178,9 @@ for ($i=0;$i<6;$i++) check($svc->advance(),'provider approval worker');
 check($client->calls===$callsBeforeApproval,'approved rows never repeat provider lookup');
 $second=['job'=>$svc->get($uid,$job['id'])];
 check($second['job']['rows'][9]['applyError']==='stale_book' && !isset($second['job']['rows'][9]['receipt']),'stale provider approval isolated');
-check($second['job']['rows'][7]['receipt']['syncRun']===$sync,'same run across chunks');
+check($second['job']['rows'][7]['syncRun']===$sync,'same run across chunks');
 $only=$svc->applySelected($uid,$job['id'],[$selection[8]],false);
-check(!isset($only['job']['rows'][8]['receipt']['syncRun']),'catalogue-only book has no file intent');
+check(!isset($only['job']['rows'][8]['syncRun']),'catalogue-only book has no file intent');
 $source=$home->getById($payload['rows'][7]['file']['id'])[0];
 $source->putContent($originals[$batchIds[7]]."\n% later edit\n");
 $expectedChanged=$source->getContent();
@@ -195,13 +195,16 @@ foreach (array_slice($payload['rows'],0,7) as $i=>$row) {
 check($source->getContent()===$expectedChanged && $sidecar->getContent()==='<package><metadata/></package>','changed source and sidecar preserved');
 check($home->getById($payload['rows'][8]['file']['id'])[0]->getContent()===$originals[$batchIds[8]],'catalogue-only file untouched');
 try { $runs->detail('another-user',$sync,1); throw new LogicException('run visible across owners'); } catch (OutOfBoundsException) {}
-// A subsequent approved receipt with the same fields and provider evidence needs no backup.
+// A repeat of the same approved file values needs no backup.
 $repeatGroup=bin2hex(random_bytes(16));
-foreach (array_slice($first['job']['rows'],0,2) as $row) {
+foreach (array_slice($payload['rows'],0,2) as $row) {
     $row['file']=Server::get(InferenceBatchService::class)->snapshot($uid,$row['id'])['file'];
-    $row['receipt']['afterRevision']=$items->findItem($uid,$row['id'])['metadataRevision'];
+    $item=$items->findItem($uid,$row['id']);
+    $field=$row['selected'][0];
+    $approved=['provider'=>'loc','editionId'=>$row['editionId'],'url'=>$row['edition']['url'],
+        'after'=>[$field=>$item[$field]],'afterRevision'=>$item['metadataRevision']];
     $db->beginTransaction();
-    $repeat=$runs->queueProviderWrite($uid,$job['id'],$repeatGroup,$row);
+    $repeat=$runs->queueProviderWrite($uid,$job['id'],$repeatGroup,['receipt'=>$approved]+$row);
     $db->commit();
 }
 for ($step=0;$step<3;$step++) $runs->advance($uid,$repeat);

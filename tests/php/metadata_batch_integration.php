@@ -18,6 +18,21 @@ function review(MetadataBatchService $service,string $uid,string $jobId,int $ite
     $row=array_values(array_filter($rows,static fn($row)=>$row['id']===$itemId))[0];
     return $service->review($uid,$jobId,$itemId,$action,$data+['reviewVersion'=>$row['reviewVersion']]);
 }
+// Simulate a lookup created before new runs stopped retaining Undo receipts.
+function legacyLookup(MetadataBatchService $service, string $method, string $uid, mixed ...$arguments): array {
+    $result = $service->$method($uid, ...$arguments);
+    $id = $result['lookup']['jobId'] ?? $result['id'];
+    $db = \OCP\Server::get(IDBConnection::class);
+    $stored = $db->executeQuery('SELECT payload FROM *PREFIX*library_lookup_jobs WHERE user_id=? AND id=?', [$uid, $id]);
+    $payload = json_decode($stored->fetchOne(), true, 64, JSON_THROW_ON_ERROR);
+    $stored->closeCursor();
+    unset($payload['retainUndo']);
+    $db->executeStatement('UPDATE *PREFIX*library_lookup_jobs SET payload=? WHERE user_id=? AND id=?',
+        [json_encode($payload, JSON_THROW_ON_ERROR), $uid, $id]);
+    if (isset($result['lookup'])) $result['lookup']['retainUndo'] = true;
+    elseif (isset($result['retainUndo'])) $result['retainUndo'] = true;
+    return $result;
+}
 $db=\OC::$server->get(IDBConnection::class); $config=\OC::$server->get(IConfig::class);
 $migration=new \OCA\Library\Migration\Version000400Date20261107120000();
 $schema=new \OC\DB\SchemaWrapper(\OC::$server->get(\OC\DB\Connection::class),new \Doctrine\DBAL\Schema\Schema());
@@ -90,22 +105,22 @@ foreach ($ids as $id) {
     $cache->set(hash('sha256',$uid."\0".json_encode($query,JSON_THROW_ON_ERROR)),[['editionId'=>'OL1M','title'=>'Synthetic edition','authors'=>['Example Writer'],'publisher'=>'Example Press','year'=>'2025','isbn'=>['9780306406157'],'languages'=>['en'],'url'=>'https://openlibrary.org/books/OL1M','match'=>'title_author']]);
 }
 $cache->set(hash('sha256',$uid."\0edition\0OL1M"),['editionId'=>'OL1M','fields'=>['publisher'=>'Example Press','description'=>'Synthetic description'],'isbn'=>['9780306406157'],'url'=>'https://openlibrary.org/books/OL1M']);
-rejects(InvalidArgumentException::class,fn()=>$service->create($uid,array_fill(0,51,$ids[0]),'openlibrary',['publisher'],'missing'));
-rejects(InvalidArgumentException::class,fn()=>$service->create($uid,[$ids[0],$ids[0]],'openlibrary',['publisher'],'missing'));
-rejects(InvalidArgumentException::class,fn()=>$service->create($uid,[],'openlibrary',['publisher'],'missing'));
-rejects(InvalidArgumentException::class,fn()=>$service->create($uid,[$ids[0]],'openlibrary',['ggkey'],'missing'));
-rejects(InvalidArgumentException::class,fn()=>$service->create($uid,[$ids[0]],'dnb',['cover'],'missing'));
+rejects(InvalidArgumentException::class,fn()=>legacyLookup($service,'create',$uid,array_fill(0,51,$ids[0]),'openlibrary',['publisher'],'missing'));
+rejects(InvalidArgumentException::class,fn()=>legacyLookup($service,'create',$uid,[$ids[0],$ids[0]],'openlibrary',['publisher'],'missing'));
+rejects(InvalidArgumentException::class,fn()=>legacyLookup($service,'create',$uid,[],'openlibrary',['publisher'],'missing'));
+rejects(InvalidArgumentException::class,fn()=>legacyLookup($service,'create',$uid,[$ids[0]],'openlibrary',['ggkey'],'missing'));
+rejects(InvalidArgumentException::class,fn()=>legacyLookup($service,'create',$uid,[$ids[0]],'dnb',['cover'],'missing'));
 check(!in_array('cover',$service->options($uid)['fieldsByProvider']['dnb'],true),'provider capabilities exclude unavailable covers');
 $config->setAppValue('library','google_books_lookup_enabled','yes');
 \OCP\Server::get(\OCA\Library\Service\PersonalProviderKeys::class)->change('google-books',$uid,'',true);
 check(($service->options($uid)['unavailable']['googlebooks'] ?? '')==='key_missing','missing Google key has an explicit setup state');
-rejects(OutOfBoundsException::class,fn()=>$service->create($uid,[2147483647],'openlibrary',['publisher'],'missing'));
+rejects(OutOfBoundsException::class,fn()=>legacyLookup($service,'create',$uid,[2147483647],'openlibrary',['publisher'],'missing'));
 rejects(OutOfBoundsException::class,fn()=>$service->create('library-outsider',[$ids[0]],'openlibrary',['publisher'],'missing'));
 $requestId=bin2hex(random_bytes(16));
-$start=microtime(true); $job=$service->create($uid,$ids,'openlibrary',['publisher','description','isbn'],'missing',$requestId);
+$start=microtime(true); $job=legacyLookup($service,'create',$uid,$ids,'openlibrary',['publisher','description','isbn'],'missing',$requestId);
 $createMs=round((microtime(true)-$start)*1000,1);
 check(count($job['rows'])===50,'bounded selected snapshot');
-check($service->create($uid,$ids,'openlibrary',['publisher','description','isbn'],'missing',$requestId)['id']===$job['id'],'lost create response does not duplicate run');
+check(legacyLookup($service,'create',$uid,$ids,'openlibrary',['publisher','description','isbn'],'missing',$requestId)['id']===$job['id'],'lost create response does not duplicate run');
 rejects(OutOfBoundsException::class,fn()=>$service->get('library-outsider',$job['id']));
 $service->control($uid,$job['id'],'pause'); check(!$service->advance(),'pause prevents new requests');
 $service->control($uid,$job['id'],'resume');
@@ -181,7 +196,7 @@ check($service->get($uid,$job['id'])['rows'][3]['status']==='skipped','skip pers
 $service->control($uid,$job['id'],'cancel'); check(!$service->advance(),'cancel stops new work');
 
 // Transaction rollback protects metadata when receipt persistence fails.
-$job2=$service->create($uid,[$ids[4]],'openlibrary',['publisher'],'missing'); $service->advance();
+$job2=legacyLookup($service,'create',$uid,[$ids[4]],'openlibrary',['publisher'],'missing'); $service->advance();
 review($service,$uid,$job2['id'],$ids[4],'choose',['editionId'=>'OL1M']); $service->advance();
 review($service,$uid,$job2['id'],$ids[4],'select',['fields'=>['publisher']]);
 // Force a receipt-write failure and require the nested metadata writer to roll back too.
@@ -218,7 +233,7 @@ foreach ($result->fetchAll() as $row) {
 $result->closeCursor();
 check(count($mutationIds) === 4, 'identical editions index as independent source files');
 $mutationSelection = [$mutationIds['replaced'], $mutationIds['deleted'], $mutationIds['unchanged']];
-$mutationJob = $service->create($uid, $mutationSelection, 'openlibrary', ['publisher'], 'missing');
+$mutationJob = legacyLookup($service,'create',$uid, $mutationSelection, 'openlibrary', ['publisher'], 'missing');
 foreach ($mutationSelection as $_) {
     check($service->advance(), 'file identity fixture searches selected edition');
 }
@@ -255,7 +270,7 @@ $rootService->deleteRoot($uid, $mutationRoot['id']);
 $mutationFolder->delete();
 
 // Retry limits, stale worker recovery and decisions made during provider I/O.
-$retry=$service->create($uid,[$ids[9]],'openlibrary',['publisher'],'missing');
+$retry=legacyLookup($service,'create',$uid,[$ids[9]],'openlibrary',['publisher'],'missing');
 $cache->failure='rate_limited';
 for ($attempt=1;$attempt<=4;$attempt++) {
     check($service->advance(),'retry attempt');
@@ -270,20 +285,20 @@ for ($attempt=1;$attempt<=4;$attempt++) {
 }
 check($current['rows'][0]['status']==='failed','finite retry exhaustion');
 $cache->failure=null; $service->control($uid,$retry['id'],'delete');
-$crashed=$service->create($uid,[$ids[10]],'openlibrary',['publisher'],'missing');
+$crashed=legacyLookup($service,'create',$uid,[$ids[10]],'openlibrary',['publisher'],'missing');
 $r=$db->executeQuery('SELECT payload FROM *PREFIX*library_lookup_jobs WHERE id=?',[$crashed['id']]); $payload=json_decode($r->fetchOne(),true); $r->closeCursor();
 $payload['rows'][0]['status']='working'; $payload['rows'][0]['attempts']=1;
 $db->executeStatement('UPDATE *PREFIX*library_lookup_jobs SET payload=?,lease_until=?,lease_token=? WHERE id=?',[json_encode($payload),time()-1,str_repeat('a',32),$crashed['id']]);
 check($service->advance(),'reclaimed crashed worker');
 check($service->get($uid,$crashed['id'])['rows'][0]['status']==='matches','recovery stores one logical result');
 $service->control($uid,$crashed['id'],'delete');
-$cancel=$service->create($uid,[$ids[11],$ids[12]],'openlibrary',['publisher'],'missing');
+$cancel=legacyLookup($service,'create',$uid,[$ids[11],$ids[12]],'openlibrary',['publisher'],'missing');
 $cache->duringRequest=fn()=>$service->control($uid,$cancel['id'],'cancel');
 $service->advance(); $cancelled=$service->get($uid,$cancel['id']);
 check($cancelled['status']==='cancelled' && $cancelled['rows'][0]['status']==='matches' && $cancelled['rows'][1]['status']==='cancelled','in-flight result retained, queued work cancelled');
 check(!$service->advance(),'cancel prevents subsequent work');
 $service->control($uid,$cancel['id'],'delete');
-$skip=$service->create($uid,[$ids[13]],'openlibrary',['publisher'],'missing');
+$skip=legacyLookup($service,'create',$uid,[$ids[13]],'openlibrary',['publisher'],'missing');
 $cache->duringRequest=fn()=>review($service,$uid,$skip['id'],$ids[13],'skip',[]);
 $service->advance(); check($service->get($uid,$skip['id'])['rows'][0]['status']==='skipped','in-flight result cannot overwrite skip');
 $service->control($uid,$skip['id'],'delete');
@@ -292,7 +307,7 @@ $service->control($uid,$skip['id'],'delete');
 $googleKey='DisposableFixtureKey'; \OCP\Server::get(\OCA\Library\Service\PersonalProviderKeys::class)->change('google-books',$uid,$googleKey,false);
 $google=new GoogleBooksLookupService(\OC::$server->get(IClientService::class),$caches,$db,$config,\OCP\Server::get(\OCA\Library\Service\PersonalProviderKeys::class));
 $service=new MetadataBatchService($db,$items,\OC::$server->get(InferenceBatchService::class),$provider,$google,$config,\OC::$server->get(ILockingProvider::class));
-$refined=$service->create($uid,[$ids[15],$ids[16]],'openlibrary',['publisher','description'],'missing');
+$refined=legacyLookup($service,'create',$uid,[$ids[15],$ids[16]],'openlibrary',['publisher','description'],'missing');
 $service->advance(); $service->advance();
 review($service,$uid,$refined['id'],$ids[15],'choose',['editionId'=>'OL1M']); $service->advance();
 review($service,$uid,$refined['id'],$ids[15],'select',['fields'=>['publisher']]);
@@ -324,7 +339,7 @@ $service->control($uid,$refined['id'],'delete_receipts');
 rejects(OutOfBoundsException::class,fn()=>$service->get($uid,$refined['id']));
 
 // A result that finishes after a refined search must not restore old approvals.
-$racing=$service->create($uid,[$ids[17]],'openlibrary',['publisher'],'missing');
+$racing=legacyLookup($service,'create',$uid,[$ids[17]],'openlibrary',['publisher'],'missing');
 $cache->duringRequest=fn()=>review($service,$uid,$racing['id'],$ids[17],'search',['provider'=>'googlebooks','title'=>'Corrected title','author'=>'Example Writer','isbn'=>'']);
 $service->advance();
 $raceRow=$service->get($uid,$racing['id'])['rows'][0];
@@ -338,7 +353,7 @@ $isbnQuery=['isbn'=>'9780306406157','fields'=>'key,title,author_name,first_publi
 $match=['editionId'=>'OL2M','title'=>'Lookup fixture 19','authors'=>['Example Writer'],'publisher'=>'Example Press','year'=>'2025','isbn'=>['9780306406157'],'languages'=>['en'],'url'=>'https://openlibrary.org/books/OL2M','match'=>'isbn'];
 $cache->set(hash('sha256',$uid."\0".json_encode($isbnQuery,JSON_THROW_ON_ERROR)),[$match]);
 $cache->set(hash('sha256',$uid."\0edition\0OL2M"),['editionId'=>'OL2M','fields'=>['title'=>'Lookup fixture 19','publisher'=>'Example Press'],'isbn'=>['9780306406157'],'url'=>'https://openlibrary.org/books/OL2M']);
-$strong=$service->create($uid,[$ids[18]],'openlibrary',['publisher'],'missing'); $service->advance();
+$strong=legacyLookup($service,'create',$uid,[$ids[18]],'openlibrary',['publisher'],'missing'); $service->advance();
 check($service->control($uid,$strong['id'],'select_missing')['rows'][0]['selected']===[],'unreviewed editions stay unselected');
 review($service,$uid,$strong['id'],$ids[18],'choose',['editionId'=>'OL2M']); $service->advance();
 check($service->control($uid,$strong['id'],'select_missing')['rows'][0]['selected']===['publisher'],'unique matching edition allows explicit missing-field selection');
@@ -392,7 +407,7 @@ $languageFixture['results'][0]['languages']=['ger'];
 check($strongMethod->invoke($service,$languageJobFixture,$languageFixture)===['language'],'matching edition language remains eligible for explicit missing-field selection');
 $cache->set(hash('sha256',$uid."\0edition\0OL1M"),['editionId'=>'OL1M','fields'=>['language'=>'de; en'],'isbn'=>[],'languages'=>['ger','eng'],'url'=>'https://openlibrary.org/books/OL1M']);
 $items->updateItem($uid,$ids[19],['language'=>'']);
-$languageJob=$service->create($uid,[$ids[19]],'openlibrary',['language'],'missing'); $service->advance();
+$languageJob=legacyLookup($service,'create',$uid,[$ids[19]],'openlibrary',['language'],'missing'); $service->advance();
 review($service,$uid,$languageJob['id'],$ids[19],'choose',['editionId'=>'OL1M']); $service->advance();
 review($service,$uid,$languageJob['id'],$ids[19],'select',['fields'=>['language']]);
 review($service,$uid,$languageJob['id'],$ids[19],'apply',[]);
@@ -401,7 +416,7 @@ foreach (['de','en'] as $code) check(in_array($ids[19],array_map('intval',array_
 review($service,$uid,$languageJob['id'],$ids[19],'undo',[]);
 check($items->findItem($uid,$ids[19])['language']==='','language Undo restores prior value');
 $service->control($uid,$languageJob['id'],'delete');
-$languageJob=$service->create($uid,[$ids[21]],'openlibrary',['language'],'missing'); $service->advance();
+$languageJob=legacyLookup($service,'create',$uid,[$ids[21]],'openlibrary',['language'],'missing'); $service->advance();
 review($service,$uid,$languageJob['id'],$ids[21],'choose',['editionId'=>'OL1M']); $service->advance();
 review($service,$uid,$languageJob['id'],$ids[21],'select',['fields'=>['language']]);
 review($service,$uid,$languageJob['id'],$ids[21],'apply',[]);
@@ -411,7 +426,7 @@ rejects(MetadataConflictException::class,fn()=>review($service,$uid,$languageJob
 check($items->findItem($uid,$ids[21])['language']==='fr','later manual language survives conditional Undo');
 $service->control($uid,$languageJob['id'],'delete');
 $items->updateItem($uid,$ids[20],['language'=>'fr; en']);
-$languageJob=$service->create($uid,[$ids[20]],'openlibrary',['language'],'missing'); $service->advance();
+$languageJob=legacyLookup($service,'create',$uid,[$ids[20]],'openlibrary',['language'],'missing'); $service->advance();
 review($service,$uid,$languageJob['id'],$ids[20],'choose',['editionId'=>'OL1M']); $service->advance();
 check($service->get($uid,$languageJob['id'])['rows'][0]['proposals']===[],'fill-missing protects existing language set');
 $service->control($uid,$languageJob['id'],'delete');
@@ -425,7 +440,7 @@ $cache->set(hash('sha256',$uid."\0".json_encode($query,JSON_THROW_ON_ERROR)),[$c
 $alternate=['editionId'=>'OL4M','workId'=>'OL1W','title'=>'Alternate fixture edition','authors'=>[],'isbn'=>[],'languages'=>['de'],'url'=>'https://openlibrary.org/books/OL4M','match'=>'work_edition'];
 $cache->set(hash('sha256',$uid."\0editions\0OL1W\0" . '0'),['workId'=>'OL1W','offset'=>0,'results'=>[$alternate],'previousOffset'=>null,'nextOffset'=>8,'limited'=>false]);
 $cache->set(hash('sha256',$uid."\0edition\0OL4M"),['editionId'=>'OL4M','fields'=>['publisher'=>'Alternate Fixture Press'],'isbn'=>[],'url'=>'https://openlibrary.org/books/OL4M']);
-$editionJob=$service->create($uid,[$editionBook],'openlibrary',['publisher'],'missing');$service->advance();
+$editionJob=legacyLookup($service,'create',$uid,[$editionBook],'openlibrary',['publisher'],'missing');$service->advance();
 rejects(InvalidArgumentException::class,fn()=>review($service,$uid,$editionJob['id'],$editionBook,'editions',['workId'=>'OL999W','offset'=>0]));
 rejects(InvalidArgumentException::class,fn()=>review($service,$uid,$editionJob['id'],$editionBook,'editions',['workId'=>'OL1W','offset'=>1]));
 rejects(InvalidArgumentException::class,fn()=>review($service,$uid,$editionJob['id'],$editionBook,'choose',['editionId'=>'OL4M']));
@@ -439,7 +454,7 @@ review($service,$uid,$editionJob['id'],$editionBook,'choose',['editionId'=>'OL4M
 check($items->findItem($uid,$editionBook)['publisher']==='Alternate Fixture Press','reviewed alternative edition can be applied');review($service,$uid,$editionJob['id'],$editionBook,'undo',[]);check($items->findItem($uid,$editionBook)['publisher']==='','alternative edition Undo restores original');$service->control($uid,$editionJob['id'],'delete');
 
 // Leave one deterministic persisted run for installed-browser checks.
-$job=$service->create($uid,[$ids[5],$ids[6]],'openlibrary',['publisher','description'],'missing');
+$job=legacyLookup($service,'create',$uid,[$ids[5],$ids[6]],'openlibrary',['publisher','description'],'missing');
 $service->advance(); $service->advance();
 foreach ([$ids[5],$ids[6]] as $id) { review($service,$uid,$job['id'],$id,'choose',['editionId'=>'OL1M']); $service->advance(); }
 $lists=\OC::$server->get(PersonalListService::class);
@@ -448,7 +463,7 @@ $list=$existing[0] ?? $lists->create($uid,'Lookup selection fixture','Synthetic 
 if (!$existing) $lists->add($uid,$list['id'],$list['revision'],[$ids[5],$ids[6]]);
 \OC::$server->get(\OCA\Library\Service\SavedCollectionService::class)->saveCollection($uid, 'Lookup verification collection', ['shelf' => 'Lookup fixtures', 'format' => 'epub']);
 $bulkIds=array_slice($ids,30,11);
-$bulkJob=$service->create($uid,$bulkIds,'openlibrary',['publisher'],'missing');
+$bulkJob=legacyLookup($service,'create',$uid,$bulkIds,'openlibrary',['publisher'],'missing');
 foreach ($bulkIds as $_) $service->advance();
 foreach ($bulkIds as $id) { review($service,$uid,$bulkJob['id'],$id,'choose',['editionId'=>'OL1M']); $service->advance(); review($service,$uid,$bulkJob['id'],$id,'select',['fields'=>['publisher']]); }
 file_put_contents('/tmp/library-bulk-fixture.json',json_encode(['jobId'=>$job['id'],'bulkJobId'=>$bulkJob['id'],'listId'=>$list['id'],'ids'=>[$ids[5],$ids[6]]],JSON_THROW_ON_ERROR));
@@ -462,7 +477,7 @@ $book=$ids[25];$items->updateItem($uid,$book,['title'=>'DNB fixture book','publi
 $dnbEdition=['provider'=>'DNB','editionId'=>'123456789X','fields'=>['publisher'=>'Fixture Verlag','language'=>'de'],'isbn'=>[],'languages'=>['ger'],'url'=>'https://d-nb.info/123456789X'];
 $cache->set(hash('sha256',$uid."\0search\0".'tit="DNB fixture book" and per="Example Writer"'),[['provider'=>'DNB','editionId'=>'123456789X','title'=>'DNB fixture book','authors'=>['Example Writer'],'isbn'=>[],'url'=>$dnbEdition['url'],'match'=>'title_author']]);
 $cache->set(hash('sha256',$uid."\0edition\0".'123456789X'),$dnbEdition);
-$dnbJob=$service->create($uid,[$book],'dnb',['publisher'],'missing');check($service->advance(),'DNB worker search');
+$dnbJob=legacyLookup($service,'create',$uid,[$book],'dnb',['publisher'],'missing');check($service->advance(),'DNB worker search');
 check($service->get($uid,$dnbJob['id'])['rows'][0]['status']==='matches','DNB batch candidates');
 review($service,$uid,$dnbJob['id'],$book,'choose',['editionId'=>'123456789X']);check($service->advance(),'DNB worker edition');
 review($service,$uid,$dnbJob['id'],$book,'select',['fields'=>['publisher']]);
@@ -472,22 +487,22 @@ check($items->findItem($uid,$book)['publisher']==='Fixture Verlag' && $items->fi
 check($service->options($uid)['defaultProvider']==='dnb','DNB preference retained');
 review($service,$uid,$dnbJob['id'],$book,'undo',[]);check($items->findItem($uid,$book)['publisher']==='','DNB Undo restores saved value');
 $service->control($uid,$dnbJob['id'],'delete');
-$dnbPrepared=$service->prepareEditor($uid,$book,'dnb','123456789X');
+$dnbPrepared=legacyLookup($service,'prepareEditor',$uid,$book,'dnb','123456789X');
 $item=$items->findItem($uid,$book);
 $service->saveEditor($uid,$book,$dnbPrepared['lookup']+['fields'=>['publisher']],['publisher'=>'Fixture Verlag'],$item['metadataRevision'],null);
 check($items->findItem($uid,$book)['fieldSources']['publisher']==='provider:dnb','DNB editor Save evidence');
 review($service,$uid,$dnbPrepared['lookup']['jobId'],$book,'undo',[]);
-$dnbPrepared=$service->prepareEditor($uid,$book,'dnb','123456789X');
+$dnbPrepared=legacyLookup($service,'prepareEditor',$uid,$book,'dnb','123456789X');
 $config->setAppValue('library','dnb_lookup_enabled','no');check(!in_array('dnb',$service->options($uid)['providers'],true),'disabled DNB omitted from options');
 $config->setAppValue('library','dnb_lookup_enabled','yes');
 $mobileBook=$ids[26];$items->updateItem($uid,$mobileBook,['title'=>'DNB fixture book','publisher'=>'','identifiers'=>[]]);
-$mobilePrepared=$service->prepareEditor($uid,$mobileBook,'dnb','123456789X');
+$mobilePrepared=legacyLookup($service,'prepareEditor',$uid,$mobileBook,'dnb','123456789X');
 file_put_contents('/tmp/library-dnb-fixture.json',json_encode(['desktop'=>['itemId'=>$book,'edition'=>$dnbPrepared],'mobile'=>['itemId'=>$mobileBook,'edition'=>$mobilePrepared]],JSON_THROW_ON_ERROR));
 // Ordered relationship changes participate in the editor transaction and its conditional Undo.
 $creditBook = $ids[31];
 $cache->set(hash('sha256',$uid."\0edition\0OL777M"), [
     'editionId'=>'OL777M', 'fields'=>[], 'authors'=>['Synthetic Coauthor'], 'isbn'=>[], 'url'=>'https://openlibrary.org/books/OL777M']);
-$creditReview = $service->prepareEditor($uid,$creditBook,'openlibrary','OL777M');
+$creditReview = legacyLookup($service,'prepareEditor',$uid,$creditBook,'openlibrary','OL777M');
 $creditItem = $items->findItem($uid,$creditBook);
 $oldIds = array_map('intval',array_column($creditItem['canonicalAuthors'],'id'));
 $series = $creditItem['canonicalSeries'][0] ?? null;
@@ -514,7 +529,7 @@ $book=$ids[27];$items->updateItem($uid,$book,['title'=>'LoC fixture book','publi
 $locEdition=['provider'=>'Library of Congress','editionId'=>'2025000001','fields'=>['title'=>'LoC reviewed title','publisher'=>'Fixture Press','language'=>'de'],'isbn'=>[],'languages'=>['ger'],'url'=>'https://lccn.loc.gov/2025000001'];
 $cache->set(hash('sha256',$uid."\0search\0".'dc.title="LoC fixture book" and dc.creator="Example" and dc.creator="Writer"'),[['provider'=>'Library of Congress','editionId'=>'2025000001','title'=>'LoC fixture book','authors'=>['Example Writer'],'isbn'=>[],'url'=>$locEdition['url'],'match'=>'title_author']]);
 $cache->set(hash('sha256',$uid."\0edition\0".'2025000001'),$locEdition);
-$locJob=$service->create($uid,[$book],'loc',['publisher'],'missing');check($service->advance(),'LoC worker search');
+$locJob=legacyLookup($service,'create',$uid,[$book],'loc',['publisher'],'missing');check($service->advance(),'LoC worker search');
 check($service->get($uid,$locJob['id'])['rows'][0]['status']==='matches','LoC batch candidates');
 review($service,$uid,$locJob['id'],$book,'choose',['editionId'=>'2025000001']);check($service->advance(),'LoC worker edition');
 review($service,$uid,$locJob['id'],$book,'select',['fields'=>['publisher']]);
@@ -524,21 +539,21 @@ check($items->findItem($uid,$book)['publisher']==='Fixture Press' && $items->fin
 check($service->options($uid)['defaultProvider']==='loc','LoC preference retained');
 review($service,$uid,$locJob['id'],$book,'undo',[]);check($items->findItem($uid,$book)['publisher']==='','LoC Undo restores saved value');
 $service->control($uid,$locJob['id'],'delete');
-$locPrepared=$service->prepareEditor($uid,$book,'loc','2025000001');
+$locPrepared=legacyLookup($service,'prepareEditor',$uid,$book,'loc','2025000001');
 $item=$items->findItem($uid,$book);
 $service->saveEditor($uid,$book,$locPrepared['lookup']+['fields'=>['publisher']],['publisher'=>'Fixture Press'],$item['metadataRevision'],null);
 check($items->findItem($uid,$book)['fieldSources']['publisher']==='provider:loc','LoC editor Save evidence');
 review($service,$uid,$locPrepared['lookup']['jobId'],$book,'undo',[]);
-$locPrepared=$service->prepareEditor($uid,$book,'loc','2025000001');
+$locPrepared=legacyLookup($service,'prepareEditor',$uid,$book,'loc','2025000001');
 $config->setAppValue('library','loc_lookup_enabled','no');check(!in_array('loc',$service->options($uid)['providers'],true),'disabled LoC omitted from options');
 $config->setAppValue('library','loc_lookup_enabled','yes');
 $mobileBook=$ids[28];$items->updateItem($uid,$mobileBook,['title'=>'LoC fixture book','publisher'=>'','identifiers'=>[]]);
-$mobilePrepared=$service->prepareEditor($uid,$mobileBook,'loc','2025000001');
+$mobilePrepared=legacyLookup($service,'prepareEditor',$uid,$mobileBook,'loc','2025000001');
 file_put_contents('/tmp/library-loc-fixture.json',json_encode(['desktop'=>['itemId'=>$book,'edition'=>$locPrepared],'mobile'=>['itemId'=>$mobileBook,'edition'=>$mobilePrepared]],JSON_THROW_ON_ERROR));
 // A saved single-book lookup keeps its receipt and retry acknowledgement.
 $receiptBook = $ids[29];
 $items->updateItem($uid, $receiptBook, ['publisher' => '']);
-$prepared = $service->prepareEditor($uid, $receiptBook, 'loc', '2025000001');
+$prepared = legacyLookup($service,'prepareEditor',$uid, $receiptBook, 'loc', '2025000001');
 $receiptId = $prepared['lookup']['jobId'];
 $approval = $prepared['lookup'] + ['fields' => ['publisher']];
 $revision = $items->findItem($uid, $receiptBook)['metadataRevision'];
@@ -584,6 +599,35 @@ foreach ($seededRuns as $id) $db->executeStatement('DELETE FROM *PREFIX*library_
 $service->control($uid, $comparisonId, 'delete');
 $service->control($uid, $batch['id'], 'delete');
 $service->controlShelf($uid, $shelfId, 'delete');
+$fresh = $service->prepareEditor($uid, $receiptBook, 'loc', '2025000001');
+$freshApproval = $fresh['lookup'] + ['fields' => ['publisher']];
+$revision = $items->findItem($uid, $receiptBook)['metadataRevision'];
+$saved = $service->saveEditor($uid, $receiptBook, $freshApproval, $draft, $revision, null);
+$completed = $service->get($uid, $freshApproval['jobId']);
+check($completed['status'] === 'completed' && !isset($completed['rows'][0]['receipt']),
+    'new editor lookups complete without saving an Undo receipt');
+check($saved !== null && $service->saveEditor($uid, $receiptBook, $freshApproval, $draft, $revision, null) === $saved,
+    'new editor lookups still handle a lost Save response');
+rejects(\DomainException::class, fn () => review($service, $uid, $freshApproval['jobId'], $receiptBook, 'undo', []));
+check($items->findItem($uid, $receiptBook)['publisher'] === 'Fixture Press', 'no-Undo lookup keeps its saved metadata');
+$stored = $db->executeQuery('SELECT payload FROM *PREFIX*library_lookup_jobs WHERE id=?', [$freshApproval['jobId']])->fetchOne();
+$stored = json_decode($stored, true, 64, JSON_THROW_ON_ERROR);
+check($stored['rows'][0]['before'] === [] && !isset($stored['rows'][0]['receipt']),
+    'a completed no-Undo lookup discards its original review values');
+$newerRuns = [];
+for ($index=0; $index<20; $index++) {
+    $id = bin2hex(random_bytes(16));
+    $db->executeStatement(
+        'INSERT INTO *PREFIX*library_lookup_jobs (id,user_id,status,created_at,expires_at,wake_at,lease_until,lease_token,payload) VALUES (?,?,?,?,?,?,?,?,?)',
+        [$id,$uid,'completed',time()+1,time()+3600,0,0,'',json_encode($stored, JSON_THROW_ON_ERROR)]
+    );
+    $newerRuns[] = $id;
+}
+check(in_array($receiptId, array_column($service->receiptsForItem($uid, $receiptBook), 'jobId'), true),
+    'more recent lookups without receipts do not hide an older receipt');
+foreach ($newerRuns as $id) $service->control($uid, $id, 'delete');
 $service->control($uid, $receiptId, 'delete_receipts');
+check($service->control($uid, $freshApproval['jobId'], 'delete') === ['deleted'=>true],
+    'deleting a completed no-Undo lookup does not archive a receipt');
 echo "lookup_creation_with_retained_history_verified=true\n";
 echo json_encode(['passed'=>true,'books'=>50,'createMs'=>$createMs,'jobId'=>$job['id']],JSON_THROW_ON_ERROR)."\n";

@@ -103,21 +103,21 @@ it('undoes eligible batch receipts and reports a later edit without hiding resto
   expect(changed).toHaveBeenCalledOnce()
 })
 
-it('submits the entire selection once and links its shared file sync', async () => {
+it('submits the entire selection once and links its file sync without relying on Undo receipts', async () => {
   window.history.replaceState({}, '', '/apps/library/?metadataLookup=1')
   const id = 'a'.repeat(32), syncRun = 'b'.repeat(32)
   const rows = Array.from({ length: 11 }, (_, i) => ({
     id: i + 1, title: 'Book ' + i, provider: 'loc', status: 'ready', reviewVersion: 1,
     selected: ['publisher'], fileEligible: true, edition: { fields: { publisher: 'Press' } }, results: [], proposals: [],
   }))
-  const job = { id, status: 'review', provider: 'loc', fields: ['publisher'], rows }
+  const job = { id, status: 'review', provider: 'loc', fields: ['publisher'], retainUndo: false, rows }
   const chunks = []
   const respond = data => ({ ok: true, json: async () => structuredClone(data) })
   vi.stubGlobal('fetch', vi.fn(async (url, init) => {
     if (url.endsWith('/queue-approvals')) {
       const body = JSON.parse(init.body)
       chunks.push(body)
-      for (const row of body.parts[id]) Object.assign(rows[row.id - 1], { status: 'applied', receipt: { syncRun, before: {}, after: {} } })
+      for (const row of body.parts[id]) Object.assign(rows[row.id - 1], { status: 'applied', changed: true, syncRun })
       return respond({ queued:body.parts[id].length,skipped:0 })
     }
     return respond(url.endsWith(id) ? job : { options: { providers: [], limit: 50 }, jobs: [job] })
@@ -134,4 +134,5 @@ it('submits the entire selection once and links its shared file sync', async () 
   expect(chunks[0].writeFiles).toBe(true)
   expect(wrapper.findAll('a[href*="fileSyncRun"]')).toHaveLength(1)
   expect(wrapper.get('a[href*="fileSyncRun"]').text()).toContain('11 books')
+  expect(wrapper.findAll('button').some(button => button.text().startsWith('Undo'))).toBe(false)
 })
