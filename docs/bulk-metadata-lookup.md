@@ -45,8 +45,10 @@ Single-book and bulk provider writes share the same background file worker and b
   results/decisions and versioned Apply receipts. It is private account data.
 - Authentication, CSRF and account ownership protect every API operation.
   Shared recipients cannot use another owner's catalogue IDs for lookup.
-- Creation accepts at most 50 IDs, at most two running/paused jobs and 20
-  unarchived runs per account, with a 100-run total including retained receipts. It checks readable source files before queuing.
+- A selected-book lookup accepts up to 50 IDs, and a shelf lookup accepts up to
+  1,000 books. You can start another lookup while previous results, receipts,
+  and queued work are still present. Creation checks readable source files
+  before queuing.
 - Workers claim one row with a five-minute lease. Provider I/O runs outside
   database transactions. Completion checks the lease token and row review version; a late worker cannot
   overwrite a reclaimed claim or a user's Skip decision.
