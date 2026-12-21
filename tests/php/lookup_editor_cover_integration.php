@@ -30,7 +30,7 @@ $property=new ReflectionProperty(MetadataBatchService::class,'coverStore'); $pro
 $edition=['editionId'=>'OL1M','fields'=>['publisher'=>'Cover Press','language'=>'de'],'isbn'=>[],'coverId'=>123,'url'=>'https://openlibrary.org/books/OL1M'];
 $cache->set(hash('sha256',$uid."\0edition\0OL1M"),$edition);
 $book=$ids[21]; $items->clearManualCoverOverride($uid,$book);
-$prepare=fn()=>$service->prepareEditor($uid,$book,'openlibrary','OL1M');
+$prepare=fn()=>legacyLookup($service,'prepareEditor',$uid,$book,'openlibrary','OL1M');
 $before=$items->findItem($uid,$book); $chosen=$prepare(); $approval=$chosen['lookup']+['fields'=>['publisher']];
 $service->saveEditor($uid,$book,$approval,['publisher'=>'Cover Press','description'=>'Manual side edit'],$before['metadataRevision'],null);
 $saved=$items->findItem($uid,$book);
@@ -100,7 +100,7 @@ rejects(InvalidArgumentException::class,fn()=>$service->saveEditor($uid,$book,['
 check($items->findItem($uid,$book)['publisher']===$before['publisher'],'expired preview keeps text unchanged');
 $service->control($uid,$job['id'],'delete');
 // Batch uses the same transaction and will not undo over a subsequent manual cover.
-$batch=$service->create($uid,[$book],'openlibrary',['publisher','cover'],'missing');$service->advance();
+$batch=legacyLookup($service,'create',$uid,[$book],'openlibrary',['publisher','cover'],'missing');$service->advance();
 review($service,$uid,$batch['id'],$book,'choose',['editionId'=>'OL1M']);$service->advance();
 $current=$service->get($uid,$batch['id']);$job=$service->fetchCover($uid,$batch['id'],$book,$current['rows'][0]['reviewVersion']);
 review($service,$uid,$job['id'],$book,'select',['fields'=>['publisher','cover']]);
@@ -118,8 +118,19 @@ $service->control($uid,$chosen['lookup']['jobId'],'delete');
 $items->clearManualCoverOverride($uid,$book);$items->updateItem($uid,$book,['publisher'=>'']);
 $chosen=$prepare();$job=$service->fetchCover($uid,$chosen['lookup']['jobId'],$book,$chosen['lookup']['reviewVersion']);
 $batchBook=$ids[22];$items->updateItem($uid,$batchBook,['publisher'=>'']);$items->setManualCoverOverride($uid,$batchBook,base64_encode($originalPng),'image/png');
-$batch=$service->create($uid,[$batchBook],'openlibrary',['publisher','cover'],'missing');$service->advance();
+$batch=legacyLookup($service,'create',$uid,[$batchBook],'openlibrary',['publisher','cover'],'missing');$service->advance();
 review($service,$uid,$batch['id'],$batchBook,'choose',['editionId'=>'OL1M']);$service->advance();
 $batch=$service->get($uid,$batch['id']);$batch=$service->fetchCover($uid,$batch['id'],$batchBook,$batch['rows'][0]['reviewVersion']);
 file_put_contents('/tmp/library-editor-fixture.json',json_encode(['itemId'=>$book,'edition'=>$edition+['lookup'=>['jobId'=>$job['id'],'reviewVersion'=>$job['rows'][0]['reviewVersion']]],'job'=>$job,'batchCoverJob'=>$batch],JSON_THROW_ON_ERROR));
 echo json_encode(['editor_and_cover'=>true,'externalRequests'=>0,'imageRequests'=>$client->calls]),"\n";
+
+$fresh = $service->prepareEditor($uid, $book, 'openlibrary', 'OL1M');
+$freshId = $fresh['lookup']['jobId'];
+$preview = $service->fetchCover($uid, $freshId, $book, $fresh['lookup']['reviewVersion']);
+$raw = $db->executeQuery('SELECT payload FROM *PREFIX*library_lookup_jobs WHERE id=?', [$freshId])->fetchOne();
+$stored = json_decode($raw, true, 64, JSON_THROW_ON_ERROR);
+check(!array_key_exists('before', $stored['rows'][0]['cover']), 'new cover previews do not store the original for Undo');
+$revision = $items->findItem($uid, $book)['metadataRevision'];
+$service->saveEditor($uid, $book, ['jobId'=>$freshId,'reviewVersion'=>$preview['rows'][0]['reviewVersion'],'fields'=>['cover']], [], $revision, null);
+check(!isset($service->get($uid, $freshId)['rows'][0]['receipt']), 'new cover save keeps no Undo receipt');
+check($items->findItem($uid,$book)['coverOverrideData']===base64_encode($png), 'new cover still applies');

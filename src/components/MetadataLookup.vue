@@ -330,6 +330,7 @@ function approve(destination) {
             <GoogleBooksAttribution v-if="provider === 'googlebooks'" />
           </div>
           <h3 ref="reviewHeading" tabindex="-1"><bdi>{{ edition.title || edition.editionId }}</bdi></h3>
+          <p v-if="edition.lookup?.retainUndo === false">{{ t('library', 'Lookup changes are final once applied.') }}</p>
           <p v-if="edition.languages?.length && !edition.fields.language">{{ t('library', 'Unrecognized language evidence. Review it manually; no language change is offered.') }}</p>
           <p v-if="languageDiffers" role="status">{{ t('library', 'The suggested language differs from this book. Check that the selected edition is the same language before approving a replacement.') }}</p>
           <p class="library-muted">{{ [edition.isbn?.length ? `ISBN ${edition.isbn.join(', ')}` : '', edition.languages?.length ? `${t('library', 'Language')}: ${edition.languages.join(', ')}` : ''].filter(Boolean).join(' · ') }}</p>

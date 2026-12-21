@@ -57,6 +57,7 @@ for($run=0;$run<6;$run++) {
     };
     $job=$measure('create_50',fn()=>$service->create($uid,$ids,'openlibrary',['publisher','description'],'missing'));
     $payload=json_decode($read('SELECT payload FROM *PREFIX*library_lookup_jobs WHERE id=?',[$job['id']])[0]['payload'],true);
+    unset($payload['retainUndo']); // Measure Undo using the legacy lookup format.
     foreach($payload['rows'] as &$row) {
         $row['status']='ready';$row['editionId']='OL1M';$row['selected']=['publisher','description'];
         $row['edition']=['editionId'=>'OL1M','fields'=>['publisher'=>str_repeat('P',255),'description'=>str_repeat('D',5000)],'isbn'=>[],'url'=>'https://openlibrary.org/books/OL1M'];

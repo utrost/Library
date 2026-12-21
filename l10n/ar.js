@@ -1,6 +1,9 @@
 OC.L10N.register(
     "library",
     {
+        "Delete this lookup? Applied metadata stays in your books.": "هل تريد حذف عملية البحث هذه؟ تبقى البيانات الوصفية المطبّقة في كتبك.",
+        "Lookup changes are final once applied.": "تصبح تغييرات البحث نهائية بعد تطبيقها.",
+        "Lookup suggestions expire after 30 days. Earlier Undo receipts keep their original expiration dates.": "تنتهي صلاحية اقتراحات البحث بعد 30 يومًا. تحتفظ سجلات التراجع السابقة بتواريخ انتهاء صلاحيتها الأصلية.",
         "Choice queued.": "تمت إضافة الاختيار إلى قائمة المعالجة.",
         "Could not confirm the choice. Refresh the list before trying again.": "تعذّر تأكيد الاختيار. حدّث القائمة قبل إعادة المحاولة.",
         "Sync settings": "إعدادات المزامنة",
@@ -2108,7 +2111,6 @@ OC.L10N.register(
         "Delete lookup suggestions? Applied-change receipts remain available for 90 days after application.": "هل تريد حذف اقتراحات البحث؟ تبقى سجلات التغييرات المطبقة متاحة لمدة 90 يومًا بعد التطبيق.",
         "Delete receipts": "حذف السجلات",
         "Delete these change receipts and their Undo history? Applied metadata stays in your books.": "هل تريد حذف سجلات التغييرات هذه وسجل التراجع عنها؟ تبقى البيانات الوصفية المطبقة في كتبك.",
-        "Lookup suggestions expire after 30 days. Applied-change receipts and Undo remain available for 90 days after application. Applied book metadata is retained.": "تنتهي صلاحية اقتراحات البحث بعد 30 يومًا. تبقى سجلات التغييرات والتراجع متاحة لمدة 90 يومًا بعد التطبيق. تُحتفظ بالبيانات الوصفية المطبقة للكتب.",
         "No books match this filter.": "لا توجد كتب تطابق هذا المرشح.",
         "Ready to apply": "جاهز للتطبيق",
         "Refine search": "تعديل البحث",
