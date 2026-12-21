@@ -173,6 +173,10 @@
     border-radius: var(--border-radius-large);
     background-color: var(--color-background-hover);
 }
+.library-shelf-sync :is(.library-shelf-sync-values, .library-shelf-sync-metrics) dt {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
 .library-shelf-sync :is(.library-shelf-sync-values, .library-shelf-sync-metrics) dd {
     margin-inline-start: 0;
     margin-block-start: .25rem;
