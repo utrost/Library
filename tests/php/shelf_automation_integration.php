@@ -42,9 +42,14 @@ try {
         Server::get(ScanJob::class)->run(['userId'=>$uid,'jobId'=>$id,'scheduled'=>true,'shelfFull'=>$full,'shelfPath'=>'/'.$name]);
         verify($scans->getJob($uid,$id)['status']==='completed','Shelf worker failed');
     };
+    $nested=$home->get('Intake')->newFolder('Manual');
+    $nestedRoot=$rootService->saveRoot($uid,'/Intake/Manual')['id'];
+    $schedule->configureShelf($uid,$nestedRoot,0);
+    $nested->newFile('Manual.opf','<package><metadata><title>Manual</title></metadata></package>');
     $due($intake);
     verify($schedule->runDue()['queued']===1,'Explicit hourly shelf must run while personal scans are off');
     $worker($intake,true,'Intake');
+    verify(!$db->executeQuery("SELECT id FROM *PREFIX*library_files WHERE user_id=? AND cached_path='/Intake/Manual/Manual.opf'",[$uid])->fetchOne(),'Scheduled parent traversed a manual child');
     $journal = Server::get(ScanChangeJournal::class);
     verify((bool)$journal->page($uid,'',1,$archive) && !$journal->page($uid,'',1,$intake),'Acknowledged another shelf');
     $schedule->configure($uid,86400);

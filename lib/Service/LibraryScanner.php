@@ -48,6 +48,30 @@ final class LibraryScanner {
         $this->clock = $clock ?? new MonotonicClock();
     }
 
+    /** Absolute Files paths owned by nested shelves outside this scheduled job. */
+    private array $excludedPaths = [];
+
+    public function scanScheduledShelf(string $uid,int $id,bool $full,callable $progress): array {
+        $roots = $this->rootService->listRoots($uid);
+        $root = array_column($roots,null,'id')[$id] ?? null;
+        if (!$root || !$root['enabled']) throw new \RuntimeException('Scoped root not found or disabled');
+        $parent = rtrim($root['path'],'/').'/';
+        try {
+            foreach ($roots as $other) {
+                if ($other['id'] !== $id && str_starts_with($other['path'],$parent)) {
+                    $this->excludedPaths[] = '/'.$uid.'/files'.rtrim($other['path'],'/');
+                }
+            }
+            return $full ? $this->scan($uid,$id,$progress) : $this->scanIncremental($uid,$progress,'',$id);
+        } finally { $this->excludedPaths = []; }
+    }
+
+    private function excluded(string $absolute): bool {
+        $path = rtrim($absolute,'/');
+        foreach ($this->excludedPaths as $nested) if ($path === $nested || str_starts_with($path,$nested.'/')) return true;
+        return false;
+    }
+
     /** Scan coalesced changed directories, leaving event generations intact on failure. */
     public function scanIncremental(string $userId, ?callable $progress = null, string $afterHash = '', ?int $onlyRootId = null): array {
         $started = $this->beginMetrics();
@@ -69,7 +93,7 @@ final class LibraryScanner {
         $work = array_filter(($this->targetPlanner ??= new IncrementalScanPlanner())->plan($snapshot, $roots),
             static fn (array $entry): bool => !isset($refreshed[$entry['rootId']]));
         foreach ($work as &$entry) {
-            if ($entry['folder']) continue;
+            if ($entry['folder'] || $this->excluded('/'.$userId.'/files'.$entry['path'])) continue;
             try {
                 $live = $userFolder->get(ltrim($entry['path'], '/'));
                 if ($live instanceof File && $live->getStorage()->file_exists($live->getInternalPath())) $entry['priority'] = 0;
@@ -79,7 +103,9 @@ final class LibraryScanner {
         // Resolve live destinations before old/missing paths, including cross-root moves.
         usort($work, static fn($a, $b) => $a['priority'] <=> $b['priority']);
         foreach ($work as $entry) {
-            $path = $entry['path']; $rootId = $entry['rootId'];
+            $path = $entry['path'];
+            if ($this->excluded('/'.$userId.'/files'.$path)) continue;
+            $rootId = $entry['rootId'];
             try {
                 $seen = [];
                 if ($entry['folder']) {
@@ -388,7 +414,7 @@ final class LibraryScanner {
             if ($refreshDisk || ($folderPath !== null && $this->directDiskScan?->supports($folder))) {
                 $this->reportProgress($progress, $rootsTotal, $indexed, count($errors), 'Refreshing Nextcloud Files cache',
                     $summary, ++$traversalUnits, $path);
-                $this->directDiskScan->refresh($folder);
+                $this->directDiskScan->refresh($folder,$this->excludedPaths);
                 if ($path === $root['path']) $this->directDiskScan->refreshed($rootId);
                 $folder = $resolve();
                 $this->observeLocal = true;
@@ -458,6 +484,7 @@ final class LibraryScanner {
             $key = array_key_first($nodes);
             $node = $nodes[$key]; unset($nodes[$key]);
             $traversalUnits++;
+            if ($this->excluded($node->getPath())) continue;
             if ($node instanceof Folder) {
                 $subfolders[] = $node->getName();
                 unset($node);
@@ -574,6 +601,7 @@ final class LibraryScanner {
         }
         $mounts = [];
         foreach ($this->rootFolder->getMountsIn($folder->getPath()) as $mount) {
+            if ($this->excluded($mount->getMountPoint())) continue;
             $childStorage = $mount->getStorage();
             if (!$childStorage || !$childStorage->is_dir('') || !$childStorage->isReadable('')) throw new \RuntimeException('Nested storage is unavailable');
             $mounts[$mount->getMountPoint()] = $childStorage->getId();
@@ -595,6 +623,7 @@ final class LibraryScanner {
                 $relative = $folder->getRelativePath($node->getPath());
                 if ($relative === null || $relative === '' || $id <= $lastId) throw new \RuntimeException('Ambiguous or shifted search result');
                 $lastId = $id;
+                if ($this->excluded($node->getPath())) continue;
                 $record = json_encode([$id, ltrim($relative, '/'), $node->getStorage()->getId(), $node instanceof File], JSON_THROW_ON_ERROR) . "\n";
                 if ($manifest !== null && fwrite($manifest, $record) !== strlen($record)) throw new \RuntimeException('Cannot write scan manifest');
                 hash_update($hash, $record);
@@ -606,6 +635,7 @@ final class LibraryScanner {
     /** Check both the saved ID and physical path, including cache misses and nested mounts. */
     private function absenceCheck(Folder $userFolder,string $uid,int $root): callable {
         return function (int $fileId, string $path) use ($userFolder,$uid,$root): bool {
+            if ($this->excluded('/'.$uid.'/files'.$path)) return false;
             foreach ($userFolder->getById($fileId) as $node) {
                 if ($node->getStorage()->file_exists($node->getInternalPath())) return false;
             }
