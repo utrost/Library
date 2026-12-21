@@ -6,6 +6,46 @@ if(getenv('LIBRARY_DISPOSABLE_FIXTURE')!=='1')throw new RuntimeException('Dispos
 set_exception_handler(static function(Throwable $e):void{fwrite(STDERR,get_class($e).': '.$e->getMessage()."\n".$e->getTraceAsString()."\n");exit(1);});
 function service(string $name):object{return \OC::$server->get('OCA\\Library\\Service\\'.$name);}
 $users=\OC::$server->get(\OCP\IUserManager::class);$state='/tmp/library-curation-http.json';
+if (($argv[1] ?? '') === 'backups') {
+    $fixture = json_decode(file_get_contents($state), true, 32, JSON_THROW_ON_ERROR);
+    $uid = $fixture['owner'];
+    if (!str_starts_with($uid, 'library-http-owner-')) throw new RuntimeException('Invalid fixture owner');
+    \OC::$server->get(\OCP\IUserSession::class)->setUser($users->get($uid));
+    $folder = \OC::$server->get(\OCP\Files\IRootFolder::class)->getUserFolder($uid)->get('HTTP fixture');
+    $content = $folder->get('private.epub')->getContent();
+    $providerFiles = [];
+    foreach (['chromium', 'firefox'] as $browser) {
+        $providerFiles[$browser] = $folder->newFile("provider & $browser.epub", $content);
+    }
+    $emptyFile = $folder->newFile('no original.epub', $content);
+    $db = \OC::$server->get(\OCP\IDBConnection::class);
+    $rootId = (int)$db->executeQuery('SELECT root_id FROM *PREFIX*library_files WHERE user_id=? AND file_id=?', [$uid, $folder->get('private.epub')->getId()])->fetchOne();
+    service('LibraryScanner')->scan($uid, $rootId);
+    $itemId = static fn ($file): int => (int)$db->executeQuery(
+        'SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id WHERE i.user_id=? AND f.file_id=?',
+        [$uid, $file->getId()])->fetchOne();
+    $emptyBook = $itemId($emptyFile);
+    if (!$emptyBook) throw new RuntimeException('Empty backup fixture not scanned');
+    $items = service('ItemService');
+    $writer = service('WriteBackService');
+    foreach ($providerFiles as $browser => $file) {
+        $bookId = $itemId($file);
+        if (!$bookId) throw new RuntimeException('Provider backup fixture not scanned');
+        $book = $items->findItem($uid, $bookId);
+        $items->updateItem($uid, $bookId, ['publisher'=>'Fixture provider publisher'], $book['metadataRevision']);
+        $receipt = $writer->preview($uid, $bookId, ['publisher']);
+        $writer->apply($uid, $receipt['id']);
+        $db->executeStatement(
+            'INSERT INTO *PREFIX*library_provider_files (id,user_id,item_id,provider,status,reason,wake_at,created_at,payload) VALUES (?,?,?,?,?,?,?,?,?)',
+            [$receipt['id'], $uid, $bookId, 'googlebooks', 'written', '', 0, time(), '{}']
+        );
+        $fixture['providerBackups'][$browser] = ['name'=>$file->getName(), 'bookId'=>$bookId, 'receiptId'=>$receipt['id']];
+    }
+    $fixture['emptyBookId'] = $emptyBook;
+    file_put_contents($state, json_encode($fixture, JSON_THROW_ON_ERROR));
+    echo "backups_fixture_ready=true\n";
+    exit;
+}
 if(($argv[1] ?? '')==='complex'){
  $fixture=json_decode(file_get_contents($state),true,32,JSON_THROW_ON_ERROR);$uid=$fixture['owner'];if(!str_starts_with($uid,'library-http-owner-'))throw new RuntimeException('Invalid fixture owner');\OC::$server->get(\OCP\IUserSession::class)->setUser($users->get($uid));\OC::$server->get(\OCP\IConfig::class)->setUserValue($uid,'core','lang','en');
  $folder=\OC::$server->get(\OCP\Files\IRootFolder::class)->getUserFolder($uid)->get('HTTP fixture');$tmp=tempnam('/tmp','library-complex-');

@@ -2812,7 +2812,7 @@ async function toggleStar(item, event) {
     <span role="status">{{ moveNotice }}</span>
     <button type="button" @click="openMoves()">{{ t('library', 'View moves') }}</button>
   </div>
-  <FileMetadataSync v-if="syncOpen" :filters="actionFilters" :ids="actionIds" :locked-scope="!!actionScope" :naming-run="syncNamingRun" :initial-run="initialSyncRun" :initial-item="syncFocusItem" :initial-format="syncFocusFormat" :close-label="subjectFileReview ? t('library', 'Back to Subjects') : undefined" :request-token="requestToken" @close="closeFileSync">
+  <FileMetadataSync v-if="syncOpen" :account-history="syncHistoryRequested" :filters="actionFilters" :ids="actionIds" :locked-scope="!!actionScope" :naming-run="syncNamingRun" :initial-run="initialSyncRun" :initial-item="syncFocusItem" :initial-format="syncFocusFormat" :close-label="subjectFileReview ? t('library', 'Back to Subjects') : undefined" :request-token="requestToken" @close="closeFileSync">
     <template v-if="actionScope" #scope><CatalogueActionScope :scope="actionScope" /></template>
   </FileMetadataSync>
   <CatalogueNamingRules v-else-if="namingRulesOpen" :initial-run="initialNamingRun" @sync="openFileSync" :filters="actionFilters" :ids="actionIds" :locked-scope="!!actionScope" :request-token="requestToken" @close="closeNamingRules">
