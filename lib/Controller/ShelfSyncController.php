@@ -42,13 +42,22 @@ final class ShelfSyncController extends Controller {
             $data['diskEnabled'] = in_array($root,$this->disk->rootIds(),true);
             $data['diskRefresh'] = $this->disk->lastRefresh($root);
             $data+=['requestToken'=>\OCP\Util::callRegister(),'filter'=>$filter,'after'=>$after,'action'=>$this->urls->linkToRoute('library.shelfsync.update', ['root'=>$root]),
-                'url'=>$this->urls->linkToRoute('library.shelfsync.index',['root'=>$root]), 'settingsUrl'=>$this->urls->linkToRoute('settings.PersonalSettings.index',['section'=>'library']).'#library-root-'.$root];
+                'url'=>$this->urls->linkToRoute('library.shelfsync.index',['root'=>$root]), 'settingsUrl'=>$this->settingsUrl($root), 'hasShelf'=>true];
             return new TemplateResponse('library','shelf-sync',$data);
-        } catch (\InvalidArgumentException|\OutOfBoundsException) { return $this->error(404); }
+        } catch (\InvalidArgumentException|\OutOfBoundsException) { return $this->error(404, $root); }
     }
 
-    private function error(int $status): TemplateResponse {
-        $r=new TemplateResponse('library','shelf-sync',['error'=>$status]);
+    private function settingsUrl(int $root): string {
+        return $this->urls->linkToRoute('settings.PersonalSettings.index', ['section'=>'library'])
+            . ($root > 0 ? '#library-root-'.$root : '#library-settings-roots-heading');
+    }
+
+    private function error(int $status, int $root = 0): TemplateResponse {
+        $uid = $this->session->getUser()?->getUID();
+        $hasShelf = $root > 0 && $uid !== null && $this->roots->findRoot($uid, $root) !== null;
+        $r=new TemplateResponse('library','shelf-sync', [
+            'error'=>$status, 'settingsUrl'=>$this->settingsUrl($hasShelf ? $root : 0), 'hasShelf'=>$hasShelf,
+        ]);
         $r->setStatus($status);
         return $r;
     }
@@ -60,9 +69,9 @@ final class ShelfSyncController extends Controller {
         try {
             if ($action==='configure') $this->sync->configure($uid,$root,$mode,$layout);
             elseif ($action==='disk-configure' || $action==='disk-scan') {
-                if ($action==='disk-configure' && !$this->groups->isAdmin($uid)) return $this->error(403);
+                if ($action==='disk-configure' && !$this->groups->isAdmin($uid)) return $this->error(403, $root);
                 $diskPath = $this->diskPath($uid,$root);
-                if ($diskPath === null) return $this->error(404);
+                if ($diskPath === null) return $this->error(404, $root);
                 if ($action==='disk-configure') $this->disk->configure($root,$choice==='enabled',$this->locks);
                 else {
                     $job=$this->scans->queueFolder($uid,$root,$diskPath);
@@ -88,7 +97,7 @@ final class ShelfSyncController extends Controller {
             elseif ($action==='resolve') $this->sync->decide($uid,$root,$item,$field,$choice,$token);
             else throw new \InvalidArgumentException();
             return new RedirectResponse($this->urls->linkToRoute('library.shelfsync.index',['root'=>$root,'filter'=>$filter,'after'=>max(0,$after)]));
-        } catch (\OutOfBoundsException) { return $this->error(404); }
-        catch (\DomainException|\LengthException|\InvalidArgumentException|\OCP\Files\NotFoundException|\OCP\Files\StorageNotAvailableException|\OCP\Files\NotPermittedException|\OCP\Lock\LockedException) { return $this->error(409); }
+        } catch (\OutOfBoundsException) { return $this->error(404, $root); }
+        catch (\DomainException|\LengthException|\InvalidArgumentException|\OCP\Files\NotFoundException|\OCP\Files\StorageNotAvailableException|\OCP\Files\NotPermittedException|\OCP\Lock\LockedException) { return $this->error(409, $root); }
     }
 }

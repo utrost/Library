@@ -86,3 +86,123 @@
     padding-inline-end: .5rem;
     box-sizing: border-box;
 }
+
+.library-shelf-sync {
+    padding: clamp(1rem, 3vw, 1.5rem);
+}
+.library-shelf-sync-header,
+.library-shelf-sync-identity,
+.library-shelf-sync-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: .55rem 1rem;
+}
+.library-shelf-sync-header h1,
+.library-shelf-sync-identity :is(h2, p),
+.library-shelf-sync-panel h2,
+.library-shelf-sync-book :is(h3, header p) {
+    margin: 0;
+}
+.library-shelf-sync-identity {
+    justify-content: space-between;
+    margin-block: 1.25rem 1rem;
+}
+.library-shelf-sync-identity div > p {
+    margin-block-start: .25rem;
+    color: var(--color-text-maxcontrast);
+}
+.library-shelf-sync-columns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+    align-items: start;
+    gap: 1rem;
+    margin-block: 1rem;
+}
+.library-shelf-sync .library-shelf-sync-panel {
+    box-sizing: border-box;
+    min-inline-size: 0;
+    margin-block: 1rem;
+    padding: clamp(.8rem, 2vw, 1.15rem);
+    border: 1px solid var(--color-border);
+    border-radius: var(--border-radius-large);
+}
+.library-shelf-sync-columns .library-shelf-sync-panel {
+    margin: 0;
+}
+.library-shelf-sync-panel > :last-child,
+.library-shelf-sync-panel form:last-child {
+    margin-block-end: 0;
+}
+.library-shelf-sync .library-shelf-sync-policy {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+}
+.library-shelf-sync-policy label {
+    inline-size: min(100%, 25rem);
+}
+.library-shelf-sync :is(label, select, input, button, .button, dd) {
+    box-sizing: border-box;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+}
+.library-shelf-sync-policy select {
+    inline-size: 100%;
+}
+.library-shelf-sync .library-shelf-sync-toggle {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+}
+.library-shelf-sync :is(button, .button) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.library-shelf-sync .library-shelf-sync-values,
+.library-shelf-sync .library-shelf-sync-metrics {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: .65rem;
+    margin-block: .75rem;
+}
+.library-shelf-sync .library-shelf-sync-metrics {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+}
+.library-shelf-sync :is(.library-shelf-sync-values, .library-shelf-sync-metrics) > div {
+    padding: .6rem .75rem;
+    border-radius: var(--border-radius-large);
+    background-color: var(--color-background-hover);
+}
+.library-shelf-sync :is(.library-shelf-sync-values, .library-shelf-sync-metrics) dd {
+    margin-inline-start: 0;
+    margin-block-start: .25rem;
+}
+.library-shelf-sync-values dt,
+.library-shelf-sync-metrics dd {
+    font-weight: 600;
+}
+.library-shelf-sync-metrics dd {
+    font-variant-numeric: tabular-nums;
+}
+.library-shelf-sync-toolbar {
+    align-items: end;
+    margin-block: .75rem;
+}
+.library-shelf-sync-toolbar form {
+    margin: 0;
+}
+.library-shelf-sync-book {
+    border-block-start: 1px solid var(--color-border);
+    padding-block: .75rem;
+}
+.library-shelf-sync-book header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: .4rem 1rem;
+}
+.library-shelf-sync-conflict fieldset {
+    box-sizing: border-box;
+    inline-size: 100%;
+}
