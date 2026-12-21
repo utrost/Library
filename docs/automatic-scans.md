@@ -4,6 +4,10 @@ Available in **0.2.0-alpha.21** under **Library settings → Folders and scannin
 
 Choose **Off**, **Every hour**, **Every 6 hours**, or **Every day**, then **Save schedule**. The first scan is due after that interval; the next due time is shown in UTC. The default is Off. Daily is a sensible starting point for a large library. Use **Scan enabled roots** for an immediate run.
 
+In **Shelves and sharing → Shelf settings**, each shelf initially uses the personal schedule. An owner may select **Manual only**, hourly, every six hours or daily, then **Save shelf schedule**. Explicit schedules remain active when the personal schedule is Off. Disabled shelves do not dispatch. Open the shelf row to see its resolved interval and next eligibility. **Scan this shelf** remains independent.
+
+Accounts with overrides dispatch one due shelf at a time under the account overlap guard. Each shelf has its own full-scan checkpoint and journal generations. A successful scoped scan acknowledges its captured generations only. Changing a schedule releases its queued claim and leaves running jobs and unrelated shelves alone.
+
 ## What gets updated
 
 The first scheduled run scans all enabled roots. Later scheduled runs use a durable journal of Nextcloud file changes; a full reconciliation runs at least every seven days and after root or scanner-version changes:

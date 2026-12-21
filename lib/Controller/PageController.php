@@ -37,9 +37,9 @@ use OCA\Library\Http\ReviewQueryPolicy;
 use Throwable;
 
 class PageController extends Controller {
-    private const APP_VERSION = '0.6.4-rc.8';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-6-4-rc-8-filing-rules-v55';
-    public const VUE_STYLE_ASSET = 'library-vue-0-6-4-rc-8-filing-rules-v55';
+    private const APP_VERSION = '0.6.4-rc.9';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-6-4-rc-9-filing-rules-v55';
+    public const VUE_STYLE_ASSET = 'library-vue-0-6-4-rc-9-filing-rules-v55';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -493,6 +493,24 @@ class PageController extends Controller {
     }
 
     #[NoAdminRequired]
+    public function editOutcomes(): JSONResponse {
+        $uid = $this->userSession->getUser()?->getUID();
+        if (!$uid) return new JSONResponse([],403);
+        try {
+            $ids = $this->request->getParam('ids',[]);
+            if (!is_array($ids)) throw new \InvalidArgumentException();
+            if ($this->request->getParam('scope') === 'matching') {
+                $filters = $this->catalogueFiltersFromRequest();
+                if ($filters['share'] !== '' || $filters['sharedFolder'] !== '') return new JSONResponse([],403);
+                if ($filters['tag'] !== '') $filters['taggedFileIds'] = $this->fileTagService->fileIdsForExactVisibleTag($filters['tag']);
+                $recorded = $this->request->getParam('recorded');
+                $ids = \OCP\Server::get(\OCA\Library\Service\CatalogueQueryService::class)->subjectBulkSnapshot($uid,$filters,5000,is_string($recorded) ? $recorded : null);
+            }
+            return new JSONResponse(\OCP\Server::get(\OCA\Library\Service\EditOutcomePreview::class)->forSelection($uid,$ids),200,['Cache-Control'=>'private, no-store']);
+        } catch (\InvalidArgumentException|\OCA\Library\Exception\BatchLimitExceededException) { return new JSONResponse([],422); }
+    }
+
+    #[NoAdminRequired]
     public function addSubjects(): JSONResponse {
         $uid = $this->userSession->getUser()?->getUID() ?? '';
         if ($uid === '') return new JSONResponse(['error' => 'forbidden'], 403);
@@ -509,7 +527,7 @@ class PageController extends Controller {
         if ($filters['tag'] !== '') $filters['taggedFileIds'] = $this->fileTagService->fileIdsForExactVisibleTag($filters['tag']);
         try {
             $job = \OCP\Server::get(\OCA\Library\Service\CurationJobService::class)->create(
-                $uid, $ids, ['field' => 'subjects', 'mode' => $mode, 'value' => $values, 'inheritShelf'=>$this->request->getParam('inheritShelf') === true, 'directApply'=>$this->request->getParam('directApply') === true, 'writeFiles'=>$this->request->getParam('writeFiles') === true], $requestId, $scope === 'matching' ? $filters : null,
+                $uid, $ids, ['field' => 'subjects', 'mode' => $mode, 'value' => $values, 'outcomeStamps'=>$this->request->getParam('outcomeStamps'), 'inheritShelf'=>$this->request->getParam('inheritShelf') === true, 'directApply'=>$this->request->getParam('directApply') === true, 'writeFiles'=>$this->request->getParam('writeFiles') === true], $requestId, $scope === 'matching' ? $filters : null,
                 $this->request->getParam('subjectDirectory') === true,
             );
             return new JSONResponse($job, 200, ['Cache-Control' => 'private, no-store']);

@@ -1,6 +1,6 @@
 # Library field and index dictionary
 
-Schema at `0.6.4-rc.8`, through `Version000604Date20261220220000`. The table names are logical names. Nextcloud prepends its configured database prefix. Each entry describes one table, all declared columns and the ordered columns of each primary, unique or secondary index. [ER diagrams](library-data-model.md) · [Process description](library-processes.md)
+Schema at `0.6.4-rc.9`, through `Version000604Date20261221100000`. The table names are logical names. Nextcloud prepends its configured database prefix. Each entry describes one table, all declared columns and the ordered columns of each primary, unique or secondary index. [ER diagrams](library-data-model.md) · [Process description](library-processes.md)
 
 ## Conventions
 
@@ -218,6 +218,11 @@ The normalized path is hashed for the per-owner unique key. Renaming a shelf lab
 
 | Column | Type | Required | Default |
 | --- | --- | --- | --- |
+| `scan_interval` | integer | no | — |
+| `scan_full_revision` | string(128) | no | — |
+| `scan_due_at` | bigint | yes | `0` |
+| `scan_job_id` | bigint | yes | `0` |
+| `scan_full_at` | bigint | yes | `0` |
 | `sync_mode` | string(16) | yes | `legacy` |
 | `sync_layout` | string(20) | yes | `keep` |
 | `sync_epoch` | integer(4) | yes | `0` |
@@ -244,6 +249,7 @@ The normalized path is hashed for the per-owner unique key. Renaming a shelf lab
 | Primary | `library_roots_id` | `id` |
 | Index | `library_roots_user_id` | `user_id` |
 | Unique | `library_roots_usr_path_hash` | `user_id`, `path_hash` |
+| Index | `lib_shelf_scan_due` | `scan_due_at`, `user_id` |
 
 ### library_scan_changes
 
@@ -251,6 +257,7 @@ Coalesced owner-scoped file and directory events with generations.
 
 | Column | Type | Required | Default |
 | --- | --- | --- | --- |
+| `root_id` | bigint | yes | `0` |
 | `user_id` | string(64) | yes | — |
 | `path_hash` | string(64) | yes | — |
 | `target_path` | string(1024) | yes | — |
@@ -260,6 +267,7 @@ Coalesced owner-scoped file and directory events with generations.
 | Key | Index name | Columns in order |
 | --- | --- | --- |
 | Primary | `library_scan_changes_pk` | `user_id`, `path_hash` |
+| Index | `lib_journal_root` | `user_id`, `root_id`, `path_hash` |
 
 ### library_scan_jobs
 

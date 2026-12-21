@@ -175,11 +175,11 @@ final class ManagedShelfSync {
     public function background(int $limit=24): int {
         $limit=max(1,min(100,$limit));
         $this->rollout->discover();
-        $roots=$this->db->executeQuery("SELECT r.user_id,r.id FROM *PREFIX*library_roots r WHERE r.enabled=1 AND (r.sync_mode<>'legacy' OR r.filing_rule<>0) AND EXISTS (SELECT 1 FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id WHERE f.root_id=r.id AND f.id>r.sync_cursor AND (r.filing_rule<>0 OR f.extension IN ('epub','pdf','opf'))) ORDER BY r.sync_cursor,r.id LIMIT 8")->fetchAllAssociative();
-        $plans=$this->db->executeQuery('SELECT user_id,id FROM *PREFIX*library_roots WHERE enabled=1 AND sync_plan IS NOT NULL ORDER BY id LIMIT 8')->fetchAllAssociative();
+        $roots=$this->db->executeQuery("SELECT r.user_id,r.id FROM *PREFIX*library_roots r WHERE r.enabled=TRUE AND (r.sync_mode<>'legacy' OR r.filing_rule<>0) AND EXISTS (SELECT 1 FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id WHERE f.root_id=r.id AND f.id>r.sync_cursor AND (r.filing_rule<>0 OR f.extension IN ('epub','pdf','opf'))) ORDER BY r.sync_cursor,r.id LIMIT 8")->fetchAllAssociative();
+        $plans=$this->db->executeQuery('SELECT user_id,id FROM *PREFIX*library_roots WHERE enabled=TRUE AND sync_plan IS NOT NULL ORDER BY id LIMIT 8')->fetchAllAssociative();
         foreach ($plans as $plan) $this->advanceInitial($plan['user_id'],(int)$plan['id']);
         foreach ($roots as $r) $this->discover($r['user_id'],(int)$r['id']);
-        $rows=$this->db->executeQuery("SELECT s.user_id,s.item_id FROM *PREFIX*library_shelf_sync s JOIN *PREFIX*library_roots r ON r.id=s.root_id AND r.sync_epoch=s.epoch JOIN *PREFIX*library_items i ON i.id=s.item_id JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.root_id=s.root_id WHERE r.enabled=1 AND (r.sync_mode<>'legacy' OR r.filing_rule<>0) AND s.due_at<=? ORDER BY s.due_at,s.item_id LIMIT $limit",[time()])->fetchAllAssociative();
+        $rows=$this->db->executeQuery("SELECT s.user_id,s.item_id FROM *PREFIX*library_shelf_sync s JOIN *PREFIX*library_roots r ON r.id=s.root_id AND r.sync_epoch=s.epoch JOIN *PREFIX*library_items i ON i.id=s.item_id JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.root_id=s.root_id WHERE r.enabled=TRUE AND (r.sync_mode<>'legacy' OR r.filing_rule<>0) AND s.due_at<=? ORDER BY s.due_at,s.item_id LIMIT $limit",[time()])->fetchAllAssociative();
         foreach ($rows as $r) {
             try { $this->process($r['user_id'],(int)$r['item_id']); }
             catch (\OCP\Lock\LockedException|\OutOfBoundsException) { continue; }

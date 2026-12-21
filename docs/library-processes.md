@@ -2,7 +2,7 @@
 
 A Library publication starts as a file visible to a Nextcloud account. Scanning creates its catalogue identity. Corrections, curated relationships and reading activity then acquire their own lifetimes. A move can preserve the book and its history, a rescan can refresh one field while protecting another, and a recipient can read the same publication with a private reading position.
 
-This specification follows the 0.6.4-rc.8 source checkout. Table names in the text omit the common `library_` prefix. The diagrams identify the joins and the dictionary lists the physical columns, keys and defaults. [ER diagrams](library-data-model.md) · [Field and index dictionary](library-data-dictionary.md)
+This specification follows the 0.6.4-rc.9 source checkout. Table names in the text omit the common `library_` prefix. The diagrams identify the joins and the dictionary lists the physical columns, keys and defaults. [ER diagrams](library-data-model.md) · [Field and index dictionary](library-data-dictionary.md)
 
 ## What persists where
 
@@ -116,3 +116,5 @@ The durable job row describes the work. Nextcloud’s background job system supp
 ## Linked edition formats
 
 An owner can link a second owned catalogue format from Book details. `items.edition_id` records membership in the owner’s edition group. Each member keeps its own source identity, grants, reading progress and reader-device bindings. A title or publisher correction applied from the linked edition page checks membership, item revisions and live access, then updates each member in one transaction. A concurrent change requires a fresh review, and any unavailable member blocks the correction. Unlinking retains the current per-item values. Deleting the final member removes the empty group. [Edition service](../lib/Service/EditionService.php) · [Relationship lifecycles](relationship-lifecycles.md)
+
+See [Decisions, approvals and defaults](decisions-and-defaults.md) for the controls governing these flows.

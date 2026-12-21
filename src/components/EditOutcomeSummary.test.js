@@ -1,0 +1,26 @@
+import { mount } from '@vue/test-utils'
+import { expect, it, vi } from 'vitest'
+import EditOutcomeSummary from './EditOutcomeSummary.vue'
+
+vi.mock('@nextcloud/l10n', () => ({ t: (_, text) => text }))
+vi.mock('@nextcloud/router', () => ({ generateUrl: path => path }))
+
+it('resolves mixed shelves independently and keeps the filing rule on a catalogue-only correction', async () => {
+  const common = { format:'epub', writable:true, count:1, convention:null, tags:[] }
+  const groups = [
+    { ...common, shelf:'Intake', mode:'two-way', convention:'Title layout', tags:['title'] },
+    { ...common, shelf:'Archive', mode:'import' },
+    { ...common, shelf:'Home', mode:'legacy' },
+  ]
+  const wrapper = mount(EditOutcomeSummary, { props:{ preview:{ groups, fields:['title'], managedFields:['title'] }, fields:['title'], explicit:false, write:false } })
+  expect(wrapper.findAll('p')[0].text()).toContain('Eligible file writes pending comparison')
+  expect(wrapper.findAll('p')[1].text()).toContain('Catalogue only')
+  expect(wrapper.findAll('p')[2].text()).toContain('Personal preference')
+  await wrapper.setProps({ explicit:true })
+  expect(wrapper.findAll('p')[0].text()).toContain('Catalogue only')
+  expect(wrapper.findAll('p')[0].text()).toContain('Title layout')
+  await wrapper.setProps({ fields:['personalRating'] })
+  expect(wrapper.text()).not.toContain('Title layout')
+  await wrapper.setProps({ fields:['title'], write:true, preview:{ groups:[{...groups[0],writable:false}], managedFields:['title'],fields:['title'] } })
+  expect(wrapper.text()).toContain('Read-only or unavailable file')
+})

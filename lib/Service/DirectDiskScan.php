@@ -43,7 +43,7 @@ final class DirectDiskScan {
             && $folder->getStorage()->instanceOfStorage(Local::class);
     }
 
-    public function refresh(Folder $folder): void {
+    public function refresh(Folder $folder,array $excludedPaths=[]): void {
         $storage = $folder->getStorage();
         $path = $folder->getInternalPath();
         if (!$this->supports($folder)
@@ -51,9 +51,17 @@ final class DirectDiskScan {
             throw new \RuntimeException('Configured Local shelf is unavailable or unreadable');
         }
         $scanner = $storage->getScanner();
-        if ($scanner->scan($path, IScanner::SCAN_RECURSIVE, IScanner::REUSE_ETAG) === null
+        $absolute = rtrim($folder->getPath(),'/');
+        $nested = array_filter($excludedPaths,static fn($child)=>str_starts_with($child,$absolute.'/'));
+        $depth = $nested ? IScanner::SCAN_SHALLOW : IScanner::SCAN_RECURSIVE;
+        if ($scanner->scan($path, $depth, IScanner::REUSE_ETAG) === null
             || !$storage->is_dir($path) || !$storage->isReadable($path)) {
             throw new \RuntimeException('Configured Local shelf became unavailable during Files cache refresh');
+        }
+        if ($nested) foreach ($folder->getDirectoryListing() as $child) {
+            if ($child instanceof Folder && !in_array($child->getPath(),$nested,true) && $child->getStorage()->getId()===$storage->getId()) {
+                $this->refresh($child,$nested);
+            }
         }
     }
 }

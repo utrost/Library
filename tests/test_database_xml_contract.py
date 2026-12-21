@@ -15,7 +15,7 @@ EXPECTED_TABLES = {
     '*dbprefix*library_share_books': {'fields': {'grant_id', 'item_id', 'file_id'}, 'indexes': {'library_share_books_pk'}},
     "*dbprefix*library_thumbnail_users": {"fields": {"user_id"}, "indexes": {"library_thumbnail_user_pk"}},
     '*dbprefix*library_scan_schedule': {'fields': {'user_id', 'interval_seconds', 'next_run_at', 'last_job_id', 'last_full_at', 'last_full_revision', 'last_full_roots_hash'}, 'indexes': {'library_scan_schedule_pk', 'library_scan_schedule_due'}},
-    '*dbprefix*library_scan_changes': {'fields': {'user_id', 'path_hash', 'target_path', 'is_directory', 'generation'}, 'indexes': {'library_scan_changes_pk'}},
+    '*dbprefix*library_scan_changes': {'fields': {'user_id', 'path_hash', 'target_path', 'is_directory', 'generation', 'root_id'}, 'indexes': {'lib_journal_root', 'library_scan_changes_pk'}},
     '*dbprefix*library_dup_state': {'fields': {'user_id', 'cursor_id', 'max_id', 'processed', 'status', 'enabled', 'total'}, 'indexes': {'library_dup_state_pk'}},
     '*dbprefix*library_dup_index': {'fields': {'payload', 'user_id', 'item_id'}, 'indexes': {'library_dup_index_pk'}},
     '*dbprefix*library_dup_terms': {'fields': {'user_id', 'match_key', 'item_id'}, 'indexes': {'library_dup_terms_pk', 'library_dup_terms_item'}},
@@ -352,9 +352,9 @@ EXPECTED_TABLES['*dbprefix*library_filing_rules'] = {
 }
 EXPECTED_TABLES['*dbprefix*library_roots']['fields'].update({
     'sync_mode', 'sync_layout', 'sync_epoch', 'sync_cursor', 'sync_plan', 'filing_rule', 'filing_generation',
-    'filing_cutoff', 'filing_discover', 'filing_batch',
+    'filing_cutoff', 'filing_discover', 'filing_batch', 'scan_interval', 'scan_due_at', 'scan_job_id', 'scan_full_at', 'scan_full_revision',
 })
-EXPECTED_TABLES['*dbprefix*library_roots']['indexes'].add('lib_root_filing_rule')
+EXPECTED_TABLES['*dbprefix*library_roots']['indexes'].update({'lib_root_filing_rule','lib_shelf_scan_due'})
 EXPECTED_TABLES['*dbprefix*library_files']['indexes'].add('lib_shelf_sync_cursor')
 
 

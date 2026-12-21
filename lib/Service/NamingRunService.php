@@ -132,6 +132,12 @@ final class NamingRunService {
             [$status,json_encode($payload,JSON_THROW_ON_ERROR),$run,$item]);
     }
 
+    public function enabledRules(string $uid): array {
+        $rules = $this->query('SELECT id,spec FROM '.self::RUN.' WHERE user_id=? AND enabled=1 ORDER BY created_at,id', [$uid]);
+        foreach ($rules as &$rule) $rule['spec'] = json_decode($rule['spec'],true,64,JSON_THROW_ON_ERROR);
+        return $rules;
+    }
+
     public function recent(string $uid): array {
         $runs = $this->query('SELECT id,status,spec,enabled,created_at FROM '.self::RUN.' WHERE user_id=? ORDER BY created_at DESC,id DESC', [$uid]);
         foreach ($runs as &$run) $run['spec'] = json_decode($run['spec'],true,64,JSON_THROW_ON_ERROR);

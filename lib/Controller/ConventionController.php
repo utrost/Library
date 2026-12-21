@@ -113,14 +113,7 @@ final class ConventionController extends Controller {
     public function preview(array $form=[],string $sample='fiction'): JSONResponse {
         try {
             $rule=$this->definition($form);
-            $book=match($sample) {
-                'nonfiction'=>['title'=>'Maps of the World','publisher'=>'Field Press','language'=>'de; en','subjects'=>['History','Geography'],'classifications'=>['DDC: 912','LCC: G1021']],
-                'standalone'=>['title'=>'A Quiet Harbor','authors'=>['River Collective'],'subjects'=>['Literature']],
-                default=>['title'=>'A Wizard of Earthsea','publicationDate'=>'1968','canonicalAuthors'=>[['name'=>'Ursula K. Le Guin','sortName'=>'Le Guin, Ursula K.','familyName'=>'Le Guin']],
-                    'series'=>'Earthsea','seriesNumber'=>'01','publisher'=>'Parnassus Press','language'=>'en','subjects'=>['Fantasy','Adventure']],
-            };
-            $path=$this->renderer->render($rule,$this->renderer->values($book,$rule),'sample.epub');
-            return new JSONResponse(['path'=>implode('/',[...($path['folders'] ?? ['Incoming']),$path['name']])]);
+            return new JSONResponse(['path'=>$this->renderer->examplePath($rule,$sample)]);
         } catch (\DomainException|\InvalidArgumentException $e) { return new JSONResponse(['error'=>$this->message($e->getMessage())],422); }
     }
 }

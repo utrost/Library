@@ -4,7 +4,7 @@ import { generateUrl } from '@nextcloud/router'
 import { t } from '@nextcloud/l10n'
 
 function tr(message) { return t('library', message) }
-const props = defineProps({ filters: Object, ids: Array, lockedScope: Boolean, requestToken: String })
+const props = defineProps({ initialRun: String, filters: Object, ids: Array, lockedScope: Boolean, requestToken: String })
 const emit = defineEmits(['close','sync'])
 const filename = ref(''), fields = ref('both'), convention = ref('literal'), placeholder = ref('')
 const checked = ref(Boolean(props.ids.length)), remember = ref(false)
@@ -79,7 +79,7 @@ async function discover(targetPage = 1) {
 watch([filename,fields,checked,placeholder,convention],()=>{discovery.value=null})
 function showPage(n) { page.value = n; perform('show') }
 function openRun(id) { page.value=1; filter.value=''; remember.value=false; perform('show',{id}) }
-onMounted(() => perform('list'))
+onMounted(() => props.initialRun ? openRun(props.initialRun) : perform('list'))
 onBeforeUnmount(() => { closed=true; clearTimeout(timer) })
 </script>
 <template>
@@ -149,6 +149,7 @@ onBeforeUnmount(() => { closed=true; clearTimeout(timer) })
         <label v-if="!run.spec.checked"><input type="checkbox" v-model="remember"> {{ tr('Also apply to future imports matching this search') }}</label>
         <button :disabled="busy || (!run.counts.ready && !remember)" class="primary" @click="perform('approve',{remember})">{{ tr('Approve naming rule') }} ({{ run.counts.ready || 0 }})</button>
       </template>
+      <p v-if="run.enabled">{{ tr('Stopping this rule affects its entire search across matching shelves. Pending import events will ignore it. Changes already applied stay in the catalogue. Use Undo this run to review reversal separately.') }}</p>
       <button v-if="run.enabled" :disabled="busy" @click="perform('disable')">{{ tr('Stop applying to future imports') }}</button>
       <button v-if="run.status === 'applied' && run.counts.applied" :disabled="busy" @click="emit('sync',run.id)">{{ tr('Sync metadata to files') }}</button>
       <button v-if="run.status === 'applied'"  :disabled="busy" @click="perform('undo')">{{ tr('Undo this run') }}</button>

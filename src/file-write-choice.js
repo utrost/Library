@@ -13,5 +13,5 @@ export function useFileWriteChoice() {
       choice.value = mode === 'inherit' ? preferred : mode === 'write'
     },
   })
-  return { writeFiles, explicitChoice, fileMode, resetWriteChoice: () => { choice.value = preferred; explicitChoice.value = false } }
+  return { writeFiles, explicitChoice, fileMode, resetWriteChoice: (initial = preferred) => { choice.value = initial; explicitChoice.value = false } }
 }
