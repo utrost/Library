@@ -511,7 +511,7 @@ $config->setAppValue('library','loc_lookup_enabled','yes');
 $loc=new \OCA\Library\Service\LocLookupService(\OC::$server->get(IClientService::class),$caches,$db,$config);
 $service=new MetadataBatchService($db,$items,\OC::$server->get(InferenceBatchService::class),$provider,$google,$config,\OC::$server->get(ILockingProvider::class),null,null,$loc);
 $book=$ids[27];$items->updateItem($uid,$book,['title'=>'LoC fixture book','publisher'=>'','identifiers'=>[]]);
-$locEdition=['provider'=>'Library of Congress','editionId'=>'2025000001','fields'=>['publisher'=>'Fixture Press','language'=>'de'],'isbn'=>[],'languages'=>['ger'],'url'=>'https://lccn.loc.gov/2025000001'];
+$locEdition=['provider'=>'Library of Congress','editionId'=>'2025000001','fields'=>['title'=>'LoC reviewed title','publisher'=>'Fixture Press','language'=>'de'],'isbn'=>[],'languages'=>['ger'],'url'=>'https://lccn.loc.gov/2025000001'];
 $cache->set(hash('sha256',$uid."\0search\0".'dc.title="LoC fixture book" and dc.creator="Example" and dc.creator="Writer"'),[['provider'=>'Library of Congress','editionId'=>'2025000001','title'=>'LoC fixture book','authors'=>['Example Writer'],'isbn'=>[],'url'=>$locEdition['url'],'match'=>'title_author']]);
 $cache->set(hash('sha256',$uid."\0edition\0".'2025000001'),$locEdition);
 $locJob=$service->create($uid,[$book],'loc',['publisher'],'missing');check($service->advance(),'LoC worker search');

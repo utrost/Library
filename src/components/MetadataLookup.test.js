@@ -26,7 +26,7 @@ it('shows raw language evidence and normalized comparison, staging only after ap
   expect(wrapper.text()).toContain('The suggested language differs from this book')
   expect(staged).not.toHaveBeenCalled()
   await wrapper.get('input[type=checkbox]').setValue(true)
-  await wrapper.findAll('button').find(button => button.text() === 'Stage selected details').trigger('click')
+  await wrapper.findAll('button').find(button => button.text() === 'Edit before saving').trigger('click')
   expect(staged).toHaveBeenCalledExactlyOnceWith({ language: 'de; en' }, { jobId: 'a'.repeat(32), reviewVersion: 1, fields: ['language'] })
 })
 it('retains unsupported language evidence without offering an editable field', async () => {
@@ -61,7 +61,7 @@ it('searches DNB only on request and stages DNB proposals with their approval', 
   expect(staged).not.toHaveBeenCalled()
   expect(wrapper.find('.library-lookup-cover').exists()).toBe(false)
   await wrapper.get('input[type=checkbox]').setValue(true)
-  await wrapper.findAll('button').find(button => button.text() === 'Stage selected details').trigger('click')
+  await wrapper.findAll('button').find(button => button.text() === 'Edit before saving').trigger('click')
   expect(staged).toHaveBeenCalledExactlyOnceWith({ publisher: 'Fixture Verlag' }, { jobId: 'd'.repeat(32), reviewVersion: 1, fields: ['publisher'] })
 })
 it('searches LoC only on request and stages LoC proposals with their approval', async () => {
@@ -84,7 +84,7 @@ it('searches LoC only on request and stages LoC proposals with their approval', 
   expect(staged).not.toHaveBeenCalled()
   expect(wrapper.find('.library-lookup-cover').exists()).toBe(false)
   await wrapper.get('input[type=checkbox]').setValue(true)
-  await wrapper.findAll('button').find(button => button.text() === 'Stage selected details').trigger('click')
+  await wrapper.findAll('button').find(button => button.text() === 'Edit before saving').trigger('click')
   expect(staged).toHaveBeenCalledExactlyOnceWith({ publisher: 'Fixture Press' }, { jobId: 'd'.repeat(32), reviewVersion: 1, fields: ['publisher'] })
 })
 
@@ -144,8 +144,8 @@ it('cancels a pending search and ignores its late response', async () => {
 })
 
 it('compares a single exact ISBN result and saves only selected details on request', async () => {
-  const stage = vi.fn()
-  const lookup = { jobId: 'a'.repeat(32), reviewVersion: 1 }
+  const save = vi.fn()
+  const lookup = { jobId: 'a'.repeat(32), reviewVersion: 1, fileEligible: true }
   const exact = { editionId: 'OL1M', title: 'Provider title', match: 'isbn', isbn: ['9780140328721'] }
   const fetch = vi.fn(async url => {
     if (url.endsWith('/last-run')) return response({ run: null })
@@ -156,7 +156,7 @@ it('compares a single exact ISBN result and saves only selected details on reque
   const wrapper = mount(MetadataLookup, { props: {
     item: { id: 1, title: 'Current title' },
     draft: { title: 'Current title', identifiers: [{ scheme: 'isbn', displayValue: '0-14-032872-6' }] },
-    baseUrl: '/book', requestToken: 'fixture', canSave: true, onStage: stage,
+    baseUrl: '/book', requestToken: 'fixture', canSave: true, onSave: save,
   } })
   expect(fetch).not.toHaveBeenCalled()
   await wrapper.get('form').trigger('submit')
@@ -165,10 +165,18 @@ it('compares a single exact ISBN result and saves only selected details on reque
   expect(wrapper.get('input[value="publisher"]').element.checked).toBe(true)
   expect(wrapper.get('input[value="title"]').element.checked).toBe(false)
   expect(wrapper.get('input[value^="isbn:"]').element.checked).toBe(false)
-  expect(stage).not.toHaveBeenCalled()
-  const button = wrapper.findAll('button').find(button => button.text() === 'Save selected details')
+  expect(save).not.toHaveBeenCalled()
+  expect(wrapper.get('.library-lookup-search').element.style.display).toBe('none')
+  await wrapper.get('input[value="title"]').setValue(true)
+  const button = wrapper.findAll('button').find(button => button.text() === 'Save and write to file')
   await button.trigger('click')
-  expect(stage).toHaveBeenCalledExactlyOnceWith({ publisher: 'Fixture Press' }, { ...lookup, fields: ['publisher'] }, true)
+  expect(save).toHaveBeenCalledExactlyOnceWith({ title: 'Provider title', publisher: 'Fixture Press' },
+    { ...lookup, fields: ['title', 'publisher'], destination: 'file' }, true)
+  expect(wrapper.get('input[value="title"]').element.checked).toBe(true)
+  await wrapper.findAll('button').find(button => button.text() === 'Back to results').trigger('click')
+  expect(wrapper.get('.library-lookup-search').element.style.display).not.toBe('none')
+  expect(wrapper.find('.library-metadata-lookup-review').exists()).toBe(false)
+  expect(fetch.mock.calls.filter(([url]) => url.endsWith('/edition'))).toHaveLength(1)
 })
 
 it('shows provider failure beside the comparison that failed and clears it on a successful retry', async () => {
