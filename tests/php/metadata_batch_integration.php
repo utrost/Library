@@ -535,32 +535,55 @@ $config->setAppValue('library','loc_lookup_enabled','yes');
 $mobileBook=$ids[28];$items->updateItem($uid,$mobileBook,['title'=>'LoC fixture book','publisher'=>'','identifiers'=>[]]);
 $mobilePrepared=$service->prepareEditor($uid,$mobileBook,'loc','2025000001');
 file_put_contents('/tmp/library-loc-fixture.json',json_encode(['desktop'=>['itemId'=>$book,'edition'=>$locPrepared],'mobile'=>['itemId'=>$mobileBook,'edition'=>$mobilePrepared]],JSON_THROW_ON_ERROR));
-// A saved single-book lookup frees a slot, including existing receipts left in review.
-$capacityBook = $ids[29];
-$items->updateItem($uid, $capacityBook, ['publisher' => '']);
-$prepared = $service->prepareEditor($uid, $capacityBook, 'loc', '2025000001');
-$legacyId = $prepared['lookup']['jobId'];
+// A saved single-book lookup keeps its receipt and retry acknowledgement.
+$receiptBook = $ids[29];
+$items->updateItem($uid, $receiptBook, ['publisher' => '']);
+$prepared = $service->prepareEditor($uid, $receiptBook, 'loc', '2025000001');
+$receiptId = $prepared['lookup']['jobId'];
 $approval = $prepared['lookup'] + ['fields' => ['publisher']];
-$revision = $items->findItem($uid, $capacityBook)['metadataRevision'];
+$revision = $items->findItem($uid, $receiptBook)['metadataRevision'];
 $draft = ['publisher' => 'Fixture Press'];
-$saved = $service->saveEditor($uid, $capacityBook, $approval, $draft, $revision, null, null, true, $syncStatus);
-check($service->get($uid, $legacyId)['status'] === 'archived', 'a successful editor save releases its lookup slot');
-check($saved !== null && $service->saveEditor($uid, $capacityBook, $approval, $draft, $revision, null, null, true, $retryStatus) === $saved
+$saved = $service->saveEditor($uid, $receiptBook, $approval, $draft, $revision, null, null, true, $syncStatus);
+check($service->get($uid, $receiptId)['status'] === 'archived', 'a successful editor save archives its receipt');
+check($saved !== null && $service->saveEditor($uid, $receiptBook, $approval, $draft, $revision, null, null, true, $retryStatus) === $saved
     && $syncStatus === $retryStatus, 'a retried editor save returns the original revision and file-sync status after archiving');
-$openRuns = static fn (): array => array_values(array_filter($service->history($uid), static fn (array $run): bool => $run['status'] !== 'archived'));
-$capacityRuns = [];
-while (count($openRuns()) < 19) {
-    $capacityRuns[] = $service->create($uid, [$mobileBook], 'loc', ['publisher'], 'review', null, 'editor')['id'];
+
+$receiptPayload = $db->executeQuery('SELECT payload FROM *PREFIX*library_lookup_jobs WHERE user_id=? AND id=?', [$uid,$receiptId])->fetchOne();
+$seededRuns = [];
+$now = time();
+foreach (['archived'=>100, 'review'=>20, 'paused'=>2] as $status=>$count) {
+    for ($index=0; $index<$count; $index++) {
+        $id = bin2hex(random_bytes(16));
+        $db->executeStatement(
+            'INSERT INTO *PREFIX*library_lookup_jobs (id,user_id,status,created_at,expires_at,wake_at,lease_until,lease_token,payload) VALUES (?,?,?,?,?,?,?,?,?)',
+            [$id,$uid,$status,$now,$now+3600,0,0,'',$receiptPayload]
+        );
+        $seededRuns[] = $id;
+    }
 }
-$db->executeStatement('UPDATE *PREFIX*library_lookup_jobs SET status=? WHERE user_id=? AND id=?', ['review', $uid, $legacyId]);
-check(count($openRuns()) === 20, 'reproduces the full legacy lookup queue');
-$capacityRuns[] = $service->prepareEditor($uid, $mobileBook, 'loc', '2025000001')['lookup']['jobId'];
-check($service->get($uid, $legacyId)['status'] === 'archived', 'creating at capacity moves an existing applied lookup out of the active queue');
-check(count($openRuns()) === 20, 'pending comparisons still occupy their slots');
-rejects(\DomainException::class, fn () => $service->prepareEditor($uid, $mobileBook, 'loc', '2025000001'));
-review($service, $uid, $legacyId, $capacityBook, 'undo', []);
-check($items->findItem($uid, $capacityBook)['publisher'] === '', 'the archived legacy lookup can still be undone');
-foreach ($capacityRuns as $runId) $service->control($uid, $runId, 'delete');
-$service->control($uid, $legacyId, 'delete_receipts');
-echo "editor_lookup_slots_verified=true\n";
+$history = array_column($service->history($uid), 'status', 'id');
+$compared = $service->prepareEditor($uid, $mobileBook, 'loc', '2025000001');
+$comparisonId = $compared['lookup']['jobId'];
+check($service->get($uid, $comparisonId)['rows'][0]['status'] === 'ready', 'stored runs and paused work do not block an edition comparison');
+
+$requestId = bin2hex(random_bytes(16));
+$batch = $service->create($uid, [$mobileBook], 'loc', ['publisher'], 'review', $requestId);
+check($batch['status'] === 'running', 'existing runs do not block a selected-book lookup');
+check($service->create($uid, [$mobileBook], 'loc', ['publisher'], 'review', $requestId)['id'] === $batch['id'], 'retry returns the same newly queued lookup');
+$shelfId = bin2hex(random_bytes(16));
+$shelf = $service->createShelf($uid, (int)$lookupRoot['id'], 'gaps', $shelfId);
+check($shelf['id'] === $shelfId && $shelf['counts']['queued'] === 50, 'existing runs do not block a whole-shelf lookup');
+check(array_intersect_key(array_column($service->history($uid), 'status', 'id'), $history) === $history,
+    'creating new runs preserves existing work and receipt history');
+check($db->executeQuery('SELECT payload FROM *PREFIX*library_lookup_jobs WHERE user_id=? AND id=?', [$uid,$receiptId])->fetchOne() === $receiptPayload,
+    'new lookups preserve the exact existing receipt');
+
+review($service, $uid, $receiptId, $receiptBook, 'undo', []);
+check($items->findItem($uid, $receiptBook)['publisher'] === '', 'the archived lookup can still be undone');
+foreach ($seededRuns as $id) $db->executeStatement('DELETE FROM *PREFIX*library_lookup_jobs WHERE user_id=? AND id=?', [$uid,$id]);
+$service->control($uid, $comparisonId, 'delete');
+$service->control($uid, $batch['id'], 'delete');
+$service->controlShelf($uid, $shelfId, 'delete');
+$service->control($uid, $receiptId, 'delete_receipts');
+echo "lookup_creation_with_retained_history_verified=true\n";
 echo json_encode(['passed'=>true,'books'=>50,'createMs'=>$createMs,'jobId'=>$job['id']],JSON_THROW_ON_ERROR)."\n";
