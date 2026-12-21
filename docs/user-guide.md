@@ -1004,7 +1004,7 @@ When an owner has subjects but no relationships, **Add a broader topic** opens t
 
 In **Quick view**, choose a subject to open its branch. Browser Back returns to the selected book. In **Full details**, the subject chips open matching publications. **Subject paths** shows where a book’s direct assignments sit in the hierarchy, including alternate parents. Only direct assignments are editable on the book.
 
-Choose **Manage broader topics** to link a narrower subject to one or more broader subjects. The relationship is explicit and applies within your Library. Broader subjects include their descendants and count each publication once. Subject counts in received libraries use the books you can currently read. Use **Continue counting** when a shared catalogue has more books to check.
+Choose **Manage broader topics** to link a narrower subject to one or more broader subjects. The relationship is explicit and applies within your Library. Broader subjects include their descendants and count each publication once. Subject counts in received libraries use the books you can currently read. Use **Previous** and **Next** to browse the subject pages. On a shared shelf, use **Continue counting** when more publications are available to check.
 
 On the **Subjects** list, use **Rename subject** or **Remove subject** on a recorded label. The review uses your current shelf, folder and filters. A broader topic can show matching publications even if they only have narrower labels. The edit only changes books that carry the recorded label.
 
