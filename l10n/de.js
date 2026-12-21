@@ -1,6 +1,15 @@
 OC.L10N.register(
     "library",
     {
+        "Back to shelf settings": "Zurück zu den Regaleinstellungen",
+        "Back to Library settings": "Zurück zu den Bibliothekseinstellungen",
+        "Convention saved.": "Benennungsregel gespeichert.",
+        "Open a convention": "Benennungsregel öffnen",
+        "Start from a preset": "Mit einer Vorlage beginnen",
+        "Example folder": "Beispielordner",
+        "Example filename": "Beispieldateiname",
+        "Shelf root": "Stammordner des Regals",
+        "Edit convention": "Benennungsregel bearbeiten",
         "Compare the companion OPF for subject changes.": "Zugehörige OPF-Datei für Schlagwortänderungen vergleichen.",
         "Compare the publication and any eligible companion OPF.": "Publikation und gegebenenfalls die zugehörige OPF-Datei vergleichen.",
         "Current file path": "Aktueller Dateipfad",

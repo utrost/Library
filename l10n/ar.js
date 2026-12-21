@@ -1,6 +1,15 @@
 OC.L10N.register(
     "library",
     {
+        "Back to shelf settings": "العودة إلى إعدادات الرف",
+        "Back to Library settings": "العودة إلى إعدادات المكتبة",
+        "Convention saved.": "تم حفظ قاعدة التسمية.",
+        "Open a convention": "فتح قاعدة تسمية",
+        "Start from a preset": "البدء من قالب",
+        "Example folder": "مجلد المثال",
+        "Example filename": "اسم ملف المثال",
+        "Shelf root": "المجلد الرئيسي للرف",
+        "Edit convention": "تعديل قاعدة التسمية",
         "Compare the companion OPF for subject changes.": "مقارنة ملف OPF المرافق لتغييرات الموضوعات.",
         "Compare the publication and any eligible companion OPF.": "مقارنة المنشور وملف OPF المرافق المؤهل إن وجد.",
         "Current file path": "المسار الحالي للملف",

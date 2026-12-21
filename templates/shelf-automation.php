@@ -23,10 +23,6 @@ $modes = ['legacy'=>$l->t('Use personal settings'),'import'=>$l->t('Import chang
 <p><strong><?php p($l->t('Metadata')); ?></strong> · <?php p($modes[$root['syncMode'] ?? 'legacy']); ?>
 <?php if (($root['syncMode'] ?? 'legacy') === 'legacy'): ?> · <a href="#library-settings-metadata-heading"><?php p(!empty($_['syncManualEdits']) ? $l->t('Personal preference: write eligible edits') : $l->t('Personal preference: catalogue only')); ?></a><?php endif; ?></p>
 <p><?php p($l->t('File writes require supported, writable storage. Read-only files can still be catalogued.')); ?></p>
-<?php if (!empty($root['filingConventionName'])): ?>
-<p><strong><?php p($root['filingConventionName']); ?></strong> · <?php p($l->t('Administrators assign conventions. Eligible later changes use this layout. To apply it to existing books, review the count in Shelf sync and start a rollout.')); ?></p>
-<p><?php p($l->t('Example destination')); ?> · <bdi><?php p(isset($root['examplePath']) ? rtrim($root['path'],'/').'/'.$root['examplePath'] : $l->t('The example book is missing a required filing value.')); ?></bdi></p>
-<?php endif; ?>
 <?php foreach ($root['namingRules'] ?? [] as $rule): ?>
 <p><a href="<?php p($_['catalogueUrl'].'?namingRun='.rawurlencode($rule['id'])); ?>"><?php p($l->t('Magazine naming rule')); ?></a> · <?php p($l->t('Applies catalogue changes to future imports matching this search.')); ?>
 <bdi><?php p(implode(' · ',array_filter([$rule['spec']['filename'],$rule['spec']['groupLabel'] ?? '',...array_map(static fn($k,$v)=>$k.' = '.(is_array($v)?implode(', ',$v):$v),array_keys($rule['spec']['filters']),$rule['spec']['filters'])]))); ?></bdi></p>
