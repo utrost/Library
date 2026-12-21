@@ -1,6 +1,7 @@
 <script setup>
 import { useFileWriteChoice } from '../file-write-choice.js'
-const { writeFiles, resetWriteChoice } = useFileWriteChoice()
+import EditOutcomeSummary from './EditOutcomeSummary.vue'
+const { writeFiles, explicitChoice, resetWriteChoice } = useFileWriteChoice()
 import InlineFileChange from './InlineFileChange.vue'
 import SyncEditedBooks from './SyncEditedBooks.vue'
 import { fileSaveFeedback } from '../file-save-feedback.js'
@@ -679,7 +680,7 @@ async function load({ silent = false } = {}) {
     if (!itemResponse.ok || !contextResponse.ok) throw new Error(t('library', 'Publication details could not be loaded.'))
     item.value = (await itemResponse.json()).item
     context.value = await contextResponse.json()
-    if (context.value?.shelfSync) writeFiles.value = context.value.shelfSync.mode === 'two-way'
+    if (context.value?.shelfSync) resetWriteChoice(context.value.shelfSync.mode === 'two-way')
     if (!item.value || !context.value) throw new Error(t('library', 'Publication not found.'))
     setDraft(item.value)
     needsReload.value = false
@@ -752,6 +753,9 @@ async function saveMetadata(intent = 'catalogue') {
   if (busy.value || needsReload.value || !item.value) return
   const body = metadataSaveBody({ requestToken: props.requestToken, item: item.value, draft, original: originalDraft(), approval: lookupApproval.value, writeFiles: writeFiles.value, intent })
   if (fileChangeBlocked.value) return
+  const stamp = context.value?.outcomes?.stamps?.[item.value.id]
+  if (stamp) body.set('outcomeStamp', stamp)
+  if (!explicitChoice.value) body.set('inheritShelf', '1')
   if (fileChange.value?.state === 'ready') {
     body.set('fileChangeApproval', fileChange.value.approval)
     body.set('fileChangeRule', fileChange.value.mode)
@@ -770,7 +774,7 @@ async function saveMetadata(intent = 'catalogue') {
     needsReload.value = true
     if (!await load({ silent: true })) throw new Error(t('library', 'Metadata was saved, but details could not be reloaded.'))
     resetWriteChoice()
-    if (context.value?.shelfSync) writeFiles.value = context.value.shelfSync.mode === 'two-way'
+    if (context.value?.shelfSync) resetWriteChoice(context.value.shelfSync.mode === 'two-way')
     if (result.fileSyncStatus) {
       feedback.value = fileSaveFeedback(result.fileSyncStatus)
     } else {
@@ -1031,6 +1035,9 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
       <InlineFileChange :key="item.id" v-model="fileChange" :item="item" :draft="draft" :selection="dirty ? filingSelection : null"
         :job="filingJob?.rows?.[0]?.id === item.id ? filingJob : null" :disabled="editorBusy" :request-token="requestToken" />
       <div v-if="dirty || incoming || needsReload" class="library-full-details-savebar" role="group" :aria-label="t('library', 'Book changes')">
+        <EditOutcomeSummary v-if="dirty && context?.outcomes" :preview="context.outcomes" :write="writeFiles" :explicit="explicitChoice"
+          :fields="Object.keys(draft).filter(key => JSON.stringify(draft[key]) !== JSON.stringify(originalDraft()[key]))"
+          :item="item" :draft="draft" :request-token="requestToken" :file-change="fileChange" />
         <span v-if="dirty" role="status">{{ t('library', 'Unsaved book changes') }}</span>
         <div class="library-full-details-savebar-actions">
           <label v-if="dirty"><input v-model="writeFiles" type="checkbox" :disabled="busy"> {{ t('library', 'Also write approved metadata to eligible files') }}</label>

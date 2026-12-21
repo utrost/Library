@@ -1,4 +1,5 @@
 <script setup>
+import EditOutcomeSummary from './EditOutcomeSummary.vue'
 import FileWriteMode from './FileWriteMode.vue'
 import { useFileWriteChoice } from '../file-write-choice.js'
 const { writeFiles, fileMode, explicitChoice, resetWriteChoice } = useFileWriteChoice()
@@ -83,9 +84,30 @@ function loadInbox(cursor = 0, history = pages.value, resetSelection = false) { 
 }) }
 function loadJobs() { return run(async (signal, token) => { const data = await curationRequest('/jobs', props.requestToken, {}, signal); if (token === generation) jobs.value = data.jobs }) }
 function loadJob(id, page = 1) { return run(async (signal, token) => { const data = await curationRequest(`/jobs/${id}`, props.requestToken, { page }, signal); if (token !== generation) return; job.value = data; tab.value = 'jobs' }) }
+const outcomes = ref(null), outcomeFailed = ref(false), outcomeRetry = ref(0)
+watch(() => JSON.stringify([tab.value, job.value?.id, ids.value, editingSubjects && scope.value, props.subjectScope, props.subjectDirectoryEdit?.label, outcomeRetry.value]), (_, __, cleanup) => {
+  outcomes.value = null
+  outcomeFailed.value = false
+  if (tab.value !== 'jobs' || job.value || mergeLabels.length) return
+  const matching = editingSubjects && scope.value === 'matching'
+  if (!matching && !ids.value.length) return
+  const controller = new AbortController()
+  const timer = setTimeout(async () => {
+    try {
+      const response = await fetch(generateUrl('/apps/library/api/edit-outcomes') + '?' + (props.subjectScope || ''), {
+        method:'POST', headers:{'Content-Type':'application/json',requesttoken:props.requestToken}, signal:controller.signal,
+        body:JSON.stringify({scope:matching ? 'matching' : 'selected', ids:matching ? [] : ids.value, recorded:props.subjectDirectoryEdit?.label}),
+      })
+      if (!response.ok) throw Error()
+      const data = await response.json()
+      if (!controller.signal.aborted) outcomes.value = data
+    } catch { if (!controller.signal.aborted) outcomeFailed.value = true }
+  },150)
+  cleanup(() => { clearTimeout(timer); controller.abort() })
+}, {immediate:true})
 function start() { return run(async (signal, token) => {
   if (!requestId.value) requestId.value = Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, '0')).join('')
-  const spec = { directApply: true, writeFiles: writeFiles.value, inheritShelf: !explicitChoice.value, field: field.value, mode: mode.value, value: entityField.value ? (field.value === 'series' ? entities.value[0]?.id ?? null : entities.value.map(v => v.id)) : value.value }
+  const spec = { directApply: true, outcomeStamps: outcomes.value?.stamps, writeFiles: writeFiles.value, inheritShelf: !explicitChoice.value, field: field.value, mode: mode.value, value: entityField.value ? (field.value === 'series' ? entities.value[0]?.id ?? null : entities.value.map(v => v.id)) : value.value }
   const data = mergeLabels.length
     ? await curationRequest('/jobs/subject-merge', props.requestToken, { labels: mergeLabels, target: mergeTarget.value, requestId: requestId.value }, signal)
     : editingSubjects || field.value === 'subjects'
@@ -100,7 +122,7 @@ async function createSubjectJob(signal) {
   const response = await fetch(`${generateUrl('/apps/library/catalogue/subjects/add')}?${props.subjectScope || ''}`, {
     method: 'POST', credentials: 'same-origin', signal,
     headers: { 'Content-Type': 'application/json', Accept: 'application/json', requesttoken: props.requestToken },
-    body: JSON.stringify({ directApply: true, writeFiles: writeFiles.value, inheritShelf: !explicitChoice.value, scope: subjectSelection, ids: subjectSelection === 'selected' ? ids.value : [], mode: mode.value, values, requestId: requestId.value, subjectDirectory: Boolean(props.subjectDirectoryEdit) }),
+    body: JSON.stringify({ directApply: true, outcomeStamps: outcomes.value?.stamps, writeFiles: writeFiles.value, inheritShelf: !explicitChoice.value, scope: subjectSelection, ids: subjectSelection === 'selected' ? ids.value : [], mode: mode.value, values, requestId: requestId.value, subjectDirectory: Boolean(props.subjectDirectoryEdit) }),
   })
   const data = await response.json()
   if (!response.ok) {
@@ -270,7 +292,9 @@ onMounted(() => { if (props.subjectDirectoryEdit) return; if (tab.value === 'job
         </template>
         <label v-else>{{ t('library', 'New value') }}<input v-model="value" :disabled="busy" :maxlength="field === 'part' ? 64 : 255"></label>
         <FileWriteMode v-if="!['genres','series','part'].includes(field)" v-model="fileMode" :disabled="busy" />
-        <button type="submit" class="primary" :disabled="busy || (field === 'subjects' ? !canReviewSubjects : mode !== 'set' && !entities.length)">{{ t('library', 'Apply') }}</button>
+        <EditOutcomeSummary v-if="outcomes" :preview="outcomes" :fields="[field]" :write="writeFiles" :explicit="explicitChoice" />
+        <p v-if="outcomeFailed" role="alert">{{ t('library','Could not load the selection. Check the scope and retry.') }} <button type="button" @click="outcomeRetry++">{{ t('library','Retry') }}</button></p>
+        <button type="submit" class="primary" :disabled="busy || !outcomes || (field === 'subjects' ? !canReviewSubjects : mode !== 'set' && !entities.length)">{{ t('library', 'Apply') }}</button>
       </form>
       <template v-if="job">
         <button v-if="job.spec.writeFiles" type="button" :disabled="!job.hasFileRun" @click="emit('subject-files', job.id)">{{ t('library', 'File write status') }}</button>
@@ -295,7 +319,7 @@ onMounted(() => { if (props.subjectDirectoryEdit) return; if (tab.value === 'job
             <strong>{{ fieldLabels.part }}</strong>
             <FieldChange :before="comparison(row, false, 'part')" :after="comparison(row, true, 'part')" />
           </template>
-        </template><span v-else>—</span></td><td role="cell"><span class="mobile-label" aria-hidden="true">{{ t('library', 'Status') }}</span>{{ rowStatus(row.status) }}<p v-if="row.mergeOverlap">{{ t('library', 'Overlapping subjects') }}</p><span v-if="row.fileStatus"> · {{ row.fileStatus === 'unavailable' ? t('library', 'Unavailable book') : row.fileStatus === 'catalogue_only' ? t('library', 'Catalogue only') : rowStatus(row.fileStatus) }}</span><p v-if="row.undoFields">{{ undoConflictText(row.title, row.undoFields, fieldLabels) }}</p><p v-else-if="row.error">{{ rowErrors[row.error] || t('library', 'Could not complete the operation. Check your input and try again.') }}</p> <button v-if="!isMergeJob && job.status === 'review' && ['ready', 'skipped'].includes(row.status)" type="button" :disabled="busy" @click="control(row.status === 'ready' ? 'skip' : 'include', row.id)">{{ row.status === 'ready' ? t('library', 'Skip') : t('library', 'Include') }}</button> <a v-if="row.managedSync" :href="generateUrl('/apps/library/shelves/' + row.managedSync.root + '/sync') + '?filter=all&amp;after=' + (row.id-1)">{{ row.managedSync.status === 'synced' ? t('library','In sync') : row.managedSync.status === 'pending' ? t('library','Syncing') : t('library','Needs attention') }}</a></td></tr></tbody></table></div>
+        </template><span v-else>—</span></td><td role="cell"><span class="mobile-label" aria-hidden="true">{{ t('library', 'Status') }}</span>{{ rowStatus(row.status) }}<p v-if="row.status === 'applied' && row.currentPath"><strong>{{ t('library','Current file path') }}</strong> · <bdi v-if="row.approvedPath && row.approvedPath !== row.currentPath">{{ row.approvedPath }} → </bdi><bdi>{{ row.currentPath }}</bdi></p><p v-if="row.mergeOverlap">{{ t('library', 'Overlapping subjects') }}</p><span v-if="row.fileStatus"> · {{ row.fileStatus === 'unavailable' ? t('library', 'Unavailable book') : row.fileStatus === 'catalogue_only' ? t('library', 'Catalogue only') : rowStatus(row.fileStatus) }}</span><p v-if="row.undoFields">{{ undoConflictText(row.title, row.undoFields, fieldLabels) }}</p><p v-else-if="row.error">{{ rowErrors[row.error] || t('library', 'Could not complete the operation. Check your input and try again.') }}</p> <button v-if="!isMergeJob && job.status === 'review' && ['ready', 'skipped'].includes(row.status)" type="button" :disabled="busy" @click="control(row.status === 'ready' ? 'skip' : 'include', row.id)">{{ row.status === 'ready' ? t('library', 'Skip') : t('library', 'Include') }}</button> <a v-if="row.managedSync" :href="generateUrl('/apps/library/shelves/' + row.managedSync.root + '/sync') + '?filter=all&amp;after=' + (row.id-1)">{{ row.managedSync.status === 'synced' ? t('library','In sync') : row.managedSync.status === 'pending' ? t('library','Syncing') : t('library','Needs attention') }}</a></td></tr></tbody></table></div>
         <button v-if="job.status === 'review'" type="button" :disabled="busy || (isMergeJob && !job.counts.some(row => row.status === 'ready'))" @click="control('approve')">{{ approveLabel }}</button>
         <nav :aria-label="t('library', 'Pagination')"><button :disabled="busy || job.page === 1" @click="loadJob(job.id, job.page - 1)">{{ t('library', 'Previous') }}</button><span>{{ t('library', 'Page') }} {{ job.page }}</span><button :disabled="busy || !job.hasNext" @click="loadJob(job.id, job.page + 1)">{{ t('library', 'Next') }}</button></nav>
       </template>

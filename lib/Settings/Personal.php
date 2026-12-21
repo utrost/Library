@@ -29,6 +29,9 @@ class Personal implements ISettings {
         private ?ReadingApps $readingApps = null,
         private ?\OCA\Library\Service\PersonalProviderKeys $providerKeys = null,
         private ?\OCA\Library\Service\FilingConventions $filingConventions = null,
+        private ?\OCA\Library\Service\NamingRunService $naming = null,
+        private ?\OCA\Library\Service\FilingConvention $renderer = null,
+        private ?\OCP\IDBConnection $db = null,
     ) {
     }
 
@@ -109,7 +112,29 @@ class Personal implements ISettings {
      * @return array<int, array<string, mixed>>
      */
     private function rootsWithActionUrls(array $roots, array $publicationCountsByRoot): array {
-        return array_map(function (array $root) use ($publicationCountsByRoot): array {
+        $rules = $this->naming?->enabledRules($this->userId) ?? [];
+        $destinations = json_decode($this->config?->getUserValue($this->userId,'library','filing_genre_rules','{}') ?? '{}',true) ?: [];
+        $genres = [];
+        if ($destinations && $this->db) {
+            foreach (array_chunk(array_keys($destinations),200) as $ids) {
+                $marks = implode(',',array_fill(0,count($ids),'?'));
+                $rows = $this->db->executeQuery("SELECT id,display_name FROM *PREFIX*library_genres WHERE user_id=? AND id IN ($marks)", [$this->userId,...$ids])->fetchAll();
+                foreach ($rows as $genre) $genres[$destinations[$genre['id']]][] = $genre['display_name'];
+            }
+        }
+        return array_map(function (array $root) use ($publicationCountsByRoot,$rules,$genres): array {
+            $root['genrePrefills'] = $genres[$root['id']] ?? [];
+            $root['namingRules'] = array_filter($rules,static function($rule) use ($root) {
+                $filters = $rule['spec']['filters'];
+                $folder = rtrim($filters['folder'] ?? '', '/').'/';
+                $path = rtrim($root['path'],'/').'/';
+                return (empty($filters['shelf']) || $filters['shelf'] === ($root['label'] ?: $root['path']))
+                    && (str_starts_with($folder,$path) || str_starts_with($path,$folder));
+            });
+            if (!empty($root['filingDefinition'])) {
+                try { $root['examplePath'] = $this->renderer?->examplePath($root['filingDefinition']); }
+                catch (\DomainException) { $root['examplePath'] = null; }
+            }
             $rootId = (int)$root['id'];
             $root['publicationCount'] = $publicationCountsByRoot[$rootId] ?? 0;
             $root['rootUpdateUrl'] = $this->urlGenerator->linkToRoute('library.root.update', ['rootId' => $rootId]);

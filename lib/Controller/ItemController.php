@@ -147,6 +147,11 @@ final class ItemController extends Controller {
             try {
                 $revision = (string)$this->request->getParam('metadataRevision', '');
                 if (preg_match('/^[a-f0-9]{64}$/D', $revision) !== 1) throw new MetadataConflictException('metadata_revision_required');
+                $stamp = $this->request->getParam('outcomeStamp');
+                if ($stamp !== null) {
+                    $live = (array)\OCP\Server::get(\OCA\Library\Service\EditOutcomePreview::class)->forSelection($user->getUID(),[$itemId])['stamps'];
+                    if (($live[$itemId] ?? null) !== $stamp) throw new MetadataConflictException('metadata_changed');
+                }
                 $fileApproval = $metadataAutosave ? $this->request->getParam('fileChangeApproval') : null;
                 if ($fileApproval !== null) {
                     if (!is_string($fileApproval) || !preg_match('/^[a-f0-9]{64}$/D', $fileApproval)) throw new \InvalidArgumentException();

@@ -29,23 +29,26 @@ final class ScanChangeJournal {
         if ($uid === '' || $directory === '' || $directory[0] !== '/') return;
         // A path too long for the journal safely degrades to the owner's root.
         if (mb_strlen($directory) > 1024) { $directory = '/'; $folder = true; }
-        $r = $this->db->executeQuery('SELECT path FROM *PREFIX*library_roots WHERE user_id = ? AND enabled = TRUE', [$uid]);
-        $relevant = false;
+        $r = $this->db->executeQuery('SELECT id,path FROM *PREFIX*library_roots WHERE user_id = ? AND enabled = TRUE', [$uid]);
+        $rootIds = [];
         while ($row = $r->fetch()) {
             $root = rtrim((string)$row['path'], '/') ?: '/';
             if ($root === '/' || $directory === '/' || $directory === $root
                 || str_starts_with($directory, $root . '/') || str_starts_with($root, rtrim($directory, '/') . '/')) {
-                $relevant = true; break;
+                $rootIds[] = (int)$row['id'];
             }
         }
         $r->closeCursor();
-        if (!$relevant) return;
-        $hash = hash('sha256', ($folder ? 'd:' : 'f:') . $directory);
+        foreach ($rootIds as $rootId) $this->recordForRoot($uid, $directory, $folder, $rootId);
+    }
+
+    private function recordForRoot(string $uid, string $directory, bool $folder, int $rootId): void {
+        $hash = hash('sha256', $rootId . ':' . ($folder ? 'd:' : 'f:') . $directory);
         // Each event makes one atomic generation transition. A snapshot between
         // insert and a separate increment would otherwise be able to lose an event.
         if ($this->db->executeStatement('UPDATE *PREFIX*library_scan_changes SET generation = generation + 1 WHERE user_id = ? AND path_hash = ?', [$uid, $hash]) > 0) return;
         if ($this->db->insertIfNotExist('*PREFIX*library_scan_changes',
-            ['user_id' => $uid, 'path_hash' => $hash, 'target_path' => $directory, 'is_directory' => $folder ? 1 : 0, 'generation' => 1],
+            ['user_id' => $uid, 'root_id'=>$rootId, 'path_hash' => $hash, 'target_path' => $directory, 'is_directory' => $folder ? 1 : 0, 'generation' => 1],
             ['user_id', 'path_hash']) > 0) return;
         // Another writer inserted this target after our first update.
         $this->db->executeStatement('UPDATE *PREFIX*library_scan_changes SET generation = generation + 1 WHERE user_id = ? AND path_hash = ?', [$uid, $hash]);
@@ -56,18 +59,30 @@ final class ScanChangeJournal {
      * targets changed during an earlier page are revisited on the next pass.
      * @return list<array{path:string,folder:bool,hash:string,generation:int}>
      */
-    public function page(string $uid, string $afterHash = '', int $limit = self::PAGE_SIZE): array {
+    public function page(string $uid, string $afterHash = '', int $limit = self::PAGE_SIZE, ?int $rootId = null): array {
         $limit = max(1, min(self::PAGE_SIZE, $limit));
         if ($afterHash !== '' && preg_match('/^[a-f0-9]{64}$/D', $afterHash) !== 1) throw new \InvalidArgumentException('invalid_journal_cursor');
         $sql = 'SELECT path_hash,target_path,is_directory,generation FROM *PREFIX*library_scan_changes WHERE user_id = ?';
         $args = [$uid];
+        if ($rootId !== null) { $sql .= ' AND root_id = ?'; $args[] = $rootId; }
         if ($afterHash !== '') { $sql .= ' AND path_hash > ?'; $args[] = $afterHash; }
         $r = $this->db->executeQuery($sql . ' ORDER BY path_hash LIMIT ' . $limit, $args);
         $rows = [];
         while ($row = $r->fetch()) $rows[] = ['path' => (string)$row['target_path'], 'folder' => (bool)$row['is_directory'], 'hash' => (string)$row['path_hash'], 'generation' => (int)$row['generation']];
         $r->closeCursor();
-        if ($rows === [] && $afterHash !== '') return $this->page($uid, '', $limit);
+        if ($rows === [] && $afterHash !== '') return $this->page($uid, '', $limit, $rootId);
         return $rows;
+    }
+
+    /** Partition a bounded page of pre-upgrade events before a selective scan. */
+    public function partitionLegacy(string $uid): void {
+        $this->db->beginTransaction();
+        try {
+            $legacy = $this->page($uid, '', self::PAGE_SIZE, 0);
+            foreach ($legacy as $entry) $this->recordTarget($uid, $entry['path'], $entry['folder']);
+            $this->acknowledge($uid, $legacy);
+            $this->db->commit();
+        } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
     }
 
     /** Compatibility helper for bounded read-only diagnostics. */

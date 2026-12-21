@@ -106,7 +106,15 @@ class ScanJob extends QueuedJob {
                 $record($progress);
                 $progressWrites++;
             };
+            $shelfScheduled = $scopeType === 'root' && isset($argument['shelfFull']) && !empty($argument['scheduled']);
+            $snapshot = null;
+            if ($shelfScheduled) {
+                $journal = $this->changeJournal ??= \OC::$server->get(ScanChangeJournal::class);
+                $journal->partitionLegacy($userId);
+                if ($argument['shelfFull']) $snapshot = $journal->page($userId,'',ScanChangeJournal::PAGE_SIZE,$rootId);
+            }
             $result = match (true) {
+                $shelfScheduled && !$argument['shelfFull'] => $this->scanner->scanIncremental($userId,$progress,'',$rootId),
                 $retryMetadataErrors => $this->scanner->retryMetadataErrors($userId, $progress),
                 $recheckMissingFiles => $this->scanner->recheckMissingFiles($userId, $progress),
                 $scopeType === 'incremental' => $this->scanner->scanIncremental(
@@ -115,6 +123,7 @@ class ScanJob extends QueuedJob {
                 $scopeType === 'folder' => $this->scanner->scanDirectory($userId, $rootId, (string)$queuedJob['scopePath'], $progress),
                 default => $this->scanner->scan($userId, $rootId, $progress),
             };
+            if ($snapshot !== null) $result['journalSnapshot'] = $snapshot;
             $record($result);
             $result['scannerDurationMs'] = max((int)($result['scannerDurationMs'] ?? 0), $this->clock->elapsedMs($startedAt));
             $cancelChecks++;
@@ -137,6 +146,9 @@ class ScanJob extends QueuedJob {
                         $acknowledged = false;
                         $this->logger->warning('Library scan completed but change-journal acknowledgement failed; changes will be retried', ['exception' => $e]);
                     }
+                }
+                if ($shelfScheduled && $acknowledged && $result['errors'] === []) {
+                    ($this->scheduledScans ??= \OC::$server->get(ScheduledScanService::class))->finishShelf($userId,$rootId,$jobId,(string)$argument['shelfPath'],(bool)$argument['shelfFull']);
                 }
                 $continued = false;
                 if ($acknowledged && $result['errors'] === [] && !empty($argument['scheduled'])

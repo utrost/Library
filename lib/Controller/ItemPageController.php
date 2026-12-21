@@ -125,6 +125,7 @@ final class ItemPageController extends Controller {
         $policy=$syncDb ? \OCA\Library\Service\ManagedShelfEvents::policy($syncDb,$user->getUID(),(int)$id) : null;
         $comicVineEnabled = $this->comicVine?->enabled() ?? false;
         return new JSONResponse([
+            'outcomes' => $syncDb ? \OCP\Server::get(\OCA\Library\Service\EditOutcomePreview::class)->forSelection($user->getUID(),[(int)$id]) : null,
             'shelfSync' => !$policy ? null : ['mode'=>$policy['sync_mode'],'status'=>$syncDb->executeQuery('SELECT status FROM *PREFIX*library_shelf_sync WHERE user_id=? AND item_id=? AND root_id=? AND epoch=?',[$user->getUID(),$id,$policy['id'],$policy['sync_epoch']])->fetchOne() ?: 'pending','url'=>$this->urlGenerator->linkToRoute('library.shelfsync.index',['root'=>$policy['id'],'filter'=>'all','after'=>(int)$id-1])],
             'comicVine' => $this->comicVine !== null && \OCA\Library\Service\ComicVineReference::eligible($item)
                 ? ['enabled' => $comicVineEnabled,

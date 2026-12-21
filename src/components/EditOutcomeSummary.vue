@@ -1,0 +1,66 @@
+<script setup>
+import { computed, ref, watch } from 'vue'
+import { generateUrl } from '@nextcloud/router'
+import { t } from '@nextcloud/l10n'
+const props = defineProps({ preview:Object, fields:Array, write:Boolean, explicit:Boolean, item:Object, draft:Object, fileChange:Object, requestToken:String })
+const labels = {title:t('library','Title'), subtitle:t('library','Subtitle'), authorLinks:t('library','Authors'), authors:t('library','Authors'), genres:t('library','Genres'), series:t('library','Series'), seriesLink:t('library','Series'), seriesPart:t('library','Part in series'), part:t('library','Part in series'), publication:t('library','Publication / periodical'), publicationDate:t('library','Publication date'), publicationType:t('library','Publication type'), personalRating:t('library','Personal rating'), description:t('library','Description'), subjects:t('library','Subjects'), publisher:t('library','Publisher'), language:t('library','Language'), printedIssue:t('library','Printed issue'), coverDateLabel:t('library','Cover date wording'), coverDateEnd:t('library','Cover date end'), identifiers:t('library','Identifiers'), classifications:t('library','Classifications') }
+const fieldMap = {authorLinks:'authors',seriesLink:'series',seriesPart:'seriesNumber',part:'seriesNumber',sourceSubjects:'subjects'}
+const tags = {authors:['author','author_sort','author_last_initial','author_given_family','author_surname_initial'],publicationDate:['year'],subjects:['subject'],genres:['genre'],classifications:['dewey','lcc'],seriesNumber:['series_number']}
+const fields = computed(() => props.fields.map(key => fieldMap[key] || key))
+function affectsLayout(group) {
+  return group.convention && fields.value.some(key => (tags[key] || [key]).some(tag => group.tags.includes(tag)))
+}
+function fileOutcome(group) {
+  if (!group.writable) return t('library','Read-only or unavailable file')
+  const write = props.explicit || group.mode === 'legacy' ? props.write : group.mode === 'two-way'
+  if (!write || group.mode === 'import') return t('library','Catalogue only')
+  const supported = group.mode === 'two-way'
+    ? fields.value.some(key => props.preview.managedFields.includes(key))
+    : fields.value.some(key => props.preview.fields.includes(key))
+  if (!supported || !['pdf','epub','cbz','cbr','rar','opf'].includes(group.format) || (group.format === 'opf' && group.mode === 'legacy')) return t('library','Catalogue only')
+  return t('library','Eligible file writes pending comparison')
+}
+function origin(group) {
+  if (group.mode === 'import') return t('library','Import changes from files')
+  if (props.explicit) return t('library','This operation')
+  return group.mode === 'two-way' ? t('library','Sync supported fields both ways') : t('library','Personal preference')
+}
+const path = ref(null)
+watch(() => {
+  if (!props.item || !props.preview.groups.some(affectsLayout)) return null
+  const d = props.draft
+  return JSON.stringify({item:props.item.id,draft:{title:d.title,subtitle:d.subtitle,publicationDate:d.publicationDate,publisher:d.publisher,
+    language:d.language?.replaceAll('\n','; '),canonicalAuthors:d.authorLinks,canonicalSeries:d.seriesLink?[{...d.seriesLink,part:d.seriesPart}]:[],
+    subjects:d.subjects?.split('\n'),classifications:d.classifications?.split('\n'),canonicalGenres:d.genres}})
+}, (body, _, cleanup) => {
+  path.value = null
+  if (!body) return
+  const controller = new AbortController()
+  const timer = setTimeout(async () => {
+    try {
+      const response = await fetch(generateUrl('/apps/library/api/filing/expectedPath'), {method:'POST',
+        headers:{'Content-Type':'application/json',requesttoken:props.requestToken},body,signal:controller.signal})
+      if (!response.ok) return
+      const result = await response.json()
+      if (!controller.signal.aborted) path.value = result
+    } catch { /* The worker comparison remains visible if preview is unavailable. */ }
+  },180)
+  cleanup(() => { clearTimeout(timer); controller.abort() })
+}, {immediate:true})
+</script>
+<template>
+  <div aria-live="polite">
+    <strong>{{ t('library','Catalogue changes') }}</strong> · {{ props.fields.map(key => labels[key] || key).join(', ') }}
+    <p v-for="group in preview.groups" :key="JSON.stringify(group)">
+      <bdi>{{ group.shelf }}</bdi> · {{ group.count }} × {{ group.format.toUpperCase() }} · {{ fileOutcome(group) }} ({{ origin(group) }})
+      <template v-if="fileOutcome(group) === t('library','Eligible file writes pending comparison')">
+        · {{ fields.length === 1 && fields[0] === 'subjects' && ['cbz','cbr','rar'].includes(group.format)
+          ? t('library','Compare the companion OPF for subject changes.') : t('library','Compare the publication and any eligible companion OPF.') }}
+      </template>
+      <template v-if="affectsLayout(group)"> · {{ group.convention }} · <bdi v-if="path?.state === 'expected'">{{ path.target }}</bdi>
+        <template v-else>{{ path?.state === 'unchanged' ? t('library','File already matches') : t('library','Filing pending comparison') }}</template>
+      </template>
+    </p>
+    <p v-if="fileChange?.state === 'ready'">{{ t('library','This operation') }} · <bdi>{{ fileChange.target }}</bdi></p>
+  </div>
+</template>

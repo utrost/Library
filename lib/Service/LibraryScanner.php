@@ -49,10 +49,10 @@ final class LibraryScanner {
     }
 
     /** Scan coalesced changed directories, leaving event generations intact on failure. */
-    public function scanIncremental(string $userId, ?callable $progress = null, string $afterHash = ''): array {
+    public function scanIncremental(string $userId, ?callable $progress = null, string $afterHash = '', ?int $onlyRootId = null): array {
         $started = $this->beginMetrics();
-        $snapshot = $this->journal()->page($userId, $afterHash);
-        $roots = $this->rootService->listEnabledRoots($userId);
+        $roots = $this->filterRootsForScope($userId, $onlyRootId);
+        $snapshot = $this->journal()->page($userId, $afterHash, ScanChangeJournal::PAGE_SIZE, $onlyRootId);
         $userFolder = $this->rootFolder->getUserFolder($userId);
         $summary = $this->emptyChangeSummary();
         $indexed = 0; $units = 0; $errors = [];

@@ -109,6 +109,7 @@ $scanStates = [
                     <option value="86400" <?php if (($_['scanSchedule']['interval'] ?? 0) === 86400) print_unescaped('selected'); ?>><?php p($l->t('Every day')); ?></option>
                 </select>
                 <p id="library-scan-schedule-help" data-library-help class="library-muted"><?php p($l->t('Scan enabled Library folders for new, changed and missing books, including changed OPF sidecars. Preserve your corrections and skip metadata extraction for unchanged files. The first run is due after the selected interval.')); ?></p>
+                <p><?php p($l->t('Turning off the personal schedule cancels queued inherited scans. Explicit shelf schedules continue. Running scans finish unless you cancel them in scan history.')); ?> <a href="#library-scan-history"><?php p($l->t('Scan history')); ?></a></p>
                 <button type="submit" class="button primary"><?php p($l->t('Save schedule')); ?></button>
             </form>
             <?php if (($_['scanSchedule']['nextRunAt'] ?? 0) > 0): ?>
@@ -332,6 +333,7 @@ $scanStates = [
                                 <span class="library-shelf-actions-label"><?php p($l->t('Shelf settings')); ?></span>
                             </summary>
                             <div class="library-shelf-action-body">
+                                <?php include __DIR__.'/shelf-automation.php'; ?>
                                 <?php if ($root['enabled']): ?><a href="<?php p($root['syncUrl']); ?>"><?php p($l->t('Shelf sync')); ?></a><?php endif; ?>
                                 <?php if (isset($_['conventionOptions'])): ?>
                                     <form method="post" class="library-root-card-actions" action="<?php p($_['conventionAssignUrl']); ?>">
@@ -460,6 +462,7 @@ $scanStates = [
         <form method="post" action="<?php p($_['syncManualEditsUrl'] ?? ''); ?>">
             <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
             <label><input type="checkbox" name="enabled" value="1" <?php if (!empty($_['syncManualEdits'])) print 'checked'; ?>> <?php p($l->t('Also write my edits to supported book files')); ?></label>
+            <p><?php p($l->t('This preference starts future saves on shelves using personal settings. A shelf policy or a choice for one save can change the outcome. Queued and running writes continue, and completed writes stay in the files.')); ?> <a href="<?php p($_['backgroundJobsUrl'] ?? ''); ?>"><?php p($l->t('Open Background jobs to inspect or pause file writes')); ?></a></p>
             <button type="submit"><?php p($l->t('Save preference')); ?></button>
         </form>
         <p data-library-help class="library-muted"><?php p($l->t('Metadata review and cover maintenance are available from publication details and Review.')); ?></p>

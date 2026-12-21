@@ -2,7 +2,7 @@
 
 In Library, one catalogue item describes one indexed file in one account. A shelf contains files, and a file can exist in the index before it has a catalogue item. Two copies of a publication can therefore have independent corrections, list memberships and reading histories.
 
-This model covers the 83 app-owned tables in the 0.6.4-rc.8 checkout through `Version000604Date20261220220000`. Open the full diagram to zoom or use the individual views below. [Field and index dictionary](library-data-dictionary.md) · [Process description](library-processes.md) · [Full ER diagram (SVG)](images/library-er.svg)
+This model covers the 83 app-owned tables in the 0.6.4-rc.9 checkout through `Version000604Date20261221100000`. Open the full diagram to zoom or use the individual views below. [Field and index dictionary](library-data-dictionary.md) · [Process description](library-processes.md) · [Full ER diagram (SVG)](images/library-er.svg)
 
 ## Reading the diagram
 
@@ -34,7 +34,7 @@ Table names below omit the common `library_` prefix. `account` and `node` repres
 
 ## Shelves, files and scans
 
-A shelf is a root in one account. Its file rows record observations, including missing files and sidecars. The unique item link permits at most one catalogue publication per indexed file. A scan can cover all enabled roots, one root or a folder. Journal targets match roots by path at planning time.
+A shelf is a root in one account. Its file rows record observations, including missing files and sidecars. The unique item link permits at most one catalogue publication per indexed file. A scan can cover all enabled roots, one root or a folder. Journal targets belong to the matching shelves. The scheduler partitions older account-level events before a selective scan.
 
 ```mermaid
 erDiagram
@@ -50,6 +50,7 @@ erDiagram
     roots |o..o{ scan_jobs : "root_id"
     account ||..o| scan_schedule : "user_id"
     scan_jobs |o..o| scan_schedule : "last_job_id"
+    roots |o..o{ scan_changes : "root_id"
     account ||..o{ scan_changes : "user_id"
     account ||..o| thumbnail_users : "user_id"
 ```

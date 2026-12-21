@@ -31,6 +31,48 @@ final class FilingTransfer {
         return $this->renderer->values($item,$definition);
     }
 
+    public function expectedConventionPath(string $uid,int $id,array $draft): array {
+        $item = $this->filingItem($uid,$id);
+        $policy = ManagedShelfEvents::policy($this->db,$uid,$id,true);
+        $rule = $policy ? $this->conventions->effective($uid,(int)$policy['id']) : null;
+        if (!$rule) return ['state'=>'unchanged'];
+        $def = $rule['definition'];
+        $next = $item;
+        foreach (['title','subtitle','publicationDate','publisher','language'] as $key) {
+            if (isset($draft[$key]) && is_string($draft[$key])) $next[$key] = $draft[$key];
+        }
+        foreach (['canonicalAuthors','canonicalSeries','canonicalGenres','subjects','classifications'] as $key) {
+            if (!array_key_exists($key,$draft)) continue;
+            $values = $draft[$key];
+            if (!is_array($values) || !array_is_list($values) || count($values)>500) throw new \InvalidArgumentException();
+            foreach ($values as $entry) {
+                if (in_array($key,['subjects','classifications'],true)) {
+                    if (!is_string($entry) || strlen($entry)>4096) throw new \InvalidArgumentException();
+                } elseif (!is_array($entry) || !is_string($entry['name'] ?? null)
+                    || strlen($entry['name'])>4096 || array_filter($entry,static fn($v)=>!is_scalar($v) && $v!==null)) {
+                    throw new \InvalidArgumentException();
+                }
+            }
+            $next[$key] = $values;
+        }
+        if (array_key_exists('canonicalSeries',$draft)) {
+            $next['series'] = $next['canonicalSeries'][0]['name'] ?? '';
+            $next['seriesNumber'] = $next['canonicalSeries'][0]['part'] ?? '';
+        }
+        if (array_key_exists('canonicalAuthors',$draft)) $next['authors'] = array_column($next['canonicalAuthors'],'name');
+        if (array_key_exists('canonicalGenres',$draft)) $next['genre'] = implode('; ',array_column($next['canonicalGenres'],'name'));
+        $used = array_flip(FilingConvention::tags($def));
+        $before = array_intersect_key($this->conventionValues($uid,$item,$def),$used);
+        $after = array_intersect_key($this->conventionValues($uid,$next,$def),$used);
+        if ($before === $after) return ['state'=>'unchanged'];
+        try {
+            $layout = $this->renderer->render($def,$after,basename($item['cachedPath']));
+            $folder = $layout['folders'] === null ? dirname($item['cachedPath']) : rtrim($rule['path'],'/').'/'.implode('/',$layout['folders']);
+            $target = rtrim($folder,'/').'/'.$layout['name'];
+            return ['state'=>$target === $item['cachedPath'] ? 'unchanged' : 'expected','target'=>$target];
+        } catch (\DomainException) { return ['state'=>'attention']; }
+    }
+
     /** Pin the deepest existing ancestor. Missing directory components are created only after queueing. */
     private function conventionPlan(string $uid,array $item,array $base,array &$display,array $rule): array {
         $stamp=$this->conventionStamp($rule);

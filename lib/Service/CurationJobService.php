@@ -86,6 +86,8 @@ final class CurationJobService {
             || !in_array($spec['mode'] ?? '', ['remove', 'replace'], true))) {
             throw new \InvalidArgumentException('invalid_selection');
         }
+        $reviewed = $spec['outcomeStamps'] ?? null;
+        if ($reviewed !== null && (!is_array($reviewed) || count($reviewed)>5000)) throw new \InvalidArgumentException();
         $direct = !$merge && ($spec['directApply'] ?? false) === true;
         $write = $direct && ($spec['writeFiles'] ?? false) === true;
         $inherit=($spec['inheritShelf'] ?? false)===true;
@@ -118,7 +120,7 @@ final class CurationJobService {
             if ($direct) foreach (array_chunk($ids,ItemService::CURATION_ITEMS_LIMIT) as $chunk) {
                 foreach ($this->items->curationItems($uid,$chunk) as $item) $revisions[$item['id']]=$this->selectionRevision($item,$spec['field']);
             }
-            $this->insert('library_curation_jobs',['id'=>$id,'user_id'=>$uid,'status'=>'preparing','payload'=>json_encode(['ids'=>$ids,'revisions'=>$revisions,'spec'=>$spec,'selectionKey'=>$selectionKey,'subjectDirectory'=>$subjectDirectory],JSON_THROW_ON_ERROR),'created_at'=>time(),'expires_at'=>time()+7776000,'work_cursor'=>0,'lease_until'=>0,'lease_token'=>'']);
+            $this->insert('library_curation_jobs',['id'=>$id,'user_id'=>$uid,'status'=>'preparing','payload'=>json_encode(['ids'=>$ids,'revisions'=>$revisions,'outcomeStamps'=>$reviewed,'spec'=>$spec,'selectionKey'=>$selectionKey,'subjectDirectory'=>$subjectDirectory],JSON_THROW_ON_ERROR),'created_at'=>time(),'expires_at'=>time()+7776000,'work_cursor'=>0,'lease_until'=>0,'lease_token'=>'']);
         } finally { $this->locks->releaseLock($lock,ILockingProvider::LOCK_EXCLUSIVE); }
         $this->workQueue?->wake('CurationJob');
         return $this->show($uid,$id);
@@ -256,7 +258,7 @@ final class CurationJobService {
     public function show(string $uid,string $id,int $page=1): array {
         $job=$this->job($uid,$id);$page=max(1,min(100,$page));
         $counts=$this->rows('SELECT status,COUNT(*) AS n FROM *PREFIX*library_curation_rows WHERE job_id=? AND user_id=? GROUP BY status',[$id,$uid]);
-        $rows=$this->rows('SELECT c.id,c.item_id,c.status,c.payload,f.status AS file_status,ms.status AS managed_status,mr.id AS managed_root FROM *PREFIX*library_curation_rows c LEFT JOIN *PREFIX*library_file_sync_rows f ON f.run_id=c.job_id AND f.item_id=c.item_id LEFT JOIN *PREFIX*library_shelf_sync ms ON ms.item_id=c.item_id AND ms.user_id=c.user_id LEFT JOIN *PREFIX*library_roots mr ON mr.id=ms.root_id AND mr.user_id=c.user_id AND mr.sync_epoch=ms.epoch AND mr.enabled=1 WHERE c.job_id=? AND c.user_id=? ORDER BY c.id LIMIT 50 OFFSET '.(($page-1)*50),[$id,$uid]);
+        $rows=$this->rows('SELECT c.id,c.item_id,c.status,c.payload,lf.cached_path AS current_path,f.status AS file_status,ms.status AS managed_status,mr.id AS managed_root FROM *PREFIX*library_curation_rows c LEFT JOIN *PREFIX*library_items i ON i.id=c.item_id AND i.user_id=c.user_id LEFT JOIN *PREFIX*library_files lf ON lf.id=i.library_file_id AND lf.user_id=i.user_id LEFT JOIN *PREFIX*library_file_sync_rows f ON f.run_id=c.job_id AND f.item_id=c.item_id LEFT JOIN *PREFIX*library_shelf_sync ms ON ms.item_id=c.item_id AND ms.user_id=c.user_id LEFT JOIN *PREFIX*library_roots mr ON mr.id=ms.root_id AND mr.user_id=c.user_id AND mr.sync_epoch=ms.epoch AND mr.enabled=1 WHERE c.job_id=? AND c.user_id=? ORDER BY c.id LIMIT 50 OFFSET '.(($page-1)*50),[$id,$uid]);
         $field = $job['data']['spec']['field'];
         // Replacing a series can also clear the old part number.
         $beforeFields = $field === 'series' ? ['series'=>true, 'part'=>true] : [$field=>true];
@@ -270,7 +272,7 @@ final class CurationJobService {
             }
             $row = [
                 'id'=>(int)$row['item_id'], 'status'=>$row['status'], 'title'=>$p['title'] ?? '',
-                'before'=>$before,
+                'before'=>$before,'currentPath'=>$row['current_path'],'approvedPath'=>$p['approvedPath'] ?? null,
                 'proposed'=>isset($p['links']) ? [
                     'metadata'=>$p['metadata'],
                     'links'=>array_intersect_key($p['links'], array_flip(['authors','series','part','genres'])),
@@ -330,6 +332,7 @@ final class CurationJobService {
                         $item=$this->access->require($uid,$itemId);
                         if (!empty($j['data']['spec']['directApply']) && ($j['data']['revisions'][$itemId] ?? null) !== $this->selectionRevision($item,$j['data']['spec']['field'])) throw new \DomainException('metadata_changed');
                         $payload=$this->proposal($uid,$item,$j['data']['spec']);
+                        $payload['approvedPath']=$item['cachedPath'] ?? null;
                         $payload['names']=$this->entityNames($uid,$payload);
                         $field = $j['data']['spec']['field'];
                         if ($merge && $field === 'subjects') {
@@ -355,6 +358,10 @@ final class CurationJobService {
                     {
                         $this->db->executeStatement('UPDATE *PREFIX*library_items SET id=id WHERE user_id=? AND id=?',[$uid,$itemId]);
                         $item=$this->access->require($uid,$itemId);
+                        if (!$undo && isset($j['data']['outcomeStamps'])) {
+                            $live = (array)\OCP\Server::get(EditOutcomePreview::class)->forSelection($uid,[$itemId])['stamps'];
+                            if (!isset($live[$itemId]) || $live[$itemId] !== ($j['data']['outcomeStamps'][$itemId] ?? null)) throw new MetadataConflictException('metadata_changed');
+                        }
                         if ($undo) {
                             $current = $this->history->snapshot($item);
                             $fields = UndoConflict::changedKeys(array_diff_key($p['after'], ['links'=>true]), $current);
