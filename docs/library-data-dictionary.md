@@ -212,7 +212,7 @@ field_sources records per-field provenance, field_values records candidate evide
 
 ### library_roots
 
-User-selected source folders and scan configuration.
+User-selected source folders and scan configuration. In `scan_interval`, null inherits the personal schedule, zero selects manual scans, and a positive value sets the interval in seconds. The due time, job ID and full checkpoint on this row track shelf-scoped scheduled work.
 
 The normalized path is hashed for the per-owner unique key. Renaming a shelf label does not change its ID.
 
@@ -253,7 +253,7 @@ The normalized path is hashed for the per-owner unique key. Renaming a shelf lab
 
 ### library_scan_changes
 
-Coalesced owner-scoped file and directory events with generations.
+File and directory events coalesce by owner, shelf and target. The hash includes the shelf ID and target type. A scoped job acknowledges the generations it captured for its shelf. A zero `root_id` identifies a legacy entry awaiting redistribution for selective scanning.
 
 | Column | Type | Required | Default |
 | --- | --- | --- | --- |

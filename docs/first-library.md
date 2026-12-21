@@ -21,7 +21,7 @@ Your folder path is now `/Books/Gutenberg English`. Keep the original filenames,
 ## Add the folder to Library
 
 1. Open **Library**, then **Settings** at the bottom of its left menu.
-2. Under **Folders and scanning**, find **Add a shelf**.
+2. Under **Shelves and sharing**, find **Add a shelf**.
 3. Use **Choose folder**, or enter `/Books/Gutenberg English` in **Folder path**.
 4. Enter **Gutenberg English** in **Label**, then click **Save shelf**.
 
@@ -87,7 +87,9 @@ For missing PDF covers, an administrator can test a book in the thumbnail settin
 
 ## Keep the catalogue up to date
 
-In **Settings → Folders and scanning → Automatic scans**, choose **Every day** and click **Save schedule**. The first automatic scan is due after the chosen interval; **Scan this shelf** or **Scan enabled shelves** starts an immediate manual scan.
+The personal schedule starts **Off**. For daily scans, open **Personal settings → Library → Scans and jobs → Automatic scans**, choose **Every day** and select **Save schedule**. The first scan is due after one day. Choose **Scan this shelf** or **Scan enabled shelves** to request a scan now.
+
+In **0.6.4-rc.9**, each shelf starts at **Use personal schedule**. To scan Intake hourly while leaving other shelves on the daily schedule, open Intake’s **Shelf settings**, choose **Every hour**, and select **Save shelf schedule**.
 
 ![Automatic scans configured to run every day](images/first-library/06-automatic-scans.png)
 
