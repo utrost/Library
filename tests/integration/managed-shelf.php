@@ -126,6 +126,29 @@ if (($argv[1] ?? '')==='browser') {
         $index();
         echo json_encode(['root'=>$root]); exit;
     }
+    if ($argv[2] === 'review-queue') {
+        $path = 'Review-' . bin2hex(random_bytes(5));
+        $folder = $home->newFolder($path);
+        $root = $roots->saveRoot($uid, '/'.$path)['id'];
+        $timestamp = '2011-10-08T22:00:00+00:00';
+        for ($i = 1; $i <= 8; ++$i) {
+            $folder->newFile("book-$i.epub", epub("Review book $i", '', "<dc:date>$timestamp</dc:date>"));
+        }
+        Server::get(LibraryScanner::class)->scan($uid, $root);
+        $svc->configure($uid, $root, 'two-way', 'keep');
+        $svc->discover($uid, $root);
+        $db = Server::get(IDBConnection::class);
+        $ids = $db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE f.root_id=? AND i.user_id=? ORDER BY i.id',
+            [$root, $uid])->fetchFirstColumn();
+        foreach ($ids as $id) $svc->process($uid, (int)$id);
+        $books = $svc->status($uid, $root)['books'];
+        if (count($books) !== 8 || $books[0]['fields']['publicationDate']['file'] !== [$timestamp]
+            || $books[0]['fields']['publicationDate']['catalogue'] !== ['2011-10-08']) {
+            throw new RuntimeException('Expected eight conflicts with raw file timestamps and date-only catalogue values');
+        }
+        echo json_encode(['root' => $root], JSON_THROW_ON_ERROR);
+        exit;
+    }
     if ($argv[2]==='create') {
         $path='Managed-'.bin2hex(random_bytes(5));
         $folder=$home->newFolder($path);

@@ -1,6 +1,8 @@
 OC.L10N.register(
     "library",
     {
+        "Choice queued.": "Auswahl zur Verarbeitung vorgemerkt.",
+        "Could not confirm the choice. Refresh the list before trying again.": "Die Auswahl konnte nicht bestätigt werden. Aktualisieren Sie die Liste, bevor Sie es erneut versuchen.",
         "Sync settings": "Synchronisierungseinstellungen",
         "Save sync settings": "Synchronisierungseinstellungen speichern",
         "Save disk settings": "Einstellungen für Datenträger speichern",

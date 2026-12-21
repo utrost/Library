@@ -1,6 +1,10 @@
 <?php
 declare(strict_types=1);
+
+use OCA\Library\Presentation\PublicationDate;
+
 style('library', 'shelf-sync');
+script('library', 'shelf-sync-review');
 $states = ['pending' => $l->t('Syncing'), 'attention' => $l->t('Needs attention'), 'synced' => $l->t('In sync')];
 $reasons = [
     'initial' => $l->t('Values differed when sync was enabled'),
@@ -19,6 +23,10 @@ $fields = ['subtitle' => $l->t('Subtitle'), 'series' => $l->t('Series'), 'series
     'genres' => $l->t('Genres'), 'title' => $l->t('Title'), 'authors' => $l->t('Authors'), 'language' => $l->t('Language'),
     'publicationDate' => $l->t('Publication date'), 'subjects' => $l->t('Subjects'), 'publisher' => $l->t('Publisher'),
     'description' => $l->t('Description'), 'identifiers' => $l->t('Identifiers'), 'classifications' => $l->t('Classifications')];
+$displayValues = static function (string $field, array $values): string {
+    if ($field === 'publicationDate') $values = array_map(PublicationDate::forEditor(...), $values);
+    return implode(' · ', $values) ?: '—';
+};
 $hidden = static function (string $action, int $id = 0, string $field = '', string $token = '') use ($_): void {
     foreach (['requesttoken' => $_['requestToken'], 'action' => $action, 'item' => $id,
         'field' => $field, 'token' => $token, 'filter' => $_['filter'], 'after' => $_['after']] as $name => $value) { ?>
@@ -142,8 +150,9 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
     <?php endif; ?>
 
     <?php if ($rule || $policy['sync_mode'] !== 'legacy'): ?>
-    <section class="library-shelf-sync-panel" aria-labelledby="library-shelf-sync-activity">
+    <section class="library-shelf-sync-panel" aria-labelledby="library-shelf-sync-activity" data-shelf-review>
         <h2 id="library-shelf-sync-activity"><?php p($l->t('Sync activity')); ?></h2>
+        <p class="hidden-visually" data-shelf-review-status role="status"></p>
         <?php if ($policy['sync_mode'] !== 'legacy'): ?>
             <p><?php p($l->t('The first scan records existing differences. New edits are processed in the background.')); ?></p>
             <details>
@@ -165,7 +174,7 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                 <?php endif; ?>
             </details>
         <?php endif; ?>
-        <dl class="library-shelf-sync-metrics">
+        <dl class="library-shelf-sync-metrics" data-shelf-review-counts>
             <?php $countsByStatus = array_column($_['counts'], 'books', 'status');
             foreach ($states as $state => $text): ?>
                 <div><dt><?php p($text); ?></dt><dd><?php p((int)($countsByStatus[$state] ?? 0)); ?></dd></div>
@@ -186,6 +195,7 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                 </label>
                 <button><?php p($l->t('Refresh')); ?></button>
             </form>
+            <div data-shelf-review-missing>
             <?php $missing = array_filter($_['books'], static fn($book) => $book['scan_status'] === 'missing');
             if ($missing): ?>
                 <form method="post" action="<?php p($_['action']); ?>">
@@ -196,9 +206,11 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                     <button><?php p($l->t('Find moved books on this page')); ?></button>
                 </form>
             <?php endif; ?>
+            </div>
         </div>
+        <div data-shelf-review-results>
         <?php foreach ($_['books'] as $book): ?>
-            <article class="library-shelf-sync-book">
+            <article class="library-shelf-sync-book" id="library-shelf-book-<?php p((int)$book['item_id']); ?>">
                 <header>
                     <h3><a href="<?php p($_['catalogue'] . '?details=' . (int)$book['item_id']); ?>"><bdi><?php p($book['title']); ?></bdi></a></h3>
                     <p><?php p($states[$book['status']]); ?>
@@ -211,17 +223,18 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                         if ($book['filingReason']) p(' · ' . $book['filingReason']); ?></p>
                 <?php endif; ?>
                 <?php foreach ($book['fields'] as $field => $issue): ?>
-                    <form class="library-shelf-sync-conflict" method="post" action="<?php p($_['action']); ?>">
+                    <form class="library-shelf-sync-conflict" method="post" action="<?php p($_['action']); ?>"
+                        id="library-shelf-choice-<?php p((int)$book['item_id']); ?>-<?php p($field); ?>" data-shelf-review-choice>
                         <?php $hidden('resolve', (int)$book['item_id'], $field, $issue['token']); ?>
-                        <fieldset>
+                        <fieldset tabindex="-1">
                             <legend><?php p($fields[$field] ?? $field); ?> · <?php p($reasons[$issue['state']] ?? str_replace('_', ' ', $issue['state'])); ?></legend>
                             <dl class="library-shelf-sync-values">
-                                <div><dt><?php p($l->t('File')); ?></dt><dd><bdi><?php p(implode(' · ', $issue['file']) ?: '—'); ?></bdi></dd></div>
-                                <div><dt><?php p($l->t('Catalogue')); ?></dt><dd><bdi><?php p(implode(' · ', $issue['catalogue']) ?: '—'); ?></bdi></dd></div>
+                                <div><dt><?php p($l->t('File')); ?></dt><dd><bdi><?php p($displayValues($field, $issue['file'])); ?></bdi></dd></div>
+                                <div><dt><?php p($l->t('Catalogue')); ?></dt><dd><bdi><?php p($displayValues($field, $issue['catalogue'])); ?></bdi></dd></div>
                                 <?php foreach (['embedded' => $l->t('Embedded metadata'), 'sidecar' => $l->t('Companion OPF'),
                                     'info' => 'PDF Info', 'xmp' => 'XMP'] as $source => $text):
                                     if (isset($issue[$source])): ?>
-                                        <div><dt><?php p($text); ?></dt><dd><bdi><?php p(implode(' · ', (array)$issue[$source])); ?></bdi></dd></div>
+                                        <div><dt><?php p($text); ?></dt><dd><bdi><?php p($displayValues($field, (array)$issue[$source])); ?></bdi></dd></div>
                                     <?php endif;
                                 endforeach; ?>
                             </dl>
@@ -262,6 +275,7 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                 <?php p($l->t('Next')); ?>
             </a>
         <?php endif; ?>
+        </div>
     </section>
     <?php endif; endif; ?>
 </main>
