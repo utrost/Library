@@ -964,8 +964,15 @@ function showSyncRun(id) {
   syncOpen.value = true
 }
 function openFileSync(id='') { syncNamingRun.value=id; syncOpen.value=true }
-const namingRulesOpen = ref(false)
+const initialNamingRun = ref(new URLSearchParams(location.search).get('namingRun') || '')
+const namingRulesOpen = ref(/^[0-9a-f]{32}$/.test(initialNamingRun.value))
 function closeNamingRules() {
+  if (initialNamingRun.value) {
+    initialNamingRun.value = ''
+    const url = new URL(location.href)
+    url.searchParams.delete('namingRun')
+    history.replaceState(history.state,'',url)
+  }
   namingRulesOpen.value = false
   if (!syncOpen.value) finishCatalogueAction()
   submitFiltersAjax(null, {
@@ -2806,7 +2813,7 @@ async function toggleStar(item, event) {
   <FileMetadataSync v-if="syncOpen" :filters="actionFilters" :ids="actionIds" :locked-scope="!!actionScope" :naming-run="syncNamingRun" :initial-run="initialSyncRun" :initial-item="syncFocusItem" :initial-format="syncFocusFormat" :close-label="subjectFileReview ? t('library', 'Back to Subjects') : undefined" :request-token="requestToken" @close="closeFileSync">
     <template v-if="actionScope" #scope><CatalogueActionScope :scope="actionScope" /></template>
   </FileMetadataSync>
-  <CatalogueNamingRules v-else-if="namingRulesOpen" @sync="openFileSync" :filters="actionFilters" :ids="actionIds" :locked-scope="!!actionScope" :request-token="requestToken" @close="closeNamingRules">
+  <CatalogueNamingRules v-else-if="namingRulesOpen" :initial-run="initialNamingRun" @sync="openFileSync" :filters="actionFilters" :ids="actionIds" :locked-scope="!!actionScope" :request-token="requestToken" @close="closeNamingRules">
     <template v-if="actionScope" #scope><CatalogueActionScope :scope="actionScope" /></template>
   </CatalogueNamingRules>
   <OcrWorkbench v-else-if="ocrOpen" :item-ids="actionIds" :filters="actionFilters" :locked-scope="!!actionScope" :shelf-dispatch="shelfOcr" :request-token="requestToken" @close="closeOcr">

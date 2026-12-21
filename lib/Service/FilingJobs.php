@@ -121,7 +121,7 @@ final class FilingJobs {
         }
         return $this->create($uid,$selection(),$dest);
     }
-    public function reviewedShelfPreview(string $uid, array $rows, string $rename = ''): array {
+    public function reviewedShelfPreview(string $uid, array $rows, string $rename = '', array $rules = []): array {
         if (!in_array($rename, ['', 'destination', 'author-title-year'], true)) throw new \InvalidArgumentException();
         if (!$rows || count($rows) > 50) throw new \InvalidArgumentException();
         $destinations = [];
@@ -139,7 +139,15 @@ final class FilingJobs {
             }
             $entries[$id] = ['destination'=>$destinations[$root], 'decision'=>$row['decision']];
         }
-        return $this->create($uid, array_keys($entries), ['multiple'=>true, 'path'=>'', 'name'=>''], [], $entries);
+        if (count($rules) > 500) throw new \InvalidArgumentException();
+        foreach ($rules as $genre => $root) {
+            if (!is_int($genre) || $genre < 1 || !is_int($root) || $root < 0
+                || !$this->rows('SELECT id FROM *PREFIX*library_genres WHERE id=? AND user_id=?', [$genre,$uid])
+                || ($root && !$this->rows('SELECT id FROM *PREFIX*library_roots WHERE id=? AND user_id=? AND enabled=TRUE', [$root,$uid]))) {
+                throw new \InvalidArgumentException();
+            }
+        }
+        return $this->create($uid, array_keys($entries), ['multiple'=>true, 'path'=>'', 'name'=>'', 'genreChanges'=>$rules], [], $entries);
     }
 
     public function authorChangePreview(string $uid, array $ids, array $previous, string $operation, bool $filenameOnly = false): array {
@@ -213,7 +221,7 @@ final class FilingJobs {
                 'atDestination'=>isset($p['parts']['book']['dest']),'linked'=>!empty($p['linked']),
                 'staging'=>array_merge($p['parts']['book']['unverified']??[],$p['parts']['opf']['unverified']??[]),'opf'=>$p['parts']['opf']['source']['path']??null,'crossMount'=>$p['crossMount']??false,'error'=>$p['error']??null];
         }
-        return ['id'=>$id,'status'=>$j['status'],'counts'=>$counts,'rows'=>$rows,'page'=>$page,'pages'=>(int)ceil(array_sum($counts)/40),
+        return ['id'=>$id,'status'=>$j['status'],'hasGenreChanges'=>!empty($j['dest']['genreChanges']),'counts'=>$counts,'rows'=>$rows,'page'=>$page,'pages'=>(int)ceil(array_sum($counts)/40),
             'destination'=>$j['dest']['path'],'newFolder'=>$j['dest']['name']!=='','error'=>$j['dest']['error']??null]
             + $this->progress($j['status'], $j['dest'], $counts);
     }
@@ -250,8 +258,8 @@ final class FilingJobs {
         $this->locks->acquireLock($key,ILockingProvider::LOCK_EXCLUSIVE);
         try { return $fn(); } finally { $this->locks->releaseLock($key,ILockingProvider::LOCK_EXCLUSIVE); }
     }
-    public function control(string $uid,string $id,string $action,int $item,int $page): array {
-        return $this->locked($id,function() use($uid,$id,$action,$item,$page) {
+    public function control(string $uid,string $id,string $action,int $item,int $page,bool $rememberRules=false): array {
+        return $this->locked($id,function() use($uid,$id,$action,$item,$page,$rememberRules) {
             $j=$this->job($uid,$id);
             if ($action==='advance') {
                 // A browser may accelerate preview. File I/O belongs to the background worker.
@@ -259,7 +267,7 @@ final class FilingJobs {
             }
             elseif ($action==='previewStandardName') $this->previewStandardName($uid, $j, $item);
             elseif ($action==='confirm' && $j['status']==='review') {
-                $this->approve($uid, $id, $j['dest'], false);
+                $this->approve($uid, $id, $j['dest'], false, $rememberRules);
             } elseif ($action==='exclude' && $j['status']==='review') {
                 $this->db->executeStatement("UPDATE *PREFIX*library_filing_rows SET status='excluded' WHERE job_id=? AND item_id=? AND status='ready'",[$id,$item]);
             } elseif ($action==='cancel' && in_array($j['status'],['review','preparing','moving','paused'],true)) {
@@ -281,7 +289,7 @@ final class FilingJobs {
             return $this->show($uid,$id,$page);
         });
     }
-    private function approve(string $uid, string $id, array $dest, bool $retry): void {
+    private function approve(string $uid, string $id, array $dest, bool $retry, bool $rememberRules=false): void {
         // Approvals for different batches must agree on which one owns the book.
         $key = 'library-filing-approve:' . $uid;
         $this->locks->acquireLock($key, ILockingProvider::LOCK_EXCLUSIVE);
@@ -304,6 +312,15 @@ final class FilingJobs {
                     }
                 }
                 $this->queueMove($id, $dest);
+                if ($rememberRules && !empty($dest['genreChanges'])) {
+                    $config = \OCP\Server::get(\OCP\IConfig::class);
+                    $saved = json_decode($config->getUserValue($uid,'library','filing_genre_rules','{}'), true) ?: [];
+                    foreach ($dest['genreChanges'] as $genre => $root) {
+                        if ($root) $saved[$genre] = $root;
+                        else unset($saved[$genre]);
+                    }
+                    $config->setUserValue($uid,'library','filing_genre_rules',json_encode($saved,JSON_THROW_ON_ERROR));
+                }
                 $this->db->commit();
             } catch (\Throwable $error) {
                 $this->db->rollBack();

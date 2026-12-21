@@ -13,6 +13,7 @@ const recent = ref(null), job = ref(null), createFolder = ref(false), newName = 
 const fileByAuthor = ref(false), authorLayout = ref('name'), renameMode = ref('')
 const scope = ref(props.itemIds.length ? 'selected' : 'matching'), busy = ref(false), error = ref('')
 const rules = ref({}), overrides = ref({})
+const originalRules = ref({}), rememberRules = ref(false)
 const genreChoices = computed(() => [...new Map(props.reviewed.flatMap(row => (row.genres || []).map(genre => [genre.id, genre]))).values()])
 function target(row) {
   const assigned = overrides.value[row.id]
@@ -32,8 +33,9 @@ const groups = computed(() => {
 function previewReviewed() {
   return run(async () => {
     const rows = props.reviewed.filter(row => target(row)).map(row => ({id:row.id, decision:row.decisionId, target:target(row)}))
-    await api('saveRules',{rules:Object.fromEntries(Object.entries(rules.value).filter(([,id]) => id))})
-    setJob(await api('reviewedPreview',{rows, rename:renameMode.value}))
+    const changes = Object.fromEntries(genreChoices.value.filter(({id}) => (rules.value[id] || 0) !== (originalRules.value[id] || 0)).map(({id}) => [id, rules.value[id] || 0]))
+    rememberRules.value = false
+    setJob(await api('reviewedPreview',{rows, rename:renameMode.value, rules:changes}))
   })
 }
 const destinationsOnPage = computed(() => {
@@ -118,8 +120,9 @@ function control(action,item=0,page=job.value?.page || 1) {
 }
 function confirmMove() {
   return run(async () => {
-    const result = await api('confirm', { job:job.value.id })
+    const result = await api('confirm', { job:job.value.id, rememberRules:rememberRules.value })
     if (!result) return
+    rememberRules.value = false
     remember('')
     emit('queued', result.counts?.ready || 0, result)
   })
@@ -151,7 +154,10 @@ onMounted(() => run(async () => {
   if (id || props.historyOnly) await loadMoves()
   else {
     roots.value = (await api('browse')).roots
-    if (props.reviewed.length) rules.value = {...await api('rules')}
+    if (props.reviewed.length) {
+      originalRules.value = await api('rules')
+      rules.value = {...originalRules.value}
+    }
   }
 }))
 onBeforeUnmount(() => { disposed = true; clearTimeout(timer) })
@@ -256,6 +262,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer) })
       </li></ul>
       </section>
       <div v-if="job.pages > 1"><button :disabled="busy || job.page <= 1" @click="control('show',0,job.page-1)">{{ t('library','Previous') }}</button> {{ job.page }} / {{ job.pages }} <button :disabled="busy || job.page >= job.pages" @click="control('show',0,job.page+1)">{{ t('library','Next') }}</button></div>
+      <label v-if="job.status === 'review' && job.hasGenreChanges"><input v-model="rememberRules" type="checkbox"> {{ t('library', 'Remember these genre destinations') }}</label>
       <button v-if="job.status === 'review'" class="primary" :disabled="busy || !ready" @click="confirmMove">{{ t('library','Queue move') }}</button>
       <button v-if="['preparing','review','moving','paused'].includes(job.status)" :disabled="busy" @click="control('cancel')">{{ t('library','Cancel') }}</button>
       <button v-if="job.status === 'paused' || (job.status === 'finished' && (job.counts.attention || job.counts.cleanup))" :disabled="busy" @click="control('retry')">{{ t('library','Retry') }}</button>
