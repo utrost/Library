@@ -1,6 +1,15 @@
 OC.L10N.register(
     "library",
     {
+        "Back to shelf settings": "Zurück zu den Regaleinstellungen",
+        "Back to Library settings": "Zurück zu den Bibliothekseinstellungen",
+        "Convention saved.": "Benennungsregel gespeichert.",
+        "Open a convention": "Benennungsregel öffnen",
+        "Start from a preset": "Mit einer Vorlage beginnen",
+        "Example folder": "Beispielordner",
+        "Example filename": "Beispieldateiname",
+        "Shelf root": "Stammordner des Regals",
+        "Edit convention": "Benennungsregel bearbeiten",
         "File sync runs": "Dateisynchronisierungsläufe",
         "File write": "Dateischreibvorgang",
         "No retained originals.": "Keine Originale aufbewahrt.",

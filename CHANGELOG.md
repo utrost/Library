@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.4-rc.11
+
+- Filing convention settings give templates room, show separate folder and filename examples, and return to the same shelf after editing.
+
 ## 0.6.4-rc.10
 
 - Book details show retained originals for the open book. Recent file syncs lists standalone originals across the account and identifies the recorded source and filename for recovery.

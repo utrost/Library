@@ -1,5 +1,14 @@
 {
     "translations": {
+        "Back to shelf settings": "العودة إلى إعدادات الرف",
+        "Back to Library settings": "العودة إلى إعدادات المكتبة",
+        "Convention saved.": "تم حفظ قاعدة التسمية.",
+        "Open a convention": "فتح قاعدة تسمية",
+        "Start from a preset": "البدء من قالب",
+        "Example folder": "مجلد المثال",
+        "Example filename": "اسم ملف المثال",
+        "Shelf root": "المجلد الرئيسي للرف",
+        "Edit convention": "تعديل قاعدة التسمية",
         "File sync runs": "عمليات مزامنة الملفات",
         "File write": "كتابة ملف",
         "No retained originals.": "لا توجد نسخ أصلية محفوظة.",
