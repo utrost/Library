@@ -115,6 +115,17 @@ final class FilingConvention {
         return $values;
     }
 
+    public function examplePath(array $rule,string $sample='fiction'): string {
+        $book=match($sample) {
+            'nonfiction'=>['title'=>'Maps of the World','publisher'=>'Field Press','language'=>'de; en','subjects'=>['History','Geography'],'classifications'=>['DDC: 912','LCC: G1021']],
+            'standalone'=>['title'=>'A Quiet Harbor','authors'=>['River Collective'],'subjects'=>['Literature']],
+            default=>['title'=>'A Wizard of Earthsea','publicationDate'=>'1968','canonicalAuthors'=>[['name'=>'Ursula K. Le Guin','sortName'=>'Le Guin, Ursula K.','familyName'=>'Le Guin']],
+                'series'=>'Earthsea','seriesNumber'=>'01','publisher'=>'Parnassus Press','language'=>'en','genre'=>'Fantasy','classifications'=>['DDC: 813','LCC: PZ7'],'subjects'=>['Fantasy','Adventure']],
+        };
+        $path=$this->render($rule,$this->values($book,$rule),'sample.epub');
+        return implode('/',[...($path['folders'] ?? ['Incoming']),$path['name']]);
+    }
+
     public function render(array $rule,array $values,string $source): array {
         $ext=pathinfo($source,PATHINFO_EXTENSION);
         $values['extension']=$ext;

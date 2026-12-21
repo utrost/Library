@@ -21,7 +21,7 @@ final class RootService {
         $qb = $this->db->getQueryBuilder();
         $qb->select('r.*')->from('library_roots', 'r');
         if ($includeConvention) {
-            $qb->selectAlias('c.name', 'convention_name')
+            $qb->selectAlias('c.name', 'convention_name')->selectAlias('c.definition', 'convention_definition')
                 ->leftJoin('r', 'library_filing_rules', 'c', $qb->expr()->eq('c.id', 'r.filing_rule'));
         }
         $result = $qb->where($qb->expr()->eq('r.user_id', $qb->createNamedParameter($userId)))
@@ -93,6 +93,7 @@ final class RootService {
         $qb->update('library_roots')
             ->set('path', $qb->createNamedParameter($normalizedPath))
             ->set('path_hash', $qb->createNamedParameter(hash('sha256', $normalizedPath)))
+            ->set('scan_full_at', $qb->createNamedParameter(0))
             ->set('label', $qb->createNamedParameter($this->normalizeLabel($label)))
             ->set('updated_at', $qb->createNamedParameter(time()))
             ->where($qb->expr()->eq('id', $qb->createNamedParameter($rootId)))
@@ -178,8 +179,11 @@ final class RootService {
             'label' => $row['label'] !== null ? (string)$row['label'] : null,
             'enabled' => (bool)$row['enabled'],
             'filingConventionId' => (int)($row['filing_rule'] ?? 0),
+            'filingDefinition' => isset($row['convention_definition']) ? json_decode($row['convention_definition'], true, 16, JSON_THROW_ON_ERROR) : null,
             'filingConventionName' => $row['convention_name'] ?? null,
             'filingGeneration' => (int)($row['filing_generation'] ?? 0),
+            'scanInterval' => isset($row['scan_interval']) ? (int)$row['scan_interval'] : null,
+            'scanDueAt' => (int)($row['scan_due_at'] ?? 0),
             'syncMode' => $row['sync_mode'] ?? 'legacy',
             'lastScanAt' => $row['last_scan_at'] !== null ? (int)$row['last_scan_at'] : null,
         ];

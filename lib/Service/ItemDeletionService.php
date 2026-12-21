@@ -91,7 +91,7 @@ final class ItemDeletionService {
                 . '(SELECT id FROM *PREFIX*library_files WHERE user_id=? AND root_id=?)', [$uid, $uid, $rootId]);
             $this->db->executeStatement('DELETE FROM *PREFIX*library_files WHERE user_id=? AND root_id=?', [$uid, $rootId]);
             $this->db->executeStatement('DELETE FROM *PREFIX*library_roots WHERE user_id=? AND id=?', [$uid, $rootId]);
-            $this->db->executeStatement('DELETE FROM *PREFIX*library_scan_changes WHERE user_id=?', [$uid]);
+            $this->db->executeStatement('DELETE FROM *PREFIX*library_scan_changes WHERE user_id=? AND root_id=?', [$uid,$rootId]);
             EditionService::removeEmpty($this->db, $uid);
             $this->db->commit();
             return true;

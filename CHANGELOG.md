@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.4-rc.9
+
+- Shelf settings show effective metadata, filing and scan choices, applicable naming rules and remembered intake destinations. Each shelf can inherit the personal schedule or set its own frequency.
+- Book edits and bulk organisation show catalogue, file-write and filing outcomes before approval. Intake remembers changed genre destinations only when the owner requests this on move confirmation.
+
+
 ## 0.6.3 — stable release
 
 - Choose how each shelf handles external edits, two-way metadata sync and automatic filing. Existing shelves keep their settings on upgrade.

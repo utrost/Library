@@ -13,7 +13,7 @@ final class ConventionRollout {
         $this->db->beginTransaction();
         try {
             RootLifetimeGuard::lock($this->db,$uid,(int)$root['id']);
-            $live=$this->db->executeQuery('SELECT filing_generation,filing_rule,filing_batch FROM *PREFIX*library_roots WHERE user_id=? AND id=? AND enabled=1',[$uid,$root['id']])->fetchAssociative();
+            $live=$this->db->executeQuery('SELECT filing_generation,filing_rule,filing_batch FROM *PREFIX*library_roots WHERE user_id=? AND id=? AND enabled=TRUE',[$uid,$root['id']])->fetchAssociative();
             if (!$live || !$live['filing_rule'] || $live['filing_generation']!=$root['filing_generation']) throw new \DomainException('Shelf assignment changed');
             $old=json_decode($live['filing_batch'] ?? '{}',true);
             if (($old['id'] ?? '')!==$token) {
@@ -28,7 +28,7 @@ final class ConventionRollout {
     }
 
     public function discover(): void {
-        $roots=$this->db->executeQuery('SELECT id,user_id FROM *PREFIX*library_roots WHERE filing_discover=1 AND enabled=1 ORDER BY id LIMIT 8')->fetchAllAssociative();
+        $roots=$this->db->executeQuery('SELECT id,user_id FROM *PREFIX*library_roots WHERE filing_discover=1 AND enabled=TRUE ORDER BY id LIMIT 8')->fetchAllAssociative();
         foreach ($roots as $r) {
             $uid=$r['user_id']; $root=(int)$r['id'];
             $this->db->beginTransaction();

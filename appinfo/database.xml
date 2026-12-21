@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<!-- Schema reference for 0.6.4-rc.8, through Version000604Date20261220220000.
+<!-- Schema reference for 0.6.4-rc.9, through Version000604Date20261221100000.
      lib/Migration is authoritative for installation and upgrades; see docs/database-schema.md. -->
 <database xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
           xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/database.xsd">
@@ -58,6 +58,11 @@
     <table>
         <name>*dbprefix*library_roots</name>
         <declaration>
+            <field><name>scan_interval</name><type>integer</type><notnull>false</notnull></field>
+            <field><name>scan_full_revision</name><type>string</type><length>128</length><notnull>false</notnull></field>
+            <field><name>scan_due_at</name><type>bigint</type><notnull>true</notnull><default>0</default></field>
+            <field><name>scan_job_id</name><type>bigint</type><notnull>true</notnull><default>0</default></field>
+            <field><name>scan_full_at</name><type>bigint</type><notnull>true</notnull><default>0</default></field>
             <field><name>sync_mode</name><type>string</type><length>16</length><notnull>true</notnull><default>legacy</default></field>
             <field><name>sync_layout</name><type>string</type><length>20</length><notnull>true</notnull><default>keep</default></field>
             <field><name>sync_epoch</name><type>integer</type><length>4</length><notnull>true</notnull><default>0</default></field>
@@ -148,6 +153,7 @@
                     <name>path_hash</name>
                 </field>
             </index>
+            <index><name>lib_shelf_scan_due</name><field><name>scan_due_at</name></field><field><name>user_id</name></field></index>
         </declaration>
     </table>
     <table>
@@ -1357,12 +1363,14 @@
     <table>
         <name>*dbprefix*library_scan_changes</name>
         <declaration>
+            <field><name>root_id</name><type>bigint</type><notnull>true</notnull><default>0</default></field>
             <field><name>user_id</name><type>string</type><length>64</length><notnull>true</notnull></field>
             <field><name>path_hash</name><type>string</type><length>64</length><notnull>true</notnull></field>
             <field><name>target_path</name><type>string</type><length>1024</length><notnull>true</notnull></field>
             <field><name>is_directory</name><type>boolean</type><notnull>true</notnull><default>false</default></field>
             <field><name>generation</name><type>bigint</type><notnull>true</notnull><default>1</default></field>
             <index><name>library_scan_changes_pk</name><primary>true</primary><unique>true</unique><field><name>user_id</name></field><field><name>path_hash</name></field></index>
+            <index><name>lib_journal_root</name><field><name>user_id</name></field><field><name>root_id</name></field><field><name>path_hash</name></field></index>
         </declaration>
     </table>
     <table><name>*dbprefix*library_thumbnail_users</name><declaration>

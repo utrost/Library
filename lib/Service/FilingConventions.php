@@ -72,7 +72,7 @@ final class FilingConventions {
     }
 
     public function effective(string $uid,int $root): ?array {
-        $r=$this->db->executeQuery('SELECT c.id,c.name,c.revision,c.definition,r.filing_generation,r.filing_cutoff,r.path FROM *PREFIX*library_roots r JOIN *PREFIX*library_filing_rules c ON c.id=r.filing_rule WHERE r.enabled=1 AND r.user_id=? AND r.id=?',[$uid,$root])->fetchAssociative();
+        $r=$this->db->executeQuery('SELECT c.id,c.name,c.revision,c.definition,r.filing_generation,r.filing_cutoff,r.path FROM *PREFIX*library_roots r JOIN *PREFIX*library_filing_rules c ON c.id=r.filing_rule WHERE r.enabled=TRUE AND r.user_id=? AND r.id=?',[$uid,$root])->fetchAssociative();
         if (!$r) return null;
         $r['definition']=json_decode($r['definition'],true,16,JSON_THROW_ON_ERROR);
         return $r;
