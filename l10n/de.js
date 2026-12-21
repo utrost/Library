@@ -849,7 +849,6 @@ OC.L10N.register(
         "Check the folder and rule. You can save up to 100 folder assignments.": "Prüfen Sie den Ordner und die Regel. Sie können bis zu 100 Ordnerzuordnungen speichern.",
         "Check the name, text length and selected books, then try again.": "Prüfen Sie den Namen, die Textlänge und die ausgewählten Bücher und versuchen Sie es erneut.",
         "Checking possible duplicates": "Mögliche Duplikate werden geprüft",
-        "Choose which details to keep from this edition.": "Wählen Sie, welche Angaben Sie aus dieser Ausgabe übernehmen möchten.",
         "Choose a folder for this Library shelf": "Ordner für dieses Regal in Library auswählen",
         "Choose a folder from Nextcloud Files, or edit its path manually.": "Wählen Sie einen Ordner in Nextcloud Dateien aus oder bearbeiten Sie den Pfad manuell.",
         "Choose a folder from Nextcloud Files, or enter its path manually.": "Wählen Sie einen Ordner in Nextcloud Dateien aus oder geben Sie den Pfad manuell ein.",
@@ -2149,7 +2148,6 @@ OC.L10N.register(
         "Suggested details staged. Review them and save your book changes.": "Vorgeschlagene Angaben sind vorgemerkt. Prüfen und speichern Sie Ihre Buchänderungen.",
         "Search by": "Suchen nach",
         "Search titles and authors": "Titel und Autoren durchsuchen",
-        "Selected edition": "Ausgewählte Ausgabe",
         "Share one of my shelves": "Eines meiner Regale teilen",
         "Share read-only": "Schreibgeschützt teilen",
         "Shared books": "Geteilte Bücher",
@@ -2157,7 +2155,6 @@ OC.L10N.register(
         "Shared libraries": "Geteilte Bibliotheken",
         "Shared read-only by": "Schreibgeschützt geteilt von",
         "Shared with me": "Mit mir geteilt",
-        "Stage selected details": "Ausgewählte Angaben vormerken",
         "The Files share could not be removed. The shelf was left unchanged. Retry removing access from Shared libraries.": "Die Dateifreigabe konnte nicht entfernt werden. Das Regal blieb unverändert. Versuchen Sie in „Geteilte Bibliotheken“ erneut, den Zugriff zu entfernen.",
         "Another Library shelf already uses that folder. No sharing changes were made.": "Ein anderes Regal in Library verwendet diesen Ordner bereits. Die Freigaben wurden nicht geändert.",
         "This edition has no different supported details to suggest.": "Für die unterstützten Felder enthält diese Ausgabe keine abweichenden Angaben.",
@@ -3249,7 +3246,10 @@ OC.L10N.register(
         "Enlarge cover for {title}": "Cover für {title} vergrößern",
         "Fit to screen": "An Bildschirm anpassen",
         "Loading cover…": "Cover wird geladen …",
-        "Paste cover": "Cover einfügen"
+        "Paste cover": "Cover einfügen",
+        "Save to catalogue": "Im Katalog speichern",
+        "Save and write to file": "Speichern und in die Datei schreiben",
+        "Edit before saving": "Vor dem Speichern bearbeiten"
     },
     "nplurals=2; plural=(n != 1);"
 );
