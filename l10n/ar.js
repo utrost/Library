@@ -1,6 +1,8 @@
 OC.L10N.register(
     "library",
     {
+        "Choice queued.": "تمت إضافة الاختيار إلى قائمة المعالجة.",
+        "Could not confirm the choice. Refresh the list before trying again.": "تعذّر تأكيد الاختيار. حدّث القائمة قبل إعادة المحاولة.",
         "Sync settings": "إعدادات المزامنة",
         "Save sync settings": "حفظ إعدادات المزامنة",
         "Save disk settings": "حفظ إعدادات القرص",
