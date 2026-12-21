@@ -944,17 +944,19 @@ const syncQuery = new URLSearchParams(location.search)
 const syncFocusItem = ref(Number(syncQuery.get('fileSyncItem')) || 0)
 const syncFocusFormat = ref(syncQuery.get('fileSyncFormat') || '')
 const initialSyncRun = ref(/^[0-9a-f]{32}$/.test(requestedSyncRun) ? requestedSyncRun : '')
-const syncOpen = ref(Boolean(initialSyncRun.value)), syncNamingRun = ref(''), subjectFileReview = ref(false)
+const syncHistoryRequested = ref(syncQuery.get('fileSyncHistory') === '1')
+const syncOpen = ref(Boolean(initialSyncRun.value) || syncHistoryRequested.value), syncNamingRun = ref(''), subjectFileReview = ref(false)
 function closeFileSync() {
   subjectFileReview.value = false
   syncOpen.value = false
   if (!namingRulesOpen.value) finishCatalogueAction()
-  if (initialSyncRun.value) {
+  if (initialSyncRun.value || syncHistoryRequested.value) {
+    syncHistoryRequested.value = false
     initialSyncRun.value = ''
     const url = new URL(location.href)
     syncFocusItem.value = 0
     syncFocusFormat.value = ''
-    for (const key of ['fileSyncRun','fileSyncItem','fileSyncFormat']) url.searchParams.delete(key)
+    for (const key of ['fileSyncRun','fileSyncItem','fileSyncFormat','fileSyncHistory']) url.searchParams.delete(key)
     window.history.replaceState(window.history.state, '', url)
   }
 }

@@ -130,7 +130,7 @@ final class FilingJobs {
             $id = $row['id'] ?? null;
             $root = $row['target'] ?? null;
             if (!is_int($id) || !is_int($root) || isset($entries[$id]) || !is_int($row['decision'] ?? null)) throw new \InvalidArgumentException();
-            $shelf = $this->rows('SELECT path FROM *PREFIX*library_roots WHERE user_id=? AND id=? AND enabled=1', [$uid, $root])[0] ?? null;
+            $shelf = $this->rows('SELECT path FROM *PREFIX*library_roots WHERE user_id=? AND id=? AND enabled=TRUE', [$uid, $root])[0] ?? null;
             if (!$shelf) throw new \OutOfBoundsException();
             if (!isset($destinations[$root])) {
                 try { $destinations[$root] = $this->transfer->destination($uid, $root, $shelf['path'], ''); }

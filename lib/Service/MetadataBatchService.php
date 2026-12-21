@@ -90,7 +90,7 @@ final class MetadataBatchService {
     }
 
     public function shelfOptions(string $uid,string $label): array {
-        return $this->db->executeQuery("SELECT r.id,r.path,(SELECT COUNT(*) FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id AND i.user_id=f.user_id WHERE f.root_id=r.id AND f.user_id=r.user_id AND i.marked_for_deletion_at IS NULL) AS books FROM *PREFIX*library_roots r WHERE r.user_id=? AND r.enabled=1 AND COALESCE(NULLIF(r.label,''),r.path)=? ORDER BY r.id",[$uid,$label])->fetchAll();
+        return $this->db->executeQuery("SELECT r.id,r.path,(SELECT COUNT(*) FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id AND i.user_id=f.user_id WHERE f.root_id=r.id AND f.user_id=r.user_id AND i.marked_for_deletion_at IS NULL) AS books FROM *PREFIX*library_roots r WHERE r.user_id=? AND r.enabled=TRUE AND COALESCE(NULLIF(r.label,''),r.path)=? ORDER BY r.id",[$uid,$label])->fetchAll();
     }
 
     /** Freeze owner/file identities before any provider request. Each worker checkpoint stays bounded. */
@@ -106,7 +106,7 @@ final class MetadataBatchService {
                 return $this->shelfSummary($uid,$requestId);
             }
             $this->assertLookupCapacity($uid);
-            $books=$this->db->executeQuery('SELECT i.id,i.title,f.id AS source FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id JOIN *PREFIX*library_roots r ON r.id=f.root_id AND r.user_id=f.user_id WHERE i.user_id=? AND r.id=? AND r.enabled=1 AND i.marked_for_deletion_at IS NULL ORDER BY i.id LIMIT 1001',[$uid,$root])->fetchAll();
+            $books=$this->db->executeQuery('SELECT i.id,i.title,f.id AS source FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id JOIN *PREFIX*library_roots r ON r.id=f.root_id AND r.user_id=f.user_id WHERE i.user_id=? AND r.id=? AND r.enabled=TRUE AND i.marked_for_deletion_at IS NULL ORDER BY i.id LIMIT 1001',[$uid,$root])->fetchAll();
             if (!$books) throw new \DomainException('no_eligible_books');
             if (count($books)>1000) throw new \DomainException('shelf_limit');
             $this->transaction(function() use ($books,$requestId,$uid,$root,$strategy,$policy) {

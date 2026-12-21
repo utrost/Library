@@ -17,7 +17,6 @@ OC.L10N.register(
         "Filing pending comparison": "Ablage wartet auf Abgleich",
         "Magazine naming rule": "Benennungsregel für Zeitschriften",
         "Manual only": "Nur manuell",
-        "Open Background jobs to inspect or pause file writes": "Schreibvorgänge unter Hintergrundaufträge prüfen oder pausieren",
         "Personal preference": "Persönliche Einstellung",
         "Personal preference: catalogue only": "Persönliche Einstellung: nur Katalog",
         "Personal preference: write eligible edits": "Persönliche Einstellung: geeignete Änderungen schreiben",
