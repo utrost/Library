@@ -131,22 +131,28 @@ if (($argv[1] ?? '')==='browser') {
         $folder = $home->newFolder($path);
         $root = $roots->saveRoot($uid, '/'.$path)['id'];
         $timestamp = '2011-10-08T22:00:00+00:00';
-        for ($i = 1; $i <= 8; ++$i) {
+        for ($i = 1; $i <= 10; ++$i) {
             $folder->newFile("book-$i.epub", epub("Review book $i", '', "<dc:date>$timestamp</dc:date>"));
         }
         Server::get(LibraryScanner::class)->scan($uid, $root);
+        $db = Server::get(IDBConnection::class);
+        $ids = array_map('intval', $db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE f.root_id=? AND i.user_id=? ORDER BY i.id',
+            [$root, $uid])->fetchFirstColumn());
+        foreach (array_slice($ids, 0, 8) as $id) $items->updateItem($uid, $id, ['publicationDate' => '2011-10-09']);
+        $items->updateItem($uid, $ids[9], ['title' => 'Catalogue title still needs review']);
         $svc->configure($uid, $root, 'two-way', 'keep');
         $svc->discover($uid, $root);
-        $db = Server::get(IDBConnection::class);
-        $ids = $db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE f.root_id=? AND i.user_id=? ORDER BY i.id',
-            [$root, $uid])->fetchFirstColumn();
-        foreach ($ids as $id) $svc->process($uid, (int)$id);
-        $books = $svc->status($uid, $root)['books'];
-        if (count($books) !== 8 || $books[0]['fields']['publicationDate']['file'] !== [$timestamp]
-            || $books[0]['fields']['publicationDate']['catalogue'] !== ['2011-10-08']) {
-            throw new RuntimeException('Expected eight conflicts with raw file timestamps and date-only catalogue values');
+        foreach ($ids as $id) $svc->process($uid, $id);
+        if (($argv[3] ?? '') !== 'before-upgrade') {
+            $books = array_column($svc->status($uid, $root, 'all')['books'], null, 'item_id');
+            if ($books[$ids[0]]['fields']['publicationDate']['file'] !== [$timestamp]
+                || $books[$ids[0]]['fields']['publicationDate']['catalogue'] !== ['2011-10-09']
+                || $books[$ids[8]]['status'] !== 'synced' || $books[$ids[8]]['fields'] !== []
+                || array_keys($books[$ids[9]]['fields']) !== ['title']) {
+                throw new RuntimeException('Same-day publication dates should agree while a different day and a different title still require review');
+            }
         }
-        echo json_encode(['root' => $root], JSON_THROW_ON_ERROR);
+        echo json_encode(['root' => $root, 'dateOnly' => $ids[8], 'dateAndTitle' => $ids[9], 'differentDate' => $ids[0]], JSON_THROW_ON_ERROR);
         exit;
     }
     if ($argv[2]==='create') {
