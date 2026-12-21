@@ -2228,7 +2228,6 @@
         "Find matches": "Treffer suchen",
         "Find matches sends each selected book’s ISBN, or title and author, to your chosen provider. Nothing is saved to books until you select fields and apply them.": "Mit „Treffer suchen“ senden Sie für jedes ausgewählte Buch die ISBN oder den Titel und den Autor an den gewählten Anbieter. Die Buchdaten ändern sich erst, wenn Sie Felder auswählen und übernehmen.",
         "Finding matches": "Treffer werden gesucht",
-        "Finish or cancel active lookups, or delete an old run before starting another.": "Beenden Sie laufende Suchen, brechen Sie sie ab oder löschen Sie einen älteren Suchlauf, bevor Sie eine weitere Suche starten.",
         "Lookup progress": "Suchfortschritt",
         "Lookup queued. Background processing depends on your server’s cron schedule. You can leave and return here.": "Suche vorgemerkt. Die Hintergrundverarbeitung richtet sich nach dem Cron-Zeitplan des Servers. Sie können diese Seite verlassen und später zurückkehren.",
         "No changes for the selected fields and update policy.": "Keine Änderungen für die ausgewählten Felder und die gewählte Aktualisierungsregel.",

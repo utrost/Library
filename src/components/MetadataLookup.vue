@@ -139,9 +139,7 @@ async function request(path, values, signal) {
   })
   if (!response.ok) {
     const failure = await response.json().catch(() => ({}))
-    throw new Error(failure.error === 'job_limit'
-    ? t('library', 'Finish or cancel active lookups, or delete an old run before starting another.')
-    : response.status === 429
+    throw new Error(response.status === 429
     ? t('library', '{provider} is busy. Wait a moment and try again.', { provider: providerName.value })
     : failure.error === 'invalid_edition_page'
     ? t('library', 'This edition page is unavailable. Search again to refresh the results.')

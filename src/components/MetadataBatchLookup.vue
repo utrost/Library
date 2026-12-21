@@ -96,7 +96,6 @@ function failure(code) {
     stale_book: t('library', 'This book changed since lookup began. Start a new lookup to review its current values.'),
     not_found: t('library', 'This lookup or book is no longer available.'),
     shelf_limit: t('library','Shelf lookups support up to 1000 books.'),
-    job_limit: t('library', 'Finish or cancel active lookups, or delete an old run before starting another.'),
     resume_required: t('library', 'Resume a paused lookup before searching or requesting another edition. Cancelled lookups cannot restart.'),
     provider_disabled: t('library', 'The provider is disabled. Ask your administrator or try later.'),
     provider_unconfigured: t('library', 'Add your Google Books API key in Personal settings → Library.'),

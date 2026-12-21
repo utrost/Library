@@ -171,16 +171,16 @@ it('compares a single exact ISBN result and saves only selected details on reque
   expect(stage).toHaveBeenCalledExactlyOnceWith({ publisher: 'Fixture Press' }, { ...lookup, fields: ['publisher'] }, true)
 })
 
-it('shows lookup limit feedback beside the comparison that failed and clears it on a successful retry', async () => {
+it('shows provider failure beside the comparison that failed and clears it on a successful retry', async () => {
   const candidates = [
     { editionId: 'book1', title: 'First edition' },
     { editionId: 'book2', title: 'Second edition' },
   ]
-  let capped = true
+  let unavailable = true
   vi.stubGlobal('fetch', vi.fn(async url => {
     if (url.endsWith('/last-run')) return response({ run: null })
     if (!url.endsWith('/edition')) return response({ results: candidates })
-    if (capped) return { ok: false, status: 409, json: async () => ({ error: 'job_limit' }) }
+    if (unavailable) return { ok: false, status: 502, json: async () => ({ error: 'provider_unavailable' }) }
     return response({ ...candidates[1], fields: { publisher: 'Fixture Press' } })
   }))
   const wrapper = mount(MetadataLookup, { props: {
@@ -193,8 +193,8 @@ it('shows lookup limit feedback beside the comparison that failed and clears it 
   await second.get('button').trigger('click')
   await flushPromises()
   expect(first.find('[role="alert"]').exists()).toBe(false)
-  expect(second.get('[role="alert"]').text()).toContain('delete an old run')
-  capped = false
+  expect(second.get('[role="alert"]').text()).toContain('Google Books is unavailable')
+  unavailable = false
   await second.get('button').trigger('click')
   await flushPromises()
   expect(second.find('[role="alert"]').exists()).toBe(false)

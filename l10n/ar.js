@@ -2061,7 +2061,6 @@ OC.L10N.register(
         "Find matches": "البحث عن نتائج مطابقة",
         "Find matches sends each selected book’s ISBN, or title and author, to your chosen provider. Nothing is saved to books until you select fields and apply them.": "يرسل البحث رقم ISBN أو عنوان كل كتاب محدد ومؤلفه إلى المزود الذي تختاره. لا يُحفظ شيء في الكتب حتى تحدد الحقول وتطبقها.",
         "Finding matches": "جارٍ البحث عن نتائج مطابقة",
-        "Finish or cancel active lookups, or delete an old run before starting another.": "أكمل عمليات البحث النشطة أو ألغها، أو احذف عملية قديمة قبل بدء أخرى.",
         "Lookup progress": "تقدم البحث",
         "Lookup queued. Background processing depends on your server’s cron schedule. You can leave and return here.": "أُضيف البحث إلى قائمة الانتظار. تعتمد المعالجة في الخلفية على جدول المهام في خادمك. يمكنك المغادرة والعودة هنا.",
         "No changes for the selected fields and update policy.": "لا توجد تغييرات للحقول المحددة وسياسة التحديث المختارة.",
