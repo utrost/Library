@@ -462,7 +462,7 @@ $scanStates = [
         <form method="post" action="<?php p($_['syncManualEditsUrl'] ?? ''); ?>">
             <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
             <label><input type="checkbox" name="enabled" value="1" <?php if (!empty($_['syncManualEdits'])) print 'checked'; ?>> <?php p($l->t('Also write my edits to supported book files')); ?></label>
-            <p><?php p($l->t('This preference starts future saves on shelves using personal settings. A shelf policy or a choice for one save can change the outcome. Queued and running writes continue, and completed writes stay in the files.')); ?> <a href="<?php p($_['backgroundJobsUrl'] ?? ''); ?>"><?php p($l->t('Open Background jobs to inspect or pause file writes')); ?></a></p>
+            <p><?php p($l->t('This preference starts future saves on shelves using personal settings. A shelf policy or a choice for one save can change the outcome. Queued and running writes continue, and completed writes stay in the files.')); ?> <a href="<?php p(($_['catalogueUrl'] ?? '').'?fileSyncHistory=1'); ?>"><?php p($l->t('Recent file syncs')); ?></a> · <a href="#library-settings-jobs"><?php p($l->t('Background jobs')); ?></a></p>
             <button type="submit"><?php p($l->t('Save preference')); ?></button>
         </form>
         <p data-library-help class="library-muted"><?php p($l->t('Metadata review and cover maintenance are available from publication details and Review.')); ?></p>

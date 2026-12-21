@@ -115,6 +115,13 @@ try {
     $jobs->control($uid,$once,'cancel',0,1);
     $remember=$ready($stage()); $jobs->control($uid,$remember,'confirm',0,1,true);
     verify($saved()===$archive,'Accepted opted-in move did not remember its mapping');
+    $occupied = $home->get('Archive')->newFile('Review.pdf',"%PDF-1.4\nOther owner's content\n%%EOF\n");
+    $content = $occupied->getContent();
+    $jobs->background();
+    $receipt = $jobs->show($uid,$remember);
+    verify(($receipt['counts']['attention'] ?? 0) === 1 && !empty($receipt['rows'][0]['error']),'A late collision must remain visible for fresh review');
+    verify($folder->nodeExists('Review.pdf') && $occupied->getContent()===$content,'Late collision changed either source or existing destination');
+    echo "Late destination collision retained both files and produced an attention receipt.\n";
     // A cross-shelf search has one account rule ID in each shelf row.
     $namingId=bin2hex(random_bytes(16));
     $localId=bin2hex(random_bytes(16));

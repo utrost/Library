@@ -17,7 +17,6 @@ OC.L10N.register(
         "Filing pending comparison": "Filing pending comparison",
         "Magazine naming rule": "Magazine naming rule",
         "Manual only": "Manual only",
-        "Open Background jobs to inspect or pause file writes": "Open Background jobs to inspect or pause file writes",
         "Personal preference": "Personal preference",
         "Personal preference: catalogue only": "Personal preference: catalogue only",
         "Personal preference: write eligible edits": "Personal preference: write eligible edits",
