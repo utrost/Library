@@ -3190,7 +3190,6 @@ OC.L10N.register(
         "Legacy genre": "Legacy genre",
         "Loading subjects…": "Loading subjects…",
         "Manage broader topics": "Manage broader topics",
-        "More subjects": "More subjects",
         "Narrow the search to at most 5,000 publications.": "Narrow the search to at most 5,000 publications.",
         "Narrower subject": "Narrower subject",
         "Narrower subjects": "Narrower subjects",

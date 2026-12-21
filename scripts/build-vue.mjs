@@ -29,20 +29,23 @@ if (vite.status !== 0) {
 const builtEntry = join(buildDir, 'library-main.mjs')
 // This is the final browser entry, not a published library consumed by another
 // bundler. Drop unused declarations from the final module and keep dynamic chunks separate.
-// Vue emits repeated call arguments for each control. Pool frequent string values
-// before final minification. Only literal arguments change, never keys or directives.
-function poolCallArguments(source) {
+// Vue repeats string arguments and common static DOM attributes for each control.
+// Pool those strings before final minification, keeping the data attributes literal.
+function poolStrings(source) {
   const prefix = '__libraryPooledString'
   if (source.includes(prefix)) throw new Error('Generated binding already exists')
   const uses = new Map()
+  const attributes = new Set(['class', 'role', 'type'])
+  function record(node) {
+    if (node.type !== 'StringLiteral') return
+    if (!uses.has(node.value)) uses.set(node.value, [])
+    uses.get(node.value).push(node)
+  }
   function visit(node) {
     if (!node || typeof node !== 'object') return
-    if (node.type === 'CallExpression') {
-      for (const arg of node.arguments) {
-        if (arg.type !== 'StringLiteral') continue
-        if (!uses.has(arg.value)) uses.set(arg.value, [])
-        uses.get(arg.value).push(arg)
-      }
+    if (node.type === 'CallExpression') node.arguments.forEach(record)
+    if (node.type === 'ObjectProperty' && !node.computed && attributes.has(node.key.name ?? node.key.value)) {
+      record(node.value)
     }
     for (const child of Object.values(node)) visit(child)
   }
@@ -63,7 +66,7 @@ function poolCallArguments(source) {
   return parts.join('') + source.slice(end)
 }
 const optimizedEntry = buildSync({
-  stdin: { contents: poolCallArguments(readFileSync(builtEntry, 'utf8')), resolveDir: buildDir }, bundle: true, format: 'esm', external: ['./*.chunk.mjs'],
+  stdin: { contents: poolStrings(readFileSync(builtEntry, 'utf8')), resolveDir: buildDir }, bundle: true, format: 'esm', external: ['./*.chunk.mjs'],
   charset: 'utf8', minify: true, legalComments: 'inline', write: false,
 }).outputFiles[0].text
 writeFileSync(builtEntry, optimizedEntry.replace(/^ +\t/gm, '\t'))
