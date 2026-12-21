@@ -4,6 +4,7 @@ import { t, n } from '@nextcloud/l10n'
 import { bookDetailsUrl, bookCoverUrl as coverUrl } from '../details-return.js'
 import CatalogueCover from './CatalogueCover.vue'
 import LabelHelp from './LabelHelp.vue'
+import DirectoryPagination from './DirectoryPagination.vue'
 const props = defineProps({ kind: { type: String, required: true }, collection: { type: String, required: true }, request: { type: Function, required: true }, catalogueUrl: { type: String, required: true }, searchLabel: { type: String, required: true }, searchHelp: { type: String, required: true }, emptyLabel: { type: String, required: true }, surname: Boolean, unusedFilter: Boolean })
 const emit = defineEmits(['loaded', 'busy'])
 const query = new URLSearchParams(location.search)
@@ -83,11 +84,8 @@ defineExpose({ reload })
       </li>
     </ul>
     <p v-if="data && !data[collection].length">{{ appliedSearch ? t('library', 'No matches found.') : emptyLabel }}</p>
-    <nav v-if="data" class="directory-pagination" :aria-label="t('library', 'Pagination')">
-      <button :disabled="busy || (ready && search.trim() !== appliedSearch) || page === 1" @click="turn(page - 1)">{{ t('library', 'Previous') }}</button>
-      <span>{{ t('library', 'Page {page}', { page }) }}</span>
-      <button :disabled="busy || (ready && search.trim() !== appliedSearch) || !data.hasNext" @click="turn(page + 1)">{{ t('library', 'Next') }}</button>
-    </nav>
+    <DirectoryPagination v-if="data" :page="page" :has-next="data.hasNext"
+      :disabled="busy || (ready && search.trim() !== appliedSearch)" @change="turn" />
   </section>
 </template>
 <style scoped>
@@ -108,7 +106,6 @@ defineExpose({ reload })
 .directory-title { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; line-height: 1.4; }
 a { text-decoration: underline; }
 a:focus-visible { outline: 2px solid var(--color-primary-element); outline-offset: 3px; border-radius: 3px; }
-.directory-pagination { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-block: 20px; }
 @media (max-width: 700px) {
   .directory-row { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .directory-book { flex-direction: column; align-items: start; gap: 6px; }
