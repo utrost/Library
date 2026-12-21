@@ -101,7 +101,10 @@ check($apply['outcomes'][0]['status']==='applied','Mixed-source catalogue update
 $item=$items->findItem($uid,$row['id']);
 check($item['publisher']==='Fixture Press' && $item['description']==='Fixture description' && $item['fieldSources']['description']==='provider:googlebooks','Distinct values and provider provenance preserved');
 $summary=$lookup->shelfSummary($uid,$parent);
-check(in_array('pending',array_column($summary['rows'],'fileStatus'),true),'File queue status reported independently');
+$syncRun = $summary['rows'][0]['syncRun'];
+check(is_string($syncRun) && service(\OCA\Library\Service\FileSyncRuns::class)->detail($uid,$syncRun,1)['counts'] === ['pending'=>1],
+    'Shelf file sync is available independently of a lookup Undo receipt');
+check(!isset($lookup->get($uid,$row['part'])['rows'][0]['receipt']), 'New shelf lookups do not store an Undo receipt');
 $row=$summary['rows'][1]; $items->updateItem($uid,$row['id'],['publisher'=>'Later edit']);
 check($lookup->applySelected($uid,$row['part'],[['id'=>$row['id'],'reviewVersion'=>$row['reviewVersion']]])['outcomes'][0]['status']==='conflict','Intervening edit preserved');
 $googleEditionKey=hash('sha256',$uid."\0".hash('sha256',$key)."\0volume\0ABCdefGHI123");
@@ -116,8 +119,10 @@ check(!$other['selected'] && ($other['differences']['publisher'] ?? '')==='Confl
 $chosen=$lookup->review($uid,$otherParent,$otherId,'field_source',['provider'=>'googlebooks','fields'=>['publisher'],'reviewVersion'=>$other['reviewVersion']])['rows'][0];
 check($chosen['selected']===['publisher'] && $chosen['edition']['fields']['publisher']==='Conflicting Press','Owner resolved one competing value without accepting unrelated fields');
 $lookup->applySelected($uid,$otherParent,[['id'=>$otherId,'reviewVersion'=>$chosen['reviewVersion']]]);
-$receipt=$lookup->get($uid,$otherParent)['rows'][0]['receipt'];
-check($receipt['provider']==='googlebooks' && $receipt['editionId']==='ABCdefGHI123','Single-source choice retains the actual provider and edition receipt');
+$history=service(\OCA\Library\Service\ProviderHistory::class)->recent($uid,$otherId);
+$applied=array_values(array_filter($history,static fn(array $event): bool => $event['outcome']==='catalogue_saved' && $event['lookup_id']===$otherParent));
+check(($applied[0]['provider'] ?? null)==='googlebooks' && ($applied[0]['record_id'] ?? null)==='ABCdefGHI123',
+    'Single-source choice retains the actual provider and edition in lookup activity');
 $items->updateItem($uid,$otherId,['publisher'=>'']);
 $locSearch=hash('sha256',$uid."\0search\0".'bath.isbn="'.$isbn.'"');
 $googleSearch=hash('sha256',$uid."\0".hash('sha256',$key)."\0search\0isbn:".$isbn);

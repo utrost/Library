@@ -12,7 +12,7 @@ Focused acceptance is tracked in [#211](https://github.com/utrost/Library/issues
 5. Review edition evidence, then choose **Review this edition**. Select individual before/after fields and choose **Apply now**, or **Apply selected fields** across the reviewed books. Neither searching nor selecting fields writes book metadata.
 6. Use **Refine search** to correct ISBN/title/author or explicitly switch an enabled provider for one book. Submitting clears only that row’s old matches and approvals; typing alone sends nothing. A late old response cannot overwrite the new query.
 7. Filter by review status; selected-book and field counts always cover the whole run. **Select missing fields from strong matches** only selects empty fields after an edition was chosen and exact ISBN/title/author evidence agrees. It never applies changes.
-8. Applied rows stay in the queue. **Undo** restores the changed values only while the saved book revision and source identity still match the receipt. A later edit causes a conflict, rather than being overwritten.
+8. Applied rows stay in the queue. Applying changes is final for new lookups. Earlier lookups with retained Undo receipts can restore values while their saved revision and file identity still match.
 
 Supported fields are title, subtitle, publisher, publication date, description,
 subjects, normalized languages and valid ISBNs. Google Books also offers GGKEY,
@@ -42,7 +42,7 @@ Single-book and bulk provider writes share the same background file worker and b
 
 - `library_lookup_jobs` holds an immutable selection of owned book IDs, saved
   revisions and file identities, query inputs, provider, field policy, per-row
-  results/decisions and versioned Apply receipts. It is private account data.
+  results, decisions, and apply outcomes. It is private account data. Lookups created before this change may also hold Undo receipts.
 - Authentication, CSRF and account ownership protect every API operation.
   Shared recipients cannot use another owner's catalogue IDs for lookup.
 - A selected-book lookup accepts up to 50 IDs, and a shelf lookup accepts up to
@@ -59,18 +59,17 @@ Single-book and bulk provider writes share the same background file worker and b
 - Apply locks the run and publication, checks the original file identity and
   revision, and rechecks the missing-field policy. It invokes the existing
   metadata writer, which updates manual protection and derived indexes.
-  Book changes, source attribution and the receipt commit together.
+  Book changes, source attribution and the lookup outcome commit together.
 - Bulk Apply sends the selected row IDs and review versions in one request. Once the queue acknowledges them, you can leave the page. The background worker applies one book per transaction and records each outcome. A changed book needs a fresh decision.
-- **Undo catalogue changes in N books** reviews the applied receipts for the current batch in groups of up to ten. The result names restored, skipped, conflicted and failed books. Review a file write and its original separately from catalogue Undo.
+- For older batches with retained receipts, **Undo catalogue changes in N books** reviews applied changes in groups of up to ten. File sync continues to manage the recovery copy of a source file.
 - Apply/Undo retries are idempotent. Undo retains manual-edit protection, while
   restoring the selected values and recorded field sources. It conservatively
   refuses reversal after any later metadata revision.
-- Suggestions expire **30 days after creation**. Explicit
-  Delete lookup removes suggestions immediately but retains applied-change
-  receipts and conditional Undo for **90 days after application**. Receipt-only
-  runs provide a separate **Delete receipts** action. Applied book values remain.
-  Account deletion also removes the jobs. Requests and
-  provider errors are not logged with book titles, file paths or credentials.
+- Suggestions expire **30 days after creation**. **Delete lookup** clears the
+  suggestions immediately. Earlier runs with Undo receipts follow their existing
+  expiration dates and still offer **Delete receipts**. Applied book values remain
+  available in the catalogue. Account deletion also removes the jobs. Diagnostic
+  logs keep book titles, file paths, and credentials private.
 - Catalogue Apply leaves source files unchanged by default. Eligible Google
   Books and Library of Congress results can queue a separate file sync only
   when you explicitly enable it. [Saving a provider result to the book file](user-guide.md#saving-a-provider-result-to-the-book-file).
