@@ -2229,7 +2229,6 @@ OC.L10N.register(
         "Find matches": "Find matches",
         "Find matches sends each selected book’s ISBN, or title and author, to your chosen provider. Nothing is saved to books until you select fields and apply them.": "Find matches sends each selected book’s ISBN, or title and author, to your chosen provider. Nothing is saved to books until you select fields and apply them.",
         "Finding matches": "Finding matches",
-        "Finish or cancel active lookups, or delete an old run before starting another.": "Finish or cancel active lookups, or delete an old run before starting another.",
         "Lookup progress": "Lookup progress",
         "Lookup queued. Background processing depends on your server’s cron schedule. You can leave and return here.": "Lookup queued. Background processing depends on your server’s cron schedule. You can leave and return here.",
         "No changes for the selected fields and update policy.": "No changes for the selected fields and update policy.",

@@ -93,8 +93,8 @@ final class MetadataLookupController extends Controller {
         } catch (\InvalidArgumentException) {
             $this->audit->warning('library.metadata_lookup.edition', $userId, 'view', 'item', 'rejected', ['target_id' => $itemId, 'reason' => 'invalid_edition']);
             return $this->response(['error' => 'invalid_edition'], 400);
-        } catch (\DomainException $error) {
-            return $this->response(['error' => $error->getMessage() === 'job_limit' ? 'job_limit' : 'lookup_changed'], 409);
+        } catch (\DomainException) {
+            return $this->response(['error' => 'lookup_changed'], 409);
         } catch (\RuntimeException $error) {
             return $this->providerFailure('library.metadata_lookup.edition', $userId, 'view', $itemId, $error);
         }

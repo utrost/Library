@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.4-rc.17
+
+- Readers can start metadata lookups while earlier runs and Undo receipts are still retained. Normal lookup expiration and provider request budgets continue to apply.
+
 ## 0.6.4-rc.16
 
 - Subjects and topic branches now use the same Previous and Next pager as Authors. The subject directory keeps the current page in its URL.

@@ -62,7 +62,6 @@ final class MetadataBatchService {
                     return $this->present($existing);
                 }
             }
-            $this->assertLookupCapacity($uid);
             $rows = [];
             foreach (array_values(array_unique($ids)) as $id) {
                 $item = $this->items->findItem($uid,$id) ?? throw new \OutOfBoundsException('not_found');
@@ -105,7 +104,7 @@ final class MetadataBatchService {
                 if (($existing['payload']['shelfRoot'] ?? null)!==$root || ($existing['payload']['strategy'] ?? '')!==$strategy || $existing['payload']['policy']!==$policy) throw new \DomainException('request_changed');
                 return $this->shelfSummary($uid,$requestId);
             }
-            $this->assertLookupCapacity($uid);
+            $this->expire();
             $books=$this->db->executeQuery('SELECT i.id,i.title,f.id AS source FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id JOIN *PREFIX*library_roots r ON r.id=f.root_id AND r.user_id=f.user_id WHERE i.user_id=? AND r.id=? AND r.enabled=TRUE AND i.marked_for_deletion_at IS NULL ORDER BY i.id LIMIT 1001',[$uid,$root])->fetchAll();
             if (!$books) throw new \DomainException('no_eligible_books');
             if (count($books)>1000) throw new \DomainException('shelf_limit');
@@ -169,36 +168,6 @@ final class MetadataBatchService {
     public function history(string $uid): array {
         $this->expire();
         return self::logicalRuns($this->db,$uid);
-    }
-
-    /** Called with the per-reader creation lock held. */
-    private function assertLookupCapacity(string $uid): void {
-        $runs = $this->history($uid);
-        $statuses = array_count_values(array_column($runs, 'status'));
-        if (count($runs) >= 100 || ($statuses['running'] ?? 0) + ($statuses['paused'] ?? 0) >= 2) {
-            throw new \DomainException('job_limit');
-        }
-        if (count($runs) - ($statuses['archived'] ?? 0) < 20) return;
-
-        // Older versions left successful single-book saves in the review queue.
-        foreach ($runs as $run) {
-            if ($run['status'] !== 'review' || $run['shelf_parent'] !== null) continue;
-            try {
-                $this->transaction(function () use ($uid, $run): void {
-                    $job = $this->read($uid, $run['id'], true);
-                    if ($job['status'] !== 'review' || ($job['payload']['mode'] ?? '') !== 'editor'
-                        || count($job['payload']['rows']) !== 1
-                        || !in_array($job['payload']['rows'][0]['status'], ['applied', 'undone'], true)) return;
-                    $this->archiveEditor($job);
-                    $this->save($job);
-                });
-            } catch (\OutOfBoundsException) {
-                // A reader or expiry worker removed the run after it was listed.
-            }
-        }
-
-        $open = array_filter(self::logicalRuns($this->db, $uid), static fn (array $run): bool => $run['status'] !== 'archived');
-        if (count($open) >= 20) throw new \DomainException('job_limit');
     }
 
     private function archiveEditor(array &$job): void {
