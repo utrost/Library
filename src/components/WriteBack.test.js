@@ -83,3 +83,32 @@ it('queues the chosen fields and the displayed revision once and exposes the rec
   expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({fields:['title'],revision:'one'})
   expect(wrapper.get('[role=status] a').attributes('href')).toContain('fileSyncRun=run-one')
 })
+
+it('requests the selected book and clears retained rows as soon as the book changes', async () => {
+  let finish
+  fetchMock.mockResolvedValueOnce(reply({ jobs: [job()], more: false }))
+    .mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  const wrapper = component({ extension: 'pdf' }); await open(wrapper)
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ itemId: 1, page: 1 })
+  expect(wrapper.text()).toContain('Original fixture.epub')
+  await wrapper.setProps({ itemId: 2 })
+  expect(wrapper.text()).not.toContain('Original fixture.epub')
+  expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ itemId: 2, page: 1 })
+  finish(reply({ jobs: [], more: false })); await flushPromises()
+  expect(wrapper.text()).toContain('No retained backups for this book.')
+  expect(wrapper.get('a').attributes('href')).toContain('fileSyncHistory=1')
+})
+
+it('pages account history and identifies provider and OCR receipts', async () => {
+  fetchMock.mockResolvedValueOnce(reply({ jobs: [{ ...job('Provider fixture.epub', 'applied'), source: 'googlebooks' }], more: true }))
+    .mockResolvedValueOnce(reply({ jobs: [{ ...job('Scanned fixture.pdf', 'applied'), source: 'ocr' }], more: false }))
+  const wrapper = component({ itemId: undefined, accountHistory: true }); await flushPromises()
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ scope: 'account', page: 1 })
+  expect(wrapper.get('article').text()).toContain('Google Books')
+  expect(button(wrapper, 'Write to EPUB')).toBeUndefined()
+  await button(wrapper, 'Next').trigger('click'); await flushPromises()
+  expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ scope: 'account', page: 2 })
+  expect(wrapper.get('article').text()).toContain('PDF OCR')
+  expect(wrapper.text()).not.toContain('Provider fixture.epub')
+  expect(button(wrapper, 'Next').attributes('disabled')).toBeDefined()
+})

@@ -1,13 +1,15 @@
 <script setup>
 import ComicCreditReview from './ComicCreditReview.vue'
+import WriteBack from './WriteBack.vue'
 import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
 import { generateUrl } from '@nextcloud/router'
 import { t } from '@nextcloud/l10n'
-const props=defineProps({filters:Object,ids:Array,initialRun:String,initialItem:Number,initialFormat:String,namingRun:String,requestToken:String,lockedScope:Boolean,closeLabel:String})
+const props=defineProps({filters:Object,ids:Array,initialRun:String,initialItem:Number,initialFormat:String,namingRun:String,requestToken:String,lockedScope:Boolean,closeLabel:String,accountHistory:Boolean})
 const emit=defineEmits(['close'])
 const available=ref([]), fields=ref([]), history=ref([]), run=ref(null), busy=ref(false), error=ref('')
 const legacyFields=ref({})
 const checked=ref(Boolean(props.ids?.length)), destinations=ref([]), page=ref(1), status=ref('')
+const historyOnly=ref(props.accountHistory)
 const focusItem=ref(props.initialItem || 0)
 const focusedBatch=computed(()=>focusItem.value > 0 && Object.values(run.value?.counts || {}).reduce((a,b)=>a+b,0)>1)
 const working=computed(()=>run.value && !run.value.paused && ['edit_queued','manual_compare','previewing','applying','restoring'].includes(run.value.phase))
@@ -60,28 +62,31 @@ function toggleLegacyField(item,field,on) {
 function open(id){page.value=1;status.value='';destinations.value=[];act('show',{id})}
 function showAttention(){status.value='attention'; pageTo(1)}
 function showBatch(){focusItem.value=0;pageTo(1)}
-function list(){focusItem.value=0;run.value=null;page.value=1;status.value='';destinations.value=[];act('list')}
+function list(account = true){historyOnly.value=account;focusItem.value=0;run.value=null;page.value=1;status.value='';destinations.value=[];act('list')}
 function preview(refreshParents=false){act('preview',{selection:{fields:refreshParents ? ['subjects'] : fields.value,refreshParents,namingRun:props.namingRun||'',ids:(props.lockedScope ? props.ids?.length : checked.value) ? props.ids : null}})}
 function pageTo(n){page.value=n;act('show')}
-onMounted(() => props.initialRun ? open(props.initialRun) : list());onBeforeUnmount(()=>{closed=true;clearTimeout(timer)})
+onMounted(() => props.initialRun ? open(props.initialRun) : list(props.accountHistory));onBeforeUnmount(()=>{closed=true;clearTimeout(timer)})
 </script>
 <template>
   <section class="library-naming">
     <button @click="emit('close')">{{closeLabel || tr('Back to results')}}</button>
-    <h2>{{tr('Sync metadata to files')}}</h2>
-    <slot name="scope" />
+    <h2>{{historyOnly ? tr('Recent file syncs') : tr('Sync metadata to files')}}</h2>
+    <slot v-if="!historyOnly" name="scope" />
     <p v-if="error" role="alert">{{ label(error) }}</p>
     <template v-if="!run">
-      <p v-if="namingRun">{{tr('Preview the fields actually changed by this naming run for each book.')}}</p>
+      <WriteBack v-if="historyOnly" account-history :request-token="requestToken" />
       <template v-else>
-        <label v-if="ids?.length && !lockedScope"><input type="checkbox" v-model="checked"> {{tr('Limit to checked books')}} ({{ids.length}})</label>
-        <fieldset><legend>{{tr('Fields to sync')}}</legend>
-          <label v-for="field in available" :key="field"><input type="checkbox" :value="field" v-model="fields"> {{label(field)}} </label>
-        </fieldset>
+        <p v-if="namingRun">{{tr('Preview the fields actually changed by this naming run for each book.')}}</p>
+        <template v-else>
+          <label v-if="ids?.length && !lockedScope"><input type="checkbox" v-model="checked"> {{tr('Limit to checked books')}} ({{ids.length}})</label>
+          <fieldset><legend>{{tr('Fields to sync')}}</legend>
+            <label v-for="field in available" :key="field"><input type="checkbox" :value="field" v-model="fields"> {{label(field)}} </label>
+          </fieldset>
+        </template>
+        <button :disabled="busy || (!namingRun && !fields.length)" @click="preview()">{{tr('Prepare file comparison')}}</button>
+        <button v-if="!namingRun" :disabled="busy" @click="preview(true)">{{t('library','Preview inherited subjects in files')}}</button>
       </template>
-      <button :disabled="busy || (!namingRun && !fields.length)" @click="preview()">{{tr('Prepare file comparison')}}</button>
-      <button v-if="!namingRun" :disabled="busy" @click="preview(true)">{{t('library','Preview inherited subjects in files')}}</button>
-      <h3 v-if="history.length">{{tr('Recent file syncs')}}</h3>
+      <h3 v-if="history.length">{{historyOnly ? tr('File sync runs') : tr('Recent file syncs')}}</h3>
       <ul><li v-for="entry in history" :key="entry.id"><button :disabled="busy" @click="open(entry.id)">
         {{new Date(Number(entry.created_at)*1000).toLocaleString()}} · {{label(entry.phase)}}</button></li></ul>
     </template>
