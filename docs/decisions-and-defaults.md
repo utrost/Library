@@ -21,7 +21,20 @@ A remembered lookup provider supplies the initial provider for the next lookup. 
 
 For an Intake book on a writable two-way shelf, changing a title can change three things: the catalogue title on Save, supported metadata after comparison, and the path under an assigned title-based convention. Clearing the write box for that save keeps the earlier embedded title while the filing rule still evaluates the path. For a batch containing Intake, an import-only Archive and a shelf inheriting a personal preference of Off, **Use shelf or personal settings** requests eligible writes only on Intake. Each shelf's filing convention is evaluated separately.
 
-See [file destination decisions (#745)](https://github.com/utrost/Library/issues/745) and [off-switch semantics (#747)](https://github.com/utrost/Library/issues/747).
+## Where to review shelf automation
+
+From an owned shelf, choose **Shelf actions → Shelf settings** to open its expanded row in **Personal settings → Library → Shelves and sharing**. The row shows the effective scan frequency, metadata policy, assigned convention with an example destination, and applicable remembered rules. Each decision has a specific scope.
+
+| Decision | Who makes it and where | What it authorizes |
+| --- | --- | --- |
+| Scan this shelf on its own schedule | Owner, **Scan frequency → Save shelf schedule** | A recurring scan of this enabled shelf, or **Manual only**. **Use personal schedule** restores inheritance. |
+| Change metadata direction | Owner, **Shelf sync**. For **Use personal settings**, follow the personal preference from the row. | Future eligible edits follow the selected policy. The owner reviews initial differences and conflicts in **Shelf sync**. |
+| Assign a reusable filing convention | Administrator, **Filing convention → Assign convention**. Edit templates in **Manage shelf conventions**. | Later eligible changes use the layout. The owner separately reviews the count and starts any rollout to existing books. |
+| Reuse a magazine naming rule | Owner, open **Magazine naming rule** from the row to inspect the saved search and rule. | The enabled rule can change catalogue fields for future matching imports across the saved search. Disable it in the rule workflow. |
+| Reuse an intake destination | Owner, **Incoming books → File reviewed books shown**. The destination shelf lists genres that suggest it. | A saved choice prefills a later move preview. The owner still confirms each move. |
+| Resolve an exception or grant access | Owner, at the affected book, batch or sharing screen | Conflicting values, relinking, identity merges, OCR replacement, sharing and source deletion each keep their own review or confirmation. |
+
+## What happens when automation is switched off
 
 | Owner turns off | Future work | Already queued | Running | Already applied |
 | --- | --- | --- | --- | --- |
@@ -115,7 +128,10 @@ Unless stated otherwise, the owner acts and the choice covers the current select
 | Check | Expected observation |
 | --- | --- |
 | New owner saves a shelf, scans it and opens a book before intake review. | The book is readable. Scheduling and personal file writing are off. No external metadata lookup or share has been requested. |
-| An owner enables personal file writes, saves an eligible change, then turns the preference off before the worker runs. | The queued run can still advance. A later edit on a personal-policy shelf starts with the checkbox clear. The setting should explain this distinction and link to pending work. [Issue #747](https://github.com/utrost/Library/issues/747) |
+| An owner enables personal file writes, saves an eligible change, then turns the preference off before the worker runs. | The queued run can still advance. A later edit on a personal-policy shelf starts with the checkbox clear. **Recent file syncs** beside the preference opens the runs. Use **Pause** on an eligible run. |
 | The owner changes a title on a two-way shelf, first with a matching file baseline and then with a competing external edit. | The eligible first change can sync automatically. The competing change remains for a decision. A shared OPF must be resolved before the general file-sync comparison can proceed. [Issue #745](https://github.com/utrost/Library/issues/745) |
+| The owner leaves the personal schedule Off, sets Intake to hourly and Archive to manual. | Only Intake becomes eligible automatically. Scanning the parent Intake shelf on schedule also respects a nested Archive. The owner can still request a scan of Archive. |
+| The owner previews an intake move with a changed genre destination. | Leaving the preview or confirming with the remember box clear preserves the old suggestion. Checking the box and successfully queuing the move saves the changed suggestion for the next preview. |
+| The owner applies an ordinary edit across shelves with different write policies. One reviewed book changes before the worker applies it. | The preview groups the outcomes. The stale row requires review. Other eligible rows can finish and show their file and filing results separately. |
 | The owner previews a corrected-metadata import, then a title changes or the import’s identifiers point to different books. | **Required behavior tracked as open work:** preserve the newer title and require a fresh decision for the disputed book. The reviewed implementation can rematch and recompute on Apply. Its preview can omit a printed-issue change. [Issue #743](https://github.com/utrost/Library/issues/743) · [Issue #744](https://github.com/utrost/Library/issues/744) |
 | Two file restores finish with one success and one failure. | The affected row retains a failure reason. **Required display tracked as open work:** show the partial result in both the headline and history. The current run phase can read **Restored** with failed rows. [Issue #746](https://github.com/utrost/Library/issues/746) |
