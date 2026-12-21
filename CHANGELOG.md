@@ -4,6 +4,10 @@
 
 - Filing convention settings give templates room, show separate folder and filename examples, and return to the same shelf after editing.
 
+## 0.6.4-rc.10
+
+- Book details show retained originals for the open book. Recent file syncs lists standalone originals across the account and identifies the recorded source and filename for recovery.
+
 ## 0.6.4-rc.9
 
 - Shelf settings show effective metadata, filing and scan choices, applicable naming rules and remembered intake destinations. Each shelf can inherit the personal schedule or set its own frequency.

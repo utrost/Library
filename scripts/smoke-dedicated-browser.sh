@@ -50,12 +50,13 @@ elif [[ "$suite" == curation ]]; then
     fixture_php /tmp/curation-http.php
     fixture_php /tmp/curation-http.php text
     fixture_php /tmp/curation-http.php complex
+    fixture_php /tmp/curation-http.php backups
     export PW_CURATION_HTTP_FIXTURE="$work/curation.json"
     docker exec -u www-data "$LIBRARY_LISTS_CONTAINER" cat /tmp/library-curation-http.json > "$PW_CURATION_HTTP_FIXTURE"
     PW_USER="$(node -p 'require(process.env.PW_CURATION_HTTP_FIXTURE).owner')"
     PW_PASSWORD="$(node -p 'require(process.env.PW_CURATION_HTTP_FIXTURE).password')"
     export PW_USER PW_PASSWORD
-    browser_tests curation tests/gui/details/curation-notes-text.spec.ts tests/gui/details/writeback-complex.spec.ts
+    browser_tests curation tests/gui/details/curation-notes-text.spec.ts tests/gui/details/writeback-complex.spec.ts tests/gui/details/curation-access.spec.ts
     fixture_php /tmp/curation-http.php german
     docker exec -u www-data "$LIBRARY_LISTS_CONTAINER" cat /tmp/library-curation-http.json > "$PW_CURATION_HTTP_FIXTURE"
     browser_tests german tests/gui/details/curation-german.spec.ts
