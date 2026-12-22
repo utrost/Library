@@ -119,6 +119,34 @@ test('keyboard subject suggestions respect the shared catalogue', { tag: '@dedic
   expect(await bookIds()).not.toContain(String(privateBook))
 })
 
+for (const mobile of [false, true]) test('searches and combines catalogue subjects' + (mobile ? ' @mobile' : ''), { tag: '@dedicated-fixture' }, async ({ page }) => {
+  const { third, fifth } = fixture()
+  await login(page)
+  await page.goto('/apps/library/')
+  const form = page.locator(mobile ? '.library-mobile-filter-form' : '.library-sidebar-filters')
+  if (mobile) await page.locator('.library-mobile-filter-trigger').click()
+  const search = form.getByRole('combobox', { name: 'Subject', exact: true })
+  await search.fill('(bic')
+  await expect(form.getByRole('option', { name: 'Imported (BIC subject category)CFGA', exact: true })).toBeVisible()
+  await search.fill('photography')
+  await form.getByRole('option', { name: 'Photography', exact: true }).click()
+  await expect(page).toHaveURL(url => url.searchParams.get('subject') === 'Photography')
+  await search.fill('chemistry')
+  await form.getByRole('option', { name: 'Chemistry', exact: true }).click()
+  await expect(page).toHaveURL(url => url.searchParams.get('subjectFilters') === JSON.stringify(['Photography', 'Chemistry']))
+  await expect(page.locator('.library-cover-card')).toHaveCount(2)
+  const ids = await page.locator('.library-cover-title-button').evaluateAll(links => links.map(link =>
+    Number(new URL((link as HTMLAnchorElement).href).searchParams.get('details'))))
+  expect(ids.sort((a, b) => a - b)).toEqual([third, fifth].sort((a, b) => a - b))
+  await page.reload()
+  if (mobile) {
+    const panel = page.locator('.library-mobile-filter-panel')
+    if (await panel.getAttribute('open') === null) await page.locator('.library-mobile-filter-trigger').click()
+  }
+  await form.getByRole('button', { name: 'Remove filter: Photography', exact: true }).click()
+  await expect(page).toHaveURL(url => url.searchParams.get('subject') === 'Chemistry' && !url.searchParams.has('subjectFilters'))
+})
+
 test('multiline subject links preserve exact owned and shared results', { tag: '@dedicated-fixture' }, async ({ page, browser }) => {
   const { first, hidden, grant, multilineSubject } = fixture()
   const label = multilineSubject.replace(/\s+/g, ' ')

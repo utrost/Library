@@ -679,7 +679,7 @@ class PageController extends Controller {
         $filters = $this->catalogueFiltersFromRequest();
         unset($filters['subject']);
         $includeBranches = $this->request->getParam('includeBranches') === '1';
-        if ($includeBranches && $filters['tag'] !== '') $filters['taggedFileIds'] = $this->fileTagService->fileIdsForExactVisibleTag($filters['tag']);
+        if ($filters['tag'] !== '') $filters['taggedFileIds'] = $this->fileTagService->fileIdsForExactVisibleTag($filters['tag']);
         if ($this->usesSharedCatalogue($userId, $filters)) {
             return new JSONResponse(['subjects' => $this->shared->suggestions(
                 $userId, $this->sharedGrants($userId), $filters, 'subject', $query, $includeBranches,
