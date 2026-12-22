@@ -147,6 +147,16 @@ final class FileTagService {
         return array_slice(array_values($tagNames), 0, max(1, $limit));
     }
 
+    /** @return list<string> */
+    public function visibleTagIds(): array {
+        $user = $this->userSession->getUser();
+        $ids = [];
+        foreach ($this->tagManager->getAllTags(null, null) as $tag) {
+            if ($this->tagManager->canUserSeeTag($tag, $user)) $ids[] = (string)$tag->getId();
+        }
+        return $ids;
+    }
+
     /**
      * @return array<int, string>
      */

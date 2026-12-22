@@ -38,6 +38,7 @@ import QuickViewLookup from './components/QuickViewLookup.vue'
 import SearchableCopyLink from './components/SearchableCopyLink.vue'
 import OcrWorkbench from './components/OcrWorkbench.vue'
 import OcrFilters from './components/OcrFilters.vue'
+import ValuePresenceFilters from './components/ValuePresenceFilters.vue'
 const ocrOpen = ref(false)
 const shelfOcr = ref(false)
 import FileMetadataSync from './components/FileMetadataSync.vue'
@@ -315,6 +316,7 @@ const activeFilters = reactive({
   workflowStatus: catalogueState.activeFilters?.workflowStatus || '',
   subject: catalogueState.activeFilters?.subject || '',
   subjectFilters: catalogueState.activeFilters?.subjectFilters || '',
+  presence: catalogueState.activeFilters?.presence || '',
   classification: catalogueState.activeFilters?.classification || '',
   manuallyEdited: catalogueState.activeFilters?.manuallyEdited || '',
   scannerConflicts: catalogueState.activeFilters?.scannerConflicts || '',
@@ -731,6 +733,31 @@ const filterLabels = {
   unreviewedImports: 'Unreviewed imports',
   markedForDeletion: 'To delete',
 }
+const presenceLabels = { ...filterLabels, ...Object.fromEntries([
+  { key: 'publicationDate', label: 'Publication date' },
+  { key: 'seriesId', label: 'Series' },
+  { key: 'description', label: 'Description' },
+  { key: 'folder', label: 'Shelf subfolder' },
+  { key: 'recentlyOpened', label: 'Last opened' },
+].map(({ key, label }) => [key, label])) }
+const presenceGroups = [
+  { label: 'Content', keys: ['creator', 'year', 'subject', 'classification', 'type', 'publisher', 'publication', 'publicationDate', 'seriesId', 'genreId', 'language', 'description', 'format', 'tag'] },
+  { label: 'Location', keys: ['shelf', 'folder'] },
+  { label: 'Review', keys: ['status', 'ocrQuality', 'ocrDispatch', 'scannerConflicts', 'manuallyEdited', 'needsMetadata', 'coverReview', 'titleFromFilename', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'markedForDeletion'] },
+  { label: 'Personal / display', keys: ['workflowStatus', 'starred', 'recentlyOpened'] },
+].map(({ label, keys }) => ({ label, fields: keys.map(key => ({ key, label: presenceLabels[key] })) }))
+
+const presenceValues = computed(() => {
+  try { return JSON.parse(activeFilters.presence || '{}') || {} }
+  catch { return {} }
+})
+
+function encodePresence(values) {
+  const entries = Object.entries(values).filter(([, mode]) => mode === 'missing' || mode === 'present')
+  entries.sort(([first], [second]) => first < second ? -1 : Number(first > second))
+  return entries.length ? JSON.stringify(Object.fromEntries(entries)) : ''
+}
+
 const chipBooleanValues = {
   manuallyEdited: '1',
   scannerConflicts: '1',
@@ -853,27 +880,38 @@ const activeFilterChips = computed(() => [...Object.entries(filterLabels)
   ...subjectFilters(activeFilters.subjectFilters).map(label => ({
     key: 'subjectFilters:' + label, label: t('library', 'Subject'), value: label, displayValue: label, title: label,
   })),
+  ...Object.entries(presenceValues.value).map(([field, mode]) => {
+    const label = t('library', presenceLabels[field] || field)
+    const displayValue = mode === 'present' ? t('library', 'Has value') : t('library', 'No value')
+    return { key: `presence:${field}`, label, value: mode, displayValue, title: `${label}: ${displayValue}` }
+  }),
 ])
 const resettableFilterChips = computed(() => activeFilterChips.value
   .filter((chip) => !['sort', 'view'].includes(chip.key)))
+function removeFilterLabel(chip) {
+  const name = chip.key.startsWith('presence:') ? chip.title : (chip.key.startsWith('subjectFilters:') ? chip.value : chip.label)
+  return `${t('library', 'Remove filter')}: ${name}`
+}
 const activeFilterCount = computed(() => activeFilterChips.value.length)
 const filterGroups = Object.freeze([
   { key: 'content', label: 'Content', keys: ['q', 'searchScope', 'type', 'publisher', 'publication', 'year', 'language', 'creator', 'authorId', 'seriesId', 'genreId', 'format', 'subject', 'subjectFilters', 'classification', 'tag'] },
   { key: 'location', label: 'Location', keys: ['shelf', 'folder'] },
   { key: 'review', label: 'Review', keys: ['manuallyEdited', 'ocrQuality', 'ocrDispatch', 'scannerConflicts', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'markedForDeletion', 'status'] },
   { key: 'personal', label: 'Personal / display', keys: ['starred', 'recentlyOpened', 'workflowStatus'] },
+  { key: 'presence', label: 'No value / Has value', keys: ['presence'] },
 ])
 function activeGroupChips(group) {
   const keys = new Set(group.keys)
-  return resettableFilterChips.value.filter((chip) => keys.has(chip.key) || (keys.has('subjectFilters') && chip.key.startsWith('subjectFilters:')))
+  return resettableFilterChips.value.filter((chip) => keys.has(chip.key) || keys.has(chip.key.split(':', 1)[0]))
 }
 const activeFilterGroups = computed(() => filterGroups.map((group) => ({ ...group, chips: activeGroupChips(group) })))
 const activeFilterCalloutUrl = computed(() => {
   const params = new URLSearchParams()
   for (const chip of resettableFilterChips.value) {
-    if (!chip.key.startsWith('subjectFilters:')) params.set(chip.key, chip.value)
+    if (!chip.key.startsWith('subjectFilters:') && !chip.key.startsWith('presence:')) params.set(chip.key, chip.value)
   }
   if (activeFilters.subjectFilters) params.set('subjectFilters', activeFilters.subjectFilters)
+  if (activeFilters.presence) params.set('presence', activeFilters.presence)
   const query = params.toString()
   return `${catalogueRootUrl.value}${query ? `?${query}` : ''}`
 })
@@ -914,7 +952,7 @@ function handleMobileFilterToggle(event) {
   nextTick(() => {
     const form = document.querySelector('.library-mobile-filter-form')
     // A fast pointer/keyboard interaction may already have chosen another field.
-    if (form && !form.contains(document.activeElement)) form.querySelector('select')?.focus()
+    if (form && !form.contains(document.activeElement)) form.querySelector('select[name="type"]')?.focus()
   })
 }
 
@@ -1826,7 +1864,7 @@ async function hydrateLanding() {
 
 function buildFilterParams(form) {
   const params = normalizedReviewParams(new FormData(form))
-  for (const key of ['share', 'sharedFolder', 'shelf', 'statistic']) {
+  for (const key of ['share', 'sharedFolder', 'shelf', 'statistic', 'presence']) {
     if (activeFilters[key]) params.set(key, activeFilters[key])
     else params.delete(key)
   }
@@ -1856,6 +1894,11 @@ function buildFilterParams(form) {
     params.delete('sort')
   }
   return params
+}
+
+function applyPresenceFilter(field, mode, event) {
+  activeFilters.presence = encodePresence({ ...presenceValues.value, [field]: mode })
+  void submitFiltersAjax(event)
 }
 
 async function fetchFacetSuggestions(facet, query, signal) {
@@ -2307,6 +2350,12 @@ function filterChipRemoveParams(key) {
     const label = key.slice('subjectFilters:'.length)
     setSubjectFilters(params, [activeFilters.subject, ...subjectFilters(activeFilters.subjectFilters).filter(value => value !== label)])
   }
+  if (key.startsWith('presence:')) {
+    const field = key.slice('presence:'.length)
+    const presence = encodePresence({ ...presenceValues.value, [field]: '' })
+    if (presence) params.set('presence', presence)
+    else params.delete('presence')
+  }
   return params
 }
 
@@ -2332,6 +2381,8 @@ function removeFilterChip(key) {
   if (key.startsWith('subjectFilters:')) {
     activeFilters.subject = params.get('subject') || ''
     activeFilters.subjectFilters = params.get('subjectFilters') || ''
+  } else if (key.startsWith('presence:')) {
+    activeFilters.presence = params.get('presence') || ''
   } else activeFilters[key] = key === 'sort' ? (activeFilters.q ? 'relevance' : 'title') : (key === 'view' ? 'compact' : '')
   void submitFiltersAjax(null, {
     params,
@@ -2485,6 +2536,7 @@ function setViewMode(nextMode) {
 
 function smartViewUrl(filters) {
   const params = normalizedReviewParams(window.location.search)
+  params.delete('presence')
   for (const key of Object.keys(filterLabels)) {
     params.delete(key)
   }
@@ -2769,6 +2821,7 @@ async function toggleStar(item, event) {
         <section v-if="!curationOpen && !batchLookupOpen && !isAuthors && !isSeries && !isSubjects && !isLists && !isInference && !isDuplicates && !isDetails && !isHome && !isStatistics && !isShelves && !reviewActive" class="library-sidebar-filter-section" aria-labelledby="library-sidebar-filters-heading">
           <h2 id="library-sidebar-filters-heading">{{ t('library', 'Filters') }}</h2>
           <form method="get" class="library-filter-bar library-sidebar-filters" :aria-label="t('library', 'Catalogue search and filters')" @submit.prevent="applyAllSearchFilters">
+            <ValuePresenceFilters :groups="presenceGroups" :values="presenceValues" @apply="applyPresenceFilter" />
             <input type="hidden" name="q" :value="activeFilters.q"><input type="hidden" name="searchScope" :value="activeFilters.searchScope">
             <input type="hidden" name="folder" :value="activeFilters.folder">
             <input type="hidden" name="shelf" :value="activeFilters.shelf">
@@ -2859,7 +2912,7 @@ async function toggleStar(item, event) {
   <template v-else>
   <nav v-if="activeFilterChips.length > 0" class="library-active-filter-chips" :aria-label="t('library', 'Active filters')">
     <span>{{ t('library', 'Active filters') }}</span>
-    <a v-for="chip in activeFilterChips" :key="chip.key" :href="filterChipRemoveUrl(chip.key)" class="library-filter-chip" :aria-label="`${t('library', 'Remove filter')}: ${chip.key.startsWith('subjectFilters:') ? chip.value : chip.label}`" :title="chip.title" @click.prevent="removeFilterChip(chip.key)">
+    <a v-for="chip in activeFilterChips" :key="chip.key" :href="filterChipRemoveUrl(chip.key)" class="library-filter-chip" :aria-label="removeFilterLabel(chip)" :title="chip.title" @click.prevent="removeFilterChip(chip.key)">
       <strong>{{ chip.label }}<template v-if="chip.displayValue">:</template></strong><template v-if="chip.displayValue"> {{ ' ' }}<span class="library-filter-chip-value" :title="chip.value">{{ chip.displayValue }}</span></template> <span aria-hidden="true">×</span>
     </a>
     <small v-if="activeFilters.subject || activeFilters.subjectFilters">{{ t('library', 'Includes narrower subjects') }}</small>
@@ -2942,7 +2995,7 @@ async function toggleStar(item, event) {
     <aside v-if="resettableFilterChips.length > 0" class="library-active-filter-callout" :aria-label="t('library', 'Active catalogue filters')">
       <h3>{{ t('library', 'Active catalogue filters') }}</h3>
       <nav class="library-active-filter-callout-chips" :aria-label="t('library', 'Active catalogue filters')">
-        <a v-for="chip in resettableFilterChips" :key="`callout-${chip.key}`" :href="filterChipRemoveUrl(chip.key)" class="library-filter-chip" :aria-label="`${t('library', 'Remove filter')}: ${chip.key.startsWith('subjectFilters:') ? chip.value : chip.label}`" @click.prevent="removeFilterChip(chip.key)"><strong>{{ chip.label }}<template v-if="chip.displayValue">:</template></strong><template v-if="chip.displayValue"> {{ ' ' }}<span class="library-filter-chip-value" :title="chip.value">{{ chip.displayValue }}</span></template> <span aria-hidden="true">×</span></a>
+        <a v-for="chip in resettableFilterChips" :key="`callout-${chip.key}`" :href="filterChipRemoveUrl(chip.key)" class="library-filter-chip" :aria-label="removeFilterLabel(chip)" @click.prevent="removeFilterChip(chip.key)"><strong>{{ chip.label }}<template v-if="chip.displayValue">:</template></strong><template v-if="chip.displayValue"> {{ ' ' }}<span class="library-filter-chip-value" :title="chip.value">{{ chip.displayValue }}</span></template> <span aria-hidden="true">×</span></a>
       </nav>
       <p class="library-empty-actions"><a class="button primary library-filter-callout-view" :href="activeFilterCalloutUrl">{{ t('library', 'View filtered catalogue') }}</a><a class="button secondary" :href="clearAllFiltersUrl()" @click.prevent="clearAllFilters">{{ t('library', 'Clear all') }}</a></p>
     </aside>
@@ -2991,7 +3044,7 @@ async function toggleStar(item, event) {
     <aside v-if="resettableFilterChips.length > 0" class="library-active-filter-callout" :aria-label="t('library', 'Active catalogue filters')">
       <h3>{{ t('library', 'Active catalogue filters') }}</h3>
       <nav class="library-active-filter-callout-chips" :aria-label="t('library', 'Active catalogue filters')">
-        <a v-for="chip in resettableFilterChips" :key="`callout-${chip.key}`" :href="filterChipRemoveUrl(chip.key)" class="library-filter-chip" :aria-label="`${t('library', 'Remove filter')}: ${chip.key.startsWith('subjectFilters:') ? chip.value : chip.label}`" @click.prevent="removeFilterChip(chip.key)"><strong>{{ chip.label }}<template v-if="chip.displayValue">:</template></strong><template v-if="chip.displayValue"> {{ ' ' }}<span class="library-filter-chip-value" :title="chip.value">{{ chip.displayValue }}</span></template> <span aria-hidden="true">×</span></a>
+        <a v-for="chip in resettableFilterChips" :key="`callout-${chip.key}`" :href="filterChipRemoveUrl(chip.key)" class="library-filter-chip" :aria-label="removeFilterLabel(chip)" @click.prevent="removeFilterChip(chip.key)"><strong>{{ chip.label }}<template v-if="chip.displayValue">:</template></strong><template v-if="chip.displayValue"> {{ ' ' }}<span class="library-filter-chip-value" :title="chip.value">{{ chip.displayValue }}</span></template> <span aria-hidden="true">×</span></a>
       </nav>
       <p class="library-empty-actions"><a class="button primary library-filter-callout-view" :href="activeFilterCalloutUrl">{{ t('library', 'View filtered catalogue') }}</a><a class="button secondary" :href="clearAllFiltersUrl()" @click.prevent="clearAllFilters">{{ t('library', 'Clear all') }}</a></p>
     </aside>
@@ -3079,7 +3132,7 @@ async function toggleStar(item, event) {
       <small v-if="pendingDraftValue('q')" class="library-filter-draft-state" data-library-pending-draft="q">{{ pendingDraftText('q') }}</small>
     </form>
 
-    <nav v-if="items.length || canSaveCurrentView || collectionsExpanded" class="library-catalogue-workspace library-workspace-menubar" :aria-label="t('library', 'One catalogue workspace')">
+    <nav v-if="items.length || resettableFilterChips.length || canSaveCurrentView || collectionsExpanded" class="library-catalogue-workspace library-workspace-menubar" :aria-label="t('library', 'One catalogue workspace')">
       <div class="library-catalogue-control-band">
     <details class="library-mobile-filter-panel" data-library-control="filter" @toggle="handleMobileFilterToggle">
       <summary class="library-mobile-filter-trigger" :aria-label="mobileFilterAriaLabel">
@@ -3087,6 +3140,7 @@ async function toggleStar(item, event) {
         <strong>{{ mobileFilterSummaryLabel }}</strong>
       </summary>
       <form method="get" class="library-mobile-filter-form" :aria-label="t('library', 'Mobile catalogue filters')" @submit.prevent="applyAllSearchFilters">
+        <ValuePresenceFilters :groups="presenceGroups" :values="presenceValues" @apply="applyPresenceFilter" />
         <input v-if="activeFilters.searchScope" type="hidden" name="searchScope" :value="activeFilters.searchScope">
         <input v-if="activeFilters.genreId" type="hidden" name="genreId" :value="activeFilters.genreId">
         <input type="hidden" name="folder" :value="activeFilters.folder">
@@ -3295,7 +3349,7 @@ async function toggleStar(item, event) {
       </template>
       <template v-else-if="hasActiveFilters || activeShare || hasSharedShelves">
         <h3 :title="t('library', 'Try a broader search, remove one active chip, or clear every catalogue filter.')">{{ t('library', 'No items match these filters') }}</h3>
-        <nav v-if="resettableFilterChips.length > 0" class="library-empty-filter-chips" :aria-label="t('library', 'Remove active filters')"><a v-for="chip in resettableFilterChips" :key="`empty-${chip.key}`" :href="filterChipRemoveUrl(chip.key)" class="library-filter-chip" :aria-label="`${t('library', 'Remove filter')}: ${chip.key.startsWith('subjectFilters:') ? chip.value : chip.label}`" @click.prevent="removeFilterChip(chip.key)"><strong>{{ chip.label }}<template v-if="chip.displayValue">:</template></strong><template v-if="chip.displayValue"> {{ ' ' }}<span class="library-filter-chip-value" :title="chip.value">{{ chip.displayValue }}</span></template> <span aria-hidden="true">×</span></a></nav>
+        <nav v-if="resettableFilterChips.length > 0" class="library-empty-filter-chips" :aria-label="t('library', 'Remove active filters')"><a v-for="chip in resettableFilterChips" :key="`empty-${chip.key}`" :href="filterChipRemoveUrl(chip.key)" class="library-filter-chip" :aria-label="removeFilterLabel(chip)" @click.prevent="removeFilterChip(chip.key)"><strong>{{ chip.label }}<template v-if="chip.displayValue">:</template></strong><template v-if="chip.displayValue"> {{ ' ' }}<span class="library-filter-chip-value" :title="chip.value">{{ chip.displayValue }}</span></template> <span aria-hidden="true">×</span></a></nav>
         <p v-if="firstResettableFilterChip" class="library-muted">{{ t('library', 'Try removing {filter}.', { filter: firstResettableFilterChip.displayValue ? `${firstResettableFilterChip.label}: ${firstResettableFilterChip.displayValue}` : firstResettableFilterChip.label }) }}</p>
         <p class="library-empty-actions"><button v-if="titleCorrection" type="button" class="button secondary" @click="acceptTitleCorrection">{{ t('library', 'Did you mean {title}?').replace('{title}', () => titleCorrection) }}</button><button v-if="broadenedQuery && !catalogueRequestState.loading && !catalogueRequestState.error" type="button" class="button secondary" @click="broadenSearch">{{ t('library', 'Broaden search') }}</button><a v-if="hasClearableSearch" :href="clearSearchUrl()" class="button secondary library-empty-clear-search" @click.prevent="removeFilterChip('q')">{{ t('library', 'Clear search') }}</a></p>
       </template>

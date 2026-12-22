@@ -96,8 +96,8 @@ def test_scanner_conflict_visible_and_count_paths_request_rich_internal_projecti
         "private function itemHasScannerConflict(",
     )
 
-    assert "catalogueQueryBuilder($userId, $filtersWithoutConflict, true)" in conflict_count
-    assert "catalogueQueryBuilder($userId, $filtersWithoutConflict, true)" in visible_conflicts
+    assert "catalogueQueryBuilder($userId, $filters, true)" in conflict_count
+    assert "catalogueQueryBuilder($userId, $filters, true)" in visible_conflicts
 
 
 def test_weak_metadata_filter_requests_rich_review_internal_projection():

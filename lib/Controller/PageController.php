@@ -37,9 +37,9 @@ use OCA\Library\Http\ReviewQueryPolicy;
 use Throwable;
 
 class PageController extends Controller {
-    private const APP_VERSION = '0.6.4-rc.17';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-6-4-rc-17-filing-rules-v55';
-    public const VUE_STYLE_ASSET = 'library-vue-0-6-4-rc-17-filing-rules-v55';
+    private const APP_VERSION = '0.6.4-rc.18';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-6-4-rc-18-filing-rules-v55';
+    public const VUE_STYLE_ASSET = 'library-vue-0-6-4-rc-18-filing-rules-v55';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -891,6 +891,7 @@ class PageController extends Controller {
             'workflowStatus' => trim((string)$this->request->getParam('workflowStatus', '')),
             'subject' => \OCA\Library\Service\SubjectTopics::label($this->request->getParam('subject', ''), multiline: true),
             'subjectFilters' => $this->subjectFiltersFromRequest(),
+            'presence' => \OCA\Library\Service\ValuePresence::normalize($this->request->getParam('presence', '')),
             'classification' => trim((string)$this->request->getParam('classification', '')),
             'manuallyEdited' => $this->request->getParam('manuallyEdited') === '1' ? '1' : '',
             'scannerConflicts' => $this->normalizeReviewFilter('scannerConflicts', $this->request->getParam('scannerConflicts', '')),
@@ -1254,7 +1255,7 @@ class PageController extends Controller {
     private function savedCollectionsWithCounts(string $userId, bool $includeScannerConflicts = true): array {
         return array_map(function (array $collection) use ($userId, $includeScannerConflicts): array {
             $filters = (array)($collection['filters'] ?? []);
-            if (!$includeScannerConflicts && ($filters['scannerConflicts'] ?? '') === '1') {
+            if (!$includeScannerConflicts && \OCA\Library\Service\ValuePresence::scannerMode($filters) !== '') {
                 $collection['count'] = null;
                 $collection['countPending'] = true;
                 return $collection;
@@ -1397,7 +1398,7 @@ class PageController extends Controller {
      */
     private function paginationUrl(array $activeFilters, array $pagination, int $page, string $cursor = ''): string {
         $query = [];
-        foreach (['q', 'share', 'sharedFolder', 'searchScope', 'view', 'type', 'publisher', 'publication', 'year', 'creator', 'authorId', 'seriesId', 'genreId', 'format', 'tag', 'shelf', 'folder', 'status', 'ocrQuality', 'ocrDispatch', 'workflowStatus', 'subject', 'subjectFilters', 'classification', 'manuallyEdited', 'scannerConflicts', 'starred', 'recentlyOpened', 'markedForDeletion', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'statistic', 'sort'] as $param) {
+        foreach (['q', 'share', 'sharedFolder', 'searchScope', 'view', 'type', 'publisher', 'publication', 'year', 'language', 'creator', 'authorId', 'seriesId', 'genreId', 'format', 'tag', 'shelf', 'folder', 'status', 'ocrQuality', 'ocrDispatch', 'workflowStatus', 'subject', 'subjectFilters', 'presence', 'classification', 'manuallyEdited', 'scannerConflicts', 'starred', 'recentlyOpened', 'markedForDeletion', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'statistic', 'sort'] as $param) {
             $value = trim((string)($activeFilters[$param] ?? ''));
             if ($value !== '' && !($param === 'sort' && $value === ($activeFilters['q'] === '' ? 'title' : 'relevance')) && !($param === 'view' && $value === 'compact')) {
                 $query[$param] = $value;
