@@ -26,7 +26,7 @@ async function journey(page, testInfo) {
   await page.screenshot({ path: testInfo.outputPath('editor-cover-comparison.png'), fullPage: true })
   await lookup.getByRole('checkbox', { name: 'Publisher', exact: true }).check()
   await lookup.getByRole('checkbox', { name: 'Use this cover, replacing the current cover if present', exact: true }).check()
-  await lookup.getByRole('button', { name: 'Edit before saving' }).click()
+  await lookup.getByRole('button', { name: /^Add \d+ fields? to draft$/ }).click()
   expect(await (await page.request.get(`${base}/cover?refresh=1`)).body()).toEqual(beforeImage)
   await page.getByRole('button', { name: 'Discard changes', exact: true }).click()
   expect(await (await page.request.get(`${base}/cover?refresh=1`)).body()).toEqual(beforeImage)

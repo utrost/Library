@@ -67,3 +67,11 @@ it('keeps a user-selected external control focused after requesting an edition p
     expect(document.activeElement).toBe(external)
   } finally { external.remove() }
 })
+
+it('shows verified query evidence outside the disclosure, independently of saved ISBNs', async () => {
+  const wrapper = mount(LookupCandidates, { props: { ...props, searchedIsbn: '0-14-032872-6' } })
+  expect(wrapper.findAll('li')[0].get(':scope > span').text()).toContain('Exact ISBN match · 9780140328721')
+  expect(wrapper.findAll('li')[1].text()).not.toContain('Exact ISBN match')
+  await wrapper.setProps({ searchedIsbn: '9783499256356' })
+  expect(wrapper.text()).not.toContain('Exact ISBN match')
+})

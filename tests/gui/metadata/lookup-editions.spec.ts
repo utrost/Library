@@ -44,7 +44,7 @@ for (const suffix of ['', ' @mobile']) test('single-book alternative edition pag
   await overflow(page); await attachCheckpoint(page, info, 'single-alternative-editions')
   await editions.getByRole('button', { name: 'Compare edition OL4M: Alternate fixture edition', exact: true }).click()
   await lookup.getByRole('checkbox', { name: 'Publisher', exact: true }).check()
-  await lookup.getByRole('button', { name: 'Edit before saving', exact: true }).click()
+  await lookup.getByRole('button', { name: /^Add \d+ fields? to draft$/ }).click()
   const read = async () => (await (await page.request.get(`${base}/sidebar`)).json()).item
   expect((await read()).publisher).toBe('')
   await page.getByRole('button', { name: 'Discard changes', exact: true }).click()

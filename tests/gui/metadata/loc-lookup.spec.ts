@@ -40,7 +40,7 @@ async function journey(page, testInfo) {
   await page.getByRole('button', { name: 'Edit details', exact: true }).click()
   await page.getByRole('textbox', { name: 'Title', exact: true }).fill('Unrelated draft title')
   await expect(lookup.getByRole('button', { name: /^(Save to catalogue|Save selected details)$/ })).toHaveCount(0)
-  await lookup.getByRole('button', { name: 'Edit before saving' }).click()
+  await lookup.getByRole('button', { name: /^Add \d+ fields? to draft$/ }).click()
   await page.getByRole('button', { name: 'Discard changes', exact: true }).click()
   await expect.poll(async () => (await read()).publisher).toBe('')
   await page.getByRole('button', { name: 'View details', exact: true }).click()
