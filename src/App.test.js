@@ -1590,6 +1590,43 @@ describe('Library catalogue Vue app', () => {
     expect(links[0].attributes('aria-current')).toBe('page')
   })
 
+  it('combines value filters across both filter panels and removes them independently', async () => {
+    window.history.replaceState({}, '', '/nc/index.php/apps/library/')
+    const fetchCatalogue = vi.fn(async (url) => {
+      const params = new URL(url, window.location.origin).searchParams
+      return { ok: true, json: async () => ({ ...state, activeFilters: {
+        ...state.activeFilters, presence: params.get('presence') || '',
+      } }) }
+    })
+    vi.stubGlobal('fetch', fetchCatalogue)
+    const wrapper = mount(App, { props: { state: { ...state, catalogueEndpointUrl: '/apps/library/catalogue' } } })
+    const desktop = wrapper.get('.library-sidebar-filters .library-value-filters')
+    const mobile = wrapper.get('.library-mobile-filter-form .library-value-filters')
+    const activePresence = () => {
+      const requests = fetchCatalogue.mock.calls.filter(([url]) => url.startsWith('/apps/library/catalogue?'))
+      return JSON.parse(new URL(requests.at(-1)[0], window.location.origin).searchParams.get('presence') || '{}')
+    }
+
+    await desktop.findAll('select')[0].setValue('creator')
+    await desktop.get('button').trigger('click')
+    await flushPromises()
+    expect(activePresence()).toEqual({ creator: 'missing' })
+    expect(wrapper.get('[aria-label="Remove filter: Author: No value"]').text()).toContain('No value')
+
+    await mobile.findAll('select')[0].setValue('subject')
+    await mobile.findAll('select')[1].setValue('present')
+    await mobile.get('button').trigger('click')
+    await flushPromises()
+    expect(activePresence()).toEqual({ creator: 'missing', subject: 'present' })
+    expect(wrapper.get('[aria-label="Remove filter: Subject: Has value"]').text()).toContain('Has value')
+
+    await wrapper.get('[aria-label="Remove filter: Author: No value"]').trigger('click')
+    await flushPromises()
+    expect(activePresence()).toEqual({ subject: 'present' })
+    expect(JSON.parse(wrapper.get('[name="savedCollectionFilters"]').element.value).presence)
+      .toBe('{"subject":"present"}')
+  })
+
   it('loads a clicked Review queue through the catalogue endpoint while retaining its href fallback', async () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,

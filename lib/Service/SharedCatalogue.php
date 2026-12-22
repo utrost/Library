@@ -73,8 +73,9 @@ final class SharedCatalogue {
     }
 
     public static function canIncludeShared(array $filters): bool {
+        $presence = ValuePresence::decode($filters['presence'] ?? '');
         foreach (['statistic', 'manuallyEdited', 'scannerConflicts', 'markedForDeletion', 'ocrQuality', 'ocrDispatch', 'unreviewedImports', 'needsMetadata', 'coverReview', 'weakMetadata'] as $key) {
-            if (!empty($filters[$key])) return false;
+            if (!empty($filters[$key]) || isset($presence[$key])) return false;
         }
         return true;
     }

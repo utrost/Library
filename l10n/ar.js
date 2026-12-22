@@ -1,6 +1,14 @@
 OC.L10N.register(
     "library",
     {
+        "No value / Has value": "بلا قيمة / له قيمة",
+        "Choose a field": "اختر حقلًا",
+        "Any value": "أي قيمة",
+        "No value": "بلا قيمة",
+        "Has value": "له قيمة",
+        "Apply value filter": "تطبيق عامل تصفية القيم",
+        "Shelf subfolder": "مجلد فرعي في الرف",
+        "Last opened": "آخر فتح",
         "Delete this lookup? Applied metadata stays in your books.": "هل تريد حذف عملية البحث هذه؟ تبقى البيانات الوصفية المطبّقة في كتبك.",
         "Lookup changes are final once applied.": "تصبح تغييرات البحث نهائية بعد تطبيقها.",
         "Lookup suggestions expire after 30 days. Earlier Undo receipts keep their original expiration dates.": "تنتهي صلاحية اقتراحات البحث بعد 30 يومًا. تحتفظ سجلات التراجع السابقة بتواريخ انتهاء صلاحيتها الأصلية.",
