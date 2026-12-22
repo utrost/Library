@@ -1,6 +1,20 @@
 OC.L10N.register(
     "library",
     {
+        "Exact ISBN match": "تطابق تام لرقم ISBN",
+        "Add missing details": "إضافة البيانات الناقصة",
+        "Replace existing details": "استبدال البيانات الحالية",
+        "Add {name} as author": "إضافة {name} إلى المؤلفين",
+        "Choose identity for {name}": "اختيار هوية {name}",
+        "No author will be added.": "لن يُضاف أي مؤلف.",
+        "_Add %n field to draft_::_Add %n fields to draft_": [
+            "إضافة %n حقل إلى المسودة",
+            "إضافة %n حقل إلى المسودة",
+            "إضافة %n حقلين إلى المسودة",
+            "إضافة %n حقول إلى المسودة",
+            "إضافة %n حقلًا إلى المسودة",
+            "إضافة %n حقل إلى المسودة"
+        ],
         "No value / Has value": "بلا قيمة / له قيمة",
         "Choose a field": "اختر حقلًا",
         "Any value": "أي قيمة",

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { generateUrl } from '@nextcloud/router'
 import EntityPicker from './EntityPicker.vue'
 import { t } from '@nextcloud/l10n'
@@ -7,6 +7,12 @@ import { t } from '@nextcloud/l10n'
 const props = defineProps({ current: Array, credits: Array, matches: Object, disabled: Boolean })
 const emit = defineEmits(['change'])
 const final = ref([])
+const identitySelect = ref(null)
+async function resolveCredit(name) {
+  offered.value = name
+  await nextTick()
+  identitySelect.value?.focus()
+}
 const offered = ref(''), identity = ref(''), position = ref(-1)
 const searchTerm = ref(''), picked = ref(null)
 const candidates = computed(() => {
@@ -29,13 +35,29 @@ watch(offered, () => {
 const choice = computed(() => identity.value === 'create'
   ? { id: null, name: offered.value, create: true }
   : candidates.value.find(row => row.id === Number(identity.value)))
-const canAdd = computed(() => offered.value && choice.value && !final.value.some(row =>
-  choice.value.id ? row.id === choice.value.id : row.create && row.name === offered.value))
+const canAdd = computed(() => offered.value && choice.value && !alreadyAssigned(choice.value))
 function publish() {
   const unchanged = final.value.length === props.current.length && final.value.every((row, i) => row.id === props.current[i].id && row.name === props.current[i].name)
   emit('change', unchanged ? null : [...final.value])
   position.value = -1
 }
+function alreadyAssigned(row) {
+  return final.value.some(author => row.id ? row.id === author.id : author.create && author.name === row.name)
+}
+function availableCredit(credit) {
+  const matches = props.matches?.[credit.name] || []
+  if (matches.length > 1) return null
+  const row = matches[0] || { id: null, name: credit.name, create: true }
+  return alreadyAssigned(row) ? null : row
+}
+function appendCredit(credit) {
+  const row = availableCredit(credit)
+  if (props.disabled || !row) return
+  final.value.push({ id: row.id, name: row.name, ...(row.create ? { create: true } : {}) })
+  publish()
+}
+const addsAuthor = computed(() => final.value.some(row =>
+  !(props.current || []).some(author => row.id === author.id && row.name === author.name)))
 function add() {
   if (!canAdd.value || props.disabled) return
   const { id, name, create } = choice.value
@@ -50,13 +72,16 @@ function remove(index) { final.value.splice(index, 1); publish() }
     <legend>{{ t('library', 'Authors') }}</legend>
     <div class="lookup-credit-columns">
       <div><strong>{{ t('library', 'Local record') }}</strong><ol><li v-for="row in current" :key="row.id ?? row.name">{{ row.name }}</li></ol></div>
-      <div><strong>{{ t('library', 'Provider credits') }}</strong><ul><li v-for="row in credits" :key="row.name">{{ row.name }} <small v-if="row.roles?.length">({{ row.roles.join(', ') }})</small></li></ul></div>
+      <div><strong>{{ t('library', 'Provider credits') }}</strong><ul><li v-for="row in credits" :key="row.name">{{ row.name }} <small v-if="row.roles?.length">({{ row.roles.join(', ') }})</small>
+        <button v-if="availableCredit(row)" type="button" @click="appendCredit(row)">{{ t('library', 'Add {name} as author', { name: row.name }) }}</button>
+        <button v-else-if="matches?.[row.name]?.length > 1" type="button" @click="resolveCredit(row.name)">{{ t('library', 'Choose identity for {name}', { name: row.name }) }}</button>
+      </li></ul></div>
     </div>
     <label>{{ t('library', 'Choose a credit') }}
       <select v-model="offered"><option value="">—</option><option v-for="row in credits" :key="row.name" :value="row.name">{{ row.name }}</option></select>
     </label>
     <template v-if="offered">
-      <label>{{ t('library', 'Library author') }} <select v-model="identity">
+      <label>{{ t('library', 'Library author') }} <select ref="identitySelect" v-model="identity">
         <option v-if="!identity" value="">—</option>
         <option v-for="row in candidates" :key="row.id" :value="String(row.id)">{{ row.name }} · {{ row.sort }} · #{{ row.id }}</option>
         <option value="search">{{ t('library', 'Search authors') }}</option>
@@ -70,7 +95,8 @@ function remove(index) { final.value.splice(index, 1); publish() }
       <button type="button" :disabled="!canAdd" @click="add">{{ t('library', 'Update preview') }}</button>
     </template>
     <strong>{{ t('library', 'Credits after saving') }}</strong>
-    <ol><li v-for="(row, index) in final" :key="row.id ?? row.name">{{ row.name }}
+    <p v-if="!addsAuthor" role="status">{{ t('library', 'No author will be added.') }}</p>
+    <ol v-if="final.length"><li v-for="(row, index) in final" :key="row.id ?? row.name">{{ row.name }}
       <button type="button" :aria-label="t('library', 'Remove {name}', { name: row.name })" @click="remove(index)">{{ t('library', 'Remove') }}</button>
     </li></ol>
   </fieldset>

@@ -1,12 +1,14 @@
 <script setup>
+import { matchedIsbn } from '../lookup-evidence.js'
 import GoogleBooksAttribution from './GoogleBooksAttribution.vue'
-import { normalizeLanguageCode, validLanguageCode } from '../language-code.js'
+import { displayLanguages, normalizeLanguageCode, validLanguageCode } from '../language-code.js'
 import { isbnComparisonKey } from '../path-inference.js'
 import { nextTick, ref, watch } from 'vue'
 import { t } from '@nextcloud/l10n'
 
 const props = defineProps({
   bookLanguages: { type: String, default: '' },
+  searchedIsbn: { type: String, default: '' },
   bookIsbns: { type: Array, default: () => [] },
   results: { type: Array, default: () => [] },
   editionPage: { type: Object, default: null },
@@ -38,12 +40,6 @@ function evidence(candidate) {
   return [candidate.authors?.join(', '), candidate.publisher, candidate.year, candidate.format,
     candidate.languages?.join(', ')].filter(Boolean).join(' · ')
 }
-const languageNames = typeof Intl.DisplayNames === 'function'
-  ? new Intl.DisplayNames([document.documentElement.lang || 'en'], { type: 'language' })
-  : null
-function languageLabel(codes) {
-  return codes.split(', ').map(code => languageNames?.of(code) || code).join(', ')
-}
 function languageSet(value) {
   const codes = String(value || '').split(/[;,\n]/).map(code => code.trim()).filter(Boolean).map(normalizeLanguageCode)
   return codes.length && codes.every(validLanguageCode) ? [...new Set(codes)].sort().join(', ') : ''
@@ -58,7 +54,7 @@ function summary(candidate) {
   const current = languageSet(props.bookLanguages)
   const proposed = languageSet(candidate.languages)
   if (current && proposed) {
-    parts.push(current === proposed ? t('library', 'Language matches') : t('library', 'Language differs ({current} → {proposed})', { current: languageLabel(current), proposed: languageLabel(proposed) }))
+    parts.push(current === proposed ? t('library', 'Language matches') : t('library', 'Language differs ({current} → {proposed})', { current: displayLanguages(current), proposed: displayLanguages(proposed) }))
   }
   return parts.join(' · ')
 }
@@ -75,8 +71,9 @@ function browse(workId, offset = 0) { requestedFocus = candidateRoot.value?.cont
   <div ref="candidateRoot" class="library-lookup-candidates"><GoogleBooksAttribution v-if="results.some(row => row.provider === 'Google Books' || row.provider === 'googlebooks')" />
     <ul class="library-metadata-lookup-results" :aria-label="t('library', 'Matching editions')">
       <li v-for="(candidate, index) in results" :key="candidate.editionId">
+        <span v-if="matchedIsbn(candidate, searchedIsbn)">{{ t('library', 'Exact ISBN match') }} · <bdi>{{ matchedIsbn(candidate, searchedIsbn) }}</bdi></span>
         <strong>{{ candidate.title }}</strong>
-        <span class="library-muted">{{ [candidate.authors?.join(', '), candidate.year].filter(Boolean).join(' · ') }}</span>
+        <span class="library-muted">{{ [candidate.authors?.join(', '), candidate.year, displayLanguages(candidate.languages)].filter(Boolean).join(' · ') }}</span>
         <span class="library-lookup-evidence">{{ summary(candidate) }}</span>
         <details><summary>{{ t('library', 'Edition evidence') }}</summary>
         <span class="library-muted">{{ evidence(candidate) }}</span>
@@ -97,8 +94,9 @@ function browse(workId, offset = 0) { requestedFocus = candidateRoot.value?.cont
       <p v-if="!editionPage.results.length" role="status">{{ t('library', 'No usable editions on this page. Try another page or refine your search.') }}</p>
       <ul>
         <li v-for="candidate in editionPage.results" :key="candidate.editionId">
-          <strong>{{ candidate.title }}</strong>
-          <span class="library-muted">{{ [candidate.authors?.join(', '), candidate.year].filter(Boolean).join(' · ') }}</span>
+          <span v-if="matchedIsbn(candidate, searchedIsbn)">{{ t('library', 'Exact ISBN match') }} · <bdi>{{ matchedIsbn(candidate, searchedIsbn) }}</bdi></span>
+        <strong>{{ candidate.title }}</strong>
+          <span class="library-muted">{{ [candidate.authors?.join(', '), candidate.year, displayLanguages(candidate.languages)].filter(Boolean).join(' · ') }}</span>
         <span class="library-lookup-evidence">{{ summary(candidate) }}</span>
           <details><summary>{{ t('library', 'Edition evidence') }}</summary>
           <span class="library-muted">{{ evidence(candidate) }}</span>

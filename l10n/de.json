@@ -1,5 +1,15 @@
 {
     "translations": {
+        "Exact ISBN match": "Exakte ISBN-Übereinstimmung",
+        "Add missing details": "Fehlende Angaben ergänzen",
+        "Replace existing details": "Vorhandene Angaben ersetzen",
+        "Add {name} as author": "{name} als Autor hinzufügen",
+        "Choose identity for {name}": "Identität für {name} auswählen",
+        "No author will be added.": "Es wird kein Autor hinzugefügt.",
+        "_Add %n field to draft_::_Add %n fields to draft_": [
+            "%n Feld zum Entwurf hinzufügen",
+            "%n Felder zum Entwurf hinzufügen"
+        ],
         "No value / Has value": "Ohne Wert / Mit Wert",
         "Choose a field": "Feld auswählen",
         "Any value": "Beliebiger Wert",

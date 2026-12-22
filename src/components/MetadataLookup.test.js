@@ -17,16 +17,16 @@ async function compare(edition, language = '', onStage = vi.fn()) {
   await wrapper.get('.library-metadata-lookup-results button').trigger('click'); await flushPromises()
   return wrapper
 }
-it('shows raw language evidence and normalized comparison, staging only after approval', async () => {
+it('shows readable language evidence and comparison, staging only after approval', async () => {
   const staged = vi.fn()
   const wrapper = await compare({ editionId: 'OL1M', url: 'https://openlibrary.org/books/OL1M', fields: { language: 'de; en' }, languages: ['ger', 'eng'] }, 'fr; en', staged)
-  expect(wrapper.text()).toContain('ger, eng')
-  expect(wrapper.get('.library-metadata-lookup-field').text()).toContain('fr; en')
-  expect(wrapper.get('.library-metadata-lookup-field').text()).toContain('de; en')
+  expect(wrapper.text()).toContain('German, English')
+  expect(wrapper.get('.library-metadata-lookup-field').text()).toContain('French, English')
+  expect(wrapper.get('.library-metadata-lookup-field').text()).toContain('German, English')
   expect(wrapper.text()).toContain('The suggested language differs from this book')
   expect(staged).not.toHaveBeenCalled()
   await wrapper.get('input[type=checkbox]').setValue(true)
-  await wrapper.findAll('button').find(button => button.text() === 'Edit before saving').trigger('click')
+  await wrapper.findAll('button').find(button => /^Add \d+ fields? to draft$/.test(button.text())).trigger('click')
   expect(staged).toHaveBeenCalledExactlyOnceWith({ language: 'de; en' }, { jobId: 'a'.repeat(32), reviewVersion: 1, fields: ['language'] })
 })
 it('retains unsupported language evidence without offering an editable field', async () => {
@@ -61,7 +61,7 @@ it('searches DNB only on request and stages DNB proposals with their approval', 
   expect(staged).not.toHaveBeenCalled()
   expect(wrapper.find('.library-lookup-cover').exists()).toBe(false)
   await wrapper.get('input[type=checkbox]').setValue(true)
-  await wrapper.findAll('button').find(button => button.text() === 'Edit before saving').trigger('click')
+  await wrapper.findAll('button').find(button => /^Add \d+ fields? to draft$/.test(button.text())).trigger('click')
   expect(staged).toHaveBeenCalledExactlyOnceWith({ publisher: 'Fixture Verlag' }, { jobId: 'd'.repeat(32), reviewVersion: 1, fields: ['publisher'] })
 })
 it('searches LoC only on request and stages LoC proposals with their approval', async () => {
@@ -84,7 +84,7 @@ it('searches LoC only on request and stages LoC proposals with their approval', 
   expect(staged).not.toHaveBeenCalled()
   expect(wrapper.find('.library-lookup-cover').exists()).toBe(false)
   await wrapper.get('input[type=checkbox]').setValue(true)
-  await wrapper.findAll('button').find(button => button.text() === 'Edit before saving').trigger('click')
+  await wrapper.findAll('button').find(button => /^Add \d+ fields? to draft$/.test(button.text())).trigger('click')
   expect(staged).toHaveBeenCalledExactlyOnceWith({ publisher: 'Fixture Press' }, { jobId: 'd'.repeat(32), reviewVersion: 1, fields: ['publisher'] })
 })
 
@@ -260,4 +260,20 @@ it('keeps staged book fields tied to their provider and explains Comic Vine avai
   await wrapper.setProps({ comicVine: { ...options, enabled: true } })
   expect(wrapper.get('.comic-vine a').attributes('href')).toBe(options.settings)
   expect(fetch).not.toHaveBeenCalled()
+})
+
+it('separates additions from replacements and counts the default draft selection', async () => {
+  const staged = vi.fn()
+  const wrapper = await compare({ fields: { language: 'de', publisher: 'Example Press' }, isbn: ['9783499256356'] }, 'en', staged)
+  expect(wrapper.findAll('thead th').map(cell => cell.text())).toEqual(['Field', 'Current', 'Open Library'])
+  const [add, replace] = wrapper.findAll('tbody')
+  expect(add.get('[scope=rowgroup]').text()).toBe('Add missing details')
+  expect(replace.get('[scope=rowgroup]').text()).toBe('Replace existing details')
+  expect(add.get('input[value=publisher]').element.checked).toBe(true)
+  expect(add.get('input[value^="isbn:"]').element.checked).toBe(false)
+  expect(replace.get('input[value=language]').element.checked).toBe(false)
+  await replace.get('input').setValue(true)
+  await wrapper.findAll('button').find(button => button.text() === 'Add 2 fields to draft').trigger('click')
+  expect(staged.mock.calls[0][0]).toEqual({ language: 'de', publisher: 'Example Press' })
+  expect(wrapper.emitted('save')).toBeUndefined()
 })

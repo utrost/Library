@@ -29,7 +29,7 @@ async function journey(page, testInfo) {
   await lookup.getByRole('link', { name: 'View source at DNB (German National Library)' }).scrollIntoViewIfNeeded()
   await page.screenshot({ path: testInfo.outputPath('dnb-comparison.png') })
   await lookup.getByRole('checkbox', { name: 'Publisher', exact: true }).check()
-  await lookup.getByRole('button', { name: 'Edit before saving' }).click()
+  await lookup.getByRole('button', { name: /^Add \d+ fields? to draft$/ }).click()
   await page.getByRole('button', { name: 'Discard changes', exact: true }).click()
   await expect.poll(async () => (await (await page.request.get(`${base}/sidebar`)).json()).item.publisher).toBe('')
   await lookup.getByRole('checkbox', { name: 'Publisher', exact: true }).check()

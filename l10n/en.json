@@ -1,5 +1,15 @@
 {
     "translations": {
+        "Exact ISBN match": "Exact ISBN match",
+        "Add missing details": "Add missing details",
+        "Replace existing details": "Replace existing details",
+        "Add {name} as author": "Add {name} as author",
+        "Choose identity for {name}": "Choose identity for {name}",
+        "No author will be added.": "No author will be added.",
+        "_Add %n field to draft_::_Add %n fields to draft_": [
+            "Add %n field to draft",
+            "Add %n fields to draft"
+        ],
         "No value / Has value": "No value / Has value",
         "Choose a field": "Choose a field",
         "Any value": "Any value",
