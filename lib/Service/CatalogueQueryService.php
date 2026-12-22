@@ -709,8 +709,15 @@ final class CatalogueQueryService {
             $sort = 'title';
         }
         $rank = $sort === 'relevance' ? $qb->createFunction(CatalogueSearch::titleRank($qb, $query, $this->db->getDatabaseProvider(), $names) . ' AS search_rank') : null;
+        $presence = ValuePresence::decode($filters['presence'] ?? '');
+        // For combined missing-author filters MariaDB otherwise walks the title
+        // index before applying the selective creator condition. Title is non-null.
+        $titleOrder = $sort === 'title' && $this->usesMissingCreatorIndex($presence)
+            ? $qb->createFunction("COALESCE(i.title, '')") : 'i.title';
         if ($rank !== null) {
             $qb->addSelect($rank)->orderBy('search_rank', 'ASC')->addOrderBy('i.title', 'ASC')->addOrderBy('i.id', 'ASC');
+        } elseif ($titleOrder !== 'i.title') {
+            $qb->orderBy($titleOrder, 'ASC');
         } else {
             $this->applyCatalogueSort($qb, $sort);
         }
@@ -723,7 +730,7 @@ final class CatalogueQueryService {
                 $qb->expr()->$compare('i.title', $qb->createNamedParameter($cursor['title'])),
                 $qb->expr()->andX($qb->expr()->eq('i.title', $qb->createNamedParameter($cursor['title'])), $qb->expr()->$compare('i.id', $qb->createNamedParameter($cursor['id'])))
             ));
-            if ($backward) $qb->orderBy('i.title', 'DESC')->addOrderBy('i.id', 'DESC');
+            if ($backward) $qb->orderBy($titleOrder, 'DESC')->addOrderBy('i.id', 'DESC');
         }
         $hasNext = false;
         $smallSubjectScope = $cursor === null && $sort === 'title' && $this->db->getDatabaseProvider() === 'mysql'
@@ -756,6 +763,9 @@ final class CatalogueQueryService {
             $pageOrder = array_slice($ids, 0, $limit);
             // The ranked selection already applied search and the other filters.
             $visibility = array_intersect_key($filters, array_flip(['status', 'markedForDeletion']));
+            if ((ValuePresence::decode($filters['presence'] ?? '')['markedForDeletion'] ?? '') === 'present') {
+                $visibility['markedForDeletion'] = '1';
+            }
             $qb = $this->catalogueQueryBuilder($userId, $visibility, $metadataReviewProjection);
             $qb->andWhere($pageOrder === [] ? $qb->createFunction('1=0')
                 : $qb->expr()->in('i.id', $qb->createNamedParameter($pageOrder, IQueryBuilder::PARAM_INT_ARRAY)));
@@ -1273,6 +1283,11 @@ final class CatalogueQueryService {
                 if ($mode === 'missing' && trim((string)($filters[$field] ?? '')) === '1') $qb->andWhere('1 = 0');
                 continue;
             }
+            if ($field === 'creator' && $this->usesMissingCreatorIndex($presence)) {
+                $author = $this->relatedValueExists('library_item_authors');
+                $qb->andWhere("(i.creators IS NULL OR i.creators = '') AND NOT $author");
+                continue;
+            }
             if (isset(ValuePresence::TEXT_COLUMNS[$field])) {
                 $predicate = 'TRIM(' . ValuePresence::TEXT_COLUMNS[$field] . ") <> ''";
             } elseif (isset(ValuePresence::FLAGS[$field])) {
@@ -1284,7 +1299,9 @@ final class CatalogueQueryService {
                     'creator' => "TRIM(i.creators) <> '' OR " . $this->relatedValueExists('library_item_authors'),
                     'seriesId' => "TRIM(i.series_name) <> '' OR " . $this->relatedValueExists('library_item_series'),
                     'genreId' => $this->relatedValueExists('library_item_genres', 'value_link.active = 1'),
-                    'subject', 'classification' => $this->relatedValueExists('library_item_facets', "value_link.facet_type = '$field'"),
+                    // Test the recorded lists without joining the discovery index.
+                    'subject' => "TRIM(i.subjects_json) NOT IN ('', '[]', '{}', 'null')",
+                    'classification' => "TRIM(i.classifications_json) NOT IN ('', '[]', '{}', 'null')",
                     'tag' => $this->visibleTagExists($qb),
                     // A shelf root counts as the shelf. Only deeper directories count as subfolders.
                     'folder' => "LENGTH(f.cached_path) - LENGTH(REPLACE(f.cached_path, '/', '')) > "
@@ -1297,6 +1314,11 @@ final class CatalogueQueryService {
             }
             $this->applyPresencePredicate($qb, $predicate, $mode);
         }
+    }
+
+    private function usesMissingCreatorIndex(array $presence): bool {
+        return count($presence) > 1 && ($presence['creator'] ?? '') === 'missing'
+            && $this->db->getDatabaseProvider() === 'mysql';
     }
 
     private function applyPersonalPresence(IQueryBuilder $qb, array $presence, string $table): void {
