@@ -6,15 +6,15 @@ Library is an open-source Nextcloud app ([AGPL-3.0-or-later](LICENSE)) with a se
 
 ![Library catalogue with the approved sample books](docs/images/store-0.5.0/catalogue.png)
 
-Current release: [`0.6.3`](https://github.com/utrost/Library/releases/tag/v0.6.3). Library supports Nextcloud 33–35. Browse the [stable listing](https://apps.nextcloud.com/apps/library) or download the signed archive and its verification record from GitHub.
+Current release: [`0.6.4`](https://github.com/utrost/Library/releases/tag/v0.6.4). Library supports Nextcloud 33–35. Browse the [stable listing](https://apps.nextcloud.com/apps/library) or download the signed archive and its verification record from GitHub.
 
 In 0.6.3, managed shelves can import Calibre edits, sync supported fields both ways, and apply the destination shelf’s naming rules when a book moves. If an external move changes its file ID, you can relink the original catalogue entry and keep its reading position and lists. [Shelf sync and external moves](docs/managed-shelves.md)
 
-The **0.6.4-rc.9** release candidate adds per-shelf scan schedules and shows how a book edit can affect the catalogue, its files and its path. New and upgraded shelves inherit the personal schedule. [Decisions, approvals and defaults](docs/decisions-and-defaults.md)
+Library **0.6.4** adds per-shelf scan schedules and shows how a book edit can affect the catalogue, its files and its path. New and upgraded shelves inherit the personal schedule. [Decisions, approvals and defaults](docs/decisions-and-defaults.md)
 
 ## Release highlights
 
-The stable App Store release is **0.6.3**. Assign a filing convention per shelf, apply metadata edits across a selection, and recover books moved outside Library. Follow background writes and moves separately. Existing shelves keep their current settings on upgrade.
+The stable App Store release is **0.6.4**. Assign a filing convention per shelf, apply metadata edits across a selection, and recover books moved outside Library. Follow background writes and moves separately. Existing shelves keep their current settings on upgrade.
 
 Library includes built-in EPUB, PDF and comic readers. Choose **Open** on an owned EPUB or **Read in Library** on a shared EPUB, then **Reading appearance** to adjust type, spacing or theme. Reopen the book with the same account to continue at your saved passage. Personal settings include OPDS access for external readers and optional KOReader progress sync. [Reader guide](docs/reader-compatibility.md) · [Tested reading apps](docs/reader-device-compatibility.md)
 

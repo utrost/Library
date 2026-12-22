@@ -1,5 +1,9 @@
 # Release process
 
+## 0.6.4 stable
+
+This release includes database migrations. Back up the database, configuration, installed app, Library appdata and original files together before upgrading. Restore the matching set for rollback. [Signed archive and verification record](https://github.com/utrost/Library/releases/tag/v0.6.4)
+
 ## 0.6.3 stable
 
 Upgrading from 0.6.2 adds managed shelf sync state and filing conventions. Existing shelves keep their settings. Before upgrading, back up the database, configuration, Library appdata and original files together. Restore the matching backup set for a rollback. [Signed archive and verification record](https://github.com/utrost/Library/releases/tag/v0.6.3) · [Shelf sync guide](docs/managed-shelves.md)
