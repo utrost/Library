@@ -49,16 +49,17 @@ it('offers one filename preview for title or year changes and ignores edits with
 })
 
 it('appends a unique existing identity once and keeps ambiguous names pending', async () => {
+  const onChange = vi.fn()
   const current = [{ id: 1, name: 'Existing Writer' }]
   const wrapper = mount(LookupAuthorCredits, { props: {
-    current, credits: [{ name: 'Ada' }, { name: 'Alex' }],
+    onChange, current, credits: [{ name: 'Ada' }, { name: 'Alex' }],
     matches: { Ada: [{ id: 2, name: 'Ada' }], Alex: [{ id: 3, name: 'Alex' }, { id: 4, name: 'Alex' }] },
   } })
   expect(wrapper.text()).toContain('No author will be added.')
   await wrapper.findAll('button').find(button => button.text() === 'Choose identity for Alex').trigger('click')
   expect(wrapper.get('select').element.value).toBe('Alex')
-  expect(wrapper.emitted('change').at(-1)).toEqual([null])
+  expect(onChange.mock.lastCall).toEqual([null])
   await wrapper.findAll('button').find(button => button.text() === 'Add Ada as author').trigger('click')
-  expect(wrapper.emitted('change').at(-1)).toEqual([[...current, { id: 2, name: 'Ada' }]])
+  expect(onChange.mock.lastCall).toEqual([[...current, { id: 2, name: 'Ada' }]])
   expect(wrapper.text()).not.toContain('Add Ada as author')
 })
