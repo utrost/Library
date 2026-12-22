@@ -32,8 +32,8 @@ def test_subject_suggestions_use_normalized_index_and_do_not_eager_load_all_subj
     assert "'subjects' => []" in facets
     assert "indexedFacetValues($userId, 'subject')" not in facets
     assert "unset($filters['subject'])" in method
-    assert "indexedSuggestionValues($userId, $filters, 'subject'" in method
-    assert "subject_suggestion.value" not in method
+    assert "subjectDirectory($userId, $filters, $query, 0)" in method
+    assert "valueMappings?->suggestions" not in method
     assert "subjects_json" not in method
     assert "setMaxResults($limit)" in helper
     assert "min($limit, 20)" in method

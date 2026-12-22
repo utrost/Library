@@ -1783,8 +1783,8 @@ final class CatalogueQueryService {
         $query = mb_strtolower(trim($query));
         if (mb_strlen($query) < 3 || $limit < 1) return [];
         $limit = min($limit, 20);
-        $values = $this->indexedSuggestionValues($userId, $filters, 'subject', 'subject_suggestion', 'subject', $query, $limit);
-        return $this->valueMappings?->suggestions($userId, 'subject', $values, $query, $limit) ?? $values;
+        $page = $this->subjectDirectory($userId, $filters, $query, 0);
+        return array_slice(array_column($page['subjects'], 'label'), 0, $limit);
     }
 
     /** @return array<int, string> */

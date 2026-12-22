@@ -27,7 +27,6 @@ def test_scalar_suggestions_use_normalized_facet_prefix_index_without_wrapping_i
         "publication": suggestion_method(source, "publication", "creator"),
         "creator": suggestion_method(source, "creator", "publisher").split("private function preferredCreatorSuggestions", 1)[0],
         "publisher": suggestion_method(source, "publisher", "subject"),
-        "subject": suggestion_method(source, "subject", "classification"),
         "classification": suggestion_method(source, "classification", "year"),
         "year": suggestion_method(source, "year", "indexedSuggestionValues"),
     }
@@ -130,14 +129,14 @@ def test_typeahead_slice_does_not_add_an_unsafe_creator_column_index():
     assert not CREATOR_INDEX_MIGRATION.exists()
 
 
-def test_subject_suggestions_keep_the_normalized_prefix_index_path():
+def test_subject_suggestions_search_visible_directory_labels():
     source = SERVICE.with_name("CatalogueQueryService.php").read_text()
     method = suggestion_method(source, "subject", "year")
-    helper = source.split("private function indexedSuggestionValues", 1)[1].split("private function indexedFacetValues", 1)[0]
+    directory = source.split("private function globalSubjectKeys", 1)[1].split("public function accessibleSubjectBranches", 1)[0]
 
     assert "unset($filters['subject'])" in method
-    assert "indexedSuggestionValues($userId, $filters, 'subject'" in method
-    assert "normalized_value" in helper
-    assert "createNamedParameter($this->escapeLikeParameter($query) . '%')" in helper
-    assert "->setMaxResults($limit)" in helper
+    assert "subjectDirectory($userId, $filters, $query, 0)" in method
+    assert "catalogueFilteredQueryBuilder" in directory
+    assert "candidate.normalized_value LIKE" in directory
+    assert "AND EXISTS (" in directory
     assert "subjects_json" not in method

@@ -91,7 +91,7 @@ if ($mode === 'seed') {
         $third => ['Photography', 'Chemistry', 'Photographic chemistry'],
         $fourth => ['Fotografie', 'Private taxonomy marker'],
         $fifth => ['Photographic chemistry'],
-        $hidden => ['Outside-shelf subject', $multilineSubject, ...array_map(static fn(int $id): string => sprintf('Indexed subject %02d', $id), range(1, 60))],
+        $hidden => ['Outside-shelf subject', 'Imported (BIC subject category)CFGA', $multilineSubject, ...array_map(static fn(int $id): string => sprintf('Indexed subject %02d', $id), range(1, 60))],
     ] as $id => $subjects) {
         $book = $items->findItem($uid, $id);
         $items->updateItem($uid, $id, ['subjects' => $subjects, 'genre' => 'Original source genre'], $book['metadataRevision']);
@@ -152,6 +152,46 @@ if ($mode === 'advance-file-review') {
 if ($mode === 'late-match') {
     $rootFolder->get(ltrim($state['folder'], '/'))->newFile('Foto und Labor 206.pdf', file_get_contents('/tmp/library-subject-fixture.pdf'));
     Server::get(LibraryScanner::class)->scan($uid, $state['root']);
+    exit;
+}
+if ($mode === 'suggestions') {
+    set_exception_handler(static function (Throwable $error): never {
+        fwrite(STDERR, (string)$error . PHP_EOL);
+        exit(1);
+    });
+    $catalogue = Server::get(CatalogueQueryService::class);
+    $mappings = Server::get(MetadataValueMappingService::class);
+    $first = $items->findItem($uid, $state['first']);
+    $recorded = '(BIC subject category)PRESERVED';
+    $preferred = '(BIC subject category)PREFERRED';
+    $outside = 'Imported (BIC subject category)CFGA';
+    $literalWildcard = '(BIC%_literal)';
+    $items->updateItem($uid, $state['first'], ['subjects' => [...$first['subjects'], $recorded, $literalWildcard,
+        '(BICABliteral)', 'Temporary mapped subject']], $first['metadataRevision']);
+    $mappings->save($uid, 'subject', 'Temporary mapped subject', $preferred);
+    try {
+        $matches = $catalogue->subjectSuggestions($uid, [], '(bic');
+        need(in_array($recorded, $matches, true) && in_array($outside, $matches, true) && in_array($preferred, $matches, true),
+            'A literal partial query omitted a recorded, embedded, or preferred subject label');
+        need($catalogue->subjectSuggestions($uid, [], '(bic%_') === [$literalWildcard], 'Subject search interpreted literal wildcard characters');
+        $photo = ['subjectFilters' => json_encode(['Photography'], JSON_THROW_ON_ERROR)];
+        $scoped = $catalogue->subjectSuggestions($uid, $photo, '(bic');
+        need(in_array($recorded, $scoped, true) && !in_array($outside, $scoped, true), 'Suggestions ignored the selected subject scope');
+        $items->setMarkedForDeletion($uid, $state['first'], true);
+        need($catalogue->subjectSuggestions($uid, [], '(bic') === [$outside], 'Suggestions included a hidden book or its mapped subject');
+        $items->setMarkedForDeletion($uid, $state['first'], false);
+        $current = $items->findItem($uid, $state['first']);
+        $items->updateItem($uid, $state['first'], ['subjects' => $first['subjects']], $current['metadataRevision']);
+        need($catalogue->subjectSuggestions($uid, [], '(bic') === [$outside], 'Suggestions retained a removed subject or an unused mapping target');
+    } finally {
+        $items->setMarkedForDeletion($uid, $state['first'], false);
+        $current = $items->findItem($uid, $state['first']);
+        $items->updateItem($uid, $state['first'], ['subjects' => $first['subjects']], $current['metadataRevision']);
+        foreach ($mappings->mappings($uid, 'subject') as $mapping) {
+            if ($mapping['target_value'] === $preferred) $mappings->remove($uid, 'subject', $mapping['source_key']);
+        }
+    }
+    echo "literal, scoped, and visible subject suggestions verified\n";
     exit;
 }
 if ($mode === 'pagination') {

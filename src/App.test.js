@@ -640,7 +640,7 @@ describe('Library catalogue Vue app', () => {
     } } })
 
     for (const [facet, value] of Object.entries(shortValues)) {
-      expect(wrapper.get(`input[name="${facet}Search"]`).element.value).toBe(value)
+      expect(wrapper.get(`input[name="${facet}Search"]`).element.value).toBe(facet === 'subject' ? '' : value)
       expect(wrapper.get(`input[type="hidden"][name="${facet}"]`).element.value).toBe(value)
     }
     await new Promise((resolve) => window.setTimeout(resolve, 250))
@@ -654,34 +654,47 @@ describe('Library catalogue Vue app', () => {
     ))
   })
 
-  it('fetches and applies an exact subject suggestion while preserving other filters', async () => {
-    global.fetch = vi.fn()
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ subjects: ['Social history', 'History of science'] }) })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ ...state, activeFilters: { ...state.activeFilters, subject: 'Social history', format: 'epub' } }),
-      })
+  it('searches literal subject text and adds, preserves, and removes subjects independently', async () => {
+    const bic = '(BIC subject category)CFGA'
+    const science = 'History of science'
+    global.fetch = vi.fn(async url => {
+      const params = new URL(url, location.origin).searchParams
+      const payload = String(url).includes('suggestions')
+        ? { subjects: params.get('subjectSearch') === '(bic' ? [bic] : [science] }
+        : { ...state, activeFilters: { ...state.activeFilters, ...Object.fromEntries(params) } }
+      return { ok: true, json: async () => payload }
+    })
     const wrapper = mount(App, { props: { state: {
       ...state,
       subjectSuggestionsUrl: '/apps/library/catalogue/subject-suggestions',
       catalogueEndpointUrl: '/apps/library/catalogue',
       activeFilters: { ...state.activeFilters, subject: '', format: 'epub' },
     } } })
+    const form = wrapper.get('.library-sidebar-filters')
+    const input = form.get('input[name="subjectSearch"]')
+    const calls = path => global.fetch.mock.calls.map(([url]) => new URL(url, location.origin)).filter(url => url.pathname.endsWith(path))
 
-    const input = wrapper.get('input[name="subjectSearch"]')
     await input.trigger('focus')
-    await input.setValue('hist')
-    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
-      '/apps/library/catalogue/subject-suggestions?format=epub&includeBranches=1&subjectSearch=hist',
-      expect.objectContaining({ credentials: 'same-origin' }),
-    ), { timeout: 1000 })
-    await vi.waitFor(() => expect(wrapper.findAll('.library-sidebar-filters .library-subject-suggestion')).toHaveLength(2))
-    await wrapper.findAll('.library-sidebar-filters .library-subject-suggestion')[0].trigger('click')
+    await input.setValue('(bic')
+    await vi.waitFor(() => expect(form.get('[role="option"]').text()).toBe(bic))
+    expect(calls('/subject-suggestions').at(-1).searchParams.get('subjectSearch')).toBe('(bic')
+    await form.get('.library-subject-suggestion').trigger('click')
+    await vi.waitFor(() => expect(form.get(`button[aria-label="Remove filter: ${bic}"]`).exists()).toBe(true))
+    expect(input.element.value).toBe('')
+    expect(calls('/catalogue').at(-1).searchParams.get('subject')).toBe(bic)
 
-    await vi.waitFor(() => expect(global.fetch).toHaveBeenLastCalledWith(
-      '/apps/library/catalogue?subject=Social+history&format=epub',
-      expect.objectContaining({ credentials: 'same-origin' }),
-    ))
+    await input.setValue('science')
+    await input.trigger('input')
+    await vi.waitFor(() => expect(form.get('[role="option"]').text()).toBe(science))
+    expect(JSON.parse(calls('/subject-suggestions').at(-1).searchParams.get('subjectFilters'))).toEqual([bic])
+    await input.trigger('keydown', { key: 'Enter' })
+    await vi.waitFor(() => expect(JSON.parse(calls('/catalogue').at(-1).searchParams.get('subjectFilters'))).toEqual([bic, science]))
+    await vi.waitFor(() => expect(form.get(`button[aria-label="Remove filter: ${science}"]`).exists()).toBe(true))
+    expect(calls('/catalogue').at(-1).searchParams.get('format')).toBe('epub')
+
+    await form.get(`button[aria-label="Remove filter: ${bic}"]`).trigger('click')
+    await vi.waitFor(() => expect(calls('/catalogue').at(-1).searchParams.get('subject')).toBe(science))
+    expect(calls('/catalogue').at(-1).searchParams.has('subjectFilters')).toBe(false)
   })
 
   it('fetches and applies tag and classification suggestions while preserving other filters', async () => {
