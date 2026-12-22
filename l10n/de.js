@@ -1,6 +1,14 @@
 OC.L10N.register(
     "library",
     {
+        "No value / Has value": "Ohne Wert / Mit Wert",
+        "Choose a field": "Feld auswählen",
+        "Any value": "Beliebiger Wert",
+        "No value": "Ohne Wert",
+        "Has value": "Mit Wert",
+        "Apply value filter": "Wertfilter anwenden",
+        "Shelf subfolder": "Unterordner des Regals",
+        "Last opened": "Zuletzt geöffnet",
         "Delete this lookup? Applied metadata stays in your books.": "Diesen Suchlauf löschen? Übernommene Metadaten bleiben in Ihren Büchern erhalten.",
         "Lookup changes are final once applied.": "Änderungen aus einer Suche sind nach der Übernahme endgültig.",
         "Lookup suggestions expire after 30 days. Earlier Undo receipts keep their original expiration dates.": "Suchvorschläge verfallen nach 30 Tagen. Für frühere Rückgängig-Belege gelten weiterhin die ursprünglichen Ablaufdaten.",
