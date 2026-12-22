@@ -485,7 +485,7 @@ final class ItemController extends Controller {
     }
 
     private function catalogueFiltersFromRequest(): array {
-        $filters = ['presence' => \OCA\Library\Service\ValuePresence::normalize($this->request->getParam('presence', ''))];
+        $filters = ['rules' => \OCA\Library\Service\CatalogueRules::normalize($this->request->getParam('rules', '')), 'presence' => \OCA\Library\Service\ValuePresence::normalize($this->request->getParam('presence', ''))];
         foreach (['q', 'searchScope', 'type', 'publication', 'year', 'creator', 'format', 'tag', 'shelf', 'folder', 'status', 'workflowStatus', 'subject', 'subjectFilters', 'classification', 'scannerConflicts', 'starred', 'recentlyOpened', 'markedForDeletion', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'sort'] as $key) {
             $filters[$key] = trim((string)$this->request->getParam($key, ''));
         }

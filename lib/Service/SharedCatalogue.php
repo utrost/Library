@@ -167,7 +167,7 @@ final class SharedCatalogue {
         return ['genres' => array_slice(array_values($genres), 0, 20), 'selectedGenre' => $genres[$selectedId] ?? null];
     }
 
-    public function suggestions(string $uid, array $grants, array $filters, string $field, string $term, bool $includeBranches = false): array {
+    public function suggestions(string $uid, array $grants, array $filters, string $field, string $term, bool $includeBranches = false, ?array &$identities = null): array {
         if (mb_strlen($term) < ($field === 'year' ? 2 : 3) || mb_strlen($term) > 160) return [];
         $filters['_suggestionField'] = $field;
         $filters['_suggestionTerm'] = $term;
@@ -187,6 +187,13 @@ final class SharedCatalogue {
         $page = $this->query($uid, $grants, $filters, ['limit' => 80]);
         $values = [];
         foreach ($page['items'] as $item) {
+            if ($field === 'creator' && $identities !== null) {
+                foreach ($item['canonicalAuthors'] ?? [] as $author) {
+                    if (mb_stripos($author['name'], $term) !== false && count($identities) < 20) {
+                        $identities[(int)$author['id']] = ['id' => (int)$author['id'], 'name' => $author['name']];
+                    }
+                }
+            }
             $candidates = match ($field) {
                 'creator' => array_column($item['canonicalAuthors'] ?? [], 'name') ?: [$item['creators'] ?? ''],
                 'year' => [substr((string)($item['publicationDate'] ?? ''), 0, 4)],

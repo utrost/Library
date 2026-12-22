@@ -87,28 +87,35 @@ final class FileTagService {
     /**
      * @return array<int, int> Nextcloud file IDs that have an exact visible tag name.
      */
-    public function fileIdsForExactVisibleTag(string $tagName, ?\OCP\IUser $owner = null): array {
+    public function exactVisibleTagId(string $tagName, ?\OCP\IUser $owner = null): ?int {
         $tagName = trim($tagName);
         if ($tagName === '') {
-            return [];
+            return null;
         }
 
         $user = $owner ?? $this->userSession->getUser();
         try {
             $tag = $this->tagManager->getTag($tagName, true, true);
         } catch (TagNotFoundException) {
-            return [];
+            return null;
         }
 
         if (!$this->tagManager->canUserSeeTag($tag, $user)) {
-            return [];
+            return null;
         }
+
+        return (int)$tag->getId();
+    }
+
+    public function fileIdsForExactVisibleTag(string $tagName, ?\OCP\IUser $owner = null): array {
+        $tagId = $this->exactVisibleTagId($tagName, $owner);
+        if ($tagId === null) return [];
 
         $qb = $this->db->getQueryBuilder();
         $result = $qb->select('objectid')
             ->from('systemtag_object_mapping')
             ->where($qb->expr()->eq('objecttype', $qb->createNamedParameter('files')))
-            ->andWhere($qb->expr()->eq('systemtagid', $qb->createNamedParameter($tag->getId())))
+            ->andWhere($qb->expr()->eq('systemtagid', $qb->createNamedParameter($tagId)))
             ->executeQuery();
 
         $fileIds = [];
@@ -148,8 +155,8 @@ final class FileTagService {
     }
 
     /** @return list<string> */
-    public function visibleTagIds(): array {
-        $user = $this->userSession->getUser();
+    public function visibleTagIds(?\OCP\IUser $owner = null): array {
+        $user = $owner ?? $this->userSession->getUser();
         $ids = [];
         foreach ($this->tagManager->getAllTags(null, null) as $tag) {
             if ($this->tagManager->canUserSeeTag($tag, $user)) $ids[] = (string)$tag->getId();

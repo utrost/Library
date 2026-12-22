@@ -1833,6 +1833,10 @@ final class ItemService {
         return $this->catalogue->publicationSuggestions($userId, $filters, $query, $limit);
     }
 
+    public function creatorIdentities(string $userId, array $filters, string $query): array {
+        return $this->catalogue->creatorIdentities($userId, $filters, $query);
+    }
+
     public function creatorSuggestions(string $userId, array $filters, string $query, int $limit = 20): array {
         return $this->catalogue->creatorSuggestions($userId, $filters, $query, $limit);
     }

@@ -133,6 +133,15 @@ for (const relative of ['js/filing-conventions-v1.js', 'js/shelf-sync-review.js'
   }
 }
 
+// The field and operator labels are selected dynamically by the rule builder.
+for (const [label] of Object.values(JSON.parse(fs.readFileSync(path.join(root, 'lib/Service/catalogue-filter-fields.json'))))) addKey(label)
+for (const options of Object.values(JSON.parse(fs.readFileSync(path.join(root, 'lib/Service/catalogue-filter-choices.json'))))) Object.values(options).forEach(addKey)
+const ruleModule = parseJavaScript(fs.readFileSync(path.join(root, 'src/catalogue-rules.js'), 'utf8'), { sourceType: 'module' })
+for (const statement of ruleModule.program.body) {
+  const declaration = statement.declaration?.declarations?.find(entry => entry.id.name === 'labels')
+  if (declaration) for (const property of declaration.init.properties) addKey(property.value.value)
+}
+
 function placeholders(value) {
   return [...value.matchAll(/%(?:n|s)|\{[A-Za-z][A-Za-z0-9_]*\}/g)].map((match) => match[0]).sort()
 }

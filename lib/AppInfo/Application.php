@@ -8,6 +8,7 @@ use OCP\AppFramework\App;
 
 class Application extends App implements \OCP\AppFramework\Bootstrap\IBootstrap {
     public function register(\OCP\AppFramework\Bootstrap\IRegistrationContext $context): void {
+        $context->registerMiddleware(\OCA\Library\Middleware\FilterErrorMiddleware::class);
         $context->registerDashboardWidget(\OCA\Library\Dashboard\LibraryWidget::class);
         $context->registerSearchProvider(\OCA\Library\Search\BookProvider::class);
         $context->registerSearchProvider(\OCA\Library\Search\AuthorProvider::class);

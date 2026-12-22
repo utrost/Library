@@ -1,0 +1,6 @@
+{
+  "type": {"book":"Book","comic":"Comic","magazine":"Magazine","journal":"Journal","manual":"Manual","catalogue":"Catalogue","other":"Other"},
+  "workflowStatus": {"to-read":"To read","reading":"Reading","paused":"Paused","needs-action":"Needs action","finished":"Finished","reference":"Reference","abandoned":"Abandoned"},
+  "ocrQuality": {"unchecked":"Unchecked","needs_ocr":"Needs OCR","needs_review":"Needs review","looks_usable":"Looks usable"},
+  "ocrDispatch": {"unsent":"Not awaiting review","sent":"Sent and awaiting review","new_export":"New export"}
+}

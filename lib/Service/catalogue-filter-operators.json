@@ -1,0 +1,12 @@
+{
+  "names": ["exact","starts","contains","any","all","none","missing","present"],
+  "text": ["exact","starts","contains","missing","present"],
+  "single": ["exact","any","none","missing","present"],
+  "list": ["exact","any","all","none","missing","present"],
+  "folder": ["within","missing","present"],
+  "year": ["exact","gt","lt","between","missing","present"],
+  "date": ["exact","gt","lt","between","missing","present"],
+  "size": ["exact","gt","lt","between","missing","present"],
+  "flag": ["yes","no","missing","present"],
+  "choice": ["exact","missing","present"]
+}

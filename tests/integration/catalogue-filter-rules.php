@@ -1,0 +1,135 @@
+<?php
+declare(strict_types=1);
+
+// Run after the tree-ui mode of the disposable subject fixture; it creates three books
+// and shares only Orbit and Crossover. Never run this metadata edit on an existing account.
+if (getenv('LIBRARY_DISPOSABLE_FIXTURE') !== '1') exit(2);
+require '/var/www/html/lib/base.php';
+set_exception_handler(static function (Throwable $error): never {
+    fwrite(STDERR,$error->getMessage().PHP_EOL);
+    exit(1);
+});
+
+use OCA\Library\Exception\InvalidFilterRule;
+use OCA\Library\Service\{CatalogueQueryService, CatalogueRules, ItemService, RootShareService, SavedCollectionService, SharedCatalogue};
+use OCP\{IUserManager, IUserSession, Server};
+
+$fixture = json_decode(stream_get_contents(STDIN), true, flags: JSON_THROW_ON_ERROR);
+$owner = $fixture['owner'];
+$reader = $fixture['reader'];
+if (!preg_match('/^topic-owner-([0-9a-f]{10})$/D', $owner, $suffix) || $reader !== 'topic-reader-'.$suffix[1]) exit(2);
+
+function check(bool $valid, string $reason): void {
+    if (!$valid) throw new RuntimeException($reason);
+}
+function rule(string $field, string $op, string ...$values): array {
+    return compact('field','op','values');
+}
+function filters(string $match, array ...$rows): array {
+    return ['rules' => CatalogueRules::normalize(json_encode(compact('match','rows'), JSON_THROW_ON_ERROR))];
+}
+function loginAs(string $uid): void {
+    Server::get(IUserSession::class)->setUser(Server::get(IUserManager::class)->get($uid));
+}
+function sortedIds(array $items): array {
+    $ids = array_map('intval',array_column($items,'id'));
+    sort($ids);
+    return $ids;
+}
+
+loginAs($owner);
+$catalogue = Server::get(CatalogueQueryService::class);
+$items = Server::get(ItemService::class);
+$collections = Server::get(SavedCollectionService::class);
+$all = $catalogue->queryCatalogue($owner, [], ['limit'=>10], false)['items'];
+$ids = array_column($all, 'id', 'title');
+check(count($ids) === 3 && isset($ids['Orbit'],$ids['Crossover'],$ids['Private']), 'Expected three distinct fixture books');
+foreach ([
+    'Orbit' => ['creators'=>'Li', 'publicationDate'=>'2000-01-01', 'subjects'=>['History','Biography'], 'language'=>'en'],
+    'Crossover' => ['creators'=>'', 'publicationDate'=>'', 'subjects'=>['(BIC %_!'], 'language'=>'de; en'],
+    'Private' => ['creators'=>'Other', 'publicationDate'=>'2008-02-29', 'subjects'=>[]],
+] as $title => $data) {
+    $items->updateItem($owner,(int)$ids[$title],$data);
+}
+$missing = filters('any',rule('creator','missing'),rule('year','missing'),rule('subject','missing'));
+$cases = [
+    [$missing, ['Crossover','Private']],
+    [filters('all',rule('subject','starts','(bic %_!'),rule('language','exact','en')), ['Crossover']],
+    [filters('all',rule('subject','exact','(BIC %_!')), ['Crossover']],
+    [filters('all',rule('subject','none','History','Biography')), ['Crossover','Private']],
+    [filters('all',rule('subject','all','Biography','History')), ['Orbit']],
+    [filters('all',rule('subject','any','Biography','(BIC %_!')), ['Orbit','Crossover']],
+    [filters('all',rule('creator','exact','li'),rule('year','between','2000','2000')), ['Orbit']],
+    [filters('all',rule('publicationDate','between','2000-01-01','2008-02-29')), ['Orbit','Private']],
+    [filters('all',rule('fileSize','gt','0'),rule('starred','no'),rule('starred','present')), array_keys($ids)],
+];
+foreach ($cases as [$criteria,$titles]) {
+    $expected = array_map(fn($title) => (int)$ids[$title], $titles);
+    sort($expected);
+    $actual = $catalogue->queryCatalogue($owner,$criteria,['limit'=>10],false);
+    check(sortedIds($actual['items']) === $expected, 'List differs for '.$criteria['rules']);
+    check($actual['total'] === count($expected) && $catalogue->countCatalogue($owner,$criteria) === count($expected), 'Incorrect exact total');
+    $bulk = $catalogue->filingSelection($owner,$criteria);
+    sort($bulk);
+    check($bulk === $expected, 'Matching-book preview differs');
+    $paged = [];
+    for ($page=1;$page<=count($expected);$page++) {
+        $paged[] = (int)$catalogue->queryCatalogue($owner,$criteria,['limit'=>1,'page'=>$page],false)['items'][0]['id'];
+    }
+    sort($paged);
+    check($paged === $expected,'Page membership differs');
+}
+$saved = $collections->saveCollection($owner, 'Missing metadata', $missing);
+check($saved['filters']['rules'] === $missing['rules'], 'Stored collection lost rule definitions');
+$items->updateItem($owner,(int)$ids['Crossover'],['publicationDate'=>'2015','creators'=>'Mo']);
+$restored = array_column($collections->listCollections($owner),'filters','name')['Missing metadata'];
+check(sortedIds($catalogue->queryCatalogue($owner,$restored,['limit'=>10],false)['items']) === [(int)$ids['Private']], 'Saved search did not reflect metadata correction');
+
+loginAs($reader);
+$grant = Server::get(RootShareService::class)->visibleGrant($reader,(int)$fixture['grant']);
+check($grant !== null, 'Expected one readable grant');
+$shared = Server::get(SharedCatalogue::class);
+foreach ([
+    [filters('any',rule('title','exact','Private'),rule('subject','exact','History')),['Orbit']],
+    [filters('any',rule('manuallyEdited','yes'),rule('subject','starts','(BIC')),['Crossover']],
+    [filters('all',rule('starred','yes')),[]],
+    [filters('all',rule('subject','none','Biography')),['Crossover']],
+] as [$criteria,$expected]) {
+    $page = $shared->query($reader,[(int)$fixture['grant']=>$grant],$criteria+['share'=>(string)$fixture['grant']],['limit'=>10]);
+    check(array_column($page['items'],'title') === $expected, 'Shared catalogue diverged for '.$criteria['rules']);
+}
+foreach ([
+    rule('bad','exact','x'), rule('year','gt','19'), rule('subject','none'), rule('creator','blankCredit','x'),
+    rule('publicationDate','exact','2001-02-29'), rule('fileSize','lt','-1'), rule('year','between','2010','2009'),
+    rule('language','exact','english'), rule('workflowStatus','exact','unknown'),
+] as $invalid) {
+    try { filters('all',$invalid); } catch (InvalidFilterRule $error) { continue; }
+    throw new RuntimeException('Invalid filter accepted');
+}
+foreach (['{}','[]','{"match":"all","rows":{}}','{"match":"all","rows":[{"field":"subject","op":"missing","values":{}}]}'] as $malformed) {
+    try { CatalogueRules::decode($malformed); } catch (InvalidFilterRule $error) { continue; }
+    throw new RuntimeException('Malformed rule JSON accepted');
+}
+loginAs($owner);
+$directory = '/var/www/html/custom_apps/library/lib/Service';
+$fields = json_decode(file_get_contents($directory.'/catalogue-filter-fields.json'),true,flags: JSON_THROW_ON_ERROR);
+$operators = json_decode(file_get_contents($directory.'/catalogue-filter-operators.json'),true,flags: JSON_THROW_ON_ERROR);
+$combinations = 0;
+foreach ($fields as $field => [, $kind]) {
+    $value = match ($field) {
+        'year'=>'2000', 'fileSize'=>'1000', 'publicationDate'=>'2000-01-01', 'language'=>'en',
+        'ocrQuality'=>'needs_ocr', 'ocrDispatch'=>'sent', 'type'=>'book', 'workflowStatus'=>'reading',
+        default=>'History',
+    };
+    foreach ($operators[$kind] as $operator) {
+        $values = match ($operator) {
+            'between'=>[$value,$value], 'missing','present','yes','no'=>[], default=>[$value],
+        };
+        $group = filters('all',rule($field,$operator,...$values));
+        $count = $catalogue->countCatalogue($owner,$group);
+        check($count >= 0 && $count <= 3,"Unexpected $field $operator count");
+        $combinations++;
+    }
+}
+echo "Executed $combinations field/operator combinations.\n";
+echo "Filter pages, exact counts, bulk previews, saved membership, validation and shared access passed.\n";
