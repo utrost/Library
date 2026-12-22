@@ -952,7 +952,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
             <p v-if="!editingDetails && headerFacts.length">{{ headerFacts.join(' · ') }}</p>
           </div>
           <div class="library-full-details-actions">
-            <a v-if="!editingDetails" class="button primary" :href="item.readingActivity?.resumeUrl || item.openUrl" target="_blank" rel="noopener" @click="recordOpen">{{ item.readingActivity?.resumeUrl ? t('library', 'Resume reading') : t('library', 'Open') }}</a>
+            <a class="button primary" :href="item.readingActivity?.resumeUrl || item.openUrl" target="_blank" rel="noopener" @click="recordOpen">{{ item.readingActivity?.resumeUrl ? t('library', 'Resume reading') : t('library', 'Open') }}</a>
             <button v-if="editingDetails" type="button" class="button secondary" :disabled="busy || dirty" @click="readSummary">{{ t('library', 'View details') }}</button>
             <button v-else-if="!shared" id="library-edit-details" type="button" @click="openEditor()">{{ t('library', 'Edit details') }}</button>
             <button v-if="!shared" ref="lookupTrigger" type="button" aria-controls="library-lookup-panel" :aria-expanded="lookupOpen" @click="toggleLookup">{{ t('library', 'Find book details') }}</button>
