@@ -84,9 +84,6 @@ final class FileTagService {
         return $result;
     }
 
-    /**
-     * @return array<int, int> Nextcloud file IDs that have an exact visible tag name.
-     */
     public function exactVisibleTagId(string $tagName, ?\OCP\IUser $owner = null): ?int {
         $tagName = trim($tagName);
         if ($tagName === '') {
@@ -107,6 +104,9 @@ final class FileTagService {
         return (int)$tag->getId();
     }
 
+    /**
+     * @return array<int, int> Nextcloud file IDs that have an exact visible tag name.
+     */
     public function fileIdsForExactVisibleTag(string $tagName, ?\OCP\IUser $owner = null): array {
         $tagId = $this->exactVisibleTagId($tagName, $owner);
         if ($tagId === null) return [];

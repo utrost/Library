@@ -905,7 +905,7 @@ final class CatalogueQueryService {
 
     private function matchesScannerMode(array $row, string $mode): bool {
         $hasConflict = !empty($row['user_edited']) && !in_array($row['field_values'] ?? null, [null, '', '[]', '{}'], true)
-            && $this->itemHasScannerConflict($this->normalizeJoinedItemRow($row));
+            && $this->normalizeJoinedItemRow($row, [])['hasScannerConflict'];
         return $hasConflict === ($mode === 'present');
     }
 
@@ -1225,8 +1225,8 @@ final class CatalogueQueryService {
         return array_map(static fn (int $id): array => $byId[$id], $ids);
     }
 
-    private function catalogueQueryBuilder(string $userId, array $filters, bool $scannerConflictProjection = false, ?bool &$boundedLiteralSearch = null, ?bool &$candidatePage = null): IQueryBuilder {
-        $qb = $this->catalogueFilteredQueryBuilder($userId, $filters, null, $boundedLiteralSearch, $candidatePage);
+    private function catalogueQueryBuilder(string $userId, array $filters, bool $scannerConflictProjection = false, ?bool &$boundedLiteralSearch = null, ?bool &$candidatePage = null, bool $defaultVisibility = true): IQueryBuilder {
+        $qb = $this->catalogueFilteredQueryBuilder($userId, $filters, null, $boundedLiteralSearch, $candidatePage, $defaultVisibility);
         $columns = self::CATALOGUE_INTERNAL_COLUMNS;
         if ($scannerConflictProjection) {
             $columns = [...$columns, ...self::SCANNER_CONFLICT_INTERNAL_COLUMNS];

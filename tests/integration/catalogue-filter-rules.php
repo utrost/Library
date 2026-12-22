@@ -79,6 +79,20 @@ foreach ($cases as [$criteria,$titles]) {
     sort($paged);
     check($paged === $expected,'Page membership differs');
 }
+// Exercise states that the normal metadata editor trims or derives from a file scan.
+$db = Server::get(\OCP\IDBConnection::class);
+$db->beginTransaction();
+try {
+    $db->executeStatement("UPDATE *PREFIX*library_items SET publisher=? WHERE user_id=? AND id=?",[" \t \n ",$owner,$ids['Orbit']]);
+    $db->executeStatement("UPDATE *PREFIX*library_files SET size=0 WHERE user_id=? AND id=(SELECT library_file_id FROM *PREFIX*library_items WHERE user_id=? AND id=?)",[$owner,$owner,$ids['Orbit']]);
+    $zero = filters('all',rule('publisher','missing'),rule('fileSize','present'),rule('fileSize','exact','0'));
+    check(sortedIds($catalogue->queryCatalogue($owner,$zero,['limit'=>10],false)['items']) === [(int)$ids['Orbit']], 'Whitespace, zero or numeric presence changed');
+    $db->executeStatement("UPDATE *PREFIX*library_files SET size=NULL WHERE user_id=? AND id=(SELECT library_file_id FROM *PREFIX*library_items WHERE user_id=? AND id=?)",[$owner,$owner,$ids['Orbit']]);
+    check($catalogue->countCatalogue($owner,$zero) === 0, 'Unknown size matched exact zero');
+    check($catalogue->countCatalogue($owner,filters('all',rule('fileSize','missing'))) === 1,'Unknown size was not missing');
+} finally {
+    $db->rollBack();
+}
 $saved = $collections->saveCollection($owner, 'Missing metadata', $missing);
 check($saved['filters']['rules'] === $missing['rules'], 'Stored collection lost rule definitions');
 $items->updateItem($owner,(int)$ids['Crossover'],['publicationDate'=>'2015','creators'=>'Mo']);

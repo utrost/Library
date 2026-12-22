@@ -37,17 +37,28 @@ try {
         SELECT user_id,id,'subject',a.label,LOWER(a.label) FROM *PREFIX*library_items i
         JOIN JSON_TABLE(i.subjects_json,'$[*]' COLUMNS(label varchar(100) PATH '$')) a WHERE i.user_id=?",[$uid]);
 
+    // Five thousand edited rows carry scanner candidates. Half already agree with the publication.
+    $db->executeStatement("UPDATE *PREFIX*library_items SET user_edited=TRUE,
+        field_values=JSON_OBJECT('title',IF(MOD(CAST(RIGHT(title,6) AS UNSIGNED),40)=0,'Scanner title',title))
+        WHERE user_id=? AND MOD(CAST(RIGHT(title,6) AS UNSIGNED),20)=0",[$uid]);
+
     $cases = [
         ['baseline','all',[],100000],
         ['literal prefix and language','all',[row('subject','starts','(BIC %_!'),row('language','exact','en')],136],
+        ['existing two-subject link','legacy',['subjectFilters'=>'["History","Biography"]'],17143],
         ['two subjects all','all',[row('subject','all','History','Biography')],17143],
         ['two subjects any','all',[row('subject','any','History','Biography')],85579],
         ['subject exclusion','all',[row('subject','none','Biography')],82857],
         ['missing metadata','any',[row('creator','missing'),row('year','missing'),row('subject','missing')],28071],
+        ['scanner conflict and size','all',[row('scannerConflicts','yes'),row('fileSize','gt','0')],2500],
         ['range and short author','all',[row('year','between','1990','2000'),row('fileSize','lt','5000000'),row('creator','exact','Li')],6157],
     ];
     foreach ($cases as [$name,$match,$rows,$expected]) {
-        $filters = $rows ? ['rules'=>CatalogueRules::normalize(json_encode(compact('match','rows'), JSON_THROW_ON_ERROR))] : [];
+        $filters = match (true) {
+            $match === 'legacy' => $rows,
+            $rows === [] => [],
+            default => ['rules' => CatalogueRules::normalize(json_encode(compact('match','rows'), JSON_THROW_ON_ERROR))],
+        };
         $samples = [];
         for ($i=0; $i<11; $i++) {
             $start = hrtime(true);

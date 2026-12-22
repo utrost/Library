@@ -9,13 +9,14 @@ use OCP\DB\QueryBuilder\IQueryBuilder;
 trait CatalogueRulePredicates {
     private function applyRules(IQueryBuilder $qb, string $owner, array $group, bool $shared = false, bool $libraryOnly = false, ?string $viewer = null): void {
         $parts = [];
+        $scannerPredicate = null;
         foreach ($group['rows'] as $row) {
-            $parts[] = '(' . $this->rulePredicate($qb, $owner, $row, $shared, $libraryOnly, $viewer ?? $owner) . ')';
+            $parts[] = '(' . $this->rulePredicate($qb, $owner, $row, $shared, $libraryOnly, $viewer ?? $owner, $scannerPredicate) . ')';
         }
         if ($parts) $qb->andWhere('(' . implode($group['match'] === 'any' ? ' OR ' : ' AND ', $parts) . ')');
     }
 
-    private function rulePredicate(IQueryBuilder $qb, string $owner, array $row, bool $shared, bool $libraryOnly, string $viewer): string {
+    private function rulePredicate(IQueryBuilder $qb, string $owner, array $row, bool $shared, bool $libraryOnly, string $viewer, ?string &$scannerPredicate): string {
         ['field' => $field, 'op' => $op, 'values' => $values] = $row;
         if ($shared && in_array($field, ['folder','shelf','manuallyEdited','scannerConflicts','markedForDeletion','ocrQuality','ocrDispatch','unreviewedImports','needsMetadata','coverReview','weakMetadata'], true)) return '1=0';
         $personal = $shared ? 'preference' : 'i';
@@ -28,7 +29,7 @@ trait CatalogueRulePredicates {
             'starred' => "$personal.starred = TRUE", 'recentlyOpened' => "$personal.last_opened_at > 0",
             'markedForDeletion' => 'i.marked_for_deletion_at IS NOT NULL',
             'unsupportedContainer' => "LOWER(f.extension) IN ('7z','rar','cb7')",
-            'scannerConflicts' => $this->scannerRulePredicate($owner),
+            'scannerConflicts' => $scannerPredicate ??= $this->scannerRulePredicate($owner),
             default => isset(ValuePresence::FLAGS[$field]) ? ValuePresence::FLAGS[$field] . ' = TRUE' : null,
         };
         if ($op === 'blankCredit') return "i.creators IS NULL OR i.creators = ''";
@@ -176,7 +177,7 @@ trait CatalogueRulePredicates {
     }
 
     private function scannerRulePredicate(string $owner): string {
-        $query = $this->catalogueQueryBuilder($owner, [], true);
+        $query = $this->catalogueQueryBuilder($owner, [], true, defaultVisibility: false);
         $this->applyScannerConflictCandidateFilter($query);
         $result = $query->executeQuery();
         $ids = [];
