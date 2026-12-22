@@ -1,6 +1,6 @@
 # Library Roadmap
 
-**Current stable release: 0.6.3.** See the [stable release and acceptance record](https://github.com/utrost/Library/releases/tag/v0.6.3).
+**Current stable release: 0.6.4.** See the [stable release and acceptance record](https://github.com/utrost/Library/releases/tag/v0.6.4).
 
 **New in 0.6.3.** Managed shelves support two-way metadata reconciliation, destination filing conventions, direct-disk refresh controls and content-based recovery of moved books. The external-edit and relink changes were verified locally on disposable Nextcloud 34.0.4. [Workflow and limits](managed-shelves.md) · [Verification record](managed-shelf-verification.md#external-edits-and-moved-books)
 

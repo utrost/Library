@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.4 — stable release
+
+Browse curated subject hierarchies, select multiple subjects in the catalogue, and manage subject and publisher merges. Shelf sync adds per-shelf scheduling and conflict review. The book editor shows edition matches and pending edits.
+
 ## 0.6.4-rc.17
 
 - Readers can start metadata lookups while earlier runs and Undo receipts are still retained. Normal lookup expiration and provider request budgets continue to apply.
