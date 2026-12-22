@@ -14,8 +14,8 @@ def test_scanner_conflict_catalogue_uses_indexed_candidate_prefilter_before_php_
     count_block = service.split("private function countScannerConflictCatalogueItems", 1)[1].split("private function queryScannerConflictCatalogue", 1)[0]
 
     for block in (query_block, count_block):
-        assert "$this->applyScannerConflictCandidateFilter($qb);" in block
-        assert "unset($filtersWithoutConflict['scannerConflicts']);" in block
+        assert "if ($mode === 'present') $this->applyScannerConflictCandidateFilter($qb);" in block
+        assert "$this->matchesScannerMode($row, $mode)" in block
 
     helper_block = service.split("private function applyScannerConflictCandidateFilter", 1)[1].split("private function", 1)[0]
     assert "i.user_edited" in helper_block
