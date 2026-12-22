@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { ref, useId, watch } from 'vue'
 import { t } from '@nextcloud/l10n'
 
 const props = defineProps({
@@ -7,6 +7,7 @@ const props = defineProps({
   values: { type: Object, required: true },
 })
 const emit = defineEmits(['apply'])
+const id = useId()
 const field = ref('')
 const mode = ref('missing')
 
@@ -27,23 +28,23 @@ function apply(event) {
   <details class="library-value-filters">
     <summary>{{ t('library', 'No value / Has value') }}</summary>
     <div class="library-value-filters-controls">
-      <label>
-        {{ t('library', 'Field') }}
-        <select v-model="field" @change="selectField">
+      <div>
+        <label :for="`${id}-field`">{{ t('library', 'Field') }}</label>
+        <select :id="`${id}-field`" v-model="field" @change="selectField">
           <option value="" disabled>{{ t('library', 'Choose a field') }}</option>
           <optgroup v-for="group in groups" :key="group.label" :label="t('library', group.label)">
             <option v-for="option in group.fields" :key="option.key" :value="option.key">{{ t('library', option.label) }}</option>
           </optgroup>
         </select>
-      </label>
-      <label>
-        {{ t('library', 'Value') }}
-        <select v-model="mode" :disabled="!field">
+      </div>
+      <div>
+        <label :for="`${id}-value`">{{ t('library', 'Value') }}</label>
+        <select :id="`${id}-value`" v-model="mode" :disabled="!field">
           <option value="">{{ t('library', 'Any value') }}</option>
           <option value="missing">{{ t('library', 'No value') }}</option>
           <option value="present">{{ t('library', 'Has value') }}</option>
         </select>
-      </label>
+      </div>
       <button type="button" class="button secondary" :disabled="!field" @click="apply">{{ t('library', 'Apply value filter') }}</button>
     </div>
   </details>
@@ -64,7 +65,7 @@ function apply(event) {
   gap: 0.5rem;
   padding-block: 0.5rem;
 }
-.library-value-filters-controls label {
+.library-value-filters-controls > div {
   display: grid;
   min-inline-size: 0;
 }
