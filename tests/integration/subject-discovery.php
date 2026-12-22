@@ -97,6 +97,7 @@ if ($mode === 'seed') {
         $items->updateItem($uid, $id, ['subjects' => $subjects, 'genre' => 'Original source genre'], $book['metadataRevision']);
     }
     Server::get(MetadataValueMappingService::class)->save($uid, 'subject', 'Fotografie', 'Photography');
+    Server::get(MetadataValueMappingService::class)->save($uid, 'subject', 'Indexed subject 02', 'Indexed subject 60');
     $genres = Server::get(GenreService::class);
     $genre = $genres->create($uid, 'Legacy darkroom genre');
     $genres->assign($uid, $third, (int)$genre['id'], true);
@@ -151,6 +152,55 @@ if ($mode === 'advance-file-review') {
 if ($mode === 'late-match') {
     $rootFolder->get(ltrim($state['folder'], '/'))->newFile('Foto und Labor 206.pdf', file_get_contents('/tmp/library-subject-fixture.pdf'));
     Server::get(LibraryScanner::class)->scan($uid, $state['root']);
+    exit;
+}
+if ($mode === 'pagination') {
+    set_exception_handler(static function (Throwable $error): never {
+        fwrite(STDERR, (string)$error . PHP_EOL);
+        exit(1);
+    });
+    $catalogue = Server::get(CatalogueQueryService::class);
+    $first = $items->findItem($uid, $state['first']);
+    $early = array_map(static fn(int $index): string => sprintf('Aardvark topic %02d', $index), range(1, 41));
+    $items->updateItem($uid, $state['first'], ['subjects' => $early], $first['metadataRevision']);
+    $items->setMarkedForDeletion($uid, $state['first'], true);
+    try {
+        foreach ([false, true] as $recordedOnly) {
+            $page = $catalogue->subjectDirectory($uid, [], '', 0, $recordedOnly);
+            need(count($page['subjects']) === 40 && $page['nextOffset'] === 40,
+                'Hidden subjects consumed the first directory page');
+            $next = $catalogue->subjectDirectory($uid, [], '', $page['nextOffset'], $recordedOnly);
+            $labels = array_column([...$page['subjects'], ...$next['subjects']], 'label');
+            need(count($labels) === count(array_unique($labels)) && $next['nextOffset'] === null,
+                'Directory pages overlapped or had an incorrect end');
+            need(!array_intersect($early, $labels) && in_array('Indexed subject 60', $labels, true),
+                'Directory pages exposed a hidden subject or skipped a visible subject');
+        }
+        $matches = $catalogue->subjectDirectory($uid, [], 'Indexed subject', 0);
+        $tail = $catalogue->subjectDirectory($uid, [], 'Indexed subject', $matches['nextOffset']);
+        $labels = array_column([...$matches['subjects'], ...$tail['subjects']], 'label');
+        need(count($matches['subjects']) === 40 && count($labels) === 59
+            && count(array_unique($labels)) === 59 && $tail['nextOffset'] === null,
+            'Mapped terms must be grouped before paging search results');
+        need(!in_array('Indexed subject 02', $labels, true)
+            && in_array('Indexed subject 60', $labels, true), 'Mapped terms returned the wrong display label');
+
+        $outside = $items->findItem($uid, $state['hidden']);
+        $items->updateItem($uid, $state['hidden'], ['subjects' => ['Indexed subject 60']], $outside['metadataRevision']);
+        try {
+            $page = $catalogue->subjectDirectory($uid, [], 'Indexed subject', 0);
+            need(array_column($page['subjects'], 'label') === ['Indexed subject 60'] && $page['nextOffset'] === null,
+                'Removing subjects did not update the page or its navigation');
+        } finally {
+            $current = $items->findItem($uid, $state['hidden']);
+            $items->updateItem($uid, $state['hidden'], ['subjects' => $outside['subjects']], $current['metadataRevision']);
+        }
+    } finally {
+        $items->setMarkedForDeletion($uid, $state['first'], false);
+        $current = $items->findItem($uid, $state['first']);
+        $items->updateItem($uid, $state['first'], ['subjects' => $first['subjects']], $current['metadataRevision']);
+    }
+    echo "subject pagination after removals verified\n";
     exit;
 }
 if ($mode === 'verify') {

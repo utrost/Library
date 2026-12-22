@@ -247,6 +247,11 @@ test('Subjects uses the directory pager and keeps the selected results page in t
   await expect(next).toBeDisabled()
   await expect(directory.getByRole('link', { name: 'Indexed subject 05', exact: true })).toBeVisible()
   await expect(last).toHaveCount(0)
+
+  await page.goto('/apps/library/?subjects=1&findSubject=Indexed+subject+05&subjectPage=2')
+  await expect(directory.getByRole('link', { name: 'Indexed subject 05', exact: true })).toBeVisible()
+  await expect(pager).toContainText('Page 1')
+  await expect(page).not.toHaveURL(/[?&]subjectPage=/)
 })
 
 test('All publications can filter immediately and reports exact counts and subject pages', { tag: '@dedicated-fixture' }, async ({ page }) => {
