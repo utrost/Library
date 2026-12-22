@@ -135,6 +135,7 @@ foreach ($fields as $field => [, $kind]) {
         'ocrQuality'=>'needs_ocr', 'ocrDispatch'=>'sent', 'type'=>'book', 'workflowStatus'=>'reading',
         default=>'History',
     };
+    $matches = [];
     foreach ($operators[$kind] as $operator) {
         $values = match ($operator) {
             'between'=>[$value,$value], 'missing','present','yes','no'=>[], default=>[$value],
@@ -142,7 +143,26 @@ foreach ($fields as $field => [, $kind]) {
         $group = filters('all',rule($field,$operator,...$values));
         $count = $catalogue->countCatalogue($owner,$group);
         check($count >= 0 && $count <= 3,"Unexpected $field $operator count");
+        $matches[$operator] = sortedIds($catalogue->queryCatalogue($owner,$group,['limit'=>10],false)['items']);
+        check(count($matches[$operator]) === $count, "Page and exact count differ for $field $operator");
         $combinations++;
+    }
+    $universe = array_map('intval',array_values($ids));
+    sort($universe);
+    foreach ([['missing','present'],['no','yes'],['none','exact']] as [$negative,$positive]) {
+        if (!isset($matches[$negative],$matches[$positive])) continue;
+        $expected = array_values(array_diff($universe,$matches[$positive]));
+        check($matches[$negative] === $expected, "$field $negative must complement $positive");
+    }
+    foreach (['any','all','between'] as $operator) {
+        if (isset($matches[$operator],$matches['exact'])) {
+            check($matches[$operator] === $matches['exact'], "$field $operator must match exact for one distinct value");
+        }
+    }
+    foreach ([['exact','starts'],['starts','contains']] as [$narrow,$wide]) {
+        if (isset($matches[$narrow],$matches[$wide])) {
+            check(!array_diff($matches[$narrow],$matches[$wide]), "$field $wide lost a $narrow result");
+        }
     }
 }
 echo "Executed $combinations field/operator combinations.\n";
