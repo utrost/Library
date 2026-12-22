@@ -19,3 +19,12 @@ export function validLanguageCode(value) {
   const name = new Intl.DisplayNames(['en'], { type: 'region' }).of(match[2])
   return Boolean(name && name !== match[2] && name !== 'Unknown Region')
 }
+
+export function displayLanguages(value) {
+  const names = typeof Intl.DisplayNames === 'function'
+    ? new Intl.DisplayNames([document.documentElement.lang || 'en'], { type: 'language' }) : null
+  return String(value || '').split(/[,;\n]/).map(code => code.trim()).filter(Boolean).map(raw => {
+    const code = normalizeLanguageCode(raw)
+    return validLanguageCode(code) ? names?.of(code) || raw : raw
+  }).join(', ')
+}

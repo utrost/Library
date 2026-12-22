@@ -647,6 +647,13 @@ function discardBookChanges() {
   feedback.value = t('library', 'Book changes discarded')
 }
 
+const changedBookFields = computed(() => {
+  const original = originalDraft()
+  const changed = Object.keys(draft).filter(key => JSON.stringify(draft[key]) !== JSON.stringify(original[key]))
+  if (lookupApproval.value?.fields?.includes('cover')) changed.push('cover')
+  return changed
+})
+
 async function stageLookup(fields, approval) {
   if (editorBusy.value) return
   lookupNotice.value = null
@@ -1061,7 +1068,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
         :job="filingJob?.rows?.[0]?.id === item.id ? filingJob : null" :disabled="editorBusy" :request-token="requestToken" />
       <div v-if="dirty || incoming || needsReload" class="library-full-details-savebar" role="group" :aria-label="t('library', 'Book changes')">
         <EditOutcomeSummary v-if="dirty && context?.outcomes" :preview="context.outcomes" :write="writeFiles" :explicit="explicitChoice"
-          :fields="Object.keys(draft).filter(key => JSON.stringify(draft[key]) !== JSON.stringify(originalDraft()[key]))"
+          :fields="changedBookFields"
           :item="item" :draft="draft" :request-token="requestToken" :file-change="fileChange" />
         <span v-if="dirty" role="status">{{ t('library', 'Unsaved book changes') }}</span>
         <div class="library-full-details-savebar-actions">
