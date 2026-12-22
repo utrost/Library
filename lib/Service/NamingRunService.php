@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace OCA\Library\Service;
 
 use OCP\{IDBConnection, IUserManager};
+use OCA\Library\WriteBack\EpubMetadataWriter;
 
 /** Frozen catalogue selections and their private, grouped undo journals. */
 final class NamingRunService {
@@ -71,13 +72,51 @@ final class NamingRunService {
         if (!empty($filters['share']) || !empty($filters['sharedFolder'])) throw new \InvalidArgumentException('owned_books_only');
         $filters = $ids === null ? ['manuallyEdited' => '1'] + $filters : [];
         [$spec, $checked] = $this->selection($filters, ['ids' => $ids]);
+        $batch = [];
         foreach ($this->selectionRows($uid, $spec, $checked) as $row) {
-            if (!in_array($row['user_edited'], [true, 1, '1', 't', 'true'], true)) {
-                yield (int)$row['id'] => [];
+            $id = (int)$row['id'];
+            $fields = json_decode($row['protected_fields_json'] ?? 'null', true);
+            if (!in_array($row['user_edited'], [true, 1, '1', 't', 'true'], true)) yield $id => [];
+            elseif (!is_array($fields) || !array_is_list($fields)) yield $id => null;
+            elseif (!in_array('classifications', $fields, true)) yield $id => $fields;
+            else {
+                $batch[$id] = [$fields, EpubMetadataWriter::classificationValues(ItemMetadata::decodeJsonList($row['classifications_json'] ?? null))];
+                if (count($batch) === 200) {
+                    yield from $this->editedClassificationFields($uid, $batch);
+                    $batch = [];
+                }
+            }
+        }
+        if ($batch) yield from $this->editedClassificationFields($uid, $batch);
+    }
+
+    /** The protection flag covers the whole list. Only select schemes with a recorded edit to their current value. */
+    private function editedClassificationFields(string $uid, array $batch): iterable {
+        $params = array_keys($batch);
+        $placeholders = implode(',', array_fill(0, count($params), '?'));
+        $events = $this->db->executeQuery("SELECT item_id,payload FROM *PREFIX*library_change_history
+            WHERE user_id=? AND item_id IN ($placeholders) AND kind IN ('manual','provider') AND undone=FALSE ORDER BY id DESC", [$uid, ...$params]);
+        $latest = [];
+        try {
+            while ($row = $events->fetchAssociative()) {
+                $event = json_decode($row['payload'], true, 64, JSON_THROW_ON_ERROR);
+                if (!is_array($event['before']['classifications'] ?? null) || !is_array($event['after']['classifications'] ?? null)) continue;
+                $id = (int)$row['item_id'];
+                $latest[$id] ??= [];
+                $before = EpubMetadataWriter::classificationValues($event['before']['classifications']);
+                $after = EpubMetadataWriter::classificationValues($event['after']['classifications']);
+                foreach ($after as $scheme => $codes) {
+                    if ($codes !== $before[$scheme]) $latest[$id][$scheme] ??= $codes;
+                }
+            }
+        } finally { $events->closeCursor(); }
+        foreach ($batch as $id => [$fields, $current]) {
+            $recorded = $latest[$id] ?? null;
+            if ($recorded === null || array_filter($recorded, static fn(array $codes, string $scheme): bool => $codes !== $current[$scheme], ARRAY_FILTER_USE_BOTH)) {
+                yield $id => null;
                 continue;
             }
-            $fields = json_decode($row['protected_fields_json'] ?? 'null', true);
-            yield (int)$row['id'] => is_array($fields) && array_is_list($fields) ? $fields : null;
+            yield $id => [...array_diff($fields, ['classifications']), ...array_keys($latest[$id])];
         }
     }
 

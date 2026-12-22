@@ -269,6 +269,42 @@ try {
     throw new RuntimeException('foreign book unexpectedly selected');
 } catch (DomainException $e) { check($e->getMessage()==='empty_selection','foreign account cannot select an owned book'); }
 
+// The PDF starts with an empty embedded bibliography. Its sidecar carries a file-only LCC.
+$books = $files->newFolder('Classification sync '.bin2hex(random_bytes(5)));
+$sideMeta = str_replace('</metadata>', '<dc:subject>Photography</dc:subject><meta name="ebooksorter:bibliography" content="{&quot;lc_classifications&quot;:[&quot;TR145&quot;],&quot;extra&quot;:&quot;keep&quot;}"/></metadata>', $meta);
+$books->newFile('camera.pdf', $pdf);
+$sidecar = $books->newFile('camera.opf', $sideMeta);
+$books->newFile('another.epub', $original);
+$classIds = scanRoot($books);
+$targetIds = [$classIds['pdf'], $classIds['epub']];
+$items->updateItem($uid,$classIds['pdf'],['classifications'=>['LCC: TR145','DDC: 771']],null,null,['classifications'=>'fixture'],'provider');
+$items->updateItem($uid,$classIds['epub'],['classifications'=>['LCC: TR250']]);
+$classRun = finish($runs->syncManualEdits($uid, [], $targetIds));
+check(($classRun['counts']['applied'] ?? 0) === 2, 'imported DDC and manually edited LCC reach the files');
+foreach ($classRun['rows'] as $row) {
+    $expectedScheme = $row['item'] === $classIds['pdf'] ? 'DDC' : 'LCC';
+    check(array_keys($row['values']) === [$expectedScheme], 'only the historically edited scheme is selected');
+    foreach ($row['destinations'] as $destination) {
+        check(array_keys($destination['after']) === [$expectedScheme], 'each destination reports its own scheme diff');
+    }
+}
+check(str_contains($sidecar->getContent(),'TR145') && str_contains($sidecar->getContent(),'Photography')
+    && str_contains($sidecar->getContent(),'keep'), 'OPF keeps its other scheme, subjects and other bibliography keys');
+$repeat = finish($runs->syncManualEdits($uid, [], $targetIds));
+check(($repeat['counts']['unchanged'] ?? 0) === 2, 'both scheme-specific syncs are idempotent');
+$books->newFile('both.pdf', $pdf);
+$idsByName = scanRootExisting($books);
+$items->updateItem($uid,$idsByName['both.pdf'],['classifications'=>['DDC: 771','LCC: TR145']]);
+$bothRun = finish($runs->syncManualEdits($uid, [], [$idsByName['both.pdf']]));
+check(($bothRun['counts']['applied'] ?? 0) === 1 && count($bothRun['rows'][0]['values']) === 2, 'both schemes verify across separate PDF preview and apply processes');
+$beforeConflict = $books->get('another.epub')->getContent();
+$items->updateItem($uid,$classIds['epub'],['classifications'=>[]]);
+$clear = finish($runs->syncManualEdits($uid, [], [$classIds['epub']]));
+check(($clear['counts']['conflict'] ?? 0) === 1 && $books->get('another.epub')->getContent() === $beforeConflict, 'removing an existing scheme requires review');
+$db->executeStatement("DELETE FROM *PREFIX*library_change_history WHERE user_id=? AND item_id=? AND kind='manual'",[$uid,$classIds['epub']]);
+$unknown = finish($runs->syncManualEdits($uid, [], [$classIds['epub']]));
+check(($unknown['counts']['fields_needed'] ?? 0) === 1, 'a protected classification with no scheme history needs an explicit choice');
+
 function scanRootExisting($folder): array {
     global $uid, $db;
     $root = Server::get(RootService::class)->saveRoot($uid, '/'.$folder->getName());
