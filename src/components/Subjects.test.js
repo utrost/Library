@@ -90,3 +90,25 @@ it('restores the directory page after cancelling a separate merge search', async
   expect(subjectList(wrapper).text()).toContain('Second subject')
   expect(window.location.search).toContain('subjectPage=2')
 })
+
+
+it('returns to page one when removals empty the requested subject page', async () => {
+  const { wrapper, fetch } = mountDirectory(
+    { subjects: [subject('Before removal')], nextOffset: 40 },
+    { subjects: [subject('Removed subject')], nextOffset: null },
+    { subjects: [], nextOffset: null },
+    { subjects: [subject('Remaining subject')], nextOffset: null },
+  )
+  await flushPromises()
+  await button(wrapper, 'Next').trigger('click')
+  await flushPromises()
+  expect(window.location.search).toContain('subjectPage=2')
+
+  window.dispatchEvent(new PopStateEvent('popstate'))
+  await flushPromises()
+  const offsets = fetch.mock.calls.map(([url]) => new URL(url, window.location.origin).searchParams.get('subjectOffset'))
+  expect(offsets).toEqual([null, '40', '40', null])
+  expect(subjectList(wrapper).text()).toContain('Remaining subject')
+  expect(window.location.search).not.toContain('subjectPage')
+  expect(button(wrapper, 'Next').attributes('disabled')).toBeDefined()
+})

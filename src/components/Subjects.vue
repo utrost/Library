@@ -220,6 +220,10 @@ async function load(options) {
     if (!response.ok) throw new Error('subject_directory')
     const data = await response.json()
     if (controller.signal.aborted) return
+    if (!data.shared && subjects > 1 && !data.subjects.length && data.nextOffset == null
+      && more !== 'parents' && (!topic.value || activeSearch.value || merging.value)) {
+      return load({ ...options, subjects: 1, remember: true })
+    }
     shared.value = data.shared === true
     mayEdit.value = data.mayEdit === true
     hasRelationships.value = data.hasRelationships ?? null

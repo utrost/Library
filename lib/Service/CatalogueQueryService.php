@@ -2722,90 +2722,79 @@ final class CatalogueQueryService {
         return $query->expr()->in('i.id', $query->createFunction($facet->getSQL()));
     }
 
-    /**
-     * Read a bounded alphabetic window from the covering facet index before
-     * joining the full catalogue. Global discovery must not sort every book's
-     * subjects to show its initial page.
-     */
-    private function globalSubjectKeys(string $uid, string $term, int $offset, array $aliases): array {
-        $params = [$uid, 'subject'];
-        $where = '';
-        if ($term !== '') {
-            $search = mb_strtolower($term);
-            $where = " AND normalized_value LIKE ? ESCAPE '!'";
-            $params[] = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search) . '%';
-        }
-        $result = $this->db->executeQuery('SELECT normalized_value FROM *PREFIX*library_item_facets'
-            . ' WHERE user_id=? AND facet_type=?' . $where
-            . ' GROUP BY normalized_value ORDER BY normalized_value LIMIT 41 OFFSET ' . $offset, $params);
+    /** Page visible keys in index order when one key corresponds to one display label. */
+    private function globalSubjectKeys(string $uid, ?string $pattern, int $offset): array {
+        $visible = $this->catalogueFilteredQueryBuilder($uid, []);
+        $visible->select('i.id')->andWhere('i.id = candidate.item_id');
+        $user = $visible->createNamedParameter($uid);
+        $type = $visible->createNamedParameter('subject');
+        $where = $pattern === null ? '' : ' AND candidate.normalized_value LIKE '
+            . $visible->createNamedParameter($pattern) . " ESCAPE '!'";
+        $result = $this->db->executeQuery('SELECT candidate.normalized_value FROM *PREFIX*library_item_facets candidate'
+            . " WHERE candidate.user_id = $user AND candidate.facet_type = $type" . $where
+            . ' AND EXISTS (' . $visible->getSQL() . ')'
+            . ' GROUP BY candidate.normalized_value ORDER BY candidate.normalized_value LIMIT 41 OFFSET ' . $offset,
+            $visible->getParameters(), $visible->getParameterTypes());
         try {
-            $raw = $result->fetchFirstColumn();
+            return $result->fetchFirstColumn();
         } finally {
             $result->closeCursor();
         }
-        $keys = [];
-        foreach (array_slice($raw, 0, 40) as $key) $keys[mb_strtolower($aliases[$key] ?? $key)] = true;
-        if ($term !== '' && $offset === 0) {
-            foreach ($aliases as $target) {
-                if (mb_stripos($target, $term) !== false) $keys[mb_strtolower($target)] = true;
-            }
-        }
-        $variants = $keys;
-        foreach ($aliases as $source => $target) {
-            if (isset($keys[mb_strtolower($target)])) $variants[$source] = true;
-        }
-        return [array_map('strval', array_keys($variants)), count($raw) > 40 ? $offset + 40 : null];
     }
 
     /** Aggregate only the current catalogue scope. Aliases collapse before distinct-book counting. */
     public function subjectDirectory(string $uid, array $filters, string $term, int $offset, bool $recordedOnly = false): array {
         $aliases = $recordedOnly ? [] : ($this->subjectTopics?->aliases($uid) ?? []);
         $global = !array_filter(array_diff_key($filters, array_flip(['view', 'sort', 'searchScope'])));
+        $search = mb_strtolower($term);
+        $pattern = $search === '' ? null : '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search) . '%';
+        $indexed = $global && $aliases === [];
         $nextOffset = null;
-        $keys = [];
-        if ($global) {
-            [$keys, $nextOffset] = $this->globalSubjectKeys($uid, $term, $offset, $aliases);
-            if ($keys === []) return ['subjects' => [], 'nextOffset' => $nextOffset, 'order' => 'name'];
-            $aliases = array_intersect_key($aliases, array_fill_keys($keys, true));
-        }
         $scope = $this->catalogueFilteredQueryBuilder($uid, $filters);
         $scope->innerJoin('i', 'library_item_facets', 'discovery_subject', $scope->expr()->andX(
             $scope->expr()->eq('discovery_subject.item_id', 'i.id'),
             $scope->expr()->eq('discovery_subject.user_id', 'i.user_id'),
             $scope->expr()->eq('discovery_subject.facet_type', $scope->createNamedParameter('subject')),
         ));
-        if ($global) {
-            $scope->andWhere($scope->expr()->in('discovery_subject.normalized_value', $scope->createNamedParameter($keys, IQueryBuilder::PARAM_STR_ARRAY)));
+        if ($indexed) {
+            $keys = $this->globalSubjectKeys($uid, $pattern, $offset);
+            if ($keys === []) return ['subjects' => [], 'nextOffset' => null, 'order' => 'name'];
+            $nextOffset = count($keys) > 40 ? $offset + 40 : null;
+            $scope->andWhere($scope->expr()->in('discovery_subject.normalized_value',
+                $scope->createNamedParameter(array_slice($keys, 0, 40), IQueryBuilder::PARAM_STR_ARRAY)));
         }
-        if (!$aliases) $label = 'discovery_subject.facet_value';
-        else {
-            $cases = [];
+        $label = 'discovery_subject.facet_value';
+        $key = 'discovery_subject.normalized_value';
+        if ($aliases !== []) {
+            $labels = [];
+            $canonicalKeys = [];
             foreach ($aliases as $source => $target) {
-                $cases[] = 'WHEN ' . $scope->createNamedParameter($source) . ' THEN ' . $scope->createNamedParameter($target);
+                $labels[] = 'WHEN ' . $scope->createNamedParameter((string)$source) . ' THEN ' . $scope->createNamedParameter($target);
+                $canonicalKeys[] = 'WHEN ' . $scope->createNamedParameter((string)$source) . ' THEN ' . $scope->createNamedParameter(mb_strtolower($target));
             }
-            $label = 'CASE discovery_subject.normalized_value ' . implode(' ', $cases) . ' ELSE discovery_subject.facet_value END';
+            $label = "CASE $key " . implode(' ', $labels) . " ELSE $label END";
+            $key = "CASE $key " . implode(' ', $canonicalKeys) . " ELSE $key END";
         }
         $scope->selectAlias('i.id', 'book_id')->addSelect('discovery_subject.facet_value')
-            ->addSelect($scope->createFunction($label . ' AS topic_label'));
+            ->addSelect($scope->createFunction($label . ' AS topic_label'), $scope->createFunction($key . ' AS topic_key'));
         $params = $scope->getParameters();
         $types = $scope->getParameterTypes();
         $where = '';
-        if (!$global && $term !== '') {
-            $search = mb_strtolower($term);
-            $params['topicSearch'] = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search) . '%';
-            $where = " WHERE LOWER(topic_label) LIKE :topicSearch ESCAPE '!'";
+        if (!$indexed && $pattern !== null) {
+            $params['topicSearch'] = $pattern;
+            $where = " WHERE topic_key LIKE :topicSearch ESCAPE '!'";
             $aliasMatches = array_values(array_filter($aliases, static fn(string $source): bool => str_contains($source, $search), ARRAY_FILTER_USE_KEY));
             if ($aliasMatches) {
                 $params['topicAliases'] = array_unique(array_map('mb_strtolower', $aliasMatches));
                 $types['topicAliases'] = IQueryBuilder::PARAM_STR_ARRAY;
-                $where .= ' OR LOWER(topic_label) IN (:topicAliases)';
+                $where .= ' OR topic_key IN (:topicAliases)';
             }
         }
         $order = $global ? 'MIN(topic_label) ASC' : 'count DESC, MIN(topic_label) ASC';
-        $pagination = $global ? '' : ' LIMIT 41 OFFSET ' . $offset;
+        $pagination = $indexed ? '' : ' LIMIT 41 OFFSET ' . $offset;
         $result = $this->db->executeQuery('SELECT MIN(topic_label) AS label, COUNT(DISTINCT book_id) AS count, MAX(CASE WHEN facet_value = topic_label THEN 1 ELSE 0 END) AS recorded FROM ('
             . $scope->getSQL() . ') subject_scope' . $where
-            . ' GROUP BY LOWER(topic_label) ORDER BY ' . $order . $pagination, $params, $types);
+            . ' GROUP BY topic_key ORDER BY ' . $order . $pagination, $params, $types);
         try {
             $rows = $result->fetchAll();
         } finally {
@@ -2813,8 +2802,8 @@ final class CatalogueQueryService {
         }
         return [
             'subjects' => array_map(static fn(array $row): array => ['label' => $row['label'], 'count' => (int)$row['count'], 'recorded' => (bool)$row['recorded']],
-                $global ? $rows : array_slice($rows, 0, 40)),
-            'nextOffset' => $global ? $nextOffset : (count($rows) > 40 ? $offset + 40 : null),
+                array_slice($rows, 0, 40)),
+            'nextOffset' => $indexed ? $nextOffset : (count($rows) > 40 ? $offset + 40 : null),
             'order' => $global ? 'name' : 'count',
         ];
     }

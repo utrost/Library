@@ -21,6 +21,7 @@ fixture() { docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 "$LIBRARY_LI
 export PW_SUBJECT_FIXTURE="$work/fixture.json"
 fixture seed > "$PW_SUBJECT_FIXTURE"
 fixture verify
+fixture pagination
 cp tests/fixtures/comic-archives/Fixture4.cbr "$work/books/"
 docker cp "$work/books" "$LIBRARY_LISTS_CONTAINER:/tmp/library-subject-books"
 docker exec "$LIBRARY_LISTS_CONTAINER" chmod -R a+rX /tmp/library-subject-books
