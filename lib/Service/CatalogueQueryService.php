@@ -1374,6 +1374,18 @@ final class CatalogueQueryService {
         return 'EXISTS (' . $mapping->getSQL() . ')';
     }
 
+    /** Use the same owner visibility and rule semantics for quality counts and their worklists. */
+    public function qualityScope(string $uid, array $rules): IQueryBuilder {
+        $query = $this->catalogueFilteredQueryBuilder($uid, []);
+        $this->applyRules($query, $uid, ['match'=>'all', 'rows'=>$rules]);
+        return $query;
+    }
+
+    public function qualityPredicate(IQueryBuilder $query, string $uid, string $field, string $op, array $values = []): string {
+        $scannerPredicate = null;
+        return $this->rulePredicate($query, $uid, compact('field','op','values'), false, false, $uid, $scannerPredicate);
+    }
+
     public function statisticsScope(string $userId): IQueryBuilder {
         return $this->catalogueFilteredQueryBuilder($userId, []);
     }

@@ -20,7 +20,8 @@ defineProps({ requestToken: { type: String, default: '' } })
 const routeParams = new URLSearchParams(window.location.search)
 const incomingContext = detailsReturnContext(generateUrl('/apps/library/'), window.location.href)
 const incomingReturn = incomingContext.hasSource && new URL(incomingContext.url, window.location.origin).searchParams.get('curation') === '1' ? incomingContext.url : ''
-const roots = ref([]), rootId = ref(/^[1-9][0-9]{0,14}$/.test(routeParams.get('rootId') || '') ? routeParams.get('rootId') : ''), folder = ref(''), recursive = ref(true), sort = ref('name'), folders = ref([]), childFolder = ref(''), folderSearch = ref(''), hasMoreFolders = ref(false), folderChoiceError = ref('')
+const qualityReturn = incomingContext.hasSource && new URL(incomingContext.url,location.origin).searchParams.get('quality') === '1' ? incomingContext.url : ''
+const roots = ref([]), rootId = ref(/^[1-9][0-9]{0,14}$/.test(routeParams.get('rootId') || '') ? routeParams.get('rootId') : ''), folder = ref(qualityReturn ? routeParams.get('qualityFolder') || '' : ''), recursive = ref(true), sort = ref('name'), folders = ref([]), childFolder = ref(''), folderSearch = ref(''), hasMoreFolders = ref(false), folderChoiceError = ref('')
 const items = ref([]), page = ref(1), hasNext = ref(false), busy = ref(false), error = ref('')
 const scope = ref(''), example = ref(''), loadedRootId = ref(''), loadedFolder = ref(''), folderRules = ref([])
 const rule = ref(null), editorMode = ref('guided'), ruleGeneration = ref(0)
@@ -124,6 +125,7 @@ onBeforeUnmount(() => { clearTimeout(folderSearchTimer); folderChoiceGeneration+
 
 <template>
   <section class="library-inference" :aria-label="t('library', 'Extract metadata from paths')" :aria-busy="busy ? 'true' : 'false'">
+    <p v-if="qualityReturn"><a :href="qualityReturn">{{ t('library','Back to metadata quality') }}</a></p>
     <p v-if="incomingReturn"><a :href="incomingReturn">{{ t('library', 'Back to incoming books') }}</a></p>
     <h1><LabelHelp :text="t('library', 'Preview a naming rule, select fields and review before applying. Source files are never changed.')">{{ t('library', 'Extract metadata from paths') }}</LabelHelp></h1>
     <OperationStatus :loading="busy" :error="error" @retry="load" />

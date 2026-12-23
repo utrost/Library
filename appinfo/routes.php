@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 return [
     'routes' => [
+        ['name'=>'metadata_quality#overview','url'=>'/api/metadata-quality','verb'=>'GET'],
+        ['name'=>'metadata_quality#preferences','url'=>'/api/metadata-quality/preferences','verb'=>'POST'],
+        ['name'=>'metadata_quality#checkFiling','url'=>'/api/metadata-quality/filing','verb'=>'POST'],
+        ['name'=>'metadata_quality#keep','url'=>'/api/metadata-quality/keep','verb'=>'POST'],
         ['name'=>'edition#index','url'=>'/editions/{item}','verb'=>'GET','requirements'=>['item'=>'[1-9][0-9]*']],
         ['name'=>'edition#update','url'=>'/editions/{item}','verb'=>'POST','requirements'=>['item'=>'[1-9][0-9]*']],
         ['name'=>'convention#index','url'=>'/admin/filing-conventions','verb'=>'GET'],
