@@ -50,6 +50,7 @@ try {
         ['title exclusion','all',[row('title','notContains','k 099')],99000],
         ['absent exact title','all',[row('title','exact','No such publication')],0],
         ['literal prefix and language','all',[row('subject','starts','(BIC %_!'),row('language','exact','en')],136],
+        ['common subject prefix','all',[row('subject','starts','His')],85579],
         ['existing two-subject link','legacy',['subjectFilters'=>'["History","Biography"]'],17143],
         ['two subjects all','all',[row('subject','all','History','Biography')],17143],
         ['two subjects any','all',[row('subject','any','History','Biography')],85579],

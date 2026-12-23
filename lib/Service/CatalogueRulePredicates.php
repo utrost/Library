@@ -184,6 +184,7 @@ trait CatalogueRulePredicates {
             return $index;
         }
         if ($node['field'] === 'title' && in_array($node['op'], ['starts','contains','notContains'], true)) return 'library_items_usr_title';
+        if ($node['field'] === 'publisher' && in_array($node['op'], ['starts','contains'], true)) return 'library_items_usr_publisher';
         if ($count && in_array($node['field'], ['year','publicationDate'], true) && $node['op'] !== 'legacy') return 'library_items_usr_pubdate';
         return null;
     }
@@ -202,10 +203,14 @@ trait CatalogueRulePredicates {
             $group['rows'] = [];
         } else {
             // A required conjunct may drive a mixed filter. Its siblings still determine visibility.
-            if ($group['match'] !== 'all') return null;
+            if ($group['match'] !== 'all' && count($group['rows']) !== 1) return null;
             foreach ($group['rows'] as $position => $candidate) {
                 $index = $this->coveringRuleIndex($candidate, $limit === null);
                 if ($index !== null) break;
+                if (in_array($candidate['field'] ?? '', ['subject','classification'], true) && in_array($candidate['op'], ['starts','contains'], true)) {
+                    $index = 'library_facets_lookup';
+                    break;
+                }
             }
             if ($index === null) return null;
             array_splice($group['rows'], $position, 1);
@@ -215,8 +220,8 @@ trait CatalogueRulePredicates {
         // Keep all additional constraints in the ordinary permission-scoped query.
         if (array_filter(array_diff_key($filters, array_flip(['sort','view'])), static fn($v) => $v !== '' && $v !== null)) {
             $params = $this->catalogueFilteredQueryBuilder($owner, $filters);
-            if ($this->catalogueProjectionRequiresDistinct($filters)) $params->selectDistinct('i.id');
-            else $params->select('i.id');
+            if ($this->catalogueProjectionRequiresDistinct($filters)) $params->select([])->selectDistinct(['i.id','i.title']);
+            else $params->select(['i.id','i.title']);
             $visibility = 'STRAIGHT_JOIN (' . $params->getSQL() . ') visible ON visible.id=i.id';
         } else {
             $params = $this->db->getQueryBuilder();
@@ -227,25 +232,38 @@ trait CatalogueRulePredicates {
                 STRAIGHT_JOIN *PREFIX*library_roots r ON r.id=f.root_id";
         }
         $user = $params->createNamedParameter($owner);
-        $scannerPredicate = null;
-        $predicate = $this->groupPredicate($params, $owner, isset($candidate['rows']) ? $candidate : ['match'=>'all','rows'=>[$candidate]], false, false, $owner, $scannerPredicate);
+        if ($index === 'library_facets_lookup') {
+            $type = $params->createNamedParameter($candidate['field']);
+            $match = $this->ruleText($params, 'facet.normalized_value', $candidate['op'], $candidate['values'][0]);
+            // One publication can have several matching subjects or classifications.
+            $source = "(SELECT DISTINCT facet.item_id AS id, facet.user_id FROM *PREFIX*library_item_facets facet FORCE INDEX (library_facets_lookup)
+                        WHERE facet.user_id=$user AND facet.facet_type=$type AND $match) i";
+            $where = [];
+        } else {
+            $scannerPredicate = null;
+            $predicate = $this->groupPredicate($params, $owner, isset($candidate['rows']) ? $candidate : ['match'=>'all','rows'=>[$candidate]], false, false, $owner, $scannerPredicate);
+            $source = "*PREFIX*library_items i FORCE INDEX ($index)";
+            $where = ["i.user_id=$user", "($predicate)"];
+        }
         $select = $limit === null ? 'COUNT(*)' : 'i.id';
-        $sql = "SELECT $select FROM *PREFIX*library_items i FORCE INDEX ($index) $visibility
-                WHERE i.user_id=$user AND ($predicate)";
+        $sql = "SELECT $select FROM $source $visibility";
+        $orderBy = '';
         if ($limit !== null) {
+            $sortTitle = $index === 'library_items_usr_title' ? 'i.title' : 'visible.title';
             $backward = ($cursor['direction'] ?? '') === 'previous';
             if ($cursor !== null) {
                 $compare = $backward ? '<' : '>';
                 $title = $params->createNamedParameter($cursor['title']);
                 $equalTitle = $params->createNamedParameter($cursor['title']);
                 $id = $params->createNamedParameter($cursor['id'], IQueryBuilder::PARAM_INT);
-                $sql .= " AND (i.title $compare $title OR (i.title=$equalTitle AND i.id $compare $id))";
+                $where[] = "($sortTitle $compare $title OR ($sortTitle=$equalTitle AND i.id $compare $id))";
                 $offset = 0;
             }
             $order = $backward ? 'DESC' : 'ASC';
-            $sql .= " ORDER BY i.title $order, i.id $order LIMIT $limit OFFSET $offset";
+            $orderBy = " ORDER BY $sortTitle $order, i.id $order LIMIT $limit OFFSET $offset";
         }
-        return $this->db->executeQuery($sql, $params->getParameters(), $params->getParameterTypes());
+        if ($where) $sql .= ' WHERE ' . implode(' AND ', $where);
+        return $this->db->executeQuery($sql . $orderBy, $params->getParameters(), $params->getParameterTypes());
     }
 
     private function exactTitleRule(IQueryBuilder $qb, string $owner, string $value): string {

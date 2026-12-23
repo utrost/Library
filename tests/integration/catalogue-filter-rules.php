@@ -45,7 +45,7 @@ $all = $catalogue->queryCatalogue($owner, [], ['limit'=>10], false)['items'];
 $ids = array_column($all, 'id', 'title');
 check(count($ids) === 3 && isset($ids['Orbit'],$ids['Crossover'],$ids['Private']), 'Expected three distinct fixture books');
 foreach ([
-    'Orbit' => ['creators'=>'Li', 'publicationDate'=>'2000-01-01', 'subjects'=>['History','Biography'], 'language'=>'en'],
+    'Orbit' => ['creators'=>'Li', 'publisher'=>'Fixture Press', 'publicationDate'=>'2000-01-01', 'subjects'=>['History','Biography'], 'language'=>'en'],
     'Crossover' => ['creators'=>'', 'publicationDate'=>'', 'subjects'=>['(BIC %_!'], 'language'=>'de; en'],
     'Private' => ['creators'=>'Other', 'publicationDate'=>'2008-02-29', 'subjects'=>[]],
 ] as $title => $data) {
@@ -66,6 +66,11 @@ $cases = [
     [filters('all',rule('title','notContains','Orbit'),rule('language','exact','de')), ['Crossover']],
     [filters('all',rule('title','starts','Pr'))+['taggedFileIds'=>[]], []],
     [filters('any',rule('title','starts','Or'),rule('subject','missing')), ['Orbit','Private']],
+    [filters('all',rule('subject','starts','hi'),rule('subject','contains','iOgRa')), ['Orbit']],
+    [filters('any',rule('subject','contains','i')), ['Orbit','Crossover']],
+    [filters('all',rule('subject','starts','his'))+['taggedFileIds'=>[]], []],
+    [filters('all',rule('publisher','starts','fixT')), ['Orbit']],
+    [filters('any',rule('publisher','contains','TURE')), ['Orbit']],
     [$nestedShare, ['Crossover','Private']],
     [filters('any',['match'=>'all','rows'=>[]],rule('title','exact','Private')), ['Private']],
     [$missing, ['Crossover','Private']],
