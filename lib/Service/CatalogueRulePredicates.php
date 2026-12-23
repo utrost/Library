@@ -129,6 +129,9 @@ trait CatalogueRulePredicates {
             foreach ([$code . ';%', '%;' . $code, '%;' . $code . ';%'] as $pattern) $matches[] = "$tokens LIKE " . $qb->createNamedParameter($pattern);
             return implode(' OR ', $matches);
         }
+        if ($field === 'title' && $op === 'exact' && $this->db->getDatabaseProvider() === 'mysql') {
+            return $this->exactTitleRule($qb, $owner, $value);
+        }
         if ($scalar !== null) return $this->ruleText($qb, "LOWER($scalar)", $op, $value);
         if ($field === 'tag') return $libraryOnly ? '1=0' : $this->ruleTagExists($qb,$viewer,$value);
         $parts = [];
@@ -155,6 +158,27 @@ trait CatalogueRulePredicates {
             if ($field !== 'genreId') $parts[] = $this->ruleText($qb, $field === 'creator' ? 'LOWER(i.creators)' : 'LOWER(i.series_name)', $op, $value);
         }
         return implode(' OR ', $parts);
+    }
+
+    private function exactTitleRule(IQueryBuilder $qb, string $owner, string $value): string {
+        // LOWER(title) on the joined catalogue makes MariaDB visit wide metadata
+        // rows for every title owned by this user. Find the stored spellings in
+        // the covering index first, then use ordinary indexed title comparisons.
+        $result = $this->db->executeQuery(
+            'SELECT DISTINCT title FROM *PREFIX*library_items FORCE INDEX (library_items_usr_title)
+             WHERE user_id = ? AND LOWER(title) = ? LIMIT 65',
+            [$owner, mb_strtolower($value)]
+        );
+        try {
+            $spellings = $result->fetchFirstColumn();
+        } finally {
+            $result->closeCursor();
+        }
+        if ($spellings === []) return '1=0';
+        $matches = $this->ruleText($qb, 'LOWER(i.title)', 'exact', $value);
+        if (count($spellings) > 64) return $matches;
+        $nativeTitles = $qb->createNamedParameter($spellings, IQueryBuilder::PARAM_STR_ARRAY);
+        return "i.title IN ($nativeTitles) AND $matches";
     }
 
     private function ruleTagExists(IQueryBuilder $qb, string $viewer, ?string $tagName = null): string {
