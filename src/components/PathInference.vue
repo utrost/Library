@@ -28,6 +28,15 @@ const pattern = ref('%folders%/%title%.%extension%')
 const replaceUnderscores = ref(false)
 const editorOpen = ref(false)
 const patternsVersion = ref(0)
+const worklist = ref(null), configuration = ref(null), reviewHeading = ref(null)
+function configurePatterns() {
+  configuration.value.open = true
+  configuration.value.querySelector('summary').focus()
+}
+async function reviewDraft() {
+  await worklist.value.reviewDraft()
+  reviewHeading.value.focus()
+}
 let generation = 0
 let folderChoiceGeneration = 0
 let folderSearchTimer = null
@@ -37,7 +46,10 @@ const fields = computed(() => [
   ['series', t('library', 'Series')], ['seriesNumber', t('library', 'Part in series')], ['language', t('library', 'Language')],
   ['genre', t('library', 'Genre')], ['publisher', t('library', 'Publisher')], ['subject', t('library', 'Subjects')], ['year', t('library', 'Publication year')], ['isbn', t('library', 'ISBN')],
 ])
-const labels = computed(() => Object.fromEntries(fields.value))
+const labels = computed(() => ({
+  ...Object.fromEntries(fields.value), printedIssue: t('library', 'Printed issue'), publicationDate: t('library', 'Cover date'),
+  coverDateEnd: t('library', 'Cover date end'), coverDateLabel: t('library', 'Cover date wording'),
+}))
 const advancedPatternHelp = computed(() => [
   t('library', 'Patterns match paths relative to the selected folder. Literal spaces and punctuation must match exactly.'),
   t('library', '%title% and %subtitle% — title and subtitle.'),
@@ -119,12 +131,17 @@ onBeforeUnmount(() => { clearTimeout(folderSearchTimer); folderChoiceGeneration+
       <h2>{{ t('library', '1. Choose a folder') }}</h2>
       <form class="library-inference-scope" @submit.prevent="load()">
         <label><LabelHelp :text="t('library', 'Up to 40 accessible indexed books per page. Counts below describe this sample, not the entire folder.')">{{ t('library', 'Shelf') }}</LabelHelp><select v-model="rootId" :disabled="busy || !roots.length" @change="rootChanged"><option v-for="root in roots" :key="root.id" :value="String(root.id)">{{ root.label }}</option></select></label>
-        <label>{{ t('library', 'Find subfolder') }}<input v-model="folderSearch" type="search" :disabled="busy" :placeholder="t('library', 'Filter folder names')"></label>
         <label>{{ t('library', 'Open subfolder') }}<select v-model="childFolder" :disabled="busy || !folders.length" @change="enterFolder(childFolder)"><option value="">{{ folders.length ? t('library', 'Choose a subfolder') : t('library', 'No subfolders') }}</option><option v-for="child in folders" :key="child" :value="child">{{ child }}</option></select><small v-if="hasMoreFolders">{{ t('library', 'More folders available. Type a name to narrow the choices.') }}</small><small v-if="folderChoiceError" role="alert">{{ folderChoiceError }}</small></label>
-        <label><LabelHelp :text="t('library', 'File dates come from Nextcloud Files. They do not indicate when Library metadata was last reviewed.')">{{ t('library', 'Sort files') }}</LabelHelp><select v-model="sort" :disabled="busy" @change="load()"><option value="name">{{ t('library', 'Name A–Z') }}</option><option value="modified_oldest">{{ t('library', 'Oldest modified file first') }}</option><option value="modified_newest">{{ t('library', 'Newest modified file first') }}</option><option value="type">{{ t('library', 'File type A–Z') }}</option></select></label>
-        <label class="library-inference-checkbox"><input v-model="recursive" type="checkbox" :disabled="busy">{{ t('library', 'Include subfolders') }}</label>
         <button class="button primary" :disabled="busy || !rootId">{{ t('library', 'Load sample') }}</button>
       </form>
+      <details class="library-folder-options">
+        <summary>{{ t('library', 'Folder options') }}</summary>
+        <div class="library-inference-scope">
+        <label>{{ t('library', 'Find subfolder') }}<input v-model="folderSearch" type="search" :disabled="busy" :placeholder="t('library', 'Filter folder names')"></label>
+        <label><LabelHelp :text="t('library', 'File dates come from Nextcloud Files. They do not indicate when Library metadata was last reviewed.')">{{ t('library', 'Sort files') }}</LabelHelp><select v-model="sort" :disabled="busy" @change="load()"><option value="name">{{ t('library', 'Name A–Z') }}</option><option value="modified_oldest">{{ t('library', 'Oldest modified file first') }}</option><option value="modified_newest">{{ t('library', 'Newest modified file first') }}</option><option value="type">{{ t('library', 'File type A–Z') }}</option></select></label>
+        <label class="library-inference-checkbox"><input v-model="recursive" type="checkbox" @change="load()" :disabled="busy">{{ t('library', 'Include subfolders') }}</label>
+        </div>
+      </details>
       <p v-if="scope" class="library-inference-path">{{ scope }}</p>
       <p v-if="scope && !busy && !error && !items.length" role="status">{{ t('library', 'No indexed books in this folder for the current subfolder setting.') }}</p>
       <div class="library-inference-presets" :aria-label="t('library', 'Folders in this sample')">
@@ -132,10 +149,14 @@ onBeforeUnmount(() => { clearTimeout(folderSearchTimer); folderChoiceGeneration+
       </div>
 
     </section>
-    <MagazineIssues v-if="scope" :key="JSON.stringify([loadedRootId,loadedFolder])" :items="items" :request-token="requestToken" :scope="scope" :disabled="busy || scopePending" @changed="load(page,true)" />
     <section v-if="items.length" class="library-inference-step">
-      <details class="library-inference-configuration">
-      <summary><h2>{{ t('library', '2. Configure patterns') }}</h2></summary>
+      <h2 ref="reviewHeading" tabindex="-1">{{ t('library', '2. Review suggestions') }}</h2>
+      <InferenceWorklist ref="worklist" @configure="configurePatterns" :items="items" :labels="labels" :statuses="statusLabels" :root-id="loadedRootId" :folder="loadedFolder" :current="editorMode === 'guided' ? {mode:'guided',rule} : editorMode === 'pattern' ? {mode:'pattern',pattern,replaceUnderscores} : null" :request-token="requestToken" :disabled="busy || scopePending" :patterns-version="patternsVersion" @changed="load(page, true)" />
+      <nav class="library-inference-presets" :aria-label="t('library', 'Sample pages')"><button class="button secondary" :disabled="busy || page === 1" @click="load(page - 1)">{{ t('library', 'Previous page') }}</button><span>{{ page }}</span><button class="button secondary" :disabled="busy || !hasNext" @click="load(page + 1)">{{ t('library', 'Next page') }}</button></nav>
+    </section>
+    <section v-if="items.length" class="library-inference-step">
+      <details ref="configuration" class="library-inference-configuration">
+      <summary><h2>{{ t('library', 'Configure patterns') }}</h2></summary>
       <div class="library-inference-editor">
       <div class="library-inference-controls">
       <div class="library-inference-scope">
@@ -191,16 +212,16 @@ onBeforeUnmount(() => { clearTimeout(folderSearchTimer); folderChoiceGeneration+
           <p v-else-if="!selectedPreview.conflicts?.length">{{ t('library', 'No fields extracted from this example. Check the rule, separators and transformations.') }}</p>
         </div>
         <details v-if="editorMode === 'pattern'"><summary>{{ t('library', 'Active pattern') }}</summary><code class="library-inference-path" dir="ltr">{{ pattern }}</code></details>
+        <button v-if="editorMode !== 'folders'" type="button" class="button primary" :disabled="busy || scopePending || !worklist?.draftMatchCount" @click="reviewDraft">{{ t('library', 'Review matching files') }} ({{ worklist?.draftMatchCount || 0 }})</button>
       </aside>
       </div>
       </details>
     </section>
-    <section v-if="items.length" class="library-inference-step">
-      <h2>{{ t('library', '3. Assign patterns and review files') }}</h2>
-      <InferenceWorklist :items="items" :labels="labels" :statuses="statusLabels" :root-id="loadedRootId" :folder="loadedFolder" :current="editorMode === 'guided' ? {mode:'guided',rule} : editorMode === 'pattern' ? {mode:'pattern',pattern,replaceUnderscores} : null" :request-token="requestToken" :disabled="busy || scopePending" :patterns-version="patternsVersion" @changed="load(page, true)" />
-      <nav class="library-inference-presets" :aria-label="t('library', 'Sample pages')"><button class="button secondary" :disabled="busy || page === 1" @click="load(page - 1)">{{ t('library', 'Previous page') }}</button><span>{{ page }}</span><button class="button secondary" :disabled="busy || !hasNext" @click="load(page + 1)">{{ t('library', 'Next page') }}</button></nav>
-    </section>
-    <InferenceAnalysis v-if="items.length" :definition="{ mode:editorMode, pattern, replaceUnderscores, rule, rootId:loadedRootId, folder:loadedFolder, recursive }" :labels="labels" :statuses="statusLabels" :request-token="requestToken" :disabled="busy || scopePending || !loadedRootId" />
+    <MagazineIssues v-if="scope" :key="JSON.stringify([loadedRootId,loadedFolder])" :items="items" :request-token="requestToken" :scope="scope" :disabled="busy || scopePending" @changed="load(page,true)" />
+    <details v-if="items.length" class="library-inference-step">
+      <summary>{{ t('library', 'Whole-folder analysis') }}</summary>
+    <InferenceAnalysis :definition="{ mode:editorMode, pattern, replaceUnderscores, rule, rootId:loadedRootId, folder:loadedFolder, recursive }" :labels="labels" :statuses="statusLabels" :request-token="requestToken" :disabled="busy || scopePending || !loadedRootId" />
+    </details>
   </section>
 </template>
 

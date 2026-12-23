@@ -5,34 +5,83 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { t } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
 import InferenceApply from './InferenceApply.vue'
+import { suggestInferenceRules } from '../inference-suggestions.js'
 import { inferencePresets } from '../inference-presets.js'
 import { isCompleteMatch, mixedReviewContext, previewDefinition, suggestChoice } from '../inference-worklist.js'
 
 const props = defineProps({ items: { type: Array, required: true }, labels: { type: Object, required: true }, statuses: { type: Object, required: true }, rootId: { type: String, required: true }, folder: { type: String, default: '' }, current: { type: Object, default: null }, requestToken: { type: String, default: '' }, disabled: Boolean, patternsVersion: { type: Number, default: 0 } })
-const emit = defineEmits(['changed'])
+const emit = defineEmits(['changed', 'configure'])
 const saved = ref([]), hidden = ref([]), error = ref(''), loading = ref(false)
 const manual = ref({}), selected = ref([]), bulkId = ref(''), filter = ref('all'), lastMatchedIds = ref([])
 const quickSelection = ref([]), applyControl = ref(null), quickRowId = ref(null), quickBusy = ref(false), rowNoticeId = ref(null), rowError = ref('')
 let pendingPreserve = null
 let generation = 0
+const advanced = ref(false)
+const detected = computed(() => {
+  const rules = new Map(), byItem = new Map()
+  for (const item of props.items) {
+    const path = [props.folder, item.path].filter(Boolean).join('/')
+    const match = suggestInferenceRules(path).find(entry => entry.id === 'detected')
+    if (!match) continue
+    const signature = JSON.stringify(match.rule)
+    if (!rules.has(signature)) rules.set(signature, { id: 'detected-' + item.id, name: t('library', 'Detected naming pattern'), mode: 'guided', rule: match.rule, shelfRelative: true })
+    byItem.set(item.id, rules.get(signature))
+  }
+  return { rules: [...rules.values()], byItem }
+})
 const choices = computed(() => [
   ...(props.current && ['guided', 'pattern'].includes(props.current.mode) ? [{ id: 'current-draft', name: t('library', 'Current draft'), ...props.current }] : []),
   ...inferencePresets(t).filter(entry => !hidden.value.includes(`preset-${entry.id}`)).map(entry => ({ ...entry, id: `preset-${entry.id}`, mode: 'pattern' })),
   ...saved.value.map(entry => ({ ...entry, mode: entry.kind === 'guided' ? 'guided' : 'pattern' })),
 ])
-const suggestionChoices = computed(() => choices.value.filter(entry => entry.id !== 'current-draft'))
+const issueChoice = { id: 'issue-path', name: t('library', 'Use matched issue and date'), mode: 'issue' }
+const allChoices = computed(() => [...choices.value, ...detected.value.rules, issueChoice])
+function rowChoices(item) {
+  return [...choices.value, detected.value.byItem.get(item.id), Object.keys(item.issueValues || {}).length ? issueChoice : null].filter(Boolean)
+}
 const rows = computed(() => props.items.map(item => {
-  const suggestion = suggestChoice(item, suggestionChoices.value)
+  const options = rowChoices(item).filter(entry => entry.id !== 'current-draft')
+  const suggestion = suggestChoice(item, options, props.folder)
   const id = Object.hasOwn(manual.value, item.id) ? manual.value[item.id] : suggestion.id
-  const choice = choices.value.find(entry => entry.id === id)
-  const result = choice ? previewDefinition(item, choice) : { status: 'unmatched', changes: [] }
+  const choice = allChoices.value.find(entry => entry.id === id)
+  const result = choice ? previewDefinition(item, choice, props.folder) : { status: 'unmatched', changes: [] }
   return { ...item, ...result, choiceId: choice?.id || '', suggested: !Object.hasOwn(manual.value, item.id) && Boolean(choice), ambiguous: !choice && suggestion.ambiguous, result }
 }))
 const visibleRows = computed(() => rows.value.filter(row => filter.value === 'all' || (filter.value === 'matched' ? lastMatchedIds.value.includes(row.id) : filter.value === 'assigned' ? Boolean(row.choiceId) : !row.choiceId || !isCompleteMatch(row.result))))
 const bulkChoice = computed(() => choices.value.find(entry => entry.id === bulkId.value))
-const bulkMatches = computed(() => bulkChoice.value ? props.items.filter(item => !Object.hasOwn(manual.value, item.id) && isCompleteMatch(previewDefinition(item, bulkChoice.value))) : [])
+function availableMatches(choice, includeDraft = false) {
+  if (!choice) return []
+  return props.items.filter(item => {
+    const available = !Object.hasOwn(manual.value, item.id) || (includeDraft && manual.value[item.id] === 'current-draft')
+    return available && isCompleteMatch(previewDefinition(item, choice))
+  })
+}
+const bulkMatches = computed(() => availableMatches(bulkChoice.value))
+const draftMatches = computed(() => availableMatches(props.current, true))
+const draftMatchCount = computed(() => draftMatches.value.length)
+async function reviewDraft() {
+  bulkId.value = 'current-draft'
+  await assignMatching(draftMatches.value)
+  advanced.value = false
+  selectFields(selected.value)
+}
+defineExpose({ draftMatchCount, reviewDraft })
 const activeSelection = computed(() => quickSelection.value.length ? quickSelection.value : selected.value)
-const context = computed(() => mixedReviewContext(props.items, choices.value, Object.fromEntries(rows.value.map(row => [row.id, row.choiceId])), activeSelection.value, props.rootId, props.folder))
+const context = computed(() => mixedReviewContext(props.items, allChoices.value, Object.fromEntries(rows.value.map(row => [row.id, row.choiceId])), activeSelection.value, props.rootId, props.folder))
+function selectFields(keys) {
+  selected.value = keys
+  quickSelection.value = []
+  quickRowId.value = null
+}
+function togglePatterns() {
+  advanced.value = !advanced.value
+  selectFields(selected.value)
+}
+function choosePattern(id) {
+  advanced.value = true
+  filter.value = 'all'
+  nextTick(() => document.getElementById('worklist-pattern-' + id)?.focus())
+}
 async function applyRow(row) {
   const fields = row.result.changes.filter(change => selected.value.includes(`${row.id}:${change.field}`)).map(change => `${row.id}:${change.field}`)
   if (!fields.length || !row.choiceId) return
@@ -64,16 +113,16 @@ function toggle(item, field, checked) {
   const key = `${item.id}:${field}`
   selected.value = checked ? [...new Set([...selected.value, key])] : selected.value.filter(value => value !== key)
 }
-async function assignMatching() {
-  if (!bulkChoice.value || !bulkMatches.value.length) return
-  const matches = [...bulkMatches.value], choice = bulkChoice.value
+async function assignMatching(matches = bulkMatches.value) {
+  const choice = bulkChoice.value
+  if (!choice || !matches.length) return
   const ids = new Set(matches.map(item => item.id))
   lastMatchedIds.value = [...ids]
   filter.value = 'matched'
   selected.value = selected.value.filter(key => !ids.has(Number(key.split(':')[0])))
   manual.value = { ...manual.value, ...Object.fromEntries(matches.map(item => [item.id, choice.id])) }
   await nextTick()
-  selected.value = [...selected.value, ...matches.flatMap(item => previewDefinition(item, choice).changes
+  selected.value = [...selected.value, ...matches.flatMap(item => previewDefinition(item, choice, props.folder).changes
     .filter(change => change.status === 'ready').map(change => `${item.id}:${change.field}`))]
 }
 async function loadPatterns() {
@@ -94,7 +143,11 @@ watch(() => props.items, () => {
   quickSelection.value = []; quickRowId.value = null; lastMatchedIds.value = []; filter.value = 'all'
 })
 watch(rows, (now, old) => {
-  const changed = new Set(now.filter(row => old?.find(previous => previous.id === row.id)?.choiceId !== row.choiceId).map(row => row.id))
+  const previous = new Map(old?.map(row => [row.id, row]))
+  const changed = new Set(now.filter(row => {
+    const earlier = previous.get(row.id)
+    return earlier?.choiceId !== row.choiceId || JSON.stringify(earlier?.changes) !== JSON.stringify(row.changes)
+  }).map(row => row.id))
   const available = new Set(now.flatMap(row => row.result.changes
     .filter(change => ['ready', 'conflict'].includes(change.status))
     .map(change => `${row.id}:${change.field}`)))
@@ -105,22 +158,25 @@ onMounted(loadPatterns)
 
 <template>
   <section class="library-inference-worklist" :aria-label="t('library', 'File pattern worklist')">
-    <div class="library-inference-worklist-toolbar">
+    <p>{{ t('library', 'Review the values found in filenames and folders. Select empty fields together, or choose individual changes.') }}</p>
+    <button type="button" class="button secondary" :aria-expanded="advanced" @click="togglePatterns">{{ advanced ? t('library', 'Hide pattern choices') : t('library', 'Change patterns') }}</button>
+    <div v-if="advanced" class="library-inference-worklist-toolbar">
       <label>{{ t('library', 'Pattern for matching files') }}
         <select v-model="bulkId" :disabled="loading"><option value="">{{ t('library', 'Choose a pattern') }}</option><option v-for="entry in choices" :key="entry.id" :value="entry.id">{{ entry.name }}</option></select>
       </label>
-      <button class="button secondary" :disabled="disabled || !bulkMatches.length" @click="assignMatching">{{ t('library', 'Assign to matching files') }} ({{ bulkMatches.length }})</button>
+      <button class="button secondary" :disabled="disabled || !bulkMatches.length" @click="assignMatching()">{{ t('library', 'Assign to matching files') }} ({{ bulkMatches.length }})</button>
+      <button type="button" class="button secondary" @click="emit('configure')">{{ t('library', 'Configure patterns') }}</button>
       <label>{{ t('library', 'Show files') }}<select v-model="filter"><option value="all">{{ t('library', 'All') }} ({{ rows.length }})</option><option v-if="lastMatchedIds.length" value="matched">{{ t('library', 'Matching files') }} ({{ lastMatchedIds.length }})</option><option value="assigned">{{ t('library', 'Assigned') }} ({{ rows.filter(row => row.choiceId).length }})</option><option value="needs">{{ t('library', 'Needs a pattern') }} ({{ rows.filter(row => !row.choiceId || !isCompleteMatch(row.result)).length }})</option></select></label>
     </div>
     <p v-if="error" role="alert">{{ error }} <button class="button secondary" @click="loadPatterns">{{ t('library', 'Retry') }}</button></p>
-    <p class="library-muted">{{ t('library', 'Suggested patterns are based on structure. Check each proposed value before applying. Bulk assignment selects empty fields only.') }}</p>
-    <div class="library-inference-worklist-table" role="table" :aria-label="t('library', 'Files and assigned patterns')">
+    <p v-if="advanced" class="library-muted">{{ t('library', 'Suggested patterns are based on structure. Check each proposed value before applying. Bulk assignment selects empty fields only.') }}</p>
+    <div v-if="advanced" class="library-inference-worklist-table" role="table" :aria-label="t('library', 'Files and assigned patterns')">
       <div class="library-inference-worklist-head" role="row"><span role="columnheader">{{ t('library', 'File') }}</span><span role="columnheader">{{ t('library', 'Pattern') }}</span><span role="columnheader">{{ t('library', 'Proposed fields') }}</span></div>
       <div v-for="row in visibleRows" :key="row.id" class="library-inference-worklist-row" role="row">
         <div class="library-inference-worklist-path" role="cell" :title="row.path">{{ row.path }}<small>{{ row.fileType || t('library', 'Unknown type') }} · {{ row.modifiedAt ? new Date(row.modifiedAt * 1000).toLocaleDateString() : t('library', 'Date unknown') }}</small></div>
         <div role="cell" class="library-inference-worklist-pattern">
           <label :for="`worklist-pattern-${row.id}`" class="visually-hidden">{{ t('library', 'Pattern for {file}', { file: row.path }) }}</label>
-          <select :id="`worklist-pattern-${row.id}`" :value="row.choiceId" :disabled="disabled || loading" @change="setChoice(row, $event.target.value)"><option value="">{{ t('library', 'Choose a pattern') }}</option><option v-for="entry in choices" :key="entry.id" :value="entry.id">{{ entry.name }}</option></select>
+          <select :id="`worklist-pattern-${row.id}`" :value="row.choiceId" :disabled="disabled || loading" @change="setChoice(row, $event.target.value)"><option value="">{{ t('library', 'Choose a pattern') }}</option><option v-for="entry in rowChoices(row)" :key="entry.id" :value="entry.id">{{ entry.name }}</option></select>
           <small v-if="row.suggested">{{ t('library', 'Suggested') }}</small><small v-else-if="row.ambiguous">{{ t('library', 'Several patterns match; choose one.') }}</small>
           <small v-if="row.choiceId">{{ statuses[row.result.status] }}</small>
         </div>
@@ -137,8 +193,8 @@ onMounted(loadPatterns)
         </div>
       </div>
     </div>
-    <p v-if="!visibleRows.length" class="library-muted">{{ t('library', 'No files in this view.') }}</p>
-    <InferenceApply ref="applyControl" compact :external-selection="activeSelection" :results="rows" :labels="labels" :request-token="requestToken" :context="context" :disabled="disabled" @changed="worklistChanged" @failed="worklistFailed" />
+    <p v-if="advanced && !visibleRows.length" class="library-muted">{{ t('library', 'No files in this view.') }}</p>
+    <InferenceApply ref="applyControl" :compact="advanced" :preview-fields="!advanced" @selection="selectFields" @choose-pattern="choosePattern" :external-selection="activeSelection" :results="rows" :labels="labels" :request-token="requestToken" :context="context" :disabled="disabled || loading" @changed="worklistChanged" @failed="worklistFailed" />
   </section>
 </template>
 
