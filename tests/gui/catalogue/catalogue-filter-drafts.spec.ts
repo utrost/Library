@@ -13,7 +13,6 @@ for (const width of [1440, 390]) {
     const apply = form.getByRole('button', { name: 'Apply filters', exact: true })
     await expect(apply).toHaveCount(0)
 
-    const tag = form.locator('.catalogue-rule').filter({ has: page.locator('.rule-field option:checked[value=tag]') })
     await (await addRule(form, 'tag')).locator('.rule-value').fill('reading')
     await (await addRule(form, 'classification')).locator('.rule-value').fill('QA')
     await page.route('**/creator-suggestions?*', route => route.fulfill({ json: { creators: ['Fixture Author'] } }))
@@ -24,7 +23,9 @@ for (const width of [1440, 390]) {
     await author.press('Enter')
     await expect(page).toHaveURL(url => ruleValues(url, 'creator', 'exact').includes('Fixture Author') && !ruleValues(url, 'tag', 'exact').length)
     if (mobile && !await form.isVisible()) await page.locator('.library-mobile-filter-trigger').click()
-    await expect(tag.locator('.rule-value')).toHaveValue('reading')
+    const firstDraft = form.locator('.catalogue-rule').first()
+    await expect(firstDraft.getByRole('combobox', { name: 'Field', exact: true })).toHaveValue('Nextcloud tag')
+    await expect(firstDraft.locator('.rule-value')).toHaveValue('reading')
 
     await page.locator('#library-main-search').fill('history')
     await page.locator('.library-catalogue-search button[type=submit]').click()
