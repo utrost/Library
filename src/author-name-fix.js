@@ -1,8 +1,10 @@
+import rules from '../lib/Service/author-name-rules.json'
+
 // A comma or an existing name part supplies a boundary for compound surnames.
 // With only a display-order credit, infer a boundary for two words or middle initials.
-const initial = /^(?:\p{Lu}\.)*\p{Lu}\.?$/u
-const word = /^\p{L}[\p{L}\p{M}]*(?:[-‐‑’']\p{L}[\p{L}\p{M}]*)*$/u
-const nonPerson = new Set(('the and und et of various unknown anonymous staff editorial editors authors books press publishing publishers verlag éditions media group team society association committee foundation university institute department school council company ltd limited inc llc gmbh corporation comics collective productions museum agency organization organisation board services national international jr sr ii iii iv md phd dr prof').split(' '))
+const initial = new RegExp(rules.initial, 'u')
+const word = new RegExp(rules.word, 'u')
+const nonPerson = new Set(rules.excludedWords)
 
 export function authorNameFix({ display_name: display, sort_name: sort, given_name: given, family_name: family }) {
   const credit = display || sort
