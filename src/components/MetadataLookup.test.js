@@ -309,3 +309,25 @@ it.each([false, true])('sends the chosen Comic Vine destination with file prefer
   await button('Edit before saving').trigger('click')
   expect(onStage.mock.calls).toEqual([[{ coverDateLabel: '2026-10' }, { ...approval, fields: ['coverDateLabel'] }]])
 })
+
+it('saves an authors-only Google Books replacement after reviewing the edition', async () => {
+  const onSave = vi.fn()
+  vi.stubGlobal('fetch', vi.fn(async url => {
+    if (url.endsWith('/last-run')) return response({ run: null })
+    if (url.endsWith('/edition')) return response({ editionId: 'volume1', fields: {}, authors: ['Ada Quill'], lookup: { jobId: 'job', reviewVersion: 1 } })
+    return response({ results: [{ editionId: 'volume1', title: 'Example' }] })
+  }))
+  const wrapper = mount(MetadataLookup, { props: {
+    item: { id: 1, title: 'Example', authorSyncStatus: 0 }, draft: { identifiers: [], authorLinks: [{ id: 2, name: 'Unknown' }] },
+    options: { defaultProvider: 'googlebooks', providers: ['googlebooks'] }, baseUrl: '/book', requestToken: 'test', onSave, canSave: true,
+  } })
+  await wrapper.get('form').trigger('submit'); await flushPromises()
+  await wrapper.get('.library-metadata-lookup-results button').trigger('click'); await flushPromises()
+  const button = name => wrapper.findAll('button').find(candidate => candidate.text() === name)
+  await button('Replace Unknown with Ada Quill').trigger('click')
+  expect(onSave).not.toHaveBeenCalled()
+  await button('Save selected details').trigger('click')
+  expect(onSave).toHaveBeenCalledWith(
+    { authorLinks: [{ id: null, create: true, name: 'Ada Quill' }] },
+    { jobId: 'job', reviewVersion: 1, fields: ['authors'], destination: 'catalogue' }, false)
+})
