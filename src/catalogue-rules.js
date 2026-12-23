@@ -41,6 +41,21 @@ export function catalogueRules(filters) {
   return group
 }
 
+// Paths address the applied tree, so identical rules in separate groups stay independent.
+export function removeRuleAt(group, path, expected) {
+  const [index,...rest] = path
+  const row = group.rows[index]
+  if (!row) return false
+  if (rest.length) {
+    if (!row.rows || !removeRuleAt(row, rest, expected)) return false
+    if (row.rows.length) return true
+  } else if (expected && JSON.stringify(row) !== JSON.stringify(expected)) {
+    return false
+  }
+  group.rows.splice(index, 1)
+  return true
+}
+
 export function ruleParams(current, group) {
   const params = new URLSearchParams(current)
   if (!params.has('rules')) for (const key of legacyKeys) params.delete(key)

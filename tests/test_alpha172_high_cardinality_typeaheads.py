@@ -47,7 +47,7 @@ def test_classification_typeahead_replaces_eager_classification_dropdown():
     assert "classificationSuggestionsUrl" in app
     builder = (ROOT / "src/components/CatalogueFilterBuilder.vue").read_text()
     assert "classification: 'classifications'" in app
-    assert "await fetchFacetSuggestions(field, value, signal, applied, op)" in app
+    assert "await fetchFacetSuggestions(field, value, signal, applied, op, path)" in app
     assert 'role="listbox"' in builder
     assert '@click="acceptSuggestion(row,option)"' in builder
     assert "row.values[row.input]" in builder

@@ -52,7 +52,15 @@ foreach ([
     $items->updateItem($owner,(int)$ids[$title],$data);
 }
 $missing = filters('any',rule('creator','missing'),rule('year','missing'),rule('subject','missing'));
+$needsDetails = ['match'=>'any','rows'=>[rule('creator','missing'),rule('subject','missing')]];
+$german = filters('all',rule('language','exact','de'),$needsDetails);
+$nestedShare = filters('any',
+    ['match'=>'all','rows'=>[rule('language','exact','de'),rule('subject','starts','(BIC')]],
+    ['match'=>'all','rows'=>[rule('subject','missing'),rule('title','exact','Private')]]);
 $cases = [
+    [$german, ['Crossover']],
+    [$nestedShare, ['Crossover','Private']],
+    [filters('any',['match'=>'all','rows'=>[]],rule('title','exact','Private')), ['Private']],
     [$missing, ['Crossover','Private']],
     [filters('all',rule('subject','starts','(bic %_!'),rule('language','exact','en')), ['Crossover']],
     [filters('all',rule('subject','exact','(BIC %_!')), ['Crossover']],
@@ -106,6 +114,20 @@ try {
 } finally {
     $db->rollBack();
 }
+$collections->saveCollection($owner, 'German missing details', $german);
+$reopened = array_column($collections->listCollections($owner),'filters','name')['German missing details'];
+check($reopened['rules'] === $german['rules'], 'Saved search lost its group boundaries');
+// Use the same publication to cover each branch, including missing both fields in another language.
+foreach ([
+    ['de','', ['History'],true], ['de','Author',[],true], ['de','',[],true],
+    ['de','Author',['History'],false], ['en','',[],false],
+] as [$language,$creator,$subjects,$expected]) {
+    $items->updateItem($owner,(int)$ids['Private'],['language'=>$language,'creators'=>$creator,'subjects'=>$subjects]);
+    $page = $catalogue->queryCatalogue($owner,$reopened,['limit'=>10],false);
+    check(in_array((int)$ids['Private'],sortedIds($page['items']),true) === $expected, 'German missing-details truth table failed');
+    check($catalogue->countCatalogue($owner,$reopened) === 1+(int)$expected, 'Grouped saved search count diverged');
+}
+$items->updateItem($owner,(int)$ids['Private'],['creators'=>'Other','subjects'=>[],'language'=>'en']);
 $saved = $collections->saveCollection($owner, 'Missing metadata', $missing);
 check($saved['filters']['rules'] === $missing['rules'], 'Stored collection lost rule definitions');
 $items->updateItem($owner,(int)$ids['Crossover'],['publicationDate'=>'2015','creators'=>'Mo']);
@@ -117,6 +139,7 @@ $grant = Server::get(RootShareService::class)->visibleGrant($reader,(int)$fixtur
 check($grant !== null, 'Expected one readable grant');
 $shared = Server::get(SharedCatalogue::class);
 foreach ([
+    [$nestedShare,['Crossover']],
     [filters('any',rule('title','exact','Private'),rule('subject','exact','History')),['Orbit']],
     [filters('any',rule('manuallyEdited','yes'),rule('subject','starts','(BIC')),['Crossover']],
     [filters('all',rule('starred','yes')),[]],
@@ -135,6 +158,17 @@ foreach ([
     try { filters('all',$invalid); } catch (InvalidFilterRule $error) { continue; }
     throw new RuntimeException('Invalid filter accepted');
 }
+$deep = rule('subject','present');
+for ($i=0; $i<5; $i++) $deep = ['match'=>'all','rows'=>[$deep]];
+foreach ([
+    $deep, ['match'=>'invalid','rows'=>[]], ['match'=>'any','rows'=>[rule('bad','exact','x')]],
+    ['match'=>'all','rows'=>[], 'field'=>'subject'], ['match'=>'all','rows'=>array_fill(0,32,rule('year','present'))],
+] as $invalidGroup) {
+    try { filters('all',$invalidGroup); } catch (InvalidFilterRule $error) { continue; }
+    throw new RuntimeException('Invalid nested group accepted');
+}
+check(filters('any',['match'=>'all','rows'=>[['match'=>'any','rows'=>[]]]])['rules'] === '', 'Nested empty groups must have no effect');
+check(CatalogueRules::includesExceptional(CatalogueRules::decode(filters('all',['match'=>'any','rows'=>[rule('status','exact','missing')]])['rules']), 'status'), 'Grouped explicit status filter was lost');
 foreach (['{}','[]','{"match":"all","rows":{}}','{"match":"all","rows":[{"field":"subject","op":"missing","values":{}}]}'] as $malformed) {
     try { CatalogueRules::decode($malformed); } catch (InvalidFilterRule $error) { continue; }
     throw new RuntimeException('Malformed rule JSON accepted');
