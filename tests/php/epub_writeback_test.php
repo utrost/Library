@@ -41,6 +41,10 @@ foreach([[],['title','title'],['genres']] as $fields){$p=fixture();try{$old=hash
 $p=fixture();try{$old=hash_file('sha256',$p);$caught=false;try{$writer->prepare($p,array_replace($item,['language'=>'']),['language']);}catch(InvalidArgumentException){$caught=true;}verify($caught && hash_file('sha256',$p)===$old,'required language cannot be cleared');}finally{unlink($p);}
 $p=fixture('3.0','<dc:creator role="editor">Original editor</dc:creator><meta refines="#title" property="title-type">main</meta>');try{$review=$writer->prepare($p,$item,['publisher']);$z=new ZipArchive();$z->open($p);$xml=$z->getFromName('OEBPS/content.opf');$z->close();verify(str_contains($xml,'role="editor"') && str_contains($xml,'Original editor') && str_contains($xml,'refines="#title"'),'unselected complex metadata is preserved');verify($review['after']['publisher']===['Example Press'],'ordinary selected field remains writable beside complex metadata');}finally{unlink($p);}
 foreach([0,2] as $state){$p=fixture('2.0','<dc:creator>Old imported author</dc:creator>');try{$review=$writer->prepare($p,array_replace($item,['authorSyncStatus'=>$state,'canonicalAuthors'=>[]]),['authors']);verify($review['after']['authors']===[],'empty canonical authors never revive imported names');$z=new ZipArchive();$z->open($p);$xml=$z->getFromName('OEBPS/content.opf');$z->close();verify(!str_contains($xml,'dc:creator'),'reviewed empty authors remove ordinary creator elements');}finally{unlink($p);}}
+foreach (['cbz', 'cbr', 'rar'] as $extension) {
+    $comic = array_replace($item, ['publicationType'=>'comic', 'extension'=>$extension, 'printedIssue'=>'02A', 'seriesNumber'=>'old']);
+    verify($writer->proposed($comic)['seriesNumber'] === ['02A'], "ComicInfo Number uses the reviewed issue for $extension");
+}
 verify($writer->proposed(array_replace($item,['authorSyncStatus'=>0,'canonicalAuthors'=>[['name'=>'Second fixture'],['name'=>'First fixture']]]))['authors']===['Second fixture','First fixture'],'canonical author order is preserved');
 require_once __DIR__.'/../../lib/WriteBack/ShelfBookFields.php';
 require_once __DIR__.'/../../lib/Service/ShelfFieldMerge.php';

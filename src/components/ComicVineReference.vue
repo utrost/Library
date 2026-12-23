@@ -4,7 +4,7 @@ import { n, t } from '@nextcloud/l10n'
 import LookupAuthorCredits from './LookupAuthorCredits.vue'
 import ComicVineCover from './ComicVineCover.vue'
 
-const props = defineProps({ item: Object, draft: Object, options: Object, requestToken: String, disabled: Boolean, staged: Boolean, canSave: Boolean, allowStage: { type: Boolean, default: true } })
+const props = defineProps({ item: Object, draft: Object, options: Object, requestToken: String, disabled: Boolean, staged: Boolean, canSave: Boolean, preferFile: Boolean, allowStage: { type: Boolean, default: true } })
 const emit = defineEmits(['stage', 'save'])
 const localSeries = computed(() => props.item.canonicalSeries?.[0]?.name || props.item.series || props.item.publication || '')
 const localNumber = computed(() => props.item.printedIssue || props.item.canonicalSeries?.[0]?.part || props.item.seriesNumber || '')
@@ -137,13 +137,23 @@ const comparison = computed(() => {
   }).filter(row => row.suggested || row.current)
 })
 const selectedRows = computed(() => comparison.value.filter(row => row.selectable && selected.value.includes(row.key)))
-function stage(save = false) {
-  if (!review.value || unavailable.value || busy.value || (!selectedRows.value.length && !authorLinks.value)) return
+const selectionDisabled = computed(() => unavailable.value || busy.value || (!selectedRows.value.length && !authorLinks.value))
+const fileOption = computed(() => {
+  const fields = review.value?.fileFields ?? []
+  return selectedRows.value.some(row => fields.includes(row.key)) || (!!authorLinks.value && fields.includes('authors'))
+})
+function approve(destination) {
+  if (!review.value || selectionDisabled.value || (destination === 'file' && !fileOption.value)) return
   const fields = Object.fromEntries(selectedRows.value.map(row => [row.key, row.value]))
   const keys = Object.keys(fields)
   if (authorLinks.value) { fields.authorLinks = authorLinks.value; keys.push('authors') }
-  emit(save ? 'save' : 'stage', fields, { comicVineToken: review.value.reviewToken, fields: keys })
-  if (!save) selected.value = []
+  const approval = { comicVineToken: review.value.reviewToken, fields: keys }
+  if (destination) {
+    emit('save', fields, approval, destination === 'file')
+  } else {
+    emit('stage', fields, approval)
+    selected.value = []
+  }
 }
 </script>
 
@@ -202,8 +212,9 @@ function stage(save = false) {
           </div>
           <LookupAuthorCredits v-if="review?.credits.length && item.authorSyncStatus === 0" :current="draft.authorLinks" :credits="review.credits" :matches="review.authorMatches" :disabled="unavailable" @change="authorLinks = $event" />
           <div class="comic-vine-result">
-            <button v-if="review && canSave" type="button" class="button primary" :disabled="unavailable || busy || (!selectedRows.length && !authorLinks)" @click="stage(true)">{{ t('library', 'Save selected details') }}</button>
-            <button v-if="review && allowStage" type="button" :disabled="unavailable || busy || (!selectedRows.length && !authorLinks)" @click="stage()">{{ t('library', 'Edit before saving') }}</button>
+            <button v-if="review && canSave" type="button" class="button" :class="fileOption && preferFile ? 'secondary' : 'primary'" :disabled="selectionDisabled" @click="approve('catalogue')">{{ t('library', 'Save to catalogue') }}</button>
+            <button v-if="review && canSave && fileOption" type="button" class="button" :class="preferFile ? 'primary' : 'secondary'" :disabled="selectionDisabled" @click="approve('file')">{{ t('library', 'Save and write to file') }}</button>
+            <button v-if="review && allowStage" type="button" :disabled="selectionDisabled" @click="approve()">{{ t('library', 'Edit before saving') }}</button>
             <button v-if="!review && error" type="button" :disabled="unavailable || busy" @click="chooseIssue(issue)">{{ t('library', 'Retry') }}</button>
             <button v-if="results.rows.length > 1" type="button" :disabled="unavailable || busy" @click="chooseAnotherIssue">{{ t('library', 'Choose another issue') }}</button>
           </div>

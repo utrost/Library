@@ -7,6 +7,7 @@ use OCA\Library\Exception\MetadataProviderRetryException;
 use OCA\Library\Service\BookAccessService;
 use OCA\Library\Service\ComicVineReference;
 use OCA\Library\Service\ComicVineReview;
+use OCA\Library\Service\FileSyncDocuments;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\JSONResponse;
@@ -31,7 +32,21 @@ final class ComicVineController extends Controller {
             $data = $issue > 0
                 ? ($this->reviews ?? \OCP\Server::get(ComicVineReview::class))->prepare($uid, $item, $run, $issue)
                 : $this->reference->lookup($uid, $series, $run, $number, $offset);
-            if ($issue > 0) $data['authorMatches'] = \OCP\Server::get(\OCA\Library\Service\ReviewedAuthorCredits::class)->matches($uid, array_column($data['credits'], 'name'));
+            if ($issue > 0) {
+                $data['authorMatches'] = \OCP\Server::get(\OCA\Library\Service\ReviewedAuthorCredits::class)->matches($uid, array_column($data['credits'], 'name'));
+                $data['fileFields'] = [];
+                try {
+                    $formats = \OCP\Server::get(FileSyncDocuments::class)->estimate($uid, $itemId)['formats'];
+                    $fields = array_keys($data['fields']);
+                    // Bare comic archives only support the fields mapped to ComicInfo.xml.
+                    if (!array_intersect($formats, ['opf', 'pdf', 'epub'])) {
+                        $fields = array_intersect($fields, ['title', 'series', 'printedIssue', 'publisher', 'description', 'authors']);
+                    }
+                    $data['fileFields'] = array_values($fields);
+                } catch (\DomainException|\LengthException|\OutOfBoundsException|\OCP\Files\NotFoundException|\OCP\Files\NotPermittedException|\OCP\Files\StorageNotAvailableException|\OCP\Files\ConnectionLostException) {
+                    // The provider comparison remains available for catalogue edits.
+                }
+            }
             return new JSONResponse($data, 200, self::HEADERS);
         } catch (MetadataProviderRetryException $retry) {
             return new JSONResponse(['error' => 'rate_limited', 'seconds' => $retry->retryAfter], 429, self::HEADERS + ['Retry-After' => (string)$retry->retryAfter]);

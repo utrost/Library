@@ -53,7 +53,8 @@ final class EpubMetadataWriter {
             $value = (string)($item[$field] ?? '');
             $periodical[$field] = $value === '' ? [] : [$value];
         }
-        if (strtolower($item['extension'] ?? '') === 'cbz') {
+        $extension = strtolower($item['extension'] ?? '');
+        if (in_array($extension, ['cbz', 'cbr'], true) || ($extension === 'rar' && ($item['publicationType'] ?? '') === 'comic')) {
             // ComicInfo Number follows the curated series part or the printed issue.
             // Both the preview and the locked write use this projection.
             foreach ([$item['canonicalSeries'][0]['part'] ?? '', $item['printedIssue'] ?? ''] as $candidate) {
