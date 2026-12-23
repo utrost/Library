@@ -206,7 +206,7 @@ if ($mode === 'pagination') {
     });
     $catalogue = Server::get(CatalogueQueryService::class);
     $first = $items->findItem($uid, $state['first']);
-    $early = array_map(static fn(int $index): string => sprintf('Aardvark topic %02d', $index), range(1, 41));
+    $early = array_map(static fn(int $index): string => sprintf('Aardvark subject %02d', $index), range(1, 41));
     $items->updateItem($uid, $state['first'], ['subjects' => $early], $first['metadataRevision']);
     $items->setMarkedForDeletion($uid, $state['first'], true);
     try {
@@ -221,6 +221,14 @@ if ($mode === 'pagination') {
             need(!array_intersect($early, $labels) && in_array('Indexed subject 60', $labels, true),
                 'Directory pages exposed a hidden subject or skipped a visible subject');
         }
+        $recorded = $catalogue->subjectDirectory($uid, [], 'subject', 0, true);
+        $recordedTail = $catalogue->subjectDirectory($uid, [], 'subject', 40, true);
+        $recordedLabels = array_column([...$recorded['subjects'], ...$recordedTail['subjects']], 'label');
+        need($recorded['nextOffset'] === 40 && count($recorded['subjects']) === 40
+            && count($recordedLabels) === count(array_unique($recordedLabels))
+            && !array_intersect($early, $recordedLabels) && in_array('Indexed subject 60', $recordedLabels, true),
+            'Indexed substring search must page visible subjects across batches of hidden keys');
+
         $matches = $catalogue->subjectDirectory($uid, [], 'Indexed subject', 0);
         $tail = $catalogue->subjectDirectory($uid, [], 'Indexed subject', $matches['nextOffset']);
         $labels = array_column([...$matches['subjects'], ...$tail['subjects']], 'label');
