@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { login, requiredEnvironment } from '../fixtures/nextcloud'
+import { addRule, ruleValues } from '../fixtures/catalogue-rules'
 
 const fixturePath = process.env.PW_SUBJECT_FIXTURE
 test.skip(!fixturePath, 'Requires the disposable subject upgrade fixture')
@@ -41,11 +42,12 @@ for (const mobile of [false, true]) test('follow a scoped subject branch from a 
   if (mobile) await page.locator('.library-mobile-filter-trigger').click()
   const form = page.locator(mobile ? '.library-mobile-filter-form' : '.library-sidebar-filters')
   await expect(form.getByRole('link',{ name:'Browse subjects' })).toHaveAttribute('href',/shelf=Topic\+shelf/)
-  const input = form.getByRole('combobox', { name:'Subject', exact:true })
+  const row = await addRule(form, 'subject', 'topic')
+  const input = row.locator('.rule-value')
   await input.fill('Fiction')
   await expect(form.getByRole('option', {name:'Fiction', exact:true})).toBeVisible()
-  await input.press('Enter')
-  await expect(page).toHaveURL(url => url.searchParams.get('subject') === 'Fiction')
+  await form.getByRole('option', {name:'Fiction', exact:true}).click()
+  await expect(page).toHaveURL(url => ruleValues(url, 'subject', 'topic').includes('Fiction'))
   if (mobile && await form.isVisible()) await page.keyboard.press('Escape')
   const card = page.locator('.library-cover-card').filter({ has: page.getByText('Crossover', {exact:true}) })
   await card.getByRole('button',{name:/Quick view/}).click()
@@ -55,7 +57,7 @@ for (const mobile of [false, true]) test('follow a scoped subject branch from a 
   await expect(page).toHaveURL(url => url.searchParams.get('shelf') === 'Topic shelf')
   await page.goBack()
   await expect(quick).toBeVisible()
-  await expect(page).toHaveURL(url => url.searchParams.get('subject') === 'Fiction' && url.searchParams.get('item') === String(book))
+  await expect(page).toHaveURL(url => ruleValues(url, 'subject', 'topic').includes('Fiction') && url.searchParams.get('item') === String(book))
   await page.getByRole('link',{name:'Full details',exact:true}).click()
   const paths = page.locator('.library-subject-paths')
   await paths.getByRole('button',{name:'Subject paths'}).click()
@@ -94,8 +96,9 @@ test('keyboard subject suggestions respect the shared catalogue', { tag: '@dedic
   const { grant, second, hidden: privateBook } = fixture()
   await login(page, 'library-subject-recipient', 'Disposable-subject-recipient-2026')
   await page.goto('/apps/library/?share=' + grant)
-  const input = page.locator('#library-subject-search')
-  const options = page.locator('#library-subject-suggestions').getByRole('option')
+  const row = await addRule(page.locator('.library-sidebar-filters'), 'subject')
+  const input = row.locator('.rule-value')
+  const options = row.getByRole('listbox').getByRole('option')
   const hidden = page.waitForResponse(response => {
     const url = new URL(response.url())
     return url.pathname.endsWith('/subject-suggestions') && url.searchParams.get('subjectSearch') === 'Outside'
@@ -108,11 +111,13 @@ test('keyboard subject suggestions respect the shared catalogue', { tag: '@dedic
   await input.fill('Chemi')
   await expect(options).toHaveText(['Chemistry', 'Photographic chemistry'])
   await input.press('ArrowDown')
+  await expect(options.first()).toHaveAttribute('aria-selected', 'true')
+  await input.press('ArrowDown')
   await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true')
   await input.press('ArrowUp')
   await expect(options.first()).toHaveAttribute('aria-selected', 'true')
   await input.press('Enter')
-  await expect(page).toHaveURL(url => url.searchParams.get('subject') === 'Chemistry' && url.searchParams.get('share') === String(grant))
+  await expect(page).toHaveURL(url => ruleValues(url, 'subject', 'exact').includes('Chemistry') && url.searchParams.get('share') === String(grant))
   const bookIds = () => page.locator('.library-cover-title-button').evaluateAll(links =>
     links.map(link => new URL((link as HTMLAnchorElement).href).searchParams.get('details')))
   await expect.poll(bookIds).toContain(String(second))
@@ -125,15 +130,16 @@ for (const mobile of [false, true]) test('searches and combines catalogue subjec
   await page.goto('/apps/library/')
   const form = page.locator(mobile ? '.library-mobile-filter-form' : '.library-sidebar-filters')
   if (mobile) await page.locator('.library-mobile-filter-trigger').click()
-  const search = form.getByRole('combobox', { name: 'Subject', exact: true })
+  const search = (await addRule(form, 'subject', 'topic')).locator('.rule-value')
   await search.fill('(bic')
   await expect(form.getByRole('option', { name: 'Imported (BIC subject category)CFGA', exact: true })).toBeVisible()
   await search.fill('photography')
   await form.getByRole('option', { name: 'Photography', exact: true }).click()
-  await expect(page).toHaveURL(url => url.searchParams.get('subject') === 'Photography')
-  await search.fill('chemistry')
+  await expect(page).toHaveURL(url => ruleValues(url, 'subject', 'topic').includes('Photography'))
+  if (mobile && !await form.isVisible()) await page.locator('.library-mobile-filter-trigger').click()
+  await (await addRule(form, 'subject', 'topic')).locator('.rule-value').fill('chemistry')
   await form.getByRole('option', { name: 'Chemistry', exact: true }).click()
-  await expect(page).toHaveURL(url => url.searchParams.get('subjectFilters') === JSON.stringify(['Photography', 'Chemistry']))
+  await expect(page).toHaveURL(url => JSON.stringify(ruleValues(url, 'subject', 'topic')) === JSON.stringify(['Photography', 'Chemistry']))
   await expect(page.locator('.library-cover-card')).toHaveCount(2)
   const ids = await page.locator('.library-cover-title-button').evaluateAll(links => links.map(link =>
     Number(new URL((link as HTMLAnchorElement).href).searchParams.get('details'))))
@@ -143,8 +149,8 @@ for (const mobile of [false, true]) test('searches and combines catalogue subjec
     const panel = page.locator('.library-mobile-filter-panel')
     if (await panel.getAttribute('open') === null) await page.locator('.library-mobile-filter-trigger').click()
   }
-  await form.getByRole('button', { name: 'Remove filter: Photography', exact: true }).click()
-  await expect(page).toHaveURL(url => url.searchParams.get('subject') === 'Chemistry' && !url.searchParams.has('subjectFilters'))
+  await form.getByRole('button', { name: 'Remove filter: Subject Includes topic and narrower subjects Photography', exact: true }).click()
+  await expect(page).toHaveURL(url => JSON.stringify(ruleValues(url, 'subject', 'topic')) === JSON.stringify(['Chemistry']))
 })
 
 test('multiline subject links preserve exact owned and shared results', { tag: '@dedicated-fixture' }, async ({ page, browser }) => {
@@ -292,10 +298,12 @@ test('All publications can filter immediately and reports exact counts and subje
   })
   await page.goto('/apps/library/')
   const sidebar = page.locator('.library-sidebar-filters')
-  const format = sidebar.locator('select[name="format"]')
-  const shelf = sidebar.locator('[data-library-filter-group="location"] select')
-  await expect(format.locator('option[value="pdf"]')).toHaveCount(1)
+  const shelfRow = await addRule(sidebar, 'shelf')
+  const shelf = shelfRow.locator('select.rule-value')
   await expect(shelf.locator('option[value="Subject discovery fixture"]')).toHaveCount(1)
+  await shelfRow.getByRole('button', { name: 'Cancel' }).click()
+  const format = (await addRule(sidebar, 'format')).locator('select.rule-value')
+  await expect(format.locator('option[value="pdf"]')).toHaveCount(1)
   await format.selectOption('pdf')
   await expect(page.locator('.library-filter-result-summary')).toContainText('of 206 catalogue items')
   expect(blocked).toEqual([])

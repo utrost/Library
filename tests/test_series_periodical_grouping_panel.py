@@ -25,7 +25,9 @@ def test_vue_keeps_publication_data_and_typeahead_but_omits_shortcut_panel():
     assert "function publicationFilterUrl(publication)" in vue
     assert "library-periodical-groups" not in vue
     assert "Choose series" not in vue
-    assert 'name="publicationSearch"' in vue
+    builder = (ROOT / "src/components/CatalogueFilterBuilder.vue").read_text()
+    assert "publication: 'publications'" in vue
+    assert '@input="suggest(row,row.values[i],i)"' in builder
     assert "publicationSuggestionsUrl" in vue
 
 

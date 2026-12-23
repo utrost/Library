@@ -39,10 +39,14 @@ def test_vue_exposes_individual_creator_filter():
     assert "const creators = computed(() => catalogueState.creators || [])" in app
     assert "creator: catalogueState.activeFilters?.creator || ''" in app
     assert "Creator" in app
-    assert "name=\"creator\"" in app
-    assert "Search by author name or surname (at least 3 characters), or choose a suggested author." in app
-    assert "creator: catalogueFacet('creator', 3, 'creators')" in app
-    assert "options: creatorSuggestions" in app
+    builder = (ROOT / "src/components/CatalogueFilterBuilder.vue").read_text()
+    fields = (ROOT / "lib/Service/catalogue-filter-fields.json").read_text()
+    assert '"creator": ["Author", "names"]' in fields
+    assert "creator: 'creators'" in app
+    assert "value.trim().length < minimum" in app
+    assert "payload.identities.map" in app
+    assert "row.op = 'identity'" in builder
+    assert "else apply(row)" in builder
     assert "creatorSuggestionsUrl" in app
 
 

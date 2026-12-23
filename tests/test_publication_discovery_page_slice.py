@@ -30,7 +30,9 @@ def test_vue_and_fallback_render_publication_discovery_header_and_links():
     assert "library-discovery-header" in vue
     assert "discoveryTitle" in vue
     assert "function publicationLandingUrl(publication)" in vue
-    assert 'name="publicationSearch"' in vue
+    assert "publication: 'publications'" in vue
+    assert ':suggest="suggestRule"' in vue
+    assert 'params.set(`${facet}Search`, query)' in vue
 
 
 def test_smokes_and_docs_track_publication_discovery_page():

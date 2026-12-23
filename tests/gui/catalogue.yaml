@@ -1,4 +1,10 @@
 scripts:
+  catalogue-filter-rules:
+    description: Build, reload, edit and traverse a compound search with desktop and mobile controls.
+    file: tests/gui/catalogue/catalogue-rules.spec.ts
+    command: npx playwright test tests/gui/catalogue/catalogue-rules.spec.ts
+    tags: [catalogue, filters, accessibility]
+
   subject-discovery-and-bulk-edit:
     description: Replay existing indexed subjects and legacy genre data, verify shared scope, and apply and undo a 205-publication subject edit.
     file: tests/gui/catalogue/subject-discovery.spec.ts

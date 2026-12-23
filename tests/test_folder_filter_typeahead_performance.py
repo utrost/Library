@@ -72,10 +72,12 @@ def test_folder_suggestions_use_the_path_index_and_return_directories():
 
 def test_folder_combobox_keeps_plain_get_folder_field_and_remote_contract():
     app = read("src/App.vue")
-    assert 'input id="library-folder-search"' in app
-    assert 'name="folderSearch"' in app
-    assert 'role="combobox"' in app
-    assert 'input type="hidden" name="folder" :value="activeFilters.folder"' in app
-    assert "folder: catalogueFacet('folder', 3, 'folders')" in app
-    assert "selectFolderSuggestion" in app
+    builder = read("src/components/CatalogueFilterBuilder.vue")
+    assert '"folder": ["Folder", "folder"]' in read("lib/Service/catalogue-filter-fields.json")
+    assert "folder: catalogueState.activeFilters?.folder" in app
+    assert "folder: 'folders'" in app
+    assert 'role="combobox"' in builder
+    assert "@input=\"suggest(row,row.values[i],i)\"" in builder
+    assert "acceptSuggestion(row,option)" in builder
+    assert "params.set('rules', JSON.stringify(group))" in read("src/catalogue-rules.js")
     assert "params.delete('folderSearch')" in app

@@ -71,7 +71,8 @@ def test_count_only_scanner_conflicts_retain_visible_catalogue_conflict_semantic
         assert contract in visible_conflicts
     assert "catalogueFacets(" not in conflict_count
     assert "queryCatalogue(" not in conflict_count
-    assert "$this->itemHasScannerConflict($this->normalizeJoinedItemRow($row))" in visible_conflicts
+    assert "$this->normalizeJoinedItemRow($row, [])['hasScannerConflict']" in visible_conflicts
+    assert "$item['hasScannerConflict'] = $this->itemHasScannerConflict($item)" in service
 
 
 def test_ordinary_catalogue_state_skips_expensive_scanner_conflict_badge_count():

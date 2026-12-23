@@ -3,6 +3,10 @@ declare(strict_types=1);
 
 if (getenv('LIBRARY_DISPOSABLE_FIXTURE') !== '1') exit(2);
 require '/var/www/html/lib/base.php';
+set_exception_handler(static function (Throwable $error): never {
+    fwrite(STDERR, (string)$error . PHP_EOL);
+    exit(1);
+});
 
 use OCA\Library\Service\{CatalogueQueryService, CurationJobService, FileSyncRuns, GenreService, ItemService, LibraryScanner, MetadataValueMappingService, PersonalListService, RootService, RootShareService, SavedCollectionService, SubjectTopics};
 use OCP\{IDBConnection, IUserManager, IUserSession, Server};
@@ -109,6 +113,7 @@ if ($mode === 'seed') {
     $preview = $sharing->previewGrant($uid, $root['id'], $recipient, 'library_only', $list['id']);
     $grant = $sharing->grant($uid, $root['id'], $recipient, $preview['rootFileId'], 'library_only', $list['id'], $preview['selectionHash']);
     $state = ['first' => $first, 'second' => $second, 'third' => $third, 'fifth' => $fifth, 'hidden' => $hidden,
+        'hiddenSubjectsBeforeBulk' => $items->findItem($uid, $hidden)['subjects'],
         'genre' => (int)$genre['id'], 'saved' => (int)$saved['id'], 'grant' => (int)$grant['id'],
         'multilineSubject' => $multilineSubject, 'folder' => '/Subject discovery fixture/Foto und Labor', 'hash' => hash('sha256', $source), 'root' => (int)$root['id']];
     file_put_contents($statePath, json_encode($state, JSON_THROW_ON_ERROR));
@@ -413,7 +418,9 @@ if ($mode === 'verify-bulk') {
     need(in_array('Darkroom photography', $changed['subjects'], true) && in_array('Chemistry', $changed['subjects'], true),
         'Bulk job replaced instead of appending the existing subjects');
     $untouched = $items->findItem($uid, $state['hidden']);
-    need(count($untouched['subjects']) === 62 && in_array('Outside-shelf subject', $untouched['subjects'], true)
+    need($untouched['subjects'] === $state['hiddenSubjectsBeforeBulk']
+        && in_array('Imported (BIC subject category)CFGA', $untouched['subjects'], true)
+        && in_array('Outside-shelf subject', $untouched['subjects'], true)
         && in_array($state['multilineSubject'], $untouched['subjects'], true)
         && !in_array('Darkroom photography', $untouched['subjects'], true), 'Bulk job changed a publication outside the selected folder');
     $retry = $jobs->create($uid, [], ['field'=>'subjects','mode'=>'add','value'=>['Darkroom photography']], bin2hex(random_bytes(16)),

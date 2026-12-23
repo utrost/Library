@@ -49,14 +49,16 @@ def test_subject_suggestions_use_normalized_index_and_do_not_eager_load_all_subj
 def test_vue_subject_filter_is_an_exact_match_typeahead_not_a_select():
     app = (ROOT / "src" / "App.vue").read_text()
 
-    assert 'name="subjectSearch"' in app
-    assert 'name="subject"' in app
+    builder = (ROOT / "src/components/CatalogueFilterBuilder.vue").read_text()
+    rules = (ROOT / "src/catalogue-rules.js").read_text()
+    assert "subject: 'subjects'" in app
+    assert ':suggest="suggestRule"' in app
     assert 'select v-model="activeFilters.subject" name="subject"' not in app
-    assert "Includes narrower subjects" in app
-    assert "Search subjects" in app
-    assert "Apply filters" in app
+    assert "Includes topic and narrower subjects" in rules
+    assert '@input="suggest(row,row.values[i],i)"' in builder
+    assert "Apply filters" in builder
     assert "subjectSuggestionsUrl" in app
-    assert "subject: catalogueFacet('subject', 3, 'subjects')" in app
+    assert "if (facet === 'subject' && builder !== 'topic') params.delete('includeBranches')" in app
 
 
 def test_current_typeahead_bundle_uses_the_cache_busted_asset_basename():

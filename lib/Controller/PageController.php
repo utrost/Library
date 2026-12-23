@@ -38,8 +38,8 @@ use Throwable;
 
 class PageController extends Controller {
     private const APP_VERSION = '0.6.4';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-6-4-filing-rules-v55';
-    public const VUE_STYLE_ASSET = 'library-vue-0-6-4-filing-rules-v55';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-6-4-catalogue-filters-v56';
+    public const VUE_STYLE_ASSET = 'library-vue-0-6-4-catalogue-filters-v56';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];
@@ -641,12 +641,13 @@ class PageController extends Controller {
         $filters = $this->catalogueFiltersFromRequest();
         unset($filters['creator']);
         if ($this->usesSharedCatalogue($userId, $filters)) {
-            return new JSONResponse(['creators' => $this->shared->suggestions(
-                $userId, $this->sharedGrants($userId), $filters, 'creator', $query,
-            )], 200, ['Cache-Control' => 'private, no-store']);
+            $identities = $this->request->getParam('identities') === '1' ? [] : null;
+            $names = $this->shared->suggestions($userId, $this->sharedGrants($userId), $filters, 'creator', $query, false, $identities);
+            return new JSONResponse(['creators' => $names, 'identities' => array_values($identities ?? [])], 200, ['Cache-Control' => 'private, no-store']);
         }
 
         return new JSONResponse([
+            'identities' => $userId !== '' && $this->request->getParam('identities') === '1' ? $this->itemService->creatorIdentities($userId, $filters, $query) : [],
             'creators' => $userId === '' || mb_strlen($query) < 3 ? [] : $this->itemService->creatorSuggestions($userId, $filters, $query, 20),
         ]);
     }
@@ -891,6 +892,7 @@ class PageController extends Controller {
             'workflowStatus' => trim((string)$this->request->getParam('workflowStatus', '')),
             'subject' => \OCA\Library\Service\SubjectTopics::label($this->request->getParam('subject', ''), multiline: true),
             'subjectFilters' => $this->subjectFiltersFromRequest(),
+            'rules' => \OCA\Library\Service\CatalogueRules::normalize($this->request->getParam('rules', '')),
             'presence' => \OCA\Library\Service\ValuePresence::normalize($this->request->getParam('presence', '')),
             'classification' => trim((string)$this->request->getParam('classification', '')),
             'manuallyEdited' => $this->request->getParam('manuallyEdited') === '1' ? '1' : '',
@@ -1398,7 +1400,7 @@ class PageController extends Controller {
      */
     private function paginationUrl(array $activeFilters, array $pagination, int $page, string $cursor = ''): string {
         $query = [];
-        foreach (['q', 'share', 'sharedFolder', 'searchScope', 'view', 'type', 'publisher', 'publication', 'year', 'language', 'creator', 'authorId', 'seriesId', 'genreId', 'format', 'tag', 'shelf', 'folder', 'status', 'ocrQuality', 'ocrDispatch', 'workflowStatus', 'subject', 'subjectFilters', 'presence', 'classification', 'manuallyEdited', 'scannerConflicts', 'starred', 'recentlyOpened', 'markedForDeletion', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'statistic', 'sort'] as $param) {
+        foreach (['q', 'share', 'sharedFolder', 'searchScope', 'view', 'type', 'publisher', 'publication', 'year', 'language', 'creator', 'authorId', 'seriesId', 'genreId', 'format', 'tag', 'shelf', 'folder', 'status', 'ocrQuality', 'ocrDispatch', 'workflowStatus', 'subject', 'subjectFilters', 'rules', 'presence', 'classification', 'manuallyEdited', 'scannerConflicts', 'starred', 'recentlyOpened', 'markedForDeletion', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'statistic', 'sort'] as $param) {
             $value = trim((string)($activeFilters[$param] ?? ''));
             if ($value !== '' && !($param === 'sort' && $value === ($activeFilters['q'] === '' ? 'title' : 'relevance')) && !($param === 'view' && $value === 'compact')) {
                 $query[$param] = $value;

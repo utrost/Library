@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { addRule, ruleValues } from '../fixtures/catalogue-rules'
 import { assertKnownNextcloudLoginFailuresAndClear, collectBrowserFailures, login, requiredEnvironment } from '../fixtures/nextcloud'
 
 test('removes one desktop filter and clears selection filters while preserving sort and view @catalogue @filters @regression @desktop', async ({ page }) => {
@@ -26,18 +27,18 @@ test('removes one desktop filter and clears selection filters while preserving s
   const sidebarFilters = page.getByRole('form', { name: 'Catalogue search and filters' })
   await page.locator('#library-main-search').fill(title)
   await page.locator('.library-catalogue-search').getByRole('button', { name: 'Search', exact: true }).click()
-  await expect(page).toHaveURL(url => url.searchParams.get('q') === title && !url.searchParams.has('format'))
+  await expect(page).toHaveURL(url => url.searchParams.get('q') === title && !ruleValues(url, 'format', 'exact').length)
   const filteredResponse = page.waitForResponse((candidate) => {
     const url = new URL(candidate.url())
     return url.pathname.endsWith('/apps/library/catalogue')
       && url.searchParams.get('q') === title
-      && url.searchParams.get('format') === 'epub'
+      && ruleValues(url, 'format', 'exact').includes('epub')
   })
-  await sidebarFilters.getByLabel('Format').selectOption('epub')
+  await (await addRule(sidebarFilters, 'format')).locator('.rule-value').selectOption('epub')
   expect((await filteredResponse).ok()).toBeTruthy()
 
   await expect(page).toHaveURL((url) => url.searchParams.get('q') === title
-    && url.searchParams.get('format') === 'epub'
+    && ruleValues(url, 'format', 'exact').includes('epub')
     && !url.searchParams.has('page'))
   const activeFilters = page.getByRole('navigation', { name: 'Active filters', exact: true })
   await expect(activeFilters.getByRole('link', { name: 'Remove filter: Search', exact: true })).toBeVisible()
@@ -47,7 +48,7 @@ test('removes one desktop filter and clears selection filters while preserving s
     const url = new URL(candidate.url())
     return url.pathname.endsWith('/apps/library/catalogue')
       && url.searchParams.get('q') === title
-      && !url.searchParams.has('format')
+      && !url.searchParams.has('rules')
   })
   await activeFilters.getByRole('link', { name: 'Remove filter: Format' }).click()
   expect((await removeFormatResponse).ok()).toBeTruthy()
@@ -65,7 +66,7 @@ test('removes one desktop filter and clears selection filters while preserving s
   expect((await clearResponse).ok()).toBeTruthy()
 
   await expect(page).toHaveURL((url) => !url.searchParams.has('q')
-    && !url.searchParams.has('format')
+    && !url.searchParams.has('rules')
     && !url.searchParams.has('page')
     && url.searchParams.get('sort') === 'recent'
     && url.searchParams.get('view') === 'list')

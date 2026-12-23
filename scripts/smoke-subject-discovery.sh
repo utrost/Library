@@ -18,6 +18,9 @@ docker cp "$work/books/mixed-pdf-0001.pdf" "$LIBRARY_LISTS_CONTAINER:/tmp/librar
 docker cp tests/integration/subject-discovery.php "$LIBRARY_LISTS_CONTAINER:/tmp/library-subject-discovery.php"
 docker exec "$LIBRARY_LISTS_CONTAINER" chmod 0644 /tmp/library-subject-fixture.pdf /tmp/library-subject-discovery.php
 fixture() { docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 "$LIBRARY_LISTS_CONTAINER" php /tmp/library-subject-discovery.php "$@"; }
+docker cp tests/integration/catalogue-filter-rules.php "$LIBRARY_LISTS_CONTAINER:/tmp/library-filter-rules.php"
+docker exec "$LIBRARY_LISTS_CONTAINER" chmod 0644 /tmp/library-filter-rules.php
+fixture tree-ui | docker exec -i -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 "$LIBRARY_LISTS_CONTAINER" php /tmp/library-filter-rules.php
 export PW_SUBJECT_FIXTURE="$work/fixture.json"
 fixture seed > "$PW_SUBJECT_FIXTURE"
 fixture verify

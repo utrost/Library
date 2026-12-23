@@ -11,6 +11,8 @@ use OCP\IDBConnection;
 
 /** Account-scoped catalogue queries, projections, pagination and facets. */
 final class CatalogueQueryService {
+    use CatalogueRulePredicates;
+
     public const SEARCH_COUNT_LIMIT = 101;
     private const PUBLICATION_FACET_LIMIT = 100;
 
@@ -748,7 +750,7 @@ final class CatalogueQueryService {
             $qb->andWhere($ids === [] ? $qb->createFunction('1=0')
                 : $qb->expr()->in('i.id', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)));
             $offset = 0;
-        } elseif ($candidatePage && $thinPage && $cursor === null) {
+        } elseif ($candidatePage && $thinPage && $cursor === null && empty($filters['rules'])) {
             // Nextcloud appends selectDistinct to the existing projection.
             if ($this->catalogueProjectionRequiresDistinct($filters)) $qb->select([])->selectDistinct(['i.id', 'i.title']);
             else $qb->select('i.id', 'i.title');
@@ -903,7 +905,7 @@ final class CatalogueQueryService {
 
     private function matchesScannerMode(array $row, string $mode): bool {
         $hasConflict = !empty($row['user_edited']) && !in_array($row['field_values'] ?? null, [null, '', '[]', '{}'], true)
-            && $this->itemHasScannerConflict($this->normalizeJoinedItemRow($row));
+            && $this->normalizeJoinedItemRow($row, [])['hasScannerConflict'];
         return $hasConflict === ($mode === 'present');
     }
 
@@ -1047,7 +1049,7 @@ final class CatalogueQueryService {
             $libraryOnly = $shared && $scope['mode'] === 'library_only';
             $localFilters = $filters;
             if ($shared) {
-                unset($localFilters['starred'], $localFilters['workflowStatus'], $localFilters['recentlyOpened']);
+                unset($localFilters['rules'], $localFilters['starred'], $localFilters['workflowStatus'], $localFilters['recentlyOpened']);
                 $localPresence = array_diff_key($presence, array_flip(ValuePresence::PERSONAL_FIELDS));
                 if ($libraryOnly) unset($localPresence['tag']);
                 $localFilters['presence'] = $localPresence === [] ? '' : json_encode($localPresence, JSON_THROW_ON_ERROR);
@@ -1105,6 +1107,7 @@ final class CatalogueQueryService {
                 if (($filters['workflowStatus'] ?? '') === 'not-set') $qb->andWhere("COALESCE(preference.workflow_status, '') = ''");
                 elseif ($status !== '') $qb->andWhere($qb->expr()->eq('preference.workflow_status', $qb->createNamedParameter($status)));
                 $this->applyPersonalPresence($qb, $presence, 'preference');
+                $this->applyRules($qb,$owner,CatalogueRules::decode($filters['rules'] ?? ''), true, $libraryOnly, $recipient);
             }
             $sortExpressions = match ($sort) {
                 'oldest', 'newest' => ['i.id', "''"],
@@ -1222,8 +1225,8 @@ final class CatalogueQueryService {
         return array_map(static fn (int $id): array => $byId[$id], $ids);
     }
 
-    private function catalogueQueryBuilder(string $userId, array $filters, bool $scannerConflictProjection = false, ?bool &$boundedLiteralSearch = null, ?bool &$candidatePage = null): IQueryBuilder {
-        $qb = $this->catalogueFilteredQueryBuilder($userId, $filters, null, $boundedLiteralSearch, $candidatePage);
+    private function catalogueQueryBuilder(string $userId, array $filters, bool $scannerConflictProjection = false, ?bool &$boundedLiteralSearch = null, ?bool &$candidatePage = null, bool $defaultVisibility = true): IQueryBuilder {
+        $qb = $this->catalogueFilteredQueryBuilder($userId, $filters, null, $boundedLiteralSearch, $candidatePage, $defaultVisibility);
         $columns = self::CATALOGUE_INTERNAL_COLUMNS;
         if ($scannerConflictProjection) {
             $columns = [...$columns, ...self::SCANNER_CONFLICT_INTERNAL_COLUMNS];
@@ -1245,7 +1248,7 @@ final class CatalogueQueryService {
             || trim((string)($filters['classification'] ?? '')) !== '';
     }
 
-    private function catalogueFilteredQueryBuilder(string $userId, array $filters, ?array $window = null, ?bool &$boundedLiteralSearch = null, ?bool &$candidatePage = null): IQueryBuilder {
+    private function catalogueFilteredQueryBuilder(string $userId, array $filters, ?array $window = null, ?bool &$boundedLiteralSearch = null, ?bool &$candidatePage = null, bool $defaultVisibility = true): IQueryBuilder {
         $qb = $this->db->getQueryBuilder();
         $qb->from('library_items', 'i')
             ->innerJoin('i', 'library_files', 'f', $qb->expr()->eq('i.library_file_id', 'f.id'))
@@ -1254,11 +1257,16 @@ final class CatalogueQueryService {
             ->andWhere($qb->expr()->eq('f.user_id', $qb->createNamedParameter($userId)))
             ->andWhere($qb->expr()->neq('f.scan_status', $qb->createNamedParameter('sidecar')));
 
+        $group = CatalogueRules::decode($filters['rules'] ?? '');
         $presence = ValuePresence::decode($filters['presence'] ?? '');
         if (($filters['markedForDeletion'] ?? '') === '1' || ($presence['markedForDeletion'] ?? '') === 'present') {
             $qb->andWhere($qb->expr()->isNotNull('i.marked_for_deletion_at'));
-        } elseif (($filters['status'] ?? '') !== 'missing') {
-            $qb->andWhere($qb->expr()->isNull('i.marked_for_deletion_at'));
+        } elseif ($defaultVisibility && ($filters['status'] ?? '') !== 'missing' && !CatalogueRules::includesExceptional($group,'markedForDeletion')) {
+            if (CatalogueRules::includesExceptional($group,'status')) {
+                $qb->andWhere("(i.marked_for_deletion_at IS NULL OR f.scan_status = 'missing')");
+            } else {
+                $qb->andWhere($qb->expr()->isNull('i.marked_for_deletion_at'));
+            }
         }
 
         $query = mb_strtolower(trim((string)($filters['q'] ?? '')));
@@ -1270,7 +1278,8 @@ final class CatalogueQueryService {
             ));
         }
 
-        $this->applyCatalogueFilters($qb, $userId, $filters, $window, $boundedLiteralSearch, $candidatePage);
+        $this->applyCatalogueFilters($qb, $userId, $filters, $window, $boundedLiteralSearch, $candidatePage, $defaultVisibility);
+        if ($group['rows']) $this->applyRules($qb,$userId,$group);
         if ($presence !== []) $this->applyValuePresence($qb, $presence, $filters);
         return $qb;
     }
@@ -1340,8 +1349,8 @@ final class CatalogueQueryService {
         return 'EXISTS (' . $link->getSQL() . ')';
     }
 
-    private function visibleTagExists(IQueryBuilder $qb): string {
-        $visibleTagIds = \OCP\Server::get(FileTagService::class)->visibleTagIds();
+    private function visibleTagExists(IQueryBuilder $qb, ?array $visibleTagIds = null): string {
+        $visibleTagIds ??= \OCP\Server::get(FileTagService::class)->visibleTagIds();
         if ($visibleTagIds === []) return '1 = 0';
         $type = $this->db->getDatabaseProvider() === 'mysql' ? 'CHAR' : 'TEXT';
         $mapping = $this->db->getQueryBuilder();
@@ -1730,7 +1739,7 @@ final class CatalogueQueryService {
     }
 
     /** Suggest only active preferred identities linked to books in the current view. */
-    private function preferredCreatorSuggestions(string $userId, array $filters, string $query, int $limit): array {
+    private function preferredCreatorSuggestions(string $userId, array $filters, string $query, int $limit, bool $identities = false): array {
         $authorIds = $this->matchingAuthorIds($userId, $query);
         if ($authorIds === []) return [];
 
@@ -1757,16 +1766,21 @@ final class CatalogueQueryService {
         }
         // Check indexed book links for each matched identity. A highly credited
         // author still needs just one matching book to be offered as a suggestion.
+        if ($identities) $qb->addSelect('suggested_author.id');
         $result = $qb->andWhere('EXISTS (' . $books->getSQL() . ')')
             ->setParameters($books->getParameters(), $books->getParameterTypes())
-            ->groupBy('suggested_author.display_name', 'suggested_author.sort_name')
+            ->groupBy('suggested_author.display_name', 'suggested_author.sort_name', 'suggested_author.id')
             ->orderBy('suggested_author.sort_name', 'ASC')
             ->setMaxResults($limit)
             ->executeQuery();
         $values = [];
-        while ($row = $result->fetch()) $values[] = (string)$row['display_name'];
+        while ($row = $result->fetch()) $values[] = $identities ? ['id' => (int)$row['id'], 'name' => (string)$row['display_name']] : (string)$row['display_name'];
         $result->closeCursor();
         return $values;
+    }
+
+    public function creatorIdentities(string $userId, array $filters, string $query): array {
+        return $this->preferredCreatorSuggestions($userId,$filters,$query,20,true);
     }
 
     /** @return array<int, string> */
@@ -2234,7 +2248,7 @@ final class CatalogueQueryService {
         return $sql;
     }
 
-    private function applyCatalogueFilters(IQueryBuilder $qb, string $userId, array $filters, ?array $window, ?bool &$boundedLiteralSearch = null, ?bool &$candidatePage = null): void {
+    private function applyCatalogueFilters(IQueryBuilder $qb, string $userId, array $filters, ?array $window, ?bool &$boundedLiteralSearch = null, ?bool &$candidatePage = null, bool $defaultVisibility = true): void {
         if (($filters['statistic'] ?? '') !== '') {
             LibraryStatisticsFilter::apply($qb, (string)$filters['statistic']);
         }
@@ -2397,7 +2411,7 @@ final class CatalogueQueryService {
         $status = trim((string)($filters['status'] ?? ''));
         if ($status !== '') {
             $qb->andWhere($qb->expr()->eq('f.scan_status', $qb->createNamedParameter($status)));
-        } else {
+        } elseif ($defaultVisibility && !CatalogueRules::includesExceptional(CatalogueRules::decode($filters['rules'] ?? ''),'status')) {
             $qb->andWhere($qb->expr()->neq('f.scan_status', $qb->createNamedParameter('missing')));
         }
 

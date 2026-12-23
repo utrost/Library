@@ -93,7 +93,9 @@ test('opens the exact subject from expanded book details @catalogue @detail', as
   await link.focus()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(url => url.searchParams.get('subject') === subject && !url.searchParams.has('details'))
-  await expect(page.locator('#library-subject-search')).toHaveValue(subject)
+  await expect(page.locator('.library-sidebar-filters').getByRole('button', {
+    name: 'Subject Includes topic and narrower subjects ' + subject, exact: true,
+  })).toBeVisible()
 })
 
 

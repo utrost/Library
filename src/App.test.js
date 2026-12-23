@@ -149,7 +149,151 @@ vi.mock('./curation-api.js', async importOriginal => {
     ? Promise.resolve({ rows: { recent: [] }, jobs: [], lists: [], preferences: { widgets: ['recent'], listId: 0 } })
     : original.curationRequest(path, ...args) }
 })
+async function draftRule(wrapper, field, panel = '.library-sidebar-filters') {
+  const builder = wrapper.get(panel + ' .catalogue-rule-builder')
+  await builder.get('.rule-add').trigger('click')
+  const row = builder.findAll('[data-row]').at(-1)
+  await row.get('.rule-field').setValue(field)
+  return row
+}
+function appliedGroups() {
+  return global.fetch.mock.calls.map(([url]) => new URL(url, location.origin))
+    .filter(url => url.pathname.endsWith('/catalogue') && url.searchParams.has('rules') && !url.searchParams.has('hydrate'))
+    .map(url => JSON.parse(url.searchParams.get('rules')))
+}
 describe('Library catalogue Vue app', () => {
+  function catalogueWithRules(initial = {}, suggest = () => ({})) {
+    global.fetch = vi.fn(async raw => {
+      const url = new URL(raw, location.origin)
+      const activeFilters = Object.fromEntries(url.searchParams)
+      const body = url.pathname.endsWith('suggestions') ? suggest(url) :
+        { ...state, activeFilters, cataloguePagination: { ...state.cataloguePagination, total: 0 }, items: [] }
+      return { ok: true, json: async () => body }
+    })
+    return mount(App, { attachTo: document.body, props: { state: {
+      ...state, catalogueFacetsReady: true, catalogueEndpointUrl: '/apps/library/catalogue', activeFilters: initial,
+    } } })
+  }
+
+  it.each(['.library-sidebar-filters','.library-mobile-filter-form'])('adds repeated fields, edits, changes match mode and removes a row via %s', async panel => {
+    const wrapper = catalogueWithRules({ q:'books' })
+    const builder = wrapper.get(panel + ' .catalogue-rule-builder')
+    for (const [op,value] of [['starts','(BIC %_!'],['exact','AI']]) {
+      const row = await draftRule(wrapper, 'subject', panel)
+      await row.get('.rule-operator').setValue(op)
+      await row.get('.rule-value').setValue(value)
+      await row.get('.rule-value').trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+    }
+    const before = appliedGroups().at(-1)
+    expect(before.rows.map(rule => rule.values[0])).toEqual(['(BIC %_!', 'AI'])
+    expect(before.match).toBe('all')
+    await builder.get('select').setValue('any')
+    await flushPromises()
+    expect(appliedGroups().at(-1).match).toBe('any')
+    await builder.findAll('[data-row]')[1].get('button').trigger('click')
+    await builder.get('.rule-value').setValue('History')
+    await builder.get('.rule-value').trigger('keydown', { key:'Enter' })
+    await flushPromises()
+    expect(appliedGroups().at(-1).rows[1].values).toEqual(['History'])
+    expect(wrapper.get('[name=savedCollectionFilters]').element.value).toContain('History')
+    await builder.findAll('button[aria-label]')[0].trigger('click')
+    await flushPromises()
+    expect(appliedGroups().at(-1)).toEqual({ match:'any',rows:[{field:'subject',op:'exact',values:['History']}] })
+    const params = new URL(global.fetch.mock.calls.at(-1)[0], location.origin).searchParams
+    expect(params.get('q')).toBe('books')
+    expect(params.has('page')).toBe(false)
+    expect(params.has('hydrate')).toBe(false)
+  })
+
+  it.each([
+    ['creator','creators','Ada'], ['year','years','2001'], ['publication','publications','Journal'],
+    ['publisher','publishers','Press'], ['folder','folders','/Books'], ['tag','tags','Art'],
+    ['subject','subjects','(BIC'], ['classification','classifications','DDC'],
+  ])('looks up %s in scope and applies a keyboard-selected suggestion', async (field,key,value) => {
+    const wrapper = catalogueWithRules({ share: '3' }, url => {
+      expect(url.searchParams.get('share')).toBe('3')
+      return { [key]: [value] }
+    })
+    const row = await draftRule(wrapper,field)
+    const input = row.get('.rule-value')
+    await input.setValue('a')
+    await new Promise(resolve => setTimeout(resolve,240))
+    expect(global.fetch).not.toHaveBeenCalled()
+    await input.setValue(value)
+    await vi.waitFor(() => expect(row.get('[role=option]').text()).toBe(value))
+    await input.trigger('keydown',{key:'ArrowDown'})
+    expect(input.attributes('aria-activedescendant')).toBe(row.get('[role=option]').attributes('id'))
+    await input.trigger('keydown',{key:'Enter'})
+    await flushPromises()
+    expect(appliedGroups().at(-1).rows[0]).toEqual({ field, op:field==='folder'?'within':'exact', values:[value] })
+  })
+
+  it('distinguishes author identities and permits short free text without a suggestion', async () => {
+    const wrapper = catalogueWithRules({}, () => ({ creators:['Alex'], identities:[{id:12,name:'Alex'},{id:23,name:'Alex'}] }))
+    const author = await draftRule(wrapper,'creator')
+    await author.get('.rule-value').setValue('Alex')
+    await vi.waitFor(() => expect(author.findAll('[role=option]')).toHaveLength(2))
+    await author.findAll('[role=option] button')[1].trigger('click')
+    await flushPromises()
+    expect(appliedGroups().at(-1).rows[0]).toEqual({field:'creator',op:'identity',values:['23'],label:'Alex (#23)'})
+    const second = await draftRule(wrapper,'creator')
+    await second.get('.rule-value').setValue('Li')
+    await second.get('.rule-value').trigger('keydown',{key:'Enter'})
+    await flushPromises()
+    expect(appliedGroups().at(-1).rows[1]).toEqual({field:'creator',op:'exact',values:['Li']})
+  })
+
+  it('preserves independent drafts, edited values and keyboard focus', async () => {
+    const wrapper = catalogueWithRules({ subject:'History' })
+    const builder = wrapper.get('.library-sidebar-filters .catalogue-rule-builder')
+    await builder.get('.rule-add').trigger('click')
+    const blank = builder.findAll('[data-row]').at(-1)
+    expect(document.activeElement).toBe(blank.get('[type=search]').element)
+    await blank.get('[type=search]').setValue('lang')
+    expect(blank.get('.rule-field').findAll('option').map(option => option.element.value)).toEqual(['','language'])
+    await blank.get('.rule-field').setValue('language')
+    await blank.get('.rule-value').setValue('de')
+    const another = await draftRule(wrapper,'year')
+    await another.get('.rule-operator').setValue('missing')
+    await flushPromises()
+    expect(appliedGroups().at(-1).rows).toEqual([{field:'subject',op:'topic',values:['History']},{field:'year',op:'missing',values:[]}])
+    expect(builder.get('.rule-value').element.value).toBe('de')
+    await builder.get('.rule-value').trigger('keydown',{key:'Enter'})
+    await flushPromises()
+    expect(appliedGroups().at(-1).rows).toHaveLength(3)
+  })
+
+  it.each(['any','all','none'])('edits several independent subject values for %s',async op => {
+    const wrapper = catalogueWithRules()
+    const row = await draftRule(wrapper,'subject')
+    await row.get('.rule-operator').setValue(op)
+    await row.get('.rule-value').setValue('History')
+    await row.findAll('button').find(button => button.text()==='Add value').trigger('click')
+    await row.findAll('.rule-value')[1].setValue('Biography')
+    await row.get('.primary').trigger('click')
+    await flushPromises()
+    expect(appliedGroups().at(-1).rows).toEqual([{field:'subject',op,values:['History','Biography']}])
+  })
+
+  it('validates inclusive file size ranges and converts the chosen unit once',async () => {
+    const wrapper = catalogueWithRules()
+    const row = await draftRule(wrapper,'fileSize')
+    await row.get('.rule-operator').setValue('between')
+    await row.findAll('.rule-value')[0].setValue('2')
+    await row.findAll('.rule-value')[1].setValue('1')
+    await row.get('.primary').trigger('click')
+    expect(wrapper.get('[role=alert]').text()).toContain('lower bound')
+    await row.findAll('.rule-value')[0].setValue('0')
+    await row.findAll('select').at(-1).setValue('1000000')
+    await row.get('.primary').trigger('click')
+    await flushPromises()
+    expect(appliedGroups().at(-1).rows[0].values).toEqual(['0','1000000'])
+    await row.get('button').trigger('click')
+    await row.get('.primary').trigger('click')
+    expect(appliedGroups().at(-1).rows[0].values).toEqual(['0','1000000'])
+  })
+
   it('shows a dedicated Series destination', () => {
     const wrapper = mount(App, { props: { state } })
     const series = wrapper.findAllComponents(NcAppNavigationItem).find(item => item.props('name') === 'Series')
@@ -192,7 +336,8 @@ describe('Library catalogue Vue app', () => {
       savedCollections: [{ id: 9, name: 'Unread', count: 12, countPending: false }],
     }) })
 
-    await vi.waitFor(() => expect(wrapper.get('select[name="format"]').findAll('option')).toHaveLength(3))
+    const row = await draftRule(wrapper, 'format')
+    await vi.waitFor(() => expect(row.get('.rule-value').findAll('option')).toHaveLength(3))
     expect(wrapper.text()).toContain('Initial first-paint item')
     expect(wrapper.text()).not.toContain('API item must not replace first paint')
     expect(wrapper.find('#library-saved-searches-heading').exists()).toBe(false)
@@ -220,10 +365,10 @@ describe('Library catalogue Vue app', () => {
     await vi.waitFor(() => expect(hydrationSignal).not.toBeNull())
     expect(hydrationSignal.aborted).toBe(false)
 
-    await wrapper.get('select[name="type"]').setValue('book')
+    await (await draftRule(wrapper, 'type')).get('.rule-value').setValue('book')
 
     expect(hydrationSignal.aborted).toBe(true)
-    expect(global.fetch.mock.calls.map(([url]) => String(url))).toContain('/apps/library/catalogue?type=book')
+    expect(appliedGroups().at(-1).rows).toEqual([{ field: 'type', op: 'exact', values: ['book'] }])
   })
 
   it('shows a pending marker instead of false zero review queue counts', () => {
@@ -476,38 +621,6 @@ describe('Library catalogue Vue app', () => {
     expect(wrapper.text()).not.toMatch(/Recently added|Rediscover/)
   })
 
-  it('places catalogue filters below navigation while keeping result controls in content', () => {
-    const wrapper = mount(App, { attachTo: document.body, props: { state: {
-      ...state,
-      publishers: ['Example Press'],
-      publications: ['Nature Weekly'],
-      publicationYears: ['2026'],
-      creators: ['Ada Reader'],
-    } } })
-    const navigation = wrapper.findComponent(NcAppNavigation)
-    const filters = navigation.get('form.library-sidebar-filters')
-
-    expect(navigation.get('#library-sidebar-filters-heading').text()).toBe('Filters')
-    expect(wrapper.get('[data-library-quick-search]').attributes('name')).toBe('q')
-    expect(filters.get('select[name="type"]').exists()).toBe(true)
-    expect(filters.get('input[name="publisherSearch"]').exists()).toBe(true)
-    expect(filters.get('input[type="hidden"][name="publisher"]').exists()).toBe(true)
-    expect(filters.get('input[name="publicationSearch"]').exists()).toBe(true)
-    expect(filters.get('input[name="yearSearch"]').exists()).toBe(true)
-    expect(filters.get('input[name="creatorSearch"]').exists()).toBe(true)
-    expect(filters.get('input[name="subjectSearch"]').attributes('role')).toBe('combobox')
-    expect(filters.get('input[name="subjectSearch"]').attributes('title')).toBe('Includes narrower subjects')
-    expect(filters.get('input[type="hidden"][name="subject"]').exists()).toBe(true)
-    expect(filters.get('select[name="format"]').exists()).toBe(true)
-    expect(filters.get('select[name="status"]').exists()).toBe(true)
-    expect(filters.find('select[name="subject"]').exists()).toBe(false)
-    expect(filters.find('select[name="genre"]').exists()).toBe(false)
-    expect(wrapper.find('#library-catalogue form.library-filter-bar').exists()).toBe(false)
-    expect(wrapper.find('#library-catalogue [data-library-control="filter"]').exists()).toBe(true)
-    expect(wrapper.find('#library-catalogue [data-library-control="sort"]').exists()).toBe(true)
-    expect(wrapper.find('#library-catalogue [data-library-control="view"]').exists()).toBe(true)
-  })
-
   it('renders a mobile filter panel trigger with active count, result count, groups and clear-all action', () => {
     const wrapper = mount(App, { props: { state: {
       ...state,
@@ -520,12 +633,7 @@ describe('Library catalogue Vue app', () => {
     expect(summary.text()).toContain('Filters (2)')
     expect(summary.attributes('aria-label')).toBe('Open filters panel; 2 active filters')
     expect(panel.get('.library-mobile-filter-count').text()).toBe('842 items')
-    expect(panel.findAll('.library-mobile-filter-group').map((group) => group.get('legend').text())).toEqual([
-      'Content',
-      'Location',
-      'Review',
-      'Personal / display',
-    ])
+    expect(panel.get('.catalogue-rule-builder').text()).toContain('PDF')
     expect(panel.find('.library-mobile-filter-primary').exists()).toBe(false)
     expect(panel.get('.library-mobile-filter-clear').attributes('href')).toBe(state.catalogueRootUrl)
   })
@@ -545,7 +653,7 @@ describe('Library catalogue Vue app', () => {
     panel.element.open = true
     await panel.trigger('toggle')
     await wrapper.vm.$nextTick()
-    expect(document.activeElement).toBe(panel.get('select[name=type]').element)
+    expect(document.activeElement).toBe(panel.get('.catalogue-rule-builder button').element)
 
     await wrapper.get('#library-main-search').setValue('bauhaus')
     await wrapper.get('.library-catalogue-search').trigger('submit')
@@ -554,254 +662,6 @@ describe('Library catalogue Vue app', () => {
       expect.stringMatching(/^(?=.*[?&]q=bauhaus)(?=.*[?&]type=book)/),
       expect.objectContaining({ credentials: 'same-origin' }),
     ))
-  })
-
-  it('does not steal focus from a field chosen before the mobile panel toggle settles', async () => {
-    const wrapper = mount(App, { attachTo: document.body, props: { state } })
-    const panel = wrapper.get('[data-library-control="filter"]')
-    panel.element.open = true
-    panel.element.dispatchEvent(new Event('toggle'))
-    const publisher = panel.get('input[name="publisherSearch"]')
-    publisher.element.focus()
-    await wrapper.vm.$nextTick()
-    expect(document.activeElement).toBe(publisher.element)
-  })
-
-  it('applies a manually typed exact subject without requiring a suggestion', async () => {
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ ...state, activeFilters: { ...state.activeFilters, subject: 'Social history' } }),
-    })
-    const wrapper = mount(App, { props: { state: { ...state, catalogueEndpointUrl: '/apps/library/catalogue' } } })
-
-    await wrapper.get('input[name="subjectSearch"]').setValue(' Social history ')
-    await wrapper.get('form.library-sidebar-filters').trigger('submit')
-
-    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
-      '/apps/library/catalogue?subject=Social+history',
-      expect.objectContaining({ credentials: 'same-origin' }),
-    ))
-    expect(global.fetch.mock.calls.map(([url]) => new URL(url, window.location.origin).searchParams.get('hydrate'))).not.toContain('1')
-  })
-
-  it('keeps select-filter catalogue interactions on the non-hydrating fast path', async () => {
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ ...state, activeFilters: { ...state.activeFilters, type: 'book' } }),
-    })
-    const wrapper = mount(App, { props: { state: { ...state, catalogueEndpointUrl: '/apps/library/catalogue' } } })
-
-    await wrapper.get('select[name="type"]').setValue('book')
-    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalled())
-
-    const urls = global.fetch.mock.calls.map(([url]) => new URL(url, window.location.origin))
-    expect(urls.some((url) => url.pathname === '/apps/library/catalogue' && url.searchParams.get('type') === 'book')).toBe(true)
-    expect(urls.map((url) => url.searchParams.get('hydrate'))).not.toContain('1')
-  })
-
-  it.each([
-    ['publication', 3],
-    ['creator', 3],
-    ['publisher', 3],
-    ['subject', 3],
-    ['classification', 3],
-    ['tag', 2],
-    ['year', 2],
-  ])('does not request %s suggestions until %i trimmed characters are entered', async (facet, minimum) => {
-    global.fetch = vi.fn()
-    const wrapper = mount(App, { props: { state: {
-      ...state,
-      [`${facet}SuggestionsUrl`]: `/apps/library/catalogue/${facet}-suggestions`,
-    } } })
-
-    const input = wrapper.get(`input[name="${facet}Search"]`)
-    await input.setValue(` ${'a'.repeat(minimum - 1)} `)
-    await new Promise((resolve) => window.setTimeout(resolve, 250))
-    expect(global.fetch).not.toHaveBeenCalled()
-
-    const query = 'a'.repeat(minimum)
-    await input.setValue(` ${query} `)
-    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
-      `/apps/library/catalogue/${facet}-suggestions?${facet === 'subject' ? 'includeBranches=1&' : ''}${facet}Search=${query}`,
-      expect.objectContaining({ credentials: 'same-origin' }),
-    ), { timeout: 1000 })
-  })
-
-  it('keeps short active exact typeahead values representable and applies them immediately', async () => {
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ ...state }),
-    })
-    const shortValues = { publication: 'AB', creator: 'Li', publisher: 'Q', subject: 'AI', classification: 'QA', tag: 'X', year: '19' }
-    const wrapper = mount(App, { props: { state: {
-      ...state,
-      catalogueEndpointUrl: '/apps/library/catalogue',
-      activeFilters: { ...state.activeFilters, ...shortValues },
-    } } })
-
-    for (const [facet, value] of Object.entries(shortValues)) {
-      expect(wrapper.get(`input[name="${facet}Search"]`).element.value).toBe(facet === 'subject' ? '' : value)
-      expect(wrapper.get(`input[type="hidden"][name="${facet}"]`).element.value).toBe(value)
-    }
-    await new Promise((resolve) => window.setTimeout(resolve, 250))
-    expect(global.fetch).not.toHaveBeenCalled()
-
-    await wrapper.get('#library-tag-search').setValue('Y')
-    await wrapper.get('form.library-sidebar-filters').trigger('submit')
-    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
-      '/apps/library/catalogue?creator=Li&subject=AI&classification=QA&publisher=Q&publication=AB&year=19&tag=Y',
-      expect.objectContaining({ credentials: 'same-origin' }),
-    ))
-  })
-
-  it('searches literal subject text and adds, preserves, and removes subjects independently', async () => {
-    const bic = '(BIC subject category)CFGA'
-    const science = 'History of science'
-    global.fetch = vi.fn(async url => {
-      const params = new URL(url, location.origin).searchParams
-      const payload = String(url).includes('suggestions')
-        ? { subjects: params.get('subjectSearch') === '(bic' ? [bic] : [science] }
-        : { ...state, activeFilters: { ...state.activeFilters, ...Object.fromEntries(params) } }
-      return { ok: true, json: async () => payload }
-    })
-    const wrapper = mount(App, { props: { state: {
-      ...state,
-      subjectSuggestionsUrl: '/apps/library/catalogue/subject-suggestions',
-      catalogueEndpointUrl: '/apps/library/catalogue',
-      activeFilters: { ...state.activeFilters, subject: '', format: 'epub' },
-    } } })
-    const form = wrapper.get('.library-sidebar-filters')
-    const input = form.get('input[name="subjectSearch"]')
-    const calls = path => global.fetch.mock.calls.map(([url]) => new URL(url, location.origin)).filter(url => url.pathname.endsWith(path))
-
-    await input.trigger('focus')
-    await input.setValue('(bic')
-    await vi.waitFor(() => expect(form.get('[role="option"]').text()).toBe(bic))
-    expect(calls('/subject-suggestions').at(-1).searchParams.get('subjectSearch')).toBe('(bic')
-    await form.get('.library-subject-suggestion').trigger('click')
-    await vi.waitFor(() => expect(form.get(`button[aria-label="Remove filter: ${bic}"]`).exists()).toBe(true))
-    expect(input.element.value).toBe('')
-    expect(calls('/catalogue').at(-1).searchParams.get('subject')).toBe(bic)
-
-    await input.setValue('science')
-    await input.trigger('input')
-    await vi.waitFor(() => expect(form.get('[role="option"]').text()).toBe(science))
-    expect(JSON.parse(calls('/subject-suggestions').at(-1).searchParams.get('subjectFilters'))).toEqual([bic])
-    await input.trigger('keydown', { key: 'Enter' })
-    await vi.waitFor(() => expect(JSON.parse(calls('/catalogue').at(-1).searchParams.get('subjectFilters'))).toEqual([bic, science]))
-    await vi.waitFor(() => expect(form.get(`button[aria-label="Remove filter: ${science}"]`).exists()).toBe(true))
-    expect(calls('/catalogue').at(-1).searchParams.get('format')).toBe('epub')
-
-    await form.get(`button[aria-label="Remove filter: ${bic}"]`).trigger('click')
-    await vi.waitFor(() => expect(calls('/catalogue').at(-1).searchParams.get('subject')).toBe(science))
-    expect(calls('/catalogue').at(-1).searchParams.has('subjectFilters')).toBe(false)
-  })
-
-  it('fetches and applies tag and classification suggestions while preserving other filters', async () => {
-    global.fetch = vi.fn()
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ tags: ['Research'] }) })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ ...state, activeFilters: { ...state.activeFilters, tag: 'Research', format: 'epub' } }) })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ classifications: ['DDC 900'] }) })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ ...state, activeFilters: { ...state.activeFilters, tag: 'Research', classification: 'DDC 900', format: 'epub' } }) })
-    const wrapper = mount(App, { props: { state: {
-      ...state,
-      tagSuggestionsUrl: '/apps/library/catalogue/tag-suggestions',
-      classificationSuggestionsUrl: '/apps/library/catalogue/classification-suggestions',
-      catalogueEndpointUrl: '/apps/library/catalogue',
-      activeFilters: { ...state.activeFilters, tag: '', classification: '', format: 'epub' },
-    } } })
-
-    const tagInput = wrapper.get('input[name="tagSearch"]')
-    await tagInput.trigger('focus')
-    await tagInput.setValue('re')
-    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
-      '/apps/library/catalogue/tag-suggestions?format=epub&tagSearch=re',
-      expect.objectContaining({ credentials: 'same-origin' }),
-    ), { timeout: 1000 })
-    await vi.waitFor(() => expect(wrapper.findAll('.library-tag-suggestion').length).toBeGreaterThan(0))
-    await wrapper.findAll('.library-tag-suggestion')[0].trigger('click')
-
-    await vi.waitFor(() => expect(global.fetch).toHaveBeenLastCalledWith(
-      '/apps/library/catalogue?tag=Research&format=epub',
-      expect.objectContaining({ credentials: 'same-origin' }),
-    ))
-
-    const classificationInput = wrapper.get('input[name="classificationSearch"]')
-    await classificationInput.trigger('focus')
-    await classificationInput.setValue('ddc')
-    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
-      '/apps/library/catalogue/classification-suggestions?format=epub&tag=Research&classificationSearch=ddc',
-      expect.objectContaining({ credentials: 'same-origin' }),
-    ), { timeout: 1000 })
-    await vi.waitFor(() => expect(wrapper.findAll('.library-classification-suggestion').length).toBeGreaterThan(0))
-    await wrapper.findAll('.library-classification-suggestion')[0].trigger('click')
-
-    await vi.waitFor(() => expect(global.fetch.mock.calls.some(([url, options]) => {
-      const parsed = new URL(url, location.origin)
-      return parsed.pathname === '/apps/library/catalogue'
-        && parsed.searchParams.get('classification') === 'DDC 900'
-        && parsed.searchParams.get('format') === 'epub'
-        && parsed.searchParams.get('tag') === 'Research'
-        && options.credentials === 'same-origin'
-    })).toBe(true))
-  })
-
-  it('does not render classification as an eager dropdown facet', async () => {
-    const manyClassifications = Array.from({ length: 80 }, (_, index) => `Class ${index}`)
-    const wrapper = mount(App, { props: { state: { ...state, classifications: manyClassifications } } })
-
-    expect(wrapper.find('select[name="classification"]').exists()).toBe(false)
-    expect(wrapper.find('input[name="classificationSearch"]').exists()).toBe(true)
-    expect(wrapper.findAll('.library-classification-suggestion')).toHaveLength(0)
-  })
-
-  it('lets keyboard users navigate and select facet combobox suggestions', async () => {
-    global.fetch = vi.fn(async (url) => {
-      if (String(url).includes('publisher-suggestions')) return { ok: true, json: async () => ({ publishers: ['Alpha Press', 'Beta Press'] }) }
-      return { ok: true, json: async () => ({ ...state, activeFilters: { ...state.activeFilters, publisher: 'Beta Press' } }) }
-    })
-    const wrapper = mount(App, { props: { state: {
-      ...state,
-      publisherSuggestionsUrl: '/apps/library/catalogue/publisher-suggestions',
-      catalogueEndpointUrl: '/apps/library/catalogue',
-      activeFilters: { ...state.activeFilters, publisher: '' },
-    } } })
-
-    const input = wrapper.get('input[name="publisherSearch"]')
-    await input.trigger('focus')
-    await input.setValue('pre')
-    await vi.waitFor(() => expect(wrapper.findAll('.library-publisher-suggestion')).toHaveLength(2))
-
-    expect(input.attributes('aria-activedescendant')).toBe('library-desktop-publisher-suggestion-0')
-    await input.trigger('keydown', { key: 'ArrowDown' })
-    expect(input.attributes('aria-activedescendant')).toBe('library-desktop-publisher-suggestion-1')
-    expect(wrapper.find('#library-desktop-publisher-suggestion-1').attributes('aria-selected')).toBe('true')
-
-    await input.trigger('keydown', { key: 'Enter' })
-    await vi.waitFor(() => expect(global.fetch).toHaveBeenLastCalledWith(
-      '/apps/library/catalogue?publisher=Beta+Press',
-      expect.objectContaining({ credentials: 'same-origin' }),
-    ))
-  })
-
-  it.each(['publication', 'year', 'creator', 'tag', 'folder', 'subject', 'classification'])('supports keyboard selection in the shared sidebar %s filter', async facet => {
-    const plural = { publication: 'publications', year: 'years', creator: 'creators', tag: 'tags', folder: 'folders', subject: 'subjects', classification: 'classifications' }[facet]
-    const values = facet === 'year' ? ['2000', '2001'] : ['Matching One', 'Matching Two']
-    global.fetch = vi.fn(async url => ({ ok: true, json: async () => String(url).includes('suggestions') ? { [plural]: values } : { ...state, activeFilters: { ...state.activeFilters, [facet]: values[1] } } }))
-    {
-      const scope = 'desktop'
-      const wrapper = mount(App, { props: { state: { ...state, catalogueEndpointUrl: '/apps/library/catalogue' } } })
-      const input = wrapper.get(`#library-${facet}-search`)
-      await input.trigger('focus')
-      await input.setValue(facet === 'year' ? '200' : 'Mat')
-      await vi.waitFor(() => expect(input.attributes('aria-activedescendant')).toBe(`library-${scope}-${facet}-suggestion-0`))
-      await input.trigger('keydown', { key: 'ArrowUp' })
-      expect(input.attributes('aria-activedescendant')).toBe(`library-${scope}-${facet}-suggestion-1`)
-      await input.trigger('keydown', { key: 'Enter' })
-      await vi.waitFor(() => expect(global.fetch.mock.calls.some(([url]) => String(url).startsWith('/apps/library/catalogue?') && new URL(url, location.origin).searchParams.get(facet) === values[1])).toBe(true))
-      wrapper.unmount()
-      global.fetch.mockClear()
-    }
   })
 
   it('announces ordinary catalogue loading outside Review without clearing stale results', async () => {
@@ -846,7 +706,7 @@ describe('Library catalogue Vue app', () => {
     const response = new Promise((resolve) => { finishPage = resolve })
     const filteredPage = {
       ...state,
-      activeFilters: { ...state.activeFilters, format: 'epub' },
+      activeFilters: { ...state.activeFilters, rules: JSON.stringify({ match:'all', rows:[{field:'format',op:'exact',values:['epub']}] }) },
       cataloguePagination: { ...state.cataloguePagination, total: null, totalPending: true },
     }
     const catalogueCalls = vi.fn((url) => new URL(url, location.origin).searchParams.has('hydrate')
@@ -857,8 +717,8 @@ describe('Library catalogue Vue app', () => {
       props: { state: { ...state, catalogueFacetsReady: true, catalogueEndpointUrl: '/apps/library/catalogue' } },
     })
 
-    await wrapper.get('select[name="format"]').setValue('epub')
-    await vi.waitFor(() => expect(catalogueCalls.mock.calls.some(([url]) => String(url).includes('format=epub&hydrate=total'))).toBe(true))
+    await (await draftRule(wrapper,'format')).get('.rule-value').setValue('epub')
+    await vi.waitFor(() => expect(catalogueCalls.mock.calls.some(([url]) => new URL(url, location.origin).searchParams.has('rules') && new URL(url, location.origin).searchParams.get('hydrate') === 'total')).toBe(true))
     expect(wrapper.get('#library-catalogue').attributes('aria-busy')).toBe('true')
     expect(wrapper.get('.library-filter-result-summary').text()).not.toContain('842')
 
@@ -913,42 +773,6 @@ describe('Library catalogue Vue app', () => {
     expect(coverButtons.map((button) => button.attributes('aria-label'))).toEqual([
       'Enlarge cover for Example Book',
     ])
-  })
-
-  it('preserves active hidden catalogue constraints when applying sidebar filters', async () => {
-    global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ...state }) })
-    const wrapper = mount(App, { props: { state: {
-      ...state,
-      catalogueEndpointUrl: '/apps/library/catalogue',
-      activeFilters: { ...state.activeFilters, folder: '/Books/Art', starred: '1', searchScope: 'title' },
-    } } })
-    const form = wrapper.get('form.library-sidebar-filters')
-
-    expect(form.findAll('input[name="folder"]')).toHaveLength(1)
-    expect(form.findAll('input[name="starred"]')).toHaveLength(1)
-    expect(form.findAll('[name="scannerConflicts"]')).toHaveLength(1)
-    await form.get('input[placeholder="Search titles and descriptions"]').setValue('bauhaus')
-    await form.trigger('submit')
-
-    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
-      '/apps/library/catalogue?q=bauhaus&searchScope=title_description&folder=%2FBooks%2FArt&starred=1',
-      expect.objectContaining({ credentials: 'same-origin' }),
-    ))
-  })
-
-  it('immediately applies a changed select filter without an Apply click', async () => {
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ ...state, activeFilters: { ...state.activeFilters, format: 'epub' } }),
-    })
-    const wrapper = mount(App, { props: { state: { ...state, catalogueEndpointUrl: '/apps/library/catalogue' } } })
-
-    await wrapper.get('select[name="format"]').setValue('epub')
-
-    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
-      '/apps/library/catalogue?format=epub',
-      expect.objectContaining({ credentials: 'same-origin' }),
-    ))
   })
 
   it('waits for Enter before applying typed search text', async () => {
@@ -1085,8 +909,8 @@ describe('Library catalogue Vue app', () => {
       cataloguePagination: { ...state.cataloguePagination, page: 4 },
     } } })
 
-    const contentGroup = wrapper.get('[data-library-filter-group="content"]')
-    expect(contentGroup.text()).toContain('Content')
+    expect(wrapper.get('.library-sidebar-filters .catalogue-rule-builder').text()).toContain('Publication type Is exactly Book')
+    expect(wrapper.get('.library-active-filter-chips').text()).toContain('Books')
     expect(wrapper.find('.library-filter-group-clear').exists()).toBe(false)
     expect(wrapper.find('.library-filter-result-summary a').exists()).toBe(false)
     expect(wrapper.find('.library-sidebar-filters .button.secondary[href]').exists()).toBe(false)
@@ -1107,28 +931,6 @@ describe('Library catalogue Vue app', () => {
     expect(callout.get('.library-filter-callout-view').attributes('href')).toBe(`${state.catalogueRootUrl}?type=book&folder=%2FBooks`)
     expect(wrapper.find('#library-catalogue').exists()).toBe(false)
     expect(surface === 'home' ? wrapper.find('#library-home').exists() : wrapper.find('#library-shelves-landing').exists()).toBe(true)
-  })
-
-  it('shows accessible pending draft indicators and keeps typing delayed until Apply', async () => {
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ ...state, activeFilters: { ...state.activeFilters, q: 'bauhaus', publisher: 'Acme Press' } }),
-    })
-    const wrapper = mount(App, { props: { state: { ...state, catalogueEndpointUrl: '/apps/library/catalogue' } } })
-
-    await wrapper.get('#library-main-search').setValue('bauhaus')
-    await wrapper.get('input[name="publisherSearch"]').setValue('Acme Press')
-    await new Promise((resolve) => window.setTimeout(resolve, 400))
-    expect(global.fetch.mock.calls.map(([url]) => new URL(url, window.location.origin).pathname)).not.toContain('/apps/library/catalogue')
-    expect(wrapper.get('[data-library-pending-draft="q"]').text()).toContain('Press Enter to search')
-    expect(wrapper.get('[data-library-pending-draft="publisher"]').text()).toContain('Use Apply filters')
-    expect(wrapper.get('.library-sidebar-filters button[type=submit]').text()).toBe('Apply filters')
-
-    await wrapper.get('form.library-sidebar-filters').trigger('submit')
-    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
-      '/apps/library/catalogue?publisher=Acme+Press',
-      expect.objectContaining({ credentials: 'same-origin' }),
-    ))
   })
 
   it('turns filtered-empty states into chip-specific exits and only shows Clear search when search is active or pending', async () => {
@@ -1201,12 +1003,13 @@ describe('Library catalogue Vue app', () => {
       savedCollections: [{ id: 9, name: 'Unread', count: 12, countPending: false }],
     } } })
 
-    await wrapper.get('input[name="subjectSearch"]').setValue('photolab')
-    await wrapper.get('form.library-sidebar-filters').trigger('submit')
+    const subject = (await draftRule(wrapper, 'subject')).get('.rule-value')
+    await subject.setValue('photolab')
+    await subject.trigger('keydown', { key: 'Enter' })
 
     await vi.waitFor(() => expect(wrapper.text()).toContain('Filtered result'))
-    expect(global.fetch).toHaveBeenCalledWith('/apps/library/catalogue?subject=photolab', expect.objectContaining({ credentials: 'same-origin' }))
-    expect(wrapper.get('select[name="format"]').findAll('option').map((option) => option.text())).toEqual(['All formats', 'EPUB', 'PDF'])
+    expect(appliedGroups().at(-1).rows[0].values).toEqual(['photolab'])
+    expect((await draftRule(wrapper,'format')).get('.rule-value').findAll('option').map(o => o.element.value)).toEqual(['','epub','pdf'])
     expect(wrapper.find('#library-saved-searches-heading').exists()).toBe(false)
   })
 
@@ -1603,43 +1406,6 @@ describe('Library catalogue Vue app', () => {
     expect(links[0].attributes('aria-current')).toBe('page')
   })
 
-  it('combines value filters across both filter panels and removes them independently', async () => {
-    window.history.replaceState({}, '', '/nc/index.php/apps/library/')
-    const fetchCatalogue = vi.fn(async (url) => {
-      const params = new URL(url, window.location.origin).searchParams
-      return { ok: true, json: async () => ({ ...state, activeFilters: {
-        ...state.activeFilters, presence: params.get('presence') || '',
-      } }) }
-    })
-    vi.stubGlobal('fetch', fetchCatalogue)
-    const wrapper = mount(App, { props: { state: { ...state, catalogueEndpointUrl: '/apps/library/catalogue' } } })
-    const desktop = wrapper.get('.library-sidebar-filters .library-value-filters')
-    const mobile = wrapper.get('.library-mobile-filter-form .library-value-filters')
-    const activePresence = () => {
-      const requests = fetchCatalogue.mock.calls.filter(([url]) => url.startsWith('/apps/library/catalogue?'))
-      return JSON.parse(new URL(requests.at(-1)[0], window.location.origin).searchParams.get('presence') || '{}')
-    }
-
-    await desktop.findAll('select')[0].setValue('creator')
-    await desktop.get('button').trigger('click')
-    await flushPromises()
-    expect(activePresence()).toEqual({ creator: 'missing' })
-    expect(wrapper.get('[aria-label="Remove filter: Author: No value"]').text()).toContain('No value')
-
-    await mobile.findAll('select')[0].setValue('subject')
-    await mobile.findAll('select')[1].setValue('present')
-    await mobile.get('button').trigger('click')
-    await flushPromises()
-    expect(activePresence()).toEqual({ creator: 'missing', subject: 'present' })
-    expect(wrapper.get('[aria-label="Remove filter: Subject: Has value"]').text()).toContain('Has value')
-
-    await wrapper.get('[aria-label="Remove filter: Author: No value"]').trigger('click')
-    await flushPromises()
-    expect(activePresence()).toEqual({ subject: 'present' })
-    expect(JSON.parse(wrapper.get('[name="savedCollectionFilters"]').element.value).presence)
-      .toBe('{"subject":"present"}')
-  })
-
   it('loads a clicked Review queue through the catalogue endpoint while retaining its href fallback', async () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
@@ -1771,228 +1537,8 @@ describe('Library catalogue Vue app', () => {
     expect(global.fetch).toHaveBeenCalledWith('/apps/library/catalogue?format=epub', expect.objectContaining({ credentials: 'same-origin' }))
     expect(global.fetch.mock.calls.map(([url]) => new URL(url, window.location.origin).searchParams.get('hydrate'))).not.toContain('1')
     await vi.waitFor(() => expect(wrapper.findAll('.library-filter-chip').some((chip) => chip.text().includes('1999'))).toBe(false))
-    expect(wrapper.find('.library-filter-bar input[name="yearSearch"]').element.value).toBe('')
-    expect(wrapper.find('.library-filter-bar select[name="format"]').element.value).toBe('epub')
-  })
-
-  it('persists an applied year filter from the AJAX catalogue response', async () => {
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        ...state,
-        publicationYears: ['1999'],
-        activeFilters: { ...state.activeFilters, year: '1999', type: 'book' },
-      }),
-    })
-    const wrapper = mount(App, {
-      props: {
-        state: {
-          ...state,
-          catalogueEndpointUrl: '/apps/library/catalogue',
-          publicationYears: ['1999'],
-          publicationTypes: ['book'],
-        },
-      },
-    })
-
-    await wrapper.find('.library-filter-bar input[name="yearSearch"]').setValue('1999')
-    await wrapper.find('.library-filter-bar').trigger('submit')
-    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalled())
-
-    expect(global.fetch).toHaveBeenCalledWith('/apps/library/catalogue?year=1999', expect.objectContaining({ credentials: 'same-origin' }))
-    await vi.waitFor(() => expect(wrapper.find('.library-filter-bar input[name="yearSearch"]').element.value).toBe('1999'))
-    expect(wrapper.findAll('.library-filter-chip').some((chip) => chip.text().includes('1999'))).toBe(true)
-  })
-
-  it('waits for three characters before publication lookup instead of an eager select', async () => {
-    const publications = Array.from({ length: 40 }, (_, index) => `Series ${String(index + 1).padStart(2, '0')}`)
-    const wrapper = mount(App, { props: { state: { ...state, publications, publicationSummaries: [{ publication: 'Series 01', itemCount: 2 }] } } })
-
-    expect(wrapper.find('select[name="publication"]').exists()).toBe(false)
-    expect(wrapper.find('input[name="publicationSearch"]').exists()).toBe(true)
-    expect(wrapper.find('.library-periodical-groups').exists()).toBe(false)
-    expect(wrapper.text()).not.toContain('Choose series')
-    expect(wrapper.find('input[type="hidden"][name="publication"]').exists()).toBe(true)
-    await wrapper.get('input[name="publicationSearch"]').trigger('focus')
-    expect(wrapper.findAll('.library-publication-suggestion')).toHaveLength(0)
-  })
-
-  it('filters publication suggestions and applies a selected exact value through AJAX', async () => {
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        ...state,
-        publications: ['Nature Weekly', 'Nature World'],
-        activeFilters: { ...state.activeFilters, publication: 'Nature Weekly' },
-      }),
-    })
-    const wrapper = mount(App, {
-      props: { state: { ...state, catalogueEndpointUrl: '/apps/library/catalogue', publications: ['Science Today', 'Nature Weekly', 'Nature World'] } },
-    })
-
-    const search = wrapper.get('input[name="publicationSearch"]')
-    await search.trigger('focus')
-    await search.setValue('weekly')
-    await vi.waitFor(() => expect(wrapper.findAll('.library-publication-suggestion').map((candidate) => candidate.text())).toEqual(['Nature Weekly']))
-    await wrapper.get('.library-publication-suggestion').trigger('click')
-
-    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith('/apps/library/catalogue?publication=Nature+Weekly', expect.objectContaining({ credentials: 'same-origin' })))
-    await vi.waitFor(() => expect(wrapper.findAll('.library-filter-chip').some((chip) => chip.text().includes('Nature Weekly'))).toBe(true))
-    expect(wrapper.get('input[type="hidden"][name="publication"]').element.value).toBe('Nature Weekly')
-    expect(search.element.value).toBe('Nature Weekly')
-  })
-
-  it('fetches remote publication suggestions outside the seed and applies one through AJAX', async () => {
-    global.fetch = vi.fn().mockImplementation(async (url) => {
-      if (String(url).startsWith('/apps/library/catalogue/publication-suggestions')) {
-        return { ok: true, json: async () => ({ publications: ['Zzz Remote Quarterly'] }) }
-      }
-      return {
-        ok: true,
-        json: async () => ({
-          ...state,
-          publications: ['Local Seed'],
-          activeFilters: { ...state.activeFilters, publication: 'Zzz Remote Quarterly', year: '1999' },
-        }),
-      }
-    })
-    const wrapper = mount(App, {
-      props: {
-        state: {
-          ...state,
-          catalogueEndpointUrl: '/apps/library/catalogue',
-          publicationSuggestionsUrl: '/apps/library/catalogue/publication-suggestions',
-          publications: ['Local Seed'],
-          publicationYears: ['1999'],
-          activeFilters: { ...state.activeFilters, publication: 'Old Selected Series', year: '1999' },
-        },
-      },
-    })
-
-    const search = wrapper.get('input[name="publicationSearch"]')
-    await search.trigger('focus')
-    await search.setValue('zzz remote')
-    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
-      '/apps/library/catalogue/publication-suggestions?year=1999&publicationSearch=zzz+remote',
-      expect.objectContaining({ credentials: 'same-origin' }),
-    ))
-    expect(global.fetch.mock.calls.filter(([url]) => /^\/apps\/library\/catalogue(?:\?|$)/.test(String(url)))).toHaveLength(0)
-    await vi.waitFor(() => expect(wrapper.findAll('.library-publication-suggestion').map((candidate) => candidate.text())).toEqual(['Zzz Remote Quarterly']))
-    await wrapper.get('.library-publication-suggestion').trigger('click')
-
-    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
-      '/apps/library/catalogue?publication=Zzz+Remote+Quarterly&year=1999',
-      expect.objectContaining({ credentials: 'same-origin' }),
-    ))
-  })
-
-  it('renders creator and year as typeaheads without legacy shortcut pick lists', () => {
-    const wrapper = mount(App, { props: { state: { ...state, creators: ['Ada Reader'], publicationYears: ['1999'] } } })
-
-    for (const facet of ['creator', 'year']) {
-      expect(wrapper.find(`select[name="${facet}"]`).exists()).toBe(false)
-      expect(wrapper.find(`input[name="${facet}Search"]`).exists()).toBe(true)
-      expect(wrapper.find(`input[type="hidden"][name="${facet}"]`).exists()).toBe(true)
-    }
-    expect(wrapper.text()).not.toContain('Choose creator')
-    expect(wrapper.text()).not.toContain('Choose year')
-    expect(wrapper.find('.library-creator-groups').exists()).toBe(false)
-    expect(wrapper.find('.library-year-groups').exists()).toBe(false)
-  })
-
-  it('labels the surname filter as Author and submits typed surnames without requiring a suggestion', async () => {
-    global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ...state, activeFilters: { ...state.activeFilters, creator: 'Austen' } }) })
-    const wrapper = mount(App, { props: { state: { ...state, catalogueEndpointUrl: '/apps/library/catalogue' } } })
-    const form = wrapper.get('form.library-sidebar-filters')
-    expect(form.get('label[for="library-creator-search"]').text()).toBe('Author')
-    expect(wrapper.get('#library-main-search').attributes('placeholder')).toContain('author')
-    await form.get('input[name="creatorSearch"]').setValue('Austen')
-    await form.trigger('submit')
-    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith('/apps/library/catalogue?creator=Austen', expect.any(Object)))
-  })
-
-  it.each([
-    ['creator', 'Ada Remote', '1999', 'creators'],
-    ['publisher', 'Canonical Press', 'Ada Reader', 'publishers'],
-    ['year', '1984', 'Ada Reader', 'years'],
-  ])('fetches remote %s suggestions with its own canonical key omitted and applies the selection', async (facet, suggestion, otherValue, payloadKey) => {
-    const ownUrl = `/apps/library/catalogue/${facet}-suggestions`
-    const otherFacet = facet === 'creator' ? 'year' : 'creator'
-    global.fetch = vi.fn().mockImplementation(async (url) => {
-      if (String(url).startsWith(ownUrl)) return { ok: true, json: async () => ({ [payloadKey]: [suggestion] }) }
-      return { ok: true, json: async () => ({ ...state, activeFilters: { ...state.activeFilters, [facet]: suggestion, [otherFacet]: otherValue } }) }
-    })
-    const wrapper = mount(App, { props: { state: {
-      ...state,
-      catalogueEndpointUrl: '/apps/library/catalogue',
-      [`${facet}SuggestionsUrl`]: ownUrl,
-      activeFilters: { ...state.activeFilters, [facet]: `Old ${facet}`, [otherFacet]: otherValue },
-    } } })
-
-    const search = wrapper.get(`input[name="${facet}Search"]`)
-    const query = suggestion.slice(0, 4).trim()
-    await search.trigger('focus')
-    await search.setValue(query)
-    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
-      `${ownUrl}?${otherFacet}=${encodeURIComponent(otherValue).replaceAll('%20', '+')}&${facet}Search=${encodeURIComponent(query).replaceAll('%20', '+')}`,
-      expect.objectContaining({ credentials: 'same-origin' }),
-    ))
-    expect(global.fetch.mock.calls.filter(([url]) => /^\/apps\/library\/catalogue(?:\?|$)/.test(String(url)))).toHaveLength(0)
-    expect(global.fetch.mock.calls.find(([url]) => String(url).startsWith(ownUrl))[0]).not.toContain(`${facet}=`)
-    await vi.waitFor(() => expect(wrapper.findAll(`.library-${facet}-suggestion`).map((candidate) => candidate.text())).toEqual([suggestion]))
-    await wrapper.get(`.library-${facet}-suggestion`).trigger('click')
-
-    const expectedQuery = facet === 'creator'
-      ? `creator=${encodeURIComponent(suggestion).replaceAll('%20', '+')}&year=1999`
-      : facet === 'publisher'
-        ? `creator=${encodeURIComponent(otherValue).replaceAll('%20', '+')}&publisher=${encodeURIComponent(suggestion).replaceAll('%20', '+')}`
-        : `creator=${encodeURIComponent(otherValue).replaceAll('%20', '+')}&year=${suggestion}`
-    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
-      `/apps/library/catalogue?${expectedQuery}`,
-      expect.objectContaining({ credentials: 'same-origin' }),
-    ))
-    const catalogueCall = global.fetch.mock.calls.find(([url]) => String(url).startsWith('/apps/library/catalogue?'))[0]
-    expect(catalogueCall).not.toContain(`${facet}Search`)
-    if (facet === 'creator') {
-      // Applying hides suggestions without blurring the input. Further typing
-      // must reopen them, even when no second focus event occurs.
-      await search.setValue(`${query}x`)
-      await vi.waitFor(() => expect(wrapper.findAll('.library-creator-suggestion')).toHaveLength(1))
-    }
-  })
-
-  it('offers folder paths after three characters and applies the exact selected folder', async () => {
-    const folder = '/Calibre/Ada Lovelace'
-    global.fetch = vi.fn().mockImplementation(async (url) => {
-      if (String(url).startsWith('/apps/library/catalogue/folder-suggestions')) return { ok: true, json: async () => ({ folders: [folder] }) }
-      return { ok: true, json: async () => ({ ...state, activeFilters: { ...state.activeFilters, folder } }) }
-    })
-    const wrapper = mount(App, { props: { state: {
-      ...state,
-      catalogueEndpointUrl: '/apps/library/catalogue',
-      folderSuggestionsUrl: '/apps/library/catalogue/folder-suggestions',
-      activeFilters: { ...state.activeFilters, creator: 'Ada Reader' },
-    } } })
-
-    const search = wrapper.get('input[name="folderSearch"]')
-    await search.trigger('focus')
-    await search.setValue('/C')
-    await new Promise((resolve) => window.setTimeout(resolve, 250))
-    expect(global.fetch).not.toHaveBeenCalled()
-
-    await search.setValue('/Cal')
-    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
-      '/apps/library/catalogue/folder-suggestions?creator=Ada+Reader&folderSearch=%2FCal',
-      expect.objectContaining({ credentials: 'same-origin' }),
-    ))
-    await vi.waitFor(() => expect(wrapper.get('.library-folder-suggestion').text()).toBe(folder))
-    await wrapper.get('.library-folder-suggestion').trigger('click')
-
-    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
-      '/apps/library/catalogue?folder=%2FCalibre%2FAda+Lovelace&creator=Ada+Reader',
-      expect.objectContaining({ credentials: 'same-origin' }),
-    ))
-    expect(wrapper.get('input[type="hidden"][name="folder"]').element.value).toBe(folder)
+    expect(wrapper.get('.library-sidebar-filters .catalogue-rule-builder').text()).toContain('EPUB')
+    expect(wrapper.get('.library-sidebar-filters .catalogue-rule-builder').text()).not.toContain('1999')
   })
 
   it.each([

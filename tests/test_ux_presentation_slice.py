@@ -64,9 +64,10 @@ def test_template_renders_cover_gallery_metadata_detail_and_filter_controls():
     vue = (ROOT / "src" / "App.vue").read_text()
     assert "t('library', 'Catalogue search and filters')" in vue
     assert "name=\"q\"" in vue
-    assert "name=\"type\"" in vue
-    assert "name=\"tag\"" in vue
-    assert "name=\"shelf\"" in vue
+    assert "type: publicationTypes.value" in vue
+    assert "tag: 'tags'" in vue
+    assert "shelf: shelves.value" in vue
+    assert ':choices="ruleChoices"' in vue
     assert "class=\"library-cover-gallery\"" in vue
     assert "class=\"library-cover-card\"" in vue
     assert '<CatalogueCover :src="catalogueCoverUrl(item.coverUrl)"' in vue

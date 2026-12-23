@@ -34,22 +34,31 @@ try {
       const errors = []
       page.on('pageerror', error => errors.push(error.message))
       await page.goto(`${base}/apps/library/`)
-      await page.locator('#library-creator-search').fill('Preferred')
-      // Apply deliberately submits a free-text author query; Enter selects a loaded suggestion.
+      const panel = page.locator('.library-sidebar-filters')
+      await panel.getByRole('button', { name: 'Add filter', exact: true }).click()
+      await panel.locator('.rule-field').selectOption('creator')
+      await panel.locator('.rule-operator').selectOption('contains')
+      await panel.locator('.rule-value').fill('Preferred')
+      const matchesTyped = url => JSON.parse(url.searchParams.get('rules') || '{"rows":[]}').rows.some(
+        row => row.field === 'creator' && row.op === 'contains' && row.values[0] === 'Preferred')
       const [filteredCatalogue] = await Promise.all([
-        page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/apps/library/catalogue') && new URL(response.url()).searchParams.get('creator') === 'Preferred', { timeout: 20000 }),
-        page.getByRole('button', { name: 'Apply filters', exact: true }).click(),
+        page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/apps/library/catalogue') && matchesTyped(new URL(response.url())), { timeout: 20000 }),
+        panel.getByRole('button', { name: 'Apply filter', exact: true }).click(),
       ])
       if (!filteredCatalogue.ok()) throw new Error(`${engine} author catalogue returned HTTP ${filteredCatalogue.status()}`)
-      await expect(page).toHaveURL(url => url.searchParams.get('creator') === 'Preferred', { timeout: 20000 })
+      await expect(page).toHaveURL(matchesTyped, { timeout: 20000 })
       await expect(page.locator('.library-cover-card')).toHaveCount(2)
-      await page.locator('#library-creator-search').fill('Doe')
-      const choice = page.locator('#library-creator-suggestions').getByRole('button', { name: 'John Preferred' })
+      await panel.getByRole('button', { name: 'Add filter', exact: true }).click()
+      await panel.locator('.rule-field').selectOption('creator')
+      await panel.locator('.rule-value').fill('Doe')
+      const choice = panel.getByRole('option', { name: /^John Preferred \(#\d+\)$/ })
       await expect(choice).toBeVisible()
       await choice.scrollIntoViewIfNeeded()
       await page.screenshot({ path: `${out}/${engine}-preferred-suggestion.png`, animations: 'disabled' })
       await choice.click()
-      await expect(page.locator('#library-creator-search')).toHaveValue('John Preferred')
+      await expect(panel.getByRole('button', { name: /^Author Selected directory entry John Preferred \(#\d+\)$/ })).toBeVisible()
+      await expect(page).toHaveURL(url => matchesTyped(url) && JSON.parse(url.searchParams.get('rules')).rows.some(
+        row => row.field === 'creator' && row.op === 'identity' && /^[1-9]\d*$/.test(row.values[0])))
       await expect(page.locator('.library-cover-card')).toHaveCount(2)
       if (errors.length) throw new Error(`${engine} page errors: ${errors.join('; ')}`)
       await context.close()
