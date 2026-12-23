@@ -56,6 +56,11 @@ $cases = [
     [$missing, ['Crossover','Private']],
     [filters('all',rule('subject','starts','(bic %_!'),rule('language','exact','en')), ['Crossover']],
     [filters('all',rule('subject','exact','(BIC %_!')), ['Crossover']],
+    [filters('all',rule('subject','notContains','iOgRa')), ['Crossover','Private']],
+    [filters('all',rule('subject','notContains','%_!')), ['Orbit','Private']],
+    [filters('all',rule('subject','notContains','%_!'),rule('subject','present')), ['Orbit']],
+    [filters('all',rule('creator','notContains','LI')), ['Crossover','Private']],
+    [filters('any',rule('title','notContains','r'),rule('subject','missing')), ['Private']],
     [filters('all',rule('subject','none','History','Biography')), ['Crossover','Private']],
     [filters('all',rule('subject','all','Biography','History')), ['Orbit']],
     [filters('all',rule('subject','any','Biography','(BIC %_!')), ['Orbit','Crossover']],
@@ -116,11 +121,13 @@ foreach ([
     [filters('any',rule('manuallyEdited','yes'),rule('subject','starts','(BIC')),['Crossover']],
     [filters('all',rule('starred','yes')),[]],
     [filters('all',rule('subject','none','Biography')),['Crossover']],
+    [filters('all',rule('subject','notContains','iOgRa')),['Crossover']],
 ] as [$criteria,$expected]) {
     $page = $shared->query($reader,[(int)$fixture['grant']=>$grant],$criteria+['share'=>(string)$fixture['grant']],['limit'=>10]);
     check(array_column($page['items'],'title') === $expected, 'Shared catalogue diverged for '.$criteria['rules']);
 }
 foreach ([
+    rule('year','notContains','20'), rule('subject','notContains'), rule('title','notContains','a','b'),
     rule('bad','exact','x'), rule('year','gt','19'), rule('subject','none'), rule('creator','blankCredit','x'),
     rule('publicationDate','exact','2001-02-29'), rule('fileSize','lt','-1'), rule('year','between','2010','2009'),
     rule('language','exact','english'), rule('workflowStatus','exact','unknown'),
@@ -157,7 +164,7 @@ foreach ($fields as $field => [, $kind]) {
     }
     $universe = array_map('intval',array_values($ids));
     sort($universe);
-    foreach ([['missing','present'],['no','yes'],['none','exact']] as [$negative,$positive]) {
+    foreach ([['missing','present'],['no','yes'],['none','exact'],['notContains','contains']] as [$negative,$positive]) {
         if (!isset($matches[$negative],$matches[$positive])) continue;
         $expected = array_values(array_diff($universe,$matches[$positive]));
         check($matches[$negative] === $expected, "$field $negative must complement $positive");

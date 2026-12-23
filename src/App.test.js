@@ -264,6 +264,29 @@ describe('Library catalogue Vue app', () => {
     expect(appliedGroups().at(-1).rows).toHaveLength(3)
   })
 
+  it('applies blank checks and a negative substring as editable subject filters', async () => {
+    const wrapper = catalogueWithRules()
+    const rows = []
+    for (const [label, op, values] of [
+      ['Is blank', 'missing', []],
+      ['Is not blank', 'present', []],
+      ['Does not contain', 'notContains', ['(BIC %_!']],
+    ]) {
+      const row = await draftRule(wrapper, 'subject')
+      const option = row.get('.rule-operator').findAll('option').find(entry => entry.text() === label)
+      expect(option.element.value).toBe(op)
+      await row.get('.rule-operator').setValue(op)
+      if (values.length) {
+        await row.get('.rule-value').setValue(values[0])
+        await row.get('.primary').trigger('click')
+      }
+      await flushPromises()
+      rows.push({field:'subject', op, values})
+      expect(appliedGroups().at(-1).rows).toEqual(rows)
+      expect(row.get('button').text()).toBe(['Subject', label, ...values].join(' '))
+    }
+  })
+
   it.each(['any','all','none'])('edits several independent subject values for %s',async op => {
     const wrapper = catalogueWithRules()
     const row = await draftRule(wrapper,'subject')

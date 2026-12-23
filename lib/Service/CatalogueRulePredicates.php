@@ -97,6 +97,11 @@ trait CatalogueRulePredicates {
             $predicate = $this->subjectMembership($qb, $owner, array_keys($sources));
             return $op === 'none' ? "NOT ($predicate)" : (string)$predicate;
         }
+        // Negate the whole book's match, including all linked names. A blank field has no matching text.
+        if ($op === 'notContains') {
+            $contains = $this->ruleValue($qb, $owner, $field, 'contains', $values[0], $scalar, $libraryOnly, $viewer);
+            return "CASE WHEN ($contains) THEN 0 ELSE 1 END = 1";
+        }
         $parts = [];
         foreach ($values as $value) {
             $parts[] = '(' . $this->ruleValue($qb, $owner, $field, $op, $value, $scalar, $libraryOnly, $viewer) . ')';
