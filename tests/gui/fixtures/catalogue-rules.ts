@@ -1,9 +1,17 @@
 import type { Locator } from '@playwright/test'
+import fields from '../../../lib/Service/catalogue-filter-fields.json' with { type: 'json' }
 
-export async function addRule(panel: Locator, field: string, operator?: string) {
+export async function chooseField(row: Locator, field: keyof typeof fields) {
+  const picker = row.getByRole('combobox', { name: 'Field', exact: true })
+  const label = fields[field][0]
+  await picker.fill(label)
+  await row.getByRole('option', { name: label, exact: true }).click()
+}
+
+export async function addRule(panel: Locator, field: keyof typeof fields, operator?: string) {
   await panel.getByRole('button', { name: 'Add filter', exact: true }).click()
   const row = panel.locator('.catalogue-rule').last()
-  await row.getByRole('combobox', { name: 'Field', exact: true }).selectOption(field)
+  await chooseField(row, field)
   if (operator) await row.getByRole('combobox', { name: 'Operator', exact: true }).selectOption(operator)
   return row
 }

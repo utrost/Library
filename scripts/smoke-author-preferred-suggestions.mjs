@@ -36,7 +36,7 @@ try {
       await page.goto(`${base}/apps/library/`)
       const panel = page.locator('.library-sidebar-filters')
       await panel.getByRole('button', { name: 'Add filter', exact: true }).click()
-      await panel.locator('.rule-field').selectOption('creator')
+      await panel.getByRole('option', { name: 'Author', exact: true }).click()
       await panel.locator('.rule-operator').selectOption('contains')
       await panel.locator('.rule-value').fill('Preferred')
       const matchesTyped = url => JSON.parse(url.searchParams.get('rules') || '{"rows":[]}').rows.some(
@@ -49,7 +49,7 @@ try {
       await expect(page).toHaveURL(matchesTyped, { timeout: 20000 })
       await expect(page.locator('.library-cover-card')).toHaveCount(2)
       await panel.getByRole('button', { name: 'Add filter', exact: true }).click()
-      await panel.locator('.rule-field').selectOption('creator')
+      await panel.getByRole('option', { name: 'Author', exact: true }).click()
       await panel.locator('.rule-value').fill('Doe')
       const choice = panel.getByRole('option', { name: /^John Preferred \(#\d+\)$/ })
       await expect(choice).toBeVisible()
