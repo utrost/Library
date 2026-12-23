@@ -13,6 +13,7 @@ import { t, n } from '@nextcloud/l10n'
 import AuthorConflicts from './AuthorConflicts.vue'
 import DirectoryBrowser from './DirectoryBrowser.vue'
 import LabelHelp from './LabelHelp.vue'
+import { authorNameFix } from '../author-name-fix.js'
 const openOperation = /^#operation-[a-f0-9]{32}$/.test(location.hash)
 const props = defineProps({ requestToken: { type: String, default: '' }, catalogueUrl: { type: String, required: true }, settingsUrl: { type: String, default: '' } })
 const data = ref(null), busy = ref(false), error = ref(''), notice = ref(''), editing = ref(false)
@@ -63,6 +64,7 @@ const renameSelection = ref(null), savedOperation = ref(null)
 const draftRevision = ref(0)
 const photoFile = ref(null), removePhoto = ref(false)
 const draft = reactive({ display_name: '', sort_name: '', given_name: '', family_name: '', biography: '' })
+const nameFix = computed(() => authorNameFix(draft))
 useUnsavedChanges(() => editing.value && (photoFile.value !== null || removePhoto.value || Object.keys(draft).some(key => draft[key] !== (data.value?.author?.[key] || ''))))
 const initials = computed(() => (data.value?.author?.display_name || '').trim().split(/\s+/u).slice(0, 2).map(part => Array.from(part)[0] || '').join('').toLocaleUpperCase())
 const photoUrl = computed(() => generateUrl('/apps/library/api/authors/{id}/photo', { id: id.value }) + '?v=' + encodeURIComponent(data.value?.author?.photo_key || ''))
@@ -337,6 +339,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', refreshLink
         <input id="author-given" v-model="draft.given_name" maxlength="255" :disabled="busy || !data.canEdit" :aria-describedby="!data.canEdit ? 'author-linking-status' : undefined" />
         <label for="author-family">{{ t('library', 'Family name') }}</label>
         <input id="author-family" v-model="draft.family_name" maxlength="255" :disabled="busy || !data.canEdit" :aria-describedby="!data.canEdit ? 'author-linking-status' : undefined" />
+        <button v-if="data.canEdit && nameFix" type="button" class="button secondary" :disabled="busy" @click="Object.assign(draft, nameFix)">{{ t('library', 'Fix Author') }}</button>
         <label for="author-bio">{{ t('library', 'Biography') }} <LabelHelp :text="t('library', 'Optional plain text, up to 10,000 characters. This profile is private to your account.')" /></label>
         <textarea id="author-bio" v-model="draft.biography" maxlength="10000" rows="5" :disabled="busy"></textarea>
         <label for="author-photo">{{ t('library', 'Author photo') }} <LabelHelp :text="t('library', 'JPEG, PNG or WebP, up to 10 MiB. Saved as a small square portrait; the original upload is discarded.')" /></label>
