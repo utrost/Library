@@ -120,7 +120,7 @@ test('stages book fields and linked names, saves once, and rejects a stale tab @
 
   try {
     await expect(page.locator('.library-full-details-main h2')).toHaveText(['Book details', 'Authors', 'Series'])
-    await expect(page.getByRole('button', { name: 'Save book details' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Save metadata' })).toHaveCount(0)
     await expect(provenance).not.toHaveAttribute('open')
     await page.getByRole('textbox', { name: 'Title', exact: true }).fill(editedTitle)
     await page.getByRole('radio', { name: `Set ${rating} of 5 stars` }).check()
@@ -161,7 +161,7 @@ test('stages book fields and linked names, saves once, and rejects a stale tab @
     await attachCheckpoint(page, testInfo, 'unified-editor-staged', '.library-full-details-main')
 
     const saveResponse = page.waitForResponse(candidate => candidate.request().method() === 'POST' && new URL(candidate.url()).pathname.endsWith(`/apps/library/items/${itemId}`))
-    await page.getByRole('button', { name: 'Save book details' }).click()
+    await page.getByRole('button', { name: 'Save metadata' }).click()
     expect((await saveResponse).status()).toBe(200)
     await expect(page.locator('.library-full-details-feedback')).toContainText('Book details saved')
     expect(updatePosts).toBe(1)
@@ -186,12 +186,12 @@ test('stages book fields and linked names, saves once, and rejects a stale tab @
     await expect(authors.getByRole('link', { name: authorName, exact: true })).toBeVisible()
     await expect(series.getByRole('link', { name: seriesName, exact: true })).toBeVisible()
     await expect(series.getByRole('textbox', { name: 'Part in series' })).toHaveValue('2')
-    await expect(page.getByRole('button', { name: 'Save book details' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Save metadata' })).toHaveCount(0)
     expect(updatePosts, 'Discard must not submit another book update').toBe(1)
 
     await staleTab.getByRole('textbox', { name: 'Title', exact: true }).fill(`Stale edit ${suffix}`)
     const staleResponse = staleTab.waitForResponse(candidate => candidate.request().method() === 'POST' && new URL(candidate.url()).pathname.endsWith(`/apps/library/items/${itemId}`))
-    await staleTab.getByRole('button', { name: 'Save book details' }).click()
+    await staleTab.getByRole('button', { name: 'Save metadata' }).click()
     expect((await staleResponse).status()).toBe(409)
     await expect(staleTab.locator('.library-full-details-error')).toContainText('This publication changed since you opened it')
     expect((await snapshot(page, itemId)).title).toBe(editedTitle)
@@ -224,6 +224,10 @@ test('compact identities wrap, select directly and discard on phones @details @m
   await page.route('**/apps/library/**', async route => {
     const request = route.request(), url = new URL(request.url())
     if (url.pathname.endsWith('/metadata-lookup/last-run')) return route.fulfill({ json: { run: null } })
+    if (request.method() === 'POST' && url.pathname.endsWith('/api/filing/inlinePreview')) {
+      expect(request.postDataJSON().item).toBe(itemId)
+      return route.fulfill({ json: { state: 'ready', source: '/Books/Previous.epub', target: '/Books/Selected authors/Updated.epub', approval: 'a'.repeat(64) } })
+    }
     if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method())) { writes++; return route.abort() }
     if (url.pathname.endsWith(`/items/${itemId}/sidebar`)) {
       const response = await route.fetch()
@@ -347,10 +351,11 @@ test('compact identities wrap, select directly and discard on phones @details @m
   const scrollport = await page.locator('main.app-content').boundingBox()
   expect(bar!.y).toBeGreaterThanOrEqual(scrollport!.y)
   expect(bar!.y + bar!.height).toBeLessThanOrEqual(scrollport!.y + scrollport!.height)
+  await expect(page.getByRole('button', { name: 'Save and refile', exact: true })).toBeEnabled()
   await page.getByRole('button', { name: 'Discard changes', exact: true }).click()
   await expect(authors.getByRole('link')).toHaveText([1, 2, 3].map(id => `${longName} ${id}`))
   await expect(series.getByRole('textbox', { name: 'Part in series' })).toHaveValue('1.0')
-  await expect(page.getByRole('button', { name: 'Save book details', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Save metadata', exact: true })).toHaveCount(0)
   expect(writes).toBe(0)
   await assertFits()
   await attachCheckpoint(page, testInfo, 'compact-identities-long', '.library-identity-panel')

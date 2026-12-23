@@ -1,5 +1,5 @@
 // Own disposable account per browser. Source series values remain imported evidence;
-// the current editor saves a canonical series link and part through Save book details.
+// the current editor saves a canonical series link and part through Save metadata.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
@@ -39,7 +39,7 @@ try {
     await row.getByRole('button', { name: 'Create and choose series', exact: true }).click()
     await row.getByLabel('Part in series', { exact: true }).fill('Volume II')
     const saved = page.waitForResponse(r => new URL(r.url()).pathname.endsWith(`/items/${edited.id}`) && r.request().method() === 'POST')
-    await page.getByRole('button', { name: 'Save book details', exact: true }).click()
+    await page.getByRole('button', { name: 'Save metadata', exact: true }).click()
     assert.equal((await saved).status(), 200)
     await expect(page.getByRole('button', { name: 'Discard changes', exact: true })).toHaveCount(0)
     const refreshed = command('rescan')

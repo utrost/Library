@@ -166,10 +166,28 @@ final class FilingJobs {
         return substr(hash('sha256','filing:'.$run.':'.$item),0,32);
     }
 
-    public function queueInline(string $uid, int $item, array $previous, bool $filenameOnly, string $mode, string $approval, ?string $syncRun=null, ?array $shelfPolicy=null): array {
+    public function queueInline(string $uid, int $item, array $previous, bool $filenameOnly, string $mode, string $approval, ?string $syncRun=null, ?array $shelfPolicy=null, bool $immediate=false): array {
         if (!in_array($mode, ['current-shelf','author-title-year','convention'], true) || !preg_match('/^[a-f0-9]{64}$/D', $approval)) throw new \InvalidArgumentException();
         $job = $this->create($uid, [$item], ['multiple'=>true, 'path'=>'', 'name'=>'', 'previousAuthors'=>$previous,
-            'filenameOnly'=>$filenameOnly,'inlineRename'=>$mode,'approvedPath'=>$approval,'syncRun'=>$syncRun,'shelfPolicy'=>$shelfPolicy]);
+            'filenameOnly'=>$filenameOnly,'inlineRename'=>$mode,'approvedPath'=>$approval,'syncRun'=>$syncRun,'shelfPolicy'=>$shelfPolicy, 'immediate'=>$immediate]);
+        if ($immediate) {
+            $id = $job['id'];
+            try {
+                $this->locked($id, function () use ($uid, $item, $id, $syncRun) {
+                    $job = $this->job($uid, $id);
+                    if ($job['status'] === 'preparing') {
+                        $this->step($uid, $job);
+                        $job = $this->job($uid, $id);
+                    }
+                    if ($job['status'] !== 'moving') return;
+                    if ($syncRun !== null) \OCP\Server::get(FileSyncRuns::class)->advanceForFiling($uid, $syncRun, $item);
+                    $this->step($uid, $job);
+                });
+            } catch (\OCP\Lock\LockedException|\UnderflowException) {
+                // A worker can already own the file or its pending metadata write.
+            }
+            return $this->show($uid, $id);
+        }
         $job = $this->control($uid, $job['id'], 'advance', 0, 1);
         if (($job['rows'][0]['status'] ?? '') === 'ready') $job = $this->control($uid, $job['id'], 'confirm', 0, 1);
         return $job;
@@ -289,6 +307,22 @@ final class FilingJobs {
             return $this->show($uid,$id,$page);
         });
     }
+    private function approveInline(string $uid, string $id, array $dest): void {
+        $row = $this->rows("SELECT item_id,payload FROM *PREFIX*library_filing_rows WHERE job_id=? AND status='ready'", [$id])[0] ?? null;
+        if ($row) {
+            try {
+                $this->approve($uid, $id, $dest, false);
+                return;
+            } catch (\DomainException $error) {
+                // Another move may have claimed this book since preview.
+                $payload = json_decode($row['payload'], true, 32, JSON_THROW_ON_ERROR);
+                $payload['error'] = $error->getMessage();
+                $this->saveRow($id, (int)$row['item_id'], 'blocked', $payload);
+            }
+        }
+        $this->status($id, 'finished');
+    }
+
     private function approve(string $uid, string $id, array $dest, bool $retry, bool $rememberRules=false): void {
         // Approvals for different batches must agree on which one owns the book.
         $key = 'library-filing-approve:' . $uid;
@@ -432,6 +466,7 @@ final class FilingJobs {
                     $this->db->executeStatement("UPDATE *PREFIX*library_filing_rows SET status='collision' WHERE job_id=? AND status='ready' AND stem_key=?",[$id,$r['stem_key']]);
                 }
                 if (!empty($dest['directConvention'])) $this->queueMove($id,$dest);
+                elseif (!empty($dest['immediate'])) $this->approveInline($uid, $id, $dest);
                 else $this->status($id,'review');
             }
             return;

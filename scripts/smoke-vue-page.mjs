@@ -421,7 +421,7 @@ try {
     console.log(`detail_has_comment_form=${Boolean(detailContext.actions?.comment) && bundleHas('commentMessage')}`)
     console.log(`detail_has_comment_return_to_details=${bundleHas('returnTo', 'commentMessage')}`)
     console.log(`detail_has_user_edited_marker=${Boolean(detailContext.metadataStatus?.confidence)}`)
-    console.log(`detail_has_explicit_save_discard=${bundleHas('Save book details', 'Discard changes')}`)
+    console.log(`detail_has_explicit_save_discard=${bundleHas('Save metadata', 'Discard changes')}`)
     console.log(`detail_has_validation_feedback_contract=${bundleHas('library-full-details-error', 'Metadata was not saved')}`)
     console.log(`detail_has_field_provenance=${bundleHas('library-full-details-provenance', 'Scanner candidate')}`)
     console.log(`detail_has_field_reset_form=${Boolean(detailContext.actions?.resetField) && bundleHas('Reset to scanner')}`)
@@ -505,7 +505,7 @@ try {
       detail_url_present: 'detailsUrl' in first && String(first.detailsUrl || '').includes('/apps/library/?details='),
       full_details_surface: modernDetail.status === 200 && modernDetailState?.surface === 'details' && String(modernDetailState?.detailsId) === String(first.id),
       detail_page_http_200: detail.status === 200,
-      detail_edit_csrf_return_contract: detailState?.surface === 'details' && String(detailState?.detailsId) === String(first.id) && !detail.text.includes('library-detail-edit-form--autosave') && bundleHas('Save book details', 'Discard changes', 'requesttoken'),
+      detail_edit_csrf_return_contract: detailState?.surface === 'details' && String(detailState?.detailsId) === String(first.id) && !detail.text.includes('library-detail-edit-form--autosave') && bundleHas('Save metadata', 'Discard changes', 'requesttoken'),
       detail_tag_form: Boolean(detailContext.actions?.tag) && bundleHas('Nextcloud tags', 'nextcloudTagName'),
       detail_comment_form: Boolean(detailContext.actions?.comment) && bundleHas('Nextcloud comments', 'commentMessage'),
       files_url_opens_folder: (String(first.filesUrl || '').includes('?dir=') || String(first.filesUrl || '').includes('&dir=')) && String(first.filesUrl || '').includes('openfile=false') && !String(first.filesUrl || '').includes('openfile=true'),

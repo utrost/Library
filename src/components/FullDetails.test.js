@@ -48,5 +48,5 @@ it.each([
 
   expect(fetch).toHaveBeenCalledWith(item.recordOpenUrl, expect.objectContaining({ method: 'POST' }))
   expect(title.element.value).toBe('An unsaved title')
-  expect(editor.text()).toContain('Save book details')
+  expect(editor.text()).toContain('Save metadata')
 })

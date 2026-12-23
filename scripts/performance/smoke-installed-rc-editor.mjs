@@ -44,7 +44,7 @@ try {
     assert.equal(before.status(), 200)
     const savedBefore = (await before.json()).item
     await title.fill(`${original} — unsaved RC smoke`)
-    const save = page.getByRole('button', { name: 'Save book details' })
+    const save = page.getByRole('button', { name: 'Save metadata' })
     await expect(save).toBeVisible()
     await page.locator('details.library-full-details-file').scrollIntoViewIfNeeded()
     await expect(save).toBeVisible()

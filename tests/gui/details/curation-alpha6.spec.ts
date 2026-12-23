@@ -185,7 +185,7 @@ for (const suffix of ['', ' @mobile']) test('classifications keep raw values and
   await expect(picker.getByRole('status')).toHaveCount(0)
   await expect(picker.getByRole('alert')).toHaveCount(0)
   await picker.getByRole('button', { name: 'Add classification', exact: true }).click()
-  await page.getByRole('button', { name: 'Save book details', exact: true }).click()
+  await page.getByRole('button', { name: 'Save metadata', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Discard changes', exact: true })).toHaveCount(0)
   await expect(picker.getByText(raw, { exact: true })).toBeVisible()
   // Match this run's value precisely; suggestions deliberately return only twelve prefixes.
@@ -220,7 +220,7 @@ for (const suffix of ['', ' @mobile']) test('classifications keep raw values and
   await picker.getByLabel('Notation', { exact: true }).fill('')
   await picker.getByRole('button', { name: `Remove classification: DDC: 823.92 — ${classification}`, exact: true }).click()
   await picker.getByRole('button', { name: `Remove classification: ${raw}`, exact: true }).click()
-  await page.getByRole('button', { name: 'Save book details', exact: true }).click()
+  await page.getByRole('button', { name: 'Save metadata', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Discard changes', exact: true })).toHaveCount(0)
   failures.assertNone()
 })

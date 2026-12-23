@@ -1,4 +1,5 @@
 <script setup>
+import LookupSaveActions from './LookupSaveActions.vue'
 import { isbnFromTitle, filenameCandidate } from '../book-title-review.js'
 import LookupAuthorCredits from './LookupAuthorCredits.vue'
 import ComicVineReference from './ComicVineReference.vue'
@@ -31,9 +32,11 @@ const emit = defineEmits(['stage', 'save', 'close'])
 const provider = ref(props.options.defaultProvider || props.options.providers?.[0] || (props.comicVine?.enabled && props.comicVine.configured ? 'comicvine' : 'openlibrary'))
 const googleSettings = generateUrl('/settings/user/library') + '#library-googlebooks-key'
 const panel = ref(null)
+const comicPanel = ref(null)
 const reviewHeading = ref(null)
 let compareTrigger = null
 function clearComparison() {
+  comicPanel.value?.clearComparison()
   edition.value = null
   selectedFields.value = []
 }
@@ -263,8 +266,7 @@ const portableFields = ['title', 'publisher', 'isbn', 'ggkey', 'language', 'publ
 const selectionCount = computed(() => selectedFields.value.length + Number(!!authorLinks.value))
 const fileOption = computed(() => edition.value?.lookup?.fileEligible
   && selectedFields.value.some(key => portableFields.includes(key.split(':', 1)[0])))
-function approve(destination) {
-  if (busy.value || props.disabled || props.staged || !edition.value?.lookup) return
+const proposal = computed(() => {
   const rows = fields.value.filter(row => selectedFields.value.includes(row.key))
   const selected = Object.fromEntries(rows.filter(row => !row.key.startsWith('isbn:') && !row.key.startsWith('ggkey:')).map(row => [row.key, row.suggested]))
   const isbns = rows.filter(row => row.key.startsWith('isbn:')).map(row => row.suggested)
@@ -272,13 +274,17 @@ function approve(destination) {
   const ggkeys = rows.filter(row => row.key.startsWith('ggkey:')).map(row => row.suggested)
   if (ggkeys.length) selected.ggkey = ggkeys
   const cover = selectedFields.value.includes('cover')
-  if (!rows.length && !cover && !authorLinks.value) return
   const approved = [...new Set(rows.map(row => row.key.startsWith('isbn:') ? 'isbn' : row.key.startsWith('ggkey:') ? 'ggkey' : row.key))]
   if (authorLinks.value) { selected.authorLinks = authorLinks.value; approved.push('authors') }
   if (cover) approved.push('cover')
+  return { selected, approved }
+})
+function approve(destination, refile) {
+  if (busy.value || props.disabled || props.staged || !edition.value?.lookup || !selectionCount.value) return
+  const { selected, approved } = proposal.value
   const approval = { ...edition.value.lookup, fields: approved }
   if (destination) {
-    emit('save', selected, { ...approval, destination }, destination === 'file')
+    emit('save', selected, { ...approval, destination }, destination === 'file', ...(refile ? [refile] : []))
   } else {
     emit('stage', selected, approval)
     selectedFields.value = []
@@ -304,7 +310,7 @@ function approve(destination) {
           <option v-if="comicVine" value="comicvine">{{ t('library', 'Comic Vine') }}</option>
         </select>
       </label>
-      <ComicVineReference v-if="provider === 'comicvine' && comicVine" :item="item" :draft="draft" :options="comicVine" :request-token="requestToken"
+      <ComicVineReference ref="comicPanel" v-if="provider === 'comicvine' && comicVine" :item="item" :draft="draft" :options="comicVine" :request-token="requestToken"
         :disabled="disabled" :staged="staged" :can-save="canSave" :prefer-file="preferFile" :allow-stage="allowStage" @stage="(...args) => emit('stage', ...args)" @save="(...args) => emit('save', ...args)" />
       <template v-else>
         <div v-show="!edition" class="library-lookup-search">
@@ -368,10 +374,8 @@ function approve(destination) {
               <span role="status">{{ n('library', '%n field selected', '%n fields selected', selectionCount) }}</span>
               <button v-if="allowStage" type="button" class="button" :class="canSave ? 'secondary' : 'primary'" :disabled="disabled || staged || !selectionCount" @click="approve()">{{ n('library', 'Add %n field to draft', 'Add %n fields to draft', selectionCount) }}</button>
             </div>
-            <div v-if="canSave" class="library-metadata-lookup-actions">
-              <button type="button" class="button" :class="fileOption && preferFile ? 'secondary' : 'primary'" :disabled="disabled || staged || !selectionCount" @click="approve('catalogue')">{{ fileOption ? t('library', 'Save to catalogue') : t('library', 'Save selected details') }}</button>
-              <button v-if="fileOption" type="button" class="button" :class="preferFile ? 'primary' : 'secondary'" :disabled="disabled || staged" @click="approve('file')">{{ t('library', 'Save and write to file') }}</button>
-            </div>
+            <LookupSaveActions v-if="canSave" :item="item" :fields="proposal.selected" :request-token="requestToken"
+              :disabled="disabled || staged || !selectionCount" :file-option="!!fileOption" :prefer-file="preferFile" @save="approve" />
           </div>
         </div>
       </template>
