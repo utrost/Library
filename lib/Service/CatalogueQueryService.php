@@ -739,7 +739,17 @@ final class CatalogueQueryService {
             ? $this->singleSubjectPageValues($userId, $filters) : null;
         $thinPage = SubjectTopics::filters($filters) !== [] || ($cursor === null && ($offset > 0 || $sort !== 'title'));
         $pageOrder = null;
-        if ($smallSubjectScope !== null) {
+        $indexed = $sort === 'title' ? $this->indexedRuleWindow($userId, $filters, $cursor, $offset, $includeTotal ? $limit : $limit + 1) : null;
+        if ($indexed !== null) {
+            try { $ids = array_map('intval', $indexed->fetchFirstColumn()); }
+            finally { $indexed->closeCursor(); }
+            $hasNext = count($ids) > $limit;
+            $ids = array_slice($ids, 0, $limit);
+            // Keep the normal filtered projection and cursor when hydrating just the visible rows.
+            $qb->andWhere($ids ? $qb->expr()->in('i.id', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)) : '1=0');
+            $thinPage = true;
+            $offset = 0;
+        } elseif ($smallSubjectScope !== null) {
             $ids = $this->subjectPageIds($userId, $smallSubjectScope, $offset, $includeTotal ? $limit : $limit + 1);
             $hasNext = count($ids) > $limit;
             $ids = array_slice($ids, 0, $limit);
@@ -1366,6 +1376,11 @@ final class CatalogueQueryService {
     }
 
     private function countCatalogueItems(string $userId, array $filters): int {
+        $indexed = $this->indexedRuleWindow($userId, $filters);
+        if ($indexed !== null) {
+            try { return (int)$indexed->fetchOne(); }
+            finally { $indexed->closeCursor(); }
+        }
         if ($this->commonCatalogueScope($filters) && $this->db->getDatabaseProvider() === 'mysql') {
             return $this->countCommonCatalogueItems($userId, $filters);
         }

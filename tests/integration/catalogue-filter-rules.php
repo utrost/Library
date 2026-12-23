@@ -59,6 +59,13 @@ $nestedShare = filters('any',
     ['match'=>'all','rows'=>[rule('subject','missing'),rule('title','exact','Private')]]);
 $cases = [
     [$german, ['Crossover']],
+    [filters('all',rule('title','starts','cRo')), ['Crossover']],
+    [filters('all',rule('title','starts','%_!')), []],
+    [filters('any',['match'=>'all','rows'=>[rule('title','contains','SS'),rule('title','notContains','Orbit')]],rule('title','starts','PR')), ['Crossover','Private']],
+    [filters('all',rule('title','contains','R'),rule('subject','missing')), ['Private']],
+    [filters('all',rule('title','notContains','Orbit'),rule('language','exact','de')), ['Crossover']],
+    [filters('all',rule('title','starts','Pr'))+['taggedFileIds'=>[]], []],
+    [filters('any',rule('title','starts','Or'),rule('subject','missing')), ['Orbit','Private']],
     [$nestedShare, ['Crossover','Private']],
     [filters('any',['match'=>'all','rows'=>[]],rule('title','exact','Private')), ['Private']],
     [$missing, ['Crossover','Private']],
@@ -92,6 +99,15 @@ foreach ($cases as [$criteria,$titles]) {
     sort($paged);
     check($paged === $expected,'Page membership differs');
 }
+// Deferred totals and alphabetical keyset navigation use the same visible title membership.
+$titleFilter = filters('all',rule('title','contains','R'));
+$nextPage = ['limit'=>1,'deferTotal'=>true];
+$first = $catalogue->queryCatalogue($owner,$titleFilter,$nextPage,false);
+$second = $catalogue->queryCatalogue($owner,$titleFilter,$nextPage+['cursor'=>$first['nextCursor']],false);
+$third = $catalogue->queryCatalogue($owner,$titleFilter,$nextPage+['cursor'=>$second['nextCursor']],false);
+$back = $catalogue->queryCatalogue($owner,$titleFilter,$nextPage+['cursor'=>$third['previousCursor']],false);
+check(array_column([$first['items'][0],$second['items'][0],$third['items'][0]],'title') === ['Crossover','Orbit','Private'], 'Title cursor skipped or duplicated a book');
+check($first['hasNext'] && !$third['hasNext'] && $back['items'][0]['title']==='Orbit','Title navigation lookahead or previous page changed');
 // Exercise states that the normal metadata editor trims or derives from a file scan.
 $db = Server::get(\OCP\IDBConnection::class);
 $db->beginTransaction();
