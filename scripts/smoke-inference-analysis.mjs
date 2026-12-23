@@ -23,8 +23,9 @@ try {
   const page=await context.newPage(),errors=[];page.setDefaultTimeout(30000);page.on('pageerror',e=>errors.push(e.message))
   const panel=page.locator('.library-inference'),analysis=panel.locator('.library-inference-analysis'),approval=analysis.locator('.library-inference-apply')
   const ready=async()=>{await expect(panel).toHaveAttribute('aria-busy','false');await expect(analysis).toHaveAttribute('aria-busy','false')}
-  const selectRoot=async()=>{await ready();await panel.getByRole('combobox',{name:'Shelf',exact:true}).selectOption(String(state.rootId));await ready()}
+  const selectRoot=async()=>{await ready();await panel.getByRole('combobox',{name:'Shelf',exact:true}).selectOption(String(state.rootId));await ready();await panel.locator('details > summary').filter({hasText:'Whole-folder analysis'}).click()}
   await page.goto(`${upstream}/apps/library/?infer=1`);await selectRoot()
+  await panel.locator('.library-inference-configuration > summary').click();await panel.locator('.library-inference-customize > summary').click()
   await panel.getByRole('combobox',{name:'Rule editor',exact:true}).selectOption('pattern')
   await panel.getByRole('textbox',{name:'Advanced pattern',exact:true}).fill('%folders%/%seriesNumber%_%title%.%extension%')
   const start=async()=>{const pending=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/inference/analyses')&&r.request().method()==='POST');await analysis.getByRole('button',{name:'Analyse whole folder',exact:true}).click();const response=await pending;assert.equal(response.status(),200);return response.json()}

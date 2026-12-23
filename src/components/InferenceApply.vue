@@ -10,8 +10,8 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { t } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
 import LabelHelp from './LabelHelp.vue'
-const props = defineProps({ results: { type: Array, required: true }, labels: { type: Object, required: true }, context: { type: String, default: '' }, requestToken: { type: String, default: '' }, disabled: Boolean, wholeFolder:Boolean, compact:Boolean, externalSelection: { type: Array, default: null } })
-const emit = defineEmits(['changed', 'failed'])
+const props = defineProps({ results: { type: Array, required: true }, labels: { type: Object, required: true }, context: { type: String, default: '' }, requestToken: { type: String, default: '' }, disabled: Boolean, wholeFolder:Boolean, compact:Boolean, previewFields: Boolean, externalSelection: { type: Array, default: null } })
+const emit = defineEmits(['changed', 'failed', 'selection', 'choose-pattern'])
 const selected = ref([]), plan = ref(null), history = ref([]), busy = ref(false), error = ref(''), message = ref(''), confirmation = ref('')
 const lastReceipt = ref(null)
 const supported = new Set(['printedIssue','publicationDate','coverDateEnd','coverDateLabel','author', 'title', 'subtitle', 'series', 'seriesNumber', 'genre', 'language', 'publisher', 'subject', 'year', 'isbn'])
@@ -23,7 +23,11 @@ let generation = 0
 watch(() => JSON.stringify([props.results, props.context]), () => { selected.value = props.externalSelection === null ? [] : [...props.externalSelection]; plan.value = null; confirmation.value = ''; generation++ })
 watch(() => props.externalSelection, value => { if (value !== null) selected.value = [...value] }, { immediate: true, deep: true })
 watch(() => JSON.stringify(selected.value), () => { if (plan.value?.status === 'prepared') plan.value = null; confirmation.value = ''; generation++ })
-function selectEmpty() { selected.value = candidates.value.flatMap(item => item.changes.filter(change => change.status === 'ready').map(change => key(item, change))) }
+function setSelection(keys) {
+  selected.value = keys
+  if (props.previewFields) emit('selection', keys)
+}
+function selectEmpty() { setSelection(candidates.value.flatMap(item => item.changes.filter(change => change.status === 'ready').map(change => key(item, change)))) }
 async function api(path = '', body) {
   const response = await fetch(generateUrl(`/apps/library/api/inference/batches${path}`), { credentials: 'same-origin', cache: 'no-store', method: body === undefined ? 'GET' : 'POST', headers: { 'Content-Type': 'application/json', requesttoken: props.requestToken }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
   const data = await response.json()
@@ -56,6 +60,15 @@ async function refreshHistory() {
 }
 async function run(action) { busy.value = true; error.value = ''; message.value = ''; try { return await action() } catch(e) { error.value = e.message; emit('failed', error.value); return null } finally { busy.value = false } }
 function reloadSample() { plan.value = null; error.value = ''; confirmation.value = ''; emit('changed', 'reload') }
+async function reviewSelected() {
+  if (busy.value || props.disabled || !chosen.value.length) return
+  const current = generation
+  await run(async () => {
+    const prepared = await api('', { proposals: chosen.value, context: props.context })
+    if (current === generation) plan.value = prepared
+    await refreshHistory()
+  })
+}
 async function applySelected() {
   if (busy.value || props.disabled || !chosen.value.length) return
   const current = generation
@@ -99,13 +112,31 @@ onMounted(() => run(refreshHistory))
 <template>
   <section v-show="!compact || selected.length || plan || lastReceipt || history.length || historyError || busy || error || message" class="library-inference-apply" :aria-label="compact && !selected.length && !plan ? t('library', 'Recent metadata batches') : t('library', 'Review and apply metadata')" :aria-busy="busy ? 'true' : 'false'">
     <FileWriteMode v-model="fileMode" :disabled="busy" />
-    <h2 v-if="!compact || selected.length || plan"><LabelHelp :text="wholeFolder ? t('library','Choose fields from this page only. Existing values require individual selection. Apply and Undo operate on this reviewed batch of at most 40 books.') : t('library', 'Choose fields from this sample only. Replacements require individual selection. Authors are stored in their preview order, with exact duplicates removed.')">{{ t('library', 'Review and apply metadata') }}</LabelHelp></h2>
+    <h2 v-if="!previewFields && (!compact || selected.length || plan)"><LabelHelp :text="wholeFolder ? t('library','Choose fields from this page only. Existing values require individual selection. Apply and Undo operate on this reviewed batch of at most 40 books.') : t('library', 'Choose fields from this sample only. Replacements require individual selection. Authors are stored in their preview order, with exact duplicates removed.')">{{ t('library', 'Review and apply metadata') }}</LabelHelp></h2>
     <OperationStatus v-if="!compact || selected.length || plan || busy || error || message" :loading="busy" :error="error" :message="message" @retry="reloadSample" /><button v-if="plan?.blocked" class="button secondary" :disabled="busy" @click="reloadSample">{{ t('library', 'Load sample') }}</button>
     <p v-if="compact && selected.length" role="status">{{ t('library', '{count} fields selected for review.', { count: selected.length }) }}</p>
     <div v-if="compact && selected.length" class="library-inference-presets"><button class="button primary" :disabled="busy || disabled || !chosen.length || plan?.status === 'prepared'" @click="applySelected">{{ t('library', 'Apply') }} ({{ selected.length }})</button></div>
-    <fieldset v-else-if="!compact" :disabled="busy || disabled" class="library-inference-approval-fields">
-      <div class="library-inference-presets"><button class="button secondary" :disabled="!candidates.length" @click="selectEmpty">{{ t('library', 'Select empty fields') }}</button><button class="button secondary" :disabled="!selected.length" @click="selected = []">{{ t('library', 'Clear selection') }}</button><button class="button primary" :disabled="!chosen.length || plan?.status === 'prepared'" @click="applySelected">{{ t('library', 'Apply') }} ({{ selected.length }})</button></div>
-      <div class="library-inference-approval-candidates" :class="{ 'library-inference-approval-scroll': candidates.length > 8 }" role="region" tabindex="0" :aria-label="t('library','Select metadata fields')"><details v-for="item in candidates" :key="item.id" class="library-inference-result">
+    <fieldset v-else-if="!compact && (!previewFields || plan?.status !== 'prepared')" :disabled="busy || disabled" class="library-inference-approval-fields">
+      <div class="library-inference-presets"><button class="button secondary" :disabled="!candidates.some(item => item.changes.some(change => change.status === 'ready'))" @click="selectEmpty">{{ t('library', 'Select empty fields') }}</button><button class="button secondary" :disabled="!selected.length" @click="setSelection([])">{{ t('library', 'Clear selection') }}</button><button class="button primary" :disabled="!chosen.length || plan?.status === 'prepared'" @click="previewFields ? reviewSelected() : applySelected()">{{ previewFields ? t('library', 'Review selected changes') : t('library', 'Apply') }} ({{ selected.length }})</button></div>
+      <div v-if="previewFields" class="library-inference-table-scroll">
+        <table class="library-inference-preview">
+          <thead><tr><th scope="col">{{ t('library', 'File') }}</th><th scope="col">{{ t('library', 'Proposed fields') }}</th></tr></thead>
+          <tbody><tr v-for="item in results" :key="item.id">
+            <th scope="row"><bdi>{{ item.path }}</bdi></th>
+            <td>
+              <button v-if="!item.changes.length" type="button" class="button secondary" @click="emit('choose-pattern', item.id)">{{ t('library', 'Choose a pattern') }}</button>
+              <small v-if="item.ambiguous">{{ t('library', 'Several patterns match; choose one.') }}</small>
+              <small v-if="item.status === 'unchanged'">{{ t('library', 'No changes') }}</small>
+              <label v-for="change in reviewOrder(item.changes).filter(field => field.status !== 'unchanged')" :key="change.field" class="library-inference-checkbox">
+                <input type="checkbox" :checked="selected.includes(key(item, change))" :aria-label="`${labels[change.field]}: ${change.value} · ${item.path}`"
+                  @change="setSelection($event.target.checked ? [...selected, key(item, change)] : selected.filter(k => k !== key(item, change)))">
+                <span><strong>{{ labels[change.field] }}</strong> · <bdi>{{ change.value }}</bdi><small v-if="change.status === 'conflict'">{{ t('library', 'Before') }}: <bdi>{{ change.before }}</bdi></small></span>
+              </label>
+            </td>
+          </tr></tbody>
+        </table>
+      </div>
+      <div v-else class="library-inference-approval-candidates" :class="{ 'library-inference-approval-scroll': candidates.length > 8 }" role="region" tabindex="0" :aria-label="t('library','Select metadata fields')"><details v-for="item in candidates" :key="item.id" class="library-inference-result">
         <summary>{{ item.path }}</summary>
         <label v-for="change in reviewOrder(item.changes)" :key="change.field" class="library-inference-approval-field"><input v-model="selected" type="checkbox" :value="key(item, change)" :aria-label="`${labels[change.field]}: ${item.path}`"><span><strong>{{ labels[change.field] }}</strong><FieldChange :before="change.before" :after="change.value" /></span></label>
       </details></div>
@@ -127,6 +158,9 @@ onMounted(() => run(refreshHistory))
   </section>
 </template>
 <style>
+.library-inference-preview th, .library-inference-preview td { vertical-align: top; }
+.library-inference-preview th { width: 40%; }
+.library-inference-preview label { margin-block: 4px; }
 .library-inference-approval-fields { border: 0; margin: 0; padding: 0; min-width: 0; }
 .library-inference .library-inference-approval-field { display: flex; align-items: start; gap: 12px; margin: 12px 0; padding: 10px; border: 1px solid var(--color-border); border-radius: 8px; }
 .library-inference-approval-field > span { min-width: 0; overflow-wrap: anywhere; }
