@@ -2548,7 +2548,6 @@ OC.L10N.register(
         "Enter a valid file size.": "أدخل حجم ملف صالحًا.",
         "Enter a value for this filter.": "أدخل قيمة لعامل التصفية هذا.",
         "Enter at least {count} characters for suggestions, or apply the typed value.": "أدخل {count} أحرف على الأقل لعرض الاقتراحات، أو طبّق القيمة التي أدخلتها.",
-        "Find a field": "البحث عن حقل",
         "From": "من",
         "Greater than": "أكبر من",
         "Is blank": "فارغ",

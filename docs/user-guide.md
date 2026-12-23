@@ -932,7 +932,7 @@ Choose **Everywhere**, **Title**, or **Author** next to **Search books**. **Titl
 
 ### Build a catalogue filter
 
-Choose **Add filter** in the catalogue sidebar, or open **Filters** on a phone. Choose a field and an operator. Type a value and press Enter or **Apply filter**. A short author name such as `Li` works with **Is exactly**. Author suggestions show directory identities when available. Choose the intended identity if two authors have the same name.
+Choose **Add filter** in the catalogue sidebar, or open **Filters** on a phone. Open **Field** to browse the available fields or type to narrow the list. Use the arrow keys and Enter to choose a field, then set the operator. Type a value and press Enter or **Apply filter**. A short author name such as `Li` works with **Is exactly**. Author suggestions show directory identities when available. Choose the intended identity if two authors have the same name.
 
 **Match all** requires every row to match. For example, combine Subject **Starts with** `(BIC` and Language **Is exactly** `en`. **Match any** requires one row to match. To find books with incomplete metadata, add **Is blank** for Author, Publication year and Subject, then select **Match any**. Choose **Save this search** to reuse the rules as records change.
 
