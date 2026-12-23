@@ -2727,22 +2727,28 @@ final class CatalogueQueryService {
 
     private function singleSubjectQuery(string $uid, array $subjects, string $projection, string $order): \OCP\DB\IResult {
         $slots = implode(',', array_fill(0, count($subjects), '?'));
+        $visibleBooks = $this->mysqlSubjectBookJoins('matches');
         // Materialize unique topic IDs before the title sort. On MariaDB the
         // ordinary semijoin can choose a scan through the entire title index.
         return $this->db->executeQuery(
             "SELECT {$projection} FROM (
-                SELECT DISTINCT topic.item_id FROM *PREFIX*library_item_facets topic FORCE INDEX (library_facets_lookup)
+                SELECT DISTINCT topic.item_id, topic.user_id FROM *PREFIX*library_item_facets topic FORCE INDEX (library_facets_lookup)
                 WHERE topic.user_id=? AND topic.facet_type=? AND topic.normalized_value IN ({$slots})
             ) matches
-            STRAIGHT_JOIN *PREFIX*library_items i FORCE INDEX (lib_catalogue_topic_page)
-                ON i.id=matches.item_id AND i.user_id=? AND i.marked_for_deletion_at IS NULL
-            STRAIGHT_JOIN *PREFIX*library_files f FORCE INDEX (lib_catalogue_count_files)
-                ON f.id=i.library_file_id AND f.user_id=i.user_id
-            STRAIGHT_JOIN *PREFIX*library_roots r ON r.id=f.root_id
-            WHERE f.scan_status NOT IN (?, ?)
+            $visibleBooks
+            WHERE f.scan_status NOT IN ('sidecar', 'missing')
             {$order}",
-            [$uid, 'subject', ...$subjects, $uid, 'sidecar', 'missing'],
+            [$uid, 'subject', ...$subjects],
         );
+    }
+
+    /** Follow facet membership through the default owned catalogue joins. */
+    private function mysqlSubjectBookJoins(string $membership): string {
+        return "STRAIGHT_JOIN *PREFIX*library_items i FORCE INDEX (lib_catalogue_topic_page)
+                ON i.id = $membership.item_id AND i.user_id = $membership.user_id AND i.marked_for_deletion_at IS NULL
+            STRAIGHT_JOIN *PREFIX*library_files f FORCE INDEX (lib_catalogue_count_files)
+                ON f.id = i.library_file_id AND f.user_id = i.user_id
+            STRAIGHT_JOIN *PREFIX*library_roots r ON r.id = f.root_id";
     }
 
     private function subjectMembership(IQueryBuilder $query, string $uid, array $values) {
@@ -2776,68 +2782,44 @@ final class CatalogueQueryService {
 
     /** Count visible books in bounded windows of distinct subject keys. */
     private function mysqlGlobalSubjectDirectory(string $uid, ?string $pattern, int $offset): array {
-        $visible = $this->catalogueFilteredQueryBuilder($uid, []);
-        $visible->select('i.id')->andWhere('i.id = book_subject.item_id')->setMaxResults(1);
-        // Keep the normal catalogue visibility rules and use covering indexes for these lookups.
-        $visibleSql = strtr($visible->getSQL(), [
-            '*PREFIX*library_items i' => '*PREFIX*library_items i FORCE INDEX (lib_catalogue_topic_page)',
-            '*PREFIX*library_files f' => '*PREFIX*library_files f FORCE INDEX (lib_catalogue_count_files)',
-        ]);
-        $user = $visible->createNamedParameter($uid);
-        $type = $visible->createNamedParameter('subject');
-        $search = $pattern === null ? '' : ' AND normalized_value LIKE '
-            . $visible->createNamedParameter($pattern) . " ESCAPE '!'";
-        $params = $visible->getParameters();
-        $types = $visible->getParameterTypes();
+        $visibleBooks = $this->mysqlSubjectBookJoins('book_subject');
         $batch = 48;
         $after = null;
         $skip = $offset;
         $subjects = [];
 
         do {
-            $queryParams = $params;
-            $range = '';
-            if ($after !== null) {
-                $range = ' AND normalized_value > :afterKey';
-                $queryParams['afterKey'] = $after;
-            }
-            // Grouping on the whole index prefix lets MariaDB jump over duplicate keys,
-            // including when the search pattern starts with a wildcard.
-            $result = $this->db->executeQuery("SELECT candidate.normalized_value,
+            // Discover keys independently so the index can skip past duplicate subjects
+            // before the database starts checking book visibility.
+            $keys = $this->mysqlSubjectKeyWindow($uid, $pattern, $after, $batch);
+            if ($keys === []) break;
+            // The facet index has one row per item and normalized subject.
+            $result = $this->db->executeQuery("SELECT book_subject.normalized_value,
                 MIN(book_subject.facet_value) AS label,
                 HEX(WEIGHT_STRING(MIN(book_subject.facet_value))) AS label_order,
-                COUNT(DISTINCT book_subject.item_id) AS book_count
-                FROM (
-                    SELECT user_id, facet_type, normalized_value
-                    FROM *PREFIX*library_item_facets FORCE INDEX (library_facets_lookup)
-                    WHERE user_id = $user AND facet_type = $type" . $search . $range . "
-                    GROUP BY user_id, facet_type, normalized_value
-                    ORDER BY user_id, facet_type, normalized_value
-                    LIMIT $batch
-                ) candidate
-                LEFT JOIN *PREFIX*library_item_facets book_subject FORCE INDEX (library_facets_lookup)
-                    ON book_subject.user_id = candidate.user_id
-                        AND book_subject.facet_type = candidate.facet_type
-                        AND book_subject.normalized_value = candidate.normalized_value
-                        AND ($visibleSql) IS NOT NULL
-                GROUP BY candidate.normalized_value
-                ORDER BY candidate.normalized_value", $queryParams, $types);
+                COUNT(*) AS book_count
+                FROM *PREFIX*library_item_facets book_subject FORCE INDEX (library_facets_lookup)
+                $visibleBooks
+                WHERE book_subject.user_id = :owner AND book_subject.facet_type = 'subject'
+                    AND book_subject.normalized_value IN (:subjectKeys)
+                    AND f.scan_status NOT IN ('sidecar', 'missing')
+                GROUP BY book_subject.normalized_value
+                ORDER BY book_subject.normalized_value",
+                ['owner' => $uid, 'subjectKeys' => $keys], ['subjectKeys' => IQueryBuilder::PARAM_STR_ARRAY]);
             try {
-                $rows = $result->fetchAllAssociative();
+                while (($row = $result->fetchAssociative()) !== false) {
+                    if ($skip > 0) {
+                        --$skip;
+                        continue;
+                    }
+                    $subjects[] = $row;
+                    if (count($subjects) === 41) break;
+                }
             } finally {
                 $result->closeCursor();
             }
-            foreach ($rows as $row) {
-                $after = $row['normalized_value'];
-                if ((int)$row['book_count'] === 0) continue;
-                if ($skip > 0) {
-                    --$skip;
-                    continue;
-                }
-                $subjects[] = $row;
-                if (count($subjects) === 41) break 2;
-            }
-        } while (count($rows) === $batch);
+            $after = $keys[count($keys) - 1];
+        } while (count($subjects) < 41 && count($keys) === $batch);
 
         $page = array_slice($subjects, 0, 40);
         usort($page, static fn(array $a, array $b): int => strcmp($a['label_order'], $b['label_order']));
@@ -2848,6 +2830,33 @@ final class CatalogueQueryService {
             'nextOffset' => count($subjects) > 40 ? $offset + 40 : null,
             'order' => 'name',
         ];
+    }
+
+    private function mysqlSubjectKeyWindow(string $uid, ?string $pattern, ?string $after, int $limit): array {
+        $params = [$uid, 'subject'];
+        $range = '';
+        if ($after !== null) {
+            $range = ' AND normalized_value > ?';
+            $params[] = $after;
+        }
+        $keysSql = 'SELECT normalized_value
+            FROM *PREFIX*library_item_facets FORCE INDEX (library_facets_lookup)
+            WHERE user_id = ? AND facet_type = ?' . $range . '
+            GROUP BY user_id, facet_type, normalized_value';
+        if ($pattern !== null) {
+            // LIMIT keeps the wildcard predicate outside the grouped vocabulary,
+            // so MariaDB can skip duplicate facet rows before checking the term.
+            $keysSql = "SELECT normalized_value FROM ($keysSql LIMIT 18446744073709551615) subject_vocabulary
+                WHERE normalized_value LIKE ? ESCAPE '!'";
+            $params[] = $pattern;
+        }
+        $order = $pattern === null ? 'user_id, facet_type, normalized_value' : 'normalized_value';
+        $result = $this->db->executeQuery($keysSql . " ORDER BY $order LIMIT $limit", $params);
+        try {
+            return $result->fetchFirstColumn();
+        } finally {
+            $result->closeCursor();
+        }
     }
 
     /** Aggregate only the current catalogue scope. Aliases collapse before distinct-book counting. */
