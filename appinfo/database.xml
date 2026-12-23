@@ -524,6 +524,7 @@
                 <notnull>true</notnull>
                 <default>false</default>
             </field>
+            <field><name>quality_scanner</name><type>boolean</type><default>false</default><notnull>true</notnull></field>
             <field>
                 <name>title_from_filename</name>
                 <type>boolean</type>
@@ -2064,4 +2065,19 @@
         <index><name>lib_edition_pk</name><primary>true</primary><unique>true</unique><field><name>id</name></field></index>
         <index><name>lib_editions_owner</name><field><name>user_id</name></field><field><name>id</name></field></index>
     </declaration></table>
+    <table>
+        <name>*dbprefix*library_quality_filing</name>
+        <declaration>
+            <field><name>item_id</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>user_id</name><type>string</type><length>64</length><notnull>true</notnull></field>
+            <field><name>root_id</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>file_id</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>rule_generation</name><type>bigint</type><notnull>true</notnull></field>
+            <field><name>source_path</name><type>text</type><notnull>true</notnull></field>
+            <field><name>target_path</name><type>text</type><notnull>true</notnull></field>
+            <field><name>context</name><type>text</type><notnull>true</notnull></field>
+            <index><name>lib_quality_filing_pk</name><primary>true</primary><unique>true</unique><field><name>item_id</name></field></index>
+            <index><name>lib_quality_filing_root</name><field><name>user_id</name></field><field><name>root_id</name></field></index>
+        </declaration>
+    </table>
 </database>

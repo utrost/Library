@@ -155,6 +155,7 @@ field_sources records per-field provenance, field_values records candidate evide
 | `needs_metadata` | boolean | yes | `false` |
 | `cover_review` | boolean | yes | `false` |
 | `no_publication` | boolean | yes | `false` |
+| `quality_scanner` | boolean | yes | `false` |
 | `title_from_filename` | boolean | yes | `false` |
 | `no_description` | boolean | yes | `false` |
 | `weak_metadata` | boolean | yes | `false` |
@@ -1772,3 +1773,23 @@ For position adapters, payload holds events with file revision, native locator a
 | --- | --- | --- |
 | Primary | `primary` | `user_id`, `item_id`, `adapter` |
 | Index | `lib_read_recent` | `user_id`, `updated_at`, `item_id` |
+
+### library_quality_filing
+
+Confirmed differences between current and proposed paths. The review rechecks the file identity and filing convention before moving a book.
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `item_id` | bigint | yes | — |
+| `user_id` | string(64) | yes | — |
+| `root_id` | bigint | yes | — |
+| `file_id` | bigint | yes | — |
+| `rule_generation` | bigint | yes | — |
+| `source_path` | text | yes | — |
+| `target_path` | text | yes | — |
+| `context` | text | yes | — |
+
+| Key | Name | Columns |
+| --- | --- | --- |
+| Primary | `lib_quality_filing_pk` | `item_id` |
+| Index | `lib_quality_filing_root` | `user_id`, `root_id` |

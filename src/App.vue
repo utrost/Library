@@ -35,6 +35,7 @@ import NcContent from '@nextcloud/vue/components/NcContent'
 import MetadataBatchLookup from './components/MetadataBatchLookup.vue'
 import QuickViewLookup from './components/QuickViewLookup.vue'
 import SearchableCopyLink from './components/SearchableCopyLink.vue'
+import MetadataQuality from './components/MetadataQuality.vue'
 import OcrWorkbench from './components/OcrWorkbench.vue'
 import CatalogueFilterBuilder from './components/CatalogueFilterBuilder.vue'
 import { catalogueRules, ruleParams, removeRuleAt, fields as ruleFields, labels as ruleLabels, choices as fixedRuleChoices } from './catalogue-rules.js'
@@ -67,7 +68,7 @@ function openMoves(job = '') {
 function closeOcr() {
   ocrOpen.value = false
   finishCatalogueAction()
-  if (!isShelves.value) void submitFiltersAjax(null, { params: navigation.currentParams(), historyMode: 'none' })
+  if (!isQuality.value && !isShelves.value) void submitFiltersAjax(null, { params: navigation.currentParams(), historyMode: 'none' })
 }
 const reviewedFiling = ref([])
 function openReviewedFiling(rows) { reviewedFiling.value = rows; filingOpen.value = true }
@@ -136,7 +137,7 @@ function closeCuration() {
   if (batchLookupChanged) {
     batchLookupChanged = false
     invalidateCatalogueTotals()
-    if (!fromSubjects) void submitFiltersAjax(null, { params: navigation.currentParams(), historyMode: 'none' })
+    if (!fromSubjects && !isQuality.value) void submitFiltersAjax(null, { params: navigation.currentParams(), historyMode: 'none' })
   }
 }
 function returningToIncoming() { return new URLSearchParams(window.location.search).get('curation') === '1' }
@@ -157,12 +158,20 @@ function closeBatchLookup() {
     return
   }
   if (catalogueState.surface === 'workbench') { window.location.reload(); return }
+  if (isQuality.value) { batchLookupChanged = false; return }
   if (!batchLookupChanged) return
   batchLookupChanged = false
   invalidateCatalogueTotals()
   if (isLists.value) return // Remounting the list reloads its books.
   if (isHome.value || isStatistics.value || isShelves.value) { window.location.reload(); return }
   void submitFiltersAjax(null, { params: new URLSearchParams(window.location.search), historyMode: 'none' })
+}
+function openQualityAction(kind, ids) {
+  if (!isQuality.value || !ids.length) return
+  actionScope.value = { ids, filters: {}, chips: [], count: ids.length, kind: 'selected' }
+  if (kind === 'ocr') { shelfOcr.value = false; ocrOpen.value = true }
+  if (kind === 'lookup') { lookupShelf.value = ''; lookupShelfRoot.value = 0; batchLookupOpen.value = true }
+  if (kind === 'subjects') { bulkSubjectScope.value = ''; curationOpen.value = true }
 }
 function openShelfAction(action, shelf, trigger) {
   actionScope.value = { shelf: shelf.label || shelf.path, shelfRootId: shelf.rootId, ids: [], filters: { ocrRootId: shelf.rootId }, chips: [] }
@@ -474,6 +483,7 @@ const reviewActive = computed(() => Object.entries(reviewFilterValues).some(([ke
 const reviewCount = computed(() => reviewQueueDefinitions.reduce((total, queue) => total + Number(smartViewCounts.value[queue.countKey] || 0), 0))
 const continueOnly = new URLSearchParams(location.search).get('continue') === '1'
 const statisticsUrl = computed(() => `${catalogueRootUrl.value}?statistics=1`)
+const isQuality = computed(() => catalogueState.surface === 'quality')
 const isStatistics = computed(() => catalogueState.surface === 'statistics')
 const isHome = computed(() => catalogueState.surface === 'home')
 const isShelves = computed(() => catalogueState.surface === 'shelves')
@@ -514,7 +524,7 @@ async function refreshPersonalListNavigation() {
   try { personalListNavigation.value = (await listRequest()).lists } catch { /* Lists page provides retry and errors. */ }
 }
 onMounted(refreshPersonalListNavigation)
-const allPublicationsActive = computed(() => !isAuthors.value && !isSeries.value && !isSubjects.value && !isDuplicates.value && !isInference.value && !isLists.value && !isDetails.value && !isHome.value && !isStatistics.value && !isShelves.value && !reviewActive.value && !activeFilters.statistic && !activeFilters.starred && !activeFilters.genreId && activeFilters.recentlyOpened !== '1' && !activeFilters.shelf && !activeFilters.share)
+const allPublicationsActive = computed(() => !isAuthors.value && !isSeries.value && !isSubjects.value && !isDuplicates.value && !isInference.value && !isLists.value && !isDetails.value && !isHome.value && !isStatistics.value && !isQuality.value && !isShelves.value && !reviewActive.value && !activeFilters.statistic && !activeFilters.starred && !activeFilters.genreId && activeFilters.recentlyOpened !== '1' && !activeFilters.shelf && !activeFilters.share)
 const collectionsExpanded = ref(window.location.hash === '#library-collections')
 function openCollectionsFromHash() { if (window.location.hash === '#library-collections') collectionsExpanded.value = true }
 onMounted(() => window.addEventListener('hashchange', openCollectionsFromHash))
@@ -2718,12 +2728,13 @@ async function toggleStar(item, event) {
           <NcAppNavigationItem :active="showSavedSearches" :href="savedSearchesUrl" :name="t('library', 'Saved searches')"><template #icon><NavigationIcon name="collections" /></template></NcAppNavigationItem>
           <NcAppNavigationItem v-for="list in personalListNavigation" :key="`personal-list-${list.id}`" class="library-navigation-personal-list" :href="`${listsUrl}&listId=${list.id}`" :name="list.name"><template #icon><NavigationIcon name="lists" /></template></NcAppNavigationItem>
           <li v-if="canManageCatalogue" class="library-navigation-tools">
-            <details :open="filingHistory || curationOpen || batchLookupOpen || isInference || reviewActive || isDuplicates">
+            <details :open="filingHistory || curationOpen || batchLookupOpen || isInference || reviewActive || isQuality || isDuplicates">
               <summary><NavigationIcon name="chevron" class="library-navigation-disclosure-icon" /><span>{{ t('library', 'Review and cleanup') }}</span><span v-if="reviewCount > 0" class="library-navigation-tools-count">{{ reviewCount }}</span></summary>
               <nav :aria-label="t('library', 'Review and cleanup')">
                 <a id="library-moves-navigation" :href="catalogueRootUrl + '?moves=1'" :aria-current="filingHistory ? 'page' : undefined" @click.prevent="openMoves()"><NavigationIcon name="review" /><span>{{ t('library', 'Moves') }}</span></a>
                 <a :href="`${catalogueRootUrl}?curation=1`" :aria-current="curationOpen ? 'page' : undefined"><NavigationIcon name="review" /><span>{{ t('library', 'Organise books') }}</span></a>
                 <a :href="`${catalogueRootUrl}?metadataLookup=1`" :aria-current="batchLookupOpen ? 'page' : undefined"><NavigationIcon name="review" /><span>{{ t('library', 'Book detail lookups') }}</span></a>
+                <a :href="catalogueRootUrl+'?quality=1'" :aria-current="isQuality ? 'page' : undefined"><NavigationIcon name="review" /><span>{{ t('library','Metadata quality') }}</span></a>
                 <a :href="reviewUrl" :aria-current="reviewActive ? 'page' : undefined"><NavigationIcon name="review" /><span>{{ t('library', 'Books needing review') }}</span></a>
                 <a :href="`${catalogueRootUrl}?infer=1`" :aria-current="isInference ? 'page' : undefined"><NavigationIcon name="infer" /><span>{{ t('library', 'Extract metadata') }}</span></a>
                 <a :href="`${catalogueRootUrl}?duplicates=1`" :aria-current="isDuplicates ? 'page' : undefined"><NavigationIcon name="duplicates" /><span>{{ t('library', 'Possible duplicates') }}</span></a>
@@ -2735,7 +2746,7 @@ async function toggleStar(item, event) {
         </NcAppNavigationList>
       </template>
       <template #footer>
-        <section v-if="!curationOpen && !batchLookupOpen && !isAuthors && !isSeries && !isSubjects && !isLists && !isInference && !isDuplicates && !isDetails && !isHome && !isStatistics && !isShelves && !reviewActive" class="library-sidebar-filter-section" aria-labelledby="library-sidebar-filters-heading">
+        <section v-if="!curationOpen && !batchLookupOpen && !isAuthors && !isSeries && !isSubjects && !isLists && !isInference && !isDuplicates && !isDetails && !isHome && !isStatistics && !isQuality && !isShelves && !reviewActive" class="library-sidebar-filter-section" aria-labelledby="library-sidebar-filters-heading">
           <h2 id="library-sidebar-filters-heading">{{ t('library', 'Filters') }}</h2>
           <form method="get" class="library-filter-bar library-sidebar-filters" :aria-label="t('library', 'Catalogue search and filters')" @submit.prevent>
             <CatalogueFilterBuilder :group="editableRules" :choices="ruleChoices" :suggest="suggestRule" :scope="ruleScope" @apply="applyRuleGroup" />
@@ -2814,6 +2825,7 @@ async function toggleStar(item, event) {
   <section v-if="reviewActive" class="library-panel library-review-destination" aria-labelledby="library-review-heading">
     <header class="library-review-header">
       <p class="library-muted library-catalogue-eyebrow">{{ t('library', 'Review and cleanup') }}</p>
+      <a :href="catalogueRootUrl+'?quality=1'">{{ t('library','Metadata quality') }}</a>
       <h2 id="library-review-heading">{{ activeFilters.markedForDeletion === '1' ? t('library', 'To delete') : t('library', 'Books needing review') }}</h2>
       <LabelHelp :text="activeFilters.markedForDeletion === '1' ? t('library', 'These books are hidden from ordinary browsing. Their files remain in Nextcloud Files. Open a book to undo the mark or delete its file if permitted.') : t('library', 'Work through catalogue items that need a metadata decision. Source files remain in Nextcloud Files.')">{{ t('library', 'About this queue') }}</LabelHelp>
     </header>
@@ -2867,6 +2879,7 @@ async function toggleStar(item, event) {
     </div>
     <nav v-if="items.length > 0" class="library-pagination" :aria-label="t('library', 'Review pagination')"><a v-if="pagination.previousUrl" :href="pagination.previousUrl">{{ t('library', 'Previous') }}</a><span v-else class="library-muted">{{ t('library', 'Previous') }}</span><span>{{ t('library', 'Page') }} {{ pagination.page }}<span v-if="pagination.visible > 0"> · {{ pagination.from }}–{{ pagination.to }}</span></span><a v-if="pagination.nextUrl" :href="pagination.nextUrl">{{ t('library', 'Next') }}</a><span v-else class="library-muted">{{ t('library', 'Next') }}</span></nav>
   </section>
+  <MetadataQuality v-else-if="isQuality" :catalogue-url="catalogueRootUrl" :request-token="requestToken" @action="openQualityAction" />
   <LibraryStatistics v-else-if="isStatistics" :catalogue-url="catalogueRootUrl" :home-url="homeUrl" />
   <main v-else-if="isHome" id="library-home" class="library-panel library-home" aria-labelledby="library-home-heading">
     <header class="library-home-header">
