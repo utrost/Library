@@ -248,14 +248,14 @@ describe('Library catalogue Vue app', () => {
     const publisher = {field:'publisher',op:'exact',values:['Press']}
     const year = {field:'year',op:'present',values:[]}
     const rules = {match:'all',rows:[publisher,{match:'any',rows:[year,publisher]}]}
-    const wrapper = catalogueWithRules({rules:JSON.stringify(rules)}, url => {
-      expect(JSON.parse(url.searchParams.get('rules'))).toEqual({match:'all',rows:[publisher,{match:'any',rows:[year]}]})
-      return {publishers:['Other press']}
-    })
+    const wrapper = catalogueWithRules({rules:JSON.stringify(rules)}, () => ({publishers:['Other press']}))
     const group = wrapper.get('.library-sidebar-filters fieldset')
     await group.findAll('.catalogue-rule')[1].get('button').trigger('click')
     await group.get('.rule-value').setValue('Other')
     await vi.waitFor(() => expect(group.get('[role=option]').text()).toBe('Other press'))
+    const request = global.fetch.mock.calls.find(([url]) => String(url).includes('publisher-suggestions'))
+    expect(JSON.parse(new URL(request[0], location.origin).searchParams.get('rules')))
+      .toEqual({match:'all',rows:[publisher,{match:'any',rows:[year]}]})
   })
 
   it('keeps new empty groups out of the URL and respects nesting and row limits', async () => {

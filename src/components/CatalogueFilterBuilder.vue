@@ -249,7 +249,7 @@ async function suggest(row, value, input) {
     <template v-for="row in rows" :key="row.id">
       <fieldset v-if="row.group" class="catalogue-filter-group" :data-row="row.id">
         <legend>{{ t('library','Filter group') }}</legend>
-        <CatalogueFilterBuilder :group="row.group" :path="rowPath(row)" :choices="choices" :scope="scope" :suggest="suggest" @apply="updateGroup(row,$event)" />
+        <CatalogueFilterBuilder :group="row.group" :path="rowPath(row)" :choices="choices" :scope="scope" :suggest="props.suggest" @apply="updateGroup(row,$event)" />
         <button type="button" class="secondary" @click="remove(row)">{{ t('library','Remove group') }}</button>
       </fieldset>
       <div v-else :data-row="row.id" class="catalogue-rule">
