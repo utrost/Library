@@ -172,6 +172,100 @@ trait CatalogueRulePredicates {
         return implode(' OR ', $parts);
     }
 
+    /** Every disjunct must be covered by the same index to drive a window. */
+    private function coveringRuleIndex(array $node, bool $count): ?string {
+        if (isset($node['rows'])) {
+            $index = null;
+            foreach ($node['rows'] as $child) {
+                $childIndex = $this->coveringRuleIndex($child, $count);
+                if ($childIndex === null || ($index !== null && $index !== $childIndex)) return null;
+                $index = $childIndex;
+            }
+            return $index;
+        }
+        if ($node['field'] === 'title' && in_array($node['op'], ['starts','contains','notContains'], true)) return 'library_items_usr_title';
+        if ($node['field'] === 'publisher' && in_array($node['op'], ['starts','contains'], true)) return 'library_items_usr_publisher';
+        if ($count && in_array($node['field'], ['year','publicationDate'], true) && $node['op'] !== 'legacy') return 'library_items_usr_pubdate';
+        return null;
+    }
+
+    /**
+     * MariaDB otherwise walks the title index in display order and loads a wide item
+     * row for each rejected key. Evaluate a required rule on its covering index first.
+     * A null limit requests an exact count; null result leaves the regular plan in use.
+     */
+    private function indexedRuleWindow(string $owner, array $filters, ?array $cursor = null, int $offset = 0, ?int $limit = null): ?\OCP\DB\IResult {
+        if (empty($filters['rules']) || !empty($filters['q']) || $this->db->getDatabaseProvider() !== 'mysql') return null;
+        $group = CatalogueRules::decode($filters['rules']);
+        $candidate = $group;
+        $index = $this->coveringRuleIndex($group, $limit === null);
+        if ($index !== null) {
+            $group['rows'] = [];
+        } else {
+            // A required conjunct may drive a mixed filter. Its siblings still determine visibility.
+            if ($group['match'] !== 'all' && count($group['rows']) !== 1) return null;
+            foreach ($group['rows'] as $position => $candidate) {
+                $index = $this->coveringRuleIndex($candidate, $limit === null);
+                if ($index !== null) break;
+                if (in_array($candidate['field'] ?? '', ['subject','classification'], true) && in_array($candidate['op'], ['starts','contains'], true)) {
+                    $index = 'library_facets_lookup';
+                    break;
+                }
+            }
+            if ($index === null) return null;
+            array_splice($group['rows'], $position, 1);
+        }
+        unset($filters['rules']);
+        if ($group['rows']) $filters['rules'] = json_encode($group, JSON_THROW_ON_ERROR);
+        // Keep all additional constraints in the ordinary permission-scoped query.
+        if (array_filter(array_diff_key($filters, array_flip(['sort','view'])), static fn($v) => $v !== '' && $v !== null)) {
+            $params = $this->catalogueFilteredQueryBuilder($owner, $filters);
+            if ($this->catalogueProjectionRequiresDistinct($filters)) $params->select([])->selectDistinct(['i.id','i.title']);
+            else $params->select(['i.id','i.title']);
+            $visibility = 'STRAIGHT_JOIN (' . $params->getSQL() . ') visible ON visible.id=i.id';
+        } else {
+            $params = $this->db->getQueryBuilder();
+            $visibility = "STRAIGHT_JOIN *PREFIX*library_items visible FORCE INDEX (lib_catalogue_topic_page)
+                    ON visible.id=i.id AND visible.user_id=i.user_id AND visible.marked_for_deletion_at IS NULL
+                STRAIGHT_JOIN *PREFIX*library_files f FORCE INDEX (lib_catalogue_count_files)
+                    ON f.id=visible.library_file_id AND f.user_id=visible.user_id AND f.scan_status NOT IN ('sidecar','missing')
+                STRAIGHT_JOIN *PREFIX*library_roots r ON r.id=f.root_id";
+        }
+        $user = $params->createNamedParameter($owner);
+        if ($index === 'library_facets_lookup') {
+            $type = $params->createNamedParameter($candidate['field']);
+            $match = $this->ruleText($params, 'facet.normalized_value', $candidate['op'], $candidate['values'][0]);
+            // One publication can have several matching subjects or classifications.
+            $source = "(SELECT DISTINCT facet.item_id AS id, facet.user_id FROM *PREFIX*library_item_facets facet FORCE INDEX (library_facets_lookup)
+                        WHERE facet.user_id=$user AND facet.facet_type=$type AND $match) i";
+            $where = [];
+        } else {
+            $scannerPredicate = null;
+            $predicate = $this->groupPredicate($params, $owner, isset($candidate['rows']) ? $candidate : ['match'=>'all','rows'=>[$candidate]], false, false, $owner, $scannerPredicate);
+            $source = "*PREFIX*library_items i FORCE INDEX ($index)";
+            $where = ["i.user_id=$user", "($predicate)"];
+        }
+        $select = $limit === null ? 'COUNT(*)' : 'i.id';
+        $sql = "SELECT $select FROM $source $visibility";
+        $orderBy = '';
+        if ($limit !== null) {
+            $sortTitle = $index === 'library_items_usr_title' ? 'i.title' : 'visible.title';
+            $backward = ($cursor['direction'] ?? '') === 'previous';
+            if ($cursor !== null) {
+                $compare = $backward ? '<' : '>';
+                $title = $params->createNamedParameter($cursor['title']);
+                $equalTitle = $params->createNamedParameter($cursor['title']);
+                $id = $params->createNamedParameter($cursor['id'], IQueryBuilder::PARAM_INT);
+                $where[] = "($sortTitle $compare $title OR ($sortTitle=$equalTitle AND i.id $compare $id))";
+                $offset = 0;
+            }
+            $order = $backward ? 'DESC' : 'ASC';
+            $orderBy = " ORDER BY $sortTitle $order, i.id $order LIMIT $limit OFFSET $offset";
+        }
+        if ($where) $sql .= ' WHERE ' . implode(' AND ', $where);
+        return $this->db->executeQuery($sql . $orderBy, $params->getParameters(), $params->getParameterTypes());
+    }
+
     private function exactTitleRule(IQueryBuilder $qb, string $owner, string $value): string {
         // LOWER(title) on the joined catalogue makes MariaDB visit wide metadata
         // rows for every title owned by this user. Find the stored spellings in
