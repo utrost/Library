@@ -76,7 +76,7 @@ async function filters(page, info) {
   const field = await addRule(page.locator(mobile ? '.library-mobile-filter-form' : '.library-sidebar-filters'), 'publication')
   const query = field.locator('.rule-value')
   await query.fill('Za')
-  await expect(field.getByRole('status')).toContainText('at least 3 characters for suggestions')
+  await expect(field.getByRole('status').filter({ hasText: 'at least 3 characters for suggestions' })).toBeVisible()
   expect(attempts).toBe(0)
   await query.fill('Zan')
   await expect(field.getByRole('alert')).toContainText('Could not load suggestions')

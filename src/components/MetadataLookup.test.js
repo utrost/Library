@@ -277,3 +277,35 @@ it('separates additions from replacements and counts the default draft selection
   expect(staged.mock.calls[0][0]).toEqual({ language: 'de', publisher: 'Example Press' })
   expect(wrapper.emitted('save')).toBeUndefined()
 })
+
+it.each([false, true])('sends the chosen Comic Vine destination with file preference %s', async preferFile => {
+  const onSave = vi.fn(), onStage = vi.fn()
+  const run = { id: 1, name: 'Example series' }
+  const issue = { id: 2, number: '2', name: 'Example issue' }
+  const review = { fields: { title: issue.name, coverDateLabel: '2026-10' }, credits: [], reviewToken: 'review', fileFields: ['title'] }
+  vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
+    const query = JSON.parse(init.body)
+    return response(query.issue ? review : { rows: [query.run ? issue : run], next: null })
+  }))
+  const wrapper = mount(MetadataLookup, { props: {
+    item: { id: 1 }, draft: {}, baseUrl: '/items/1', requestToken: 'fixture', canSave: true, preferFile, onSave, onStage,
+    options: { defaultProvider: 'comicvine' },
+    comicVine: { enabled: true, configured: true, defaults: { series: run.name, number: '2' }, url: '/lookup' },
+  } })
+  await wrapper.get('.comic-vine form').trigger('submit')
+  await flushPromises()
+  await wrapper.get('.comic-vine-results button').trigger('click')
+  await flushPromises()
+  const button = name => wrapper.findAll('button').find(candidate => candidate.text() === name)
+  expect(button(preferFile ? 'Save and write to file' : 'Save to catalogue').classes()).toContain('primary')
+  await button('Save and write to file').trigger('click')
+  await button('Save to catalogue').trigger('click')
+  const approval = { comicVineToken: 'review', fields: ['title', 'coverDateLabel'] }
+  expect(onSave.mock.calls).toEqual([[review.fields, approval, true], [review.fields, approval, false]])
+  await wrapper.get('input[value="title"]').setValue(false)
+  expect(button('Save and write to file')).toBeUndefined()
+  await button('Save to catalogue').trigger('click')
+  expect(onSave.mock.calls.at(-1)).toEqual([{ coverDateLabel: '2026-10' }, { ...approval, fields: ['coverDateLabel'] }, false])
+  await button('Edit before saving').trigger('click')
+  expect(onStage.mock.calls).toEqual([[{ coverDateLabel: '2026-10' }, { ...approval, fields: ['coverDateLabel'] }]])
+})

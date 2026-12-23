@@ -305,7 +305,7 @@ function approve(destination) {
         </select>
       </label>
       <ComicVineReference v-if="provider === 'comicvine' && comicVine" :item="item" :draft="draft" :options="comicVine" :request-token="requestToken"
-        :disabled="disabled" :staged="staged" :can-save="canSave" :allow-stage="allowStage" @stage="(...args) => emit('stage', ...args)" @save="(...args) => emit('save', ...args)" />
+        :disabled="disabled" :staged="staged" :can-save="canSave" :prefer-file="preferFile" :allow-stage="allowStage" @stage="(...args) => emit('stage', ...args)" @save="(...args) => emit('save', ...args)" />
       <template v-else>
         <div v-show="!edition" class="library-lookup-search">
           <form class="library-metadata-lookup-form" @submit.prevent="search">
