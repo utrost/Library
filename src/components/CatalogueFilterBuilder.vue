@@ -225,8 +225,8 @@ async function suggest(row, value, input) {
               <button v-if="multiple.includes(row.op) && row.values.length > 1" type="button" @click="row.values.splice(i,1)">{{ t('library','Remove value') }}</button>
             </label>
             <ul v-if="row.suggestions.length" :id="uid+row.id" role="listbox">
-              <li v-for="(option,index) in row.suggestions" :id="uid+row.id+'-'+index" :key="option.value" role="option" :aria-selected="row.index === index">
-                <button type="button" @mousedown.prevent @click="acceptSuggestion(row,option)">{{ option.label }}</button>
+              <li v-for="(option,index) in row.suggestions" :id="uid+row.id+'-'+index" :key="option.value" role="option" :aria-selected="row.index === index" @mousedown.prevent @click="acceptSuggestion(row,option)">
+                <button type="button">{{ option.label }}</button>
               </li>
             </ul>
             <label v-if="row.field === 'fileSize'">{{ t('library','Unit') }}<select v-model.number="row.unit"><option :value="1">{{ 'B' }}</option><option :value="1000000">{{ 'MB' }}</option><option :value="1000000000">{{ 'GB' }}</option></select></label>

@@ -130,16 +130,16 @@ for (const mobile of [false, true]) test('searches and combines catalogue subjec
   await page.goto('/apps/library/')
   const form = page.locator(mobile ? '.library-mobile-filter-form' : '.library-sidebar-filters')
   if (mobile) await page.locator('.library-mobile-filter-trigger').click()
-  const search = (await addRule(form, 'subject')).locator('.rule-value')
+  const search = (await addRule(form, 'subject', 'topic')).locator('.rule-value')
   await search.fill('(bic')
   await expect(form.getByRole('option', { name: 'Imported (BIC subject category)CFGA', exact: true })).toBeVisible()
   await search.fill('photography')
   await form.getByRole('option', { name: 'Photography', exact: true }).click()
-  await expect(page).toHaveURL(url => ruleValues(url, 'subject', 'exact').includes('Photography'))
+  await expect(page).toHaveURL(url => ruleValues(url, 'subject', 'topic').includes('Photography'))
   if (mobile && !await form.isVisible()) await page.locator('.library-mobile-filter-trigger').click()
-  await (await addRule(form, 'subject')).locator('.rule-value').fill('chemistry')
+  await (await addRule(form, 'subject', 'topic')).locator('.rule-value').fill('chemistry')
   await form.getByRole('option', { name: 'Chemistry', exact: true }).click()
-  await expect(page).toHaveURL(url => JSON.stringify(ruleValues(url, 'subject', 'exact')) === JSON.stringify(['Photography', 'Chemistry']))
+  await expect(page).toHaveURL(url => JSON.stringify(ruleValues(url, 'subject', 'topic')) === JSON.stringify(['Photography', 'Chemistry']))
   await expect(page.locator('.library-cover-card')).toHaveCount(2)
   const ids = await page.locator('.library-cover-title-button').evaluateAll(links => links.map(link =>
     Number(new URL((link as HTMLAnchorElement).href).searchParams.get('details'))))
@@ -149,8 +149,8 @@ for (const mobile of [false, true]) test('searches and combines catalogue subjec
     const panel = page.locator('.library-mobile-filter-panel')
     if (await panel.getAttribute('open') === null) await page.locator('.library-mobile-filter-trigger').click()
   }
-  await form.getByRole('button', { name: 'Remove filter: Subject Is exactly Photography', exact: true }).click()
-  await expect(page).toHaveURL(url => JSON.stringify(ruleValues(url, 'subject', 'exact')) === JSON.stringify(['Chemistry']))
+  await form.getByRole('button', { name: 'Remove filter: Subject Includes topic and narrower subjects Photography', exact: true }).click()
+  await expect(page).toHaveURL(url => JSON.stringify(ruleValues(url, 'subject', 'topic')) === JSON.stringify(['Chemistry']))
 })
 
 test('multiline subject links preserve exact owned and shared results', { tag: '@dedicated-fixture' }, async ({ page, browser }) => {
