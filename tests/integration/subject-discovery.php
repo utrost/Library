@@ -179,6 +179,8 @@ if ($mode === 'suggestions') {
         need(in_array($recorded, $matches, true) && in_array($outside, $matches, true) && in_array($preferred, $matches, true),
             'A literal partial query omitted a recorded, embedded, or preferred subject label');
         need($catalogue->subjectSuggestions($uid, [], '(bic%_') === [$literalWildcard], 'Subject search interpreted literal wildcard characters');
+        need(array_column($catalogue->subjectDirectory($uid, [], '(bic%_', 0, true)['subjects'], 'label') === [$literalWildcard],
+            'The recorded subject directory interpreted literal wildcard characters');
         $photo = ['subjectFilters' => json_encode(['Photography'], JSON_THROW_ON_ERROR)];
         $scoped = $catalogue->subjectSuggestions($uid, $photo, '(bic');
         need(in_array($recorded, $scoped, true) && !in_array($outside, $scoped, true), 'Suggestions ignored the selected subject scope');
