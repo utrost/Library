@@ -5,13 +5,13 @@ import QuickViewLookup from './QuickViewLookup.vue'
 enableAutoUnmount(afterEach)
 afterEach(() => vi.unstubAllGlobals())
 
-it.each([false, true])('saves a lookup author from Quick View with direct refile %s', async move => {
+it('offers a separate refile after a successful author save in Quick View', async () => {
   const item = { id: 8, title: 'Book', metadataRevision: 'old', updateUrl: '/save', canonicalAuthors: [{ id: 2, name: 'Old author' }] }
   const author = { id: 4, name: 'New author' }
   const refreshed = { ...item, metadataRevision: 'new', canonicalAuthors: [author] }
-  const job = { id: 'job', status: 'finished', counts: { moved: 1 }, rows: [{ id: 8, status: 'moved' }] }
+  const offer = { item: 8, token: 'saved' }
   const fetch = vi.fn(async url => ({ ok: true, json: async () =>
-    url === '/save' ? { saved: true, filingJob: move ? job : null } : url.endsWith('/sidebar') ? { item: refreshed } : {} }))
+    url === '/save' ? { saved: true, refileOffer: offer } : url.endsWith('/sidebar') ? { item: refreshed } : {} }))
   vi.stubGlobal('fetch', fetch)
   const onSaved = vi.fn()
   const wrapper = shallowMount(QuickViewLookup, {
@@ -19,15 +19,16 @@ it.each([false, true])('saves a lookup author from Quick View with direct refile
     global: { stubs: { MetadataLookup: { name: 'MetadataLookup', emits: ['save'], methods: { clearComparison() {} }, template: '<div><slot name="notice" /></div>' } } },
   })
   await flushPromises()
-  const preview = { state: 'ready', approval: 'a'.repeat(64), mode: 'author-title-year' }
-  wrapper.getComponent({ name: 'MetadataLookup' }).vm.$emit('save', { authorLinks: [author] }, { fields: ['authors'] }, false, move ? preview : undefined)
+  wrapper.getComponent({ name: 'MetadataLookup' }).vm.$emit('save', { authorLinks: [author] }, { fields: ['authors'] }, false)
   await flushPromises()
   const body = fetch.mock.calls.find(([url]) => url === '/save')[1].body
-  expect(body.get('fileChangeApproval')).toBe(move ? preview.approval : null)
-  expect(body.get('fileChangeRule')).toBe(move ? preview.mode : null)
+  expect(body.get('fileChangeApproval')).toBeNull()
+  expect(body.get('offerRefile')).toBe('1')
   expect(body.get('queueFileSync')).toBe('0')
   expect(JSON.parse(body.get('editorLinks')).authors).toEqual([4])
-  expect(wrapper.text()).toContain(move ? 'Book details saved and file refiled.' : 'Book details saved')
+  expect(wrapper.text()).toContain('Book details saved')
+  expect(wrapper.getComponent({ name: 'InlineFileChange' }).props('offer')).toEqual(offer)
+  expect(fetch.mock.calls.some(([url]) => url.includes('refileNow'))).toBe(false)
   expect(onSaved).toHaveBeenCalledWith(item, refreshed)
   expect(fetch.mock.calls.some(([url]) => url.includes('authorChangePreview'))).toBe(false)
 })

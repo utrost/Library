@@ -510,6 +510,14 @@ final class ManagedShelfSync {
         if (array_intersect($layoutFields,$changed)) $e['filingNeeded']=true;
         if ($p['sync_layout']==='keep' || empty($e['filingNeeded']) || !empty($e['custom']) || !empty($e['job'])
             || array_intersect($layoutFields,array_keys($e['issues'] ?? []))) return;
+        // A metadata save can finish after the worker reads its initial row.
+        $overrides = $this->db->executeQuery('SELECT local_only FROM *PREFIX*library_shelf_sync WHERE user_id=? AND item_id=?', [$uid,$id])->fetchOne();
+        $keepPath = json_decode($overrides ?: '{}', true, 16, JSON_THROW_ON_ERROR)['savedPath'] ?? null;
+        if (!$explicit && $keepPath === [$item['metadataRevision'], (int)$p['filing_generation']]) {
+            unset($e['filingNeeded'], $e['waitingWrite']);
+            $e['layoutOutcome'] = 'custom';
+            return;
+        }
         if (!$this->writable($uid,$p)) { $e['error']='read_only'; return; }
         // Keep a newly discovered matching file eligible until its owner can recover the original record.
         if ($p['convention'] && !$explicit && (!$row['last_ok'] || !empty($e['awaitingRelink']))

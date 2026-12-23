@@ -484,7 +484,7 @@ $renamedId=catalogueId($uid,$combinedBook->getId());
 $items->updateItem($uid,$renamedId,['title'=>'Previous','authors'=>['Jane Austen'],'publicationDate'=>'2020'],$items->findItem($uid,$renamedId)['metadataRevision']);
 $inline=fn(array $draft,string $rule)=>$transfer->inlinePreview($uid,$renamedId,$draft,true,$rule);
 $renameSource->newFile('metadata.opf','<package xmlns="http://www.idpf.org/2007/opf" version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Fixture</dc:title></metadata><manifest/><spine/></package>');
-foreach (['direct','move','collision','external'] as $case) {
+foreach (['direct','saved','move','collision','external'] as $case) {
     $draft=['title'=>'Combined '.$case,'publicationDate'=>'2021'];
     $proposal=$inline($draft,$mode);
     check($proposal['state']==='ready','combined inline preview '.json_encode($proposal));
@@ -493,6 +493,17 @@ foreach (['direct','move','collision','external'] as $case) {
     $after=$items->findItem($uid,$renamedId);
     $run=bin2hex(random_bytes(16));
     $sync->queueOrganisation($uid,$run,$renamedId,$before,$after,'title');
+    if ($case === 'saved') {
+        $service=svc(\OCA\Library\Service\SavedBookFiling::class);
+        $offer=$service->offer($uid,$before,$after,$run);
+        for ($i=0;$i<4;$i++) $sync->advance($uid,$run);
+        check($renameSource->nodeExists('Unsorted.PDF'),'Saving the metadata ran a move');
+        $savedPreview=$service->preview($uid,$renamedId,$offer['token'],$mode);
+        $done=$service->refile($uid,$renamedId,$offer['token'],$mode,$savedPreview['approval']);
+        check($done['counts']===['moved'=>1], 'Refile now rejected the completed file write: '.json_encode($done));
+        moved(advance(step($done,'undo',$renamedId)));
+        continue;
+    }
     if ($case === 'direct') {
         $done=$jobs->queueInline($uid,$renamedId,[],true,$mode,$proposal['approval'],$run,immediate:true);
         check($done['counts']===['moved'=>1] && $renameSource->nodeExists(basename($proposal['target'])), 'Direct refile did not finish in the save request');

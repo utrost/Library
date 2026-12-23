@@ -20,7 +20,7 @@ import SearchableCopyLink from './SearchableCopyLink.vue'
 import OcrWorkbench from './OcrWorkbench.vue'
 import WriteBack from './WriteBack.vue'
 import ClassificationPicker from './ClassificationPicker.vue'
-import { metadataFilingSelection, applyLookupFields, languageText, metadataDraftForItem, metadataLines, metadataSaveBody, useMetadataDraft } from '../metadata-draft.js'
+import { applyLookupFields, languageText, metadataDraftForItem, metadataLines, metadataSaveBody, useMetadataDraft } from '../metadata-draft.js'
 import { reviewPdfTitle } from '../book-title-review.js'
 import { rustreaderLink } from '../rustreader-link.js'
 import ScannerEvidence from './ScannerEvidence.vue'
@@ -104,9 +104,7 @@ const loading = ref(true)
 const busy = ref(false)
 const error = ref('')
 const feedback = ref('')
-const fileChange = ref(null)
-const filingJob = ref(null)
-const filingSelection = computed(() => item.value && draft.authorLinks ? metadataFilingSelection(item.value, draft) : null)
+const refileOffer = ref(null)
 const tagName = ref('')
 const commentMessage = ref('')
 const coverFile = ref(null)
@@ -662,12 +660,12 @@ async function stageLookup(fields, approval) {
   await openEditor()
 }
 
-async function saveLookup(fields, approval, write, refile) {
+async function saveLookup(fields, approval, write) {
   if (editorBusy.value || dirty.value || !item.value) return
   const selected = metadataDraftForItem(item.value)
   applyLookupFields(selected, fields, Boolean(approval.comicVineToken))
   lookupNotice.value = null
-  const result = await saveMetadata('catalogue', { selected, approval, write }, refile)
+  const result = await saveMetadata('catalogue', { selected, approval, write })
   if (needsReload.value) return
 
   lookupNotice.value = { text: error.value || feedback.value, error: !!error.value }
@@ -773,16 +771,10 @@ function openSyncRun(id) {
   window.location.assign(url.href)
 }
 
-function saveEditorForm(event) {
-  if (event.submitter?.name === 'refile') {
-    if (fileChange.value?.state === 'ready') return saveMetadata('catalogue', undefined, fileChange.value)
-  } else return saveMetadata()
-}
-
-async function saveMetadata(intent = 'catalogue', lookup, refile) {
+async function saveMetadata(intent = 'catalogue', lookup) {
   if (busy.value || needsReload.value || !item.value) return
   const body = metadataSaveBody({ requestToken: props.requestToken, item: item.value, draft: lookup?.selected ?? draft,
-    original: originalDraft(), approval: lookup?.approval ?? lookupApproval.value, writeFiles: lookup?.write ?? writeFiles.value, intent, refile })
+    original: originalDraft(), approval: lookup?.approval ?? lookupApproval.value, writeFiles: lookup?.write ?? writeFiles.value, intent })
   const stamp = context.value?.outcomes?.stamps?.[item.value.id]
   if (stamp) body.set('outcomeStamp', stamp)
   if (lookup?.write === undefined && !explicitChoice.value) body.set('inheritShelf', '1')
@@ -793,7 +785,7 @@ async function saveMetadata(intent = 'catalogue', lookup, refile) {
     const response = await fetch(item.value.updateUrl, { method: 'POST', body, credentials: 'same-origin' })
     const result = await response.json()
     if (!response.ok || !result.saved) throw new Error(result.error || t('library', 'Metadata was not saved.'))
-    filingJob.value = result.filingJob ?? null
+    refileOffer.value = result.refileOffer ? { ...result.refileOffer, fromLookup: !!lookup } : null
     // The mutation is committed even if the follow-up read fails. Re-enable
     // writes only after the current revision has been fetched.
     markSaved()
@@ -801,18 +793,22 @@ async function saveMetadata(intent = 'catalogue', lookup, refile) {
     if (!await load({ silent: true })) throw new Error(t('library', 'Metadata was saved, but details could not be reloaded.'))
     resetWriteChoice()
     if (context.value?.shelfSync) resetWriteChoice(context.value.shelfSync.mode === 'two-way')
-    if (result.filingJob?.counts?.moved) {
-      feedback.value = t('library', 'Book details saved and file refiled.')
-    } else if (result.fileSyncStatus) {
+    if (result.fileSyncStatus) {
       feedback.value = fileSaveFeedback(result.fileSyncStatus)
     } else {
       feedback.value = t('library', 'Book details saved')
     }
-    if (result.filingError) error.value = t('library', 'Book details saved. The file could not be refiled.')
     if (intent === 'review' && result.reviewRevision !== item.value.reviewRevision)
       throw new Error(t('library', 'The book changed. Review its current details before continuing.'))
     return lookup ? true : result.reviewRevision
   } catch (cause) { error.value = cause.message || t('library', 'Metadata was not saved.') }
+  finally { busy.value = false }
+}
+
+async function refreshFiledBook() {
+  if (dirty.value || busy.value) return
+  busy.value = true
+  try { await load({ silent: true }) }
   finally { busy.value = false }
 }
 
@@ -922,6 +918,8 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
     <p v-if="loading" role="status">{{ t('library', 'Loading publication details…') }}</p>
     <p v-if="error" role="alert" class="library-full-details-error">{{ error }} <button v-if="!item" type="button" class="button secondary" @click="load">{{ t('library', 'Retry') }}</button></p>
     <p v-if="feedback" role="status" class="library-full-details-feedback">{{ feedback }}</p>
+    <InlineFileChange v-if="refileOffer && !refileOffer.fromLookup && refileOffer.item === item?.id" v-show="!dirty && !needsReload" :key="refileOffer.token"
+      :offer="refileOffer" :item="item" :request-token="requestToken" :disabled="editorBusy || dirty" @working="busy = $event" @moved="refreshFiledBook" />
 
     <p v-if="item?.markedForDeletionAt" role="status" class="library-full-details-feedback">{{ t('library', 'Marked for deletion in Library. The file remains in Nextcloud Files.') }} <button type="button" class="button secondary" :disabled="busy" @click="markBookForDeletion(false)">{{ t('library', 'Undo mark') }}</button></p>
     <template v-if="item && context">
@@ -1055,6 +1053,8 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
         :base-url="itemBase" :request-token="requestToken" :disabled="busy" :staged="lookupApproval !== null" :can-save="!dirty" :prefer-file="writeFiles" @stage="stageLookup" @save="saveLookup">
         <template #notice>
           <p v-if="lookupNotice?.text" ref="lookupStatus" :role="lookupNotice.error ? 'alert' : 'status'" tabindex="-1">{{ lookupNotice.text }}</p>
+          <InlineFileChange v-if="refileOffer?.fromLookup && refileOffer.item === item.id" v-show="!dirty && !needsReload" :key="refileOffer.token"
+            :offer="refileOffer" :item="item" :request-token="requestToken" :disabled="editorBusy || dirty" @working="busy = $event" @moved="refreshFiledBook" />
         </template>
       </MetadataLookup>
 
@@ -1064,8 +1064,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
       :catalogue-url="catalogueUrl" :request-token="requestToken" :revision="item.metadataRevision" :disabled="busy || dirty" />
 
 
-      <InlineFileChange :key="item.id" v-model="fileChange" :item="item" :draft="draft" :selection="dirty ? filingSelection : null"
-        :job="filingJob?.rows?.[0]?.id === item.id ? filingJob : null" :disabled="editorBusy" :request-token="requestToken" />
+
       <div v-if="dirty || incoming || needsReload" class="library-full-details-savebar" role="group" :aria-label="t('library', 'Book changes')">
         <EditOutcomeSummary v-if="dirty && context?.outcomes" :preview="context.outcomes" :write="writeFiles" :explicit="explicitChoice"
           :fields="changedBookFields"
@@ -1076,7 +1075,6 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
           <button v-if="needsReload" type="button" class="button secondary" :disabled="busy" @click="retryDetails">{{ t('library', 'Retry') }}</button>
           <button v-if="dirty" type="button" class="button secondary" :disabled="editorBusy" @click="discardBookChanges">{{ t('library', 'Discard changes') }}</button>
           <button v-if="dirty" type="submit" form="library-full-details-metadata-form" class="button" :class="incoming ? 'secondary' : 'primary'" :disabled="editorBusy">{{ busy ? t('library', 'Saving…') : t('library', 'Save metadata') }}</button>
-          <button v-if="dirty && filingSelection" type="submit" form="library-full-details-metadata-form" name="refile" class="button secondary" :disabled="editorBusy || fileChange?.state !== 'ready'">{{ t('library', 'Save and refile') }}</button>
           <button v-if="incoming" type="button" class="button primary" :disabled="editorBusy" @click="finishReview">{{ reviewing ? t('library', 'Updating…') : dirty ? t('library', 'Save, mark reviewed and next') : t('library', 'Mark reviewed and next') }}</button>
         </div>
       </div>
@@ -1084,7 +1082,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
       <div v-if="editingDetails" class="library-full-details-main" :inert="editorBlocked">
         <section class="library-full-details-card" aria-labelledby="library-full-details-metadata">
           <h2 id="library-full-details-metadata">{{ t('library', 'Book details') }}</h2>
-          <form id="library-full-details-metadata-form" @submit.prevent="saveEditorForm">
+          <form id="library-full-details-metadata-form" @submit.prevent="saveMetadata()">
             <div class="library-full-details-fields">
               <label>{{ t('library', 'Title') }}<input v-model="draft.title" required></label>
               <label>{{ t('library', 'Subtitle') }}<input v-model="draft.subtitle"></label>

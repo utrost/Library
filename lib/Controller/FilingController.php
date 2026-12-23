@@ -6,10 +6,10 @@ use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\{IRequest,IUserSession};
-use OCA\Library\Service\{FilingJobs,FilingTransfer};
+use OCA\Library\Service\{FilingJobs,FilingTransfer,SavedBookFiling};
 
 final class FilingController extends Controller {
-    public function __construct(string $appName,IRequest $request,private IUserSession $session,private FilingJobs $jobs,private FilingTransfer $files) {
+    public function __construct(string $appName,IRequest $request,private IUserSession $session,private FilingJobs $jobs,private FilingTransfer $files,private SavedBookFiling $savedFiling) {
         parent::__construct($appName,$request);
     }
     #[NoAdminRequired]
@@ -25,6 +25,8 @@ final class FilingController extends Controller {
             $result=match ($command) {
                 'expectedPath'=>$this->files->expectedConventionPath($uid,$item,$draft),
                 'inlinePreview'=>$this->files->inlinePreview($uid, $item, $draft, $this->request->getParam('filenameOnly') === true, $rename),
+                'savedPreview'=>$this->savedFiling->preview($uid, $item, (string)$this->request->getParam('token'), $rename),
+                'refileNow'=>$this->savedFiling->refile($uid, $item, (string)$this->request->getParam('token'), $rename, (string)$this->request->getParam('approval')),
                 'browse'=>$this->files->browse($uid,$rootId,$path),
                 'recent'=>$this->jobs->recent($uid),
                 'itemStatus'=>$this->jobs->itemStatus($uid,$ids),

@@ -4,35 +4,25 @@ import InlineFileChange from './InlineFileChange.vue'
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 
-it('automatically previews the destination and discards late results when an edit or convention changes', async () => {
-  vi.useFakeTimers()
-  const pending = []
-  vi.stubGlobal('fetch', vi.fn((url, options) => new Promise(resolve => {
-    pending.push({ url, options, reply: value => resolve({ ok: true, json: async () => value }) })
-  })))
-  const draft = { title: 'First edit', authorLinks: [], publicationDate: '1971' }
-  let wrapper
-  wrapper = mount(InlineFileChange, { props: {
-    modelValue: null, item: { id: 8 }, draft, selection: { filenameOnly: true }, requestToken: 'test',
-    'onUpdate:modelValue': value => wrapper?.setProps({ modelValue: value }),
-  } })
-  expect(fetch).not.toHaveBeenCalled()
-  await vi.advanceTimersByTimeAsync(250)
-  await wrapper.setProps({draft: {...draft, title: 'Second edit'}})
-  await vi.advanceTimersByTimeAsync(250)
-  expect(pending[0].options.signal.aborted).toBe(true)
-  pending[1].reply({state:'blocked',reason:'pattern'})
+it('previews the saved book and moves it only on an explicit click', async () => {
+  const calls = []
+  vi.stubGlobal('fetch', vi.fn(async (url, options) => {
+    const body = JSON.parse(options.body)
+    calls.push({ url, body })
+    const value = url.endsWith('/refileNow') ? { id: 'job', status: 'finished', rows: [{id:8,status:'moved'}] }
+      : body.rename === 'current-shelf' ? { state:'blocked', reason:'pattern' }
+        : {state:'ready',source:'/a/old.epub',target:'/b/new.epub',approval:'current'}
+    return { ok:true, json:async () => value }
+  }))
+  const wrapper = mount(InlineFileChange, { props: { item:{id:8}, offer:{item:8,token:'receipt'}, requestToken:'test' } })
   await flushPromises()
-  expect(wrapper.get('select').element.value).toBe('author-title-year')
-  await vi.advanceTimersByTimeAsync(250)
-  expect(JSON.parse(pending[2].options.body)).toMatchObject({item:8,filenameOnly:true,rename:'author-title-year',draft:{title:'Second edit'}})
-  pending[2].reply({state:'ready',source:'/a/old.epub',target:'/b/new.epub',approval:'current'})
-  pending[0].reply({state:'ready',source:'/a/old.epub',target:'/a/stale.epub',approval:'stale'})
-  await flushPromises()
-  expect(wrapper.get('strong').text()).toBe('new.epub')
+  expect(calls.map(call => call.url.split('/').pop())).toEqual(['savedPreview','savedPreview'])
   expect(wrapper.text()).toContain('/a/ → /b/')
-  await wrapper.setProps({ selection: null })
-  expect(wrapper.props('modelValue')).toBeNull()
-  expect(wrapper.find('strong').exists()).toBe(false)
+  await wrapper.get('button').trigger('click')
+  await flushPromises()
+  expect(calls[2].body).toEqual({ item:8, token:'receipt', rename:'author-title-year', approval:'current' })
+  expect(calls[2].url).toMatch(/refileNow$/)
+  expect(wrapper.text()).toContain('Moved')
+  expect(wrapper.text()).not.toContain('Refile now')
   wrapper.unmount()
 })

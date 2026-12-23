@@ -150,12 +150,12 @@ const proposal = computed(() => {
   return { fields, keys }
 })
 defineExpose({ clearComparison: reset })
-function approve(destination, refile) {
+function approve(destination) {
   if (!review.value || selectionDisabled.value || (destination === 'file' && !fileOption.value)) return
   const { fields, keys } = proposal.value
   const approval = { comicVineToken: review.value.reviewToken, fields: keys }
   if (destination) {
-    emit('save', fields, approval, destination === 'file', ...(refile ? [refile] : []))
+    emit('save', fields, approval, destination === 'file')
   } else {
     emit('stage', fields, approval)
     selected.value = []
@@ -218,7 +218,7 @@ function approve(destination, refile) {
           </div>
           <LookupAuthorCredits v-if="review?.credits.length && item.authorSyncStatus === 0" :current="draft.authorLinks" :credits="review.credits" :matches="review.authorMatches" :disabled="unavailable" @change="authorLinks = $event" />
           <div class="comic-vine-result">
-            <LookupSaveActions v-if="review && canSave" :item="item" :fields="proposal.fields" :request-token="requestToken" comic-vine
+            <LookupSaveActions v-if="review && canSave" :item="item" :fields="proposal.fields" comic-vine
               :disabled="selectionDisabled" :file-option="fileOption" :prefer-file="preferFile" @save="approve" />
             <button v-if="review && allowStage" type="button" :disabled="selectionDisabled" @click="approve()">{{ t('library', 'Edit before saving') }}</button>
             <button v-if="!review && error" type="button" :disabled="unavailable || busy" @click="chooseIssue(issue)">{{ t('library', 'Retry') }}</button>

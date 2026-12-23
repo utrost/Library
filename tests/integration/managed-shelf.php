@@ -409,6 +409,29 @@ $sync->process($uid,$layoutId);
 $placed=$items->findItem($uid,$layoutId);
 check(str_contains($placed['cachedPath'],'Changed title') && !str_ends_with($placed['cachedPath'],'before.epub'),'verified file write precedes automatic filing');
 
+// The single-book editor defers only the move; the shelf can still sync the saved fields.
+$savedFiling = Server::get(\OCA\Library\Service\SavedBookFiling::class);
+$offer = null;
+$items->updateItem($uid,$layoutId,['title'=>'Deferred title'],$placed['metadataRevision'],afterSave:
+    function ($before, $after) use ($savedFiling, $uid, &$offer) { $offer = $savedFiling->offer($uid,$before,$after,null); });
+$sync->process($uid,$layoutId);
+$jobs->background();
+$sync->process($uid,$layoutId);
+check($items->findItem($uid,$layoutId)['cachedPath'] === $placed['cachedPath'], 'Save metadata unexpectedly refiled the book');
+check($metadata->extract($home->get(ltrim($placed['cachedPath'],'/')))['title'] === 'Deferred title', 'Deferring filing blocked the metadata write');
+try {
+    $savedFiling->preview($uid, $layoutId+1, $offer['token'], 'author-title-year');
+    throw new RuntimeException('Filing offer accepted for another item');
+} catch (DomainException $error) { check($error->getMessage()==='Invalid selection','wrong saved offer error'); }
+$proposal = $savedFiling->preview($uid, $layoutId, $offer['token'], 'author-title-year');
+$job = $savedFiling->refile($uid, $layoutId, $offer['token'], 'author-title-year', $proposal['approval']);
+$placed = $items->findItem($uid,$layoutId);
+check($job['counts']===['moved'=>1] && $placed['cachedPath']===$proposal['target'], 'Refile now did not apply the saved destination');
+try {
+    $savedFiling->refile($uid, $layoutId, $offer['token'], 'author-title-year', $proposal['approval']);
+    throw new RuntimeException('Filing offer reused after move');
+} catch (DomainException $error) { check($error->getMessage()==='Book or sidecar changed','wrong replay error'); }
+
 $originalPath=$placed['cachedPath'];
 $source=$home->get(ltrim($originalPath,'/'));
 $source->move($folder->getPath().'/custom-layout.epub');
