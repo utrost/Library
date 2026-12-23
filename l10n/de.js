@@ -1,6 +1,7 @@
 OC.L10N.register(
     "library",
     {
+        "Fix Author": "Autorenname korrigieren",
         "Exact ISBN match": "Exakte ISBN-Übereinstimmung",
         "Add missing details": "Fehlende Angaben ergänzen",
         "Replace existing details": "Vorhandene Angaben ersetzen",

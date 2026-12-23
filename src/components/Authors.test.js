@@ -198,3 +198,35 @@ it('refreshes linking status beside a partial editor while keeping its draft and
   expect(w.get('#author-linking-status').text()).toContain('Review imported author changes')
   expect(w.get('#author-linking-status').text()).not.toContain('paused')
 })
+
+it('fixes the current name draft and keeps Save and Discard in control', async () => {
+  const who = { id: 1, revision: 6, display_name: 'Doe, John A.', sort_name: 'Doe, John A.' }
+  fetchMock.mockImplementation(async url => response(url.includes('/1?')
+    ? { author: who, books: [], bookCount: 0, canEdit: true } : []))
+  const w = mount(Authors, { props: { catalogueUrl: '/apps/library/' } })
+  await flushPromises()
+  await button(w, 'Edit author').trigger('click')
+  await w.get('#author-bio').setValue('Draft biography')
+  await button(w, 'Fix Author').trigger('click')
+  expect(w.get('#author-display').element.value).toBe('John A. Doe')
+  expect(w.get('#author-bio').element.value).toBe('Draft biography')
+  expect(button(w, 'Fix Author')).toBeUndefined()
+  await button(w, 'Discard changes').trigger('click')
+  await button(w, 'Edit author').trigger('click')
+  expect(w.get('#author-display').element.value).toBe('Doe, John A.')
+  expect(w.get('#author-given').element.value).toBe('')
+  await w.get('#author-display').setValue('Jon A. Doe')
+  expect(button(w, 'Fix Author')).toBeUndefined()
+  await w.get('#author-sort').setValue('Jon A. Doe')
+  await w.get('#author-bio').setValue('Keep this draft')
+  await button(w, 'Fix Author').trigger('click')
+  const posts = () => fetchMock.mock.calls.filter(([, options]) => options?.method === 'POST')
+  expect(posts()).toHaveLength(0)
+  await w.get('form.author-editor').trigger('submit')
+  await flushPromises()
+  expect(posts()).toHaveLength(1)
+  expect(Object.fromEntries(posts()[0][1].body)).toMatchObject({
+    display_name: 'Jon A. Doe', sort_name: 'Doe, Jon A.', given_name: 'Jon A.', family_name: 'Doe',
+    biography: 'Keep this draft', revision: '6',
+  })
+})
