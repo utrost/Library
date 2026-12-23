@@ -37,7 +37,7 @@ import QuickViewLookup from './components/QuickViewLookup.vue'
 import SearchableCopyLink from './components/SearchableCopyLink.vue'
 import OcrWorkbench from './components/OcrWorkbench.vue'
 import CatalogueFilterBuilder from './components/CatalogueFilterBuilder.vue'
-import { catalogueRules, ruleParams, fields as ruleFields, labels as ruleLabels, choices as fixedRuleChoices } from './catalogue-rules.js'
+import { catalogueRules, ruleParams, removeRuleAt, fields as ruleFields, labels as ruleLabels, choices as fixedRuleChoices } from './catalogue-rules.js'
 const ocrOpen = ref(false)
 const shelfOcr = ref(false)
 import FileMetadataSync from './components/FileMetadataSync.vue'
@@ -834,7 +834,7 @@ const ruleChoices = computed(() => ({
   shelf: shelves.value, workflowStatus: Object.keys(fixedRuleChoices.workflowStatus),
   ocrQuality: Object.keys(fixedRuleChoices.ocrQuality), ocrDispatch: Object.keys(fixedRuleChoices.ocrDispatch),
 }))
-async function suggestRule(field, value, applied, op, signal) {
+async function suggestRule(field, value, applied, op, signal, path) {
   if (field === 'language') {
     await loadLanguageOptions()
     const codes = languageOptions.value || ['en','de','es','fr','it','nl','pl','ar','zh','ja']
@@ -845,7 +845,7 @@ async function suggestRule(field, value, applied, op, signal) {
   if (!(field in keys)) return null
   const minimum = ['year','tag'].includes(field) ? 2 : 3
   if (value.trim().length < minimum) return { minimum }
-  const payload = await fetchFacetSuggestions(field, value, signal, applied, op)
+  const payload = await fetchFacetSuggestions(field, value, signal, applied, op, path)
   if (field === 'creator' && payload.identities?.length) {
     const names = new Set(payload.identities.map(author => author.name))
     return [...payload.identities.map(author => ({ value: String(author.id), label: author.name + ' (#' + author.id + ')', identity: true })),
@@ -858,16 +858,22 @@ async function applyRuleGroup(group, rejected) {
   const committed = await submitFiltersAjax(null, { params: ruleParams(filterChipRemoveParams(''), group), generation, historyMode: 'push' })
   if (!committed && catalogueRequest.isCurrent(generation)) rejected?.()
 }
+function ruleChip(rule) {
+  if (rule.rows) {
+    const label = rule.match === 'any' ? t('library','Match any') : t('library','Match all')
+    const displayValue = '(' + rule.rows.map(child => ruleChip(child).title).join(' · ') + ')'
+    return { label, displayValue, value:displayValue, title:label + ' ' + displayValue }
+  }
+  const label = t('library', ruleFields[rule.field][0])
+  const displayValue = [t('library',ruleLabels[rule.op]), ...(rule.label ? [rule.label] : rule.values)].join(' ')
+  return { label, displayValue, value:displayValue, title:label + ' ' + displayValue }
+}
 const activeFilterChips = computed(() => [...Object.entries(filterLabels)
   .map(([key, label]) => activeFilterChipFor(key, label))
   .filter((chip) => chip.value !== ''
     && !(chip.key === 'sort' && isDefaultCatalogueSort(chip.value))
     && !(chip.key === 'view' && chip.value === 'compact')),
-  ...catalogueRules({ rules: activeFilters.rules }).rows.map((rule, index) => {
-    const label = t('library', ruleFields[rule.field][0])
-    const displayValue = [t('library',ruleLabels[rule.op]), ...(rule.label ? [rule.label] : rule.values)].join(' ')
-    return { key: 'rules:' + index, label, value: displayValue, displayValue, title: label + ' ' + displayValue }
-  }),
+  ...catalogueRules({ rules: activeFilters.rules }).rows.map((rule,index) => ({ key:'rules:' + index, ...ruleChip(rule) })),
   ...subjectFilters(activeFilters.subjectFilters).map(label => ({
     key: 'subjectFilters:' + label, label: t('library', 'Subject'), value: label, displayValue: label, title: label,
   })),
@@ -1869,7 +1875,7 @@ function buildFilterParams(form) {
   return params
 }
 
-async function fetchFacetSuggestions(facet, query, signal, edited, builder = '') {
+async function fetchFacetSuggestions(facet, query, signal, edited, builder = '', path = []) {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(activeFilters)) {
     const normalized = String(value || '').trim()
@@ -1884,8 +1890,7 @@ async function fetchFacetSuggestions(facet, query, signal, edited, builder = '')
     if (facet === 'subject' && builder !== 'topic') params.delete('includeBranches')
     if (edited && activeFilters.rules) {
       const group = catalogueRules({ rules: activeFilters.rules })
-      const index = group.rows.findIndex(row => JSON.stringify(row) === JSON.stringify(edited))
-      if (index >= 0) group.rows.splice(index,1)
+      removeRuleAt(group, path, edited)
       if (group.rows.length) params.set('rules',JSON.stringify(group))
       else params.delete('rules')
     }

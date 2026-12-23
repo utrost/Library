@@ -84,7 +84,7 @@ def test_vue_uses_ajax_refreshed_type_and_server_backed_publisher_filter():
     assert "const publicationTypes = computed(() => catalogueState.publicationTypes" in vue
     builder = (ROOT / "src/components/CatalogueFilterBuilder.vue").read_text()
     assert "publisher: 'publishers'" in vue
-    assert "await fetchFacetSuggestions(field, value, signal, applied, op)" in vue
+    assert "await fetchFacetSuggestions(field, value, signal, applied, op, path)" in vue
     assert "publisherSuggestionsUrl" in vue
     assert "publisher: catalogueState.activeFilters?.publisher || ''" in vue
     assert 'v-model="row.values[i]"' in builder

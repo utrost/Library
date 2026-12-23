@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { catalogueRules, fields, operators, ruleParams } from './catalogue-rules.js'
+import { catalogueRules, fields, operators, removeRuleAt, ruleParams } from './catalogue-rules.js'
 
 describe('catalogue filter links', () => {
   it.each([
@@ -27,6 +27,15 @@ describe('catalogue filter links', () => {
     const params = ruleParams(new URLSearchParams({ [key]:value }),group)
     expect([...params.keys()]).toEqual(['rules'])
     expect(catalogueRules(Object.fromEntries(params))).toEqual(group)
+  })
+
+  it('removes only the edited suggestion scope and prunes newly empty ancestors', () => {
+    const subject = {field:'subject',op:'missing',values:[]}
+    const language = {field:'language',op:'exact',values:['de']}
+    const group = {match:'all',rows:[subject,{match:'any',rows:[language,{match:'all',rows:[subject]}]}]}
+    expect(removeRuleAt(group,[1,0],subject)).toBe(false)
+    expect(removeRuleAt(group,[1,1,0],subject)).toBe(true)
+    expect(group.rows).toEqual([subject,{match:'any',rows:[language]}])
   })
 
   it('retains the original boolean meaning of historical presence flags', () => {

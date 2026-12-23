@@ -51,6 +51,8 @@ try {
         ['two subjects all','all',[row('subject','all','History','Biography')],17143],
         ['two subjects any','all',[row('subject','any','History','Biography')],85579],
         ['subject exclusion','all',[row('subject','none','Biography')],82857],
+        ['German with missing author or subject','all',[row('language','exact','de'),
+            ['match'=>'any','rows'=>[row('creator','missing'),row('subject','missing')]]],6959],
         ['missing metadata','any',[row('creator','missing'),row('year','missing'),row('subject','missing')],28071],
         ['scanner conflict and size','all',[row('scannerConflicts','yes'),row('fileSize','gt','0')],2500],
         ['range and short author','all',[row('year','between','1990','2000'),row('fileSize','lt','5000000'),row('creator','exact','Li')],6157],

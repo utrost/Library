@@ -244,6 +244,39 @@ describe('Library catalogue Vue app', () => {
     expect(appliedGroups().at(-1).rows[1]).toEqual({field:'creator',op:'exact',values:['Li']})
   })
 
+  it('keeps a duplicate publisher condition in the other group when editing suggestions', async () => {
+    const publisher = {field:'publisher',op:'exact',values:['Press']}
+    const year = {field:'year',op:'present',values:[]}
+    const rules = {match:'all',rows:[publisher,{match:'any',rows:[year,publisher]}]}
+    const wrapper = catalogueWithRules({rules:JSON.stringify(rules)}, () => ({publishers:['Other press']}))
+    const group = wrapper.get('.library-sidebar-filters fieldset')
+    await group.findAll('.catalogue-rule')[1].get('button').trigger('click')
+    await group.get('.rule-value').setValue('Other')
+    await vi.waitFor(() => expect(group.get('[role=option]').text()).toBe('Other press'))
+    const request = global.fetch.mock.calls.find(([url]) => String(url).includes('publisher-suggestions'))
+    expect(JSON.parse(new URL(request[0], location.origin).searchParams.get('rules')))
+      .toEqual({match:'all',rows:[publisher,{match:'any',rows:[year]}]})
+  })
+
+  it('keeps new empty groups out of the URL and respects nesting and row limits', async () => {
+    const wrapper = catalogueWithRules()
+    const builder = wrapper.get('.library-sidebar-filters .catalogue-rule-builder')
+    let level = builder
+    for (let depth=0; depth<4; depth++) {
+      await level.get(':scope > .rule-add-group').trigger('click')
+      level = level.get(':scope > fieldset > .catalogue-rule-builder')
+      await level.get(':scope > label select').setValue('all')
+    }
+    expect(level.find(':scope > .rule-add-group').exists()).toBe(false)
+    expect(appliedGroups()).toEqual([])
+    for (let count=4; count<32; count++) await level.get(':scope > .rule-add').trigger('click')
+    expect(level.get(':scope > .rule-add').element.disabled).toBe(true)
+    expect(builder.get(':scope > .rule-add-group').element.disabled).toBe(true)
+    await builder.get(':scope > fieldset > button').trigger('click')
+    expect(builder.get(':scope > .rule-add-group').element.disabled).toBe(false)
+    expect(appliedGroups()).toEqual([])
+  })
+
   it('preserves independent drafts, edited values and keyboard focus', async () => {
     const wrapper = catalogueWithRules({ subject:'History' })
     const builder = wrapper.get('.library-sidebar-filters .catalogue-rule-builder')
