@@ -279,12 +279,12 @@ const proposal = computed(() => {
   if (cover) approved.push('cover')
   return { selected, approved }
 })
-function approve(destination, refile) {
+function approve(destination) {
   if (busy.value || props.disabled || props.staged || !edition.value?.lookup || !selectionCount.value) return
   const { selected, approved } = proposal.value
   const approval = { ...edition.value.lookup, fields: approved }
   if (destination) {
-    emit('save', selected, { ...approval, destination }, destination === 'file', ...(refile ? [refile] : []))
+    emit('save', selected, { ...approval, destination }, destination === 'file')
   } else {
     emit('stage', selected, approval)
     selectedFields.value = []
@@ -374,7 +374,7 @@ function approve(destination, refile) {
               <span role="status">{{ n('library', '%n field selected', '%n fields selected', selectionCount) }}</span>
               <button v-if="allowStage" type="button" class="button" :class="canSave ? 'secondary' : 'primary'" :disabled="disabled || staged || !selectionCount" @click="approve()">{{ n('library', 'Add %n field to draft', 'Add %n fields to draft', selectionCount) }}</button>
             </div>
-            <LookupSaveActions v-if="canSave" :item="item" :fields="proposal.selected" :request-token="requestToken"
+            <LookupSaveActions v-if="canSave" :item="item" :fields="proposal.selected"
               :disabled="disabled || staged || !selectionCount" :file-option="!!fileOption" :prefer-file="preferFile" @save="approve" />
           </div>
         </div>

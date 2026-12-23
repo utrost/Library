@@ -63,6 +63,18 @@ final class ManagedShelfEvents {
         $db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET local_only=? WHERE user_id=? AND item_id=?',[$saved ? json_encode($saved,JSON_THROW_ON_ERROR) : null,$uid,$item]);
     }
 
+    /** Record the path decision in the same transaction as the single-book metadata edit. */
+    public static function keepSavedPath(IDBConnection $db, string $uid, array $saved): void {
+        $item = (int)$saved['id'];
+        $row = $db->executeQuery('SELECT s.local_only,r.filing_generation FROM *PREFIX*library_shelf_sync s
+            JOIN *PREFIX*library_roots r ON r.id=s.root_id WHERE s.user_id=? AND s.item_id=?', [$uid,$item])->fetchAssociative();
+        if (!$row) return;
+        $overrides = json_decode($row['local_only'] ?: '{}', true, 16, JSON_THROW_ON_ERROR);
+        $overrides['savedPath'] = [$saved['metadataRevision'], (int)$row['filing_generation']];
+        $db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET local_only=? WHERE user_id=? AND item_id=?',
+            [json_encode($overrides, JSON_THROW_ON_ERROR), $uid, $item]);
+    }
+
     public static function localOnly(IDBConnection $db,string $uid,int $item,array $before,array $after): void {
         $p=self::policy($db,$uid,$item);
         if (!$p) return;

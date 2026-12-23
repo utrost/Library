@@ -523,7 +523,9 @@ final class FilingJobs {
                             $source=&$part['source'];
                             $revision=$verified[$source['id']] ?? null;
                             if ($revision !== null) {
-                                if ($source['etag']!==$revision['originalEtag'] || $source['size']!==$revision['originalSize']) throw new \DomainException('File changed');
+                                // Accept the exact source either before or after this operation's verified write.
+                                $alreadyWritten = $source['etag']===$revision['etag'] && $source['size']===$revision['size'];
+                                if (!$alreadyWritten && ($source['etag']!==$revision['originalEtag'] || $source['size']!==$revision['originalSize'])) throw new \DomainException('File changed');
                                 $source['etag']=$revision['etag'];
                                 $source['size']=$revision['size'];
                             }

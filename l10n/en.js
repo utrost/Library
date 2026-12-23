@@ -1,9 +1,7 @@
 OC.L10N.register(
     "library",
     {
-        "Save and refile": "Save and refile",
-        "Book details saved and file refiled.": "Book details saved and file refiled.",
-        "Book details saved. The file could not be refiled.": "Book details saved. The file could not be refiled.",
+        "Refile now": "Refile now",
         "Replace {current} with {credit}": "Replace {current} with {credit}",
         "Replace a book author with {credit}": "Replace a book author with {credit}",
         "Replace an author…": "Replace an author…",

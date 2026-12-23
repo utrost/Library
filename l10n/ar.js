@@ -1,9 +1,7 @@
 OC.L10N.register(
     "library",
     {
-        "Save and refile": "حفظ ونقل الملف",
-        "Book details saved and file refiled.": "حُفظت تفاصيل الكتاب ونُقل الملف.",
-        "Book details saved. The file could not be refiled.": "حُفظت تفاصيل الكتاب وتعذّر نقل الملف.",
+        "Refile now": "نقل الملف الآن",
         "Replace {current} with {credit}": "استبدال {current} بـ {credit}",
         "Replace a book author with {credit}": "استبدال أحد مؤلفي الكتاب بـ {credit}",
         "Replace an author…": "استبدال مؤلف…",

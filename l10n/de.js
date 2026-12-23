@@ -1,9 +1,7 @@
 OC.L10N.register(
     "library",
     {
-        "Save and refile": "Speichern und neu ablegen",
-        "Book details saved and file refiled.": "Buchdetails gespeichert und Datei neu abgelegt.",
-        "Book details saved. The file could not be refiled.": "Buchdetails gespeichert. Die Datei konnte nicht neu abgelegt werden.",
+        "Refile now": "Jetzt neu ablegen",
         "Replace {current} with {credit}": "{current} durch {credit} ersetzen",
         "Replace a book author with {credit}": "Buchautor durch {credit} ersetzen",
         "Replace an author…": "Autor ersetzen…",

@@ -1,12 +1,14 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { generateUrl } from '@nextcloud/router'
 import { t } from '@nextcloud/l10n'
-import { languageText } from '../metadata-draft.js'
 import { labels, message, renameNotes } from '../filing-messages.js'
 
-const props = defineProps({ item: Object, draft: Object, selection: Object, job: Object, disabled: Boolean, requestToken: String })
-const preview = defineModel({ default: null })
+const props = defineProps({ item: Object, offer: Object, disabled: Boolean, requestToken: String })
+const emit = defineEmits(['moved', 'working'])
+const preview = ref(null)
+const moving = ref(false)
+const job = ref(null)
 const mode = ref('current-shelf')
 const choseMode = ref(false)
 const shown = ref(null)
@@ -23,42 +25,39 @@ async function api(action, data, signal) {
   if (!response.ok) throw Error(value.error || t('library', 'Could not prepare filing preview.'))
   return value
 }
-watch(() => !!props.selection, available => {
-  if (!available) { mode.value = 'current-shelf'; choseMode.value = false }
-})
-const request = computed(() => {
-  if (!props.selection) return null
-  const d = props.draft
-  return JSON.stringify({ item: props.item.id, filenameOnly: !!props.selection.filenameOnly, rename: mode.value,
-    draft: { title: d.title, subtitle: d.subtitle, publicationDate: d.publicationDate, publisher: d.publisher,
-      ...(props.selection.filenameOnly ? {} : { author: d.authorLinks[0] || { name: '' } }),
-      ...(d.seriesLink?.name !== props.item.canonicalSeries?.[0]?.name ? {series:d.seriesLink?.name || ''} : {}),
-      ...(d.seriesPart !== String(props.item.canonicalSeries?.[0]?.part || '') ? {seriesNumber:d.seriesPart} : {}),
-      ...(d.language !== undefined && d.language !== languageText(props.item.language) ? {language:d.language.split('\n').map(s => s.trim()).filter(Boolean).join('; ')} : {}),
-      ...(d.genres && d.genres.map(row => row.id).join() !== (props.item.canonicalGenres || []).map(row => row.id).join()
-        ? {genre:d.genres.map(row => row.name).join('; ')} : {}),
-    } })
-})
-watch([request, retry], ([body], _, cleanup) => {
-  preview.value = body ? { state: 'loading' } : null
-  if (!body) return
+watch([() => props.offer.token, mode, retry], async ([token, rename], _, cleanup) => {
   const controller = new AbortController()
-  const timer = setTimeout(async () => {
-    try {
-      const result = await api('inlinePreview', JSON.parse(body), controller.signal)
-      if (controller.signal.aborted) return
-      if (result.reason === 'pattern' && mode.value === 'current-shelf' && !choseMode.value) {
-        mode.value = 'author-title-year'
-      } else preview.value = { ...result, mode: mode.value }
-    } catch (e) {
-      if (!controller.signal.aborted) preview.value = { state: 'error', reason: e.message }
-    }
-  }, 200)
-  cleanup(() => { clearTimeout(timer); controller.abort() })
+  cleanup(() => controller.abort())
+  preview.value = { state: 'loading' }
+  try {
+    const result = await api('savedPreview', { item: props.item.id, token, rename }, controller.signal)
+    if (controller.signal.aborted) return
+    if (result.reason === 'pattern' && rename === 'current-shelf' && !choseMode.value) {
+      mode.value = 'author-title-year'
+    } else preview.value = result
+  } catch (e) {
+    if (!controller.signal.aborted) preview.value = { state: 'error', reason: e.message }
+  }
 }, { flush: 'sync', immediate: true })
-onBeforeUnmount(() => { preview.value = null })
 
-watch(() => props.job, (initial, _, cleanup) => {
+async function refile() {
+  if (props.disabled || moving.value || job.value || preview.value?.state !== 'ready') return
+  moving.value = true
+  emit('working', true)
+  statusError.value = ''
+  try {
+    job.value = await api('refileNow', { item: props.item.id, token: props.offer.token,
+      rename: mode.value, approval: preview.value.approval })
+  } catch (e) {
+    statusError.value = message(e.message)
+    retry.value++
+  } finally {
+    moving.value = false
+    emit('working', false)
+  }
+}
+
+watch(job, (initial, _, cleanup) => {
   shown.value = initial
   statusError.value = ''
   if (!initial) return
@@ -78,6 +77,7 @@ watch(() => props.job, (initial, _, cleanup) => {
 }, { immediate: true })
 const moveUrl = id => generateUrl('/apps/library/') + '?moves=1&filing=' + encodeURIComponent(id)
 const row = computed(() => shown.value?.rows?.[0])
+watch(() => row.value?.status, state => { if (state === 'moved') emit('moved') })
 async function undo() {
   if (undoBusy.value) return
   undoBusy.value = true
@@ -91,9 +91,9 @@ const basename = path => path?.split('/').pop()
 const folder = path => path?.slice(0, path.lastIndexOf('/') + 1)
 </script>
 <template>
-  <div v-if="selection" class="library-inline-filing">
+  <div v-if="!job" class="library-inline-filing">
     <label>{{ t('library', 'Filename convention') }}
-      <select v-model="mode" :disabled="disabled" @change="choseMode = true">
+      <select v-model="mode" :disabled="disabled || moving" @change="choseMode = true">
         <option value="current-shelf">{{ t('library', 'Use shelf rule') }}</option>
         <option value="author-title-year">{{ t('library', 'Surname, Given name - Title (Year)') }}</option>
       </select>
@@ -110,14 +110,15 @@ const folder = path => path?.slice(0, path.lastIndexOf('/') + 1)
       </template>
       <p v-else-if="preview?.reason">{{ preview.reason === 'pattern' ? t('library', 'No usable shelf rule. Choose a filename convention for this book.') : renameNotes[preview.reason] || message(preview.reason) }}</p>
     </div>
+    <button v-if="preview?.state === 'ready'" type="button" class="button primary" :disabled="disabled || moving" @click="refile">{{ t('library', 'Refile now') }}</button>
     <button v-if="preview?.state === 'error'" type="button" @click="retry++">{{ t('library', 'Retry') }}</button>
   </div>
   <div v-if="row" role="status">
     <a :href="moveUrl(shown.id)">{{ t('library', 'Moves') }}</a> · {{ labels[row.status === 'ready' ? shown.state : row.status] }}
     <span v-if="row.error"> · {{ message(row.error) }}</span>
     <button v-if="row.status === 'moved'" type="button" :disabled="undoBusy" @click="undo">{{ t('library', 'Review undo') }}</button>
-    <span v-if="statusError" role="alert">{{ statusError }}</span>
   </div>
+  <span v-if="statusError" role="alert">{{ statusError }}</span>
 </template>
 <style scoped>
 .library-inline-filing { display: grid; gap: .5rem; overflow-wrap: anywhere; }

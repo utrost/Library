@@ -12,7 +12,7 @@ For shelves using personal settings, the file-write choice in Book Details, Quic
 
 The file worker retains original bytes within the configured storage budget. A full storage budget can pause the worker. A read-only or changed source can leave a successful catalogue correction with a separate file exception.
 
-For a single book, choose **Save and refile** to apply the displayed destination directly from the editor or lookup comparison. On a managed shelf with an assigned convention, a change to a field used by the rule can also queue filing automatically. When a save also queues a file write, the move waits for that book's verified file revision. A destination collision leaves the successful metadata write intact.
+For a single book, choose **Save metadata**, then **Refile now** to apply the displayed destination directly from the editor or lookup comparison. For this edit, a managed shelf keeps the saved book at its current path until you choose to refile it. When a save also queues a file write, the move waits for that book's verified file revision. A destination collision leaves the successful metadata write intact.
 
 Reopen organisation jobs or **File write status** to check progress after leaving the page. **Needs attention** filters the file results. Retry a failed row after its cause is resolved. A changed source or an ambiguous choice needs a fresh decision. File restoration and move reversal remain available from their respective histories.
 
