@@ -83,6 +83,14 @@ foreach ($cases as [$criteria,$titles]) {
 $db = Server::get(\OCP\IDBConnection::class);
 $db->beginTransaction();
 try {
+    $db->executeStatement('UPDATE *PREFIX*library_items SET title=? WHERE user_id=? AND id=?', ['oRbIt',$owner,$ids['Crossover']]);
+    $sameTitle = filters('all',rule('title','exact','ORBIT'),rule('title','present'));
+    $expectedTitleIds = [(int)$ids['Orbit'], (int)$ids['Crossover']];
+    sort($expectedTitleIds);
+    check(sortedIds($catalogue->queryCatalogue($owner,$sameTitle,['limit'=>10],false)['items']) === $expectedTitleIds, 'Exact title lost a stored case variant');
+    check($catalogue->countCatalogue($owner,$sameTitle) === 2, 'Exact title count omitted a case variant');
+    $absentTitle = filters('any',rule('title','exact','unrecorded title'),rule('title','exact','PRIVATE'));
+    check(sortedIds($catalogue->queryCatalogue($owner,$absentTitle,['limit'=>10],false)['items']) === [(int)$ids['Private']], 'An absent exact title changed a Match any group');
     $db->executeStatement("UPDATE *PREFIX*library_items SET publisher=? WHERE user_id=? AND id=?",[" \t \n ",$owner,$ids['Orbit']]);
     $db->executeStatement("UPDATE *PREFIX*library_files SET size=0 WHERE user_id=? AND id=(SELECT library_file_id FROM *PREFIX*library_items WHERE user_id=? AND id=?)",[$owner,$owner,$ids['Orbit']]);
     $zero = filters('all',rule('publisher','missing'),rule('fileSize','present'),rule('fileSize','exact','0'));
