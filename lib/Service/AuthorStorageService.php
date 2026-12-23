@@ -127,7 +127,8 @@ final class AuthorStorageService {
         $author = $this->rows('SELECT display_name,sort_name,field_sources FROM *PREFIX*library_authors WHERE user_id=? AND id=?', [$uid, $authorId])[0] ?? null;
         if ($author === null) throw new \RuntimeException('Missing author');
         $sources = json_decode($author['field_sources'] ?: '{}', true) ?: [];
-        if (($sources['sort_name'] ?? 'credit') !== 'credit' || $author['sort_name'] !== $author['display_name']) return;
+        $source = $sources['sort_name'] ?? 'credit';
+        if ($source !== 'inferred' && !($source === 'credit' && $author['sort_name'] === $author['display_name'])) return;
         $sources['sort_name'] = 'file-as';
         $this->db->executeStatement('UPDATE *PREFIX*library_authors SET sort_name=?,field_sources=?,revision=revision+1 WHERE user_id=? AND id=?', [$sort, json_encode($sources, JSON_THROW_ON_ERROR), $uid, $authorId]);
     }
@@ -215,8 +216,7 @@ final class AuthorStorageService {
             return $id;
         }
         $qb = $this->db->getQueryBuilder();
-        if ($sort !== null) $name['sort_name'] = $sort;
-        $values = $name + ['user_id' => $uid, 'revision' => 1, 'field_sources' => json_encode(['display_name' => 'credit', 'sort_name' => $sort === null ? 'credit' : 'file-as'], JSON_THROW_ON_ERROR)];
+        $values = AuthorIdentity::forCreation($name, 'credit', $sort) + ['user_id' => $uid, 'revision' => 1];
         $qb->insert('library_authors')->values(array_map(fn($value) => $qb->createNamedParameter($value), $values))->executeStatement();
         return (int)$this->db->lastInsertId('library_authors');
     }
