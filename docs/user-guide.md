@@ -936,6 +936,8 @@ Choose **Add filter** in the catalogue sidebar, or open **Filters** on a phone. 
 
 **Match all** requires every row to match. For example, combine Subject **Starts with** `(BIC` and Language **Is exactly** `en`. **Match any** requires one row to match. To find books with incomplete metadata, add **Is blank** for Author, Publication year and Subject, then select **Match any**. Choose **Save this search** to reuse the rules as records change.
 
+Choose **Add group** to combine **Match all** and **Match any**. For example, set the outer group to **Match all** and add Language **Is exactly** `de`. Inside a **Match any** group add Author **Is blank** and Subject **Is blank**. Only German-language books missing either field will appear. You can nest groups up to four levels deep. Empty groups have no effect. Removing a group removes its rules together. Saved searches and catalogue links keep the grouping.
+
 Use **Is not blank** to require a value. For text and names, **Does not contain** excludes a book if any value contains the text, ignoring case. For example, Subject **Does not contain** `history` includes books with no subjects. Add Subject **Is not blank** under **Match all** to limit the results to books with subjects.
 
 Within a Subject row, **Includes all of** requires every selected subject. **Includes any of** accepts any selected subject. **Includes none of** excludes a publication if it has even one of them. Choose **Includes topic and narrower subjects** to follow a subject hierarchy. Select an applied row to edit it or use its remove button to drop just that condition.

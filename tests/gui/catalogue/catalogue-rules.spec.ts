@@ -54,3 +54,58 @@ for (const mobile of [false, true]) {
     await expect(panel.getByRole('button', {name:'Publication year Is not blank', exact:true})).toBeVisible()
   })
 }
+
+for (const mobile of [false, true]) {
+  test('edit, restore and remove a nested filter group' + (mobile ? ' @mobile' : ''), async ({page}) => {
+    await login(page)
+    await page.goto('/apps/library/?view=list')
+    const panel = page.locator(mobile ? '.library-mobile-filter-form' : '.library-sidebar-filters')
+    async function openPanel() {
+      if (mobile && !await panel.isVisible()) await page.locator('.library-mobile-filter-trigger').click()
+    }
+    const group = panel.getByRole('group', {name:'Filter group', exact:true})
+    const root = panel.locator('.catalogue-rule-builder').first()
+    await openPanel()
+    await root.getByRole('button', {name:'Add filter',exact:true}).click()
+    await root.locator('.rule-field').selectOption('language')
+    await root.locator('.rule-value').fill('de')
+    await root.locator('.catalogue-rule button.primary').click()
+    const language = {field:'language',op:'exact',values:['de']}
+    const check = (rows: object[]) => expect(page).toHaveURL(url => {
+      const current = JSON.parse(url.searchParams.get('rules') || '{}')
+      return current.match === 'all' && JSON.stringify(current.rows) === JSON.stringify(rows)
+    })
+    await check([language])
+    await openPanel()
+    await root.locator(':scope > .rule-add-group').press('Enter')
+    await expect(group.getByRole('combobox', {name:'Match',exact:true})).toBeFocused()
+    const leaves: {field:string; op:string; values:string[]}[] = []
+    for (const field of ['creator','subject']) {
+      await openPanel()
+      await group.getByRole('button',{name:'Add filter',exact:true}).press('Enter')
+      await group.locator('.rule-field').selectOption(field)
+      await group.locator('.rule-operator').selectOption('missing')
+      leaves.push({field,op:'missing',values:[]})
+      await check([language,{match:'any',rows:leaves}])
+    }
+    await page.reload()
+    await openPanel()
+    await expect(group.locator('.catalogue-rule')).toHaveCount(2)
+    await group.getByRole('combobox', {name:'Match',exact:true}).selectOption('all')
+    await check([language,{match:'all',rows:leaves}])
+    await page.goBack()
+    await check([language,{match:'any',rows:leaves}])
+    await openPanel()
+    await expect(group.getByRole('combobox', {name:'Match',exact:true})).toHaveValue('any')
+    await group.getByRole('button',{name:/^Remove filter.*Author/}).press('Enter')
+    await check([language,{match:'any',rows:[leaves[1]]}])
+    await openPanel()
+    await group.getByRole('button',{name:/^Remove filter.*Subject/}).press('Enter')
+    await check([language])
+    await page.goBack()
+    await openPanel()
+    await expect(group.getByRole('button',{name:'Subject Is blank',exact:true})).toBeVisible()
+    await group.getByRole('button',{name:'Remove group',exact:true}).press('Enter')
+    await check([language])
+  })
+}

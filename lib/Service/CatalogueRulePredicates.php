@@ -8,12 +8,19 @@ use OCP\DB\QueryBuilder\IQueryBuilder;
 /** Rules are grouped inside the catalogue's normal owner, grant and visibility constraints. */
 trait CatalogueRulePredicates {
     private function applyRules(IQueryBuilder $qb, string $owner, array $group, bool $shared = false, bool $libraryOnly = false, ?string $viewer = null): void {
-        $parts = [];
+        if (!$group['rows']) return;
         $scannerPredicate = null;
+        $qb->andWhere($this->groupPredicate($qb, $owner, $group, $shared, $libraryOnly, $viewer ?? $owner, $scannerPredicate));
+    }
+
+    private function groupPredicate(IQueryBuilder $qb, string $owner, array $group, bool $shared, bool $libraryOnly, string $viewer, ?string &$scannerPredicate): string {
+        $parts = [];
         foreach ($group['rows'] as $row) {
-            $parts[] = '(' . $this->rulePredicate($qb, $owner, $row, $shared, $libraryOnly, $viewer ?? $owner, $scannerPredicate) . ')';
+            $parts[] = isset($row['rows'])
+                ? $this->groupPredicate($qb, $owner, $row, $shared, $libraryOnly, $viewer, $scannerPredicate)
+                : '(' . $this->rulePredicate($qb, $owner, $row, $shared, $libraryOnly, $viewer, $scannerPredicate) . ')';
         }
-        if ($parts) $qb->andWhere('(' . implode($group['match'] === 'any' ? ' OR ' : ' AND ', $parts) . ')');
+        return '(' . implode($group['match'] === 'any' ? ' OR ' : ' AND ', $parts) . ')';
     }
 
     private function rulePredicate(IQueryBuilder $qb, string $owner, array $row, bool $shared, bool $libraryOnly, string $viewer, ?string &$scannerPredicate): string {
