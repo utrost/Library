@@ -3,7 +3,7 @@
   "text": ["exact","starts","contains","notContains","missing","present"],
   "single": ["exact","any","none","missing","present"],
   "list": ["exact","any","all","none","missing","present"],
-  "folder": ["within","missing","present"],
+  "folder": ["contains","notContains","starts","within","missing","present"],
   "year": ["exact","gt","lt","between","missing","present"],
   "date": ["exact","gt","lt","between","missing","present"],
   "size": ["exact","gt","lt","between","missing","present"],

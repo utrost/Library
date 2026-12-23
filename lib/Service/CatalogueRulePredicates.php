@@ -135,14 +135,21 @@ trait CatalogueRulePredicates {
         return "TRIM($column) <> ''";
     }
 
-    private function ruleText(IQueryBuilder $qb, string $expression, string $op, string $value): string {
+    private function ruleText(IQueryBuilder $qb, string $expression, string $op, string $value, string $suffix = '%'): string {
         $value = mb_strtolower($value);
         if (!in_array($op, ['starts','contains'], true)) return "$expression = " . $qb->createNamedParameter($value);
-        $pattern = ($op === 'contains' ? '%' : '') . str_replace(['!', '%', '_'], ['!!','!%','!_'], $value) . '%';
+        $pattern = ($op === 'contains' ? '%' : '') . str_replace(['!', '%', '_'], ['!!','!%','!_'], $value) . $suffix;
         return "$expression LIKE " . $qb->createNamedParameter($pattern) . " ESCAPE '!'";
     }
 
     private function ruleValue(IQueryBuilder $qb, string $owner, string $field, string $op, string $value, ?string $scalar, bool $libraryOnly, string $viewer): string {
+        if ($field === 'folder') {
+            // A separator after the matched text keeps the publication filename out of the match.
+            $path = str_replace('\\', '/', $value);
+            $match = $this->ruleText($qb, 'LOWER(f.cached_path)', $op, $path, '%/%');
+            // Files immediately under / have a one-character parent path.
+            return $path === '/' ? "($match OR f.cached_path LIKE '/%')" : $match;
+        }
         if ($field === 'language') {
             $code = mb_strtolower($value);
             $tokens = "LOWER(REPLACE(i.language,' ',''))";
