@@ -714,12 +714,15 @@ final class CatalogueQueryService {
         $presence = ValuePresence::decode($filters['presence'] ?? '');
         // For combined missing-author filters MariaDB otherwise walks the title
         // index before applying the selective creator condition. Title is non-null.
-        $titleOrder = $sort === 'title' && $this->usesMissingCreatorIndex($presence)
+        $rules = CatalogueRules::decode($filters['rules'] ?? '');
+        while (count($rules['rows']) === 1 && isset($rules['rows'][0]['rows'])) $rules = $rules['rows'][0];
+        $stackedBlankCreator = $this->db->getDatabaseProvider() === 'mysql' && count($rules['rows']) > 1 && $this->requiresBlankCreator($rules);
+        $titleOrder = $sort === 'title' && ($this->usesMissingCreatorIndex($presence) || $stackedBlankCreator)
             ? $qb->createFunction("COALESCE(i.title, '')") : 'i.title';
         if ($rank !== null) {
             $qb->addSelect($rank)->orderBy('search_rank', 'ASC')->addOrderBy('i.title', 'ASC')->addOrderBy('i.id', 'ASC');
         } elseif ($titleOrder !== 'i.title') {
-            $qb->orderBy($titleOrder, 'ASC');
+            $qb->orderBy($titleOrder, 'ASC')->addOrderBy('i.id', 'ASC');
         } else {
             $this->applyCatalogueSort($qb, $sort);
         }
