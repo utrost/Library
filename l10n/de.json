@@ -1,5 +1,14 @@
 {
     "translations": {
+        "2. Review suggestions": "2. Vorschläge prüfen",
+        "Configure patterns": "Muster konfigurieren",
+        "Folder options": "Ordneroptionen",
+        "Change patterns": "Muster ändern",
+        "Hide pattern choices": "Musterauswahl ausblenden",
+        "Detected naming pattern": "Erkanntes Namensmuster",
+        "Review matching files": "Passende Dateien prüfen",
+        "Review the values found in filenames and folders. Select empty fields together, or choose individual changes.": "Prüfe die Werte aus Dateinamen und Ordnern. Wähle alle leeren Felder gemeinsam oder einzelne Änderungen aus.",
+        "Review selected changes": "Gewählte Änderungen prüfen",
         "Fix Author": "Autorenname korrigieren",
         "Exact ISBN match": "Exakte ISBN-Übereinstimmung",
         "Add missing details": "Fehlende Angaben ergänzen",
@@ -2006,8 +2015,6 @@
         "yes": "ja",
         "{count} of 5 stars": "{count} von 5 Sternen",
         "{matched} of {total} paths on this page match this structure.": "{matched} von {total} Pfaden auf dieser Seite entsprechen dieser Struktur.",
-        "2. Configure patterns": "2. Muster konfigurieren",
-        "3. Assign patterns and review files": "3. Muster zuordnen und Dateien prüfen",
         "{count} fields selected for review.": "{count} Felder zur Prüfung ausgewählt.",
         "Current draft": "Aktueller Entwurf",
         "Could not load saved patterns.": "Gespeicherte Muster konnten nicht geladen werden.",

@@ -95,7 +95,7 @@ final class InferenceController extends Controller {
             foreach (['literal','month','issue'] as $choice) {
                 $magazine[$choice] = \OCA\Library\Metadata\MagazineIssue::read($relative, $choice);
             }
-            $items[] = ['magazine'=>$magazine,'revision' => \OCA\Library\Service\InferenceChangeSet::fingerprint($snapshot), 'id' => (int)$row['id'], 'path' => substr($row['cached_path'], strlen($prefix)), 'modifiedAt' => (int)$row['mtime'], 'fileType' => strtoupper((string)$row['extension']), 'current' => [
+            $items[] = ['issueValues' => \OCA\Library\Metadata\MagazineIssue::pathSuggestions($relative, $magazine['literal']), 'magazine'=>$magazine,'revision' => \OCA\Library\Service\InferenceChangeSet::fingerprint($snapshot), 'id' => (int)$row['id'], 'path' => substr($row['cached_path'], strlen($prefix)), 'modifiedAt' => (int)$row['mtime'], 'fileType' => strtoupper((string)$row['extension']), 'current' => [
                 'title' => $row['title'], 'subtitle' => $row['subtitle'], 'author' => $row['creators'], 'authors' => \OCA\Library\Service\AuthorNames::read($row['authors_json'] ?? null, $row['creators']),
                 'printedIssue'=>$row['printed_issue'], 'coverDateEnd'=>$row['cover_date_end'], 'coverDateLabel'=>$row['cover_date_label'], 'publicationDate'=>$row['publication_date'],
                 'series' => $row['series_name'], 'seriesNumber' => $row['series_number'], 'genre' => $row['genre'], 'year' => substr((string)$row['publication_date'], 0, 4),

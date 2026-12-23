@@ -24,7 +24,7 @@ try {
   const panel = page.locator('.library-inference')
   await expect(panel).toHaveAttribute('aria-busy', 'false', { timeout: 30000 })
   await expect(panel.getByRole('alert')).toHaveCount(0)
-  assert.ok(await panel.locator('.library-inference-worklist-row').count() > 0, 'Expected a real indexed sample')
+  assert.ok(await panel.locator('.library-inference-preview tbody tr').count() > 0, 'Expected a real indexed sample')
   const rootId = await panel.getByRole('combobox', { name: 'Shelf', exact: true }).inputValue()
   const endpoint = `/apps/library/api/inference/sample?rootId=${rootId}`
   const original = await page.evaluate(async (url) => (await fetch(url)).json(), endpoint)
