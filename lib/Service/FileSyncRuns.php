@@ -443,14 +443,32 @@ final class FileSyncRuns {
         $this->exclusive('worker',fn()=>$this->exclusive($id,fn()=>$this->step($uid,$id)));
     }
 
-    private function step(string $uid,string $id): void {
+    /** Inspect and write only the book whose move the reader just approved. */
+    public function advanceForFiling(string $uid, string $id, int $item): void {
+        $this->exclusive('worker', fn() => $this->exclusive($id, function () use ($uid, $id, $item) {
+            // Approved edits can need one comparison and one write.
+            for ($phase = 0; $phase < 2; $phase++) {
+                $this->step($uid, $id, $item);
+            }
+        }));
+    }
+
+    private function step(string $uid,string $id,?int $onlyItem=null): void {
         $run=$this->run($uid,$id);
         if ($run['paused']) return;
         $phase=$run['phase'];
         $edit = $phase === 'edit_queued';
         $status=match($phase){'previewing','manual_compare','edit_queued'=>'queued','applying'=>'pending','restoring'=>'restore_pending',default=>null};
         if (!$status) return;
-        $row=$this->db->executeQuery('SELECT item_id,payload FROM '.self::ROW.' WHERE run_id=? AND status=? ORDER BY item_id LIMIT 1',[$id,$status])->fetchAssociative();
+        if ($onlyItem !== null && !$edit && $phase !== 'applying') return;
+        $query = 'SELECT item_id,payload FROM '.self::ROW.' WHERE run_id=? AND status=?';
+        $params = [$id, $status];
+        if ($onlyItem !== null) {
+            $query .= ' AND item_id=?';
+            $params[] = $onlyItem;
+        }
+        $row=$this->db->executeQuery($query.' ORDER BY item_id LIMIT 1',$params)->fetchAssociative();
+        if (!$row && $onlyItem !== null) return;
         if (!$row) {
             if ($phase==='previewing' || $phase==='manual_compare') {
                 $seed=$this->db->executeQuery("SELECT item_id,payload FROM ".self::ROW." WHERE run_id=? AND status='seed' ORDER BY item_id DESC LIMIT 1",[$id])->fetchAssociative();

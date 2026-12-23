@@ -35,7 +35,7 @@ def test_release_and_manual_docs_name_the_actual_candidate_workflow():
     checklist = (ROOT / "docs/alpha-test-checklist.md").read_text()
     assert "Alpha.171 unsigned package candidate" in release
     assert "safe-diagnostic live reflection" in release
-    assert "**Save book details**" in handbook and "**Quick view**" in handbook
+    assert "**Save metadata**" in handbook and "**Quick view**" in handbook
     assert "**Open**" in checklist and "**Read**" not in checklist
 
 

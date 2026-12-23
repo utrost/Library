@@ -367,7 +367,7 @@ check($countJobs() === $beforeJobs && $renameSource->nodeExists('Unsorted.PDF'),
 $otherFile = $renameSource->newFolder(basename($proposal['target']));
 check($inline($draftTitle, $mode)['reason'] === 'Destination filename or OPF conflict', 'Existing filename collision omitted');
 $otherFile->delete();
-$stale = $jobs->queueInline($uid, $renamedId, [], true, $mode, $proposal['approval']);
+$stale = $jobs->queueInline($uid, $renamedId, [], true, $mode, $proposal['approval'], immediate:true);
 check($stale['rows'][0]['status'] === 'blocked' && $stale['rows'][0]['error'] === 'Destination changed', 'Unapproved filename was queued');
 $items->updateItem($uid, $renamedId, $draftTitle, $items->findItem($uid,$renamedId)['metadataRevision']);
 $ready = $jobs->queueInline($uid, $renamedId, [], true, $mode, $proposal['approval']);
@@ -484,7 +484,7 @@ $renamedId=catalogueId($uid,$combinedBook->getId());
 $items->updateItem($uid,$renamedId,['title'=>'Previous','authors'=>['Jane Austen'],'publicationDate'=>'2020'],$items->findItem($uid,$renamedId)['metadataRevision']);
 $inline=fn(array $draft,string $rule)=>$transfer->inlinePreview($uid,$renamedId,$draft,true,$rule);
 $renameSource->newFile('metadata.opf','<package xmlns="http://www.idpf.org/2007/opf" version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Fixture</dc:title></metadata><manifest/><spine/></package>');
-foreach (['move','collision','external'] as $case) {
+foreach (['direct','move','collision','external'] as $case) {
     $draft=['title'=>'Combined '.$case,'publicationDate'=>'2021'];
     $proposal=$inline($draft,$mode);
     check($proposal['state']==='ready','combined inline preview '.json_encode($proposal));
@@ -493,6 +493,13 @@ foreach (['move','collision','external'] as $case) {
     $after=$items->findItem($uid,$renamedId);
     $run=bin2hex(random_bytes(16));
     $sync->queueOrganisation($uid,$run,$renamedId,$before,$after,'title');
+    if ($case === 'direct') {
+        $done=$jobs->queueInline($uid,$renamedId,[],true,$mode,$proposal['approval'],$run,immediate:true);
+        check($done['counts']===['moved'=>1] && $renameSource->nodeExists(basename($proposal['target'])), 'Direct refile did not finish in the save request');
+        check($sync->detail($uid,$run,1)['counts']===['applied'=>1], 'Direct refile skipped the metadata write');
+        moved(advance(step($done,'undo',$renamedId)));
+        continue;
+    }
     $job=$jobs->queueInline($uid,$renamedId,[],true,$mode,$proposal['approval'],$run);
     check($job['status']==='moving','move queued before write');
     $jobs->background();

@@ -69,7 +69,7 @@ Some books have a placeholder instead of an illustrated cover. That alone does n
 | Reflowable EPUB 2 or 3 | Read and resume on local or read-only shelves. Verified local files can be up to 2 GiB. Storage requiring a temporary copy has a 256 MiB limit. For fixed-layout or protected books, use a compatible reader. |
 | PDF | Read pages and select text. Above 8 MiB the native reader needs efficient seeking on an authorized local file. If your remote PDF cannot open, choose Download. |
 | CBZ, CBR or CB7 | Read local comics up to 2 GiB, or up to 256 MiB where a temporary copy is needed. RAR and 7z require the server archive helpers. |
-| Editing a file | **Save book details** saves the catalogue. **Save and queue file sync** also requests a write to an eligible writable local EPUB/PDF and uniquely paired OPF. On remote, encrypted or read-only storage, keep the catalogue correction. |
+| Editing a file | **Save metadata** saves the catalogue. **Save and queue file sync** also requests a write to an eligible writable local EPUB/PDF and uniquely paired OPF. On remote, encrypted or read-only storage, keep the catalogue correction. |
 
 **Resume and keep a quotation.** Open a reflowable EPUB, scroll to a recognizable paragraph and let the reader save the position. Reopen it in a second browser signed in to the same account. Select text, open **Reading tools → Bookmarks and notes**, and save a highlight with a note. **Quotations and export** lets you preview the quotation with attribution before copying or appending it to a linked note.
 

@@ -7,8 +7,8 @@ import { labels, message, renameNotes } from '../filing-messages.js'
 
 const props = defineProps({ item: Object, draft: Object, selection: Object, job: Object, disabled: Boolean, requestToken: String })
 const preview = defineModel({ default: null })
-const enabled = ref(false)
 const mode = ref('current-shelf')
+const choseMode = ref(false)
 const shown = ref(null)
 const statusError = ref('')
 const retry = ref(0)
@@ -24,10 +24,10 @@ async function api(action, data, signal) {
   return value
 }
 watch(() => !!props.selection, available => {
-  if (!available) { enabled.value = false; mode.value = 'current-shelf' }
+  if (!available) { mode.value = 'current-shelf'; choseMode.value = false }
 })
 const request = computed(() => {
-  if (!enabled.value || !props.selection) return null
+  if (!props.selection) return null
   const d = props.draft
   return JSON.stringify({ item: props.item.id, filenameOnly: !!props.selection.filenameOnly, rename: mode.value,
     draft: { title: d.title, subtitle: d.subtitle, publicationDate: d.publicationDate, publisher: d.publisher,
@@ -46,13 +46,16 @@ watch([request, retry], ([body], _, cleanup) => {
   const timer = setTimeout(async () => {
     try {
       const result = await api('inlinePreview', JSON.parse(body), controller.signal)
-      if (!controller.signal.aborted) preview.value = { ...result, mode: mode.value }
+      if (controller.signal.aborted) return
+      if (result.reason === 'pattern' && mode.value === 'current-shelf' && !choseMode.value) {
+        mode.value = 'author-title-year'
+      } else preview.value = { ...result, mode: mode.value }
     } catch (e) {
       if (!controller.signal.aborted) preview.value = { state: 'error', reason: e.message }
     }
   }, 200)
   cleanup(() => { clearTimeout(timer); controller.abort() })
-}, { flush: 'sync' })
+}, { flush: 'sync', immediate: true })
 onBeforeUnmount(() => { preview.value = null })
 
 watch(() => props.job, (initial, _, cleanup) => {
@@ -62,7 +65,7 @@ watch(() => props.job, (initial, _, cleanup) => {
   const controller = new AbortController()
   let timer
   function schedule() {
-    if (shown.value?.status === 'moving') timer = setTimeout(async () => {
+    if (['preparing', 'moving'].includes(shown.value?.status)) timer = setTimeout(async () => {
       try {
         const job = await api('show', {job: initial.id}, controller.signal)
         if (!controller.signal.aborted) shown.value = job
@@ -89,29 +92,25 @@ const folder = path => path?.slice(0, path.lastIndexOf('/') + 1)
 </script>
 <template>
   <div v-if="selection" class="library-inline-filing">
-    <label><input v-model="enabled" type="checkbox" :disabled="disabled">
-      {{ selection.filenameOnly ? t('library', 'Also rename the file') : t('library', 'Also update the folder and filename') }}</label>
-    <template v-if="enabled">
-      <label>{{ t('library', 'Filename convention') }}
-        <select v-model="mode" :disabled="disabled">
-          <option value="current-shelf">{{ t('library', 'Use shelf rule') }}</option>
-          <option value="author-title-year">{{ t('library', 'Surname, Given name - Title (Year)') }}</option>
-        </select>
-      </label>
-      <div role="status">
-        <p v-if="preview?.state === 'loading'">{{ t('library', 'Preparing preview') }}</p>
-        <p v-else-if="preview?.state === 'already'">{{ t('library', 'File already matches') }}</p>
-        <template v-else-if="preview?.state === 'ready'">
-          <p>{{ basename(preview.source) }} → <strong>{{ basename(preview.target) }}</strong></p>
-          <template v-if="folder(preview.source) !== folder(preview.target)">
-            <p>{{ folder(preview.source) }} → {{ folder(preview.target) }}</p>
-            <p>{{ t('library', 'People with access to the destination folder or shelf can gain access. Source-folder access may end. Across mounts, Files links and external reading progress may change.') }}</p>
-          </template>
+    <label>{{ t('library', 'Filename convention') }}
+      <select v-model="mode" :disabled="disabled" @change="choseMode = true">
+        <option value="current-shelf">{{ t('library', 'Use shelf rule') }}</option>
+        <option value="author-title-year">{{ t('library', 'Surname, Given name - Title (Year)') }}</option>
+      </select>
+    </label>
+    <div role="status">
+      <p v-if="preview?.state === 'loading'">{{ t('library', 'Preparing preview') }}</p>
+      <p v-else-if="preview?.state === 'already'">{{ t('library', 'File already matches') }}</p>
+      <template v-else-if="preview?.state === 'ready'">
+        <p>{{ basename(preview.source) }} → <strong>{{ basename(preview.target) }}</strong></p>
+        <template v-if="folder(preview.source) !== folder(preview.target)">
+          <p>{{ folder(preview.source) }} → {{ folder(preview.target) }}</p>
+          <p>{{ t('library', 'People with access to the destination folder or shelf can gain access. Source-folder access may end. Across mounts, Files links and external reading progress may change.') }}</p>
         </template>
-        <p v-else-if="preview?.reason">{{ preview.reason === 'pattern' ? t('library', 'No usable shelf rule. Choose a filename convention for this book.') : renameNotes[preview.reason] || message(preview.reason) }}</p>
-      </div>
-      <button v-if="preview?.state === 'error'" type="button" @click="retry++">{{ t('library', 'Retry') }}</button>
-    </template>
+      </template>
+      <p v-else-if="preview?.reason">{{ preview.reason === 'pattern' ? t('library', 'No usable shelf rule. Choose a filename convention for this book.') : renameNotes[preview.reason] || message(preview.reason) }}</p>
+    </div>
+    <button v-if="preview?.state === 'error'" type="button" @click="retry++">{{ t('library', 'Retry') }}</button>
   </div>
   <div v-if="row" role="status">
     <a :href="moveUrl(shown.id)">{{ t('library', 'Moves') }}</a> · {{ labels[row.status === 'ready' ? shown.state : row.status] }}

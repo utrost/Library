@@ -292,7 +292,7 @@ final class ItemController extends Controller {
             } elseif ($fileApproval !== null) {
                 try {
                     $sameAuthors = array_column($beforeFiling['canonicalAuthors'] ?? [], 'id') === array_column($saved['canonicalAuthors'] ?? [], 'id');
-                    $payload['filingJob'] = \OCP\Server::get(\OCA\Library\Service\FilingJobs::class)->queueInline($user->getUID(), $itemId, $previousNames, $sameAuthors, $renameMode, $fileApproval, $syncRun);
+                    $payload['filingJob'] = \OCP\Server::get(\OCA\Library\Service\FilingJobs::class)->queueInline($user->getUID(), $itemId, $previousNames, $sameAuthors, $renameMode, $fileApproval, $syncRun, immediate: true);
                 } catch (\Throwable $e) {
                     $payload['filingError'] = true;
                 }

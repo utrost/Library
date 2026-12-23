@@ -98,7 +98,7 @@ async function seriesJourney(page, info) {
     await editor.getByRole('button', { name: 'Choose series', exact: true }).click()
     await editor.getByRole('combobox', { name: 'Choose a series' }).fill(`Browser series ${Date.now()}`)
     await editor.getByRole('button', { name: 'Create and choose series' }).click()
-    await page.getByRole('button', { name: 'Save book details', exact: true }).click()
+    await page.getByRole('button', { name: 'Save metadata', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Discard changes', exact: true })).toHaveCount(0)
     const saved = await (await page.request.get(`/apps/library/items/${itemId}/sidebar`)).json()
     series = saved.item.canonicalSeries[0]
@@ -129,7 +129,7 @@ async function seriesJourney(page, info) {
     if (createdAssignment) {
       await page.goto(`/apps/library/?details=${itemId}&edit=1`)
       await page.getByRole('button', { name: 'Remove series', exact: true }).click()
-      await page.getByRole('button', { name: 'Save book details', exact: true }).click()
+      await page.getByRole('button', { name: 'Save metadata', exact: true }).click()
       await expect(page.getByRole('button', { name: 'Discard changes', exact: true })).toHaveCount(0)
       const restored = await (await page.request.get(`/apps/library/items/${itemId}/sidebar`)).json()
       expect(restored.item.canonicalSeries ?? []).toEqual([])
