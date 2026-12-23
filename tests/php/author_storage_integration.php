@@ -29,12 +29,24 @@ check($get($ids[5])===[],'empty authors');
 $storage->advance($uid);check($links===rows('SELECT * FROM *PREFIX*library_item_authors WHERE user_id=? ORDER BY item_id,position',[$uid]),'idempotence');
 check($before===rows('SELECT id,authors_json,creators,user_edited,description FROM *PREFIX*library_items WHERE user_id=? ORDER BY id',[$uid]),'legacy metadata preserved');
 $id=(int)$get($ids[0])[0]['author_id'];$a=$directory->page($uid,$id)['author'];
+check($a['sort_name'] === 'Doe, John' && $a['display_name'] === 'John Doe', 'import infers surname-first sorting');
+$setFileAs = function (int $item, string $credit, string $sort) use ($db, $uid, $storage): void {
+    $metadata = ['authorSortNames' => json_encode([$credit => $sort], JSON_THROW_ON_ERROR)];
+    $db->executeStatement('UPDATE *PREFIX*library_items SET field_values=?,author_sync_status=1 WHERE user_id=? AND id=?',
+        [json_encode($metadata, JSON_THROW_ON_ERROR), $uid, $item]);
+    $storage->synchronize($uid, $item);
+};
+$setFileAs((int)$ids[0], 'John Doe', 'Doe, J.');
+$a = $directory->page($uid, $id)['author'];
+check($a['sort_name'] === 'Doe, J.', 'explicit file-as supersedes inferred sort on rescan');
 $fields=['display_name'=>'John Doe corrected','sort_name'=>'Doe, John','given_name'=>'John','family_name'=>'Doe'];
 $directory->update($uid,$id,(int)$a['revision'],$fields);
 check($directory->page($uid,$id)['author']['display_name']==='John Doe corrected','shared edit');
 try{$directory->update($uid,$id,(int)$a['revision'],$fields);throw new RuntimeException('stale accepted');}catch(\OCA\Library\Exception\ListConflictException){$n++;}
 try{$directory->page('someone-else',$id);throw new RuntimeException('cross user read');}catch(OutOfBoundsException){$n++;}
 try{$directory->update('someone-else',$id,2,$fields);throw new RuntimeException('cross user edit');}catch(OutOfBoundsException){$n++;}
+$setFileAs((int)$ids[0], 'John Doe', 'A different file sort');
+check($directory->page($uid, $id)['author']['sort_name'] === 'Doe, John', 'rescan preserves manual sort');
 check(count($directory->directory($uid,'John Doe corrected')['authors'])===1,'search edited name');
 check($directory->directory($uid,'%')['authors']===[],'literal search');
 $db->executeStatement('UPDATE *PREFIX*library_items SET author_sync_status=1 WHERE user_id=? AND id=?',[$uid,$ids[0]]);$storage->advance($uid);
@@ -45,6 +57,18 @@ $db->executeStatement('UPDATE *PREFIX*library_items SET authors_json=?,author_sy
 check($storage->status($uid)['failed']===1,'invalid data isolated');
 $db->executeStatement('UPDATE *PREFIX*library_items SET authors_json=? WHERE user_id=? AND id=?',['[]',$uid,$ids[5]]);$storage->retryFailed($uid);$storage->advance($uid);
 check($storage->status($uid)['failed']===0,'retry');
+foreach ([
+    'Octavia E. Butler' => 'Butler, Octavia E.',
+    'J.R.R. Tolkien' => 'Tolkien, J.R.R.',
+    'Émilie A B García-López' => 'García-López, Émilie A B',
+    'Butler, Octavia E.' => 'Butler, Octavia E.',
+    'Ursula K. Le Guin' => 'Ursula K. Le Guin',
+    'Marvel Comics' => 'Marvel Comics',
+    'Cher' => 'Cher',
+] as $credit => $expectedSort) {
+    $author = $directory->create($uid, $credit);
+    check($author['display_name'] === $credit && $author['sort_name'] === $expectedSort, 'new author sort for ' . $credit);
+}
 $normal=\OCA\Library\Service\AuthorIdentity::name('Doe, John',true);
 check($normal['display_name']==='John Doe'&&$normal['family_name']==='Doe','explicit inverted convention');
 check(\OCA\Library\Service\AuthorIdentity::name("Jose\u{0301}")['comparison_key']===\OCA\Library\Service\AuthorIdentity::name('José')['comparison_key'],'NFC');
