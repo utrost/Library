@@ -5,8 +5,8 @@ import { subjectFilters } from './subject-filters.js'
 
 export { fields, operators, choices }
 export const labels = {
-  exact: 'Is exactly', starts: 'Starts with', contains: 'Contains', gt: 'Greater than', lt: 'Less than',
-  between: 'Between (inclusive)', missing: 'Has no value', present: 'Has a value', yes: 'Is true', no: 'Is false',
+  exact: 'Is exactly', starts: 'Starts with', contains: 'Contains', notContains: 'Does not contain', gt: 'Greater than', lt: 'Less than',
+  between: 'Between (inclusive)', missing: 'Is blank', present: 'Is not blank', yes: 'Is true', no: 'Is false',
   any: 'Includes any of', all: 'Includes all of', none: 'Includes none of', within: 'In folder',
   topic: 'Includes topic and narrower subjects', identity: 'Selected directory entry', legacy: 'Catalogue match',
   blankCredit: 'Has no imported credit',
