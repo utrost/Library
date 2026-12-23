@@ -3262,6 +3262,7 @@ OC.L10N.register(
         "Enter a four-digit year.": "Geben Sie eine vierstellige Jahreszahl ein.",
         "Enter a valid file size.": "Geben Sie eine gültige Dateigröße ein.",
         "Enter a value for this filter.": "Geben Sie einen Wert für diesen Filter ein.",
+        "Enter at least {count} characters for suggestions, or apply the typed value.": "Geben Sie für Vorschläge mindestens {count} Zeichen ein oder wenden Sie den eingegebenen Wert an.",
         "Find a field": "Feld suchen",
         "From": "Von",
         "Greater than": "Größer als",

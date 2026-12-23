@@ -842,9 +842,9 @@ async function suggestRule(field, value, applied, op, signal) {
       .filter(option => option.label.toLocaleLowerCase().includes(value.toLocaleLowerCase())).slice(0,20)
   }
   const keys = { creator: 'creators', subject: 'subjects', publication: 'publications', publisher: 'publishers', classification: 'classifications', year: 'years', tag: 'tags', folder: 'folders' }
-  if (!(field in keys)) return []
+  if (!(field in keys)) return null
   const minimum = ['year','tag'].includes(field) ? 2 : 3
-  if (value.trim().length < minimum) return []
+  if (value.trim().length < minimum) return { minimum }
   const payload = await fetchFacetSuggestions(field, value, signal, applied, op)
   if (field === 'creator' && payload.identities?.length) {
     const names = new Set(payload.identities.map(author => author.name))

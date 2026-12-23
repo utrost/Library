@@ -23,6 +23,7 @@ function cancelLookup(row) {
   row.pending++
   row.suggestions = []
   row.index = -1
+  row.lookupStatus = ''
 }
 function cancelLookups() {
   rows.value.forEach(cancelLookup)
@@ -31,7 +32,7 @@ onBeforeUnmount(cancelLookups)
 watch(() => props.scope, cancelLookups)
 function entry(rule) {
   return { id: ++nextId, applied: rule, editing: !rule, field: rule?.field || '', op: rule?.op || 'exact',
-    values: [...(rule?.values?.length ? rule.values : [''])], search: '', label: rule?.label || '', unit: 1, suggestions: [], pending: 0, index: -1, input: 0 }
+    values: [...(rule?.values?.length ? rule.values : [''])], search: '', label: rule?.label || '', unit: 1, suggestions: [], pending: 0, index: -1, input: 0, lookupStatus: '', minimum: 0 }
 }
 watch(() => JSON.stringify(props.group), encoded => {
   if (encoded !== submitted) {
@@ -141,7 +142,8 @@ function apply(row) {
 }
 function cancel(row) {
   if (!row.applied) return remove(row)
-  Object.assign(row, entry(row.applied), { id: row.id })
+  cancelLookup(row)
+  Object.assign(row, entry(row.applied), { id: row.id, pending: row.pending })
   focusRow(row, 'button')
 }
 function fieldChoices(row) {
@@ -167,6 +169,7 @@ function acceptSuggestion(row, option) {
 function handleKey(row, event) {
   if (event.key === 'Enter') {
     event.preventDefault()
+    if (row.lookupStatus === 'error') return
     if (row.suggestions[row.index]) acceptSuggestion(row,row.suggestions[row.index])
     else apply(row)
   } else if (['ArrowDown','ArrowUp'].includes(event.key) && row.suggestions.length) {
@@ -174,8 +177,7 @@ function handleKey(row, event) {
     row.index = pickerIndex(row.index,event.key,row.suggestions.length)
   } else if (event.key === 'Escape') {
     event.preventDefault()
-    row.suggestions = []
-    row.index = -1
+    cancelLookup(row)
   }
 }
 async function suggest(row, value, input) {
@@ -190,8 +192,17 @@ async function suggest(row, value, input) {
   requests.set(row.id,controller)
   try {
     const suggestions = await props.suggest(row.field,value,row.applied,row.op,controller.signal)
-    if (request === row.pending) row.suggestions = (suggestions || []).map(option => typeof option === 'string' ? { value: option, label: option } : option)
-  } catch { /* Typed values remain available when suggestions cannot load. */ }
+    if (request !== row.pending || suggestions == null) return
+    if (suggestions.minimum) {
+      row.minimum = suggestions.minimum
+      row.lookupStatus = 'short'
+      return
+    }
+    row.suggestions = suggestions.map(option => typeof option === 'string' ? { value: option, label: option } : option)
+    if (!row.suggestions.length) row.lookupStatus = 'empty'
+  } catch (error) {
+    if (request === row.pending && error?.name !== 'AbortError') row.lookupStatus = 'error'
+  }
   finally { if (requests.get(row.id) === controller) requests.delete(row.id) }
 }
 </script>
@@ -229,6 +240,12 @@ async function suggest(row, value, input) {
                 <button type="button">{{ option.label }}</button>
               </li>
             </ul>
+            <p v-if="row.lookupStatus === 'short'" role="status">{{ t('library', 'Enter at least {count} characters for suggestions, or apply the typed value.', { count: row.minimum }) }}</p>
+            <p v-else-if="row.lookupStatus === 'empty'" role="status">{{ t('library', 'No matches found.') }}</p>
+            <p v-else-if="row.lookupStatus === 'error'" role="alert">
+              {{ t('library', 'Could not load suggestions. Try again.') }}
+              <button type="button" @click="suggest(row,row.values[row.input],row.input)">{{ t('library', 'Retry') }}</button>
+            </p>
             <label v-if="row.field === 'fileSize'">{{ t('library','Unit') }}<select v-model.number="row.unit"><option :value="1">{{ 'B' }}</option><option :value="1000000">{{ 'MB' }}</option><option :value="1000000000">{{ 'GB' }}</option></select></label>
             <button v-if="multiple.includes(row.op) && row.values.length < 32" type="button" @click="row.values.push('')">{{ t('library','Add value') }}</button>
           </template>
