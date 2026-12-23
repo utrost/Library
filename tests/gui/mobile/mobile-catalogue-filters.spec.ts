@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { addRule, ruleValues } from '../fixtures/catalogue-rules'
 import { assertKnownNextcloudLoginFailuresAndClear, attachCheckpoint, collectBrowserFailures, login, openLibrary, requiredEnvironment } from '../fixtures/nextcloud'
 
 test('applies and clears catalogue filters at a phone viewport @catalogue @filters @mobile @smoke', async ({ page }, testInfo) => {
@@ -27,18 +28,19 @@ test('applies and clears catalogue filters at a phone viewport @catalogue @filte
   await trigger.click()
   const form = panel.locator('form[aria-label="Mobile catalogue filters"]')
   await expect(form).toBeVisible()
-  for (const group of ['Content', 'Location', 'Review', 'Personal / display']) {
-    await expect(form.getByRole('group', { name: group })).toBeVisible()
+  const row = await addRule(form, 'format')
+  for (const field of ['subject', 'folder', 'scannerConflicts', 'starred']) {
+    await expect(row.locator('.rule-field option[value="'+field+'"]')).toHaveCount(1)
   }
   const filteredResponse = page.waitForResponse(response => {
     const url = new URL(response.url())
     return url.pathname.endsWith('/apps/library/catalogue')
-      && url.searchParams.get('q') === title && url.searchParams.get('format') === 'epub'
+      && url.searchParams.get('q') === title && ruleValues(url, 'format', 'exact').includes('epub')
   })
-  await form.getByRole('combobox', { name: 'Format', exact: true }).selectOption('epub')
+  await row.locator('.rule-value').selectOption('epub')
   expect((await filteredResponse).ok()).toBeTruthy()
 
-  await expect(page).toHaveURL((url) => url.searchParams.get('q') === title && url.searchParams.get('format') === 'epub')
+  await expect(page).toHaveURL((url) => url.searchParams.get('q') === title && ruleValues(url, 'format', 'exact').includes('epub'))
   await expect(trigger).toHaveAccessibleName('Open filters panel; 2 active filters')
   await expect(trigger).toContainText('Filters (2)')
   await expect(trigger.locator('.library-mobile-filter-count')).toHaveText('1 item')
@@ -47,7 +49,7 @@ test('applies and clears catalogue filters at a phone viewport @catalogue @filte
   await attachCheckpoint(page, testInfo, 'mobile-filter-panel', '#library-catalogue')
 
   await Promise.all([
-    page.waitForURL((url) => !url.searchParams.has('q') && !url.searchParams.has('format')),
+    page.waitForURL((url) => !url.searchParams.has('q') && !url.searchParams.has('rules')),
     form.getByRole('link', { name: 'Clear all' }).click(),
   ])
   await expect(page.locator('#library-catalogue')).toHaveAttribute('aria-busy', 'false')

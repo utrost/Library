@@ -55,7 +55,8 @@ def test_smoke_requires_series_periodical_filter_contract():
     assert "source_has_series_periodical_filter" in smoke
     assert "source_has_publication_sort" in smoke
     assert "Publication / periodical" in smoke
-    assert "publicationSearch" in smoke
+    assert "publicationSuggestionsUrl" in smoke
+    assert "rule-value" in smoke
 
 
 def test_docs_pivot_priority_from_import_export_to_series_periodical_ux():

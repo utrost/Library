@@ -42,7 +42,8 @@ def test_smoke_requires_publication_year_contract():
     assert "state_has_publication_years" in smoke
     assert "source_has_publication_year_filter" in smoke
     assert "Publication year" in smoke
-    assert "All years" in smoke
+    assert "yearSuggestionsUrl" in smoke
+    assert "rule-field" in smoke
 
 
 def test_docs_describe_year_browsing_as_read_only_discovery():
