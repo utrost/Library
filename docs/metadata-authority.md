@@ -28,7 +28,7 @@ explicit migration. Free-text search also follows current author relationships
 for preferred and sort-name substrings of at least three characters. Thus a
 preferred author rename changes the displayed credit, author page, and general
 search results immediately without rewriting source credits or reindexing every
-linked book. The author ID filter remains the precise choice for homonyms. Full details shows linked author identities in the book editor. **Change** searches the account's normalized author table and stages a link change for this book. **Save book details** commits publication fields and author, series, and genre links in one transaction. Original credits and scan suggestions are available under **Imported metadata and scan suggestions**. The editor does not change the source file.
+linked book. The author ID filter remains the precise choice for homonyms. Full details shows linked author identities in the book editor. **Change** searches the account's normalized author table and stages a link change for this book. **Save metadata** commits publication fields and author, series, and genre links in one transaction. Original credits and scan suggestions are available under **Imported metadata and scan suggestions**. The editor does not change the source file.
 
 ## Examples that must keep working
 

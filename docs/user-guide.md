@@ -21,9 +21,9 @@ For the current release status, see the [roadmap](roadmap.md). The historical re
 
 ## Correct author credits and refile a book
 
-In **Find book details**, compare **Local record** and **Provider credits**. Choose a provider credit and its Library author, or select **Create author**. Use **Assignment** to add the person or replace one credit, then choose **Update preview**. **Credits after saving** shows the final order. Remove a credit there if needed. **Save selected details** commits the changes together. Comic Vine lists each creator’s supplied roles.
+In **Find book details**, compare **Local record** and **Provider credits**. Choose a provider credit and its Library author, or select **Create author**. Use **Assignment** to add the person or replace one credit, then choose **Update preview**. **Credits after saving** shows the final order. Remove a credit there if needed. Comic Vine lists each creator’s supplied roles.
 
-When editing a title or publication year in **Book details**, select **Also rename the file** to preview a new name in its current folder. An author edit offers **Also update the folder and filename**. These options also apply to staged lookup results. Use the shelf rule or select **Surname, Given name - Title (Year)** for this book. Review the filenames and any folder change, then choose **Save and queue file change**. The move status appears beside the book, with **Review undo** after completion. Leave the rename checkbox clear to skip that one-off rename. Check the file-write choice and any assigned shelf convention separately. Either can still act on the edit.
+Changing the author, title or publication year shows the proposed filename and folder in the editor or lookup comparison. Choose **Save metadata** to save the selected details, or **Save and refile** to also move the book to the displayed path. **Also write approved metadata to eligible files** controls whether to update the metadata inside the file. The refile action checks the destination again and shows the result on the book screen. **Review undo** is available after a move. An assigned shelf convention can also organize the book automatically.
 
 ## Sync a shelf after external edits or moves
 
@@ -215,7 +215,7 @@ When you open full details from a filtered catalogue, search, review result, or 
 
 **Quick view** shows **Location** when you can see the file in Nextcloud Files. Select the path to show the file in its folder.
 
-Book fields and linked authors, series and genres share **Save book details** / **Discard changes**. Imported credits remain available in the bottom disclosures.
+Book fields and linked authors, series and genres share **Save metadata** / **Discard changes**. Imported credits remain available in the bottom disclosures.
 
 Current details capabilities:
 
@@ -240,7 +240,7 @@ Current details capabilities:
   - publication date;
   - publisher: enter a name or choose a suggestion from publishers already in your library; the source value remains free text, while account-private mappings can group spelling variants for browsing;
   - language: search the pick-list by name or code and add more than one language; clear imported names and codes are normalized, while uncertain values keep their source text and enter language review;
-  - personal rating: choose one to five stars in the full details editor, or clear the private rating; the choice is staged with other book changes until **Save book details**, or reverted with **Discard changes**;
+  - personal rating: choose one to five stars in the full details editor, or clear the private rating; the choice is staged with other book changes until **Save metadata**, or reverted with **Discard changes**;
   - subjects: add several values as chips; suggestions come from subjects already indexed in your library, while new values remain allowed. Subjects are per-book values; account-private mappings can group spelling variants without rewriting them;
   - classifications, where sub-subject remains a subject/classification value until a real taxonomy proves it needs a separate field;
 - inspect backing file metadata:
@@ -392,7 +392,7 @@ In the EPUB reader, use **Contents** to jump to a chapter. **Reading appearance*
 
 1. Open the item's **Details** page.
 2. Edit **Book details** and use the compact **Authors**, **Series** and **Genres** rows to select existing records or explicitly create a new one. Author and series searches start after three letters.
-3. Press **Save book details** once to apply the staged book edits, or **Discard changes** to restore saved values. The action bar stays visible while scrolling.
+3. Press **Save metadata** once to apply the staged book edits, or **Discard changes** to restore saved values. The action bar stays visible while scrolling.
 4. Expand **Metadata status** at the bottom to inspect completeness, confidence and attention for saved values.
 5. Expand **Imported metadata and scan suggestions** to compare scanner values and review differences. Apply a scanner suggestion only when it is preferable.
 6. Manually edited fields remain protected during rescans; untouched fields can refresh automatically.
@@ -869,7 +869,7 @@ Library records the elapsed time, processed count and outcome of background batc
 
 Preferred names appear on catalogue cards, Home, list entries, publication headings and creator suggestions. Author chips in the publication sidebar open the corresponding identity. Original credits remain in the metadata editor and are not written back to ebook files. Identity-aware creator matching and duplicate suggestions are available; source credits remain stored and can still matter to text search and metadata review. A changed source credit for a manually corrected author is flagged for review instead of silently replacing that identity.
 
-On a publication's **Full details** page, edit its visible fields in **Book details**. A Save/Discard bar appears while the book has unsaved changes and stays visible as you scroll. Author, series, genre, rating, and publication fields are saved together. Authors, Series and Genres share one compact panel. Author and series names remain links; use the labelled pencil icon to change an assignment or the remove icon to clear it. In **Authors**, choose the pencil icon and type at least three letters to see matching identities; choosing a result stages it directly. Series results work the same way, as do genre chips. Choose **Save book details** to commit the draft, or **Discard changes** to restore the last saved book values. A stale book or relationship change is rejected and leaves your draft visible. In rc.9, read the outcome summary before saving. It identifies eligible writes to the source or a companion OPF and any filing effect. A catalogue-only edit can still change a path under an assigned convention. [Applying metadata changes](applying-metadata.md) Expand **Imported metadata and scan suggestions** to compare original creator credits, series, and genre with the curated values and review scanner candidates. Text links are underlined so they are recognizable before hover. **File metadata** is collapsed at the bottom of the page; expand it for the source location, file size and scan information. Click the location to show the file in Nextcloud Files. Size is the value recorded by the latest scan; hover it for exact bytes. Creating a new author, series, or genre creates the reusable identity immediately, but assigning it to this book still requires **Save book details**. When author or series migration is pending, finish that migration before editing its links.
+On a publication's **Full details** page, edit its visible fields in **Book details**. A Save/Discard bar appears while the book has unsaved changes and stays visible as you scroll. Author, series, genre, rating, and publication fields are saved together. Authors, Series and Genres share one compact panel. Author and series names remain links; use the labelled pencil icon to change an assignment or the remove icon to clear it. In **Authors**, choose the pencil icon and type at least three letters to see matching identities; choosing a result stages it directly. Series results work the same way, as do genre chips. Choose **Save metadata** to commit the draft, or **Discard changes** to restore the last saved book values. A stale book or relationship change is rejected and leaves your draft visible. In rc.9, read the outcome summary before saving. It identifies eligible writes to the source or a companion OPF and any filing effect. A catalogue-only edit can still change a path under an assigned convention. [Applying metadata changes](applying-metadata.md) Expand **Imported metadata and scan suggestions** to compare original creator credits, series, and genre with the curated values and review scanner candidates. Text links are underlined so they are recognizable before hover. **File metadata** is collapsed at the bottom of the page; expand it for the source location, file size and scan information. Click the location to show the file in Nextcloud Files. Size is the value recorded by the latest scan; hover it for exact bytes. Creating a new author, series, or genre creates the reusable identity immediately, but assigning it to this book still requires **Save metadata**. When author or series migration is pending, finish that migration before editing its links.
 
 #### Comic author credits
 

@@ -9,7 +9,7 @@ export async function openBookDetails(page: Page, itemId: number): Promise<void>
 export async function saveBookDetails(page: Page, itemId: number): Promise<void> {
   const response = page.waitForResponse(candidate => candidate.request().method() === 'POST'
     && new URL(candidate.url()).pathname.endsWith(`/apps/library/items/${itemId}`))
-  await page.getByRole('button', { name: 'Save book details' }).click()
+  await page.getByRole('button', { name: 'Save metadata' }).click()
   expect((await response).status()).toBe(200)
   await expect(page.locator('.library-full-details-feedback')).toContainText('Book details saved')
 }

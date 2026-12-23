@@ -24,7 +24,7 @@ def test_human_test_handbook_covers_recent_browsing_and_review_surfaces():
     handbook = read("docs/human-test-handbook.md")
 
     required_phrases = [
-        "**Quick view**", "**Book details**", "**Save book details**",
+        "**Quick view**", "**Book details**", "**Save metadata**",
         "**Discard changes**", "**Imported metadata and scan suggestions**",
         "**Metadata status**", "**File metadata**", "**Publication contents**",
         "**Delete book**", "**Apply filters**", "stale", "source files",

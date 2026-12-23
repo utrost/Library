@@ -27,12 +27,16 @@ export function metadataFilingSelection(item, draft) {
   return { ids: [item.id], previous: previous.slice(0, 1).map(row => row.name), previousAuthor: Number(previous[0]?.id || 0) }
 }
 
-export function metadataSaveBody({ requestToken, item, draft, original, approval, intent, writeFiles }) {
+export function metadataSaveBody({ requestToken, item, draft, original, approval, intent, writeFiles, refile }) {
   const body = new FormData()
   body.set('requesttoken', requestToken)
   body.set('metadataAutosave', '1')
   body.set('metadataRevision', item?.metadataRevision || '')
   body.set('simpleEditor', '1')
+  if (refile?.state === 'ready') {
+    body.set('fileChangeApproval', refile.approval)
+    body.set('fileChangeRule', refile.mode)
+  }
   if (writeFiles === undefined) body.set('useFileSyncPreference', '1')
   else body.set('queueFileSync', writeFiles ? '1' : '0')
   if (intent === 'fileSync') body.set('queueFileSync', '1')

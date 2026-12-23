@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { generateUrl } from '@nextcloud/router'
 import { t } from '@nextcloud/l10n'
-const props = defineProps({ preview:Object, fields:Array, write:Boolean, explicit:Boolean, item:Object, draft:Object, fileChange:Object, requestToken:String })
+const props = defineProps({ preview:Object, fields:Array, write:Boolean, explicit:Boolean, item:Object, draft:Object, requestToken:String })
 const labels = {cover:t('library','Cover'), title:t('library','Title'), subtitle:t('library','Subtitle'), authorLinks:t('library','Authors'), authors:t('library','Authors'), genres:t('library','Genres'), series:t('library','Series'), seriesLink:t('library','Series'), seriesPart:t('library','Part in series'), part:t('library','Part in series'), publication:t('library','Publication / periodical'), publicationDate:t('library','Publication date'), publicationType:t('library','Publication type'), personalRating:t('library','Personal rating'), description:t('library','Description'), subjects:t('library','Subjects'), publisher:t('library','Publisher'), language:t('library','Language'), printedIssue:t('library','Printed issue'), coverDateLabel:t('library','Cover date wording'), coverDateEnd:t('library','Cover date end'), identifiers:t('library','Identifiers'), classifications:t('library','Classifications') }
 const fieldMap = {authorLinks:'authors',seriesLink:'series',seriesPart:'seriesNumber',part:'seriesNumber',sourceSubjects:'subjects'}
 const tags = {authors:['author','author_sort','author_last_initial','author_given_family','author_surname_initial'],publicationDate:['year'],subjects:['subject'],genres:['genre'],classifications:['dewey','lcc'],seriesNumber:['series_number']}
@@ -61,6 +61,5 @@ watch(() => {
         <template v-else>{{ path?.state === 'unchanged' ? t('library','File already matches') : t('library','Filing pending comparison') }}</template>
       </template>
     </p>
-    <p v-if="fileChange?.state === 'ready'">{{ t('library','This operation') }} · <bdi>{{ fileChange.target }}</bdi></p>
   </div>
 </template>

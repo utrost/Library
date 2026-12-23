@@ -49,18 +49,18 @@ async function journey(page, testInfo) {
   await lookup.getByRole('checkbox', { name: 'Title', exact: true }).check()
   const writeFile = testInfo.project.name === 'mobile-chromium'
   const response = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith(original.updateUrl))
-  await lookup.getByRole('button', { name: writeFile ? 'Save and write to file' : 'Save to catalogue', exact: true }).click()
+  await lookup.getByLabel('Also write approved metadata to eligible files').setChecked(writeFile)
+  await lookup.getByRole('button', { name: 'Save metadata', exact: true }).click()
   const saved = await response
   expect(saved.ok()).toBe(true)
   expect(saved.request().postData()).toContain(`name="queueFileSync"\r\n\r\n${writeFile ? '1' : '0'}\r\n`)
   await expect(lookup.getByRole('status').filter({ hasText: /^Book details saved/ })).toBeFocused()
   await expect(page).toHaveURL(detailsUrl)
-  await expect(page.getByRole('button', { name: 'Save book details', exact: true })).toHaveCount(0)
+  await expect(page.locator('.library-full-details-savebar').getByRole('button', { name: 'Save metadata', exact: true })).toHaveCount(0)
   const after = await read()
   expect(after.fieldSources.publisher).toBe('provider:loc')
   expect(after.title).toBe('LoC reviewed title')
   expect(after.cachedPath).toBe(original.cachedPath)
-  await expect(lookup.getByRole('button', { name: 'Rename file in current folder', exact: true })).toBeVisible()
   if (writeFile) {
     expect((await saved.json()).fileSyncStatus).toBe('queued')
     await expect(lookup.getByText('Book details saved. The file update is queued.', { exact: true })).toBeVisible()
