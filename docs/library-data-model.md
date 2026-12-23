@@ -42,6 +42,8 @@ erDiagram
     editions |o..o{ items : "edition_id"
     filing_rules |o..o{ roots : "filing_rule"
     roots ||..o{ shelf_sync : "root_id"
+    items ||..o| quality_filing : "item_id"
+    roots ||..o{ quality_filing : "root_id"
     items ||..o| shelf_sync : "item_id"
     account ||..o{ roots : "user_id"
     roots ||..o{ files : "root_id"

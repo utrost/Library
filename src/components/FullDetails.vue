@@ -35,7 +35,8 @@ import { bookDetailsUrl, detailsReturnContext } from '../details-return.js'
 import { bookNeighbors } from '../details-neighbors.js'
 import { confirmAction } from '../confirm-action.js'
 
-const lookupOpen = ref(false)
+const showScanSuggestions = new URLSearchParams(location.search).get('scanSuggestions') === '1'
+const lookupOpen = ref(new URLSearchParams(location.search).get('findBook') === '1')
 const lookupTrigger = ref(null)
 const lookupPanel = ref(null)
 const lookupNotice = ref(null)
@@ -1223,7 +1224,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
           <dt>{{ t('library', 'Personal') }}</dt><dd>{{ t('library', 'Favorite') }}: {{ metadataStatus.personal.starred ? t('library', 'Yes') : t('library', 'No') }} · {{ metadataStatus.personal.rating ? `${metadataStatus.personal.rating}/5` : t('library', 'Not rated') }} · {{ workflowOptions.find(option => option.value === metadataStatus.personal.workflow)?.label || t('library', 'No reading status') }}</dd>
         </dl>
       </details>
-      <details class="library-full-details-card library-full-details-provenance"><summary>{{ t('library', 'Imported metadata and scan suggestions') }}</summary>
+      <details id="library-scan-suggestions" :open="showScanSuggestions" class="library-full-details-card library-full-details-provenance"><summary>{{ t('library', 'Imported metadata and scan suggestions') }}</summary>
         <p>{{ t('library', 'Scanner suggestions never replace your edits automatically.') }}</p>
         <div v-if="differences.length" class="library-full-details-differences">
           <article v-for="row in differences" :key="row.field">

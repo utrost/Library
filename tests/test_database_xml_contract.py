@@ -365,6 +365,13 @@ EXPECTED_TABLES['*dbprefix*library_editions'] = {
 }
 
 
+EXPECTED_TABLES['*dbprefix*library_items']['fields'].add('quality_scanner')
+EXPECTED_TABLES['*dbprefix*library_quality_filing'] = {
+    'fields': {'item_id', 'user_id', 'root_id', 'file_id', 'rule_generation', 'source_path', 'target_path', 'context'},
+    'indexes': {'lib_quality_filing_pk', 'lib_quality_filing_root'},
+}
+
+
 def child_text(element: ET.Element, name: str) -> str:
     found = element.find(name)
     assert found is not None, f"missing <{name}> in {ET.tostring(element, encoding='unicode')}"

@@ -413,7 +413,10 @@ final class ItemService {
         $this->refreshItemFacetIndex($userId, $itemId, $item['subjects'], $item['classifications'], $this->indexes->typeaheadScalarFacets($item));
         $this->indexes->refreshItemSearchIndex($userId, $itemId);
         if ($item && ($policy=ManagedShelfEvents::policy($this->db,$userId,$itemId,true))) ManagedShelfEvents::edited($this->db,$userId,$itemId,$policy,$before,$item);
-        if ($before && $item) $this->changeHistory?->record($userId,$itemId,'path',$before,$item);
+        if ($before && $item) {
+            $this->changeHistory?->record($userId,$itemId,'path',$before,$item);
+            if (QualityFiling::changed($before,$item)) \OCP\Server::get(QualityFiling::class)->assess($userId,$item,$before);
+        }
     }
 
     public function updateItem(string $userId, int $itemId, array $metadata, ?string $expectedRevision = null, ?array $editorLinks = null, ?array $acceptedSources = null, string $changeKind = 'manual', ?string $reviewRevision = null, ?callable $afterSave = null, array $historySource = []): ?array {
@@ -528,6 +531,9 @@ final class ItemService {
             if ($saved !== null && $changeKind !== 'scan' && ($policy=ManagedShelfEvents::policy($this->db,$userId,$itemId,true))) {
                 ManagedShelfEvents::edited($this->db,$userId,$itemId,$policy,$existing,$saved);
                 ManagedShelfEvents::forgetChangedOverrides($this->db,$userId,$itemId,$existing,$saved);
+            }
+            if ($saved !== null && $changeKind !== 'scan' && QualityFiling::changed($existing,$saved)) {
+                \OCP\Server::get(QualityFiling::class)->assess($userId,$saved,$existing,$saved['syncRun'] ?? null);
             }
             if ($saved !== null && $afterSave !== null) $afterSave($existing, $saved + ['catalogueEventId'=>$historyId]);
             $this->db->commit();
@@ -1864,7 +1870,7 @@ final class ItemService {
 
     private function refreshReviewFilterFlags(string $userId, int $itemId): void {
         $qb = $this->db->getQueryBuilder();
-        $result = $qb->select('i.creators', 'i.authors_json', 'i.publication', 'i.series_name', 'i.series_number', 'i.genre', 'i.printed_issue', 'i.cover_date_end', 'i.cover_date_label', 'i.publication_date', 'i.description', 'i.metadata_source', 'i.field_sources', 'i.user_edited', 'i.cover_override_url', 'i.cover_override_data', 'f.scan_status', 'f.extension')
+        $result = $qb->select('i.publication_type','i.title','i.subtitle','i.publisher','i.language','i.subjects_json','i.classifications_json','i.field_values','i.creators', 'i.authors_json', 'i.publication', 'i.series_name', 'i.series_number', 'i.genre', 'i.printed_issue', 'i.cover_date_end', 'i.cover_date_label', 'i.publication_date', 'i.description', 'i.metadata_source', 'i.field_sources', 'i.user_edited', 'i.cover_override_url', 'i.cover_override_data', 'f.scan_status', 'f.extension')
             ->from('library_items', 'i')
             ->innerJoin('i', 'library_files', 'f', $qb->expr()->eq('i.library_file_id', 'f.id'))
             ->where($qb->expr()->eq('i.id', $qb->createNamedParameter($itemId)))
@@ -1883,6 +1889,7 @@ final class ItemService {
         $flags = $this->reviewFilterFlagsForRow($row);
         $qb = $this->db->getQueryBuilder();
         $qb->update('library_items')
+            ->set('quality_scanner', $qb->createNamedParameter(ScannerQualityFinding::matches($row) ? 1 : 0))
             ->set('needs_metadata', $qb->createNamedParameter($flags['needs_metadata'] ? 1 : 0))
             ->set('cover_review', $qb->createNamedParameter($flags['cover_review'] ? 1 : 0))
             ->set('no_publication', $qb->createNamedParameter($flags['no_publication'] ? 1 : 0))
