@@ -44,6 +44,8 @@ try {
 
     $cases = [
         ['baseline','all',[],100000],
+        ['exact title and presence','all',[row('title','exact','bOoK 000005'),row('title','present')],1],
+        ['absent exact title','all',[row('title','exact','No such publication')],0],
         ['literal prefix and language','all',[row('subject','starts','(BIC %_!'),row('language','exact','en')],136],
         ['existing two-subject link','legacy',['subjectFilters'=>'["History","Biography"]'],17143],
         ['two subjects all','all',[row('subject','all','History','Biography')],17143],
@@ -64,7 +66,7 @@ try {
             $start = hrtime(true);
             $result = $query->queryCatalogue($uid,$filters,['limit'=>25],false);
             $ms = (hrtime(true)-$start)/1e6;
-            if ($result['total'] !== $expected || count($result['items']) !== 25) throw new RuntimeException("Incorrect result for $name");
+            if ($result['total'] !== $expected || count($result['items']) !== min(25,$expected)) throw new RuntimeException("Incorrect result for $name");
             if ($i > 0) $samples[] = $ms;
         }
         sort($samples);
