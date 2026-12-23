@@ -2771,6 +2771,82 @@ final class CatalogueQueryService {
         }
     }
 
+    /** Count visible books in bounded windows of distinct subject keys. */
+    private function mysqlGlobalSubjectDirectory(string $uid, ?string $pattern, int $offset): array {
+        $visible = $this->catalogueFilteredQueryBuilder($uid, []);
+        $visible->select('i.id')->andWhere('i.id = book_subject.item_id')->setMaxResults(1);
+        // Keep the normal catalogue visibility rules and use covering indexes for these lookups.
+        $visibleSql = strtr($visible->getSQL(), [
+            '*PREFIX*library_items i' => '*PREFIX*library_items i FORCE INDEX (lib_catalogue_topic_page)',
+            '*PREFIX*library_files f' => '*PREFIX*library_files f FORCE INDEX (lib_catalogue_count_files)',
+        ]);
+        $user = $visible->createNamedParameter($uid);
+        $type = $visible->createNamedParameter('subject');
+        $search = $pattern === null ? '' : ' AND normalized_value LIKE '
+            . $visible->createNamedParameter($pattern) . " ESCAPE '!'";
+        $params = $visible->getParameters();
+        $types = $visible->getParameterTypes();
+        $batch = 48;
+        $after = null;
+        $skip = $offset;
+        $subjects = [];
+
+        do {
+            $queryParams = $params;
+            $range = '';
+            if ($after !== null) {
+                $range = ' AND normalized_value > :afterKey';
+                $queryParams['afterKey'] = $after;
+            }
+            // Grouping on the whole index prefix lets MariaDB jump over duplicate keys,
+            // including when the search pattern starts with a wildcard.
+            $result = $this->db->executeQuery("SELECT candidate.normalized_value,
+                MIN(book_subject.facet_value) AS label,
+                HEX(WEIGHT_STRING(MIN(book_subject.facet_value))) AS label_order,
+                COUNT(DISTINCT book_subject.item_id) AS book_count
+                FROM (
+                    SELECT user_id, facet_type, normalized_value
+                    FROM *PREFIX*library_item_facets FORCE INDEX (library_facets_lookup)
+                    WHERE user_id = $user AND facet_type = $type" . $search . $range . "
+                    GROUP BY user_id, facet_type, normalized_value
+                    ORDER BY user_id, facet_type, normalized_value
+                    LIMIT $batch
+                ) candidate
+                LEFT JOIN *PREFIX*library_item_facets book_subject FORCE INDEX (library_facets_lookup)
+                    ON book_subject.user_id = candidate.user_id
+                        AND book_subject.facet_type = candidate.facet_type
+                        AND book_subject.normalized_value = candidate.normalized_value
+                        AND ($visibleSql) IS NOT NULL
+                GROUP BY candidate.normalized_value
+                ORDER BY candidate.normalized_value", $queryParams, $types);
+            try {
+                $rows = $result->fetchAllAssociative();
+            } finally {
+                $result->closeCursor();
+            }
+            foreach ($rows as $row) {
+                $after = $row['normalized_value'];
+                if ((int)$row['book_count'] === 0) continue;
+                if ($skip > 0) {
+                    --$skip;
+                    continue;
+                }
+                $subjects[] = $row;
+                if (count($subjects) === 41) break 2;
+            }
+        } while (count($rows) === $batch);
+
+        $page = array_slice($subjects, 0, 40);
+        usort($page, static fn(array $a, array $b): int => strcmp($a['label_order'], $b['label_order']));
+        return [
+            'subjects' => array_map(static fn(array $row): array => [
+                'label' => $row['label'], 'count' => (int)$row['book_count'], 'recorded' => true,
+            ], $page),
+            'nextOffset' => count($subjects) > 40 ? $offset + 40 : null,
+            'order' => 'name',
+        ];
+    }
+
     /** Aggregate only the current catalogue scope. Aliases collapse before distinct-book counting. */
     public function subjectDirectory(string $uid, array $filters, string $term, int $offset, bool $recordedOnly = false): array {
         $aliases = $recordedOnly ? [] : ($this->subjectTopics?->aliases($uid) ?? []);
@@ -2778,6 +2854,9 @@ final class CatalogueQueryService {
         $search = mb_strtolower($term);
         $pattern = $search === '' ? null : '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search) . '%';
         $indexed = $global && $aliases === [];
+        if ($indexed && $this->db->getDatabaseProvider() === 'mysql') {
+            return $this->mysqlGlobalSubjectDirectory($uid, $pattern, $offset);
+        }
         $nextOffset = null;
         $scope = $this->catalogueFilteredQueryBuilder($uid, $filters);
         $scope->innerJoin('i', 'library_item_facets', 'discovery_subject', $scope->expr()->andX(
