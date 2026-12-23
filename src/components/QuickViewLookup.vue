@@ -21,7 +21,7 @@ const lookupPanel = ref(null)
 const context = ref(null)
 const error = ref('')
 const feedback = ref('')
-const filingJob = ref(null)
+const refileOffer = ref(null)
 const feedbackElement = ref(null)
 const busy = ref(false)
 const needsReload = ref(false)
@@ -66,12 +66,12 @@ async function reloadItem(item = props.item) {
   }
 }
 
-async function save(fields, approval, write, refile) {
+async function save(fields, approval, write) {
   if (busy.value || needsReload.value) return
   const item = props.item
   const draft = metadataDraftForItem(item)
   applyLookupFields(draft, fields, Boolean(approval.comicVineToken))
-  const body = metadataSaveBody({ requestToken: props.requestToken, item, draft, original: currentDraft.value, approval, writeFiles: write ?? writeFiles.value, refile })
+  const body = metadataSaveBody({ requestToken: props.requestToken, item, draft, original: currentDraft.value, approval, writeFiles: write ?? writeFiles.value })
   if (write === undefined) body.set('inheritShelf', '1')
   busy.value = true
   error.value = ''
@@ -80,13 +80,11 @@ async function save(fields, approval, write, refile) {
     const response = await fetch(item.updateUrl, { method: 'POST', credentials: 'same-origin', body })
     const result = await response.json()
     if (!response.ok || !result.saved) throw new Error(result.error || t('library', 'Metadata was not saved.'))
-    filingJob.value = result.filingJob ?? null
+    refileOffer.value = result.refileOffer ?? null
     await reloadItem(item)
     if (!needsReload.value) {
       lookupPanel.value?.clearComparison()
-      if (result.filingError) error.value = t('library', 'Book details saved. The file could not be refiled.')
-      feedback.value = result.filingJob?.counts?.moved ? t('library', 'Book details saved and file refiled.')
-        : result.fileSyncStatus ? fileSaveFeedback(result.fileSyncStatus) : t('library', 'Book details saved')
+      feedback.value = result.fileSyncStatus ? fileSaveFeedback(result.fileSyncStatus) : t('library', 'Book details saved')
     }
   } catch (cause) {
     error.value = cause.message || t('library', 'Metadata was not saved.')
@@ -117,7 +115,7 @@ async function retryItem() {
         <p v-else-if="busy" role="status">{{ t('library', 'Saving…') }}</p>
         <p v-else-if="feedback" ref="feedbackElement" role="status" tabindex="-1">{{ feedback }}</p>
         <button v-if="needsReload" type="button" :disabled="busy" @click="retryItem">{{ t('library', 'Retry') }}</button>
-        <InlineFileChange v-if="filingJob" :job="filingJob" :item="item" :request-token="requestToken" :disabled="busy || needsReload" />
+        <InlineFileChange v-if="refileOffer?.item === item.id && !needsReload" :key="refileOffer.token" :offer="refileOffer" :item="item" :request-token="requestToken" :disabled="busy" @working="busy = $event" @moved="reloadItem()" />
       </template>
     </MetadataLookup>
     <template v-else>

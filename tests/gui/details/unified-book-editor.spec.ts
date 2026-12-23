@@ -224,10 +224,6 @@ test('compact identities wrap, select directly and discard on phones @details @m
   await page.route('**/apps/library/**', async route => {
     const request = route.request(), url = new URL(request.url())
     if (url.pathname.endsWith('/metadata-lookup/last-run')) return route.fulfill({ json: { run: null } })
-    if (request.method() === 'POST' && url.pathname.endsWith('/api/filing/inlinePreview')) {
-      expect(request.postDataJSON().item).toBe(itemId)
-      return route.fulfill({ json: { state: 'ready', source: '/Books/Previous.epub', target: '/Books/Selected authors/Updated.epub', approval: 'a'.repeat(64) } })
-    }
     if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method())) { writes++; return route.abort() }
     if (url.pathname.endsWith(`/items/${itemId}/sidebar`)) {
       const response = await route.fetch()
@@ -351,7 +347,7 @@ test('compact identities wrap, select directly and discard on phones @details @m
   const scrollport = await page.locator('main.app-content').boundingBox()
   expect(bar!.y).toBeGreaterThanOrEqual(scrollport!.y)
   expect(bar!.y + bar!.height).toBeLessThanOrEqual(scrollport!.y + scrollport!.height)
-  await expect(page.getByRole('button', { name: 'Save and refile', exact: true })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Refile now', exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: 'Discard changes', exact: true }).click()
   await expect(authors.getByRole('link')).toHaveText([1, 2, 3].map(id => `${longName} ${id}`))
   await expect(series.getByRole('textbox', { name: 'Part in series' })).toHaveValue('1.0')

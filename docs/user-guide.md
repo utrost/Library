@@ -23,7 +23,7 @@ For the current release status, see the [roadmap](roadmap.md). The historical re
 
 In **Find book details**, compare **Local record** and **Provider credits**. Choose a provider credit and its Library author, or select **Create author**. Use **Assignment** to add the person or replace one credit, then choose **Update preview**. **Credits after saving** shows the final order. Remove a credit there if needed. Comic Vine lists each creator’s supplied roles.
 
-Changing the author, title or publication year shows the proposed filename and folder in the editor or lookup comparison. Choose **Save metadata** to save the selected details, or **Save and refile** to also move the book to the displayed path. **Also write approved metadata to eligible files** controls whether to update the metadata inside the file. The refile action checks the destination again and shows the result on the book screen. **Review undo** is available after a move. An assigned shelf convention can also organize the book automatically.
+After changing the author, title or publication year in the editor or lookup comparison, choose **Save metadata**. The saved book shows the proposed filename and folder. Choose **Refile now** to apply that move, or leave the page when you only want the metadata correction. **Also write approved metadata to eligible files** controls whether to update the metadata inside the file. The refile action checks the destination again and shows the result on the book screen. **Review undo** is available after a move. The separate refile action also applies on shelves with an automatic filing convention.
 
 ## Sync a shelf after external edits or moves
 

@@ -2,14 +2,12 @@
 import { computed, ref, watch } from 'vue'
 import { t } from '@nextcloud/l10n'
 import { applyLookupFields, metadataDraftForItem, metadataFilingSelection } from '../metadata-draft.js'
-import InlineFileChange from './InlineFileChange.vue'
 
 const props = defineProps({
-  item: Object, fields: Object, requestToken: String, comicVine: Boolean,
+  item: Object, fields: Object, comicVine: Boolean,
   disabled: Boolean, fileOption: Boolean, preferFile: Boolean,
 })
 const emit = defineEmits(['save'])
-const preview = ref(null)
 const writeFile = ref(props.preferFile)
 watch(() => props.preferFile, value => { writeFile.value = value })
 const draft = computed(() => {
@@ -23,11 +21,9 @@ const destination = computed(() => props.fileOption && writeFile.value ? 'file' 
 
 <template>
   <div v-if="selection">
-    <InlineFileChange v-model="preview" :item="item" :draft="draft" :selection="selection" :request-token="requestToken" :disabled="disabled" />
     <label v-if="fileOption"><input v-model="writeFile" type="checkbox" :disabled="disabled"> {{ t('library', 'Also write approved metadata to eligible files') }}</label>
     <div class="library-metadata-lookup-actions">
       <button type="button" class="button primary" :disabled="disabled" @click="emit('save', destination)">{{ t('library', 'Save metadata') }}</button>
-      <button type="button" class="button secondary" :disabled="disabled || preview?.state !== 'ready'" @click="emit('save', destination, preview)">{{ t('library', 'Save and refile') }}</button>
     </div>
   </div>
   <div v-else class="library-metadata-lookup-actions">

@@ -344,9 +344,9 @@ final class FilingTransfer {
     }
 
     /** Preview from a draft without persisting an author, folder or filing job. */
-    public function inlinePreview(string $uid, int $id, array $draft, bool $filenameOnly, string $mode): array {
+    public function inlinePreview(string $uid, int $id, array $draft, bool $filenameOnly, string $mode, ?array $previous = null): array {
         $item = $this->filingItem($uid, $id);
-        $previous = $this->inlineOrigin($uid, $item);
+        $previous ??= $this->inlineOrigin($uid, $item);
         if (!in_array($mode, ['current-shelf', 'author-title-year','convention'], true)) throw new \InvalidArgumentException();
         foreach (['title','publicationDate','subtitle','series','seriesNumber','language','genre','publisher','isbn'] as $field) {
             if (!array_key_exists($field, $draft)) continue;
