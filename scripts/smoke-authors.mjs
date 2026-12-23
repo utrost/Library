@@ -67,7 +67,7 @@ try {
   await page.screenshot({animations:'disabled',path:`${evidence}/${engine}-author-browse.png`})
   const filters=page.locator('.library-sidebar-filters')
   await filters.getByRole('button',{name:'Add filter',exact:true}).click()
-  await filters.locator('.rule-field').selectOption('creator')
+  await filters.getByRole('option', { name: 'Author', exact: true }).click()
   const search=filters.locator('.rule-value');await search.fill('Abercrombie');await search.focus()
   await expect(filters.getByRole('option',{name:/^Abercrombie, Joe(?: \(#\d+\))?$/})).toBeVisible()
   // Durable author Undo after leaving and reopening the inference page.
