@@ -1,6 +1,7 @@
 <script setup>
 import { computed, inject, nextTick, onBeforeUnmount, provide, reactive, ref, useId, watch } from 'vue'
 import { t } from '@nextcloud/l10n'
+import CatalogueFieldPicker from './CatalogueFieldPicker.vue'
 import { pickerIndex } from '../picker-keyboard.js'
 import { fields, operators, labels, choices as choiceLabels } from '../catalogue-rules.js'
 
@@ -41,7 +42,7 @@ watch(() => props.scope, cancelLookups)
 function entry(rule) {
   if (rule?.rows) return { id: ++nextId, group:rule, applied:rule.rows.length ? rule : null }
   return { id: ++nextId, applied: rule, editing: !rule, field: rule?.field || '', op: rule?.op || 'exact',
-    values: [...(rule?.values?.length ? rule.values : [''])], search: '', label: rule?.label || '', unit: 1, suggestions: [], pending: 0, index: -1, input: 0, lookupStatus: '', minimum: 0 }
+    values: [...(rule?.values?.length ? rule.values : [''])], label: rule?.label || '', unit: 1, suggestions: [], pending: 0, index: -1, input: 0, lookupStatus: '', minimum: 0 }
 }
 watch(() => JSON.stringify(props.group), encoded => {
   if (encoded !== submitted) {
@@ -99,7 +100,7 @@ function focusRow(row, selector) {
 function add() {
   const row = entry(null)
   rows.value.push(row)
-  focusRow(row, 'input')
+  focusRow(row, '.rule-field')
 }
 function remove(row) {
   cancelLookup(row)
@@ -112,18 +113,21 @@ function remove(row) {
 }
 function edit(row) {
   row.editing = true
-  focusRow(row, 'select')
+  focusRow(row, '.rule-field')
 }
 function resetValues(row) {
   row.values = row.op === 'between' ? ['', ''] : ['']
   cancelLookup(row)
 }
-function selectField(row) {
-  row.op = operators[fields[row.field][1]][0]
-  row.search = ''
-  row.label = ''
-  row.unit = 1
-  resetValues(row)
+function selectField(row, field) {
+  if (row.field !== field) {
+    row.field = field
+    row.op = operators[fields[field][1]][0]
+    row.label = ''
+    row.unit = 1
+    resetValues(row)
+  }
+  focusRow(row, '.rule-operator')
 }
 function availableOps(row) {
   const standard = row.field === 'subject' ? [...operators.names,'topic'] : operators[fields[row.field][1]]
@@ -180,10 +184,6 @@ function cancel(row) {
   cancelLookup(row)
   Object.assign(row, entry(row.applied), { id: row.id, pending: row.pending })
   focusRow(row, 'button')
-}
-function fieldChoices(row) {
-  const term = row.search.trim().toLocaleLowerCase()
-  return Object.entries(fields).filter(([key,[label]]) => key === row.field || t('library',label).toLocaleLowerCase().includes(term))
 }
 function displayValue(field, value) {
   if (choiceLabels[field]?.[value]) return t('library',choiceLabels[field][value])
@@ -258,11 +258,7 @@ async function suggest(row, value, input) {
           <button type="button" :aria-label="t('library','Remove filter') + ': ' + summary(row.applied)" @click="remove(row)">×</button>
         </template>
         <template v-else>
-          <label>{{ t('library','Find a field') }}<input v-model="row.search" type="search" @keydown.enter.prevent></label>
-          <label>{{ t('library','Field') }}<select class="rule-field" v-model="row.field" @change="selectField(row)">
-            <option value="" disabled>{{ t('library','Choose a field') }}</option>
-            <option v-for="[key,[label]] in fieldChoices(row)" :key="key" :value="key">{{ t('library',label) }}</option>
-          </select></label>
+          <CatalogueFieldPicker :field="row.field" @select="selectField(row,$event)" />
           <template v-if="row.field">
             <label>{{ t('library','Operator') }}<select class="rule-operator" v-model="row.op" @change="changeOp(row)">
               <option v-for="op in availableOps(row)" :key="op" :value="op">{{ t('library',labels[op]) }}</option>

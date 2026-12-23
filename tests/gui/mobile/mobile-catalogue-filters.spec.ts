@@ -29,9 +29,12 @@ test('applies and clears catalogue filters at a phone viewport @catalogue @filte
   const form = panel.locator('form[aria-label="Mobile catalogue filters"]')
   await expect(form).toBeVisible()
   const row = await addRule(form, 'format')
-  for (const field of ['subject', 'folder', 'scannerConflicts', 'starred']) {
-    await expect(row.locator('.rule-field option[value="'+field+'"]')).toHaveCount(1)
+  const field = row.getByRole('combobox', { name: 'Field', exact: true })
+  await field.tap()
+  for (const label of ['Subject', 'Folder', 'Suggested updates', 'Favorite']) {
+    await expect(row.getByRole('option', { name: label, exact: true })).toBeVisible()
   }
+  await field.press('Escape')
   const filteredResponse = page.waitForResponse(response => {
     const url = new URL(response.url())
     return url.pathname.endsWith('/apps/library/catalogue')

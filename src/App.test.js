@@ -8,6 +8,7 @@ import NcAppNavigationSettings from '@nextcloud/vue/components/NcAppNavigationSe
 import NcAppSidebar from '@nextcloud/vue/components/NcAppSidebar'
 import NcContent from '@nextcloud/vue/components/NcContent'
 import App from './App.vue'
+import { fields } from './catalogue-rules.js'
 
 vi.mock('./personal-lists-api.js', () => ({ listRequest: vi.fn(async () => ({ lists: [] })) }))
 
@@ -153,7 +154,9 @@ async function draftRule(wrapper, field, panel = '.library-sidebar-filters') {
   const builder = wrapper.get(panel + ' .catalogue-rule-builder')
   await builder.get('.rule-add').trigger('click')
   const row = builder.findAll('[data-row]').at(-1)
-  await row.get('.rule-field').setValue(field)
+  const label = fields[field][0]
+  await row.get('.rule-field').setValue(label)
+  await row.findAll('[role=option]').find(option => option.text() === label).trigger('click')
   return row
 }
 function appliedGroups() {
@@ -266,6 +269,7 @@ describe('Library catalogue Vue app', () => {
     const wrapper = catalogueWithRules({rules:JSON.stringify(rules)}, () => ({publishers:['Other press']}))
     const group = wrapper.get('.library-sidebar-filters fieldset')
     await group.findAll('.catalogue-rule')[1].get('button').trigger('click')
+    group.get('.rule-value').element.focus()
     await group.get('.rule-value').setValue('Other')
     await vi.waitFor(() => expect(group.get('[role=option]').text()).toBe('Other press'))
     const request = global.fetch.mock.calls.find(([url]) => String(url).includes('publisher-suggestions'))
@@ -299,8 +303,8 @@ describe('Library catalogue Vue app', () => {
     const blank = builder.findAll('[data-row]').at(-1)
     expect(document.activeElement).toBe(blank.get('[type=search]').element)
     await blank.get('[type=search]').setValue('lang')
-    expect(blank.get('.rule-field').findAll('option').map(option => option.element.value)).toEqual(['','language'])
-    await blank.get('.rule-field').setValue('language')
+    expect(blank.findAll('[role=option]').map(option => option.text())).toEqual(['Language'])
+    await blank.get('.rule-field').trigger('keydown', { key: 'Enter' })
     await blank.get('.rule-value').setValue('de')
     const another = await draftRule(wrapper,'year')
     await another.get('.rule-operator').setValue('missing')
