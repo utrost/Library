@@ -8,5 +8,5 @@ CURRENT_ASSET_VERSION = re.sub(r'[^a-zA-Z0-9]+', '-', CURRENT_VERSION)
 STABLE_VERSION = '0.6.4'
 
 # Keep a single independent expectation for the release assets wired into PHP, JS and the archive.
-ASSET_REVISION = 'catalogue-filters-v56'
+ASSET_REVISION = 'catalogue-filters-v57'
 CURRENT_ASSET_BASENAME = f"{CURRENT_ASSET_VERSION}-{ASSET_REVISION}"

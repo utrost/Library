@@ -934,7 +934,9 @@ Choose **Everywhere**, **Title**, or **Author** next to **Search books**. **Titl
 
 Choose **Add filter** in the catalogue sidebar, or open **Filters** on a phone. Choose a field and an operator. Type a value and press Enter or **Apply filter**. A short author name such as `Li` works with **Is exactly**. Author suggestions show directory identities when available. Choose the intended identity if two authors have the same name.
 
-**Match all** requires every row to match. For example, combine Subject **Starts with** `(BIC` and Language **Is exactly** `en`. **Match any** requires one row to match. To find books with incomplete metadata, add **Has no value** for Author, Publication year and Subject, then select **Match any**. Choose **Save this search** to reuse the rules as records change.
+**Match all** requires every row to match. For example, combine Subject **Starts with** `(BIC` and Language **Is exactly** `en`. **Match any** requires one row to match. To find books with incomplete metadata, add **Is blank** for Author, Publication year and Subject, then select **Match any**. Choose **Save this search** to reuse the rules as records change.
+
+Use **Is not blank** to require a value. For text and names, **Does not contain** excludes a book if any value contains the text, ignoring case. For example, Subject **Does not contain** `history` includes books with no subjects. Add Subject **Is not blank** under **Match all** to limit the results to books with subjects.
 
 Within a Subject row, **Includes all of** requires every selected subject. **Includes any of** accepts any selected subject. **Includes none of** excludes a publication if it has even one of them. Choose **Includes topic and narrower subjects** to follow a subject hierarchy. Select an applied row to edit it or use its remove button to drop just that condition.
 
