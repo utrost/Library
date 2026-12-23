@@ -60,9 +60,11 @@ def test_subjects_classifications_are_visible_editable_filterable_and_not_genres
     assert "Classifications" in detail
     assert 'name="classifications"' in detail
     assert "Subject" in vue
-    assert 'name="subjectSearch"' in vue
+    fields = (ROOT / "lib/Service/catalogue-filter-fields.json").read_text()
+    assert "subject: 'subjects'" in vue
+    assert '"classification": ["Classification", "names"]' in fields
     assert 'select v-model="activeFilters.subject" name="subject"' not in vue
-    assert 'name="genre"' in vue
+    assert '"genreId": ["Genre", "names"]' in fields
     assert "genres" in vue  # Separate curated genre surface.
     assert "activeFilters.genreId" in vue  # Curated genre filter is separate from subjects.
     assert "classification" in vue

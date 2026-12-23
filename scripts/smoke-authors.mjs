@@ -65,8 +65,11 @@ try {
   await links.getByRole('link',{name:'Elizabeth Bear',exact:true}).click();await expect(page).toHaveURL(/\/creators\/Elizabeth/)
   await expect(page.locator('.library-cover-title-button').filter({hasText:name})).toBeVisible()
   await page.screenshot({animations:'disabled',path:`${evidence}/${engine}-author-browse.png`})
-  const search=page.locator('#library-creator-search');await search.fill('Abercrombie');await search.focus()
-  await expect(page.locator('#library-creator-suggestions').getByRole('button',{name:'Abercrombie, Joe',exact:true})).toBeVisible()
+  const filters=page.locator('.library-sidebar-filters')
+  await filters.getByRole('button',{name:'Add filter',exact:true}).click()
+  await filters.locator('.rule-field').selectOption('creator')
+  const search=filters.locator('.rule-value');await search.fill('Abercrombie');await search.focus()
+  await expect(filters.getByRole('option',{name:/^Abercrombie, Joe(?: \(#\d+\))?$/})).toBeVisible()
   // Durable author Undo after leaving and reopening the inference page.
   await page.goto(`${upstream}/apps/library/?infer=1`);await ready()
   await approval.locator('.library-inference-history > summary').click()

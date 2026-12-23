@@ -82,15 +82,16 @@ def test_vue_uses_ajax_refreshed_type_and_server_backed_publisher_filter():
     vue = (ROOT / "src" / "App.vue").read_text()
 
     assert "const publicationTypes = computed(() => catalogueState.publicationTypes" in vue
-    assert "publisher: catalogueFacet('publisher', 3, 'publishers')" in vue
-    assert "options: publisherSuggestions" in vue
+    builder = (ROOT / "src/components/CatalogueFilterBuilder.vue").read_text()
+    assert "publisher: 'publishers'" in vue
+    assert "await fetchFacetSuggestions(field, value, signal, applied, op)" in vue
     assert "publisherSuggestionsUrl" in vue
     assert "publisher: catalogueState.activeFilters?.publisher || ''" in vue
-    assert "v-model=\"publisherSearch\"" in vue
-    assert "name=\"publisher\" :value=\"activeFilters.publisher\"" in vue
-    assert "v-for=\"(publisher, index) in publisherSuggestions\"" in vue
-    assert "selectPublisherSuggestion(publisher, $event)" in vue
-    assert "Apply filters" in vue
+    assert 'v-model="row.values[i]"' in builder
+    assert "const rule = { field: row.field, op: row.op, values }" in builder
+    assert 'v-for="(option,index) in row.suggestions"' in builder
+    assert '@click="acceptSuggestion(row,option)"' in builder
+    assert "Apply filters" in builder
 
     apply_state = vue.split("function applyCatalogueState", 1)[1].split(
         "async function fetchImportHealthSummary", 1
@@ -103,7 +104,10 @@ def test_publisher_lazy_payload_keeps_manual_exact_filter_and_active_label():
     vue = (ROOT / "src" / "App.vue").read_text()
     smoke = (ROOT / "scripts" / "smoke-vue-page.mjs").read_text()
 
-    assert "input: publisherSearch" in vue
-    assert "activeFilters[key] = facet.input.value.trim()" in vue
+    builder = (ROOT / "src/components/CatalogueFilterBuilder.vue").read_text()
+    assert '"publisher": ["Publisher", "text"]' in (ROOT / "lib/Service/catalogue-filter-fields.json").read_text()
+    assert "String(v).trim()" in builder
+    assert "else apply(row)" in builder
+    assert "summary(row.applied)" in builder
     assert "publisher: 'Publisher'" in vue
     assert "publisher_facet_payload_lazy" in smoke

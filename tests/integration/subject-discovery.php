@@ -3,6 +3,10 @@ declare(strict_types=1);
 
 if (getenv('LIBRARY_DISPOSABLE_FIXTURE') !== '1') exit(2);
 require '/var/www/html/lib/base.php';
+set_exception_handler(static function (Throwable $error): never {
+    fwrite(STDERR, (string)$error . PHP_EOL);
+    exit(1);
+});
 
 use OCA\Library\Service\{CatalogueQueryService, CurationJobService, FileSyncRuns, GenreService, ItemService, LibraryScanner, MetadataValueMappingService, PersonalListService, RootService, RootShareService, SavedCollectionService, SubjectTopics};
 use OCP\{IDBConnection, IUserManager, IUserSession, Server};

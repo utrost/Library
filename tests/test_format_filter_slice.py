@@ -23,9 +23,11 @@ def test_page_controller_filters_catalogue_items_by_file_extension():
 def test_template_renders_format_filter_and_card_format_label():
     vue = (ROOT / "src" / "App.vue").read_text()
     assert "formats" in vue
-    assert "name=\"format\"" in vue
-    assert "All formats" in vue
-    assert "v-for=\"format in formats\"" in vue
+    builder = (ROOT / "src/components/CatalogueFilterBuilder.vue").read_text()
+    assert "format: formats.value" in vue
+    assert "clearAllFilters" in vue
+    assert 'v-for="value in choices[row.field]"' in builder
+    assert "field === 'format' ? value.toUpperCase()" in builder
     assert "selectedDrawerItem.extension" in vue
     assert "Format" in vue
 
