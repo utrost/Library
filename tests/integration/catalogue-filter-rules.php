@@ -118,6 +118,20 @@ check($first['hasNext'] && !$third['hasNext'] && $back['items'][0]['title']==='O
 $db = Server::get(\OCP\IDBConnection::class);
 $db->beginTransaction();
 try {
+    foreach (['Orbit'=>'/Shelf/RPG and Tabletop/Rules/one.pdf','Crossover'=>'/Shelf/Games/100%_!/RPG and Tabletop.pdf','Private'=>'/private.pdf'] as $title=>$path) {
+        $db->executeStatement('UPDATE *PREFIX*library_files SET cached_path=? WHERE user_id=? AND id=(SELECT library_file_id FROM *PREFIX*library_items WHERE user_id=? AND id=?)', [$path,$owner,$owner,$ids[$title]]);
+    }
+    foreach ([
+        ['contains','rpg and tabletop',['Orbit']], ['notContains','RpG And TableTop',['Crossover','Private']],
+        ['starts','/sHeLf/rPg',['Orbit']], ['starts','rpg',[]], ['contains','100%_!',['Crossover']],
+        ['contains','tabletop/rules',['Orbit']], ['starts','/',['Orbit','Crossover','Private']],
+    ] as [$operator,$value,$titles]) {
+        $filter = filters('all',rule('folder',$operator,$value));
+        $expected = array_map(fn($title)=>(int)$ids[$title],$titles);
+        sort($expected);
+        check(sortedIds($catalogue->queryCatalogue($owner,$filter,['limit'=>10],false)['items']) === $expected, 'Folder path text matched unexpected files');
+        check($catalogue->countCatalogue($owner,$filter) === count($expected), 'Folder path text count differs from the page');
+    }
     $db->executeStatement('UPDATE *PREFIX*library_items SET title=? WHERE user_id=? AND id=?', ['oRbIt',$owner,$ids['Crossover']]);
     $sameTitle = filters('all',rule('title','exact','ORBIT'),rule('title','present'));
     $expectedTitleIds = [(int)$ids['Orbit'], (int)$ids['Crossover']];

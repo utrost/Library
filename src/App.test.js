@@ -206,6 +206,20 @@ describe('Library catalogue Vue app', () => {
     expect(params.has('hydrate')).toBe(false)
   })
 
+  it('applies a partial folder path without requiring a folder suggestion', async () => {
+    const wrapper = catalogueWithRules({})
+    const row = await draftRule(wrapper,'folder')
+    expect(row.get('.rule-operator').element.value).toBe('contains')
+    const input = row.get('.rule-value')
+    await input.setValue('rpg and tabletop')
+    await new Promise(resolve => setTimeout(resolve,250))
+    expect(global.fetch).not.toHaveBeenCalled()
+    expect(row.text()).not.toContain('No matches found.')
+    await input.trigger('keydown',{key:'Enter'})
+    await flushPromises()
+    expect(appliedGroups().at(-1).rows[0]).toEqual({field:'folder',op:'contains',values:['rpg and tabletop']})
+  })
+
   it.each([
     ['creator','creators','Ada'], ['year','years','2001'], ['publication','publications','Journal'],
     ['publisher','publishers','Press'], ['folder','folders','/Books'], ['tag','tags','Art'],
@@ -216,6 +230,7 @@ describe('Library catalogue Vue app', () => {
       return { [key]: [value] }
     })
     const row = await draftRule(wrapper,field)
+    if (field === 'folder') await row.get('.rule-operator').setValue('within')
     const input = row.get('.rule-value')
     await input.setValue('a')
     await new Promise(resolve => setTimeout(resolve,240))

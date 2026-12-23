@@ -835,6 +835,7 @@ const ruleChoices = computed(() => ({
   ocrQuality: Object.keys(fixedRuleChoices.ocrQuality), ocrDispatch: Object.keys(fixedRuleChoices.ocrDispatch),
 }))
 async function suggestRule(field, value, applied, op, signal, path) {
+  if (field === 'folder' && op !== 'within') return null
   if (field === 'language') {
     await loadLanguageOptions()
     const codes = languageOptions.value || ['en','de','es','fr','it','nl','pl','ar','zh','ja']
