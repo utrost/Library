@@ -50,10 +50,12 @@ function availableCredit(credit) {
   const row = matches[0] || { id: null, name: credit.name, create: true }
   return alreadyAssigned(row) ? null : row
 }
-function appendCredit(credit) {
+function assignCredit(credit, index = -1) {
   const row = availableCredit(credit)
-  if (props.disabled || !row) return
-  final.value.push({ id: row.id, name: row.name, ...(row.create ? { create: true } : {}) })
+  if (props.disabled || !row || !Number.isInteger(index) || index < -1 || index >= final.value.length) return
+  const link = { id: row.id, name: row.name, ...(row.create ? { create: true } : {}) }
+  if (index === -1) final.value.push(link)
+  else final.value.splice(index, 1, link)
   publish()
 }
 const addsAuthor = computed(() => final.value.some(row =>
@@ -73,7 +75,14 @@ function remove(index) { final.value.splice(index, 1); publish() }
     <div class="lookup-credit-columns">
       <div><strong>{{ t('library', 'Local record') }}</strong><ol><li v-for="row in current" :key="row.id ?? row.name">{{ row.name }}</li></ol></div>
       <div><strong>{{ t('library', 'Provider credits') }}</strong><ul><li v-for="row in credits" :key="row.name">{{ row.name }} <small v-if="row.roles?.length">({{ row.roles.join(', ') }})</small>
-        <button v-if="availableCredit(row)" type="button" @click="appendCredit(row)">{{ t('library', 'Add {name} as author', { name: row.name }) }}</button>
+        <template v-if="availableCredit(row)">
+          <button type="button" @click="assignCredit(row)">{{ t('library', 'Add {name} as author', { name: row.name }) }}</button>
+          <button v-if="final.length === 1" type="button" @click="assignCredit(row, 0)">{{ t('library', 'Replace {current} with {credit}', { current: final[0].name, credit: row.name }) }}</button>
+          <select v-else-if="final.length > 1" :aria-label="t('library', 'Replace a book author with {credit}', { credit: row.name })" value="" @change="assignCredit(row, Number($event.target.value))">
+            <option value="" disabled>{{ t('library', 'Replace an author…') }}</option>
+            <option v-for="(author, index) in final" :key="author.id ?? author.name" :value="index">{{ author.name }}</option>
+          </select>
+        </template>
         <button v-else-if="matches?.[row.name]?.length > 1" type="button" @click="resolveCredit(row.name)">{{ t('library', 'Choose identity for {name}', { name: row.name }) }}</button>
       </li></ul></div>
     </div>

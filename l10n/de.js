@@ -1,6 +1,9 @@
 OC.L10N.register(
     "library",
     {
+        "Replace {current} with {credit}": "{current} durch {credit} ersetzen",
+        "Replace a book author with {credit}": "Buchautor durch {credit} ersetzen",
+        "Replace an author…": "Autor ersetzen…",
         "2. Review suggestions": "2. Vorschläge prüfen",
         "Configure patterns": "Muster konfigurieren",
         "Folder options": "Ordneroptionen",
