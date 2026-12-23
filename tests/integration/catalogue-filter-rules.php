@@ -59,6 +59,7 @@ $nestedShare = filters('any',
     ['match'=>'all','rows'=>[rule('subject','missing'),rule('title','exact','Private')]]);
 $cases = [
     [$german, ['Crossover']],
+    [filters('all',rule('language','exact','de'),['match'=>'any','rows'=>[rule('creator','missing')]]), ['Crossover']],
     [filters('all',rule('title','starts','cRo')), ['Crossover']],
     [filters('all',rule('title','starts','%_!')), []],
     [filters('any',['match'=>'all','rows'=>[rule('title','contains','SS'),rule('title','notContains','Orbit')]],rule('title','starts','PR')), ['Crossover','Private']],
@@ -127,6 +128,13 @@ try {
     check(sortedIds($catalogue->queryCatalogue($owner,$absentTitle,['limit'=>10],false)['items']) === [(int)$ids['Private']], 'An absent exact title changed a Match any group');
     $db->executeStatement("UPDATE *PREFIX*library_items SET publisher=? WHERE user_id=? AND id=?",[" \t \n ",$owner,$ids['Orbit']]);
     $db->executeStatement("UPDATE *PREFIX*library_files SET size=0 WHERE user_id=? AND id=(SELECT library_file_id FROM *PREFIX*library_items WHERE user_id=? AND id=?)",[$owner,$owner,$ids['Orbit']]);
+    $blankGerman = filters('all',rule('language','exact','de'),rule('creator','missing'));
+    foreach ([null, '', " ", "\t \n", "\r\t"] as $blankCredit) {
+        $db->executeStatement('UPDATE *PREFIX*library_items SET creators=? WHERE user_id=? AND id=?', [$blankCredit,$owner,$ids['Crossover']]);
+        check(sortedIds($catalogue->queryCatalogue($owner,$blankGerman,['limit'=>1],false)['items']) === [(int)$ids['Crossover']], 'Whitespace credit disappeared from combined filter');
+    }
+    $db->executeStatement('UPDATE *PREFIX*library_items SET creators=? WHERE user_id=? AND id=?', ["\tNamed",$owner,$ids['Crossover']]);
+    check($catalogue->countCatalogue($owner,$blankGerman) === 0, 'Nonblank credit was accepted after the prefix check');
     $zero = filters('all',rule('publisher','missing'),rule('fileSize','present'),rule('fileSize','exact','0'));
     check(sortedIds($catalogue->queryCatalogue($owner,$zero,['limit'=>10],false)['items']) === [(int)$ids['Orbit']], 'Whitespace, zero or numeric presence changed');
     $db->executeStatement("UPDATE *PREFIX*library_files SET size=NULL WHERE user_id=? AND id=(SELECT library_file_id FROM *PREFIX*library_items WHERE user_id=? AND id=?)",[$owner,$owner,$ids['Orbit']]);

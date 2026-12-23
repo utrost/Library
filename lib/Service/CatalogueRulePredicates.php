@@ -58,6 +58,15 @@ trait CatalogueRulePredicates {
                     'starred' => "$personal.starred IS NOT NULL", 'recentlyOpened' => "$personal.last_opened_at > 0", default => $flag
                 }) : $this->ruleTextPresent($qb,$scalar),
             };
+            if ($field === 'creator' && $op === 'missing' && $this->db->getDatabaseProvider() === 'mysql') {
+                // A blank credit can only be null, empty, or start with XML whitespace.
+                // This range uses the creator index; the full presence test still decides membership.
+                $range = "(i.creators IS NULL OR i.creators = '' OR i.creators LIKE ' %'
+                    OR i.creators LIKE CONCAT(CHAR(9),'%') OR i.creators LIKE CONCAT(CHAR(10),'%') OR i.creators LIKE CONCAT(CHAR(13),'%'))";
+                // Other collations can ignore additional characters in the canonical comparison.
+                $binaryCollation = "COLLATION(i.creators) IN ('utf8mb4_bin','utf8mb3_bin','utf8_bin','binary')";
+                return "(NOT ($binaryCollation) OR $range) AND CASE WHEN ($presence) THEN 1 ELSE 0 END = 0";
+            }
             return "CASE WHEN ($presence) THEN 1 ELSE 0 END = " . ($op === 'present' ? '1' : '0');
         }
         if ($op === 'topic') return (string)$this->subjectMembership($qb, $owner, $this->subjectSources($owner, $values[0]));
@@ -172,6 +181,17 @@ trait CatalogueRulePredicates {
         return implode(' OR ', $parts);
     }
 
+    /** A Match any group requires a blank creator only if every alternative does. */
+    private function requiresBlankCreator(array $node): bool {
+        if (!isset($node['rows'])) return $node['field'] === 'creator' && $node['op'] === 'missing';
+        foreach ($node['rows'] as $child) {
+            $required = $this->requiresBlankCreator($child);
+            if ($node['match'] === 'all' && $required) return true;
+            if ($node['match'] === 'any' && !$required) return false;
+        }
+        return $node['match'] === 'any' && $node['rows'] !== [];
+    }
+
     /** Every disjunct must be covered by the same index to drive a window. */
     private function coveringRuleIndex(array $node, bool $count): ?string {
         if (isset($node['rows'])) {
@@ -185,6 +205,7 @@ trait CatalogueRulePredicates {
         }
         if ($node['field'] === 'title' && in_array($node['op'], ['starts','contains','notContains'], true)) return 'library_items_usr_title';
         if ($node['field'] === 'publisher' && in_array($node['op'], ['starts','contains'], true)) return 'library_items_usr_publisher';
+        if ($count && $node['field'] === 'creator' && $node['op'] === 'missing') return 'library_items_usr_creator';
         if ($count && in_array($node['field'], ['year','publicationDate'], true) && $node['op'] !== 'legacy') return 'library_items_usr_pubdate';
         return null;
     }
