@@ -41,7 +41,11 @@ def test_vue_filters_fetch_catalogue_json_without_full_page_reload():
     assert "@submit.prevent=\"submitFiltersAjax\"" in app
     assert "@input=\"scheduleFilterSubmit\"" not in app
     assert 'data-library-quick-search type="search" name="q"' in app
-    assert 'v-model="activeFilters.format" name="format" @change="submitFiltersNow($event)"' in app
+    builder = (ROOT / "src/components/CatalogueFilterBuilder.vue").read_text()
+    assert "format: formats.value" in app
+    assert '@change="!multiple.includes(row.op) && apply(row)"' in builder
+    assert '@apply="applyRuleGroup"' in app
+    assert "await submitFiltersAjax(null, { params: ruleParams(" in app
     assert "@change=\"submitFiltersAjax\"" in app
 
 

@@ -26,7 +26,7 @@ final class SavedCollectionService {
         'workflowStatus',
         'subject',
         'subjectFilters',
-        'presence',
+        'presence', 'rules', 'language', 'authorId', 'seriesId', 'share', 'sharedFolder', 'ocrQuality', 'ocrDispatch', 'recentlyOpened', 'markedForDeletion', 'noDate', 'noDescription', 'unsupportedContainer', 'titleFromFilename',
         'classification',
         'manuallyEdited',
         'scannerConflicts',
@@ -128,6 +128,11 @@ final class SavedCollectionService {
     public function normalizeFilters(array $filters): array {
         $normalized = [];
         foreach (self::ALLOWED_FILTERS as $key) {
+            if ($key === 'rules') {
+                $value = CatalogueRules::normalize($filters[$key] ?? '');
+                if ($value !== '') $normalized[$key] = $value;
+                continue;
+            }
             if ($key === 'presence') {
                 $value = ValuePresence::normalize($filters[$key] ?? '');
                 if ($value !== '') $normalized[$key] = $value;

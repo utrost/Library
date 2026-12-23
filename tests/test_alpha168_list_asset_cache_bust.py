@@ -35,10 +35,12 @@ def test_list_view_assets_are_versioned_and_wired_to_the_template():
     built_script = read(f"js/{script}.mjs")
     built_style = read(f"css/{style}.css")
     assert re.search(r'"data-library-view-mode":\s*"list"', built_script)
-    assert re.search(r'name:\s*"publicationSearch"', built_script)
+    assert 'publication:"publications"' in built_script
+    assert '"aria-activedescendant"' in built_script
     assert "publicationSuggestionsUrl" in built_script
     assert "publisherSuggestionsUrl" in built_script
-    assert re.search(r'name:\s*"publisherSearch"', built_script)
+    assert 'publisher:"publishers"' in built_script
+    assert '"rule-value"' in built_script
     assert not re.search(r'id:\s*"library-shelves"', built_script)
     assert "library-shelf-tree" in built_style
     assert "library-periodical-groups" not in built_script

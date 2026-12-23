@@ -28,10 +28,12 @@ def test_vue_catalogue_exposes_series_periodical_filter_and_metadata_on_cards():
     assert "const publications = computed(() => catalogueState.publications || [])" in vue
     assert "publication: catalogueState.activeFilters?.publication || ''" in vue
     assert "Publication / periodical" in vue
-    assert 'name="publicationSearch"' in vue
-    assert 'type="hidden" name="publication"' in vue
+    assert "publication: 'publications'" in vue
+    assert ':suggest="suggestRule"' in vue
+    assert "params.set('rules', JSON.stringify(group))" in (ROOT / "src/catalogue-rules.js").read_text()
     assert 'select name="publication"' not in vue
-    assert "PUBLICATION_SUGGESTION_LIMIT = 20" in vue
+    page = (ROOT / "lib/Controller/PageController.php").read_text()
+    assert "publicationSuggestions($userId, $filters, $query, 20)" in page
     assert "selectedDrawerItem.publication" in vue
     assert "selectedDrawerItem.publicationDate" in vue
     assert "<option value=\"publication\">" in vue
@@ -53,7 +55,8 @@ def test_smoke_requires_series_periodical_filter_contract():
     assert "source_has_series_periodical_filter" in smoke
     assert "source_has_publication_sort" in smoke
     assert "Publication / periodical" in smoke
-    assert "publicationSearch" in smoke
+    assert "publicationSuggestionsUrl" in smoke
+    assert "rule-value" in smoke
 
 
 def test_docs_pivot_priority_from_import_export_to_series_periodical_ux():

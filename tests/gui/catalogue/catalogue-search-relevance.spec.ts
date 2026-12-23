@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { addRule, ruleValues } from '../fixtures/catalogue-rules'
 import { login } from '../fixtures/nextcloud'
 
 test.skip(process.env.PW_CATALOGUE_PHRASE_FIXTURE !== '1', 'Requires the disposable catalogue search fixture')
@@ -132,14 +133,14 @@ test('shows the languages on results and filters them from the left sidebar', { 
   await expect(catalogue.locator('.library-cover-card')).toHaveCount(18)
   await expect(catalogue.locator('.library-result-language').first()).toHaveText('English · French')
   const sidebar = page.getByRole('region', { name: 'Filters', exact: true })
-  const language = sidebar.getByRole('combobox', { name: 'Language', exact: true })
+  const language = (await addRule(sidebar, 'language')).locator('.rule-value')
   await language.fill('French')
   await sidebar.getByRole('option', { name: 'French (fr)', exact: true }).click()
-  await expect(page).toHaveURL(url => url.searchParams.get('language') === 'fr' && url.searchParams.get('q') === 'Transit Atlas')
+  await expect(page).toHaveURL(url => ruleValues(url, 'language', 'exact').includes('fr') && url.searchParams.get('q') === 'Transit Atlas')
   await expect(catalogue.locator('.library-cover-card')).toHaveCount(6)
   await expect(catalogue.locator('.library-filter-result-summary')).toContainText('of 6 catalogue items')
-  await sidebar.getByRole('button', { name: 'Remove: fr', exact: true }).click()
-  await expect(page).toHaveURL(url => !url.searchParams.has('language') && url.searchParams.get('q') === 'Transit Atlas')
+  await sidebar.getByRole('button', { name: 'Remove filter: Language Is exactly fr', exact: true }).click()
+  await expect(page).toHaveURL(url => !url.searchParams.has('rules') && url.searchParams.get('q') === 'Transit Atlas')
   await expect(catalogue.locator('.library-cover-card')).toHaveCount(18)
 })
 
@@ -196,10 +197,10 @@ test('stops at 101 matches and pages beyond the count threshold', { tag: '@dedic
   expect(await response.json()).toMatchObject({ total: 101 })
 
   const sidebar = page.getByRole('region', { name: 'Filters', exact: true })
-  const language = sidebar.getByRole('combobox', { name: 'Language', exact: true })
+  const language = (await addRule(sidebar, 'language')).locator('.rule-value')
   await language.fill('Icelandic')
   await sidebar.getByRole('option', { name: 'Icelandic (is)', exact: true }).click()
-  await expect(page).toHaveURL(url => url.searchParams.get('language') === 'is')
+  await expect(page).toHaveURL(url => ruleValues(url, 'language', 'exact').includes('is'))
   await expect(catalogue.locator('.library-cover-title-button')).toHaveText(['Cutoff Atlas 101'])
   await expect(summary).toContainText('of 1 catalogue item')
 })

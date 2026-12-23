@@ -19,8 +19,10 @@ def test_catalogue_supports_scan_status_filter():
     assert "scanStatusFacetValues" in service
     assert "'scanStatuses' => $catalogue['facets']['scanStatuses']" in page
     assert "f.scan_status" in service
-    assert "name=\"status\"" in vue
-    assert "All scan statuses" in vue
+    builder = (ROOT / "src/components/CatalogueFilterBuilder.vue").read_text()
+    assert "status: scanStatuses.value" in vue
+    assert 'v-for="value in choices[row.field]"' in builder
+    assert "clearAllFilters" in vue
     for status in ["indexed", "metadata_error", "missing"]:
         assert status in page
 
@@ -28,8 +30,9 @@ def test_catalogue_supports_scan_status_filter():
 def test_catalogue_cards_show_scan_diagnostics_for_unhealthy_items():
     vue = (ROOT / "src" / "App.vue").read_text()
     assert "library-item-scan-status" not in vue
-    assert "name=\"status\"" in vue
-    assert "t('library', 'Scan status')" in vue
+    fields = (ROOT / "lib/Service/catalogue-filter-fields.json").read_text()
+    assert '"status": ["Scan status", "single"]' in fields
+    assert "status: scanStatuses.value" in vue
     assert "scanError" in vue
     assert "item.scanError" in vue
     assert "library-scan-error" in vue

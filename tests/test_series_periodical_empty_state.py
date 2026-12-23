@@ -9,7 +9,8 @@ def test_vue_omits_obsolete_series_periodical_shortcut():
     assert "library-shortcut-selectors" in vue
     assert "library-periodical-groups" not in vue
     assert "Choose series" not in vue
-    assert 'name="publicationSearch"' in vue
+    assert "publication: 'publications'" in vue
+    assert ':suggest="suggestRule"' in vue
     assert "publicationSuggestionsUrl" in vue
 
 

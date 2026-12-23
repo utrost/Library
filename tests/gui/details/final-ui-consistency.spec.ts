@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { addRule, ruleValues } from '../fixtures/catalogue-rules'
 import { login, requiredEnvironment, attachCheckpoint } from '../fixtures/nextcloud'
 
 async function profiles(page, info) {
@@ -54,32 +55,38 @@ async function filters(page, info) {
     await page.route(`**/catalogue/${facet}-suggestions?*`, route => route.fulfill({ json: { [key]: values } }))
     await page.goto('/apps/library/')
     if (mobile) await page.locator('.library-mobile-filter-panel > summary').click()
-    const input = page.locator(`#library-${mobile ? 'mobile-' : ''}${facet}-search`)
+    const panel = page.locator(mobile ? '.library-mobile-filter-form' : '.library-sidebar-filters')
+    const field = await addRule(panel, facet)
+    const input = field.locator('.rule-value')
     await input.fill(query)
-    const list = page.locator(`#${await input.getAttribute('aria-controls')}`)
+    const list = field.getByRole('listbox')
+    await expect(input).toHaveAttribute('aria-controls', await list.getAttribute('id'))
+    await input.press('ArrowDown')
     await expect(list.getByRole('option').first()).toHaveAttribute('aria-selected', 'true')
     await input.press('ArrowDown')
     await expect(list.getByRole('option').nth(1)).toHaveAttribute('aria-selected', 'true')
     expect(await list.getByRole('option').nth(1).locator('button').evaluate(e => getComputedStyle(e).backgroundColor)).not.toBe(await list.getByRole('option').first().locator('button').evaluate(e => getComputedStyle(e).backgroundColor))
     await input.press('Enter')
-    await expect.poll(() => new URL(page.url()).searchParams.get(facet)).toBe(values[1])
+    await expect.poll(() => ruleValues(new URL(page.url()), facet, 'exact')).toEqual([values[1]])
   }
   let attempts = 0
   await page.route('**/catalogue/publication-suggestions?*', route => ++attempts === 1 ? route.fulfill({ status: 503, json: {} }) : route.fulfill({ json: { publications: [] } }))
   await page.goto('/apps/library/')
   if (mobile) await page.locator('.library-mobile-filter-panel > summary').click()
-  const query = page.locator(`#library-${mobile ? 'mobile-' : ''}publication-search`)
-  const field = query.locator('..')
+  const field = await addRule(page.locator(mobile ? '.library-mobile-filter-form' : '.library-sidebar-filters'), 'publication')
+  const query = field.locator('.rule-value')
   await query.fill('Za')
-  await expect(field).toContainText('Type at least 3 characters.')
+  await expect(field.getByRole('status')).toContainText('at least 3 characters for suggestions')
   expect(attempts).toBe(0)
   await query.fill('Zan')
   await expect(field.getByRole('alert')).toContainText('Could not load suggestions')
   await query.press('Enter')
-  expect(new URL(page.url()).searchParams.get('publication')).toBeNull()
+  expect(new URL(page.url()).searchParams.has('rules')).toBe(false)
   await field.getByRole('button', { name: 'Retry', exact: true }).click()
   await query.focus()
   await expect(field).toContainText('No matches found.')
+  await field.getByRole('button', { name: 'Apply filter', exact: true }).click()
+  await expect.poll(() => ruleValues(new URL(page.url()), 'publication', 'exact')).toEqual(['Zan'])
   await attachCheckpoint(page, info, 'consistent-catalogue-filter-keyboard')
 }
 test('catalogue facet pickers share Arrow and Enter behavior @ux', ({ page }, info) => filters(page, info))

@@ -31,8 +31,12 @@ def test_tag_suggestions_are_prefix_bounded_and_do_not_eagerly_serialize_all_tag
     assert "array_slice(array_values($tagNames), 0, max(1, $limit))" in tags
     assert "visibleAssignableTagSuggestions($query, 20)" in page
     assert "tagSuggestionsUrl" in app
-    assert "name=\"tagSearch\"" in app
-    assert "name=\"tag\" :value=\"activeFilters.tag\"" in app
+    builder = (ROOT / "src/components/CatalogueFilterBuilder.vue").read_text()
+    rules = (ROOT / "src/catalogue-rules.js").read_text()
+    assert "tag: 'tags'" in app
+    assert "['year','tag'].includes(field) ? 2 : 3" in app
+    assert '@click="acceptSuggestion(row,option)"' in builder
+    assert "params.set('rules', JSON.stringify(group))" in rules
     assert "params.delete('tagSearch')" in app
 
 
@@ -41,9 +45,12 @@ def test_classification_typeahead_replaces_eager_classification_dropdown():
     page = PAGE.read_text()
 
     assert "classificationSuggestionsUrl" in app
-    assert "name=\"classificationSearch\"" in app
-    assert "name=\"classification\" :value=\"activeFilters.classification\"" in app
-    assert "library-classification-suggestions" in app
+    builder = (ROOT / "src/components/CatalogueFilterBuilder.vue").read_text()
+    assert "classification: 'classifications'" in app
+    assert "await fetchFacetSuggestions(field, value, signal, applied, op)" in app
+    assert 'role="listbox"' in builder
+    assert '@click="acceptSuggestion(row,option)"' in builder
+    assert "row.values[row.input]" in builder
     assert "select v-model=\"activeFilters.classification\"" not in app
     assert "params.delete('classificationSearch')" in app
     assert "'classifications' => []" in (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()

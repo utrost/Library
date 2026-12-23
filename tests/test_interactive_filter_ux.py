@@ -12,13 +12,17 @@ def test_vue_catalogue_has_compact_interactive_quick_filters():
     assert "scheduleFilterSubmit" not in app
     assert "@input=\"scheduleFilterSubmit\"" not in app
     assert 'data-library-quick-search type="search" name="q"' in app
-    assert 'v-model="activeFilters.type" name="type" @change="submitFiltersNow($event)"' in app
+    builder = (ROOT / "src/components/CatalogueFilterBuilder.vue").read_text()
+    assert "type: publicationTypes.value" in app
+    assert '@change="!multiple.includes(row.op) && apply(row)"' in builder
+    assert '@apply="applyRuleGroup"' in app
     assert "@change=\"submitFiltersAjax\"" in app
     assert "name=\"q\"" in app
     assert "name=\"sort\"" in app
     assert 'data-library-control="view"' in app
     assert "Clear all" in app
-    assert "Apply filters" in app
+    assert '@click="applyDrafts"' in builder
+    assert "Apply filters" in builder
 
 
 def test_filter_css_preserves_catalogue_area_with_compact_responsive_controls():

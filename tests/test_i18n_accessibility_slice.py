@@ -12,7 +12,9 @@ def test_vue_catalogue_uses_nextcloud_l10n_for_visible_copy():
     assert "createCachedTranslator(translate," in app
     assert "t('library', 'All publications')" in app
     assert "t('library', 'Publication catalogue')" not in app
-    assert "t('library', 'Apply filters')" in app
+    builder = (ROOT / "src/components/CatalogueFilterBuilder.vue").read_text()
+    assert "import { t } from '@nextcloud/l10n'" in builder
+    assert "t('library', 'Apply filters')" in builder
 
 
 def test_catalogue_sections_and_controls_have_stable_accessible_names():

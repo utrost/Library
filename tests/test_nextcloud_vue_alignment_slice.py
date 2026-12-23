@@ -72,7 +72,9 @@ def test_catalogue_uses_public_nextcloud_vue_shell_components_without_router():
     assert "NcEmptyContent" not in app
     assert "button type=\"submit\"" in app
     assert "No items match these filters" in app
-    assert "Apply filters" in app
+    builder = (ROOT / "src/components/CatalogueFilterBuilder.vue").read_text()
+    assert "<CatalogueFilterBuilder" in app
+    assert "Apply filters" in builder
     assert "Library settings" in app
 
 

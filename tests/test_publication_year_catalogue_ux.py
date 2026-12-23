@@ -31,7 +31,9 @@ def test_vue_catalogue_exposes_publication_year_filter():
     assert "const publicationYears = computed(() => catalogueState.publicationYears || [])" in vue
     assert "year: catalogueState.activeFilters?.year || ''" in vue
     assert "Publication year" in vue
-    assert "name=\"year\"" in vue
+    fields = (ROOT / "lib/Service/catalogue-filter-fields.json").read_text()
+    assert '"year": ["Publication year", "year"]' in fields
+    assert "year: 'years'" in vue
 
 
 def test_smoke_requires_publication_year_contract():
@@ -40,7 +42,8 @@ def test_smoke_requires_publication_year_contract():
     assert "state_has_publication_years" in smoke
     assert "source_has_publication_year_filter" in smoke
     assert "Publication year" in smoke
-    assert "All years" in smoke
+    assert "yearSuggestionsUrl" in smoke
+    assert "rule-field" in smoke
 
 
 def test_docs_describe_year_browsing_as_read_only_discovery():

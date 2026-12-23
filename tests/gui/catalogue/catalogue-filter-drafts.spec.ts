@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { login } from '../fixtures/nextcloud'
+import { addRule, ruleValues } from '../fixtures/catalogue-rules'
 
 for (const width of [1440, 390]) {
   test(`applies selected and typed catalogue filters independently at ${width}px`, async ({ page }) => {
@@ -12,24 +13,28 @@ for (const width of [1440, 390]) {
     const apply = form.getByRole('button', { name: 'Apply filters', exact: true })
     await expect(apply).toHaveCount(0)
 
-    await form.locator('[name=tagSearch]').fill('reading')
-    await form.locator('[name=classificationSearch]').fill('QA')
+    const tag = form.locator('.catalogue-rule').filter({ has: page.locator('.rule-field option:checked[value=tag]') })
+    await (await addRule(form, 'tag')).locator('.rule-value').fill('reading')
+    await (await addRule(form, 'classification')).locator('.rule-value').fill('QA')
     await page.route('**/creator-suggestions?*', route => route.fulfill({ json: { creators: ['Fixture Author'] } }))
-    const author = form.locator('[name=creatorSearch]')
+    const author = (await addRule(form, 'creator')).locator('.rule-value')
     await author.fill('Fixture')
     await expect(form.getByRole('option', { name: 'Fixture Author' })).toBeVisible()
+    await author.press('ArrowDown')
     await author.press('Enter')
-    await expect(page).toHaveURL(url => url.searchParams.get('creator') === 'Fixture Author' && !url.searchParams.has('tag'))
-    await expect(form.locator('[name=tagSearch]')).toHaveValue('reading')
+    await expect(page).toHaveURL(url => ruleValues(url, 'creator', 'exact').includes('Fixture Author') && !ruleValues(url, 'tag', 'exact').length)
+    if (mobile && !await form.isVisible()) await page.locator('.library-mobile-filter-trigger').click()
+    await expect(tag.locator('.rule-value')).toHaveValue('reading')
 
     await page.locator('#library-main-search').fill('history')
     await page.locator('.library-catalogue-search button[type=submit]').click()
-    await expect(page).toHaveURL(url => url.searchParams.get('q') === 'history' && !url.searchParams.has('classification'))
+    await expect(page).toHaveURL(url => url.searchParams.get('q') === 'history' && !ruleValues(url, 'classification', 'exact').length)
+    if (mobile && !await form.isVisible()) await page.locator('.library-mobile-filter-trigger').click()
     await apply.click()
-    await expect(page).toHaveURL(url => url.searchParams.get('tag') === 'reading' && url.searchParams.get('classification') === 'QA' && url.searchParams.get('q') === 'history')
+    await expect(page).toHaveURL(url => ruleValues(url, 'tag', 'exact').includes('reading') && ruleValues(url, 'classification', 'exact').includes('QA') && url.searchParams.get('q') === 'history')
     await expect(apply).toHaveCount(0)
-    await form.locator('[name=tagSearch]').fill('')
-    await apply.click()
-    await expect(page).toHaveURL(url => !url.searchParams.has('tag') && url.searchParams.get('classification') === 'QA')
+    if (mobile && !await form.isVisible()) await page.locator('.library-mobile-filter-trigger').click()
+    await form.getByRole('button', { name: /Remove filter.*Nextcloud tag/ }).click()
+    await expect(page).toHaveURL(url => !ruleValues(url, 'tag', 'exact').length && ruleValues(url, 'classification', 'exact').includes('QA'))
   })
 }
