@@ -11,14 +11,15 @@ it('preserves local credits, resolves homonyms explicitly, and stages creation u
     matches: { Alex: [{ id: 8, name: 'Alex', sort: 'Alex' }, { id: 9, name: 'Alex', sort: 'Alex' }] },
   } })
   expect(wrapper.text()).toContain('writer, artist')
-  await wrapper.find('select').setValue('Alex')
+  const picker = label => wrapper.findAll('label').find(entry => entry.text().startsWith(label)).get('select')
+  await picker('Choose a credit').setValue('Alex')
   const add = wrapper.findAll('button').find(button => button.text() === 'Update preview')
   expect(add.element.disabled).toBe(true)
-  await wrapper.findAll('select')[1].setValue('9')
-  await wrapper.findAll('select')[2].setValue('0')
+  await picker('Library author').setValue('9')
+  await picker('Assignment').setValue('0')
   await add.trigger('click')
   expect(onChange.mock.lastCall[0]).toEqual([{ id: 9, name: 'Alex' }, local[1]])
-  await wrapper.find('select').setValue('New Person')
+  await picker('Choose a credit').setValue('New Person')
   await add.trigger('click')
   const proposed = onChange.mock.lastCall[0]
   expect(proposed.at(-1)).toEqual({ id: null, create: true, name: 'New Person' })
@@ -62,4 +63,15 @@ it('appends a unique existing identity once and keeps ambiguous names pending', 
   await wrapper.findAll('button').find(button => button.text() === 'Add Ada as author').trigger('click')
   expect(onChange.mock.lastCall).toEqual([[...current, { id: 2, name: 'Ada' }]])
   expect(wrapper.text()).not.toContain('Add Ada as author')
+})
+
+it('replaces only the chosen co-author and preserves the credit order', async () => {
+  const onChange = vi.fn()
+  const local = [{ id: 1, name: 'First Writer' }, { id: 2, name: 'Old Name' }, { id: 3, name: 'Illustrator' }]
+  const wrapper = mount(LookupAuthorCredits, { props: {
+    onChange, current: local, credits: [{ name: 'New Name' }], matches: { 'New Name': [{ id: 4, name: 'New Name' }] },
+  } })
+  await wrapper.get('select[aria-label="Replace a book author with New Name"]').setValue('1')
+  expect(onChange.mock.lastCall[0]).toEqual([local[0], { id: 4, name: 'New Name' }, local[2]])
+  expect(local[1].name).toBe('Old Name')
 })

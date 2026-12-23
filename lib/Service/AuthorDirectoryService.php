@@ -66,8 +66,7 @@ final class AuthorDirectoryService {
     }
     /** Explicit creation allows homonyms; no automatic name-based reuse. */
     public function create(string $uid, string $name, bool $requireLinkedBooks = false): array {
-        $values = AuthorIdentity::name($name) + ['user_id' => $uid, 'revision' => 1,
-            'field_sources' => json_encode(['display_name' => 'manual', 'sort_name' => 'manual'], JSON_THROW_ON_ERROR)];
+        $values = AuthorIdentity::forCreation(AuthorIdentity::name($name), 'manual') + ['user_id' => $uid, 'revision' => 1];
         $this->db->beginTransaction();
         try {
             $this->db->insertIfNotExist('*PREFIX*library_author_state', ['user_id' => $uid, 'updated_at' => 0], ['user_id']);

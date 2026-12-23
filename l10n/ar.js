@@ -1,6 +1,9 @@
 OC.L10N.register(
     "library",
     {
+        "Replace {current} with {credit}": "استبدال {current} بـ {credit}",
+        "Replace a book author with {credit}": "استبدال أحد مؤلفي الكتاب بـ {credit}",
+        "Replace an author…": "استبدال مؤلف…",
         "2. Review suggestions": "٢. مراجعة الاقتراحات",
         "Configure patterns": "إعداد الأنماط",
         "Folder options": "خيارات المجلد",
