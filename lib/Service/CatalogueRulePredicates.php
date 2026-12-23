@@ -205,6 +205,7 @@ trait CatalogueRulePredicates {
         }
         if ($node['field'] === 'title' && in_array($node['op'], ['starts','contains','notContains'], true)) return 'library_items_usr_title';
         if ($node['field'] === 'publisher' && in_array($node['op'], ['starts','contains'], true)) return 'library_items_usr_publisher';
+        if ($count && $node['field'] === 'creator' && $node['op'] === 'missing') return 'library_items_usr_creator';
         if ($count && in_array($node['field'], ['year','publicationDate'], true) && $node['op'] !== 'legacy') return 'library_items_usr_pubdate';
         return null;
     }
