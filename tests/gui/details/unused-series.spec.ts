@@ -2,6 +2,21 @@ import { expect, test } from '@playwright/test'
 import { login } from '../fixtures/nextcloud'
 
 for (const suffix of ['', ' @mobile']) {
+  test('explains why a zero-book series is protected' + suffix, async ({ page }) => {
+    await login(page)
+    await page.route('**/apps/library/api/series?*', async route => {
+      if (new URL(route.request().url()).searchParams.get('unused') !== '1') return route.continue()
+      await route.fulfill({ json: {
+        series: [{ id: 501, display_name: 'Series with a missing file', book_count: 0, linked_book_count: 1, canRemove: false }],
+        page: 1, hasNext: false, migration: { pending: 0, failed: 0, conflict: 0 },
+      } })
+    })
+    await page.goto('/apps/library/?series=1&seriesUnused=1')
+    const row = page.locator('.series-directory-row').filter({ hasText: 'Series with a missing file' })
+    await expect(row.getByText('Linked to 1 unavailable book', { exact: true })).toBeVisible()
+    await expect(row.getByRole('button', { name: 'Remove unused series' })).toHaveCount(0)
+  })
+
   test('finds and removes unused series from the directory' + suffix, async ({ page }) => {
     await login(page)
     await page.goto('/apps/library/?series=1')

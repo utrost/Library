@@ -1982,6 +1982,10 @@ OC.L10N.register(
             "%n book uses this source value.",
             "%n books use this source value."
         ],
+        "_Linked to %n unavailable book_::_Linked to %n unavailable books_": [
+            "Linked to %n unavailable book",
+            "Linked to %n unavailable books"
+        ],
         "_%n book_::_%n books_": [
             "%n book",
             "%n books"
