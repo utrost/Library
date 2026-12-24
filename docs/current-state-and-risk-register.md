@@ -1,6 +1,6 @@
 # Current state and risk register
 
-**Current stable release: 0.6.4.** The signed stable archive, checksum and certification are recorded with the [0.6.4 release](https://github.com/utrost/Library/releases/tag/v0.6.4). For 0.3.0, see the historical [release verification record](release-verification.md).
+**Current stable release: 0.6.5.** The signed stable archive, checksum and certification are recorded with the [0.6.5 release](https://github.com/utrost/Library/releases/tag/v0.6.5). For 0.3.0, see the historical [release verification record](release-verification.md).
 
 **Shelf sync performance.** Shelf sync and content-based relinking were exercised on disposable NC34.0.4. First-time fingerprinting reads eligible source files in full. Storage throughput and background-job scheduling affect when a large shelf is ready for matching. The earlier 100k catalogue measurements predate these full-file reads. [Current checks and measurement scope](managed-shelf-verification.md#external-edits-and-moved-books)
 

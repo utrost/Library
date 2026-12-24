@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.5 — stable release
+
+Build catalogue searches with nested Match all and Match any groups. Use the metadata quality dashboard to review records, replace authors across selected books, and refile a book after saving metadata changes.
+
 ## 0.6.4 — stable release
 
 Browse curated subject hierarchies, select multiple subjects in the catalogue, and manage subject and publisher merges. Shelf sync adds per-shelf scheduling and conflict review. The book editor shows edition matches and pending edits.

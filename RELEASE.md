@@ -1,5 +1,9 @@
 # Release process
 
+## 0.6.5 stable
+
+This upgrade adds a database migration for metadata quality findings. Back up the database, configuration, installed app, Library appdata and original files together before upgrading. Restore the matching set for rollback. [Signed archive and verification record](https://github.com/utrost/Library/releases/tag/v0.6.5)
+
 ## 0.6.4 stable
 
 This release includes database migrations. Back up the database, configuration, installed app, Library appdata and original files together before upgrading. Restore the matching set for rollback. [Signed archive and verification record](https://github.com/utrost/Library/releases/tag/v0.6.4)
