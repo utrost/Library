@@ -29,12 +29,25 @@ $byName = array_column($series, 'id', 'display_name');
 $source = (int)$byName['Calibre fixture']; $target = (int)$byName['EPUB 3 fixture'];
 $item = $rows('SELECT id,series_name,series_number FROM *PREFIX*library_items WHERE user_id=? AND series_name=?', [$uid, 'Calibre fixture'])[0];
 $itemId = (int)$item['id'];
+$revision = static fn(int $id): int => (int)$directory->show($uid, $id)['series']['revision'];
+$unused = static fn(string $search = ''): array => array_column($directory->directory($uid, $search, 1, 'name_desc', true, true)['series'], null, 'id');
+$db->executeStatement('UPDATE *PREFIX*library_items SET marked_for_deletion_at=? WHERE user_id=? AND id=?', [time(), $uid, $itemId]);
+$check($directory->show($uid, $source)['bookCount'] === 0 && !isset($unused()[$source]), 'hidden book protects its series');
+$expectConflict(static fn() => $directory->removeUnused($uid, $source, $revision($source)));
+$db->executeStatement('UPDATE *PREFIX*library_items SET marked_for_deletion_at=NULL WHERE user_id=? AND id=?', [$uid, $itemId]);
+$file = $rows('SELECT f.id,f.scan_status FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id WHERE i.user_id=? AND i.id=?', [$uid,$itemId])[0];
+$db->executeStatement('UPDATE *PREFIX*library_files SET scan_status=? WHERE user_id=? AND id=?', ['missing',$uid,$file['id']]);
+$check(!isset($unused()[$source]), 'missing book protects its series');
+$expectConflict(static fn() => $directory->removeUnused($uid, $source, $revision($source)));
+$db->executeStatement('UPDATE *PREFIX*library_files SET scan_status=? WHERE user_id=? AND id=?', [$file['scan_status'],$uid,$file['id']]);
 $link = static fn() => $rows('SELECT * FROM *PREFIX*library_item_series WHERE user_id=? AND item_id=? AND slot=0', [$uid, $itemId])[0];
 
 $preview = $assignments->preview($uid, $source, $target, [$itemId]);
 $check($preview['bookCount'] === 1 && !$preview['merge'], 'selected move preview');
 $assignments->apply($uid, $source, $target, [$itemId], $preview['token']);
 $check((int)$link()['series_id'] === $target && $link()['assignment_source'] === 'manual', 'selected move applied');
+$check($unused()[$source]['canRemove'] === false, 'active undo protects the empty source');
+$expectConflict(static fn() => $directory->removeUnused($uid, $source, $revision($source)));
 $check($rows('SELECT series_name FROM *PREFIX*library_items WHERE id=?', [$itemId])[0]['series_name'] === 'Calibre fixture', 'source metadata unchanged');
 $db->executeStatement('UPDATE *PREFIX*library_items SET series_sync_status=? WHERE user_id=? AND id=?', [1, $uid, $itemId]);
 $storage->synchronize($uid, $itemId);
@@ -89,6 +102,23 @@ $emptyOperation = $assignments->apply($uid, $empty, $target, [], $emptyPreview['
 $check((int)$rows('SELECT merged_into FROM *PREFIX*library_series WHERE id=?', [$empty])[0]['merged_into'] === $target, 'empty source redirects');
 $assignments->undo($uid, $emptyOperation['id']);
 $check($rows('SELECT merged_into FROM *PREFIX*library_series WHERE id=?', [$empty])[0]['merged_into'] === null, 'empty merge undo');
+$check($unused('Empty series')[$empty]['canRemove'] === true && $unused('Different prefix') === [], 'unused listing uses prefix and ignores undone history');
+try { $directory->removeUnused($uid . '-other', $empty, 1); throw new RuntimeException('Ownership bypass'); } catch (OutOfBoundsException) {}
+$expectConflict(static fn() => $directory->removeUnused($uid, $empty, $revision($empty) + 1));
+$db->executeStatement('UPDATE *PREFIX*library_items SET series_sync_status=? WHERE user_id=? AND id=?', [1, $uid, $itemId]);
+$expectConflict(static fn() => $directory->removeUnused($uid, $empty, $revision($empty)));
+$db->executeStatement('UPDATE *PREFIX*library_items SET series_sync_status=? WHERE user_id=? AND id=?', [0, $uid, $itemId]);
+$directory->removeUnused($uid, $empty, $revision($empty));
+$check($unused('Empty series') === [], 'unused identity removed');
+try { $directory->show($uid, $empty); throw new RuntimeException('Removed identity still exists'); } catch (OutOfBoundsException) {}
+
+$redirectSource = $storage->create($uid, 'Redirect source fixture');
+$redirectTarget = $storage->create($uid, 'Redirect target fixture');
+$redirect = $assignments->preview($uid, $redirectSource, $redirectTarget);
+$assignments->apply($uid, $redirectSource, $redirectTarget, [], $redirect['token']);
+$check($unused()[$redirectTarget]['canRemove'] === false && !isset($unused()[$redirectSource]), 'redirect target protected and retired source hidden');
+$expectConflict(static fn() => $directory->removeUnused($uid, $redirectTarget, $revision($redirectTarget)));
+$expectConflict(static fn() => $directory->removeUnused($uid, $redirectSource, $revision($redirectSource)));
 
 echo json_encode(['passed' => true, 'uid' => $uid, 'source' => $source, 'target' => $target, 'item' => $itemId,
-    'tested' => ['selected_move', 'undo', 'whole_merge', 'redirect', 'stale_preview', 'rescan_preservation', 'conflict_keep', 'conflict_import', 'stale_undo', 'empty_merge_and_undo']]), PHP_EOL;
+    'tested' => ['selected_move', 'undo', 'whole_merge', 'redirect', 'stale_preview', 'rescan_preservation', 'conflict_keep', 'conflict_import', 'stale_undo', 'empty_merge_and_undo', 'unused_series_cleanup']]), PHP_EOL;
