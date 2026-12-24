@@ -91,11 +91,12 @@ final class CurationJobService {
         $direct = !$merge && ($spec['directApply'] ?? false) === true;
         $replaceAuthor = ($spec['field'] ?? '') === 'authors' && ($spec['mode'] ?? '') === 'replace';
         $direct = $direct && !$replaceAuthor;
+        $reviewedAuthorSet = ($spec['field'] ?? '') === 'authors' && ($spec['mode'] ?? '') === 'set' && array_key_exists('writeFiles', $spec);
         $write = ($spec['writeFiles'] ?? false) === true;
         $inherit=($spec['inheritShelf'] ?? false)===true;
         if (!$merge) $spec = $this->validate($spec, $subjectDirectory);
         if ($direct) $spec['directApply'] = true;
-        if ($direct || $replaceAuthor) {
+        if ($direct || $replaceAuthor || $reviewedAuthorSet) {
             $spec['writeFiles'] = $write;
             if ($inherit) $spec['inheritShelf'] = true;
         }
@@ -355,7 +356,7 @@ final class CurationJobService {
                             $payload['mergeOverlap'] = count($payload['metadata']['subjects']) < count($item['subjects']);
                         }
                         $unchanged = ($field === 'subjects' || $merge) && $payload['metadata'][$field] === $item[$field];
-                        if ($field === 'authors' && $j['data']['spec']['mode'] === 'replace') {
+                        if ($field === 'authors' && in_array($j['data']['spec']['mode'], ['set', 'replace'], true)) {
                             $unchanged = $payload['links']['authors'] === $payload['links']['beforeAuthors'];
                         }
                         $status = $unchanged ? 'unchanged' : 'ready';

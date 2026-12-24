@@ -1,7 +1,8 @@
 OC.L10N.register(
     "library",
     {
-        "Replace author…": "استبدال مؤلف…",
+        "Replace all authors…": "استبدال جميع المؤلفين…",
+        "Replace all authors": "استبدال جميع المؤلفين",
         "Replace author": "استبدال مؤلف",
         "Author to replace": "المؤلف المراد استبداله",
         "Replacement author": "المؤلف البديل",
