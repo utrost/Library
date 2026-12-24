@@ -15,7 +15,7 @@ async function browseAuthors(page: Page, testInfo: TestInfo) {
   await page.goto('/apps/library/?authors=1')
   const panel = page.locator('.library-authors')
   await expect(panel).toHaveAttribute('aria-busy', 'false')
-  await expect(panel.locator('#author-directory-sort')).toHaveValue('name')
+  await expect(panel.locator('#author-directory-sort')).toHaveValue('surname')
   await panel.locator('#author-directory-sort').selectOption('name_desc')
   await expect(page).toHaveURL(/authorSort=name_desc/)
   await panel.locator('#author-search').fill(name)

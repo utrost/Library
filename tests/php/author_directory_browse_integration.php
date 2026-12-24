@@ -36,7 +36,8 @@ try {
     browseAssert(count($first['authors']) === 50 && $first['hasNext'] && count($second['authors']) === 5 && !$second['hasNext'], 'Pagination');
     browseAssert($first['authors'][0]['display_name'] === 'Browse 000' && $second['authors'][0]['display_name'] === 'Browse 050', 'Display order');
     browseAssert($service->directory($uid, 'Browse', 1, false, 'name_desc')['authors'][0]['display_name'] === 'Browse 054', 'Reverse order');
-    browseAssert($service->directory($uid, 'Browse', 1, false, 'surname')['authors'][0]['display_name'] === 'Browse 054', 'Surname order');
+    $bySortName = array_merge($service->directory($uid, 'Browse')['authors'], $service->directory($uid, 'Browse', 2)['authors']);
+    browseAssert(array_column($bySortName, 'display_name') === array_map(static fn($n) => sprintf('Browse %03d', $n), range(54, 0)), 'Default sort name order across both pages');
     browseAssert(!array_key_exists('books', $service->directory($uid)['authors'][0]), 'Typeahead stays lightweight');
     $withBooks = $service->directory($uid, $author['display_name'], 1, false, 'name', true)['authors'][0];
     browseAssert(count($withBooks['books']) === 3 && count(array_unique(array_column($withBooks['books'], 'id'))) === 3, 'Distinct capped previews');

@@ -407,7 +407,7 @@ See the alpha.29 measurements and repeat commands.
 
 ### H03-21 — Browse authors
 
-1. Open Authors. Expect compact rows sorted by the displayed name A–Z, with a linked book count and at most three cover/title previews. Sort names should not clutter each row.
+1. Open Authors. Expect rows ordered by sort name A–Z. Each row shows the preferred name, a linked book count and at most three cover/title previews.
 2. Choose Name Z–A, then Surname / sort name A–Z. Check ordering, including page two; changing sort resets to page one.
 3. Type two letters: no request yet. Type a third: results update automatically with a loading indication. Clear the field to restore all authors. Search matches the beginning of preferred names or sort names.
 4. Open a preview book. Use Back to return to the same directory search, sort and page. Open an author and use All authors; expect the same directory state. The book count opens the author's book collection.
