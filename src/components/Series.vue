@@ -121,6 +121,10 @@ async function removeUnused(entry) {
 }
 async function changeConflictPage(next) { conflictPage.value = next; await load(page.value) }
 onMounted(async () => { if (selectedId) { await load(Math.max(1, Math.min(100000, Number(new URLSearchParams(location.search).get('bookPage')) || 1))); if (location.hash === '#series-books') { await nextTick(); document.getElementById('series-books')?.scrollIntoView() } } else { try { await loadAuxiliary() } catch (e) { error.value = e.message } } })
+defineExpose({
+  data, bookView, appliedBookSearch, busy,
+  reload: () => load(page.value),
+})
 </script>
 <template>
   <section class="library-series" :aria-busy="busy" aria-labelledby="library-series-heading">
@@ -171,12 +175,14 @@ onMounted(async () => { if (selectedId) { await load(Math.max(1, Math.min(100000
           </section>
         </section>
       </details>
-      <section id="series-books" :aria-label="t('library', 'Books in your library')">
+      <section id="series-books" aria-labelledby="library-catalogue-heading">
+        <h2 id="library-catalogue-heading">{{ t('library', 'Books in your library') }}</h2>
         <BookCollectionToolbar v-model:search="bookSearch" v-model:sort="bookSort" v-model:view="bookView" :sorts="bookSorts" :disabled="busy || editing || assigning" @apply="load(1, bookSearch.trim())" />
         <p v-if="bookSearch.trim() !== appliedBookSearch" role="status" class="library-query-draft">{{ t('library', 'Press Search to apply the typed query.') }}</p>
         <p v-if="appliedBookSearch">{{ n('library', '%n book', '%n books', Number(data.matchingCount)) }}</p>
         <p v-if="!data.books.length">{{ t('library', 'No books match this view.') }}</p>
-        <ol class="series-books" :class="{ 'library-collection-grid': bookView === 'grid' }">
+        <slot v-if="!assigning && $slots.default" />
+        <ol v-else class="series-books" :class="{ 'library-collection-grid': bookView === 'grid' }">
           <BookCollectionItem v-for="book in data.books" :key="book.id" :book="book" :href="bookUrl(book)">
             <template #selection><input v-if="assigning" v-model="selected" type="checkbox" :value="Number(book.id)" :aria-label="t('library', 'Select {title}', { title: book.title })" :disabled="busy" @change="review = null" /></template>
             <span v-if="book.part_number">{{ t('library', 'Part {number}', { number: book.part_number }) }}</span>

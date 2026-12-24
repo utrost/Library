@@ -140,7 +140,7 @@ final class SeriesDirectoryService {
             $params[] = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower(trim($search))) . '%';
         }
         $matching = trim($search) === '' ? (int)$count['n'] : (int)$this->rows('SELECT COUNT(*) AS n' . $from, $params)[0]['n'];
-        $books = $this->rows('SELECT i.id,i.title,i.creators,i.publication_date,l.part_number,l.source_name,i.cover_revision,f.etag,f.extension,f.scan_status' . $from . ' ORDER BY ' . $order . ' LIMIT 51 OFFSET ' . (($page - 1) * 50), $params);
+        $books = $this->rows('SELECT i.id,i.title,i.starred,i.creators,i.publication_date,l.part_number,l.source_name,i.cover_revision,f.etag,f.extension,f.scan_status' . $from . ' ORDER BY ' . $order . ' LIMIT 51 OFFSET ' . (($page - 1) * 50), $params);
         return ['series' => $series, 'books' => array_slice($books, 0, 50), 'bookCount' => (int)$count['n'], 'matchingCount' => $matching, 'page' => $page, 'hasNext' => count($books) > 50];
     }
     public function update(string $uid, int $id, int $revision, string $name, string $description): void {

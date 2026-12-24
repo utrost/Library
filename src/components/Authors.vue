@@ -283,6 +283,10 @@ onMounted(async () => {
   if (id.value && location.hash === '#author-books') { await nextTick(); document.getElementById('author-books')?.scrollIntoView() }
 })
 onUnmounted(() => { document.removeEventListener('visibilitychange', refreshLinking); clearTimeout(linkingTimer); linkingRequest?.abort(); loadController?.abort(); loadSequence++; stopTargetSearch(); if (taskTimer !== null) clearTimeout(taskTimer) })
+defineExpose({
+  data, bookView, appliedBookSearch, busy,
+  reload: () => load(page.value),
+})
 </script>
 <template>
   <AuthorConflicts v-if="showConflicts" :request-token="requestToken" :catalogue-url="catalogueUrl" />
@@ -392,23 +396,26 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', refreshLink
         </section>
       </section>
       <section id="author-books" class="author-catalogue" :aria-label="t('library', 'Books in your library')">
-        <h2>{{ t('library', 'Books in your library') }}</h2>
+        <h2 id="library-catalogue-heading">{{ t('library', 'Books in your library') }}</h2>
         <BookCollectionToolbar v-model:search="bookSearch" v-model:sort="bookSort" v-model:view="bookView" :sorts="[{ value: 'title', label: t('library', 'Title') }, { value: 'newest', label: t('library', 'Publication date, newest first') }, { value: 'series', label: t('library', 'Series, then title') }]" :disabled="busy || editing" @apply="load(1, bookSearch.trim())" />
         <p v-if="bookSearch.trim() !== appliedBookSearch" role="status" class="library-query-draft">{{ t('library', 'Press Search to apply the typed query.') }}</p>
         <p v-if="appliedBookSearch">{{ n('library', '%n book', '%n books', data.matchingCount) }}</p>
         <p v-if="!data.books.length">{{ t('library', 'No books match this view.') }}</p>
-        <section v-for="group in bookGroups" :key="group.name ?? 'all'" class="author-book-group">
-          <h3 v-if="group.name !== null">{{ group.name || t('library', 'No series recorded') }}</h3>
-          <ul class="author-books" :class="{ 'author-books-grid': bookView === 'grid', 'library-collection-grid': bookView === 'grid' }">
-            <BookCollectionItem v-for="book in group.books" :key="book.id" :book="book" :href="bookUrl(book)">
-              <template #selection><input v-if="assigning" v-model="selected" type="checkbox" :value="Number(book.id)" :aria-label="t('library', 'Select {title}', { title: book.title })" :disabled="busy" @change="review = null" /></template>
-              <span v-if="book.series_name" dir="auto">{{ book.series_name }}<template v-if="book.series_number"> · {{ book.series_number }}</template></span>
-              <span v-if="book.publication_date">{{ book.publication_date }}</span><span>{{ book.extension?.toUpperCase() }}</span>
-              <span v-if="book.scan_status === 'missing'">{{ t('library', 'File missing') }}</span>
-              <span v-if="assigning" dir="auto">{{ t('library', 'Original credit: {credit}', { credit: book.creators || '—' }) }}</span>
-            </BookCollectionItem>
-          </ul>
-        </section>
+        <slot v-if="!assigning && $slots.default" />
+        <template v-else>
+          <section v-for="group in bookGroups" :key="group.name ?? 'all'" class="author-book-group">
+            <h3 v-if="group.name !== null">{{ group.name || t('library', 'No series recorded') }}</h3>
+            <ul class="author-books" :class="{ 'author-books-grid': bookView === 'grid', 'library-collection-grid': bookView === 'grid' }">
+              <BookCollectionItem v-for="book in group.books" :key="book.id" :book="book" :href="bookUrl(book)">
+                <template #selection><input v-if="assigning" v-model="selected" type="checkbox" :value="Number(book.id)" :aria-label="t('library', 'Select {title}', { title: book.title })" :disabled="busy" @change="review = null" /></template>
+                <span v-if="book.series_name" dir="auto">{{ book.series_name }}<template v-if="book.series_number"> · {{ book.series_number }}</template></span>
+                <span v-if="book.publication_date">{{ book.publication_date }}</span><span>{{ book.extension?.toUpperCase() }}</span>
+                <span v-if="book.scan_status === 'missing'">{{ t('library', 'File missing') }}</span>
+                <span v-if="assigning" dir="auto">{{ t('library', 'Original credit: {credit}', { credit: book.creators || '—' }) }}</span>
+              </BookCollectionItem>
+            </ul>
+          </section>
+        </template>
       </section>
     </template>
     <details v-if="visibleTasks.length" class="author-history" open>
