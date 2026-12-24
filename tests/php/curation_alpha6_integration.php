@@ -198,6 +198,14 @@ if ($mode==='organisation') {
  $run(['field'=>'authors','mode'=>'set','value'=>[$authors[0],$authors[1]]]);check($links()['authors']===[$authors[0],$authors[1]],'author replacement preserves chosen order');
  $run(['field'=>'authors','mode'=>'add','value'=>[$authors[0],$authors[2]]]);check($links()['authors']===$authors,'author add deduplicates and appends');
  $run(['field'=>'authors','mode'=>'remove','value'=>[$authors[1]]]);check($links()['authors']===[$authors[0],$authors[2]],'author removal preserves remaining order');
+ $replacement=['field'=>'authors','mode'=>'replace','value'=>[$authors[0],$authors[1]]];
+ $changed=$run($replacement,false);
+ check($links()['authors']===[$authors[1],$authors[2]],'replaces one credit in its original position');
+ $jobs->control($uid,$changed['id'],'undo');
+ while ($jobs->show($uid,$changed['id'])['status']==='undoing') $jobs->advance();
+ check($links()['authors']===[$authors[0],$authors[2]],'Undo restores the original author and order');
+ $jobs->control($uid,$changed['id'],'delete');
+ rejects(fn()=>$jobs->create($uid,[$id],['field'=>'authors','mode'=>'replace','value'=>[$authors[0],$authors[0]]],bin2hex(random_bytes(16))),'source and replacement authors must differ');
  $cleared=$run(['field'=>'authors','mode'=>'set','value'=>[]],false);check($links()['authors']===[],'empty author replacement clears assignments');$jobs->control($uid,$cleared['id'],'undo');for($n=0;$n<20 && $jobs->show($uid,$cleared['id'])['status']==='undoing';$n++)$jobs->advance();check($links()['authors']===[$authors[0],$authors[2]],'author Undo restores original order');$jobs->control($uid,$cleared['id'],'delete');
  $run(['field'=>'genres','mode'=>'set','value'=>$genreIds]);check($links()['genres']===$genreIds,'genre replacement assigns both genres');$run(['field'=>'genres','mode'=>'remove','value'=>[$genreIds[0]]]);check($links()['genres']===[$genreIds[1]],'genre remove retains other assignments');
  $run(['field'=>'series','value'=>$series]);$run(['field'=>'part','value'=>'2.5']);check($links()['series']===$series && $links()['part']==='2.5','series part is edited separately');$clearedSeries=$run(['field'=>'series','value'=>null]);check($clearedSeries['rows'][0]['before']['links']['part']==='2.5' && $clearedSeries['rows'][0]['proposed']['links']['part']==='', 'review records the part number cleared by removing a series');check($links()['series']===null && $links()['part']==='','removing series clears its part');

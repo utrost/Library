@@ -46,6 +46,7 @@ if [[ "$suite" == incoming ]]; then
     fixture_php /tmp/incoming-fixture.php seed > "$work/incoming.json"
     browser_tests incoming tests/gui/details/incoming-workflow.spec.ts
 elif [[ "$suite" == curation ]]; then
+    browser_tests author-replacement tests/gui/details/replace-author.spec.ts
     install_fixture tests/php/curation_http_fixture.php curation-http.php
     fixture_php /tmp/curation-http.php
     fixture_php /tmp/curation-http.php text

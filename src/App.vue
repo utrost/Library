@@ -1039,6 +1039,7 @@ const canManageSelection = computed(() => canManageCatalogue.value && !selectedE
 const actionsLabel = computed(() => selectedItemIds.value.length
   ? t('library', 'Selection actions') : t('library', 'Result actions'))
 const actionScope = ref(null)
+const authorReplacementScope = computed(() => actionScope.value?.replaceAuthor ? new URLSearchParams(actionScope.value.filters).toString() : null)
 const actionIds = computed(() => actionScope.value?.ids ?? selectedItemIds.value)
 const actionFilters = computed(() => actionScope.value?.filters ?? catalogueState.activeFilters)
 const catalogueActions = ref(null)
@@ -1103,6 +1104,10 @@ function startCatalogueAction(action) {
   }
   switch (action) {
     case 'lookup': batchLookupOpen.value = true; break
+    case 'replace-author':
+      actionScope.value.replaceAuthor = true
+      curationOpen.value = true
+      break
     case 'organise': curationOpen.value = true; break
     case 'subjects': openSubjectCuration(); break
     case 'sync': openFileSync(); break
@@ -2783,7 +2788,7 @@ async function toggleStar(item, event) {
   <FilingWorkbench v-else-if="filingOpen" :key="filingHistory" :item-ids="actionIds" :filters="actionFilters" :locked-scope="!!actionScope" :reviewed="reviewedFiling" :history-only="filingHistory" :request-token="requestToken" @close="closeFiling" @queued="filingQueued">
     <template v-if="actionScope && !filingHistory" #scope><CatalogueActionScope :scope="actionScope" /></template>
   </FilingWorkbench>
-  <CurationWorkbench v-else-if="curationOpen" :request-token="requestToken" :item-ids="actionIds" :subject-scope="bulkSubjectScope" :subject-directory-edit="subjectDirectoryEdit" :locked-scope="!!actionScope" :scope-summary="bulkSubjectChips" :matched-count="pagination.total" @close="closeCuration()" @lookup="openIncomingLookup" @file="openReviewedFiling" @subject-files="openSubjectFileReview" @changed="batchLookupChanged = true">
+  <CurationWorkbench v-else-if="curationOpen" :request-token="requestToken" :item-ids="actionIds" :author-scope="authorReplacementScope" :subject-scope="bulkSubjectScope" :subject-directory-edit="subjectDirectoryEdit" :locked-scope="!!actionScope" :scope-summary="bulkSubjectChips" :matched-count="pagination.total" @close="closeCuration()" @lookup="openIncomingLookup" @file="openReviewedFiling" @subject-files="openSubjectFileReview" @changed="batchLookupChanged = true">
     <template v-if="actionScope" #scope><CatalogueActionScope :scope="actionScope" /></template>
   </CurationWorkbench>
   <MetadataBatchLookup v-else-if="batchLookupOpen" :shelf="lookupShelf" :shelf-root-id="lookupShelfRoot" :item-ids="actionScope ? actionIds : (selectedItemIds.length ? selectedItemIds : readCurationContext().selected)" :return-to-incoming="returningToIncoming()" :request-token="requestToken" @changed="batchLookupChanged = true" @close="closeBatchLookup" />
@@ -3169,6 +3174,7 @@ async function toggleStar(item, event) {
       <NcActions v-if="showCatalogueActions" ref="catalogueActions" class="library-catalogue-actions" :menu-name="actionsLabel" :disabled="catalogueRequestState.loading" force-menu force-name>
         <NcActionCaption :name="t('library', 'Metadata')" />
         <NcActionButton v-if="selectedItemIds.length" @click="startCatalogueAction('lookup')">{{ t('library', 'Find book details') }}</NcActionButton>
+        <NcActionButton @click="startCatalogueAction('replace-author')">{{ t('library', 'Replace author…') }}</NcActionButton>
         <NcActionButton @click="startCatalogueAction('subjects')">{{ t('library', 'Edit subjects…') }}</NcActionButton>
         <template v-if="selectedItemIds.length">
           <NcActionButton @click="startCatalogueAction('edit')">{{ t('library', 'Edit metadata…') }}</NcActionButton>

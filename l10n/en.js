@@ -1,6 +1,10 @@
 OC.L10N.register(
     "library",
     {
+        "Replace author…": "Replace author…",
+        "Replace author": "Replace author",
+        "Author to replace": "Author to replace",
+        "Replacement author": "Replacement author",
         "Suspicious author names": "Suspicious author names",
         "The imported sort name shares no full words with the preferred name.": "The imported sort name shares no full words with the preferred name.",
         "The imported sort name files this author under a parenthetical qualifier.": "The imported sort name files this author under a parenthetical qualifier.",
