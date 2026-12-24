@@ -135,9 +135,11 @@ async function directory(query = '') {
   await flushPromises(); return w
 }
 const directoryRequests = () => fetchMock.mock.calls.filter(([url]) => url.includes('?page='))
-it('defaults to displayed name order, includes bounded previews and links to the canonical editor', async () => {
+it('defaults to sort name order, includes bounded previews and links to the canonical editor', async () => {
   const w = await directory()
-  expect(directoryRequests()[0][0]).toContain('sort=name&previews=1')
+  expect(directoryRequests()[0][0]).toContain('sort=surname&previews=1')
+  expect(w.get('#author-directory-sort').element.value).toBe('surname')
+  expect(location.search).not.toContain('authorSort')
   expect(w.get('.author-directory-name').text()).toBe('Beth Pickens')
   expect(w.text()).not.toContain('Pickens, Beth')
   expect(w.get('.author-directory-book').attributes('href')).toContain('?details=42&returnTo=')
@@ -148,8 +150,9 @@ it('defaults to displayed name order, includes bounded previews and links to the
   expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('/history'))).toHaveLength(1)
 })
 it('restores directory state and carries it through author and book navigation', async () => {
-  const w = await directory('&authorSearch=Beth&authorPage=2&authorSort=surname&authorUnused=1')
-  expect(directoryRequests()[0][0]).toContain('?page=2&search=Beth&unused=1&sort=surname')
+  const w = await directory('&authorSearch=Beth&authorPage=2&authorSort=name&authorUnused=1')
+  expect(directoryRequests()[0][0]).toContain('?page=2&search=Beth&unused=1&sort=name&')
+  expect(w.get('.author-directory-name').attributes('href')).toContain('authorSort=name')
   expect(w.get('#author-search').element.value).toBe('Beth')
   expect(w.get('.author-directory-name').attributes('href')).toContain('authorPage=2')
   expect(decodeURIComponent(w.get('.author-directory-book').attributes('href'))).toContain('authorPage=2')
