@@ -19,7 +19,7 @@ Server::get(IUserSession::class)->setUser(Server::get(IUserManager::class)->get(
 $key = 'Credit'.bin2hex(random_bytes(5));
 $folder = Server::get(IRootFolder::class)->getUserFolder($uid)->newFolder($key);
 [$old, $new, $other] = $names = ["Old $key", "New $key", "Other $key"];
-$credits = [[$other, $old], [$old, $other, $new], [$other], [$old], [$old]];
+$credits = [[$other, $old], [$old, $other, $new], [], [$old], [$new], [$other]];
 foreach ($credits as $i => $namesOnBook) {
     $authors = '';
     foreach ($namesOnBook as $name) $authors .= "<dc:creator>$name</dc:creator>";

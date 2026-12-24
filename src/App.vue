@@ -3229,7 +3229,7 @@ async function toggleStar(item, event) {
       <NcActions v-if="showCatalogueActions" ref="catalogueActions" class="library-catalogue-actions" :menu-name="actionsLabel" :disabled="catalogueRequestState.loading || directoryDetail?.busy" force-menu force-name>
         <NcActionCaption :name="t('library', 'Metadata')" />
         <NcActionButton v-if="selectedItemIds.length" @click="startCatalogueAction('lookup')">{{ t('library', 'Find book details') }}</NcActionButton>
-        <NcActionButton @click="startCatalogueAction('replace-author')">{{ t('library', 'Replace author…') }}</NcActionButton>
+        <NcActionButton @click="startCatalogueAction('replace-author')">{{ t('library', 'Replace all authors…') }}</NcActionButton>
         <NcActionButton @click="startCatalogueAction('subjects')">{{ t('library', 'Edit subjects…') }}</NcActionButton>
         <template v-if="selectedItemIds.length">
           <NcActionButton @click="startCatalogueAction('edit')">{{ t('library', 'Edit metadata…') }}</NcActionButton>

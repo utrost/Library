@@ -35,7 +35,7 @@ function poolStrings(source) {
   const prefix = '__libraryPooledString'
   if (source.includes(prefix)) throw new Error('Generated binding already exists')
   const uses = new Map()
-  const attributes = new Set(['class', 'role', 'type'])
+  const attributes = new Set(['class', 'role', 'type', 'name', 'dir', 'scope', 'aria-hidden', 'aria-live', 'viewBox', 'fill', 'd'])
   function record(node) {
     if (node.type !== 'StringLiteral') return
     if (!uses.has(node.value)) uses.set(node.value, [])
@@ -53,7 +53,7 @@ function poolStrings(source) {
   const parts = []
   const replacements = []
   for (const [value, occurrences] of uses) {
-    if (occurrences.length < 3 || (occurrences.length - 1) * (value.length - 2) < 20) continue
+    if (occurrences.length < 2 || (occurrences.length - 1) * (value.length - 2) < 20) continue
     const name = prefix + parts.length
     parts.push('var ' + name + '=' + JSON.stringify(value) + ';\n')
     for (const arg of occurrences) replacements.push({ start: arg.start, end: arg.end, name })
