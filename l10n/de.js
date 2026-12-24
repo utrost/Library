@@ -1982,6 +1982,10 @@ OC.L10N.register(
             "%n Buch verwendet diesen Quellwert.",
             "%n Bücher verwenden diesen Quellwert."
         ],
+        "_Linked to %n unavailable book_::_Linked to %n unavailable books_": [
+            "Mit %n nicht verfügbaren Buch verknüpft",
+            "Mit %n nicht verfügbaren Büchern verknüpft"
+        ],
         "_%n book_::_%n books_": [
             "%n Buch",
             "%n Bücher"

@@ -20,19 +20,27 @@ final class SeriesDirectoryService {
             $where .= " AND LOWER(s.display_name) LIKE ? ESCAPE '!'";
             $params[] = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower(trim($search))) . '%';
         }
-        $hasLinks = 'EXISTS (SELECT 1 FROM *PREFIX*library_item_series l WHERE l.user_id=s.user_id AND l.series_id=s.id)';
+        $links = ' FROM *PREFIX*library_item_series l WHERE l.user_id=s.user_id AND l.series_id=s.id';
+        $visible = " FROM *PREFIX*library_item_series l
+            INNER JOIN *PREFIX*library_items i ON i.id=l.item_id AND i.user_id=l.user_id AND i.marked_for_deletion_at IS NULL
+            INNER JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id AND f.scan_status<>'missing'
+            WHERE l.user_id=s.user_id AND l.series_id=s.id";
         if ($unused) {
-            $where .= ' AND NOT ' . $hasLinks;
+            $where .= " AND NOT EXISTS (SELECT 1 $visible)";
         } elseif ($linkedOnly) {
-            $where .= ' AND ' . $hasLinks;
+            $where .= " AND EXISTS (SELECT 1 $visible)";
         }
-        $count = $unused ? '0' : '(SELECT COUNT(*) FROM *PREFIX*library_item_series l INNER JOIN *PREFIX*library_items i ON i.id=l.item_id AND i.user_id=l.user_id AND i.marked_for_deletion_at IS NULL INNER JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id AND f.scan_status<>? WHERE l.user_id=s.user_id AND l.series_id=s.id)';
-        $list = $this->rows("SELECT s.id,s.display_name,s.revision,$count AS book_count FROM *PREFIX*library_series s WHERE "
-            . $where . ' ORDER BY ' . $order . ' LIMIT 51 OFFSET ' . (($page - 1) * 50), $unused ? $params : ['missing', ...$params]);
+        $count = $unused ? '0' : "(SELECT COUNT(*) $visible)";
+        $linkedCount = $unused ? ", (SELECT COUNT(DISTINCT l.item_id) $links) AS linked_book_count" : '';
+        $list = $this->rows("SELECT s.id,s.display_name,s.revision,$count AS book_count$linkedCount FROM *PREFIX*library_series s WHERE "
+            . $where . ' ORDER BY ' . $order . ' LIMIT 51 OFFSET ' . (($page - 1) * 50), $params);
         $entries = array_slice($list, 0, 50);
-        if ($unused && $entries !== []) {
-            $protected = $this->protectedSeriesIds($uid, array_map('intval', array_column($entries, 'id')));
-            foreach ($entries as &$entry) $entry['canRemove'] = !isset($protected[(int)$entry['id']]);
+        if ($unused) {
+            $candidates = array_filter($entries, static fn(array $entry): bool => (int)$entry['linked_book_count'] === 0);
+            $protected = $candidates === [] ? [] : $this->protectedSeriesIds($uid, array_map('intval', array_column($candidates, 'id')));
+            foreach ($entries as &$entry) {
+                $entry['canRemove'] = (int)$entry['linked_book_count'] === 0 && !isset($protected[(int)$entry['id']]);
+            }
             unset($entry);
         } elseif ($previews) {
             $books = (new DirectoryPreviewService($this->db))->books($uid, array_column($entries, 'id'), 'series');
