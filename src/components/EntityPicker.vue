@@ -10,7 +10,7 @@ function lookup() {
   clearTimeout(timer); controller?.abort()
   const current = ++sequence
   options.value = []; completed.value = false; error.value = ''; active.value = -1
-  loading.value = (props.modelValue.match(/\p{L}/gu) || []).length >= props.minimum
+  loading.value = props.minimum === 1 ? Boolean(props.modelValue.trim()) : (props.modelValue.match(/\p{L}/gu) || []).length >= props.minimum
   if (!loading.value) return
   timer = setTimeout(async () => {
     controller = new AbortController()
@@ -41,7 +41,7 @@ onBeforeUnmount(() => { clearTimeout(timer); sequence++; controller?.abort() })
   <div class="library-entity-picker">
     <label :for="id">{{ label }}</label>
     <div class="library-entity-picker-input">
-      <input :id="id" :value="modelValue" type="search" autocomplete="off" role="combobox" aria-autocomplete="list" :aria-controls="`${id}-options`" :aria-expanded="open && options.length > 0" :aria-activedescendant="open && active >= 0 ? `${id}-${active}` : undefined" :disabled="disabled" :placeholder="t('library', 'Type at least 3 letters…')" @input="input" @focus="open = true" @blur="open = false" @keydown="keydown">
+      <input :id="id" :value="modelValue" type="search" autocomplete="off" role="combobox" aria-autocomplete="list" :aria-controls="`${id}-options`" :aria-expanded="open && options.length > 0" :aria-activedescendant="open && active >= 0 ? `${id}-${active}` : undefined" :disabled="disabled" :placeholder="minimum === 1 ? t('library', 'Search') : t('library', 'Type at least 3 letters…')" @input="input" @focus="open = true" @blur="open = false" @keydown="keydown">
       <ul v-if="open && options.length" :id="`${id}-options`" role="listbox">
         <li v-for="(option, index) in options" :id="`${id}-${index}`" :key="option.id ?? option.label" role="option" :aria-selected="active === index" @mousedown.prevent @click="select(option)">{{ option.label }}</li>
       </ul>
