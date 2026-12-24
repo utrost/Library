@@ -1,6 +1,6 @@
 # App Store readiness roadmap
 
-**Current stable release: 0.6.4.** The signed stable archive, checksum and certification are recorded with the [0.6.4 release](https://github.com/utrost/Library/releases/tag/v0.6.4). For 0.3.0, see the historical [release verification record](release-verification.md).
+**Current stable release: 0.6.5.** The signed stable archive, checksum and certification are recorded with the [0.6.5 release](https://github.com/utrost/Library/releases/tag/v0.6.5). For 0.3.0, see the historical [release verification record](release-verification.md).
 
 Previous deployment checkpoint: signed **0.3.0-alpha.36** added the mixed filename/path worklist. Its verification and deployment record remains historical.
 
