@@ -10,8 +10,9 @@ const emit = defineEmits(['loaded', 'busy'])
 const query = new URLSearchParams(location.search)
 const appliedSearch = ref((query.get(`${props.kind}Search`) || '').slice(0, 255))
 const search = ref((query.get(`${props.kind}Draft`) ?? appliedSearch.value).slice(0, 255)), unused = ref(query.get(`${props.kind}Unused`) === '1')
-const sorts = props.surname ? ['name', 'name_desc', 'surname'] : ['name', 'name_desc']
-const sort = ref(sorts.includes(query.get(`${props.kind}Sort`)) ? query.get(`${props.kind}Sort`) : 'name')
+const sorts = props.surname ? ['surname', 'name', 'name_desc'] : ['name', 'name_desc']
+const defaultSort = sorts[0]
+const sort = ref(sorts.includes(query.get(`${props.kind}Sort`)) ? query.get(`${props.kind}Sort`) : defaultSort)
 const page = ref(Math.max(1, Math.min(100000, Number(query.get(`${props.kind}Page`)) || 1)))
 const data = ref(null), busy = ref(false), error = ref('')
 const ready = computed(() => !search.value.trim() || (search.value.match(/\p{L}/gu) || []).length >= 3)
@@ -19,7 +20,7 @@ let timer, controller, sequence = 0
 function stop() { clearTimeout(timer); controller?.abort(); sequence++ }
 function remember() {
   const source = new URL(location.href)
-  for (const [suffix, value, fallback] of [['Search', appliedSearch.value, ''], ['Draft', search.value.trim() === appliedSearch.value ? '' : search.value, ''], ['Sort', sort.value, 'name'], ['Unused', unused.value ? '1' : '0', '0'], ['Page', String(page.value), '1']]) {
+  for (const [suffix, value, fallback] of [['Search', appliedSearch.value, ''], ['Draft', search.value.trim() === appliedSearch.value ? '' : search.value, ''], ['Sort', sort.value, defaultSort], ['Unused', unused.value ? '1' : '0', '0'], ['Page', String(page.value), '1']]) {
     if (value !== fallback) source.searchParams.set(props.kind + suffix, value)
     else source.searchParams.delete(props.kind + suffix)
   }
@@ -58,9 +59,9 @@ defineExpose({ reload })
       <div class="directory-sort-field">
         <label :for="`${kind}-directory-sort`">{{ t('library', 'Sort') }}</label>
         <select :id="`${kind}-directory-sort`" v-model="sort">
+          <option v-if="surname" value="surname">{{ t('library', 'Surname / sort name A–Z') }}</option>
           <option value="name">{{ t('library', 'Name A–Z') }}</option>
           <option value="name_desc">{{ t('library', 'Name Z–A') }}</option>
-          <option v-if="surname" value="surname">{{ t('library', 'Surname / sort name A–Z') }}</option>
         </select>
       </div>
       <label v-if="unusedFilter" class="author-search-unused"><input v-model="unused" type="checkbox" /> {{ t('library', 'Unused authors') }}</label>
