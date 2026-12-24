@@ -103,6 +103,9 @@ $check((int)$rows('SELECT merged_into FROM *PREFIX*library_series WHERE id=?', [
 $assignments->undo($uid, $emptyOperation['id']);
 $check($rows('SELECT merged_into FROM *PREFIX*library_series WHERE id=?', [$empty])[0]['merged_into'] === null, 'empty merge undo');
 $check($unused('Empty series')[$empty]['canRemove'] === true && $unused('Different prefix') === [], 'unused listing uses prefix and ignores undone history');
+$check($directory->directory($uid, 'Empty series', linkedOnly: true)['series'] === [], 'linked directory hides unused entries during search');
+$check(count($directory->directory($uid, 'Empty series')['series']) === 1, 'assignment lookup can still find unassigned series');
+$check(in_array($target, array_map('intval', array_column($directory->directory($uid, linkedOnly: true)['series'], 'id')), true), 'linked directory keeps assigned series');
 try { $directory->removeUnused($uid . '-other', $empty, 1); throw new RuntimeException('Ownership bypass'); } catch (OutOfBoundsException) {}
 $expectConflict(static fn() => $directory->removeUnused($uid, $empty, $revision($empty) + 1));
 $db->executeStatement('UPDATE *PREFIX*library_items SET series_sync_status=? WHERE user_id=? AND id=?', [1, $uid, $itemId]);
