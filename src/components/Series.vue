@@ -105,10 +105,11 @@ async function resolveConflict(entry, choice) {
 }
 async function removeUnused(entry) {
   if (busy.value || removing.value) return
+  if (!await confirmAction(t('library', 'Remove “{series}” from the series directory?', { series: entry.display_name }), t('library', 'Remove unused series'))) return
+  if (busy.value || removing.value) return
   removing.value = true
   error.value = ''; notice.value = ''
   try {
-    if (!await confirmAction(t('library', 'Remove “{series}” from the series directory?', { series: entry.display_name }), t('library', 'Remove unused series'))) return
     await request(`/${entry.id}/remove-unused`, { revision: Number(entry.revision) })
     notice.value = t('library', 'Unused series removed.')
     await directory.value?.reload()
