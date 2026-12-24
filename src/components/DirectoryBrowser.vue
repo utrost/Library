@@ -5,11 +5,11 @@ import { bookDetailsUrl, bookCoverUrl as coverUrl } from '../details-return.js'
 import CatalogueCover from './CatalogueCover.vue'
 import LabelHelp from './LabelHelp.vue'
 import DirectoryPagination from './DirectoryPagination.vue'
-const props = defineProps({ kind: { type: String, required: true }, collection: { type: String, required: true }, request: { type: Function, required: true }, catalogueUrl: { type: String, required: true }, searchLabel: { type: String, required: true }, searchHelp: { type: String, required: true }, emptyLabel: { type: String, required: true }, surname: Boolean, unusedFilter: Boolean })
+const props = defineProps({ kind: { type: String, required: true }, collection: { type: String, required: true }, request: { type: Function, required: true }, catalogueUrl: { type: String, required: true }, searchLabel: { type: String, required: true }, searchHelp: { type: String, required: true }, emptyLabel: { type: String, required: true }, surname: Boolean, unusedLabel: String, unusedEmptyLabel: String })
 const emit = defineEmits(['loaded', 'busy'])
 const query = new URLSearchParams(location.search)
 const appliedSearch = ref((query.get(`${props.kind}Search`) || '').slice(0, 255))
-const search = ref((query.get(`${props.kind}Draft`) ?? appliedSearch.value).slice(0, 255)), unused = ref(query.get(`${props.kind}Unused`) === '1')
+const search = ref((query.get(`${props.kind}Draft`) ?? appliedSearch.value).slice(0, 255)), unused = ref(!!props.unusedLabel && query.get(`${props.kind}Unused`) === '1')
 const sorts = props.surname ? ['surname', 'name', 'name_desc'] : ['name', 'name_desc']
 const defaultSort = sorts[0]
 const sort = ref(sorts.includes(query.get(`${props.kind}Sort`)) ? query.get(`${props.kind}Sort`) : defaultSort)
@@ -64,7 +64,7 @@ defineExpose({ reload })
           <option value="name_desc">{{ t('library', 'Name Z–A') }}</option>
         </select>
       </div>
-      <label v-if="unusedFilter" class="author-search-unused"><input v-model="unused" type="checkbox" /> {{ t('library', 'Unused authors') }}</label>
+      <label v-if="unusedLabel" class="directory-unused"><input v-model="unused" type="checkbox" /> {{ unusedLabel }}</label>
     </form>
     <p v-if="!ready" role="status" class="directory-query-hint">{{ t('library', 'Type at least 3 letters to search.') }} {{ appliedSearch ? t('library', 'Showing results for “{query}”.', { query: appliedSearch }) : t('library', 'Showing all entries.') }}</p>
     <p v-if="busy" role="status">{{ t('library', 'Loading') }}</p>
@@ -84,7 +84,7 @@ defineExpose({ reload })
         </div>
       </li>
     </ul>
-    <p v-if="data && !data[collection].length">{{ appliedSearch ? t('library', 'No matches found.') : emptyLabel }}</p>
+    <p v-if="data && !data[collection].length">{{ appliedSearch ? t('library', 'No matches found.') : (unused && unusedEmptyLabel ? unusedEmptyLabel : emptyLabel) }}</p>
     <DirectoryPagination v-if="data" :page="page" :has-next="data.hasNext"
       :disabled="busy || (ready && search.trim() !== appliedSearch)" @change="turn" />
   </section>
@@ -95,8 +95,8 @@ defineExpose({ reload })
 .directory-sort-field { flex: 0 1 240px; min-width: 0; }
 .directory-search-field,.directory-sort-field { display: grid; gap: 6px; }
 .directory-toolbar input:not([type=checkbox]),.directory-toolbar select { width: 100%; min-width: 0; box-sizing: border-box; }
-.author-search-unused { display: inline-flex; gap: 8px; align-self: center; align-items: center; min-height: 44px; }
-.author-search-unused input { width: 18px; height: 18px; min-height: 18px; flex: none; }
+.directory-unused { display: inline-flex; gap: 8px; align-self: center; align-items: center; min-height: 44px; }
+.directory-unused input { width: 18px; height: 18px; min-height: 18px; flex: none; }
 .directory-rows { list-style: none; padding: 0; }
 .directory-row { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(0, 2fr); gap: 20px; align-items: center; border-bottom: 1px solid var(--color-border); padding-block: 16px; }
 .directory-identity { overflow-wrap: anywhere; display: grid; gap: 4px; justify-items: start; min-width: 0; }

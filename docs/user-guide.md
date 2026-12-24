@@ -922,6 +922,8 @@ Review pages contain at most 50 books. Books never manually protected or explici
 
 Open **Series** in the left navigation to browse private series identities. A book currently has one linked series and one part label. The linked identity controls catalogue grouping; the imported series name and part remain available as source metadata. Editing a series name changes its preferred display name without rewriting an EPUB or OPF.
 
+On the **All series** page, select **Unused series** to find entries with no book assignments. Choose **Remove unused series** beside an eligible entry and confirm. A series used by a missing book, a merge redirect, or an active undo stays protected.
+
 To reorganize books, open a source series and expand **Move or merge books**. Select books to move only those books, or leave the selection empty to merge the whole source into a chosen destination. Review the exact book count before confirming. A whole merge retires the source identity and redirects later imports of its old name to the destination; a selected-book move leaves both series active. **Recent changes → Undo** is conditional on the affected assignments still matching the applied operation.
 
 If a later scan imports a different series name or part for a manually organized book, open **Review imported series changes**. Choose **Keep assignment** or **Use imported series** for that book. An unchanged rescan keeps the decision; another source change returns it to review. Interactive operations are capped at 500 books and 8 MiB of history. For a larger series, move books in batches, then merge the empty source to establish its redirect. See the [series workflow and limits](v0.3-series-management.md).
