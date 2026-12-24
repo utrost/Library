@@ -54,6 +54,7 @@ test('edits metadata, rescans, then repairs the suggestion and restores the titl
     await openLibrary(page)
     const search = page.locator('.library-catalogue-search')
     await page.locator('#library-main-search').fill(editedTitle)
+    await expect(search.getByRole('option').filter({ hasText: editedTitle })).toBeVisible()
     const catalogueResponse = page.waitForResponse((candidate) => {
       const url = new URL(candidate.url())
       return url.pathname.endsWith('/apps/library/catalogue') && url.searchParams.get('q') === editedTitle

@@ -665,6 +665,92 @@ describe('Library catalogue Vue app', () => {
     expect(form.findAll('input[name="itemIds[]"]').map((input) => input.element.value)).not.toContain('13')
     document.removeEventListener('submit', submit)
   })
+  it('opens all subjects from Discover and shows the scope of an explicit subject search', async () => {
+    const books = [{ title: 'Garden', subject: 'Plants' }, { title: 'Night sky', subject: 'Astronomy' }]
+    const fixture = catalogueWithRules({ q: 'Garden' })
+    const discover = fixture.findAllComponents(NcAppNavigationItem).find(item => item.props('name') === 'Subjects').props('href')
+    const browse = fixture.get('.library-sidebar-filters a[href*="subjects=1"]').attributes('href')
+    const base = location.origin
+    expect(new URL(discover, base).searchParams.has('q')).toBe(false)
+    expect(new URL(browse, base).searchParams.get('q')).toBe('Garden')
+    fixture.unmount()
+    vi.stubGlobal('fetch', vi.fn(async raw => {
+      const params = new URL(raw, base).searchParams
+      const matches = books.filter(book => (!params.get('q') || book.title === params.get('q'))
+        && book.subject.includes(params.get('findSubject') || ''))
+      return { ok: true, json: async () => ({ subjects: matches.map(book => ({ label: book.subject, count: 1 })) }) }
+    }))
+    async function open(url) {
+      history.replaceState(null, '', url)
+      const wrapper = mount(App, { props: { state: { ...state, surface: 'subjects', activeFilters: Object.fromEntries(new URL(url, base).searchParams) } } })
+      await flushPromises()
+      return wrapper
+    }
+    try {
+      const scoped = await open(browse + '&findSubject=Astronomy')
+      expect(scoped.text()).toContain('No matching subjects.')
+      expect(scoped.get('.library-subject-directory').text()).toContain('Garden')
+      const clearUrl = scoped.get('.library-subject-directory a[href*="findSubject=Astronomy"]').attributes('href')
+      expect(new URL(clearUrl, base).searchParams.get('q')).toBeNull()
+      scoped.unmount()
+      for (const url of [clearUrl, discover + '&findSubject=Astronomy']) {
+        const global = await open(url)
+        expect(global.get('.subject-list').text()).toContain('Astronomy')
+        global.unmount()
+      }
+    } finally { history.replaceState(null, '', '/') }
+  })
+
+  it.each([['authors', 'author'], ['series', 'series']])('uses scoped catalogue actions and Quick view on %s details', async (surface, kind) => {
+    const key = kind + 'Id'
+    history.replaceState(null, '', '/apps/library/?' + surface + '=1&' + key + '=9&bookSearch=Example')
+    const books = Array.from({ length: 52 }, (_, index) => ({ id: index + 1, title: 'Example ' + (index + 1), starred: 0 }))
+    vi.stubGlobal('fetch', vi.fn(async raw => {
+      const url = new URL(raw, location.origin)
+      const page = Number(url.searchParams.get('page') || 1)
+      let result = []
+      if (url.pathname.endsWith('/' + surface + '/9')) result = {
+        [kind]: { id: 9, display_name: 'Fixture' }, matchingCount: 52, bookCount: 52, page,
+        books: books.slice((page - 1) * 50, page * 50), hasNext: page === 1,
+      }
+      if (url.pathname.endsWith('/conflicts')) result = { items: [] }
+      if (url.pathname.endsWith('/51/sidebar')) result = { item: books[50] }
+      if (url.pathname.endsWith('/itemStatus')) result = { items: [] }
+      return { ok: true, json: async () => result }
+    }))
+    try {
+      const wrapper = mount(App, { props: { state: { ...state, surface, items: [{ id: 999, title: 'Unrelated' }] } }, global: { stubs: { OcrWorkbench: true } } })
+      await flushPromises()
+      const controls = wrapper.vm.$.setupState
+      const region = wrapper.get('#library-catalogue')
+      expect(region.text()).not.toContain('Unrelated')
+      await region.get('input[aria-label^="Select publication"]').setValue(true)
+      await wrapper.get('.' + kind + '-pagination button:last-child').trigger('click')
+      await flushPromises()
+      await region.get('.library-select-visible input').setValue(true)
+      await region.findAll('button').find(button => button.text() === 'Quick view').trigger('click')
+      await flushPromises()
+      expect(new URL(location.href).searchParams.get('item')).toBe('51')
+      controls.closeDetailsDrawer()
+      await flushPromises()
+      expect(new URL(location.href).searchParams.get('bookPage')).toBe('2')
+      expect(region.text()).toContain('3 publications selected')
+      controls.startCatalogueAction('ocr')
+      await flushPromises()
+      expect(wrapper.getComponent({ name: 'OcrWorkbench' }).props('itemIds')).toEqual([1, 51, 52])
+      wrapper.getComponent({ name: 'OcrWorkbench' }).vm.$emit('close')
+      await flushPromises()
+      controls.clearCatalogueSelection()
+      controls.startCatalogueAction('ocr')
+      await flushPromises()
+      const workbench = wrapper.getComponent({ name: 'OcrWorkbench' })
+      expect(workbench.props('itemIds')).toEqual([])
+      expect(workbench.props('filters')[key]).toBe('9')
+      expect(JSON.parse(workbench.props('filters').rules).rows).toEqual([{ field: 'title', op: 'contains', values: ['Example'] }])
+      expect(workbench.props('lockedScope')).toBe(true)
+    } finally { history.replaceState(null, '', '/') }
+  })
+
   it('offers personal lists for mixed selections and narrows editing to owned publications on request', async () => {
     const wrapper = mount(App, { props: { state: { ...state, items: [
       { ...state.items[0], id: 21, title: 'Owned book' },

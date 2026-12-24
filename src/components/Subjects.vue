@@ -6,7 +6,7 @@ import { generateUrl } from '@nextcloud/router'
 import { n, t } from '@nextcloud/l10n'
 import { setSubjectFilters, subjectFilters } from '../subject-filters.js'
 
-const props = defineProps({ requestToken: String, catalogueUrl: String, filters: { type: Object, required: true } })
+const props = defineProps({ requestToken: String, catalogueUrl: String, filters: { type: Object, required: true }, filterChips: { type: Array, default: () => [] } })
 const emit = defineEmits(['edit-subject', 'merge-subjects'])
 const currentUrl = new URL(window.location.href)
 const pageSize = 40
@@ -54,6 +54,19 @@ const saving = ref(false)
 const counts = new Map()
 const seen = new Set()
 const scope = new URLSearchParams(Object.entries(props.filters).filter(([key, value]) => value && !['subject', 'subjectFilters', 'view', 'sort'].includes(key)))
+const scopeLabels = computed(() => {
+  const chips = props.filterChips.filter(chip => scope.has(chip.key.split(':')[0]))
+  const labels = chips.map(chip => chip.title)
+  if (scope.has('share')) labels.push(t('library', 'Shared shelves'))
+  if (scope.has('sharedFolder')) labels.push(scope.get('sharedFolder'))
+  return labels
+})
+const clearScopeUrl = computed(() => {
+  const url = new URL(props.catalogueUrl, location.origin)
+  url.search = 'subjects=1'
+  if (activeSearch.value) url.searchParams.set('findSubject', activeSearch.value)
+  return url.href
+})
 const legacy = currentUrl.searchParams.get('genres') === '1'
 const archivesUrl = generateUrl('/settings/user/library') + '#library-curation-archives'
 const directory = generateUrl('/apps/library/catalogue/subjects')
@@ -336,6 +349,11 @@ onMounted(() => { window.addEventListener('popstate',restoreLocation); void load
     <p v-if="legacy">{{ t('library', 'Subjects now appear under Discover. Use the curation archive to export your former genre assignments.') }}
       <a :href="archivesUrl">{{ t('library', 'Open curation archives') }}</a>
     </p>
+    <div v-if="!merging && (scopeLabels.length || selected.length)" class="subject-tools">
+      <strong>{{ t('library', 'Active filters') }}</strong>
+      <span v-for="label in scopeLabels" :key="label">{{ label }}</span>
+      <a :href="clearScopeUrl">{{ t('library', 'Clear filters') }}</a>
+    </div>
     <form class="subject-tools" @submit.prevent="searchTopics">
       <label>{{ t('library', 'Find a subject') }} <input ref="searchInput" v-model="search" type="search" maxlength="255"></label>
       <button type="submit">{{ t('library', 'Search') }}</button>
