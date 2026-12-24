@@ -405,6 +405,10 @@ Use a disposable account for Save/stale-edit checks. Developer smoke only stages
 
 See the alpha.29 measurements and repeat commands.
 
+### Review suspicious author names
+
+Open **Metadata quality → Suspicious author names** or follow the link on **Authors**. This queue covers author records across all shelves, including authors without books. Search either name and compare the reason with the linked books. **Review author** opens the profile where you can edit the preferred or sort name. A book link opens its editor for credit corrections. **Keep as is** accepts the current name evidence for your account. Changed evidence can reopen the finding.
+
 ### H03-21 — Browse authors
 
 1. Open Authors. Expect rows ordered by sort name A–Z. Each row shows the preferred name, a linked book count and at most three cover/title previews.

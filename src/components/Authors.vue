@@ -6,7 +6,7 @@ import { pickerIndex } from '../picker-keyboard.js'
 import { confirmAction } from '../confirm-action.js'
 import { useUnsavedChanges } from '../use-unsaved-changes.js'
 import FormActions from './FormActions.vue'
-import { bookDetailsUrl } from '../details-return.js'
+import { bookDetailsUrl, detailsReturnContext } from '../details-return.js'
 import { computed, onMounted, onUnmounted, reactive, ref, watch, nextTick } from 'vue'
 import { generateUrl } from '@nextcloud/router'
 import { t, n } from '@nextcloud/l10n'
@@ -16,6 +16,8 @@ import LabelHelp from './LabelHelp.vue'
 import { authorNameFix } from '../author-name-fix.js'
 const openOperation = /^#operation-[a-f0-9]{32}$/.test(location.hash)
 const props = defineProps({ requestToken: { type: String, default: '' }, catalogueUrl: { type: String, required: true }, settingsUrl: { type: String, default: '' } })
+const returnContext = detailsReturnContext(props.catalogueUrl, location.href)
+const authorReviewUrl = new URL(returnContext.url,location.origin).searchParams.get('authorReview') === '1' ? returnContext.url : null
 const data = ref(null), busy = ref(false), error = ref(''), notice = ref(''), editing = ref(false)
 const selected = ref([]), targetSearch = ref(''), targets = ref([]), target = ref(''), review = ref(null), assigning = ref(false), history = ref([]), tasks = ref([])
 const visibleTasks = computed(() => tasks.value.filter(task => task.status !== 'completed' && task.status !== 'cancelled'))
@@ -285,7 +287,8 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', refreshLink
 <template>
   <AuthorConflicts v-if="showConflicts" :request-token="requestToken" :catalogue-url="catalogueUrl" />
   <section v-else class="library-authors" :aria-busy="busy" aria-labelledby="authors-heading">
-    <a v-if="id" :href="directoryUrl()">{{ t('library', 'All authors') }}</a>
+    <a v-if="authorReviewUrl && id" :href="authorReviewUrl">{{ t('library','Back to author review') }}</a>
+    <a v-else-if="id" :href="directoryUrl()">{{ t('library', 'All authors') }}</a>
     <header class="author-profile-header">
       <div v-if="id && data?.author" class="author-portrait">
         <img v-if="data.author.photo_key && !photoFailed" :key="data.author.photo_key" :src="photoUrl" :alt="t('library', 'Portrait of {author}', { author: data.author.display_name })" @error="photoFailed = true" />
@@ -311,6 +314,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', refreshLink
       <button type="button" :disabled="busy" @click="load(page)">{{ t('library', 'Refresh') }}</button>
     </section>
     <template v-if="!id">
+      <a :href="catalogueUrl+'?quality=1&authorReview=1'">{{ t('library','Suspicious author names') }}</a>
       <DirectoryBrowser ref="directory" kind="author" collection="authors" :request="request" :catalogue-url="catalogueUrl" :search-label="t('library', 'Search authors')" :search-help="t('library', 'Matches the beginning of the preferred name or sort name.')" :empty-label="t('library', 'No authors found.')" surname unused-filter @loaded="directoryLoaded" @busy="busy = $event">
         <template #actions="{ entry, unused }">
           <button v-if="unused && Number(entry.book_count) === 0" :disabled="busy || data?.migration.pending || data?.migration.failed" @click="removeUnused(entry)">{{ t('library', 'Remove unused author') }}</button>
