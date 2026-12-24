@@ -1,5 +1,18 @@
 {
     "translations": {
+        "Suspicious author names": "Suspicious author names",
+        "The imported sort name shares no full words with the preferred name.": "The imported sort name shares no full words with the preferred name.",
+        "The imported sort name files this author under a parenthetical qualifier.": "The imported sort name files this author under a parenthetical qualifier.",
+        "The imported sort name files this author under a quoted phrase.": "The imported sort name files this author under a quoted phrase.",
+        "The preferred name contains title wording or ends in a publication year.": "The preferred name contains title wording or ends in a publication year.",
+        "Review author records across all shelves, including authors without books.": "Review author records across all shelves, including authors without books.",
+        "Imported sort name": "Imported sort name",
+        "No matching author findings.": "No matching author findings.",
+        "Review author": "Review author",
+        "Back to author review": "Back to author review",
+        "No linked books": "No linked books",
+        "Linked books": "Linked books",
+        "Could not save your decision.": "Could not save your decision.",
         "Back to metadata quality": "Back to metadata quality",
         "Check existing paths": "Check existing paths",
         "Check the selected values and try again.": "Check the selected values and try again.",

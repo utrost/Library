@@ -3,14 +3,14 @@ declare(strict_types=1);
 
 namespace OCA\Library\Controller;
 
-use OCA\Library\Service\MetadataQuality;
+use OCA\Library\Service\{AuthorNameQuality,MetadataQuality};
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\{NoAdminRequired,NoCSRFRequired};
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\{IRequest,IUserSession};
 
 final class MetadataQualityController extends Controller {
-    public function __construct(string $appName,IRequest $request,private IUserSession $session,private MetadataQuality $quality) {
+    public function __construct(string $appName,IRequest $request,private IUserSession $session,private MetadataQuality $quality,private AuthorNameQuality $authors) {
         parent::__construct($appName,$request);
     }
     private function respond(callable $work): JSONResponse {
@@ -28,6 +28,18 @@ final class MetadataQualityController extends Controller {
     public function overview(int $root=0,string $folder='',string $type='',string $formats='',string $formatMode='any',string $queue='',int $page=1): JSONResponse {
         $scope=compact('root','folder','type','formats','formatMode');
         return $this->respond(fn($uid)=>$this->quality->read($uid,$scope,$queue,$page));
+    }
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function authors(string $search='',int $after=0,int $before=0): JSONResponse {
+        return $this->respond(fn($uid)=>$this->authors->page($uid,$search,$after,$before));
+    }
+    #[NoAdminRequired]
+    public function keepAuthor(int $id,string $token): JSONResponse {
+        return $this->respond(function($uid) use($id,$token) {
+            $this->authors->keep($uid,$id,$token);
+            return ['saved'=>true];
+        });
     }
     #[NoAdminRequired]
     public function preferences(int $root,array $pins,string $languages,int $cutoff): JSONResponse {
