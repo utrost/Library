@@ -30,7 +30,7 @@ async function reload(next = page.value, nextSearch = ready.value ? search.value
   stop(); const generation = sequence
   controller = new AbortController(); busy.value = true; emit('busy', true); error.value = ''
   try {
-    const result = await props.request(`?page=${next}&search=${encodeURIComponent(nextSearch)}&unused=${unused.value ? 1 : 0}&sort=${sort.value}&previews=1`, null, controller.signal)
+    const result = await props.request(`?page=${next}&search=${encodeURIComponent(nextSearch)}&unused=${unused.value ? 1 : 0}&sort=${sort.value}&previews=1${props.kind === 'author' && !unused.value ? '&linkedOnly=1' : ''}`, null, controller.signal)
     if (generation !== sequence) return
     data.value = result; appliedSearch.value = nextSearch; page.value = next; remember(); emit('loaded', result)
   } catch (cause) { if (generation === sequence && cause.name !== 'AbortError') error.value = cause.message }
@@ -72,7 +72,7 @@ defineExpose({ reload })
     <ul v-if="data" class="directory-rows" :class="`${kind}-directory`">
       <li v-for="entry in data[collection]" :key="entry.id" class="directory-row" :class="`${kind}-directory-row`">
         <div class="directory-identity">
-          <a class="directory-name" :class="`${kind}-directory-name`" :href="entryUrl(entry)" dir="auto">{{ entry.display_name }}</a>
+          <a class="directory-name" :class="`${kind}-directory-name`" :href="entryUrl(entry)" dir="auto">{{ sort === 'surname' ? (entry.sort_name || entry.display_name) : entry.display_name }}</a>
           <a class="directory-count" :class="`${kind}-directory-count`" :href="entryUrl(entry) + (kind === 'genre' ? '' : `#${kind}-books`)">{{ n('library', '%n book', '%n books', Number(entry.book_count)) }}</a>
           <slot name="actions" :entry="entry" :unused="unused" />
         </div>
