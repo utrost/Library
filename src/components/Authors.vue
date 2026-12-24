@@ -284,7 +284,7 @@ onMounted(async () => {
 })
 onUnmounted(() => { document.removeEventListener('visibilitychange', refreshLinking); clearTimeout(linkingTimer); linkingRequest?.abort(); loadController?.abort(); loadSequence++; stopTargetSearch(); if (taskTimer !== null) clearTimeout(taskTimer) })
 defineExpose({
-  data, bookView, appliedBookSearch, busy,
+  data, bookView, bookSort, appliedBookSearch, busy,
   reload: () => load(page.value),
 })
 </script>

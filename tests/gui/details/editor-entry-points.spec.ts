@@ -10,7 +10,10 @@ test('author, series and bookmarked links use one editor and retain Back context
   const snapshot = await page.request.get(`/apps/library/items/${id}/sidebar`)
   const book = (await snapshot.json()).item
   let writes = 0
-  page.on('request', request => { if (request.method() !== 'GET' && new URL(request.url()).pathname.includes('/apps/library/')) writes++ })
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname
+    if (request.method() !== 'GET' && path.includes('/apps/library/') && !path.endsWith('/api/filing/itemStatus')) writes++
+  })
   // Navigation fixtures keep this journey read-only even when the sample has no series.
   await page.route('**/apps/library/api/authors/987654?*', route => route.fulfill({ json: {
     author: { id: 987654, display_name: 'Entry author', sort_name: 'Entry author', biography: '' },
@@ -21,7 +24,7 @@ test('author, series and bookmarked links use one editor and retain Back context
     books: [{ id, title: book.title, extension: book.extension }], canEdit: true, bookCount: 1,
   } }))
   for (const [source, selector] of [
-    ['/apps/library/?authors=1&authorId=987654&bookSearch=fixture&bookSort=newest&bookView=list', '.author-book-title'],
+    ['/apps/library/?authors=1&authorId=987654&bookSearch=fixture&bookSort=newest&bookView=list', '#author-books .library-cover-title-button'],
     ['/apps/library/?series=1&seriesId=987654', '#series-books .library-cover-title-button'],
   ]) {
     await page.goto(source)

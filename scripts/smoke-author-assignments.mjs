@@ -30,7 +30,7 @@ try {
     page.on('pageerror', e => errors.push(e.message))
     await page.goto(`${base}/apps/library/?authors=1&authorId=${state.source}`)
     const panel = page.locator('.library-authors')
-    await expect(panel.locator('.author-books li')).toHaveCount(2)
+    await expect(panel.locator('#author-books .library-cover-card')).toHaveCount(2)
     for (const mode of ['reassign', 'merge']) {
       await panel.locator('.author-actions summary').click()
       await panel.getByRole('button', { name: 'Merge or reassign', exact: true }).click()
@@ -49,7 +49,7 @@ try {
       const response = await responsePromise
       assert.equal(response.status(), 200)
       const operation = await response.json()
-      await expect(panel.locator('.author-books li')).toHaveCount(mode === 'merge' ? 0 : 1)
+      await expect(panel.locator('#author-books .library-cover-card')).toHaveCount(mode === 'merge' ? 0 : 1)
       if (mode === 'merge') {
         await expect(panel.getByRole('link', { name: 'Open merged author' })).toBeVisible()
         // Verify the actual catalogue uses canonical names without changing source credits.
@@ -60,7 +60,7 @@ try {
       }
       await panel.locator('.author-history summary').click()
       await panel.locator(`[data-operation-id="${operation.id}"]`).getByRole('button', { name: 'Undo', exact: true }).click()
-      await expect(panel.locator('.author-books li')).toHaveCount(2)
+      await expect(panel.locator('#author-books .library-cover-card')).toHaveCount(2)
       await panel.locator('.author-history summary').click()
     }
     // An empty search offers explicit creation; no books move before confirmation.
@@ -79,13 +79,13 @@ try {
     const assignResponse = page.waitForResponse(r => r.url().endsWith(`/authors/${state.source}/assign`) && r.request().method() === 'POST')
     await panel.getByRole('button', { name: 'Confirm author change', exact: true }).click()
     const homonymOperation = await (await assignResponse).json()
-    await expect(panel.locator('.author-books li')).toHaveCount(1)
+    await expect(panel.locator('#author-books .library-cover-card')).toHaveCount(1)
     await panel.locator('.author-history summary').click()
     const undoResponse = page.waitForResponse(r => r.url().endsWith(`/history/${homonymOperation.id}/undo`))
     await panel.locator(`[data-operation-id="${homonymOperation.id}"]`).getByRole('button', { name: 'Undo', exact: true }).click()
     const undoResult = await undoResponse
     assert.equal(undoResult.status(), 200, await undoResult.text())
-    await expect(panel.locator('.author-books li')).toHaveCount(2)
+    await expect(panel.locator('#author-books .library-cover-card')).toHaveCount(2)
     await panel.locator('.author-history summary').click()
     await page.setViewportSize({ width: 390, height: 844 })
     await panel.locator('.author-actions summary').click()
