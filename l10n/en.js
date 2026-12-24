@@ -1,6 +1,8 @@
 OC.L10N.register(
     "library",
     {
+        "Replace all authors…": "Replace all authors…",
+        "Replace all authors": "Replace all authors",
         "Replace author…": "Replace author…",
         "Replace author": "Replace author",
         "Author to replace": "Author to replace",
