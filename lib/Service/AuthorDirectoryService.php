@@ -66,7 +66,7 @@ final class AuthorDirectoryService {
             $params[] = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower(trim($search))) . '%';
         }
         $count = trim($search) === '' ? $total : $this->rows('SELECT COUNT(*) AS n' . $from, $params)[0];
-        $rows = $this->rows('SELECT i.id,i.title,i.creators,i.series_name,i.series_number,i.publication_date,i.cover_revision,f.etag,f.extension,f.scan_status' . $from . ' ORDER BY ' . $order . ' LIMIT 51 OFFSET ' . (($page - 1) * 50), $params);
+        $rows = $this->rows('SELECT i.id,i.title,i.starred,i.creators,i.series_name,i.series_number,i.publication_date,i.cover_revision,f.etag,f.extension,f.scan_status' . $from . ' ORDER BY ' . $order . ' LIMIT 51 OFFSET ' . (($page - 1) * 50), $params);
         $migration = $this->storage->status($uid);
         return ['migration' => $migration, 'canEditProfile' => $author['merged_into'] === null, 'canEdit' => $author['merged_into'] === null && $migration['pending'] === 0 && $migration['failed'] === 0, 'author' => $author, 'books' => array_slice($rows, 0, 50), 'bookCount' => (int)$total['n'], 'matchingCount' => (int)$count['n'], 'hasNext' => count($rows) > 50, 'page' => $page];
     }

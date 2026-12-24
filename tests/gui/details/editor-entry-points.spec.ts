@@ -22,7 +22,7 @@ test('author, series and bookmarked links use one editor and retain Back context
   } }))
   for (const [source, selector] of [
     ['/apps/library/?authors=1&authorId=987654&bookSearch=fixture&bookSort=newest&bookView=list', '.author-book-title'],
-    ['/apps/library/?series=1&seriesId=987654', '.series-books a'],
+    ['/apps/library/?series=1&seriesId=987654', '#series-books .library-cover-title-button'],
   ]) {
     await page.goto(source)
     const link = page.locator(selector).first()

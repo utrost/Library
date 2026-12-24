@@ -39,7 +39,7 @@ async function browseAuthors(page: Page, testInfo: TestInfo) {
   await expect(panel.locator('#author-search')).toHaveValue(name)
   await expect(panel.locator('#author-directory-sort')).toHaveValue('name_desc')
   await row.locator('.author-directory-count').click()
-  await expect(panel.locator('.author-books')).toBeVisible()
+  await expect(panel.locator('#author-books .library-cover-gallery')).toBeVisible()
   await panel.getByRole('link', { name: 'All authors', exact: true }).click()
   await expect(panel.locator('#author-search')).toHaveValue(name)
   await panel.locator('#author-search').fill('NoMatchingAuthorBrowserFixture')
