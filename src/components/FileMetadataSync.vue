@@ -18,6 +18,7 @@ const names={authors:'Authors (in order)',publicationDate:'Publication or cover 
   unchanged:'Already in sync',conflict:'Conflicting values or deletions',ready:'Ready',changed:'Changed since preview',
   recovery_required:'Recovery required',restore_failed:'Restore needs attention',unsupported:'Unsupported or unavailable',edit_queued:'Queued'}
 function label(key){
+  if (key === 'series') return t('library', 'Series name')
   if (key === 'inheritedSubjects') return t('library','Subjects added from the hierarchy')
   if (key === 'invalid_credit_roles') return t('library', 'Assign every catalogue author to at least one role.')
   if (key === 'manual_compare') return t('library', 'Comparing edited fields')

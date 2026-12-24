@@ -1,5 +1,5 @@
 <script setup>
-import RefileAuthorChange from './RefileAuthorChange.vue'
+import DirectoryChangeActions from './DirectoryChangeActions.vue'
 import BookCollectionToolbar from './BookCollectionToolbar.vue'
 import BookCollectionItem from './BookCollectionItem.vue'
 import { pickerIndex } from '../picker-keyboard.js'
@@ -252,7 +252,7 @@ async function applyAssignment() {
   try {
     const { token } = assignment.items.length ? review.value : await request(source + '/preview', assignment)
     const result = await request(source + '/assign', { ...assignment, token })
-    renameSelection.value = null; savedOperation.value = result.id || null
+    renameSelection.value = null; savedOperation.value = result.queued ? null : result.id || null
     notice.value = result.queued ? t('library', 'Author change queued. The books will update together when the background job finishes.') : t('library', 'Author assignments saved. Original credits are preserved. Undo is available in Recent changes.')
     cancelAssignment()
     await load(page.value)
@@ -302,7 +302,7 @@ defineExpose({
     </header>
     <p v-if="error" role="alert">{{ error }} <button :disabled="busy" @click="load(page)">{{ t('library', 'Reload') }}</button></p>
     <p v-if="notice" role="status">{{ notice }}</p>
-    <RefileAuthorChange v-if="renameSelection || savedOperation" :selection="renameSelection || { job: savedOperation }" :request-token="requestToken" :disabled="busy" />
+    <DirectoryChangeActions field="authors" v-if="renameSelection || savedOperation" :selection="renameSelection || { job: savedOperation }" :request-token="requestToken" :disabled="busy" />
     <p v-if="busy && id" role="status">{{ t('library', 'Loading') }}</p>
     <section v-if="data?.migration && (data.migration.pending || data.migration.failed || data.migration.conflict)" id="author-linking-status" :aria-label="t('library', 'Author linking')">
       <div role="status">
@@ -431,7 +431,7 @@ defineExpose({
       <ul><li v-for="operation in history" :id="'operation-' + operation.id" :key="operation.id" :data-operation-id="operation.id">
         <span>{{ operation.source }} → {{ operation.target }} · {{ n('library', '%n book', '%n books', Number(operation.books)) }}</span>
         <span v-if="Number(operation.undone)">{{ t('library', 'Undone') }}</span>
-        <RefileAuthorChange v-if="!Number(operation.undone)" :selection="{ job: operation.id }" :request-token="requestToken" :disabled="busy" />
+        <DirectoryChangeActions field="authors" v-if="!Number(operation.undone)" :selection="{ job: operation.id }" :request-token="requestToken" :disabled="busy" />
         <button v-if="!Number(operation.undone)" :disabled="busy" @click="undo(operation)">{{ t('library', 'Undo') }}</button>
       </li></ul>
     </details>

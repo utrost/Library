@@ -713,13 +713,14 @@ describe('Library catalogue Vue app', () => {
         [kind]: { id: 9, display_name: 'Fixture' }, matchingCount: 52, bookCount: 52, page,
         books: books.slice((page - 1) * 50, page * 50), hasNext: page === 1,
       }
+      if (url.pathname.endsWith('/file-sync')) result = { fields: ['authors', 'series'], runs: [] }
       if (url.pathname.endsWith('/conflicts')) result = { items: [] }
       if (url.pathname.endsWith('/51/sidebar')) result = { item: books[50] }
       if (url.pathname.endsWith('/itemStatus')) result = { items: [] }
       return { ok: true, json: async () => result }
     }))
     try {
-      const wrapper = mount(App, { props: { state: { ...state, surface, items: [{ id: 999, title: 'Unrelated' }] } }, global: { stubs: { OcrWorkbench: true } } })
+      const wrapper = mount(App, { props: { state: { ...state, surface, items: [{ id: 999, title: 'Unrelated' }] } }, global: { stubs: { OcrWorkbench: true, FileMetadataSync: true } } })
       await flushPromises()
       const controls = wrapper.vm.$.setupState
       const region = wrapper.get('#library-catalogue')
@@ -735,6 +736,13 @@ describe('Library catalogue Vue app', () => {
       await flushPromises()
       expect(new URL(location.href).searchParams.get('bookPage')).toBe('2')
       expect(region.text()).toContain('3 publications selected')
+      controls.startCatalogueAction('sync')
+      await flushPromises()
+      const selectedSync = wrapper.getComponent({ name: 'FileMetadataSync' })
+      expect(selectedSync.props('ids')).toEqual([1, 51, 52])
+      expect(selectedSync.props('filters')).toEqual({})
+      selectedSync.vm.$emit('close')
+      await flushPromises()
       controls.startCatalogueAction('ocr')
       await flushPromises()
       expect(wrapper.getComponent({ name: 'OcrWorkbench' }).props('itemIds')).toEqual([1, 51, 52])
@@ -748,6 +756,14 @@ describe('Library catalogue Vue app', () => {
       expect(workbench.props('filters')[key]).toBe('9')
       expect(JSON.parse(workbench.props('filters').rules).rows).toEqual([{ field: 'title', op: 'contains', values: ['Example'] }])
       expect(workbench.props('lockedScope')).toBe(true)
+      workbench.vm.$emit('close')
+      await flushPromises()
+      controls.startCatalogueAction('sync')
+      await flushPromises()
+      const matchingSync = wrapper.getComponent({ name: 'FileMetadataSync' })
+      expect(matchingSync.props('ids')).toEqual([])
+      expect(matchingSync.props('filters')[key]).toBe('9')
+      expect(JSON.parse(matchingSync.props('filters').rules).rows[0].values).toEqual(['Example'])
     } finally { history.replaceState(null, '', '/') }
   })
 

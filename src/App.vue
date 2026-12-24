@@ -1141,7 +1141,7 @@ function startCatalogueAction(action) {
   const filters = directoryComponent ? directoryFilters.value : Object.fromEntries(Object.entries(catalogueState.activeFilters || {}).filter(([, value]) => value != null && value !== ''))
   actionScope.value = {
     ids,
-    filters: ids.length && !directoryComponent ? {} : filters,
+    filters: ids.length && (!directoryComponent || action === 'sync') ? {} : filters,
     chips: directoryComponent ? [
       { key: directoryKind, label: directoryKind === 'author' ? t('library', 'Author') : t('library', 'Series'), displayValue: directoryData.value[directoryKind].display_name },
       ...(directoryTitleSearch.value ? [{ key: 'title', label: t('library', 'Title'), displayValue: directoryTitleSearch.value }] : []),

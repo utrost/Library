@@ -31,6 +31,7 @@ final class FilingController extends Controller {
                 'recent'=>$this->jobs->recent($uid),
                 'itemStatus'=>$this->jobs->itemStatus($uid,$ids),
                 'preview'=>$this->jobs->preview($uid,static fn()=>$ids,$rootId,$path,$name,$authorLayout,$rename,(string)$this->request->getParam('convention','')),
+                'seriesChangePreview'=>$this->jobs->seriesChangePreview($uid, $job),
                 'authorChangePreview'=>$this->jobs->authorChangePreview($uid, $ids, $previous, $job, $this->request->getParam('filenameOnly') === true),
                 'reviewedPreview'=>$this->jobs->reviewedShelfPreview($uid,$this->request->getParam('rows',[]),$rename,$this->request->getParam('rules',[])),
                 'rules'=>json_decode(\OCP\Server::get(\OCP\IConfig::class)->getUserValue($uid,'library','filing_genre_rules','{}'),true) ?: [],

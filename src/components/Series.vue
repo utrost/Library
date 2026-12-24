@@ -1,4 +1,5 @@
 <script setup>
+import DirectoryChangeActions from './DirectoryChangeActions.vue'
 import BookCollectionToolbar from './BookCollectionToolbar.vue'
 import BookCollectionItem from './BookCollectionItem.vue'
 import OperationStatus from './OperationStatus.vue'
@@ -25,6 +26,7 @@ function historyReplace(url) { window.history.replaceState(window.history.state,
 watch([bookSearch, bookView], rememberBooks)
 const selectedId = Number(new URLSearchParams(location.search).get('seriesId')) || null
 const data = ref(null), page = ref(1), busy = ref(false), error = ref(''), notice = ref(''), editing = ref(false)
+const changeSelection = ref(null)
 const assigning = ref(false), selected = ref([]), targetSearch = ref(''), targets = ref([]), target = ref(''), review = ref(null)
 const history = ref([]), conflicts = ref({ items: [], page: 1, hasNext: false }), conflictPage = ref(1)
 const directory = ref(null), removing = ref(false)
@@ -61,6 +63,7 @@ async function save() {
   busy.value = true; error.value = ''
   try {
     data.value = await request(`/${selectedId}`, { name: draft.name, description: draft.description, revision: Number(data.value.series.revision) })
+    changeSelection.value = data.value.changeSelection || null
     editing.value = false; await load(page.value); notice.value = t('library', 'Series saved. Original book metadata is preserved.')
   } catch (e) { error.value = e.message } finally { busy.value = false }
 }
@@ -89,13 +92,14 @@ function cancelAssignment() { assigning.value = false; review.value = null; sele
 async function applyAssignment() {
   busy.value = true; error.value = ''
   try {
-    await request(`/${selectedId}/assign`, { target: Number(target.value), items: selected.value.map(Number), token: review.value.token })
+    const result = await request(`/${selectedId}/assign`, { target: Number(target.value), items: selected.value.map(Number), token: review.value.token })
+    changeSelection.value = result.books ? { job: result.id } : null
     assigning.value = false; selected.value = []; await load(1); notice.value = t('library', 'Series assignment saved. Original book metadata is preserved.')
   } catch (e) { error.value = e.message } finally { busy.value = false }
 }
 async function undo(operation) {
   busy.value = true; error.value = ''
-  try { await request(`/history/${operation.id}/undo`, {}); await load(page.value); notice.value = t('library', 'Series change undone.') }
+  try { await request(`/history/${operation.id}/undo`, {}); changeSelection.value = null; await load(page.value); notice.value = t('library', 'Series change undone.') }
   catch (e) { error.value = e.message } finally { busy.value = false }
 }
 async function resolveConflict(entry, choice) {
@@ -131,6 +135,7 @@ defineExpose({
     <a v-if="selectedId" :href="directoryUrl()">{{ t('library', 'All series') }}</a>
     <h1 id="library-series-heading">{{ data?.series?.display_name || t('library', 'Series') }}</h1>
     <OperationStatus :loading="busy" :error="error" :message="notice" @retry="load(page)" />
+    <DirectoryChangeActions v-if="changeSelection" field="series" :selection="changeSelection" :request-token="requestToken" :disabled="busy" />
     <template v-if="!selectedId">
       <DirectoryBrowser ref="directory" kind="series" collection="series" :request="request" :catalogue-url="catalogueUrl" :search-label="t('library', 'Search series')" :search-help="t('library', 'Matches the beginning of a preferred series name.')" :empty-label="t('library', 'No series found yet.')" :unused-label="t('library', 'Unused series')" :unused-empty-label="t('library', 'No unused series found.')" @loaded="directoryLoaded" @busy="busy = $event">
         <template #actions="{ entry, unused }">
@@ -206,7 +211,8 @@ defineExpose({
       <ul><li v-for="operation in history" :id="'operation-' + operation.id" :key="operation.id" :data-series-operation-id="operation.id">
         <span>{{ operation.source || t('library', 'No series') }} → {{ operation.target }} · {{ n('library', '%n book', '%n books', Number(operation.books)) }}</span>
         <span v-if="Number(operation.undone)">{{ t('library', 'Undone') }}</span>
-        <button v-else :disabled="busy" @click="undo(operation)">{{ t('library', 'Undo') }}</button>
+        <DirectoryChangeActions v-if="!Number(operation.undone) && Number(operation.books)" field="series" :selection="{ job: operation.id }" :request-token="requestToken" :disabled="busy" />
+        <button v-if="!Number(operation.undone)" :disabled="busy" @click="undo(operation)">{{ t('library', 'Undo') }}</button>
       </li></ul>
     </details>
     <nav v-if="data && selectedId" class="series-pagination" :aria-label="t('library', 'Series pages')">
