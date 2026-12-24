@@ -1,5 +1,9 @@
 {
     "translations": {
+        "Replace author…": "استبدال مؤلف…",
+        "Replace author": "استبدال مؤلف",
+        "Author to replace": "المؤلف المراد استبداله",
+        "Replacement author": "المؤلف البديل",
         "Back to metadata quality": "العودة إلى جودة البيانات الوصفية",
         "Check existing paths": "فحص المسارات الحالية",
         "Check the selected values and try again.": "تحقق من القيم المحددة وحاول مجددًا.",

@@ -1,6 +1,10 @@
 OC.L10N.register(
     "library",
     {
+        "Replace author…": "Autor ersetzen…",
+        "Replace author": "Autor ersetzen",
+        "Author to replace": "Zu ersetzender Autor",
+        "Replacement author": "Ersatzautor",
         "Back to metadata quality": "Zurück zur Metadatenqualität",
         "Check existing paths": "Vorhandene Pfade prüfen",
         "Check the selected values and try again.": "Prüfen Sie die gewählten Werte und versuchen Sie es erneut.",

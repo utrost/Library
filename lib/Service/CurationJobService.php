@@ -89,11 +89,16 @@ final class CurationJobService {
         $reviewed = $spec['outcomeStamps'] ?? null;
         if ($reviewed !== null && (!is_array($reviewed) || count($reviewed)>5000)) throw new \InvalidArgumentException();
         $direct = !$merge && ($spec['directApply'] ?? false) === true;
-        $write = $direct && ($spec['writeFiles'] ?? false) === true;
+        $replaceAuthor = ($spec['field'] ?? '') === 'authors' && ($spec['mode'] ?? '') === 'replace';
+        $direct = $direct && !$replaceAuthor;
+        $write = ($spec['writeFiles'] ?? false) === true;
         $inherit=($spec['inheritShelf'] ?? false)===true;
         if (!$merge) $spec = $this->validate($spec, $subjectDirectory);
-        if ($direct) $spec += ['directApply'=>true,'writeFiles'=>$write];
-        if ($direct && $inherit) $spec['inheritShelf']=true;
+        if ($direct) $spec['directApply'] = true;
+        if ($direct || $replaceAuthor) {
+            $spec['writeFiles'] = $write;
+            if ($inherit) $spec['inheritShelf'] = true;
+        }
         if (!$merge && $matchingFilters !== null && $spec['field'] !== 'subjects') throw new \InvalidArgumentException('invalid_selection');
         $selectionKey = $matchingFilters === null ? null : hash('sha256', json_encode(array_diff_key($matchingFilters, ['taggedFileIds' => true]), JSON_THROW_ON_ERROR));
         if ($matchingFilters === null) $ids = $this->validatedIds($ids);
@@ -144,7 +149,7 @@ final class CurationJobService {
             if ($mode!=='set' || !is_string($value) || mb_strlen($value)>4096) throw new \InvalidArgumentException('invalid_value');
             return ['field'=>$field,'mode'=>'set','value'=>trim($value)];
         }
-        if (!in_array($field,['authors','genres','series','part','language','publisher','subjects','title','publicationDate'],true) || ($field !== 'subjects' && !in_array($mode,['set','add','remove'],true))) throw new \InvalidArgumentException('invalid_change');
+        if (!in_array($field,['authors','genres','series','part','language','publisher','subjects','title','publicationDate'],true) || ($field !== 'subjects' && !in_array($mode,['set','add','remove'],true) && !($field === 'authors' && $mode === 'replace'))) throw new \InvalidArgumentException('invalid_change');
         if ($field === 'subjects') {
             if (!in_array($mode, ['add', 'remove', 'replace'], true) || !is_array($value) || !array_is_list($value)
                 || !$value || count($value) > 64 || ($mode === 'replace' && count($value) !== 2)
@@ -166,6 +171,7 @@ final class CurationJobService {
         } elseif (in_array($field,['authors','genres'],true)) {
             if (!is_array($value) || !array_is_list($value) || count($value)>128 || (!$value && $mode!=='set')) throw new \InvalidArgumentException('invalid_entities');
             foreach ($value as $id) if (!is_int($id) || $id<1 || $id>2147483647) throw new \InvalidArgumentException('invalid_entities');
+            if ($mode === 'replace' && (count($value) !== 2 || $value[0] === $value[1])) throw new \InvalidArgumentException('invalid_entities');
             $value=array_values(array_unique($value));
         } elseif ($field==='series') {
             if ($mode!=='set' || ($value!==null && (!is_int($value) || $value<1 || $value>2147483647))) throw new \InvalidArgumentException('invalid_series');
@@ -188,7 +194,17 @@ final class CurationJobService {
     }
     private function proposal(string $uid, array $item,array $spec): array {
         $links=$this->history->links($item);$beforeLinks=$links;$metadata=[];$field=$spec['field'];$value=$spec['value'];
-        if (in_array($field,['authors','genres'],true)) $links[$field]=match($spec['mode']) { 'add'=>array_values(array_unique(array_merge($links[$field],$value))), 'remove'=>array_values(array_diff($links[$field],$value)), default=>$value };
+        if ($field === 'authors' && $spec['mode'] === 'replace') {
+            [$from, $to] = $value;
+            $position = array_search($from, $links['authors'], true);
+            if ($position !== false) {
+                if (in_array($to, $links['authors'], true)) {
+                    array_splice($links['authors'], $position, 1);
+                } else {
+                    $links['authors'][$position] = $to;
+                }
+            }
+        } elseif (in_array($field,['authors','genres'],true)) $links[$field]=match($spec['mode']) { 'add'=>array_values(array_unique(array_merge($links[$field],$value))), 'remove'=>array_values(array_diff($links[$field],$value)), default=>$value };
         elseif ($field==='series') { $links['series']=$value;if ($value===null || $value!==$beforeLinks['series']) $links['part']=''; }
         elseif ($field==='part') { if ($links['series']===null) throw new \DomainException('series_required');$links['part']=$value; }
         elseif ($field === 'subjects') {
@@ -338,8 +354,11 @@ final class CurationJobService {
                         if ($merge && $field === 'subjects') {
                             $payload['mergeOverlap'] = count($payload['metadata']['subjects']) < count($item['subjects']);
                         }
-                        $status=($field === 'subjects' || $merge) && $payload['metadata'][$field] === $item[$field]
-                            ? 'unchanged' : 'ready';
+                        $unchanged = ($field === 'subjects' || $merge) && $payload['metadata'][$field] === $item[$field];
+                        if ($field === 'authors' && $j['data']['spec']['mode'] === 'replace') {
+                            $unchanged = $payload['links']['authors'] === $payload['links']['beforeAuthors'];
+                        }
+                        $status = $unchanged ? 'unchanged' : 'ready';
                     }
                     catch (\OutOfBoundsException|\DomainException|\InvalidArgumentException $e) { $stale=$e->getMessage()==='metadata_changed'; $payload=['error'=>$stale ? 'changed_or_unavailable' : ($e->getMessage()==='series_required' ? 'series_required' : 'unavailable_or_invalid')];$status=$stale ? 'conflict' : 'failed'; }
                     $this->insert('library_curation_rows',['user_id'=>$uid,'job_id'=>$id,'item_id'=>$itemId,'created_at'=>time(),'status'=>$status,'payload'=>json_encode($payload,JSON_THROW_ON_ERROR)]);
