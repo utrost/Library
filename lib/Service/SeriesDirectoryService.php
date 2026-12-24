@@ -143,20 +143,26 @@ final class SeriesDirectoryService {
         $books = $this->rows('SELECT i.id,i.title,i.starred,i.creators,i.publication_date,l.part_number,l.source_name,i.cover_revision,f.etag,f.extension,f.scan_status' . $from . ' ORDER BY ' . $order . ' LIMIT 51 OFFSET ' . (($page - 1) * 50), $params);
         return ['series' => $series, 'books' => array_slice($books, 0, 50), 'bookCount' => (int)$count['n'], 'matchingCount' => $matching, 'page' => $page, 'hasNext' => count($books) > 50];
     }
-    public function update(string $uid, int $id, int $revision, string $name, string $description): void {
+    public function update(string $uid, int $id, int $revision, string $name, string $description): ?array {
         if ($revision < 1 || mb_strlen($name) > 255 || mb_strlen($description) > 10000 || !mb_check_encoding($name . $description, 'UTF-8') || preg_match('/[\p{Cc}]/u', $name)) throw new \InvalidArgumentException('series');
         $name = trim($name);
         if ($name === '') throw new \InvalidArgumentException('series');
         $this->db->beginTransaction();
         try {
             $this->db->executeStatement('UPDATE *PREFIX*library_series_state SET updated_at=? WHERE user_id=?', [time(), $uid]);
+            $before = $this->rows('SELECT display_name FROM *PREFIX*library_series WHERE user_id=? AND id=?', [$uid, $id])[0] ?? null;
             $affected = $this->db->executeStatement('UPDATE *PREFIX*library_series SET display_name=?,description=?,revision=revision+1 WHERE user_id=? AND id=? AND revision=? AND merged_into IS NULL', [$name, trim($description) === '' ? null : trim($description), $uid, $id, $revision]);
             if ($affected !== 1) {
                 $exists = $this->rows('SELECT id FROM *PREFIX*library_series WHERE user_id=? AND id=?', [$uid, $id]);
                 if (!$exists) throw new \OutOfBoundsException('series');
                 throw new ListConflictException('series_revision');
             }
+            $ids = [];
+            if ($before['display_name'] !== $name) {
+                $ids = array_map('intval', array_column($this->rows('SELECT item_id FROM *PREFIX*library_item_series WHERE user_id=? AND series_id=? AND slot=0 ORDER BY item_id', [$uid, $id]), 'item_id'));
+            }
             $this->db->commit();
+            return $ids ? ['ids'=>$ids] : null;
         } catch (\Throwable $error) { $this->db->rollBack(); throw $error; }
     }
 }

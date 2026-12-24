@@ -36,5 +36,19 @@ try {
     checkSeries($service->show($uid, $id, 1, '%')['books'] === [], 'Literal wildcard escaped');
     try { $service->show($uid, $id, 1, '', 'unsafe'); throw new RuntimeException('Bad sort accepted'); } catch (InvalidArgumentException) {}
     try { $service->show($uid . '-other', $id); throw new RuntimeException('Ownership bypass'); } catch (OutOfBoundsException) {}
+    $target = $storage->create($uid, 'Reassigned series');
+    $assignments = \OCP\Server::get(\OCA\Library\Service\SeriesAssignmentService::class);
+    $changedBook = (int)$link['item_id'];
+    $operation = $assignments->apply($uid, $id, $target, [$changedBook], $assignments->preview($uid, $id, $target, [$changedBook])['token']);
+    $changes = new \OCA\Library\Service\DirectoryChangeBooks($db);
+    checkSeries(array_keys($changes->revisions($uid, 'series', $operation['id'])) === [$changedBook], 'Saved operation retains just the reassigned book');
+    try { $changes->revisions($uid.'-other', 'series', $operation['id']); throw new RuntimeException('Unexpected cross-account selection'); } catch (OutOfBoundsException) {}
+    $filing = \OCP\Server::get(\OCA\Library\Service\FilingJobs::class);
+    $move = $filing->seriesChangePreview($uid, $operation['id']);
+    checkSeries(array_map('intval', array_column($move['rows'], 'id')) === [$changedBook], 'Series filing preview uses the saved assignment');
+    $assignments->undo($uid, $operation['id']);
+    try { $changes->revisions($uid, 'series', $operation['id']); throw new RuntimeException('Unexpected selection from undone operation'); } catch (OutOfBoundsException) {}
+    $move = $filing->control($uid, $move['id'], 'advance', 0, 1);
+    checkSeries($move['rows'][0]['status'] === 'blocked', 'Undo blocks the unexecuted filing row');
     echo "series_profile_browse_ok=true\n";
 } finally { $db->rollBack(); }

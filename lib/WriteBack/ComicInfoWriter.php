@@ -9,7 +9,7 @@ use ZipArchive;
 
 /** Edits only flat ComicInfo fields on the file-sync worker's private staged copy. */
 final class ComicInfoWriter {
-    public const FIELDS = ['title'=>'Title', 'publisher'=>'Publisher', 'publication'=>'Series',
+    public const FIELDS = ['title'=>'Title', 'publisher'=>'Publisher', 'publication'=>'Series', 'series'=>'Series',
         'seriesNumber'=>'Number', 'description'=>'Summary', 'language'=>'LanguageISO'];
 
     public static function prepare(string $path, array $values, bool $inspect, ?array $baseline = null, ?array $roles = null): array {
@@ -47,6 +47,11 @@ final class ComicInfoWriter {
             throw new \DomainException('unsupported_format');
         }
 
+        // Both catalogue fields occupy the same ComicInfo element.
+        if (isset($values['series'], $values['publication'])) {
+            if ($values['series'] !== $values['publication']) throw new ComplexMetadataException('series');
+            unset($values['publication']);
+        }
         $root = $doc->documentElement;
         $before = $after = [];
         foreach (array_intersect_key($values, self::FIELDS) as $field => $proposed) {

@@ -162,6 +162,13 @@ final class FilingJobs {
         return $this->create($uid, $ids, ['multiple'=>true, 'path'=>'', 'name'=>'', 'previousAuthors'=>$names, 'filenameOnly'=>$filenameOnly]);
     }
 
+    public function seriesChangePreview(string $uid, string $operation): array {
+        $revisions = (new DirectoryChangeBooks($this->db))->revisions($uid, 'series', $operation);
+        $entries = [];
+        foreach ($revisions as $item => $revision) $entries[$item] = ['seriesOperation'=>$operation, 'seriesRevision'=>$revision];
+        return $this->create($uid, array_keys($entries), ['multiple'=>true, 'path'=>'', 'name'=>'', 'previousAuthors'=>[]], [], $entries);
+    }
+
     public static function linkedId(string $run, int $item): string {
         return substr(hash('sha256','filing:'.$run.':'.$item),0,32);
     }
@@ -194,6 +201,11 @@ final class FilingJobs {
     }
 
     private function checkDecision(string $uid, int $item, array $payload): void {
+        if (isset($payload['seriesOperation'])) {
+            $current = $this->db->executeQuery('SELECT l.revision FROM *PREFIX*library_item_series l JOIN *PREFIX*library_series_operations o ON o.user_id=l.user_id WHERE l.user_id=? AND l.item_id=? AND l.slot=0 AND o.id=? AND o.undone=0',
+                [$uid, $item, $payload['seriesOperation']])->fetchOne();
+            if ($current === false || (int)$current !== $payload['seriesRevision']) throw new \DomainException('assignment_changed');
+        }
         if (!isset($payload['decision'])) return;
         $state = $this->rows('SELECT id,state,revision FROM *PREFIX*library_inbox_state WHERE user_id=? AND item_id=?', [$uid,$item])[0] ?? [];
         $current = \OCP\Server::get(ItemService::class)->findItem($uid, $item);
