@@ -286,11 +286,14 @@ const directoryFilters = computed(() => {
 })
 const items = computed(() => {
   if (!directoryComponent) return catalogueItems
-  return (directoryData.value?.books || []).map(book => {
+  return (directoryData.value?.books || []).map((book, index, books) => {
     const url = generateUrl('/apps/library/items/{id}', { id: book.id })
     const part = book.part_number || book.series_number
     const publication = [book.series_name || directoryData.value.series?.display_name, part && t('library', 'Part {number}', { number: part })].filter(Boolean).join(' · ')
-    return reactive({ ...book, id: Number(book.id), publication, publicationDate: book.publication_date,
+    const seriesHeading = directoryKind === 'author' && directoryDetail.value.bookSort === 'series'
+      && (index === 0 || book.series_name !== books[index - 1].series_name)
+      ? book.series_name || t('library', 'No series recorded') : ''
+    return reactive({ ...book, id: Number(book.id), publication, seriesHeading, publicationDate: book.publication_date,
       starred: Boolean(Number(book.starred)), coverUrl: bookCoverUrl(book), starUrl: url + '/star',
       detailsUrl: catalogueRootUrl.value + '?details=' + book.id, openUrl: url + '/open', recordOpenUrl: url + '/open' })
   })
@@ -3324,7 +3327,9 @@ async function toggleStar(item, event) {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="item in items" :key="item.id" class="library-catalogue-list-row" :class="{ 'library-catalogue-list-row--selected': isSelected(item.id), 'library-catalogue-list-row--open': sidebarOpen && Number(sidebarRequestedId) === Number(item.id) }">
+          <template v-for="item in items" :key="item.id">
+          <tr v-if="item.seriesHeading"><th colspan="9"><h3 dir="auto">{{ item.seriesHeading }}</h3></th></tr>
+          <tr class="library-catalogue-list-row" :class="{ 'library-catalogue-list-row--selected': isSelected(item.id), 'library-catalogue-list-row--open': sidebarOpen && Number(sidebarRequestedId) === Number(item.id) }">
             <td class="library-catalogue-list-selection"><label class="library-item-selection"><input type="checkbox" :checked="isSelected(item.id)" :aria-label="`${t('library', 'Select publication')}: ${item.title}`" @change="toggleItemSelection(item, $event.currentTarget.checked)"></label></td>
             <td class="library-catalogue-list-cover-cell"><button type="button" class="library-catalogue-list-cover library-cover-enlarge" aria-haspopup="dialog" :aria-label="t('library', 'Enlarge cover for {title}', { title: item.title })" @click="enlargeCover(item, $event)"><img :src="catalogueCoverUrl(item.coverUrl)" alt="" loading="lazy" decoding="async"></button></td>
             <th scope="row" class="library-catalogue-list-title-cell"><a class="library-cover-title-button library-catalogue-list-title" :href="detailsLink(item.detailsUrl)" @click="openCatalogueBook"><bdi class="library-bidi-human" dir="auto">{{ item.title }}</bdi></a><FilingStatusLink :status="item.shared ? undefined : filingStatuses[item.id]" :root="catalogueRootUrl" @open="openMoves" /><a v-if="duplicateHints[item.id]?.count" class="library-duplicate-badge" :href="`${catalogueRootUrl}?duplicates=1&bookId=${item.id}`">{{ t('library', 'Possible duplicates') }} · {{ duplicateHints[item.id].count }}{{ duplicateHints[item.id].status === 'partial' ? '+' : '' }}</a><small v-if="searchMatchLabels[item.searchMatch]" class="library-muted library-cover-context">{{ searchMatchLabels[item.searchMatch] }}</small><SearchExcerpt v-if="item.searchExcerpt?.length" :parts="item.searchExcerpt" /><small v-if="bookLanguageLabel(item.language)" class="library-result-language"><bdi dir="auto">{{ bookLanguageLabel(item.language) }}</bdi></small></th>
@@ -3335,11 +3340,14 @@ async function toggleStar(item, event) {
             <td><a v-if="item.shared" :href="item.shelfUrl">{{ item.shelf }} · {{ item.shareOwner }}</a><bdi v-else-if="item.shelf" class="library-bidi-human" dir="auto">{{ item.shelf }}</bdi><span v-else :aria-label="t('library', 'Unknown')">—</span></td>
             <td class="library-catalogue-list-actions"><a class="button primary" :href="item.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(item, $event)">{{ t('library', 'Open') }}</a><button type="button" class="button secondary" @click="openDetailsDrawer(item, $event)">{{ t('library', 'Quick view') }}</button></td>
           </tr>
+          </template>
         </tbody>
       </table>
     </div>
     <div v-else-if="items.length > 0" class="library-cover-gallery" :class="coverGalleryClasses">
-      <article v-for="(item, index) in items" :key="item.id" class="library-cover-card" :class="{ 'library-cover-card--selected': isSelected(item.id), 'library-cover-card--open': sidebarOpen && Number(sidebarRequestedId) === Number(item.id) }">
+      <template v-for="(item, index) in items" :key="item.id">
+      <h3 v-if="item.seriesHeading" class="library-series-group-heading" dir="auto">{{ item.seriesHeading }}</h3>
+      <article class="library-cover-card" :class="{ 'library-cover-card--selected': isSelected(item.id), 'library-cover-card--open': sidebarOpen && Number(sidebarRequestedId) === Number(item.id) }">
         <label class="library-item-selection"><input type="checkbox" :checked="isSelected(item.id)" :aria-label="`${t('library', 'Select publication')}: ${item.title}`" @change="toggleItemSelection(item, $event.currentTarget.checked)"></label>
         <button type="button" class="library-cover-link library-cover-enlarge" aria-haspopup="dialog" :aria-label="t('library', 'Enlarge cover for {title}', { title: item.title })" @click="enlargeCover(item, $event)">
           <CatalogueCover :src="catalogueCoverUrl(item.coverUrl)" :priority="index === 0" />
@@ -3377,6 +3385,7 @@ async function toggleStar(item, event) {
           </div>
         </div>
       </article>
+      </template>
     </div>
 
     <p v-if="duplicateSuggestionsEnabled && (duplicateHintStatus === 'building' || Object.values(duplicateHints).some(entry => entry.status === 'partial'))" class="library-duplicate-page-status" role="status"><LabelHelp :text="t('library', 'Suggestions are incomplete while indexing or when candidate limits are reached.')">{{ t('library', 'Duplicate suggestions updating') }}</LabelHelp></p>
@@ -4069,6 +4078,7 @@ async function toggleStar(item, event) {
 .library-list-selection p { margin-bottom: 8px; }
 .library-list-selection-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .library-list-selection-actions .library-select-visible { margin: 0; }
+.library-series-group-heading { grid-column: 1 / -1; }
 .library-select-visible {
   align-items: center;
   display: inline-flex;

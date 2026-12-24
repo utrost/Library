@@ -50,7 +50,7 @@ try {
     await expect(page).toHaveURL(source)
     await expect(panel.locator('#author-search')).toHaveValue('Hein')
     await panel.locator('.author-directory-name').first().click()
-    await expect(panel.locator('.author-books').first()).toBeVisible()
+    await expect(panel.locator('#author-books .library-cover-gallery').first()).toBeVisible()
     await panel.getByRole('link', { name: 'All authors', exact: true }).click()
     await expect(panel.locator('#author-search')).toHaveValue('Hein')
     await panel.locator('#author-search').fill('')
