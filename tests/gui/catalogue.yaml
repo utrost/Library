@@ -344,7 +344,7 @@ scripts:
     command: npm run test:gui -- tests/gui/details/curation-alpha6.spec.ts
 
   replace-author:
-    description: 'Replace one author on selected or matching books, skip exceptions and undo.'
+    description: 'Assign one existing or newly created author to selected or matching books, skip exceptions and undo.'
     tags: [details, metadata, regression, mutation]
     file: tests/gui/details/replace-author.spec.ts
     command: npm run test:gui -- tests/gui/details/replace-author.spec.ts
