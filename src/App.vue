@@ -5760,7 +5760,6 @@ button.library-cover-enlarge:focus-visible {
 .library-classification-filter,
 .library-tag-filter,
 .library-subject-filter { display: grid; gap: 6px; position: relative; }
-.library-title-suggestions,
 .library-publication-suggestions,
 .library-publisher-suggestions,
 .library-year-suggestions,
@@ -5772,6 +5771,7 @@ button.library-cover-enlarge:focus-visible {
 .library-subject-filter-label a { text-decoration: underline; }
 .library-quick-subjects { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .75rem; }
 .library-quick-subjects a { text-decoration: underline; overflow-wrap: anywhere; }
+.library-title-suggestions,
 .library-subject-suggestions { background: var(--color-main-background); border: 1px solid var(--color-border); border-radius: var(--border-radius); box-shadow: 0 4px 12px var(--color-box-shadow); left: 0; list-style: none; margin: 0; max-height: min(18rem, 50vh); overflow-y: auto; padding: 4px; position: absolute; right: 0; top: 4.2rem; z-index: 20; }
 .library-title-suggestions { top: 100%; }
 .library-title-suggestions li { cursor: pointer; display: grid; padding: 6px; overflow-wrap: anywhere; }
