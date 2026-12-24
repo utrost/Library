@@ -847,6 +847,11 @@ class PageController extends Controller {
             if ($action==='list') $result=['runs'=>$service->recent($uid),'fields'=>\OCA\Library\WriteBack\EpubMetadataWriter::syncFields()];
             else {
                 if ($action==='syncEdits') $id=$service->syncManualEdits($uid,$this->catalogueFiltersFromRequest(),$selection['ids'] ?? null);
+                elseif ($action === 'previewDirectoryChange') {
+                    $field = (string)($selection['field'] ?? '');
+                    $books = \OCP\Server::get(\OCA\Library\Service\DirectoryChangeBooks::class)->revisions($uid, $field, $id);
+                    $id = $service->create($uid, [], ['fields'=>[$field], 'ids'=>array_keys($books)]);
+                }
                 elseif ($action === 'previewSubjectEdits') {
                     $ids = \OCP\Server::get(\OCA\Library\Service\CurationJobService::class)->appliedSubjectItems($uid, $id);
                     $id = $service->previewSubjectEdits($uid, $ids);

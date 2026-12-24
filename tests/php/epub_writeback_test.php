@@ -48,6 +48,16 @@ foreach (['cbz', 'cbr', 'rar'] as $extension) {
 verify($writer->proposed(array_replace($item,['authorSyncStatus'=>0,'canonicalAuthors'=>[['name'=>'Second fixture'],['name'=>'First fixture']]]))['authors']===['Second fixture','First fixture'],'canonical author order is preserved');
 require_once __DIR__.'/../../lib/WriteBack/ShelfBookFields.php';
 require_once __DIR__.'/../../lib/Service/ShelfFieldMerge.php';
+foreach (['2.0'=>'<meta name="calibre:series" content="Old"/>', '3.0'=>'<meta property="belongs-to-collection" id="cycle">Old</meta><meta property="collection-type" refines="#cycle">series</meta><meta property="group-position" refines="#cycle">2</meta>'] as $version => $metadata) {
+    $p = fixture($version, $metadata);
+    try {
+        $renamed = $item + ['series'=>'Old', 'canonicalSeries'=>[['name'=>'New series']]];
+        $review = $writer->prepare($p, $renamed, ['series']);
+        verify($review['before']['series'] === ['Old'] && $review['after']['series'] === ['New series'], "EPUB $version writes the assigned series");
+        $again = $writer->prepare($p, $renamed, ['series']);
+        verify($again['before'] === $again['after'], "EPUB $version series round trip");
+    } finally { unlink($p); }
+}
 $book=array_replace($item,['_managedShelf'=>true,'series'=>'North','seriesNumber'=>'3','subtitle'=>'Revised subtitle','genres'=>['Mystery','Travel']]);
 $p=fixture('3.0','<dc:title id="sub">Old subtitle</dc:title><meta property="title-type" refines="#sub">subtitle</meta><meta property="belongs-to-collection" id="cycle">North</meta><meta property="collection-type" refines="#cycle">series</meta><meta property="group-position" refines="#cycle">2</meta><meta name="ebooksorter:bibliography" content="{&quot;unknown&quot;:17}"/>');
 try {

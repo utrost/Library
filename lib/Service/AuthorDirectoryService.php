@@ -152,7 +152,7 @@ final class AuthorDirectoryService {
             $refile = null;
             if ($changedNames) {
                 $ids = array_map('intval', array_column($this->rows('SELECT item_id FROM *PREFIX*library_item_authors WHERE user_id=? AND author_id=? ORDER BY item_id', [$uid, $id]), 'item_id'));
-                if ($ids) $refile = ['ids'=>$ids, 'previous'=>array_values(array_unique([$old['display_name'], $old['sort_name']]))];
+                if ($ids) $refile = ['ids'=>$ids, 'reviewFiles'=>isset($changedNames['display_name']), 'previous'=>array_values(array_unique([$old['display_name'], $old['sort_name']]))];
             }
             $this->db->commit();
         } catch (\Throwable $e) {
