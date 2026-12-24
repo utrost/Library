@@ -12,7 +12,7 @@ final class AuthorDirectoryService {
         $r = $this->db->executeQuery($sql, $params);
         try { return $r->fetchAll(); } finally { $r->closeCursor(); }
     }
-    public function directory(string $uid, string $search = '', int $page = 1, bool $unused = false, string $sort = 'surname', bool $previews = false): array {
+    public function directory(string $uid, string $search = '', int $page = 1, bool $unused = false, string $sort = 'surname', bool $previews = false, bool $linkedOnly = false): array {
         if (mb_strlen($search) > 255 || $page < 1 || $page > 100000) throw new \InvalidArgumentException('page_or_search');
         $order = match ($sort) {
             'name' => 'a.display_name,a.id',
@@ -27,8 +27,14 @@ final class AuthorDirectoryService {
             $query = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower(trim($search))) . '%';
             array_push($params, $query, $query);
         }
-        if ($unused) $where .= ' AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_item_authors l WHERE l.user_id=a.user_id AND l.author_id=a.id)';
-        $rows = $this->rows('SELECT a.id,a.display_name,a.sort_name,a.revision,(SELECT COUNT(DISTINCT l.item_id) FROM *PREFIX*library_item_authors l INNER JOIN *PREFIX*library_items i ON i.id=l.item_id AND i.user_id=l.user_id AND i.marked_for_deletion_at IS NULL INNER JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id AND f.scan_status<>? WHERE l.user_id=a.user_id AND l.author_id=a.id) AS book_count FROM *PREFIX*library_authors a WHERE ' . $where . ' ORDER BY ' . $order . ' LIMIT 51 OFFSET ' . (($page - 1) * 50), ['missing', ...$params]);
+        $visibleBooks = 'FROM *PREFIX*library_item_authors l INNER JOIN *PREFIX*library_items i ON i.id=l.item_id AND i.user_id=l.user_id AND i.marked_for_deletion_at IS NULL INNER JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id AND f.scan_status<>? WHERE l.user_id=a.user_id AND l.author_id=a.id';
+        if ($unused) {
+            $where .= ' AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_item_authors l WHERE l.user_id=a.user_id AND l.author_id=a.id)';
+        } elseif ($linkedOnly) {
+            $where .= ' AND EXISTS (SELECT 1 ' . $visibleBooks . ')';
+            $params[] = 'missing';
+        }
+        $rows = $this->rows('SELECT a.id,a.display_name,a.sort_name,a.revision,(SELECT COUNT(DISTINCT l.item_id) ' . $visibleBooks . ') AS book_count FROM *PREFIX*library_authors a WHERE ' . $where . ' ORDER BY ' . $order . ' LIMIT 51 OFFSET ' . (($page - 1) * 50), ['missing', ...$params]);
         $authors = array_slice($rows, 0, 50);
         if ($previews) {
             $books = (new DirectoryPreviewService($this->db))->books($uid, array_column($authors, 'id'), 'author');
