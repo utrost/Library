@@ -91,34 +91,38 @@ def append_revision(stream, reader, doc, info_values):
     stream.write(suffix.getbuffer())
     stream.flush()
 
-def update_classifications(doc, descriptions, values, genres=False):
+CLASSIFICATION_KEYS = {"DDC": "dewey_decimal_class", "LCC": "lc_classifications"}
+
+
+def update_classifications(doc, descriptions, values, genres=False, scheme=None):
     prop = find_property(descriptions, SORTER, "bibliography")
     if prop is not None and elements(prop):
         raise ValueError("complex_metadata")
     data = json.loads(text(prop)) if prop is not None else {}
     if not isinstance(data, dict):
         raise ValueError("complex_metadata")
-    keys = {"DDC": "dewey_decimal_class", "LCC": "lc_classifications"}
-    desired = {key: [] for key in keys}
-    before = []
-    if genres:
-        old = data.get("genre", [])
-        if not isinstance(old, list) or not all(isinstance(v, str) for v in old):
-            raise ValueError("complex_metadata")
-        before = sorted(old)
-        data["genre"] = sorted(values)
-    for value in ([] if genres else values):
-        scheme, sep, code = value.partition(":")
-        if not sep or scheme not in keys or not code.strip():
-            raise ValueError("complex_metadata")
-        desired[scheme].append(code.strip())
-    for scheme, key in ([] if genres else keys.items()):
+    if genres or scheme is not None:
+        key = "genre" if genres else CLASSIFICATION_KEYS[scheme]
         old = data.get(key, [])
         if not isinstance(old, list) or not all(isinstance(v, str) for v in old):
             raise ValueError("complex_metadata")
-        before.extend(f"{scheme}: {v}" for v in old)
-        if old != desired[scheme]:
-            data[key] = desired[scheme]
+        before = sorted(old)
+        data[key] = sorted(values)
+    else:
+        desired = {key: [] for key in CLASSIFICATION_KEYS}
+        for value in values:
+            label, sep, code = value.partition(":")
+            if not sep or label not in desired or not code.strip():
+                raise ValueError("complex_metadata")
+            desired[label].append(code.strip())
+        before = []
+        for label, key in CLASSIFICATION_KEYS.items():
+            old = data.get(key, [])
+            if not isinstance(old, list) or not all(isinstance(v, str) for v in old):
+                raise ValueError("complex_metadata")
+            before.extend(f"{label}: {v}" for v in old)
+            if old != desired[label]:
+                data[key] = desired[label]
     if sorted(before) != sorted(values):
         if prop is None:
             prop = child(descriptions[0], SORTER, "ebooksorter:bibliography")
@@ -138,7 +142,7 @@ def review(path, fields, inspect=False, subject_delta=None, subject_policy=None)
         if reader.is_encrypted or any(k in reader.root_object for k in ("/Perms","/AcroForm","/DSS")):
             raise ValueError("protected_pdf")
         doc = packet(reader.root_object)
-        standard = {k:v for k,v in fields.items() if k not in EXTRA and k not in ("classifications","genres")}
+        standard = {k:v for k,v in fields.items() if k not in EXTRA and k not in CLASSIFICATION_KEYS and k not in ("classifications","genres")}
         before, after = update(doc, {"values":standard, "catalogue":True, "subjectDelta":subject_delta, "subjectPolicy":subject_policy})
         info = reader.metadata or {}
         info_values = {}
@@ -154,6 +158,9 @@ def review(path, fields, inspect=False, subject_delta=None, subject_policy=None)
         descriptions = elements(doc.getElementsByTagNameNS(RDF,"RDF")[0],RDF,"Description")
         if "classifications" in fields:
             before["classifications"], after["classifications"] = update_classifications(doc, descriptions, fields["classifications"])
+        for scheme in CLASSIFICATION_KEYS:
+            if scheme in fields:
+                before[scheme], after[scheme] = update_classifications(doc, descriptions, fields[scheme], scheme=scheme)
         if "genres" in fields:
             before["genres"], after["genres"] = update_classifications(doc, descriptions, fields["genres"], True)
         for key, (ns, name) in EXTRA.items():

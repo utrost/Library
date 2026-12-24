@@ -883,7 +883,7 @@ For a reviewed format conversion on an owned CBR, open **Book details → More a
 
 ## Merge duplicate author names or separate different people
 
-1. Open the source author and choose **More actions → Merge or reassign**.
+1. Open the source author and choose **Merge or reassign**.
 2. Leave books unselected to merge the whole author. To move only particular credits, select those books. Selection is limited to the displayed page and resets on pagination.
 3. Type at least three letters into **Destination author**. Suggestions appear automatically; click a name or use the arrow keys and Enter. When no eligible author matches, choose **Create new author** to create and select one explicitly. Search failures never offer creation. Changing the text clears the previous selection and review.
 4. For a whole-author merge, check the destination and book count, then choose **Apply**. For individual books, choose **Review change**, check the titles and original credits, then choose **Confirm author change**. Creating an author alone does not move books. Cancel leaves any newly created unused author available for later use.
@@ -893,6 +893,10 @@ The destination retains its preferred name. A merge retires the source identity 
 **Recent changes** shows the latest 20 operations across your account and offers **Undo**. Undo restores affected relationships only if those books/assignments still match the recorded state. It preserves later imports and unrelated books. A changed or deleted affected book causes a conflict instead of overwriting newer work. Changes are transactional, account-private and protected against stale previews.
 
 Interactive operations are limited to 500 books and an 8 MiB undo payload. A whole-author merge with 501–5,000 linked books runs as a durable queued task; check its status in the author workflow. Larger operations need separate planning. Operation history is retained until account deletion; there is no automatic expiry in this alpha.
+
+### Remove an unused author
+
+To remove a profile, open **All authors**, turn on **Unused authors**, and choose **Remove unused author**. This only removes the author profile. Library protects profiles with book links, merge redirects, or active undo records.
 
 ### Author profiles: photo, biography and books
 
@@ -982,7 +986,7 @@ Use **Restore original files** on the run to restore verified source bytes, incl
 
 In personal **Settings → Library → Metadata and covers**, enable **Also write my edits to supported book files** and save the preference. It starts off. Both the catalogue sidebar and full details editor save your corrections immediately. When this preference is on, saving also queues eligible changed fields. Check **File write status** on the book or **Write metadata to files** in Background jobs.
 
-For an earlier correction, open **Full details → Sync this book**. In **All publications**, turn on **Manually edited** to find corrected books. Combine it with a title search, shelf or format, then choose **Sync selected books** or **Sync all matching books**. Each book contributes its own edited fields. The matching selection includes all result pages and freezes when you start the run. Books stay searchable after a successful sync.
+For an earlier correction, open **Full details → Sync this book**. In **All publications**, turn on **Manually edited** to find corrected books. Combine it with a title search, shelf or format, then choose **Sync selected books** or **Sync all matching books**. Each book contributes its own edited fields. For EPUBs, PDFs and their paired OPF sidecars, edit history identifies whether Library should sync Library of Congress Classification (LCC), Dewey Decimal Classification (DDC), or both. If the scheme history is missing, choose the fields to compare. Replacing or clearing an existing classification requires review. The matching selection includes all result pages and freezes when you start the run. Books stay searchable after a successful sync.
 
 Library skips matching values, fills empty fields, and asks for review before replacing conflicting file values or deleting metadata. If Library only has a record that the book was edited, choose the fields to compare in the run. Open the run to review the individual files or see why a file could not be written.
 

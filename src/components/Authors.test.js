@@ -17,6 +17,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); window.history.repl
 async function open() {
   const wrapper = mount(Authors, { props: { catalogueUrl: '/apps/library/', requestToken: 'token' }, global: { stubs: { AuthorConflicts: true, CatalogueCover: true, LabelHelp: true } } })
   await flushPromises()
+  expect(wrapper.get('.author-actions').findAll('button').map(action => action.text())).toEqual(['Edit author', 'Merge or reassign'])
   await button(wrapper, 'Merge or reassign').trigger('click')
   return wrapper
 }
