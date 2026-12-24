@@ -1,5 +1,9 @@
 {
     "translations": {
+        "Replace author…": "استبدال مؤلف…",
+        "Replace author": "استبدال مؤلف",
+        "Author to replace": "المؤلف المراد استبداله",
+        "Replacement author": "المؤلف البديل",
         "Suspicious author names": "أسماء مؤلفين تستحق المراجعة",
         "The imported sort name shares no full words with the preferred name.": "لا توجد كلمات كاملة مشتركة بين اسم الفرز المستورد والاسم المفضّل.",
         "The imported sort name files this author under a parenthetical qualifier.": "يضع اسم الفرز المستورد هذا المؤلف تحت عبارة بين قوسين.",
