@@ -141,6 +141,7 @@ onBeforeUnmount(()=>{ reader?.abort(); mutation?.abort(); auditController?.abort
 <template>
 <main class="quality-dashboard">
   <h2>{{ t('library','Metadata quality') }}</h2>
+  <a :href="catalogueUrl+'?quality=1&authorReview=1'">{{ t('library','Suspicious author names') }}</a>
   <form class="quality-scope" @submit.prevent="applyScope">
     <fieldset :disabled="saving || audit"><legend>{{ t('library','Scope') }}</legend>
       <label>{{ t('library','Shelf') }}<select v-model="draft.root"><option value="0">{{ t('library','All shelves') }}</option><option v-for="r in overview?.roots || []" :key="r.id" :value="String(r.id)">{{ r.label }}</option></select></label>
