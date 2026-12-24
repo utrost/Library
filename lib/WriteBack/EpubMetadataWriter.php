@@ -14,7 +14,7 @@ final class EpubMetadataWriter {
     public const FIELDS=['title','authors','publisher','language','publicationDate','description','subjects','identifiers'];
     public const PERIODICAL = ['publication'=>'prism:publicationName','printedIssue'=>'prism:number','coverDateLabel'=>'library:coverDateLabel','coverDateEnd'=>'library:coverDateEnd','seriesNumber'=>'library:collectionPosition'];
     public const DC_NAMES = ['authors'=>'creator','publicationDate'=>'date','subjects'=>'subject','identifiers'=>'identifier'];
-    public static function syncFields(): array { return [...self::FIELDS,...array_keys(self::PERIODICAL)]; }
+    public static function syncFields(): array { return [...self::FIELDS,'series',...array_keys(self::PERIODICAL)]; }
 
     private function xml(string $content): DOMDocument {
         if (strlen($content)>2097152 || stripos($content,'<!DOCTYPE')!==false || stripos($content,'<!ENTITY')!==false) throw new \DomainException('unsupported_epub');
@@ -63,6 +63,8 @@ final class EpubMetadataWriter {
                 break;
             }
         }
+        $series = trim((string)($item['canonicalSeries'][0]['name'] ?? $item['series'] ?? ''));
+        $periodical['series'] = $series === '' ? [] : [$series];
         if (!empty($item['_managedShelf'])) {
             foreach (['series','subtitle','genres'] as $field) $periodical[$field]=\OCA\Library\Service\ShelfFieldMerge::values($field,$item[$field] ?? null);
         }
@@ -80,7 +82,7 @@ final class EpubMetadataWriter {
         $proposed=$portable['values'] ?? $this->proposed($item);$before=[];$after=[];
             $names=self::DC_NAMES;
             foreach ($fields as $field) {
-                if (!empty($item['_managedShelf']) && in_array($field,['series','seriesNumber','subtitle','genres'],true)) {
+                if ($field === 'series' || (!empty($item['_managedShelf']) && in_array($field,['seriesNumber','subtitle','genres'],true))) {
                     [$before[$field],$after[$field]]=ShelfBookFields::edit($doc,$xp,$metadata,$field,$proposed[$field]);
                     continue;
                 }
@@ -276,7 +278,7 @@ final class EpubMetadataWriter {
                 if ($field === 'inheritedSubjects') {
                     $marker = $xp2->query('/opf:package/opf:metadata/opf:meta[@name="library:inheritedSubjects" or @property="library:inheritedSubjects"]')->item(0);
                     $actual = $marker ? InheritedSubjects::decode($marker->hasAttribute('name') ? $marker->getAttribute('content') : $marker->textContent) : [];
-                } elseif (!empty($item['_managedShelf']) && in_array($field,['series','seriesNumber','subtitle','genres'],true)) {
+                } elseif ($field === 'series' || (!empty($item['_managedShelf']) && in_array($field,['seriesNumber','subtitle','genres'],true))) {
                     [$actual]=ShelfBookFields::edit($doc2,$xp2,$xp2->query('/opf:package/opf:metadata')->item(0),$field,$values);
                 } elseif (isset(self::PERIODICAL[$field])) {
                     $name=self::PERIODICAL[$field];

@@ -1,6 +1,10 @@
 OC.L10N.register(
     "library",
     {
+        "Could not prepare file comparison.": "Dateivergleich konnte nicht vorbereitet werden.",
+        "Review author changes in files": "Autorenänderungen in Dateien prüfen",
+        "Review series changes in files": "Reihenänderungen in Dateien prüfen",
+        "Series name": "Reihenname",
         "Replace all authors…": "Alle Autoren ersetzen…",
         "Replace all authors": "Alle Autoren ersetzen",
         "Replace author": "Autor ersetzen",

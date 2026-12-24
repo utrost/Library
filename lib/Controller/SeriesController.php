@@ -28,8 +28,8 @@ final class SeriesController extends Controller {
     public function show(int $seriesId): JSONResponse { return $this->respond(fn($uid) => $this->series->show($uid, $seriesId, $this->integer('page', 1), $this->text('search'), $this->text('sort') ?: 'part')); }
     #[NoAdminRequired]
     public function update(int $seriesId): JSONResponse { return $this->respond(function ($uid) use ($seriesId) {
-        $this->series->update($uid, $seriesId, $this->integer('revision'), $this->text('name'), $this->text('description'));
-        return $this->series->show($uid, $seriesId);
+        $selection = $this->series->update($uid, $seriesId, $this->integer('revision'), $this->text('name'), $this->text('description'));
+        return $this->series->show($uid, $seriesId) + ['changeSelection'=>$selection];
     }); }
     #[NoAdminRequired]
     public function removeUnused(int $seriesId): JSONResponse { return $this->respond(function ($uid) use ($seriesId) {
