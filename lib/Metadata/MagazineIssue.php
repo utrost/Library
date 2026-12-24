@@ -27,6 +27,14 @@ final class MagazineIssue {
         return (int)$m[1] > 0 && checkdate((int)($m[2] ?? 1), (int)($m[3] ?? 1), (int)$m[1]);
     }
 
+    public static function pathSuggestions(string $path, ?array $literal = null): array {
+        $comic = ComicIssuePath::values($path);
+        if ($comic) return $comic;
+        if (!preg_match('~\.(?:pdf|cbr|cbz)$~iD', $path)) return [];
+        $literal ??= self::read($path);
+        return $literal['ambiguous'] === '' ? $literal['values'] : [];
+    }
+
     /** More than one distinct date within a component requires individual review. */
     public static function read(string $path, string $convention = ''): array {
         $parts = explode('/', trim($path, '/'));

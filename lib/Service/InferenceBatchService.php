@@ -142,13 +142,21 @@ final class InferenceBatchService {
     private function validateMixedProposal(int $id, array $changes, array $snapshot, array $context): void {
         $key = $context['assignments'][(string)$id] ?? null;
         $definition = is_string($key) ? ($context['definitions'][$key] ?? null) : null;
-        if (!is_array($definition) || !in_array($definition['mode'] ?? null, ['guided', 'pattern'], true)) throw new \InvalidArgumentException('invalid_proposals');
+        if (!is_array($definition) || !in_array($definition['mode'] ?? null, ['guided', 'pattern', 'issue'], true)) throw new \InvalidArgumentException('invalid_proposals');
         if ($definition['mode'] === 'guided' && !GuidedRuleValidator::valid($definition['rule'] ?? null)) throw new \InvalidArgumentException('invalid_proposals');
         if ($definition['mode'] === 'pattern' && (!is_string($definition['pattern'] ?? null) || strlen($definition['pattern']) > 1000)) throw new \InvalidArgumentException('invalid_proposals');
         if ($definition['mode'] === 'pattern' && !is_bool($definition['replaceUnderscores'] ?? false)) throw new \InvalidArgumentException('invalid_proposals');
         $file = $snapshot['file'];
         $prefix = rtrim($file['rootPath'], '/') . '/' . ($context['folder'] !== '' ? $context['folder'] . '/' : '');
         if ($file['rootId'] !== $context['rootId'] || !str_starts_with($file['path'], $prefix)) throw new \DomainException('stale_preview');
+        $shelfPath = substr($file['path'], strlen(rtrim($file['rootPath'], '/')) + 1);
+        if ($definition['mode'] === 'issue') {
+            $expected = \OCA\Library\Metadata\MagazineIssue::pathSuggestions($shelfPath);
+            foreach ($changes as $field => $value) {
+                if (($expected[$field] ?? null) !== $value) throw new \DomainException('stale_preview');
+            }
+            return;
+        }
         $state = $snapshot['state'];
         $current = [
             'title' => $state['title'], 'subtitle' => $state['subtitle'], 'author' => $state['creators'],
@@ -159,7 +167,8 @@ final class InferenceBatchService {
             'subject' => implode('; ', json_decode($state['subjects_json'] ?: '[]', true) ?: []),
             'isbn' => implode('; ', array_column(array_values(array_filter(json_decode($state['identifiers_json'] ?: '[]', true) ?: [], static fn(array $row): bool => $row['scheme'] === 'isbn')), 'displayValue')),
         ];
-        $result = InferenceParser::run(substr($file['path'], strlen($prefix)), $definition, $current);
+        $path = ($definition['shelfRelative'] ?? false) === true ? $shelfPath : substr($file['path'], strlen($prefix));
+        $result = InferenceParser::run($path, $definition, $current);
         if (!in_array($result['status'], ['ready', 'conflict'], true)) throw new \DomainException('stale_preview');
         $expected = [];
         foreach ($result['changes'] as $change) {

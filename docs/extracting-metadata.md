@@ -2,7 +2,12 @@
 
 Library can preview metadata suggested by your folder and filename conventions. Open **Extract metadata** in the left menu.
 
-**0.3 development workflow:** load up to 40 indexed files per page, choose a pattern per file or for all complete matches, then review each file or a selected batch. You can still teach and save rules, assign folder rules and analyse a whole indexed folder in the background. Source documents are never renamed, moved or rewritten; no OPF/JSON sidecars or scans are started. Saving a rule or pattern does not apply it to books. Check the installed version before following this workflow on a developer instance.
+## Review a folder
+
+1. Under **Choose a folder**, select the shelf and open the folder you want. Its indexed files load automatically, up to 40 per page. **Folder options** lets you search subfolder names, change the sort order, or exclude subfolders.
+2. Under **Review suggestions**, read the proposed fields beside each filename. For example, `english_science_fiction/First Light by Ada Quill (2020).epub` can supply the title, author, year, language and genre. For numbered comics, `DC/2005 Jack Cross/Jack Cross 03 (2005-11).cbr` can supply the series, printed issue **03**, cover date **2005-11**, and publisher **DC**. Detected conventions can use folders above the open folder within the same shelf.
+3. Choose **Select empty fields**, or tick individual fields. Replacements show the current value and need individual selection. **Review selected changes** opens the batch. Check it, then choose **Apply reviewed changes**. The batch receipt includes **Undo this batch**.
+4. If a suggestion looks wrong or a file needs a pattern, choose **Change patterns** or the row’s **Choose a pattern** button. You can try another definition on one file or assign a definition to matching files. **Configure patterns** lets you teach a new rule. From its live preview, **Review matching files** brings the matches back into the same field review.
 
 ## Magazine issues and cover dates
 
@@ -14,10 +19,10 @@ To apply a convention across a filtered catalogue or reuse it for later imports,
 
 Search by printed issue, month name or ISO month. Publication contents show the reviewed issue wording in date order. Publication pages use cached covers or manual cover images. Opening individual details uses the normal on-demand cover path.
 
-## Quick start
+## Manual pattern selection
 
 1. Choose a **Shelf**, then choose a subfolder or remain at the shelf root. **Parent folder** moves up one level. Choose whether to include subfolders and sort by name, oldest/newest file modification date, or file type. Sorting happens before paging. **Load sample** shows up to 40 already-indexed, accessible files per page. File dates are from Nextcloud Files, not Library's last metadata edit.
-2. In **Assign patterns and review files**, inspect the suggested pattern for each file. A suggested pattern means that the path structure parses; check the proposed values before selecting them. Use the pattern picker in a row to change just that file.
+2. Under **Review suggestions**, open **Change patterns** and inspect the suggested pattern for each file. A suggested pattern means that the path structure parses; check the proposed values before selecting them. Use the pattern picker in a row to change just that file.
 3. To handle a group, choose **Pattern for matching files**, then **Assign to matching files**. Only files whose entire relative path matches and whose captured values validate receive that pattern. Files whose patterns you already chose individually keep those choices. The table switches to **Matching files**; change **Show files** to see everything again. Empty fields from the matching files are selected; replacements remain unchecked.
 4. Tick or untick fields in the rows. **Apply now** on a row sends only that file's checked fields through the server review. Empty fields apply immediately after that review; replacements show Before/After and require **Apply reviewed changes**. For several files, select fields and use the contextual **Review selected changes** control. Other row selections remain available.
 5. Open **Recent metadata batches** after reloading to inspect a saved review or undo an applied batch.

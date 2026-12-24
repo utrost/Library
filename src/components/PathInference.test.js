@@ -39,3 +39,31 @@ it('resets the worklist when navigating to another sample page', async () => {
   finish(response({ ...sample, page: 2 })); await flushPromises()
   expect(wrapper.findComponent({ name: 'InferenceWorklist' }).exists()).toBe(true)
 })
+
+it('reviews books and comics together without opening a pattern editor', async () => {
+  window.history.replaceState({}, '', '/?infer=1&rootId=7')
+  const comic = { id: 1, revision: 'r', path: 'DC/2005 Jack Cross/Jack Cross 03 (2005-11).cbr', current: { publisher: 'DC Comics' }, issueValues: { series: 'Jack Cross', publisher: 'DC', printedIssue: '03', publicationDate: '2005-11' } }
+  const book = { id: 2, revision: 'b', path: 'english_science_fiction/First Light by Ada Quill (2020).epub', current: { title: 'First Light' } }
+  const request = vi.fn().mockResolvedValueOnce(response({ ...sample, items: [comic, book] }))
+    .mockResolvedValue(response({ batches: [], patterns: [] }))
+  vi.stubGlobal('fetch', request)
+  const wrapper = mount(PathInference, { global: { stubs: { InferenceAnalysis: true, InferencePatterns: true, InferenceSuggestions: true, InferencePart: true } } })
+  await flushPromises()
+  const review = wrapper.getComponent({ name: 'InferenceApply' })
+  expect(review.get('tbody').text()).toContain('2005-11')
+  expect(review.get('tbody').text()).toContain('Ada Quill')
+  expect(wrapper.find('.library-inference-worklist-toolbar').exists()).toBe(false)
+  await review.findAll('button').find(button => button.text() === 'Select empty fields').trigger('click')
+  expect(review.get('input[aria-label^="Publisher:"]').element.checked).toBe(false)
+  request.mockResolvedValueOnce(response({ id: 'batch', status: 'prepared', entries: [], expiresAt: 1 }))
+  await review.findAll('button').find(button => button.text().startsWith('Review selected changes')).trigger('click')
+  await flushPromises()
+  const post = request.mock.calls.find(([, options]) => options?.method === 'POST')
+  const payload = JSON.parse(post[1].body)
+  expect(payload.proposals).toEqual([
+    { id: 1, revision: 'r', changes: { series: 'Jack Cross', printedIssue: '03', publicationDate: '2005-11' } },
+    { id: 2, revision: 'b', changes: { author: ['Ada Quill'], language: 'en', genre: 'science fiction', year: '2020' } },
+  ])
+  expect(JSON.parse(payload.context).mode).toBe('mixed')
+  expect(review.text()).toContain('Apply reviewed changes')
+})

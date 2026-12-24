@@ -1,7 +1,16 @@
 <?php
 declare(strict_types=1);
 require __DIR__.'/../../lib/Metadata/MagazineIssue.php';
+require __DIR__.'/../../lib/Metadata/ComicIssuePath.php';
 use OCA\Library\Metadata\MagazineIssue;
+use OCA\Library\Metadata\ComicIssuePath;
+foreach (['01 (2005) (Resin-DCP)' => '2005', '02 (2005) (Resin-DCP)' => '2005', '03 (2005-11)' => '2005-11', '04 (2006) (Oroboros-DCP)' => '2006'] as $label => $date) {
+    $values = ComicIssuePath::values('DC/2005 Jack Cross/Jack Cross '.$label.'.cbr');
+    if ($values !== ['series'=>'Jack Cross', 'printedIssue'=>substr($label, 0, 2), 'publicationDate'=>$date, 'publisher'=>'DC']) throw new RuntimeException($label);
+}
+foreach (['Jack Cross 01 (2005).pdf', 'Jack Cross (2005).cbz', 'Jack Cross 01 (2005-13).cbr', 'Jack Cross 01 (2005) (2006).cbr'] as $path) {
+    if (ComicIssuePath::values($path)) throw new RuntimeException($path);
+}
 foreach ([
     ['Run/Journal July 2008.pdf','', ['publicationDate'=>'2008-07','coverDateLabel'=>'July 2008']],
     ['Run/Journal No. 064 – März–April 2017.pdf','', ['printedIssue'=>'No. 064','publicationDate'=>'2017-03','coverDateLabel'=>'März–April 2017','coverDateEnd'=>'2017-04']],
