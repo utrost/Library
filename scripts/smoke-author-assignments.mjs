@@ -32,7 +32,6 @@ try {
     const panel = page.locator('.library-authors')
     await expect(panel.locator('#author-books .library-cover-card')).toHaveCount(2)
     for (const mode of ['reassign', 'merge']) {
-      await panel.locator('.author-actions summary').click()
       await panel.getByRole('button', { name: 'Merge or reassign', exact: true }).click()
       if (mode === 'reassign') await panel.locator('.author-books input[type=checkbox]').last().check()
       await panel.locator('#target-search').fill('Doe,')
@@ -64,7 +63,6 @@ try {
       await panel.locator('.author-history summary').click()
     }
     // An empty search offers explicit creation; no books move before confirmation.
-    await panel.locator('.author-actions summary').click()
     await panel.getByRole('button', { name: 'Merge or reassign', exact: true }).click()
     await panel.locator('.author-books input[type=checkbox]').last().check()
     await panel.locator('#target-search').fill(`New destination ${engine}`)
@@ -88,7 +86,6 @@ try {
     await expect(panel.locator('#author-books .library-cover-card')).toHaveCount(2)
     await panel.locator('.author-history summary').click()
     await page.setViewportSize({ width: 390, height: 844 })
-    await panel.locator('.author-actions summary').click()
     await panel.getByRole('button', { name: 'Merge or reassign', exact: true }).click()
     await page.screenshot({ path: `${out}/${engine}-assignment-mobile.png`, animations: 'disabled' })
     assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'mobile panel fits')

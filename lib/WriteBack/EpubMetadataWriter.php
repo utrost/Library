@@ -16,6 +16,19 @@ final class EpubMetadataWriter {
     public const DC_NAMES = ['authors'=>'creator','publicationDate'=>'date','subjects'=>'subject','identifiers'=>'identifier'];
     public static function syncFields(): array { return [...self::FIELDS,'series',...array_keys(self::PERIODICAL)]; }
 
+    public const CLASSIFICATION_KEYS = ['DDC'=>'dewey_decimal_class','LCC'=>'lc_classifications'];
+
+    public static function editedSyncFields(): array { return [...self::syncFields(), ...array_keys(self::CLASSIFICATION_KEYS)]; }
+
+    public static function classificationValues(array $labels): array {
+        $values = array_fill_keys(array_keys(self::CLASSIFICATION_KEYS), []);
+        foreach ($labels as $label) {
+            if (is_string($label) && preg_match('/^(DDC|LCC):\s*(\S.*)$/uD', $label, $m)) $values[$m[1]][] = trim($m[2]);
+        }
+        foreach (array_keys($values) as $scheme) sort($values[$scheme], SORT_STRING);
+        return $values;
+    }
+
     private function xml(string $content): DOMDocument {
         if (strlen($content)>2097152 || stripos($content,'<!DOCTYPE')!==false || stripos($content,'<!ENTITY')!==false) throw new \DomainException('unsupported_epub');
         $doc=new DOMDocument();$old=libxml_use_internal_errors(true);
@@ -68,7 +81,7 @@ final class EpubMetadataWriter {
         if (!empty($item['_managedShelf'])) {
             foreach (['series','subtitle','genres'] as $field) $periodical[$field]=\OCA\Library\Service\ShelfFieldMerge::values($field,$item[$field] ?? null);
         }
-        return $periodical + ['classifications'=>$item['classifications'] ?? [],'title'=>[(string)$item['title']],
+        return $periodical + self::classificationValues($item['classifications'] ?? []) + ['classifications'=>$item['classifications'] ?? [],'title'=>[(string)$item['title']],
             // A reviewed empty assignment means remove creators; do not resurrect imported names.
             'authors'=>in_array($item['authorSyncStatus'] ?? null,[0,2],true) ? array_column($item['canonicalAuthors'] ?? [],'name') : ($item['authors'] ?? []),
             'publisher'=>array_values(array_filter([(string)($item['publisher'] ?? '')])),
@@ -86,8 +99,8 @@ final class EpubMetadataWriter {
                     [$before[$field],$after[$field]]=ShelfBookFields::edit($doc,$xp,$metadata,$field,$proposed[$field]);
                     continue;
                 }
-                if ($field === 'classifications') {
-                    [$before[$field],$after[$field]] = $this->classifications($doc,$xp,$metadata,$proposed[$field]);
+                if ($field === 'classifications' || isset(self::CLASSIFICATION_KEYS[$field])) {
+                    [$before[$field],$after[$field]] = $this->classifications($doc,$xp,$metadata,$proposed[$field],$field);
                     continue;
                 }
                 if (isset(self::PERIODICAL[$field])) {
@@ -177,24 +190,29 @@ final class EpubMetadataWriter {
     }
 
     /** Update only the two representable schemes. Preserve other bibliography keys and contributor data. */
-    private function classifications(DOMDocument $doc, DOMXPath $xp, DOMElement $metadata, array $values): array {
+    private function classifications(DOMDocument $doc, DOMXPath $xp, DOMElement $metadata, array $values, string $field): array {
         $nodes=$xp->query('/opf:package/opf:metadata/opf:meta[@name="ebooksorter:bibliography" or @property="ebooksorter:bibliography"]');
         if ($nodes->length>1) throw new ComplexMetadataException('classifications');
         $node=$nodes->item(0);
         $raw=$node===null ? '{}' : ($node->hasAttribute('name') ? $node->getAttribute('content') : $node->textContent);
         $data=json_decode($raw);
         if (!is_object($data)) throw new ComplexMetadataException('classifications');
-        $keys=['DDC'=>'dewey_decimal_class','LCC'=>'lc_classifications'];
+        $scoped=isset(self::CLASSIFICATION_KEYS[$field]);
+        $keys=$scoped ? [$field=>self::CLASSIFICATION_KEYS[$field]] : self::CLASSIFICATION_KEYS;
         $grouped=['DDC'=>[],'LCC'=>[]];
-        foreach ($values as $value) {
-            if (!preg_match('/^(DDC|LCC):\s*(.+)$/uD',$value,$m)) throw new ComplexMetadataException('classifications');
-            $grouped[$m[1]][]=$m[2];
+        if ($scoped) {
+            $grouped[$field]=$values;
+        } else {
+            foreach ($values as $value) {
+                if (!preg_match('/^(DDC|LCC):\s*(.+)$/uD',$value,$m)) throw new ComplexMetadataException('classifications');
+                $grouped[$m[1]][]=$m[2];
+            }
         }
         $before=[];
         foreach ($keys as $scheme=>$key) {
             $old=property_exists($data,$key) ? $data->$key : [];
             if (!is_array($old) || count(array_filter($old,'is_string'))!==count($old)) throw new ComplexMetadataException('classifications');
-            foreach ($old as $code) $before[]=$scheme.': '.$code;
+            foreach ($old as $code) $before[]=$scoped ? $code : $scheme.': '.$code;
             if ($old!==$grouped[$scheme]) $data->$key=$grouped[$scheme];
         }
         sort($before,SORT_STRING); sort($values,SORT_STRING);
@@ -210,8 +228,8 @@ final class EpubMetadataWriter {
         return [$before,$values];
     }
 
-    public function prepareSidecar(string $path,array $item,array $fields): array {
-        if (filesize($path)>2097152 || array_diff($fields,[...self::syncFields(),'classifications',...(!empty($item['_managedShelf']) ? ['series','subtitle','genres'] : [])])) throw new \DomainException('unsupported_opf');
+    public function prepareSidecar(string $path,array $item,array $fields,bool $inspect=false): array {
+        if (filesize($path)>2097152 || array_diff($fields,[...self::editedSyncFields(),'classifications',...(!empty($item['_managedShelf']) ? ['series','subtitle','genres'] : [])])) throw new \DomainException('unsupported_opf');
         $doc=$this->xml(file_get_contents($path));
         if ($doc->getElementsByTagNameNS('http://www.w3.org/2000/09/xmldsig#','Signature')->length ||
             $doc->getElementsByTagNameNS('http://www.w3.org/2001/04/xmlenc#','EncryptedData')->length) throw new \DomainException('protected_opf');
@@ -219,7 +237,7 @@ final class EpubMetadataWriter {
         $nodes=$xp->query('/opf:package/opf:metadata');
         if ($nodes->length!==1) throw new \DomainException('unsupported_opf');
         [$before,$after]=$this->edit($doc,$xp,$nodes->item(0),$item,$fields,null);
-        if ($before!==$after) {
+        if (!$inspect && $before!==$after) {
             $bytes=$doc->saveXML();
             if (!is_string($bytes) || strlen($bytes)>2097152 || file_put_contents($path,$bytes)!==strlen($bytes)) throw new \RuntimeException('staging_failed');
             $again=$this->xml(file_get_contents($path));
@@ -235,11 +253,15 @@ final class EpubMetadataWriter {
         return ['entry'=>'OPF sidecar','before'=>$before,'after'=>$after,'modified'=>$before!==$after];
     }
 
-    public function prepare(string $path,array $item,array $fields,?array $portable=null): array {
-        if (!array_is_list($fields) || (!$fields && !$portable) || array_diff($fields,[...self::syncFields(),'classifications',...(!empty($item['_managedShelf']) ? ['series','subtitle','genres'] : [])]) || count($fields)!==count(array_unique($fields))) throw new \InvalidArgumentException('fields');
-        $zip=new ZipArchive();if ($zip->open($path)!==true) throw new \DomainException('unsupported_epub');
+    public function prepare(string $path,array $item,array $fields,?array $portable=null,bool $inspect=false): array {
+        if (!array_is_list($fields) || (!$fields && !$portable) || array_diff($fields,[...self::editedSyncFields(),'classifications',...(!empty($item['_managedShelf']) ? ['series','subtitle','genres'] : [])]) || count($fields)!==count(array_unique($fields))) throw new \InvalidArgumentException('fields');
+        $zip=new ZipArchive();if ($zip->open($path,$inspect ? ZipArchive::RDONLY : 0)!==true) throw new \DomainException('unsupported_epub');
         try {
             [$opf,$doc,$xp,$metadata,$entries]=$this->package($zip);[$before,$after]=$this->edit($doc,$xp,$metadata,$item,$fields,$portable);
+            if ($inspect) {
+                if ($portable !== null) throw new \InvalidArgumentException('unsupported_preview');
+                return ['entry'=>$opf,'before'=>$before,'after'=>$after,'modified'=>$before!==$after];
+            }
             if ($portable !== null) {
                 $nodes=$xp->query('/opf:package/opf:metadata/opf:meta[@name="ebooksorter:bibliography" or @property="ebooksorter:bibliography"]');
                 if ($nodes->length > 1) throw new ComplexMetadataException('classifications');
@@ -280,6 +302,8 @@ final class EpubMetadataWriter {
                     $actual = $marker ? InheritedSubjects::decode($marker->hasAttribute('name') ? $marker->getAttribute('content') : $marker->textContent) : [];
                 } elseif ($field === 'series' || (!empty($item['_managedShelf']) && in_array($field,['seriesNumber','subtitle','genres'],true))) {
                     [$actual]=ShelfBookFields::edit($doc2,$xp2,$xp2->query('/opf:package/opf:metadata')->item(0),$field,$values);
+                } elseif ($field === 'classifications' || isset(self::CLASSIFICATION_KEYS[$field])) {
+                    [$actual]=$this->classifications($doc2,$xp2,$unused2,$values,$field);
                 } elseif (isset(self::PERIODICAL[$field])) {
                     $name=self::PERIODICAL[$field];
                     $actual=array_map(static fn($n)=>$n->hasAttribute('name') ? $n->getAttribute('content') : $n->textContent,iterator_to_array($xp2->query('/opf:package/opf:metadata/opf:meta[@name="'.$name.'" or @property="'.$name.'"]')));

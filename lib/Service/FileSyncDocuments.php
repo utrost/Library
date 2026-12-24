@@ -100,7 +100,7 @@ final class FileSyncDocuments {
     public function captureEdit(string $uid, int $id, array $before, array $after, ?string $onlyField=null): ?array {
         $previous = $this->epub->proposed($before);
         $saved = $this->epub->proposed($after);
-        unset($saved['classifications']); // The provider and managed-shelf workflows carry a scheme-qualified selection.
+        unset($saved['classifications'], $saved['LCC'], $saved['DDC']); // Scheme-specific writeback is selected by the bulk edited-file action.
         $values = array_filter($saved, static fn (array $value, string $field): bool => $value !== $previous[$field], ARRAY_FILTER_USE_BOTH);
         if ($onlyField !== null) $values=array_intersect_key($values,[$onlyField=>true]);
         if ($values === []) return null;
@@ -140,6 +140,10 @@ final class FileSyncDocuments {
 
     public function inspect(string $uid,int $id,array $fields,?array $edit=null,?array $roles=null,FileWriteOperation $operation=FileWriteOperation::ConvertToCbz,bool $managed=false,array $removedSubjects=[],bool $refreshParents=false): array {
         [$item,$files,$name]=$this->layout($uid,$id,$fields === ['subjects'],!empty($edit['primaryOnly']),$managed);
+        if (isset($files['cbz']) || isset($files['cbr'])) {
+            $fields = array_values(array_diff($fields, array_keys(EpubMetadataWriter::CLASSIFICATION_KEYS)));
+            if (!$fields) throw new \DomainException('no_writable_edits');
+        }
         if ($edit === null && (isset($files['cbz']) || isset($files['cbr'])) && in_array('printedIssue', $fields, true) && !in_array('seriesNumber', $fields, true)) {
             $fields[] = 'seriesNumber';
         }
@@ -253,13 +257,14 @@ final class FileSyncDocuments {
                 if ($converter->run() !== 0) throw new \DomainException('cbr_conversion_unavailable');
             } elseif ($target!==$source && !copy($source,$target)) throw new \RuntimeException('staging_failed');
             $fields=array_keys($values);
+            $inspectSchemes=$receipt===null && $providerPatch===null && $fields && !array_diff($fields,array_keys(EpubMetadataWriter::CLASSIFICATION_KEYS));
             if ($subjectDelta !== null) $item['subjectDelta']=$subjectDelta;
             if ($providerPatch !== null && isset($item['subjectPolicy'])) $providerPatch['subjectPolicy'] = $item['subjectPolicy'];
             $review=$rarReview ?? match($format) {
                 'cbz','cbr'=>ComicInfoWriter::prepare($target, $values, $receipt === null, $baseline, $roles),
                 'pdf'=>PdfMetadataWriter::prepare($target,$providerPatch !== null ? $providerPatch + ['inspect'=>$receipt===null] : ['catalogue'=>true,'inspect'=>$receipt===null,'values'=>$values,'subjectDelta'=>$subjectDelta,'subjectPolicy'=>$item['subjectPolicy'] ?? null,'classifications'=>[]]),
-                'epub'=>$this->epub->prepare($target,$item,$providerPatch === null ? $fields : array_keys($providerPatch['values']),$providerPatch),
-                'opf'=>$this->epub->prepareSidecar($target,$item,$fields)
+                'epub'=>$this->epub->prepare($target,$item,$providerPatch === null ? $fields : array_keys($providerPatch['values']),$providerPatch,$inspectSchemes),
+                'opf'=>$this->epub->prepareSidecar($target,$item,$fields,$inspectSchemes)
             };
             $part=['fileId'=>(int)$file->getId(),'path'=>$file->getPath(),'name'=>$file->getName(),'etag'=>$etag,'size'=>$size,'hash'=>$hash,'review'=>$review];
             $part['operation'] = $operation->value;

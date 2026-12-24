@@ -55,7 +55,7 @@ final class FileSyncRuns {
 
     public function syncManualEdits(string $uid, array $filters, mixed $ids): string {
         if ($ids === null && ($filters['manuallyEdited'] ?? '') !== '1') throw new \InvalidArgumentException('choose_edited_books');
-        $supported = EpubMetadataWriter::syncFields();
+        $supported = EpubMetadataWriter::editedSyncFields();
         $selection = (function () use ($uid, $filters, $ids, $supported) {
             foreach ($this->selections->editedSelection($uid, $filters, $ids) as $item => $fields) {
                 if ($fields !== null && in_array('creators', $fields, true)) $fields[] = 'authors';
@@ -70,7 +70,7 @@ final class FileSyncRuns {
         $item = $selection['item'] ?? null;
         $fields = $selection['fields'] ?? null;
         if (!is_int($item) || !is_array($fields) || !array_is_list($fields) || !$fields
-            || array_filter($fields, static fn($f) => !is_string($f)) || array_diff($fields, EpubMetadataWriter::syncFields())) {
+            || array_filter($fields, static fn($f) => !is_string($f)) || array_diff($fields, EpubMetadataWriter::editedSyncFields())) {
             throw new \InvalidArgumentException('select_fields');
         }
         $this->exclusive($id, function () use ($uid, $id, $item, $fields) {
@@ -370,7 +370,7 @@ final class FileSyncRuns {
         if (isset($first['providerPatch']) || isset($first['editBaseline']) || !empty($first['explicitEdit'])) {
             $catalogue=max($catalogue,array_sum($counts));
         }
-        return ['catalogueApplied'=>$catalogue,'pendingIndex'=>$pendingIndex,'filing'=>$linkedJob,'exceptions'=>$exceptions,'freshApproval'=>$this->requiresFreshApproval($first),'providerRun'=>isset($first['providerPatch']),'fields'=>EpubMetadataWriter::syncFields(),'id'=>$id,'phase'=>$run['phase'],'paused'=>(bool)$run['paused'],'reason'=>$run['reason'],'more'=>$more,'rows'=>$view,
+        return ['catalogueApplied'=>$catalogue,'pendingIndex'=>$pendingIndex,'filing'=>$linkedJob,'exceptions'=>$exceptions,'freshApproval'=>$this->requiresFreshApproval($first),'providerRun'=>isset($first['providerPatch']),'fields'=>EpubMetadataWriter::editedSyncFields(),'id'=>$id,'phase'=>$run['phase'],'paused'=>(bool)$run['paused'],'reason'=>$run['reason'],'more'=>$more,'rows'=>$view,
             'counts'=>$counts,'backupBytes'=>(int)$space['backup'],'stagingBytes'=>(int)$space['staging']];
     }
 

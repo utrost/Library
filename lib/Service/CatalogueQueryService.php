@@ -471,7 +471,7 @@ final class CatalogueQueryService {
             if ($scannerMode === 'present') $this->applyScannerConflictCandidateFilter($qb);
         } else {
             $qb = $this->catalogueFilteredQueryBuilder($uid, $filters);
-            $columns = ['i.id','f.cached_path','f.scan_status','i.user_edited','i.protected_fields_json','i.publication_date','i.printed_issue','i.cover_date_end','i.cover_date_label'];
+            $columns = ['i.id','f.cached_path','f.scan_status','i.user_edited','i.protected_fields_json','i.classifications_json','i.publication_date','i.printed_issue','i.cover_date_end','i.cover_date_label'];
             if ($this->catalogueProjectionRequiresDistinct($filters)) $qb->selectDistinct($columns);
             else $qb->select($columns);
         }
