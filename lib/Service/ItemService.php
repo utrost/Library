@@ -622,9 +622,11 @@ final class ItemService {
 
         $part = trim($links['part']);
         if ($links['series'] !== $currentSeries || $part !== $currentPart) {
+            $this->db->executeStatement('UPDATE *PREFIX*library_series_state SET updated_at=? WHERE user_id=?', [time(), $uid]);
             if ((int)$item['seriesSyncStatus'] !== SeriesStorageService::SYNCED) throw new MetadataConflictException('series_not_ready');
             if ($links['series'] !== null) {
-                $result = $this->db->executeQuery('SELECT id FROM *PREFIX*library_series WHERE user_id=? AND id=? AND merged_into IS NULL', [$uid, $links['series']]);
+                $lock = $this->db->getDatabaseProvider() === 'sqlite' ? '' : ' FOR UPDATE';
+                $result = $this->db->executeQuery('SELECT id FROM *PREFIX*library_series WHERE user_id=? AND id=? AND merged_into IS NULL' . $lock, [$uid, $links['series']]);
                 $found = $result->fetch() !== false; $result->closeCursor();
                 if (!$found) throw new \InvalidArgumentException('editor_series');
             } elseif ($part !== '') throw new \InvalidArgumentException('editor_part');

@@ -148,6 +148,7 @@ return [
         ['name' => 'series#undo', 'url' => '/api/series/history/{operationId}/undo', 'verb' => 'POST', 'requirements' => ['operationId' => '[a-f0-9]{32}']],
         ['name' => 'series#conflicts', 'url' => '/api/series/conflicts', 'verb' => 'GET'],
         ['name' => 'series#resolveConflict', 'url' => '/api/series/conflicts/{itemId}/resolve', 'verb' => 'POST', 'requirements' => ['itemId' => '[1-9][0-9]*']],
+        ['name' => 'series#removeUnused', 'url' => '/api/series/{seriesId}/remove-unused', 'verb' => 'POST', 'requirements' => ['seriesId' => '[1-9][0-9]*']],
         ['name' => 'series#preview', 'url' => '/api/series/{seriesId}/preview', 'verb' => 'POST', 'requirements' => ['seriesId' => '[1-9][0-9]*']],
         ['name' => 'series#assign', 'url' => '/api/series/{seriesId}/assign', 'verb' => 'POST', 'requirements' => ['seriesId' => '[1-9][0-9]*']],
         ['name' => 'series#show', 'url' => '/api/series/{seriesId}', 'verb' => 'GET', 'requirements' => ['seriesId' => '[1-9][0-9]*']],

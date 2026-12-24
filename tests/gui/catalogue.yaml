@@ -280,6 +280,12 @@ scripts:
     file: tests/gui/details/final-ui-consistency.spec.ts
     command: npm run test:gui -- tests/gui/details/final-ui-consistency.spec.ts
 
+  unused-series:
+    description: Filter the series directory, cancel or confirm removal, and retain the view on desktop and mobile.
+    file: tests/gui/details/unused-series.spec.ts
+    command: npm run test:gui -- tests/gui/details/unused-series.spec.ts
+    tags: [catalogue, series, accessibility, mutation]
+
   ux-follow-up:
     description: Exercise picker selection, directory drafts, restored scroll and series toolbar navigation.
     tags: [ux, navigation, mobile, mutation]

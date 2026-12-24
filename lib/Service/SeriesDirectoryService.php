@@ -12,7 +12,7 @@ final class SeriesDirectoryService {
         $r = $this->db->executeQuery($sql, $params);
         try { return $r->fetchAll(); } finally { $r->closeCursor(); }
     }
-    public function directory(string $uid, string $search = '', int $page = 1, string $sort = 'name', bool $previews = false): array {
+    public function directory(string $uid, string $search = '', int $page = 1, string $sort = 'name', bool $previews = false, bool $unused = false): array {
         if ($page < 1 || $page > 100000 || mb_strlen($search) > 255) throw new \InvalidArgumentException('search_or_page');
         $order = match ($sort) { 'name' => 's.display_name,s.id', 'name_desc' => 's.display_name DESC,s.id DESC', default => throw new \InvalidArgumentException('sort') };
         $where = 's.user_id=? AND s.merged_into IS NULL'; $params = [$uid];
@@ -20,15 +20,71 @@ final class SeriesDirectoryService {
             $where .= " AND LOWER(s.display_name) LIKE ? ESCAPE '!'";
             $params[] = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower(trim($search))) . '%';
         }
-        $list = $this->rows('SELECT s.id,s.display_name,s.revision,(SELECT COUNT(*) FROM *PREFIX*library_item_series l INNER JOIN *PREFIX*library_items i ON i.id=l.item_id AND i.user_id=l.user_id AND i.marked_for_deletion_at IS NULL INNER JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id AND f.scan_status<>? WHERE l.user_id=s.user_id AND l.series_id=s.id) AS book_count FROM *PREFIX*library_series s WHERE ' . $where . ' ORDER BY ' . $order . ' LIMIT 51 OFFSET ' . (($page - 1) * 50), ['missing', ...$params]);
+        if ($unused) {
+            $where .= ' AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_item_series l WHERE l.user_id=s.user_id AND l.series_id=s.id)';
+        }
+        $count = $unused ? '0' : '(SELECT COUNT(*) FROM *PREFIX*library_item_series l INNER JOIN *PREFIX*library_items i ON i.id=l.item_id AND i.user_id=l.user_id AND i.marked_for_deletion_at IS NULL INNER JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id AND f.scan_status<>? WHERE l.user_id=s.user_id AND l.series_id=s.id)';
+        $list = $this->rows("SELECT s.id,s.display_name,s.revision,$count AS book_count FROM *PREFIX*library_series s WHERE "
+            . $where . ' ORDER BY ' . $order . ' LIMIT 51 OFFSET ' . (($page - 1) * 50), $unused ? $params : ['missing', ...$params]);
         $entries = array_slice($list, 0, 50);
-        if ($previews) {
+        if ($unused && $entries !== []) {
+            $protected = $this->protectedSeriesIds($uid, array_map('intval', array_column($entries, 'id')));
+            foreach ($entries as &$entry) $entry['canRemove'] = !isset($protected[(int)$entry['id']]);
+            unset($entry);
+        } elseif ($previews) {
             $books = (new DirectoryPreviewService($this->db))->books($uid, array_column($entries, 'id'), 'series');
             foreach ($entries as &$entry) $entry['books'] = $books[(int)$entry['id']] ?? [];
             unset($entry);
         }
         return ['series' => $entries, 'page' => $page, 'hasNext' => count($list) > 50, 'migration' => $this->storage->status($uid)];
     }
+    /** Protect redirect targets and both identity snapshots used by an active Undo. */
+    private function protectedSeriesIds(string $uid, array $ids): array {
+        $parameters = implode(',', array_fill(0, count($ids), '?'));
+        $targets = $this->rows("SELECT DISTINCT merged_into FROM *PREFIX*library_series WHERE user_id=? AND merged_into IN ($parameters)", [$uid, ...$ids]);
+        $protected = array_fill_keys(array_map('intval', array_column($targets, 'merged_into')), true);
+        $candidates = array_fill_keys($ids, true);
+        $result = $this->db->executeQuery('SELECT payload FROM *PREFIX*library_series_operations WHERE user_id=? AND undone=0', [$uid]);
+        try {
+            while (count($protected) < count($candidates) && ($row = $result->fetch()) !== false) {
+                try { $before = json_decode($row['payload'], true, 512, JSON_THROW_ON_ERROR)['before'] ?? null; }
+                catch (\JsonException) { return $candidates; }
+                if (!is_array($before) || !isset($before['target']['id']) || !array_key_exists('source', $before)
+                    || ($before['source'] !== null && !isset($before['source']['id']))) return $candidates;
+                foreach ([(int)($before['source']['id'] ?? 0), (int)$before['target']['id']] as $id) {
+                    if (isset($candidates[$id])) $protected[$id] = true;
+                }
+            }
+        } finally {
+            $result->closeCursor();
+        }
+        return $protected;
+    }
+
+    public function removeUnused(string $uid, int $id, int $revision): void {
+        if ($id < 1 || $revision < 1) throw new \InvalidArgumentException('series');
+        $this->db->beginTransaction();
+        try {
+            // Serialize with imports, assignment edits, merges and undo for this account.
+            $this->db->insertIfNotExist('*PREFIX*library_series_state', ['user_id' => $uid, 'updated_at' => 0], ['user_id']);
+            $this->db->executeStatement('UPDATE *PREFIX*library_series_state SET updated_at=? WHERE user_id=?', [time(), $uid]);
+            $series = $this->rows('SELECT revision,merged_into FROM *PREFIX*library_series WHERE user_id=? AND id=?', [$uid, $id])[0] ?? null;
+            if ($series === null) throw new \OutOfBoundsException('series');
+            if ((int)$series['revision'] !== $revision || $series['merged_into'] !== null) throw new ListConflictException('series_changed');
+            if ($this->rows('SELECT id FROM *PREFIX*library_items WHERE user_id=? AND series_sync_status IN (?,?) LIMIT 1',
+                [$uid, SeriesStorageService::PENDING, SeriesStorageService::FAILED])
+                || $this->rows('SELECT item_id FROM *PREFIX*library_item_series WHERE user_id=? AND series_id=? LIMIT 1', [$uid, $id])
+                || $this->protectedSeriesIds($uid, [$id])) throw new ListConflictException('series_in_use');
+            $affected = $this->db->executeStatement('DELETE FROM *PREFIX*library_series WHERE user_id=? AND id=? AND revision=? AND merged_into IS NULL',
+                [$uid, $id, $revision]);
+            if ($affected !== 1) throw new ListConflictException('series_changed');
+            $this->db->commit();
+        } catch (\Throwable $error) {
+            $this->db->rollBack();
+            throw $error;
+        }
+    }
+
     private static function partOrder(): string {
         // Numeric parts (including decimals) sort naturally; arbitrary imported labels stay text.
         // Bound and validate before casting, including on PostgreSQL where invalid casts throw.
