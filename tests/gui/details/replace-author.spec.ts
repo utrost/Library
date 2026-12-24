@@ -17,7 +17,7 @@ for (const scope of ['selected', 'matching']) {
     const readCredits = async () => Promise.all(items.map(async (id: number) => {
       const response = await page.request.get(`/apps/library/items/${id}/sidebar`)
       expect(response.ok()).toBe(true)
-      return (await response.json()).item.canonicalAuthors.map(author => author.name)
+      return ((await response.json()).item.canonicalAuthors || []).map(author => author.name)
     }))
     expect(await readCredits()).toEqual(credits)
     if (scope === 'selected') {
