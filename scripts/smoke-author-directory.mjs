@@ -45,7 +45,7 @@ try {
     await expect(panel).toHaveAttribute('aria-busy', 'false')
     await expect(panel.locator('.author-directory li')).toHaveCount(1)
     await expect(panel.locator('.author-directory-book')).toHaveCount(2)
-    await expect(panel.locator('#author-directory-sort')).toHaveValue('name')
+    await expect(panel.locator('#author-directory-sort')).toHaveValue('surname')
     await panel.locator('#author-directory-sort').selectOption('name_desc')
     await expect(panel).toHaveAttribute('aria-busy', 'false')
     await panel.locator('#author-search').fill('Joh')
