@@ -47,6 +47,15 @@ try {
     browseAssert($service->directory($uid . '-other', '', 1, false, 'name', true)['authors'] === [], 'Owner isolation');
     browseAssert($service->directory($uid, '%', 1, false, 'name', true)['authors'] === [], 'Literal wildcard search');
     try { $service->directory($uid, '', 1, false, 'bad'); throw new RuntimeException('Invalid sort accepted'); } catch (InvalidArgumentException) {}
+    browseAssert(!$service->directory($uid,'Browse',1,false,'surname',true,true)['authors'], 'Hide unassigned authors in normal browsing');
+    $lastId = (int)$bySortName[0]['id'];
+    $copy = $link; $copy['author_id'] = $lastId; $copy['position'] = 100;
+    browseInsert($db, 'library_item_authors', $copy);
+    $linked = $service->directory($uid,'Browse',1,false,'name',true,true);
+    browseAssert(array_map('intval',array_column($linked['authors'],'id')) === [$lastId] && !$linked['hasNext'], 'Filter before paging even when all preceding authors are unused');
+    $db->executeStatement("UPDATE *PREFIX*library_files SET scan_status='missing' WHERE id=?",[$file['id']]);
+    browseAssert(!$service->directory($uid,'Browse',1,false,'name',true,true)['authors'], 'Hidden books do not qualify an author');
+    $db->executeStatement('UPDATE *PREFIX*library_files SET scan_status=? WHERE id=?',[$file['scan_status'],$file['id']]);
     $genreService = \OCP\Server::get(\OCA\Library\Service\GenreService::class);
     for ($n = 0; $n < 55; $n++) $genreService->create($uid, sprintf('Browsegenre %03d', $n));
     $genreFirst = $genreService->directory($uid, 'Browsegenre', 1, 'name', true);
