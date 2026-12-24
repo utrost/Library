@@ -54,6 +54,7 @@ final class CatalogueQueryService {
     private const SCANNER_CONFLICT_INTERNAL_COLUMNS = [
         'i.metadata_source',
         'i.field_sources',
+        'i.user_edited',
     ];
 
     private const FACET_FILTER_EXCLUSIONS = [
@@ -413,7 +414,7 @@ final class CatalogueQueryService {
      * @param array<string, mixed> $filters
      */
     public function countCatalogue(string $userId, array $filters): int {
-        if (trim((string)($filters['scannerConflicts'] ?? '')) === '1') {
+        if (ValuePresence::scannerMode($filters) !== '') {
             return $this->countScannerConflictCatalogueItems($userId, $filters);
         }
 
@@ -435,12 +436,11 @@ final class CatalogueQueryService {
             }
             return;
         }
-        $conflicts = ($filters['scannerConflicts'] ?? '') === '1';
-        unset($filters['scannerConflicts']);
-        if ($conflicts) {
+        $scannerMode = ValuePresence::scannerMode($filters);
+        if ($scannerMode !== '') {
             $qb = $this->catalogueQueryBuilder($uid, $filters, true);
-            $qb->addSelect('i.user_edited', 'i.protected_fields_json');
-            $this->applyScannerConflictCandidateFilter($qb);
+            $qb->addSelect('i.protected_fields_json');
+            if ($scannerMode === 'present') $this->applyScannerConflictCandidateFilter($qb);
         } else {
             $qb = $this->catalogueFilteredQueryBuilder($uid, $filters);
             $columns = ['i.id','f.cached_path','f.scan_status','i.user_edited','i.protected_fields_json','i.publication_date','i.printed_issue','i.cover_date_end','i.cover_date_label'];
@@ -462,23 +462,22 @@ final class CatalogueQueryService {
         try {
             while ($row = $result->fetch()) {
                 if ($filename !== '' && mb_stripos(basename($row['cached_path']), $filename) === false) continue;
-                if ($conflicts && !$this->itemHasScannerConflict($this->normalizeJoinedItemRow($row))) continue;
+                if ($scannerMode !== '' && !$this->matchesScannerMode($row, $scannerMode)) continue;
                 yield $row;
             }
         } finally { $result->closeCursor(); }
     }
 
     public function filingSelection(string $userId, array $filters): array {
-        if (($filters['scannerConflicts'] ?? '') === '1') {
-            unset($filters['scannerConflicts']);
+        $scannerMode = ValuePresence::scannerMode($filters);
+        if ($scannerMode !== '') {
             $qb = $this->catalogueQueryBuilder($userId, $filters, true);
-            $this->applyScannerConflictCandidateFilter($qb);
+            if ($scannerMode === 'present') $this->applyScannerConflictCandidateFilter($qb);
             $result = $qb->executeQuery();
             $ids = [];
             try {
                 while ($row = $result->fetch()) {
-                    $item = $this->normalizeJoinedItemRow($row);
-                    if ($this->itemHasScannerConflict($item)) $ids[] = (int)$item['id'];
+                    if ($this->matchesScannerMode($row, $scannerMode)) $ids[] = (int)$row['id'];
                 }
             } finally { $result->closeCursor(); }
             return array_values(array_unique($ids));
@@ -536,7 +535,7 @@ final class CatalogueQueryService {
     }
 
     public function subjectBulkSnapshot(string $uid, array $filters, int $limit): array {
-        if (($filters['scannerConflicts'] ?? '') === '1') return $this->itemIdsForCatalogueFilters($uid, $filters, $limit);
+        if (ValuePresence::scannerMode($filters) !== '') return $this->itemIdsForCatalogueFilters($uid, $filters, $limit);
         $query = $this->catalogueFilteredQueryBuilder($uid, $filters);
         $result = $query->selectDistinct('i.id')->orderBy('i.id', 'ASC')->setMaxResults($limit + 1)->executeQuery();
         try {
@@ -560,7 +559,7 @@ final class CatalogueQueryService {
         $offset = ($page - 1) * $limit;
         $includeTotal = !($pagination['deferTotal'] ?? false);
 
-        if (trim((string)($filters['scannerConflicts'] ?? '')) === '1') {
+        if (ValuePresence::scannerMode($filters) !== '') {
             return $this->queryScannerConflictCatalogue($userId, $filters, $offset, $limit, $includeFacets, $includeTotal);
         }
 
@@ -670,17 +669,14 @@ final class CatalogueQueryService {
     }
 
     private function countScannerConflictCatalogueItems(string $userId, array $filters): int {
-        $filtersWithoutConflict = $filters;
-        unset($filtersWithoutConflict['scannerConflicts']);
-
-        $qb = $this->catalogueQueryBuilder($userId, $filtersWithoutConflict, true);
-        $this->applyScannerConflictCandidateFilter($qb);
+        $mode = ValuePresence::scannerMode($filters);
+        $qb = $this->catalogueQueryBuilder($userId, $filters, true);
+        if ($mode === 'present') $this->applyScannerConflictCandidateFilter($qb);
         $result = $qb->executeQuery();
 
         $count = 0;
         while ($row = $result->fetch()) {
-            $item = $this->normalizeJoinedItemRow($row);
-            if ($this->itemHasScannerConflict($item)) {
+            if ($this->matchesScannerMode($row, $mode)) {
                 $count++;
             }
         }
@@ -690,30 +686,36 @@ final class CatalogueQueryService {
     }
 
     private function queryScannerConflictCatalogue(string $userId, array $filters, int $offset, int $limit, bool $includeFacets = true, bool $includeTotal = true): array {
-        $filtersWithoutConflict = $filters;
-        unset($filtersWithoutConflict['scannerConflicts']);
-
-        $qb = $this->catalogueQueryBuilder($userId, $filtersWithoutConflict, true);
-        $this->applyScannerConflictCandidateFilter($qb);
-        $this->applyCatalogueSort($qb, (string)($filtersWithoutConflict['sort'] ?? 'title'));
+        $mode = ValuePresence::scannerMode($filters);
+        $qb = $this->catalogueQueryBuilder($userId, $filters, true);
+        if ($mode === 'present') $this->applyScannerConflictCandidateFilter($qb);
+        $sort = (string)($filters['sort'] ?? 'title');
+        $this->applyCatalogueSort($qb, $sort);
+        if ($sort === 'title') $qb->addOrderBy('i.id', 'ASC');
         $result = $qb->executeQuery();
 
-        $conflictingItems = [];
+        $items = [];
+        $matched = 0;
         while ($row = $result->fetch()) {
-            $item = $this->normalizeJoinedItemRow($row);
-            if ($this->itemHasScannerConflict($item)) {
-                $conflictingItems[] = $item;
-                if (!$includeTotal && count($conflictingItems) > $offset + $limit) break;
-            }
+            if (!$this->matchesScannerMode($row, $mode)) continue;
+            if ($matched >= $offset && $matched < $offset + $limit) $items[] = $this->normalizeJoinedItemRow($row);
+            $matched++;
+            if (!$includeTotal && $matched > $offset + $limit) break;
         }
         $result->closeCursor();
 
         return [
-            'items' => $this->decorateSharedMetadata($userId, array_slice($conflictingItems, $offset, $limit)),
-            'total' => $includeTotal ? count($conflictingItems) : null,
-            'hasNext' => count($conflictingItems) > $offset + $limit,
+            'items' => $this->decorateSharedMetadata($userId, $items),
+            'total' => $includeTotal ? $matched : null,
+            'hasNext' => $matched > $offset + $limit,
             'facets' => $includeFacets ? $this->catalogueFacets($userId, $filters) : $this->emptyCatalogueFacets(),
         ];
+    }
+
+    private function matchesScannerMode(array $row, string $mode): bool {
+        $hasConflict = !empty($row['user_edited']) && !in_array($row['field_values'] ?? null, [null, '', '[]', '{}'], true)
+            && $this->itemHasScannerConflict($this->normalizeJoinedItemRow($row));
+        return $hasConflict === ($mode === 'present');
     }
 
     private function applyScannerConflictCandidateFilter(IQueryBuilder $qb): void {
@@ -850,11 +852,16 @@ final class CatalogueQueryService {
         $statement = [];
         $parameters = [];
         $types = [];
+        $presence = ValuePresence::decode($filters['presence'] ?? '');
         foreach ($scopes as $grantId => $scope) {
             $shared = $grantId !== 0;
+            $libraryOnly = $shared && $scope['mode'] === 'library_only';
             $localFilters = $filters;
             if ($shared) {
                 unset($localFilters['starred'], $localFilters['workflowStatus'], $localFilters['recentlyOpened']);
+                $localPresence = array_diff_key($presence, array_flip(ValuePresence::PERSONAL_FIELDS));
+                if ($libraryOnly) unset($localPresence['tag']);
+                $localFilters['presence'] = $localPresence === [] ? '' : json_encode($localPresence, JSON_THROW_ON_ERROR);
                 if (!empty($filters['sharedFolder'])) {
                     $localFilters['folder'] = $scope['path'] . '/' . $filters['sharedFolder'];
                 }
@@ -892,18 +899,20 @@ final class CatalogueQueryService {
                         $qb->expr()->eq('preference.item_id', 'i.id'),
                         $qb->expr()->eq('preference.user_id', $qb->createNamedParameter($recipient)),
                     ));
-                if ($scope['mode'] === 'library_only') {
+                if ($libraryOnly) {
                     $qb->innerJoin('i', 'library_share_books', 'selected_book', $qb->expr()->andX(
                         $qb->expr()->eq('selected_book.item_id', 'i.id'),
                         $qb->expr()->eq('selected_book.file_id', 'f.file_id'),
                         $qb->expr()->eq('selected_book.grant_id', $qb->createNamedParameter($grantId, IQueryBuilder::PARAM_INT)),
                     ));
+                    if (($presence['tag'] ?? '') === 'present') $qb->andWhere('1 = 0');
                 }
                 if (($filters['starred'] ?? '') === '1') $qb->andWhere('preference.starred = TRUE');
                 if (($filters['recentlyOpened'] ?? '') === '1') $qb->andWhere('preference.last_opened_at > 0');
                 $status = ItemMetadata::normalizeWorkflowStatus((string)($filters['workflowStatus'] ?? ''));
                 if (($filters['workflowStatus'] ?? '') === 'not-set') $qb->andWhere("COALESCE(preference.workflow_status, '') = ''");
                 elseif ($status !== '') $qb->andWhere($qb->expr()->eq('preference.workflow_status', $qb->createNamedParameter($status)));
+                $this->applyPersonalPresence($qb, $presence, 'preference');
             }
             $sortExpressions = match ($sort) {
                 'oldest', 'newest' => ['i.id', "''"],
@@ -997,7 +1006,8 @@ final class CatalogueQueryService {
             ->andWhere($qb->expr()->eq('f.user_id', $qb->createNamedParameter($userId)))
             ->andWhere($qb->expr()->neq('f.scan_status', $qb->createNamedParameter('sidecar')));
 
-        if (($filters['markedForDeletion'] ?? '') === '1') {
+        $presence = ValuePresence::decode($filters['presence'] ?? '');
+        if (($filters['markedForDeletion'] ?? '') === '1' || ($presence['markedForDeletion'] ?? '') === 'present') {
             $qb->andWhere($qb->expr()->isNotNull('i.marked_for_deletion_at'));
         } elseif (($filters['status'] ?? '') !== 'missing') {
             $qb->andWhere($qb->expr()->isNull('i.marked_for_deletion_at'));
@@ -1013,7 +1023,73 @@ final class CatalogueQueryService {
         }
 
         $this->applyCatalogueFilters($qb, $userId, $filters, $window);
+        if ($presence !== []) $this->applyValuePresence($qb, $presence, $filters);
         return $qb;
+    }
+
+    private function applyValuePresence(IQueryBuilder $qb, array $presence, array $filters): void {
+        $this->applyPersonalPresence($qb, $presence, 'i');
+        foreach (array_diff_key($presence, array_flip(ValuePresence::PERSONAL_FIELDS)) as $field => $mode) {
+            if ($field === 'scannerConflicts') {
+                // Exact conflict matching is performed on the catalogue projection.
+                if ($mode === 'missing' && trim((string)($filters[$field] ?? '')) === '1') $qb->andWhere('1 = 0');
+                continue;
+            }
+            if (isset(ValuePresence::TEXT_COLUMNS[$field])) {
+                $predicate = 'TRIM(' . ValuePresence::TEXT_COLUMNS[$field] . ") <> ''";
+            } elseif (isset(ValuePresence::FLAGS[$field])) {
+                $predicate = ValuePresence::FLAGS[$field] . ($field === 'manuallyEdited' ? ' = TRUE' : ' = 1');
+            } else {
+                $predicate = match ($field) {
+                    'year' => implode(' AND ', array_map(static fn (int $offset): string =>
+                        "SUBSTR(i.publication_date, $offset, 1) BETWEEN '0' AND '9'", [1, 2, 3, 4])),
+                    'creator' => "TRIM(i.creators) <> '' OR " . $this->relatedValueExists('library_item_authors'),
+                    'seriesId' => "TRIM(i.series_name) <> '' OR " . $this->relatedValueExists('library_item_series'),
+                    'genreId' => $this->relatedValueExists('library_item_genres', 'value_link.active = 1'),
+                    'subject', 'classification' => $this->relatedValueExists('library_item_facets', "value_link.facet_type = '$field'"),
+                    'tag' => $this->visibleTagExists($qb),
+                    // A shelf root counts as the shelf. Only deeper directories count as subfolders.
+                    'folder' => "LENGTH(f.cached_path) - LENGTH(REPLACE(f.cached_path, '/', '')) > "
+                        . "LENGTH(r.path) - LENGTH(REPLACE(r.path, '/', '')) + CASE WHEN r.path LIKE '%/' THEN 0 ELSE 1 END",
+                    'ocrQuality' => $this->relatedValueExists('library_ocr_state', "value_link.file_id = f.file_id AND value_link.etag = f.etag AND TRIM(value_link.quality) <> ''"),
+                    'ocrDispatch' => $this->relatedValueExists('library_ocr_tasks', "value_link.file_id = f.file_id AND value_link.etag = f.etag AND value_link.status IN ('sent','ready','review','attention','keeping','replacing','applying','recovery_required')"),
+                    'unsupportedContainer' => "LOWER(f.extension) IN ('7z', 'rar', 'cb7')",
+                    'markedForDeletion' => 'i.marked_for_deletion_at IS NOT NULL',
+                };
+            }
+            $this->applyPresencePredicate($qb, $predicate, $mode);
+        }
+    }
+
+    private function applyPersonalPresence(IQueryBuilder $qb, array $presence, string $table): void {
+        foreach (['workflowStatus' => "TRIM($table.workflow_status) <> ''", 'starred' => "$table.starred = TRUE",
+            'recentlyOpened' => "$table.last_opened_at > 0"] as $field => $predicate) {
+            if (isset($presence[$field])) $this->applyPresencePredicate($qb, $predicate, $presence[$field]);
+        }
+    }
+
+    private function applyPresencePredicate(IQueryBuilder $qb, string $predicate, string $mode): void {
+        // SQL NULL is absence too. CASE makes the two modes exact complements.
+        $qb->andWhere("CASE WHEN ($predicate) THEN 1 ELSE 0 END = " . ($mode === 'present' ? '1' : '0'));
+    }
+
+    private function relatedValueExists(string $table, string $condition = '1 = 1'): string {
+        $link = $this->db->getQueryBuilder();
+        $link->select('value_link.item_id')->from($table, 'value_link')
+            ->where('value_link.item_id = i.id AND value_link.user_id = i.user_id')->andWhere($condition);
+        return 'EXISTS (' . $link->getSQL() . ')';
+    }
+
+    private function visibleTagExists(IQueryBuilder $qb): string {
+        $visibleTagIds = \OCP\Server::get(FileTagService::class)->visibleTagIds();
+        if ($visibleTagIds === []) return '1 = 0';
+        $type = $this->db->getDatabaseProvider() === 'mysql' ? 'CHAR' : 'TEXT';
+        $mapping = $this->db->getQueryBuilder();
+        $mapping->select('tag_link.objectid')->from('systemtag_object_mapping', 'tag_link')
+            ->where("tag_link.objectid = CAST(f.file_id AS $type)")
+            ->andWhere($mapping->expr()->eq('tag_link.objecttype', $qb->createNamedParameter('files')))
+            ->andWhere($mapping->expr()->in('tag_link.systemtagid', $qb->createNamedParameter(array_map('intval', $visibleTagIds), IQueryBuilder::PARAM_INT_ARRAY)));
+        return 'EXISTS (' . $mapping->getSQL() . ')';
     }
 
     public function statisticsScope(string $userId): IQueryBuilder {

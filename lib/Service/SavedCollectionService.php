@@ -24,6 +24,7 @@ final class SavedCollectionService {
         'workflowStatus',
         'subject',
         'subjectFilters',
+        'presence',
         'classification',
         'manuallyEdited',
         'scannerConflicts',
@@ -125,6 +126,11 @@ final class SavedCollectionService {
     public function normalizeFilters(array $filters): array {
         $normalized = [];
         foreach (self::ALLOWED_FILTERS as $key) {
+            if ($key === 'presence') {
+                $value = ValuePresence::normalize($filters[$key] ?? '');
+                if ($value !== '') $normalized[$key] = $value;
+                continue;
+            }
             $value = trim((string)($filters[$key] ?? ''));
             if ($key === 'searchScope' && $value !== 'title_description') continue;
             if ($value === '' || ($key === 'sort' && $value === 'title')) {

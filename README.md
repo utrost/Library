@@ -99,6 +99,7 @@ Library’s development reader includes EPUB, PDF and comics, trusted-device off
 
 ## More documentation
 
+- [Library ER diagram and data model](docs/library-data-model.md), [field and index dictionary](docs/library-data-dictionary.md), [publication lifecycle and processes](docs/library-processes.md)
 - [Your first library](docs/first-library.md) — configure a folder, scan Gutenberg books and browse your first catalogue.
 - [User and admin guide](docs/user-guide.md), [FAQ and troubleshooting](docs/faq.md), [Playwright journey coverage](docs/playwright-journeys.md), [Human test handbook](docs/human-test-handbook.md), [Public alpha test checklist](docs/alpha-test-checklist.md)
 - [Current state and risk register](docs/current-state-and-risk-register.md), [Active roadmap](docs/roadmap.md), [Post-v0.1 roadmap](docs/post-v0.1-roadmap.md), [Personal top features scope](docs/personal-top-features.md)
