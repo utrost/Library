@@ -3,6 +3,7 @@ import BookCollectionToolbar from './BookCollectionToolbar.vue'
 import BookCollectionItem from './BookCollectionItem.vue'
 import OperationStatus from './OperationStatus.vue'
 import ReviewValues from './ReviewValues.vue'
+import { confirmAction } from '../confirm-action.js'
 import { useUnsavedChanges } from '../use-unsaved-changes.js'
 import FormActions from './FormActions.vue'
 import { bookDetailsUrl } from '../details-return.js'
@@ -26,7 +27,7 @@ const selectedId = Number(new URLSearchParams(location.search).get('seriesId')) 
 const data = ref(null), page = ref(1), busy = ref(false), error = ref(''), notice = ref(''), editing = ref(false)
 const assigning = ref(false), selected = ref([]), targetSearch = ref(''), targets = ref([]), target = ref(''), review = ref(null)
 const history = ref([]), conflicts = ref({ items: [], page: 1, hasNext: false }), conflictPage = ref(1)
-const directory = ref(null)
+const directory = ref(null), removing = ref(false)
 function directoryUrl() { const url = new URL(location.href); url.searchParams.delete('seriesId'); for (const key of ['bookPage', 'bookSearch', 'bookDraft', 'bookSort', 'bookView']) url.searchParams.delete(key); url.hash = ''; return url.pathname + url.search }
 const draft = reactive({ name: '', description: '' })
 useUnsavedChanges(() => editing.value && (draft.name !== (data.value?.series?.display_name || '') || draft.description !== (data.value?.series?.description || '')))
@@ -102,6 +103,21 @@ async function resolveConflict(entry, choice) {
   try { await request(`/conflicts/${entry.id}/resolve`, { choice, token: entry.token }); conflictPage.value = 1; await load(page.value); notice.value = t('library', 'Imported series change reviewed.') }
   catch (e) { error.value = e.message } finally { busy.value = false }
 }
+async function removeUnused(entry) {
+  if (busy.value || removing.value) return
+  removing.value = true
+  error.value = ''; notice.value = ''
+  try {
+    if (!await confirmAction(t('library', 'Remove “{series}” from the series directory?', { series: entry.display_name }), t('library', 'Remove unused series'))) return
+    await request(`/${entry.id}/remove-unused`, { revision: Number(entry.revision) })
+    notice.value = t('library', 'Unused series removed.')
+    await directory.value?.reload()
+    if (page.value > 1 && data.value?.series.length === 0) await directory.value?.reload(page.value - 1)
+    await nextTick()
+    document.getElementById('series-search')?.focus()
+  } catch (e) { error.value = e.message }
+  finally { removing.value = false }
+}
 async function changeConflictPage(next) { conflictPage.value = next; await load(page.value) }
 onMounted(async () => { if (selectedId) { await load(Math.max(1, Math.min(100000, Number(new URLSearchParams(location.search).get('bookPage')) || 1))); if (location.hash === '#series-books') { await nextTick(); document.getElementById('series-books')?.scrollIntoView() } } else { try { await loadAuxiliary() } catch (e) { error.value = e.message } } })
 </script>
@@ -111,7 +127,11 @@ onMounted(async () => { if (selectedId) { await load(Math.max(1, Math.min(100000
     <h1 id="library-series-heading">{{ data?.series?.display_name || t('library', 'Series') }}</h1>
     <OperationStatus :loading="busy" :error="error" :message="notice" @retry="load(page)" />
     <template v-if="!selectedId">
-      <DirectoryBrowser ref="directory" kind="series" collection="series" :request="request" :catalogue-url="catalogueUrl" :search-label="t('library', 'Search series')" :search-help="t('library', 'Matches the beginning of a preferred series name.')" :empty-label="t('library', 'No series found yet.')" @loaded="directoryLoaded" @busy="busy = $event" />
+      <DirectoryBrowser ref="directory" kind="series" collection="series" :request="request" :catalogue-url="catalogueUrl" :search-label="t('library', 'Search series')" :search-help="t('library', 'Matches the beginning of a preferred series name.')" :empty-label="t('library', 'No series found yet.')" :unused-label="t('library', 'Unused series')" :unused-empty-label="t('library', 'No unused series found.')" @loaded="directoryLoaded" @busy="busy = $event">
+        <template #actions="{ entry, unused }">
+          <button v-if="unused && entry.canRemove" type="button" :disabled="busy || removing || data?.migration.pending || data?.migration.failed" @click="removeUnused(entry)">{{ t('library', 'Remove unused series') }}</button>
+        </template>
+      </DirectoryBrowser>
       <p v-if="data?.migration && (data.migration.pending || data.migration.failed || data.migration.conflict)" role="status">
         {{ t('library', 'Series migration: {pending} pending, {failed} failed.', data.migration) }}
         <span v-if="data.migration.conflict">{{ n('library', '%n imported series change to review', '%n imported series changes to review', Number(data.migration.conflict)) }}</span>

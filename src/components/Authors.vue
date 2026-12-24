@@ -315,7 +315,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', refreshLink
     </section>
     <template v-if="!id">
       <a :href="catalogueUrl+'?quality=1&authorReview=1'">{{ t('library','Suspicious author names') }}</a>
-      <DirectoryBrowser ref="directory" kind="author" collection="authors" :request="request" :catalogue-url="catalogueUrl" :search-label="t('library', 'Search authors')" :search-help="t('library', 'Matches the beginning of the preferred name or sort name.')" :empty-label="t('library', 'No authors found.')" surname unused-filter @loaded="directoryLoaded" @busy="busy = $event">
+      <DirectoryBrowser ref="directory" kind="author" collection="authors" :request="request" :catalogue-url="catalogueUrl" :search-label="t('library', 'Search authors')" :search-help="t('library', 'Matches the beginning of the preferred name or sort name.')" :empty-label="t('library', 'No authors found.')" surname :unused-label="t('library', 'Unused authors')" @loaded="directoryLoaded" @busy="busy = $event">
         <template #actions="{ entry, unused }">
           <button v-if="unused && Number(entry.book_count) === 0" :disabled="busy || data?.migration.pending || data?.migration.failed" @click="removeUnused(entry)">{{ t('library', 'Remove unused author') }}</button>
         </template>
