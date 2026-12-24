@@ -28,6 +28,17 @@ it('retains shelf, filter, cursor history and checked books through reload and a
   expect(new URLSearchParams(window.location.search).get('inboxBefore')).toBe('200')
 })
 
+it('opens an old deferred queue link in To review with its shelf and date', async () => {
+  window.history.replaceState({}, '', '/apps/library/?curation=1&inboxFilter=deferred&inboxRoot=7&inboxDay=2026-11-09')
+  const w = create()
+  await flushPromises()
+  expect(request.mock.calls[0][2]).toMatchObject({ filter: 'pending', rootId: 7, day: '2026-11-09' })
+  const filter = w.get('select[aria-label=Show]')
+  expect(filter.element.value).toBe('pending')
+  expect(filter.findAll('option').map(option => option.text())).toEqual(['To review', 'Done', 'All'])
+  expect(button(w, 'Defer one day')).toBeUndefined()
+})
+
 it('skips empty filtered windows and keeps the batch scoped', async () => {
   request.mockResolvedValueOnce(page([], 100)).mockResolvedValueOnce(page([], 50)).mockResolvedValueOnce(page([row(10)]))
   const w = create(); await flushPromises()

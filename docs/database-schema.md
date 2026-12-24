@@ -138,7 +138,7 @@ The additive `Version000400Date20261108100000` migration adds ten tables:
 | --- | --- |
 | `library_change_history` | Private item/time evidence, 180-day expiry; no source binaries. |
 | `library_book_notes` | Unique owner/book/file relationships; no note bodies. |
-| `library_inbox_state` | Unique owner/book decision and saved revision; deferred-until timestamp. |
+| `library_inbox_state` | Unique owner/book decision and saved revision. The legacy `until_at` column is retained for schema compatibility. |
 | `library_curation_jobs` | Durable reviewed selections/specifications, worker lease and expiry. |
 | `library_curation_rows` | Unique job/book before/after evidence and apply/Undo outcomes. |
 | `library_writeback_jobs` | Owner/book recovery state and file hashes; original/candidate bytes live in private appdata. |

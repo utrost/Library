@@ -32,8 +32,8 @@ use Throwable;
 
 class PageController extends Controller {
     private const APP_VERSION = '0.5.1-rc.3';
-    public const VUE_SCRIPT_ASSET = 'library-main-0-5-1-rc-3-folder-actions-v40';
-    public const VUE_STYLE_ASSET = 'library-vue-0-5-1-rc-3-folder-actions-v40';
+    public const VUE_SCRIPT_ASSET = 'library-main-0-5-1-rc-3-incoming-review-v41';
+    public const VUE_STYLE_ASSET = 'library-vue-0-5-1-rc-3-incoming-review-v41';
     private MonotonicClock $clock;
     /** @var array<string, true> */
     private array $invalidReviewKeys = [];

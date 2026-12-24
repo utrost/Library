@@ -10,3 +10,9 @@ it('round trips intake state and leaves the originating catalogue filter when cl
   expect(url.searchParams.has('metadataLookup')).toBe(false)
   expect(withoutCuration(url.href).search).toBe('?q=Fixture')
 })
+
+it('links a saved deferred checkpoint to To review', () => {
+  const checkpoint = { tab: 'inbox', filter: 'deferred', rootId: 4, day: '2026-11-09', before: 50, pages: [], selected: [], job: '', page: 1 }
+  const url = curationContextUrl('http://localhost/apps/library/', checkpoint)
+  expect(readCurationContext(url.search)).toEqual({ ...checkpoint, filter: 'pending' })
+})
