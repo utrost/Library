@@ -30,7 +30,8 @@ async function reload(next = page.value, nextSearch = ready.value ? search.value
   stop(); const generation = sequence
   controller = new AbortController(); busy.value = true; emit('busy', true); error.value = ''
   try {
-    const result = await props.request(`?page=${next}&search=${encodeURIComponent(nextSearch)}&unused=${unused.value ? 1 : 0}&sort=${sort.value}&previews=1${props.kind === 'author' && !unused.value ? '&linkedOnly=1' : ''}`, null, controller.signal)
+    const linkedOnly = props.unusedLabel && !unused.value ? '&linkedOnly=1' : ''
+    const result = await props.request(`?page=${next}&search=${encodeURIComponent(nextSearch)}&unused=${unused.value ? 1 : 0}&sort=${sort.value}&previews=1${linkedOnly}`, null, controller.signal)
     if (generation !== sequence) return
     data.value = result; appliedSearch.value = nextSearch; page.value = next; remember(); emit('loaded', result)
   } catch (cause) { if (generation === sequence && cause.name !== 'AbortError') error.value = cause.message }
