@@ -21,7 +21,9 @@ class Version000100Date20260913190000 extends SimpleMigrationStep {
             $table->addColumn('last_progress_at', 'bigint', ['unsigned' => true, 'notnull' => false]);
         }
         if (!$table->hasColumn('current_path')) {
-            $table->addColumn('current_path', 'string', ['length' => 1024, 'notnull' => false]);
+            // DBAL's quoted-identifier syntax also works on older databases.
+            // MariaDB 12.3 reserves CURRENT_PATH. Keep the existing on-disk name.
+            $table->addColumn('`current_path`', 'string', ['length' => 1024, 'notnull' => false]);
         }
 
         return $schema;

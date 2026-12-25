@@ -32,7 +32,7 @@ if [[ "$engine" == pgsql ]]; then
     if ! docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -d nextcloud >/dev/null; then docker logs "$db" >&2; exit 1; fi
 elif [[ "$engine" == mysql ]]; then
     docker run -d --name "$db" --network "$net" --network-alias db \
-        -e MARIADB_ROOT_PASSWORD="$password" -e MARIADB_DATABASE=nextcloud mariadb:11 >/dev/null
+        -e MARIADB_ROOT_PASSWORD="$password" -e MARIADB_DATABASE=nextcloud "${LIBRARY_MARIADB_IMAGE:-mariadb:11}" >/dev/null
     db_created=1
     for _ in $(seq 1 90); do docker exec "$db" mariadb -h 127.0.0.1 -uroot -p"$password" -e 'SELECT 1' >/dev/null 2>&1 && break; sleep 1; done
     docker exec "$db" mariadb -h 127.0.0.1 -uroot -p"$password" -e 'SELECT 1' >/dev/null
@@ -51,7 +51,7 @@ if [[ -n "${LIBRARY_BASELINE_ARCHIVE:-}" ]]; then
     docker cp "$LIBRARY_BASELINE_ARCHIVE" "$nc:/tmp/library-baseline.tar.gz"
     docker exec "$nc" tar -xzf /tmp/library-baseline.tar.gz -C /var/www/html/custom_apps
     docker exec "$nc" chown -R www-data:www-data /var/www/html/custom_apps/library
-    docker exec -u www-data "$nc" php occ app:enable library >/dev/null
+    docker exec -u www-data "$nc" php occ app:enable library
     if [[ -n "${LIBRARY_UPGRADE_FIXTURE:-}" ]]; then
         python3 "$repo/tests/gui/fixtures/reader-epubs.py" "$LIBRARY_UPGRADE_FIXTURE"
         docker cp "$LIBRARY_UPGRADE_FIXTURE/Reader-3.epub" "$nc:/tmp/rc3-book.epub"
@@ -76,7 +76,7 @@ if [[ -n "${LIBRARY_BASELINE_ARCHIVE:-}" ]]; then
     # The candidate has a newer app version, so occ upgrade runs its migrations.
     :
 else
-    docker exec -u www-data "$nc" php occ app:enable library >/dev/null
+    docker exec -u www-data "$nc" php occ app:enable library
 fi
 docker exec -u www-data "$nc" php occ upgrade >/dev/null
 if [[ "${REQUIRE_INTEGRITY:-0}" == 1 ]]; then
@@ -108,4 +108,7 @@ if [[ -n "${LIBRARY_ROOT_BENCH_COUNT:-}" ]]; then
     docker cp "$repo/scripts/benchmark-root-deletion.php" "$nc:/tmp/library-benchmark-root-deletion.php"
     docker exec -u www-data "$nc" php /tmp/library-benchmark-root-deletion.php "$LIBRARY_ROOT_BENCH_COUNT"
 fi
+docker cp "$repo/tests/php/scan_path_database_integration.php" "$nc:/tmp/scan_path_database_integration.php"
+docker exec "$nc" chmod 644 /tmp/scan_path_database_integration.php
+docker exec -u www-data "$nc" php /tmp/scan_path_database_integration.php
 echo "database_matrix_passed=true version=$version engine=$engine"

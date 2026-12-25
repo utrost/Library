@@ -36,6 +36,24 @@ try {
     checkSeries($service->show($uid, $id, 1, '%')['books'] === [], 'Literal wildcard escaped');
     try { $service->show($uid, $id, 1, '', 'unsafe'); throw new RuntimeException('Bad sort accepted'); } catch (InvalidArgumentException) {}
     try { $service->show($uid . '-other', $id); throw new RuntimeException('Ownership bypass'); } catch (OutOfBoundsException) {}
+    $gapSeries = $storage->create($uid, 'Gap fixture');
+    foreach (['01', '2', '2.0', '2.5', null, 'Special', '4', '1000000000', '3'] as $index => $part) {
+        $f = $file;
+        $f['file_id'] = 1900000100 + $index;
+        $f['cached_path'] = "/Author fixtures/gap-$index.epub";
+        $f['scan_status'] = $part === '3' ? 'missing' : 'active';
+        $b = $book;
+        $b['library_file_id'] = insertSeriesFixture($db, 'library_files', $f);
+        $l = $link;
+        $l['series_id'] = $gapSeries;
+        $l['item_id'] = insertSeriesFixture($db, 'library_items', $b);
+        $l['part_number'] = $part;
+        insertSeriesFixture($db, 'library_item_series', $l);
+    }
+    $gaps = $service->show($uid, $gapSeries, 2, 'no matching title');
+    checkSeries($gaps['books'] === [] && $gaps['volumeGaps'] === [
+        ['first' => 3, 'last' => 3], ['first' => 5, 'last' => 999999999],
+    ], 'Gaps use all available books, collapse duplicates and ignore specials and fractional parts');
     $target = $storage->create($uid, 'Reassigned series');
     $assignments = \OCP\Server::get(\OCA\Library\Service\SeriesAssignmentService::class);
     $changedBook = (int)$link['item_id'];
