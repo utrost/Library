@@ -73,7 +73,11 @@ function toggleLegacyField(item,field,on) {
   const values = legacyFields.value[item] || []
   legacyFields.value[item] = on ? [...values, field] : values.filter(value => value !== field)
 }
-function open(id){page.value=1;status.value='';destinations.value=[];act('show',{id})}
+function outcome(entry) {
+  if (entry.phase !== 'restored') return syncState(entry.phase)
+  return t('library', '{restored} restored · {failed} to review', { restored: entry.counts?.restored || 0, failed: entry.counts?.restore_failed || 0 })
+}
+function open(id, attention=false){page.value=1;status.value=attention?'attention':'';destinations.value=[];act('show',{id})}
 function showAttention(){status.value='attention'; pageTo(1)}
 function showBatch(){focusItem.value=0;pageTo(1)}
 function list(account = true){historyOnly.value=account;focusItem.value=0;run.value=null;page.value=1;status.value='';destinations.value=[];act('list')}
@@ -101,15 +105,15 @@ onMounted(() => props.initialRun ? open(props.initialRun) : list(props.accountHi
         <button v-if="!namingRun" :disabled="busy" @click="preview(true)">{{t('library','Preview inherited subjects in files')}}</button>
       </template>
       <h3 v-if="history.length">{{historyOnly ? tr('File sync runs') : tr('Recent file syncs')}}</h3>
-      <ul><li v-for="entry in history" :key="entry.id"><button :disabled="busy" @click="open(entry.id)">
-        {{new Date(Number(entry.created_at)*1000).toLocaleString()}} · {{syncState(entry.phase)}}</button></li></ul>
+      <ul><li v-for="entry in history" :key="entry.id"><button :disabled="busy" @click="open(entry.id, entry.counts?.restore_failed > 0)">
+        {{new Date(Number(entry.created_at)*1000).toLocaleString()}} · {{outcome(entry)}}</button></li></ul>
     </template>
     <template v-else>
       <p v-if="run.catalogueApplied">{{t('library','Catalogue')}} · {{t('library','Applied')}} {{run.catalogueApplied}}</p>
       <p v-if="run.pendingIndex">{{t('library','Indexing metadata')}} · {{run.pendingIndex}}</p>
       <p v-if="run.filing">{{t('library','Filing')}} · <a :href="generateUrl('/apps/library/')+'?moves=1&amp;filing='+run.filing.id">{{label(run.filing.status)}} (1)</a></p>
       <button v-if="run.exceptions" @click="showAttention" :disabled="busy">{{t('library','Needs attention')}} ({{run.exceptions}})</button>
-      <p role="status">{{syncState(run.phase)}} <strong v-if="run.paused"> · {{tr('Paused')}} {{run.reason && fileReason(run.reason)}}</strong></p>
+      <p role="status">{{outcome(run)}} <strong v-if="run.paused"> · {{tr('Paused')}} {{run.reason && fileReason(run.reason)}}</strong></p>
       <p><span v-for="(n,key) in run.counts" :key="key">{{syncState(key)}} ({{n}}) · </span></p>
       <p>{{tr('Estimated original backups')}} {{size(run.backupBytes)}} · {{tr('Largest staging estimate')}} {{size(run.stagingBytes)}}</p>
       <button v-for="[key,name] in actions" :key="key" :disabled="busy" @click="key==='list'?list():act(key)">{{name}}</button>

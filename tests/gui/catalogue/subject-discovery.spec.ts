@@ -334,9 +334,9 @@ test('All publications can filter immediately and reports exact counts and subje
 })
 
 async function prepareEdit(page: Page) {
-  await page.evaluate(() => {
-    const apply = Array.from(document.querySelectorAll('.curation button')).find(el => el.textContent.trim() === 'Apply')
-    apply.addEventListener('click', () => {
+  const apply = page.locator('.curation').getByRole('button', { name: /^Apply \(\d+\)$/ })
+  await apply.evaluate(button => {
+    button.addEventListener('click', () => {
       performance.mark('subject-apply')
       const observer = new MutationObserver(() => {
         if (document.querySelector('.curation [role="status"]')?.textContent.includes('Updating')) {
@@ -348,7 +348,7 @@ async function prepareEdit(page: Page) {
     }, {once:true, capture:true})
   })
   const request = page.waitForResponse(response => response.url().includes('/catalogue/subjects/add') && response.request().method() === 'POST')
-  await page.getByRole('button', { name: 'Apply' }).click()
+  await apply.click()
   const response = await request
   expect(response.status(), await response.text()).toBe(200)
   const feedback = await page.evaluate(() => performance.getEntriesByName('subject-feedback').at(-1)?.duration)

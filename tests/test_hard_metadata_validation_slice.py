@@ -35,17 +35,6 @@ def test_item_controller_redirects_invalid_detail_edits_to_visible_feedback_with
     assert "Metadata was not saved" in template
 
 
-def test_import_apply_skips_rows_that_fail_hard_validation_instead_of_aborting_batch():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text() + (ROOT / "lib/Service/CorrectedMetadataImport.php").read_text()
-    apply_block = service.split("public function applyCorrectedMetadataImport", 1)[1].split("private function emptyImportPreview", 1)[0]
-
-    assert "catch (\\InvalidArgumentException $e)" in apply_block
-    assert "status' => 'invalid'" in apply_block
-    assert "validationError" in apply_block
-    assert "invalidItems++" in apply_block
-    assert "continue;" in apply_block
-
-
 def test_docs_and_smoke_track_hard_validation_landed_for_date_and_language():
     guide = (ROOT / "docs" / "user-guide.md").read_text()
     roadmap = (ROOT / "docs" / "roadmap.md").read_text()

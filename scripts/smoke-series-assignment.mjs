@@ -57,6 +57,7 @@ try {
       await page.getByRole('combobox', { name: 'Destination series', exact: true }).fill('')
       await page.getByRole('combobox', { name: 'Destination series', exact: true }).fill('EPUB 3')
       await page.getByRole('option', { name: 'EPUB 3 fixture', exact: true }).click()
+      await page.getByRole('radio', { name: 'Merge entire series' }).check()
       await page.getByRole('button', { name: 'Review change' }).click()
       await expect(page.locator('.series-review')).toContainText('Future imports using the old series name')
       await page.getByRole('button', { name: 'Confirm series change' }).click()

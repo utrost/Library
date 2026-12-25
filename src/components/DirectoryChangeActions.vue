@@ -18,7 +18,15 @@ async function preview(files) {
     const response = await fetch(generateUrl(endpoint), {
       method: 'POST', headers: { 'Content-Type': 'application/json', requesttoken: props.requestToken }, body: JSON.stringify(body),
     })
-    if (!response.ok) throw Error()
+    if (!response.ok) {
+      const problem = await response.json().catch(() => ({}))
+      if (problem.error === 'assignment_changed') error.value = t('library', 'The assignment changed. Review the current books before trying again.')
+      else if (response.status === 404) error.value = t('library', 'This operation is no longer available. Refresh the history.')
+      else if (response.status === 403) error.value = t('library', 'Permission denied')
+      else if (response.status === 423 || problem.error === 'worker_busy') error.value = t('library', 'The worker is busy. Try again shortly.')
+      else throw Error()
+      return
+    }
     const result = await response.json()
     const url = new URL(location.href)
     if (files) url.searchParams.set('fileSyncRun', result.id)

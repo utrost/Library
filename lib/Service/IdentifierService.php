@@ -31,6 +31,16 @@ final class IdentifierService {
         return array_values($normalized);
     }
 
+    /** An imported order or provenance change alone does not replace catalogue identifiers. */
+    public static function sameValues(array $before, array $after): bool {
+        $keys = static function (array $identifiers): array {
+            $values = array_map(static fn(array $row): string => $row['scheme'] . ':' . $row['displayValue'], $identifiers);
+            sort($values, SORT_STRING);
+            return $values;
+        };
+        return $keys($before) === $keys($after);
+    }
+
     /**
      * @return array{scheme:string,displayValue:string,normalizedValue:string,valid:bool,source:string,userEdited:bool}|null
      */

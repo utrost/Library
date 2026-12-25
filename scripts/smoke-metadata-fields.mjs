@@ -68,9 +68,11 @@ try {
   assert.equal(exported.series,'Orchard Notes');assert.equal(exported.seriesNumber,'2.5');assert.equal(exported.genre,'')
   const payload={metadataJson:JSON.stringify({cachedPath:exported.cachedPath,genre:'Fantasy'})}
   const preview=await api('import/metadata/preview',payload);assert.equal(preview.status,200);assert.equal(preview.data.changedFields,1)
-  const applied=await api('import/metadata/apply',payload);assert.equal(applied.status,200);assert.equal(applied.data.appliedItems,1)
+  const applied=await api('import/metadata/apply',{...payload,previewToken:preview.data.previewToken});assert.equal(applied.status,200);assert.equal(applied.data.appliedItems,1)
   current=fixture('read');assert.equal(current.genre,'Fantasy');assert.equal(current.seriesNumber,'2.5');assert.equal(current.title,original.title);assert.equal(current.publisher,original.publisher)
-  const restored=await api('import/metadata/apply',{metadataJson:JSON.stringify(exported)});assert.equal(restored.data.appliedItems,1)
+  const originalPayload={metadataJson:JSON.stringify(exported)}
+  const restorePreview=await api('import/metadata/preview',originalPayload)
+  const restored=await api('import/metadata/apply',{...originalPayload,previewToken:restorePreview.data.previewToken});assert.equal(restored.data.appliedItems,1)
   current=fixture('read');assert.equal(current.genre,'');assert.equal(current.seriesNumber,'2.5')
   await page.goto(detail)
   await form.locator('[name="seriesNumber"]').fill('Volume II')

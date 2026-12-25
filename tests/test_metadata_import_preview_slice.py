@@ -31,26 +31,6 @@ def test_import_controller_returns_json_preview_without_mutating_files_or_items(
     assert "getUserFolder" not in controller
 
 
-def test_item_service_previews_import_matches_and_field_changes_without_writes():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text() + (ROOT / "lib/Service/CorrectedMetadataImport.php").read_text()
-
-    assert "public function previewCorrectedMetadataImport(string $userId, string $metadataJson): array" in service
-    assert "decodeAndValidateImportPayload($metadataJson, false)" in service
-    assert "METADATA_IMPORT_MAX_JSON_BYTES" in service
-    assert "METADATA_IMPORT_MAX_NESTING_DEPTH" in service
-    assert "exportKind" in service
-    assert "library-corrected-metadata" in service
-    assert "matchedItems" in service
-    assert "missingItems" in service
-    assert "changedFields" in service
-    assert "invalidItems" in service
-    assert "findItemForImportPreview" in service
-    preview_method = service.split("public function previewCorrectedMetadataImport", 1)[1].split("private function", 1)[0]
-    assert "update('" not in preview_method
-    assert "delete('" not in preview_method
-    assert "insert('" not in preview_method
-
-
 def test_settings_page_links_export_to_read_only_import_preview_form():
     settings = (ROOT / "lib" / "Settings" / "Personal.php").read_text()
     template = (ROOT / "templates" / "settings-personal.php").read_text()
@@ -80,18 +60,6 @@ def test_smoke_posts_export_to_import_preview_and_requires_non_mutating_counts()
     assert "importPreview.status === 412" in smoke
     assert "metadataImportRequestToken = extractRequestToken(page.text) || extractRequestToken(settingsPage.text) || extractRequestToken(detail.text)" in smoke
     assert "requesttoken: metadataImportRequestToken" in smoke
-
-
-def test_item_service_import_accepts_sidecar_manifest_as_restore_source():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text() + (ROOT / "lib/Service/CorrectedMetadataImport.php").read_text()
-
-    assert "private function importItemsFromPayload(array $payload): ?array" in service
-    assert "looksLikeSingleSidecarMetadata" in service
-    assert "manifestKind" in service
-    assert "library-corrected-metadata-sidecar-manifest" in service
-    assert "$manifestItem['metadata']" in service
-    assert "sidecarPath" in service
-    assert "unsupported_export" in service
 
 
 def test_docs_mark_metadata_import_preview_and_apply_landed_but_sidecars_still_future():

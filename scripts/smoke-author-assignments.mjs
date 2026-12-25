@@ -36,15 +36,16 @@ try {
       if (mode === 'reassign') await panel.locator('.author-books input[type=checkbox]').last().check()
       await panel.locator('#target-search').fill('Doe,')
       await panel.getByRole('option').filter({ hasText: `#${state.target}` }).click()
+      if (mode === 'merge') await panel.getByRole('radio', { name: 'Merge entire author' }).check()
       if (mode === 'reassign') {
         await panel.getByRole('button', { name: 'Review change', exact: true }).click()
         await expect(panel.locator('.author-review li')).toHaveCount(1)
       } else {
-        await expect(panel.getByRole('button', { name: 'Review change', exact: true })).toHaveCount(0)
+        await panel.getByRole('button', { name: 'Review change', exact: true }).click()
       }
       await page.screenshot({ path: `${out}/${engine}-${mode}.png`, animations: 'disabled' })
       const responsePromise = page.waitForResponse(r => r.url().endsWith(`/authors/${state.source}/assign`) && r.request().method() === 'POST')
-      await panel.getByRole('button', { name: mode === 'merge' ? 'Apply' : 'Confirm author change', exact: true }).click()
+      await panel.getByRole('button', { name: 'Confirm author change', exact: true }).click()
       const response = await responsePromise
       assert.equal(response.status(), 200)
       const operation = await response.json()

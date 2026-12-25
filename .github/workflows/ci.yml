@@ -135,8 +135,18 @@ jobs:
         if: matrix.suite == 'mixed'
         env:
           CI: "true"
+          LIBRARY_SCHEMA_ARTIFACT: ${{ runner.temp }}/library-fresh-schema.json
           LIBRARY_FRESH_MIXED_COUNT: "40"
         run: npm run smoke:fresh-install-mixed
+
+      - name: Upload fresh-install schema
+        if: always() && matrix.suite == 'mixed'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # reviewed=v7 source=https://github.com/actions/upload-artifact/releases/tag/v7
+        with:
+          name: fresh-install-schema-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/library-fresh-schema.json
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Run dedicated browser fixture
         if: matrix.suite != 'mixed' && matrix.suite != 'shared-workspace'
