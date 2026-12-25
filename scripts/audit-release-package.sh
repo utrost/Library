@@ -37,7 +37,7 @@ fi
 APP_ID="library"
 ARCHIVE="$ROOT/dist/${APP_ID}-${VERSION}.tar.gz"
 TOP="$APP_ID"
-mapfile -t WIRED_ASSETS < <(python3 - "$ROOT/lib/Controller/PageController.php" <<'PY'
+mapfile -t WIRED_ASSETS < <(python3 - "$ROOT/lib/Service/FrontendAssets.php" <<'PY'
 from pathlib import Path
 import re
 import sys
@@ -46,7 +46,7 @@ controller = Path(sys.argv[1]).read_text(encoding="utf-8")
 for constant in ("VUE_SCRIPT_ASSET", "VUE_STYLE_ASSET"):
     match = re.search(rf"{constant}\s*=\s*'([^']+)'", controller)
     if not match:
-        raise SystemExit(f"Could not read {constant} from PageController.php")
+        raise SystemExit(f"Could not read {constant} from FrontendAssets.php")
     print(match.group(1))
 PY
 )
@@ -144,6 +144,10 @@ with tarfile.open(archive, "r:gz") as tar:
         if member.isfile() and member.name.endswith('.php'):
             source = tar.extractfile(member).read().decode('utf-8')
             for marker in re.findall(r'data-library-version="([^"]+)"', source):
+                if marker == '<?php p(FrontendAssets::APP_VERSION); ?>':
+                    manifest = tar.extractfile(f"{top}/lib/Service/FrontendAssets.php").read().decode()
+                    if f"const APP_VERSION = '{version}';" in manifest:
+                        continue
                 if marker != version:
                     errors.append(f"stale frontend version marker in {member.name}: {marker}")
             for asset in re.findall(r'library-(?:main|vue)-[0-9][A-Za-z0-9-]+', source):
