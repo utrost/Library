@@ -574,6 +574,10 @@ check($saved !== null && $service->saveReviewedEditor($editor, $offer) === $resu
     'an identical editor retry returns the saved revision, file outcome and original offer exactly once');
 check($items->findItem($uid,$receiptBook)['publisher'] === $draft['publisher'], 'reviewed field saved to the catalogue');
 
+check($result['fileSyncStatus'] === 'queued' && is_string($result['fileSyncRun']), 'portable provider field queues a file update');
+check((int)$db->executeQuery('SELECT COUNT(*) FROM *PREFIX*library_file_sync_rows WHERE run_id=? AND item_id=?',
+    [$result['fileSyncRun'],$receiptBook])->fetchOne() === 1, 'replaying the save retains one file job');
+
 $receiptPayload = $db->executeQuery('SELECT payload FROM *PREFIX*library_lookup_jobs WHERE user_id=? AND id=?', [$uid,$receiptId])->fetchOne();
 $seededRuns = [];
 $now = time();
@@ -640,5 +644,27 @@ foreach ($newerRuns as $id) $service->control($uid, $id, 'delete');
 $service->control($uid, $receiptId, 'delete_receipts');
 check($service->control($uid, $freshApproval['jobId'], 'delete') === ['deleted'=>true],
     'deleting a completed no-Undo lookup does not archive a receipt');
+// A managed shelf owns its file queue, including explicit catalogue-only overrides.
+$oldMode = $db->executeQuery('SELECT sync_mode FROM *PREFIX*library_roots WHERE id=?', [$lookupRoot['id']])->fetchOne();
+try {
+    foreach ([['two-way','catalogue',null], ['two-way','inherit','queued'], ['import','file','unavailable']] as [$mode,$destination,$status]) {
+        $db->executeStatement('UPDATE *PREFIX*library_roots SET sync_mode=? WHERE id=?',[$mode,$lookupRoot['id']]);
+        $current = $items->updateItem($uid,$receiptBook,['publisher'=>'']);
+        $prepared = $service->prepareEditor($uid,$receiptBook,'loc','2025000001');
+        $editor = new \OCA\Library\Service\LookupEditorSave(
+            uid:$uid, itemId:$receiptBook, approval:$prepared['lookup']+['fields'=>['publisher']],
+            draft:$draft, revision:$current['metadataRevision'], links:null, reviewRevision:null,
+            writeEligible:$destination !== 'catalogue', catalogueOnly:$destination === 'catalogue', destination:$destination,
+        );
+        $result = $service->saveReviewedEditor($editor);
+        check($result['fileSyncStatus'] === $status && $result['fileSyncRun'] === null, 'managed shelf reports its actual write mode');
+        if ($destination === 'catalogue') {
+            $overrides = $db->executeQuery('SELECT local_only FROM *PREFIX*library_shelf_sync WHERE user_id=? AND item_id=?',[$uid,$receiptBook])->fetchOne();
+            check(isset(json_decode($overrides,true)['publisher']), 'catalogue-only field is protected on two-way shelf');
+        }
+    }
+} finally {
+    $db->executeStatement('UPDATE *PREFIX*library_roots SET sync_mode=? WHERE id=?',[$oldMode,$lookupRoot['id']]);
+}
 echo "lookup_creation_with_retained_history_verified=true\n";
 echo json_encode(['passed'=>true,'books'=>50,'createMs'=>$createMs,'jobId'=>$job['id']],JSON_THROW_ON_ERROR)."\n";

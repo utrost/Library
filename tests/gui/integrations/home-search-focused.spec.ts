@@ -17,7 +17,7 @@ for (const suffix of ['', ' @mobile']) test('Home health and native search keep 
     expect(data.entries.every((entry: { resourceUrl: string }) => entry.resourceUrl.includes('/apps/library/') && !entry.resourceUrl.includes('/files/'))).toBe(true)
     if (provider === 'library-books') {
       await page.goto(data.entries[0].resourceUrl)
-      await expect(page.getByRole('heading', { name: 'Book details', exact: true })).toBeVisible()
+      await expect(page.getByRole('heading', { name: data.entries[0].title, level: 1, exact: true })).toBeVisible()
       await expect(page.locator('.library-full-details-back')).toBeVisible()
     }
   }

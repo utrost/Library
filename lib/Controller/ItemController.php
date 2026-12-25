@@ -232,7 +232,7 @@ final class ItemController extends Controller {
                     );
                     $result = ($this->lookups ?? \OCP\Server::get(\OCA\Library\Service\MetadataBatchService::class))->saveReviewedEditor($editor, $offerAfterSave);
                     $savedReviewRevision = $result['reviewRevision'];
-                    $savedMetadataRevision = $result['metadataRevision'];
+                    $saved = $result;
                     $fileSyncStatus = $result['fileSyncStatus'];
                     $syncRun = $result['fileSyncRun'];
                     $refileOffer = $result['refileOffer'];
@@ -309,8 +309,8 @@ final class ItemController extends Controller {
 
         $returnTo = (string)$this->request->getParam('returnTo', '');
         if ($metadataAutosave) {
-            $savedMetadataRevision ??= $this->itemService->findItem($user->getUID(), $itemId)['metadataRevision'] ?? null;
-            $payload = ['saved' => true, 'reviewRevision' => $savedReviewRevision, 'metadataRevision' => $savedMetadataRevision];
+            if (!isset($saved['metadataRevision'])) $saved = $this->itemService->findItem($user->getUID(), $itemId);
+            $payload = ['saved' => true, 'reviewRevision' => $savedReviewRevision, 'metadataRevision' => $saved['metadataRevision'] ?? null];
             if ($refileOffer !== null) $payload['refileOffer'] = $refileOffer;
             if ($fileSyncStatus !== null) $payload['fileSyncStatus'] = $fileSyncStatus;
             if ($syncRun !== null) $payload['fileSyncRun']=$syncRun;
