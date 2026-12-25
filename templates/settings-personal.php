@@ -155,12 +155,15 @@ $scanStates = [
                         <p class="library-muted"><?php p($l->t('Finished at')); ?> <time data-library-scan-finished-at <?php if (($latestScanJob['finishedAt'] ?? null) !== null): ?>datetime="<?php p(date('c', (int)$latestScanJob['finishedAt'])); ?>"<?php endif; ?>><?php p($formatScanTimestamp($latestScanJob['finishedAt'] ?? null)); ?></time></p>
                 </section>
                 <span data-library-field="scanJobStatus" data-library-scan-status hidden><?php p((string)$latestScanJob['status']); ?></span>
+                <details class="library-scan-job-details">
+                    <summary><?php p($l->t('Job details')); ?></summary>
                 <dl class="library-scan-metrics">
                     <div><dt><?php p($l->t('Files indexed')); ?></dt><dd data-library-scan-files-indexed><?php p((string)$latestScanJob['filesIndexed']); ?></dd></div>
                     <div><dt><?php p($l->t('Error count')); ?></dt><dd data-library-scan-error-count><?php p((string)$latestScanJob['errorCount']); ?></dd></div>
+                    <div><dt><?php p($l->t('Metadata extractions')); ?></dt><dd data-library-work-metric="metadataExtractions"><?php p($latestScanJob['metadataExtractions'] ?? $l->t('Not recorded')); ?></dd></div>
+                    <div><dt><?php p($l->t('Files skipped after fingerprint check')); ?></dt><dd data-library-work-metric="fingerprintSkips"><?php p($latestScanJob['fingerprintSkips'] ?? $l->t('Not recorded')); ?></dd></div>
+                    <div><dt><?php p($l->t('Unchanged')); ?></dt><dd data-library-work-metric="filesUnchanged"><?php p($latestScanJob['filesUnchanged'] ?? $l->t('Not recorded')); ?></dd></div>
                 </dl>
-                <details class="library-scan-job-details">
-                    <summary><?php p($l->t('Job details')); ?></summary>
                     <dl>
                     <dt data-library-field="scanScope"><?php p($l->t('Scan scope')); ?></dt>
                     <dd data-library-scan-scope><?php p((string)($latestScanJob['scopeLabel'] ?? $latestScanJob['scopeType'] ?? 'all')); ?></dd>
@@ -177,8 +180,8 @@ $scanStates = [
                     <dt><?php p($l->t('Current path')); ?></dt>
                     <dd data-library-scan-current-path><?php p((string)($latestScanJob['currentPath'] ?? '—')); ?></dd>
                     </dl>
-                </details>
                 <p class="library-muted" data-library-scan-summary><?php p((string)($latestScanJob['summary'] ?? '')); ?></p>
+                </details>
                 <section class="library-scan-changes-panel" data-library-scan-changes-panel aria-label="<?php p($l->t('Changes found')); ?>" <?php if ($scanStatus !== 'completed') print_unescaped('hidden'); ?>>
                         <div class="library-scan-changes-heading">
                             <div>
@@ -187,28 +190,7 @@ $scanStates = [
                             </div>
                             <span class="library-settings-count-badge"><?php p($l->t('safe review')); ?></span>
                         </div>
-                        <dl class="library-scan-change-grid">
-                            <div class="library-scan-change-card library-scan-change-card--attention">
-                                <dt><?php p($l->t('Added')); ?></dt>
-                                <dd data-library-scan-files-added><?php p((string)($latestScanJob['filesAdded'] ?? 0)); ?></dd>
-                            </div>
-                            <div class="library-scan-change-card library-scan-change-card--attention">
-                                <dt><?php p($l->t('Moved, renamed or reconnected')); ?></dt>
-                                <dd data-library-scan-paths-updated><?php p((string)($latestScanJob['pathsUpdated'] ?? 0)); ?></dd>
-                            </div>
-                            <div class="library-scan-change-card library-scan-change-card--calm">
-                                <dt><?php p($l->t('Unchanged')); ?></dt>
-                                <dd data-library-scan-files-unchanged><?php p((string)($latestScanJob['filesUnchanged'] ?? 0)); ?></dd>
-                            </div>
-                            <div class="library-scan-change-card library-scan-change-card--attention">
-                                <dt><?php p($l->t('Missing')); ?></dt>
-                                <dd data-library-scan-files-missing><?php p((string)($latestScanJob['filesMissing'] ?? 0)); ?></dd>
-                            </div>
-                            <div class="library-scan-change-card library-scan-change-card--attention">
-                                <dt><?php p($l->t('Metadata errors')); ?></dt>
-                                <dd data-library-scan-metadata-errors><?php p((string)($latestScanJob['metadataErrors'] ?? 0)); ?></dd>
-                            </div>
-                        </dl>
+
                         <p class="library-detail-actions library-scan-change-actions">
                             <a href="<?php p($_['scanChangedFilesUrl']); ?>" class="button secondary"><?php p($l->t('Review recently changed files')); ?></a>
                             <a href="<?php p($_['scanMissingFilesUrl']); ?>" class="button secondary"><?php p($l->t('Review files missing from disk')); ?></a>

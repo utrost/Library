@@ -102,11 +102,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 : '';
         setText('[data-library-scan-state-message]', stateMessage);
         setText('[data-library-scan-summary]', job.summary);
-        setText('[data-library-scan-files-added]', job.filesAdded);
-        setText('[data-library-scan-paths-updated]', job.pathsUpdated);
-        setText('[data-library-scan-files-unchanged]', job.filesUnchanged);
-        setText('[data-library-scan-files-missing]', job.filesMissing);
-        setText('[data-library-scan-metadata-errors]', job.metadataErrors);
+        for (const cell of panel.querySelectorAll('[data-library-work-metric]')) {
+            cell.textContent = job[cell.dataset.libraryWorkMetric] ?? panel.querySelector('[data-library-scan-result]')?.dataset.unknown;
+        }
         for (const scope of [panel, historyJob]) {
             const result = scope?.querySelector('[data-library-scan-result]');
             if (!result) continue;
@@ -124,9 +122,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     return item;
                 }));
             }
-            const counts = [job.filesAdded, Number(job.pathsUpdated || 0) + Number(job.filesUnchanged || 0), job.metadataErrors, job.unsupportedArchives];
-            result.querySelectorAll('dd').forEach((cell, index) => {
-                cell.textContent = counts[index] ?? result.dataset.unknown;
+            result.querySelectorAll('[data-outcome]').forEach(cell => {
+                cell.textContent = job[cell.dataset.outcome] ?? result.dataset.unknown;
             });
         }
         renderCompletionSummary(job);
