@@ -130,6 +130,73 @@ final class SubjectDirectoryQueries {
         }
     }
 
+    private function subjectExpressions(IQueryBuilder $scope, array $aliases, string $table): array {
+        $label = "$table.facet_value";
+        $key = "$table.normalized_value";
+        if ($aliases !== []) {
+            $labels = [];
+            $canonicalKeys = [];
+            foreach ($aliases as $source => $target) {
+                $labels[] = 'WHEN ' . $scope->createNamedParameter((string)$source) . ' THEN ' . $scope->createNamedParameter($target);
+                $canonicalKeys[] = 'WHEN ' . $scope->createNamedParameter((string)$source) . ' THEN ' . $scope->createNamedParameter(mb_strtolower($target));
+            }
+            $label = "CASE $key " . implode(' ', $labels) . " ELSE $label END";
+            $key = "CASE $key " . implode(' ', $canonicalKeys) . " ELSE $key END";
+        }
+        return [$label, $key];
+    }
+
+    private function topicSearch(?string $pattern, string $search, array $aliases, array &$params, array &$types): string {
+        $where = '';
+        if ($pattern !== null) {
+            $params['topicSearch'] = $pattern;
+            $where = " WHERE topic_key LIKE :topicSearch ESCAPE '!'";
+            $aliasMatches = array_values(array_filter($aliases, static fn(string $source): bool => str_contains($source, $search), ARRAY_FILTER_USE_KEY));
+            if ($aliasMatches) {
+                $params['topicAliases'] = array_unique(array_map('mb_strtolower', $aliasMatches));
+                $types['topicAliases'] = IQueryBuilder::PARAM_STR_ARRAY;
+                $where .= ' OR topic_key IN (:topicAliases)';
+            }
+        }
+        return $where;
+    }
+
+    private function readPage(int $offset, ?int $nextOffset, string $order, string $sql, array $params, array $types): array {
+        $result = $this->db->executeQuery($sql, $params, $types);
+        try {
+            $rows = $result->fetchAll();
+        } finally {
+            $result->closeCursor();
+        }
+        return [
+            'subjects' => array_map(static fn(array $row): array => ['label' => $row['label'], 'count' => (int)$row['count'], 'recorded' => (bool)$row['recorded']],
+                array_slice($rows, 0, 40)),
+            'nextOffset' => $nextOffset ?? (count($rows) > 40 ? $offset + 40 : null),
+            'order' => $order,
+        ];
+    }
+
+    /** Only subjects affected by an alias can contain overlapping memberships. */
+    private function mysqlAliasedDirectory(string $uid, array $aliases, ?string $pattern, string $search, int $offset): array {
+        $bindings = $this->db->getQueryBuilder();
+        [$label, $key] = $this->subjectExpressions($bindings, $aliases, 'topic');
+        $mappedKeys = array_values(array_unique(array_merge(array_map('strval', array_keys($aliases)), array_map('mb_strtolower', $aliases))));
+        $params = $bindings->getParameters() + ['owner' => $uid, 'ordinary' => $mappedKeys, 'mapped' => $mappedKeys];
+        $types = $bindings->getParameterTypes() + ['ordinary' => IQueryBuilder::PARAM_STR_ARRAY, 'mapped' => IQueryBuilder::PARAM_STR_ARRAY];
+        $where = $this->topicSearch($pattern, $search, $aliases, $params, $types);
+        $visible = ' FROM *PREFIX*library_item_facets topic FORCE INDEX (library_facets_lookup) '
+            . $this->mysqlSubjectBookJoins('topic')
+            . " WHERE topic.user_id=:owner AND topic.facet_type='subject' AND f.scan_status NOT IN ('sidecar','missing')";
+        $ordinary = "SELECT topic.normalized_value AS topic_key, MIN(topic.facet_value) AS label, COUNT(*) AS count, 1 AS recorded
+            $visible AND topic.normalized_value NOT IN (:ordinary) GROUP BY topic.normalized_value";
+        $mapped = "SELECT topic_key, MIN(topic_label) AS label, COUNT(DISTINCT book_id) AS count, MAX(facet_value=topic_label) AS recorded
+            FROM (SELECT i.id AS book_id, topic.facet_value, $label AS topic_label, $key AS topic_key
+                  $visible AND topic.normalized_value IN (:mapped)) candidates GROUP BY topic_key";
+        return $this->readPage($offset, null, 'name',
+            "SELECT label,count,recorded FROM ($ordinary UNION ALL $mapped) directory$where ORDER BY label LIMIT 41 OFFSET $offset",
+            $params, $types);
+    }
+
     /** Aggregate only the current catalogue scope. Aliases collapse before distinct-book counting. */
     public function subjectDirectory(string $uid, array $filters, string $term, int $offset, bool $recordedOnly = false): array {
         $aliases = $recordedOnly ? [] : ($this->subjectTopics?->aliases($uid) ?? []);
@@ -137,8 +204,9 @@ final class SubjectDirectoryQueries {
         $search = mb_strtolower($term);
         $pattern = $search === '' ? null : '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search) . '%';
         $indexed = $global && $aliases === [];
-        if ($indexed && $this->db->getDatabaseProvider() === 'mysql') {
-            return $this->mysqlGlobalSubjectDirectory($uid, $pattern, $offset);
+        if ($global && $this->db->getDatabaseProvider() === 'mysql') {
+            return $indexed ? $this->mysqlGlobalSubjectDirectory($uid, $pattern, $offset)
+                : $this->mysqlAliasedDirectory($uid, $aliases, $pattern, $search, $offset);
         }
         $nextOffset = null;
         $scope = ($this->catalogueScope)($uid, $filters);
@@ -154,49 +222,18 @@ final class SubjectDirectoryQueries {
             $scope->andWhere($scope->expr()->in('discovery_subject.normalized_value',
                 $scope->createNamedParameter(array_slice($keys, 0, 40), IQueryBuilder::PARAM_STR_ARRAY)));
         }
-        $label = 'discovery_subject.facet_value';
-        $key = 'discovery_subject.normalized_value';
-        if ($aliases !== []) {
-            $labels = [];
-            $canonicalKeys = [];
-            foreach ($aliases as $source => $target) {
-                $labels[] = 'WHEN ' . $scope->createNamedParameter((string)$source) . ' THEN ' . $scope->createNamedParameter($target);
-                $canonicalKeys[] = 'WHEN ' . $scope->createNamedParameter((string)$source) . ' THEN ' . $scope->createNamedParameter(mb_strtolower($target));
-            }
-            $label = "CASE $key " . implode(' ', $labels) . " ELSE $label END";
-            $key = "CASE $key " . implode(' ', $canonicalKeys) . " ELSE $key END";
-        }
+        [$label, $key] = $this->subjectExpressions($scope, $aliases, 'discovery_subject');
         $scope->selectAlias('i.id', 'book_id')->addSelect('discovery_subject.facet_value')
             ->addSelect($scope->createFunction($label . ' AS topic_label'), $scope->createFunction($key . ' AS topic_key'));
         $params = $scope->getParameters();
         $types = $scope->getParameterTypes();
-        $where = '';
-        if (!$indexed && $pattern !== null) {
-            $params['topicSearch'] = $pattern;
-            $where = " WHERE topic_key LIKE :topicSearch ESCAPE '!'";
-            $aliasMatches = array_values(array_filter($aliases, static fn(string $source): bool => str_contains($source, $search), ARRAY_FILTER_USE_KEY));
-            if ($aliasMatches) {
-                $params['topicAliases'] = array_unique(array_map('mb_strtolower', $aliasMatches));
-                $types['topicAliases'] = IQueryBuilder::PARAM_STR_ARRAY;
-                $where .= ' OR topic_key IN (:topicAliases)';
-            }
-        }
+        $where = $this->topicSearch($indexed ? null : $pattern, $search, $aliases, $params, $types);
         $order = $global ? 'MIN(topic_label) ASC' : 'count DESC, MIN(topic_label) ASC';
         $pagination = $indexed ? '' : ' LIMIT 41 OFFSET ' . $offset;
-        $result = $this->db->executeQuery('SELECT MIN(topic_label) AS label, COUNT(DISTINCT book_id) AS count, MAX(CASE WHEN facet_value = topic_label THEN 1 ELSE 0 END) AS recorded FROM ('
+        return $this->readPage($offset, $nextOffset, $global ? 'name' : 'count',
+            'SELECT MIN(topic_label) AS label, COUNT(DISTINCT book_id) AS count, MAX(CASE WHEN facet_value = topic_label THEN 1 ELSE 0 END) AS recorded FROM ('
             . $scope->getSQL() . ') subject_scope' . $where
             . ' GROUP BY topic_key ORDER BY ' . $order . $pagination, $params, $types);
-        try {
-            $rows = $result->fetchAll();
-        } finally {
-            $result->closeCursor();
-        }
-        return [
-            'subjects' => array_map(static fn(array $row): array => ['label' => $row['label'], 'count' => (int)$row['count'], 'recorded' => (bool)$row['recorded']],
-                array_slice($rows, 0, 40)),
-            'nextOffset' => $indexed ? $nextOffset : (count($rows) > 40 ? $offset + 40 : null),
-            'order' => $global ? 'name' : 'count',
-        ];
     }
 
     public function accessibleSubjectBranches(string $uid, array $filters, array $branches): array {

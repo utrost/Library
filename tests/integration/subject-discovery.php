@@ -224,6 +224,9 @@ if ($mode === 'pagination') {
                 'Directory pages exposed a hidden subject or skipped a visible subject');
         }
         $recorded = $catalogue->subjectDirectory($uid, [], 'subject', 0, true);
+        $merged = $catalogue->subjectDirectory($uid, [], 'Indexed subject 02', 0);
+        need(count($merged['subjects']) === 1 && $merged['subjects'][0] === ['label' => 'Indexed subject 60', 'count' => 1, 'recorded' => true],
+            'Searching an alias must count a book carrying both source and target only once');
         $recordedTail = $catalogue->subjectDirectory($uid, [], 'subject', 40, true);
         $recordedLabels = array_column([...$recorded['subjects'], ...$recordedTail['subjects']], 'label');
         need($recorded['nextOffset'] === 40 && count($recorded['subjects']) === 40
