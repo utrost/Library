@@ -12,6 +12,7 @@ const out = createEvidenceDirectory('library-series-assignment')
 
 const docker = args => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
 docker(['cp', 'tests/php/opf_series_integration.php', `${container}:/tmp/library-opf-series-integration.php`])
+docker(['exec', container, 'chmod', '0644', '/tmp/library-opf-series-integration.php'])
 const fixtureCommand = action => JSON.parse(docker(['exec', '-u', 'www-data', container, 'php', '/tmp/library-opf-series-integration.php', action]))
 const results = []
 try {
@@ -36,8 +37,7 @@ try {
       await expect(page.getByRole('link', { name: 'Calibre fixture', exact: true })).toBeVisible()
       await page.getByRole('link', { name: 'Calibre fixture', exact: true }).click()
       await expect(page.locator('#series-books .library-catalogue-list-row')).toHaveCount(1)
-      if (!(await page.locator('.series-actions').evaluate(element => element.open))) await page.locator('.series-actions summary').click()
-      await page.getByRole('button', { name: 'Choose destination series' }).click()
+      await page.getByRole('button', { name: 'Merge or reassign' }).click()
       await page.locator('.series-books input[type="checkbox"]').check()
       await page.getByRole('combobox', { name: 'Destination series', exact: true }).fill('')
       await page.getByRole('combobox', { name: 'Destination series', exact: true }).fill('EPUB 3')
@@ -52,8 +52,7 @@ try {
       await page.getByRole('button', { name: 'Undo', exact: true }).click()
       await expect(page.locator('#series-books .library-catalogue-list-row')).toHaveCount(1)
       await page.screenshot({ path: `${out}/${engine}-undo.png`, fullPage: true })
-      if (!(await page.locator('.series-actions').evaluate(element => element.open))) await page.locator('.series-actions summary').click()
-      await page.getByRole('button', { name: 'Choose destination series' }).click()
+      await page.getByRole('button', { name: 'Merge or reassign' }).click()
       await page.getByRole('combobox', { name: 'Destination series', exact: true }).fill('')
       await page.getByRole('combobox', { name: 'Destination series', exact: true }).fill('EPUB 3')
       await page.getByRole('option', { name: 'EPUB 3 fixture', exact: true }).click()

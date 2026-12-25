@@ -164,6 +164,7 @@ return [
         ['name' => 'language_review#apply', 'url' => '/languages/apply', 'verb' => 'POST'],
         ['name' => 'language_review#decide', 'url' => '/languages/{key}/decide', 'verb' => 'POST', 'requirements' => ['key' => '[a-f0-9]{64}']],
         ['name' => 'value_mapping#index', 'url' => '/value-mappings', 'verb' => 'GET'],
+        ['name' => 'value_mapping#publisherValues', 'url' => '/value-mappings/publisher-values', 'verb' => 'GET'],
         ['name' => 'value_mapping#preview', 'url' => '/value-mappings/preview', 'verb' => 'POST'],
         ['name' => 'value_mapping#previewPublisherMerge', 'url' => '/value-mappings/publisher-merge', 'verb' => 'POST'],
         ['name' => 'value_mapping#save', 'url' => '/value-mappings/save', 'verb' => 'POST'],

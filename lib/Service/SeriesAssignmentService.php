@@ -109,7 +109,8 @@ final class SeriesAssignmentService {
         $snapshot = $this->snapshot($uid, $source, $target, $selected);
         return ['token' => $this->fingerprint($snapshot), 'source' => $snapshot['source']['display_name'], 'target' => $snapshot['target']['display_name'],
             'merge' => $snapshot['merge'], 'bookCount' => count($snapshot['items']),
-            'books' => array_map(fn($item) => ['id' => (int)$item['id'], 'title' => $item['title']], $snapshot['items'])];
+            'books' => array_map(fn($item) => ['id' => (int)$item['id'], 'title' => $item['title'],
+                'part' => $snapshot['links'][(string)$item['id']]['part_number']], $snapshot['items'])];
     }
     private function insert(string $table, array $values): void {
         $qb = $this->db->getQueryBuilder();

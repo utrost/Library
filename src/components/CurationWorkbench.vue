@@ -321,9 +321,12 @@ onMounted(() => { if (props.subjectDirectoryEdit) return; if (tab.value === 'job
       <template v-if="job">
         <button v-if="job.spec.writeFiles" type="button" :disabled="!job.hasFileRun" @click="emit('subject-files', job.id)">{{ t('library', 'File write status') }}</button>
         <h3>{{ job.spec.field === 'authors' && job.spec.mode === 'set' ? t('library', 'Replace all authors') : job.spec.field === 'authors' && job.spec.mode === 'replace' ? t('library', 'Replace author') : fieldLabels[job.spec.field] || sourceLabels[job.spec.field] }}<template v-if="job.spec.field === 'subjects'"> · {{ subjectModes[job.spec.mode] }}</template> · {{ statuses[job.status] }}</h3><p>{{ job.prepared }} / {{ job.count }} · {{ t('library', 'Receipts available until') }} {{ new Date(job.expiresAt * 1000).toLocaleDateString() }}</p>
+        <template v-if="isMergeJob">
+          <p>{{ t('library', 'Catalogue only') }} · {{ n('library', '%n book', '%n books', Number(job.count)) }}</p>
+          <p>{{ job.spec.field === 'publisher' ? t('library', 'Publisher to keep') : t('library', 'Subject to keep') }} · <bdi>{{ job.spec.value[0] }}</bdi></p>
+          <p>{{ job.spec.field === 'publisher' ? t('library', 'Publishers to merge') : t('library', 'Subjects to merge') }} · <bdi>{{ job.spec.value.slice(1).join('; ') }}</bdi></p>
+        </template>
         <template v-if="isMergeJob && job.spec.field === 'subjects'">
-          <p>{{ t('library', 'Subject to keep') }} · <bdi>{{ job.spec.value[0] }}</bdi></p>
-          <p>{{ t('library', 'Subjects to merge') }} · <bdi>{{ job.spec.value.slice(1).join('; ') }}</bdi></p>
           <p v-if="job.topicImpact?.length">{{ t('library','These discovery links would conflict if the labels were grouped. This book edit preserves the links.') }}</p>
           <ul v-if="job.topicImpact?.length"><li v-for="edge in job.topicImpact" :key="JSON.stringify(edge)">{{ edge.parent }} → {{ edge.child }} · {{ edge.reason === 'cycle' ? t('library','Cycle') : t('library','Duplicate link') }}</li></ul>
           <p>{{ n('library', '%n book with overlapping subjects', '%n books with overlapping subjects', job.mergeOverlaps) }}</p>
