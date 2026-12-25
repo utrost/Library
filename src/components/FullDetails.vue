@@ -1106,35 +1106,39 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
           <section class="library-full-details-card"><h2>{{ t('library', 'Nextcloud comments') }}</h2><p class="library-muted">{{ n('library', '%n comment', '%n comments', context.comments.count || 0) }}</p><ul v-if="context.comments.recent?.length" class="library-full-details-comments"><li v-for="comment in context.comments.recent" :key="comment.id"><small>{{ comment.actorId }} · {{ comment.createdAt }}</small><p>{{ comment.message }}</p></li></ul><details><summary>{{ t('library', 'Add comment') }}</summary><form @submit.prevent="addComment"><label>{{ t('library', 'Add Nextcloud comment') }}<textarea v-model="commentMessage" rows="3"></textarea></label><button type="submit" class="button secondary" :disabled="busy || !commentMessage.trim()">{{ t('library', 'Add comment') }}</button></form></details></section>
         </div>
       </div>
-      <details v-if="metadataStatus" class="library-full-details-card library-full-details-status">
-        <summary>{{ t('library', 'Metadata status') }}</summary>
-        <dl class="library-full-details-source-values">
-          <dt>{{ t('library', 'Completeness') }}</dt>
-          <dd>{{ t('library', '{complete} of {total} fields present', metadataStatus.completeness) }}
-            <span v-if="metadataStatus.completeness.missing.length" class="library-status-missing">{{ t('library', 'Missing details') }} {{ metadataStatus.completeness.missing.map(field => field === 'creators' ? t('library', 'Authors') : fieldNames[field] || field).join(', ') }}</span>
-          </dd>
-          <dt>{{ t('library', 'Confidence') }}</dt><dd>{{ confidenceLabels[metadataStatus.confidence] || '—' }}</dd>
-          <dt>{{ t('library', 'Attention') }}</dt><dd>{{ statusAttention }}</dd>
-          <dt>{{ t('library', 'Personal') }}</dt><dd>{{ t('library', 'Favorite') }}: {{ metadataStatus.personal.starred ? t('library', 'Yes') : t('library', 'No') }} · {{ metadataStatus.personal.rating ? `${metadataStatus.personal.rating}/5` : t('library', 'Not rated') }} · {{ workflowOptions.find(option => option.value === metadataStatus.personal.workflow)?.label || t('library', 'No reading status') }}</dd>
-        </dl>
-      </details>
-      <details id="library-scan-suggestions" :open="showScanSuggestions" class="library-full-details-card library-full-details-provenance"><summary>{{ t('library', 'Imported metadata and scan suggestions') }}</summary>
-        <p>{{ t('library', 'Scanner suggestions never replace your edits automatically.') }}</p>
-        <div v-if="differences.length" class="library-full-details-differences">
-          <article v-for="row in differences" :key="row.field">
-            <ScannerEvidence :row="row" />
-            <button type="button" :disabled="busy || row.rejected" :title="row.rejected ? t('library', 'This source value exceeds field limits. Edit the field instead.') : ''" @click="post(context.actions.resetField, { field: row.field })">{{ t('library', 'Reset to scanner') }}</button>
-          </article>
-        </div>
-        <p v-else>{{ t('library', 'No scanner differences for this item.') }}</p>
-        <details><summary>{{ t('library', 'Show all scanner provenance') }}</summary>
-          <div class="library-full-details-differences"><ScannerEvidence v-for="row in provenance.filter(entry => !differences.includes(entry))" :key="row.field" :row="row" /></div>
-        </details>
-        <button v-if="differences.length" type="button" class="button secondary" :disabled="busy || rejectedFields.length > 0" :title="rejectedFields.length ? t('library', 'This source value exceeds field limits. Edit the field instead.') : ''" @click="post(context.actions.resetFields)">{{ t('library', 'Reset all fields to scanner') }}</button></details>
-      <OcrWorkbench @copy-updated="ocrCopyRevision++" v-if="item.extension?.toLowerCase() === 'pdf'" :key="item.id" :book-id="item.id" :request-token="requestToken" />
       <WriteBack v-if="editingDetails" :extension="item.extension?.toLowerCase()" :item-id="item.id" :revision="item.metadataRevision" :request-token="requestToken" :disabled="busy || dirty" @changed="load({ silent: true })" />
-      <BookActivity v-for="section in ['notes', 'history']" :key="section" :section="section" :catalogue-url="catalogueUrl" :item-id="item.id" :revision="item.metadataRevision" :request-token="requestToken" :disabled="busy || dirty" @changed="load({ silent: true })" />
-      <details class="library-full-details-card library-full-details-file"><summary>{{ t('library', 'File metadata') }}</summary><dl class="library-full-details-source-values"><dt>{{ t('library', 'Location') }}</dt><dd><a v-if="item.filesUrl" :href="item.filesUrl" :title="t('library', 'Show in Files')"><bdi dir="ltr">{{ item.cachedPath }}</bdi></a><bdi v-else dir="ltr">{{ item.cachedPath }}</bdi></dd><dt>{{ t('library', 'File size') }}</dt><dd :title="exactFileSize">{{ fileSize }}</dd><dt>{{ t('library', 'Format') }}</dt><dd>{{ (item.extension || '').toUpperCase() }}</dd><dt>{{ t('library', 'Scan status') }}</dt><dd>{{ item.scanStatus || '—' }}</dd><dt>{{ t('library', 'Metadata source') }}</dt><dd>{{ item.metadataSource || '—' }}</dd><dt v-if="item.scanError">{{ t('library', 'Scan error') }}</dt><dd v-if="item.scanError">{{ item.scanError }}</dd><dt>{{ t('library', 'File ID') }}</dt><dd>{{ context.file.fileId || '—' }}</dd><dt>{{ t('library', 'MIME type') }}</dt><dd>{{ context.file.mimeType || '—' }}</dd><dt v-if="item.shelf">{{ t('library', 'Shelf') }}</dt><dd v-if="item.shelf">{{ item.shelf }}</dd></dl><button v-if="item.scanStatus === 'missing'" type="button" class="button secondary" :disabled="busy" @click="forgetMissing">{{ t('library', 'Forget missing publication') }}</button></details>
+      <details :key="item.id" class="library-full-details-card library-book-metadata" :open="showScanSuggestions">
+        <summary>{{ t('library', 'Metadata') }}</summary>
+        <details v-if="metadataStatus" class="library-full-details-card library-full-details-status">
+          <summary>{{ t('library', 'Metadata status') }}</summary>
+          <dl class="library-full-details-source-values">
+            <dt>{{ t('library', 'Completeness') }}</dt>
+            <dd>{{ t('library', '{complete} of {total} fields present', metadataStatus.completeness) }}
+              <span v-if="metadataStatus.completeness.missing.length" class="library-status-missing">{{ t('library', 'Missing details') }} {{ metadataStatus.completeness.missing.map(field => field === 'creators' ? t('library', 'Authors') : fieldNames[field] || field).join(', ') }}</span>
+            </dd>
+            <dt>{{ t('library', 'Confidence') }}</dt><dd>{{ confidenceLabels[metadataStatus.confidence] || '—' }}</dd>
+            <dt>{{ t('library', 'Attention') }}</dt><dd>{{ statusAttention }}</dd>
+            <dt>{{ t('library', 'Personal') }}</dt><dd>{{ t('library', 'Favorite') }}: {{ metadataStatus.personal.starred ? t('library', 'Yes') : t('library', 'No') }} · {{ metadataStatus.personal.rating ? `${metadataStatus.personal.rating}/5` : t('library', 'Not rated') }} · {{ workflowOptions.find(option => option.value === metadataStatus.personal.workflow)?.label || t('library', 'No reading status') }}</dd>
+          </dl>
+        </details>
+        <details id="library-scan-suggestions" :open="showScanSuggestions" class="library-full-details-card library-full-details-provenance"><summary>{{ t('library', 'Imported metadata and scan suggestions') }}</summary>
+          <p>{{ t('library', 'Scanner suggestions never replace your edits automatically.') }}</p>
+          <div v-if="differences.length" class="library-full-details-differences">
+            <article v-for="row in differences" :key="row.field">
+              <ScannerEvidence :row="row" />
+              <button type="button" :disabled="busy || row.rejected" :title="row.rejected ? t('library', 'This source value exceeds field limits. Edit the field instead.') : ''" @click="post(context.actions.resetField, { field: row.field })">{{ t('library', 'Reset to scanner') }}</button>
+            </article>
+          </div>
+          <p v-else>{{ t('library', 'No scanner differences for this item.') }}</p>
+          <details><summary>{{ t('library', 'Show all scanner provenance') }}</summary>
+            <div class="library-full-details-differences"><ScannerEvidence v-for="row in provenance.filter(entry => !differences.includes(entry))" :key="row.field" :row="row" /></div>
+          </details>
+          <button v-if="differences.length" type="button" class="button secondary" :disabled="busy || rejectedFields.length > 0" :title="rejectedFields.length ? t('library', 'This source value exceeds field limits. Edit the field instead.') : ''" @click="post(context.actions.resetFields)">{{ t('library', 'Reset all fields to scanner') }}</button></details>
+        <OcrWorkbench @copy-updated="ocrCopyRevision++" v-if="item.extension?.toLowerCase() === 'pdf'" :key="item.id" :book-id="item.id" :request-token="requestToken" />
+        <BookActivity section="history" :catalogue-url="catalogueUrl" :item-id="item.id" :revision="item.metadataRevision" :request-token="requestToken" :disabled="busy || dirty" @changed="load({ silent: true })" />
+        <details class="library-full-details-card library-full-details-file"><summary>{{ t('library', 'File metadata') }}</summary><dl class="library-full-details-source-values"><dt>{{ t('library', 'Location') }}</dt><dd><a v-if="item.filesUrl" :href="item.filesUrl" :title="t('library', 'Show in Files')"><bdi dir="ltr">{{ item.cachedPath }}</bdi></a><bdi v-else dir="ltr">{{ item.cachedPath }}</bdi></dd><dt>{{ t('library', 'File size') }}</dt><dd :title="exactFileSize">{{ fileSize }}</dd><dt>{{ t('library', 'Format') }}</dt><dd>{{ (item.extension || '').toUpperCase() }}</dd><dt>{{ t('library', 'Scan status') }}</dt><dd>{{ item.scanStatus || '—' }}</dd><dt>{{ t('library', 'Metadata source') }}</dt><dd>{{ item.metadataSource || '—' }}</dd><dt v-if="item.scanError">{{ t('library', 'Scan error') }}</dt><dd v-if="item.scanError">{{ item.scanError }}</dd><dt>{{ t('library', 'File ID') }}</dt><dd>{{ context.file.fileId || '—' }}</dd><dt>{{ t('library', 'MIME type') }}</dt><dd>{{ context.file.mimeType || '—' }}</dd><dt v-if="item.shelf">{{ t('library', 'Shelf') }}</dt><dd v-if="item.shelf">{{ item.shelf }}</dd></dl><button v-if="item.scanStatus === 'missing'" type="button" class="button secondary" :disabled="busy" @click="forgetMissing">{{ t('library', 'Forget missing publication') }}</button></details>
+      </details>
+      <BookActivity section="notes" :catalogue-url="catalogueUrl" :item-id="item.id" :revision="item.metadataRevision" :request-token="requestToken" :disabled="busy || dirty" @changed="load({ silent: true })" />
       </template>
     </template>
   </main>
@@ -1210,9 +1214,13 @@ a.library-full-details-chip { text-decoration: underline; }
 .library-full-details-chip button { border: 0; background: transparent; cursor: pointer; }
 .library-full-details-comments { list-style: none; padding: 0; }
 .library-full-details-comments li { border-bottom: 1px solid var(--color-border); padding: 8px 0; overflow-wrap: anywhere; }
-.library-full-details-status > summary, .library-full-details-provenance > summary, .library-full-details-file > summary { cursor: pointer; font-size: 1.2rem; font-weight: 600; }
-.library-full-details-status, .library-full-details-provenance, .library-full-details-file { margin-top: 20px; }
-.library-full-details-status > summary:focus-visible, .library-full-details-provenance > summary:focus-visible, .library-full-details-file > summary:focus-visible { outline: 2px solid var(--color-primary-element); outline-offset: 4px; border-radius: 3px; }
+.library-book-metadata { margin-block: 20px; }
+.library-book-metadata > summary { cursor: pointer; font-size: 1.2rem; font-weight: 600; }
+.library-book-metadata > details { margin: 0; border: 0; border-top: 1px solid var(--color-border); border-radius: 0; padding: 12px 0; }
+.library-book-metadata > details:first-of-type { margin-top: 12px; }
+.library-book-metadata > details:last-child { padding-bottom: 0; }
+.library-book-metadata > details > :deep(summary) { cursor: pointer; font-weight: 600; }
+.library-book-metadata :deep(summary:focus-visible) { outline: 2px solid var(--color-primary-element); outline-offset: 4px; border-radius: 3px; }
 .library-full-details-source-values { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 12px; margin: 16px 0; }
 .library-full-details-source-values dt, .library-full-details-source-values dd { float: none; width: auto; min-width: 0; padding: 0; margin: 0; text-align: start; }
 .library-full-details-source-values dt { font-weight: 600; }

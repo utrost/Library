@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { openBookDetails, saveBookDetails } from '../fixtures/book-details'
+import { expandBookMetadata, openBookDetails, saveBookDetails } from '../fixtures/book-details'
 import { assertKnownNextcloudLoginFailuresAndClear, attachCheckpoint, collectBrowserFailures, latestScanJobId, login, openLibrary, requiredEnvironment, requiredPositiveIntegerEnvironment, waitForScanCompletion } from '../fixtures/nextcloud'
 
 test('edits metadata, rescans, then repairs the suggestion and restores the title @details @metadata @scan @review @smoke @mutation', async ({ page }, testInfo) => {
@@ -45,6 +45,7 @@ test('edits metadata, rescans, then repairs the suggestion and restores the titl
 
     await openBookDetails(page, itemId)
     await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue(editedTitle)
+    await expandBookMetadata(page)
     await page.locator('details.library-full-details-provenance > summary').click()
     const conflictRow = page.locator('details.library-full-details-provenance > .library-full-details-differences article').filter({ has: page.getByRole('heading', { name: 'Title', exact: true }) })
     await expect(conflictRow).toBeVisible()

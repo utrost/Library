@@ -46,6 +46,7 @@ try {
     await title.fill(`${original} — unsaved RC smoke`)
     const save = page.getByRole('button', { name: 'Save metadata' })
     await expect(save).toBeVisible()
+    await page.locator('details.library-book-metadata > summary').click()
     await page.locator('details.library-full-details-file').scrollIntoViewIfNeeded()
     await expect(save).toBeVisible()
     await page.getByRole('button', { name: 'Discard changes' }).click()

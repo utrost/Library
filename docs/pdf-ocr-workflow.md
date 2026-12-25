@@ -4,7 +4,7 @@
 
 1. In **All publications**, open **PDF OCR**. Choose selected books or all matching PDFs, then **Review selection**. For a large collection, narrow by shelf, language or author. Each operation accepts up to 2,000 books.
 2. Choose **Check PDF text quality**. Nextcloud background jobs examine up to nine evenly spaced pages per PDF. You can leave the page, reopen a batch, or cancel its pending books. The catalogue reads the saved assessment.
-3. Filter by **OCR status** and **FineReader batch**. For a first batch, choose **Needs OCR** and **Not awaiting review**. In Book Details, expand **PDF OCR** to see page numbers, explanations and text samples. Use the manual decision if you see text that is selectable but wrong.
+3. Filter by **OCR status** and **FineReader batch**. For a first batch, choose **Needs OCR** and **Not awaiting review**. In Book Details, expand **Metadata → PDF OCR** to see page numbers, explanations and text samples. Use the manual decision if you see text that is selectable but wrong.
 
 | OCR status | What it tells you |
 | --- | --- |
