@@ -37,5 +37,5 @@ def test_navigation_summary_polish_version_bump_is_tracked_for_asset_refresh():
     info_version = re.search(r"<version>([^<]+)</version>", info).group(1)
 
     assert info_version == package["version"] == lock["version"]
-    assert f"private const APP_VERSION = '{info_version}'" in controller
-    assert info_version.replace('.', '-') in controller
+    assert f"public const APP_VERSION = '{info_version}'" in (ROOT / "lib/Service/FrontendAssets.php").read_text()
+    assert info_version.replace('.', '-') in (ROOT / 'lib/Service/FrontendAssets.php').read_text()

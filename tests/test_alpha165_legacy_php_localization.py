@@ -19,8 +19,8 @@ def test_alpha165_exact_versions_assets_and_package_contract():
     assert f'"version": "{CURRENT_VERSION}"' in read('package.json')
     assert "appVersion: JSON.stringify(packageInfo.version)" in read('vite.config.js')
     controller = read('lib/Controller/PageController.php')
-    assert f'library-main-{CURRENT_ASSET_BASENAME}' in controller
-    assert f'library-vue-{CURRENT_ASSET_BASENAME}' in controller
+    assert f'library-main-{CURRENT_ASSET_BASENAME}' in (ROOT / "lib/Service/FrontendAssets.php").read_text()
+    assert f'library-vue-{CURRENT_ASSET_BASENAME}' in (ROOT / "lib/Service/FrontendAssets.php").read_text()
     assert 'EXPECTED_VERSION="$(python3 - "$ROOT/appinfo/info.xml"' in read('scripts/smoke-release-package.sh')
 
 

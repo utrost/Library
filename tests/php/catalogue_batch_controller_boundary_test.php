@@ -69,6 +69,13 @@ namespace OCA\Library\Service {
 }
 
 namespace {
+    spl_autoload_register(static function (string $class): void {
+        $prefix = 'OCA\\Library\\';
+        if (str_starts_with($class, $prefix)) {
+            $file = __DIR__.'/../../lib/'.str_replace('\\', '/', substr($class, strlen($prefix))).'.php';
+            if (is_file($file)) require_once $file;
+        }
+    });
     require_once __DIR__ . '/../../lib/Exception/BatchLimitExceededException.php';
     require_once __DIR__ . '/../../lib/Service/SelectedItemIds.php';
     require_once __DIR__ . '/../../lib/Service/CatalogueRules.php';
@@ -114,14 +121,22 @@ namespace {
         ['tag', 'batchremove', ['nextcloudTagName' => 'Reviewed']],
         ['cover', 'batchrefresh', []],
     ];
+    $context = ['q' => 'needle', 'language' => 'de', 'searchScope' => 'title', 'authorId' => '19', 'seriesId' => '23',
+        'rules' => json_encode(['match' => 'all', 'rows' => [['match' => 'any', 'rows' => [['field' => 'title', 'op' => 'contains', 'values' => ['needle']]]]]], JSON_THROW_ON_ERROR)];
+    function checkReturnContext($response, array $context): void {
+        $url = $response instanceof \OCP\AppFramework\Http\TemplateResponse ? $response->params['backUrl'] : $response->redirectURL;
+        parse_str(parse_url($url, PHP_URL_QUERY), $params);
+        foreach ($context as $key => $expected) checkBatch(($params[$key] ?? null) === $expected, "Lost return filter $key");
+    }
     $invalidInputs = [null, [], '11,12', '11', [11, 'bad'], [0], [-1], ['01'], [11, 11]];
     foreach ($operations as [$kind, $method, $extra]) {
         foreach ($invalidInputs as $invalid) {
             $item = new \OCA\Library\Service\ItemService(); $tag = new \OCA\Library\Service\FileTagService(); $file = new \OCA\Library\Service\FileIndexService();
             $class = $kind === 'item' ? \OCA\Library\Controller\ItemController::class : ($kind === 'tag' ? \OCA\Library\Controller\TagController::class : \OCA\Library\Controller\CoverController::class);
-            $controller = makeController($class, $extra + ['itemIds' => $invalid], $item, $tag, $file);
+            $controller = makeController($class, $context + $extra + ['itemIds' => $invalid], $item, $tag, $file);
             $response = $controller->$method();
             checkBatch($item->calls === [] && $tag->calls === [] && $file->calls === [], "$method must not call a service for invalid selected IDs");
+            checkReturnContext($response, $context);
             $isRejected = $response instanceof \OCP\AppFramework\Http\TemplateResponse
                 ? (($response->params['result']['batchSelectionError'] ?? false) === true)
                 : str_contains($response->redirectURL, 'batchSelectionError=1');
@@ -129,8 +144,9 @@ namespace {
         }
         $item = new \OCA\Library\Service\ItemService(); $tag = new \OCA\Library\Service\FileTagService(); $file = new \OCA\Library\Service\FileIndexService();
         $class = $kind === 'item' ? \OCA\Library\Controller\ItemController::class : ($kind === 'tag' ? \OCA\Library\Controller\TagController::class : \OCA\Library\Controller\CoverController::class);
-        $response = makeController($class, $extra + ['itemIds' => range(1, 5001)], $item, $tag, $file)->$method();
+        $response = makeController($class, $context + $extra + ['itemIds' => range(1, 5001)], $item, $tag, $file)->$method();
         checkBatch($item->calls === [] && $tag->calls === [] && $file->calls === [], "$method must not call a service for oversized selected IDs");
+        checkReturnContext($response, $context);
         $isLimit = $response instanceof \OCP\AppFramework\Http\TemplateResponse ? (($response->params['result']['batchLimitError'] ?? false) === true) : str_contains($response->redirectURL, 'batchLimitError=1');
         checkBatch($isLimit, "$method must explicitly reject oversized selected IDs");
     }
@@ -138,7 +154,8 @@ namespace {
     foreach ($operations as [$kind, $method, $extra]) {
         $item = new \OCA\Library\Service\ItemService(); $tag = new \OCA\Library\Service\FileTagService(); $file = new \OCA\Library\Service\FileIndexService();
         $class = $kind === 'item' ? \OCA\Library\Controller\ItemController::class : ($kind === 'tag' ? \OCA\Library\Controller\TagController::class : \OCA\Library\Controller\CoverController::class);
-        makeController($class, $extra + ['itemIds' => [11, 12, 14]], $item, $tag, $file)->$method();
+        $response = makeController($class, $context + $extra + ['itemIds' => [11, 12, 14]], $item, $tag, $file)->$method();
+        checkReturnContext($response, $context);
         $calls = array_merge($item->calls, $tag->calls, $file->calls);
         checkBatch(count($calls) === 1, "$method must perform exactly one selected operation");
         checkBatch($calls[0][3] === [11, 12], "$method must affect owned selected A/B, not visible owned C or unauthorized item 14");

@@ -11,7 +11,8 @@ final class ItemFileLookup {
         $result = $qb->select('f.file_id')
             ->from('library_items', 'i')
             ->innerJoin('i', 'library_files', 'f', $qb->expr()->eq('i.library_file_id', 'f.id'))
-            ->where($qb->expr()->eq('i.id', $qb->createNamedParameter($itemId)))
+            ->andWhere($qb->expr()->eq('f.user_id', 'i.user_id'))
+            ->andWhere($qb->expr()->eq('i.id', $qb->createNamedParameter($itemId)))
             ->andWhere($qb->expr()->eq('i.user_id', $qb->createNamedParameter($userId)))
             ->executeQuery();
 

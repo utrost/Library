@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_last_opened_has_schema_route_and_service_boundary():
     migrations = "\n".join(path.read_text() for path in (ROOT / "lib" / "Migration").glob("Version*.php"))
     routes = (ROOT / "appinfo" / "routes.php").read_text()
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text() + (ROOT / "lib/Service/CorrectedMetadataImport.php").read_text()
     controller = (ROOT / "lib" / "Controller" / "ItemController.php").read_text()
 
     assert "last_opened_at" in migrations
@@ -55,7 +55,7 @@ def test_catalogue_supports_recently_opened_sort_and_filter_preservation():
     for param in ["recentlyOpened", "starred", "needsMetadata", "coverReview", "noCreator", "noPublication", "weakMetadata", "unreviewedImports", "sort"]:
         assert param in pagination_method or param in page
     for controller in [item_controller, tag_controller, cover_controller]:
-        assert "'recentlyOpened'" in controller.split("private function catalogueFiltersFromRequest", 1)[1]
+        assert "'recentlyOpened'" in (ROOT / "lib/Http/CatalogueFilterRequest.php").read_text()
     assert "lastOpened" in service
     assert "i.last_opened_at" in service
     recently_opened_filter = service.split("if (trim((string)($filters['recentlyOpened']", 1)[1].split("$this->applySmartCollectionFilters", 1)[0]
@@ -74,7 +74,7 @@ def test_catalogue_supports_recently_opened_sort_and_filter_preservation():
 
 
 def test_last_opened_is_exported_and_imported_without_touching_scanner_provenance():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text() + (ROOT / "lib/Service/CorrectedMetadataImport.php").read_text()
 
     assert "lastOpenedAt" in service.split("public function exportCorrectedMetadata", 1)[1].split("public function previewCorrectedMetadataImport", 1)[0]
     assert "lastOpenedAt" in service.split("private function changedImportFields", 1)[1].split("private function emptyImportPreview", 1)[0]

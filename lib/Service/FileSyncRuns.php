@@ -233,7 +233,8 @@ final class FileSyncRuns {
     }
 
     public function reviewChanged(string $uid,string $prior): string {
-        if ($this->run($uid,$prior)['phase']!=='complete' || $this->requiresFreshApproval($this->firstPayload($prior))) throw new \DomainException('invalid_transition');
+        if ($this->run($uid,$prior)['phase']!=='complete' || $this->requiresFreshApproval($this->firstPayload($prior))
+            || !$this->db->executeQuery("SELECT 1 FROM ".self::ROW." WHERE run_id=? AND status='changed' LIMIT 1", [$prior])->fetchOne()) throw new \DomainException('invalid_transition');
         $selection=(function() use ($prior) {
             $rows=$this->db->executeQuery("SELECT item_id,payload FROM ".self::ROW." WHERE run_id=? AND status='changed' ORDER BY item_id",[$prior]);
             try {

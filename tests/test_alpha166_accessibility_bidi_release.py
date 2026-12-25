@@ -11,12 +11,12 @@ def read(path):
 
 def test_alpha166_version_sources_and_unpackage_boundary():
     version = f"{CURRENT_VERSION}"
-    for path in ["appinfo/info.xml", "package.json", "package-lock.json", "lib/Controller/PageController.php", "templates/main.php"]:
+    for path in ["appinfo/info.xml", "package.json", "package-lock.json", "lib/Service/FrontendAssets.php"]:
         assert version in read(path), path
     assert "appVersion: JSON.stringify(packageInfo.version)" in read("vite.config.js")
     assert 'EXPECTED_VERSION="$(python3' in read("scripts/smoke-release-package.sh")
-    assert f"library-main-{CURRENT_ASSET_BASENAME}" in read("lib/Controller/PageController.php")
-    assert f"library-vue-{CURRENT_ASSET_BASENAME}" in read("lib/Controller/PageController.php")
+    assert f"library-main-{CURRENT_ASSET_BASENAME}" in (ROOT / "lib/Service/FrontendAssets.php").read_text()
+    assert f"library-vue-{CURRENT_ASSET_BASENAME}" in (ROOT / "lib/Service/FrontendAssets.php").read_text()
 
 
 def test_vue_has_field_specific_bidi_and_semantic_names_without_controls():

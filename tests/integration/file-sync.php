@@ -220,6 +220,14 @@ check(($result['counts']['changed'] ?? 0) === 1 && $result['rows'][0]['reason'] 
 
 check(queueSavedEdit($epubId, ['title' => 'Conflicting queued title']), 'different embedded value is eligible for comparison');
 $conflict = finish(editRun()[0]['id']);
+check(in_array('approve', $conflict['allowedActions'], true) && in_array('cancel', $conflict['allowedActions'], true)
+    && !in_array('restore', $conflict['allowedActions'], true), 'conflict offers review actions only');
+try {
+    $runs->command($uid, $conflict['id'], 'pause');
+    throw new RuntimeException('Stale pause was accepted after preview finished');
+} catch (DomainException $error) {
+    check($error->getMessage() === 'invalid_transition', 'stale preview command is rejected');
+}
 check($conflict['phase'] === 'review' && ($conflict['counts']['conflict'] ?? 0) === 1 && $folder->get('book.epub')->getContent() === $original, 'different embedded value requires explicit replacement review');
 check(queueSavedEdit($epubId, ['title' => 'Pending catalogue title']), 'catalogue-stale test enters queue');
 $stale = editRun()[0]['id'];

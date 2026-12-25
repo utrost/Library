@@ -3,8 +3,6 @@ declare(strict_types=1);
 
 namespace OCA\Library\Service;
 
-use OCP\DB\QueryBuilder\IQueryBuilder;
-
 trait CorrectedMetadataImport {
     public function previewCorrectedMetadataImport(string $userId, string $metadataJson): array {
         $decoded = $this->decodeAndValidateImportPayload($metadataJson, false);

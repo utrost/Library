@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_page_controller_accepts_publication_filter_and_provides_publication_facets():
     page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
 
-    assert "'publication' => trim((string)$this->request->getParam('publication', ''))" in page
+    assert "'publication' => trim((string)$request->getParam('publication', ''))" in (ROOT / "lib/Http/CatalogueFilterRequest.php").read_text()
     assert "'publications' => $catalogue['facets']['publications']" in page
     assert "'publications' => []" in page
 

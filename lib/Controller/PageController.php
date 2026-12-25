@@ -1327,10 +1327,6 @@ class PageController extends Controller {
         return ReviewQueryPolicy::normalizeReviewValue($key, $value, $this->invalidReviewKeys);
     }
 
-    private function normalizeScalarFilter(mixed $value): string {
-        return ReviewQueryPolicy::normalizeStatus($value, $this->invalidReviewKeys);
-    }
-
     /**
      * @return array{page:int,limit:int,total:int,visible:int,from:int,to:int,previousUrl:string,nextUrl:string}
      */

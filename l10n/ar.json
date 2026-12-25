@@ -1,5 +1,7 @@
 {
     "translations": {
+        "Metadata extractions": "عمليات استخراج البيانات الوصفية",
+        "Files skipped after fingerprint check": "ملفات تم تخطيها بعد التحقق من البصمة",
         "Could not prepare file comparison.": "تعذّر إعداد مقارنة الملفات.",
         "Review author changes in files": "مراجعة تغييرات المؤلفين في الملفات",
         "Review series changes in files": "مراجعة تغييرات السلسلة في الملفات",

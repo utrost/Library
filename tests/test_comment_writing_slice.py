@@ -7,7 +7,7 @@ def test_file_comment_service_can_add_comment_to_item_source_file():
     service = (ROOT / "lib" / "Service" / "FileCommentService.php").read_text()
     assert "IDBConnection" in service
     assert "public function addCommentToItem(string $userId, int $itemId, string $message): void" in service
-    assert "findFileIdForItem" in service
+    assert "ItemFileLookup::find" in service
     assert "create('users', $userId, 'files', (string)$fileId)" in service
     assert "setMessage($message)" in service
     assert "setVerb('comment')" in service

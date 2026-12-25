@@ -32,7 +32,7 @@ def test_file_upsert_returns_change_status_for_same_file_id_moves_without_duplic
 
 
 def test_settings_page_has_post_scan_changes_panel_with_review_links():
-    template = (ROOT / "templates" / "settings-personal.php").read_text()
+    template = (ROOT / "templates" / "settings-personal.php").read_text() + (ROOT / "templates/scan-result.php").read_text()
     personal = (ROOT / "lib" / "Settings" / "Personal.php").read_text()
     smoke = (ROOT / "scripts" / "smoke-vue-page.mjs").read_text()
     docs = (ROOT / "docs" / "user-guide.md").read_text() + "\n" + (ROOT / "docs" / "roadmap.md").read_text()

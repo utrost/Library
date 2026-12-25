@@ -67,6 +67,6 @@ def test_current_typeahead_bundle_uses_the_cache_busted_asset_basename():
     template = (ROOT / "templates" / "main.php").read_text()
 
     assert f"-{ASSET_REVISION}`" in build
-    assert f"library-main-{CURRENT_ASSET_BASENAME}" in controller
-    assert f"library-vue-{CURRENT_ASSET_BASENAME}" in controller
-    assert f'data-library-main-script="library-main-{CURRENT_ASSET_BASENAME}"' in template
+    assert f"library-main-{CURRENT_ASSET_BASENAME}" in (ROOT / "lib/Service/FrontendAssets.php").read_text()
+    assert f"library-vue-{CURRENT_ASSET_BASENAME}" in (ROOT / "lib/Service/FrontendAssets.php").read_text()
+    assert 'data-library-main-script="<?php p(FrontendAssets::VUE_SCRIPT_ASSET); ?>"' in template
