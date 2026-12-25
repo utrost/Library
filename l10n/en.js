@@ -1,11 +1,6 @@
 OC.L10N.register(
     "library",
     {
-        "The move could not be confirmed. Choose Retry to check the destination and finish the move.": "The move could not be confirmed. Choose Retry to check the destination and finish the move.",
-        "The destination is occupied. Check the source and destination in Files, then preview the move again.": "The destination is occupied. Check the source and destination in Files, then preview the move again.",
-        "A file or metadata sidecar uses this name. Check the destination folder in Files, then preview the move again.": "A file or metadata sidecar uses this name. Check the destination folder in Files, then preview the move again.",
-        "Retry move": "Retry move",
-        "The original filename is taken. This numbered name keeps both files.": "The original filename is taken. This numbered name keeps both files.",
         "Could not load directory entries.": "Could not load directory entries.",
         "Search any part of the series name.": "Search any part of the series name.",
         "Search any part of the preferred name or sort name, including a surname.": "Search any part of the preferred name or sort name, including a surname.",
@@ -1395,6 +1390,11 @@ OC.L10N.register(
         "Maximum thumbnail data per account, divided across 256 shards. Set 0 to disable disk caching. Existing entries are trimmed gradually by maintenance.": "Maximum thumbnail data per account, divided across 256 shards. Set 0 to disable disk caching. Existing entries are trimmed gradually by maintenance.",
         "Merge or reassign": "Merge or reassign",
         "Merge these authors. Future imports of the old name will use the destination author.": "Merge these authors. Future imports of the old name will use the destination author.",
+        "The move could not be confirmed. Choose Retry to check the destination and finish the move.": "The move could not be confirmed. Choose Retry to check the destination and finish the move.",
+        "The destination is occupied. Check the source and destination in Files, then preview the move again.": "The destination is occupied. Check the source and destination in Files, then preview the move again.",
+        "A file or metadata sidecar uses this name. Check the destination folder in Files, then preview the move again.": "A file or metadata sidecar uses this name. Check the destination folder in Files, then preview the move again.",
+        "Retry move": "Retry move",
+        "The original filename is taken. This numbered name keeps both files.": "The original filename is taken. This numbered name keeps both files.",
         "Metadata": "Metadata",
         "Metadata JSON": "Metadata JSON",
         "Metadata and covers": "Metadata and covers",
