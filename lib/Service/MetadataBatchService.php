@@ -811,6 +811,10 @@ final class MetadataBatchService {
         $authorUndo = null;
         if ($reviewedCredits && $links !== null) {
             $savedIds = array_map('intval', array_column($after['canonicalAuthors'], 'id'));
+            $newlyLinked = array_diff($savedIds, $links['beforeAuthors']);
+            if ($newlyLinked && $provider === 'googlebooks') {
+                (new ReviewedAuthorCredits($this->db))->repairInitialSorts($uid, $newlyLinked, $row['edition']['authors'] ?? []);
+            }
             if ($savedIds !== $links['beforeAuthors']) $authorUndo = ['beforeAuthors'=>$savedIds, 'authors'=>$links['beforeAuthors']];
         }
         $changed = $before || $cover || $authorUndo;
