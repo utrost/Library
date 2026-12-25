@@ -1,6 +1,7 @@
 OC.L10N.register(
     "library",
     {
+        "Publishers to merge": "Zusammenzuführende Verlage",
         "Possibly missing volumes (based on numbering): {numbers}": "Möglicherweise fehlende Bände (anhand der Nummerierung): {numbers}",
         "All file syncs": "Alle Dateisynchronisierungen",
         "Restore original files": "Originaldateien wiederherstellen",
@@ -223,7 +224,6 @@ OC.L10N.register(
         "Enter one to seven different source names and a different publisher to keep.": "Gib einen bis sieben unterschiedliche Quellnamen und einen anderen beizubehaltenden Verlag ein.",
         "Publishers to merge (one exact name per line)": "Zusammenzuführende Verlage (ein exakter Name pro Zeile)",
         "Publisher to keep": "Beizubehaltender Verlag",
-        "Preview publisher merge": "Vorschau der Verlagszusammenführung",
         "Select subjects to merge": "Schlagwörter zum Zusammenführen auswählen",
         "Select two to eight recorded subjects. The merge covers all your shelves.": "Wähle zwei bis acht vorhandene Schlagwörter aus. Die Zusammenführung gilt für alle deine Regale.",
         "Merge subjects": "Schlagwörter zusammenführen",
@@ -971,7 +971,6 @@ OC.L10N.register(
         "Choose an author": "Autor auswählen",
         "Choose another queue or return to the catalogue.": "Wählen Sie eine andere Prüfliste oder kehren Sie zum Katalog zurück.",
         "Choose at most 500 books for one series change.": "Wählen Sie höchstens 500 Bücher für eine Reihenänderung aus.",
-        "Choose destination series": "Zielreihe auswählen",
         "Choose fields from this page only. Existing values require individual selection. Apply and Undo operate on this reviewed batch of at most 40 books.": "Wählen Sie nur Felder auf dieser Seite aus. Felder mit vorhandenen Werten müssen Sie einzeln auswählen. „Anwenden“ und „Rückgängig machen“ gelten für diesen geprüften Stapel mit höchstens 40 Büchern.",
         "Choose fields from this sample only. Replacements require individual selection. Authors are stored in their preview order, with exact duplicates removed.": "Wählen Sie nur Felder aus dieser Stichprobe aus. Ersetzungen müssen Sie einzeln auswählen. Die Autoren werden in der Reihenfolge der Vorschau gespeichert. Exakt übereinstimmende Duplikate werden entfernt.",
         "Choose folder": "Ordner auswählen",
@@ -1402,7 +1401,6 @@ OC.L10N.register(
         "More information": "Weitere Informationen",
         "More matches. Keep typing to narrow the list.": "Weitere Treffer vorhanden. Zum Eingrenzen weiterschreiben.",
         "Move down": "Nach unten",
-        "Move or merge books": "Bücher verschieben oder Reihen zusammenführen",
         "Move up": "Nach oben",
         "Moved, renamed or reconnected": "Verschoben, umbenannt oder wiederverbunden",
         "Name A–Z": "Name aufsteigend (A–Z)",

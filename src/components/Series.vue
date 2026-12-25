@@ -1,4 +1,5 @@
 <script setup>
+import DirectoryAssignmentReview from './DirectoryAssignmentReview.vue'
 import DirectoryChangeActions from './DirectoryChangeActions.vue'
 import BookCollectionToolbar from './BookCollectionToolbar.vue'
 import BookCollectionItem from './BookCollectionItem.vue'
@@ -145,6 +146,24 @@ defineExpose({
     <h1 id="library-series-heading">{{ data?.series?.display_name || t('library', 'Series') }}</h1>
     <OperationStatus :loading="busy" :error="error" :message="notice" @retry="load(page)" />
     <DirectoryChangeActions v-if="changeSelection" field="series" :selection="changeSelection" :request-token="requestToken" :disabled="busy" />
+    <details v-if="conflicts.items.length" class="series-conflicts">
+      <summary>{{ t('library', 'Review imported series changes') }}</summary>
+      <ul><li v-for="entry in conflicts.items" :key="entry.id">
+        <strong dir="auto">{{ entry.title }}</strong>
+        <ReviewValues :current="[entry.assignedName, entry.assignedNumber].filter(Boolean).join(' · ')" :proposed="[entry.incomingName, entry.incomingNumber].filter(Boolean).join(' · ')" />
+        <div><button :disabled="busy" @click="resolveConflict(entry, 'keep')">{{ t('library', 'Keep current') }}</button> <button :disabled="busy" @click="resolveConflict(entry, 'import')">{{ t('library', 'Apply suggestion') }}</button></div>
+      </li></ul>
+      <div><button :disabled="busy || conflictPage === 1" @click="changeConflictPage(conflictPage - 1)">{{ t('library', 'Previous') }}</button> <button :disabled="busy || !conflicts.hasNext" @click="changeConflictPage(conflictPage + 1)">{{ t('library', 'Next') }}</button></div>
+    </details>
+    <details v-if="history.length" class="series-history" :open="openOperation || undefined">
+      <summary>{{ t('library', 'Recent changes') }}</summary>
+      <ul><li v-for="operation in history" :id="'operation-' + operation.id" :key="operation.id" :data-series-operation-id="operation.id">
+        <span>{{ operation.source || t('library', 'No series') }} → {{ operation.target }} · {{ n('library', '%n book', '%n books', Number(operation.books)) }}</span>
+        <span v-if="Number(operation.undone)">{{ t('library', 'Undone') }}</span>
+        <DirectoryChangeActions v-if="!Number(operation.undone) && Number(operation.books)" field="series" :selection="{ job: operation.id }" :request-token="requestToken" :disabled="busy" />
+        <button v-if="!Number(operation.undone)" :disabled="busy" @click="undo(operation)">{{ t('library', 'Undo') }}</button>
+      </li></ul>
+    </details>
     <template v-if="!selectedId">
       <DirectoryBrowser ref="directory" kind="series" collection="series" :request="request" :catalogue-url="catalogueUrl" :search-label="t('library', 'Search series')" :search-help="t('library', 'Matches the beginning of a preferred series name.')" :empty-label="t('library', 'No series found yet.')" :unused-label="t('library', 'Unused series')" :unused-empty-label="t('library', 'No unused series found.')" @loaded="directoryLoaded" @busy="busy = $event">
         <template #actions="{ entry, unused }">
@@ -171,9 +190,8 @@ defineExpose({
         <textarea id="series-description" v-model="draft.description" maxlength="10000" rows="4" :disabled="busy"></textarea>
         <FormActions :label="t('library', 'Save series')" :busy="busy" @discard="editing = false" />
       </form>
-      <details v-if="!editing && !data.series.merged_into" class="series-actions">
-        <summary>{{ t('library', 'Move or merge books') }}</summary>
-        <button v-if="!assigning" :disabled="busy" @click="assigning = true">{{ t('library', 'Choose destination series') }}</button>
+      <div v-if="!editing && !data.series.merged_into" class="series-actions">
+        <button v-if="!assigning" :disabled="busy" @click="assigning = true">{{ t('library', 'Merge or reassign') }}</button>
         <section v-if="assigning" class="series-assignment">
           <fieldset><legend>{{ t('library', 'Books to change') }}</legend>
           <label><input type="radio" name="assignment-mode" :checked="assignmentMode === 'selected'" :disabled="busy" @change="changeAssignmentMode('selected')"> {{ t('library', 'Reassign selected books') }}</label>
@@ -183,15 +201,15 @@ defineExpose({
           <EntityPicker v-model="targetSearch" :label="t('library', 'Destination series')" :search="findTargets" :disabled="busy" allow-create @update:model-value="resetTarget" @choose="chooseTarget" @create="createTarget" />
           <p v-if="target" role="status">{{ t('library', 'Selected') }}: {{ targets.find(entry => String(entry.id) === target)?.display_name }}</p>
           <div><button :disabled="busy || !target || (assignmentMode === 'selected' && !selected.length)" @click="previewAssignment">{{ t('library', 'Review change') }}</button> <button :disabled="busy" @click="cancelAssignment">{{ t('library', 'Cancel') }}</button></div>
-          <section v-if="review" class="series-review" :aria-label="t('library', 'Review change')">
-            <h2>{{ review.source }} → {{ review.target }}</h2>
-            <p>{{ n('library', '%n book', '%n books', Number(review.bookCount)) }}</p>
-            <p>{{ review.merge ? t('library', 'Future imports using the old series name will use the destination series.') : t('library', 'Only selected books will move. Both series remain available.') }}</p>
-            <ul><li v-for="book in review.books" :key="book.id" dir="auto">{{ book.title }}</li></ul>
+          <DirectoryAssignmentReview v-if="review" class="series-review" :review="review">
+            <template #scope>
+              <p>{{ review.merge ? t('library', 'Future imports using the old series name will use the destination series.') : t('library', 'Only selected books will move. Both series remain available.') }}</p>
+            </template>
+            <template #detail="{ book }"><span v-if="book.part != null && book.part !== ''"> · {{ t('library', 'Part in series') }} {{ book.part }}</span></template>
             <button class="primary" :disabled="busy" @click="applyAssignment">{{ t('library', 'Confirm series change') }}</button>
-          </section>
+          </DirectoryAssignmentReview>
         </section>
-      </details>
+      </div>
       <section id="series-books" aria-labelledby="library-catalogue-heading">
         <h2 id="library-catalogue-heading">{{ t('library', 'Books in your library') }}</h2>
         <p v-if="data.volumeGaps?.length">{{ t('library', 'Possibly missing volumes (based on numbering): {numbers}', {
@@ -212,24 +230,6 @@ defineExpose({
         </ol>
       </section>
     </template>
-    <details v-if="conflicts.items.length" class="series-conflicts">
-      <summary>{{ t('library', 'Review imported series changes') }}</summary>
-      <ul><li v-for="entry in conflicts.items" :key="entry.id">
-        <strong dir="auto">{{ entry.title }}</strong>
-        <ReviewValues :current="[entry.assignedName, entry.assignedNumber].filter(Boolean).join(' · ')" :proposed="[entry.incomingName, entry.incomingNumber].filter(Boolean).join(' · ')" />
-        <div><button :disabled="busy" @click="resolveConflict(entry, 'keep')">{{ t('library', 'Keep current') }}</button> <button :disabled="busy" @click="resolveConflict(entry, 'import')">{{ t('library', 'Apply suggestion') }}</button></div>
-      </li></ul>
-      <div><button :disabled="busy || conflictPage === 1" @click="changeConflictPage(conflictPage - 1)">{{ t('library', 'Previous') }}</button> <button :disabled="busy || !conflicts.hasNext" @click="changeConflictPage(conflictPage + 1)">{{ t('library', 'Next') }}</button></div>
-    </details>
-    <details v-if="history.length" class="series-history" :open="openOperation || undefined">
-      <summary>{{ t('library', 'Recent changes') }}</summary>
-      <ul><li v-for="operation in history" :id="'operation-' + operation.id" :key="operation.id" :data-series-operation-id="operation.id">
-        <span>{{ operation.source || t('library', 'No series') }} → {{ operation.target }} · {{ n('library', '%n book', '%n books', Number(operation.books)) }}</span>
-        <span v-if="Number(operation.undone)">{{ t('library', 'Undone') }}</span>
-        <DirectoryChangeActions v-if="!Number(operation.undone) && Number(operation.books)" field="series" :selection="{ job: operation.id }" :request-token="requestToken" :disabled="busy" />
-        <button v-if="!Number(operation.undone)" :disabled="busy" @click="undo(operation)">{{ t('library', 'Undo') }}</button>
-      </li></ul>
-    </details>
     <nav v-if="data && selectedId" class="series-pagination" :aria-label="t('library', 'Series pages')">
       <button :disabled="busy || page === 1" @click="load(page - 1)">{{ t('library', 'Previous') }}</button>
       <span>{{ t('library', 'Page {page}', { page }) }}</span>
