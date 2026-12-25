@@ -41,6 +41,7 @@ final class ShelfSyncController extends Controller {
             $data['diskAdmin'] = $this->groups->isAdmin($uid);
             $data['diskEnabled'] = in_array($root,$this->disk->rootIds(),true);
             $data['diskRefresh'] = $this->disk->lastRefresh($root);
+            $data['catalogue'] = $this->urls->linkToRoute('library.page.index');
             $data+=['requestToken'=>\OCP\Util::callRegister(),'filter'=>$filter,'after'=>$after,'action'=>$this->urls->linkToRoute('library.shelfsync.update', ['root'=>$root]),
                 'url'=>$this->urls->linkToRoute('library.shelfsync.index',['root'=>$root]), 'settingsUrl'=>$this->settingsUrl($root), 'hasShelf'=>true];
             return new TemplateResponse('library','shelf-sync',$data);
