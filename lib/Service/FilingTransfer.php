@@ -142,7 +142,7 @@ final class FilingTransfer {
         $current=$this->filingItem($uid,$item);
         $rendered=$this->renderer->render($rule['definition'],$this->conventionValues($uid,$current,$rule['definition']),basename($current['cachedPath']));
         $parent=$rendered['folders']===null ? $plan['conventionBase']['path'] : rtrim($rule['path'],'/').'/'.implode('/',$rendered['folders']);
-        if (rtrim($parent,'/').'/'.$rendered['name']!==$plan['target']) throw new \DomainException('Destination changed');
+        if (rtrim($parent,'/').'/'.$rendered['name']!==($plan['conventionTarget'] ?? $plan['target'])) throw new \DomainException('Destination changed');
         $this->checkConventionAccess($uid,$plan,$destination);
     }
 
@@ -227,8 +227,12 @@ final class FilingTransfer {
     }
 
     private function guardedTarget(Folder $folder,string $name,callable $check,callable $operation,?Folder $sourceParent=null): mixed {
-        $mount=$folder->getMountPoint(); $original=$mount->getStorage();
-        $target=ltrim(rtrim($folder->getInternalPath(),'/').'/'.$name,'/');
+        // Resolve exactly the mount and path that Nextcloud View will lock and write.
+        $path=\OC\Files\Filesystem::normalizePath(rtrim($folder->getPath(),'/').'/'.$name);
+        $mount=\OCP\Server::get(\OCP\Files\Mount\IMountManager::class)->find($path);
+        if ($mount->getMountPoint()!==$folder->getMountPoint()->getMountPoint()) throw new \DomainException('Destination changed');
+        $original=$mount->getStorage();
+        $target=$mount->getInternalPath($path);
         $entered=false;
         $underLock=function(callable $write) use(&$entered,$check,$sourceParent,$folder) {
             if (!$sourceParent) {
@@ -372,7 +376,7 @@ final class FilingTransfer {
             $plan=$rule ? $this->conventionPlan($uid,$item,$base,$display,$rule) : (isset($base['authorLayout'])
                 ? $this->planByAuthor($uid,$id,$base,$display,$item)
                 : $this->planFile($uid,$item,$base,$display,$mode));
-            return ['state'=>'ready','source'=>$plan['source'],'target'=>$plan['target'],'accessChanges'=>!empty($plan['gains']) || !empty($plan['losses']), 'approval'=>self::inlineApproval($plan + $display)];
+            return ['state'=>'ready','source'=>$plan['source'],'target'=>$plan['target'],'numbered'=>isset($plan['conventionTarget']),'accessChanges'=>!empty($plan['gains']) || !empty($plan['losses']), 'approval'=>self::inlineApproval($plan + $display)];
         } catch (\DomainException|\InvalidArgumentException $error) {
             return ['state'=>$error->getMessage() === 'Already here' ? 'already' : 'blocked',
                 'source'=>$display['source'] ?? $item['cachedPath'],'target'=>$display['target'] ?? null,
@@ -388,7 +392,7 @@ final class FilingTransfer {
     public function checkCurrentAuthorDestination(string $uid, int $id, array $plan): void {
         $item = $this->filingItem($uid, $id);
         $proposal = $this->filenames->plan($uid, $plan['destination'], $plan['inlineRename'] ?? 'current-shelf', $this->filenameFields($uid, $item), basename($item['cachedPath']));
-        if ($proposal['reason'] !== null || $proposal['name'] !== basename($plan['target'])) throw new \DomainException('Destination changed');
+        if ($proposal['reason'] !== null || $proposal['name'] !== basename($plan['conventionTarget'] ?? $plan['target'])) throw new \DomainException('Destination changed');
     }
 
     public function planByAuthor(string $uid, int $id, array $base, array &$display, ?array $item = null): array {
@@ -502,6 +506,21 @@ final class FilingTransfer {
         $sameFolder = $this->path($uid, $parent) === $d['path'];
         if ($sameFolder && $sourceName === $name) throw new \DomainException('Already here');
         $folder = $this->openDestination($uid, $d, false);
+        $numbered = [];
+        if (isset($display['inlineRename']) && empty($display['undoParts']) && $d['id'] !== null && $folder->nodeExists($name)
+            && $folder->get($name) instanceof File && strtolower(pathinfo($name, PATHINFO_EXTENSION)) !== 'opf') {
+            $numbered['conventionTarget'] = $display['target'];
+            $extension = pathinfo($name, PATHINFO_EXTENSION);
+            $stem = pathinfo($name, PATHINFO_FILENAME);
+            for ($n = 2; $n <= 100; $n++) {
+                $suffix = ' (' . $n . ')' . ($extension === '' ? '' : '.' . $extension);
+                $name = mb_strcut($stem, 0, 255 - strlen($suffix), 'UTF-8') . $suffix;
+                if ($sameFolder && $sourceName === $name) throw new \DomainException('Already here');
+                if (!$folder->nodeExists($name) && !$folder->nodeExists(pathinfo($name, PATHINFO_FILENAME) . '.opf')) break;
+                if ($n === 100) throw new \DomainException('Destination filename or OPF conflict');
+            }
+            $display['target'] = rtrim($d['path'], '/') . '/' . $name;
+        }
         $opfName = $approvedNames['opf'] ?? (pathinfo($name, PATHINFO_FILENAME) . '.opf');
         $standalone = strtolower(pathinfo($name, PATHINFO_EXTENSION)) === 'opf';
         if ($standalone && $this->otherConsumer($book)) throw new \DomainException('Shared OPF needs review');
@@ -528,7 +547,7 @@ final class FilingTransfer {
             if (!$file->isReadable() || !$file->isDeletable()) throw new \DomainException('Read-only source');
             $parts[$kind]=['source'=>$this->snapshot($uid,$file),'name'=>$kind==='book'?$name:$opfName];
         }
-        return ['title'=>$item['title'],'fileRow'=>(int)$item['libraryFileId'],'srcRoot'=>$srcRoot,'srcParent'=>$this->path($uid,$parent),
+        return $numbered + ['title'=>$item['title'],'fileRow'=>(int)$item['libraryFileId'],'srcRoot'=>$srcRoot,'srcParent'=>$this->path($uid,$parent),
             'srcParentId'=>$parent->getId(),'crossMount'=>$book->getMountPoint()->getMountPoint()!==$folder->getMountPoint()->getMountPoint(),
             'gains'=>array_values(array_diff($destinationAccess,$sourceAccess)), 'losses'=>array_values(array_diff($sourceAccess,$destinationAccess)),
             'source'=>$item['cachedPath'],'target'=>rtrim($d['path'],'/').'/'.$name,'parts'=>$parts];
@@ -595,6 +614,13 @@ final class FilingTransfer {
         try { $file->delete(); } finally { $mount->wrapStorage(fn()=>$original); }
     }
 
+    private function verifiedMovedFile(Folder $folder,string $name,?array $expected): File {
+        $moved=$folder->get($name);
+        if (!$moved instanceof File || $moved->getId()!==($expected['id'] ?? null)) throw new \DomainException('Destination already exists');
+        if ($moved->getSize()!==$expected['size'] || $moved->getEtag()!==$expected['etag']) throw new \DomainException('Moved file changed');
+        return $moved;
+    }
+
     /** Persist every completed filesystem step before advancing to the next one. */
     public function execute(string $uid,int $id,array $d,array &$p,callable $checkpoint): void {
         $folder=$this->openDestination($uid,$d,false);
@@ -628,10 +654,7 @@ final class FilingTransfer {
             $name=$part['name'];
             if (isset($part['dest'])) { $this->file($uid,$part['dest']); continue; }
             if ($folder->nodeExists($name)) {
-                $moved=$folder->get($name);
-                $expected=$p['crossMount'] ? ($part['stage'] ?? null) : $part['source'];
-                if (!$moved instanceof File || $moved->getId()!==($expected['id'] ?? null)) throw new \DomainException('Destination already exists');
-                if ($moved->getSize()!==$expected['size'] || $moved->getEtag()!==$expected['etag']) throw new \DomainException('Moved file changed');
+                $moved=$this->verifiedMovedFile($folder,$name,$p['crossMount'] ? ($part['stage'] ?? null) : $part['source']);
             } else {
                 $src=$this->file($uid,$part['source']);
                 if (!$src->isDeletable()) throw new \DomainException('Read-only source');
@@ -651,7 +674,13 @@ final class FilingTransfer {
                 $isOpf=strtolower(pathinfo($name,PATHINFO_EXTENSION))==='opf';
                 // The native rename removes the source. Keep a new sibling from acquiring its OPF in between.
                 $sourceParent=$isOpf && !$p['crossMount'] ? $parent : null;
-                $moved=$this->guardedTarget($folder,$name,$check,fn()=>$transferSource->move($path),$sourceParent);
+                try {
+                    $moved=$this->guardedTarget($folder,$name,$check,fn()=>$transferSource->move($path),$sourceParent);
+                } catch (\DomainException $error) {
+                    if ($error->getMessage()!=='Destination could not be claimed' || $p['crossMount'] || $isOpf
+                        || $parent->nodeExists(basename($part['source']['path'])) || !$folder->nodeExists($name)) throw $error;
+                    $moved=$this->verifiedMovedFile($folder,$name,$part['source']);
+                }
             }
             $part['dest']=$this->snapshot($uid,$moved);
             $checkpoint($p);

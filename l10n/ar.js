@@ -1,6 +1,11 @@
 OC.L10N.register(
     "library",
     {
+        "The move could not be confirmed. Choose Retry to check the destination and finish the move.": "تعذّر تأكيد النقل. اختر إعادة المحاولة للتحقق من الوجهة وإكمال النقل.",
+        "The destination is occupied. Check the source and destination in Files, then preview the move again.": "الوجهة مشغولة. تحقّق من المصدر والوجهة في الملفات، ثم عاين النقل مجددًا.",
+        "A file or metadata sidecar uses this name. Check the destination folder in Files, then preview the move again.": "يستخدم ملف أو ملف بيانات وصفية مرافق هذا الاسم. تحقّق من مجلد الوجهة في الملفات ثم عاين النقل مجددًا.",
+        "Retry move": "إعادة محاولة النقل",
+        "The original filename is taken. This numbered name keeps both files.": "اسم الملف الأصلي مستخدم. يحافظ هذا الاسم المرقّم على كلا الملفين.",
         "Could not load directory entries.": "تعذر تحميل إدخالات الدليل.",
         "Search any part of the series name.": "ابحث عن أي جزء من اسم السلسلة.",
         "Search any part of the preferred name or sort name, including a surname.": "ابحث عن أي جزء من الاسم المفضل أو اسم الفرز، بما في ذلك اسم العائلة.",
