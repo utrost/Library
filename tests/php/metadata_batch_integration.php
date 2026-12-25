@@ -519,6 +519,45 @@ check(array_column($finalCredits,'name') === [...array_column($creditItem['canon
 check((int)$db->executeQuery('SELECT COUNT(*) FROM *PREFIX*library_authors WHERE user_id=? AND display_name=?',[$uid,'Synthetic Coauthor'])->fetchOne()===1,'retry duplicated author');
 review($service,$uid,$creditReview['lookup']['jobId'],$creditBook,'undo',[]);
 check($items->findItem($uid,$creditBook)['canonicalAuthors'] === $creditItem['canonicalAuthors'],'undo restores original identities');
+// Google Books offers name-only credits. Exercise both explicit creation and linking an exact match.
+$directory = \OCP\Server::get(\OCA\Library\Service\AuthorDirectoryService::class);
+$profiles = [
+    // display name, original sort provenance, revision, expected sort after approval
+    ['Jane Roe', 'manual', 1, 'Roe, Jane'],
+    ['Ada West', 'credit', 1, 'West, Ada'],
+    ['Alex Reed', 'manual', 2, 'Alex Reed'],
+    ['Sam Lane', 'file-as', 1, 'Sam Lane'],
+    ['Marvel Comics', 'credit', 1, 'Marvel Comics'],
+    ['Other Person', 'credit', 1, 'Other Person'], // chosen manually, absent from the edition
+];
+$existingIds = [];
+foreach ($profiles as [$name, $source, $revision]) {
+    $id = (int)$directory->create($uid, $name)['id'];
+    $existingIds[$name] = $id;
+    $sources = ['display_name'=>$source === 'file-as' ? 'credit' : $source, 'sort_name'=>$source];
+    $db->executeStatement('UPDATE *PREFIX*library_authors SET sort_name=?,field_sources=?,revision=? WHERE user_id=? AND id=?',
+        [$name, json_encode($sources, JSON_THROW_ON_ERROR), $revision, $uid, $id]);
+}
+$offered = ['John Doe', ...array_diff(array_keys($existingIds), ['Other Person'])];
+$cache->set(hash('sha256',$uid."\0".hash('sha256',$googleKey)."\0volume\0authorFixture"), [
+    'editionId'=>'authorFixture', 'fields'=>[], 'authors'=>$offered, 'isbn'=>[], 'url'=>'https://books.google.com/books?id=authorFixture']);
+$googleReview = $service->prepareEditor($uid, $creditBook, 'googlebooks', 'authorFixture');
+$googleApproval = $googleReview['lookup'] + ['fields'=>['authors']];
+$googleLinks = array_replace($creditLinks, ['authors'=>[...$oldIds, ['create'=>'John Doe'], ...array_values($existingIds)]]);
+$itemRevision = $items->findItem($uid, $creditBook)['metadataRevision'];
+for ($retry = 0; $retry < 2; $retry++) $service->saveEditor($uid, $creditBook, $googleApproval, [], $itemRevision, $googleLinks);
+$linked = array_column($items->findItem($uid, $creditBook)['canonicalAuthors'], 'id', 'name');
+check(isset($linked['John Doe']), 'Google Books creates and links the offered display name');
+$newProfile = $directory->page($uid, (int)$linked['John Doe'])['author'];
+check($newProfile['display_name'] === 'John Doe' && $newProfile['sort_name'] === 'Doe, John', 'Google Books persists the new author sort');
+foreach ($profiles as [$name, $source, $revision, $expected]) {
+    check((int)$linked[$name] === $existingIds[$name], 'Google Books reused the chosen identity for '.$name);
+    $profile = $directory->page($uid, $existingIds[$name])['author'];
+    check($profile['sort_name'] === $expected, 'Google Books persisted the reviewed sort for '.$name);
+    $changed = $expected !== $name;
+    check((int)$profile['revision'] === $revision + (int)$changed, 'Only the initial default was updated for '.$name);
+    check(json_decode($profile['field_sources'], true)['sort_name'] === ($changed ? 'inferred' : $source), 'Sort provenance for '.$name);
+}
 // LoC follows the same review, evidence and conditional Undo contract.
 $db->executeStatement('UPDATE *PREFIX*library_lookup_jobs SET status=? WHERE user_id=? AND status=?',['paused',$uid,'running']);
 $config->setAppValue('library','loc_lookup_enabled','yes');

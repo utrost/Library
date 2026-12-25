@@ -21,6 +21,29 @@ final class ReviewedAuthorCredits {
         return array_map(static fn($key) => $byKey[$key] ?? [], $keys);
     }
 
+    /** Older name-only creations stored the display credit as both names at revision one. */
+    public function repairInitialSorts(string $uid, array $newlyLinkedIds, array $offered): void {
+        if (!$newlyLinkedIds || !$offered) return;
+        $marks = implode(',', array_fill(0, count($newlyLinkedIds), '?'));
+        $rows = $this->db->executeQuery("SELECT id,display_name,sort_name,field_sources FROM *PREFIX*library_authors
+            WHERE user_id=? AND id IN ($marks) AND merged_into IS NULL AND revision=1",
+            [$uid, ...$newlyLinkedIds])->fetchAll();
+        foreach ($rows as $row) {
+            $name = $row['display_name'];
+            if ($name !== $row['sort_name'] || !in_array($name, $offered, true)) continue;
+            $sources = json_decode($row['field_sources'] ?? '{}', true);
+            // Both historical creation paths accepted only a name. Profile edits increment the revision.
+            $source = $sources['sort_name'] ?? null;
+            if (!in_array($source, ['credit', 'manual'], true) || $source !== ($sources['display_name'] ?? null)) continue;
+            $sort = AuthorIdentity::forCreation(AuthorIdentity::name($name), 'credit')['sort_name'];
+            if ($sort === $name) continue;
+            $sources['sort_name'] = 'inferred';
+            $this->db->executeStatement('UPDATE *PREFIX*library_authors SET sort_name=?,field_sources=?,revision=revision+1
+                WHERE user_id=? AND id=? AND revision=1 AND merged_into IS NULL',
+                [$sort, json_encode($sources, JSON_THROW_ON_ERROR), $uid, (int)$row['id']]);
+        }
+    }
+
     public static function validate(array $links, array $offered): void {
         foreach ($links as $link) {
             if (is_int($link) || is_string($link)) continue;
