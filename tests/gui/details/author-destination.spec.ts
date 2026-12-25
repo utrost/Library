@@ -9,7 +9,7 @@ async function authorRequest(page: Page, path: string, body?: object) {
       headers: { Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json', requesttoken: token } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
     })
-    if (!response.ok) throw new Error(`Author fixture request returned ${response.status()}`)
+    if (!response.ok) throw new Error(`${body ? "POST" : "GET"} authors${path} returned ${response.status}`)
     return response.json()
   }, { path, body })
 }
@@ -29,6 +29,7 @@ async function destinationJourney(page: Page, testInfo: TestInfo) {
   const existingName = `Destination existing ${suffix}`
   const newName = `Destination new ${suffix}`
   const created: number[] = []
+  let journeyFailed = false
   let assigns = 0, searches = 0
   page.on('request', request => {
     if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/assign')) assigns++
@@ -72,11 +73,21 @@ async function destinationJourney(page: Page, testInfo: TestInfo) {
     expect(after.canonicalAuthors).toEqual(before.canonicalAuthors)
     expect(after.metadataRevision).toBe(before.metadataRevision)
     failures.assertNone()
+  } catch (error) {
+    journeyFailed = true
+    throw error
   } finally {
+    const cleanupErrors: string[] = []
     // Only records made by this test are removed; book assignments were never submitted.
     for (const id of created.reverse()) {
-      const profile = await authorRequest(page, `/${id}`)
-      await authorRequest(page, `/${id}/remove-unused`, { revision: Number(profile.author.revision) })
+      try {
+        const profile = await authorRequest(page, `/${id}`)
+        await authorRequest(page, `/${id}/remove-unused`, { revision: Number(profile.author.revision) })
+      } catch (error) { cleanupErrors.push(String(error)) }
+    }
+    if (cleanupErrors.length) {
+      await testInfo.attach('author fixture cleanup', { body: cleanupErrors.join('\n'), contentType: 'text/plain' })
+      if (!journeyFailed) throw new Error(cleanupErrors.join('\n'))
     }
   }
 }
