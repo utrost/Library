@@ -48,3 +48,17 @@ for (const [kind, Component, otherView] of [['author', Authors, 'List'], ['serie
     expect(w.find('.library-query-draft').exists()).toBe(false)
   })
 }
+
+it('labels inferred gaps and formats consecutive missing volumes as one range', async () => {
+  window.history.replaceState({}, '', '/apps/library/?series=1&seriesId=1')
+  vi.stubGlobal('fetch', vi.fn(async url => ({
+    ok: true,
+    json: async () => url.includes('/1?')
+      ? { series: { id: 1, display_name: 'Example' }, books: [], bookCount: 0,
+        volumeGaps: [{ first: 3, last: 3 }, { first: 5, last: 10 }] }
+      : url.includes('/conflicts') ? { items: [] } : [],
+  })))
+  const w = mount(Series, { props: { catalogueUrl: '/apps/library/' } })
+  await flushPromises()
+  expect(w.get('#series-books').text()).toContain('Possibly missing volumes (based on numbering): 3, 5–10')
+})
