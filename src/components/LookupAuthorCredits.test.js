@@ -85,3 +85,17 @@ it.each([{ matches: [] }, { matches: [{ id: 21, name: "D'Armata & <Friends>" }] 
   expect(wrapper.findAll('button').some(button => button.attributes('aria-label') === 'Remove ' + name)).toBe(true)
   expect(wrapper.find('friends').exists()).toBe(false)
 })
+
+it('uses literal names in replacement and ambiguous-identity controls', async () => {
+  const name = "D'Armata & <Friends>"
+  const prior = "L'Enfant & Co."
+  const current = [{ id: 5, name: prior }]
+  const wrapper = mount(LookupAuthorCredits, { props: { current, credits: [{ name }], matches: {} } })
+  expect(wrapper.findAll('button').map(button => button.text())).toContain('Replace ' + prior + ' with ' + name)
+  await wrapper.setProps({ current: [...current, { id: 6, name: 'Other' }] })
+  expect(wrapper.findAll('select').some(select => select.attributes('aria-label') === 'Replace a book author with ' + name)).toBe(true)
+  await wrapper.setProps({ matches: { [name]: [{ id: 7, name }, { id: 8, name }] } })
+  await wrapper.findAll('button').find(button => button.text() === 'Choose identity for ' + name).trigger('click')
+  expect(wrapper.get('select').element.value).toBe(name)
+  expect(wrapper.find('friends').exists()).toBe(false)
+})
