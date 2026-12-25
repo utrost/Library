@@ -558,15 +558,16 @@ final class CatalogueQueryService {
 
 
     /** List full publisher credits rather than display prefixes from the suggestion index. */
-    public function publisherMergeValues(string $uid, string $search): array {
+    public function publisherMergeValues(string $uid, string $search, int $offset = 0, int $limit = 30): array {
         if (mb_strlen($search) > 512 || !mb_check_encoding($search, 'UTF-8')) throw new \InvalidArgumentException('search');
         $prefix = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($search)) . '%';
         $query = $this->catalogueFilteredQueryBuilder($uid, []);
         $result = $query->selectAlias('i.publisher', 'facet_value')
             ->addSelect($query->createFunction('COUNT(*) AS book_count'))
             ->andWhere('LOWER(i.publisher) LIKE ' . $query->createNamedParameter($prefix) . " ESCAPE '!'")
+            ->andWhere($query->expr()->neq('i.publisher', $query->createNamedParameter('')))
             ->groupBy('i.publisher')->orderBy('book_count', 'DESC')->addOrderBy('i.publisher', 'ASC')
-            ->setMaxResults(30)->executeQuery();
+            ->setFirstResult(max(0, $offset))->setMaxResults(max(1, min(31, $limit)))->executeQuery();
         try {
             return $result->fetchAll();
         } finally {
