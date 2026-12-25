@@ -1,9 +1,9 @@
 <script setup>
-import { computed, onMounted, onBeforeUnmount, ref, watch, nextTick } from 'vue'
+import { onMounted, onBeforeUnmount, ref, watch, nextTick } from 'vue'
 import { t, n } from '@nextcloud/l10n'
 import { bookDetailsUrl, bookCoverUrl as coverUrl } from '../details-return.js'
 import CatalogueCover from './CatalogueCover.vue'
-import LabelHelp from './LabelHelp.vue'
+import DirectorySearchForm from './DirectorySearchForm.vue'
 import DirectoryRow from './DirectoryRow.vue'
 import DirectoryPagination from './DirectoryPagination.vue'
 const props = defineProps({ kind: { type: String, required: true }, collection: { type: String, required: true }, request: { type: Function, required: true }, catalogueUrl: { type: String, required: true }, searchLabel: { type: String, required: true }, searchHelp: { type: String, required: true }, emptyLabel: { type: String, required: true }, surname: Boolean, unusedLabel: String, unusedEmptyLabel: String })
@@ -14,64 +14,59 @@ const search = ref((query.get(`${props.kind}Draft`) ?? appliedSearch.value).slic
 const sorts = props.surname ? ['surname', 'name', 'name_desc'] : ['name', 'name_desc']
 const defaultSort = sorts[0]
 const sort = ref(sorts.includes(query.get(`${props.kind}Sort`)) ? query.get(`${props.kind}Sort`) : defaultSort)
-const page = ref(Math.max(1, Math.min(100000, Number(query.get(`${props.kind}Page`)) || 1)))
+const page = ref(Math.max(1, Math.min(100000, Math.trunc(Number(query.get(`${props.kind}Page`))) || 1)))
 const data = ref(null), busy = ref(false), error = ref('')
-const ready = computed(() => !search.value.trim() || (search.value.match(/\p{L}/gu) || []).length >= 3)
-let timer, controller, sequence = 0
-function stop() { clearTimeout(timer); controller?.abort(); sequence++ }
+const searchForm = ref(null)
+let controller, sequence = 0
+function stop() { controller?.abort(); sequence++ }
 function remember() {
   const source = new URL(location.href)
-  for (const [suffix, value, fallback] of [['Search', appliedSearch.value, ''], ['Draft', search.value.trim() === appliedSearch.value ? '' : search.value, ''], ['Sort', sort.value, defaultSort], ['Unused', unused.value ? '1' : '0', '0'], ['Page', String(page.value), '1']]) {
+  for (const [suffix, value, fallback] of [['Search', appliedSearch.value, ''], ['Sort', sort.value, defaultSort], ['Unused', unused.value ? '1' : '0', '0'], ['Page', String(page.value), '1']]) {
     if (value !== fallback) source.searchParams.set(props.kind + suffix, value)
     else source.searchParams.delete(props.kind + suffix)
   }
+  source.searchParams.delete(props.kind + 'Draft')
   window.history.replaceState(window.history.state, '', source)
 }
-async function reload(next = page.value, nextSearch = ready.value ? search.value.trim() : appliedSearch.value) {
+async function reload(next = page.value) {
   stop(); const generation = sequence
+  page.value = next; remember()
   controller = new AbortController(); busy.value = true; emit('busy', true); error.value = ''
   try {
     const linkedOnly = props.unusedLabel && !unused.value ? '&linkedOnly=1' : ''
-    const result = await props.request(`?page=${next}&search=${encodeURIComponent(nextSearch)}&unused=${unused.value ? 1 : 0}&sort=${sort.value}&previews=1${linkedOnly}`, null, controller.signal)
+    const result = await props.request(`?page=${next}&search=${encodeURIComponent(appliedSearch.value)}&unused=${unused.value ? 1 : 0}&sort=${sort.value}&previews=1${linkedOnly}&match=contains`, null, controller.signal)
     if (generation !== sequence) return
-    data.value = result; appliedSearch.value = nextSearch; page.value = next; remember(); emit('loaded', result)
+    if (next > 1 && !result[props.collection].length) return reload(1)
+    data.value = result; emit('loaded', result)
   } catch (cause) { if (generation === sequence && cause.name !== 'AbortError') error.value = cause.message }
   finally { if (generation === sequence) { busy.value = false; emit('busy', false) } }
 }
-watch(search, () => { stop(); busy.value = false; emit('busy', false); if (ready.value) timer = setTimeout(() => reload(1, search.value.trim()), 250); else remember() })
-watch([sort, unused], () => reload(1))
+function submit() {
+  appliedSearch.value = search.value.trim()
+  return reload(1)
+}
+watch(unused, submit)
 function entryUrl(entry) {
   if (props.kind === 'genre') return `${props.catalogueUrl}?genreId=${entry.id}`
   const source = new URL(location.href); source.searchParams.set(`${props.kind}Id`, entry.id)
   return source.pathname + source.search
 }
 const bookUrl = book => bookDetailsUrl(props.catalogueUrl, book.id)
-async function turn(next) { await reload(next); await nextTick(); document.getElementById(`${props.kind}-search`)?.focus() }
+async function turn(next) { await reload(next); await nextTick(); searchForm.value?.focus() }
 onMounted(() => reload())
 onBeforeUnmount(stop)
 defineExpose({ reload })
 </script>
 <template>
   <section class="directory-browser" :aria-busy="busy">
-    <form class="directory-toolbar" @submit.prevent="ready && reload(1, search.trim())">
-      <div class="directory-search-field">
-        <label :for="`${kind}-search`">{{ searchLabel }} <LabelHelp :text="searchHelp" /></label>
-        <input :id="`${kind}-search`" v-model="search" maxlength="255" type="search" :placeholder="t('library', 'Type at least 3 letters.')" />
-      </div>
-      <div class="directory-sort-field">
-        <label :for="`${kind}-directory-sort`">{{ t('library', 'Sort') }}</label>
-        <select :id="`${kind}-directory-sort`" v-model="sort">
-          <option v-if="surname" value="surname">{{ t('library', 'Surname / sort name A–Z') }}</option>
-          <option value="name">{{ t('library', 'Name A–Z') }}</option>
-          <option value="name_desc">{{ t('library', 'Name Z–A') }}</option>
-        </select>
-      </div>
+    <DirectorySearchForm ref="searchForm" v-model:query="search" v-model:sort="sort" :kind="kind" :label="searchLabel"
+      :help="searchHelp" :surname="surname" @search="submit">
       <label v-if="unusedLabel" class="directory-unused"><input v-model="unused" type="checkbox" /> {{ unusedLabel }}</label>
-    </form>
-    <p v-if="!ready" role="status" class="directory-query-hint">{{ t('library', 'Type at least 3 letters to search.') }} {{ appliedSearch ? t('library', 'Showing results for “{query}”.', { query: appliedSearch }) : t('library', 'Showing all entries.') }}</p>
+    </DirectorySearchForm>
+    <p v-if="appliedSearch" role="status">{{ t('library', 'Showing results for “{query}”.', { query: appliedSearch }) }}</p>
     <p v-if="busy" role="status">{{ t('library', 'Loading') }}</p>
-    <p v-if="error" role="alert">{{ error }} <button @click="reload()">{{ t('library', 'Reload') }}</button></p>
-    <ul v-if="data" class="directory-rows" :class="`${kind}-directory`">
+    <p v-if="error" role="alert">{{ error }} <button @click="reload()">{{ t('library', 'Retry') }}</button></p>
+    <ul v-if="data && !error && !busy" class="directory-rows" :class="`${kind}-directory`">
       <DirectoryRow v-for="entry in data[collection]" :key="entry.id" :class="`${kind}-directory-row`">
         <template #name>
           <a class="directory-name" :class="`${kind}-directory-name`" :href="entryUrl(entry)" dir="auto">{{ sort === 'surname' ? (entry.sort_name || entry.display_name) : entry.display_name }}</a>
@@ -90,9 +85,9 @@ defineExpose({ reload })
         </template>
       </DirectoryRow>
     </ul>
-    <p v-if="data && !data[collection].length">{{ appliedSearch ? t('library', 'No matches found.') : (unused && unusedEmptyLabel ? unusedEmptyLabel : emptyLabel) }}</p>
+    <p v-if="data && !busy && !error && !data[collection].length">{{ appliedSearch ? t('library', 'No matches found.') : (unused && unusedEmptyLabel ? unusedEmptyLabel : emptyLabel) }}</p>
     <DirectoryPagination v-if="data" :page="page" :has-next="data.hasNext"
-      :disabled="busy || (ready && search.trim() !== appliedSearch)" @change="turn" />
+      :disabled="busy || !!error" @change="turn" />
   </section>
 </template>
 <style scoped>

@@ -38,6 +38,7 @@ try {
     await panel.locator('#author-directory-sort').selectOption('name_desc')
     await expect(page).toHaveURL(/authorSort=name_desc/)
     await panel.locator('#author-search').fill('Hein')
+    await panel.locator('#author-search').press('Enter')
     await expect(page).toHaveURL(/authorSearch=Hein/)
     await expect(panel).toHaveAttribute('aria-busy', 'false')
     const book = panel.locator('.author-directory-book').first()
@@ -54,6 +55,7 @@ try {
     await panel.getByRole('link', { name: 'All authors', exact: true }).click()
     await expect(panel.locator('#author-search')).toHaveValue('Hein')
     await panel.locator('#author-search').fill('')
+    await panel.locator('#author-search').press('Enter')
     await expect(panel).toHaveAttribute('aria-busy', 'false')
     await expect(page).not.toHaveURL(/authorSearch=/)
   }
