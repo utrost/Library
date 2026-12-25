@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import DirectoryPagination from './DirectoryPagination.vue'
+import SubjectPublications from './SubjectPublications.vue'
 import SubjectDraft from './SubjectDraft.vue'
 import { generateUrl } from '@nextcloud/router'
 import { n, t } from '@nextcloud/l10n'
@@ -85,6 +86,7 @@ const childRows = computed(() => indexed.value ? branch.value : rows.value.filte
 let request
 let lastRequest
 const branchHeading = ref(null)
+const publications = ref(null)
 let focusBranch = false
 let grantScope = ''
 let editRequest
@@ -97,6 +99,16 @@ function urlFor(labels = selected.value, extra = {}) {
   url.search = params.toString()
   return url.href
 }
+const topicResultsUrl = computed(() => {
+  if (selected.value.length < 8 || hasSubject(selected.value, topic.value)) return urlFor([...selected.value, topic.value])
+  // The legacy subject filter holds eight selections. Intersect the focus as a catalogue rule.
+  const url = new URL(urlFor())
+  const existing = url.searchParams.get('rules')
+  const rows = existing ? [JSON.parse(existing)] : []
+  rows.push({ field: 'subject', op: 'topic', values: [topic.value] })
+  url.searchParams.set('rules', JSON.stringify({ match: 'all', rows }))
+  return url.href
+})
 function edit(row, mode) {
   emit('edit-subject', {
     label: row.label,
@@ -185,7 +197,7 @@ async function turn(section, target) {
   await nextTick()
   const currentPage = section === 'subjects' ? subjectPage.value : branchPage.value
   if (!loading.value && !error.value && currentPage === target) {
-    (section === 'subjects' ? searchInput.value : branchHeading.value)?.focus()
+    (section === 'subjects' ? searchInput.value : publications.value ?? branchHeading.value)?.focus()
   }
 }
 function countMore() {
@@ -200,6 +212,7 @@ async function load(options) {
   loading.value = true
   error.value = ''
   if (reset) {
+    focusCaption.value = ''
     branch.value = []; indexed.value = false; nextBranch.value = nextParents.value = null
     sharedRootLabels.value.clear()
     sharedParentLabels.clear()
@@ -302,7 +315,8 @@ async function load(options) {
       if (focusBranch) {
         focusBranch = false
         await nextTick()
-        branchHeading.value?.focus()
+        const heading = publications.value ?? branchHeading.value
+        heading?.focus()
       }
     }
   }
@@ -342,7 +356,9 @@ onMounted(() => { window.addEventListener('popstate',restoreLocation); void load
 
 <template>
   <section class="library-panel library-subject-directory">
-    <header>
+    <SubjectPublications v-if="topic && !merging" ref="publications" :key="topicResultsUrl"
+      :label="focusCaption || topic" :results-url="topicResultsUrl" :catalogue-url="catalogueUrl" @back="inspect('')" />
+    <header v-else>
       <h1>{{ t('library', 'Subjects') }}</h1>
       <a class="button primary" :href="urlFor()">{{ t('library', 'Show publications') }}</a>
     </header>
@@ -388,11 +404,10 @@ onMounted(() => { window.addEventListener('popstate',restoreLocation); void load
       <button v-for="label in selected" :key="label" type="button" :aria-label="t('library', 'Remove subject {subject}', { subject: label })" @click="toggle(label)">{{ label }} <span aria-hidden="true">×</span></button>
     </div>
     <section v-if="!merging && (topic || branch.length || branchPage > 1 || nextBranch || (shared && sharedRoots.length))" class="subject-branch">
-      <header><h2 ref="branchHeading" tabindex="-1">{{ focusCaption || topic || t('library', 'Top-level subjects') }}</h2><button v-if="topic" type="button" @click="inspect('')">{{ t('library', 'All subjects') }}</button></header>
+      <header v-if="!topic"><h2 ref="branchHeading" tabindex="-1">{{ t('library', 'Top-level subjects') }}</h2></header>
       <nav v-if="trail.length > 1" :aria-label="t('library','Subject path')">
         <button v-for="label in trail.slice(0,-1)" :key="label" type="button" @click="inspect(label,'',true)">{{ label }}</button>
       </nav>
-      <a v-if="topic" :href="urlFor([...selected,topic])">{{ t('library','Show publications') }}</a>
       <div v-if="parents.length" class="subject-tools">
         <strong>{{ t('library', 'Broader subjects') }}</strong>
         <span v-for="label in parents" :key="label" class="subject-tools">
