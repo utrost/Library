@@ -109,3 +109,40 @@ def test_pdf_info_and_xmp_fail_independently(tmp_path):
     )
     assert reader.catalogue(record) == {"title": "Dictionary title"}
     assert [e["source"] for e in record["errors"]] == ["xmp"]
+
+
+def test_calibre_series_uses_qualified_rdf_value_and_index(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(MODULE.parent))
+    from sync_pdf import review
+    from pypdf import PdfWriter
+    from pypdf.generic import DecodedStreamObject, NameObject
+
+    def edition(name, series_xml):
+        data = f'''<r:RDF xmlns:r="{reader.RDF}" xmlns:c="{reader.CALIBRE}"
+            xmlns:i="{reader.CALIBRE_SERIES_INDEX}">
+          <r:Description>{series_xml}</r:Description>
+        </r:RDF>'''.encode()
+        writer = PdfWriter()
+        writer.add_blank_page(80, 90)
+        packet = DecodedStreamObject()
+        packet.set_data(data)
+        writer.root_object[NameObject("/Metadata")] = writer._add_object(packet)
+        path = tmp_path / name
+        writer.write(path)
+        return path
+
+    resource = """<c:series r:parseType="Resource">
+        <r:value>Field Notes</r:value>
+        <i:series_index>2.5</i:series_index>
+      </c:series>"""
+    qualified = edition("qualified.pdf", resource)
+    record = reader.extract(qualified, "pdf")
+    assert reader.catalogue(record) == {"series": "Field Notes", "seriesNumber": "2.5"}
+    assert any("<i:series_index>2.5</i:series_index>" in row.get("xml", "")
+               for row in record["occurrences"])
+    result = review(qualified, {"seriesNumber": ["4"]})
+    assert result["before"]["seriesNumber"] == ["2.5"]
+    assert reader.catalogue(reader.extract(qualified, "pdf")) == {"series": "Field Notes", "seriesNumber": "4"}
+
+    scalar = edition("scalar.pdf", "<c:series>Field Notes</c:series><c:series_index>3</c:series_index>")
+    assert reader.catalogue(reader.extract(scalar, "pdf")) == {"series": "Field Notes", "seriesNumber": "3"}
