@@ -918,7 +918,7 @@ Open **Authors**, then select an author. The page shows books linked to that ide
 - The portrait is centre-cropped to a small square; the original upload is discarded. **Remove photo** restores initials. Biographies over 320 characters initially collapse behind **Show more**.
 - **Search titles** narrows this author's books. Choose title order, newest publication date, or **Series, then title**. Unknown dates/series sort last.
 - Switch between **Covers** and **List**. Pages contain up to 50 books. Series headings group the current page; a series may continue onto the next page. Series positions are displayed, but this view sorts titles within each series.
-- Open a cover or title for the book. **More actions** contains merge/reassignment. The destination keeps its biography and photo when authors merge.
+- Open a cover or title for the book. Choose **Merge or reassign** on the author profile to change assignments. The destination keeps its biography and photo when authors merge.
 
 Profiles are private to your account. Photos and biographies are entered manually; Library does not fetch them from external services. An outdated edit is rejected with the draft retained, so another update is not silently overwritten.
 
@@ -940,7 +940,7 @@ Open **Series** in the left navigation to browse private series identities. A bo
 
 The **All series** page shows series with available books by default. Select **Unused series** to see series with zero available books. The list shows any remaining assignments to unavailable books. Choose **Remove unused series** beside a series with no assignments and confirm. Merge redirects and active undo records also protect a series from removal.
 
-To reorganize books, open a source series and expand **Move or merge books**. Choose **Reassign selected books** and check the books to move, or explicitly choose **Merge entire series**. An empty reassignment cannot be submitted. Review the exact book count before confirming. A whole merge retires the source identity and redirects later imports of its old name to the destination; a selected-book move leaves both series active. **Recent changes → Undo** is conditional on the affected assignments still matching the applied operation.
+To reorganize books, open a source series and choose **Merge or reassign**. Choose **Reassign selected books** and check the books to move, or explicitly choose **Merge entire series**. An empty reassignment cannot be submitted. Review the exact book count before confirming. A whole merge retires the source identity and redirects later imports of its old name to the destination; a selected-book move leaves both series active. **Recent changes → Undo** is conditional on the affected assignments still matching the applied operation.
 
 If a later scan imports a different series name or part for a manually organized book, open **Review imported series changes**. Choose **Keep assignment** or **Use imported series** for that book. An unchanged rescan keeps the decision; another source change returns it to review. Interactive operations are capped at 500 books and 8 MiB of history. For a larger series, move books in batches, then merge the empty source to establish its redirect. See the [series workflow and limits](v0.3-series-management.md).
 

@@ -30,6 +30,36 @@ $_['maintenanceActive'] = 'mappings';
                 <a class="button secondary" href="<?php p($base . '?field=publisher&merge=1'); ?>"><?php p($l->t('Merge publishers')); ?></a>
             <?php endif; ?></p>
         <?php endif; ?>
+        <p><a href="<?php p($publisherMerge ? $_['catalogueUrl'] . '?curation=1&curationTab=jobs' : '#library-mapping-saved-heading'); ?>"><?php p($publisherMerge ? $l->t('Recent changes') : $l->t('Saved mappings')); ?></a></p>
+        <?php if ($publisherMerge): ?>
+            <?php $merge = $_['merge']; ?>
+            <section id="library-publisher-merge" class="library-maintenance-card" aria-labelledby="library-publisher-merge-heading">
+                <h2 id="library-publisher-merge-heading"><?php p($l->t('Preview a publisher merge')); ?></h2>
+                <?php if ($merge['error'] !== ''): ?>
+                    <p role="alert"><?php p(match ($merge['error']) {
+                        'batch_limit' => $l->t('This merge affects more than 5,000 publications. Select fewer publisher names.'),
+                        'publisher_merge_target_mapped' => $l->t('The publisher to keep is mapped to another name. Choose a different publisher or update the mapping first.'),
+                        'metadata_merge_selection_changed' => $l->t('One or more publisher names are no longer recorded. Choose existing publisher names.'),
+                        'job_limit' => $l->t('Finish or cancel an existing job before starting another.'),
+                        default => $l->t('Enter one to seven different source names and a different publisher to keep.'),
+                    }); ?></p>
+                <?php endif; ?>
+                <form class="library-maintenance-mapping-form" action="<?php p($base . '/publisher-merge'); ?>" method="post">
+                    <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
+                    <input type="hidden" name="field" value="publisher">
+                    <input type="hidden" name="merge" value="1">
+                    <input type="hidden" name="search" value="<?php p($_['search']); ?>">
+                    <input type="hidden" name="mergeRequestId" value="<?php p($merge['requestId']); ?>">
+                    <div data-library-publisher-picker data-url="<?php p($base . '/publisher-values'); ?>" hidden></div>
+                    <div data-library-publisher-fallback>
+                        <label><?php p($l->t('Publishers to merge (one exact name per line)')); ?><textarea name="sources" rows="4" maxlength="3590" required dir="auto"><?php p($merge['sources']); ?></textarea></label>
+                        <label><?php p($l->t('Publisher to keep')); ?><input name="target" type="text" maxlength="512" required list="library-merge-publishers" value="<?php p($merge['target']); ?>" dir="auto"></label>
+                        <datalist id="library-merge-publishers"><?php foreach ($_['values'] as $entry): ?><option value="<?php p($entry['facet_value']); ?>"></option><?php endforeach; ?></datalist>
+                    </div>
+                    <button class="button primary" type="submit"><?php p($l->t('Review change')); ?></button>
+                </form>
+            </section>
+        <?php endif; ?>
         <section class="library-maintenance-card" aria-labelledby="library-mapping-find-heading">
             <h2 id="library-mapping-find-heading"><?php p($l->t('1. Find an existing value')); ?></h2>
             <form class="directory-toolbar" action="<?php p($base); ?>" method="get">
@@ -54,7 +84,7 @@ $_['maintenanceActive'] = 'mappings';
                             <?php if ($publisherMerge || mb_strlen($name) <= 255): ?>
                             <details class="directory-actions">
                                 <summary aria-label="<?php p(strtr($l->t('Actions for {name}'), ['{name}'=>$name])); ?>"><?php p($l->t('Actions')); ?></summary>
-                                <a class="button secondary" href="<?php p($sourceUrl); ?>"><?php p($l->t('Use as source')); ?></a>
+                                <a class="button secondary" href="<?php p($sourceUrl); ?>" <?php if ($publisherMerge): ?>data-library-publisher-source="<?php p($name); ?>"<?php endif; ?>><?php p($l->t('Use as source')); ?></a>
                             </details>
                             <?php endif; ?>
                         </li>
@@ -73,32 +103,7 @@ $_['maintenanceActive'] = 'mappings';
                 </nav>
             <?php endif; ?>
         </section>
-        <?php if ($publisherMerge): ?>
-            <?php $merge = $_['merge']; ?>
-            <section id="library-publisher-merge" class="library-maintenance-card" aria-labelledby="library-publisher-merge-heading">
-                <h2 id="library-publisher-merge-heading"><?php p($l->t('Preview a publisher merge')); ?></h2>
-                <?php if ($merge['error'] !== ''): ?>
-                    <p role="alert"><?php p(match ($merge['error']) {
-                        'batch_limit' => $l->t('This merge affects more than 5,000 publications. Select fewer publisher names.'),
-                        'publisher_merge_target_mapped' => $l->t('The publisher to keep is mapped to another name. Choose a different publisher or update the mapping first.'),
-                        'metadata_merge_selection_changed' => $l->t('One or more publisher names are no longer recorded. Choose existing publisher names.'),
-                        'job_limit' => $l->t('Finish or cancel an existing job before starting another.'),
-                        default => $l->t('Enter one to seven different source names and a different publisher to keep.'),
-                    }); ?></p>
-                <?php endif; ?>
-                <form class="library-maintenance-mapping-form" action="<?php p($base . '/publisher-merge'); ?>" method="post">
-                    <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
-                    <input type="hidden" name="field" value="publisher">
-                    <input type="hidden" name="merge" value="1">
-                    <input type="hidden" name="search" value="<?php p($_['search']); ?>">
-                    <input type="hidden" name="mergeRequestId" value="<?php p($merge['requestId']); ?>">
-                    <label><?php p($l->t('Publishers to merge (one exact name per line)')); ?><textarea name="sources" rows="4" maxlength="3590" required dir="auto"><?php p($merge['sources']); ?></textarea></label>
-                    <label><?php p($l->t('Publisher to keep')); ?><input name="target" type="text" maxlength="512" required list="library-merge-publishers" value="<?php p($merge['target']); ?>" dir="auto"></label>
-                    <datalist id="library-merge-publishers"><?php foreach ($_['values'] as $entry): ?><option value="<?php p($entry['facet_value']); ?>"></option><?php endforeach; ?></datalist>
-                    <button class="button primary" type="submit"><?php p($l->t('Preview publisher merge')); ?></button>
-                </form>
-            </section>
-        <?php else: ?>
+        <?php if (!$publisherMerge): ?>
         <section class="library-maintenance-card" aria-labelledby="library-mapping-preview-heading">
             <h2 id="library-mapping-preview-heading"><?php p($l->t('2. Preview a mapping')); ?></h2>
             <form class="library-maintenance-mapping-form" action="<?php p($base . '/preview'); ?>" method="post">
