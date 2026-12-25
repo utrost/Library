@@ -21,6 +21,8 @@ NCX = "http://www.daisy.org/z3986/2005/ncx/"
 RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
 XML = "http://www.w3.org/XML/1998/namespace"
 SORTER = "urn:ebook-sorter:metadata:"
+CALIBRE = "http://calibre-ebook.com/xmp-namespace"
+CALIBRE_SERIES_INDEX = "http://calibre-ebook.com/xmp-namespace-series-index"
 MAX_XML = 4 * 1024 * 1024
 
 
@@ -256,6 +258,17 @@ def read_ncx(record, archive, path):
             order += 1
 
 
+def qualified_series_resource(series):
+    if series is None or (series.namespaceURI, series.localName) != (CALIBRE, "series"):
+        return None
+    if series.getAttributeNS(RDF, "parseType") == "Resource":
+        return series
+    children = elements(series)
+    if len(children) == 1 and (children[0].namespaceURI, children[0].localName) == (RDF, "Description"):
+        return children[0]
+    return None
+
+
 def xmp(record, data, source):
     dom = xml(data)
     for packet in dom.getElementsByTagNameNS(RDF, "RDF"):
@@ -281,7 +294,15 @@ def xmp(record, data, source):
                     "descriptionAttributes": attrs(desc),
                     "spelling": el.tagName,
                 }
-                if (
+                resource = qualified_series_resource(el)
+                if resource is not None:
+                    names = elements(resource, RDF, "value")
+                    value = text(names[0]) if len(names) == 1 and not elements(names[0]) else None
+                    context["seriesIndices"] = [
+                        text(index) for index in elements(resource, CALIBRE_SERIES_INDEX, "series_index")
+                        if not elements(index)
+                    ]
+                elif (
                     len(nested) == 1
                     and nested[0].namespaceURI == RDF
                     and nested[0].localName in ("Bag", "Alt", "Seq")
@@ -439,6 +460,8 @@ def normalized(record, package=None):
             continue
         idx, field, raw = row["index"], row["field"], row["value"]
         values = [i["value"] for i in raw["items"]] if isinstance(raw, dict) else [raw]
+        for index in row.get("seriesIndices", []):
+            put("seriesNumber", index, idx)
         if (
             field == "{" + SORTER + "}bibliography"
             or row.get("key") == "ebooksorter:bibliography"
@@ -684,9 +707,12 @@ def main():
                     dc_values = props.get("{" + DC + "}" + name, [])
                     if info_values and dc_values and info_values != dc_values:
                         ambiguous[key] = {"info": info_values, "xmp": dc_values}
-                calibre_index = props.get("{http://calibre-ebook.com/xmp-namespace}series_index", [])
+                calibre_index = props.get("{" + CALIBRE + "}series_index", []) + [
+                    index.strip() for row in record["occurrences"]
+                    for index in row.get("seriesIndices", []) if index.strip()
+                ]
                 local_index = props.get("{https://github.com/utrost/Library/ns/metadata/1/}collectionPosition", [])
-                if calibre_index and local_index and calibre_index != local_index:
+                if len(set(calibre_index + local_index)) > 1:
                     ambiguous["seriesNumber"] = {"xmp": calibre_index + local_index}
                 if result.get("subtitle") == result.get("description") and not props.get("{https://github.com/utrost/Library/ns/metadata/1/}subtitle"):
                     result.pop("subtitle", None)
