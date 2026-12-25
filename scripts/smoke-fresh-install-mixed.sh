@@ -266,6 +266,20 @@ PW_SEARCH_TITLE="$GUI_SEARCH_TITLE" \
 npm run test:gui -- --grep-invert @dedicated-fixture | tee -a "$RUN_LOG"
 echo 'playwright_gui_ok=true' | tee -a "$RUN_LOG"
 
+# Exercise first-use Home with a separate account and twelve mixed publications.
+personal_user=library-personal-reader
+docker exec -e OC_PASS="$ADMIN_PASS" -u www-data "$CONTAINER" php occ user:add --password-from-env "$personal_user" >/dev/null
+python3 "$ROOT/scripts/generate-mixed-publications.py" "$SIGN_DIR/personal-books" 16
+python3 "$ROOT/tests/gui/fixtures/reader-epubs.py" "$SIGN_DIR/personal-reader"
+cp "$SIGN_DIR/personal-reader/Reader-3.epub" "$SIGN_DIR/personal-books/mixed-epub-0005.epub"
+personal_folder="$BASE_URL/remote.php/dav/files/$personal_user/Twelve%20books"
+curl -fsS -u "$personal_user:$ADMIN_PASS" -X MKCOL "$personal_folder"
+for book in "$SIGN_DIR"/personal-books/*.{pdf,epub,cbz}; do
+    curl -fsS -u "$personal_user:$ADMIN_PASS" -T "$book" "$personal_folder/${book##*/}"
+done
+PW_BASE_URL="$BASE_URL" PW_USER="$personal_user" PW_PASSWORD="$ADMIN_PASS" PW_PERSONAL_BOOKS_FOLDER='/Twelve books' \
+    npm run test:gui -- tests/gui/catalogue/personal-bookshelf.spec.ts --project=desktop-chromium
+
 SOURCE_HASH_AFTER_GUI="$(cd "$FIXTURE_DIR" && find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)"
 printf 'source_tree_sha256_after_gui=%s\n' "$SOURCE_HASH_AFTER_GUI"
 [[ "$SOURCE_HASH_BEFORE" == "$SOURCE_HASH_AFTER_GUI" ]] || { echo 'source_tree_unchanged_after_gui=false' >&2; exit 1; }

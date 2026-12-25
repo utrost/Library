@@ -964,6 +964,16 @@ final class LibraryScanner {
         return false;
     }
 
+    public function isStandalonePublication(string $uid, File $file): bool {
+        return $this->isSupported($file, $uid) && !$this->isSuppressedOpfSidecar($file);
+    }
+
+    public function indexSelectedBook(string $uid, int $rootId, File $file): void {
+        $this->beginMetrics();
+        $seen = [];
+        $this->scanFile($uid, $rootId, $file, $seen, false);
+    }
+
     private function isSupported(File $file, string $userId, ?bool $indexed=null): bool {
         $mimeType = $file->getMimetype();
         if (strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)) === 'rar') {

@@ -19,7 +19,7 @@ def test_vue_and_fallback_distinguish_first_run_from_filtered_empty_state():
         assert "library-first-run-guidance" in source
         assert "Add your first shelf" in source
         assert "Add a shelf" in source
-        assert "Choose a folder, save the shelf, then scan to browse its books." in source
+        assert "Add books from Home" in source
         assert "library-filter-empty-state" in source
         assert "No items match these filters" in source
         assert "Clear search" in source
