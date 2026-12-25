@@ -3412,7 +3412,7 @@ OC.L10N.register(
         "The assignment changed. Review the current books before trying again.": "The assignment changed. Review the current books before trying again.",
         "The worker is busy. Try again shortly.": "The worker is busy. Try again shortly.",
         "This operation is no longer available. Refresh the history.": "This operation is no longer available. Refresh the history.",
-        "{restored} restored · {failed} need attention": "{restored} restored · {failed} need attention"
+        "{restored} restored · {failed} to review": "{restored} restored · {failed} to review"
     },
     "nplurals=2; plural=(n != 1);"
 );

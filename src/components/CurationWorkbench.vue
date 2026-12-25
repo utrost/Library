@@ -135,6 +135,11 @@ async function createSubjectJob(signal) {
   })
   const data = await response.json()
   if (!response.ok) {
+    if (data.error === 'metadata_changed') {
+      outcomes.value = null
+      outcomeRetry.value++
+      throw new Error(t('library', 'The book or its file changed after review. Prepare a new review to continue.'))
+    }
     throw new Error(data.error === 'batch_limit'
       ? t('library', 'Narrow the search to at most 5,000 publications.')
       : data.error === 'no_recorded_subject' ? t('library', 'No publications in this scope have this exact subject.')

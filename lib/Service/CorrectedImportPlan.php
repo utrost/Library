@@ -55,7 +55,7 @@ final class CorrectedImportPlan {
             $patch['authors'] = AuthorNames::fromText($patch['creators'], true);
             $patch['creators'] = implode('; ', $patch['authors']) ?: null;
         }
-        if (isset($patch['identifiers']) && IdentifierService::normalizeIdentifierList($current['identifiers']) === $patch['identifiers']) unset($patch['identifiers']);
+        if (isset($patch['identifiers']) && IdentifierService::sameValues($current['identifiers'], $patch['identifiers'])) unset($patch['identifiers']);
         return array_filter($patch, static function ($value, $key) use ($current) {
             $before = $current[$key] ?? null;
             return ($before === '' ? null : $before) !== ($value === '' ? null : $value);
