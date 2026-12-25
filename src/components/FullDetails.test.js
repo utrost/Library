@@ -50,3 +50,29 @@ it.each([
   expect(title.element.value).toBe('An unsaved title')
   expect(editor.text()).toContain('Save metadata')
 })
+
+it('keeps the file result and retries only the read after a committed metadata edit', async () => {
+  const catalogueUrl = '/apps/library/'
+  window.history.replaceState({}, '', catalogueUrl + '?details=7&edit=1')
+  const item = { id: 7, title: 'Book', coverUrl: '/cover', publicationType: 'book', extension: 'epub', updateUrl: '/save', metadataRevision: 'old' }
+  const context = { actions: {}, comments: { count: 0 }, file: { fileId: 7 }, outcomes: { stamps: { 7: 'reviewed' } } }
+  let reads = 0
+  const fetch = vi.fn(async url => {
+    if (url === '/save') return { ok: true, json: async () => ({ saved: true, fileSyncStatus: 'unavailable' }) }
+    if (url.endsWith('/sidebar')) return { ok: ++reads !== 2, json: async () => ({ item }) }
+    return { ok: true, json: async () => context }
+  })
+  vi.stubGlobal('fetch', fetch)
+  const editor = shallowMount(FullDetails, { props: { itemId: '7', catalogueUrl, requestToken: 'test' } })
+  await flushPromises()
+  await editor.get('#library-full-details-metadata-form input[required]').setValue('Revised')
+  await editor.get('#library-full-details-metadata-form').trigger('submit')
+  await flushPromises()
+  expect(editor.text()).toContain('could not be reloaded')
+  await editor.findAll('button').find(button => button.text() === 'Retry').trigger('click')
+  await flushPromises()
+  expect(editor.text()).toContain('File sync is unavailable for this book')
+  const writes = fetch.mock.calls.filter(([url]) => url === '/save')
+  expect(writes).toHaveLength(1)
+  expect(writes[0][1].body.get('outcomeStamp')).toBe('reviewed')
+})

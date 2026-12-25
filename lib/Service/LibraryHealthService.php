@@ -519,6 +519,9 @@ final class LibraryHealthService {
 
     /** @return array{status:string,reason:string} */
     private function probeLibraryCoverExtraction(string $userId, string $cachedPath, string $extension, string $actualContainerType): array {
+        if ($actualContainerType === 'application/zip' && $extension === 'cbz') {
+            return $this->probeZipForFirstImage($userId, $cachedPath);
+        }
         $temporaryPath = $this->temporaryUserFile($userId, $cachedPath, 'library-cover-probe-');
         if ($temporaryPath === null) {
             return ['status' => 'unavailable', 'reason' => 'Could not open file through Nextcloud storage.'];
@@ -527,9 +530,6 @@ final class LibraryHealthService {
             if ($actualContainerType !== 'application/zip') {
                 $archiveCover = $this->archiveCoverService->firstImageCover($temporaryPath, $actualContainerType);
                 return ['status' => $archiveCover['status'], 'reason' => $archiveCover['reason']];
-            }
-            if ($extension === 'cbz') {
-                return $this->probeZipForFirstImage($temporaryPath);
             }
             if ($extension === 'epub') {
                 return $this->probeEpubForCover($temporaryPath);
@@ -572,25 +572,24 @@ final class LibraryHealthService {
     }
 
     /** @return array{status:string,reason:string} */
-    private function probeZipForFirstImage(string $temporaryPath): array {
+    private function probeZipForFirstImage(string $userId, string $cachedPath): array {
         if (!class_exists(ZipArchive::class)) {
             return ['status' => 'blocked-missing-ziparchive', 'reason' => 'PHP ZipArchive is required for Library CBZ first-image fallback.'];
         }
-        $zip = new ZipArchive();
-        if ($zip->open($temporaryPath) !== true) {
-            return ['status' => 'blocked-zip-open-failed', 'reason' => 'ZIP container could not be opened.'];
+        try {
+            $file = $this->rootFolder->getUserFolder($userId)->get(ltrim($cachedPath, '/'));
+            if (!$file instanceof File) return ['status' => 'unavailable', 'reason' => 'Could not open file through Nextcloud storage.'];
+            $status = $this->archiveCoverService->cbzFirstImage($file)['status'];
+            return ['status' => $status, 'reason' => match ($status) {
+                'cbz-first-image-fallback' => 'Library verified a usable first page image.',
+                'blocked-no-image-entry' => 'ZIP opened but no JPEG/PNG/WEBP page image was found.',
+                default => 'The first page image could not be used as a cover.',
+            }];
+        } catch (\LengthException) {
+            return ['status' => 'blocked-resource-limit', 'reason' => 'The archive exceeded cover extraction limits.'];
+        } catch (Throwable) {
+            return ['status' => 'blocked-zip-open-failed', 'reason' => 'ZIP container could not be read.'];
         }
-        $imageCount = 0;
-        for ($index = 0; $index < $zip->numFiles; $index++) {
-            $name = $zip->getNameIndex($index);
-            if (is_string($name) && !$this->isDirectoryEntry($name) && $this->coverMimeType($name) !== null) {
-                $imageCount++;
-            }
-        }
-        $zip->close();
-        return $imageCount > 0
-            ? ['status' => 'cbz-first-image-fallback', 'reason' => 'Library can extract the first ZIP image; Nextcloud preview/plugin support is not required.']
-            : ['status' => 'blocked-no-image-entry', 'reason' => 'ZIP opened but no JPEG/PNG/WEBP page image was found.'];
     }
 
     /** @return array{status:string,reason:string} */
@@ -737,18 +736,7 @@ final class LibraryHealthService {
         return html_entity_decode($match[1], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 
-    private function coverMimeType(string $name): ?string {
-        return match (strtolower(pathinfo($name, PATHINFO_EXTENSION))) {
-            'jpg', 'jpeg' => 'image/jpeg',
-            'png' => 'image/png',
-            'webp' => 'image/webp',
-            default => null,
-        };
-    }
 
-    private function isDirectoryEntry(string $name): bool {
-        return str_ends_with($name, '/');
-    }
 
     private function tsvCell(string $value): string {
         $cell = str_replace(["\t", "\r", "\n"], [' ', ' ', ' '], $value);

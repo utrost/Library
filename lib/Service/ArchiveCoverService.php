@@ -96,6 +96,33 @@ final class ArchiveCoverService {
         return null;
     }
 
+    /** @return array{status:string,image:?array} */
+    public function cbzFirstImage(File $file): array {
+        $content = $this->withZip($file, function (ZipArchive $zip, int $bytes, int $deadline): ?string {
+            $first = null;
+            for ($index = 0; $index < $zip->numFiles; $index++) {
+                if (hrtime(true) >= $deadline) throw new \LengthException();
+                $name = $zip->getNameIndex($index);
+                if (is_string($name) && !str_ends_with($name, '/') && $this->coverMimeType($name) !== null
+                    && ($first === null || strnatcasecmp($name, $first) < 0)) {
+                    $first = $name;
+                }
+            }
+            if ($first === null) {
+                return null;
+            }
+            $stat = $zip->statName($first);
+            if (!$stat || $stat['size'] > self::MAX_EXTRACTED_BYTES
+                || !$this->entryWithinBudget($stat['size'], $stat['comp_size'], $bytes)) {
+                throw new \LengthException();
+            }
+            return $this->readZipEntryBounded($zip, $first, self::MAX_EXTRACTED_BYTES, $deadline) ?? '';
+        }, checkDirectory: true);
+        if ($content === null) return ['status' => 'blocked-no-image-entry', 'image' => null];
+        $image = $this->validateExtractedCover($content);
+        return ['status' => $image === null ? 'blocked-invalid-cover' : 'cbz-first-image-fallback', 'image' => $image];
+    }
+
     /** Open the ZIP from the authorized local handle, or from a bounded temporary copy. */
     public function withZip(File $file, callable $read, bool $checkDirectory = false): mixed {
         $reported = $file->getSize();

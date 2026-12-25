@@ -22,6 +22,14 @@ final class MagazineIssue {
         return null;
     }
 
+    public static function validateCoverRange(array $metadata): void {
+        $start = (string)($metadata['publicationDate'] ?? '');
+        $end = (string)($metadata['coverDateEnd'] ?? '');
+        if ($end !== '' && (!self::validDate($end) || $start === '' || $end < $start)) {
+            throw new \InvalidArgumentException('Invalid cover date range');
+        }
+    }
+
     public static function validDate(string $value): bool {
         if (!preg_match('/^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/D', $value, $m)) return false;
         return (int)$m[1] > 0 && checkdate((int)($m[2] ?? 1), (int)($m[3] ?? 1), (int)$m[1]);

@@ -1,5 +1,9 @@
 import { t } from '@nextcloud/l10n'
 
+export function metadataSaveFeedback(result) {
+  return result.fileSyncStatus ? fileSaveFeedback(result.fileSyncStatus) : t('library', 'Book details saved')
+}
+
 export function fileSaveFeedback(status) {
   switch (status) {
     case 'queued': return t('library', 'Book details saved. The file update is queued.')

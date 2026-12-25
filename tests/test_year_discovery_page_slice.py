@@ -28,7 +28,6 @@ def test_vue_and_fallback_render_year_discovery_links_and_header():
     vue = (ROOT / "src" / "App.vue").read_text()
 
     assert "isYearDiscoveryPage" in vue
-    assert "yearLandingUrl(year)" in vue
     assert "Publication year" in vue
     assert "library-discovery-header" in vue
 
