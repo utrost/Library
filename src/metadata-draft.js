@@ -34,11 +34,9 @@ export function metadataSaveBody({ requestToken, item, draft, original, approval
   body.set('metadataRevision', item?.metadataRevision || '')
   body.set('simpleEditor', '1')
   if (metadataFilingSelection(item, draft)) body.set('offerRefile', '1')
-  if (writeFiles === undefined) body.set('useFileSyncPreference', '1')
-  else body.set('queueFileSync', writeFiles ? '1' : '0')
-  if (intent === 'fileSync') body.set('queueFileSync', '1')
+  body.set('saveDestination', writeFiles === undefined ? 'inherit' : writeFiles ? 'file' : 'catalogue')
   if (intent === 'review') body.set('reviewRevision', item.reviewRevision)
-  if (approval) body.set('lookupApproval', JSON.stringify({ ...approval, writeFile: intent === 'providerFile' }))
+  if (approval) body.set('lookupApproval', JSON.stringify(approval))
   body.set('editorLinks', JSON.stringify({
     beforeAuthors: (item.canonicalAuthors || []).map(author => Number(author.id)),
     authors: draft.authorLinks.map(author => author.create ? { create: author.name } : author.id == null ? author.name : Number(author.id)),

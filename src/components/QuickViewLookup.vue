@@ -71,8 +71,7 @@ async function save(fields, approval, write) {
   const item = props.item
   const draft = metadataDraftForItem(item)
   applyLookupFields(draft, fields, Boolean(approval.comicVineToken))
-  const body = metadataSaveBody({ requestToken: props.requestToken, item, draft, original: currentDraft.value, approval, writeFiles: write ?? writeFiles.value })
-  if (write === undefined) body.set('inheritShelf', '1')
+  const body = metadataSaveBody({ requestToken: props.requestToken, item, draft, original: currentDraft.value, approval, writeFiles: write })
   busy.value = true
   error.value = ''
   feedback.value = ''

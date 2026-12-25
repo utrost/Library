@@ -3,12 +3,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_page_controller_accepts_limit_page_and_slices_catalogue_items():
+def test_page_controller_accepts_limit_page_and_slices_catalogue_items(catalogue_navigation):
     page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
     service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     assert "page" in page
     assert "limit" in page
-    assert "buildPagination" in page
+    assert catalogue_navigation["next"]["page"] == "3"
     assert "queryCatalogue($userId, $activeFilters, $pagination, $includeFacets)" in page
     assert "->setFirstResult($cursor === null ? $offset : 0)" in service
     assert "->setMaxResults($limit)" in service
@@ -26,9 +26,8 @@ def test_template_renders_catalogue_pagination_controls_and_summary():
     assert "[25, 50, 100, 250, 500]" in vue
 
 
-def test_pagination_preserves_active_filters_in_links():
-    page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
-    assert "paginationUrl" in page
+def test_pagination_preserves_active_filters_in_links(catalogue_navigation):
+    page = catalogue_navigation["next"]
     for param in ["q", "type", "publisher", "format", "tag", "shelf", "status", "sort", "limit", "page"]:
         assert param in page
 

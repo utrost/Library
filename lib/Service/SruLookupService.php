@@ -37,16 +37,7 @@ abstract class SruLookupService {
 
     public function search(string $userId, string $isbn, string $title, string $author): array {
         $this->ensureEnabled();
-        if (!mb_check_encoding($isbn . $title . $author, 'UTF-8') || mb_strlen($isbn) > 50
-            || preg_match('/[\p{Cc}]/u', $isbn . $title . $author)) throw new \InvalidArgumentException('invalid_query');
-        $isbn = trim($isbn); $title = trim($title); $author = trim($author);
-        if ($isbn !== '') {
-            $row = IdentifierService::normalizeIdentifier('isbn', preg_replace('/^ISBN(?:-1[03])?\s*:?\s*/i', '', $isbn) ?? '');
-            if ($row === null || !$row['valid']) throw new \InvalidArgumentException('invalid_isbn');
-            $isbn = $row['normalizedValue'];
-        } elseif (mb_strlen($title) < 3 || mb_strlen($title) > 200 || mb_strlen($author) > 200) {
-            throw new \InvalidArgumentException('invalid_query');
-        }
+        [$isbn, $title, $author] = BookLookupQuery::normalize($isbn, $title, $author);
         $query = $isbn !== '' ? static::ISBN_INDEX . '=' . $this->quote($isbn) : $this->titleQuery($title, $author);
         $cache = $this->caches->createDistributed('library-' . static::PROVIDER . '-lookup');
         $key = hash('sha256', $userId . "\0search\0" . $query);

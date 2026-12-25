@@ -145,17 +145,26 @@ final class ItemController extends Controller {
         if ($user !== null) {
             $draft = [];
             try {
+                $destination = $this->request->getParam('saveDestination');
+                $catalogueOnly = $this->request->getParam('queueFileSync') === '0' && $this->request->getParam('inheritShelf') !== '1';
+                if ($destination !== null) {
+                    if (!$metadataAutosave || !in_array($destination, ['inherit','catalogue','file'], true)) throw new \InvalidArgumentException('save_destination');
+                    $catalogueOnly = $destination === 'catalogue';
+                    $queueFileSync = $destination === 'file';
+                    if ($destination === 'inherit') {
+                        $policy = \OCA\Library\Service\ManagedShelfEvents::policy(\OCP\Server::get(\OCP\IDBConnection::class), $user->getUID(), $itemId);
+                        $queueFileSync = $policy ? $policy['sync_mode'] === 'two-way'
+                            : $this->config?->getUserValue($user->getUID(), 'library', 'sync_manual_edits', '0') === '1';
+                    }
+                }
                 $revision = (string)$this->request->getParam('metadataRevision', '');
                 if (preg_match('/^[a-f0-9]{64}$/D', $revision) !== 1) throw new MetadataConflictException('metadata_revision_required');
                 $stamp = $this->request->getParam('outcomeStamp');
-                if ($stamp !== null) {
-                    $live = (array)\OCP\Server::get(\OCA\Library\Service\EditOutcomePreview::class)->forSelection($user->getUID(),[$itemId])['stamps'];
-                    if (($live[$itemId] ?? null) !== $stamp) throw new MetadataConflictException('metadata_changed');
-                }
+                if ($stamp !== null && !is_string($stamp)) throw new MetadataConflictException('metadata_changed');
                 $refileOffer = null;
                 $offerAfterSave = $metadataAutosave && $this->request->getParam('offerRefile') === '1'
-                    ? function (array $before, array $after) use ($user, &$refileOffer, &$syncRun): void {
-                        $refileOffer = \OCP\Server::get(\OCA\Library\Service\SavedBookFiling::class)->offer($user->getUID(), $before, $after, $syncRun);
+                    ? function (array $before, array $after, ?string $lookupRun = null) use ($user, &$refileOffer, &$syncRun): ?array {
+                        return $refileOffer = \OCP\Server::get(\OCA\Library\Service\SavedBookFiling::class)->offer($user->getUID(), $before, $after, $lookupRun ?? $syncRun);
                     } : null;
                 $creatorNames = null;
                 $simpleEditor = (string)$this->request->getParam('simpleEditor', '0') === '1';
@@ -215,8 +224,20 @@ final class ItemController extends Controller {
                 $approval = $rawApproval === '' ? [] : json_decode($rawApproval, true);
                 if (!is_array($approval)) throw new \InvalidArgumentException('lookup_approval');
                 if ($rawApproval !== '' && !array_key_exists('comicVineToken', $approval)) {
-                    $savedReviewRevision = ($this->lookups ?? \OC::$server->get(\OCA\Library\Service\MetadataBatchService::class))->saveEditor($user->getUID(),$itemId,$approval,$draft,$revision,$links,$reviewRevision, $queueFileSync, $fileSyncStatus, $syncRun,$this->request->getParam('queueFileSync')==='0' && $this->request->getParam('inheritShelf')!=='1', $offerAfterSave);
+                    if ($destination !== null) unset($approval['writeFile'], $approval['destination']);
+                    $editor = new \OCA\Library\Service\LookupEditorSave(
+                        uid: $user->getUID(), itemId: $itemId, approval: $approval, draft: $draft, revision: $revision,
+                        links: $links, reviewRevision: $reviewRevision, writeEligible: $queueFileSync, catalogueOnly: $catalogueOnly,
+                        destination: $destination, outcomeStamp: $stamp,
+                    );
+                    $result = ($this->lookups ?? \OCP\Server::get(\OCA\Library\Service\MetadataBatchService::class))->saveReviewedEditor($editor, $offerAfterSave);
+                    $savedReviewRevision = $result['reviewRevision'];
+                    $savedMetadataRevision = $result['metadataRevision'];
+                    $fileSyncStatus = $result['fileSyncStatus'];
+                    $syncRun = $result['fileSyncRun'];
+                    $refileOffer = $result['refileOffer'];
                 } else {
+                    if ($stamp !== null) \OCP\Server::get(\OCA\Library\Service\EditOutcomePreview::class)->assertCurrent($user->getUID(), $itemId, $stamp);
                     $sources = null;
                     $historySource = [];
                     if (array_key_exists('comicVineToken', $approval)) {
@@ -234,7 +255,7 @@ final class ItemController extends Controller {
                         } catch (\DomainException|\LengthException|\OutOfBoundsException|\OCP\Files\NotFoundException|\OCP\Files\NotPermittedException|\OCP\Files\StorageNotAvailableException|\OCP\Files\ConnectionLostException) {
                             $fileSyncStatus = 'unavailable';
                         }
-                    } : ($this->request->getParam('queueFileSync') === '0' && $this->request->getParam('inheritShelf')!=='1' ? fn(array $before,array $after)=>\OCA\Library\Service\ManagedShelfEvents::localOnly(\OCP\Server::get(\OCP\IDBConnection::class),$user->getUID(),$itemId,$before,$after) : null);
+                    } : ($catalogueOnly ? fn(array $before,array $after)=>\OCA\Library\Service\ManagedShelfEvents::localOnly(\OCP\Server::get(\OCP\IDBConnection::class),$user->getUID(),$itemId,$before,$after) : null);
                     if ($offerAfterSave !== null) {
                         $syncAfterSave = $afterSave;
                         $afterSave = static function (array $before, array $after) use ($syncAfterSave, $offerAfterSave): void {
@@ -288,10 +309,10 @@ final class ItemController extends Controller {
 
         $returnTo = (string)$this->request->getParam('returnTo', '');
         if ($metadataAutosave) {
-            $saved = $this->itemService->findItem($user->getUID(), $itemId);
-            $payload = ['saved' => true, 'reviewRevision' => $savedReviewRevision, 'metadataRevision' => $saved['metadataRevision'] ?? null];
+            $savedMetadataRevision ??= $this->itemService->findItem($user->getUID(), $itemId)['metadataRevision'] ?? null;
+            $payload = ['saved' => true, 'reviewRevision' => $savedReviewRevision, 'metadataRevision' => $savedMetadataRevision];
             if ($refileOffer !== null) $payload['refileOffer'] = $refileOffer;
-            if ($queueFileSync) $payload['fileSyncStatus'] = $fileSyncStatus;
+            if ($fileSyncStatus !== null) $payload['fileSyncStatus'] = $fileSyncStatus;
             if ($syncRun !== null) $payload['fileSyncRun']=$syncRun;
             return new JSONResponse($payload, 200, [
                 'Cache-Control' => 'private, no-store',

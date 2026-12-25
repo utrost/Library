@@ -17,11 +17,11 @@ def test_catalogue_has_calm_server_backed_navigation_and_no_page_local_rails():
         assert obsolete not in app
 
 
-def test_catalogue_exposes_one_filter_sort_and_view_entry():
+def test_catalogue_exposes_one_filter_sort_and_view_entry(catalogue_ui):
     app = read("src/App.vue")
     assert app.count('data-library-control="filter"') == 1
-    assert app.count('data-library-control="sort"') == 1
-    assert app.count('data-library-control="view"') == 1
+    assert catalogue_ui["desktop"].count('data-library-control="sort"') == 1
+    assert catalogue_ui["desktop"].count('data-library-control="view"') == 1
     assert "{{ t('library', 'Filters') }}" in app
 
 

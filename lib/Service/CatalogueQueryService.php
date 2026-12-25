@@ -2312,21 +2312,7 @@ final class CatalogueQueryService {
 
         $language = trim((string)($filters['language'] ?? ''));
         if ($language !== '') {
-            // The editor stores multiple codes as "en; de". Match complete tokens,
-            // so the link for "de" still finds that book without matching "de-AT".
-            if (preg_match('/^[a-z]{2,3}(?:-[a-z]{2})?$/iD', $language) !== 1) {
-                $qb->andWhere($qb->expr()->eq('i.id', $qb->createNamedParameter(-1)));
-            } else {
-                $code = strtolower($language);
-                $qb->andWhere($qb->expr()->orX(
-                    $qb->expr()->eq($qb->createFunction('LOWER(i.language)'), $qb->createNamedParameter($code)),
-                    $qb->expr()->like($qb->createFunction('LOWER(i.language)'), $qb->createNamedParameter($code . ';%')),
-                    $qb->expr()->like($qb->createFunction('LOWER(i.language)'), $qb->createNamedParameter('%;' . $code)),
-                    $qb->expr()->like($qb->createFunction('LOWER(i.language)'), $qb->createNamedParameter('%; ' . $code)),
-                    $qb->expr()->like($qb->createFunction('LOWER(i.language)'), $qb->createNamedParameter('%;' . $code . ';%')),
-                    $qb->expr()->like($qb->createFunction('LOWER(i.language)'), $qb->createNamedParameter('%; ' . $code . ';%')),
-                ));
-            }
+            $qb->andWhere(CatalogueLanguage::membership($qb, $language));
         }
 
         $creator = trim((string)($filters['creator'] ?? ''));

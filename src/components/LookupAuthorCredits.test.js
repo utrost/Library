@@ -75,3 +75,13 @@ it('replaces only the chosen co-author and preserves the credit order', async ()
   expect(onChange.mock.lastCall[0]).toEqual([local[0], { id: 4, name: 'New Name' }, local[2]])
   expect(local[1].name).toBe('Old Name')
 })
+
+it.each([{ matches: [] }, { matches: [{ id: 21, name: "D'Armata & <Friends>" }] }])('uses the literal provider name in accessible controls', async ({ matches }) => {
+  const name = "D'Armata & <Friends>"
+  const onChange = vi.fn()
+  const wrapper = mount(LookupAuthorCredits, { props: { onChange, current: [], credits: [{ name }], matches: { [name]: matches } } })
+  await wrapper.findAll('button').find(button => button.text() === 'Add ' + name + ' as author').trigger('click')
+  expect(onChange.mock.lastCall[0][0]).toMatchObject({ name, id: matches[0]?.id ?? null })
+  expect(wrapper.findAll('button').some(button => button.attributes('aria-label') === 'Remove ' + name)).toBe(true)
+  expect(wrapper.find('friends').exists()).toBe(false)
+})

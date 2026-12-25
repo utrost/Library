@@ -22,15 +22,17 @@ def test_page_controller_exposes_json_catalogue_endpoint_reusing_catalogue_state
     assert "$state = $this->buildCatalogueState($userId, [], [], 'catalogue_api');" in controller
 
 
-def test_page_controller_preserves_accepted_catalogue_view_in_initial_state_and_pagination():
-    controller = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
+def test_page_controller_preserves_accepted_catalogue_view_in_initial_state_and_pagination(catalogue_navigation):
+    display = catalogue_navigation["display"]
 
     assert "'view' => trim((string)$request->getParam('view', 'compact'))" in (ROOT / "lib/Http/CatalogueFilterRequest.php").read_text()
-    assert "in_array($activeFilters['view'], ['compact', 'gallery', 'list', 'shelf'], true)" in controller
-    assert "['q', 'share', 'sharedFolder', 'searchScope', 'view', 'type'" in controller
+    for view in ("compact", "gallery", "list", "shelf"):
+        assert display[view]["view"] == view
+    assert display["invalid"]["view"] == "compact"
+    assert catalogue_navigation["next"]["view"] == "list"
 
 
-def test_vue_filters_fetch_catalogue_json_without_full_page_reload():
+def test_vue_filters_fetch_catalogue_json_without_full_page_reload(catalogue_ui):
     app = (ROOT / "src" / "App.vue").read_text()
 
     assert "const catalogueState = reactive" in app
@@ -46,7 +48,7 @@ def test_vue_filters_fetch_catalogue_json_without_full_page_reload():
     assert '@change="!multiple.includes(row.op) && apply(row)"' in builder
     assert '@apply="applyRuleGroup"' in app
     assert "await submitFiltersAjax(null, { params: ruleParams(" in app
-    assert "@change=\"submitFiltersAjax\"" in app
+    assert 'select' in catalogue_ui['desktop'] and 'name="workflowStatus"' in catalogue_ui['desktop']
 
 
 def test_browser_smoke_proves_ajax_filter_without_navigation():

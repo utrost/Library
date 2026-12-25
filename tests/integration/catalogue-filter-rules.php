@@ -51,6 +51,32 @@ foreach ([
 ] as $title => $data) {
     $items->updateItem($owner,(int)$ids[$title],$data);
 }
+// Imported metadata can contain script-qualified tags beyond the manual editor's code list.
+$db = Server::get(\OCP\IDBConnection::class);
+$db->executeStatement('UPDATE *PREFIX*library_items SET language=? WHERE user_id=? AND id=?', ['de-AT; zh-Hant', $owner, $ids['Orbit']]);
+foreach (['de'=>['Crossover'], 'en'=>['Crossover'], 'de-AT'=>['Orbit'], 'zh-Hant'=>['Orbit'], 'zh'=>[]] as $code=>$expected) {
+    $direct = ['language'=>$code, 'sort'=>'title'];
+    $group = filters('all', rule('language','exact',$code)) + ['sort'=>'title'];
+    foreach ([$direct, $group] as $criteria) {
+        $page = $catalogue->queryCatalogue($owner, $criteria, ['page'=>1,'limit'=>1], false);
+        check(array_column($page['items'], 'title') === $expected && $catalogue->countCatalogue($owner, $criteria) === count($expected), 'Language membership differs for '.$code);
+    }
+}
+$db->executeStatement('UPDATE *PREFIX*library_items SET language=? WHERE user_id=? AND id=?', ['en', $owner, $ids['Orbit']]);
+foreach ([
+    [['presence'=>json_encode(['language'=>'missing'])], filters('all', rule('language','missing'))],
+    [['language'=>'en'], filters('all', rule('language','exact','en'))],
+] as [$direct, $rules]) {
+    foreach ([[], ['publisher'=>'Fixture Press']] as $scope) {
+        $expected = $direct + $scope + ['sort'=>'title'];
+        $actual = $rules + $scope + ['sort'=>'title'];
+        check($catalogue->countCatalogue($owner,$expected) === $catalogue->countCatalogue($owner,$actual), 'Scoped language count differs');
+        for ($page=1; $page<=2; $page++) {
+            $paging = ['page'=>$page, 'limit'=>1];
+            check(sortedIds($catalogue->queryCatalogue($owner,$expected,$paging,false)['items']) === sortedIds($catalogue->queryCatalogue($owner,$actual,$paging,false)['items']), 'Scoped language page differs');
+        }
+    }
+}
 $missing = filters('any',rule('creator','missing'),rule('year','missing'),rule('subject','missing'));
 $needsDetails = ['match'=>'any','rows'=>[rule('creator','missing'),rule('subject','missing')]];
 $german = filters('all',rule('language','exact','de'),$needsDetails);

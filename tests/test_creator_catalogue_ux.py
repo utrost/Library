@@ -3,7 +3,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_page_controller_accepts_creator_filter_without_eager_creator_payload():
+def test_page_controller_accepts_creator_filter_without_eager_creator_payload(catalogue_navigation):
     page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
     catalogue_state = page.split("private function buildCatalogueState", 1)[1]
 
@@ -13,11 +13,11 @@ def test_page_controller_accepts_creator_filter_without_eager_creator_payload():
     assert "'creatorLandingUrls' => []" in catalogue_state
     assert "array_reduce($catalogue['facets']['creators']" not in catalogue_state
     assert "'activeFilters' => $activeFilters" in catalogue_state
-    pagination_method = page.split("private function paginationUrl", 1)[1]
+    pagination_method = catalogue_navigation["next"]
     for param in ["creator", "scannerConflicts", "starred", "needsMetadata", "coverReview", "noCreator", "noPublication", "weakMetadata", "unreviewedImports", "sort"]:
-        assert f"'{param}'" in pagination_method
-    assert "publisher:string" in page
-    assert "creator:string" in page
+        assert param in pagination_method
+    assert pagination_method["publisher"] == "Press"
+    assert pagination_method["creator"] == "Ada"
 
 
 def test_item_service_filters_exact_creator_without_building_eager_creator_facets():

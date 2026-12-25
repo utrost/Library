@@ -3388,7 +3388,22 @@
         "Apply filters": "Filter anwenden",
         "Other": "Sonstiges",
         "Journal": "Fachzeitschrift",
-        "New export": "Neuer Export"
+        "New export": "Neuer Export",
+        "Apply reviewed PDF OCR": "Geprüfte PDF-Texterkennung anwenden",
+        "Apply reviewed PDF OCR to {file}?": "Geprüfte PDF-Texterkennung auf {file} anwenden?",
+        "Check the naming rule and try again.": "Prüfe die Benennungsregel und versuche es erneut.",
+        "Choose a filter, filename or checked books first": "Wähle zuerst einen Filter, einen Dateinamen oder markierte Bücher",
+        "Choose books from your own library.": "Wähle Bücher aus deiner eigenen Bibliothek.",
+        "Choose the books again.": "Wähle die Bücher erneut aus.",
+        "Finish this naming run first.": "Schließe zuerst diesen Benennungslauf ab.",
+        "Future rules require a search selection": "Regeln für künftige Importe benötigen eine Suchauswahl",
+        "No matching books": "Keine passenden Bücher",
+        "PDF metadata": "PDF-Metadaten",
+        "Refresh the suggested naming rules.": "Aktualisiere die vorgeschlagenen Benennungsregeln.",
+        "This run has already changed. Refresh the preview.": "Dieser Lauf wurde bereits geändert. Aktualisiere die Vorschau.",
+        "Write to PDF": "In PDF schreiben",
+        "Original PDF": "Ursprüngliche PDF",
+        "Reviewed searchable PDF": "Geprüfte durchsuchbare PDF"
     },
     "pluralForm": "nplurals=2; plural=(n != 1);"
 }

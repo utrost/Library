@@ -22,15 +22,15 @@ def test_catalogue_has_show_in_files_action_separate_from_read():
     assert "Show in Files" in vue
 
 
-def test_catalogue_grid_supports_server_side_sort_modes():
+def test_catalogue_grid_supports_server_side_sort_modes(catalogue_ui, catalogue_navigation):
     page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
     service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     vue = (ROOT / "src" / "App.vue").read_text()
-    assert "$defaultSort = $activeFilters['q'] === '' ? 'title' : 'relevance';" in page
+    assert catalogue_navigation["display"]["list"]["sort"] == "title"
     assert "applyCatalogueSort" in service
     for mode in ["title", "relevance", "recent", "publicationDate", "format"]:
         assert mode in page or mode in service
-        assert f'value="{mode}"' in vue
+        assert f'value="{mode}"' in catalogue_ui["desktop"]
     assert "Sort" in vue
 
 

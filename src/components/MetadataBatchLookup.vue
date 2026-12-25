@@ -1,4 +1,5 @@
 <script setup>
+import portableFields from '../../lib/Service/provider-portable-fields.json'
 import FileWriteMode from './FileWriteMode.vue'
 import { useFileWriteChoice } from '../file-write-choice.js'
 import { fileState, fileReason } from '../provider-runs.js'
@@ -20,7 +21,7 @@ const shelfRun = ref(null), shelfChoices = ref([]), shelfRoot = ref(0), strategy
 const shelfFilter = ref('all'), shelfPage = ref(0)
 const shelfRows = computed(() => (shelfRun.value?.rows || []).filter(row => shelfFilter.value === 'all' || row.status === shelfFilter.value))
 const { writeFiles, fileMode, explicitChoice, resetWriteChoice } = useFileWriteChoice()
-const portable = row => row.fileEligible && row.selected.some(key => ['title','publisher','isbn','ggkey','language','publicationDate','subjects','classifications'].includes(key))
+const portable = row => row.fileEligible && row.selected.some(key => Object.hasOwn(portableFields, key))
 const policy = ref('missing'), historyFilter = ref('all')
 const fields = ref([])
 const history = ref([])

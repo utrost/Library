@@ -64,12 +64,12 @@ def test_preview_template_is_polished_and_contains_confirmed_apply_form():
     assert "grid-template-columns: repeat(auto-fit, minmax(140px, 1fr))" in css
 
 
-def test_catalogue_batch_form_labels_apply_capable_preview():
+def test_catalogue_batch_form_labels_apply_capable_preview(catalogue_ui):
     vue = read("src/App.vue")
 
-    for source in (vue,):
-        assert '@submit.prevent="applyBatchField"' in source
-        assert '<FileWriteMode v-model="batchFileMode"' in source
+    for source in (vue + catalogue_ui["edit"],):
+        assert 'type="submit"' in catalogue_ui["edit"]
+        assert "Catalogue only" in catalogue_ui["edit"]
         assert "batchMetadataEditPreviewUrl" in source
         assert "Batch metadata apply updated" in source
         assert "library-batch-metadata-apply-result" in source

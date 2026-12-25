@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace OCA\Library\Controller;
 
+use OCA\Library\Http\CatalogueFilterRequest;
+use OCA\Library\Presentation\CataloguePageState;
+
 use OCA\Library\AppInfo\Application;
 use OCA\Library\Service\CatalogueNameIndex;
 use OCA\Library\Service\CatalogueQueryService;
@@ -870,7 +873,7 @@ class PageController extends Controller {
     }
 
     private function catalogueFiltersFromRequest(): array {
-        return \OCA\Library\Http\CatalogueFilterRequest::fromRequest($this->request, $this->invalidReviewKeys);
+        return CatalogueFilterRequest::fromRequest($this->request, $this->invalidReviewKeys);
     }
 
     private function buildHomeState(string $userId): array {
@@ -984,23 +987,16 @@ class PageController extends Controller {
                 ? $this->normalizeReviewFilter($key, $value)
                 : trim((string)$value);
         }
-        $defaultSort = $activeFilters['q'] === '' ? 'title' : 'relevance';
-        if (!in_array($activeFilters['sort'], ['title', 'relevance', 'recent', 'publicationDate', 'publication', 'publicationIssue', 'lastOpened', 'format', 'workflowStatus'], true)
-            || ($activeFilters['sort'] === 'relevance' && $activeFilters['q'] === '')) {
-            $activeFilters['sort'] = $defaultSort;
-        }
-        if (!in_array($activeFilters['view'], ['compact', 'gallery', 'list', 'shelf'], true)) {
-            $activeFilters['view'] = 'compact';
-        }
+        $activeFilters = CataloguePageState::normalizeDisplay($activeFilters);
+        $publicFilters = CatalogueFilterRequest::returnParameters($activeFilters);
         if ($activeFilters['tag'] !== '') {
             $activeFilters['taggedFileIds'] = $this->fileTagService->fileIdsForExactVisibleTag($activeFilters['tag']);
         }
-        $pagination = $this->buildPagination(
+        $pagination = CataloguePageState::request(
             (int)$this->request->getParam('page', 1),
             (int)$this->request->getParam('limit', 100),
+            (string)$this->request->getParam('cursor', ''),
         );
-        $pagination['cursor'] = (string)$this->request->getParam('cursor', '');
-        $pagination['deferTotal'] = true;
         $phaseStarted = $this->clock->now();
         $roots = $this->rootService->listRoots($userId);
         $durations['auxiliary_ms'] += $this->clock->elapsedMs($phaseStarted);
@@ -1045,24 +1041,7 @@ class PageController extends Controller {
             $catalogue['facets']['workflowStatuses'] = array_values(array_filter(ItemMetadata::WORKFLOW_STATUSES));
         }
         $items = $catalogue['items'];
-        unset($pagination['deferTotal']);
-        $pagination['total'] = $catalogue['total'];
-        $pagination['totalPending'] = !$sharedCatalogue && $pagination['total'] === null;
-        $pagination['visible'] = count($items);
-        $pagination['from'] = $items === [] ? 0 : (($pagination['page'] - 1) * $pagination['limit']) + 1;
-        $pagination['to'] = $pagination['from'] === 0 ? 0 : $pagination['from'] + $pagination['visible'] - 1;
-        $pagination['previousUrl'] = ($sharedCatalogue ? !empty($catalogue['previousCursor']) : $pagination['page'] > 1) ? $this->paginationUrl($activeFilters, $pagination, $pagination['page'] - 1, $catalogue['previousCursor'] ?? '') : '';
-        $pagination['nextUrl'] = ($pagination['total'] === null ? ($catalogue['hasNext'] ?? false) : $pagination['to'] < $pagination['total']) ? $this->paginationUrl($activeFilters, $pagination, $pagination['page'] + 1, $catalogue['nextCursor'] ?? '') : '';
-        if ($activeFilters['q'] !== '') {
-            $extra = $catalogue['readableLookAhead'] ?? (!$sharedCatalogue && ($catalogue['hasNext'] ?? false));
-            $verified = max($pagination['total'] ?? 0, $pagination['visible'] + (int)$extra);
-            if ($verified >= CatalogueQueryService::SEARCH_COUNT_LIMIT) {
-                $pagination['total'] = null;
-                $pagination['totalLowerBound'] = CatalogueQueryService::SEARCH_COUNT_LIMIT;
-                $pagination['totalPending'] = false;
-            }
-        }
-
+        $pagination = CataloguePageState::result($publicFilters, $pagination, $catalogue, $sharedCatalogue);
 
         $phaseStarted = $this->clock->now();
         $ownedItems = array_values(array_filter($items, static fn(array $item): bool => empty($item['shared'])));
@@ -1325,41 +1304,6 @@ class PageController extends Controller {
 
     private function normalizeReviewFilter(string $key, mixed $value): string {
         return ReviewQueryPolicy::normalizeReviewValue($key, $value, $this->invalidReviewKeys);
-    }
-
-    /**
-     * @return array{page:int,limit:int,total:int,visible:int,from:int,to:int,previousUrl:string,nextUrl:string}
-     */
-    private function buildPagination(int $page, int $limit): array {
-        $limit = max(1, min(500, $limit));
-        return [
-            'page' => max(1, $page),
-            'limit' => $limit,
-            'total' => 0,
-            'visible' => 0,
-            'from' => 0,
-            'to' => 0,
-            'previousUrl' => '',
-            'nextUrl' => '',
-        ];
-    }
-
-    /**
-     * @param array{q:string,view:string,type:string,publisher:string,publication:string,year:string,creator:string,tag:string,shelf:string,format:string,status:string,workflowStatus:string,subject:string,classification:string,scannerConflicts:string,starred:string,recentlyOpened:string,needsMetadata:string,coverReview:string,noCreator:string,noPublication:string,weakMetadata:string,unreviewedImports:string,sort:string} $activeFilters
-     * @param array{limit:int} $pagination
-     */
-    private function paginationUrl(array $activeFilters, array $pagination, int $page, string $cursor = ''): string {
-        $query = [];
-        foreach (['q', 'share', 'sharedFolder', 'searchScope', 'view', 'type', 'publisher', 'publication', 'year', 'language', 'creator', 'authorId', 'seriesId', 'genreId', 'format', 'tag', 'shelf', 'folder', 'status', 'ocrQuality', 'ocrDispatch', 'workflowStatus', 'subject', 'subjectFilters', 'rules', 'presence', 'classification', 'manuallyEdited', 'scannerConflicts', 'starred', 'recentlyOpened', 'markedForDeletion', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'statistic', 'sort'] as $param) {
-            $value = trim((string)($activeFilters[$param] ?? ''));
-            if ($value !== '' && !($param === 'sort' && $value === ($activeFilters['q'] === '' ? 'title' : 'relevance')) && !($param === 'view' && $value === 'compact')) {
-                $query[$param] = $value;
-            }
-        }
-        $query['limit'] = (string)$pagination['limit'];
-        $query['page'] = (string)max(1, $page);
-        if ($cursor !== '') $query['cursor'] = $cursor;
-        return '?' . http_build_query($query);
     }
 
 }
