@@ -4,6 +4,7 @@ import { t, n } from '@nextcloud/l10n'
 import { bookDetailsUrl, bookCoverUrl as coverUrl } from '../details-return.js'
 import CatalogueCover from './CatalogueCover.vue'
 import LabelHelp from './LabelHelp.vue'
+import DirectoryRow from './DirectoryRow.vue'
 import DirectoryPagination from './DirectoryPagination.vue'
 const props = defineProps({ kind: { type: String, required: true }, collection: { type: String, required: true }, request: { type: Function, required: true }, catalogueUrl: { type: String, required: true }, searchLabel: { type: String, required: true }, searchHelp: { type: String, required: true }, emptyLabel: { type: String, required: true }, surname: Boolean, unusedLabel: String, unusedEmptyLabel: String })
 const emit = defineEmits(['loaded', 'busy'])
@@ -71,19 +72,23 @@ defineExpose({ reload })
     <p v-if="busy" role="status">{{ t('library', 'Loading') }}</p>
     <p v-if="error" role="alert">{{ error }} <button @click="reload()">{{ t('library', 'Reload') }}</button></p>
     <ul v-if="data" class="directory-rows" :class="`${kind}-directory`">
-      <li v-for="entry in data[collection]" :key="entry.id" class="directory-row" :class="`${kind}-directory-row`">
-        <div class="directory-identity">
+      <DirectoryRow v-for="entry in data[collection]" :key="entry.id" :class="`${kind}-directory-row`">
+        <template #name>
           <a class="directory-name" :class="`${kind}-directory-name`" :href="entryUrl(entry)" dir="auto">{{ sort === 'surname' ? (entry.sort_name || entry.display_name) : entry.display_name }}</a>
+        </template>
+        <template #count>
           <a class="directory-count" :class="`${kind}-directory-count`" :href="entryUrl(entry) + (kind === 'genre' ? '' : `#${kind}-books`)">{{ n('library', '%n book', '%n books', Number(entry.book_count)) }}</a>
-          <slot name="actions" :entry="entry" :unused="unused" />
-        </div>
-        <div v-if="entry.books?.length" class="directory-previews" :style="{ '--preview-count': Math.min(3, entry.books.length) }">
-          <a v-for="book in entry.books" :key="book.id" class="directory-book" :class="`${kind}-directory-book`" :href="bookUrl(book)" :title="book.title">
-            <span class="directory-cover"><CatalogueCover :src="coverUrl(book)" /></span>
-            <span class="directory-title" dir="auto">{{ book.title }}</span>
-          </a>
-        </div>
-      </li>
+        </template>
+        <template v-if="unused && $slots.actions" #controls><slot name="actions" :entry="entry" :unused="unused" /></template>
+        <template v-if="entry.books?.length" #previews>
+          <div class="directory-previews" :style="{ '--preview-count': Math.min(3, entry.books.length) }">
+            <a v-for="book in entry.books" :key="book.id" class="directory-book" :class="`${kind}-directory-book`" :href="bookUrl(book)" :title="book.title">
+              <span class="directory-cover"><CatalogueCover :src="coverUrl(book)" /></span>
+              <span class="directory-title" dir="auto">{{ book.title }}</span>
+            </a>
+          </div>
+        </template>
+      </DirectoryRow>
     </ul>
     <p v-if="data && !data[collection].length">{{ appliedSearch ? t('library', 'No matches found.') : (unused && unusedEmptyLabel ? unusedEmptyLabel : emptyLabel) }}</p>
     <DirectoryPagination v-if="data" :page="page" :has-next="data.hasNext"
@@ -91,28 +96,17 @@ defineExpose({ reload })
   </section>
 </template>
 <style scoped>
-.directory-toolbar { display: flex; align-items: end; flex-wrap: wrap; gap: 12px 20px; margin-block: 20px; }
-.directory-search-field { flex: 1 1 260px; min-width: 0; }
-.directory-sort-field { flex: 0 1 240px; min-width: 0; }
-.directory-search-field,.directory-sort-field { display: grid; gap: 6px; }
-.directory-toolbar input:not([type=checkbox]),.directory-toolbar select { width: 100%; min-width: 0; box-sizing: border-box; }
 .directory-unused { display: inline-flex; gap: 8px; align-self: center; align-items: center; min-height: 44px; }
 .directory-unused input { width: 18px; height: 18px; min-height: 18px; flex: none; }
-.directory-rows { list-style: none; padding: 0; }
-.directory-row { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(0, 2fr); gap: 20px; align-items: center; border-bottom: 1px solid var(--color-border); padding-block: 16px; }
-.directory-identity { overflow-wrap: anywhere; display: grid; gap: 4px; justify-items: start; min-width: 0; }
-.directory-name { font-size: 17px; font-weight: bold; }
-.directory-previews { display: grid; grid-template-columns: repeat(var(--preview-count, 3), minmax(0, 1fr)); gap: 16px; min-width: 0; }
+.directory-previews { display: grid; grid-template-columns: repeat(var(--preview-count, 3), minmax(0, 1fr)); gap: 12px; min-width: 0; flex: 1 1 50%; }
 .directory-book { display: flex; gap: 10px; align-items: center; min-width: 0; }
-.directory-cover { flex: 0 0 48px; width: 48px; height: 72px; overflow: hidden; border-radius: 4px; }
+.directory-cover { flex: 0 0 36px; width: 36px; height: 54px; overflow: hidden; border-radius: 4px; }
 .directory-title { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; line-height: 1.4; }
 a { text-decoration: underline; }
 a:focus-visible { outline: 2px solid var(--color-primary-element); outline-offset: 3px; border-radius: 3px; }
 @media (max-width: 700px) {
-  .directory-row { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .directory-book { flex-direction: column; align-items: start; gap: 6px; }
   .directory-cover { flex-basis: auto; }
-  .directory-sort-field { flex-grow: 1; }
-  .directory-previews { gap: 12px; }
+  .directory-previews { flex-basis: 100%; }
 }
 </style>

@@ -21,6 +21,49 @@ async function control(page: Page, name: string) {
   return pending
 }
 
+for (const width of [1280, 390]) {
+  test('directory rows and actions at ' + width + ' px', { tag: '@dedicated-fixture' }, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await login(page, 'library-publisher-owner', password)
+    const { sources } = JSON.parse(readFileSync(fixturePath!, 'utf8'))
+    const longName: string = sources[2]
+    for (const [kind, collection] of [['author', 'authors'], ['series', 'series']]) {
+      await page.route('**/api/' + collection + '?*', route => route.fulfill({ json: {
+        [collection]: [
+          { id: 1, display_name: longName, book_count: 1, books: [{ id: 2, title: 'Preview title' }] },
+          { id: 3, display_name: 'Other entry', book_count: 1, books: [] },
+        ], page: 1, hasNext: false,
+      } }))
+      await page.goto('/apps/library/?' + collection + '=1')
+      const row = page.locator('.directory-row').first()
+      await expect(row.locator('.directory-name')).toHaveText(longName)
+      await expect(row.locator('.directory-count')).toHaveAttribute('href', new RegExp('#' + kind + '-books$'))
+      await expect(row.locator('.directory-book')).toBeVisible()
+      await expect(page.locator('.directory-row').nth(1).locator('.directory-book')).toHaveCount(0)
+      expect(await row.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+    }
+    await page.goto('/apps/library/?subjects=1')
+    const subject = page.locator('.subject-list .directory-row').filter({ has: page.getByRole('link', { name: 'Fiction', exact: true }) }).first()
+    await expect(subject.locator('.directory-count')).toHaveAttribute('href', /subject=Fiction/)
+    await subject.locator('summary').press('Enter')
+    await expect(subject.getByRole('button', { name: 'Rename subject Fiction' })).toBeVisible()
+
+    await page.goto('/apps/library/value-mappings?field=publisher&merge=1')
+    const row = page.locator('.directory-row').filter({ has: page.getByRole('link', { name: longName, exact: true }) })
+    await expect(row.locator('.directory-count')).toHaveText('1 book')
+    expect(await row.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+    await row.locator('summary').press('Enter')
+    await expect(row.getByRole('link', { name: 'Use as source' })).toBeVisible()
+    await row.locator('.directory-count').click()
+    await expect(page.locator('.library-cover-card')).toHaveCount(1)
+    await page.goBack()
+    await page.getByRole('searchbox').fill('Unmatched publisher')
+    await page.getByRole('button', { name: 'Search', exact: true }).click()
+    await expect(page.getByText('No matching values found.')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeDisabled()
+  })
+}
+
 test('reviews exact publisher credits and conditionally undoes an account-wide merge', { tag: '@dedicated-fixture' }, async ({ page, browser }) => {
   test.setTimeout(120_000)
   const { target, sources, books } = JSON.parse(readFileSync(fixturePath!, 'utf8'))
@@ -41,6 +84,7 @@ test('reviews exact publisher credits and conditionally undoes an account-wide m
   await search.fill('Fiction Long')
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   await expect(page.getByText(sources[2], { exact: true })).toBeVisible()
+  await page.getByLabel('Actions for ' + sources[2], { exact: true }).press('Enter')
   await page.getByRole('link', { name: 'Use as source', exact: true }).click()
   const retired = page.getByRole('textbox', { name: 'Publishers to merge (one exact name per line)' })
   const survivor = page.getByLabel('Publisher to keep')
