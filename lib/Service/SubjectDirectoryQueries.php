@@ -32,7 +32,7 @@ final class SubjectDirectoryQueries {
     }
 
     /** Page visible keys in index order when one key corresponds to one display label. */
-    private function globalSubjectKeys(string $uid, ?string $pattern, int $offset): array {
+    private function globalSubjectKeys(string $uid, ?string $pattern, int $offset, string $direction): array {
         $visible = ($this->catalogueScope)($uid, []);
         $visible->select('i.id')->andWhere('i.id = candidate.item_id');
         $user = $visible->createNamedParameter($uid);
@@ -42,7 +42,7 @@ final class SubjectDirectoryQueries {
         $result = $this->db->executeQuery('SELECT candidate.normalized_value FROM *PREFIX*library_item_facets candidate'
             . " WHERE candidate.user_id = $user AND candidate.facet_type = $type" . $where
             . ' AND EXISTS (' . $visible->getSQL() . ')'
-            . ' GROUP BY candidate.normalized_value ORDER BY candidate.normalized_value LIMIT 41 OFFSET ' . $offset,
+            . " GROUP BY candidate.normalized_value ORDER BY candidate.normalized_value $direction LIMIT 41 OFFSET " . $offset,
             $visible->getParameters(), $visible->getParameterTypes());
         try {
             return $result->fetchFirstColumn();
@@ -52,7 +52,7 @@ final class SubjectDirectoryQueries {
     }
 
     /** Count visible books in bounded windows of distinct subject keys. */
-    private function mysqlGlobalSubjectDirectory(string $uid, ?string $pattern, int $offset): array {
+    private function mysqlGlobalSubjectDirectory(string $uid, ?string $pattern, int $offset, string $direction): array {
         $visibleBooks = $this->mysqlSubjectBookJoins('book_subject');
         $batch = 48;
         $after = null;
@@ -62,7 +62,7 @@ final class SubjectDirectoryQueries {
         do {
             // Discover keys independently so the index can skip past duplicate subjects
             // before the database starts checking book visibility.
-            $keys = $this->mysqlSubjectKeyWindow($uid, $pattern, $after, $batch);
+            $keys = $this->mysqlSubjectKeyWindow($uid, $pattern, $after, $batch, $direction);
             if ($keys === []) break;
             // The facet index has one row per item and normalized subject.
             $result = $this->db->executeQuery("SELECT book_subject.normalized_value,
@@ -75,7 +75,7 @@ final class SubjectDirectoryQueries {
                     AND book_subject.normalized_value IN (:subjectKeys)
                     AND f.scan_status NOT IN ('sidecar', 'missing')
                 GROUP BY book_subject.normalized_value
-                ORDER BY book_subject.normalized_value",
+                ORDER BY book_subject.normalized_value $direction",
                 ['owner' => $uid, 'subjectKeys' => $keys], ['subjectKeys' => IQueryBuilder::PARAM_STR_ARRAY]);
             try {
                 while (($row = $result->fetchAssociative()) !== false) {
@@ -93,7 +93,7 @@ final class SubjectDirectoryQueries {
         } while (count($subjects) < 41 && count($keys) === $batch);
 
         $page = array_slice($subjects, 0, 40);
-        usort($page, static fn(array $a, array $b): int => strcmp($a['label_order'], $b['label_order']));
+        usort($page, static fn(array $a, array $b): int => $direction === 'DESC' ? strcmp($b['label_order'], $a['label_order']) : strcmp($a['label_order'], $b['label_order']));
         return [
             'subjects' => array_map(static fn(array $row): array => [
                 'label' => $row['label'], 'count' => (int)$row['book_count'], 'recorded' => true,
@@ -103,11 +103,11 @@ final class SubjectDirectoryQueries {
         ];
     }
 
-    private function mysqlSubjectKeyWindow(string $uid, ?string $pattern, ?string $after, int $limit): array {
+    private function mysqlSubjectKeyWindow(string $uid, ?string $pattern, ?string $after, int $limit, string $direction): array {
         $params = [$uid, 'subject'];
         $range = '';
         if ($after !== null) {
-            $range = ' AND normalized_value > ?';
+            $range = $direction === 'DESC' ? ' AND normalized_value < ?' : ' AND normalized_value > ?';
             $params[] = $after;
         }
         $keysSql = 'SELECT normalized_value
@@ -122,7 +122,7 @@ final class SubjectDirectoryQueries {
             $params[] = $pattern;
         }
         $order = $pattern === null ? 'user_id, facet_type, normalized_value' : 'normalized_value';
-        $result = $this->db->executeQuery($keysSql . " ORDER BY $order LIMIT $limit", $params);
+        $result = $this->db->executeQuery($keysSql . " ORDER BY $order $direction LIMIT $limit", $params);
         try {
             return $result->fetchFirstColumn();
         } finally {
@@ -177,7 +177,7 @@ final class SubjectDirectoryQueries {
     }
 
     /** Only subjects affected by an alias can contain overlapping memberships. */
-    private function mysqlAliasedDirectory(string $uid, array $aliases, ?string $pattern, string $search, int $offset): array {
+    private function mysqlAliasedDirectory(string $uid, array $aliases, ?string $pattern, string $search, int $offset, string $direction): array {
         $bindings = $this->db->getQueryBuilder();
         [$label, $key] = $this->subjectExpressions($bindings, $aliases, 'topic');
         $mappedKeys = array_values(array_unique(array_merge(array_map('strval', array_keys($aliases)), array_map('mb_strtolower', $aliases))));
@@ -193,20 +193,21 @@ final class SubjectDirectoryQueries {
             FROM (SELECT i.id AS book_id, topic.facet_value, $label AS topic_label, $key AS topic_key
                   $visible AND topic.normalized_value IN (:mapped)) candidates GROUP BY topic_key";
         return $this->readPage($offset, null, 'name',
-            "SELECT label,count,recorded FROM ($ordinary UNION ALL $mapped) directory$where ORDER BY label LIMIT 41 OFFSET $offset",
+            "SELECT label,count,recorded FROM ($ordinary UNION ALL $mapped) directory$where ORDER BY label $direction LIMIT 41 OFFSET $offset",
             $params, $types);
     }
 
     /** Aggregate only the current catalogue scope. Aliases collapse before distinct-book counting. */
-    public function subjectDirectory(string $uid, array $filters, string $term, int $offset, bool $recordedOnly = false): array {
+    public function subjectDirectory(string $uid, array $filters, string $term, int $offset, bool $recordedOnly = false, string $sort = ''): array {
+        $direction = $sort === 'name_desc' ? 'DESC' : 'ASC';
         $aliases = $recordedOnly ? [] : ($this->subjectTopics?->aliases($uid) ?? []);
         $global = !array_filter(array_diff_key($filters, array_flip(['view', 'sort', 'searchScope'])));
         $search = mb_strtolower($term);
-        $pattern = $search === '' ? null : '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search) . '%';
+        $pattern = $search === '' ? null : DirectorySearch::pattern($search);
         $indexed = $global && $aliases === [];
         if ($global && $this->db->getDatabaseProvider() === 'mysql') {
-            return $indexed ? $this->mysqlGlobalSubjectDirectory($uid, $pattern, $offset)
-                : $this->mysqlAliasedDirectory($uid, $aliases, $pattern, $search, $offset);
+            return $indexed ? $this->mysqlGlobalSubjectDirectory($uid, $pattern, $offset, $direction)
+                : $this->mysqlAliasedDirectory($uid, $aliases, $pattern, $search, $offset, $direction);
         }
         $nextOffset = null;
         $scope = ($this->catalogueScope)($uid, $filters);
@@ -216,7 +217,7 @@ final class SubjectDirectoryQueries {
             $scope->expr()->eq('discovery_subject.facet_type', $scope->createNamedParameter('subject')),
         ));
         if ($indexed) {
-            $keys = $this->globalSubjectKeys($uid, $pattern, $offset);
+            $keys = $this->globalSubjectKeys($uid, $pattern, $offset, $direction);
             if ($keys === []) return ['subjects' => [], 'nextOffset' => null, 'order' => 'name'];
             $nextOffset = count($keys) > 40 ? $offset + 40 : null;
             $scope->andWhere($scope->expr()->in('discovery_subject.normalized_value',
@@ -228,9 +229,10 @@ final class SubjectDirectoryQueries {
         $params = $scope->getParameters();
         $types = $scope->getParameterTypes();
         $where = $this->topicSearch($indexed ? null : $pattern, $search, $aliases, $params, $types);
-        $order = $global ? 'MIN(topic_label) ASC' : 'count DESC, MIN(topic_label) ASC';
+        $byName = $global || $sort !== '';
+        $order = $byName ? "topic_key $direction" : 'count DESC, MIN(topic_label) ASC';
         $pagination = $indexed ? '' : ' LIMIT 41 OFFSET ' . $offset;
-        return $this->readPage($offset, $nextOffset, $global ? 'name' : 'count',
+        return $this->readPage($offset, $nextOffset, $byName ? 'name' : 'count',
             'SELECT MIN(topic_label) AS label, COUNT(DISTINCT book_id) AS count, MAX(CASE WHEN facet_value = topic_label THEN 1 ELSE 0 END) AS recorded FROM ('
             . $scope->getSQL() . ') subject_scope' . $where
             . ' GROUP BY topic_key ORDER BY ' . $order . $pagination, $params, $types);

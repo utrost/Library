@@ -33,6 +33,7 @@ for (const suffix of ['', ' @mobile']) {
     const remove = row.getByRole('button', { name: 'Remove unused series' })
     await expect(checkbox).not.toBeChecked()
     await search.fill(name)
+    await search.press('Enter')
     await expect(page).toHaveURL(url => url.searchParams.get('seriesSearch') === name)
     await expect(page.getByText('No matches found.', { exact: true })).toBeVisible()
     await expect(row).toHaveCount(0)

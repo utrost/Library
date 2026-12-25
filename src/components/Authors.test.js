@@ -190,20 +190,20 @@ it('restores directory state and carries it through author and book navigation',
   expect(w.get('.author-directory-name').attributes('href')).toContain('authorPage=2')
   expect(decodeURIComponent(w.get('.author-directory-book').attributes('href'))).toContain('authorPage=2')
 })
-it('debounces directory searches, aborts obsolete requests and restores all authors on clear', async () => {
+it('submits directory searches, aborts obsolete requests and restores all authors on clear', async () => {
   const w = await directory()
   await w.get('#author-search').setValue('Be'); await vi.advanceTimersByTimeAsync(300)
   expect(directoryRequests()).toHaveLength(1)
   let resolveOld
   fetchMock.mockImplementationOnce(() => new Promise(resolve => { resolveOld = resolve }))
-  await w.get('#author-search').setValue('Beth'); await vi.advanceTimersByTimeAsync(250)
+  await w.get('#author-search').setValue('Beth'); await w.get('form').trigger('submit'); await vi.advanceTimersByTimeAsync(250)
   const oldSignal = directoryRequests().at(-1)[1].signal
-  await w.get('#author-search').setValue('New'); await vi.advanceTimersByTimeAsync(250); await flushPromises()
+  await w.get('#author-search').setValue('New'); await w.get('form').trigger('submit'); await vi.advanceTimersByTimeAsync(250); await flushPromises()
   resolveOld(response({ authors: [], migration: {} })); await flushPromises()
   expect(oldSignal.aborted).toBe(true)
   expect(w.findAll('.author-directory-row')).toHaveLength(1)
   expect(location.search).toContain('authorSearch=New')
-  await w.get('#author-search').setValue(''); await vi.advanceTimersByTimeAsync(250); await flushPromises()
+  await w.get('#author-search').setValue(''); await w.get('form').trigger('submit'); await vi.advanceTimersByTimeAsync(250); await flushPromises()
   expect(directoryRequests().at(-1)[0]).toContain('search=&')
   expect(location.search).not.toContain('authorSearch')
 })

@@ -558,16 +558,18 @@ final class CatalogueQueryService {
 
 
     /** List full publisher credits rather than display prefixes from the suggestion index. */
-    public function publisherMergeValues(string $uid, string $search, int $offset = 0, int $limit = 30): array {
+    public function publisherMergeValues(string $uid, string $search, int $offset = 0, int $limit = 30, string $sort = ''): array {
         if (mb_strlen($search) > 512 || !mb_check_encoding($search, 'UTF-8')) throw new \InvalidArgumentException('search');
-        $prefix = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($search)) . '%';
+        $pattern = DirectorySearch::pattern($search, $sort !== '');
         $query = $this->catalogueFilteredQueryBuilder($uid, []);
-        $result = $query->selectAlias('i.publisher', 'facet_value')
+        $query->selectAlias('i.publisher', 'facet_value')
             ->addSelect($query->createFunction('COUNT(*) AS book_count'))
-            ->andWhere('LOWER(i.publisher) LIKE ' . $query->createNamedParameter($prefix) . " ESCAPE '!'")
+            ->andWhere('LOWER(i.publisher) LIKE ' . $query->createNamedParameter($pattern) . " ESCAPE '!'")
             ->andWhere($query->expr()->neq('i.publisher', $query->createNamedParameter('')))
-            ->groupBy('i.publisher')->orderBy('book_count', 'DESC')->addOrderBy('i.publisher', 'ASC')
-            ->setFirstResult(max(0, $offset))->setMaxResults(max(1, min(31, $limit)))->executeQuery();
+            ->groupBy('i.publisher');
+        if ($sort === '') $query->orderBy('book_count', 'DESC');
+        $query->addOrderBy('i.publisher', $sort === 'name_desc' ? 'DESC' : 'ASC');
+        $result = $query->setFirstResult(max(0, $offset))->setMaxResults(max(1, min(31, $limit)))->executeQuery();
         try {
             return $result->fetchAll();
         } finally {
@@ -2699,8 +2701,8 @@ final class CatalogueQueryService {
         );
     }
 
-    public function subjectDirectory(string $uid, array $filters, string $term, int $offset, bool $recordedOnly = false): array {
-        return $this->subjects->subjectDirectory($uid, $filters, $term, $offset, $recordedOnly);
+    public function subjectDirectory(string $uid, array $filters, string $term, int $offset, bool $recordedOnly = false, string $sort = ''): array {
+        return $this->subjects->subjectDirectory($uid, $filters, $term, $offset, $recordedOnly, $sort);
     }
 
     public function accessibleSubjectBranches(string $uid, array $filters, array $branches): array {
