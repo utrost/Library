@@ -248,7 +248,6 @@ defineExpose({
 .series-actions,.series-conflicts,.series-history { margin-block: 16px; }
 .series-assignment,.series-review { border: 1px solid var(--color-border); border-radius: 8px; padding: 16px; margin-block: 12px; }
 .series-assignment select { display: block; width: 100%; margin-block: 8px; }
-.series-review ul { max-height: 240px; overflow: auto; }
 .series-conflicts ul,.series-history ul { list-style: none; padding: 0; }
 .series-conflicts li { display: flex; flex-direction: column; gap: 6px; border-bottom: 1px solid var(--color-border); padding: 12px 0; }
 .series-history li { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-block: 8px; }

@@ -468,7 +468,6 @@ defineExpose({
 .author-destination [role="option"]:hover, .author-destination [aria-selected="true"] { background: var(--color-primary-element-light); outline: 2px solid var(--color-primary-element); outline-offset: -2px; }
 .author-destination-create { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .author-destination input:focus-visible { outline: 2px solid var(--color-primary-element); outline-offset: 2px; }
-.author-review ul { max-height: 240px; overflow: auto; }
 .author-history li { display: flex; align-items: center; gap: 12px; margin-block: 8px; flex-wrap: wrap; }
 .author-books input[type="checkbox"] { width: 20px; height: 20px; min-height: 20px; flex: 0 0 20px; margin: 0; }
 .author-pagination { display: flex; align-items: center; gap: 12px; margin-block: 20px; }
