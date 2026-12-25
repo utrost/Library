@@ -1,3 +1,4 @@
+import { expandBookMetadata } from '../fixtures/book-details'
 import { execFileSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
 import { login, requiredEnvironment } from '../fixtures/nextcloud'
@@ -13,6 +14,7 @@ for (const suffix of ['', ' @mobile']) {
     try {
       await login(page, fixture.user, fixture.password)
       await page.goto(`/apps/library/?details=${fixture.book}`)
+      await expandBookMetadata(page)
       const workbench = page.locator('.library-ocr')
       await workbench.locator('summary').click()
       await workbench.getByRole('button', { name: /^Ready to replace ·/ }).first().click()

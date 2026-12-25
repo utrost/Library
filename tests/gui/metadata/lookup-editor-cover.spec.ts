@@ -1,3 +1,4 @@
+import { expandBookMetadata } from '../fixtures/book-details'
 import { test, expect } from '@playwright/test'
 import { login } from '../fixtures/nextcloud'
 import { readFileSync } from 'node:fs'
@@ -37,6 +38,7 @@ async function journey(page, testInfo) {
   const after = (await (await page.request.get(`${base}/sidebar`)).json()).item
   expect(after.publisher).toBe('Cover Press')
   expect(await (await page.request.get(`${base}/cover?refresh=1`)).body()).not.toEqual(beforeImage)
+  await expandBookMetadata(page)
   const activity = page.locator('details').filter({ has: page.locator(':scope > summary', { hasText: /^Change history$/ }) })
   await activity.locator(':scope > summary').click()
   const history = activity.locator('details').filter({ has: page.locator(':scope > summary', { hasText: /^Lookup change history$/ }) })

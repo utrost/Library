@@ -1,3 +1,4 @@
+import { expandBookMetadata } from '../fixtures/book-details'
 import { test, expect, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
@@ -53,6 +54,7 @@ for (const suffix of ['', ' @mobile']) test('single-book alternative edition pag
   await lookup.getByRole('button', { name: 'Save selected details', exact: true }).click()
   await expect(page.getByText('Book details saved', { exact: true })).toBeVisible()
   expect((await read()).publisher).toBe('Alternate Fixture Press')
+  await expandBookMetadata(page)
   const activity = page.locator('details').filter({ has: page.locator(':scope > summary', { hasText: /^Change history$/ }) })
   await activity.locator(':scope > summary').click()
   const receipts = activity.locator('details').filter({ has: page.locator(':scope > summary', { hasText: /^Lookup change history$/ }) })

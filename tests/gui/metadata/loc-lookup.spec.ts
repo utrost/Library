@@ -1,3 +1,4 @@
+import { expandBookMetadata } from '../fixtures/book-details'
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { login } from '../fixtures/nextcloud'
@@ -73,6 +74,7 @@ async function journey(page, testInfo) {
     expect((await saved.json()).fileSyncStatus).toBe('queued')
     await expect(lookup.getByText('Book details saved. The file update is queued.', { exact: true })).toBeVisible()
   }
+  await expandBookMetadata(page)
   const activity = page.locator('details').filter({ has: page.locator(':scope > summary', { hasText: /^Change history$/ }) })
   await activity.locator(':scope > summary').click()
   const history = activity.locator('details').filter({ has: page.locator(':scope > summary', { hasText: /^Lookup change history$/ }) })
