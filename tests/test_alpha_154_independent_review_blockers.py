@@ -84,7 +84,6 @@ def test_progress_snapshots_logger_schema_and_ci_runtime_coverage():
     scanner = read("lib/Service/LibraryScanner.php")
     job = read("lib/BackgroundJob/ScanJob.php")
     ci = read(".github/workflows/ci.yml")
-    script = read("scripts/run-php-runtime-tests.sh")
     report = method(scanner, "reportProgress", "scanFile")
     for key in ("fingerprintSkips", "metadataExtractions", "itemRefreshes", "fileIndexDurationMs", "missingUpdateDurationMs"):
         assert key in report
@@ -92,19 +91,15 @@ def test_progress_snapshots_logger_schema_and_ci_runtime_coverage():
     for key in expected:
         assert f"'{key}'" in job
     assert "'progressWrites'" not in job and "'cancelChecks'" not in job
-    assert "metadata_fast_path_test.php" in script and "performance_instrumentation_test.php" in script
     assert "./scripts/run-php-runtime-tests.sh" in ci
 
 
-def test_review_runtime_harnesses_and_traversal_authority_contracts():
+def test_scan_scope_and_traversal_authority_contracts():
     scanner = read("lib/Service/LibraryScanner.php")
     job = read("lib/BackgroundJob/ScanJob.php")
-    script = read("scripts/run-php-runtime-tests.sh")
     assert "$rootId = in_array($scopeType, ['root', 'folder'], true) ? (int)($queuedJob['rootId'] ?? 0) : null;" in job
     assert "Invalid persisted scan scope" in job
     assert "traversalUnits" in scanner
-    assert "library_scanner_traversal_test.php" in script
-    assert "scan_job_runtime_test.php" in script
 
 
 def test_non_throwing_operational_logs_and_precision_documentation():

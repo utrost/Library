@@ -11,7 +11,7 @@ bash scripts/local-ci.sh quick
 bash scripts/local-ci.sh full
 ```
 
-`quick` installs pinned Python and npm dependencies locally, runs the production dependency audit and app-specific security gates, then runs the Python, PHP, parser, translation, frontend, build, link and lint checks. PHP runs in the cached `php:8.3-cli` Docker image when host PHP is unavailable.
+`quick` installs pinned Python and npm dependencies locally, runs the production dependency audit and app-specific security gates, then runs the Python, PHP, parser, translation, frontend, build, link and lint checks. The standalone PHP tests use host PHP when available and the cached `nextcloud:34.0.4-apache` image otherwise. Run `scripts/run-php-runtime-tests.sh --host` or `--docker` to select a runtime explicitly. Both discover `tests/php/*_test.php` and also run `tests/batch_apply_explicit_item_ids.php`. Cache the image with `docker pull nextcloud:34.0.4-apache` before an offline Docker run.
 
 `full` adds pinned CodeQL JavaScript/Python analysis and the disposable 40-book Nextcloud 34 GUI rehearsal. The first run downloads the checksum-verified CodeQL CLI and fixed query-pack versions into the user's cache. The GUI rehearsal runs in an isolated Git worktree. Its temporary signing certificate and archive never replace the archive in this checkout. A successful full run writes `dist/local-ci/last-success.json` for the exact commit and app version. Failed or partial runs do not write that receipt.
 

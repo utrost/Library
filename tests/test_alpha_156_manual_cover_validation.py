@@ -42,13 +42,10 @@ def test_manual_cover_validator_contract_is_strict_and_canonical():
     assert "['type']" not in validator
 
 
-def test_alpha_156_release_assets_and_runtime_suite_are_wired():
+def test_alpha_156_release_assets_are_wired():
     assert f"<version>{CURRENT_VERSION}</version>" in read("appinfo/info.xml")
     assert f'"version": "{CURRENT_VERSION}"' in read("package.json")
     assert f'"version": "{CURRENT_VERSION}"' in read("package-lock.json")
     assert (ROOT / f"js/library-main-{CURRENT_ASSET_BASENAME}.mjs").exists()
     assert (ROOT / f"css/library-vue-{CURRENT_ASSET_BASENAME}.css").exists()
-    runner = read("scripts/run-php-runtime-tests.sh")
-    assert "manual_cover_validator_test.php" in runner
-    assert "manual_cover_controller_test.php" in runner
     assert "v0.1.0-beta.1" in read("CHANGELOG.md")

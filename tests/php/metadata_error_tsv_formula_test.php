@@ -9,7 +9,6 @@ use OCA\Library\Service\LibraryHealthService;
 $ref = new ReflectionClass(LibraryHealthService::class);
 $service = $ref->newInstanceWithoutConstructor();
 $cell = $ref->getMethod('tsvCell');
-$cell->setAccessible(true);
 
 $cases = [
     '=HYPERLINK("http://example.invalid")' => "'=HYPERLINK(\"http://example.invalid\")",

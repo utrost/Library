@@ -118,9 +118,6 @@ def test_ci_sets_up_php_83_and_runs_plain_php_runtime_test():
     assert "shivammathur/setup-php@" in workflow
     assert re.search(r"php-version:\s*['\"]?8\.3['\"]?", workflow)
     assert "./scripts/run-php-runtime-tests.sh" in workflow
-    runtime_script = (ROOT / "scripts" / "run-php-runtime-tests.sh").read_text()
-    assert "metadata_fast_path_test.php" in runtime_script
-    assert "performance_instrumentation_test.php" in runtime_script
 
 
 def test_force_repairs_bypass_fast_path_and_suppressed_opf_cleanup_stays_separate():
