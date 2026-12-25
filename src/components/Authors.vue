@@ -300,7 +300,7 @@ defineExpose({
   <section v-else class="library-authors" :aria-busy="busy" aria-labelledby="authors-heading">
     <a v-if="authorReviewUrl && id" :href="authorReviewUrl">{{ t('library','Back to author review') }}</a>
     <a v-else-if="id" :href="directoryUrl()">{{ t('library', 'All authors') }}</a>
-    <header class="author-profile-header">
+    <header class="author-profile-header" :class="{ 'directory-heading': !id }">
       <div v-if="id && data?.author" class="author-portrait">
         <img v-if="data.author.photo_key && !photoFailed" :key="data.author.photo_key" :src="photoUrl" :alt="t('library', 'Portrait of {author}', { author: data.author.display_name })" @error="photoFailed = true" />
         <span v-else aria-hidden="true">{{ initials }}</span>

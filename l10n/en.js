@@ -1,6 +1,7 @@
 OC.L10N.register(
     "library",
     {
+        "Actions for {name}": "Actions for {name}",
         "All file syncs": "All file syncs",
         "Restore original files": "Restore original files",
         "Retry approved changes": "Retry approved changes",

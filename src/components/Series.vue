@@ -142,7 +142,7 @@ defineExpose({
 <template>
   <section class="library-series" :aria-busy="busy" aria-labelledby="library-series-heading">
     <a v-if="selectedId" :href="directoryUrl()">{{ t('library', 'All series') }}</a>
-    <h1 id="library-series-heading">{{ data?.series?.display_name || t('library', 'Series') }}</h1>
+    <header class="directory-heading"><h1 id="library-series-heading">{{ data?.series?.display_name || t('library', 'Series') }}</h1></header>
     <OperationStatus :loading="busy" :error="error" :message="notice" @retry="load(page)" />
     <DirectoryChangeActions v-if="changeSelection" field="series" :selection="changeSelection" :request-token="requestToken" :disabled="busy" />
     <template v-if="!selectedId">
