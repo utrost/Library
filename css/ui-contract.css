@@ -8,7 +8,7 @@
   --library-meta-size: 13px;
   font-size: var(--library-body-size);
 }
-#library-app :is(.library-authors, .library-series, .library-genres, .library-personal-lists, .library-inference, .library-duplicates) {
+#library-app :is(.library-authors, .library-series, .library-genres, .library-subject-directory, .library-personal-lists, .library-inference, .library-duplicates) {
   box-sizing: border-box; width: 100%; max-width: 1200px; margin-inline: auto; padding: var(--library-page-gutter);
 }
 :is(#library-app, #library-settings, .library-maintenance-shell) h1,
@@ -177,3 +177,29 @@
 
 /* The keyboard selection must be visible, not only announced. */
 :is(#library-app, #app-navigation-vue) [role="listbox"] > [role="option"][aria-selected="true"] > button { background: var(--color-primary-element); color: var(--color-primary-element-text); box-shadow: inset 3px 0 currentColor; }
+
+/* Directory controls and rows are shared by the Vue and server-rendered screens. */
+.directory-heading, .directory-toolbar, .directory-row, .directory-identity,
+.directory-row-controls, .directory-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.directory-heading { justify-content: space-between; }
+.library-maintenance-header.directory-heading { display: block; }
+.directory-name.merge-choice { display: inline-flex; gap: 8px; align-items: center; }
+.directory-toolbar { align-items: end; margin-block: 16px; }
+.directory-search-field, .directory-sort-field { display: grid; gap: 4px; min-width: 0; }
+.directory-search-field { flex: 1 1 260px; }
+.directory-sort-field { flex: 0 1 240px; }
+.directory-toolbar input:not([type=checkbox]), .directory-toolbar select { width: 100%; min-width: 0; box-sizing: border-box; }
+.directory-rows { list-style: none; margin-block: 8px; padding: 0; }
+.directory-row { padding-block: 6px; border-bottom: 1px solid var(--color-border); }
+.directory-identity { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.directory-name { font-weight: 600; max-width: 100%; overflow-wrap: anywhere; }
+.directory-count { font-size: var(--library-meta-size); }
+.directory-row a { text-decoration: underline; }
+.directory-row-controls { justify-content: end; }
+.directory-actions summary { padding-inline: 8px; }
+.directory-actions[open] { flex-basis: 100%; }
+.directory-pagination { margin-block: 16px; }
+@media (max-width: 700px) {
+  .directory-row-controls { justify-content: start; }
+  .directory-sort-field { flex-grow: 1; }
+}

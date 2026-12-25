@@ -37,7 +37,7 @@ function countState(array $job, string $state): int {
     return (int)(array_column($job['counts'], 'n', 'status')[$state] ?? 0);
 }
 
-if ($mode === 'tree-ui') {
+if ($mode === 'tree-ui' || $mode === 'focused-topic') {
     $suffix = bin2hex(random_bytes(5));
     $owner = 'topic-owner-'.$suffix;
     $reader = 'topic-reader-'.$suffix;
@@ -55,7 +55,13 @@ if ($mode === 'tree-ui') {
     foreach ($rows as $row) {
         $name = pathinfo($row['cached_path'], PATHINFO_FILENAME);
         $ids[$name] = (int)$row['id'];
-        $items->updateItem($owner,$ids[$name],['title'=>$name,'subjects'=>$books[$name]]);
+        $metadata = ['title'=>$name,'subjects'=>$books[$name]];
+        if ($mode === 'focused-topic') {
+            $metadata['subjects'][] = 'Cameras';
+            if ($name === 'Crossover') $metadata['subjects'][] = 'Hard science fiction';
+            $metadata['authors'] = ['Writer of '.$name];
+        }
+        $items->updateItem($owner, $ids[$name], $metadata);
     }
     $lists = Server::get(PersonalListService::class);
     $list = $lists->create($owner,'Readable titles','');
