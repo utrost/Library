@@ -361,6 +361,7 @@ onMounted(() => { window.addEventListener('popstate',restoreLocation); void load
     <div v-if="mayEdit" role="group" :aria-label="t('library', 'Manage broader topics')" class="subject-tools subject-management">
       <button v-if="!merging" type="button" :aria-expanded="editing" @click="editing = !editing">{{ t('library', 'Manage broader topics') }}</button>
       <a v-if="mayEdit && !merging" class="button secondary" :href="generateUrl('/apps/library/value-mappings') + '?field=subject'">{{ t('library', 'Group spellings and translations') }}</a>
+      <a v-if="mayEdit && !merging" class="button secondary" :href="catalogueUrl + '?curation=1&curationTab=jobs'">{{ t('library', 'Recent changes') }}</a>
       <button v-if="mayEdit" type="button" :aria-pressed="merging" @click="toggleMerging">{{ merging ? t('library', 'Cancel') : t('library', 'Select subjects to merge') }}</button>
     </div>
     <section v-if="offerSetup" class="subject-branch">

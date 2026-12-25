@@ -27,7 +27,8 @@ $_['maintenanceActive'] = 'mappings';
                 <a class="button secondary" href="<?php p($base . '?field=publisher&merge=1'); ?>"><?php p($l->t('Merge publishers')); ?></a>
             <?php endif; ?></p>
         <?php endif; ?>
-        <section class="library-maintenance-card" aria-labelledby="library-mapping-find-heading">
+        <p><a href="<?php p($publisherMerge ? $_['catalogueUrl'] . '?curation=1&curationTab=jobs' : '#library-mapping-saved-heading'); ?>"><?php p($publisherMerge ? $l->t('Recent changes') : $l->t('Saved mappings')); ?></a></p>
+        <section class="library-maintenance-card" aria-labelledby="library-mapping-find-heading" <?php if ($publisherMerge) print_unescaped('data-library-publisher-fallback'); ?>>
             <h2 id="library-mapping-find-heading"><?php p($l->t('1. Find an existing value')); ?></h2>
             <form class="library-maintenance-search" action="<?php p($base); ?>" method="get">
                 <input type="hidden" name="field" value="<?php p($field); ?>">
@@ -57,10 +58,13 @@ $_['maintenanceActive'] = 'mappings';
                     <input type="hidden" name="merge" value="1">
                     <input type="hidden" name="search" value="<?php p($_['search']); ?>">
                     <input type="hidden" name="mergeRequestId" value="<?php p($merge['requestId']); ?>">
-                    <label><?php p($l->t('Publishers to merge (one exact name per line)')); ?><textarea name="sources" rows="4" maxlength="3590" required dir="auto"><?php p($merge['sources']); ?></textarea></label>
-                    <label><?php p($l->t('Publisher to keep')); ?><input name="target" type="text" maxlength="512" required list="library-merge-publishers" value="<?php p($merge['target']); ?>" dir="auto"></label>
-                    <datalist id="library-merge-publishers"><?php foreach ($_['values'] as $entry): ?><option value="<?php p($entry['facet_value']); ?>"></option><?php endforeach; ?></datalist>
-                    <button class="button primary" type="submit"><?php p($l->t('Preview publisher merge')); ?></button>
+                    <div data-library-publisher-picker data-url="<?php p($base . '/publisher-values'); ?>" hidden></div>
+                    <div data-library-publisher-fallback>
+                        <label><?php p($l->t('Publishers to merge (one exact name per line)')); ?><textarea name="sources" rows="4" maxlength="3590" required dir="auto"><?php p($merge['sources']); ?></textarea></label>
+                        <label><?php p($l->t('Publisher to keep')); ?><input name="target" type="text" maxlength="512" required list="library-merge-publishers" value="<?php p($merge['target']); ?>" dir="auto"></label>
+                        <datalist id="library-merge-publishers"><?php foreach ($_['values'] as $entry): ?><option value="<?php p($entry['facet_value']); ?>"></option><?php endforeach; ?></datalist>
+                    </div>
+                    <button class="button primary" type="submit"><?php p($l->t('Review change')); ?></button>
                 </form>
             </section>
         <?php else: ?>

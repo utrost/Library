@@ -1,5 +1,6 @@
 import { createApp, h, ref } from 'vue'
 import MetadataValuePicker from './components/MetadataValuePicker.vue'
+import PublisherMergePicker from './components/PublisherMergePicker.vue'
 import CurationArchives from './components/CurationArchives.vue'
 import ReadingCheckpoints from './components/ReadingCheckpoints.vue'
 import { enhanceShelfEligibility } from './shelf-eligibility.js'
@@ -7,6 +8,23 @@ import ShareRecipientPicker from './components/ShareRecipientPicker.vue'
 
 /** Enhance server-rendered review forms without changing their POST/CSRF contract. */
 export function mountMaintenance() {
+  const picker = document.querySelector('[data-library-publisher-picker]')
+  if (picker) {
+    const form = picker.closest('form')
+    const { sources, target } = form.elements
+    const review = form.querySelector('[type="submit"]')
+    createApp(PublisherMergePicker, {
+      url: picker.dataset.url, initialSources: sources.value, initialTarget: target.value,
+      onSelection(names, keep) {
+        sources.value = names.join('\n')
+        target.value = keep
+        review.disabled = !names.length || !keep || names.includes(keep)
+      },
+    }).mount(picker)
+    sources.required = target.required = false
+    document.querySelectorAll('[data-library-publisher-fallback]').forEach(node => { node.hidden = true })
+    picker.hidden = false
+  }
   const archives = document.querySelector('[data-library-curation-archives]')
   const importExport = archives?.closest('details')
   if (importExport) {
