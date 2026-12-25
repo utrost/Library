@@ -24,6 +24,8 @@ function addSource({ label }) {
   sourceQuery.value = ''
 }
 
+defineExpose({ addSource })
+
 function chooseTarget({ label }) {
   if (sources.value.includes(label)) return
   target.value = label

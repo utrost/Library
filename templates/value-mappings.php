@@ -5,13 +5,16 @@ $field = $_['field'];
 $base = $_['baseUrl'];
 $preview = $_['preview'];
 $publisherMerge = $_['publisherMerge'];
+$pageParams = ['field'=>$field, 'search'=>$_['search']];
+if ($publisherMerge) $pageParams['merge'] = '1';
+$pageLink = static fn(int $page): string => $base . '?' . http_build_query($pageParams + ['page'=>$page]) . '#library-mapping-find-heading';
 $_['maintenanceActive'] = 'mappings';
 ?>
 <div id="app-content" class="library-maintenance-shell">
     <?php include __DIR__ . '/maintenance-navigation.php'; ?>
     <main class="library-maintenance-main">
         <p class="library-maintenance-back"><a href="<?php p($_['catalogueUrl']); ?>">← <?php p($l->t('Library')); ?></a></p>
-        <header class="library-maintenance-header">
+        <header class="library-maintenance-header directory-heading">
             <h1><?php p($publisherMerge ? $l->t('Merge publishers') : $l->t('Group publisher and subject variants')); ?></h1>
             <p class="library-muted"><?php p($publisherMerge ? $l->t('Update the recorded publisher across your catalogue. Source files and spelling mappings are preserved.') : $l->t('Mappings group values for browsing and search. Each book keeps its original metadata. Removing a mapping immediately restores separate results.')); ?></p>
         </header>
@@ -28,17 +31,6 @@ $_['maintenanceActive'] = 'mappings';
             <?php endif; ?></p>
         <?php endif; ?>
         <p><a href="<?php p($publisherMerge ? $_['catalogueUrl'] . '?curation=1&curationTab=jobs' : '#library-mapping-saved-heading'); ?>"><?php p($publisherMerge ? $l->t('Recent changes') : $l->t('Saved mappings')); ?></a></p>
-        <section class="library-maintenance-card" aria-labelledby="library-mapping-find-heading" <?php if ($publisherMerge) print_unescaped('data-library-publisher-fallback'); ?>>
-            <h2 id="library-mapping-find-heading"><?php p($l->t('1. Find an existing value')); ?></h2>
-            <form class="library-maintenance-search" action="<?php p($base); ?>" method="get">
-                <input type="hidden" name="field" value="<?php p($field); ?>">
-                <?php if ($publisherMerge): ?><input type="hidden" name="merge" value="1"><?php endif; ?>
-                <label><?php p($l->t('Search values (at least three characters)')); ?><input name="search" type="search" minlength="3" maxlength="<?php p($publisherMerge ? 512 : 255); ?>" value="<?php p($_['search']); ?>" placeholder="<?php p($l->t('Search publishers')); ?>"></label>
-                <button class="button secondary" type="submit"><?php p($l->t('Search')); ?></button>
-            </form>
-            <?php if ($_['values'] !== []): ?><ul class="library-maintenance-value-list"><?php foreach ($_['values'] as $entry): ?><li><span><bdi dir="auto"><?php p($entry['facet_value']); ?></bdi> <small><?php p($l->n('%n book', '%n books', (int)$entry['book_count'])); ?></small></span><a class="button secondary" href="<?php p($base . '?field=' . rawurlencode($field) . '&search=' . rawurlencode($_['search']) . '&source=' . rawurlencode($entry['facet_value']) . ($publisherMerge ? '&merge=1#library-publisher-merge' : '#library-mapping-preview-heading')); ?>"><?php p($l->t('Use as source')); ?></a></li><?php endforeach; ?></ul><?php endif; ?>
-            <?php if ($_['search'] !== '' && $_['values'] === []): ?><p class="library-muted"><?php p($l->t('No matching values found.')); ?></p><?php endif; ?>
-        </section>
         <?php if ($publisherMerge): ?>
             <?php $merge = $_['merge']; ?>
             <section id="library-publisher-merge" class="library-maintenance-card" aria-labelledby="library-publisher-merge-heading">
@@ -67,7 +59,51 @@ $_['maintenanceActive'] = 'mappings';
                     <button class="button primary" type="submit"><?php p($l->t('Review change')); ?></button>
                 </form>
             </section>
-        <?php else: ?>
+        <?php endif; ?>
+        <section class="library-maintenance-card" aria-labelledby="library-mapping-find-heading">
+            <h2 id="library-mapping-find-heading"><?php p($l->t('1. Find an existing value')); ?></h2>
+            <form class="directory-toolbar" action="<?php p($base); ?>" method="get">
+                <input type="hidden" name="field" value="<?php p($field); ?>">
+                <?php if ($publisherMerge): ?><input type="hidden" name="merge" value="1"><?php endif; ?>
+                <label class="directory-search-field"><?php p($l->t('Search values (at least three characters)')); ?><input name="search" type="search" minlength="3" maxlength="<?php p($publisherMerge ? 512 : 255); ?>" value="<?php p($_['search']); ?>" placeholder="<?php p($l->t('Search publishers')); ?>"></label>
+                <button class="button secondary" type="submit"><?php p($l->t('Search')); ?></button>
+            </form>
+            <?php if ($_['values'] !== []): ?>
+                <ul class="directory-rows">
+                    <?php foreach ($_['values'] as $entry):
+                        $name = $entry['facet_value'];
+                        $resultsUrl = $_['catalogueUrl'] . '?' . http_build_query([$field=>$name]);
+                        $sourceUrl = $base . '?' . http_build_query($pageParams + ['page'=>$_['page'], 'source'=>$name])
+                            . ($publisherMerge ? '#library-publisher-merge' : '#library-mapping-preview-heading');
+                    ?>
+                        <li class="directory-row">
+                            <div class="directory-identity">
+                                <a class="directory-name" href="<?php p($resultsUrl); ?>"><bdi dir="auto"><?php p($name); ?></bdi></a>
+                                <a class="directory-count" href="<?php p($resultsUrl); ?>"><?php p($l->n('%n book', '%n books', (int)$entry['book_count'])); ?></a>
+                            </div>
+                            <?php if ($publisherMerge || mb_strlen($name) <= 255): ?>
+                            <details class="directory-actions">
+                                <summary aria-label="<?php p(strtr($l->t('Actions for {name}'), ['{name}'=>$name])); ?>"><?php p($l->t('Actions')); ?></summary>
+                                <a class="button secondary" href="<?php p($sourceUrl); ?>" <?php if ($publisherMerge): ?>data-library-publisher-source="<?php p($name); ?>"<?php endif; ?>><?php p($l->t('Use as source')); ?></a>
+                            </details>
+                            <?php endif; ?>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php elseif ($field === 'publisher' || $_['search'] !== ''): ?>
+                <p class="library-muted"><?php p($l->t('No matching values found.')); ?></p>
+            <?php endif; ?>
+            <?php if ($field === 'publisher' || $_['search'] !== ''): ?>
+                <nav class="directory-pagination" aria-label="<?php p($l->t('Pagination')); ?>">
+                    <?php if ($_['page'] > 1): ?><a class="button" href="<?php p($pageLink($_['page'] - 1)); ?>"><?php p($l->t('Previous')); ?></a>
+                    <?php else: ?><button disabled><?php p($l->t('Previous')); ?></button><?php endif; ?>
+                    <span><?php p(strtr($l->t('Page {page}'), ['{page}'=>(string)$_['page']])); ?></span>
+                    <?php if ($_['hasNext']): ?><a class="button" href="<?php p($pageLink($_['page'] + 1)); ?>"><?php p($l->t('Next')); ?></a>
+                    <?php else: ?><button disabled><?php p($l->t('Next')); ?></button><?php endif; ?>
+                </nav>
+            <?php endif; ?>
+        </section>
+        <?php if (!$publisherMerge): ?>
         <section class="library-maintenance-card" aria-labelledby="library-mapping-preview-heading">
             <h2 id="library-mapping-preview-heading"><?php p($l->t('2. Preview a mapping')); ?></h2>
             <form class="library-maintenance-mapping-form" action="<?php p($base . '/preview'); ?>" method="post">

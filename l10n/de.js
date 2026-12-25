@@ -2,6 +2,7 @@ OC.L10N.register(
     "library",
     {
         "Publishers to merge": "Zusammenzuführende Verlage",
+        "Actions for {name}": "Aktionen für {name}",
         "Possibly missing volumes (based on numbering): {numbers}": "Möglicherweise fehlende Bände (anhand der Nummerierung): {numbers}",
         "All file syncs": "Alle Dateisynchronisierungen",
         "Restore original files": "Originaldateien wiederherstellen",
@@ -63,6 +64,8 @@ OC.L10N.register(
         "Missing subjects": "Schlagwörter fehlen",
         "Needs re-filing": "Neu ablegen",
         "New edits are checked on save. Check existing paths to find earlier changes and shelf convention mismatches.": "Neue Änderungen werden beim Speichern geprüft. Prüfen Sie vorhandene Pfade auf frühere Änderungen und Abweichungen von den Regalregeln.",
+        "Verified so far: {count}": "Bisher bestätigt: {count}",
+        "Could not load matching publications.": "Die passenden Publikationen konnten nicht geladen werden.",
         "No matching publications.": "Keine passenden Publikationen.",
         "No open findings in this scope.": "Keine offenen Prüfpunkte in dieser Auswahl.",
         "Numbered files with the same name in this folder": "Nummerierte Dateien mit gleichem Namensstamm in diesem Ordner",

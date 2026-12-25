@@ -2,6 +2,7 @@ OC.L10N.register(
     "library",
     {
         "Publishers to merge": "Publishers to merge",
+        "Actions for {name}": "Actions for {name}",
         "Possibly missing volumes (based on numbering): {numbers}": "Possibly missing volumes (based on numbering): {numbers}",
         "All file syncs": "All file syncs",
         "Restore original files": "Restore original files",
@@ -63,6 +64,8 @@ OC.L10N.register(
         "Missing subjects": "Missing subjects",
         "Needs re-filing": "Needs re-filing",
         "New edits are checked on save. Check existing paths to find earlier changes and shelf convention mismatches.": "New edits are checked on save. Check existing paths to find earlier changes and shelf convention mismatches.",
+        "Verified so far: {count}": "Verified so far: {count}",
+        "Could not load matching publications.": "Could not load matching publications.",
         "No matching publications.": "No matching publications.",
         "No open findings in this scope.": "No open findings in this scope.",
         "Numbered files with the same name in this folder": "Numbered files with the same name in this folder",

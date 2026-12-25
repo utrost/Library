@@ -41,15 +41,19 @@ final class ValueMappingController extends Controller {
         $field = $this->field();
         $search = trim((string)$this->request->getParam('search', ''));
         $publisherMerge = $field === 'publisher' && $this->request->getParam('merge') === '1';
+        $pageSize = 30;
+        $page = max(1, min(100000, (int)$this->request->getParam('page', 1)));
+        $offset = ($page - 1) * $pageSize;
         $values = [];
-        if (mb_strlen($search) >= 3) {
-            $values = $publisherMerge ? Server::get(CatalogueQueryService::class)->publisherMergeValues($uid, $search)
-                : $this->mappings->popularValues($uid, $field, $search);
+        if (mb_strlen($search) >= 3 || ($field === 'publisher' && $search === '')) {
+            $values = $field === 'publisher'
+                ? Server::get(CatalogueQueryService::class)->publisherMergeValues($uid, $search, $offset, $pageSize + 1)
+                : $this->mappings->popularValues($uid, $field, $search, $offset, $pageSize + 1);
         }
         return new TemplateResponse('library', 'value-mappings', [
             'field'=>$field, 'search'=>$search,
             'selectedSource' => trim((string)$this->request->getParam('source', '')),
-            'values'=>$values,
+            'values'=>array_slice($values, 0, $pageSize), 'page'=>$page, 'hasNext'=>count($values) > $pageSize,
             'mappings'=>$publisherMerge ? [] : $this->mappings->mappings($uid, $field),
             'preview'=>$preview, 'message'=>$message,
             'publisherMerge'=>$publisherMerge,

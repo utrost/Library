@@ -124,7 +124,7 @@ final class MetadataValueMappingService {
         sort($suggestions, SORT_NATURAL | SORT_FLAG_CASE);
         return array_slice($suggestions, 0, max(1, min(25, $limit)));
     }
-    public function popularValues(string $uid, string $field, string $query = ''): array {
+    public function popularValues(string $uid, string $field, string $query = '', int $offset = 0, int $limit = 30): array {
         $field = $this->field($field);
         $query = trim($query);
         if (mb_strlen($query) > 255) throw new \InvalidArgumentException('query');
@@ -135,6 +135,6 @@ final class MetadataValueMappingService {
             $sql .= " AND normalized_value LIKE ? ESCAPE '!'";
             $params[] = $escaped . '%';
         }
-        return $this->rows($sql . ' GROUP BY facet_value ORDER BY COUNT(DISTINCT item_id) DESC,facet_value LIMIT 30', $params);
+        return $this->rows($sql . ' GROUP BY facet_value ORDER BY COUNT(DISTINCT item_id) DESC,facet_value LIMIT ' . max(1, min(31, $limit)) . ' OFFSET ' . max(0, $offset), $params);
     }
 }

@@ -13,16 +13,30 @@ export function mountMaintenance() {
     const form = picker.closest('form')
     const { sources, target } = form.elements
     const review = form.querySelector('[type="submit"]')
-    createApp(PublisherMergePicker, {
+    const shortcuts = document.querySelectorAll('[data-library-publisher-source]')
+    const selection = createApp(PublisherMergePicker, {
       url: picker.dataset.url, initialSources: sources.value, initialTarget: target.value,
       onSelection(names, keep) {
         sources.value = names.join('\n')
         target.value = keep
         review.disabled = !names.length || !keep || names.includes(keep)
+        for (const link of shortcuts) {
+          const name = link.dataset.libraryPublisherSource
+          link.setAttribute('aria-disabled', String(name === keep || (names.length >= 7 && !names.includes(name))))
+        }
       },
     }).mount(picker)
     sources.required = target.required = false
-    document.querySelectorAll('[data-library-publisher-fallback]').forEach(node => { node.hidden = true })
+    form.querySelector('[data-library-publisher-fallback]').hidden = true
+    for (const link of shortcuts) {
+      link.addEventListener('click', event => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return
+        event.preventDefault()
+        if (link.getAttribute('aria-disabled') === 'true') return
+        selection.addSource({ label: link.dataset.libraryPublisherSource })
+        form.querySelector('[role="combobox"], [type="submit"]').focus()
+      })
+    }
     picker.hidden = false
   }
   const archives = document.querySelector('[data-library-curation-archives]')
