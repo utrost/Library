@@ -17,13 +17,25 @@ final class HomeDashboardService {
         $listId=max(0,(int)($p['listId'] ?? 0));
         // A removed list must not leave Home and the native Dashboard pointing at an empty source.
         if ($listId>0) { try { $this->lists->find($uid,$listId); } catch (\OutOfBoundsException) { $listId=0; } }
-        return ['widgets'=>is_array($p['widgets'] ?? null) ? array_values(array_intersect(self::WIDGETS,$p['widgets'])) : self::WIDGETS,'listId'=>$listId];
+        return ['customized'=>is_array($p['widgets'] ?? null),'widgets'=>is_array($p['widgets'] ?? null) ? array_values(array_intersect(self::WIDGETS,$p['widgets'])) : self::WIDGETS,'listId'=>$listId];
     }
     public function save(string $uid,array $widgets,int $listId): void {
         if (!array_is_list($widgets) || array_diff($widgets,self::WIDGETS) || count($widgets)>6 || $listId<0) throw new \InvalidArgumentException('invalid_preferences');
         if ($listId>0) $this->lists->find($uid,$listId);
         $this->config->setUserValue($uid,'library','dashboard_preferences',json_encode(['widgets'=>array_values(array_unique($widgets)),'listId'=>$listId],JSON_THROW_ON_ERROR));
     }
+    public function addReadNext(string $uid, array $item): void {
+        $id = (int)$item['id'];
+        $listId = $this->preferences($uid)['listId'];
+        if ($listId === 0) {
+            if (($item['workflowStatus'] ?? '') !== 'to-read') $this->items->setWorkflowStatus($uid, $id, 'to-read');
+            return;
+        }
+        $list = $this->lists->find($uid, $listId);
+        $result = $this->lists->add($uid, $listId, $list['revision'], [$id]);
+        if ($result['skipped']) throw new \OutOfBoundsException('book_unavailable');
+    }
+
     public function upNext(string $uid,int $limit=8): array {
         $limit=max(1,min(12,$limit));$prefs=$this->preferences($uid);
         if ($prefs['listId']===0) return $this->catalogue->queryCatalogue($uid,['workflowStatus'=>'to-read','sort'=>'title'],['page'=>1,'limit'=>$limit,'deferTotal'=>true],false)['items'];

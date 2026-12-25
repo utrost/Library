@@ -28,7 +28,7 @@ test('Home shelves reflow with the window and navigation', async ({ page }) => {
   for (const width of [640, 390, 320]) {
     await page.setViewportSize({ width, height: 844 })
     await expect(cards).toHaveCount(8)
-    const link = cards.first().getByRole('link')
+    const link = cards.first().getByRole('link').first()
     await link.evaluate(title => { title.textContent = 'Averylongunbrokentitle'.repeat(8) })
     await expect(link).toBeInViewport()
     expect(await recent.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
@@ -42,6 +42,6 @@ test('Home shelves reflow with the window and navigation', async ({ page }) => {
   await expect(preview).toBeVisible()
   await preview.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(cover).toBeFocused()
-  await cards.first().getByRole('link').click()
+  await cards.first().getByRole('link').first().click()
   await expect(page).toHaveURL(/[?&]details=|\/items\/\d+/)
 })

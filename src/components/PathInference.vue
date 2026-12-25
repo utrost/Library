@@ -18,10 +18,11 @@ import InferenceSuggestions from './InferenceSuggestions.vue'
 import InferenceWorklist from './InferenceWorklist.vue'
 defineProps({ requestToken: { type: String, default: '' } })
 const routeParams = new URLSearchParams(window.location.search)
+const siblingSource = routeParams.get('siblingsOf')
 const incomingContext = detailsReturnContext(generateUrl('/apps/library/'), window.location.href)
 const incomingReturn = incomingContext.hasSource && new URL(incomingContext.url, window.location.origin).searchParams.get('curation') === '1' ? incomingContext.url : ''
 const qualityReturn = incomingContext.hasSource && new URL(incomingContext.url,location.origin).searchParams.get('quality') === '1' ? incomingContext.url : ''
-const roots = ref([]), rootId = ref(/^[1-9][0-9]{0,14}$/.test(routeParams.get('rootId') || '') ? routeParams.get('rootId') : ''), folder = ref(qualityReturn ? routeParams.get('qualityFolder') || '' : ''), recursive = ref(true), sort = ref('name'), folders = ref([]), childFolder = ref(''), folderSearch = ref(''), hasMoreFolders = ref(false), folderChoiceError = ref('')
+const roots = ref([]), rootId = ref(/^[1-9][0-9]{0,14}$/.test(routeParams.get('rootId') || '') ? routeParams.get('rootId') : ''), folder = ref(qualityReturn ? routeParams.get('qualityFolder') || '' : ''), recursive = ref(!siblingSource), sort = ref('name'), folders = ref([]), childFolder = ref(''), folderSearch = ref(''), hasMoreFolders = ref(false), folderChoiceError = ref('')
 const items = ref([]), page = ref(1), hasNext = ref(false), busy = ref(false), error = ref('')
 const scope = ref(''), example = ref(''), loadedRootId = ref(''), loadedFolder = ref(''), folderRules = ref([])
 const rule = ref(null), editorMode = ref('guided'), ruleGeneration = ref(0)
@@ -89,11 +90,20 @@ async function load(nextPage = 1, preserveRows = false) {
   try {
     const params = new URLSearchParams()
     if (rootId.value) { params.set('rootId', rootId.value); params.set('folder', folder.value); params.set('folderSearch', folderSearch.value); params.set('recursive', recursive.value ? '1' : '0'); params.set('sort', sort.value); params.set('page', String(nextPage)) }
+    if (siblingSource) {
+      params.set('siblingsOf', siblingSource)
+      params.set('page', String(nextPage))
+    }
     const response = await fetch(`${generateUrl('/apps/library/api/inference/sample')}?${params}`, { credentials: 'same-origin', cache: 'no-store' })
     if (!response.ok) throw new Error(t('library', 'Could not load this folder. Check its path and your access.'))
     const data = await response.json()
     if (current !== generation) return
     roots.value = data.roots
+    if (siblingSource) {
+      rootId.value = String(data.rootId)
+      const root = data.roots.find(entry => String(entry.id) === rootId.value)
+      folder.value = data.scope.slice(root.path.replace(/\/$/, '').length).replace(/^\//, '')
+    }
     if (!rootId.value) { rootId.value = String(data.roots[0]?.id || ''); if (rootId.value) return load() }
     if (loadedRootId.value !== rootId.value) folderRules.value = []
     loadedRootId.value = rootId.value
@@ -130,6 +140,8 @@ onBeforeUnmount(() => { clearTimeout(folderSearchTimer); folderChoiceGeneration+
     <h1><LabelHelp :text="t('library', 'Preview a naming rule, select fields and review before applying. Source files are never changed.')">{{ t('library', 'Extract metadata from paths') }}</LabelHelp></h1>
     <OperationStatus :loading="busy" :error="error" @retry="load" />
     <section class="library-inference-step">
+      <h2 v-if="siblingSource">{{ t('library', 'Other books in this folder') }}</h2>
+      <template v-else>
       <h2>{{ t('library', '1. Choose a folder') }}</h2>
       <form class="library-inference-scope" @submit.prevent="load()">
         <label><LabelHelp :text="t('library', 'Up to 40 accessible indexed books per page. Counts below describe this sample, not the entire folder.')">{{ t('library', 'Shelf') }}</LabelHelp><select v-model="rootId" :disabled="busy || !roots.length" @change="rootChanged"><option v-for="root in roots" :key="root.id" :value="String(root.id)">{{ root.label }}</option></select></label>
@@ -144,10 +156,11 @@ onBeforeUnmount(() => { clearTimeout(folderSearchTimer); folderChoiceGeneration+
         <label class="library-inference-checkbox"><input v-model="recursive" type="checkbox" @change="load()" :disabled="busy">{{ t('library', 'Include subfolders') }}</label>
         </div>
       </details>
+      </template>
       <p v-if="scope" class="library-inference-path">{{ scope }}</p>
       <p v-if="scope && !busy && !error && !items.length" role="status">{{ t('library', 'No indexed books in this folder for the current subfolder setting.') }}</p>
       <div class="library-inference-presets" :aria-label="t('library', 'Folders in this sample')">
-        <button v-if="folder" class="button secondary" :disabled="busy" @click="parentFolder">{{ t('library', 'Parent folder') }}</button>
+        <button v-if="folder && !siblingSource" class="button secondary" :disabled="busy" @click="parentFolder">{{ t('library', 'Parent folder') }}</button>
       </div>
 
     </section>
@@ -220,7 +233,7 @@ onBeforeUnmount(() => { clearTimeout(folderSearchTimer); folderChoiceGeneration+
       </details>
     </section>
     <MagazineIssues v-if="scope" :key="JSON.stringify([loadedRootId,loadedFolder])" :items="items" :request-token="requestToken" :scope="scope" :disabled="busy || scopePending" @changed="load(page,true)" />
-    <details v-if="items.length" class="library-inference-step">
+    <details v-if="items.length && !siblingSource" class="library-inference-step">
       <summary>{{ t('library', 'Whole-folder analysis') }}</summary>
     <InferenceAnalysis :definition="{ mode:editorMode, pattern, replaceUnderscores, rule, rootId:loadedRootId, folder:loadedFolder, recursive }" :labels="labels" :statuses="statusLabels" :request-token="requestToken" :disabled="busy || scopePending || !loadedRootId" />
     </details>

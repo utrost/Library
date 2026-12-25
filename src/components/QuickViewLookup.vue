@@ -28,6 +28,7 @@ const busy = ref(false)
 const needsReload = ref(false)
 const baseUrl = generateUrl('/apps/library/items/{id}', { id: props.item.id })
 const currentDraft = computed(() => metadataDraftForItem(props.item))
+const siblingPreviewUrl = computed(() => generateUrl('/apps/library/') + '?' + new URLSearchParams({ infer: '1', siblingsOf: String(props.item.id) }))
 const contextRequest = new AbortController()
 
 async function read(path, options = {}) {
@@ -104,6 +105,10 @@ async function retryItem() {
 
 <template>
   <div id="library-quick-view-lookup" ref="element" class="library-quick-view-lookup" @keydown.esc.stop="emit('close')">
+    <div class="library-lookup-book-summary">
+      <img v-if="item.coverUrl" :src="item.coverUrl" alt="">
+      <div><strong dir="auto">{{ item.title }}</strong><p dir="auto">{{ [item.displayCreators || item.creators, item.series, item.seriesNumber].filter(Boolean).join(' · ') }}</p></div>
+    </div>
     <MetadataLookup v-if="context" ref="lookupPanel" :heading-id="headingId" :comic-vine="context.comicVine" :options="context.lookupOptions"
       :item="item" :draft="currentDraft" :base-url="baseUrl" :request-token="requestToken"
       :disabled="busy || needsReload" :can-save="true" :allow-stage="false" :prefer-file="writeFiles" @save="save" @close="emit('close')">
@@ -112,6 +117,7 @@ async function retryItem() {
         <p v-else-if="busy" role="status">{{ t('library', 'Saving…') }}</p>
         <p v-else-if="feedback" ref="feedbackElement" role="status" tabindex="-1">{{ feedback }}</p>
         <button v-if="needsReload" type="button" :disabled="busy" @click="retryItem">{{ t('library', 'Retry') }}</button>
+        <a v-if="!busy && !needsReload" :href="siblingPreviewUrl">{{ t('library', 'Preview filename metadata for other books in this folder') }}</a>
         <InlineFileChange v-if="refileOffer?.item === item.id && !needsReload" :key="refileOffer.token" :offer="refileOffer" :item="item" :request-token="requestToken" :disabled="busy" @working="busy = $event" @moved="reloadItem()" />
       </template>
     </MetadataLookup>
@@ -126,5 +132,7 @@ async function retryItem() {
 </template>
 
 <style scoped>
+.library-lookup-book-summary { display: flex; align-items: center; gap: .75rem; }
+.library-lookup-book-summary img { width: 3rem; max-height: 5rem; object-fit: contain; }
 .library-quick-view-lookup { min-inline-size: 0; overflow-wrap: anywhere; }
 </style>

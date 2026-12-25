@@ -63,28 +63,19 @@ final class RootService {
             return $this->findByPath($userId, $normalizedPath) ?? $existing;
         }
 
-        $qb = $this->db->getQueryBuilder();
-        $qb->insert('library_roots')
-            ->values([
-                'user_id' => $qb->createNamedParameter($userId),
-                'path' => $qb->createNamedParameter($normalizedPath),
-                'path_hash' => $qb->createNamedParameter(hash('sha256', $normalizedPath)),
-                'label' => $qb->createNamedParameter($this->normalizeLabel($label)),
-                'enabled' => $qb->createNamedParameter($enabled ? 1 : 0),
-                'last_scan_at' => $qb->createNamedParameter(null),
-                'created_at' => $qb->createNamedParameter($now),
-                'updated_at' => $qb->createNamedParameter($now),
-            ])
-            ->executeStatement();
+        return $this->createRootIfAbsent($userId, $normalizedPath, $label, $enabled);
+    }
 
-        return $this->findByPath($userId, $normalizedPath) ?? [
-            'id' => 0,
-            'userId' => $userId,
-            'path' => $normalizedPath,
-            'label' => $this->normalizeLabel($label),
-            'enabled' => $enabled,
-            'lastScanAt' => null,
-        ];
+    /** Preserve any label, schedule and enabled state set by a concurrent request. */
+    public function createRootIfAbsent(string $userId, string $path, ?string $label = null, bool $enabled = true): array {
+        $path = $this->normalizePath($path);
+        $now = time();
+        $this->db->insertIfNotExist('*PREFIX*library_roots', [
+            'user_id' => $userId, 'path' => $path, 'path_hash' => hash('sha256', $path),
+            'label' => $this->normalizeLabel($label), 'enabled' => $enabled ? 1 : 0,
+            'created_at' => $now, 'updated_at' => $now,
+        ], ['user_id', 'path_hash']);
+        return $this->findByPath($userId, $path) ?? throw new \RuntimeException('Shelf creation failed');
     }
 
     public function updateRoot(string $userId, int $rootId, string $path, ?string $label = null): void {
