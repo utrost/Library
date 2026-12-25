@@ -65,4 +65,4 @@ def test_home_preserves_request_filters_without_becoming_a_catalogue_surface():
 
     filters = (ROOT / "lib/Http/CatalogueFilterRequest.php").read_text()
     for request_filter in ["type", "view", "sort", "scannerConflicts", "needsMetadata", "coverReview"]:
-        assert f"getParam('{request_filter}'" in (ROOT / "lib/Http/CatalogueFilterRequest.php").read_text()
+        assert f"getParam('{request_filter}'" in filters

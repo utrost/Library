@@ -4,7 +4,6 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_catalogue_accepts_smart_collection_query_parameters():
-    page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
     service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     cover = (ROOT / "lib" / "Controller" / "CoverController.php").read_text()
     tag = (ROOT / "lib" / "Controller" / "TagController.php").read_text()

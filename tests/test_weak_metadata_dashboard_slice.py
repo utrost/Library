@@ -39,7 +39,6 @@ def test_vue_catalogue_renders_weak_metadata_dashboard_with_stable_filter_links(
 
 
 def test_catalogue_accepts_weak_metadata_dashboard_filter_parameters_everywhere():
-    page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
     service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     cover = (ROOT / "lib" / "Controller" / "CoverController.php").read_text()
     item = (ROOT / "lib" / "Controller" / "ItemController.php").read_text()

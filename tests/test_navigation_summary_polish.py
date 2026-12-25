@@ -33,7 +33,6 @@ def test_navigation_summary_polish_version_bump_is_tracked_for_asset_refresh():
     info = (ROOT / "appinfo" / "info.xml").read_text()
     package = json.loads((ROOT / "package.json").read_text())
     lock = json.loads((ROOT / "package-lock.json").read_text())
-    controller = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
     info_version = re.search(r"<version>([^<]+)</version>", info).group(1)
 
     assert info_version == package["version"] == lock["version"]

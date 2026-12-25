@@ -54,7 +54,7 @@ def test_shelves_preserves_request_filters_without_becoming_a_catalogue_surface(
 
     filters = (ROOT / "lib/Http/CatalogueFilterRequest.php").read_text()
     for request_filter in ["type", "view", "sort", "scannerConflicts", "needsMetadata", "coverReview"]:
-        assert f"getParam('{request_filter}'" in (ROOT / "lib/Http/CatalogueFilterRequest.php").read_text()
+        assert f"getParam('{request_filter}'" in filters
 
 
 def test_shelves_initial_payload_is_roots_only_and_exposes_lazy_child_metadata():
@@ -150,7 +150,6 @@ def test_shelf_tree_node_localizes_all_new_controls_and_statuses():
 
 
 def test_folder_filter_is_parsed_preserved_and_segment_safe():
-    page = read("lib/Controller/PageController.php")
     service = read("lib/Service/CatalogueQueryService.php")
     item = read("lib/Controller/ItemController.php")
     tag = read("lib/Controller/TagController.php")
