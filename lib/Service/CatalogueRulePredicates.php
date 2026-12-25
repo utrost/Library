@@ -151,11 +151,7 @@ trait CatalogueRulePredicates {
             return $path === '/' ? "($match OR f.cached_path LIKE '/%')" : $match;
         }
         if ($field === 'language') {
-            $code = mb_strtolower($value);
-            $tokens = "LOWER(REPLACE(i.language,' ',''))";
-            $matches = ["$tokens = " . $qb->createNamedParameter($code)];
-            foreach ([$code . ';%', '%;' . $code, '%;' . $code . ';%'] as $pattern) $matches[] = "$tokens LIKE " . $qb->createNamedParameter($pattern);
-            return implode(' OR ', $matches);
+            return CatalogueLanguage::membership($qb, $value);
         }
         if ($field === 'title' && $op === 'exact' && $this->db->getDatabaseProvider() === 'mysql') {
             return $this->exactTitleRule($qb, $owner, $value);

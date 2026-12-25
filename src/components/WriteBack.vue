@@ -51,6 +51,10 @@ function queue() { return run(async (signal, token) => {
   const data = await request(`/books/${props.itemId}/queue`, { fields: fields.value, revision: props.revision }, signal)
   if (token === generation) { queued.value = data.id; emit('changed') }
 }) }
+function writeLabel(row) {
+  if (row.operation === 'ocr' || row.review.ocr) return t('library', 'Apply reviewed PDF OCR')
+  return row.format === 'pdf' || /\.pdf$/i.test(row.name) ? t('library', 'Write to PDF') : t('library', 'Write to EPUB')
+}
 async function action(row, action) {
   const context = generation
   const file = { file: row.name }
@@ -62,8 +66,9 @@ async function action(row, action) {
     message = t('library', 'Delete the retained original of {file}? This removes its recovery option.', file, { escape: false })
     label = t('library', 'Delete backup')
   } else if (row.status === 'preview') {
-    message = t('library', 'Write the reviewed fields to {file}? The original is retained for seven days.', file, { escape: false })
-    label = t('library', 'Write to EPUB')
+    message = row.review.ocr ? t('library', 'Apply reviewed PDF OCR to {file}?', file, { escape: false })
+      : t('library', 'Write the reviewed fields to {file}? The original is retained for seven days.', file, { escape: false })
+    label = writeLabel(row)
   } else {
     message = t('library', 'Resume the interrupted write to {file}?', file, { escape: false })
     label = t('library', 'Resolve interrupted write')
@@ -87,7 +92,7 @@ async function action(row, action) {
     <p>{{ t('library', 'Source-file write-back currently requires writable local filesystem storage. Remote and encrypted storage remain read-only in this workflow; Library metadata edits still work.') }}</p>
     <fieldset><legend>{{ t('library', 'Fields to write') }}</legend><label v-for="(label, key) in labels" :key="key"><input v-model="fields" type="checkbox" :value="key" :disabled="busy || disabled">{{ label }}</label></fieldset>
     <button type="button" :disabled="busy || disabled || !fields.length" @click="queue()">{{ t('library', 'Write to EPUB') }}</button><p v-if="queued" role="status">{{ t('library', 'Queued') }} · <a :href="generateUrl('/apps/library/') + '?fileSyncRun=' + queued + '&amp;fileSyncItem=' + itemId">{{ t('library','File write status') }}</a></p></template><p v-if="busy" role="status">{{ t('library', 'Working…') }}</p><p v-if="error" role="alert">{{ error }} <button type="button" :disabled="busy" @click="load()">{{ t('library', 'Refresh jobs') }}</button></p>
-    <section v-if="job"><h3>{{ job.name }} · {{ states[job.status] }}</h3><p v-if="job.review.ocr">{{ t('library', 'PDF OCR') }}</p><p v-else>{{ t('library', 'Changed archive entry') }}: {{ job.review.entry }}</p><dl><template v-for="(values, field) in job.review.after" :key="field"><dt>{{ labels[field] || classLabels[field] || field }}</dt><dd>{{ job.review.before[field].join('; ') || '—' }} → {{ values.join('; ') || '—' }}</dd></template></dl><p v-if="job.review.modified && job.review.entry !== 'Document XMP'">{{ t('library', 'The EPUB modification timestamp is updated too.') }}</p><button v-if="job.status === 'preview'" type="button" :disabled="busy || disabled || job.confirmUntil * 1000 < Date.now()" @click="action(job, 'apply')">{{ t('library', 'Write to EPUB') }}</button></section>
+    <section v-if="job"><h3>{{ job.name }} · {{ states[job.status] }}</h3><p v-if="job.review.ocr">{{ t('library', 'PDF OCR') }} · {{ t('library', 'Original PDF') }} → {{ t('library', 'Reviewed searchable PDF') }}</p><p v-else-if="job.format === 'pdf' || /\.pdf$/i.test(job.name) || job.review.entry === 'Document XMP'">{{ t('library', 'PDF metadata') }}</p><p v-else>{{ t('library', 'Changed archive entry') }}: {{ job.review.entry }}</p><dl><template v-for="(values, field) in job.review.after" :key="field"><dt>{{ labels[field] || classLabels[field] || field }}</dt><dd>{{ job.review.before[field].join('; ') || '—' }} → {{ values.join('; ') || '—' }}</dd></template></dl><p v-if="job.review.modified && job.review.entry !== 'Document XMP'">{{ t('library', 'The EPUB modification timestamp is updated too.') }}</p><button v-if="job.status === 'preview'" type="button" :disabled="busy || disabled || job.confirmUntil * 1000 < Date.now()" @click="action(job, 'apply')">{{ writeLabel(job) }}</button></section>
     <h3 v-if="!accountHistory">{{ t('library', 'Retained write-back jobs') }}</h3>
     <p v-if="!accountHistory"><a :href="historyUrl">{{ t('library', 'Recent file syncs') }}</a></p>
     <p v-if="!jobs.length && !busy && !error">{{ accountHistory ? t('library', 'No retained originals.') : t('library', 'No retained backups for this book.') }}</p>

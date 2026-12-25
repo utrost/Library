@@ -5,7 +5,7 @@ use OCP\{IConfig,IDBConnection,IURLGenerator};
 final class HomeDashboardService {
     private const BOOKS_PER_SHELF = 20;
     private const WIDGETS=['recent','upNext','changed','finished','rediscover','health'];
-    public function __construct(private ItemService $items,private PersonalListService $lists,private LibraryHealthService $health,private IConfig $config,private IDBConnection $db,private IURLGenerator $urls,private HomeHealthSnapshot $summary) {}
+    public function __construct(private ItemService $items,private PersonalListService $lists,private LibraryHealthService $health,private IConfig $config,private IDBConnection $db,private IURLGenerator $urls,private HomeHealthSnapshot $summary, private CatalogueQueryService $catalogue) {}
     public function rememberInbox(string $uid, int $before, string $filter, string $day, int $rootId): void {
         // Only validated queue coordinates are stored, never selected titles or request URLs.
         $this->config->setUserValue($uid, 'library', 'incoming_checkpoint', json_encode([
@@ -26,7 +26,7 @@ final class HomeDashboardService {
     }
     public function upNext(string $uid,int $limit=8): array {
         $limit=max(1,min(12,$limit));$prefs=$this->preferences($uid);
-        if ($prefs['listId']===0) return $this->items->queryCatalogue($uid,['workflowStatus'=>'to-read','sort'=>'title'],['page'=>1,'limit'=>$limit,'deferTotal'=>true],false)['items'];
+        if ($prefs['listId']===0) return $this->catalogue->queryCatalogue($uid,['workflowStatus'=>'to-read','sort'=>'title'],['page'=>1,'limit'=>$limit,'deferTotal'=>true],false)['items'];
         $r=$this->db->executeQuery('SELECT i.id FROM *PREFIX*library_list_entries e INNER JOIN *PREFIX*library_lists l ON l.id=e.list_id INNER JOIN *PREFIX*library_items i ON i.id=e.item_id AND i.user_id=l.user_id INNER JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id AND f.file_id=e.file_id WHERE l.user_id=? AND l.id=? AND i.marked_for_deletion_at IS NULL ORDER BY e.position,e.id LIMIT '.$limit,[$uid,$prefs['listId']]);$ids=array_column($r->fetchAll(),'id');$r->closeCursor();
         return array_values(array_filter(array_map(fn($id)=>$this->items->findItem($uid,(int)$id),$ids)));
     }
@@ -45,7 +45,7 @@ final class HomeDashboardService {
                 $r=$this->db->executeQuery('SELECT id AS item_id FROM *PREFIX*library_items WHERE user_id=? AND id>=? AND marked_for_deletion_at IS NULL ORDER BY id LIMIT '.self::BOOKS_PER_SHELF,[$uid,$pivot]);$ids=array_column($r->fetchAll(),'item_id');$r->closeCursor();
                 if (count($ids)<self::BOOKS_PER_SHELF) { $r=$this->db->executeQuery('SELECT id AS item_id FROM *PREFIX*library_items WHERE user_id=? AND id<? AND marked_for_deletion_at IS NULL ORDER BY id LIMIT '.(self::BOOKS_PER_SHELF-count($ids)),[$uid,$pivot]);$ids=array_merge($ids,array_column($r->fetchAll(),'item_id'));$r->closeCursor(); }
             } else {
-                $page=$this->items->queryCatalogue($uid,['workflowStatus'=>$key==='finished' ? 'finished' : 'to-read','sort'=>'title'],['page'=>1,'limit'=>self::BOOKS_PER_SHELF,'deferTotal'=>true],false);$ids=array_column($page['items'],'id');
+                $page=$this->catalogue->queryCatalogue($uid,['workflowStatus'=>$key==='finished' ? 'finished' : 'to-read','sort'=>'title'],['page'=>1,'limit'=>self::BOOKS_PER_SHELF,'deferTotal'=>true],false);$ids=array_column($page['items'],'id');
             }
             $rowIds[$key]=array_map('intval',$ids);
         }

@@ -21,7 +21,7 @@ def test_filter_result_metadata_reset_route_uses_current_catalogue_filters():
     assert "public function bulkResetFieldsToScannerCandidates(string $userId, mixed $itemIds): array" in service
 
 
-def test_vue_and_fallback_expose_metadata_reset_batch_action_separate_from_tagging():
+def test_vue_and_fallback_expose_metadata_reset_batch_action_separate_from_tagging(catalogue_ui):
     app = (ROOT / "src" / "App.vue").read_text()
     page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
     smoke = (ROOT / "scripts" / "smoke-browser-page.mjs").read_text()
@@ -29,10 +29,10 @@ def test_vue_and_fallback_expose_metadata_reset_batch_action_separate_from_taggi
     assert "batchMetadataResetUrl" in page
     assert "library.item.batchresetfilteredfields" in page
 
-    for source in (app,):
+    for source in (app + catalogue_ui["reset"],):
         assert "batchMetadataResetUrl" in source
         assert "library-batch-metadata-reset-form" in source
-        assert "Batch actions for selected publications" in source
+        assert "Batch actions for selected publications" in catalogue_ui["covers"]
         assert "scannerConflicts" in source
         assert "Reset filtered metadata" in source or "Reset metadata" in source
         assert "name=\"scannerConflicts\" value=\"1\"" in source or "name = 'scannerConflicts'" in source

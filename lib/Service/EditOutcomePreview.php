@@ -9,6 +9,14 @@ use OCA\Library\WriteBack\EpubMetadataWriter;
 final class EditOutcomePreview {
     public function __construct(private IDBConnection $db,private ItemService $items) {}
 
+    public function assertCurrent(string $uid, int $item, mixed $stamp): void {
+        if ($stamp === null) return;
+        $live = (array)$this->forSelection($uid, [$item])['stamps'];
+        if (!is_string($stamp) || ($live[$item] ?? null) !== $stamp) {
+            throw new \OCA\Library\Exception\MetadataConflictException('metadata_changed');
+        }
+    }
+
     public function forSelection(string $uid,array $ids): array {
         if (!array_is_list($ids) || count($ids)>5000) throw new \InvalidArgumentException();
         foreach ($ids as $id) if (!is_int($id) || $id<1) throw new \InvalidArgumentException();

@@ -376,9 +376,8 @@ check(\OCA\Library\Exception\MetadataProviderRetryException::fromHeader('9999999
 $keyBucket = 'g'.substr(hash('sha256',$googleKey),0,15);
 $db->executeStatement('DELETE FROM *PREFIX*library_lookup_quota WHERE provider=?',[$keyBucket]);
 $db->executeStatement('INSERT INTO *PREFIX*library_lookup_quota (provider,next_at_ms) VALUES (?,?)',[$keyBucket,(int)(microtime(true)*1000)+120000]);
-$reserve=new ReflectionMethod($google,'reserveRequestSlot');
 $started=microtime(true);
-rejects(\OCA\Library\Exception\MetadataProviderRetryException::class,fn()=>$reserve->invoke($google,$keyBucket));
+rejects(\OCA\Library\Exception\MetadataProviderRetryException::class,fn()=>\OCA\Library\Service\ProviderQuota::reserve($db,$keyBucket));
 check(microtime(true)-$started<0.5,'provider cooldown acknowledges without blocking wait');
 $db->executeStatement('DELETE FROM *PREFIX*library_lookup_quota WHERE provider=?',[$keyBucket]);
 
@@ -558,10 +557,22 @@ $receiptId = $prepared['lookup']['jobId'];
 $approval = $prepared['lookup'] + ['fields' => ['publisher']];
 $revision = $items->findItem($uid, $receiptBook)['metadataRevision'];
 $draft = ['publisher' => 'Fixture Press'];
-$saved = $service->saveEditor($uid, $receiptBook, $approval, $draft, $revision, null, null, true, $syncStatus);
+$editor = new \OCA\Library\Service\LookupEditorSave(
+    uid:$uid, itemId:$receiptBook, approval:$approval, draft:$draft, revision:$revision,
+    links:null, reviewRevision:null, writeEligible:true, catalogueOnly:false, destination:'file',
+    outcomeStamp:((array)\OCP\Server::get(\OCA\Library\Service\EditOutcomePreview::class)->forSelection($uid,[$receiptBook])['stamps'])[$receiptBook],
+);
+$offers = 0;
+$offer = function ($before, $after, $run) use (&$offers, $receiptBook) {
+    $offers++;
+    return ['item'=>$receiptBook, 'run'=>$run];
+};
+$result = $service->saveReviewedEditor($editor, $offer);
+$saved = $result['reviewRevision'];
 check($service->get($uid, $receiptId)['status'] === 'archived', 'a successful editor save archives its receipt');
-check($saved !== null && $service->saveEditor($uid, $receiptBook, $approval, $draft, $revision, null, null, true, $retryStatus) === $saved
-    && $syncStatus === $retryStatus, 'a retried editor save returns the original revision and file-sync status after archiving');
+check($saved !== null && $service->saveReviewedEditor($editor, $offer) === $result && $offers === 1,
+    'an identical editor retry returns the saved revision, file outcome and original offer exactly once');
+check($items->findItem($uid,$receiptBook)['publisher'] === $draft['publisher'], 'reviewed field saved to the catalogue');
 
 $receiptPayload = $db->executeQuery('SELECT payload FROM *PREFIX*library_lookup_jobs WHERE user_id=? AND id=?', [$uid,$receiptId])->fetchOne();
 $seededRuns = [];

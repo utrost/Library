@@ -20,7 +20,7 @@ def test_workflow_status_has_schema_route_and_scoped_service_boundary():
     assert "returnTo" in workflow_method
 
 
-def test_workflow_status_is_visible_editable_and_filterable_without_overloading_scan_status():
+def test_workflow_status_is_visible_editable_and_filterable_without_overloading_scan_status(catalogue_navigation):
     page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
     service = (ROOT / "lib" / "Service" / "ItemService.php").read_text() + (ROOT / "lib/Service/CorrectedMetadataImport.php").read_text()
     detail = (ROOT / "templates" / "item-detail.php").read_text()
@@ -32,9 +32,9 @@ def test_workflow_status_is_visible_editable_and_filterable_without_overloading_
     assert "'workflowStatus' => 'library.item.workflowStatus'" in (ROOT / "lib" / "Controller" / "ItemPageController.php").read_text()
     assert "'status' => ReviewQueryPolicy::normalizeStatus($request->getParam('status', ''), $invalidReviewKeys)" in (ROOT / "lib/Http/CatalogueFilterRequest.php").read_text()
     assert "'workflowStatus' => trim((string)$request->getParam('workflowStatus', ''))" in (ROOT / "lib/Http/CatalogueFilterRequest.php").read_text()
-    pagination_method = page.split("private function paginationUrl", 1)[1]
+    pagination_method = catalogue_navigation["next"]
     for param in ["workflowStatus", "starred", "needsMetadata", "coverReview", "noCreator", "noPublication", "weakMetadata", "unreviewedImports", "sort"]:
-        assert f"'{param}'" in pagination_method
+        assert param in pagination_method
     assert "i.workflow_status" in service
     assert "Workflow status" in detail
     assert 'name="workflowStatus"' in detail

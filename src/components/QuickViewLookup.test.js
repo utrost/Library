@@ -24,7 +24,7 @@ it('offers a separate refile after a successful author save in Quick View', asyn
   const body = fetch.mock.calls.find(([url]) => url === '/save')[1].body
   expect(body.get('fileChangeApproval')).toBeNull()
   expect(body.get('offerRefile')).toBe('1')
-  expect(body.get('queueFileSync')).toBe('0')
+  expect(body.get('saveDestination')).toBe('catalogue')
   expect(JSON.parse(body.get('editorLinks')).authors).toEqual([4])
   expect(wrapper.text()).toContain('Book details saved')
   expect(wrapper.getComponent({ name: 'InlineFileChange' }).props('offer')).toEqual(offer)

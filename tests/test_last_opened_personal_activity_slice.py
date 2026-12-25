@@ -40,7 +40,7 @@ def test_read_links_route_through_library_but_files_and_download_do_not_mark_ope
     assert "markOpened" not in detail_controller
 
 
-def test_catalogue_supports_recently_opened_sort_and_filter_preservation():
+def test_catalogue_supports_recently_opened_sort_and_filter_preservation(catalogue_navigation):
     page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
     item_controller = (ROOT / "lib" / "Controller" / "ItemController.php").read_text()
     tag_controller = (ROOT / "lib" / "Controller" / "TagController.php").read_text()
@@ -50,10 +50,10 @@ def test_catalogue_supports_recently_opened_sort_and_filter_preservation():
     package = (ROOT / "package.json").read_text()
     smoke = (ROOT / "scripts" / "smoke-last-opened.mjs").read_text()
 
-    assert "lastOpened" in page
-    pagination_method = page.split("private function paginationUrl", 1)[1]
+    assert catalogue_navigation["next"]["sort"] == "lastOpened"
+    pagination_method = catalogue_navigation["next"]
     for param in ["recentlyOpened", "starred", "needsMetadata", "coverReview", "noCreator", "noPublication", "weakMetadata", "unreviewedImports", "sort"]:
-        assert param in pagination_method or param in page
+        assert param in pagination_method
     for controller in [item_controller, tag_controller, cover_controller]:
         assert "'recentlyOpened'" in (ROOT / "lib/Http/CatalogueFilterRequest.php").read_text()
     assert "lastOpened" in service

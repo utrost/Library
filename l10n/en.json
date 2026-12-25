@@ -3388,7 +3388,22 @@
         "Apply filters": "Apply filters",
         "Other": "Other",
         "Journal": "Journal",
-        "New export": "New export"
+        "New export": "New export",
+        "Apply reviewed PDF OCR": "Apply reviewed PDF OCR",
+        "Apply reviewed PDF OCR to {file}?": "Apply reviewed PDF OCR to {file}?",
+        "Check the naming rule and try again.": "Check the naming rule and try again.",
+        "Choose a filter, filename or checked books first": "Choose a filter, filename or checked books first",
+        "Choose books from your own library.": "Choose books from your own library.",
+        "Choose the books again.": "Choose the books again.",
+        "Finish this naming run first.": "Finish this naming run first.",
+        "Future rules require a search selection": "Future rules require a search selection",
+        "No matching books": "No matching books",
+        "PDF metadata": "PDF metadata",
+        "Refresh the suggested naming rules.": "Refresh the suggested naming rules.",
+        "This run has already changed. Refresh the preview.": "This run has already changed. Refresh the preview.",
+        "Write to PDF": "Write to PDF",
+        "Original PDF": "Original PDF",
+        "Reviewed searchable PDF": "Reviewed searchable PDF"
     },
     "pluralForm": "nplurals=2; plural=(n != 1);"
 }

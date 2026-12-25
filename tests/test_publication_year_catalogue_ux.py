@@ -3,13 +3,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_page_controller_accepts_year_filter_and_provides_year_facets():
+def test_page_controller_accepts_year_filter_and_provides_year_facets(catalogue_navigation):
     page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
 
     assert "'year' => trim((string)$request->getParam('year', ''))" in (ROOT / "lib/Http/CatalogueFilterRequest.php").read_text()
     assert "'publicationYears' => $catalogue['facets']['publicationYears']" in page
     assert "'publicationYears' => []" in page
-    assert "year:string" in page
+    assert catalogue_navigation["next"]["year"] == "2000"
 
 
 def test_item_service_filters_and_facets_by_publication_year_prefix():

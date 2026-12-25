@@ -1,0 +1,10 @@
+{
+  "title": "title",
+  "publisher": "publisher",
+  "isbn": "identifiers",
+  "ggkey": "identifiers",
+  "language": "language",
+  "publicationDate": "publicationDate",
+  "subjects": "subjects",
+  "classifications": "classifications"
+}

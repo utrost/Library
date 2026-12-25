@@ -32,9 +32,10 @@ it('keeps unspecified fields omitted and sends cleared fields and ordered relati
 it.each(['catalogue', 'providerFile', 'fileSync', 'review'])('keeps the %s request distinct', intent => {
   const approval = intent === 'fileSync' ? null : { jobId: 'staged', fields: ['publisher'] }
   const body = metadataSaveBody({ requestToken: 'token', item, draft: previous, original: previous, approval, intent })
-  expect(body.get('queueFileSync')).toBe(intent === 'fileSync' ? '1' : null)
+  expect(body.get('saveDestination')).toBe('inherit')
+  expect(body.has('queueFileSync')).toBe(false)
   expect(body.get('reviewRevision')).toBe(intent === 'review' ? item.reviewRevision : null)
-  if (approval) expect(JSON.parse(body.get('lookupApproval'))).toEqual({ ...approval, writeFile: intent === 'providerFile' })
+  if (approval) expect(JSON.parse(body.get('lookupApproval'))).toEqual(approval)
   else expect(body.has('lookupApproval')).toBe(false)
 })
 
@@ -55,6 +56,6 @@ it('tracks dirty edits and staged approvals against the saved snapshot', () => {
 
 it.each([true, false])('uses the operation file-write choice (%s) independently of the preference', writeFiles => {
   const body = metadataSaveBody({requestToken:'token', item, draft:previous, original:previous, intent:'catalogue', writeFiles})
-  expect(body.get('queueFileSync')).toBe(writeFiles ? '1' : '0')
+  expect(body.get('saveDestination')).toBe(writeFiles ? 'file' : 'catalogue')
   expect(body.has('useFileSyncPreference')).toBe(false)
 })
