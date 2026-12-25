@@ -10,6 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from write_pdf import DC, RDF, SORTER, SHAPES, child, elements, find_property, packet, text, update
+from document import CALIBRE, CALIBRE_SERIES_INDEX, qualified_series_resource
 from pypdf import PdfReader
 from pypdf.generic import (DecodedStreamObject, DictionaryObject, IndirectObject, NameObject,
                            NumberObject, TextStringObject)
@@ -18,7 +19,6 @@ LIMIT = 2 << 30
 GROWTH = 8 << 20
 PRISM = "http://prismstandard.org/namespaces/basic/2.0/"
 LIBRARY = "https://github.com/utrost/Library/ns/metadata/1/"
-CALIBRE = "http://calibre-ebook.com/xmp-namespace"
 EXTRA = {"series": (CALIBRE,"calibre:series"), "subtitle": (LIBRARY,"library:subtitle"), "publication": (PRISM,"prism:publicationName"), "printedIssue": (PRISM,"prism:number"),
          "coverDateEnd": (LIBRARY,"library:coverDateEnd"), "coverDateLabel": (LIBRARY,"library:coverDateLabel"),
          "seriesNumber": (LIBRARY,"library:collectionPosition")}
@@ -167,22 +167,42 @@ def review(path, fields, inspect=False, subject_delta=None, subject_policy=None)
             if key not in fields:
                 continue
             node = find_property(descriptions,ns,name.split(":")[1])
+            parent = descriptions[0]
             if key == "seriesNumber":
                 calibre = find_property(descriptions, CALIBRE, "series_index")
                 if calibre is not None:
                     if node is not None:
                         raise ValueError("complex_metadata")
                     ns, name, node = CALIBRE, "calibre:series_index", calibre
+                resources = [
+                    resource for desc in descriptions for prop in elements(desc, CALIBRE, "series")
+                    if (resource := qualified_series_resource(prop)) is not None
+                ]
+                if len(resources) > 1:
+                    raise ValueError("complex_metadata")
+                if resources:
+                    qualified = find_property(resources, CALIBRE_SERIES_INDEX, "series_index")
+                    if qualified is not None and node is not None:
+                        raise ValueError("complex_metadata")
+                    if node is None:
+                        parent = resources[0]
+                        ns, name, node = CALIBRE_SERIES_INDEX, "si:series_index", qualified
             if node is not None and elements(node):
                 raise ValueError("complex_metadata")
             before[key] = [text(node)] if node is not None else []
             after[key] = fields[key]
             if before[key] == fields[key]:
                 continue
+            if ns == CALIBRE_SERIES_INDEX and node is not None and fields[key]:
+                for child_node in list(node.childNodes):
+                    if child_node.nodeType in (child_node.TEXT_NODE, child_node.CDATA_SECTION_NODE):
+                        node.removeChild(child_node)
+                node.appendChild(doc.createTextNode(fields[key][0]))
+                continue
             if node is not None:
                 node.parentNode.removeChild(node)
             if fields[key]:
-                child(descriptions[0],ns,name).appendChild(doc.createTextNode(fields[key][0]))
+                child(parent,ns,name).appendChild(doc.createTextNode(fields[key][0]))
         if before != after and size > LIMIT:
             raise ValueError("file_limit")
         if not inspect and before != after:
