@@ -10,6 +10,7 @@ if command -v php >/dev/null 2>&1; then
     php "$repo_dir/tests/php/inference_folder_rules_test.php"
     php "$repo_dir/tests/php/guided_rule_validator_test.php"
     php "$repo_dir/tests/php/catalogue_batch_controller_boundary_test.php"
+    php "$repo_dir/tests/php/provider_quota_test.php"
     php "$repo_dir/tests/batch_apply_explicit_item_ids.php"
     php "$repo_dir/tests/php/metadata_status_test.php"
     php "$repo_dir/tests/php/publication_date_test.php"
@@ -49,6 +50,7 @@ if command -v docker >/dev/null 2>&1 && docker image inspect php:8.3-cli >/dev/n
     docker run --rm -v "$repo_dir:/app:ro" -w /app php:8.3-cli php tests/php/inference_folder_rules_test.php
     docker run --rm -v "$repo_dir:/app:ro" -w /app php:8.3-cli php tests/php/guided_rule_validator_test.php
     docker run --rm -v "$repo_dir:/app:ro" -w /app php:8.3-cli php tests/php/catalogue_batch_controller_boundary_test.php
+    docker run --rm -v "$repo_dir:/app:ro" -w /app php:8.3-cli php tests/php/provider_quota_test.php
     docker run --rm -v "$repo_dir:/app:ro" -w /app php:8.3-cli php tests/batch_apply_explicit_item_ids.php
     docker run --rm -v "$repo_dir:/app:ro" -w /app php:8.3-cli php tests/php/metadata_status_test.php
     docker run --rm -v "$repo_dir:/app:ro" -w /app php:8.3-cli php tests/php/duplicate_matcher_test.php

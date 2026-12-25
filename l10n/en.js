@@ -1,6 +1,7 @@
 OC.L10N.register(
     "library",
     {
+        "Worker time in seconds": "Worker time in seconds",
         "Check the filter values.": "Check the filter values.",
         "Could not update the catalogue. Try again.": "Could not update the catalogue. Try again.",
         "Could not load this review queue. Try again.": "Could not load this review queue. Try again.",

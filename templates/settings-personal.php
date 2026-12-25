@@ -169,7 +169,7 @@ $scanStates = [
                     <dd data-library-scan-scope><?php p((string)($latestScanJob['scopeLabel'] ?? $latestScanJob['scopeType'] ?? 'all')); ?></dd>
                     <dt data-library-field="rootsTotal"><?php p($l->t('Shelves total')); ?></dt>
                     <dd data-library-scan-roots-total><?php p((string)$latestScanJob['rootsTotal']); ?></dd>
-                    <dt data-library-field="durationSeconds"><?php p($l->t('Duration in seconds')); ?></dt>
+                    <dt data-library-field="durationSeconds"><?php p($l->t('Worker time in seconds')); ?></dt>
                     <dd data-library-scan-duration-seconds><?php p((string)$latestScanJob['durationSeconds']); ?></dd>
                     <dt><?php p($l->t('Queued for')); ?></dt>
                     <dd><span data-library-scan-queued-seconds><?php p((string)($latestScanJob['queuedSeconds'] ?? 0)); ?></span> <?php p($l->t('seconds')); ?></dd>
