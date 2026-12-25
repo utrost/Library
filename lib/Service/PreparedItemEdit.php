@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace OCA\Library\Service;
 
+use OCA\Library\Metadata\MagazineIssue;
+
 /** Complete a partial edit against the locked item and identify explicitly changed fields. */
 final class PreparedItemEdit {
     private function __construct(
@@ -25,7 +27,7 @@ final class PreparedItemEdit {
                 ? ($existing['authors'] ?? []) : AuthorNames::fromText($metadata['creators'] ?? null, true));
         $metadata['authors'] = $authors;
         if ($explicitAuthors && ($authors !== ($existing['authors'] ?? []) || (string)($metadata['creators'] ?? '') !== ($existing['creators'] ?? ''))) $metadata['creators'] = implode('; ', $authors);
-        self::validateCoverRange($metadata);
+        MagazineIssue::validateCoverRange($metadata);
         $publicationType = ItemMetadata::normalizePublicationType((string)($metadata['publicationType'] ?? 'other'));
         $title = trim((string)($metadata['title'] ?? '')) ?: 'Untitled publication';
         $changedFields = [];
@@ -39,13 +41,5 @@ final class PreparedItemEdit {
             if ($nextValue !== trim((string)($existing[$field] ?? '')) || ($field === 'creators' && $authors !== ($existing['authors'] ?? []))) $changedFields[] = $field;
         }
         return new self($metadata, $publicationType, $title, $changedFields);
-    }
-
-    private static function validateCoverRange(array $metadata): void {
-        $start = (string)($metadata['publicationDate'] ?? '');
-        $end = (string)($metadata['coverDateEnd'] ?? '');
-        if ($end !== '' && (!\OCA\Library\Metadata\MagazineIssue::validDate($end) || $start === '' || $end < $start)) {
-            throw new \InvalidArgumentException('Invalid cover date range');
-        }
     }
 }

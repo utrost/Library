@@ -34,7 +34,7 @@ trait CorrectedMetadataImport {
         if (!$current) return ['status'=>'missing', 'changedFields'=>[]];
         try {
             $patch = CorrectedImportPlan::patch($current, $this->validateEditableMetadata($entry));
-            $this->validateCoverRange(array_replace($current, $patch));
+            \OCA\Library\Metadata\MagazineIssue::validateCoverRange(array_replace($current, $patch));
         } catch (\InvalidArgumentException $e) {
             return ['status'=>'invalid', 'itemId'=>$row['itemId'], 'cachedPath'=>$row['cachedPath'], 'changedFields'=>[], 'validationError'=>$e->getMessage()];
         }
