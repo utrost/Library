@@ -269,10 +269,12 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                 <?php
                 $layoutAvailable = ($rule || $policy['sync_layout'] !== 'keep') && $writable
                     && ($book['status'] !== 'attention' || $book['custom'] || in_array($book['error'], ['filing_blocked','possible_relink'], true));
-                if ($book['error'] || $layoutAvailable): ?>
+                $canRetry = $book['error'] || array_intersect(array_column($book['fields'], 'state'),
+                    ['sidecar_disagrees','source_values_disagree','pdf_sources_disagree','read_only','complex_metadata','unrepresentable_field','protected_pdf','metadata_roundtrip_failed']);
+                if ($canRetry || $layoutAvailable): ?>
                     <form method="post" action="<?php p($_['action']); ?>">
                         <?php $hidden('resolve', (int)$book['item_id']); ?>
-                        <?php if ($book['error']): ?><button name="choice" value="retry"><?php p($l->t('Retry')); ?></button><?php endif; ?>
+                        <?php if ($canRetry): ?><button name="choice" value="retry"><?php p($l->t('Retry')); ?></button><?php endif; ?>
                         <?php if ($layoutAvailable): ?><button name="choice" value="layout"><?php p($l->t('Use shelf layout')); ?></button><?php endif; ?>
                     </form>
                 <?php endif; ?>

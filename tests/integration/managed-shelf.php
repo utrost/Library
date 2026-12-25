@@ -224,6 +224,7 @@ if (($argv[1] ?? '') === 'review-formatting') {
     $html=$page->render();
     $html=substr($html, strpos($html, '<article class="library-shelf-sync-book"'));
     check(str_contains($html,'The file format cannot store this catalogue value exactly.') && str_contains($html,'Keep both values')
+        && str_contains($html,'value="retry"') && isset($page->getParams()['catalogue'])
         && !str_contains($html,'value="catalogue"') && !str_contains($html,'value="layout"'), 'failed write shows usable choices without an unrelated move action');
     $output = new \OC\Migration\SimpleOutput(Server::get(\Psr\Log\LoggerInterface::class),'library');
     (new \OCA\Library\Migration\Version000605Date20261225203000($db))->postSchemaChange($output,fn()=>null,[]);
