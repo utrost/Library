@@ -29,6 +29,23 @@ final class MetadataValueMappingService {
         $field = $this->field($field);
         return $this->rows('SELECT source_key,source_value,target_value FROM *PREFIX*library_value_mappings WHERE user_id=? AND field_type=? ORDER BY source_value LIMIT 201', [$uid, $field]);
     }
+    /** Complete subject vocabulary for catalogue membership, independent of settings pagination. */
+    public function subjectAliases(string $uid): array {
+        $result = $this->db->executeQuery(
+            'SELECT source_value,target_value FROM *PREFIX*library_value_mappings WHERE user_id=? AND field_type=? ORDER BY source_value',
+            [$uid, 'subject'],
+        );
+        try {
+            $aliases = [];
+            while ($row = $result->fetch()) {
+                $aliases[mb_strtolower($row['source_value'])] = $row['target_value'];
+            }
+            return $aliases;
+        } finally {
+            $result->closeCursor();
+        }
+    }
+
     /** Actual books that would be grouped; no write is performed. */
     public function preview(string $uid, string $field, string $source, string $target): array {
         $field = $this->field($field);

@@ -95,6 +95,12 @@ for ($i = 1; $i <= 500; ++$i) {
         [$owner, 'subject', hash('sha256', 'metadata-value-v1:subject:'.$label), $label, $preferred, time()]);
 }
 $mappings->save($owner, 'subject', 'History', $preferred);
+$topics = Server::get(\OCA\Library\Service\SubjectTopics::class);
+$topics->invalidate($owner);
+foreach ([['subject' => $preferred], filters('all', rule('subject', 'exact', $preferred))] as $criteria) {
+    $members = sortedIds($catalogue->queryCatalogue($owner, $criteria, ['limit' => 10], false)['items']);
+    check(in_array($orbit, $members, true), 'Browse and saved rules must include the last subject alias');
+}
 $jobs = Server::get(\OCA\Library\Service\CurationJobService::class);
 $job = $jobs->create($owner, [$orbit], ['field'=>'subjects', 'mode'=>'add', 'value'=>[$preferred]], bin2hex(random_bytes(16)));
 for ($i = 0; $i < 20 && $job['status'] === 'preparing'; ++$i) {
@@ -103,6 +109,7 @@ for ($i = 0; $i < 20 && $job['status'] === 'preparing'; ++$i) {
 }
 check(($job['rows'][0]['status'] ?? '') === 'unchanged', 'Bulk add proposed a duplicate canonical subject');
 $db->executeStatement('DELETE FROM *PREFIX*library_value_mappings WHERE user_id=? AND field_type=? AND target_value=?', [$owner, 'subject', $preferred]);
+$topics->invalidate($owner);
 foreach (['de'=>['Crossover'], 'en'=>['Crossover'], 'de-AT'=>['Orbit'], 'zh-Hant'=>['Orbit'], 'zh'=>[]] as $code=>$expected) {
     $direct = ['language'=>$code, 'sort'=>'title'];
     $group = filters('all', rule('language','exact',$code)) + ['sort'=>'title'];
