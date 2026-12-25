@@ -1,5 +1,6 @@
 {
     "translations": {
+        "Actions for {name}": "Aktionen für {name}",
         "All file syncs": "Alle Dateisynchronisierungen",
         "Restore original files": "Originaldateien wiederherstellen",
         "Retry approved changes": "Genehmigte Änderungen erneut versuchen",
