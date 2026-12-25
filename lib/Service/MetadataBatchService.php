@@ -2,6 +2,8 @@
 declare(strict_types=1);
 namespace OCA\Library\Service;
 
+use OCA\Library\WriteBack\ProviderPatch;
+
 use OCA\Library\Exception\UndoConflict;
 use OCP\IDBConnection;
 use OCP\IConfig;
@@ -10,6 +12,7 @@ use OCA\Library\Exception\MetadataConflictException;
 
 /** Provider I/O happens outside transactions. Every review/apply transition locks its run. */
 final class MetadataBatchService {
+
     public const FIELDS = ['title','subtitle','publisher','publicationDate','description','subjects','classifications','language','isbn','ggkey','cover'];
     private const PROVIDER_FIELDS = [
         'openlibrary' => ['title','subtitle','publisher','publicationDate','description','subjects','language','isbn','cover'],
@@ -519,7 +522,7 @@ final class MetadataBatchService {
                     if (($row['pendingApproval']['approvalGroup'] ?? null)===$group) { ++$queued; continue; }
                     if ($row['status']!=='ready' || !$row['selected'] || $version!==(int)($row['reviewVersion'] ?? 0)) { ++$skipped; continue; }
                     $row['pendingApproval']=['inheritShelf'=>$inheritShelf,'approvalGroup'=>$group,'writeFile'=>$writeFiles && !empty($row['fileEligible']) &&
-                        (bool)array_intersect($row['selected'],['title','publisher','isbn','ggkey','language','publicationDate','subjects','classifications'])];
+                        (bool)array_intersect($row['selected'],array_keys(ProviderPatch::fields()))];
                     $row['status']='queued'; $row['retryAt']=0; $row['attempts']=0;
                     unset($row['applyError']);
                     ++$queued;
@@ -592,7 +595,7 @@ final class MetadataBatchService {
             if ($selection!==null && !array_key_exists($row['id'],$versions)) continue;
             if ($selection!==null && $versions[$row['id']]!==(int)($row['reviewVersion'] ?? 0)) { $outcomes[]=['id'=>$row['id'],'status'=>'conflict']; continue; }
             if ($row['status']!=='ready' || !$row['selected']) continue;
-            try { $this->review($uid,$id,$row['id'],'apply',['reviewVersion'=>(int)($row['reviewVersion'] ?? 0),'approvalGroup'=>$approvalGroup,'inheritShelf'=>$inheritShelf,'writeFile'=>$writeFiles && !empty($row['fileEligible']) && (bool)array_intersect($row['selected'],['title','publisher','isbn','ggkey','language','publicationDate','subjects','classifications'])]); $outcomes[]=['id'=>$row['id'],'status'=>'applied']; }
+            try { $this->review($uid,$id,$row['id'],'apply',['reviewVersion'=>(int)($row['reviewVersion'] ?? 0),'approvalGroup'=>$approvalGroup,'inheritShelf'=>$inheritShelf,'writeFile'=>$writeFiles && !empty($row['fileEligible']) && (bool)array_intersect($row['selected'],array_keys(ProviderPatch::fields()))]); $outcomes[]=['id'=>$row['id'],'status'=>'applied']; }
             catch (MetadataConflictException|\OutOfBoundsException|\DomainException $e) { $outcomes[]=['id'=>$row['id'],'status'=>'conflict']; }
             catch (\Throwable) { $outcomes[]=['id'=>$row['id'],'status'=>'failed']; }
         }
@@ -672,20 +675,45 @@ final class MetadataBatchService {
 
     /** One editor Save, one transaction. Modified staged values become manual edits. */
     public function saveEditor(string $uid,int $itemId,array $approval,array $draft,string $revision,?array $links, ?string $reviewRevision = null, bool $usePreference = false, ?string &$fileSyncStatus = null, ?string &$syncRun = null, bool $catalogueOnly = false, ?callable $afterSave = null): ?string {
+        $result = $this->saveReviewedEditor(new LookupEditorSave($uid,$itemId,$approval,$draft,$revision,$links,$reviewRevision,$usePreference,$catalogueOnly), $afterSave);
+        $fileSyncStatus = $result['fileSyncStatus'];
+        $syncRun = $result['fileSyncRun'];
+        return $result['reviewRevision'];
+    }
+
+    public function saveReviewedEditor(LookupEditorSave $editor, ?callable $afterSave = null): array {
         $this->expire();
-        return $this->transaction(function() use($uid,$itemId,$approval,$draft,$revision,$links,$reviewRevision,$usePreference,&$fileSyncStatus,&$syncRun,$catalogueOnly,$afterSave) {
+        return $this->transaction(function() use ($editor, $afterSave) {
+            $uid = $editor->uid;
+            $itemId = $editor->itemId;
+            $approval = $editor->approval;
+            $draft = $editor->draft;
+            $revision = $editor->revision;
+            $reviewRevision = $editor->reviewRevision;
+            $links = $editor->links;
+            $fileSyncStatus = null;
             if (!is_string($approval['jobId'] ?? null) || !is_int($approval['reviewVersion'] ?? null) || !is_array($approval['fields'] ?? null) || !array_is_list($approval['fields']) || count($approval['fields'])>20) throw new \InvalidArgumentException('lookup_approval');
             $job=$this->read($uid,$approval['jobId'],true);
             if (($job['payload']['mode'] ?? '')!=='editor' || count($job['payload']['rows'])!==1 || $job['payload']['rows'][0]['id']!==$itemId) throw new \OutOfBoundsException('not_found');
             $row=&$job['payload']['rows'][0];
-            $hash=hash('sha256',json_encode([$approval,$draft,$revision,$links],JSON_THROW_ON_ERROR));
+            $identity = [$approval,$draft,$revision,$links];
+            if ($editor->destination !== null) $identity[] = $editor->destination;
+            if ($editor->outcomeStamp !== null && $editor->destination !== null) $identity[] = $editor->outcomeStamp;
+            $hash=hash('sha256',json_encode($identity,JSON_THROW_ON_ERROR));
             if ($row['status']==='applied' && hash_equals($row['editorHash'] ?? '',$hash)) {
                 $syncRun = $row['syncRun'] ?? $row['receipt']['syncRun'] ?? null;
                 $fileSyncStatus = $row['editorFileSyncStatus'] ?? null;
-                return $row['editorReviewRevision'] ?? null;
+                return $row['editorResult'] ?? [
+                    'reviewRevision' => $row['editorReviewRevision'] ?? null,
+                    'metadataRevision' => null,
+                    'fileSyncStatus' => $fileSyncStatus,
+                    'fileSyncRun' => $syncRun,
+                    'refileOffer' => null,
+                ];
             }
             if ($row['status']!=='ready' || $approval['reviewVersion']!==$row['reviewVersion']) throw new MetadataConflictException('lookup_changed');
             $current=$this->assertCurrent($uid,$row,null,true);
+            if ($editor->outcomeStamp !== null) \OCP\Server::get(EditOutcomePreview::class)->assertCurrent($uid,$itemId,$editor->outcomeStamp);
             if ($reviewRevision !== null && !hash_equals(CurationInboxService::revision($current), $reviewRevision)) throw new MetadataConflictException('metadata_changed');
             if (!hash_equals($revision,$current['metadataRevision'])) throw new MetadataConflictException('metadata_changed');
             $allowed=array_column($this->proposals($job,$row),'key');
@@ -713,31 +741,35 @@ final class MetadataBatchService {
                 }
             }
             [$after, $approved] = $this->commitChanges($uid,$job,$row,$current,$draft,$before,$links,$cover,in_array('authors',$approval['fields'],true));
-            if ($catalogueOnly && empty($approval['writeFile'])) ManagedShelfEvents::localOnly($this->db,$uid,$itemId,$current,$after);
+            if ($editor->catalogueOnly && empty($approval['writeFile'])) ManagedShelfEvents::localOnly($this->db,$uid,$itemId,$current,$after);
             if (($approval['writeFile'] ?? false) === true) {
-                $this->queueFile($uid, $row, $job['id'], $job['id'], $approved);
-            } elseif ($usePreference) {
+                $fileSyncStatus = $this->queueFile($uid, $row, $job['id'], $job['id'], $approved);
+            } elseif ($editor->writeEligible) {
                 $fileSyncStatus = 'unchanged';
                 if (empty($row['fileEligible'])) $fileSyncStatus = 'unavailable';
-                elseif (array_intersect(array_keys($before), ['title','publisher','identifiers','language','publicationDate','subjects','classifications'])) {
+                elseif ($approved !== null && array_intersect(array_keys($before), ProviderPatch::fields())) {
                     try {
-                        $this->queueFile($uid, $row, $job['id'], $job['id'], $approved);
-                        $fileSyncStatus = 'queued';
+                        $fileSyncStatus = $this->queueFile($uid, $row, $job['id'], $job['id'], $approved);
                     } catch (\DomainException) {
                         $fileSyncStatus = 'unavailable';
                     }
                 }
             }
             $syncRun=$row['syncRun'] ?? $row['receipt']['syncRun'] ?? null;
-            if ($afterSave !== null) $afterSave($current, $after);
-            $token = CurationInboxService::revision($after);
-            $row['editorReviewRevision'] = $token;
-            $row['editorFileSyncStatus'] = $fileSyncStatus;
+            $refileOffer = $afterSave !== null ? $afterSave($current, $after, $syncRun) : null;
+            $result = [
+                'reviewRevision' => CurationInboxService::revision($after),
+                'metadataRevision' => $after['metadataRevision'],
+                'fileSyncStatus' => $fileSyncStatus,
+                'fileSyncRun' => $syncRun,
+                'refileOffer' => $refileOffer,
+            ];
+            $row['editorResult'] = $result;
             $row['editorHash']=$hash; $row['reviewVersion']++;
             unset($row);
             $this->archiveEditor($job);
             $this->save($job);
-            return $token;
+            return $result;
         });
     }
 
@@ -805,13 +837,13 @@ final class MetadataBatchService {
     private function compactAppliedRow(array &$row): void {
         // Keep catalogue outcomes, file review links and editor save retries.
         $row = array_intersect_key($row, array_flip(['id','title','provider','status','reviewVersion','changed','syncRun',
-            'editorHash','editorReviewRevision','editorFileSyncStatus'])) + ['before'=>[], 'results'=>[], 'selected'=>[]];
+            'editorHash','editorReviewRevision','editorFileSyncStatus','editorResult'])) + ['before'=>[], 'results'=>[], 'selected'=>[]];
     }
 
-    private function queueFile(string $uid,array &$row,string $scope,string $group,?array $approved): void {
+    private function queueFile(string $uid,array &$row,string $scope,string $group,?array $approved): string {
         if ($policy=ManagedShelfEvents::policy($this->db,$uid,(int)$row['id'])) {
             ManagedShelfEvents::changed($this->db,$uid,(int)$row['id'],$policy);
-            return;
+            return $policy['sync_mode'] === 'two-way' ? 'queued' : 'unavailable';
         }
         if (empty($row['fileEligible']) || $approved === null) throw new \DomainException('no_portable_fields');
         // The file worker consumes the approved values from this copy. The lookup only stores the run link.
@@ -819,6 +851,7 @@ final class MetadataBatchService {
         $syncRun = \OCP\Server::get(FileSyncRuns::class)->queueProviderWrite($uid, $scope, $group, $fileApproval);
         if (isset($row['receipt'])) $row['receipt']['syncRun'] = $syncRun;
         else $row['syncRun'] = $syncRun;
+        return 'queued';
     }
 
     private function restoreCover(string $uid,int $itemId,?string $content,?string $mime,?string $source,string $url=''): void {
@@ -1027,7 +1060,7 @@ final class MetadataBatchService {
             if (!isset($row['receipt'])) continue;
             $until=$row['receipt']['expiresAt'] ?? $row['receipt']['appliedAt']+7776000;
             if ($until<=time()) continue;
-            $row=array_intersect_key($row,array_flip(['id','title','file','revision','provider','reviewVersion','status','receipt','editorHash','editorReviewRevision','editorFileSyncStatus']));
+            $row=array_intersect_key($row,array_flip(['id','title','file','revision','provider','reviewVersion','status','receipt','editorHash','editorReviewRevision','editorFileSyncStatus','editorResult']));
             $row['before']=$row['receipt']['before']; $row['selected']=[]; $row['results']=[];
             $row['reviewVersion']=(int)($row['reviewVersion'] ?? 0)+1;
             $rows[]=$row; $expires=$expires===0 ? $until : min($expires,$until);

@@ -16,10 +16,10 @@ def test_main_template_and_built_script_report_the_package_version():
     assert json.dumps(CURRENT_VERSION) in read("js/library-main.mjs")
 
 
-def test_list_view_assets_are_versioned_and_wired_to_the_template():
+def test_list_view_assets_are_versioned_and_wired_to_the_template(catalogue_ui):
     """The active asset basename stays fresh while preserving the typeaheads suffix."""
     app = read("src/App.vue")
-    assert 'data-library-view-mode="list"' in app
+    assert 'data-library-view-mode="list"' in catalogue_ui["desktop"]
 
     script = re.search(r"VUE_SCRIPT_ASSET = '([^']+)'", (ROOT / "lib/Service/FrontendAssets.php").read_text()).group(1)
     style = re.search(r"VUE_STYLE_ASSET = '([^']+)'", (ROOT / "lib/Service/FrontendAssets.php").read_text()).group(1)
@@ -45,7 +45,7 @@ def test_list_view_assets_are_versioned_and_wired_to_the_template():
     assert "library-periodical-groups" not in built_script
     assert "Choose series" in built_script
     assert "library-publication-suggestions" in built_style
-    assert "setViewMode('list')" in app
+    assert 'aria-pressed="false"' in catalogue_ui["desktop"]
     assert "@media(max-width:520px)" in built_style
     assert "library-catalogue-list-cover" in built_style
     assert ".library-cover-gallery--shelf" not in built_style

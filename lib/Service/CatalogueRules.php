@@ -71,7 +71,7 @@ final class CatalogueRules {
             if ($kind === 'date' && (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $value, $d) || !checkdate((int)$d[2], (int)$d[3], (int)$d[1]))) throw $error;
             if ($kind === 'size' && !preg_match('/^(0|[1-9][0-9]{0,14})$/D', $value)) throw $error;
             if (isset($choices[$field]) && !isset($choices[$field][$value])) throw $error;
-            if ($field === 'language' && !preg_match('/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/iD', $value)) throw $error;
+            if ($field === 'language' && !CatalogueLanguage::valid($value)) throw $error;
         }
         unset($value);
         if ($op === 'between' && $values[0] > $values[1]) throw $error;

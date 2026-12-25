@@ -43,7 +43,7 @@ def test_item_service_previews_without_writing_and_limits_to_publication_fields(
     assert "updateItem(" not in body
 
 
-def test_catalogue_vue_and_fallback_render_batch_metadata_edit_preview_form():
+def test_catalogue_vue_and_fallback_render_batch_metadata_edit_preview_form(catalogue_ui):
     page = read("lib/Controller/PageController.php")
     app = read("src/App.vue")
     smoke = read("scripts/smoke-browser-page.mjs")
@@ -51,11 +51,11 @@ def test_catalogue_vue_and_fallback_render_batch_metadata_edit_preview_form():
     assert "batchMetadataEditPreviewUrl" in page
     assert "library.item.batchpreviewmetadataedit" in page
     assert "batchMetadataEditPreviewUrl" in app
-    assert "library-batch-metadata-edit-preview-form" in app
-    assert '@submit.prevent="applyBatchField"' in app
+    assert "library-batch-metadata-edit-preview-form" in catalogue_ui["edit"]
+    assert 'type="submit"' in catalogue_ui["edit"]
     assert "bulkEditField" in app
     assert "bulkEditValue" in app
-    assert '<FileWriteMode v-model="batchFileMode"' in app
+    assert "Catalogue only" in catalogue_ui["edit"]
     assert "browser_batch_metadata_edit_preview_form" in smoke
     assert "browser_catalogue_all_post_forms_have_requesttoken" in smoke
     assert "dom.requestTokenFields === dom.postForms" in smoke

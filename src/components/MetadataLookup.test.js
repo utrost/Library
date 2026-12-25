@@ -172,7 +172,7 @@ it('compares a single exact ISBN result and saves only selected details on reque
   const button = wrapper.findAll('button').find(button => button.text() === 'Save metadata')
   await button.trigger('click')
   expect(save).toHaveBeenCalledExactlyOnceWith({ title: 'Provider title', publisher: 'Fixture Press' },
-    { ...lookup, fields: ['title', 'publisher'], destination: 'file' }, true)
+    { ...lookup, fields: ['title', 'publisher'] }, true)
   expect(wrapper.get('input[value="title"]').element.checked).toBe(true)
   await wrapper.findAll('button').find(button => button.text() === 'Back to results').trigger('click')
   expect(wrapper.get('.library-lookup-search').element.style.display).not.toBe('none')
@@ -333,5 +333,5 @@ it('saves an authors-only Google Books replacement after reviewing the edition',
   await button('Save metadata').trigger('click')
   expect(onSave).toHaveBeenCalledWith(
     { authorLinks: [{ id: null, create: true, name: 'Ada Quill' }] },
-    { jobId: 'job', reviewVersion: 1, fields: ['authors'], destination: 'catalogue' }, false)
+    { jobId: 'job', reviewVersion: 1, fields: ['authors'] }, false)
 })

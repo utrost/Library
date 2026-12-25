@@ -62,6 +62,24 @@ $open=new OpenLibraryLookupService($clients,$caches,$db,$config);
 $reset=static function(string $provider,string $key='DisposableProviderKey') use($db): void {
     if ($provider==='googlebooks') $provider='g'.substr(hash('sha256',$key),0,15); $db->executeStatement('DELETE FROM *PREFIX*library_lookup_quota WHERE provider=?',[$provider]); };
 foreach (['googlebooks'=>$google,'openlibrary'=>$open,'dnb'=>$dnb,'loc'=>$loc] as $name=>$provider) {
+    $calls = $client->calls;
+    foreach ([
+        ['9780140328720','','','invalid_isbn'], [str_repeat('1',51),'','','invalid_isbn'],
+        ['', 'ab', '', 'invalid_query'], ['', "Valid title\n", '', 'invalid_query'],
+        ['', 'Valid title', "a\0b", 'invalid_query'],
+    ] as [$isbn,$title,$author,$error]) {
+        try { $provider->search('provider-fixture',$isbn,$title,$author); throw new LogicException('invalid query accepted'); }
+        catch (InvalidArgumentException $e) { check($e->getMessage()===$error,'consistent validation error for '.$name); }
+    }
+    check($calls===$client->calls,'invalid book query reached transport');
+    foreach ([[' ISBN-10: 0-306-40615-2 ', '', ''], [' ISBN-13: 9780306406157 ', '', ''], ['', '  Example book  ', '  Ada  ']] as [$isbn, $title, $author]) {
+        $reset($name);
+        $client->responses = [[503, '{}', ['retry-after'=>'120']]];
+        $count = $client->calls;
+        try { $provider->search('provider-fixture', $isbn, $title, $author); }
+        catch (MetadataProviderRetryException) {}
+        check($client->calls === $count + 1, 'Valid padded query reaches '.$name);
+    }
     foreach ([429,503] as $status) {
         $reset($name); $client->responses=[[$status,'{}',['retry-after'=>'120']]];
         try { $provider->search('provider-fixture','','Retry '.$status,''); throw new LogicException('expected cooldown'); }

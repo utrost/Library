@@ -28,7 +28,7 @@ def test_filter_result_tag_remove_route_uses_current_catalogue_filters():
     assert "notTaggedItems" in service
 
 
-def test_catalogue_exposes_batch_tag_remove_form_separate_from_card_tag_editors():
+def test_catalogue_exposes_batch_tag_remove_form_separate_from_card_tag_editors(catalogue_ui):
     page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
     app = (ROOT / "src" / "App.vue").read_text()
     smoke = (ROOT / "scripts" / "smoke-browser-page.mjs").read_text()
@@ -36,7 +36,7 @@ def test_catalogue_exposes_batch_tag_remove_form_separate_from_card_tag_editors(
     assert "batchTagRemoveUrl" in page
     assert "library.tag.batchremove" in page
 
-    for source in (app,):
+    for source in (app + catalogue_ui["untag"],):
         assert "batchTagRemoveUrl" in source
         assert "library-batch-tag-remove-form" in source
         assert "Remove tag from current results" in source or "Remove tag" in source

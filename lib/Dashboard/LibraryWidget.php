@@ -4,9 +4,9 @@ namespace OCA\Library\Dashboard;
 use OCP\Dashboard\IAPIWidget;
 use OCP\Dashboard\Model\WidgetItem;
 use OCP\{IL10N,IURLGenerator};
-use OCA\Library\Service\{HomeDashboardService,BookAccessService,ItemService};
+use OCA\Library\Service\{HomeDashboardService,BookAccessService,CatalogueQueryService};
 final class LibraryWidget implements IAPIWidget {
-    public function __construct(private ItemService $items,private BookAccessService $access,private IURLGenerator $urls,private IL10N $l10n,private HomeDashboardService $home) {}
+    public function __construct(private CatalogueQueryService $catalogue,private BookAccessService $access,private IURLGenerator $urls,private IL10N $l10n,private HomeDashboardService $home) {}
     public function getId(): string { return 'library'; }
     public function getTitle(): string { return $this->l10n->t('Library: up next'); }
     public function getOrder(): int { return 40; }
@@ -17,7 +17,7 @@ final class LibraryWidget implements IAPIWidget {
         $limit=max(1,min(12,$limit));$out=[];
         $page=['items'=>$this->home->upNext($userId,max(1,(int)ceil($limit/2)))];
         $seen=array_column($page['items'],'id');
-        $recentRows = $this->items->continueReadingRows($userId, $limit);
+        $recentRows = $this->catalogue->continueReadingRows($userId, $limit);
         $activity = array_column($recentRows, 'readingActivity', 'id');
         foreach($recentRows as $recent) if (!in_array($recent['id'],$seen,true) && count($page['items'])<$limit) { $page['items'][]=$recent;$seen[]=$recent['id']; }
         foreach ($page['items'] as $item) {

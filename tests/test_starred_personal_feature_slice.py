@@ -18,13 +18,13 @@ def test_starred_metadata_has_schema_route_and_service_boundary():
     assert "setStarred($user->getUID(), $itemId" in controller
 
 
-def test_catalogue_supports_starred_filter_and_active_chip():
+def test_catalogue_supports_starred_filter_and_active_chip(catalogue_navigation):
     page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
     service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     app = (ROOT / "src" / "App.vue").read_text()
 
     assert "'starred' => trim((string)$request->getParam('starred', ''))" in (ROOT / "lib/Http/CatalogueFilterRequest.php").read_text()
-    assert "'starred'" in page.split("paginationUrl", 1)[1]
+    assert catalogue_navigation["next"]["starred"] == "1"
     assert "if ($starred === '1')" in service
     assert "i.starred" in service
     assert "Favorites" in app

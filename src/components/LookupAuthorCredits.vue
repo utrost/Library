@@ -76,14 +76,14 @@ function remove(index) { final.value.splice(index, 1); publish() }
       <div><strong>{{ t('library', 'Local record') }}</strong><ol><li v-for="row in current" :key="row.id ?? row.name">{{ row.name }}</li></ol></div>
       <div><strong>{{ t('library', 'Provider credits') }}</strong><ul><li v-for="row in credits" :key="row.name">{{ row.name }} <small v-if="row.roles?.length">({{ row.roles.join(', ') }})</small>
         <template v-if="availableCredit(row)">
-          <button type="button" @click="assignCredit(row)">{{ t('library', 'Add {name} as author', { name: row.name }) }}</button>
-          <button v-if="final.length === 1" type="button" @click="assignCredit(row, 0)">{{ t('library', 'Replace {current} with {credit}', { current: final[0].name, credit: row.name }) }}</button>
-          <select v-else-if="final.length > 1" :aria-label="t('library', 'Replace a book author with {credit}', { credit: row.name })" value="" @change="assignCredit(row, Number($event.target.value))">
+          <button type="button" @click="assignCredit(row)">{{ t('library', 'Add {name} as author', { name: row.name }, { escape: false, sanitize: false }) }}</button>
+          <button v-if="final.length === 1" type="button" @click="assignCredit(row, 0)">{{ t('library', 'Replace {current} with {credit}', { current: final[0].name, credit: row.name }, { escape: false, sanitize: false }) }}</button>
+          <select v-else-if="final.length > 1" :aria-label="t('library', 'Replace a book author with {credit}', { credit: row.name }, { escape: false, sanitize: false })" value="" @change="assignCredit(row, Number($event.target.value))">
             <option value="" disabled>{{ t('library', 'Replace an author…') }}</option>
             <option v-for="(author, index) in final" :key="author.id ?? author.name" :value="index">{{ author.name }}</option>
           </select>
         </template>
-        <button v-else-if="matches?.[row.name]?.length > 1" type="button" @click="resolveCredit(row.name)">{{ t('library', 'Choose identity for {name}', { name: row.name }) }}</button>
+        <button v-else-if="matches?.[row.name]?.length > 1" type="button" @click="resolveCredit(row.name)">{{ t('library', 'Choose identity for {name}', { name: row.name }, { escape: false, sanitize: false }) }}</button>
       </li></ul></div>
     </div>
     <label>{{ t('library', 'Choose a credit') }}
@@ -99,14 +99,14 @@ function remove(index) { final.value.splice(index, 1); publish() }
       <EntityPicker v-if="identity === 'search'" v-model="searchTerm" :search="searchAuthors" :label="t('library', 'Search authors')" :disabled="disabled" @choose="chooseAuthor" />
       <label>{{ t('library', 'Assignment') }} <select v-model="position">
         <option :value="-1">{{ t('library', 'Add author') }}</option>
-        <option v-for="(row, index) in final" :key="row.id ?? row.name" :value="index">{{ t('library', 'Replace {name}', { name: row.name }) }}</option>
+        <option v-for="(row, index) in final" :key="row.id ?? row.name" :value="index">{{ t('library', 'Replace {name}', { name: row.name }, { escape: false, sanitize: false }) }}</option>
       </select></label>
       <button type="button" :disabled="!canAdd" @click="add">{{ t('library', 'Update preview') }}</button>
     </template>
     <strong>{{ t('library', 'Credits after saving') }}</strong>
     <p v-if="!addsAuthor" role="status">{{ t('library', 'No author will be added.') }}</p>
     <ol v-if="final.length"><li v-for="(row, index) in final" :key="row.id ?? row.name">{{ row.name }}
-      <button type="button" :aria-label="t('library', 'Remove {name}', { name: row.name })" @click="remove(index)">{{ t('library', 'Remove') }}</button>
+      <button type="button" :aria-label="t('library', 'Remove {name}', { name: row.name }, { escape: false, sanitize: false })" @click="remove(index)">{{ t('library', 'Remove') }}</button>
     </li></ol>
   </fieldset>
 </template>

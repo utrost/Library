@@ -30,7 +30,7 @@ def test_tag_controller_and_route_are_wired():
     assert "assignTagToItem" in controller
 
 
-def test_template_has_add_nextcloud_tag_form_separate_from_metadata_edit():
+def test_template_has_add_nextcloud_tag_form_separate_from_metadata_edit(catalogue_ui):
     template = (ROOT / "templates" / "item-detail.php").read_text()
     vue = (ROOT / "src" / "App.vue").read_text()
     assert "item['tagUrl']" in template
@@ -38,7 +38,7 @@ def test_template_has_add_nextcloud_tag_form_separate_from_metadata_edit():
     assert "name=\"nextcloudTagName\"" in template
     assert "name=\"tagName\"" not in template
     assert "photography, project-library..." in template
-    assert "library-batch-tag-form" in vue
+    assert "library-batch-tag-form" in catalogue_ui["tag"]
 
 
 def test_add_tag_form_avoids_native_form_property_names_that_break_vue_dom_runtime():

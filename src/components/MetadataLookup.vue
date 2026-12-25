@@ -1,4 +1,5 @@
 <script setup>
+import portableFields from '../../lib/Service/provider-portable-fields.json'
 import LookupSaveActions from './LookupSaveActions.vue'
 import { isbnFromTitle, filenameCandidate } from '../book-title-review.js'
 import LookupAuthorCredits from './LookupAuthorCredits.vue'
@@ -262,10 +263,9 @@ const groups = computed(() => {
 })
 function fieldValue(key, value) { return key === 'language' ? displayLanguages(value) : value }
 function coverVersion(job) { edition.value.lookup.reviewVersion = job.rows[0].reviewVersion; selectedFields.value = selectedFields.value.filter(f => f !== 'cover') }
-const portableFields = ['title', 'publisher', 'isbn', 'ggkey', 'language', 'publicationDate', 'subjects', 'classifications']
 const selectionCount = computed(() => selectedFields.value.length + Number(!!authorLinks.value))
 const fileOption = computed(() => edition.value?.lookup?.fileEligible
-  && selectedFields.value.some(key => portableFields.includes(key.split(':', 1)[0])))
+  && selectedFields.value.some(key => Object.hasOwn(portableFields, key.split(':', 1)[0])))
 const proposal = computed(() => {
   const rows = fields.value.filter(row => selectedFields.value.includes(row.key))
   const selected = Object.fromEntries(rows.filter(row => !row.key.startsWith('isbn:') && !row.key.startsWith('ggkey:')).map(row => [row.key, row.suggested]))
@@ -284,7 +284,7 @@ function approve(destination) {
   const { selected, approved } = proposal.value
   const approval = { ...edition.value.lookup, fields: approved }
   if (destination) {
-    emit('save', selected, { ...approval, destination }, destination === 'file')
+    emit('save', selected, approval, destination === 'file')
   } else {
     emit('stage', selected, approval)
     selectedFields.value = []

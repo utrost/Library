@@ -4,6 +4,12 @@ namespace OCA\Library\WriteBack;
 
 /** Only server-attributed, approved edition fields may leave the catalogue. */
 final class ProviderPatch {
+    public static function fields(): array {
+        static $fields;
+        return $fields ??= json_decode(file_get_contents(__DIR__ . '/../Service/provider-portable-fields.json'), true, flags: JSON_THROW_ON_ERROR);
+    }
+
+
     public static function fromReceipt(array $receipt): array {
         if (!in_array($receipt['provider'],['loc','googlebooks'],true)) throw new \DomainException('unsupported_provider');
         $values=[];
@@ -20,7 +26,7 @@ final class ProviderPatch {
                     $key=$id['scheme'].':'.$id['normalizedValue'];
                     if (($id['valid'] ?? false) && !isset($known[$key]) && in_array($id['scheme'],['isbn','ggkey'],true)) $values[$field][]=strtoupper($id['scheme']).':'.$id['normalizedValue'];
                 }
-            } elseif (in_array($field,['title','publisher','publicationDate','language','subjects'],true)) {
+            } elseif (in_array($field,self::fields(),true)) {
                 $list=match($field) {
                     'language'=>preg_split('/[;\r\n]+/',(string)$value),
                     'subjects'=>$value,
