@@ -44,7 +44,7 @@ final class CorrectedImportPlan {
                 'publicationType' => ItemMetadata::normalizePublicationType((string)$value),
                 'title' => trim((string)$value) ?: 'Untitled publication',
                 'personalRating' => $value === null || trim((string)$value) === '' ? null : (int)$value,
-                'lastOpenedAt' => max(0, (int)$value) ?: null,
+                'lastOpenedAt' => max(0, (int)$value),
                 'starred' => (bool)$value,
                 default => trim((string)$value) === '' ? null : trim((string)$value),
             };
