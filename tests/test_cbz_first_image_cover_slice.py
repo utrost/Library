@@ -9,11 +9,10 @@ def test_cover_controller_extracts_first_cbz_image_before_placeholder():
     assert "extractCbzFirstImageCover" in controller
     assert "isCbzFile" in controller
     assert "first-image cover" in controller
-    assert "image/jpeg" in controller
-    assert "image/png" in controller
-    assert "image/webp" in controller
-    assert "readZipEntryBounded" in controller
-    assert "MAX_EXTRACTED_BYTES" in controller
+    reader = (ROOT / "lib" / "Service" / "ArchiveCoverService.php").read_text()
+    assert "cbzFirstImage($file)" in controller
+    assert "readZipEntryBounded" in reader
+    assert "MAX_EXTRACTED_BYTES" in reader
 
 
 def test_cover_controller_prefers_preview_then_cbz_first_image_then_svg_placeholder():

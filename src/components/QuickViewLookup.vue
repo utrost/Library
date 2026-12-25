@@ -4,7 +4,7 @@ import InlineFileChange from './InlineFileChange.vue'
 import { generateUrl } from '@nextcloud/router'
 import { t } from '@nextcloud/l10n'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { fileSaveFeedback } from '../file-save-feedback.js'
+import { metadataSaveFeedback } from '../file-save-feedback.js'
 import { applyLookupFields, metadataDraftForItem, metadataSaveBody } from '../metadata-draft.js'
 import MetadataLookup from './MetadataLookup.vue'
 
@@ -56,8 +56,9 @@ onBeforeUnmount(() => contextRequest.abort())
 
 async function reloadItem(item = props.item) {
   try {
-    const { item: refreshed } = await read('/sidebar')
+    const [{ item: refreshed }, nextContext] = await Promise.all([read('/sidebar'), read('/details-context')])
     if (refreshed?.id !== item.id) throw new Error()
+    context.value = nextContext
     props.onSaved(item, refreshed)
     needsReload.value = false
   } catch {
@@ -71,7 +72,7 @@ async function save(fields, approval, write) {
   const item = props.item
   const draft = metadataDraftForItem(item)
   applyLookupFields(draft, fields, Boolean(approval.comicVineToken))
-  const body = metadataSaveBody({ requestToken: props.requestToken, item, draft, original: currentDraft.value, approval, writeFiles: write })
+  const body = metadataSaveBody({ requestToken: props.requestToken, item, draft, original: currentDraft.value, approval, writeFiles: write, outcomes: context.value?.outcomes })
   busy.value = true
   error.value = ''
   feedback.value = ''
@@ -80,11 +81,9 @@ async function save(fields, approval, write) {
     const result = await response.json()
     if (!response.ok || !result.saved) throw new Error(result.error || t('library', 'Metadata was not saved.'))
     refileOffer.value = result.refileOffer ?? null
+    feedback.value = metadataSaveFeedback(result)
     await reloadItem(item)
-    if (!needsReload.value) {
-      lookupPanel.value?.clearComparison()
-      feedback.value = result.fileSyncStatus ? fileSaveFeedback(result.fileSyncStatus) : t('library', 'Book details saved')
-    }
+    if (!needsReload.value) lookupPanel.value?.clearComparison()
   } catch (cause) {
     error.value = cause.message || t('library', 'Metadata was not saved.')
   } finally {
@@ -99,7 +98,7 @@ async function retryItem() {
   busy.value = true
   error.value = ''
   await reloadItem()
-  if (!needsReload.value) feedback.value = t('library', 'Book details saved')
+  if (!needsReload.value) lookupPanel.value?.clearComparison()
   busy.value = false
 }
 </script>

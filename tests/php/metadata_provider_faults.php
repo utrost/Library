@@ -11,7 +11,7 @@ use OCP\Http\Client\{IClient,IClientService,IResponse};
 use OCP\{ICache,ICacheFactory,IMemcache,IDBConnection,IConfig};
 function check(bool $ok,string $why): void { if(!$ok) throw new RuntimeException($why); }
 $client=new class extends \OC\Http\Client\Client {
-    public array $responses=[]; public int $calls=0; public array $urls=[];
+    public mixed $lastStream = null; public array $responses=[]; public int $calls=0; public array $urls=[];
     public function __construct() {}
     public function get(string $uri,array $options=[]): IResponse {
         $this->calls++;$this->urls[]=$uri;
@@ -20,12 +20,16 @@ $client=new class extends \OC\Http\Client\Client {
         check(!str_contains($uri,'DisposableProviderKey'),'API key absent from URL');
         if(!$this->responses) throw new RuntimeException('unexpected HTTP request');
         [$status,$body,$headers]=array_shift($this->responses);
-        return new class($status,$body,$headers) implements IResponse {
-            public function __construct(private int $status,private string $body,private array $headers) {}
+        $stream = fopen('php://temp', 'w+');
+        fwrite($stream, $body);
+        rewind($stream);
+        $this->lastStream = $stream;
+        return new class($status,$stream,$headers) implements IResponse {
+            public function __construct(private int $status,private mixed $stream,private array $headers) {}
             public function getStatusCode(): int { return $this->status; }
             public function getHeader(string $key): string { return $this->headers[strtolower($key)] ?? ''; }
             public function getHeaders(): array { return $this->headers; }
-            public function getBody() { $stream=fopen('php://temp','w+'); fwrite($stream,$this->body); rewind($stream); return $stream; }
+            public function getBody() { return $this->stream; }
         };
     }
 };
@@ -93,6 +97,7 @@ foreach (['googlebooks'=>$google,'openlibrary'=>$open,'dnb'=>$dnb,'loc'=>$loc] a
         $reset($name); $client->responses=[$response];
         try { $provider->search('provider-fixture','','Malformed '.$i,''); throw new LogicException('expected bounded rejection'); }
         catch(RuntimeException $e) { check($e->getMessage()==='provider_unavailable','safe provider failure'); }
+        check(!is_resource($client->lastStream), 'Rejected provider response stream must close');
     }
 }
 $reset('googlebooks');
@@ -100,6 +105,7 @@ $volume=['kind'=>'books#volume','id'=>'fixtureBook','volumeInfo'=>['title'=>'<sc
 $body=json_encode(['kind'=>'books#volumes','items'=>[$volume]],JSON_THROW_ON_ERROR);
 $client->responses=[[200,$body,['cache-control'=>'public, max-age=60']]];
 $matches=$google->search('provider-fixture','9780306406157','','');
+check(!is_resource($client->lastStream), 'Successful response stream must close');
 check(count($matches)===1 && !str_contains($matches[0]['title'],'<'),'provider HTML rendered as plain text');
 $calls=$client->calls; $edition=$google->edition('provider-fixture','fixtureBook');
 check($client->calls===$calls && $edition['fields']['language']==='de','edition cache and normalized language');

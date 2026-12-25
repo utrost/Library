@@ -8,7 +8,7 @@ namespace OCA\Library\Service { class RootShareService {} }
 namespace {
     use OCA\Library\Reader\{LargeEpubDirectory, ReaderSource};
     use OCA\Library\Service\{ArchiveCoverService, RootShareService};
-    foreach (['ManualCoverValidator', 'ArchiveCoverService', 'EpubResources', 'EpubBook'] as $name) {
+    foreach (['ManualCoverValidationException', 'ManualCoverValidator', 'ArchiveCoverService', 'EpubResources', 'EpubBook'] as $name) {
         require_once __DIR__ . '/../../lib/Service/' . $name . '.php';
     }
     require_once __DIR__ . '/../../lib/Reader/LargeEpubDirectory.php';
@@ -53,7 +53,9 @@ namespace {
         rejects(fn()=>checkDirectory(substr_replace($data, pack('V',9*1024*1024), $end+12, 4)), LengthException::class);
         rejects(fn()=>checkDirectory(substr($data,0,-1)), UnexpectedValueException::class);
 
-        $archives = new ArchiveCoverService();
+        $pageImage = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC');
+        $decoder = static fn(string $bytes): ?array => $bytes === $pageImage ? ['width'=>1, 'height'=>1, 'mimeType'=>'image/png'] : null;
+        $archives = new ArchiveCoverService(new \OCA\Library\Service\ManualCoverValidator($decoder));
         $reader = new ReaderSource(new class implements \OCP\IDBConnection {}, new class implements \OCP\Files\IRootFolder {},
             $archives, new RootShareService());
         $file = new class($path) implements \OCP\Files\File {
@@ -98,6 +100,16 @@ namespace {
         $readCoverEntry = fn () => $archives->withZip($file, fn (ZipArchive $zip): string =>
             $archives->readZipEntryBounded($zip, 'chapter.xhtml', 32), checkDirectory: true);
         check($readCoverEntry() === '<html/>', 'Small wrapped ZIPs can stage the source for cover reads');
+        check($archives->cbzFirstImage($file)['status'] === 'blocked-no-image-entry', 'No cover candidate');
+        $zip->open($path);
+        $zip->addFromString('page1.jpg', '');
+        $zip->addFromString('page10.png', $pageImage);
+        $zip->close();
+        check($archives->cbzFirstImage($file)['status'] === 'blocked-invalid-cover', 'First page must be usable');
+        $zip->open($path);
+        $zip->deleteName('page1.jpg');
+        $zip->close();
+        check($archives->cbzFirstImage($file)['status'] === 'cbz-first-image-fallback', 'Usable first page');
         $filler = tmpfile();
         try {
             check(ftruncate($filler, ArchiveCoverService::MAX_SOURCE_BYTES + 1), 'Create sparse appendix');

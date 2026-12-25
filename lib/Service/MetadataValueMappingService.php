@@ -69,7 +69,7 @@ final class MetadataValueMappingService {
     /** Exact source variants for one selected preferred label. */
     public function sourcesForTarget(string $uid, string $field, string $target): array {
         $field = $this->field($field);
-        $rows = $this->rows('SELECT source_value FROM *PREFIX*library_value_mappings WHERE user_id=? AND field_type=? AND target_value=? ORDER BY source_value LIMIT 500',
+        $rows = $this->rows('SELECT source_value FROM *PREFIX*library_value_mappings WHERE user_id=? AND field_type=? AND target_value=? ORDER BY source_value',
             [$uid, $field, $target]);
         return array_values(array_unique([$target, ...array_column($rows, 'source_value')]));
     }
