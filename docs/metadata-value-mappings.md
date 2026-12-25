@@ -13,7 +13,7 @@ Mappings only affect browsing. To consolidate recorded subject assignments and u
 
 ## Merge publishers
 
-Open **Review and cleanup → Publisher and subject names → Publishers → Merge publishers**. Search to find the full recorded names. Enter one to seven exact source names on separate lines, then enter an existing **Publisher to keep**. Use **Preview publisher merge** to review the affected publications and their before and after values. Choose **Apply reviewed changes** to consolidate publishers throughout your catalogue. A job can affect up to 5,000 publications.
+Open **Review and cleanup → Publisher and subject names → Publishers → Merge publishers**. Under **Publishers to merge**, search for and select one to seven recorded credits. Select the destination under **Publisher to keep**. Use **Review change** to review the affected publications and their before and after values. Choose **Apply reviewed changes** to consolidate publishers throughout your catalogue. A job can affect up to 5,000 publications. **Recent changes** opens the jobs list so you can return to progress, conflicts and Undo.
 
 The merge updates book details, filters, suggestions, and corrected metadata exports. Use **Save this search** in the catalogue to keep publisher filters. Existing spelling mappings and saved-search definitions keep their values. If an old saved filter has a spelling mapping, it continues to follow that mapping. Otherwise it only matches books still credited with the old name and may return zero results. Choose a publisher to keep that has no mapping to another name. Use **Undo** from the job receipt to restore assignments on unchanged books. Later changes are shown as conflicts. The merge and undo preserve source files, including on managed shelves.
 

@@ -1,4 +1,5 @@
 <script setup>
+import DirectoryAssignmentReview from './DirectoryAssignmentReview.vue'
 import DirectoryChangeActions from './DirectoryChangeActions.vue'
 import BookCollectionToolbar from './BookCollectionToolbar.vue'
 import BookCollectionItem from './BookCollectionItem.vue'
@@ -310,6 +311,23 @@ defineExpose({
     <p v-if="error" role="alert">{{ error }} <button :disabled="busy" @click="load(page)">{{ t('library', 'Reload') }}</button></p>
     <p v-if="notice" role="status">{{ notice }}</p>
     <DirectoryChangeActions field="authors" v-if="renameSelection || savedOperation" :selection="renameSelection || { job: savedOperation }" :request-token="requestToken" :disabled="busy" />
+    <details v-if="visibleTasks.length" class="author-history" open>
+      <summary>{{ t('library', 'Background author changes') }}</summary>
+      <ul><li v-for="task in visibleTasks" :key="task.id" :data-author-task-id="task.id">
+        <span>{{ taskStatus(task) }} · {{ n('library', '%n book', '%n books', Number(task.book_count)) }}</span>
+        <button v-if="task.status === 'queued'" :disabled="busy" @click="cancelTask(task)">{{ t('library', 'Cancel') }}</button>
+        <span v-if="task.status === 'conflict' || task.status === 'failed'">{{ t('library', 'Review the author and try again. No books were changed by this task.') }}</span>
+      </li></ul>
+    </details>
+    <details v-if="history.length" class="author-history" :open="openOperation || undefined">
+      <summary>{{ t('library', 'Recent changes') }}</summary>
+      <ul><li v-for="operation in history" :id="'operation-' + operation.id" :key="operation.id" :data-operation-id="operation.id">
+        <span>{{ operation.source }} → {{ operation.target }} · {{ n('library', '%n book', '%n books', Number(operation.books)) }}</span>
+        <span v-if="Number(operation.undone)">{{ t('library', 'Undone') }}</span>
+        <DirectoryChangeActions field="authors" v-if="!Number(operation.undone)" :selection="{ job: operation.id }" :request-token="requestToken" :disabled="busy" />
+        <button v-if="!Number(operation.undone)" :disabled="busy" @click="undo(operation)">{{ t('library', 'Undo') }}</button>
+      </li></ul>
+    </details>
     <p v-if="busy && id" role="status">{{ t('library', 'Loading') }}</p>
     <section v-if="data?.migration && (data.migration.pending || data.migration.failed || data.migration.conflict)" id="author-linking-status" :aria-label="t('library', 'Author linking')">
       <div role="status">
@@ -394,14 +412,14 @@ defineExpose({
           <button :disabled="busy || !target || !data.canEdit || (assignmentMode === 'selected' && !selected.length)" @click="previewAssignment">{{ t('library', 'Review change') }}</button>
           <button :disabled="busy" @click="cancelAssignment">{{ t('library', 'Cancel') }}</button>
         </div>
-        <section v-if="review" class="author-review" :aria-label="t('library', 'Review change')">
-          <h2>{{ review.source }} → {{ review.target }}</h2>
-          <p v-if="assignmentMode === 'selected'">{{ t('library', 'Reassign these books. Both author records remain available.') }}</p>
-          <p>{{ n('library', '%n book', '%n books', review.bookCount) }}</p>
-          <p v-if="review.queued">{{ t('library', 'The first 20 books are shown. This change will run in the background.') }}</p>
-          <ul><li v-for="book in review.books" :key="book.id">{{ book.title }} — {{ t('library', 'Original credit: {credit}', { credit: book.credit || '—' }) }}</li></ul>
+        <DirectoryAssignmentReview v-if="review" class="author-review" :review="review">
+          <template #scope>
+            <p v-if="assignmentMode === 'selected'">{{ t('library', 'Reassign these books. Both author records remain available.') }}</p>
+            <p v-if="review.queued">{{ t('library', 'The first 20 books are shown. This change will run in the background.') }}</p>
+          </template>
+          <template #detail="{ book }"> — {{ t('library', 'Original credit: {credit}', { credit: book.credit || '—' }) }}</template>
           <button class="primary" :disabled="busy" @click="applyAssignment">{{ t('library', 'Confirm author change') }}</button>
-        </section>
+        </DirectoryAssignmentReview>
       </section>
       <section id="author-books" class="author-catalogue" :aria-label="t('library', 'Books in your library')">
         <h2 id="library-catalogue-heading">{{ t('library', 'Books in your library') }}</h2>
@@ -426,23 +444,6 @@ defineExpose({
         </template>
       </section>
     </template>
-    <details v-if="visibleTasks.length" class="author-history" open>
-      <summary>{{ t('library', 'Background author changes') }}</summary>
-      <ul><li v-for="task in visibleTasks" :key="task.id" :data-author-task-id="task.id">
-        <span>{{ taskStatus(task) }} · {{ n('library', '%n book', '%n books', Number(task.book_count)) }}</span>
-        <button v-if="task.status === 'queued'" :disabled="busy" @click="cancelTask(task)">{{ t('library', 'Cancel') }}</button>
-        <span v-if="task.status === 'conflict' || task.status === 'failed'">{{ t('library', 'Review the author and try again. No books were changed by this task.') }}</span>
-      </li></ul>
-    </details>
-    <details v-if="history.length" class="author-history" :open="openOperation || undefined">
-      <summary>{{ t('library', 'Recent changes') }}</summary>
-      <ul><li v-for="operation in history" :id="'operation-' + operation.id" :key="operation.id" :data-operation-id="operation.id">
-        <span>{{ operation.source }} → {{ operation.target }} · {{ n('library', '%n book', '%n books', Number(operation.books)) }}</span>
-        <span v-if="Number(operation.undone)">{{ t('library', 'Undone') }}</span>
-        <DirectoryChangeActions field="authors" v-if="!Number(operation.undone)" :selection="{ job: operation.id }" :request-token="requestToken" :disabled="busy" />
-        <button v-if="!Number(operation.undone)" :disabled="busy" @click="undo(operation)">{{ t('library', 'Undo') }}</button>
-      </li></ul>
-    </details>
     <nav v-if="data && id" class="author-pagination" :aria-label="t('library', 'Author pages')">
       <button :disabled="busy || editing || page === 1" @click="load(page - 1)">{{ t('library', 'Previous') }}</button>
       <span>{{ t('library', 'Page {page}', { page }) }}</span>
@@ -467,7 +468,6 @@ defineExpose({
 .author-destination [role="option"]:hover, .author-destination [aria-selected="true"] { background: var(--color-primary-element-light); outline: 2px solid var(--color-primary-element); outline-offset: -2px; }
 .author-destination-create { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .author-destination input:focus-visible { outline: 2px solid var(--color-primary-element); outline-offset: 2px; }
-.author-review ul { max-height: 240px; overflow: auto; }
 .author-history li { display: flex; align-items: center; gap: 12px; margin-block: 8px; flex-wrap: wrap; }
 .author-books input[type="checkbox"] { width: 20px; height: 20px; min-height: 20px; flex: 0 0 20px; margin: 0; }
 .author-pagination { display: flex; align-items: center; gap: 12px; margin-block: 20px; }

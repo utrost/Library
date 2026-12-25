@@ -2408,6 +2408,8 @@
 .library-maintenance-count { color: var(--color-text-maxcontrast); }
 .library-maintenance-decision,
 .library-maintenance-search,
+[data-library-publisher-picker] { flex: 1 1 24rem; min-width: 0; }
+.library-maintenance-mapping-form [data-library-publisher-fallback]:not([hidden]) { display: contents; }
 .library-maintenance-mapping-form { align-items: end; display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
 .library-maintenance-decision label,
 .library-maintenance-search label,

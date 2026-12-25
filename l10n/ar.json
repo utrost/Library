@@ -1,5 +1,6 @@
 {
     "translations": {
+        "Publishers to merge": "الناشرون المراد دمجهم",
         "Possibly missing volumes (based on numbering): {numbers}": "مجلدات قد تكون مفقودة (بحسب الترقيم): {numbers}",
         "All file syncs": "جميع عمليات مزامنة الملفات",
         "Restore original files": "استعادة الملفات الأصلية",
@@ -224,7 +225,6 @@
         "Enter one to seven different source names and a different publisher to keep.": "أدخل من اسم مصدر واحد إلى سبعة أسماء مختلفة واختر ناشرًا مختلفًا للاحتفاظ به.",
         "Publishers to merge (one exact name per line)": "الناشرون المراد دمجهم (اسم دقيق واحد في كل سطر)",
         "Publisher to keep": "الناشر المراد الاحتفاظ به",
-        "Preview publisher merge": "معاينة دمج الناشرين",
         "Select subjects to merge": "اختيار مواضيع للدمج",
         "Select two to eight recorded subjects. The merge covers all your shelves.": "اختر من موضوعين إلى ثمانية مواضيع مسجّلة. يشمل الدمج كل رفوفك.",
         "Merge subjects": "دمج المواضيع",
@@ -720,7 +720,6 @@
         "Choose an author": "اختر مؤلفًا",
         "Choose another queue or return to the catalogue.": "اختر قائمة انتظار أخرى أو ارجع إلى الكتالوج.",
         "Choose at most 500 books for one series change.": "اختر 500 كتاب كحد أقصى لتغيير سلسلة واحد.",
-        "Choose destination series": "اختيار السلسلة الوجهة",
         "Choose fields from this page only. Existing values require individual selection. Apply and Undo operate on this reviewed batch of at most 40 books.": "اختر الحقول من هذه الصفحة فقط. تتطلب القيم الحالية اختياراً منفرداً. يعمل التطبيق والتراجع على هذه الدفعة المراجعة التي تضم ٤٠ كتاباً كحد أقصى.",
         "Choose fields from this sample only. Replacements require individual selection. Authors are stored in their preview order, with exact duplicates removed.": "اختر الحقول من هذه العينة فقط. يجب تحديد القيم البديلة بشكل فردي. يُحفظ المؤلفون بترتيب المعاينة وتُزال الأسماء المكررة المتطابقة.",
         "Choose folder": "اختر مجلدًا",
@@ -1116,7 +1115,6 @@
         "More information": "مزيد من المعلومات",
         "More matches. Keep typing to narrow the list.": "توجد نتائج إضافية. تابع الكتابة لتضييق القائمة.",
         "Move down": "تحريك لأسفل",
-        "Move or merge books": "نقل الكتب أو دمج السلاسل",
         "Move up": "تحريك لأعلى",
         "Moved, renamed or reconnected": "نُقل أو أُعيدت تسميته أو أُعيد ربطه",
         "Name A–Z": "الاسم أ–ي",
