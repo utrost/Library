@@ -395,6 +395,8 @@ check($renameSource->get('Unsorted.PDF')->getContent() === $pdf && $renameSource
 $renameSource->get('metadata.opf')->move($renameSource->getPath().'/Unsorted.opf');
 $occupied = $renameSource->newFile(basename($proposal['target']), 'first edition');
 $second = $renameSource->newFile('Austen, Jane - Inline preview (1813) (2).PDF', 'second edition');
+$automatic = $transfer->inlinePreview($uid, $renamedId, [], true, $mode, numberCollisions:false);
+check($automatic['state'] === 'blocked', 'Unattended filing changed the shelf convention to resolve a collision');
 $numbered = $inline([], $mode);
 check(!empty($numbered['numbered']) && str_ends_with($numbered['target'], ' (3).PDF'), 'Expected the next free filename');
 $move = advance($jobs->queueInline($uid, $renamedId, [], true, $mode, $numbered['approval']));

@@ -348,7 +348,7 @@ final class FilingTransfer {
     }
 
     /** Preview from a draft without persisting an author, folder or filing job. */
-    public function inlinePreview(string $uid, int $id, array $draft, bool $filenameOnly, string $mode, ?array $previous = null): array {
+    public function inlinePreview(string $uid, int $id, array $draft, bool $filenameOnly, string $mode, ?array $previous = null, bool $numberCollisions = true): array {
         $item = $this->filingItem($uid, $id);
         $previous ??= $this->inlineOrigin($uid, $item);
         if (!in_array($mode, ['current-shelf', 'author-title-year','convention'], true)) throw new \InvalidArgumentException();
@@ -368,7 +368,7 @@ final class FilingTransfer {
             $item['canonicalAuthors'] = [$author];
             $item['authors'] = [];
         }
-        $display = ['inlineRename'=>$mode];
+        $display = ['inlineRename'=>$mode, 'numberCollisions'=>$numberCollisions];
         try {
             $base = $this->currentAuthorDestination($uid, $id, $previous, $display, $filenameOnly, $item);
             $base['rename'] = $mode;
@@ -507,7 +507,7 @@ final class FilingTransfer {
         if ($sameFolder && $sourceName === $name) throw new \DomainException('Already here');
         $folder = $this->openDestination($uid, $d, false);
         $numbered = [];
-        if (isset($display['inlineRename']) && empty($display['undoParts']) && $d['id'] !== null && $folder->nodeExists($name)
+        if (!empty($display['numberCollisions']) && $d['id'] !== null && $folder->nodeExists($name)
             && $folder->get($name) instanceof File && strtolower(pathinfo($name, PATHINFO_EXTENSION)) !== 'opf') {
             $numbered['conventionTarget'] = $display['target'];
             $extension = pathinfo($name, PATHINFO_EXTENSION);

@@ -442,6 +442,7 @@ final class FilingJobs {
                     $rename = $p['reviewRename'] ?? $dest['inlineRename'] ?? null;
                     if ($rename !== null) {
                         $base['rename'] = $p['inlineRename'] = $rename;
+                        $p['numberCollisions'] = isset($dest['approvedPath']) && empty($dest['shelfPolicy']) && empty($p['undoParts']);
                     }
                     $plan=isset($base['authorLayout'])
                         ? $this->transfer->planByAuthor($uid,$item,$base,$p)
