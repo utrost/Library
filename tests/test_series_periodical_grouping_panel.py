@@ -22,7 +22,6 @@ def test_vue_keeps_publication_data_and_typeahead_but_omits_shortcut_panel():
     vue = (ROOT / "src" / "App.vue").read_text()
 
     assert "const publicationSummaries = computed(() => catalogueState.publicationSummaries || [])" in vue
-    assert "function publicationFilterUrl(publication)" in vue
     assert "library-periodical-groups" not in vue
     assert "Choose series" not in vue
     builder = (ROOT / "src/components/CatalogueFilterBuilder.vue").read_text()

@@ -437,32 +437,13 @@ final class ItemService {
             if ($expectedRevision !== null && !hash_equals($existing['metadataRevision'], $expectedRevision)) {
                 throw new MetadataConflictException('metadata_changed');
             }
-            // Import and API callers may submit only the fields they changed.
-            $submittedFields = array_fill_keys(array_keys($metadata), true);
-            foreach ([...ItemMetadata::PUBLICATION_FIELDS, ...array_keys(self::ISSUE_FIELDS)] as $field) {
-                if (!array_key_exists($field, $metadata)) $metadata[$field] = $existing[$field] ?? null;
-            }
-            if (!array_key_exists('personalRating', $metadata)) $metadata['personalRating'] = $existing['personalRating'];
-            $authors = array_key_exists('authors', $metadata)
-                ? AuthorNames::normalize($metadata['authors'])
-                : ((string)($metadata['creators'] ?? '') === ($existing['creators'] ?? '')
-                    ? ($existing['authors'] ?? []) : AuthorNames::fromText($metadata['creators'] ?? null, true));
-            $metadata['authors'] = $authors;
-            if ($explicitAuthors && ($authors !== ($existing['authors'] ?? []) || (string)($metadata['creators'] ?? '') !== ($existing['creators'] ?? ''))) $metadata['creators'] = implode('; ', $authors);
-            $this->validateCoverRange($metadata);
+            $edit = PreparedItemEdit::from($metadata, $existing, array_keys(self::ISSUE_FIELDS), $explicitAuthors);
+            $metadata = $edit->metadata;
+            $authors = $metadata['authors'];
+            $publicationType = $edit->publicationType;
+            $title = $edit->title;
+            $changedFields = $edit->changedFields;
             $now = time();
-            $publicationType = ItemMetadata::normalizePublicationType((string)($metadata['publicationType'] ?? 'other'));
-            $title = trim((string)($metadata['title'] ?? '')) ?: 'Untitled publication';
-            $changedFields = [];
-            foreach ([...ItemMetadata::PUBLICATION_FIELDS, ...array_keys(self::ISSUE_FIELDS)] as $field) {
-                if (!isset($submittedFields[$field]) && !($field === 'creators' && $explicitAuthors)) continue;
-                if ($field === 'subjects' || $field === 'classifications') {
-                    if (ItemMetadata::normalizeMultiValueField($metadata[$field]) !== ($existing[$field] ?? [])) $changedFields[] = $field;
-                    continue;
-                }
-                $nextValue = $field === 'publicationType' ? $publicationType : ($field === 'title' ? $title : trim((string)($metadata[$field] ?? '')));
-                if ($nextValue !== trim((string)($existing[$field] ?? '')) || ($field === 'creators' && $authors !== ($existing['authors'] ?? []))) $changedFields[] = $field;
-            }
             if ($hasIdentifierUpdate && !IdentifierService::sameValues($existing['identifiers'], $identifiers)) {
                 $changedFields[] = 'identifiers';
             }
@@ -706,14 +687,6 @@ final class ItemService {
      * @param array<string, mixed> $metadata
      * @return array<string, mixed>
      */
-    private function validateCoverRange(array $metadata): void {
-        $start = (string)($metadata['publicationDate'] ?? '');
-        $end = (string)($metadata['coverDateEnd'] ?? '');
-        if ($end !== '' && (!\OCA\Library\Metadata\MagazineIssue::validDate($end) || $start === '' || $end < $start)) {
-            throw new \InvalidArgumentException('Invalid cover date range');
-        }
-    }
-
     private function validateEditableMetadata(array $metadata): array {
         if (ScannerMetadataFields::rejected($metadata)!==[]) throw new \InvalidArgumentException('Metadata exceeds supported field limits.');
         if (array_key_exists('authors', $metadata)) AuthorNames::normalize($metadata['authors']);

@@ -120,6 +120,7 @@ OC.L10N.register(
         "Lookup suggestions expire after 30 days. Earlier Undo receipts keep their original expiration dates.": "Lookup suggestions expire after 30 days. Earlier Undo receipts keep their original expiration dates.",
         "Choice queued.": "Choice queued.",
         "Could not confirm the choice. Refresh the list before trying again.": "Could not confirm the choice. Refresh the list before trying again.",
+        "Could not confirm the save. Reload the book details before trying again.": "Could not confirm the save. Reload the book details before trying again.",
         "Sync settings": "Sync settings",
         "Save sync settings": "Save sync settings",
         "Save disk settings": "Save disk settings",

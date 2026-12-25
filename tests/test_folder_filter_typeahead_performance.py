@@ -80,4 +80,4 @@ def test_folder_combobox_keeps_plain_get_folder_field_and_remote_contract():
     assert "@input=\"suggest(row,row.values[i],i)\"" in builder
     assert "acceptSuggestion(row,option)" in builder
     assert "params.set('rules', JSON.stringify(group))" in read("src/catalogue-rules.js")
-    assert "params.delete('folderSearch')" in app
+    assert "params.delete('folderSearch')" in (ROOT / "src/catalogue-filter-params.js").read_text()

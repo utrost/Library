@@ -12,7 +12,6 @@ use OCP\IDBConnection;
 /** A deliberately small, user-triggered adapter. No scan or page load calls it. */
 final class OpenLibraryLookupService {
     private const BASE = 'https://openlibrary.org';
-    private const MAX_BODY = 524288;
 
     public function __construct(
         private IClientService $clients,
@@ -370,13 +369,15 @@ final class OpenLibraryLookupService {
                 $retry=\OCA\Library\Exception\MetadataProviderRetryException::fromHeader($response->getHeader('retry-after'));
                 $until=(int)floor(microtime(true)*1000)+$retry->retryAfter*1000;
                 $this->db->executeStatement('UPDATE *PREFIX*library_lookup_quota SET next_at_ms=? WHERE provider=? AND next_at_ms<?',[$until,'openlibrary',$until]);
-                $body=$response->getBody(); if (is_resource($body)) fclose($body);
+                ProviderJsonResponse::discard($response);
                 throw $retry;
             }
             if ($allowEditionRedirect && in_array($response->getStatusCode(), [301, 302, 303, 307, 308], true)) {
+                ProviderJsonResponse::discard($response);
                 $location = $response->getHeader('location');
                 if (is_array($location)) {
-                    $location = $location[0] ?? '';
+                    ProviderJsonResponse::discard($response);
+                $location = $location[0] ?? '';
                 }
                 if (!is_string($location)
                     || !preg_match('~^(?:https://openlibrary\.org)?/books/(OL[1-9][0-9]*M)\.json$~D', $location, $match)) {
@@ -385,35 +386,14 @@ final class OpenLibraryLookupService {
                 return $this->fetchJson(self::BASE . '/books/' . $match[1] . '.json', false, $allowNotFound);
             }
             if ($allowNotFound && $response->getStatusCode() === 404) {
+                ProviderJsonResponse::discard($response);
                 return [];
             }
             if ($response->getStatusCode() !== 200) {
+                ProviderJsonResponse::discard($response);
                 throw new \RuntimeException('provider_unavailable');
             }
-            $length = $response->getHeader('content-length');
-            if (is_array($length)) {
-                $length = $length[0] ?? '';
-            }
-            if (is_string($length) && preg_match('/^[0-9]+$/D', $length)
-                && (float)$length > self::MAX_BODY) {
-                throw new \RuntimeException('provider_unavailable');
-            }
-            $stream = $response->getBody();
-            if (!is_resource($stream)) {
-                throw new \RuntimeException('provider_unavailable');
-            }
-            try {
-                $body = stream_get_contents($stream, self::MAX_BODY + 1);
-            } finally {
-                fclose($stream);
-            }
-            if (!is_string($body) || strlen($body) > self::MAX_BODY) {
-                throw new \RuntimeException('provider_unavailable');
-            }
-            $data = json_decode($body, true, 64, JSON_THROW_ON_ERROR);
-            if (!is_array($data)) {
-                throw new \RuntimeException('provider_unavailable');
-            }
+            $data = ProviderJsonResponse::decode($response);
             return $data;
         } catch (\RuntimeException $e) {
             if ($e->getMessage() === 'rate_limited') {
