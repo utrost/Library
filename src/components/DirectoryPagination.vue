@@ -12,7 +12,3 @@ const emit = defineEmits(['change'])
     <button type="button" :disabled="disabled || !hasNext" @click="emit('change', page + 1)">{{ t('library', 'Next') }}</button>
   </nav>
 </template>
-
-<style scoped>
-.directory-pagination { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-block: 20px; }
-</style>
