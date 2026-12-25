@@ -6,7 +6,7 @@ defineProps({ book: Object, href: String })
 <template>
   <li class="library-collection-book">
     <slot name="selection" />
-    <a class="author-book-cover library-collection-cover" :href="href" :aria-label="book.title"><CatalogueCover :src="bookCoverUrl(book)" /></a>
+    <a class="author-book-cover library-collection-cover" :href="href" :aria-label="book.title"><CatalogueCover :src="book.coverUrl || bookCoverUrl(book)" /></a>
     <div class="author-book-description library-collection-description"><a class="author-book-title" :href="href" dir="auto">{{ book.title }}</a><slot /></div>
   </li>
 </template>
