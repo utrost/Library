@@ -538,7 +538,7 @@ foreach ($profiles as [$name, $source, $revision]) {
     $db->executeStatement('UPDATE *PREFIX*library_authors SET sort_name=?,field_sources=?,revision=? WHERE user_id=? AND id=?',
         [$name, json_encode($sources, JSON_THROW_ON_ERROR), $revision, $uid, $id]);
 }
-$offered = ['John Doe', ...array_diff(array_keys($existingIds), ['Other Person'])];
+$offered = ['John Doe', 'Jane Roe', 'ADA WEST', 'Alex Reed', 'Sam Lane', 'Marvel Comics'];
 $cache->set(hash('sha256',$uid."\0".hash('sha256',$googleKey)."\0volume\0authorFixture"), [
     'editionId'=>'authorFixture', 'fields'=>[], 'authors'=>$offered, 'isbn'=>[], 'url'=>'https://books.google.com/books?id=authorFixture']);
 $googleReview = $service->prepareEditor($uid, $creditBook, 'googlebooks', 'authorFixture');
