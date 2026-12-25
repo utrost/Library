@@ -371,7 +371,7 @@ final class OpenLibraryLookupService {
     }
 
     private function fetchJson(string $url, bool $allowEditionRedirect = false, bool $allowNotFound = false, ?string $operation=null): array {
-        $this->reserveRequestSlot();
+        ProviderQuota::reserve($this->db, 'openlibrary');
         $send = fn() => $this->readResponse($url,$allowEditionRedirect,$allowNotFound);
         return ($this->usage ??= new ProviderUsage($this->db,$this->config))->request('openlibrary',$operation ?? (str_contains($url,'/works/') ? 'editions' : (str_contains($url,'/books/') ? 'edition' : 'search')),$send);
     }
@@ -446,39 +446,5 @@ final class OpenLibraryLookupService {
     }
 
     /** Cross-worker pacing for the anonymous Open Library API allowance. */
-    private function reserveRequestSlot(): void {
-        $deadline = microtime(true) + 2.5;
-        $triedInsert = false;
-        $dbError = null;
-        do {
-            $now = (int)floor(microtime(true) * 1000);
-            try {
-                if ($this->db->executeStatement('UPDATE *PREFIX*library_lookup_quota SET next_at_ms=? WHERE provider=? AND next_at_ms<=?',
-                    [$now + 1000, 'openlibrary', $now]) === 1) {
-                    return;
-                }
-                $slot=$this->db->executeQuery('SELECT next_at_ms FROM *PREFIX*library_lookup_quota WHERE provider=?',['openlibrary']);
-                $next=(int)$slot->fetchOne(); $slot->closeCursor();
-                if ($next>$now+2500) throw new \OCA\Library\Exception\MetadataProviderRetryException((int)ceil(($next-$now)/1000));
-                if (!$triedInsert) {
-                    $triedInsert = true;
-                    try {
-                        $this->db->executeStatement('INSERT INTO *PREFIX*library_lookup_quota (provider,next_at_ms) VALUES (?,?)', ['openlibrary', $now + 1000]);
-                        return;
-                    } catch (\Throwable) {
-                        // Another worker initialized the shared slot first.
-                    }
-                }
-            } catch (\OCA\Library\Exception\MetadataProviderRetryException $error) {
-                throw $error;
-            } catch (\Throwable $error) {
-                $dbError = $error;
-            }
-            usleep(100000);
-        } while (microtime(true) < $deadline);
-        if ($dbError !== null) {
-            throw new \RuntimeException('provider_unavailable', 0, $dbError);
-        }
-        throw new \RuntimeException('rate_limited');
-    }
+
 }
