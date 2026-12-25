@@ -19,6 +19,12 @@ Library is a Nextcloud-native catalogue for publication-like files that already 
 
 For the current release status, see the [roadmap](roadmap.md). The historical review sections preserve earlier design discussions.
 
+## Start with a personal bookshelf
+
+1. On **Home**, choose **Add books**, select **Book** or **Folder**, then use **Choose from Files** or enter the path. Small flat folders appear immediately. Larger or nested folders show scan progress. For a book outside your shelves, review the containing folder before adding it as a shelf for future scans.
+2. Select **Open** on a cover to read. After the reader saves your place, **Continue reading** on Home opens that passage. **Read next** uses your To-read status by default. If you have chosen an ordered list under **Customise Home → Up next from**, the same action appends the book to that list.
+3. For an incorrect title or author, open **Quick view → Find book details** and review the proposed fields. **Preview filename metadata for other books in this folder** opens the extraction review for the book’s immediate neighbours. Review the suggestions before applying them.
+
 ## Correct author credits and refile a book
 
 In **Find book details**, compare **Local record** and **Provider credits**. Choose a provider credit and its Library author, or select **Create author**. Use **Assignment** to add the person or replace one credit, then choose **Update preview**. **Credits after saving** shows the final order. Remove a credit there if needed. Comic Vine lists each creator’s supplied roles.

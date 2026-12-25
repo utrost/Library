@@ -346,7 +346,7 @@ function approve(destination) {
           </div>
           <p v-if="edition.matchedIsbn">{{ t('library', 'Exact ISBN match') }} · <bdi>{{ edition.matchedIsbn }}</bdi></p>
           <h3 ref="reviewHeading" tabindex="-1"><bdi>{{ edition.title || edition.editionId }}</bdi></h3>
-          <p class="library-muted">{{ [edition.authors?.join(', '), edition.fields.publicationDate || edition.year, displayLanguages(edition.languages), !edition.matchedIsbn && edition.isbn?.length ? 'ISBN ' + edition.isbn.join(', ') : ''].filter(Boolean).join(' · ') }}</p>
+          <p class="library-muted">{{ [edition.authors?.join(', '), [edition.fields.series, edition.fields.seriesNumber].filter(Boolean).join(' '), edition.fields.publicationDate || edition.year, displayLanguages(edition.languages), !edition.matchedIsbn && edition.isbn?.length ? 'ISBN ' + edition.isbn.join(', ') : ''].filter(Boolean).join(' · ') }}</p>
           <p v-if="edition.lookup?.retainUndo === false">{{ t('library', 'Lookup changes are final once applied.') }}</p>
           <p v-if="edition.languages?.length && !edition.fields.language">{{ t('library', 'Unrecognized language evidence. Review it manually; no language change is offered.') }}</p>
           <p v-if="languageDiffers" role="status">{{ t('library', 'The suggested language differs from this book. Check that the selected edition is the same language before approving a replacement.') }}</p>

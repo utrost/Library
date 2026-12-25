@@ -488,7 +488,7 @@ describe('Library catalogue Vue app', () => {
           surface: 'home',
           items: [{ ...state.items[0], id: 99, title: 'Catalogue Page Only' }],
           homeUrl: '/apps/library/?home=1',
-          homeRows: { continueReading: [homeItem], recentlyAdded: [homeItem] },
+          homeRows: { continueReading: [], recentlyOpened: [], recentlyAdded: [homeItem] },
           homeShelves: [{ shelf: 'Books', itemCount: 12, url: '/apps/library/?shelf=Books' }],
           needsAttention: { count: 3, url: '/apps/library/?needsMetadata=1' },
         },
@@ -498,8 +498,8 @@ describe('Library catalogue Vue app', () => {
     expect(wrapper.find('#library-home').exists()).toBe(true)
     expect(wrapper.text()).toContain('Server Home Publication')
     expect(wrapper.text()).not.toContain('Catalogue Page Only')
-    expect(wrapper.text()).toContain('Continue reading')
-    await vi.waitFor(() => expect(wrapper.text()).toContain('Recently added'))
+    expect(wrapper.find('#library-continue-heading').exists()).toBe(false)
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Your bookshelf'))
     expect(wrapper.text()).toContain('Shelves')
     expect(wrapper.text()).toContain('Needs attention')
     expect(wrapper.find('[aria-labelledby="library-home-shelves-heading"] > header a').attributes('href')).toBe(state.shelvesUrl)
@@ -2204,8 +2204,8 @@ describe('Library catalogue Vue app', () => {
 
     expect(wrapper.find('.library-first-run-guidance').exists()).toBe(true)
     expect(wrapper.text()).toContain('Add your first shelf')
-    expect(wrapper.text()).toContain('Add a shelf')
-    expect(wrapper.text()).toContain('Choose a folder, save the shelf, then scan to browse its books.')
+    expect(wrapper.get('.library-first-run-guidance a').attributes('href')).toContain('home=1')
+    expect(wrapper.text()).toContain('Add books from Home')
   })
 
   it('keeps catalogue filters out of the content workspace so the cover shelf stays central', () => {

@@ -36,11 +36,19 @@ final class InferenceController extends Controller {
             } catch (\OCP\Files\NotFoundException|\OCP\Files\NotPermittedException $e) {}
         }
         $rootId = (int)$this->request->getParam('rootId', 0);
+        $sourceId = $this->request->getParam('siblingsOf');
+        $folder = $this->request->getParam('folder', '');
+        if ($sourceId !== null) {
+            if (!is_scalar($sourceId) || !ctype_digit((string)$sourceId) || (int)$sourceId < 1) return new JSONResponse([], 422, $headers);
+            try { $file = $this->batches->snapshot($uid, (int)$sourceId)['file']; }
+            catch (\OutOfBoundsException) { return new JSONResponse([], 404, $headers); }
+            $rootId = $file['rootId'];
+            $folder = ltrim(substr(dirname($file['path']), strlen(rtrim($file['rootPath'], '/'))), '/');
+        }
         if (!$rootId) return new JSONResponse(['roots' => $roots], 200, $headers);
         $root = null;
         foreach ($roots as $candidate) if ($candidate['id'] === $rootId) $root = $candidate;
         if ($root === null) return new JSONResponse([], 404, $headers);
-        $folder = $this->request->getParam('folder', '');
         if (!is_string($folder) || strlen($folder) > 2000 || preg_match('~(^|/)\.\.?(/|$)|[\x00-\x1f\\\\]~', $folder)) return new JSONResponse([], 422, $headers);
         $scope = rtrim($root['path'], '/') . '/' . trim($folder, '/');
         $scope = rtrim($scope, '/');
@@ -58,7 +66,7 @@ final class InferenceController extends Controller {
         $hasMoreFolders = count($children) > 100;
         $children = array_slice(array_values($children), 0, 100);
         if ((string)$this->request->getParam('foldersOnly', '0') === '1') return new JSONResponse(['roots' => $roots, 'scope' => $scope ?: '/', 'folders' => $children, 'hasMoreFolders' => $hasMoreFolders], 200, $headers);
-        $recursive = (string)$this->request->getParam('recursive', '1') === '1';
+        $recursive = $sourceId === null && (string)$this->request->getParam('recursive', '1') === '1';
         $page = max(1, min(10000, (int)$this->request->getParam('page', 1)));
         $sort = (string)$this->request->getParam('sort', 'name');
         if (!in_array($sort, ['name', 'modified_oldest', 'modified_newest', 'type'], true)) return new JSONResponse([], 422, $headers);
@@ -71,6 +79,7 @@ final class InferenceController extends Controller {
             ->andWhere($qb->expr()->eq('f.root_id', $qb->createNamedParameter($rootId)))
             ->andWhere($qb->expr()->like('f.cached_path', $qb->createNamedParameter(addcslashes($prefix, '%_') . '%')))
             ->andWhere($qb->expr()->neq('f.scan_status', $qb->createNamedParameter('missing')));
+        if ($sourceId !== null) $qb->andWhere($qb->expr()->neq('i.id', $qb->createNamedParameter((int)$sourceId)));
         if (!$recursive) $qb->andWhere($qb->expr()->notLike('f.cached_path', $qb->createNamedParameter(addcslashes($prefix, '%_') . '%/%')));
         if ($sort === 'modified_oldest' || $sort === 'modified_newest') {
             $qb->orderBy('CASE WHEN f.mtime IS NULL THEN 1 ELSE 0 END', 'ASC')->addOrderBy('f.mtime', $sort === 'modified_oldest' ? 'ASC' : 'DESC')->addOrderBy('f.id', 'ASC');
@@ -104,6 +113,6 @@ final class InferenceController extends Controller {
                 'subject' => implode('; ', json_decode($row['subjects_json'] ?: '[]', true) ?: []),
             ]];
         }
-        return new JSONResponse(['roots' => $roots, 'scope' => $scope ?: '/', 'folders' => $children, 'hasMoreFolders' => $hasMoreFolders, 'sort' => $sort, 'items' => $items, 'page' => $page, 'hasNext' => $hasNext], 200, $headers);
+        return new JSONResponse(['roots' => $roots, 'scope' => $scope ?: '/', 'folders' => $children, 'hasMoreFolders' => $hasMoreFolders, 'rootId' => $rootId, 'sort' => $sort, 'items' => $items, 'page' => $page, 'hasNext' => $hasNext], 200, $headers);
     }
 }
