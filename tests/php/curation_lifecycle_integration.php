@@ -69,6 +69,13 @@ try {
  check(count($inbox->page($uid,0,'all',$row['batchDay'],(int)$root['id'])['rows'])===50,'batch day and owned shelf filters combine');
  $invalid=false;try{$inbox->page($uid,0,'all','2026-02-31');}catch(InvalidArgumentException){$invalid=true;}check($invalid,'invalid calendar date is rejected');
  $lists=service('PersonalListService');$list=$lists->create($uid,'Lifecycle list','');$lists->add($uid,$list['id'],$list['revision'],[$bookId]);$home=service('HomeDashboardService');$home->save($uid,['upNext'],(int)$list['id']);check(array_column($home->upNext($uid),'id')===[$bookId],'Home uses the selected owned list');
+ $secondId = $first['rows'][1]['id'];
+ $queued = $items->findItem($uid, $secondId);
+ $home->addReadNext($uid, $queued);
+ $home->addReadNext($uid, $queued);
+ check(array_column($home->upNext($uid), 'id') === [$bookId, $secondId], 'Read next appends once to the configured ordered list');
+ check($items->findItem($uid, $secondId)['workflowStatus'] === $queued['workflowStatus'], 'Queuing in a list preserves reading status');
+
  $list=$lists->find($uid,$list['id']);$lists->delete($uid,$list['id'],$list['revision']);check($home->preferences($uid)['listId']===0,'deleted Home list falls back to To-read books');check(array_column($home->upNext($uid),'id')===[$bookId],'fallback keeps the next book available');
  $removedId=$second['rows'][0]['id'];$removed=$items->findItem($uid,$removedId);$removedFile=$files->getById((int)$removed['fileId'])[0];$items->updateItem($uid,$removedId,['publisher'=>'Removed catalogue fixture'],$removed['metadataRevision']);$removedNote=service('BookNotesService')->create($uid,$removedId)[0];$removedNoteFile=$files->getById($removedNote['id'])[0];$removedNoteHash=hash('sha256',$removedNoteFile->getContent());
  $tombstoneList=$lists->create($uid,'Unavailable fixture','');$lists->add($uid,$tombstoneList['id'],$tombstoneList['revision'],[$removedId]);$reviewRow=$inbox->page($uid,$first['next'],'all')['rows'][0];$inbox->decide($uid,$removedId,$reviewRow['revision'],'done');
