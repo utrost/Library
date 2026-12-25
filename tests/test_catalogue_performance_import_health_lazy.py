@@ -23,13 +23,7 @@ def test_import_health_summary_has_dedicated_lazy_endpoint():
     assert "Cache-Control" in controller
 
 
-def test_vue_loads_import_health_only_when_actions_menu_is_opened():
+def test_catalogue_does_not_fetch_administrative_health_on_navigation():
     app = (ROOT / "src" / "App.vue").read_text()
-
-    assert "importHealthSummaryUrl" in app
-    assert "@toggle=\"loadImportHealthSummary\"" not in app
+    assert "fetch(importHealthSummaryUrl" not in app
     assert "Admin tools" not in app
-    assert "fetch(importHealthSummaryUrl.value" in app
-    assert "method: refresh ? 'POST' : 'GET'" in app
-    assert "requesttoken: requestToken.value" in app
-    assert "hasImportHealthFindings" in app

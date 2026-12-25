@@ -633,25 +633,6 @@ const scannerConflictReviewUrl = computed(() => catalogueState.scannerConflictRe
 const metadataErrorsUrl = computed(() => catalogueState.metadataErrorsUrl || '/apps/library/health/metadata-errors')
 const metadataErrorsTsvUrl = computed(() => catalogueState.metadataErrorsTsvUrl || '/apps/library/health/metadata-errors.tsv')
 const coverProbeUrl = computed(() => catalogueState.coverProbeUrl || '/apps/library/health/covers/probe')
-const importHealthSummaryUrl = computed(() => catalogueState.importHealthSummaryUrl || '/apps/library/health/import-summary')
-const importHealthState = reactive({
-  summary: catalogueState.importHealthSummary || {},
-  loaded: Boolean(catalogueState.importHealthSummary && Object.keys(catalogueState.importHealthSummary).length > 0),
-  loading: false,
-  refreshing: false,
-  error: '',
-})
-const importHealthSummary = computed(() => importHealthState.summary || {})
-const importHealthGeneratedAt = computed(() => {
-  const generatedAt = Number(importHealthSummary.value.generatedAt || 0)
-  return generatedAt > 0 ? new Date(generatedAt * 1000).toLocaleString() : ''
-})
-const metadataErrorReview = computed(() => importHealthSummary.value.metadataErrorReview || { total: 0, byExtension: [], byError: [], examples: [], reviewUrl: '?status=metadata_error' })
-const archiveMagicSummary = computed(() => importHealthSummary.value.archiveMagicSummary || { totalChecked: 0, mismatches: 0, byExtensionAndContainer: [], examples: [] })
-const coverHealthSummary = computed(() => importHealthSummary.value.coverHealthSummary || { totalChecked: 0, byFormat: [], examples: [], note: '' })
-const coverSupportMatrix = computed(() => importHealthSummary.value.coverSupportMatrix || coverHealthSummary.value.byFormat || [])
-const environmentCapabilities = computed(() => importHealthSummary.value.environmentCapabilities || {})
-const hasImportHealthFindings = computed(() => Number(metadataErrorReview.value.total || 0) > 0 || Number(archiveMagicSummary.value.mismatches || 0) > 0 || (coverHealthSummary.value.byFormat || []).some((row) => row.nextcloudPreview !== 'expected-ok' || row.libraryCoverRoute !== 'expected-ok'))
 const isPublicationDiscoveryPage = computed(() => catalogueState.discoveryPage === 'publication')
 function catalogueCoverUrl(url) {
   if (!url || !isPublicationDiscoveryPage.value) return url
@@ -1990,34 +1971,6 @@ function abortInitialAuxiliaryHydration() {
   initialAuxiliaryHydrationController = null
 }
 
-async function fetchImportHealthSummary(refresh = false) {
-  if (importHealthState.loading || importHealthState.refreshing) return
-  if (refresh) {
-    importHealthState.refreshing = true
-  } else {
-    importHealthState.loading = true
-  }
-  importHealthState.error = ''
-  try {
-    const response = await fetch(importHealthSummaryUrl.value, {
-      headers: refresh ? { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded', requesttoken: requestToken.value } : { Accept: 'application/json' },
-      method: refresh ? 'POST' : 'GET',
-      body: refresh ? new URLSearchParams({ requesttoken: requestToken.value }) : undefined,
-      credentials: 'same-origin',
-    })
-    if (!response.ok) {
-      throw new Error(`Import health request failed: ${response.status}`)
-    }
-    importHealthState.summary = await response.json()
-    importHealthState.loaded = true
-  } catch (error) {
-    importHealthState.error = error?.message || String(error)
-  } finally {
-    importHealthState.loading = false
-    importHealthState.refreshing = false
-  }
-}
-
 async function submitFiltersAjax(event, scheduled = null) {
   if (directoryComponent) {
     // When a workbench closes, remounting the profile also reloads its page.
@@ -2279,20 +2232,6 @@ function clearAllFilters() {
   if (!isHome.value && !isShelves.value) {
     nextTick(() => { catalogueHeadingElement.value?.focus?.() })
   }
-}
-
-function clearFilterGroupParams(groupKey) {
-  const group = filterGroups.find((candidate) => candidate.key === groupKey)
-  const groupKeys = new Set(group?.keys || [])
-  const params = new URLSearchParams()
-  for (const [param, value] of Object.entries(activeFilters)) {
-    const normalized = String(value || '').trim()
-    if (normalized !== '' && !groupKeys.has(param) && !(param === 'sort' && isDefaultCatalogueSort(normalized, activeFilters.q)) && !(param === 'view' && normalized === 'compact')) {
-      params.set(param, normalized)
-    }
-  }
-  params.delete('page')
-  return params
 }
 
 function selectReviewQueue(queue) {

@@ -118,6 +118,7 @@
         "Lookup suggestions expire after 30 days. Earlier Undo receipts keep their original expiration dates.": "Suchvorschläge verfallen nach 30 Tagen. Für frühere Rückgängig-Belege gelten weiterhin die ursprünglichen Ablaufdaten.",
         "Choice queued.": "Auswahl zur Verarbeitung vorgemerkt.",
         "Could not confirm the choice. Refresh the list before trying again.": "Die Auswahl konnte nicht bestätigt werden. Aktualisieren Sie die Liste, bevor Sie es erneut versuchen.",
+        "Could not confirm the save. Reload the book details before trying again.": "Der Speichervorgang konnte nicht bestätigt werden. Laden Sie die Buchdetails vor einem erneuten Versuch neu.",
         "Sync settings": "Synchronisierungseinstellungen",
         "Save sync settings": "Synchronisierungseinstellungen speichern",
         "Save disk settings": "Einstellungen für Datenträger speichern",
