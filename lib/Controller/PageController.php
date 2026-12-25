@@ -357,6 +357,9 @@ class PageController extends Controller {
         $filters = $this->catalogueFiltersFromRequest();
         if ($filters['tag'] !== '') $filters['taggedFileIds'] = $this->fileTagService->fileIdsForExactVisibleTag($filters['tag']);
         $term = \OCA\Library\Service\SubjectTopics::label($this->request->getParam('findSubject', ''));
+        $sort = $this->request->getParam('subjectSort', '');
+        if (!in_array($sort, ['name','name_desc'], true)) $sort = '';
+        $descending = $sort === 'name_desc';
         $focus = \OCA\Library\Service\SubjectTopics::label($this->request->getParam('topic', ''), multiline: true);
         $topics = \OCP\Server::get(\OCA\Library\Service\SubjectTopics::class);
         $headers = ['Cache-Control' => 'private, no-store'];
@@ -371,7 +374,7 @@ class PageController extends Controller {
         $catalogue = \OCP\Server::get(\OCA\Library\Service\CatalogueQueryService::class);
         $offset = max(0, min(40000, (int)$this->request->getParam('subjectOffset', 0)));
         if ($this->request->getParam('recordedSubjects') === '1') {
-            return new JSONResponse($catalogue->subjectDirectory($uid, [], $term, $offset, recordedOnly: true)
+            return new JSONResponse($catalogue->subjectDirectory($uid, [], $term, $offset, recordedOnly: true, sort: $sort)
                 + ['mayEdit' => true], 200, $headers);
         }
         $hierarchy = \OCP\Server::get(\OCA\Library\Service\SubjectHierarchy::class);
@@ -380,15 +383,15 @@ class PageController extends Controller {
             if ($topicId > 0) $focus = $hierarchy->label($uid,$topicId) ?? $focus;
             $id = $focus === '' ? null : $hierarchy->id($uid,$topics->canonical($uid,$focus));
             $result = $focus === '' || $term !== ''
-                ? $catalogue->subjectDirectory($uid,$filters,$term,$offset)
+                ? $catalogue->subjectDirectory($uid,$filters,$term,$offset,sort: $sort)
                 : ['subjects'=>[], 'nextOffset'=>null,'order'=>'name'];
             $branchOffset = max(0,(int)$this->request->getParam('branchOffset',0));
             $parentOffset = max(0,(int)$this->request->getParam('parentOffset',0));
-            $level = $id !== null || $focus === '' ? $hierarchy->page($uid,$id,false,$branchOffset,$term) : [];
+            $level = $id !== null || $focus === '' ? $hierarchy->page($uid,$id,false,$branchOffset,$term,$descending) : [];
             $up = $id === null ? [] : $hierarchy->page($uid,$id,true,$parentOffset);
             if ($topics->hasMappedNodes($uid)) {
                 $focus = $topics->canonical($uid,$focus);
-                $level = $topics->mappedPage($uid,$focus === '' ? null : $focus,false,$branchOffset,$term);
+                $level = $topics->mappedPage($uid,$focus === '' ? null : $focus,false,$branchOffset,$term,$descending);
                 $up = $focus === '' ? [] : $topics->mappedPage($uid,$focus,true,$parentOffset);
             }
             $counts = $catalogue->subjectCounts($uid,$filters,array_unique(array_column(array_slice($level,0,40),'label')));
@@ -411,7 +414,7 @@ class PageController extends Controller {
                 'mayEdit'=>true, 'sharedShelves'=>$filters['folder'] === '' && $filters['shelf'] === '' ? $this->sharedShelves($uid) : [],
             ],200,$headers);
         }
-        $result = $catalogue->subjectDirectory($uid,$filters,$term,$offset);
+        $result = $catalogue->subjectDirectory($uid,$filters,$term,$offset,sort: $sort);
         $edges = $topics->graph($uid);
         $parents = [];
         $children = [];
@@ -440,6 +443,10 @@ class PageController extends Controller {
             $key = mb_strtolower($label);
             if (isset($rows[$key])) $rows[$key]['count'] = $count;
             elseif ($count > 0) $rows[$key] = ['label' => $label, 'count' => $count, 'recorded' => false];
+        }
+        if ($sort !== '') {
+            if ($descending) krsort($rows, SORT_STRING);
+            else ksort($rows, SORT_STRING);
         }
         $result['subjects'] = array_values($rows);
         return new JSONResponse($result + ['hasRelationships' => (bool)$edges, 'parents' => $parents, 'children' => $children, 'mayEdit' => true,

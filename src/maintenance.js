@@ -8,6 +8,8 @@ import ShareRecipientPicker from './components/ShareRecipientPicker.vue'
 
 /** Enhance server-rendered review forms without changing their POST/CSRF contract. */
 export function mountMaintenance() {
+  const directoryForm = document.querySelector('[data-library-directory-search]')
+  directoryForm?.elements.sort.addEventListener('change', () => directoryForm.requestSubmit())
   const picker = document.querySelector('[data-library-publisher-picker]')
   if (picker) {
     const form = picker.closest('form')

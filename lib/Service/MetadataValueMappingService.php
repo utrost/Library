@@ -116,25 +116,26 @@ final class MetadataValueMappingService {
         }
         $query = trim($query);
         if ($query !== '') {
-            $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($query));
             foreach ($this->rows("SELECT DISTINCT target_value FROM *PREFIX*library_value_mappings WHERE user_id=? AND field_type=? AND LOWER(target_value) LIKE ? ESCAPE '!' ORDER BY target_value LIMIT 20",
-                [$uid, $field, $escaped . '%']) as $row) $mapped[mb_strtolower((string)$row['target_value'])] = (string)$row['target_value'];
+                [$uid, $field, DirectorySearch::pattern($query, false)]) as $row) $mapped[mb_strtolower((string)$row['target_value'])] = (string)$row['target_value'];
         }
         $suggestions = array_values($mapped);
         sort($suggestions, SORT_NATURAL | SORT_FLAG_CASE);
         return array_slice($suggestions, 0, max(1, min(25, $limit)));
     }
-    public function popularValues(string $uid, string $field, string $query = '', int $offset = 0, int $limit = 30): array {
+    public function popularValues(string $uid, string $field, string $query = '', int $offset = 0, int $limit = 30, string $sort = ''): array {
         $field = $this->field($field);
         $query = trim($query);
         if (mb_strlen($query) > 255) throw new \InvalidArgumentException('query');
         $sql = 'SELECT facet_value,COUNT(DISTINCT item_id) AS book_count FROM *PREFIX*library_item_facets WHERE user_id=? AND facet_type=?';
         $params = [$uid, $field];
         if ($query !== '') {
-            $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($query));
             $sql .= " AND normalized_value LIKE ? ESCAPE '!'";
-            $params[] = $escaped . '%';
+            $params[] = DirectorySearch::pattern($query, $sort !== '');
         }
-        return $this->rows($sql . ' GROUP BY facet_value ORDER BY COUNT(DISTINCT item_id) DESC,facet_value LIMIT ' . max(1, min(31, $limit)) . ' OFFSET ' . max(0, $offset), $params);
+        $order = match ($sort) {
+            'name' => 'facet_value ASC', 'name_desc' => 'facet_value DESC', default => 'COUNT(DISTINCT item_id) DESC,facet_value',
+        };
+        return $this->rows($sql . " GROUP BY facet_value ORDER BY $order LIMIT " . max(1, min(31, $limit)) . ' OFFSET ' . max(0, $offset), $params);
     }
 }

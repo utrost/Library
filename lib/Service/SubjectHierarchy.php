@@ -87,7 +87,7 @@ final class SubjectHierarchy {
     }
 
     /** Fetch a single level. Ordering by label and ID keeps pagination deterministic. */
-    public function page(string $uid, ?int $focus, bool $parents, int $offset, string $term = ''): array {
+    public function page(string $uid, ?int $focus, bool $parents, int $offset, string $term = '', bool $descending = false): array {
         $sql = 'SELECT n.id,n.label,n.caption FROM *PREFIX*library_topic_nodes n ';
         $args = [$uid];
         if ($focus === null) {
@@ -105,6 +105,7 @@ final class SubjectHierarchy {
             $args[] = '%' . strtr(mb_strtolower($term), ['!'=>'!!','%'=>'!%','_'=>'!_']) . '%';
             $args[] = end($args);
         }
-        return $this->db->executeQuery($sql.' ORDER BY n.label,n.id LIMIT 41 OFFSET '.max(0,$offset), $args)->fetchAllAssociative();
+        $order = $descending ? 'n.label DESC,n.id DESC' : 'n.label,n.id';
+        return $this->db->executeQuery($sql." ORDER BY $order LIMIT 41 OFFSET ".max(0,$offset), $args)->fetchAllAssociative();
     }
 }

@@ -127,7 +127,6 @@ async function removeUnused(entry) {
     await request(`/${entry.id}/remove-unused`, { revision: Number(entry.revision) })
     notice.value = t('library', 'Unused series removed.')
     await directory.value?.reload()
-    if (page.value > 1 && data.value?.series.length === 0) await directory.value?.reload(page.value - 1)
     await nextTick()
     document.getElementById('series-search')?.focus()
   } catch (e) { error.value = e.message }
@@ -165,7 +164,7 @@ defineExpose({
       </li></ul>
     </details>
     <template v-if="!selectedId">
-      <DirectoryBrowser ref="directory" kind="series" collection="series" :request="request" :catalogue-url="catalogueUrl" :search-label="t('library', 'Search series')" :search-help="t('library', 'Matches the beginning of a preferred series name.')" :empty-label="t('library', 'No series found yet.')" :unused-label="t('library', 'Unused series')" :unused-empty-label="t('library', 'No unused series found.')" @loaded="directoryLoaded" @busy="busy = $event">
+      <DirectoryBrowser ref="directory" kind="series" collection="series" :request="request" :catalogue-url="catalogueUrl" :search-label="t('library', 'Search series')" :search-help="t('library', 'Search any part of the series name.')" :empty-label="t('library', 'No series found yet.')" :unused-label="t('library', 'Unused series')" :unused-empty-label="t('library', 'No unused series found.')" @loaded="directoryLoaded" @busy="busy = $event">
         <template #actions="{ entry, unused }">
           <small v-if="unused && Number(entry.linked_book_count) > 0">{{ n('library', 'Linked to %n unavailable book', 'Linked to %n unavailable books', Number(entry.linked_book_count)) }}</small>
           <button v-else-if="unused && entry.canRemove" type="button" :disabled="busy || removing || data?.migration.pending || data?.migration.failed" @click="removeUnused(entry)">{{ t('library', 'Remove unused series') }}</button>

@@ -21,7 +21,7 @@ final class SeriesController extends Controller {
     public function index(): JSONResponse {
         return $this->respond(fn($uid) => $this->series->directory($uid, $this->text('search'), $this->integer('page', 1),
             $this->text('sort') ?: 'name', $this->request->getParam('previews', '0') === '1',
-            $this->request->getParam('unused', '0') === '1', $this->request->getParam('linkedOnly', '0') === '1'));
+            $this->request->getParam('unused', '0') === '1', $this->request->getParam('linkedOnly', '0') === '1', $this->request->getParam('match') === 'contains'));
     }
     #[NoAdminRequired]
     #[NoCSRFRequired]
