@@ -57,7 +57,7 @@ In 0.3, an author identity has a preferred display name while each book retains 
 
 ## How do I move books between series?
 
-Open **Series**, choose the source and expand **Move or merge books**. Select books for a partial move, or leave the selection empty for a whole-series merge. Review the preview before confirming. The [series guide](v0.3-series-management.md) explains redirects, limits and conditional Undo.
+Open **Series**, choose the source and choose **Merge or reassign**. Choose **Reassign selected books** and check the books to move, or choose **Merge entire series**. Review the preview before confirming. The [series guide](v0.3-series-management.md) explains redirects, limits and conditional Undo.
 
 ## Why does a changed author or series import need review?
 

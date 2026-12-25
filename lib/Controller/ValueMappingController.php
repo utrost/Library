@@ -10,6 +10,7 @@ use OCP\Server;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
+use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\Http\RedirectResponse;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IRequest;
@@ -74,6 +75,17 @@ final class ValueMappingController extends Controller {
         try { return $this->page(null, (string)$this->request->getParam('message', '')); }
         catch (\InvalidArgumentException) { return $this->redirect('publisher', 'invalid'); }
     }
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function publisherValues(string $search = ''): DataResponse {
+        $search = trim($search);
+        if ($search === '' || !mb_check_encoding($search, 'UTF-8') || mb_strlen($search) > 512) {
+            return new DataResponse([], 400);
+        }
+        $rows = Server::get(CatalogueQueryService::class)->publisherMergeValues($this->uid(), $search);
+        return new DataResponse(array_column($rows, 'facet_value'));
+    }
+
     #[NoAdminRequired]
     public function preview(): TemplateResponse|RedirectResponse {
         try {
