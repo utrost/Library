@@ -983,17 +983,7 @@ class PageController extends Controller {
         $ownedItems = array_column($this->enrichItemsForVue(
             $userId, $ownedItems, $fileTagsByFileId, $metadataReviewProjection, $coverRefreshItemIds,
         ), null, 'id');
-        $query = $activeFilters['q'];
-        $items = array_map(static function (array $item) use ($ownedItems, $query, $activeFilters): array {
-            $projected = !empty($item['shared']) ? $item : $ownedItems[$item['id']];
-            if ($query !== '' && !in_array($activeFilters['searchScope'], ['title', 'author'], true)) {
-                $projected['searchMatch'] = CatalogueSearch::matchField(
-                    $item, $query, $activeFilters['searchScope'] === 'title_description',
-                );
-                $projected['searchExcerpt'] = CatalogueSearch::matchExcerpt($item, $query, $projected['searchMatch']);
-            }
-            return $projected;
-        }, $items);
+        $items = CataloguePageProjection::rows($items, $ownedItems, $activeFilters);
         $durations['projection_ms'] = $this->clock->elapsedMs($phaseStarted);
 
         $phaseStarted = $this->clock->now();
@@ -1100,11 +1090,7 @@ class PageController extends Controller {
             'importHealthSummary' => [],
         ];
         $durations['total_ms'] = $this->clock->elapsedMs($totalStarted);
-        $context = ['event_schema' => 1, 'surface' => in_array($surface, ['index', 'catalogue_api', 'publication', 'year', 'creator'], true) ? $surface : 'catalogue_api',
-            ...$durations, 'items_returned' => count($items), 'total_items' => $catalogue['total'],
-            'page' => $pagination['page'], 'limit' => $pagination['limit'],
-            'active_filter_count' => count(array_filter($activeFilters, static fn ($value, $key): bool => $key !== 'taggedFileIds' && trim((string)$value) !== '' && !($key === 'sort' && $value === 'title') && !($key === 'view' && $value === 'compact'), ARRAY_FILTER_USE_BOTH)),
-            'has_text_search' => $activeFilters['q'] !== '', 'scanner_conflict_projection' => $metadataReviewProjection];
+        $context = CataloguePageProjection::metrics($surface, $durations, count($items), $catalogue['total'], $pagination, $activeFilters, $metadataReviewProjection);
         try {
             if ($durations['total_ms'] >= 500) { $this->logger->warning('library.catalogue.slow', $context); }
             else { $this->logger->debug('library.catalogue.built', $context); }

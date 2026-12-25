@@ -13,6 +13,11 @@ trait CatalogueRulePredicates {
         $qb->andWhere($this->groupPredicate($qb, $owner, $group, $shared, $libraryOnly, $viewer ?? $owner, $scannerPredicate));
     }
 
+    private function publisherMembership(IQueryBuilder $qb, string $owner, string $publisher): string {
+        $values = $this->valueMappings?->sourcesForSelection($owner, 'publisher', $publisher) ?? [$publisher];
+        return (string)$qb->expr()->in('i.publisher', $qb->createNamedParameter($values, IQueryBuilder::PARAM_STR_ARRAY));
+    }
+
     private function groupPredicate(IQueryBuilder $qb, string $owner, array $group, bool $shared, bool $libraryOnly, string $viewer, ?string &$scannerPredicate): string {
         $parts = [];
         foreach ($group['rows'] as $row) {
@@ -88,8 +93,7 @@ trait CatalogueRulePredicates {
             if ($field === 'year') return "COALESCE(i.publication_date,'')=''";
         }
         if ($field === 'publisher' && in_array($op, ['exact','legacy'],true)) {
-            $sources = $this->valueMappings?->sourcesForSelection($owner,'publisher',$values[0]) ?? [$values[0]];
-            return 'LOWER(i.publisher) IN (' . $qb->createNamedParameter(array_map('mb_strtolower',$sources),IQueryBuilder::PARAM_STR_ARRAY) . ')';
+            return $this->publisherMembership($qb, $owner, $values[0]);
         }
         if ($op === 'legacy' || in_array($field, ['ocrQuality','ocrDispatch'], true)) {
             return $this->legacyRuleMembership($qb, $owner, $field, $values[0]);

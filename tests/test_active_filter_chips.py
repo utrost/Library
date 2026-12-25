@@ -14,8 +14,8 @@ def test_vue_shows_active_filter_chips_with_remove_one_links():
     assert "library-active-filter-chips" in app
     assert "Active filters" in app
     assert "Remove filter" in app
-    assert "param !== key" in app
-    assert "params.set(param, normalized)" in app
+    assert "param !== key" in (ROOT / "src/catalogue-filter-params.js").read_text()
+    assert "params.set(param, normalized)" in (ROOT / "src/catalogue-filter-params.js").read_text()
     assert "Creator" in app
     assert "Publication year" in app
     assert "Publication / periodical" in app
