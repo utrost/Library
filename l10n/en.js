@@ -1,6 +1,11 @@
 OC.L10N.register(
     "library",
     {
+        "The move could not be confirmed. Choose Retry to check the destination and finish the move.": "The move could not be confirmed. Choose Retry to check the destination and finish the move.",
+        "The destination is occupied. Check the source and destination in Files, then preview the move again.": "The destination is occupied. Check the source and destination in Files, then preview the move again.",
+        "A file or metadata sidecar uses this name. Check the destination folder in Files, then preview the move again.": "A file or metadata sidecar uses this name. Check the destination folder in Files, then preview the move again.",
+        "Retry move": "Retry move",
+        "The original filename is taken. This numbered name keeps both files.": "The original filename is taken. This numbered name keeps both files.",
         "Could not load directory entries.": "Could not load directory entries.",
         "Search any part of the series name.": "Search any part of the series name.",
         "Search any part of the preferred name or sort name, including a surname.": "Search any part of the preferred name or sort name, including a surname.",
@@ -2694,10 +2699,7 @@ OC.L10N.register(
         "Choose the nested shelf": "Choose the nested shelf",
         "Confirming this move creates the new folder.": "Confirming this move creates the new folder.",
         "Destination OPF conflict": "Destination OPF conflict",
-        "Destination already exists": "Destination already exists",
         "Destination changed": "Destination changed",
-        "Destination could not be claimed": "Destination could not be claimed",
-        "Destination filename or OPF conflict": "Destination filename or OPF conflict",
         "Destination folder": "Destination folder",
         "Destination shelf": "Destination shelf",
         "Destination shelf recipients": "Destination shelf recipients",

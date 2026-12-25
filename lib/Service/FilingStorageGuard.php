@@ -17,7 +17,15 @@ final class FilingStorageGuard extends \OC\Files\Storage\Wrapper\Wrapper {
     public function rename(string $source, string $target): bool {
         return $this->write($target, fn() => parent::rename($source, $target));
     }
+    public function copy(string $source, string $target): bool {
+        return $this->write($target, fn() => parent::copy($source, $target));
+    }
+    public function moveFromStorage(IStorage $sourceStorage, string $sourceInternalPath, string $targetInternalPath): bool {
+        if ($sourceStorage === $this) return $this->rename($sourceInternalPath, $targetInternalPath);
+        return $this->write($targetInternalPath, fn() => parent::moveFromStorage($sourceStorage, $sourceInternalPath, $targetInternalPath));
+    }
     public function copyFromStorage(IStorage $sourceStorage, string $sourceInternalPath, string $targetInternalPath): bool {
+        if ($sourceStorage === $this) return $this->copy($sourceInternalPath, $targetInternalPath);
         return $this->write($targetInternalPath, fn() => parent::copyFromStorage($sourceStorage, $sourceInternalPath, $targetInternalPath));
     }
     public function mkdir(string $path): bool {

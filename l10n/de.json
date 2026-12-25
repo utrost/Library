@@ -1,5 +1,10 @@
 {
     "translations": {
+        "The move could not be confirmed. Choose Retry to check the destination and finish the move.": "Der Verschiebevorgang konnte nicht bestätigt werden. Wählen Sie „Erneut versuchen“, um das Ziel zu prüfen und den Vorgang abzuschließen.",
+        "The destination is occupied. Check the source and destination in Files, then preview the move again.": "Das Ziel ist belegt. Prüfen Sie Quelle und Ziel in Dateien und öffnen Sie die Vorschau erneut.",
+        "A file or metadata sidecar uses this name. Check the destination folder in Files, then preview the move again.": "Eine Datei oder eine Metadaten-Begleitdatei verwendet diesen Namen. Prüfen Sie den Zielordner in Dateien und öffnen Sie die Vorschau erneut.",
+        "Retry move": "Verschieben erneut versuchen",
+        "The original filename is taken. This numbered name keeps both files.": "Der ursprüngliche Dateiname ist belegt. Mit diesem nummerierten Namen bleiben beide Dateien erhalten.",
         "Could not load directory entries.": "Die Verzeichniseinträge konnten nicht geladen werden.",
         "Search any part of the series name.": "Suche nach einem beliebigen Teil des Seriennamens.",
         "Search any part of the preferred name or sort name, including a surname.": "Suche nach einem beliebigen Teil des bevorzugten Namens oder Sortiernamens, auch nach einem Nachnamen.",
@@ -2693,10 +2698,7 @@
         "Choose the nested shelf": "Das untergeordnete Regal auswählen",
         "Confirming this move creates the new folder.": "Wenn Sie das Verschieben bestätigen, wird der neue Ordner erstellt.",
         "Destination OPF conflict": "Konflikt mit einer OPF-Datei am Ziel",
-        "Destination already exists": "Das Ziel existiert bereits",
         "Destination changed": "Das Ziel hat sich geändert",
-        "Destination could not be claimed": "Das Ziel konnte nicht reserviert werden",
-        "Destination filename or OPF conflict": "Konflikt mit einem Dateinamen oder einer OPF-Datei am Ziel",
         "Destination folder": "Zielordner",
         "Destination shelf": "Zielregal",
         "Destination shelf recipients": "Personen mit Zugriff über das Zielregal",

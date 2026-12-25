@@ -376,6 +376,20 @@ $done = advance($ready);
 check($done['counts'] === ['moved'=>1] && $inline([], $mode)['state'] === 'already', 'Worker failed to apply inline filename');
 moved(advance(step($done, 'undo', $renamedId)));
 check($renameSource->get('Unsorted.PDF')->getContent() === $pdf && $renameSource->nodeExists('metadata.opf'), 'Undo did not restore the book and its OPF');
+// Keep a private sidecar for this book while two unrelated filenames are occupied.
+$renameSource->get('metadata.opf')->move($renameSource->getPath().'/Unsorted.opf');
+$occupied = $renameSource->newFile(basename($proposal['target']), 'first edition');
+$second = $renameSource->newFile('Austen, Jane - Inline preview (1813) (2).PDF', 'second edition');
+$numbered = $inline([], $mode);
+check(!empty($numbered['numbered']) && str_ends_with($numbered['target'], ' (3).PDF'), 'Expected the next free filename');
+$move = advance($jobs->queueInline($uid, $renamedId, [], true, $mode, $numbered['approval']));
+check($move['counts'] === ['moved'=>1] && $move['rows'][0]['numbered'] && $inline([], $mode)['state'] === 'already', 'Numbered move did not settle: '.json_encode([$move,$inline([], $mode)]));
+check($occupied->getContent() === 'first edition' && $second->getContent() === 'second edition', 'Occupied files changed');
+check($renameSource->nodeExists(pathinfo($numbered['target'], PATHINFO_FILENAME).'.opf'), 'Numbered sidecar missing');
+moved(advance(step($move, 'undo', $renamedId)));
+$occupied->delete();
+$second->delete();
+$renameSource->get('Unsorted.opf')->move($renameSource->getPath().'/metadata.opf');
 $items->updateItem($uid, $renamedId, ['title'=>'Pride and Prejudice'], $items->findItem($uid,$renamedId)['metadataRevision']);
 echo "inline_filename=missing_rule,missing_year,collision,stale,queue,already,undo\n";
 

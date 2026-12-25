@@ -253,7 +253,7 @@ final class FilingJobs {
             $p=json_decode($r['payload'],true,32,JSON_THROW_ON_ERROR);
             $rows[]=['id'=>(int)$r['item_id'],'status'=>$r['status'],'source'=>$p['source']??null,'title'=>$p['title']??null,
                 'canPreviewStandardName'=>$this->canPreviewStandardName($j, $r['status'], $p),
-                'target'=>$p['target']??null,'renameSkipped'=>$p['renameSkipped']??null,'destination'=>$p['destination']['path'] ?? null,
+                'target'=>$p['target']??null,'numbered'=>isset($p['conventionTarget']),'renameSkipped'=>$p['renameSkipped']??null,'destination'=>$p['destination']['path'] ?? null,
                 'newFolder'=>($p['destination']['name'] ?? '') !== '' && ($p['destination']['id'] ?? null) === null,'gains'=>$p['gains']??[],'losses'=>$p['losses']??[],
                 'atDestination'=>isset($p['parts']['book']['dest']),'linked'=>!empty($p['linked']),
                 'staging'=>array_merge($p['parts']['book']['unverified']??[],$p['parts']['opf']['unverified']??[]),'opf'=>$p['parts']['opf']['source']['path']??null,'crossMount'=>$p['crossMount']??false,'error'=>$p['error']??null];
