@@ -30,7 +30,11 @@ test('add twelve books, queue one, read a chapter and resume from Home', async (
   expect(Date.now() - started).toBeLessThan(120000)
   await page.getByText('Contents', { exact: true }).click()
   await page.getByRole('link', { name: 'Opening', exact: true }).click()
+  // Let the reader finish restoring and saving the chapter before scrolling further.
+  const chapterStart = page.waitForResponse(response => response.url().endsWith('/read/position') && response.ok()
+    && new URLSearchParams(response.request().postData() ?? '').get('chapter') === '1')
   await page.getByRole('link', { name: 'Cross the bridge' }).click()
+  await chapterStart
   const checkpoint = page.waitForResponse(response => response.url().endsWith('/read/position') && response.ok()
     && Number(new URLSearchParams(response.request().postData() ?? '').get('block')) >= 50)
   await page.getByText(/^Passage 50\./).evaluate(el => el.scrollIntoView({ block: 'start' }))
