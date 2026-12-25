@@ -32,7 +32,37 @@ final class ChangeHistoryService {
             'revision'=>$after['metadataRevision'] ?? '', 'fileId'=>$after['fileId'] ?? 0,
             'sourceRevision'=>$after['coverCacheRevision'] ?? '', 'beforeSources'=>$before['fieldSources'] ?? [],'source'=>$evidence];
         if (in_array('links',$changed,true)) { $names=static fn(array $item): array=>array_merge(array_column($item['canonicalAuthors'] ?? [],'name'),array_column($item['canonicalSeries'] ?? [],'name'),array_column($item['canonicalGenres'] ?? [],'name'));$payload['linkNames']=['before'=>$names($before),'after'=>$names($after)]; }
+        if ($kind !== 'scan' && isset($after['fileId'], $after['cachedPath']) && array_intersect($changed, ShelfFieldMerge::FIELDS)
+            && ($policy = ManagedShelfEvents::policy($this->db, $uid, $itemId))) {
+            // Observe the file and sidecar together. A book-wide modification time cannot order field edits.
+            try {
+                $file = $this->root->getUserFolder($uid)->get(ltrim($after['cachedPath'], '/'));
+                if ($file instanceof File && (int)$file->getId() === (int)$after['fileId']) {
+                    $payload['shelfEpoch'] = (int)$policy['sync_epoch'];
+                    $payload['shelfRevision'] = \OCP\Server::get(\OCA\Library\Metadata\PublicationMetadataService::class)
+                        ->metadataInputFingerprint($file, (int)$policy['id']);
+                }
+            } catch (NotFoundException|NotPermittedException|\OCP\Files\StorageNotAvailableException|\OCP\Files\ConnectionLostException) {
+                // A catalogue edit is still available while the shelf is offline.
+            }
+        }
         return $this->insertEvent($uid, $itemId, $kind, $payload);
+    }
+
+    /** Only a field's most recent retained edit can establish an ordering. */
+    public function shelfEdits(string $uid, int $item, int $fileId, int $epoch): array {
+        $rows = $this->db->executeQuery('SELECT payload FROM *PREFIX*library_change_history
+            WHERE user_id=? AND item_id=? AND expires_at>? ORDER BY id DESC LIMIT 30', [$uid,$item,time()]);
+        $edits = [];
+        foreach ($rows->fetchAllAssociative() as $row) {
+            $event = json_decode($row['payload'], true, 64, JSON_THROW_ON_ERROR);
+            foreach ($event['after'] ?? [] as $field => $value) {
+                if (array_key_exists($field, $edits)) continue;
+                $edits[$field] = !empty($event['shelfRevision']) && (int)$event['fileId'] === $fileId && (int)($event['shelfEpoch'] ?? -1) === $epoch
+                    ? ['revision'=>$event['shelfRevision'], 'value'=>$value] : null;
+            }
+        }
+        return $edits;
     }
 
     private function insertEvent(string $uid, int $itemId, string $kind, array $payload): int {

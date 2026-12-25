@@ -1,5 +1,11 @@
 {
     "translations": {
+        "The file format cannot store this catalogue value exactly. Use the file value in the catalogue, or keep the two values separate.": "The file format cannot store this catalogue value exactly. Use the file value in the catalogue, or keep the two values separate.",
+        "Writing this field could discard structured metadata. Use the file value in the catalogue, or keep the two values separate.": "Writing this field could discard structured metadata. Use the file value in the catalogue, or keep the two values separate.",
+        "Library could not read the file metadata. Check that the file opens and repair its metadata, then retry.": "Library could not read the file metadata. Check that the file opens and repair its metadata, then retry.",
+        "Library could not verify the metadata write. Check the source metadata before retrying.": "Library could not verify the metadata write. Check the source metadata before retrying.",
+        "Library could not complete this operation. Check access to the source file, then retry.": "Library could not complete this operation. Check access to the source file, then retry.",
+        "This PDF is protected against metadata changes. Use its value in the catalogue, or keep the two values separate.": "This PDF is protected against metadata changes. Use its value in the catalogue, or keep the two values separate.",
         "Could not load directory entries.": "Could not load directory entries.",
         "Search any part of the series name.": "Search any part of the series name.",
         "Search any part of the preferred name or sort name, including a surname.": "Search any part of the preferred name or sort name, including a surname.",
