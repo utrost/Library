@@ -12,7 +12,6 @@ use OCP\IDBConnection;
 /** Explicit, account-scoped Google Books volume lookup. No passive requests. */
 final class GoogleBooksLookupService {
     private const BASE = 'https://www.googleapis.com/books/v1/volumes';
-    private const MAX_BODY = 524288;
     private const CACHE_NAMESPACE = 'library-googlebooks-lookup-v2';
     private const MAX_CACHE_SECONDS = 900;
 
@@ -234,7 +233,7 @@ final class GoogleBooksLookupService {
                 $retry=\OCA\Library\Exception\MetadataProviderRetryException::fromHeader($response->getHeader('retry-after'));
                 $until=(int)floor(microtime(true)*1000)+$retry->retryAfter*1000;
                 $this->db->executeStatement('UPDATE *PREFIX*library_lookup_quota SET next_at_ms=? WHERE provider=? AND next_at_ms<?',[$until,$bucket,$until]);
-                $body=$response->getBody(); if (is_resource($body)) fclose($body);
+                ProviderJsonResponse::discard($response);
                 throw $retry;
             }
             if ($response->getStatusCode() === 403) {
@@ -251,32 +250,12 @@ final class GoogleBooksLookupService {
                 throw new \RuntimeException('provider_unavailable');
             }
             if ($response->getStatusCode() !== 200) {
-                $stream=$response->getBody();if (is_resource($stream)) fclose($stream);
+                ProviderJsonResponse::discard($response);
                 throw new \RuntimeException('provider_unavailable');
             }
-            $length = $response->getHeader('content-length');
-            if (is_array($length)) {
-                $length = $length[0] ?? '';
-            }
-            if (is_string($length) && preg_match('/^[0-9]+$/D', $length) && (float)$length > self::MAX_BODY) {
-                $stream=$response->getBody();if (is_resource($stream)) fclose($stream);
-                throw new \RuntimeException('provider_unavailable');
-            }
-            $stream = $response->getBody();
-            if (!is_resource($stream)) {
-                throw new \RuntimeException('provider_unavailable');
-            }
-            try {
-                $body = stream_get_contents($stream, self::MAX_BODY + 1);
-            } finally {
-                fclose($stream);
-            }
-            if (!is_string($body) || strlen($body) > self::MAX_BODY) {
-                throw new \RuntimeException('provider_unavailable');
-            }
-            $data = json_decode($body, true, 64, JSON_THROW_ON_ERROR);
+            $data = ProviderJsonResponse::decode($response);
             $expectedKind=str_contains($url,'?') ? 'books#volumes' : 'books#volume';
-            if (!is_array($data) || ($data['kind'] ?? '')!==$expectedKind || ($expectedKind==='books#volumes' && isset($data['items']) && !is_array($data['items']))) {
+            if (($data['kind'] ?? '')!==$expectedKind || ($expectedKind==='books#volumes' && isset($data['items']) && !is_array($data['items']))) {
                 throw new \RuntimeException('provider_unavailable');
             }
             return [$data, $this->cacheLifetime($response->getHeader('cache-control'), $response->getHeader('age'), $response->getHeader('date'))];

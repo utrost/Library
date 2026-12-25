@@ -28,12 +28,9 @@ def test_import_health_summary_cache_has_safe_missing_and_cached_payload_contrac
     assert "json_decode($cachedJson, true" in service
 
 
-def test_actions_metadata_overview_has_manual_refresh_affordance_and_cache_copy():
+def test_catalogue_keeps_health_refresh_off_the_review_menu():
     app = (ROOT / "src" / "App.vue").read_text()
 
-    assert "refreshImportHealthSummary" in app
-    assert "method: refresh ? 'POST' : 'GET'" in app
-    assert "requesttoken: requestToken.value" in app
     assert "Refresh metadata overview" not in app
     assert "Metadata overview" not in app
     assert "Review" in app

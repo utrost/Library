@@ -2251,8 +2251,7 @@ final class CatalogueQueryService {
 
         $publisher = trim((string)($filters['publisher'] ?? ''));
         if ($publisher !== '') {
-            $values = $this->valueMappings?->sourcesForSelection($userId, 'publisher', $publisher) ?? [$publisher];
-            $qb->andWhere($qb->expr()->in('i.publisher', $qb->createNamedParameter($values, IQueryBuilder::PARAM_STR_ARRAY)));
+            $qb->andWhere($this->publisherMembership($qb, $userId, $publisher));
         }
 
         $publication = trim((string)($filters['publication'] ?? ''));

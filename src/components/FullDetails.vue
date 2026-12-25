@@ -1,10 +1,11 @@
 <script setup>
+import { saveBookMetadata } from '../metadata-save.js'
 import { useFileWriteChoice } from '../file-write-choice.js'
 import EditOutcomeSummary from './EditOutcomeSummary.vue'
 const { writeFiles, explicitChoice, resetWriteChoice } = useFileWriteChoice()
 import InlineFileChange from './InlineFileChange.vue'
 import SyncEditedBooks from './SyncEditedBooks.vue'
-import { fileSaveFeedback } from '../file-save-feedback.js'
+import { metadataSaveFeedback } from '../file-save-feedback.js'
 import { useEntityPicker } from '../entity-picker.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { n, t } from '@nextcloud/l10n'
@@ -677,29 +678,21 @@ function openSyncRun(id) {
 async function saveMetadata(intent = 'catalogue', lookup) {
   if (busy.value || needsReload.value || !item.value) return
   const body = metadataSaveBody({ requestToken: props.requestToken, item: item.value, draft: lookup?.selected ?? draft,
-    original: originalDraft(), approval: lookup?.approval ?? lookupApproval.value, writeFiles: lookup?.write ?? (explicitChoice.value ? writeFiles.value : undefined), intent })
-  const stamp = context.value?.outcomes?.stamps?.[item.value.id]
-  if (stamp) body.set('outcomeStamp', stamp)
+    original: originalDraft(), approval: lookup?.approval ?? lookupApproval.value, writeFiles: lookup?.write ?? (explicitChoice.value ? writeFiles.value : undefined), intent, outcomes: context.value?.outcomes })
   busy.value = true
   error.value = ''
   feedback.value = ''
   try {
-    const response = await fetch(item.value.updateUrl, { method: 'POST', body, credentials: 'same-origin' })
-    const result = await response.json()
-    if (!response.ok || !result.saved) throw new Error(result.error || t('library', 'Metadata was not saved.'))
+    const result = await saveBookMetadata(item.value.updateUrl, body)
     refileOffer.value = result.refileOffer ? { ...result.refileOffer, fromLookup: !!lookup } : null
     // The mutation is committed even if the follow-up read fails. Re-enable
     // writes only after the current revision has been fetched.
+    feedback.value = metadataSaveFeedback(result)
     markSaved()
     needsReload.value = true
     if (!await load({ silent: true })) throw new Error(t('library', 'Metadata was saved, but details could not be reloaded.'))
     resetWriteChoice()
     if (context.value?.shelfSync) resetWriteChoice(context.value.shelfSync.mode === 'two-way')
-    if (result.fileSyncStatus) {
-      feedback.value = fileSaveFeedback(result.fileSyncStatus)
-    } else {
-      feedback.value = t('library', 'Book details saved')
-    }
     if (intent === 'review' && result.reviewRevision !== item.value.reviewRevision)
       throw new Error(t('library', 'The book changed. Review its current details before continuing.'))
     return lookup ? true : result.reviewRevision
@@ -718,7 +711,7 @@ async function retryDetails() {
   if (busy.value || !needsReload.value) return
   busy.value = true
   try {
-    await load({ silent: true })
+    if (await load({ silent: true })) lookupPanel.value?.clearComparison()
   } finally { busy.value = false }
 }
 

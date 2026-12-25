@@ -24,9 +24,11 @@ def test_publisher_filter_remains_an_exact_sargable_predicate():
         "private function applySmartCollectionFilters", 1
     )[0]
 
-    assert "$qb->expr()->in('i.publisher', $qb->createNamedParameter($values, IQueryBuilder::PARAM_STR_ARRAY))" in filters
+    assert "publisherMembership($qb, $userId, $publisher)" in filters
+    predicate = SERVICE.with_name("CatalogueRulePredicates.php").read_text().split("private function publisherMembership", 1)[1].split("private function", 1)[0]
+    assert "$qb->expr()->in('i.publisher', $qb->createNamedParameter($values, IQueryBuilder::PARAM_STR_ARRAY))" in predicate
     assert "$qb->expr()->like('i.publisher'" not in filters
-    assert "LOWER(i.publisher)" not in filters
+    assert "LOWER(i.publisher)" not in predicate
 
 
 def test_performance_smoke_measures_the_exact_publisher_deferred_path():
