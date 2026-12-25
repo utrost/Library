@@ -1,3 +1,4 @@
+import { expandBookMetadata } from '../fixtures/book-details'
 import { expect, test, type Page } from '@playwright/test'
 import { assertKnownNextcloudLoginFailuresAndClear, attachCheckpoint, collectBrowserFailures, login, requiredPositiveIntegerEnvironment } from '../fixtures/nextcloud'
 
@@ -26,6 +27,7 @@ async function snapshot(page: Page, itemId: number): Promise<BookSnapshot> {
 }
 
 async function verifyFileMetadata(page: Page, before: BookSnapshot): Promise<void> {
+  await expandBookMetadata(page)
   const file = page.locator('details.library-full-details-file')
   await expect(file).not.toHaveAttribute('open')
   expect(await file.evaluate(node => node.nextElementSibling === null)).toBe(true)
@@ -340,6 +342,7 @@ test('compact identities wrap, select directly and discard on phones @details @m
   await expect(series.getByRole('link', { name: 'Selected series', exact: true })).toBeVisible()
   await series.getByRole('textbox', { name: 'Part in series' }).press('Enter')
   await assertFits()
+  await expandBookMetadata(page)
   const file = page.locator('details.library-full-details-file')
   await file.locator('summary').click()
   await file.scrollIntoViewIfNeeded()

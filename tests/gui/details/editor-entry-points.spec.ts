@@ -60,8 +60,10 @@ test('author, series and bookmarked links use one editor and retain Back context
   await expect(page.locator('.library-full-details-back')).toHaveAttribute('href', source)
   const status = page.locator('details.library-full-details-status')
   await expect(status).not.toHaveAttribute('open')
-  const labels = await page.locator('main.library-full-details > details > summary').allTextContents()
-  expect(labels).toEqual(['Metadata status', 'Imported metadata and scan suggestions', 'Book notes', 'Change history', 'File metadata'])
+  await expect(page.locator('main.library-full-details > details > summary')).toHaveText(['Metadata', 'Book notes'])
+  await expect(status.locator('summary')).toBeHidden()
+  await page.locator('.library-book-metadata > summary').press('Enter')
+  await expect(status.locator('summary')).toBeVisible()
   await status.locator('summary').focus()
   await page.keyboard.press('Enter')
   await expect(status).toHaveAttribute('open', '')
@@ -98,6 +100,7 @@ test('author, series and bookmarked links use one editor and retain Back context
 test('bottom disclosures wrap and expand by keyboard in light and dark themes @details @mobile', async ({ page }, testInfo) => {
   await login(page)
   const id = requiredPositiveIntegerEnvironment('PW_ITEM_ID')
+  const item = (await (await page.request.get(`/apps/library/items/${id}/sidebar`)).json()).item
   for (const theme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: theme })
     await page.goto(`/apps/library/items/${id}`)
@@ -108,16 +111,28 @@ test('bottom disclosures wrap and expand by keyboard in light and dark themes @d
       document.body.setAttribute(`data-theme-${theme}`, '')
     }, theme)
     const disclosures = page.locator('main.library-full-details > details')
-    await expect(disclosures.locator(':scope > summary')).toHaveText(['Metadata status', 'Imported metadata and scan suggestions', 'Book notes', 'Change history', 'File metadata'])
-    for (const disclosure of await disclosures.all()) {
-      await disclosure.locator(':scope > summary').focus()
-      await page.keyboard.press('Enter')
-      await expect(disclosure).toHaveAttribute('open', '')
-      expect(await page.locator('.library-full-details').evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
-      await disclosure.locator(':scope > summary').press('Enter')
+    await expect(disclosures.locator(':scope > summary')).toHaveText(['Metadata', 'Book notes'])
+    const metadata = page.locator('.library-book-metadata')
+    const notes = disclosures.filter({ has: page.getByText('Book notes', { exact: true }) })
+    await notes.locator(':scope > summary').press('Enter')
+    await expect(notes.getByRole('button', { name: 'Attach existing note' })).toBeVisible()
+    await expect(metadata).not.toHaveAttribute('open')
+    await metadata.locator(':scope > summary').press('Enter')
+    const subsections = metadata.locator(':scope > details')
+    await expect(subsections.locator(':scope > summary')).toHaveText([
+      'Metadata status', 'Imported metadata and scan suggestions',
+      ...(item.extension.toLowerCase() === 'pdf' ? ['PDF OCR'] : []), 'Change history', 'File metadata',
+    ])
+    for (const section of await subsections.all()) {
+      await section.locator(':scope > summary').press('Enter')
+      await expect(section).toHaveAttribute('open', '')
+      expect(await metadata.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
+      await section.locator(':scope > summary').press('Enter')
     }
     await attachCheckpoint(page, testInfo, `canonical-bottom-${theme}`, 'main.library-full-details')
   }
+  await page.goto(`/apps/library/?details=${id}&scanSuggestions=1`)
+  await expect(page.locator('#library-scan-suggestions > p').first()).toBeVisible()
 })
 
 for (const suffix of ['', ' @mobile']) test('tag and comment forms retain input after an unsuccessful save' + suffix, async ({ page }) => {
