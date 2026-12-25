@@ -1,5 +1,7 @@
 <script setup>
 import ComicCreditReview from './ComicCreditReview.vue'
+import { syncState } from '../file-sync-labels.js'
+import { fileReason } from '../provider-runs.js'
 import WriteBack from './WriteBack.vue'
 import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
 import { generateUrl } from '@nextcloud/router'
@@ -30,11 +32,8 @@ const actions=computed(()=>{
   if(!r)return []
   const a=[['list','All file syncs'],['show','Refresh']]
   if(focusedBatch.value)return a
-  if(['review','previewing'].includes(r.phase))a.push(['cancel','Cancel'])
-  if(working.value || r.paused)a.push(r.paused?['resume','Resume']:['pause','Pause'])
-  if(r.phase==='complete' && r.counts.changed && !r.providerRun && !r.freshApproval)a.push(['recheck','Review changed files'])
-  if(r.phase==='complete' && (r.counts.recovery_required||r.counts.failed))a.push(['retry','Retry approved changes'])
-  if(['complete','restored'].includes(r.phase) && (r.counts.applied||r.counts.recovery_required||r.counts.restore_failed))a.push(['restore','Restore original files'])
+  const labels = { cancel: 'Cancel', resume: 'Resume', pause: 'Pause', recheck: 'Review changed files', retry: 'Retry approved changes', restore: 'Restore original files' }
+  for (const action of r.allowedActions || []) if (labels[action]) a.push([action, labels[action]])
   return a
 })
 function tr(text){return t('library',text)}
@@ -53,7 +52,7 @@ async function act(action,extra={}) {
     if(!response.ok) throw Error(data.error||t('library','Request failed'))
     if(action==='list'){available.value=data.fields;history.value=data.runs}
     else run.value=data
-  }catch(e){error.value=label(e.message)}
+  }catch(e){error.value=e.message === 'invalid_credit_roles' ? label(e.message) : fileReason(e.message)}
   finally{busy.value=false;if(!closed && working.value) timer=setTimeout(()=>act('show'),3500)}
 }
 function toggleLegacyField(item,field,on) {
@@ -73,7 +72,7 @@ onMounted(() => props.initialRun ? open(props.initialRun) : list(props.accountHi
     <button @click="emit('close')">{{closeLabel || tr('Back to results')}}</button>
     <h2>{{historyOnly ? tr('Recent file syncs') : tr('Sync metadata to files')}}</h2>
     <slot v-if="!historyOnly" name="scope" />
-    <p v-if="error" role="alert">{{ label(error) }}</p>
+    <p v-if="error" role="alert">{{ error }}</p>
     <template v-if="!run">
       <WriteBack v-if="historyOnly" account-history :request-token="requestToken" />
       <template v-else>
@@ -89,30 +88,30 @@ onMounted(() => props.initialRun ? open(props.initialRun) : list(props.accountHi
       </template>
       <h3 v-if="history.length">{{historyOnly ? tr('File sync runs') : tr('Recent file syncs')}}</h3>
       <ul><li v-for="entry in history" :key="entry.id"><button :disabled="busy" @click="open(entry.id)">
-        {{new Date(Number(entry.created_at)*1000).toLocaleString()}} · {{label(entry.phase)}}</button></li></ul>
+        {{new Date(Number(entry.created_at)*1000).toLocaleString()}} · {{syncState(entry.phase)}}</button></li></ul>
     </template>
     <template v-else>
       <p v-if="run.catalogueApplied">{{t('library','Catalogue')}} · {{t('library','Applied')}} {{run.catalogueApplied}}</p>
       <p v-if="run.pendingIndex">{{t('library','Indexing metadata')}} · {{run.pendingIndex}}</p>
       <p v-if="run.filing">{{t('library','Filing')}} · <a :href="generateUrl('/apps/library/')+'?moves=1&amp;filing='+run.filing.id">{{label(run.filing.status)}} (1)</a></p>
       <button v-if="run.exceptions" @click="showAttention" :disabled="busy">{{t('library','Needs attention')}} ({{run.exceptions}})</button>
-      <p role="status">{{label(run.phase)}} <strong v-if="run.paused"> · {{tr('Paused')}} {{run.reason && label(run.reason)}}</strong></p>
-      <p><span v-for="(n,key) in run.counts" :key="key">{{label(key)}} ({{n}}) · </span></p>
+      <p role="status">{{syncState(run.phase)}} <strong v-if="run.paused"> · {{tr('Paused')}} {{run.reason && fileReason(run.reason)}}</strong></p>
+      <p><span v-for="(n,key) in run.counts" :key="key">{{syncState(key)}} ({{n}}) · </span></p>
       <p>{{tr('Estimated original backups')}} {{size(run.backupBytes)}} · {{tr('Largest staging estimate')}} {{size(run.stagingBytes)}}</p>
       <button v-for="[key,name] in actions" :key="key" :disabled="busy" @click="key==='list'?list():act(key)">{{tr(name)}}</button>
       <div v-if="focusedBatch">
         <p>{{t('library','Approving or restoring this batch can affect other books. Open the full batch to review all affected files.')}}</p>
         <button @click="showBatch">{{t('library','Review entire batch')}}</button>
       </div>
-      <template v-if="run.phase==='review' && !focusedBatch">
+      <template v-if="run.allowedActions?.includes('approve') && !focusedBatch">
         <p>{{t('library','Ready books: {count}',{count:run.counts.ready || 0})}} · {{t('library','Selected files in conflicting books: {count}',{count:destinations.length})}}</p>
         <button :disabled="busy || (!run.counts.ready && !destinations.length)" @click="act('approve',{destinations})">
           {{tr('Approve writing original files')}}
         </button>
       </template>
       <label>{{tr('Review rows')}} <select v-model="status" @change="pageTo(1)" :disabled="busy"><option value="">{{tr('All')}}</option>
-        <option value="attention">{{t('library','Needs attention')}}</option><option v-for="key in Object.keys(run.counts)" :key="key" :value="key">{{label(key)}}</option></select></label>
-      <ul><li v-for="row in run.rows" :key="row.item"><strong>{{row.name}}</strong> · {{label(row.status)}} <span v-if="row.reason"> · {{row.reasonText || label(row.reason)}}<template v-if="row.reasonField"> · {{label(row.reasonField)}}</template></span>
+        <option value="attention">{{t('library','Needs attention')}}</option><option v-for="key in Object.keys(run.counts)" :key="key" :value="key">{{syncState(key)}}</option></select></label>
+      <ul><li v-for="row in run.rows" :key="row.item"><strong>{{row.name}}</strong> · {{syncState(row.status)}} <span v-if="row.reason"> · {{row.reasonText || fileReason(row.reason)}}<template v-if="row.reasonField"> · {{label(row.reasonField)}}</template></span>
         <a v-if="row.name && (status==='attention' || row.status==='changed')" :href="generateUrl('/apps/library/') + '?details=' + row.item">{{t('library','Book details')}}</a>
         <button v-if="row.status==='failed' && run.phase==='complete'" :disabled="busy" @click="act('retryItem',{destinations:[row.item]})">{{tr('Retry')}}</button>
         <form v-if="row.status==='fields_needed' && run.phase==='review'" @submit.prevent="act('chooseFields',{selection:{item:row.item,fields:legacyFields[row.item]}})">

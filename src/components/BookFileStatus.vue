@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { generateUrl } from '@nextcloud/router'
 import { t } from '@nextcloud/l10n'
+import { syncState } from '../file-sync-labels.js'
 import LookupReceipts from './LookupReceipts.vue'
 import { fileReason, fileState } from '../provider-runs.js'
 
@@ -17,12 +18,6 @@ const syncLink = computed(() => {
   url.searchParams.set('fileSyncRun', latest.value.sync.id)
   return url.href
 })
-const states = {
-  fields_needed: 'Choose fields for this earlier edit', queued: 'Queued', pending: 'Queued', ready: 'Ready', applied: 'Applied', unchanged: 'Already in sync',
-  conflict: 'Needs review', changed: 'Changed since preview', unsupported: 'Unsupported or unavailable',
-  failed: 'Failed', skipped: 'Skipped', paused: 'Paused', restored: 'Original restored',
-  restore_pending: 'Restoring', restore_failed: 'Restore needs attention', recovery_required: 'Recovery required',
-}
 function syncStatus(sync) {
   if (sync.reasonText) return sync.reasonText
   if (sync.comicCredits) {
@@ -30,7 +25,7 @@ function syncStatus(sync) {
     if (['pending','queued'].includes(sync.status)) return t('library', 'File update pending')
     if (['conflict','unsupported','changed'].includes(sync.status)) return t('library', 'Needs review')
   }
-  return t('library', states[sync.status] || sync.status)
+  return syncState(sync.status)
 }
 async function refresh() {
   refreshing.value = true
