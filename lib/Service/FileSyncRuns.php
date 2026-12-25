@@ -370,8 +370,22 @@ final class FileSyncRuns {
         if (isset($first['providerPatch']) || isset($first['editBaseline']) || !empty($first['explicitEdit'])) {
             $catalogue=max($catalogue,array_sum($counts));
         }
-        return ['catalogueApplied'=>$catalogue,'pendingIndex'=>$pendingIndex,'filing'=>$linkedJob,'exceptions'=>$exceptions,'freshApproval'=>$this->requiresFreshApproval($first),'providerRun'=>isset($first['providerPatch']),'fields'=>EpubMetadataWriter::editedSyncFields(),'id'=>$id,'phase'=>$run['phase'],'paused'=>(bool)$run['paused'],'reason'=>$run['reason'],'more'=>$more,'rows'=>$view,
+        return ['allowedActions'=>$this->runActions($run, $counts, $first), 'catalogueApplied'=>$catalogue,'pendingIndex'=>$pendingIndex,'filing'=>$linkedJob,'exceptions'=>$exceptions,'freshApproval'=>$this->requiresFreshApproval($first),'providerRun'=>isset($first['providerPatch']),'fields'=>EpubMetadataWriter::editedSyncFields(),'id'=>$id,'phase'=>$run['phase'],'paused'=>(bool)$run['paused'],'reason'=>$run['reason'],'more'=>$more,'rows'=>$view,
             'counts'=>$counts,'backupBytes'=>(int)$space['backup'],'stagingBytes'=>(int)$space['staging']];
+    }
+
+    private const ACTIVE_PHASES = ['edit_queued', 'manual_compare', 'previewing', 'applying', 'restoring'];
+
+    private function runActions(array $run, array $counts, array $first): array {
+        $phase = $run['phase'];
+        $actions = [];
+        if (in_array($phase, ['review', 'previewing'], true)) $actions[] = 'cancel';
+        if (in_array($phase, self::ACTIVE_PHASES, true)) $actions[] = $run['paused'] ? 'resume' : 'pause';
+        if ($phase === 'review') $actions[] = 'approve';
+        if ($phase === 'complete' && !empty($counts['changed']) && !isset($first['providerPatch']) && !$this->requiresFreshApproval($first)) $actions[] = 'recheck';
+        if ($phase === 'complete' && (!empty($counts['recovery_required']) || !empty($counts['failed']))) $actions[] = 'retry';
+        if (in_array($phase, ['complete', 'restored'], true) && (!empty($counts['applied']) || !empty($counts['recovery_required']) || !empty($counts['restore_failed']))) $actions[] = 'restore';
+        return $actions;
     }
 
     public function command(string $uid,string $id,string $action,array $destinations=[]): void {
@@ -382,6 +396,7 @@ final class FileSyncRuns {
                 $this->db->executeStatement('UPDATE '.self::RUN.' SET phase=phase WHERE id=? AND user_id=?', [$id,$uid]);
                 $run=$this->run($uid,$id);$phase=$run['phase'];
                 if ($action==='pause' || $action==='resume') {
+                    if (!in_array($phase, self::ACTIVE_PHASES, true) || (bool)$run['paused'] !== ($action === 'resume')) throw new \DomainException('invalid_transition');
                     $this->db->executeStatement('UPDATE '.self::RUN.' SET paused=?,reason=? WHERE id=?',[(int)($action==='pause'),'',$id]);
                 } elseif ($action==='cancel' && in_array($phase,['previewing','review'],true)) {
                     $this->db->executeStatement('UPDATE '.self::ROW." SET status='skipped' WHERE run_id=? AND status IN ('queued','ready','conflict','fields_needed')", [$id]);
