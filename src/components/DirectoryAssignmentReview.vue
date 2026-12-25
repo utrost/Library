@@ -12,3 +12,6 @@ defineProps({ review: { type: Object, required: true } })
     <slot />
   </section>
 </template>
+<style scoped>
+ul { max-height: 240px; overflow: auto; }
+</style>
