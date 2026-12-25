@@ -677,10 +677,9 @@ function openSyncRun(id) {
 async function saveMetadata(intent = 'catalogue', lookup) {
   if (busy.value || needsReload.value || !item.value) return
   const body = metadataSaveBody({ requestToken: props.requestToken, item: item.value, draft: lookup?.selected ?? draft,
-    original: originalDraft(), approval: lookup?.approval ?? lookupApproval.value, writeFiles: lookup?.write ?? writeFiles.value, intent })
+    original: originalDraft(), approval: lookup?.approval ?? lookupApproval.value, writeFiles: lookup?.write ?? (explicitChoice.value ? writeFiles.value : undefined), intent })
   const stamp = context.value?.outcomes?.stamps?.[item.value.id]
   if (stamp) body.set('outcomeStamp', stamp)
-  if (lookup?.write === undefined && !explicitChoice.value) body.set('inheritShelf', '1')
   busy.value = true
   error.value = ''
   feedback.value = ''

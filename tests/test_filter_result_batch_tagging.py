@@ -33,13 +33,13 @@ def test_batch_tag_service_reports_added_duplicate_skipped_counts():
     assert "assignTagToItem($userId, $itemId, $tagName)" in service
 
 
-def test_vue_and_fallback_expose_batch_actions_for_current_filter_results():
+def test_vue_and_fallback_expose_batch_actions_for_current_filter_results(catalogue_ui):
     app = (ROOT / "src" / "App.vue").read_text()
     smoke = (ROOT / "scripts" / "smoke-browser-page.mjs").read_text()
 
-    for source in (app,):
+    for source in (app + catalogue_ui["tag"],):
         assert "library-batch-actions" in source
-        assert "Batch actions for selected publications" in source
+        assert "Batch actions for selected publications" in catalogue_ui["covers"]
         assert "Apply Nextcloud tag to current results" in source or "Add tag" in source
         assert "batchTagUrl" in source
         assert "name=\"nextcloudTagName\"" in source or "name = 'nextcloudTagName'" in source

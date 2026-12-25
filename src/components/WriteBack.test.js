@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils'
+import { confirmAction } from '../confirm-action.js'
 import WriteBack from './WriteBack.vue'
 vi.mock('../confirm-action.js', () => ({ confirmAction: vi.fn(async () => true) }))
 enableAutoUnmount(afterEach)
@@ -111,4 +112,25 @@ it('pages account history and identifies provider and OCR receipts', async () =>
   expect(wrapper.get('article').text()).toContain('PDF OCR')
   expect(wrapper.text()).not.toContain('Provider fixture.epub')
   expect(button(wrapper, 'Next').attributes('disabled')).toBeDefined()
+})
+
+it.each([false, true].flatMap(accountHistory => [
+  ['epub', 'metadata', 'Write to EPUB', 'Changed archive entry'],
+  ['pdf', 'metadata', 'Write to PDF', 'PDF metadata'],
+  ['pdf', 'ocr', 'Apply reviewed PDF OCR', 'PDF OCR'],
+].map(row => [...row, accountHistory])))('opens and confirms a %s %s preview with the correct action (%s, %s, history=%s)', async (format, operation, label, heading, accountHistory) => {
+  const row = { ...job('Book.' + format), format, operation }
+  if (operation === 'ocr') row.review = { ocr: { before: 'Original PDF', after: 'Reviewed searchable PDF' } }
+  if (accountHistory) delete row.format // Older retained payload
+  fetchMock.mockResolvedValue(reply({ jobs: [row] }))
+  const wrapper = component({ extension: format, accountHistory })
+  await open(wrapper)
+  await button(wrapper, 'View review').trigger('click')
+  const review = wrapper.get('section')
+  expect(review.text()).toContain(heading)
+  expect(review.text()).toContain(operation === 'ocr' ? 'Original PDF → Reviewed searchable PDF' : 'Original → Changed')
+  expect(review.get('button').text()).toBe(label)
+  vi.mocked(confirmAction).mockResolvedValueOnce(false)
+  await review.get('button').trigger('click')
+  expect(confirmAction).toHaveBeenLastCalledWith(expect.stringContaining(row.name), label)
 })

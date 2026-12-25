@@ -21,7 +21,7 @@ def test_settings_roots_render_as_searchable_rows_with_collapsed_danger_zone():
     assert ".library-root-danger-zone" in css
 
 
-def test_mobile_catalogue_chrome_prioritizes_search_and_collapses_options():
+def test_mobile_catalogue_chrome_prioritizes_search_and_collapses_options(catalogue_ui):
     vue = (ROOT / "src" / "App.vue").read_text()
     css = (ROOT / "css" / "style.css").read_text()
 
@@ -30,7 +30,7 @@ def test_mobile_catalogue_chrome_prioritizes_search_and_collapses_options():
     assert "library-quick-search-row" in vue
     assert "library-quick-filter-options" in vue
     assert 'data-library-control="filter"' in vue
-    assert 'data-library-control="sort"' in vue
+    assert 'name="sort"' in catalogue_ui["mobile"]
     assert ".library-mobile-compact-chrome" in css
     assert "@media (max-width: 520px)" in css
     assert ".library-mobile-compact-chrome .library-catalogue-header" in css

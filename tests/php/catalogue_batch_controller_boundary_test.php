@@ -128,6 +128,43 @@ namespace {
         parse_str(parse_url($url, PHP_URL_QUERY), $params);
         foreach ($context as $key => $expected) checkBatch(($params[$key] ?? null) === $expected, "Lost return filter $key");
     }
+    // The full page and AJAX use the same normalized filter snapshot for navigation.
+    foreach ([false, true] as $shared) {
+        $scope = ['tag'=>'My tag', 'status'=>'missing', 'scannerConflicts'=>'1', 'view'=>'list'] + $context;
+        if ($shared) $scope['share'] = 'grant';
+        $request = new BatchRequest($scope + ['sort'=>'relevance', 'taggedFileIds'=>'private']);
+        $filters = \OCA\Library\Presentation\CataloguePageState::normalizeDisplay(\OCA\Library\Http\CatalogueFilterRequest::fromRequest($request));
+        $public = \OCA\Library\Http\CatalogueFilterRequest::returnParameters($filters);
+        $page = \OCA\Library\Presentation\CataloguePageState::request(2, 1, 'this-page');
+        $result = \OCA\Library\Presentation\CataloguePageState::result($public, $page, [
+            'items'=>[['id'=>12]], 'total'=>null, 'hasNext'=>true,
+            'previousCursor'=>$shared ? 'before' : '', 'nextCursor'=>$shared ? 'after' : '',
+        ], $shared);
+        checkBatch($result['visible'] === 1 && $result['from'] === 2 && $result['to'] === 2 && $result['totalPending'] === !$shared, 'Page range and deferred count');
+        foreach (['previousUrl'=>1, 'nextUrl'=>3] as $key=>$targetPage) {
+            parse_str(parse_url($result[$key], PHP_URL_QUERY), $params);
+            foreach ($scope as $field=>$value) checkBatch(($params[$field] ?? null) === $value, "Lost $field in $key");
+            checkBatch((int)$params['page'] === $targetPage && $params['limit'] === '1', 'Page and limit');
+            checkBatch(($params['cursor'] ?? '') === ($shared ? ($targetPage === 1 ? 'before' : 'after') : ''), 'Cursor scope');
+            checkBatch(!isset($params['sort']) && !isset($params['taggedFileIds']), 'Only public non-default filters in link');
+        }
+    }
+    if (in_array('--navigation-contract', $argv, true)) {
+        $inputs = ['q'=>'needle', 'view'=>'list', 'type'=>'book', 'creator'=>'Ada', 'publisher'=>'Press',
+            'publication'=>'Series', 'year'=>'2000', 'format'=>'epub', 'tag'=>'review', 'shelf'=>'Shelf',
+            'status'=>'missing', 'sort'=>'lastOpened', 'workflowStatus'=>'reading', 'weakMetadata'=>'filename', 'coverReview'=>'placeholder'];
+        foreach (['starred','scannerConflicts','recentlyOpened','needsMetadata','noCreator','noPublication','unreviewedImports'] as $key) $inputs[$key]='1';
+        $filters = \OCA\Library\Presentation\CataloguePageState::normalizeDisplay(\OCA\Library\Http\CatalogueFilterRequest::fromRequest(new BatchRequest($inputs)));
+        $paging = \OCA\Library\Presentation\CataloguePageState::request(2, 20, '');
+        $next = \OCA\Library\Presentation\CataloguePageState::result(\OCA\Library\Http\CatalogueFilterRequest::returnParameters($filters), $paging, ['items'=>[['id'=>1]],'total'=>null,'hasNext'=>true], false);
+        parse_str(parse_url($next['nextUrl'], PHP_URL_QUERY), $params);
+        $display = [];
+        foreach (['compact','list','gallery','shelf','invalid'] as $view) {
+            $display[$view] = \OCA\Library\Presentation\CataloguePageState::normalizeDisplay(['q'=>'','sort'=>'relevance','view'=>$view]);
+        }
+        echo json_encode(['next'=>$params, 'display'=>$display], JSON_THROW_ON_ERROR);
+        return;
+    }
     $invalidInputs = [null, [], '11,12', '11', [11, 'bad'], [0], [-1], ['01'], [11, 11]];
     foreach ($operations as [$kind, $method, $extra]) {
         foreach ($invalidInputs as $invalid) {

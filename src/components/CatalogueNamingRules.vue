@@ -28,13 +28,37 @@ const labels = {
   publicationDate:t('library','Cover date'), printedIssue:t('library','Printed issue'), coverDateEnd:t('library','Cover date end'),
   coverDateLabel:t('library','Cover date wording'),
 }
+const fieldModes = { both: tr('Printed issue and cover date'), issue: labels.printedIssue, date: labels.publicationDate }
+const conventionLabels = {
+  literal: tr('Leave ambiguous labels for review'),
+  month: tr('Month/year (11/2006 means November 2006)'),
+  issue: tr('Issue/year (11/2006 means issue 11 of 2006)'),
+}
+const errors = {
+  owned_books_only: tr('Choose books from your own library.'),
+  naming_run_incomplete: tr('Finish this naming run first.'),
+  'Invalid checked selection': tr('Choose the books again.'),
+  'Choose a filter, filename or checked books first': tr('Choose a filter, filename or checked books first'),
+  'Future rules require a search selection': tr('Future rules require a search selection'),
+  'This run has already changed. Refresh the preview.': tr('This run has already changed. Refresh the preview.'),
+  'No matching books': tr('No matching books'),
+  'Invalid naming rule': tr('Check the naming rule and try again.'),
+  'Invalid discovery group': tr('Refresh the suggested naming rules.'),
+}
+function ruleSummary(spec) {
+  return [conventionLabels[spec.convention], fieldModes[spec.fields]].filter(Boolean).join(' · ')
+}
+function countSummary(counts) {
+  return Object.entries(counts).filter(([key, count]) => labels[key] && count > 0)
+    .map(([key, count]) => labels[key] + ' (' + count + ')').join(' · ')
+}
 async function request(action, extra = {}) {
   const response = await fetch(generateUrl('/apps/library/api/naming-runs'), {
     method:'POST', headers:{ 'Content-Type':'application/json', requesttoken:props.requestToken },
     body:JSON.stringify({ ...props.filters, id:run.value?.id || '', page:page.value, rowStatus:filter.value, action, ...extra }),
   })
   const data = await response.json()
-  if (!response.ok) throw new Error(data.error || t('library','Could not load naming rule'))
+  if (!response.ok) throw new Error(errors[data.error] || t('library','Could not load naming rule'))
   return data
 }
 async function perform(action, extra = {}) {
@@ -46,7 +70,7 @@ async function perform(action, extra = {}) {
     if (action === 'list') history.value = (await request(action)).runs
     else run.value = await request(action, extra)
     if (!closed && working.value) timer = setTimeout(() => perform('advance'), 350)
-  } catch (e) { error.value = e.message }
+  } catch (e) { error.value = e instanceof TypeError || e instanceof SyntaxError ? tr('Could not load naming rule') : e.message }
   finally { busy.value = false }
 }
 function reset() {
@@ -73,7 +97,7 @@ async function discover(targetPage = 1) {
   try {
     const data = await request('discover',{rule,page:targetPage})
     if (JSON.stringify(rule) === JSON.stringify(ruleInput())) discovery.value = data
-  } catch (e) { error.value = e.message }
+  } catch (e) { error.value = e instanceof TypeError || e instanceof SyntaxError ? tr('Could not load naming rule') : e.message }
   finally { busy.value = false; discovering.value = false }
 }
 watch([filename,fields,checked,placeholder,convention],()=>{discovery.value=null})
@@ -96,13 +120,10 @@ onBeforeUnmount(() => { closed=true; clearTimeout(timer) })
         <label v-if="ids.length && !lockedScope"><input type="checkbox" v-model="checked"> {{ tr('Limit to checked books') }} ({{ ids.length }})</label>
         <label>{{ tr('Filename contains') }} <input v-model="filename" maxlength="255"></label>
         <label>{{ tr('Extract') }} <select v-model="fields">
-          <option value="both">{{ tr('Printed issue and cover date') }}</option>
-          <option value="issue">{{ labels.printedIssue }}</option><option value="date">{{ labels.publicationDate }}</option>
+          <option v-for="(label, value) in fieldModes" :key="value" :value="value">{{ label }}</option>
         </select></label>
         <label>{{ tr('Number/year convention') }} <select v-model="convention">
-          <option value="literal">{{ tr('Leave ambiguous labels for review') }}</option>
-          <option value="month">{{ tr('Month/year (11/2006 means November 2006)') }}</option>
-          <option value="issue">{{ tr('Issue/year (11/2006 means issue 11 of 2006)') }}</option>
+          <option v-for="(label, value) in conventionLabels" :key="value" :value="value">{{ label }}</option>
         </select></label>
         <label>{{ tr('Replace this exact placeholder date (optional)') }} <input v-model="placeholder" maxlength="10"></label>
         <button type="button" class="primary" :disabled="busy" @click="discover()">{{ tr('Suggest naming rules') }}</button>
@@ -112,10 +133,10 @@ onBeforeUnmount(() => { closed=true; clearTimeout(timer) })
       <section v-if="discovery" :aria-label="tr('Suggested naming rules')">
         <h3>{{ tr('Suggested naming rules') }}</h3>
         <p>{{ tr('Books in selection') }}: {{ discovery.total }} · {{ tr('Groups') }}: {{ discovery.groupCount }}</p>
-        <p><span v-for="(n,status) in discovery.counts" :key="status">{{ labels[status] }} ({{ n }}) · </span></p>
+        <p>{{ countSummary(discovery.counts) }}</p>
         <ol :start="(discovery.page-1)*20+1"><li v-for="g in discovery.groups" :key="g.key">
           <strong>{{ g.pattern === '.' ? labels[g.kind] : g.pattern }}</strong> · {{ g.count }}
-          <p><span v-for="(n,status) in g.counts" :key="status">{{ labels[status] }} ({{ n }}) · </span></p>
+          <p>{{ countSummary(g.counts) }}</p>
           <details><summary>{{ tr('Examples and matched text') }}</summary>
             <ul><li v-for="sample in g.samples" :key="sample.name"><bdi>{{ sample.name }}</bdi>
               <p v-if="sample.evidence.length">{{ tr('Matched text') }}: {{ sample.evidence.join(' · ') }}</p>
@@ -133,16 +154,16 @@ onBeforeUnmount(() => { closed=true; clearTimeout(timer) })
       </section>
       <h3 v-if="history.length">{{ tr('Previous naming rules') }}</h3>
       <ul><li v-for="entry in history" :key="entry.id"><button :disabled="busy" @click="openRun(entry.id)">
-        {{ new Date(Number(entry.created_at)*1000).toLocaleString() }} · {{ labels[entry.status] }} · {{ entry.spec.filename || Object.values(entry.spec.filters).join(' · ') || tr('Checked books') }}
+        {{ [new Date(Number(entry.created_at)*1000).toLocaleString(), labels[entry.status], ruleSummary(entry.spec), entry.spec.filename || Object.values(entry.spec.filters || {}).filter(Boolean).join(' · ') || tr('Checked books')].filter(Boolean).join(' · ') }}
       </button></li></ul>
     </template>
     <template v-else>
-      <p><strong>{{ labels[run.status] }}</strong> · {{ run.spec.convention }} · {{ run.spec.fields }}
+      <p><strong>{{ labels[run.status] }}</strong> · {{ ruleSummary(run.spec) }}
         <template v-if="run.spec.groupLabel"> · {{ run.spec.groupLabel }}</template>
         <template v-if="run.spec.filename"> · {{ tr('Filename contains') }} “{{ run.spec.filename }}”</template>
         <template v-if="run.spec.placeholder"> · {{ tr('Placeholder') }} {{ run.spec.placeholder }}</template>
       </p>
-      <p><span v-for="(count,status) in run.counts" :key="status"><template v-if="status!=='seed'">{{ labels[status] }} ({{ count }}) · </template></span></p>
+      <p>{{ countSummary(run.counts) }}</p>
       <button :disabled="busy" @click="reset">{{ tr('All naming rules') }}</button>
       <button v-if="working" :disabled="busy" @click="perform('advance')">{{ tr('Refresh progress') }}</button>
       <template v-if="run.status === 'review'">

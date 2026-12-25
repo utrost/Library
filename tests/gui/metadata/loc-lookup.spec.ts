@@ -53,7 +53,15 @@ async function journey(page, testInfo) {
   await lookup.getByRole('button', { name: 'Save metadata', exact: true }).click()
   const saved = await response
   expect(saved.ok()).toBe(true)
-  expect(saved.request().postData()).toContain(`name="queueFileSync"\r\n\r\n${writeFile ? '1' : '0'}\r\n`)
+  const receipt = await saved.json()
+  const request = saved.request()
+  const repeated = await page.request.post(request.url(), {
+    headers: { 'content-type': request.headers()['content-type'] },
+    data: request.postDataBuffer()!,
+  })
+  expect(repeated.status()).toBe(200)
+  expect(await repeated.json()).toEqual(receipt)
+  expect(saved.request().postData()).toContain(`name="saveDestination"\r\n\r\n${writeFile ? 'file' : 'catalogue'}\r\n`)
   await expect(lookup.getByRole('status').filter({ hasText: /^Book details saved/ })).toBeFocused()
   await expect(page).toHaveURL(detailsUrl)
   await expect(page.locator('.library-full-details-savebar').getByRole('button', { name: 'Save metadata', exact: true })).toHaveCount(0)

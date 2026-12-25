@@ -2669,7 +2669,22 @@ OC.L10N.register(
         "Manual": "دليل",
         "Journal": "دورية",
         "New export": "تصدير جديد",
-        "Book": "كتاب"
+        "Book": "كتاب",
+        "Apply reviewed PDF OCR": "تطبيق التعرّف على نص PDF بعد المراجعة",
+        "Apply reviewed PDF OCR to {file}?": "هل تريد تطبيق التعرّف على النص بعد المراجعة على {file}؟",
+        "Check the naming rule and try again.": "تحقق من قاعدة التسمية وحاول مجددًا.",
+        "Choose a filter, filename or checked books first": "اختر أولًا مرشحًا أو اسم ملف أو كتبًا محددة",
+        "Choose books from your own library.": "اختر كتبًا من مكتبتك الخاصة.",
+        "Choose the books again.": "اختر الكتب مجددًا.",
+        "Finish this naming run first.": "أكمل عملية التسمية هذه أولًا.",
+        "Future rules require a search selection": "تتطلب القواعد المستقبلية تحديد نتائج بحث",
+        "No matching books": "لا توجد كتب مطابقة",
+        "PDF metadata": "بيانات PDF الوصفية",
+        "Refresh the suggested naming rules.": "حدّث قواعد التسمية المقترحة.",
+        "This run has already changed. Refresh the preview.": "تغيّرت هذه العملية بالفعل. حدّث المعاينة.",
+        "Write to PDF": "الكتابة إلى PDF",
+        "Original PDF": "ملف PDF الأصلي",
+        "Reviewed searchable PDF": "ملف PDF قابل للبحث بعد المراجعة"
     },
     "nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5);"
 );

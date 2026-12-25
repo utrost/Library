@@ -28,7 +28,7 @@ def test_filter_result_cover_refresh_route_counts_current_catalogue_filters():
     assert "library.cover.batchrefresh" in page
 
 
-def test_catalogue_refresh_state_threads_refresh_into_cover_urls():
+def test_catalogue_refresh_state_threads_refresh_into_cover_urls(catalogue_ui):
     page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
     app = (ROOT / "src" / "App.vue").read_text()
     smoke = (ROOT / "scripts" / "smoke-browser-page.mjs").read_text()
@@ -40,7 +40,7 @@ def test_catalogue_refresh_state_threads_refresh_into_cover_urls():
     assert "array_fill_keys($coverRefreshItemIds, true)" in page
     assert "'refresh' => isset($coverRefreshItemIdSet[(int)$itemId]) ? '1' : null" in page
 
-    for source in (app,):
+    for source in (app + catalogue_ui["covers"],):
         assert "batchCoverRefreshUrl" in source
         assert "library-batch-cover-refresh-form" in source
         assert "Fresh covers" in source

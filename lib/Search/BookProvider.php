@@ -1,13 +1,13 @@
 <?php
 declare(strict_types=1);
 namespace OCA\Library\Search;
-use OCA\Library\Service\ItemService;
+use OCA\Library\Service\CatalogueQueryService;
 use OCA\Library\Service\BookAccessService;
 use OCA\Library\Service\SharedCatalogue;
 use OCP\Search\{IProvider,ISearchQuery,SearchResult,SearchResultEntry};
 use OCP\{IUser,IL10N,IURLGenerator};
 final class BookProvider implements IProvider {
-    public function __construct(private ItemService $items,private BookAccessService $access,private IURLGenerator $urls,private IL10N $l10n,private ?SharedCatalogue $shared = null) {}
+    public function __construct(private CatalogueQueryService $catalogue,private BookAccessService $access,private IURLGenerator $urls,private IL10N $l10n,private ?SharedCatalogue $shared = null) {}
     public function getId(): string { return 'library-books'; }
     public function getName(): string { return $this->l10n->t('Library books'); }
     public function getOrder(string $route,array $routeParameters): ?int { return str_starts_with($route,'library.') ? 5 : 40; }
@@ -18,7 +18,7 @@ final class BookProvider implements IProvider {
         $grants = $this->shared?->grants($uid) ?? [];
         $filters = ['q' => $term, 'sort' => 'title'];
         $rows = $grants === []
-            ? $this->items->queryCatalogue($uid, $filters, ['page' => $page, 'limit' => $limit, 'deferTotal' => true], false)
+            ? $this->catalogue->queryCatalogue($uid, $filters, ['page' => $page, 'limit' => $limit, 'deferTotal' => true], false)
             : $this->shared->query($uid, $grants, $filters, ['page' => 1, 'limit' => $limit, 'cursor' => (string)$query->getCursor()]);
         $entries = [];
         foreach ($rows['items'] as $row) {

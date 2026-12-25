@@ -3,11 +3,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_vue_catalogue_has_compact_interactive_quick_filters():
+def test_vue_catalogue_has_compact_interactive_quick_filters(catalogue_ui):
     app = (ROOT / "src" / "App.vue").read_text()
 
     assert "library-quick-filter-bar" in app
-    assert "Catalogue toolbar" in app
+    assert "Catalogue toolbar" in catalogue_ui["desktop"]
     assert "submitFiltersNow" in app
     assert "scheduleFilterSubmit" not in app
     assert "@input=\"scheduleFilterSubmit\"" not in app
@@ -16,10 +16,10 @@ def test_vue_catalogue_has_compact_interactive_quick_filters():
     assert "type: publicationTypes.value" in app
     assert '@change="!multiple.includes(row.op) && apply(row)"' in builder
     assert '@apply="applyRuleGroup"' in app
-    assert "@change=\"submitFiltersAjax\"" in app
+    assert 'name="workflowStatus"' in catalogue_ui["desktop"]
     assert "name=\"q\"" in app
-    assert "name=\"sort\"" in app
-    assert 'data-library-control="view"' in app
+    assert 'name="sort"' in catalogue_ui["desktop"]
+    assert 'data-library-control="view"' in catalogue_ui["desktop"]
     assert "Clear all" in app
     assert '@click="applyDrafts"' in builder
     assert "Apply filters" in builder

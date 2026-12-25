@@ -7,18 +7,18 @@ def read(path: str) -> str:
     return (ROOT / path).read_text()
 
 
-def test_vue_has_only_compact_and_list_view_mode_controls():
-    component = read("src/App.vue")
+def test_vue_has_only_compact_and_list_view_mode_controls(catalogue_ui):
+    component = read("src/App.vue") + catalogue_ui["desktop"]
 
     assert "viewMode" in component
     assert "activeFilters.view" in component
     assert "library-view-mode-toggle" in component
     assert "Covers" in component
     assert "List" in component
-    assert "setViewMode('compact')" in component
-    assert "setViewMode('list')" in component
-    assert "setViewMode('gallery')" not in component
-    assert "setViewMode('shelf')" not in component
+    assert 'data-library-view-mode="compact"' in component
+    assert 'data-library-view-mode="list"' in component
+    assert 'data-library-view-mode="gallery"' not in component
+    assert 'data-library-view-mode="shelf"' not in component
     assert "data-library-view-mode=\"gallery\"" not in component
     assert "data-library-view-mode=\"shelf\"" not in component
     assert "library-cover-gallery--gallery" not in component

@@ -27,13 +27,13 @@ def test_tag_controller_can_redirect_tag_changes_back_to_detail():
     assert "linkToRoute('library.page.index')" in controller
 
 
-def test_catalogue_cards_no_longer_render_inline_tag_editor():
+def test_catalogue_cards_no_longer_render_inline_tag_editor(catalogue_ui):
     vue = (ROOT / "src" / "App.vue").read_text()
 
     assert "nextcloudTagEditor" not in vue
     assert "library-tag-form" not in vue
-    assert "library-batch-tag-form" in vue
-    assert "library-batch-tag-remove-form" in vue
+    assert "library-batch-tag-form" in catalogue_ui["tag"]
+    assert "library-batch-tag-remove-form" in catalogue_ui["untag"]
     assert "removeTagUrl(item, tag)" not in vue
     assert "library-detail-tag-editor" not in vue
 

@@ -153,7 +153,10 @@ final class WriteBackService {
         } finally { @unlink($original);@unlink($candidate);$this->locks->releaseLock($lock,ILockingProvider::LOCK_EXCLUSIVE); }
     }
     private function publicJob(array $job): array {
-        $p=$job['data'];return ['id'=>$job['id'],'status'=>$job['status'],'name'=>$p['name'],'review'=>$p['review'],'confirmUntil'=>$p['confirmUntil'],'reconciliationPending'=>$p['reconciliationPending'] ?? false,'itemId'=>(int)$job['item_id'],'expiresAt'=>(int)$job['expires_at'],'backupUrl'=>$this->urls->linkToRoute('library.write_back.backup',['id'=>$job['id']])];
+        $p = $job['data'];
+        $format = strtolower(pathinfo($p['name'], PATHINFO_EXTENSION));
+        $operation = isset($p['review']['ocr']) ? 'ocr' : 'metadata';
+        return ['format'=>$format,'operation'=>$operation,'id'=>$job['id'],'status'=>$job['status'],'name'=>$p['name'],'review'=>$p['review'],'confirmUntil'=>$p['confirmUntil'],'reconciliationPending'=>$p['reconciliationPending'] ?? false,'itemId'=>(int)$job['item_id'],'expiresAt'=>(int)$job['expires_at'],'backupUrl'=>$this->urls->linkToRoute('library.write_back.backup',['id'=>$job['id']])];
     }
     public function list(string $uid,int $itemId): array {
         return $this->listPage($uid, $itemId, 1)['jobs'];

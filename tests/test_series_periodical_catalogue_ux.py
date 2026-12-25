@@ -22,7 +22,7 @@ def test_item_service_filters_and_sorts_by_publication_series_periodical_title()
     assert "'publication' => $qb->orderBy('i.publication', 'ASC')->addOrderBy('i.publication_date', 'ASC')->addOrderBy('i.id', 'ASC')" in service
 
 
-def test_vue_catalogue_exposes_series_periodical_filter_and_metadata_on_cards():
+def test_vue_catalogue_exposes_series_periodical_filter_and_metadata_on_cards(catalogue_ui):
     vue = (ROOT / "src" / "App.vue").read_text()
 
     assert "const publications = computed(() => catalogueState.publications || [])" in vue
@@ -36,7 +36,7 @@ def test_vue_catalogue_exposes_series_periodical_filter_and_metadata_on_cards():
     assert "publicationSuggestions($userId, $filters, $query, 20)" in page
     assert "selectedDrawerItem.publication" in vue
     assert "selectedDrawerItem.publicationDate" in vue
-    assert "<option value=\"publication\">" in vue
+    assert 'value="publication"' in catalogue_ui["desktop"]
 
 
 def test_publication_facet_payload_has_a_named_server_side_limit():
