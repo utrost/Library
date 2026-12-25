@@ -119,7 +119,19 @@ const authorPicker = useEntityPicker(editingAuthor, async (search, signal) => {
   const response = await authorRequest(`?search=${encodeURIComponent(search)}`, null, signal)
   return { candidates: response.authors.filter(candidate => Number(candidate.id) !== Number(editingAuthor.value?.id || 0)), hasNext: response.hasNext }
 }, selectAuthor)
-const { search: authorSearch, searchReady: authorSearchReady, results: authorResults, hasNext: authorHasNext, suggestionsOpen: authorSuggestionsOpen, activeIndex: authorActiveIndex, searchBusy: authorSearchBusy, lookupError: authorLookupError, lookupCompleted: authorLookupCompleted, keydown: authorPickerKeydown, find: findAuthors } = authorPicker
+const {
+  search: authorSearch,
+  searchReady: authorSearchReady,
+  results: authorResults,
+  hasNext: authorHasNext,
+  suggestionsOpen: authorSuggestionsOpen,
+  activeIndex: authorActiveIndex,
+  searchBusy: authorSearchBusy,
+  lookupError: authorLookupError,
+  lookupCompleted: authorLookupCompleted,
+  keydown: authorPickerKeydown,
+  find: findAuthors,
+} = authorPicker
 
 const editingSeries = ref(false)
 const seriesInput = ref(null)
@@ -127,7 +139,19 @@ const seriesPicker = useEntityPicker(editingSeries, async (search, signal) => {
   const response = await seriesRequest(`?search=${encodeURIComponent(search)}`, null, signal)
   return { candidates: response.series.filter(candidate => Number(candidate.id) !== Number(draft.seriesLink?.id || 0)), hasNext: response.hasNext }
 }, selectSeries)
-const { search: seriesSearch, searchReady: seriesSearchReady, results: seriesResults, hasNext: seriesHasNext, suggestionsOpen: seriesSuggestionsOpen, activeIndex: seriesActiveIndex, searchBusy: seriesSearchBusy, lookupError: seriesLookupError, lookupCompleted: seriesLookupCompleted, keydown: seriesPickerKeydown, find: findSeries } = seriesPicker
+const {
+  search: seriesSearch,
+  searchReady: seriesSearchReady,
+  results: seriesResults,
+  hasNext: seriesHasNext,
+  suggestionsOpen: seriesSuggestionsOpen,
+  activeIndex: seriesActiveIndex,
+  searchBusy: seriesSearchBusy,
+  lookupError: seriesLookupError,
+  lookupCompleted: seriesLookupCompleted,
+  keydown: seriesPickerKeydown,
+  find: findSeries,
+} = seriesPicker
 const currentSeriesMatchesSearch = computed(() => {
   const query = seriesSearch.value.trim().toLocaleLowerCase()
   return seriesSearchReady.value && String(draft.seriesLink?.name || '').toLocaleLowerCase().startsWith(query)

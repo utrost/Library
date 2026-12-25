@@ -32,7 +32,7 @@ def test_import_controller_returns_json_preview_without_mutating_files_or_items(
 
 
 def test_item_service_previews_import_matches_and_field_changes_without_writes():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text() + (ROOT / "lib/Service/CorrectedMetadataImport.php").read_text()
 
     assert "public function previewCorrectedMetadataImport(string $userId, string $metadataJson): array" in service
     assert "decodeAndValidateImportPayload($metadataJson, false)" in service
@@ -83,7 +83,7 @@ def test_smoke_posts_export_to_import_preview_and_requires_non_mutating_counts()
 
 
 def test_item_service_import_accepts_sidecar_manifest_as_restore_source():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text() + (ROOT / "lib/Service/CorrectedMetadataImport.php").read_text()
 
     assert "private function importItemsFromPayload(array $payload): ?array" in service
     assert "looksLikeSingleSidecarMetadata" in service

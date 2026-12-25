@@ -30,8 +30,8 @@ export function useEntityPicker(editing, lookup, select) {
     searchBusy.value = true
     searchTimer = setTimeout(() => find(value.trim()), 220)
   })
-  async function find(search) {
-    if ((search.match(/\p{L}/gu) || []).length < 3) return
+  async function find(term = search.value.trim()) {
+    if ((term.match(/\p{L}/gu) || []).length < 3) return
     const request = ++searchRequest
     searchController?.abort()
     const controller = new AbortController()
@@ -39,7 +39,7 @@ export function useEntityPicker(editing, lookup, select) {
     searchBusy.value = true
     lookupError.value = ''; lookupCompleted.value = false
     try {
-      const result = await lookup(search, controller.signal)
+      const result = await lookup(term, controller.signal)
       if (request !== searchRequest || !editing.value) return
       results.value = result.candidates
       activeIndex.value = results.value.length ? 0 : -1

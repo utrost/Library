@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_page_controller_accepts_year_filter_and_provides_year_facets():
     page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
 
-    assert "'year' => trim((string)$this->request->getParam('year', ''))" in page
+    assert "'year' => trim((string)$request->getParam('year', ''))" in (ROOT / "lib/Http/CatalogueFilterRequest.php").read_text()
     assert "'publicationYears' => $catalogue['facets']['publicationYears']" in page
     assert "'publicationYears' => []" in page
     assert "year:string" in page

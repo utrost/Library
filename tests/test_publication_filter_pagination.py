@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_page_controller_pagination_preserves_publication_filter():
     controller = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
 
-    assert "'publication' => trim((string)$this->request->getParam('publication', ''))" in controller
+    assert "'publication' => trim((string)$request->getParam('publication', ''))" in (ROOT / "lib/Http/CatalogueFilterRequest.php").read_text()
     pagination_method = controller.split("private function paginationUrl", 1)[1]
     for param in ["publication", "year", "creator", "scannerConflicts", "starred", "recentlyOpened", "needsMetadata", "coverReview", "noCreator", "noPublication", "weakMetadata", "unreviewedImports", "sort"]:
         assert f"'{param}'" in pagination_method

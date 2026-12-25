@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_file_tag_service_can_remove_visible_system_tag_from_item_file():
     service = (ROOT / "lib" / "Service" / "FileTagService.php").read_text()
     assert "public function removeTagFromItem(string $userId, int $itemId, string $tagId): void" in service
-    assert "findFileIdForItem" in service
+    assert "ItemFileLookup::find" in service
     assert "getTagsByIds([$tagId], $user)" in service
     assert "canUserAssignTag($tag, $user)" in service
     assert "unassignTags((string)$fileId, 'files', $tagId)" in service

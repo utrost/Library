@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_starred_metadata_has_schema_route_and_service_boundary():
     migrations = "\n".join(path.read_text() for path in (ROOT / "lib" / "Migration").glob("Version*.php"))
     routes = (ROOT / "appinfo" / "routes.php").read_text()
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text() + (ROOT / "lib/Service/CorrectedMetadataImport.php").read_text()
     controller = (ROOT / "lib" / "Controller" / "ItemController.php").read_text()
 
     assert "starred" in migrations
@@ -23,7 +23,7 @@ def test_catalogue_supports_starred_filter_and_active_chip():
     service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     app = (ROOT / "src" / "App.vue").read_text()
 
-    assert "'starred' => trim((string)$this->request->getParam('starred', ''))" in page
+    assert "'starred' => trim((string)$request->getParam('starred', ''))" in (ROOT / "lib/Http/CatalogueFilterRequest.php").read_text()
     assert "'starred'" in page.split("paginationUrl", 1)[1]
     assert "if ($starred === '1')" in service
     assert "i.starred" in service
@@ -33,7 +33,7 @@ def test_catalogue_supports_starred_filter_and_active_chip():
 
 
 def test_starred_state_is_exported_and_imported_without_touching_scanner_provenance():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text() + (ROOT / "lib/Service/CorrectedMetadataImport.php").read_text()
 
     assert "starred" in service.split("public function exportCorrectedMetadata", 1)[1].split("public function previewCorrectedMetadataImport", 1)[0]
     assert "starred" in service.split("private function changedImportFields", 1)[1].split("private function emptyImportPreview", 1)[0]

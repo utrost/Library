@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_workflow_status_has_schema_route_and_scoped_service_boundary():
     migrations = "\n".join(path.read_text() for path in (ROOT / "lib" / "Migration").glob("Version*.php"))
     routes = (ROOT / "appinfo" / "routes.php").read_text()
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text() + (ROOT / "lib/Service/CorrectedMetadataImport.php").read_text()
     controller = (ROOT / "lib" / "Controller" / "ItemController.php").read_text()
 
     assert "workflow_status" in migrations
@@ -22,7 +22,7 @@ def test_workflow_status_has_schema_route_and_scoped_service_boundary():
 
 def test_workflow_status_is_visible_editable_and_filterable_without_overloading_scan_status():
     page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text() + (ROOT / "lib/Service/CorrectedMetadataImport.php").read_text()
     detail = (ROOT / "templates" / "item-detail.php").read_text()
     vue = (ROOT / "src" / "App.vue").read_text()
 
@@ -30,8 +30,8 @@ def test_workflow_status_is_visible_editable_and_filterable_without_overloading_
     assert "workflowStatuses" in page
     assert "workflowStatusUrl" not in page
     assert "'workflowStatus' => 'library.item.workflowStatus'" in (ROOT / "lib" / "Controller" / "ItemPageController.php").read_text()
-    assert "'status' => $this->normalizeScalarFilter($this->request->getParam('status', ''))" in page
-    assert "'workflowStatus' => trim((string)$this->request->getParam('workflowStatus', ''))" in page
+    assert "'status' => ReviewQueryPolicy::normalizeStatus($request->getParam('status', ''), $invalidReviewKeys)" in (ROOT / "lib/Http/CatalogueFilterRequest.php").read_text()
+    assert "'workflowStatus' => trim((string)$request->getParam('workflowStatus', ''))" in (ROOT / "lib/Http/CatalogueFilterRequest.php").read_text()
     pagination_method = page.split("private function paginationUrl", 1)[1]
     for param in ["workflowStatus", "starred", "needsMetadata", "coverReview", "noCreator", "noPublication", "weakMetadata", "unreviewedImports", "sort"]:
         assert f"'{param}'" in pagination_method
@@ -45,7 +45,7 @@ def test_workflow_status_is_visible_editable_and_filterable_without_overloading_
 
 
 def test_workflow_status_roundtrips_through_corrected_metadata_import_export_without_touching_scanner_provenance():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text() + (ROOT / "lib/Service/CorrectedMetadataImport.php").read_text()
     package = (ROOT / "package.json").read_text()
     smoke = (ROOT / "scripts" / "smoke-workflow-status.mjs").read_text()
 

@@ -52,7 +52,7 @@ async function act(action,extra={}) {
     if(!response.ok) throw Error(data.error||t('library','Request failed'))
     if(action==='list'){available.value=data.fields;history.value=data.runs}
     else run.value=data
-  }catch(e){error.value=e.message === 'invalid_credit_roles' ? label(e.message) : fileReason(e.message)}
+  }catch(e){error.value=e.message === 'invalid_credit_roles' ? label(e.message) : t('library', 'Request failed')}
   finally{busy.value=false;if(!closed && working.value) timer=setTimeout(()=>act('show'),3500)}
 }
 function toggleLegacyField(item,field,on) {

@@ -4,7 +4,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_item_service_enforces_first_hard_metadata_validation_rules():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text() + (ROOT / "lib/Service/CorrectedMetadataImport.php").read_text()
 
     assert "validateEditableMetadata" in service
     assert "InvalidArgumentException" in service
@@ -36,7 +36,7 @@ def test_item_controller_redirects_invalid_detail_edits_to_visible_feedback_with
 
 
 def test_import_apply_skips_rows_that_fail_hard_validation_instead_of_aborting_batch():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text() + (ROOT / "lib/Service/CorrectedMetadataImport.php").read_text()
     apply_block = service.split("public function applyCorrectedMetadataImport", 1)[1].split("private function emptyImportPreview", 1)[0]
 
     assert "catch (\\InvalidArgumentException $e)" in apply_block

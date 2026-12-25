@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_page_controller_accepts_format_filter_and_builds_available_formats():
     controller = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
     service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
-    assert "getParam('format'" in controller
+    assert "getParam('format'" in (ROOT / "lib/Http/CatalogueFilterRequest.php").read_text()
     assert "queryCatalogue($userId, $activeFilters, $pagination, $includeFacets)" in controller
     assert "catalogueFacets" in service
     assert "formats" in controller

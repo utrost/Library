@@ -1,6 +1,6 @@
 import { reactive } from 'vue'
 
-export function useCatalogueRequests(navigation, translate) {
+export function useCatalogueRequests(navigation, t) {
   const request = navigation.catalogue
   const state = reactive({ loading: false, error: '', completed: false, activity: '' })
 
@@ -10,8 +10,8 @@ export function useCatalogueRequests(navigation, translate) {
     const current = () => request.isCurrent(generation)
     const fail = () => {
       if (historyTraversal) fallback(params)
-      else state.error = review ? translate('library', 'Could not load this review queue. Try again.')
-        : translate('library', 'Could not update the catalogue. Try again.')
+      else state.error = review ? t('library', 'Could not load this review queue. Try again.')
+        : t('library', 'Could not update the catalogue. Try again.')
     }
     try {
       const pending = fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal })
@@ -21,7 +21,7 @@ export function useCatalogueRequests(navigation, translate) {
       if (!response.ok) {
         if (response.status === 400 && params.has('rules')) {
           const problem = await response.json()
-          if (current()) state.error = problem.error || translate('library', 'Check the filter values.')
+          if (current()) state.error = problem.error || t('library', 'Check the filter values.')
         } else fail()
         return
       }
