@@ -278,7 +278,7 @@ final class CurationJobService {
     public function show(string $uid,string $id,int $page=1): array {
         $job=$this->job($uid,$id);$page=max(1,min(100,$page));
         $counts=$this->rows('SELECT status,COUNT(*) AS n FROM *PREFIX*library_curation_rows WHERE job_id=? AND user_id=? GROUP BY status',[$id,$uid]);
-        $rows=$this->rows('SELECT c.id,c.item_id,c.status,c.payload,lf.cached_path AS current_path,f.status AS file_status,ms.status AS managed_status,mr.id AS managed_root FROM *PREFIX*library_curation_rows c LEFT JOIN *PREFIX*library_items i ON i.id=c.item_id AND i.user_id=c.user_id LEFT JOIN *PREFIX*library_files lf ON lf.id=i.library_file_id AND lf.user_id=i.user_id LEFT JOIN *PREFIX*library_file_sync_rows f ON f.run_id=c.job_id AND f.item_id=c.item_id LEFT JOIN *PREFIX*library_shelf_sync ms ON ms.item_id=c.item_id AND ms.user_id=c.user_id LEFT JOIN *PREFIX*library_roots mr ON mr.id=ms.root_id AND mr.user_id=c.user_id AND mr.sync_epoch=ms.epoch AND mr.enabled=TRUE WHERE c.job_id=? AND c.user_id=? ORDER BY c.id LIMIT 50 OFFSET '.(($page-1)*50),[$id,$uid]);
+        $rows=$this->rows('SELECT c.id,c.item_id,c.status,c.payload,lf.cached_path AS cached_file_path,f.status AS file_status,ms.status AS managed_status,mr.id AS managed_root FROM *PREFIX*library_curation_rows c LEFT JOIN *PREFIX*library_items i ON i.id=c.item_id AND i.user_id=c.user_id LEFT JOIN *PREFIX*library_files lf ON lf.id=i.library_file_id AND lf.user_id=i.user_id LEFT JOIN *PREFIX*library_file_sync_rows f ON f.run_id=c.job_id AND f.item_id=c.item_id LEFT JOIN *PREFIX*library_shelf_sync ms ON ms.item_id=c.item_id AND ms.user_id=c.user_id LEFT JOIN *PREFIX*library_roots mr ON mr.id=ms.root_id AND mr.user_id=c.user_id AND mr.sync_epoch=ms.epoch AND mr.enabled=TRUE WHERE c.job_id=? AND c.user_id=? ORDER BY c.id LIMIT 50 OFFSET '.(($page-1)*50),[$id,$uid]);
         $field = $job['data']['spec']['field'];
         // Replacing a series can also clear the old part number.
         $beforeFields = $field === 'series' ? ['series'=>true, 'part'=>true] : [$field=>true];
@@ -292,7 +292,7 @@ final class CurationJobService {
             }
             $row = [
                 'id'=>(int)$row['item_id'], 'status'=>$row['status'], 'title'=>$p['title'] ?? '',
-                'before'=>$before,'currentPath'=>$row['current_path'],'approvedPath'=>$p['approvedPath'] ?? null,
+                'before'=>$before,'currentPath'=>$row['cached_file_path'],'approvedPath'=>$p['approvedPath'] ?? null,
                 'proposed'=>isset($p['links']) ? [
                     'metadata'=>$p['metadata'],
                     'links'=>array_intersect_key($p['links'], array_flip(['authors','series','part','genres'])),

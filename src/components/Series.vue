@@ -194,6 +194,9 @@ defineExpose({
       </details>
       <section id="series-books" aria-labelledby="library-catalogue-heading">
         <h2 id="library-catalogue-heading">{{ t('library', 'Books in your library') }}</h2>
+        <p v-if="data.volumeGaps?.length">{{ t('library', 'Possibly missing volumes (based on numbering): {numbers}', {
+          numbers: data.volumeGaps.map(({ first, last }) => first === last ? first : `${first}–${last}`).join(', '),
+        }) }}</p>
         <BookCollectionToolbar v-model:search="bookSearch" v-model:sort="bookSort" v-model:view="bookView" :sorts="bookSorts" :disabled="busy || editing || assigning" @apply="load(1, bookSearch.trim())" />
         <p v-if="bookSearch.trim() !== appliedBookSearch" role="status" class="library-query-draft">{{ t('library', 'Press Search to apply the typed query.') }}</p>
         <p v-if="appliedBookSearch">{{ n('library', '%n book', '%n books', Number(data.matchingCount)) }}</p>
