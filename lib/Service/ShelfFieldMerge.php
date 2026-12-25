@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace OCA\Library\Service;
 
 use OCA\Library\Presentation\PublicationDate;
+use OCA\Library\Metadata\OpfEpubMetadataExtractor;
 
 /** Catalogue and source have independent baselines, including when a reader keeps a local correction. */
 final class ShelfFieldMerge {
@@ -43,11 +44,34 @@ final class ShelfFieldMerge {
     }
 
     public static function sameValues(string $field, array $left, array $right): bool {
+        if ($left === $right) return true;
+        if ($field === 'identifiers') {
+            return self::identifierKeys($left) === self::identifierKeys($right);
+        }
+        if ($field === 'description') {
+            $text = static fn(array $values): string => trim(preg_replace('/\s+/u', ' ',
+                OpfEpubMetadataExtractor::normalizeDescription(implode("\n", $values)) ?? '') ?? '');
+            return $text($left) === $text($right);
+        }
         if ($field === 'publicationDate') {
             return array_map(PublicationDate::forEditor(...), $left) === array_map(PublicationDate::forEditor(...), $right);
         }
 
-        return $left === $right;
+        return false;
+    }
+
+    /** Also accepts the display strings saved in review evidence by earlier releases. */
+    private static function identifierKeys(array $values): array {
+        $keys = [];
+        foreach ($values as $value) {
+            if (preg_match('/^(isbn|issn|asin):(.*)$/isD', $value, $parts)) {
+                $id = IdentifierService::normalizeIdentifier($parts[1], $parts[2]);
+                if ($id !== null) $value = $id['scheme'].':'.$id['normalizedValue'];
+            }
+            $keys[$value] = true;
+        }
+        ksort($keys, SORT_STRING);
+        return array_keys($keys);
     }
 
     public static function decide(string $field, ?array $base, array $catalogue, array $file, string $mode, ?string $decision): string {
@@ -65,7 +89,6 @@ final class ShelfFieldMerge {
         $external = !self::sameValues($field, $base['file'], $file);
         if (!$local && !$external) return $base['state'];
         if ($local && $external) return 'conflict';
-        if (in_array($base['state'],['initial','conflict','sidecar_disagrees'],true)) return 'conflict';
         if ($base['state']==='keep' && $external && !self::sameValues($field, $base['catalogue'], $base['file'])) return 'conflict';
         // Missing metadata is ambiguous. Clearing a value needs field-specific approval.
         if ($external) return $file === [] ? 'conflict' : 'import';
