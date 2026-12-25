@@ -1,6 +1,7 @@
 OC.L10N.register(
     "library",
     {
+        "Possibly missing volumes (based on numbering): {numbers}": "مجلدات قد تكون مفقودة (بحسب الترقيم): {numbers}",
         "All file syncs": "جميع عمليات مزامنة الملفات",
         "Restore original files": "استعادة الملفات الأصلية",
         "Retry approved changes": "إعادة محاولة التغييرات المعتمدة",

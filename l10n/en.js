@@ -1,6 +1,7 @@
 OC.L10N.register(
     "library",
     {
+        "Possibly missing volumes (based on numbering): {numbers}": "Possibly missing volumes (based on numbering): {numbers}",
         "All file syncs": "All file syncs",
         "Restore original files": "Restore original files",
         "Retry approved changes": "Retry approved changes",

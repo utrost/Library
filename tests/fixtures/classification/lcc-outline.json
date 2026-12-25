@@ -1,0 +1,24 @@
+{
+  "source": {
+    "publisher": "Library of Congress",
+    "url": "https://www.loc.gov/aba/cataloging/classification/lcco/lcco_q.pdf",
+    "retrieved": "2026-12-25",
+    "sha256": "34db61d912e62aa3220052e6bfb5ee64d253ee1629fdd6b24aedbf4a5c4d5fcd",
+    "language": "en"
+  },
+  "nodes": [
+    {"id": "Q", "level": "class", "parent": null, "label": "Science", "page": 1},
+    {"id": "QB", "level": "subclass", "parent": "Q", "label": "Astronomy", "page": 1},
+    {"id": "QB1-991", "level": "range", "parent": "QB", "label": "Astronomy", "page": 4},
+    {"id": "QB140-237", "level": "range", "parent": "QB1-991", "label": "Practical and spherical astronomy", "page": 4}
+  ],
+  "examples": [
+    {"scheme": "LCC", "recorded": "Q", "outlinePath": ["Q"]},
+    {"scheme": "LCC", "recorded": "QB", "outlinePath": ["Q", "QB"]},
+    {"scheme": "LCC", "recorded": "QB140", "outlinePath": ["Q", "QB", "QB1-991", "QB140-237"]},
+    {"scheme": "LCC", "recorded": "QB237", "outlinePath": ["Q", "QB", "QB1-991", "QB140-237"]},
+    {"scheme": "LCC", "recorded": "QB200.42", "outlinePath": ["Q", "QB", "QB1-991", "QB140-237"]},
+    {"scheme": "LCC", "recorded": "QB240", "outlinePath": ["Q", "QB", "QB1-991"]},
+    {"scheme": "DDC", "recorded": "520", "outlinePath": []}
+  ]
+}

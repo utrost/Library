@@ -122,6 +122,26 @@ final class SeriesDirectoryService {
             ORDER BY sequence_no LIMIT 12', [$uid, $current['series_id'], 'missing', $itemId, 'cbz', 'cbr', 'cb7', $itemId]);
     }
 
+    /** Infer internal gaps only between distinct, positive, whole-volume labels. */
+    private static function volumeGaps(array $parts): array {
+        $volumes = [];
+        foreach ($parts as $part) {
+            if (preg_match('/^([0-9]{1,12})(?:\.0+)?$/D', trim((string)$part), $match) === 1 && (int)$match[1] > 0) {
+                $volumes[(int)$match[1]] = true;
+            }
+        }
+        ksort($volumes, SORT_NUMERIC);
+        $gaps = [];
+        $previous = null;
+        foreach (array_keys($volumes) as $volume) {
+            if ($previous !== null && $volume > $previous + 1) {
+                $gaps[] = ['first' => $previous + 1, 'last' => $volume - 1];
+            }
+            $previous = $volume;
+        }
+        return $gaps;
+    }
+
     public function show(string $uid, int $id, int $page = 1, string $search = '', string $sort = 'part'): array {
         if ($page < 1 || $page > 100000 || mb_strlen($search) > 255 || !mb_check_encoding($search, 'UTF-8')) throw new \InvalidArgumentException('search_or_page');
         $order = match ($sort) {
@@ -135,13 +155,15 @@ final class SeriesDirectoryService {
         $from = ' FROM *PREFIX*library_item_series l INNER JOIN *PREFIX*library_items i ON i.id=l.item_id AND i.user_id=l.user_id INNER JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id WHERE l.user_id=? AND l.series_id=? AND i.marked_for_deletion_at IS NULL AND f.scan_status <> ?';
         $params = [$uid, $id, 'missing'];
         $count = $this->rows('SELECT COUNT(*) AS n' . $from, $params)[0];
+        $parts = $this->rows('SELECT DISTINCT l.part_number' . $from . ' AND l.part_number IS NOT NULL', $params);
+        $volumeGaps = self::volumeGaps(array_column($parts, 'part_number'));
         if (trim($search) !== '') {
             $from .= " AND LOWER(i.title) LIKE ? ESCAPE '!'";
             $params[] = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower(trim($search))) . '%';
         }
         $matching = trim($search) === '' ? (int)$count['n'] : (int)$this->rows('SELECT COUNT(*) AS n' . $from, $params)[0]['n'];
         $books = $this->rows('SELECT i.id,i.title,i.starred,i.creators,i.publication_date,l.part_number,l.source_name,i.cover_revision,f.etag,f.extension,f.scan_status' . $from . ' ORDER BY ' . $order . ' LIMIT 51 OFFSET ' . (($page - 1) * 50), $params);
-        return ['series' => $series, 'books' => array_slice($books, 0, 50), 'bookCount' => (int)$count['n'], 'matchingCount' => $matching, 'page' => $page, 'hasNext' => count($books) > 50];
+        return ['series' => $series, 'volumeGaps' => $volumeGaps, 'books' => array_slice($books, 0, 50), 'bookCount' => (int)$count['n'], 'matchingCount' => $matching, 'page' => $page, 'hasNext' => count($books) > 50];
     }
     public function update(string $uid, int $id, int $revision, string $name, string $description): ?array {
         if ($revision < 1 || mb_strlen($name) > 255 || mb_strlen($description) > 10000 || !mb_check_encoding($name . $description, 'UTF-8') || preg_match('/[\p{Cc}]/u', $name)) throw new \InvalidArgumentException('series');
