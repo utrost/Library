@@ -65,7 +65,7 @@ final class FileCommentService {
             return;
         }
 
-        $fileId = $this->findFileIdForItem($userId, $itemId);
+        $fileId = ItemFileLookup::find($this->db, $userId, $itemId);
         if ($fileId === null) {
             return;
         }
@@ -76,21 +76,5 @@ final class FileCommentService {
         $this->commentsManager->save($comment);
     }
 
-    private function findFileIdForItem(string $userId, int $itemId): ?int {
-        $qb = $this->db->getQueryBuilder();
-        $result = $qb->select('f.file_id')
-            ->from('library_items', 'i')
-            ->innerJoin('i', 'library_files', 'f', $qb->expr()->eq('i.library_file_id', 'f.id'))
-            ->where($qb->expr()->eq('i.id', $qb->createNamedParameter($itemId)))
-            ->andWhere($qb->expr()->eq('i.user_id', $qb->createNamedParameter($userId)))
-            ->executeQuery();
 
-        $row = $result->fetch();
-        $result->closeCursor();
-        if ($row === false) {
-            return null;
-        }
-
-        return (int)$row['file_id'];
-    }
 }
