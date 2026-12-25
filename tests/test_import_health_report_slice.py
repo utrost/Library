@@ -29,10 +29,9 @@ def test_page_initial_state_exposes_lazy_import_health_summary_url():
     assert "importHealthSummary' => []" in controller
 
 
-def test_catalogue_keeps_import_health_overview_inside_actions_menu():
+def test_catalogue_shows_review_links_without_rendering_administrative_health():
     app = (ROOT / "src" / "App.vue").read_text()
 
-    assert "const importHealthSummary" in app
     assert 'class="library-actions-health-overview"' not in app
     assert "Metadata overview" not in app
     assert "library-import-health-panel" not in app
@@ -43,7 +42,7 @@ def test_catalogue_keeps_import_health_overview_inside_actions_menu():
     assert "actualContainerType" not in app
     assert "{{ row.nextcloudPreview" not in app
     assert "{{ row.libraryCoverRoute" not in app
-    assert "?status=metadata_error" in app
+    assert "value: 'metadata_error'" in app
 
 
 def test_docs_describe_real_import_health_findings_and_next_actions():

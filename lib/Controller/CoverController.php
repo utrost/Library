@@ -565,27 +565,7 @@ class CoverController extends Controller {
         }
 
         try {
-            $content = $this->archiveCoverService->withZip($file, function (ZipArchive $zip, int $bytes, int $deadline): ?string {
-                $first = null;
-                for ($index = 0; $index < $zip->numFiles; $index++) {
-                    if (hrtime(true) >= $deadline) throw new \LengthException();
-                    $name = $zip->getNameIndex($index);
-                    if (is_string($name) && !str_ends_with($name, '/') && $this->coverMimeType($name) !== null
-                        && ($first === null || strnatcasecmp($name, $first) < 0)) {
-                        $first = $name;
-                    }
-                }
-                if ($first === null) {
-                    return null;
-                }
-                $stat = $zip->statName($first);
-                if (!$stat || $stat['size'] > ArchiveCoverService::MAX_EXTRACTED_BYTES
-                    || !$this->archiveCoverService->entryWithinBudget($stat['size'], $stat['comp_size'], $bytes)) {
-                    throw new \LengthException();
-                }
-                return $this->archiveCoverService->readZipEntryBounded($zip, $first, ArchiveCoverService::MAX_EXTRACTED_BYTES, $deadline);
-            }, checkDirectory: true);
-            $validated = $content === null ? null : $this->archiveCoverService->validateExtractedCover($content);
+            $validated = $this->archiveCoverService->cbzFirstImage($file)['image'];
             if ($validated !== null) {
                 return $this->coverResponse($validated['content'],
                     'library-cover-' . $itemId . '.' . $this->coverExtension($validated['mimeType']),
@@ -679,15 +659,6 @@ class CoverController extends Controller {
         } finally {
             fclose($source);
         }
-    }
-
-    private function coverMimeType(string $name): ?string {
-        return match (strtolower(pathinfo($name, PATHINFO_EXTENSION))) {
-            'jpg', 'jpeg' => 'image/jpeg',
-            'png' => 'image/png',
-            'webp' => 'image/webp',
-            default => null,
-        };
     }
 
     private function coverExtension(string $mimeType): string {

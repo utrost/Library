@@ -1,4 +1,5 @@
 <script setup>
+import { catalogueFormParams, remainingFilterParams, encodePresence, isDefaultCatalogueSort } from './catalogue-filter-params.js'
 import { displayLanguages } from './language-code.js'
 import { useEditedFileSync } from './edited-file-sync.js'
 import { useFolderScan } from './folder-scan.js'
@@ -632,25 +633,6 @@ const scannerConflictReviewUrl = computed(() => catalogueState.scannerConflictRe
 const metadataErrorsUrl = computed(() => catalogueState.metadataErrorsUrl || '/apps/library/health/metadata-errors')
 const metadataErrorsTsvUrl = computed(() => catalogueState.metadataErrorsTsvUrl || '/apps/library/health/metadata-errors.tsv')
 const coverProbeUrl = computed(() => catalogueState.coverProbeUrl || '/apps/library/health/covers/probe')
-const importHealthSummaryUrl = computed(() => catalogueState.importHealthSummaryUrl || '/apps/library/health/import-summary')
-const importHealthState = reactive({
-  summary: catalogueState.importHealthSummary || {},
-  loaded: Boolean(catalogueState.importHealthSummary && Object.keys(catalogueState.importHealthSummary).length > 0),
-  loading: false,
-  refreshing: false,
-  error: '',
-})
-const importHealthSummary = computed(() => importHealthState.summary || {})
-const importHealthGeneratedAt = computed(() => {
-  const generatedAt = Number(importHealthSummary.value.generatedAt || 0)
-  return generatedAt > 0 ? new Date(generatedAt * 1000).toLocaleString() : ''
-})
-const metadataErrorReview = computed(() => importHealthSummary.value.metadataErrorReview || { total: 0, byExtension: [], byError: [], examples: [], reviewUrl: '?status=metadata_error' })
-const archiveMagicSummary = computed(() => importHealthSummary.value.archiveMagicSummary || { totalChecked: 0, mismatches: 0, byExtensionAndContainer: [], examples: [] })
-const coverHealthSummary = computed(() => importHealthSummary.value.coverHealthSummary || { totalChecked: 0, byFormat: [], examples: [], note: '' })
-const coverSupportMatrix = computed(() => importHealthSummary.value.coverSupportMatrix || coverHealthSummary.value.byFormat || [])
-const environmentCapabilities = computed(() => importHealthSummary.value.environmentCapabilities || {})
-const hasImportHealthFindings = computed(() => Number(metadataErrorReview.value.total || 0) > 0 || Number(archiveMagicSummary.value.mismatches || 0) > 0 || (coverHealthSummary.value.byFormat || []).some((row) => row.nextcloudPreview !== 'expected-ok' || row.libraryCoverRoute !== 'expected-ok'))
 const isPublicationDiscoveryPage = computed(() => catalogueState.discoveryPage === 'publication')
 function catalogueCoverUrl(url) {
   if (!url || !isPublicationDiscoveryPage.value) return url
@@ -694,9 +676,6 @@ const canManageCatalogue = computed(() => !activeFilters.share && (!hasSharedShe
 const hasActiveFilters = computed(() => activeFilterChips.value.length > 0)
 const mobileFilterPanelOpen = ref(false)
 const catalogueHeadingElement = ref(null)
-function isDefaultCatalogueSort(sort, query = activeFilters.q) {
-  return sort === (query ? 'relevance' : 'title')
-}
 const searchMatchLabels = {
   subtitle: t('library', 'Matched in subtitle'),
   author: t('library', 'Matched in author'),
@@ -762,11 +741,6 @@ const presenceValues = computed(() => {
   catch { return {} }
 })
 
-function encodePresence(values) {
-  const entries = Object.entries(values).filter(([, mode]) => mode === 'missing' || mode === 'present')
-  entries.sort(([first], [second]) => first < second ? -1 : Number(first > second))
-  return entries.length ? JSON.stringify(Object.fromEntries(entries)) : ''
-}
 
 const chipBooleanValues = {
   manuallyEdited: '1',
@@ -927,7 +901,7 @@ function ruleChip(rule) {
 const activeFilterChips = computed(() => [...Object.entries(filterLabels)
   .map(([key, label]) => activeFilterChipFor(key, label))
   .filter((chip) => chip.value !== ''
-    && !(chip.key === 'sort' && isDefaultCatalogueSort(chip.value))
+    && !(chip.key === 'sort' && isDefaultCatalogueSort(chip.value, activeFilters.q))
     && !(chip.key === 'view' && chip.value === 'compact')),
   ...catalogueRules({ rules: activeFilters.rules }).rows.map((rule,index) => ({ key:'rules:' + index, ...ruleChip(rule) })),
   ...subjectFilters(activeFilters.subjectFilters).map(label => ({
@@ -1002,7 +976,7 @@ const quickHiddenFilters = computed(() => Object.entries(activeFilters)
 const batchHiddenFilters = computed(() => Object.entries(canonicalReviewFilters(activeFilters))
   .filter(([_key, value]) => String(value || '').trim() !== '')
   .map(([key, value]) => ({ key, value })))
-const reviewHiddenFilters = computed(() => batchHiddenFilters.value.filter(({ key, value }) => key !== 'q' && !(key === 'sort' && isDefaultCatalogueSort(value))))
+const reviewHiddenFilters = computed(() => batchHiddenFilters.value.filter(({ key, value }) => key !== 'q' && !(key === 'sort' && isDefaultCatalogueSort(value, activeFilters.q))))
 const savedReading = computed(() => homeRows.value.continueReading.filter(book => book.readingActivity))
 const recentReading = computed(() => (homeRows.value.recentlyOpened || homeRows.value.continueReading).filter(book => !savedReading.value.some(saved => saved.id === book.id)).slice(0, 12))
 const homeRows = computed(() => catalogueState.homeRows || { continueReading: [], recentlyAdded: [] })
@@ -1291,12 +1265,6 @@ async function loadLanguageOptions() {
 const limitedResultLabel = computed(() => pagination.value.totalLowerBound
   ? t('library', 'More than {count} results', { count: pagination.value.totalLowerBound - 1 }) : '')
 
-function filterLanguage(value) {
-  const params = filterChipRemoveParams('language')
-  if (value) params.set('language', value)
-  void submitFiltersAjax(null, { params })
-}
-
 const selectedDrawerLanguages = computed(() => splitFacetValues(selectedDrawerItem.value?.language || ''))
 const reviewableMetadataFields = ['publicationType', 'title', 'subtitle', 'creators', 'publication', 'series', 'seriesNumber', 'genre', 'publicationDate', 'language', 'publisher', 'description', 'subjects', 'classifications']
 const reviewFieldNames = {
@@ -1332,7 +1300,7 @@ function normalizedCatalogueParamsWithFacet(key, value) {
   const params = new URLSearchParams()
   for (const [filterKey, filterValue] of Object.entries(activeFilters)) {
     const normalized = String(filterValue || '').trim()
-    if (normalized !== '' && !(filterKey === 'sort' && isDefaultCatalogueSort(normalized)) && !(filterKey === 'view' && normalized === 'compact')) {
+    if (normalized !== '' && !(filterKey === 'sort' && isDefaultCatalogueSort(normalized, activeFilters.q)) && !(filterKey === 'view' && normalized === 'compact')) {
       params.set(filterKey, normalized)
     }
   }
@@ -1900,43 +1868,14 @@ async function hydrateLanding() {
 
 function buildFilterParams(form) {
   const params = form.matches('.library-mobile-filter-form,.library-sidebar-filters') ? filterChipRemoveParams('') : normalizedReviewParams(new FormData(form))
-  for (const key of ['share', 'sharedFolder', 'shelf', 'statistic', 'presence','rules']) {
-    if (activeFilters[key]) params.set(key, activeFilters[key])
-    else params.delete(key)
-  }
-  params.delete('publicationSearch')
-  params.delete('creatorSearch')
-  params.delete('subjectSearch')
-  params.delete('publisherSearch')
-  params.delete('classificationSearch')
-  params.delete('tagSearch')
-  params.delete('folderSearch')
-  params.delete('yearSearch')
-  for (const key of Array.from(params.keys())) {
-    if (String(params.get(key) || '').trim() === '') {
-      params.delete(key)
-    }
-  }
-  params.delete('page')
-  if (params.get('view') === 'compact') {
-    params.delete('view')
-  }
-  const appliedQuery = catalogueState.activeFilters?.q || ''
-  if (!params.has('sort') && !isDefaultCatalogueSort(activeFilters.sort, appliedQuery)) {
-    params.set('sort', activeFilters.sort)
-  }
-  const sort = params.get('sort')
-  if (isDefaultCatalogueSort(sort, params.get('q')) || (sort === 'title' && !appliedQuery) || (sort === 'relevance' && !params.has('q'))) {
-    params.delete('sort')
-  }
-  return params
+  return catalogueFormParams(params, activeFilters, catalogueState.activeFilters?.q || '')
 }
 
 async function fetchFacetSuggestions(facet, query, signal, edited, builder = '', path = []) {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(activeFilters)) {
     const normalized = String(value || '').trim()
-    if (key !== facet && normalized !== '' && !(key === 'sort' && isDefaultCatalogueSort(normalized)) && !(key === 'view' && normalized === 'compact')) params.set(key, normalized)
+    if (key !== facet && normalized !== '' && !(key === 'sort' && isDefaultCatalogueSort(normalized, activeFilters.q)) && !(key === 'view' && normalized === 'compact')) params.set(key, normalized)
   }
   if (facet === 'subject') {
     if (selectedSubjects.value.length) params.set('subjectFilters', JSON.stringify(selectedSubjects.value))
@@ -1988,7 +1927,7 @@ async function hydrateInitialAuxiliaryState() {
   params.set('hydrate', '1')
   for (const [key, value] of Object.entries(activeFilters)) {
     const normalized = String(value || '').trim()
-    if (normalized !== '' && !(key === 'sort' && isDefaultCatalogueSort(normalized)) && !(key === 'view' && normalized === 'compact')) params.set(key, normalized)
+    if (normalized !== '' && !(key === 'sort' && isDefaultCatalogueSort(normalized, activeFilters.q)) && !(key === 'view' && normalized === 'compact')) params.set(key, normalized)
   }
   const controller = new AbortController()
   initialAuxiliaryHydrationController = controller
@@ -2030,44 +1969,6 @@ async function hydrateReviewCounts() {
 function abortInitialAuxiliaryHydration() {
   initialAuxiliaryHydrationController?.abort()
   initialAuxiliaryHydrationController = null
-}
-
-async function fetchImportHealthSummary(refresh = false) {
-  if (importHealthState.loading || importHealthState.refreshing) return
-  if (refresh) {
-    importHealthState.refreshing = true
-  } else {
-    importHealthState.loading = true
-  }
-  importHealthState.error = ''
-  try {
-    const response = await fetch(importHealthSummaryUrl.value, {
-      headers: refresh ? { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded', requesttoken: requestToken.value } : { Accept: 'application/json' },
-      method: refresh ? 'POST' : 'GET',
-      body: refresh ? new URLSearchParams({ requesttoken: requestToken.value }) : undefined,
-      credentials: 'same-origin',
-    })
-    if (!response.ok) {
-      throw new Error(`Import health request failed: ${response.status}`)
-    }
-    importHealthState.summary = await response.json()
-    importHealthState.loaded = true
-  } catch (error) {
-    importHealthState.error = error?.message || String(error)
-  } finally {
-    importHealthState.loading = false
-    importHealthState.refreshing = false
-  }
-}
-
-async function loadImportHealthSummary(event) {
-  if (event && event.currentTarget && event.currentTarget.open !== true) return
-  if (importHealthState.loaded || importHealthState.loading) return
-  await fetchImportHealthSummary(false)
-}
-
-async function refreshImportHealthSummary() {
-  await fetchImportHealthSummary(true)
 }
 
 async function submitFiltersAjax(event, scheduled = null) {
@@ -2268,34 +2169,7 @@ async function submitBookSearch(event) {
 }
 
 function filterChipRemoveParams(key) {
-  const params = new URLSearchParams()
-  const limit = navigation.currentParams().get('limit')
-  if (limit) params.set('limit',limit)
-  const query = key === 'q' ? '' : activeFilters.q
-  for (const [param, value] of Object.entries(activeFilters)) {
-    const normalized = String(value || '').trim()
-    const defaultSort = param === 'sort' && (isDefaultCatalogueSort(normalized, query) || (!query && normalized === 'relevance'))
-    if (normalized !== '' && param !== key && !(param === 'searchScope' && !query) && !defaultSort && !(param === 'view' && normalized === 'compact')) {
-      params.set(param, normalized)
-    }
-  }
-  if (key.startsWith('rules:')) {
-    const group = catalogueRules({ rules: activeFilters.rules })
-    group.rows.splice(Number(key.slice(6)), 1)
-    if (group.rows.length) params.set('rules', JSON.stringify(group))
-    else params.delete('rules')
-  }
-  if (key.startsWith('subjectFilters:')) {
-    const label = key.slice('subjectFilters:'.length)
-    setSubjectFilters(params, [activeFilters.subject, ...subjectFilters(activeFilters.subjectFilters).filter(value => value !== label)])
-  }
-  if (key.startsWith('presence:')) {
-    const field = key.slice('presence:'.length)
-    const presence = encodePresence({ ...presenceValues.value, [field]: '' })
-    if (presence) params.set('presence', presence)
-    else params.delete('presence')
-  }
-  return params
+  return remainingFilterParams(key, activeFilters, presenceValues.value, navigation.currentParams().get('limit'))
 }
 
 function acceptTitleCorrection() {
@@ -2360,37 +2234,6 @@ function clearAllFilters() {
   }
 }
 
-function clearFilterGroupParams(groupKey) {
-  const group = filterGroups.find((candidate) => candidate.key === groupKey)
-  const groupKeys = new Set(group?.keys || [])
-  const params = new URLSearchParams()
-  for (const [param, value] of Object.entries(activeFilters)) {
-    const normalized = String(value || '').trim()
-    if (normalized !== '' && !groupKeys.has(param) && !(param === 'sort' && isDefaultCatalogueSort(normalized)) && !(param === 'view' && normalized === 'compact')) {
-      params.set(param, normalized)
-    }
-  }
-  params.delete('page')
-  return params
-}
-
-function clearFilterGroupUrl(groupKey) {
-  const params = clearFilterGroupParams(groupKey)
-  const query = params.toString()
-  return `${catalogueRootUrl.value}${query ? `?${query}` : ''}`
-}
-
-function clearFilterGroup(groupKey) {
-  const group = filterGroups.find((candidate) => candidate.key === groupKey)
-  if (!group) return
-  const params = clearFilterGroupParams(groupKey)
-  for (const key of group.keys) activeFilters[key] = activeFilterDefaults[key]
-  void submitFiltersAjax(null, {
-    params,
-    generation: catalogueRequest.advance(),
-  })
-}
-
 function selectReviewQueue(queue) {
   reviewApplyState.message = ''
   reviewApplyState.error = ''
@@ -2415,7 +2258,7 @@ const currentSavableFilters = computed(() => {
   const filters = {}
   for (const [key, value] of Object.entries(activeFilters)) {
     const normalized = String(value || '').trim()
-    if (normalized !== '' && !(key === 'sort' && isDefaultCatalogueSort(normalized))) {
+    if (normalized !== '' && !(key === 'sort' && isDefaultCatalogueSort(normalized, activeFilters.q))) {
       filters[key] = normalized
     }
   }
@@ -2463,7 +2306,7 @@ function setViewMode(nextMode) {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(canonicalReviewFilters(activeFilters))) {
     const normalized = String(value || '').trim()
-    if (normalized !== '' && !(key === 'sort' && isDefaultCatalogueSort(normalized)) && !(key === 'view' && normalized === 'compact')) {
+    if (normalized !== '' && !(key === 'sort' && isDefaultCatalogueSort(normalized, activeFilters.q)) && !(key === 'view' && normalized === 'compact')) {
       params.set(key, normalized)
     }
   }
@@ -2472,24 +2315,6 @@ function setViewMode(nextMode) {
     params,
     generation: catalogueRequest.advance(),
   })
-}
-
-function smartViewUrl(filters) {
-  const params = normalizedReviewParams(window.location.search)
-  params.delete('rules')
-  params.delete('presence')
-  for (const key of Object.keys(filterLabels)) {
-    params.delete(key)
-  }
-  params.delete('page')
-  for (const [key, value] of Object.entries(filters)) {
-    const normalized = key === 'view' ? normalizeCatalogueView(value) : String(value || '').trim()
-    if (normalized !== '' && !(key === 'view' && normalized === 'compact')) {
-      params.set(key, normalized)
-    }
-  }
-  const query = params.toString()
-  return query ? `?${query}` : '?'
 }
 
 const pinBusy = ref(false)
@@ -2530,36 +2355,13 @@ function upper(value) {
   return String(value || '').toUpperCase()
 }
 
-function tagsFor(item) {
-  return item.nextcloudTags || []
-}
-
-function publicationFilterUrl(publication) {
-  const params = normalizedReviewParams(window.location.search)
-  params.set('publication', publication)
-  params.set('sort', 'publication')
-  params.delete('page')
-  return `?${params.toString()}`
-}
-
 function publicationLandingUrl(publication) {
   const summary = publicationSummaries.value.find((entry) => entry.publication === publication)
   return summary?.publicationLandingUrl || `/apps/library/publications/${encodeURIComponent(publication)}`
 }
 
-function yearLandingUrl(year) {
-  return catalogueState.publicationYearLandingUrls?.[year] || `/apps/library/years/${encodeURIComponent(year)}`
-}
-
 function creatorLandingUrl(creator) {
   return catalogueState.creatorLandingUrls?.[creator] || `/apps/library/creators/${encodeURIComponent(creator)}`
-}
-
-function navigateToSelected(event) {
-  const url = event?.target?.value || ''
-  if (url) {
-    window.location.href = url
-  }
 }
 
 function cardContext(item) {

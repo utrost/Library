@@ -38,13 +38,7 @@ final class SubjectTopics {
     }
 
     public function aliases(string $uid): array {
-        if (!isset($this->aliases[$uid])) {
-            $this->aliases[$uid] = [];
-            foreach ($this->mappings->mappings($uid, 'subject') as $mapping) {
-                $this->aliases[$uid][mb_strtolower($mapping['source_value'])] = $mapping['target_value'];
-            }
-        }
-        return $this->aliases[$uid];
+        return $this->aliases[$uid] ??= $this->mappings->subjectAliases($uid);
     }
 
     public function canonical(string $uid, string $value): string {

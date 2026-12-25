@@ -51,9 +51,65 @@ foreach ([
 ] as $title => $data) {
     $items->updateItem($owner,(int)$ids[$title],$data);
 }
+// An edit receipt and its side effects belong to a single transaction.
+$orbit = (int)$ids['Orbit'];
+$before = $items->findItem($owner, $orbit);
+try {
+    $items->updateItem($owner, $orbit, ['title' => 'Stale'], 'outdated');
+    throw new RuntimeException('Stale edit accepted');
+} catch (\OCA\Library\Exception\MetadataConflictException) {
+}
+try {
+    $items->updateItem($owner, $orbit, ['title' => 'Temporary'], $before['metadataRevision'],
+        afterSave: static function (array $old, array $new): void {
+            check($old['title'] === 'Orbit' && $new['title'] === 'Temporary', 'Callback projections');
+            throw new LogicException('cancel fixture edit');
+        });
+    throw new RuntimeException('Failing callback did not abort');
+} catch (LogicException $error) {
+    check($error->getMessage() === 'cancel fixture edit', 'Unexpected callback failure');
+}
+$after = $items->findItem($owner, $orbit);
+check($before['title'] === $after['title'] && $before['metadataRevision'] === $after['metadataRevision'], 'Failed edit altered book');
+
+$mappings = Server::get(\OCA\Library\Service\MetadataValueMappingService::class);
+$mappings->save($owner, 'publisher', 'Fixture Press', 'Preferred Press');
+foreach (['Fixture Press', 'Preferred Press', 'fixture press'] as $label) {
+    $direct = ['publisher' => $label];
+    $rules = filters('all', rule('publisher', 'exact', $label));
+    $pageIds = static fn (array $criteria): array => sortedIds($catalogue->queryCatalogue($owner, $criteria, ['limit' => 10], false)['items']);
+    check($pageIds($direct) === $pageIds($rules), 'Publisher filter and rule disagree on '.$label);
+    check($catalogue->countCatalogue($owner, $direct) === $catalogue->countCatalogue($owner, $rules), 'Publisher count mismatch');
+    if ($label !== 'fixture press') check($pageIds($direct) === [$orbit], 'Mapped publisher missing');
+}
+$mappings->remove($owner, 'publisher', hash('sha256', 'metadata-value-v1:publisher:Fixture Press'));
+
 // Imported metadata can contain script-qualified tags beyond the manual editor's code list.
 $db = Server::get(\OCP\IDBConnection::class);
 $db->executeStatement('UPDATE *PREFIX*library_items SET language=? WHERE user_id=? AND id=?', ['de-AT; zh-Hant', $owner, $ids['Orbit']]);
+// The real book's label sorts after the first 500 aliases for this preferred subject.
+$preferred = 'Fixture Topic';
+for ($i = 1; $i <= 500; ++$i) {
+    $label = sprintf('Alias %03d', $i);
+    $db->executeStatement('INSERT INTO *PREFIX*library_value_mappings (user_id,field_type,source_key,source_value,target_value,created_at) VALUES (?,?,?,?,?,?)',
+        [$owner, 'subject', hash('sha256', 'metadata-value-v1:subject:'.$label), $label, $preferred, time()]);
+}
+$mappings->save($owner, 'subject', 'History', $preferred);
+$topics = Server::get(\OCA\Library\Service\SubjectTopics::class);
+$topics->invalidate($owner);
+foreach ([['subject' => $preferred], filters('all', rule('subject', 'exact', $preferred))] as $criteria) {
+    $members = sortedIds($catalogue->queryCatalogue($owner, $criteria, ['limit' => 10], false)['items']);
+    check(in_array($orbit, $members, true), 'Browse and saved rules must include the last subject alias');
+}
+$jobs = Server::get(\OCA\Library\Service\CurationJobService::class);
+$job = $jobs->create($owner, [$orbit], ['field'=>'subjects', 'mode'=>'add', 'value'=>[$preferred]], bin2hex(random_bytes(16)));
+for ($i = 0; $i < 20 && $job['status'] === 'preparing'; ++$i) {
+    $jobs->advance();
+    $job = $jobs->show($owner, $job['id']);
+}
+check(($job['rows'][0]['status'] ?? '') === 'unchanged', 'Bulk add proposed a duplicate canonical subject');
+$db->executeStatement('DELETE FROM *PREFIX*library_value_mappings WHERE user_id=? AND field_type=? AND target_value=?', [$owner, 'subject', $preferred]);
+$topics->invalidate($owner);
 foreach (['de'=>['Crossover'], 'en'=>['Crossover'], 'de-AT'=>['Orbit'], 'zh-Hant'=>['Orbit'], 'zh'=>[]] as $code=>$expected) {
     $direct = ['language'=>$code, 'sort'=>'title'];
     $group = filters('all', rule('language','exact',$code)) + ['sort'=>'title'];

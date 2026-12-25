@@ -70,6 +70,6 @@ def test_catalogue_api_defers_facets_and_badge_counts_unless_hydrating():
 
 
 def test_default_compact_view_is_not_an_active_instrumentation_filter():
-    page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
+    page = (ROOT / "lib" / "Controller" / "CataloguePageProjection.php").read_text()
 
     assert "($key === 'view' && $value === 'compact')" in page
