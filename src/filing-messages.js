@@ -16,6 +16,7 @@ export const renameNotes = {
   sidecar:t('library','Original filename kept for a standalone OPF file.'),
 }
 const reasons = {
+  assignment_changed: t('library', 'The assignment changed. Review the current books before trying again.'),
   'Author required for filing': t('library','Author required for filing'),
   'Author changed after preview': t('library','Author changed after preview'),
   'Author initial folder unavailable': t('library','Author initial folder unavailable'),

@@ -151,7 +151,9 @@ $migrations->execute(["library"]); $versions = $migrations->fetchAll(PDO::FETCH_
 $declaredMigrations = glob("/var/www/html/custom_apps/library/lib/Migration/Version*.php") ?: [];
 echo json_encode(["declared_table_count"=>count($expected),"physical_table_count"=>count($present),"tables"=>$present,"migration_file_count"=>count($declaredMigrations),"migration_count"=>count($versions),"last_migration"=>end($versions)]);
 ')"
-printf 'fresh_schema=%s\n' "$SCHEMA_JSON"
+SCHEMA_ARTIFACT="${LIBRARY_SCHEMA_ARTIFACT:-$(mktemp /tmp/library-fresh-schema.XXXXXXXX.json)}"
+printf '%s\n' "$SCHEMA_JSON" > "$SCHEMA_ARTIFACT"
+printf 'schema_artifact=%s\n' "$SCHEMA_ARTIFACT"
 python3 -c 'import json,sys; d=json.loads(sys.argv[1]); assert d["physical_table_count"] == d["declared_table_count"] > 0, d; assert d["migration_count"] == d["migration_file_count"] > 0, d' "$SCHEMA_JSON"
 printf 'physical_table_count=%s\n' "$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["physical_table_count"])' "$SCHEMA_JSON")"
 printf 'migration_count=%s\n' "$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["migration_count"])' "$SCHEMA_JSON")"
@@ -160,6 +162,14 @@ printf 'last_migration=%s\n' "$(python3 -c 'import json,sys; print(json.loads(sy
 export NC_CONTAINER="$CONTAINER" NC_URL="$BASE_URL" NC_USER="$ADMIN_USER"
 docker exec -u root "$CONTAINER" mkdir -p "/var/www/html/data/$ADMIN_USER/files"
 docker exec -u root "$CONTAINER" chown -R www-data:www-data "/var/www/html/data/$ADMIN_USER"
+# Exercise the real metadata writer on an isolated shelf before seeding the mixed catalogue.
+docker cp scripts/metadata-fields-fixture.php "$CONTAINER:/tmp/library-metadata-fields-fixture.php"
+docker cp tests/integration/corrected-import.php "$CONTAINER:/tmp/library-corrected-import.php"
+docker exec "$CONTAINER" chmod 0644 /tmp/library-metadata-fields-fixture.php /tmp/library-corrected-import.php
+import_fixture=("docker" "exec" "-u" "www-data" "-e" "LIBRARY_SMOKE_USER=$ADMIN_USER" "-e" "LIBRARY_SMOKE_NAME=Library metadata smoke $(date +%s)" "$CONTAINER" "php" "/tmp/library-metadata-fields-fixture.php")
+"${import_fixture[@]}" create >/dev/null
+"${import_fixture[@]}" corrected-import
+"${import_fixture[@]}" cleanup >/dev/null
 REAL_SCALE_SOURCES="$FIXTURE_DIR" \
 REAL_SCALE_EXTENSIONS=pdf,epub,cbz,opf \
 REAL_SCALE_KEEP_STAGE=1 \

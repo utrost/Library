@@ -74,3 +74,21 @@ it('previews only inherited subjects for the selected books and can cancel befor
   await click('Cancel')
   expect(calls.map(call => call.action)).toEqual(['list', 'preview', 'cancel'])
 })
+
+it.each([[2, 0], [1, 1], [0, 2]])('reopens a restore outcome with %i restored and %i needing attention', async (restored, failed) => {
+  const calls = []
+  const entry = { id: 'restore-run', phase: 'restored', created_at: 20, counts: { restored, restore_failed: failed } }
+  vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
+    const command = JSON.parse(init.body)
+    calls.push(command)
+    return { ok: true, json: async () => command.action === 'list' ? { runs: [entry], fields: [] } : { ...entry, rows: [] } }
+  }))
+  const wrapper = mount(FileMetadataSync, { props: { accountHistory: true, requestToken: 'test' }, global: { stubs: { WriteBack: true } } })
+  await flushPromises()
+  const summary = wrapper.get('li button')
+  expect(summary.text()).toContain(restored + ' restored · ' + failed + ' need attention')
+  await summary.trigger('click')
+  await flushPromises()
+  expect(calls.at(-1).status).toBe(failed ? 'attention' : '')
+  expect(wrapper.get('[role=status]').text()).toContain(restored + ' restored · ' + failed + ' need attention')
+})

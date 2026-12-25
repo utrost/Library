@@ -31,6 +31,7 @@ import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActionCaption from '@nextcloud/vue/components/NcActionCaption'
 import NcActionSeparator from '@nextcloud/vue/components/NcActionSeparator'
 import SearchExcerpt from './components/SearchExcerpt.vue'
+import { catalogueActionsHandler } from './catalogue-actions.js'
 import CatalogueActionScope from './components/CatalogueActionScope.vue'
 import NcContent from '@nextcloud/vue/components/NcContent'
 import MetadataBatchLookup from './components/MetadataBatchLookup.vue'
@@ -1127,44 +1128,33 @@ function switchBatchAction(action) {
   if (action) nextTick(() => document.getElementById('library-selection-action-heading')?.focus())
   else nextTick(() => menuTrigger()?.focus())
 }
-function startCatalogueAction(action) {
-  if (!showCatalogueActions.value || catalogueRequestState.loading || (directoryComponent && (!directoryData.value || directoryDetail.value.busy))) return
-  const ids = [...(action === 'filing' ? filingSelectionIds.value : selectedItemIds.value)]
-  if (action === 'filing' && selectedItemIds.value.length && !ids.length) return
-  if (['tag', 'untag', 'edit', 'covers', 'reset', 'sync-edits'].includes(action)) {
-    switchBatchAction(action)
-    return
-  }
-  selectedBatchAction.value = ''
-  if (action === 'delete') {
-    void deletePreview.value?.preview()
-    return
-  }
-  actionTrigger = menuTrigger()
-  const filters = directoryComponent ? directoryFilters.value : Object.fromEntries(Object.entries(catalogueState.activeFilters || {}).filter(([, value]) => value != null && value !== ''))
-  actionScope.value = {
-    ids,
-    filters: ids.length && (!directoryComponent || action === 'sync') ? {} : filters,
+const startCatalogueAction = catalogueActionsHandler({
+  ready: () => showCatalogueActions.value && !catalogueRequestState.loading && (!directoryComponent || (directoryData.value && !directoryDetail.value.busy)),
+  selected: () => selectedItemIds.value,
+  eligibleForFiling: () => filingSelectionIds.value,
+  matching: () => ({
+    filters: directoryComponent ? directoryFilters.value : catalogueState.activeFilters,
     chips: directoryComponent ? [
       { key: directoryKind, label: directoryKind === 'author' ? t('library', 'Author') : t('library', 'Series'), displayValue: directoryData.value[directoryKind].display_name },
       ...(directoryTitleSearch.value ? [{ key: 'title', label: t('library', 'Title'), displayValue: directoryTitleSearch.value }] : []),
-    ] : [...resettableFilterChips.value],
+    ] : resettableFilterChips.value,
     count: pagination.value.totalPending ? null : pagination.value.total,
-  }
-  switch (action) {
-    case 'lookup': batchLookupOpen.value = true; break
-    case 'replace-author':
-      actionScope.value.replaceAuthor = true
-      curationOpen.value = true
-      break
-    case 'organise': curationOpen.value = true; break
-    case 'subjects': openSubjectCuration(); break
-    case 'sync': openFileSync(); break
-    case 'ocr': shelfOcr.value = false; ocrOpen.value = true; break
-    case 'naming': namingRulesOpen.value = true; break
-    case 'filing': moveNotice.value = ''; filingOpen.value = true; break
-  }
-}
+  }),
+  batch: switchBatchAction,
+  closeBatch: () => { selectedBatchAction.value = '' },
+  previewDelete: () => deletePreview.value?.preview(),
+  setScope: scope => { actionTrigger = menuTrigger(); actionScope.value = scope },
+  panels: {
+    lookup: () => { batchLookupOpen.value = true },
+    'replace-author': () => { actionScope.value.replaceAuthor = true; curationOpen.value = true },
+    organise: () => { curationOpen.value = true },
+    subjects: () => openSubjectCuration(),
+    sync: () => openFileSync(),
+    ocr: () => { shelfOcr.value = false; ocrOpen.value = true },
+    naming: () => { namingRulesOpen.value = true },
+    filing: () => { moveNotice.value = ''; filingOpen.value = true },
+  },
+})
 async function confirmEditedSync() {
   if (!showCatalogueActions.value || catalogueRequestState.loading) return
   const ids = selectedItemIds.value.map(Number)

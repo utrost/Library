@@ -452,83 +452,39 @@ final class CatalogueQueryService {
         finally { $result->closeCursor(); }
     }
 
-    /** Freeze membership using the same joins and conflict test as the visible catalogue. */
-    public function namingSelection(string $uid, array $filters, string $filename, ?array $ids = null): array {
-        $matches = [];
-        foreach ($this->namingRows($uid,$filters,$filename,$ids) as $row) $matches[(int)$row['id']] = true;
-        return array_keys($matches);
+    private function bulkSelection(): CatalogueBulkSelection {
+        return new CatalogueBulkSelection($this->db, $this->bulkSelectionQuery(...), $this->matchesScannerMode(...));
     }
 
-    public function namingRows(string $uid, array $filters, string $filename, ?array $ids = null): \Generator {
-        if ($ids === []) return;
-        if ($ids !== null && count($ids) > 400) {
-            foreach (array_chunk($ids, 400) as $chunk) {
-                yield from $this->namingRows($uid, $filters, $filename, $chunk);
-            }
-            return;
-        }
-        $scannerMode = ValuePresence::scannerMode($filters);
+    private function bulkSelectionQuery(string $uid, array $filters, string $scannerMode, bool $naming): IQueryBuilder {
         if ($scannerMode !== '') {
             $qb = $this->catalogueQueryBuilder($uid, $filters, true);
-            $qb->addSelect('i.protected_fields_json');
+            if ($naming) $qb->addSelect('i.protected_fields_json');
             if ($scannerMode === 'present') $this->applyScannerConflictCandidateFilter($qb);
         } else {
             $qb = $this->catalogueFilteredQueryBuilder($uid, $filters);
+            if (!$naming) return $qb;
             $columns = ['i.id','f.cached_path','f.scan_status','i.user_edited','i.protected_fields_json','i.classifications_json','i.publication_date','i.printed_issue','i.cover_date_end','i.cover_date_label'];
             if ($this->catalogueProjectionRequiresDistinct($filters)) $qb->selectDistinct($columns);
             else $qb->select($columns);
         }
-        if (!empty($filters['shelf']) && $ids === null) {
-            // Resolve the small shelf list first so the files' owner/root index can bound a large search.
-            $roots = $this->db->executeQuery("SELECT id FROM *PREFIX*library_roots WHERE user_id=? AND COALESCE(NULLIF(label,''),path)=?",
-                [$uid,$filters['shelf']])->fetchFirstColumn();
-            if (!$roots) return;
-            $qb->andWhere($qb->expr()->in('f.root_id',$qb->createNamedParameter(array_map('intval',$roots),IQueryBuilder::PARAM_INT_ARRAY)));
-        }
-        if ($ids !== null) {
-            $qb->andWhere($qb->expr()->in('i.id', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)));
-        }
-        $qb->selectAlias('r.path','naming_root');
-        $result = $qb->executeQuery();
-        try {
-            while ($row = $result->fetch()) {
-                if ($filename !== '' && mb_stripos(basename($row['cached_path']), $filename) === false) continue;
-                if ($scannerMode !== '' && !$this->matchesScannerMode($row, $scannerMode)) continue;
-                yield $row;
-            }
-        } finally { $result->closeCursor(); }
+        return $qb;
+    }
+
+    public function namingSelection(string $uid, array $filters, string $filename, ?array $ids = null): array {
+        return $this->bulkSelection()->namingSelection($uid, $filters, $filename, $ids);
+    }
+
+    public function namingRows(string $uid, array $filters, string $filename, ?array $ids = null): \Generator {
+        return $this->bulkSelection()->namingRows($uid, $filters, $filename, $ids);
     }
 
     public function filingSelection(string $userId, array $filters): array {
-        $scannerMode = ValuePresence::scannerMode($filters);
-        if ($scannerMode !== '') {
-            $qb = $this->catalogueQueryBuilder($userId, $filters, true);
-            if ($scannerMode === 'present') $this->applyScannerConflictCandidateFilter($qb);
-            $result = $qb->executeQuery();
-            $ids = [];
-            try {
-                while ($row = $result->fetch()) {
-                    if ($this->matchesScannerMode($row, $scannerMode)) $ids[] = (int)$row['id'];
-                }
-            } finally { $result->closeCursor(); }
-            return array_values(array_unique($ids));
-        }
-        $result = $this->catalogueFilteredQueryBuilder($userId, $filters)->selectDistinct('i.id')->executeQuery();
-        try { return array_map('intval', array_column($result->fetchAll(), 'id')); }
-        finally { $result->closeCursor(); }
+        return $this->bulkSelection()->filingSelection($userId, $filters);
     }
 
-    /** @param ?list<int> $ids @return list<int> */
     public function scopedOcrSelection(string $userId, array $filters, ?array $ids, ?int $rootId): array {
-        $qb = $this->catalogueFilteredQueryBuilder($userId, $filters)->selectDistinct('i.id')->setMaxResults(2001);
-        if ($ids !== null) {
-            $qb->andWhere($qb->expr()->in('i.id', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)));
-        } elseif ($rootId !== null) {
-            $qb->andWhere($qb->expr()->eq('f.root_id', $qb->createNamedParameter($rootId, IQueryBuilder::PARAM_INT)));
-        }
-        $result = $qb->executeQuery();
-        try { return array_map('intval', array_column($result->fetchAll(), 'id')); }
-        finally { $result->closeCursor(); }
+        return $this->bulkSelection()->scopedOcrSelection($userId, $filters, $ids, $rootId);
     }
 
     /**

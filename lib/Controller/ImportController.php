@@ -35,7 +35,7 @@ class ImportController extends Controller {
         $metadataJson = (string)$this->request->getParam('metadataJson', '');
         $user = $this->userSession->getUser();
         $payload = $user !== null
-            ? $this->itemService->previewCorrectedMetadataImport($user->getUID(), $metadataJson)
+            ? $this->itemService->previewCorrectedMetadataImport($user->getUID(), $metadataJson, (int)$this->request->getParam('page', 1))
             : [
                 'schemaVersion' => 1,
                 'previewKind' => 'library-metadata-import-preview',
@@ -82,7 +82,7 @@ class ImportController extends Controller {
     public function apply(): JSONResponse|TemplateResponse {
         $user = $this->userSession->getUser();
         $payload = $user !== null
-            ? $this->itemService->applyCorrectedMetadataImport($user->getUID(), (string)$this->request->getParam('metadataJson', ''))
+            ? $this->itemService->applyCorrectedMetadataImport($user->getUID(), (string)$this->request->getParam('metadataJson', ''), (string)$this->request->getParam('previewToken', ''))
             : [
                 'schemaVersion' => 1,
                 'applicationKind' => 'library-metadata-import-apply',
@@ -117,7 +117,7 @@ class ImportController extends Controller {
             'metadataImportPreviewUrl' => $this->urlGenerator->linkToRoute('library.import.preview'),
             'mode' => 'apply',
             'preview' => $payload,
-            'metadataJson' => ($payload['valid'] ?? false) ? '' : (string)$this->request->getParam('metadataJson', ''),
+            'metadataJson' => (string)$this->request->getParam('metadataJson', ''),
             'metadataImportApplyUrl' => $this->urlGenerator->linkToRoute('library.import.apply'),
             'settingsUrl' => $this->urlGenerator->getAbsoluteURL('/settings/user/library'),
             'requesttoken' => $this->request->getParam('requesttoken', ''),

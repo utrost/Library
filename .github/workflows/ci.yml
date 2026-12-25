@@ -135,6 +135,7 @@ jobs:
         if: matrix.suite == 'mixed'
         env:
           CI: "true"
+          LIBRARY_SCHEMA_ARTIFACT: ${{ runner.temp }}/library-fresh-schema.json
           LIBRARY_FRESH_MIXED_COUNT: "40"
         run: npm run smoke:fresh-install-mixed
 
@@ -184,5 +185,6 @@ jobs:
           path: |
             playwright-report/
             test-results/
+            ${{ runner.temp }}/library-fresh-schema.json
           if-no-files-found: ignore
           retention-days: 7

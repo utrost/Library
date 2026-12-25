@@ -472,6 +472,8 @@ The export itself is read-only. **Export sidecar manifest** is also read-only: i
 
 Settings also provide **Preview metadata import** and **Apply metadata import**. Preview reports matches, missing items and differing fields without writing. Apply writes matched corrected metadata to existing Library items, skips missing/unchanged rows, and still does not write OPF files, JSON sidecars or any other source-folder files. Sidecar manifest imports are accepted as the same preview/apply source, and individual `.library.json` sidecar files can be pasted into the import form, so a downloaded `library-metadata-sidecar-manifest.json` or one proposed sidecar can restore matched scanned items without writing source folders.
 
+Corrected metadata import reviews up to 200 rows per page. The comparison and Apply use that page's fields and targets. Live Library IDs, Nextcloud IDs and paths must agree. A stable ID can identify a renamed file when its old path is unused. Conflicting identities, ambiguous paths and changes after review require a new preview.
+
 ## Admin processes
 
 ### Installing or enabling the app
@@ -886,9 +888,11 @@ For a reviewed format conversion on an owned CBR, open **Book details → More a
 ## Merge duplicate author names or separate different people
 
 1. Open the source author and choose **Merge or reassign**.
-2. Leave books unselected to merge the whole author. To move only particular credits, select those books. Selection is limited to the displayed page and resets on pagination.
+2. Choose **Reassign selected books** and check the books to move, or choose **Merge entire author**. Checked author books stay selected across result pages. Clearing the last checkbox disables review.
 3. Type at least three letters into **Destination author**. Suggestions appear automatically; click a name or use the arrow keys and Enter. When no eligible author matches, choose **Create new author** to create and select one explicitly. Search failures never offer creation. Changing the text clears the previous selection and review.
-4. For a whole-author merge, check the destination and book count, then choose **Apply**. For individual books, choose **Review change**, check the titles and original credits, then choose **Confirm author change**. Creating an author alone does not move books. Cancel leaves any newly created unused author available for later use.
+4. For either operation, choose **Review change**, check the titles and original credits, then choose **Confirm author change**. Creating an author alone does not move books. Cancel leaves any newly created unused author available for later use.
+
+Checked catalogue books form an explicit selection across pages. Naming, file comparison and filing use those IDs even after the visible filter changes. Without checked books, matching tools resolve the current filters when preparing the operation. Ordinary organisation edits require selected books. The reviewed inbox files only the checked reviewed books on this page, or all reviewed books shown here when none are checked. Filtered subject editing also offers all matching publications across pages.
 
 The destination retains its preferred name. A merge retires the source identity and routes later imports of that spelling to the destination. A reassignment keeps both identities. When a book credits both merged names, the earliest position is retained and the original book metadata remains intact.
 
@@ -930,7 +934,7 @@ Open **Series** in the left navigation to browse private series identities. A bo
 
 The **All series** page shows series with available books by default. Select **Unused series** to see series with zero available books. The list shows any remaining assignments to unavailable books. Choose **Remove unused series** beside a series with no assignments and confirm. Merge redirects and active undo records also protect a series from removal.
 
-To reorganize books, open a source series and expand **Move or merge books**. Select books to move only those books, or leave the selection empty to merge the whole source into a chosen destination. Review the exact book count before confirming. A whole merge retires the source identity and redirects later imports of its old name to the destination; a selected-book move leaves both series active. **Recent changes → Undo** is conditional on the affected assignments still matching the applied operation.
+To reorganize books, open a source series and expand **Move or merge books**. Choose **Reassign selected books** and check the books to move, or explicitly choose **Merge entire series**. An empty reassignment cannot be submitted. Review the exact book count before confirming. A whole merge retires the source identity and redirects later imports of its old name to the destination; a selected-book move leaves both series active. **Recent changes → Undo** is conditional on the affected assignments still matching the applied operation.
 
 If a later scan imports a different series name or part for a manually organized book, open **Review imported series changes**. Choose **Keep assignment** or **Use imported series** for that book. An unchanged rescan keeps the decision; another source change returns it to review. Interactive operations are capped at 500 books and 8 MiB of history. For a larger series, move books in batches, then merge the empty source to establish its redirect. See the [series workflow and limits](v0.3-series-management.md).
 

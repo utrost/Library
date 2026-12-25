@@ -63,8 +63,8 @@ def test_representative_app_surfaces_delegate_authorization_to_user_scoped_servi
         ],
         "comments": ["addCommentToItem(\n                $user->getUID()"],
         "imports": [
-            "previewCorrectedMetadataImport($user->getUID(), $metadataJson)",
-            "applyCorrectedMetadataImport($user->getUID(), (string)$this->request->getParam('metadataJson', ''))",
+            "previewCorrectedMetadataImport($user->getUID(), $metadataJson,",
+            "applyCorrectedMetadataImport($user->getUID(), (string)$this->request->getParam('metadataJson', ''),",
         ],
         "exports": [
             "exportCorrectedMetadata($user->getUID())",

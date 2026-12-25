@@ -33,6 +33,7 @@ const replacingAuthor = computed(() => field.value === 'authors' && mode.value =
 const reviewCredits = computed(() => authorAction || replacingAuthor.value)
 const matchingAuthors = computed(() => authorAction && !props.itemIds.length)
 const root = generateUrl('/apps/library/')
+const reviewedOnPage = computed(() => inbox.value.filter(row => row.state === 'done' && (!selected.value.length || selected.value.includes(Number(row.id)))))
 const ids = computed(() => authorAction || props.itemIds.length ? props.itemIds : selected.value)
 const entityField = computed(() => ['authors', 'series', 'genres'].includes(field.value))
 const fieldLabels = { title: t('library','Title'), publicationDate: t('library','Publication date'), subjects: t('library', 'Subjects'), authors: t('library', 'Authors'), genres: t('library', 'Genres'), series: t('library', 'Series'), part: t('library', 'Part in series'), language: t('library', 'Language'), publisher: t('library', 'Publisher') }
@@ -252,7 +253,7 @@ onMounted(() => { if (props.subjectDirectoryEdit) return; if (tab.value === 'job
         </div>
       </article>
       <nav :aria-label="t('library', 'Pagination')"><button type="button" :disabled="busy || !pages.length" @click="previousInbox">{{ t('library', 'Previous') }}</button><button type="button" :disabled="busy || !next" @click="nextInbox">{{ !inbox.length && next ? t('library', 'Continue to older books') : t('library', 'Next') }}</button></nav>
-      <button v-if="filter === 'done' && inbox.length" type="button" :disabled="busy" @click="emit('file', inbox.filter(row => row.state === 'done' && (!selected.length || selected.includes(Number(row.id)))))">{{ selected.length ? t('library', 'File selected reviewed books') : t('library', 'File reviewed books shown') }}</button>
+      <button v-if="filter === 'done' && inbox.length" type="button" :disabled="busy" @click="emit('file', reviewedOnPage)">{{ selected.length ? t('library', 'File selected reviewed books') : t('library', 'File reviewed books shown') }} ({{ reviewedOnPage.length }})</button>
       <div v-if="selected.length"><p role="status">{{ n('library', '%n book selected', '%n books selected', selected.length) }}</p><button type="button" :disabled="busy" @click="lookup">{{ t('library', 'Find book details') }}</button><button type="button" @click="switchTab('jobs')">{{ t('library', 'Organise selected books') }}</button></div>
     </section>
     <section v-else>
@@ -310,7 +311,7 @@ onMounted(() => { if (props.subjectDirectoryEdit) return; if (tab.value === 'job
         <FileWriteMode v-if="!['genres','series','part'].includes(field)" v-model="fileMode" :disabled="busy" />
         <EditOutcomeSummary v-if="outcomes" :preview="outcomes" :fields="[field]" :write="writeFiles" :explicit="explicitChoice" />
         <p v-if="outcomeFailed" role="alert">{{ t('library','Could not load the selection. Check the scope and retry.') }} <button type="button" @click="outcomeRetry++">{{ t('library','Retry') }}</button></p>
-        <button type="submit" class="primary" :disabled="busy || !outcomes || (reviewCredits ? !validCreditChoice || (matchingAuthors && !Object.keys(outcomes.stamps || {}).length) : field === 'subjects' ? !canReviewSubjects : mode !== 'set' && !entities.length)">{{ reviewCredits ? t('library', 'Preview credit changes') : t('library', 'Apply') }}</button>
+        <button type="submit" class="primary" :disabled="busy || !outcomes || (reviewCredits ? !validCreditChoice || (matchingAuthors && !Object.keys(outcomes.stamps || {}).length) : field === 'subjects' ? !canReviewSubjects : mode !== 'set' && !entities.length)">{{ reviewCredits ? t('library', 'Preview credit changes') : t('library', 'Apply') }} <template v-if="outcomes">({{ Object.keys(outcomes.stamps || {}).length }})</template></button>
       </form>
       <template v-if="job">
         <button v-if="job.spec.writeFiles" type="button" :disabled="!job.hasFileRun" @click="emit('subject-files', job.id)">{{ t('library', 'File write status') }}</button>

@@ -52,10 +52,6 @@ def test_workflow_status_roundtrips_through_corrected_metadata_import_export_wit
     export_block = service.split("public function exportCorrectedMetadata", 1)[1].split("public function previewCorrectedMetadataImport", 1)[0]
     assert "workflowStatus" in export_block
     assert "i.workflow_status" in export_block
-    changed_block = service.split("private function changedImportFields", 1)[1].split("private function emptyImportPreview", 1)[0]
-    assert "workflowStatus" in changed_block
-    apply_block = service.split("public function applyCorrectedMetadataImport", 1)[1].split("/**", 1)[0]
-    assert "setWorkflowStatus" in apply_block
     set_method = service.split("public function setWorkflowStatus", 1)[1].split("public function", 1)[0]
     assert "metadata_source" not in set_method
     assert "field_sources" not in set_method

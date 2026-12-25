@@ -110,8 +110,16 @@ foreach ([...array_values(scanRoot($fresh)),...array_values(scanRoot($bare))] as
     check($got['authors']===['First Author','Second Author'],'fresh author order');
     check(in_array('9780306406157',array_column($got['identifiers'],'normalizedValue'),true),'fresh ISBN');
 }
+$written=$folder->get('journal.opf')->getContent();
+$folder->get('journal.opf')->putContent($written.'<!-- external edit -->');
+$runs->command($uid,$run,'restore');
+$mixed=finish($run);
+check(($mixed['counts']['restored']??0)===1 && ($mixed['counts']['restore_failed']??0)===1,'mixed restore details');
+$history=array_column($runs->recent($uid),null,'id')[$run];
+check($history['counts']['restored']===1 && $history['counts']['restore_failed']===1,'mixed restore counts survive reopening');
+$folder->get('journal.opf')->putContent($written);
 $runs->command($uid,$run,'restore');$restored=finish($run);
-check(($restored['counts']['restored']??0)===2,'group restoration');
+check(($restored['counts']['restored']??0)===2,'retry restores only the remaining book');
 foreach ($before as $name=>$hash) check(hash('sha256',$folder->get($name)->getContent())===$hash,'restored exact '.$name);
 $partial = $runs->create($uid, [], $selection);
 finish($partial);

@@ -4,172 +4,112 @@ declare(strict_types=1);
 namespace OCA\Library\Service;
 
 trait CorrectedMetadataImport {
-    public function previewCorrectedMetadataImport(string $userId, string $metadataJson): array {
-        $decoded = $this->decodeAndValidateImportPayload($metadataJson, false);
-        if ($decoded['error'] !== '') {
-            return $this->emptyImportPreview(false, $decoded['error'], $decoded['httpStatus']);
+    public function previewCorrectedMetadataImport(string $userId, string $metadataJson, int $page = 1): array {
+        $decoded = $this->decodeAndValidateImportPayload($metadataJson);
+        if ($decoded['error'] !== '') return $this->emptyImportPreview(false, $decoded['error'], $decoded['httpStatus']);
+        $report = $this->emptyImportPreview(true, '');
+        $report['totalItems'] = count($decoded['items']);
+        $report['pages'] = max(1, (int)ceil($report['totalItems']/self::METADATA_IMPORT_MAX_REPORT_ITEMS));
+        $report['page'] = max(1, min($page, $report['pages']));
+        $report['reportTruncated'] = $report['pages'] > 1;
+        $rows = [];
+        $entries = array_slice(array_values($decoded['items']), ($report['page']-1)*self::METADATA_IMPORT_MAX_REPORT_ITEMS, self::METADATA_IMPORT_MAX_REPORT_ITEMS);
+        foreach ($entries as $entry) {
+            $plan = $this->planImportRow($userId, $entry);
+            $rows[] = array_intersect_key($plan, array_flip(['status', 'itemId', 'stamp']));
+            unset($plan['stamp'], $plan['patch']);
+            $this->recordImportRow($report, $plan);
         }
-        $importItems = $decoded['items'];
-
-        $previewItems = [];
-        $matchedItems = 0;
-        $missingItems = 0;
-        $invalidItems = 0;
-        $changedFields = 0;
-        foreach ($importItems as $importItem) {
-            if (!is_array($importItem)) {
-                $invalidItems++;
-                $this->appendImportReportItem($previewItems, [
-                    'status' => 'invalid',
-                    'changedFields' => [],
-                ]);
-                continue;
-            }
-            $current = $this->findItemForImportPreview($userId, $importItem);
-            if ($current === null) {
-                $missingItems++;
-                $this->appendImportReportItem($previewItems, [
-                    'status' => 'missing',
-                    'cachedPath' => (string)($importItem['cachedPath'] ?? ''),
-                    'changedFields' => [],
-                ]);
-                continue;
-            }
-
-            $itemChangedFields = $this->changedImportFields($current, $importItem);
-            $matchedItems++;
-            $changedFields += count($itemChangedFields);
-            $this->appendImportReportItem($previewItems, [
-                'status' => 'matched',
-                'itemId' => (int)$current['id'],
-                'libraryFileId' => (int)$current['libraryFileId'],
-                'cachedPath' => (string)($current['cachedPath'] ?? ''),
-                'changedFields' => $itemChangedFields,
-                'title' => (string)($current['title'] ?? ''),
-                'changes' => array_map(static fn (string $field): array => ['field' => $field, 'before' => $current[$field] ?? null, 'after' => $importItem[$field] ?? null], $itemChangedFields),
-            ]);
-        }
-
-        return [
-            'schemaVersion' => 1,
-            'previewKind' => 'library-metadata-import-preview',
-            'valid' => true,
-            'error' => '',
-            'totalItems' => count($importItems),
-            'matchedItems' => $matchedItems,
-            'missingItems' => $missingItems,
-            'invalidItems' => $invalidItems,
-            'changedFields' => $changedFields,
-            'items' => $previewItems,
-            'reportTruncated' => count($importItems) > count($previewItems),
-        ];
+        $report['previewToken'] = $report['changedFields'] ? CorrectedImportPlan::seal($userId, $metadataJson, $rows, $report['page']) : '';
+        return $report;
     }
 
-    public function applyCorrectedMetadataImport(string $userId, string $metadataJson): array {
-        $decoded = $this->decodeAndValidateImportPayload($metadataJson, true);
-        if ($decoded['error'] !== '') {
-            return $this->emptyImportApply(false, $decoded['error'], $decoded['httpStatus']);
+    private function planImportRow(string $owner, mixed $entry): array {
+        if (!is_array($entry)) return ['status'=>'invalid', 'changedFields'=>[]];
+        $row = CorrectedImportPlan::target($this->db, $owner, $entry);
+        $row['cachedPath'] = (string)($entry['cachedPath'] ?? $entry['sourcePath'] ?? '');
+        $row['changedFields'] = [];
+        if ($row['status'] !== 'matched') return $row;
+        $current = $this->findItem($owner, $row['itemId']);
+        if (!$current) return ['status'=>'missing', 'changedFields'=>[]];
+        try {
+            $patch = CorrectedImportPlan::patch($current, $this->validateEditableMetadata($entry));
+            $this->validateCoverRange(array_replace($current, $patch));
+        } catch (\InvalidArgumentException $e) {
+            return ['status'=>'invalid', 'itemId'=>$row['itemId'], 'cachedPath'=>$row['cachedPath'], 'changedFields'=>[], 'validationError'=>$e->getMessage()];
         }
-        $importItems = $decoded['items'];
+        $fields = array_keys($patch);
+        return ['status'=>'matched', 'itemId'=>$row['itemId'], 'cachedPath'=>$current['cachedPath'],
+            'title'=>$current['title'], 'libraryFileId'=>$current['libraryFileId'], 'changedFields'=>$fields,
+            'changes'=>array_map(static fn($key) => ['field'=>$key,'before'=>$current[$key] ?? null,'after'=>$patch[$key]], $fields),
+            'stamp'=>CorrectedImportPlan::stamp($current, $patch), 'patch'=>$patch];
+    }
 
-        $applyItems = [];
-        $matchedItems = 0;
-        $appliedItems = 0;
-        $skippedItems = 0;
-        $missingItems = 0;
-        $invalidItems = 0;
-        $changedFields = 0;
-        foreach ($importItems as $importItem) {
-            if (!is_array($importItem)) {
-                $invalidItems++;
-                $this->appendImportReportItem($applyItems, [
-                    'status' => 'invalid',
-                    'changedFields' => [],
-                ]);
-                continue;
-            }
-            $current = $this->findItemForImportPreview($userId, $importItem);
-            if ($current === null) {
-                $missingItems++;
-                $this->appendImportReportItem($applyItems, [
-                    'status' => 'missing',
-                    'cachedPath' => (string)($importItem['cachedPath'] ?? ''),
-                    'changedFields' => [],
-                ]);
-                continue;
-            }
+    private function recordImportRow(array &$report, array $row): void {
+        $report['items'][] = $row;
+        $counter = match ($row['status']) {
+            'matched', 'applied', 'unchanged' => 'matchedItems',
+            'missing' => 'missingItems',
+            'invalid', 'identity_conflict' => 'invalidItems',
+            default => 'skippedItems',
+        };
+        $report[$counter]++;
+        if ($row['status'] === 'applied') $report['appliedItems']++;
+        if ($row['status'] === 'unchanged') $report['skippedItems']++;
+        $report['changedFields'] += count($row['changedFields']);
+    }
 
-            $itemChangedFields = $this->changedImportFields($current, $importItem);
-            $matchedItems++;
-            if ($itemChangedFields === []) {
-                $skippedItems++;
-                $this->appendImportReportItem($applyItems, [
-                    'status' => 'unchanged',
-                    'itemId' => (int)$current['id'],
-                    'libraryFileId' => (int)$current['libraryFileId'],
-                    'cachedPath' => (string)($current['cachedPath'] ?? ''),
-                    'changedFields' => [],
-                ]);
-                continue;
-            }
-
-            try {
-                $merged = array_replace($current, $importItem);
-                if (array_key_exists('creators', $importItem) && !array_key_exists('authors', $importItem)) unset($merged['authors']);
-                $this->updateItem($userId, (int)$current['id'], $merged);
-            } catch (\InvalidArgumentException $e) {
-                $invalidItems++;
-                $this->appendImportReportItem($applyItems, [
-                    'status' => 'invalid',
-                    'itemId' => (int)$current['id'],
-                    'libraryFileId' => (int)$current['libraryFileId'],
-                    'cachedPath' => (string)($current['cachedPath'] ?? ''),
-                    'changedFields' => $itemChangedFields,
-                    'validationError' => $e->getMessage(),
-                ]);
-                continue;
-            }
-            $changedFields += count($itemChangedFields);
-            if (array_key_exists('starred', $importItem)) {
-                $this->setStarred($userId, (int)$current['id'], (bool)$importItem['starred']);
-            }
-            if (array_key_exists('workflowStatus', $importItem)) {
-                $this->setWorkflowStatus($userId, (int)$current['id'], (string)$importItem['workflowStatus']);
-            }
-            if (array_key_exists('lastOpenedAt', $importItem)) {
-                $this->setLastOpenedAtForImport($userId, (int)$current['id'], $importItem['lastOpenedAt']);
-            }
-            $appliedItems++;
-            $this->appendImportReportItem($applyItems, [
-                'status' => 'applied',
-                'itemId' => (int)$current['id'],
-                'libraryFileId' => (int)$current['libraryFileId'],
-                'cachedPath' => (string)($current['cachedPath'] ?? ''),
-                'changedFields' => $itemChangedFields,
-            ]);
+    public function applyCorrectedMetadataImport(string $userId, string $metadataJson, string $previewToken = ''): array {
+        $decoded = $this->decodeAndValidateImportPayload($metadataJson);
+        if ($decoded['error'] !== '') return $this->emptyImportApply(false, $decoded['error'], $decoded['httpStatus']);
+        $report = $this->emptyImportApply(true, '');
+        if (!$decoded['items']) return $report;
+        $receipt = CorrectedImportPlan::open($userId, $metadataJson, $previewToken);
+        if (!$receipt) return $this->emptyImportApply(false, 'preview_required', 409);
+        $offset = ($receipt['page'] - 1) * self::METADATA_IMPORT_MAX_REPORT_ITEMS;
+        $entries = array_values($decoded['items']);
+        $report['totalItems'] = count($receipt['rows']);
+        $report['page'] = $receipt['page'];
+        $report['pages'] = (int)ceil(count($entries)/self::METADATA_IMPORT_MAX_REPORT_ITEMS);
+        foreach ($receipt['rows'] as $index => $review) {
+            $entry = $entries[$offset + $index];
+            $row = ['status'=>$review['status'], 'cachedPath'=>(string)($entry['cachedPath'] ?? ''), 'changedFields'=>[]];
+            if ($review['status'] === 'matched') $row = $this->applyReviewedImportRow($userId, $entry, $review);
+            $this->recordImportRow($report, $row);
         }
+        return $report;
+    }
 
-        return [
-            'schemaVersion' => 1,
-            'applicationKind' => 'library-metadata-import-apply',
-            'valid' => true,
-            'error' => '',
-            'totalItems' => count($importItems),
-            'matchedItems' => $matchedItems,
-            'appliedItems' => $appliedItems,
-            'skippedItems' => $skippedItems,
-            'missingItems' => $missingItems,
-            'invalidItems' => $invalidItems,
-            'changedFields' => $changedFields,
-            'items' => $applyItems,
-            'reportTruncated' => count($importItems) > count($applyItems),
-        ];
+    private function applyReviewedImportRow(string $owner, array $entry, array $review): array {
+        $id = $review['itemId'];
+        $this->db->beginTransaction();
+        try {
+            ItemWriteLock::lock($this->db, $owner, $id);
+            $row = $this->planImportRow($owner, $entry);
+            if (($row['itemId'] ?? null) !== $id || ($row['stamp'] ?? null) !== $review['stamp']) {
+                throw new \OCA\Library\Exception\MetadataConflictException('metadata_changed');
+            }
+            $patch = $row['patch'];
+            $metadata = array_diff_key($patch, array_flip(['starred','workflowStatus','lastOpenedAt']));
+            if ($metadata) $this->updateItem($owner, $id, $metadata);
+            if (array_key_exists('starred', $patch)) $this->setStarred($owner, $id, $patch['starred']);
+            if (array_key_exists('workflowStatus', $patch)) $this->setWorkflowStatus($owner, $id, $patch['workflowStatus']);
+            if (array_key_exists('lastOpenedAt', $patch)) $this->setLastOpenedAtForImport($owner, $id, $patch['lastOpenedAt']);
+            $row['status'] = $patch ? 'applied' : 'unchanged';
+            unset($row['patch'], $row['stamp']);
+            $this->db->commit();
+            return $row;
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+            if (!$e instanceof \OutOfBoundsException && !$e instanceof \OCA\Library\Exception\MetadataConflictException) throw $e;
+            return ['status'=>'stale', 'itemId'=>$id, 'cachedPath'=>(string)($entry['cachedPath'] ?? ''), 'changedFields'=>[]];
+        }
     }
 
     /**
      * @return array{error:string,httpStatus:int,items:array<int, mixed>}
      */
-    private function decodeAndValidateImportPayload(string $metadataJson, bool $forApply): array {
+    private function decodeAndValidateImportPayload(string $metadataJson): array {
         if (strlen($metadataJson) > self::METADATA_IMPORT_MAX_JSON_BYTES) {
             return ['error' => 'payload_too_large', 'httpStatus' => 413, 'items' => []];
         }
@@ -215,13 +155,7 @@ trait CorrectedMetadataImport {
             } catch (\InvalidArgumentException) {
                 return ['error' => 'invalid_item', 'httpStatus' => 400, 'items' => []];
             }
-            if ($forApply) {
-                try {
-                    $this->validateEditableMetadata($importItem);
-                } catch (\InvalidArgumentException) {
-                    return ['error' => 'invalid_item', 'httpStatus' => 400, 'items' => []];
-                }
-            }
+
         }
 
         return ['error' => '', 'httpStatus' => 200, 'items' => $importItems];
@@ -244,23 +178,6 @@ trait CorrectedMetadataImport {
             }
         }
         return '';
-    }
-
-    private function appendImportReportItem(array &$items, array $item): void {
-        if (count($items) < self::METADATA_IMPORT_MAX_REPORT_ITEMS) {
-            $items[] = $this->truncateImportReportItem($item);
-        }
-    }
-
-    private function truncateImportReportItem(array $item): array {
-        foreach ($item as $key => $value) {
-            if (is_string($value) && strlen($value) > 512) {
-                $item[$key] = substr($value, 0, 512);
-            } elseif (is_array($value) && count($value) > self::METADATA_IMPORT_MAX_LIST_VALUES) {
-                $item[$key] = array_slice($value, 0, self::METADATA_IMPORT_MAX_LIST_VALUES);
-            }
-        }
-        return $item;
     }
 
     /**
@@ -315,37 +232,6 @@ trait CorrectedMetadataImport {
         return false;
     }
 
-    /**
-     * @param array<string, mixed> $current
-     * @param array<string, mixed> $importItem
-     * @return array<int, string>
-     */
-    private function changedImportFields(array $current, array $importItem): array {
-        $changedFields = [];
-        if (array_key_exists('authors', $importItem) && AuthorNames::normalize($importItem['authors']) !== ($current['authors'] ?? [])) $changedFields[] = 'authors';
-        foreach (ItemMetadata::PUBLICATION_FIELDS as $field) {
-            if ($field === 'subjects' || $field === 'classifications') {
-                if (array_key_exists($field, $importItem) && ItemMetadata::normalizeMultiValueField($importItem[$field]) !== ItemMetadata::normalizeMultiValueField($current[$field] ?? [])) {
-                    $changedFields[] = $field;
-                }
-                continue;
-            }
-            if (array_key_exists($field, $importItem) && (string)($importItem[$field] ?? '') !== (string)($current[$field] ?? '')) {
-                $changedFields[] = $field;
-            }
-        }
-        if (array_key_exists('starred', $importItem) && (bool)$importItem['starred'] !== (bool)($current['starred'] ?? false)) {
-            $changedFields[] = 'starred';
-        }
-        if (array_key_exists('workflowStatus', $importItem) && ItemMetadata::normalizeWorkflowStatus((string)$importItem['workflowStatus']) !== (string)($current['workflowStatus'] ?? '')) {
-            $changedFields[] = 'workflowStatus';
-        }
-        if (array_key_exists('lastOpenedAt', $importItem) && (int)($importItem['lastOpenedAt'] ?? 0) !== (int)($current['lastOpenedAt'] ?? 0)) {
-            $changedFields[] = 'lastOpenedAt';
-        }
-        return $changedFields;
-    }
-
     private function emptyImportPreview(bool $valid, string $error, int $httpStatus = 200): array {
         return [
             'schemaVersion' => 1,
@@ -380,37 +266,6 @@ trait CorrectedMetadataImport {
             'items' => [],
             'reportTruncated' => false,
         ];
-    }
-
-    /**
-     * @param array<string, mixed> $importItem
-     */
-    private function findItemForImportPreview(string $userId, array $importItem): ?array {
-        $libraryFileId = (int)($importItem['libraryFileId'] ?? 0);
-        $fileId = (int)($importItem['fileId'] ?? 0);
-        $cachedPath = trim((string)($importItem['cachedPath'] ?? ''));
-
-        $qb = $this->db->getQueryBuilder();
-        $qb->select('i.id', 'i.library_file_id', 'i.publication_type', 'i.title', 'i.subtitle', 'i.creators', 'i.authors_json', 'i.publication', 'i.series_name', 'i.series_number', 'i.genre', 'i.printed_issue', 'i.cover_date_end', 'i.cover_date_label', 'i.publication_date', 'i.language', 'i.publisher', 'i.description', 'i.subjects_json', 'i.classifications_json', 'i.personal_rating', 'i.cover_override_url', 'i.cover_override_data', 'i.cover_override_mime_type', 'i.cover_revision', 'f.etag', 'i.starred', 'i.workflow_status', 'i.last_opened_at', 'i.metadata_source', 'i.field_sources', 'i.field_values', 'i.user_edited', 'f.file_id', 'f.cached_path', 'f.mime_type', 'f.extension', 'f.scan_status', 'f.scan_error', 'r.label', 'r.path')
-            ->from('library_items', 'i')
-            ->innerJoin('i', 'library_files', 'f', $qb->expr()->eq('i.library_file_id', 'f.id'))
-            ->innerJoin('f', 'library_roots', 'r', $qb->expr()->eq('f.root_id', 'r.id'))
-            ->where($qb->expr()->eq('i.user_id', $qb->createNamedParameter($userId)))
-            ->setMaxResults(1);
-        if ($libraryFileId > 0) {
-            $qb->andWhere($qb->expr()->eq('i.library_file_id', $qb->createNamedParameter($libraryFileId)));
-        } elseif ($fileId > 0) {
-            $qb->andWhere($qb->expr()->eq('f.file_id', $qb->createNamedParameter($fileId)));
-        } elseif ($cachedPath !== '') {
-            $qb->andWhere($qb->expr()->eq('f.cached_path', $qb->createNamedParameter($cachedPath)));
-        } else {
-            return null;
-        }
-
-        $result = $qb->executeQuery();
-        $row = $result->fetch();
-        $result->closeCursor();
-        return $row === false ? null : $this->catalogue->normalizeJoinedItemRow($row);
     }
 
     private function setLastOpenedAtForImport(string $userId, int $itemId, mixed $lastOpenedAt): bool {
