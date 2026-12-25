@@ -7,6 +7,12 @@ style('library', 'shelf-sync');
 script('library', 'shelf-sync-review');
 $states = ['pending' => $l->t('Syncing'), 'attention' => $l->t('Needs attention'), 'synced' => $l->t('In sync')];
 $reasons = [
+    'unrepresentable_field' => $l->t('The file format cannot store this catalogue value exactly. Use the file value in the catalogue, or keep the two values separate.'),
+    'complex_metadata' => $l->t('Writing this field could discard structured metadata. Use the file value in the catalogue, or keep the two values separate.'),
+    'metadata_unreadable' => $l->t('Library could not read the file metadata. Check that the file opens and repair its metadata, then retry.'),
+    'metadata_roundtrip_failed' => $l->t('Library could not verify the metadata write. Check the source metadata before retrying.'),
+    'source_or_operation_unavailable' => $l->t('Library could not complete this operation. Check access to the source file, then retry.'),
+    'protected_pdf' => $l->t('This PDF is protected against metadata changes. Use its value in the catalogue, or keep the two values separate.'),
     'initial' => $l->t('Values differed when sync was enabled'),
     'conflict' => $l->t('Choose which value to use'),
     'sidecar_disagrees' => $l->t('The companion OPF and embedded metadata disagree'),
@@ -244,7 +250,7 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                             <div class="library-shelf-sync-toolbar">
                                 <?php if (!isset($issue['embedded']) && !isset($issue['xmp']) && !isset($issue['sidecar'])): ?>
                                     <button name="choice" value="file"><?php p($l->t('Use file value')); ?></button>
-                                    <?php if ($policy['sync_mode'] === 'two-way'): ?>
+                                    <?php if ($policy['sync_mode'] === 'two-way' && $writable && !in_array($issue['state'], ['unrepresentable_field','complex_metadata','protected_pdf','read_only','metadata_roundtrip_failed'], true)): ?>
                                         <button name="choice" value="catalogue"><?php p($l->t('Use catalogue value')); ?></button>
                                     <?php endif; ?>
                                 <?php endif; ?>
@@ -260,11 +266,14 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                         <button><?php p($l->t('Check replacement source')); ?></button>
                     </form>
                 <?php endif; ?>
-                <?php if ($book['status'] === 'attention' || $rule || $policy['sync_layout'] !== 'keep'): ?>
+                <?php
+                $layoutAvailable = ($rule || $policy['sync_layout'] !== 'keep') && $writable
+                    && ($book['status'] !== 'attention' || $book['custom'] || in_array($book['error'], ['filing_blocked','possible_relink'], true));
+                if ($book['error'] || $layoutAvailable): ?>
                     <form method="post" action="<?php p($_['action']); ?>">
                         <?php $hidden('resolve', (int)$book['item_id']); ?>
-                        <?php if ($book['status'] === 'attention'): ?><button name="choice" value="retry"><?php p($l->t('Retry')); ?></button><?php endif; ?>
-                        <?php if ($rule || $policy['sync_layout'] !== 'keep'): ?><button name="choice" value="layout"><?php p($l->t('Use shelf layout')); ?></button><?php endif; ?>
+                        <?php if ($book['error']): ?><button name="choice" value="retry"><?php p($l->t('Retry')); ?></button><?php endif; ?>
+                        <?php if ($layoutAvailable): ?><button name="choice" value="layout"><?php p($l->t('Use shelf layout')); ?></button><?php endif; ?>
                     </form>
                 <?php endif; ?>
             </article>

@@ -1,5 +1,11 @@
 {
     "translations": {
+        "The file format cannot store this catalogue value exactly. Use the file value in the catalogue, or keep the two values separate.": "لا يمكن لتنسيق الملف حفظ قيمة الفهرس بدقة. استخدم قيمة الملف في الفهرس أو احتفظ بالقيمتين منفصلتين.",
+        "Writing this field could discard structured metadata. Use the file value in the catalogue, or keep the two values separate.": "قد تؤدي كتابة هذا الحقل إلى فقدان بيانات وصفية منظّمة. استخدم قيمة الملف في الفهرس أو احتفظ بالقيمتين منفصلتين.",
+        "Library could not read the file metadata. Check that the file opens and repair its metadata, then retry.": "تعذّرت قراءة بيانات الملف الوصفية. تحقّق من فتح الملف وأصلح بياناته الوصفية ثم أعد المحاولة.",
+        "Library could not verify the metadata write. Check the source metadata before retrying.": "تعذّر التحقق من كتابة البيانات الوصفية. افحص بيانات المصدر قبل إعادة المحاولة.",
+        "Library could not complete this operation. Check access to the source file, then retry.": "تعذّر إكمال العملية. تحقّق من إمكانية الوصول إلى الملف المصدر ثم أعد المحاولة.",
+        "This PDF is protected against metadata changes. Use its value in the catalogue, or keep the two values separate.": "ملف PDF محمي من تغيير البيانات الوصفية. استخدم قيمته في الفهرس أو احتفظ بالقيمتين منفصلتين.",
         "Could not load directory entries.": "تعذر تحميل إدخالات الدليل.",
         "Search any part of the series name.": "ابحث عن أي جزء من اسم السلسلة.",
         "Search any part of the preferred name or sort name, including a surname.": "ابحث عن أي جزء من الاسم المفضل أو اسم الفرز، بما في ذلك اسم العائلة.",

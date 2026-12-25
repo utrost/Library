@@ -195,6 +195,40 @@ $read=fn()=>$metadata->extract($folder->get('book.epub'));
 $row=fn()=>$sync->status($uid,$root,'all')['books'][0];
 $process=fn()=>$sync->process($uid,$id);
 $edit=fn($v)=>$items->updateItem($uid,$id,$v,$item()['metadataRevision']);
+if (($argv[1] ?? '') === 'review-formatting') {
+    $merge = \OCA\Library\Service\ShelfFieldMerge::class;
+    check($merge::sameValues('identifiers',['ISBN:9783649612438','ASIN:ABCD'],['ASIN:abcd','ISBN:urn:isbn:978-3-649-61243-8','ISBN:9783649612438']), 'stored and fresh ISBN sets compare by identity');
+    check(!$merge::sameValues('identifiers',['ISBN:9783649610267'],['ISBN:9783649612438'])
+        && !$merge::sameValues('identifiers',['GGKEY:AbC'],['GGKEY:abc']), 'distinct identifiers stay distinct');
+    check($merge::sameValues('description',['<p>First &amp; second</p><p>Third</p>'],["First & second\nThird"])
+        && !$merge::sameValues('description',['<p>First word</p>'],['Other word']), 'description compares visible words');
+    check($merge::decide('title',['catalogue'=>['A'],'file'=>['B'],'state'=>'initial'],['C'],['D'],'two-way',null)==='conflict', 'unknown field edit order still requires review');
+    check($merge::decide('publisher',['catalogue'=>['Old catalogue'],'file'=>['Old file'],'state'=>'initial'],['New catalogue'],['Old file'],'two-way',null)==='write'
+        && $merge::decide('publisher',['catalogue'=>['Old catalogue'],'file'=>['Old file'],'state'=>'conflict'],['Old catalogue'],['New file'],'two-way',null)==='import', 'a later one-sided edit resolves an earlier material disagreement');
+    $original = epub('Start','Original','<dc:identifier xmlns:opf="http://www.idpf.org/2007/opf" opf:scheme="ISBN">978-3-649-61243-8</dc:identifier><dc:description>One &amp;amp; two</dc:description>');
+    $file->putContent($original); $scan();
+    $edit(['description'=>'<p>One &amp; two</p>','identifiers'=>[['scheme'=>'isbn','displayValue'=>'9783649612438']]]);
+    $sync->configure($uid,$root,'two-way','keep'); $sync->discover($uid,$root); $process();
+    check(!$row()['fields'] && $row()['status']==='synced' && $folder->get('book.epub')->getContent()===$original
+        && $item()['description']==='<p>One &amp; two</p>', 'formatting differences preserve file bytes and catalogue presentation');
+    // Simulate a retained failed resolution from an older release.
+    $e = json_decode($db->executeQuery('SELECT evidence FROM *PREFIX*library_shelf_sync WHERE item_id=?',[$id])->fetchOne(),true);
+    $token = str_repeat('a',64);
+    $e['issues']['identifiers']=['state'=>'unrepresentable_field','catalogue'=>['ISBN:9783649612438'],'file'=>['ISBN:978-3-649-61243-8'],'token'=>$token];
+    $e['decisions']['identifiers']=['catalogue',$token];
+    $db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET status='attention',evidence=? WHERE item_id=?",[json_encode($e),$id]);
+    check(isset($row()['fields']['identifiers']), 'a failed choice remains visible with its reason and alternatives');
+    $controller=Server::get(\OCA\Library\Controller\ShelfSyncController::class);
+    $page=$controller->index($root);
+    $page->renderAs(\OCP\AppFramework\Http\TemplateResponse::RENDER_AS_BLANK);
+    $html=$page->render();
+    $html=substr($html, strpos($html, '<article class="library-shelf-sync-book"'));
+    check(str_contains($html,'The file format cannot store this catalogue value exactly.') && str_contains($html,'Keep both values')
+        && !str_contains($html,'value="catalogue"') && !str_contains($html,'value="layout"'), 'failed write shows usable choices without an unrelated move action');
+    $process();
+    check($row()['status']==='synced' && !$row()['fields'], 'existing equivalent review clears on reconciliation');
+    exit;
+}
 if (in_array($argv[1] ?? '', ['fill-empty', 'fill-empty-seed'], true)) {
     $mode = ($argv[2] ?? '') === 'import' ? 'import' : 'two-way';
     $fileTitle = ($argv[2] ?? '') === 'mixed' ? 'Different file title' : 'Start';
@@ -243,7 +277,7 @@ if (($argv[1] ?? '')==='external-edits') {
     check($read()['subtitle']==='Inside Library','catalogue subtitle written into EPUB');
     $edit(['subtitle'=>'Catalogue edit']);
     $file->putContent(epub('Start','Original',str_replace('Another view','Outside edit',$extra))); $process();
-    check($row()['fields']['subtitle']['state']==='conflict','simultaneous subtitle edits protected');
+    check($item()['subtitle']==='Outside edit' && !isset($row()['fields']['subtitle']),'later external subtitle wins');
 
     $pdf=$folder->newFile('metadata.pdf',paper());
     $scan(); $sync->discover($uid,$root);
@@ -333,12 +367,7 @@ check($hash===hash('sha256',$file->getContent()) && $row()['status']==='synced',
 $file->putContent(epub('From file','Catalogue press'));
 $edit(['title'=>'From catalogue']);
 $scan();$process();
-check(($row()['fields']['title']['state'] ?? '')==='conflict','two incompatible title edits preserved');
-$sync->decide($uid,$root,$id,'title','catalogue',$row()['fields']['title']['token']);
-$file->putContent(epub('Later file title','Catalogue press'));$process();
-check($read()['title']==='Later file title' && isset($row()['fields']['title']),'stale decision cannot overwrite later edit');
-$sync->decide($uid,$root,$id,'title','catalogue',$row()['fields']['title']['token']);$process();
-check($read()['title']==='From catalogue','fresh field decision converges');
+check($read()['title']==='From catalogue' && !isset($row()['fields']['title']),'later catalogue title wins over the observed external edit');
 $before=$item();$after=$edit(['publisher'=>'Catalogue only']);ManagedShelfEvents::localOnly($db,$uid,$id,$before,$after);
 $scan();$process();
 check($read()['publisher']==='Catalogue press' && $item()['publisher']==='Catalogue only','catalogue-only exception survives rescan');

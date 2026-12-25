@@ -1,6 +1,12 @@
 OC.L10N.register(
     "library",
     {
+        "The file format cannot store this catalogue value exactly. Use the file value in the catalogue, or keep the two values separate.": "Das Dateiformat kann diesen Katalogwert nicht exakt speichern. Übernehmen Sie den Dateiwert in den Katalog oder behalten Sie beide Werte getrennt.",
+        "Writing this field could discard structured metadata. Use the file value in the catalogue, or keep the two values separate.": "Beim Schreiben dieses Felds könnten strukturierte Metadaten verloren gehen. Übernehmen Sie den Dateiwert in den Katalog oder behalten Sie beide Werte getrennt.",
+        "Library could not read the file metadata. Check that the file opens and repair its metadata, then retry.": "Library konnte die Metadaten nicht lesen. Prüfen Sie, ob sich die Datei öffnen lässt, korrigieren Sie ihre Metadaten und versuchen Sie es erneut.",
+        "Library could not verify the metadata write. Check the source metadata before retrying.": "Library konnte die geschriebenen Metadaten nicht bestätigen. Prüfen Sie vor einem erneuten Versuch die Quelldaten.",
+        "Library could not complete this operation. Check access to the source file, then retry.": "Library konnte diesen Vorgang nicht abschließen. Prüfen Sie den Zugriff auf die Quelldatei und versuchen Sie es erneut.",
+        "This PDF is protected against metadata changes. Use its value in the catalogue, or keep the two values separate.": "Diese PDF-Datei ist gegen Metadatenänderungen geschützt. Übernehmen Sie ihren Wert in den Katalog oder behalten Sie beide Werte getrennt.",
         "Could not load directory entries.": "Die Verzeichniseinträge konnten nicht geladen werden.",
         "Search any part of the series name.": "Suche nach einem beliebigen Teil des Seriennamens.",
         "Search any part of the preferred name or sort name, including a surname.": "Suche nach einem beliebigen Teil des bevorzugten Namens oder Sortiernamens, auch nach einem Nachnamen.",

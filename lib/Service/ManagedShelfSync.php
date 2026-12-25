@@ -69,7 +69,7 @@ final class ManagedShelfSync {
         foreach ($rows as &$r) {
             $e=json_decode($r['evidence'] ?? '{}',true);
             unset($r['evidence']);
-            $r['fields'] = array_filter($e['issues'] ?? [], static fn (array $issue, string $field): bool =>
+            $r['fields'] = $r['status'] === 'attention' ? ($e['issues'] ?? []) : array_filter($e['issues'] ?? [], static fn (array $issue, string $field): bool =>
                 !isset($e['decisions'][$field][1]) || $e['decisions'][$field][1] !== $issue['token'],
                 ARRAY_FILTER_USE_BOTH);
             $r['error']=$e['error'] ?? null;
@@ -305,7 +305,25 @@ final class ManagedShelfSync {
             $token=$this->fieldToken($row,$field,$c,$f,$variants);
             [$choice,$expected]=$e['decisions'][$field] ?? [null,null];
             $choice=$expected===$token ? $choice : null;
-            $action=ShelfFieldMerge::decide($field,$previous[$field] ?? null,$c,$f,$p['sync_mode'],$choice);
+            // The last observed conflicting pair can be newer than the last successful sync.
+            $observed = $previous[$field] ?? null;
+            $review = $e['issues'][$field] ?? null;
+            if (isset($review['catalogue'], $review['file']) && in_array($review['state'], ['initial','conflict'], true)) {
+                $observed = $review;
+            }
+            $action=ShelfFieldMerge::decide($field,$observed,$c,$f,$p['sync_mode'],$choice);
+            if ($choice === null && (in_array($action, ['initial','conflict'], true) || ($action === 'import' && $c === []))) {
+                $editOrder ??= \OCP\Server::get(ChangeHistoryService::class)->shelfEdits($uid, $id, (int)$node->getId(), (int)$row['epoch']);
+                $edit = $editOrder[$field] ?? null;
+                if ($edit && ShelfFieldMerge::sameValues($field, ShelfFieldMerge::values($field, $edit['value']), $c)) {
+                    if ($edit['revision'] === $revision) {
+                        $action = $p['sync_mode'] === 'two-way' ? 'write' : 'keep';
+                    } elseif ($observed && $edit['revision'] === ($e['revision'] ?? null)
+                        && $f !== [] && !ShelfFieldMerge::sameValues($field, $observed['file'], $f)) {
+                        $action = 'import';
+                    }
+                }
+            }
             if ($choice===null && isset($localOnly[$field]) && ShelfFieldMerge::sameValues($field,$localOnly[$field],$c)
                 && (in_array($action,['write','initial'],true) || ($action==='import' && $c===[]))) $action='keep';
             if ($divergent && $action!=='keep') $action='sidecar_disagrees';

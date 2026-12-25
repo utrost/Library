@@ -205,7 +205,7 @@ public function parseOpfMetadata(string $opfXml, string $source): array {
 
     $description = $this->firstXmlValue($dc->description ?? null);
     if ($description !== null) {
-        $description = $this->normalizeDescription($description);
+        $description = self::normalizeDescription($description);
         if ($description !== null) {
             $metadata['description'] = $description;
         }
@@ -375,7 +375,7 @@ private function normalizePublicationType(?string $type): ?string {
     };
 }
 
-private function normalizeDescription(string $value): ?string {
+public static function normalizeDescription(string $value): ?string {
     $text = trim($value);
     if ($text === '') {
         return null;
