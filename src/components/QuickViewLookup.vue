@@ -1,4 +1,5 @@
 <script setup>
+import { saveBookMetadata } from '../metadata-save.js'
 import { useFileWriteChoice } from '../file-write-choice.js'
 import InlineFileChange from './InlineFileChange.vue'
 import { generateUrl } from '@nextcloud/router'
@@ -77,9 +78,7 @@ async function save(fields, approval, write) {
   error.value = ''
   feedback.value = ''
   try {
-    const response = await fetch(item.updateUrl, { method: 'POST', credentials: 'same-origin', body })
-    const result = await response.json()
-    if (!response.ok || !result.saved) throw new Error(result.error || t('library', 'Metadata was not saved.'))
+    const result = await saveBookMetadata(item.updateUrl, body)
     refileOffer.value = result.refileOffer ?? null
     feedback.value = metadataSaveFeedback(result)
     await reloadItem(item)

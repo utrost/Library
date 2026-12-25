@@ -1,4 +1,5 @@
 <script setup>
+import { saveBookMetadata } from '../metadata-save.js'
 import { useFileWriteChoice } from '../file-write-choice.js'
 import EditOutcomeSummary from './EditOutcomeSummary.vue'
 const { writeFiles, explicitChoice, resetWriteChoice } = useFileWriteChoice()
@@ -682,9 +683,7 @@ async function saveMetadata(intent = 'catalogue', lookup) {
   error.value = ''
   feedback.value = ''
   try {
-    const response = await fetch(item.value.updateUrl, { method: 'POST', body, credentials: 'same-origin' })
-    const result = await response.json()
-    if (!response.ok || !result.saved) throw new Error(result.error || t('library', 'Metadata was not saved.'))
+    const result = await saveBookMetadata(item.value.updateUrl, body)
     refileOffer.value = result.refileOffer ? { ...result.refileOffer, fromLookup: !!lookup } : null
     // The mutation is committed even if the follow-up read fails. Re-enable
     // writes only after the current revision has been fetched.
