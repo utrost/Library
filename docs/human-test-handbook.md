@@ -250,7 +250,7 @@ For a periodical fixture, open its publication link and inspect **Publication co
 
 **Setup:** Two active series with at least one book each, plus one book with no linked series. Record the source book's imported series name and part label.
 
-**Steps:** On the source book's **Full details** page, choose **Change series**. Confirm one or two letters do not search; type three letters, choose a result without a separate Search click, then save. Check the linked series and expand **Imported metadata and scan suggestions** for its original series and part. Repeat on the unlinked book using **Choose series**; Discard must leave it unlinked, while **Save metadata** persists it. Separately use **Series → Move or merge books** to move one selected book, inspect **Review change**, confirm and use **Recent changes → Undo** for that operation.
+**Steps:** On the source book's **Full details** page, choose **Change series**. Confirm one or two letters do not search; type three letters, choose a result without a separate Search click, then save. Check the linked series and expand **Imported metadata and scan suggestions** for its original series and part. Repeat on the unlinked book using **Choose series**; Discard must leave it unlinked, while **Save metadata** persists it. Separately use **Series → Merge or reassign** to move one selected book, inspect **Review change**, confirm and use **Recent changes → Undo** for that operation.
 
 **Expected:** The selected book alone moves; both series stay active. Its part label and imported source metadata remain visible and unchanged. The assignment survives an unchanged rescan. Undo of a reviewed move restores the previous link when no later changes make the operation stale. Per-book edits use Save/Discard; do not assume every editor save creates a merge-history operation.
 
@@ -260,7 +260,7 @@ For a periodical fixture, open its publication link and inspect **Publication co
 
 **Setup:** Two active disposable series. Use the source from H03-05 after Undo or another test series.
 
-**Steps:** Open the source's **Move or merge books** panel, leave all book checkboxes clear, review the full book count and confirm. Check that the old series links to the destination. Import another disposable EPUB carrying the old series name and scan it. If testing a series larger than 500 books, move selected books in batches and merge the now-empty source identity.
+**Steps:** Open **Merge or reassign** on the source series, choose **Merge entire series**, review the full book count and confirm. Check that the old series links to the destination. Import another disposable EPUB carrying the old series name and scan it. If testing a series larger than 500 books, move selected books in batches and merge the now-empty source identity.
 
 **Expected:** All previewed books move; the old identity leaves the active directory and later imports using its old name join the destination. An empty-source merge still creates the redirect. Each operation is capped at 500 books and 8 MiB of history; the UI should explain the limit. The original files and imported metadata remain unchanged.
 
@@ -290,7 +290,7 @@ For a periodical fixture, open its publication link and inspect **Publication co
 
 **Setup:** One real mixed-format folder and a disposable account for mutations. Include long titles and, if possible, German/Arabic plus Latin text.
 
-**Steps:** Check desktop and phone-width catalogue, list, author and series pages at 200% and 400% zoom. Navigate controls by keyboard; inspect labels, focus return, review announcements and the author **Merge or reassign** and series **Move or merge books** controls. Exercise the available NVDA, VoiceOver or Orca row in the [manual AT matrix](#manual-assistive-technology-matrix). Check Nextcloud Files before and after list, author, series, inference and deletion-boundary actions.
+**Steps:** Check desktop and phone-width catalogue, list, author and series pages at 200% and 400% zoom. Navigate controls by keyboard; inspect labels, focus return, review announcements and the **Merge or reassign** controls on author and series profiles. Exercise the available NVDA, VoiceOver or Orca row in the [manual AT matrix](#manual-assistive-technology-matrix). Check Nextcloud Files before and after list, author, series, inference and deletion-boundary actions.
 
 **Expected:** Controls remain reachable and understandable without sideways scrolling; keyboard and screen-reader users can identify what will change. Library-only organization leaves original publication files and OPF sidecars unchanged. Record manual AT testing pending for any platform not actually used.
 
