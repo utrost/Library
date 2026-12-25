@@ -64,6 +64,21 @@ if (($argv[1] ?? '') === 'browser-saved-rule') {
     echo $job['id'];
     exit;
 }
+// Nextcloud can dispatch a native operation through its storage-to-storage API.
+$guardSource = $local->get('Notebook.pdf');
+$storage = $guardSource->getStorage();
+$sourcePath = $guardSource->getInternalPath();
+$targetPath = $to->getInternalPath().'/guard-test.pdf';
+$guard = new \OCA\Library\Service\FilingStorageGuard($storage, $targetPath, static function () {
+    throw new DomainException('guard reached');
+});
+foreach ([fn() => $guard->copy($sourcePath, $targetPath),
+          fn() => $guard->moveFromStorage($storage, $sourcePath, $targetPath),
+          fn() => $guard->copyFromStorage($guard, $sourcePath, $targetPath)] as $write) {
+    try { $write(); throw new RuntimeException('Storage bypassed the destination check'); }
+    catch (DomainException $error) { check($error->getMessage() === 'guard reached', 'Unexpected destination check'); }
+}
+check(!$to->nodeExists('guard-test.pdf') && $guardSource->getContent() === $pdf, 'A refused operation changed the fixture');
 $item=$items->findItem($uid,$id);
 $items->updateItem($uid,$id,['title'=>'Reviewed filing test'],$item['metadataRevision']);
 $list=svc(PersonalListService::class)->create($uid,'Filing '.bin2hex(random_bytes(3)),'');
@@ -376,6 +391,22 @@ $done = advance($ready);
 check($done['counts'] === ['moved'=>1] && $inline([], $mode)['state'] === 'already', 'Worker failed to apply inline filename');
 moved(advance(step($done, 'undo', $renamedId)));
 check($renameSource->get('Unsorted.PDF')->getContent() === $pdf && $renameSource->nodeExists('metadata.opf'), 'Undo did not restore the book and its OPF');
+// Keep a private sidecar for this book while two unrelated filenames are occupied.
+$renameSource->get('metadata.opf')->move($renameSource->getPath().'/Unsorted.opf');
+$occupied = $renameSource->newFile(basename($proposal['target']), 'first edition');
+$second = $renameSource->newFile('Austen, Jane - Inline preview (1813) (2).PDF', 'second edition');
+$automatic = $transfer->inlinePreview($uid, $renamedId, [], true, $mode, numberCollisions:false);
+check($automatic['state'] === 'blocked', 'Unattended filing changed the shelf convention to resolve a collision');
+$numbered = $inline([], $mode);
+check(!empty($numbered['numbered']) && str_ends_with($numbered['target'], ' (3).PDF'), 'Expected the next free filename');
+$move = advance($jobs->queueInline($uid, $renamedId, [], true, $mode, $numbered['approval']));
+check($move['counts'] === ['moved'=>1] && $move['rows'][0]['numbered'] && $inline([], $mode)['state'] === 'already', 'Numbered move did not settle: '.json_encode([$move,$inline([], $mode)]));
+check($occupied->getContent() === 'first edition' && $second->getContent() === 'second edition', 'Occupied files changed');
+check($renameSource->nodeExists(pathinfo($numbered['target'], PATHINFO_FILENAME).'.opf'), 'Numbered sidecar missing');
+moved(advance(step($move, 'undo', $renamedId)));
+$occupied->delete();
+$second->delete();
+$renameSource->get('Unsorted.opf')->move($renameSource->getPath().'/metadata.opf');
 $items->updateItem($uid, $renamedId, ['title'=>'Pride and Prejudice'], $items->findItem($uid,$renamedId)['metadataRevision']);
 echo "inline_filename=missing_rule,missing_year,collision,stale,queue,already,undo\n";
 

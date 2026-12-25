@@ -78,6 +78,14 @@ watch(job, (initial, _, cleanup) => {
 const moveUrl = id => generateUrl('/apps/library/') + '?moves=1&filing=' + encodeURIComponent(id)
 const row = computed(() => shown.value?.rows?.[0])
 watch(() => row.value?.status, state => { if (state === 'moved') emit('moved') })
+async function retryMove() {
+  if (moving.value) return
+  moving.value = true
+  statusError.value = ''
+  try { job.value = await api('retry', { job: shown.value.id }) }
+  catch (e) { statusError.value = message(e.message) }
+  finally { moving.value = false }
+}
 async function undo() {
   if (undoBusy.value) return
   undoBusy.value = true
@@ -102,6 +110,7 @@ const folder = path => path?.slice(0, path.lastIndexOf('/') + 1)
       <p v-if="preview?.state === 'loading'">{{ t('library', 'Preparing preview') }}</p>
       <p v-else-if="preview?.state === 'already'">{{ t('library', 'File already matches') }}</p>
       <template v-else-if="preview?.state === 'ready'">
+        <p v-if="preview.numbered">{{ t('library', 'The original filename is taken. This numbered name keeps both files.') }}</p>
         <p>{{ basename(preview.source) }} → <strong>{{ basename(preview.target) }}</strong></p>
         <template v-if="folder(preview.source) !== folder(preview.target)">
           <p>{{ folder(preview.source) }} → {{ folder(preview.target) }}</p>
@@ -116,6 +125,8 @@ const folder = path => path?.slice(0, path.lastIndexOf('/') + 1)
   <div v-if="row" role="status">
     <a :href="moveUrl(shown.id)">{{ t('library', 'Moves') }}</a> · {{ labels[row.status === 'ready' ? shown.state : row.status] }}
     <span v-if="row.error"> · {{ message(row.error) }}</span>
+    <button v-if="['paused', 'finished'].includes(shown.status) && ['attention', 'cleanup'].includes(row.status)" type="button" :disabled="moving || disabled" @click="retryMove">{{ t('library', 'Retry move') }}</button>
+    <span v-if="row.status === 'moved' && row.numbered"> · {{ row.target }}</span>
     <button v-if="row.status === 'moved'" type="button" :disabled="undoBusy" @click="undo">{{ t('library', 'Review undo') }}</button>
   </div>
   <span v-if="statusError" role="alert">{{ statusError }}</span>

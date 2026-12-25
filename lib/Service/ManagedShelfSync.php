@@ -558,7 +558,7 @@ final class ManagedShelfSync {
         }
         unset($e['waitingWrite']);
         $filenameOnly=$p['sync_layout']!=='author-title-year';
-        $preview=$this->transfer->inlinePreview($uid,$id,[],$filenameOnly,$p['sync_layout']);
+        $preview=$this->transfer->inlinePreview($uid,$id,[],$filenameOnly,$p['sync_layout'],numberCollisions:false);
         if ($preview['state']==='already') { $e['layoutOutcome']='already'; unset($e['filingNeeded']); return; }
         if ($preview['state']!=='ready' || !empty($preview['accessChanges'])) { $e['error']='filing_blocked'; $e['filingReason']=$preview['reason'] ?? 'access_change'; return; }
         $job=$this->filing->queueInline($uid,$id,$this->transfer->inlineOrigin($uid,$item),$filenameOnly,$p['sync_layout'],$preview['approval'],null,['root'=>(int)$p['id'],'epoch'=>(int)$p['sync_epoch'],'filingGeneration'=>(int)$p['filing_generation'],'revision'=>$item['metadataRevision'],'request'=>hash('sha256',json_encode([$uid,$id,$p['sync_epoch'],$preview['approval'],$item['metadataRevision'],$e['filingAttempt'] ?? 0],JSON_THROW_ON_ERROR))]);
