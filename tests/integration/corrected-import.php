@@ -28,6 +28,11 @@ ensure($book['printedIssue']==='Vol 3' && $book['title']==='Reviewed title' && $
 $onlyIssue=$import([['fileId'=>$left['fileId'],'printedIssue'=>'Vol 9']]);
 $plan=$items->previewCorrectedMetadataImport($user,$onlyIssue);
 ensure($items->applyCorrectedMetadataImport($user,$onlyIssue,$plan['previewToken'])['changedFields']===1 && $items->findItem($user,$id)['printedIssue']==='Vol 9','Printed issue alone applies');
+$exported=array_column($items->exportCorrectedMetadata($user)['items'], null, 'id')[$id];
+ensure($exported['lastOpenedAt']===0, 'Fixture has never been opened');
+$exported['title']='Only this title changed';
+$roundTrip=$items->previewCorrectedMetadataImport($user,$import([$exported]));
+ensure($roundTrip['items'][0]['changedFields']===['title'], 'Never-opened export round trip changes only the reviewed title');
 $invalid = $import([['fileId'=>$left['fileId'],'publicationDate'=>'2026-02-31'],['cachedPath'=>'Missing.epub']]);
 $invalidPlan=$items->previewCorrectedMetadataImport($user,$invalid);
 ensure(array_column($invalidPlan['items'],'status')===['invalid','missing'],'Invalid date and missing target reported');
