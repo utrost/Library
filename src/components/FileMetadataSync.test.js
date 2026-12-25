@@ -12,7 +12,7 @@ it('starts conflicts unchecked and submits only the chosen destination across pa
     calls.push(command)
     const page = command.page
     const destinations = ['pdf', 'opf'].map(format => ({ name: 'journal.' + format, format, differs: true, before: {}, after: {} }))
-    return { ok: true, json: async () => ({ id: 'run', phase: 'review', counts: { conflict: 2, ready: 1 },
+    return { ok: true, json: async () => ({ id: 'run', phase: 'review', allowedActions: ['cancel', 'approve'], counts: { conflict: 2, ready: 1 },
       rows: [{ item: page, name: 'Journal', status: 'conflict', destinations }], more: page === 1 }) }
   }))
   const wrapper = mount(FileMetadataSync, { props: { initialRun: 'run', requestToken: 'test' } })
@@ -39,7 +39,7 @@ it('filters to exceptions and retries just the chosen failed book', async () => 
     calls.push(JSON.parse(init.body))
     return {ok:true, json:async () => ({id:'run', phase:'complete', catalogueApplied:3, pendingIndex:1,
       counts:{failed:1, changed:1, applied:1}, exceptions:2,
-      rows:[{item:9, name:'Failed book', status:'failed'},{item:10, name:'Changed book', status:'changed'}]})}
+      rows:[{item:9, name:'Failed book', status:'failed', allowedActions:['retryItem']},{item:10, name:'Changed book', status:'changed'}]})}
   }))
   const wrapper = mount(FileMetadataSync, {props:{initialRun:'run', requestToken:'test'}})
   await flushPromises()
@@ -58,7 +58,7 @@ it('previews only inherited subjects for the selected books and can cancel befor
     const body = JSON.parse(init.body)
     calls.push(body)
     const result = body.action === 'list' ? { fields: ['title', 'subjects'], runs: [] }
-      : { id: 'preview', phase: body.action === 'cancel' ? 'complete' : 'previewing', counts: { queued: 2 }, rows: [] }
+      : { id: 'preview', allowedActions: body.action === 'cancel' ? [] : ['cancel', 'pause'], phase: body.action === 'cancel' ? 'complete' : 'previewing', counts: { queued: 2 }, rows: [] }
     return { ok: true, json: async () => result }
   }))
   const wrapper = mount(FileMetadataSync, { props: { filters: { subject: 'Fiction' }, ids: [7, 9], requestToken: 'test' } })

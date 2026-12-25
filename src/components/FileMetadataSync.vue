@@ -1,5 +1,7 @@
 <script setup>
 import ComicCreditReview from './ComicCreditReview.vue'
+import { syncState } from '../file-sync-labels.js'
+import { fileReason } from '../provider-runs.js'
 import WriteBack from './WriteBack.vue'
 import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
 import { generateUrl } from '@nextcloud/router'
@@ -13,10 +15,15 @@ const historyOnly=ref(props.accountHistory)
 const focusItem=ref(props.initialItem || 0)
 const focusedBatch=computed(()=>focusItem.value > 0 && Object.values(run.value?.counts || {}).reduce((a,b)=>a+b,0)>1)
 const working=computed(()=>run.value && !run.value.paused && ['edit_queued','manual_compare','previewing','applying','restoring'].includes(run.value.phase))
-const names={authors:'Authors (in order)',publicationDate:'Publication or cover date',publication:'Publication name',
-  printedIssue:'Printed issue',coverDateLabel:'Original cover-date wording',coverDateEnd:'Cover date end',seriesNumber:'Collection position',
-  unchanged:'Already in sync',conflict:'Conflicting values or deletions',ready:'Ready',changed:'Changed since preview',
-  recovery_required:'Recovery required',restore_failed:'Restore needs attention',unsupported:'Unsupported or unavailable',edit_queued:'Queued'}
+const fieldNames = {
+  authors: () => t('library', 'Authors (in order)'),
+  publicationDate: () => t('library', 'Publication or cover date'),
+  publication: () => t('library', 'Publication name'),
+  printedIssue: () => t('library', 'Printed issue'),
+  coverDateLabel: () => t('library', 'Original cover-date wording'),
+  coverDateEnd: () => t('library', 'Cover date end'),
+  seriesNumber: () => t('library', 'Collection position'),
+}
 function label(key){
   if (key === 'series') return t('library', 'Series name')
   if (key === 'inheritedSubjects') return t('library','Subjects added from the hierarchy')
@@ -24,17 +31,23 @@ function label(key){
   if (key === 'manual_compare') return t('library', 'Comparing edited fields')
   if (key === 'fields_needed') return t('library', 'Choose fields for this earlier edit')
   if (key === 'no_writable_edits') return t('library', 'No edited fields can be written to this file')
-  return t('library',names[key] || key.replace(/_/g,' ').replace(/^./, c=>c.toUpperCase()))}
+  if (Object.hasOwn(fieldNames, key)) return fieldNames[key]()
+  return t('library', key.replace(/_/g,' ').replace(/^./, c=>c.toUpperCase()))
+}
 const actions=computed(()=>{
   const r=run.value
   if(!r)return []
-  const a=[['list','All file syncs'],['show','Refresh']]
+  const a=[['list',t('library', 'All file syncs')],['show',t('library', 'Refresh')]]
   if(focusedBatch.value)return a
-  if(['review','previewing'].includes(r.phase))a.push(['cancel','Cancel'])
-  if(working.value || r.paused)a.push(r.paused?['resume','Resume']:['pause','Pause'])
-  if(r.phase==='complete' && r.counts.changed && !r.providerRun && !r.freshApproval)a.push(['recheck','Review changed files'])
-  if(r.phase==='complete' && (r.counts.recovery_required||r.counts.failed))a.push(['retry','Retry approved changes'])
-  if(['complete','restored'].includes(r.phase) && (r.counts.applied||r.counts.recovery_required||r.counts.restore_failed))a.push(['restore','Restore original files'])
+  const labels = {
+    cancel: t('library', 'Cancel'),
+    resume: t('library', 'Resume'),
+    pause: t('library', 'Pause'),
+    recheck: t('library', 'Review changed files'),
+    retry: t('library', 'Retry approved changes'),
+    restore: t('library', 'Restore original files'),
+  }
+  for (const action of r.allowedActions || []) if (labels[action]) a.push([action, labels[action]])
   return a
 })
 function tr(text){return t('library',text)}
@@ -53,7 +66,7 @@ async function act(action,extra={}) {
     if(!response.ok) throw Error(data.error||t('library','Request failed'))
     if(action==='list'){available.value=data.fields;history.value=data.runs}
     else run.value=data
-  }catch(e){error.value=label(e.message)}
+  }catch(e){error.value=e.message === 'invalid_credit_roles' ? label(e.message) : t('library', 'Request failed')}
   finally{busy.value=false;if(!closed && working.value) timer=setTimeout(()=>act('show'),3500)}
 }
 function toggleLegacyField(item,field,on) {
@@ -73,7 +86,7 @@ onMounted(() => props.initialRun ? open(props.initialRun) : list(props.accountHi
     <button @click="emit('close')">{{closeLabel || tr('Back to results')}}</button>
     <h2>{{historyOnly ? tr('Recent file syncs') : tr('Sync metadata to files')}}</h2>
     <slot v-if="!historyOnly" name="scope" />
-    <p v-if="error" role="alert">{{ label(error) }}</p>
+    <p v-if="error" role="alert">{{ error }}</p>
     <template v-if="!run">
       <WriteBack v-if="historyOnly" account-history :request-token="requestToken" />
       <template v-else>
@@ -89,33 +102,33 @@ onMounted(() => props.initialRun ? open(props.initialRun) : list(props.accountHi
       </template>
       <h3 v-if="history.length">{{historyOnly ? tr('File sync runs') : tr('Recent file syncs')}}</h3>
       <ul><li v-for="entry in history" :key="entry.id"><button :disabled="busy" @click="open(entry.id)">
-        {{new Date(Number(entry.created_at)*1000).toLocaleString()}} · {{label(entry.phase)}}</button></li></ul>
+        {{new Date(Number(entry.created_at)*1000).toLocaleString()}} · {{syncState(entry.phase)}}</button></li></ul>
     </template>
     <template v-else>
       <p v-if="run.catalogueApplied">{{t('library','Catalogue')}} · {{t('library','Applied')}} {{run.catalogueApplied}}</p>
       <p v-if="run.pendingIndex">{{t('library','Indexing metadata')}} · {{run.pendingIndex}}</p>
       <p v-if="run.filing">{{t('library','Filing')}} · <a :href="generateUrl('/apps/library/')+'?moves=1&amp;filing='+run.filing.id">{{label(run.filing.status)}} (1)</a></p>
       <button v-if="run.exceptions" @click="showAttention" :disabled="busy">{{t('library','Needs attention')}} ({{run.exceptions}})</button>
-      <p role="status">{{label(run.phase)}} <strong v-if="run.paused"> · {{tr('Paused')}} {{run.reason && label(run.reason)}}</strong></p>
-      <p><span v-for="(n,key) in run.counts" :key="key">{{label(key)}} ({{n}}) · </span></p>
+      <p role="status">{{syncState(run.phase)}} <strong v-if="run.paused"> · {{tr('Paused')}} {{run.reason && fileReason(run.reason)}}</strong></p>
+      <p><span v-for="(n,key) in run.counts" :key="key">{{syncState(key)}} ({{n}}) · </span></p>
       <p>{{tr('Estimated original backups')}} {{size(run.backupBytes)}} · {{tr('Largest staging estimate')}} {{size(run.stagingBytes)}}</p>
-      <button v-for="[key,name] in actions" :key="key" :disabled="busy" @click="key==='list'?list():act(key)">{{tr(name)}}</button>
+      <button v-for="[key,name] in actions" :key="key" :disabled="busy" @click="key==='list'?list():act(key)">{{name}}</button>
       <div v-if="focusedBatch">
         <p>{{t('library','Approving or restoring this batch can affect other books. Open the full batch to review all affected files.')}}</p>
         <button @click="showBatch">{{t('library','Review entire batch')}}</button>
       </div>
-      <template v-if="run.phase==='review' && !focusedBatch">
+      <template v-if="run.allowedActions?.includes('approve') && !focusedBatch">
         <p>{{t('library','Ready books: {count}',{count:run.counts.ready || 0})}} · {{t('library','Selected files in conflicting books: {count}',{count:destinations.length})}}</p>
         <button :disabled="busy || (!run.counts.ready && !destinations.length)" @click="act('approve',{destinations})">
           {{tr('Approve writing original files')}}
         </button>
       </template>
       <label>{{tr('Review rows')}} <select v-model="status" @change="pageTo(1)" :disabled="busy"><option value="">{{tr('All')}}</option>
-        <option value="attention">{{t('library','Needs attention')}}</option><option v-for="key in Object.keys(run.counts)" :key="key" :value="key">{{label(key)}}</option></select></label>
-      <ul><li v-for="row in run.rows" :key="row.item"><strong>{{row.name}}</strong> · {{label(row.status)}} <span v-if="row.reason"> · {{row.reasonText || label(row.reason)}}<template v-if="row.reasonField"> · {{label(row.reasonField)}}</template></span>
+        <option value="attention">{{t('library','Needs attention')}}</option><option v-for="key in Object.keys(run.counts)" :key="key" :value="key">{{syncState(key)}}</option></select></label>
+      <ul><li v-for="row in run.rows" :key="row.item"><strong>{{row.name}}</strong> · {{syncState(row.status)}} <span v-if="row.reason"> · {{row.reasonText || fileReason(row.reason)}}<template v-if="row.reasonField"> · {{label(row.reasonField)}}</template></span>
         <a v-if="row.name && (status==='attention' || row.status==='changed')" :href="generateUrl('/apps/library/') + '?details=' + row.item">{{t('library','Book details')}}</a>
-        <button v-if="row.status==='failed' && run.phase==='complete'" :disabled="busy" @click="act('retryItem',{destinations:[row.item]})">{{tr('Retry')}}</button>
-        <form v-if="row.status==='fields_needed' && run.phase==='review'" @submit.prevent="act('chooseFields',{selection:{item:row.item,fields:legacyFields[row.item]}})">
+        <button v-if="row.allowedActions?.includes('retryItem')" :disabled="busy" @click="act('retryItem',{destinations:[row.item]})">{{tr('Retry')}}</button>
+        <form v-if="row.allowedActions?.includes('chooseFields')" @submit.prevent="act('chooseFields',{selection:{item:row.item,fields:legacyFields[row.item]}})">
           <fieldset><legend>{{t('library', 'Choose which fields to compare for this earlier edit')}}</legend>
             <label v-for="field in run.fields" :key="field">
               <input type="checkbox" :value="field" :checked="legacyFields[row.item]?.includes(field)"
@@ -126,13 +139,13 @@ onMounted(() => props.initialRun ? open(props.initialRun) : list(props.accountHi
         </form>
         <details v-for="dest in row.destinations" :key="dest.name" :open="dest.needsRoles || dest.format === 'cbr' || focusItem === row.item && dest.format === initialFormat || undefined"><summary>{{ dest.format === 'cbz' ? dest.name + ' · ComicInfo.xml' : dest.name }}</summary>
           <p v-if="dest.conversion">{{ t('library', 'CBR requires conversion. Approving replaces this file with {name} and keeps a recovery backup.', { name: dest.name.replace(/\.(cbr|rar)$/i, '.cbz') }) }}</p>
-          <ComicCreditReview v-if="dest.needsRoles && run.phase === 'review'" :key="run.id + row.item" :destination="dest" :authors="row.values.authors" :busy="busy" @review="roles => act('chooseCredits', { selection: { item: row.item, roles } })" />
-          <label v-if="!dest.needsRoles && run.phase==='review' && !focusedBatch && row.status==='conflict' && dest.differs">
+          <ComicCreditReview v-if="dest.needsRoles && row.allowedActions?.includes('chooseCredits')" :key="run.id + row.item" :destination="dest" :authors="row.values.authors" :busy="busy" @review="roles => act('chooseCredits', { selection: { item: row.item, roles } })" />
+          <label v-if="!dest.needsRoles && run.allowedActions?.includes('approve') && !focusedBatch && row.status==='conflict' && dest.differs">
             <input v-model="destinations" type="checkbox" :value="row.item+':'+dest.format" :disabled="busy">
             {{t('library','Approve changes to {file}',{file:dest.name})}}
           </label>
           <p v-else-if="dest.differs && (!dest.selected || row.status==='skipped')">{{tr('Skipped')}}</p>
-          <p v-if="dest.receipt">{{label(dest.state)}} · <a :href="backup(dest.receipt)">{{tr('Download original')}}</a></p>
+          <p v-if="dest.receipt">{{syncState(dest.state)}} · <a :href="backup(dest.receipt)">{{tr('Download original')}}</a></p>
           <table><thead><tr><th v-for="name in ['Field','Catalogue','In file','Proposed']" :key="name">{{tr(name)}}</th></tr></thead>
           <tbody><tr v-for="(value,field) in dest.after" :key="field"><th>{{label(field)}}</th><td>{{row.values[field]?.join(' · ') || '—'}}</td><td>{{dest.before[field]?.join(' · ') || '—'}}</td><td>{{value.join(' · ') || '—'}}</td></tr></tbody></table>
         </details></li></ul>

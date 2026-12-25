@@ -132,11 +132,11 @@ def test_typeahead_slice_does_not_add_an_unsafe_creator_column_index():
 def test_subject_suggestions_search_visible_directory_labels():
     source = SERVICE.with_name("CatalogueQueryService.php").read_text()
     method = suggestion_method(source, "subject", "year")
-    directory = source.split("private function globalSubjectKeys", 1)[1].split("public function accessibleSubjectBranches", 1)[0]
+    directory = (ROOT / "lib/Service/SubjectDirectoryQueries.php").read_text().split("private function globalSubjectKeys", 1)[1].split("public function accessibleSubjectBranches", 1)[0]
 
     assert "unset($filters['subject'])" in method
     assert "subjectDirectory($userId, $filters, $query, 0)" in method
-    assert "catalogueFilteredQueryBuilder" in directory
+    assert "($this->catalogueScope)" in directory
     assert "candidate.normalized_value LIKE" in directory
     assert "AND EXISTS (" in directory
     assert "subjects_json" not in method

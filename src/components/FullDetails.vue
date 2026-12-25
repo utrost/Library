@@ -5,7 +5,7 @@ const { writeFiles, explicitChoice, resetWriteChoice } = useFileWriteChoice()
 import InlineFileChange from './InlineFileChange.vue'
 import SyncEditedBooks from './SyncEditedBooks.vue'
 import { fileSaveFeedback } from '../file-save-feedback.js'
-import { pickerIndex } from '../picker-keyboard.js'
+import { useEntityPicker } from '../entity-picker.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { n, t } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
@@ -114,35 +114,49 @@ const coverRevision = ref(0)
 const coverRefreshRequested = ref(false)
 const coverPasteStatus = ref('')
 const editingAuthor = ref(null)
-const authorSearch = ref('')
-const authorSearchReady = computed(() => (authorSearch.value.match(/\p{L}/gu) || []).length >= 3)
 const authorInput = ref(null)
-const authorResults = ref([])
-const authorHasNext = ref(false)
-const authorSuggestionsOpen = ref(false)
-const authorActiveIndex = ref(-1)
-const authorSearchBusy = ref(false)
-const authorLookupError = ref(''), authorLookupCompleted = ref(false)
-let authorSearchTimer = null
-let authorSearchController = null
-let authorSearchRequest = 0
+const authorPicker = useEntityPicker(editingAuthor, async (search, signal) => {
+  const response = await authorRequest(`?search=${encodeURIComponent(search)}`, null, signal)
+  return { candidates: response.authors.filter(candidate => Number(candidate.id) !== Number(editingAuthor.value?.id || 0)), hasNext: response.hasNext }
+}, selectAuthor)
+const {
+  search: authorSearch,
+  searchReady: authorSearchReady,
+  results: authorResults,
+  hasNext: authorHasNext,
+  suggestionsOpen: authorSuggestionsOpen,
+  activeIndex: authorActiveIndex,
+  searchBusy: authorSearchBusy,
+  lookupError: authorLookupError,
+  lookupCompleted: authorLookupCompleted,
+  keydown: authorPickerKeydown,
+  find: findAuthors,
+} = authorPicker
+
 const editingSeries = ref(false)
-const seriesSearch = ref('')
-const seriesSearchReady = computed(() => (seriesSearch.value.match(/\p{L}/gu) || []).length >= 3)
+const seriesInput = ref(null)
+const seriesPicker = useEntityPicker(editingSeries, async (search, signal) => {
+  const response = await seriesRequest(`?search=${encodeURIComponent(search)}`, null, signal)
+  return { candidates: response.series.filter(candidate => Number(candidate.id) !== Number(draft.seriesLink?.id || 0)), hasNext: response.hasNext }
+}, selectSeries)
+const {
+  search: seriesSearch,
+  searchReady: seriesSearchReady,
+  results: seriesResults,
+  hasNext: seriesHasNext,
+  suggestionsOpen: seriesSuggestionsOpen,
+  activeIndex: seriesActiveIndex,
+  searchBusy: seriesSearchBusy,
+  lookupError: seriesLookupError,
+  lookupCompleted: seriesLookupCompleted,
+  keydown: seriesPickerKeydown,
+  find: findSeries,
+} = seriesPicker
 const currentSeriesMatchesSearch = computed(() => {
   const query = seriesSearch.value.trim().toLocaleLowerCase()
   return seriesSearchReady.value && String(draft.seriesLink?.name || '').toLocaleLowerCase().startsWith(query)
 })
-const seriesInput = ref(null)
-const seriesResults = ref([])
-const seriesHasNext = ref(false)
-const seriesSuggestionsOpen = ref(false)
-const seriesActiveIndex = ref(-1)
-const seriesSearchBusy = ref(false)
-const seriesLookupError = ref(''), seriesLookupCompleted = ref(false)
-let seriesSearchTimer = null
-let seriesSearchController = null
-let seriesSearchRequest = 0
+
 const openUnavailable = new URLSearchParams(window.location.search).get('openUnavailable') === '1'
 const { lookupApproval, dirty, needsReload, markSaved, original: originalDraft } = useMetadataDraft(draft)
 const itemId = computed(() => /^[1-9]\d{0,9}$/.test(props.itemId) && Number(props.itemId) <= 2147483647 ? props.itemId : '')
@@ -425,9 +439,7 @@ async function authorRequest(path, body = null, signal = null) {
   return response.json()
 }
 function cancelAuthorEdit() {
-  clearTimeout(authorSearchTimer)
-  authorSearchController?.abort()
-  authorSearchRequest++
+  authorPicker.cancel()
   editingAuthor.value = null
   authorSearch.value = ''
   authorLookupError.value = ''; authorLookupCompleted.value = false
@@ -437,52 +449,13 @@ function cancelAuthorEdit() {
   authorSearchBusy.value = false
 }
 function editAuthor(author) {
-  clearTimeout(authorSearchTimer)
-  authorSearchController?.abort()
+  authorPicker.cancel()
   editingAuthor.value = author
   authorSearch.value = ''
   authorLookupError.value = ''; authorLookupCompleted.value = false
   authorResults.value = []
   authorSuggestionsOpen.value = false
   nextTick(() => authorInput.value?.focus())
-}
-watch(authorSearch, value => {
-  clearTimeout(authorSearchTimer)
-  authorSearchController?.abort()
-  authorSearchRequest++
-  authorLookupError.value = ''; authorLookupCompleted.value = false
-  authorResults.value = []
-  authorHasNext.value = false
-  authorActiveIndex.value = -1
-  if (!editingAuthor.value || !authorSearchReady.value) {
-    authorSuggestionsOpen.value = false
-    authorSearchBusy.value = false
-    return
-  }
-  authorSuggestionsOpen.value = true
-  authorSearchBusy.value = true
-  authorSearchTimer = setTimeout(() => findAuthors(value.trim()), 220)
-})
-async function findAuthors(search = authorSearch.value.trim()) {
-  if ((search.match(/\p{L}/gu) || []).length < 3) return
-  const request = ++authorSearchRequest
-  authorSearchController?.abort()
-  const controller = new AbortController()
-  authorSearchController = controller
-  authorSearchBusy.value = true
-  authorLookupError.value = ''; authorLookupCompleted.value = false
-  try {
-    const result = await authorRequest(`?search=${encodeURIComponent(search)}`, null, controller.signal)
-    if (request !== authorSearchRequest || !editingAuthor.value) return
-    authorResults.value = result.authors.filter(author => Number(author.id) !== Number(editingAuthor.value?.id))
-    authorActiveIndex.value = authorResults.value.length ? 0 : -1
-    authorHasNext.value = result.hasNext === true
-    authorLookupCompleted.value = true
-  } catch (cause) {
-    if (cause.name !== 'AbortError' && request === authorSearchRequest) authorLookupError.value = cause.message
-  } finally {
-    if (request === authorSearchRequest) authorSearchBusy.value = false
-  }
 }
 function selectAuthor(candidate) {
   if (!editingAuthor.value || busy.value) return
@@ -493,25 +466,10 @@ function selectAuthor(candidate) {
   else return
   cancelAuthorEdit()
 }
-function authorPickerKeydown(event) {
-  if (event.key === 'Escape') { authorSuggestionsOpen.value = false; return }
-  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-    if (!authorSearchReady.value) return
-    event.preventDefault()
-    authorSuggestionsOpen.value = true
-    if (!authorResults.value.length) return
-    authorActiveIndex.value = pickerIndex(authorActiveIndex.value, event.key, authorResults.value.length)
-  } else if (event.key === 'Enter' && authorSuggestionsOpen.value && authorResults.value.length) {
-    event.preventDefault()
-    selectAuthor(authorResults.value[Math.max(0, authorActiveIndex.value)])
-  }
-}
 async function createAuthor() {
   const name = authorSearch.value.trim()
   if (!name || !authorLookupCompleted.value || authorLookupError.value || authorSearchBusy.value || busy.value) return
-  clearTimeout(authorSearchTimer)
-  authorSearchController?.abort()
-  authorSearchRequest++
+  authorPicker.cancel()
   authorSearchBusy.value = true
   error.value = ''
   try {
@@ -535,9 +493,7 @@ async function seriesRequest(path, body = null, signal = null) {
   return response.json()
 }
 function cancelSeriesEdit() {
-  clearTimeout(seriesSearchTimer)
-  seriesSearchController?.abort()
-  seriesSearchRequest++
+  seriesPicker.cancel()
   editingSeries.value = false
   seriesSearch.value = ''
   seriesLookupError.value = ''; seriesLookupCompleted.value = false
@@ -558,69 +514,15 @@ function removeSeries() {
   draft.seriesLink = null
   draft.seriesPart = ''
 }
-watch(seriesSearch, value => {
-  clearTimeout(seriesSearchTimer)
-  seriesSearchController?.abort()
-  seriesSearchRequest++
-  seriesLookupError.value = ''; seriesLookupCompleted.value = false
-  seriesResults.value = []
-  seriesHasNext.value = false
-  seriesActiveIndex.value = -1
-  if (!editingSeries.value || !seriesSearchReady.value) {
-    seriesSuggestionsOpen.value = false
-    seriesSearchBusy.value = false
-    return
-  }
-  seriesSuggestionsOpen.value = true
-  seriesSearchBusy.value = true
-  seriesSearchTimer = setTimeout(() => findSeries(value.trim()), 220)
-})
-async function findSeries(search = seriesSearch.value.trim()) {
-  if ((search.match(/\p{L}/gu) || []).length < 3) return
-  const request = ++seriesSearchRequest
-  seriesSearchController?.abort()
-  const controller = new AbortController()
-  seriesSearchController = controller
-  seriesSearchBusy.value = true
-  seriesLookupError.value = ''; seriesLookupCompleted.value = false
-  try {
-    const result = await seriesRequest(`?search=${encodeURIComponent(search)}`, null, controller.signal)
-    if (request !== seriesSearchRequest || !editingSeries.value) return
-    const currentId = Number(draft.seriesLink?.id || 0)
-    seriesResults.value = result.series.filter(candidate => Number(candidate.id) !== currentId)
-    seriesActiveIndex.value = seriesResults.value.length ? 0 : -1
-    seriesHasNext.value = result.hasNext === true
-    seriesLookupCompleted.value = true
-  } catch (cause) {
-    if (cause.name !== 'AbortError' && request === seriesSearchRequest) seriesLookupError.value = cause.message
-  } finally {
-    if (request === seriesSearchRequest) seriesSearchBusy.value = false
-  }
-}
 function selectSeries(candidate) {
   if (!editingSeries.value || busy.value) return
   draft.seriesLink = { id: Number(candidate.id), name: candidate.display_name }
   cancelSeriesEdit()
 }
-function seriesPickerKeydown(event) {
-  if (event.key === 'Escape') { seriesSuggestionsOpen.value = false; return }
-  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-    if (!seriesSearchReady.value) return
-    event.preventDefault()
-    seriesSuggestionsOpen.value = true
-    if (!seriesResults.value.length) return
-    seriesActiveIndex.value = pickerIndex(seriesActiveIndex.value, event.key, seriesResults.value.length)
-  } else if (event.key === 'Enter' && seriesSuggestionsOpen.value && seriesResults.value.length) {
-    event.preventDefault()
-    selectSeries(seriesResults.value[Math.max(0, seriesActiveIndex.value)])
-  }
-}
 async function createSeries() {
   const name = seriesSearch.value.trim()
   if (!name || !seriesLookupCompleted.value || seriesLookupError.value || seriesSearchBusy.value || busy.value) return
-  clearTimeout(seriesSearchTimer)
-  seriesSearchController?.abort()
-  seriesSearchRequest++
+  seriesPicker.cancel()
   seriesSearchBusy.value = true
   error.value = ''
   try {
@@ -909,7 +811,7 @@ function warnUnsaved(event) {
   event.returnValue = ''
 }
 onMounted(() => { window.addEventListener('beforeunload', warnUnsaved); window.addEventListener('keydown', neighborKeydown); load(); void loadNeighbors() })
-onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved); window.removeEventListener('keydown', neighborKeydown); neighborsController?.abort(); clearTimeout(authorSearchTimer); authorSearchController?.abort(); clearTimeout(seriesSearchTimer); seriesSearchController?.abort() })
+onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved); window.removeEventListener('keydown', neighborKeydown); neighborsController?.abort(); authorPicker.cancel(); seriesPicker.cancel() })
 </script>
 
 <template>

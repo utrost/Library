@@ -4,6 +4,7 @@ import { useEditedFileSync } from './edited-file-sync.js'
 import { useFolderScan } from './folder-scan.js'
 import { fileSaveFeedback } from './file-save-feedback.js'
 import { useCatalogueSelection } from './catalogue-selection.js'
+import { useCatalogueRequests } from './catalogue-requests.js'
 import { createCatalogueNavigation, createDrawerFocusRestore, isCatalogueLinkActivation } from './catalogue-navigation.js'
 const navigation = createCatalogueNavigation()
 const drawerFocusRestore = createDrawerFocusRestore()
@@ -1702,7 +1703,7 @@ let initialAuxiliaryHydrationController = null
 let reviewCountHydrationController = null
 let reviewCountsLoaded = false
 let initialAuxiliaryHydrationFrame = null
-const catalogueRequestState = reactive({ loading: false, error: '', completed: false, activity: '' })
+const { state: catalogueRequestState, load: loadCataloguePage } = useCatalogueRequests(navigation, t)
 const catalogueTotalState = reactive({ loading: false, error: '' })
 const landingHydrationState = reactive({ loading: isHome.value || (isShelves.value && catalogueState.shelfCountsPending !== false), error: '' })
 let landingHydrationController = null
@@ -2102,8 +2103,6 @@ async function submitFiltersAjax(event, scheduled = null) {
   const historyMode = scheduled?.historyMode ?? (requestedReviewDestination ? 'push' : 'replace')
   const historyTraversal = scheduled?.historyTraversal === true
   abortInitialAuxiliaryHydration()
-  const signal = catalogueRequest.start()
-  catalogueRequestState.loading = true
   const searching = params.has('q') && (form?.classList.contains('library-catalogue-search')
     || params.get('q') !== catalogueState.activeFilters.q
     || (params.get('searchScope') || '') !== (catalogueState.activeFilters.searchScope || ''))
@@ -2111,65 +2110,28 @@ async function submitFiltersAjax(event, scheduled = null) {
   else if (params.has('page') || params.has('cursor') || historyTraversal || event?.currentTarget?.name === 'sort') {
     catalogueRequestState.activity = t('library', 'Loading results…')
   } else catalogueRequestState.activity = t('library', 'Applying filters…')
-  catalogueRequestState.error = ''
-  catalogueRequestState.completed = false
-  try {
-    const responsePromise = fetch(catalogueEndpointUrl.value + endpointQuery, {
-      headers: { Accept: 'application/json' },
-      credentials: 'same-origin',
-      signal,
-    })
-    const prefetchedTotal = prefetchCommonCatalogueTotal(params, signal)
-    const response = await responsePromise
-    if (!catalogueRequest.isCurrent(generation)) return
-    if (!response.ok) {
-      if (response.status === 400 && params.has('rules')) {
-        const problem = await response.json()
-        if (catalogueRequest.isCurrent(generation)) catalogueRequestState.error = problem.error || t('library','Check the filter values.')
-      } else if (historyTraversal) {
-        submitCapturedFilterFallback(params)
-      } else if (requestedReviewDestination) {
-        catalogueRequestState.error = t('library', 'Could not load this review queue. Try again.')
+  return loadCataloguePage({
+    url: catalogueEndpointUrl.value + endpointQuery, params, generation, historyMode, historyTraversal,
+    review: requestedReviewDestination, prefetch: prefetchCommonCatalogueTotal, fallback: submitCapturedFilterFallback,
+    closeDrawer() { if (sidebarOpen.value) closeDetailsDrawer({ historyMode: 'none' }) },
+    apply(nextState, prefetchedTotal) {
+      applyCatalogueState(nextState)
+      if (historyTraversal) resetFilterDrafts()
+      rememberSearchLowerBound()
+      if (scheduled?.clearingFilters && !catalogueState.sharedCatalogue) {
+        if (pagination.value.total === null) void hydrateCatalogueTotal()
+        else catalogueTotalCache.set('', { total: pagination.value.total, at: Date.now() })
+      } else if (prefetchedTotal) {
+        void prefetchedTotal.then(() => {
+          if (catalogueRequest.isCurrent(generation)) void hydrateCatalogueTotal()
+        })
       } else {
-        catalogueRequestState.error = t('library', 'Could not update the catalogue. Try again.')
+        scheduleCatalogueTotal()
       }
-      return
-    }
-    const nextState = await response.json()
-    if (!catalogueRequest.isCurrent(generation)) return
-    applyCatalogueState(nextState)
-    if (historyTraversal) resetFilterDrafts()
-    rememberSearchLowerBound()
-    if (scheduled?.clearingFilters && !catalogueState.sharedCatalogue) {
-      if (pagination.value.total === null) void hydrateCatalogueTotal()
-      else catalogueTotalCache.set('', { total: pagination.value.total, at: Date.now() })
-    } else if (prefetchedTotal) {
-      void prefetchedTotal.then(() => {
-        if (catalogueRequest.isCurrent(generation)) void hydrateCatalogueTotal()
-      })
-    } else {
-      scheduleCatalogueTotal()
-    }
-    if (!requestedReviewDestination) scheduleBrowseTotalWarmup()
-    void hydrateReviewCounts()
-    catalogueRequestState.completed = true
-    if (historyMode !== 'none') {
-      navigation.writeCatalogue(params, historyMode)
-      if (sidebarOpen.value) closeDetailsDrawer({ historyMode: 'none' })
-    }
-    return generation
-  } catch (error) {
-    if (catalogueRequest.isCurrent(generation) && error?.name !== 'AbortError') {
-      if (historyTraversal) submitCapturedFilterFallback(params)
-      else if (requestedReviewDestination) catalogueRequestState.error = t('library', 'Could not load this review queue. Try again.')
-      else catalogueRequestState.error = t('library', 'Could not update the catalogue. Try again.')
-    }
-  } finally {
-    if (catalogueRequest.isCurrent(generation)) {
-      catalogueRequest.finish(generation)
-      catalogueRequestState.loading = false
-    }
-  }
+      if (!requestedReviewDestination) scheduleBrowseTotalWarmup()
+      void hydrateReviewCounts()
+    },
+  })
 }
 
 function detailDestination(href) {

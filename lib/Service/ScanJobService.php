@@ -349,6 +349,7 @@ final class ScanJobService {
         $status = (string)$row['status'];
         $runStartedAt = isset($row['run_started_at']) && $row['run_started_at'] !== null ? (int)$row['run_started_at'] : null;
         $storedDurationMs = isset($row['duration_ms']) && $row['duration_ms'] !== null ? max(0, (int)$row['duration_ms']) : null;
+        $hasWorkMetrics = $runStartedAt !== null || $storedDurationMs !== null;
         $durationMs = match (true) {
             $status === 'queued' => 0,
             $status === 'running' && $runStartedAt !== null => max(0, (time() - $runStartedAt) * 1000),
@@ -382,9 +383,9 @@ final class ScanJobService {
             'filesUnchanged' => (int)($row['files_unchanged'] ?? 0),
             'filesMissing' => (int)($row['files_missing'] ?? 0),
             'metadataErrors' => (int)($row['metadata_errors'] ?? 0),
-            'fingerprintSkips' => (int)($row['fingerprint_skips'] ?? 0),
+            'fingerprintSkips' => $hasWorkMetrics && isset($row['fingerprint_skips']) ? (int)$row['fingerprint_skips'] : null,
             'cachedWarningSkips'=>(int)($row['cached_warning_skips']??0),
-            'metadataExtractions' => (int)($row['metadata_extractions'] ?? 0),
+            'metadataExtractions' => $hasWorkMetrics && isset($row['metadata_extractions']) ? (int)$row['metadata_extractions'] : null,
             'itemRefreshes' => (int)($row['item_refreshes'] ?? 0),
             'summary' => $row['summary'] !== null ? (string)$row['summary'] : '',
             'startedAt' => $startedAt,

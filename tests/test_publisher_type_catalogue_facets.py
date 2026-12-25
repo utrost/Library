@@ -71,7 +71,7 @@ def test_controller_exposes_type_and_publisher_facets_and_filter():
         "private function enrichItemsForVue", 1
     )[0]
 
-    assert "'publisher' => trim((string)$this->request->getParam('publisher', ''))" in controller
+    assert "'publisher' => trim((string)$request->getParam('publisher', ''))" in (ROOT / "lib/Http/CatalogueFilterRequest.php").read_text()
     assert "'publicationTypes' => []" in catalogue
     assert "'publishers' => []" in catalogue
     assert "'publicationTypes' => $catalogue['facets']['publicationTypes']" in catalogue

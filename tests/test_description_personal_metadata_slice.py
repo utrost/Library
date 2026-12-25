@@ -5,7 +5,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_description_has_schema_and_participates_in_publication_fields():
     migrations = "\n".join(path.read_text() for path in (ROOT / "lib" / "Migration").glob("Version*.php"))
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text() + (ROOT / "lib/Service/CorrectedMetadataImport.php").read_text()
     controller = (ROOT / "lib" / "Controller" / "ItemController.php").read_text()
 
     assert "description" in migrations
@@ -27,7 +27,7 @@ def test_description_is_visible_editable_and_kept_off_compact_cards():
 
 
 def test_description_searches_and_roundtrips_through_import_export():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text() + (ROOT / "lib/Service/CorrectedMetadataImport.php").read_text()
     package = (ROOT / "package.json").read_text()
     smoke = (ROOT / "scripts" / "smoke-description.mjs").read_text()
 

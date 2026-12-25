@@ -4,16 +4,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_catalogue_accepts_smart_collection_query_parameters():
-    page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
     service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     cover = (ROOT / "lib" / "Controller" / "CoverController.php").read_text()
     tag = (ROOT / "lib" / "Controller" / "TagController.php").read_text()
 
     for param in ["needsMetadata", "coverReview", "noCreator", "noPublication", "weakMetadata", "unreviewedImports"]:
-        assert f"'{param}' => $this->normalizeReviewFilter('{param}', $this->request->getParam('{param}', ''))" in page
+        assert f"'{param}' => ReviewQueryPolicy::normalizeReviewValue('{param}', $request->getParam('{param}', ''), $invalidReviewKeys)" in (ROOT / "lib/Http/CatalogueFilterRequest.php").read_text()
         assert param in service
-        assert param in cover
-        assert param in tag
+        assert "CatalogueFilterRequest::fromRequest" in cover
+        assert "CatalogueFilterRequest::fromRequest" in tag
 
     assert "applySmartCollectionFilters" in service
     assert "metadata_source" in service

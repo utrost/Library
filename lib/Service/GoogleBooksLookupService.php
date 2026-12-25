@@ -224,7 +224,7 @@ final class GoogleBooksLookupService {
     /** @return array{array, int} */
     private function fetchJson(string $url, #[\SensitiveParameter] string $key, ?string $operation=null): array {
         $bucket = 'g' . substr(hash('sha256', $key), 0, 15);
-        $this->reserveRequestSlot($bucket);
+        ProviderQuota::reserve($this->db, $bucket);
         $cacheSeconds = 0;
         $data = ($this->usage ??= new ProviderUsage($this->db,$this->config))->request(
             'googlebooks',
@@ -338,39 +338,5 @@ final class GoogleBooksLookupService {
         return max(0, min(self::MAX_CACHE_SECONDS, min($lifetimes) - $elapsed));
     }
 
-    private function reserveRequestSlot(string $bucket): void {
-        $deadline = microtime(true) + 2.5;
-        $triedInsert = false;
-        $dbError = null;
-        do {
-            $now = (int)floor(microtime(true) * 1000);
-            try {
-                if ($this->db->executeStatement('UPDATE *PREFIX*library_lookup_quota SET next_at_ms=? WHERE provider=? AND next_at_ms<=?',
-                    [$now + 1000, $bucket, $now]) === 1) {
-                    return;
-                }
-                $slot=$this->db->executeQuery('SELECT next_at_ms FROM *PREFIX*library_lookup_quota WHERE provider=?',[$bucket]);
-                $next=(int)$slot->fetchOne(); $slot->closeCursor();
-                if ($next>$now+2500) throw new \OCA\Library\Exception\MetadataProviderRetryException((int)ceil(($next-$now)/1000));
-                if (!$triedInsert) {
-                    $triedInsert = true;
-                    try {
-                        $this->db->executeStatement('INSERT INTO *PREFIX*library_lookup_quota (provider,next_at_ms) VALUES (?,?)', [$bucket, $now + 1000]);
-                        return;
-                    } catch (\Throwable) {
-                        // Another worker initialized the shared slot first.
-                    }
-                }
-            } catch (\OCA\Library\Exception\MetadataProviderRetryException $error) {
-                throw $error;
-            } catch (\Throwable $error) {
-                $dbError = $error;
-            }
-            usleep(100000);
-        } while (microtime(true) < $deadline);
-        if ($dbError !== null) {
-            throw new \RuntimeException('provider_unavailable', 0, $dbError);
-        }
-        throw new \RuntimeException('rate_limited');
-    }
+
 }

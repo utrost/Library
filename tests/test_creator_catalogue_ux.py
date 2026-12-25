@@ -7,7 +7,7 @@ def test_page_controller_accepts_creator_filter_without_eager_creator_payload():
     page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
     catalogue_state = page.split("private function buildCatalogueState", 1)[1]
 
-    assert "'creator' => trim((string)$this->request->getParam('creator', ''))" in page
+    assert "'creator' => trim((string)$request->getParam('creator', ''))" in (ROOT / "lib/Http/CatalogueFilterRequest.php").read_text()
     assert "'creators' => []" in catalogue_state
     assert "'creators' => $catalogue['facets']['creators']" not in catalogue_state
     assert "'creatorLandingUrls' => []" in catalogue_state

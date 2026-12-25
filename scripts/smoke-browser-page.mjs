@@ -20,26 +20,7 @@ import { selectAuthenticatedDetailCandidate } from './browser-detail-candidate.m
 import { captureCanonicalDetailCandidates } from './browser-detail-candidate-collection.mjs'
 import { releaseFrontendFiles } from './release-frontend-manifest.mjs'
 
-// Source-harness compatibility markers for historical alpha browser contract tests.
-// const mixedDirectionFixtureFields = [
-// { id: 1, axSelector: '', axRole: '', axName: '' },
-// { id: 2, axSelector: '', axRole: '', axName: '' },
-// { id: 3, axSelector: '', axRole: '', axName: '' },
-// { id: 4, axSelector: '', axRole: '', axName: '' },
-// { id: 5, axSelector: '', axRole: '', axName: '' },
-// { id: 6, axSelector: '', axRole: '', axName: '' },
-// { id: 7, axSelector: '', axRole: '', axName: '' },
-// { id: 8, axSelector: '', axRole: '', axName: '' },
-// { id: 9, axSelector: '', axRole: '', axName: '' },
-// { id: 10, axSelector: '', axRole: '', axName: '' },
-// { id: 11, axSelector: '', axRole: '', axName: '' },
-// { id: 12, axSelector: '', axRole: '', axName: '' },
-// { id: 13, axSelector: '', axRole: '', axName: '' },
-// { id: 14, axSelector: '', axRole: '', axName: '' },
-// { id: 15, axSelector: '', axRole: '', axName: '' },
-// { id: 16, axSelector: '', axRole: '', axName: '' },
-// ]
-// Source-harness alpha.169 matrix
+import { mixedDirectionFixtureFields } from './mixed-direction-fixtures.mjs'
 import { assessAxFieldEvidence, assessAxSubtree, assessFocusTraversal, assessMixedDirectionCaptures, assessSidebarDomState, observeFixtureMutationRequests, recordMixedDirectionCapture } from './browser-evidence-helpers.mjs'
 import { isCdpClickTargetReady, isFreshCatalogueReady, isSidebarCloseReady, waitForResponsiveReadiness } from './browser-responsive-readiness.mjs'
 
@@ -59,26 +40,6 @@ const authenticatedFetch = (url, init = {}) => fetch(url, {
   headers: { ...(init.headers || {}), 'x-library-smoke-authorization': inboundAuthorization },
 })
 
-const mixedDirectionFixtureFields = {
-  ar: [
-    { id: 'title', surface: 'card', selector: '.library-cover-card:nth-of-type(1) h3 bdi', value: 'Atlas ثابت 2026', kind: 'human', dir: 'auto', computedDirection: 'ltr', axSelector: '.library-cover-card:nth-of-type(1) h3 bdi', axRole: 'StaticText', axName: 'Atlas ثابت 2026' },
-    { id: 'creator', surface: 'card', selector: '.library-cover-card:nth-of-type(1) .library-creator bdi', value: 'Ada قارئ', kind: 'human', dir: 'auto', computedDirection: 'ltr', axSelector: '.library-cover-card:nth-of-type(1) .library-creator bdi', axRole: 'StaticText', axName: 'Ada قارئ' },
-    { id: 'publication', surface: 'card', selector: '.library-cover-card:nth-of-type(1) .library-cover-detail-chip:nth-of-type(2) bdi', value: 'Zeitschrift مجلة', kind: 'human', dir: 'auto', computedDirection: 'ltr', axSelector: '.library-cover-card:nth-of-type(1) .library-cover-detail-chip:nth-of-type(2) bdi', axRole: 'StaticText', axName: 'Zeitschrift مجلة' },
-    { id: 'publicationType', surface: 'sidebar', selector: '#app-sidebar-vue .library-catalogue-eyebrow > bdi:first-child', value: 'book', kind: 'human', dir: 'auto', computedDirection: 'ltr', axSelector: '#app-sidebar-vue .library-catalogue-eyebrow > bdi:first-child', axRole: 'StaticText', axName: 'book' },
-    { id: 'publicationDate', surface: 'sidebar', selector: '#app-sidebar-vue .library-detail-drawer-facts > div:nth-child(2) bdi', value: '2026-09-12', kind: 'machine', dir: 'ltr', computedDirection: 'ltr', axSelector: '#app-sidebar-vue .library-detail-drawer-facts > div:nth-child(2) bdi', axRole: 'StaticText', axName: '2026-09-12' },
-    { id: 'description', surface: 'sidebar', selector: '#app-sidebar-vue .library-sidebar-description bdi', value: 'Synthetic smoke-only description', kind: 'human', dir: 'auto', computedDirection: 'ltr', axSelector: '#app-sidebar-vue .library-sidebar-description bdi', axRole: 'StaticText', axName: 'Synthetic smoke-only description' },
-    { id: 'publisher', surface: 'sidebar', selector: '#app-sidebar-vue .library-detail-drawer-facts > div:nth-child(3) bdi', value: 'Verlag ناشر', kind: 'human', dir: 'auto', computedDirection: 'ltr', axSelector: '#app-sidebar-vue .library-detail-drawer-facts > div:nth-child(3) bdi', axRole: 'StaticText', axName: 'Verlag ناشر' },
-    { id: 'language', surface: 'sidebar', selector: '#app-sidebar-vue .library-detail-drawer-facts > div:nth-child(4) bdi', value: 'de; ar', kind: 'human', dir: 'auto', computedDirection: 'ltr', axSelector: '#app-sidebar-vue .library-detail-drawer-facts > div:nth-child(4) bdi', axRole: 'StaticText', axName: 'de; ar' },
-    { id: 'shelf', surface: 'sidebar', selector: '#app-sidebar-vue .library-detail-drawer-facts > div:nth-child(5) bdi', value: 'Smoke رف', kind: 'human', dir: 'auto', computedDirection: 'ltr', axSelector: '#app-sidebar-vue .library-detail-drawer-facts > div:nth-child(5) bdi', axRole: 'StaticText', axName: 'Smoke رف' },
-    { id: 'cachedPath', surface: 'sidebar', selector: '#app-sidebar-vue .library-detail-drawer-facts > div:nth-child(6) bdi', value: '/Smoke/مسار/fixture-910001.pdf', kind: 'machine', dir: 'ltr', computedDirection: 'ltr', axSelector: '#app-sidebar-vue .library-detail-drawer-facts > div:nth-child(6) bdi', axRole: 'StaticText', axName: '/Smoke/مسار/fixture-910001.pdf' },
-    { id: 'extension', surface: 'sidebar', selector: '#app-sidebar-vue .library-catalogue-eyebrow > bdi:nth-of-type(2)', value: 'PDF', kind: 'machine', dir: 'ltr', computedDirection: 'ltr', axSelector: '#app-sidebar-vue .library-catalogue-eyebrow > bdi:nth-of-type(2)', axRole: 'StaticText', axName: 'PDF' },
-    { id: 'metadataSource', surface: 'sidebar', selector: '#app-sidebar-vue .library-sidebar-provenance > p bdi', value: 'sidecar fixture', kind: 'human', dir: 'auto', computedDirection: 'ltr', axSelector: '#app-sidebar-vue .library-sidebar-provenance > p bdi', axRole: 'StaticText', axName: 'sidecar fixture' },
-    { id: 'fieldName', surface: 'sidebar', selector: '#app-sidebar-vue .library-sidebar-provenance dl dt bdi', value: 'title', kind: 'human', dir: 'auto', computedDirection: 'ltr', axSelector: '#app-sidebar-vue .library-sidebar-provenance dl dt bdi', axRole: 'StaticText', axName: 'title' },
-    { id: 'fieldSource', surface: 'sidebar', selector: '#app-sidebar-vue .library-sidebar-provenance dl dd bdi', value: 'sidecar fixture', kind: 'human', dir: 'auto', computedDirection: 'ltr', axSelector: '#app-sidebar-vue .library-sidebar-provenance dl dd bdi', axRole: 'StaticText', axName: 'sidecar fixture' },
-    { id: 'candidate', surface: 'sidebar', selector: '#app-sidebar-vue .library-sidebar-review dd bdi:nth-of-type(2)', value: 'Atlas candidate مرشح', kind: 'human', dir: 'auto', computedDirection: 'ltr', axSelector: '#app-sidebar-vue .library-sidebar-review dd bdi:nth-of-type(2)', axRole: 'StaticText', axName: 'Atlas candidate مرشح' },
-    { id: 'tag', surface: 'card', selector: '.library-cover-card:nth-of-type(1) .library-tag bdi', value: 'Tag وسم 1', kind: 'human', dir: 'auto', computedDirection: 'ltr', axSelector: '.library-cover-card:nth-of-type(1) .library-tag bdi', axRole: 'StaticText', axName: 'Tag وسم 1' },
-  ],
-}
 
 const sidebarExpectedCopy = {
   en: { idleRoot: 'Publication details', loading: 'Loading publication details…', error: 'This publication is unavailable or you do not have access.', successRoot: 'Atlas ثابت 2026', mobileDescription: 'Escape closes; arrow keys browse neighbouring visible items.' },

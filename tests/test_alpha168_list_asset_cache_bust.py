@@ -12,24 +12,23 @@ def read(path: str) -> str:
 
 
 def test_main_template_and_built_script_report_the_package_version():
-    assert f'data-library-version="{CURRENT_VERSION}"' in read("templates/main.php")
+    assert 'data-library-version="<?php p(FrontendAssets::APP_VERSION); ?>"' in read("templates/main.php")
     assert json.dumps(CURRENT_VERSION) in read("js/library-main.mjs")
 
 
 def test_list_view_assets_are_versioned_and_wired_to_the_template():
     """The active asset basename stays fresh while preserving the typeaheads suffix."""
-    controller = read("lib/Controller/PageController.php")
     app = read("src/App.vue")
     assert 'data-library-view-mode="list"' in app
 
-    script = re.search(r"VUE_SCRIPT_ASSET = '([^']+)'", controller).group(1)
-    style = re.search(r"VUE_STYLE_ASSET = '([^']+)'", controller).group(1)
+    script = re.search(r"VUE_SCRIPT_ASSET = '([^']+)'", (ROOT / "lib/Service/FrontendAssets.php").read_text()).group(1)
+    style = re.search(r"VUE_STYLE_ASSET = '([^']+)'", (ROOT / "lib/Service/FrontendAssets.php").read_text()).group(1)
 
     assert script != "library-main-0-1-0-alpha-169"
     assert style != "library-vue-0-1-0-alpha-169"
     assert script == f"library-main-{CURRENT_ASSET_BASENAME}"
     assert style == f"library-vue-{CURRENT_ASSET_BASENAME}"
-    assert f'data-library-main-script="{script}"' in read("templates/main.php")
+    assert 'data-library-main-script="<?php p(FrontendAssets::VUE_SCRIPT_ASSET); ?>"' in read("templates/main.php")
     assert (ROOT / f"js/{script}.mjs").exists()
     assert (ROOT / f"css/{style}.css").exists()
     built_script = read(f"js/{script}.mjs")
@@ -53,9 +52,8 @@ def test_list_view_assets_are_versioned_and_wired_to_the_template():
 
 
 def test_release_packaging_uses_page_controller_wired_assets(tmp_path):
-    controller = read("lib/Controller/PageController.php")
-    script = re.search(r"VUE_SCRIPT_ASSET = '([^']+)'", controller).group(1)
-    style = re.search(r"VUE_STYLE_ASSET = '([^']+)'", controller).group(1)
+    script = re.search(r"VUE_SCRIPT_ASSET = '([^']+)'", (ROOT / "lib/Service/FrontendAssets.php").read_text()).group(1)
+    style = re.search(r"VUE_STYLE_ASSET = '([^']+)'", (ROOT / "lib/Service/FrontendAssets.php").read_text()).group(1)
 
     manifest = subprocess.run(
         [

@@ -25,7 +25,7 @@ def test_page_controller_exposes_json_catalogue_endpoint_reusing_catalogue_state
 def test_page_controller_preserves_accepted_catalogue_view_in_initial_state_and_pagination():
     controller = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
 
-    assert "'view' => trim((string)$this->request->getParam('view', 'compact'))" in controller
+    assert "'view' => trim((string)$request->getParam('view', 'compact'))" in (ROOT / "lib/Http/CatalogueFilterRequest.php").read_text()
     assert "in_array($activeFilters['view'], ['compact', 'gallery', 'list', 'shelf'], true)" in controller
     assert "['q', 'share', 'sharedFolder', 'searchScope', 'view', 'type'" in controller
 

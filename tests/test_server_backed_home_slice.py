@@ -63,6 +63,6 @@ def test_home_preserves_request_filters_without_becoming_a_catalogue_surface():
     assert "'items' => []" in home_state
     assert "'catalogueEndpointUrl'" not in home_state
 
-    filters = controller.split("private function catalogueFiltersFromRequest", 1)[1].split("private function buildHomeState", 1)[0]
+    filters = (ROOT / "lib/Http/CatalogueFilterRequest.php").read_text()
     for request_filter in ["type", "view", "sort", "scannerConflicts", "needsMetadata", "coverReview"]:
         assert f"getParam('{request_filter}'" in filters

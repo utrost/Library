@@ -35,14 +35,13 @@ def test_index_uses_core_catalogue_and_defers_all_badge_counts():
 
 
 def test_index_deferred_state_has_a_fresh_immutable_asset_contract():
-    page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
     template = (ROOT / "templates" / "main.php").read_text()
     build = (ROOT / "scripts" / "build-vue.mjs").read_text()
 
     basename = f"{CURRENT_ASSET_BASENAME}"
-    assert f"library-main-{basename}" in page
-    assert f"library-vue-{basename}" in page
-    assert f'data-library-main-script="library-main-{basename}"' in template
+    assert f"library-main-{basename}" in (ROOT / "lib/Service/FrontendAssets.php").read_text()
+    assert f"library-vue-{basename}" in (ROOT / "lib/Service/FrontendAssets.php").read_text()
+    assert 'data-library-main-script="<?php p(FrontendAssets::VUE_SCRIPT_ASSET); ?>"' in template
     assert f"-{ASSET_REVISION}`" in build
 
 

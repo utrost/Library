@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs'
 
-const controller = readFileSync(new URL('../lib/Controller/PageController.php', import.meta.url), 'utf8')
+const controller = readFileSync(new URL('../lib/Service/FrontendAssets.php', import.meta.url), 'utf8')
 
 function wiredAsset(constant) {
   const match = controller.match(new RegExp(`${constant}\\s*=\\s*'([^']+)'`))
-  if (!match) throw new Error(`Could not read ${constant} from PageController.php`)
+  if (!match) throw new Error(`Could not read ${constant} from FrontendAssets.php`)
   return match[1]
 }
 
