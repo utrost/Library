@@ -1,6 +1,16 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { enableAutoUnmount, flushPromises, shallowMount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import QuickViewLookup from './QuickViewLookup.vue'
+
+const { clearComparison } = vi.hoisted(() => ({ clearComparison: vi.fn() }))
+vi.mock('./MetadataLookup.vue', () => ({
+  default: {
+    name: 'MetadataLookup',
+    emits: ['save'],
+    methods: { clearComparison },
+    template: '<div><slot name="notice"/></div>',
+  },
+}))
 
 enableAutoUnmount(afterEach)
 afterEach(() => vi.unstubAllGlobals())
@@ -14,9 +24,8 @@ it('offers a separate refile after a successful author save in Quick View', asyn
     url === '/save' ? { saved: true, refileOffer: offer } : url.endsWith('/sidebar') ? { item: refreshed } : {} }))
   vi.stubGlobal('fetch', fetch)
   const onSaved = vi.fn()
-  const wrapper = shallowMount(QuickViewLookup, {
+  const wrapper = mount(QuickViewLookup, {
     props: { item, onSaved, requestToken: 'test' },
-    global: { stubs: { MetadataLookup: { name: 'MetadataLookup', emits: ['save'], methods: { clearComparison() {} }, template: '<div><slot name="notice" /></div>' } } },
   })
   await flushPromises()
   wrapper.getComponent({ name: 'MetadataLookup' }).vm.$emit('save', { authorLinks: [author] }, { fields: ['authors'] }, false)
@@ -36,7 +45,6 @@ it('offers a separate refile after a successful author save in Quick View', asyn
 it('retains the queued file outcome and refile offer after a failed sidebar read', async () => {
   const item = { id: 8, title: 'Book', metadataRevision: 'old', updateUrl: '/save', canonicalAuthors: [] }
   const offer = { item: 8, token: 'after-save' }
-  const clearComparison = vi.fn()
   let reads = 0
   const fetch = vi.fn(async url => {
     if (url === '/save') return { ok: true, json: async () => ({ saved: true, fileSyncStatus: 'queued', refileOffer: offer }) }
@@ -44,12 +52,13 @@ it('retains the queued file outcome and refile offer after a failed sidebar read
     return { ok: true, json: async () => ({ outcomes: { stamps: { 8: 'book-context' } } }) }
   })
   vi.stubGlobal('fetch', fetch)
-  const wrapper = shallowMount(QuickViewLookup, {
+  const wrapper = mount(QuickViewLookup, {
     props: { item, onSaved: vi.fn(), requestToken: 'test' },
-    global: { stubs: { MetadataLookup: { name: 'MetadataLookup', emits: ['save'], methods: { clearComparison }, template: '<div><slot name="notice"/></div>' } } },
   })
   await flushPromises()
-  wrapper.getComponent({ name: 'MetadataLookup' }).vm.$emit('save', { title: 'Revised' }, { fields: ['title'] }, true)
+  const lookup = wrapper.getComponent({ name: 'MetadataLookup' })
+  clearComparison.mockClear()
+  lookup.vm.$emit('save', { title: 'Revised' }, { fields: ['title'] }, true)
   await flushPromises()
   const posted = fetch.mock.calls.find(([url]) => url === '/save')[1].body
   expect(posted.get('saveDestination')).toBe('file')
