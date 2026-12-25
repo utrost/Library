@@ -64,6 +64,21 @@ if (($argv[1] ?? '') === 'browser-saved-rule') {
     echo $job['id'];
     exit;
 }
+// Nextcloud can dispatch a native operation through its storage-to-storage API.
+$guardSource = $local->get('Notebook.pdf');
+$storage = $guardSource->getStorage();
+$sourcePath = $guardSource->getInternalPath();
+$targetPath = $to->getInternalPath().'/guard-test.pdf';
+$guard = new \OCA\Library\Service\FilingStorageGuard($storage, $targetPath, static function () {
+    throw new DomainException('guard reached');
+});
+foreach ([fn() => $guard->copy($sourcePath, $targetPath),
+          fn() => $guard->moveFromStorage($storage, $sourcePath, $targetPath),
+          fn() => $guard->copyFromStorage($guard, $sourcePath, $targetPath)] as $write) {
+    try { $write(); throw new RuntimeException('Storage bypassed the destination check'); }
+    catch (DomainException $error) { check($error->getMessage() === 'guard reached', 'Unexpected destination check'); }
+}
+check(!$to->nodeExists('guard-test.pdf') && $guardSource->getContent() === $pdf, 'A refused operation changed the fixture');
 $item=$items->findItem($uid,$id);
 $items->updateItem($uid,$id,['title'=>'Reviewed filing test'],$item['metadataRevision']);
 $list=svc(PersonalListService::class)->create($uid,'Filing '.bin2hex(random_bytes(3)),'');
