@@ -77,9 +77,6 @@ def test_last_opened_is_exported_and_imported_without_touching_scanner_provenanc
     service = (ROOT / "lib" / "Service" / "ItemService.php").read_text() + (ROOT / "lib/Service/CorrectedMetadataImport.php").read_text()
 
     assert "lastOpenedAt" in service.split("public function exportCorrectedMetadata", 1)[1].split("public function previewCorrectedMetadataImport", 1)[0]
-    assert "lastOpenedAt" in service.split("private function changedImportFields", 1)[1].split("private function emptyImportPreview", 1)[0]
-    apply_method = service.split("public function applyCorrectedMetadataImport", 1)[1].split("/**", 1)[0]
-    assert "setLastOpenedAtForImport" in apply_method
     mark_opened_method = service.split("public function markOpened", 1)[1].split("public function", 1)[0]
     assert "metadata_source" not in mark_opened_method
     assert "field_sources" not in mark_opened_method

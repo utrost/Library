@@ -89,6 +89,7 @@ if ($action==='expand') {
     $result=$scanner->scan($user,(int)$state['rootId']); if ($result['errors']!==[]) throw new RuntimeException('Expanded fixture scan failed');
     echo '{"expanded":83}'; exit;
 }
+if ($action==='corrected-import') { require '/tmp/library-corrected-import.php'; exit; }
 if ($action==='analysis-integration') { try { require '/tmp/library-inference-analysis-integration.php'; } catch (Throwable $e) { fwrite(STDERR,get_class($e).': '.$e->getMessage().' at '.$e->getLine().PHP_EOL); exit(1); } exit; }
 if ($action === 'rescan') {
     // Invalidate only this owned fixture's cached revision to exercise extraction and user-edit protection.

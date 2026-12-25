@@ -48,7 +48,7 @@ ensure($items->findItem($user,$id)['authors']===['Ada Quill'],'Scanner reset res
 ensure(!in_array('Second Author',$items->creatorSuggestions($user,['shelf'=>$state['name']],'Second'),true),'Scanner reset removes stale author index');
 // Structured-only JSON edits do not require a delimiter roundtrip.
 $payload=json_encode(['cachedPath'=>$items->findItem($user,$id)['cachedPath'],'authors'=>['A; B','Surname, Given']]);
-ensure($items->applyCorrectedMetadataImport($user,$payload)['appliedItems']===1,'Structured import');
+ensure($items->applyCorrectedMetadataImport($user,$payload,$items->previewCorrectedMetadataImport($user,$payload)['previewToken'])['appliedItems']===1,'Structured import');
 ensure($items->findItem($user,$id)['authors']===['A; B','Surname, Given'],'Structured import preserves punctuation');
 $items->resetFieldToScannerCandidate($user,$id,'creators');
 // Undo must not overwrite a later edit, even when timestamps share a second.

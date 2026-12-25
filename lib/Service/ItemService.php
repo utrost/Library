@@ -463,11 +463,8 @@ final class ItemService {
                 $nextValue = $field === 'publicationType' ? $publicationType : ($field === 'title' ? $title : trim((string)($metadata[$field] ?? '')));
                 if ($nextValue !== trim((string)($existing[$field] ?? '')) || ($field === 'creators' && $authors !== ($existing['authors'] ?? []))) $changedFields[] = $field;
             }
-            if ($hasIdentifierUpdate) {
-                $before = array_map(static fn(array $row): string => $row['scheme'] . ':' . $row['displayValue'], $existing['identifiers']);
-                $after = array_map(static fn(array $row): string => $row['scheme'] . ':' . $row['displayValue'], $identifiers);
-                sort($before, SORT_STRING); sort($after, SORT_STRING);
-                if ($before !== $after) $changedFields[] = 'identifiers';
+            if ($hasIdentifierUpdate && !IdentifierService::sameValues($existing['identifiers'], $identifiers)) {
+                $changedFields[] = 'identifiers';
             }
             $protected = [];
             if ($existing['userEdited']) {

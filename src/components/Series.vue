@@ -83,19 +83,28 @@ async function createTarget() {
   try { const created = await request('', { name: targetSearch.value.trim() }); targets.value = [created.series]; target.value = String(created.series.id) }
   catch (e) { error.value = e.message } finally { busy.value = false }
 }
+const assignmentMode = ref('selected')
+function changeAssignmentMode(mode) {
+  assignmentMode.value = mode
+  selected.value = []
+  review.value = null
+}
 async function previewAssignment() {
+  if (!target.value || (assignmentMode.value === 'selected' && !selected.value.length)) return
   busy.value = true; error.value = ''
+  review.value = null
   try { review.value = await request(`/${selectedId}/preview`, { target: Number(target.value), items: selected.value.map(Number) }) }
   catch (e) { error.value = e.message } finally { busy.value = false }
 }
-function cancelAssignment() { assigning.value = false; review.value = null; selected.value = [] }
+function cancelAssignment() { assignmentMode.value = 'selected'; assigning.value = false; review.value = null; selected.value = [] }
 async function applyAssignment() {
+  if (!review.value || (assignmentMode.value === 'selected' && !selected.value.length)) return
   busy.value = true; error.value = ''
   try {
     const result = await request(`/${selectedId}/assign`, { target: Number(target.value), items: selected.value.map(Number), token: review.value.token })
     changeSelection.value = result.books ? { job: result.id } : null
-    assigning.value = false; selected.value = []; await load(1); notice.value = t('library', 'Series assignment saved. Original book metadata is preserved.')
-  } catch (e) { error.value = e.message } finally { busy.value = false }
+    cancelAssignment(); await load(1); notice.value = t('library', 'Series assignment saved. Original book metadata is preserved.')
+  } catch (e) { review.value = null; error.value = e.message } finally { busy.value = false }
 }
 async function undo(operation) {
   busy.value = true; error.value = ''
@@ -166,11 +175,14 @@ defineExpose({
         <summary>{{ t('library', 'Move or merge books') }}</summary>
         <button v-if="!assigning" :disabled="busy" @click="assigning = true">{{ t('library', 'Choose destination series') }}</button>
         <section v-if="assigning" class="series-assignment">
-          <label>{{ t('library', 'Books to change') }} <LabelHelp :text="t('library', 'Leave books unselected to merge the whole series. Select books below to move only those books. Original file metadata remains unchanged.')" /></label>
-          <p role="status">{{ selected.length ? n('library', '%n selected book', '%n selected books', selected.length) : t('library', 'Merge all books into the destination series') }}</p>
+          <fieldset><legend>{{ t('library', 'Books to change') }}</legend>
+          <label><input type="radio" name="assignment-mode" :checked="assignmentMode === 'selected'" :disabled="busy" @change="changeAssignmentMode('selected')"> {{ t('library', 'Reassign selected books') }}</label>
+          <label><input type="radio" name="assignment-mode" :checked="assignmentMode === 'merge'" :disabled="busy" @change="changeAssignmentMode('merge')"> {{ t('library', 'Merge entire series') }}</label>
+        </fieldset>
+        <p role="status">{{ assignmentMode === 'merge' ? n('library', '%n book', '%n books', Number(data.bookCount)) : n('library', '%n selected book', '%n selected books', selected.length) }}</p>
           <EntityPicker v-model="targetSearch" :label="t('library', 'Destination series')" :search="findTargets" :disabled="busy" allow-create @update:model-value="resetTarget" @choose="chooseTarget" @create="createTarget" />
           <p v-if="target" role="status">{{ t('library', 'Selected') }}: {{ targets.find(entry => String(entry.id) === target)?.display_name }}</p>
-          <div><button :disabled="busy || !target" @click="previewAssignment">{{ t('library', 'Review change') }}</button> <button :disabled="busy" @click="cancelAssignment">{{ t('library', 'Cancel') }}</button></div>
+          <div><button :disabled="busy || !target || (assignmentMode === 'selected' && !selected.length)" @click="previewAssignment">{{ t('library', 'Review change') }}</button> <button :disabled="busy" @click="cancelAssignment">{{ t('library', 'Cancel') }}</button></div>
           <section v-if="review" class="series-review" :aria-label="t('library', 'Review change')">
             <h2>{{ review.source }} → {{ review.target }}</h2>
             <p>{{ n('library', '%n book', '%n books', Number(review.bookCount)) }}</p>
@@ -189,7 +201,7 @@ defineExpose({
         <slot v-if="!assigning && $slots.default" />
         <ol v-else class="series-books" :class="{ 'library-collection-grid': bookView === 'grid' }">
           <BookCollectionItem v-for="book in data.books" :key="book.id" :book="book" :href="bookUrl(book)">
-            <template #selection><input v-if="assigning" v-model="selected" type="checkbox" :value="Number(book.id)" :aria-label="t('library', 'Select {title}', { title: book.title })" :disabled="busy" @change="review = null" /></template>
+            <template #selection><input v-if="assigning && assignmentMode === 'selected'" v-model="selected" type="checkbox" :value="Number(book.id)" :aria-label="t('library', 'Select {title}', { title: book.title })" :disabled="busy" @change="review = null" /></template>
             <span v-if="book.part_number">{{ t('library', 'Part {number}', { number: book.part_number }) }}</span>
             <small dir="auto">{{ book.creators || '—' }}</small>
             <small v-if="book.scan_status === 'missing'">{{ t('library', 'File missing') }}</small>

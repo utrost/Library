@@ -16,6 +16,7 @@ defineProps({ scope: { type: Object, required: true } })
         </li>
       </ul>
     </template>
+    <p v-if="scope.excluded">{{ t('library', 'Selected books excluded from filing: {count}', { count: scope.excluded }) }}</p>
   </div>
 </template>
 

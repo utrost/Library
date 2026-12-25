@@ -74,7 +74,7 @@ for (const suffix of ['', ' @mobile']) test('incoming organization survives relo
   await queue.getByRole('button', { name: 'Organise selected books', exact: true }).click()
   await queue.getByRole('combobox', { name: 'Field', exact: true }).selectOption('publisher')
   await queue.getByLabel('New value', { exact: true }).fill('Incoming workflow publisher')
-  await queue.getByRole('button', { name: 'Apply', exact: true }).click()
+  await queue.getByRole('button', { name: 'Apply (1)', exact: true }).click()
   await expect(page).toHaveURL(/curationJob=[a-f0-9]{32}/)
   await page.reload()
   await expect(queue.getByRole('heading', { name: 'Publisher · Preparing review' })).toBeVisible()

@@ -76,10 +76,12 @@ $manyInvalid = array_fill(0, $reportLimit + 25, null);
 $reportPreview = $preview(json_encode(['exportKind' => 'library-corrected-metadata', 'items' => $manyInvalid], JSON_THROW_ON_ERROR));
 metadataImportExpect($reportPreview['valid'] === true, 'valid imports within structural limits still preview');
 metadataImportExpect($reportPreview['totalItems'] === $reportLimit + 25, 'preview total counts all import items');
-metadataImportExpect($reportPreview['invalidItems'] === $reportLimit + 25, 'preview counters are not truncated');
+metadataImportExpect($reportPreview['invalidItems'] === $reportLimit, 'preview counters describe the reviewed page');
 metadataImportExpect(count($reportPreview['items']) === $reportLimit, 'preview report items are truncated to a safe bound');
 metadataImportExpect(($reportPreview['reportTruncated'] ?? false) === true, 'preview advertises report truncation');
 
+$pageTwo = $service->previewCorrectedMetadataImport('example-user', json_encode(['exportKind'=>'library-corrected-metadata','items'=>$manyInvalid]), 2);
+metadataImportExpect($pageTwo['invalidItems'] === 25 && $pageTwo['pages'] === 2, 'remaining rows are reviewable');
 $controllerSource = file_get_contents(dirname(__DIR__, 2) . '/lib/Controller/ImportController.php');
 metadataImportExpect(is_string($controllerSource), 'ImportController source is readable');
 metadataImportExpect(strpos($controllerSource, '#[NoCSRFRequired]' . "\n" . '    public function preview') === false, 'preview action is not marked NoCSRFRequired');

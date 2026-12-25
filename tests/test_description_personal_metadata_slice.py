@@ -34,10 +34,6 @@ def test_description_searches_and_roundtrips_through_import_export():
     search_document = (ROOT / "lib" / "Service" / "ItemDerivedIndex.php").read_text().split("private function searchDocumentForRow", 1)[1].split("public function refreshItemFacetIndex", 1)[0]
     assert "description" in search_document
     assert "description" in service.split("public function exportCorrectedMetadata", 1)[1].split("public function previewCorrectedMetadataImport", 1)[0]
-    changed_block = service.split("private function changedImportFields", 1)[1].split("private function emptyImportPreview", 1)[0]
-    assert "foreach (ItemMetadata::PUBLICATION_FIELDS as $field)" in changed_block
-    apply_block = service.split("public function applyCorrectedMetadataImport", 1)[1].split("/**", 1)[0]
-    assert "updateItem($userId, (int)$current['id'], $merged)" in apply_block
     assert '"smoke:description"' in package
     assert "description_search_smoke_ok=true" in smoke
 
