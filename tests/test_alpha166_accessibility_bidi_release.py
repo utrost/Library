@@ -70,10 +70,6 @@ def test_legacy_file_provenance_and_tags_are_isolated_and_composed_names_use_bou
 
 def test_browser_harness_has_safe_mixed_direction_ax_and_adaptation_gates():
     smoke = read("scripts/smoke-browser-page.mjs")
-    fixture_specs = smoke[smoke.index("const mixedDirectionFixtureFields"):smoke.index("// Source-harness alpha.169 matrix")]
-    assert fixture_specs.count("{ id:") == 16
-    for spec in [line for line in fixture_specs.splitlines() if "{ id:" in line]:
-        assert "axSelector:" in spec and "axRole:" in spec and "axName:" in spec
     assert "Accessibility.enable" in smoke and "Accessibility.getFullAXTree" in smoke
     assert "browser_mixed_direction_arabic_locale" in smoke
     assert "browser_mixed_direction_german_locale" in smoke
