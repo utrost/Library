@@ -96,7 +96,6 @@ def test_alpha_158_version_assets_and_release_language_are_aligned():
     assert f"<version>{CURRENT_VERSION}</version>" in read("appinfo/info.xml")
     assert f'"version": "{CURRENT_VERSION}"' in read("package.json")
     assert f'"version": "{CURRENT_VERSION}"' in read("package-lock.json")
-    page = read("lib/Controller/PageController.php")
     assert f"library-main-{CURRENT_ASSET_BASENAME}" in (ROOT / "lib/Service/FrontendAssets.php").read_text()
     assert f"library-vue-{CURRENT_ASSET_BASENAME}" in (ROOT / "lib/Service/FrontendAssets.php").read_text()
     assert (ROOT / f"js/library-main-{CURRENT_ASSET_BASENAME}.mjs").exists()

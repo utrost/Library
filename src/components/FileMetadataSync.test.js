@@ -39,7 +39,7 @@ it('filters to exceptions and retries just the chosen failed book', async () => 
     calls.push(JSON.parse(init.body))
     return {ok:true, json:async () => ({id:'run', phase:'complete', catalogueApplied:3, pendingIndex:1,
       counts:{failed:1, changed:1, applied:1}, exceptions:2,
-      rows:[{item:9, name:'Failed book', status:'failed'},{item:10, name:'Changed book', status:'changed'}]})}
+      rows:[{item:9, name:'Failed book', status:'failed', allowedActions:['retryItem']},{item:10, name:'Changed book', status:'changed'}]})}
   }))
   const wrapper = mount(FileMetadataSync, {props:{initialRun:'run', requestToken:'test'}})
   await flushPromises()

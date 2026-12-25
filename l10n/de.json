@@ -1,5 +1,16 @@
 {
     "translations": {
+        "All file syncs": "Alle Dateisynchronisierungen",
+        "Restore original files": "Originaldateien wiederherstellen",
+        "Retry approved changes": "Genehmigte Änderungen erneut versuchen",
+        "Review changed files": "Geänderte Dateien prüfen",
+        "Collection position": "Position in der Sammlung",
+        "Publication name": "Name der Publikation",
+        "Publication or cover date": "Erscheinungs- oder Titelblattdatum",
+        "Authors (in order)": "Autoren (in Reihenfolge)",
+        "Recovery required": "Wiederherstellung erforderlich",
+        "Unsupported or unavailable": "Nicht unterstützt oder nicht verfügbar",
+        "Previewing": "Vorschau wird erstellt",
         "Worker time in seconds": "Verarbeitungszeit in Sekunden",
         "Check the filter values.": "Prüfen Sie die Filterwerte.",
         "Could not update the catalogue. Try again.": "Der Katalog konnte nicht aktualisiert werden. Bitte erneut versuchen.",

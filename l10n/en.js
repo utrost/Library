@@ -1,6 +1,17 @@
 OC.L10N.register(
     "library",
     {
+        "All file syncs": "All file syncs",
+        "Restore original files": "Restore original files",
+        "Retry approved changes": "Retry approved changes",
+        "Review changed files": "Review changed files",
+        "Collection position": "Collection position",
+        "Publication name": "Publication name",
+        "Publication or cover date": "Publication or cover date",
+        "Authors (in order)": "Authors (in order)",
+        "Recovery required": "Recovery required",
+        "Unsupported or unavailable": "Unsupported or unavailable",
+        "Previewing": "Previewing",
         "Worker time in seconds": "Worker time in seconds",
         "Check the filter values.": "Check the filter values.",
         "Could not update the catalogue. Try again.": "Could not update the catalogue. Try again.",

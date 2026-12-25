@@ -350,7 +350,13 @@ final class FileSyncRuns {
                 $conversion = FileWriteOperation::fromDestination($format,$part) === FileWriteOperation::ConvertToCbz;
                 $parts[]=$receipt+['format'=>$format,'selected'=>!isset($d['approvedFormats']) || in_array($format,$d['approvedFormats'],true),'conversion'=>$conversion,'differs'=>$conversion || $part['review']['before']!==$part['review']['after'],'needsRoles'=>!empty($part['review']['needsRoles']),'name'=>$part['name'],'before'=>$part['review']['before'],'after'=>$part['review']['after']];
             }
-            $view[]=['item'=>$item,'name'=>$visible ? ($d['name']??$visible['title']) : '', 'status'=>$row['status'],
+            $actions = [];
+            if ($visible && $row['status'] === 'failed' && $run['phase'] === 'complete') $actions[] = 'retryItem';
+            if ($visible && $run['phase'] === 'review') {
+                if ($row['status'] === 'fields_needed') $actions[] = 'chooseFields';
+                if (in_array(true, array_column($parts, 'needsRoles'), true)) $actions[] = 'chooseCredits';
+            }
+            $view[]=['allowedActions'=>$actions,'item'=>$item,'name'=>$visible ? ($d['name']??$visible['title']) : '', 'status'=>$row['status'],
                 'values'=>$visible ? ($d['values']??[]) : [],'destinations'=>$parts,'reason'=>$d['reason']??'','reasonField'=>$d['reasonField']??'','reasonText'=>$this->archiveReason($d['reason']??'')];
         }
         $space=$this->db->executeQuery('SELECT SUM(backup_bytes) AS backup,MAX(stage_bytes) AS staging FROM '.self::ROW.' WHERE run_id=?',[$id])->fetchAssociative();

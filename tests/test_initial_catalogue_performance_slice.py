@@ -35,7 +35,6 @@ def test_index_uses_core_catalogue_and_defers_all_badge_counts():
 
 
 def test_index_deferred_state_has_a_fresh_immutable_asset_contract():
-    page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
     template = (ROOT / "templates" / "main.php").read_text()
     build = (ROOT / "scripts" / "build-vue.mjs").read_text()
 

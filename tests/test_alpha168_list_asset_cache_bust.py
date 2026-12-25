@@ -18,7 +18,6 @@ def test_main_template_and_built_script_report_the_package_version():
 
 def test_list_view_assets_are_versioned_and_wired_to_the_template():
     """The active asset basename stays fresh while preserving the typeaheads suffix."""
-    controller = read("lib/Controller/PageController.php")
     app = read("src/App.vue")
     assert 'data-library-view-mode="list"' in app
 
@@ -53,7 +52,6 @@ def test_list_view_assets_are_versioned_and_wired_to_the_template():
 
 
 def test_release_packaging_uses_page_controller_wired_assets(tmp_path):
-    controller = read("lib/Controller/PageController.php")
     script = re.search(r"VUE_SCRIPT_ASSET = '([^']+)'", (ROOT / "lib/Service/FrontendAssets.php").read_text()).group(1)
     style = re.search(r"VUE_STYLE_ASSET = '([^']+)'", (ROOT / "lib/Service/FrontendAssets.php").read_text()).group(1)
 

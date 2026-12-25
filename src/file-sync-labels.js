@@ -1,13 +1,34 @@
 import { t } from '@nextcloud/l10n'
 
 const states = {
-  complete: 'Complete', previewing: 'Previewing', applying: 'Applying', restoring: 'Restoring', review: 'Needs review', edit_queued: 'Queued', manual_compare: 'Comparing edited fields',
-  fields_needed: 'Choose fields for this earlier edit', queued: 'Queued', pending: 'Queued', ready: 'Ready', applied: 'Applied', unchanged: 'Already in sync',
-  conflict: 'Needs review', changed: 'Changed since preview', unsupported: 'Unsupported or unavailable',
-  failed: 'Failed', skipped: 'Skipped', paused: 'Paused', restored: 'Original restored',
-  restore_pending: 'Restoring', restore_failed: 'Restore needs attention', recovery_required: 'Recovery required',
+  verified: () => t('library', 'File write verified'),
+  writing: () => t('library', 'Writing'),
+  rolled_back: () => t('library', 'Original restored'),
+  complete: () => t('library', 'Complete'),
+  previewing: () => t('library', 'Previewing'),
+  applying: () => t('library', 'Applying'),
+  restoring: () => t('library', 'Restoring'),
+  review: () => t('library', 'Needs review'),
+  edit_queued: () => t('library', 'Queued'),
+  manual_compare: () => t('library', 'Comparing edited fields'),
+  fields_needed: () => t('library', 'Choose fields for this earlier edit'),
+  queued: () => t('library', 'Queued'),
+  pending: () => t('library', 'Queued'),
+  ready: () => t('library', 'Ready'),
+  applied: () => t('library', 'Applied'),
+  unchanged: () => t('library', 'Already in sync'),
+  conflict: () => t('library', 'Needs review'),
+  changed: () => t('library', 'Changed since preview'),
+  unsupported: () => t('library', 'Unsupported or unavailable'),
+  failed: () => t('library', 'Failed'),
+  skipped: () => t('library', 'Skipped'),
+  paused: () => t('library', 'Paused'),
+  restored: () => t('library', 'Original restored'),
+  restore_pending: () => t('library', 'Restoring'),
+  restore_failed: () => t('library', 'Restore needs attention'),
+  recovery_required: () => t('library', 'Recovery required'),
 }
 
 export function syncState(code) {
-  return t('library', states[code] || 'Needs attention')
+  return Object.hasOwn(states, code) ? states[code]() : t('library', 'Needs attention')
 }
