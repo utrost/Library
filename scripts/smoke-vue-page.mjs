@@ -428,7 +428,7 @@ try {
     console.log(`detail_has_fields_reset_form=${Boolean(detailContext.actions?.resetFields) && bundleHas('Reset all fields to scanner')}`)
     console.log(`detail_has_metadata_correction_summary=${fourMetadataStatusConcepts && Boolean(detailContext.metadataStatus)}`)
     console.log(`settings_has_scan_changes_panel=${settingsPage.text.includes('library-scan-changes-panel') && settingsPage.text.includes('Changes found')}`)
-    console.log(`settings_has_scan_changes_ux=${settingsPage.text.includes('library-scan-change-grid') && settingsPage.text.includes('Moved or renamed')}`)
+    console.log(`settings_has_scan_changes_ux=${settingsPage.text.includes('data-outcome="pathsUpdated"') && settingsPage.text.includes('data-library-work-metric="fingerprintSkips"')}`)
     console.log(`settings_has_scan_completion_summary=${settingsPage.text.includes('library-scan-completion-summary') && settingsPage.text.includes('Export metadata-error TSV')}`)
     console.log(`settings_has_cancel_queued_scan_form=${settingsPage.text.includes('library-scan-cancel-form') && settingsPage.text.includes('Cancel queued scan')}`)
     console.log(`source_has_cancel_queued_scan_form=${settingsPage.text.includes('library-scan-cancel-form') && settingsPage.text.includes('Cancel queued scan')}`)

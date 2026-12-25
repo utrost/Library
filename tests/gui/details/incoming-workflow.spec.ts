@@ -144,7 +144,11 @@ test('scan history explains a mixed folder and opens the exact file with an erro
   await run.locator('.library-scan-history-summary').click()
   const result = run.locator('[data-library-scan-result]')
   await expect(result).toBeVisible()
-  await expect(result.locator('dd')).toHaveText(['1', '1', '1', '1'])
+  for (const [outcome, count] of Object.entries({
+    filesAdded: 1, pathsUpdated: 0, filesMissing: 0, metadataErrors: 1, unsupportedArchives: 1,
+  })) {
+    await expect(result.locator('[data-outcome="' + outcome + '"]')).toHaveText(String(count))
+  }
   const examples = result.locator('xpath=following-sibling::details[1]')
   await examples.locator('summary').click()
   await expect(examples.getByRole('link', { name: 'unreadable.cbz' })).toHaveAttribute('href', new RegExp(`/f/${seed.fileId}$`))
