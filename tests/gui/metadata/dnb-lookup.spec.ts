@@ -1,3 +1,4 @@
+import { expandBookMetadata } from '../fixtures/book-details'
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { login } from '../fixtures/nextcloud'
@@ -36,6 +37,7 @@ async function journey(page, testInfo) {
   await lookup.getByRole('button', { name: 'Save selected details', exact: true }).click()
   await expect(page.getByText('Book details saved', { exact: true })).toBeVisible()
   expect((await (await page.request.get(`${base}/sidebar`)).json()).item.fieldSources.publisher).toBe('provider:dnb')
+  await expandBookMetadata(page)
   const activity = page.locator('details').filter({ has: page.locator(':scope > summary', { hasText: /^Change history$/ }) })
   await activity.locator(':scope > summary').click()
   const history = activity.locator('details').filter({ has: page.locator(':scope > summary', { hasText: /^Lookup change history$/ }) })

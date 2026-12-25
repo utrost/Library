@@ -1,3 +1,4 @@
+import { expandBookMetadata } from '../fixtures/book-details'
 import { test, expect } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { login, requiredEnvironment } from '../fixtures/nextcloud'
@@ -18,6 +19,7 @@ for (const suffix of ['', ' @mobile']) {
     await workbench.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(page).toHaveURL(/ocrDispatch=unsent/)
     await page.goto('/apps/library/?ocrDispatch=unsent&details=' + fixture.book)
+    await expandBookMetadata(page)
     const details = page.locator('.library-ocr')
     await details.locator('summary').focus()
     await page.keyboard.press('Enter')

@@ -1,5 +1,11 @@
 import { expect, type Page } from '@playwright/test'
 
+export async function expandBookMetadata(page: Page): Promise<void> {
+  const metadata = page.locator('details.library-book-metadata')
+  if (await metadata.getAttribute('open') === null) await metadata.locator(':scope > summary').click()
+  await expect(metadata).toHaveAttribute('open', '')
+}
+
 export async function openBookDetails(page: Page, itemId: number): Promise<void> {
   const response = await page.goto(`/apps/library/?details=${itemId}&edit=1`)
   expect(response?.ok(), `Book details returned ${response?.status()}`).toBeTruthy()
