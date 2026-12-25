@@ -44,6 +44,8 @@ function poolStrings(source) {
   function visit(node) {
     if (!node || typeof node !== 'object') return
     if (node.type === 'CallExpression') node.arguments.forEach(record)
+    // Vue emits arrays of dynamic attribute names for each rendered element.
+    if (node.type === 'ArrayExpression') node.elements.forEach(element => { if (element) record(element) })
     if (node.type === 'ObjectProperty' && !node.computed && attributes.has(node.key.name ?? node.key.value)) {
       record(node.value)
     }
