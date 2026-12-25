@@ -23,7 +23,7 @@ describe('Settings scan progress', () => {
         <section data-library-scan-completion-summary>
           <h4 data-library-scan-completion-title></h4>
           <time data-library-scan-finished-at></time>
-          <dl data-library-scan-result data-unknown="Not recorded"><dd></dd><dd></dd><dd></dd><dd></dd></dl>
+          <dl data-library-scan-result data-unknown="Not recorded"><dd data-outcome="filesAdded"></dd><dd data-outcome="pathsUpdated"></dd><dd data-outcome="filesMissing"></dd><dd data-outcome="metadataErrors"></dd><dd data-outcome="unsupportedArchives"></dd></dl>
         </section>
       </section>`
     const response = (job) => ({ ok: true, json: async () => ({ job, totalPublications: null }) })
@@ -57,6 +57,6 @@ describe('Settings scan progress', () => {
 
     expect(document.querySelector('[data-library-scan-completion-title]').textContent)
       .toBe('Scan abgeschlossen')
-    expect([...document.querySelectorAll('dd')].map(cell => cell.textContent)).toEqual(['1', '3', '1', 'Not recorded'])
+    expect([...document.querySelectorAll('dd')].map(cell => cell.textContent)).toEqual(['1', '1', 'Not recorded', '1', 'Not recorded'])
   })
 })
