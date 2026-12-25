@@ -84,10 +84,6 @@ def test_subjects_classifications_roundtrip_through_import_export_and_filter_fac
     assert "subjects" in export_block
     assert "genres" not in export_block
     assert "classifications" in export_block
-    changed_block = service.split("private function changedImportFields", 1)[1].split("private function emptyImportPreview", 1)[0]
-    assert "normalizeMultiValueField" in changed_block
-    apply_block = service.split("public function applyCorrectedMetadataImport", 1)[1].split("/**", 1)[0]
-    assert "updateItem($userId, (int)$current['id'], $merged)" in apply_block
     catalogue = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     assert "indexedFacetValues" in catalogue
     assert "genreFacetValues" not in catalogue

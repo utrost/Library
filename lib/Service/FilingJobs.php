@@ -151,15 +151,17 @@ final class FilingJobs {
     }
 
     public function authorChangePreview(string $uid, array $ids, array $previous, string $operation, bool $filenameOnly = false): array {
+        $entries = [];
         if ($operation !== '') {
-            $record = $this->rows('SELECT payload FROM *PREFIX*library_author_operations WHERE user_id=? AND id=? AND undone=0', [$uid, $operation])[0] ?? null;
-            if (!$record) throw new \OutOfBoundsException();
-            $snapshot = json_decode($record['payload'], true, 64, JSON_THROW_ON_ERROR)['before'];
-            $ids = array_map('intval', array_keys($snapshot['links']));
-            $previous = [$snapshot['source']['display_name'], $snapshot['source']['sort_name']];
+            $saved = (new DirectoryChangeBooks($this->db))->snapshot($uid, 'authors', $operation);
+            foreach ($saved['links'] as $item => $links) {
+                $entries[$item] = ['authorOperation'=>$operation, 'authorLinks'=>$links];
+            }
+            $ids = array_keys($entries);
+            $previous = [$saved['source']['display_name'], $saved['source']['sort_name']];
         }
         $names = AuthorNames::normalize(array_values(array_unique($previous)));
-        return $this->create($uid, $ids, ['multiple'=>true, 'path'=>'', 'name'=>'', 'previousAuthors'=>$names, 'filenameOnly'=>$filenameOnly]);
+        return $this->create($uid, $ids, ['multiple'=>true, 'path'=>'', 'name'=>'', 'previousAuthors'=>$names, 'filenameOnly'=>$filenameOnly], [], $entries);
     }
 
     public function seriesChangePreview(string $uid, string $operation): array {
@@ -201,6 +203,11 @@ final class FilingJobs {
     }
 
     private function checkDecision(string $uid, int $item, array $payload): void {
+        if (isset($payload['authorOperation'])) {
+            $links = $this->rows('SELECT l.* FROM *PREFIX*library_item_authors l JOIN *PREFIX*library_author_operations o ON o.user_id=l.user_id WHERE l.user_id=? AND l.item_id=? AND o.id=? AND o.undone=0 ORDER BY l.position',
+                [$uid, $item, $payload['authorOperation']]);
+            if (!$links || $links !== $payload['authorLinks']) throw new \DomainException('assignment_changed');
+        }
         if (isset($payload['seriesOperation'])) {
             $current = $this->db->executeQuery('SELECT l.revision FROM *PREFIX*library_item_series l JOIN *PREFIX*library_series_operations o ON o.user_id=l.user_id WHERE l.user_id=? AND l.item_id=? AND l.slot=0 AND o.id=? AND o.undone=0',
                 [$uid, $item, $payload['seriesOperation']])->fetchOne();

@@ -320,7 +320,15 @@ final class FileSyncRuns {
     }
 
     public function recent(string $uid): array {
-        return $this->db->executeQuery('SELECT id,phase,created_at,paused,reason FROM '.self::RUN.' WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT 50',[$uid])->fetchAllAssociative();
+        $runs = $this->db->executeQuery('SELECT id,phase,created_at,paused,reason FROM '.self::RUN.' WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT 50', [$uid])->fetchAllAssociative();
+        $ids = array_column(array_filter($runs, static fn($run) => $run['phase'] === 'restored'), 'id');
+        if (!$ids) return $runs;
+        $marks = implode(',', array_fill(0, count($ids), '?'));
+        $rows = $this->db->executeQuery("SELECT run_id,status,COUNT(*) AS n FROM ".self::ROW." WHERE run_id IN ($marks) GROUP BY run_id,status", $ids)->fetchAllAssociative();
+        $counts = [];
+        foreach ($rows as $row) $counts[$row['run_id']][$row['status']] = (int)$row['n'];
+        foreach ($runs as &$run) $run['counts'] = $counts[$run['id']] ?? [];
+        return $runs;
     }
 
     public function detail(string $uid,string $id,int $page,string $status='',int $focusItem=0): array {

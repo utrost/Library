@@ -120,6 +120,9 @@ final class CurationJobService {
                 if ($subjectDirectory && !$ids) throw new \DomainException('no_recorded_subject');
                 $ids = $this->validatedIds($ids);
             }
+            if ($reviewed !== null && (count($reviewed) !== count($ids) || array_diff($ids, array_keys($reviewed)))) {
+                throw new MetadataConflictException('metadata_changed');
+            }
             $count=$this->rows('SELECT COUNT(*) AS n FROM *PREFIX*library_curation_jobs WHERE user_id=? AND expires_at>? AND status NOT IN (\'complete\',\'undone\',\'cancelled\')',[$uid,time()])[0]['n'];
             if ((int)$count>=20) throw new \DomainException('job_limit');
             $revisions=[];

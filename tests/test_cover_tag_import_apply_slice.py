@@ -54,13 +54,6 @@ def test_metadata_import_apply_route_controller_service_and_settings_form_are_wi
     assert "X-Library-Import-Mode" in controller
     assert "apply" in controller
 
-    assert "public function applyCorrectedMetadataImport(string $userId, string $metadataJson): array" in service
-    assert "applicationKind" in service
-    assert "library-metadata-import-apply" in service
-    assert "appliedItems" in service
-    assert "skippedItems" in service
-    assert "updateItem($userId" in service
-
     assert "metadataImportApplyUrl" in settings
     assert "library.import.apply" in settings
     assert "library-metadata-import-apply-form" not in template

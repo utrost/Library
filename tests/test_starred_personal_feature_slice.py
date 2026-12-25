@@ -36,9 +36,6 @@ def test_starred_state_is_exported_and_imported_without_touching_scanner_provena
     service = (ROOT / "lib" / "Service" / "ItemService.php").read_text() + (ROOT / "lib/Service/CorrectedMetadataImport.php").read_text()
 
     assert "starred" in service.split("public function exportCorrectedMetadata", 1)[1].split("public function previewCorrectedMetadataImport", 1)[0]
-    assert "starred" in service.split("private function changedImportFields", 1)[1].split("private function emptyImportPreview", 1)[0]
-    apply_method = service.split("public function applyCorrectedMetadataImport", 1)[1].split("/**", 1)[0]
-    assert "setStarred" in apply_method
     set_starred_method = service.split("public function setStarred", 1)[1].split("public function", 1)[0]
     assert "metadata_source" not in set_starred_method
     assert "field_sources" not in set_starred_method

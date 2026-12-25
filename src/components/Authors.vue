@@ -133,7 +133,7 @@ async function load(next = 1, search = appliedBookSearch.value) {
     data.value = result
     scheduleLinking()
     appliedBookSearch.value = search
-    page.value = next; rememberBooks(); review.value = null; selected.value = []; photoFailed.value = false
+    page.value = next; rememberBooks(); review.value = null; photoFailed.value = false
     if (!auxiliaryLoaded) await loadAuxiliary(controller.signal)
   } catch (e) { if (sequence === loadSequence && e.name !== 'AbortError') error.value = e.message }
   finally { if (sequence === loadSequence) busy.value = false }
@@ -184,7 +184,7 @@ function stopTargetSearch() {
   targetSequence++
   targetSearching.value = false
 }
-function cancelAssignment() {
+function cancelAssignment() { assignmentMode.value = 'selected';
   assigning.value = false; stopTargetSearch()
   targetSearch.value = ''; targets.value = []; target.value = ''; review.value = null; selected.value = []
   targetSearched.value = false; targetError.value = ''; targetMenuOpen.value = false
@@ -238,7 +238,14 @@ async function createTarget() {
   try { chooseTarget(await request('', { name: targetSearch.value.trim() })) }
   catch (e) { error.value = e.message } finally { busy.value = false }
 }
+const assignmentMode = ref('selected')
+function changeAssignmentMode(mode) {
+  assignmentMode.value = mode
+  selected.value = []
+  review.value = null
+}
 async function previewAssignment() {
+  if (!target.value || (assignmentMode.value === 'selected' && !selected.value.length)) return
   busy.value = true; error.value = ''; review.value = null
   try { review.value = await request(`/${id.value}/preview`, { target: Number(target.value), items: selected.value }) }
   catch (e) { error.value = e.message } finally { busy.value = false }
@@ -246,17 +253,17 @@ async function previewAssignment() {
 async function applyAssignment() {
   if (busy.value || !target.value || !data.value?.canEdit) return
   const assignment = { target: Number(target.value), items: [...selected.value] }
-  if (assignment.items.length && !review.value) return
+  if (!review.value || (assignmentMode.value === 'selected' && !assignment.items.length)) return
   const source = `/${id.value}`
   busy.value = true; error.value = ''
   try {
-    const { token } = assignment.items.length ? review.value : await request(source + '/preview', assignment)
+    const { token } = review.value
     const result = await request(source + '/assign', { ...assignment, token })
     renameSelection.value = null; savedOperation.value = result.queued ? null : result.id || null
     notice.value = result.queued ? t('library', 'Author change queued. The books will update together when the background job finishes.') : t('library', 'Author assignments saved. Original credits are preserved. Undo is available in Recent changes.')
     cancelAssignment()
     await load(page.value)
-  } catch (e) { error.value = e.message } finally { busy.value = false }
+  } catch (e) { review.value = null; error.value = e.message } finally { busy.value = false }
 }
 async function undo(operation) {
   busy.value = true; error.value = ''
@@ -360,8 +367,11 @@ defineExpose({
         <FormActions :label="t('library', 'Save author')" :busy="busy" @discard="editing = false" />
       </form>
       <section v-if="assigning" class="author-assignment" :aria-label="t('library', 'Merge or reassign')">
-        <label>{{ t('library', 'Books to change') }} <LabelHelp :text="t('library', 'Leave all books unselected to merge this author. Select individual books below to reassign only those credits, keeping both authors.')" /></label>
-        <p role="status">{{ selected.length ? n('library', '%n selected book', '%n selected books', selected.length) : t('library', 'Merge all books into the chosen author') }}</p>
+        <fieldset><legend>{{ t('library', 'Books to change') }}</legend>
+          <label><input type="radio" name="assignment-mode" :checked="assignmentMode === 'selected'" :disabled="busy" @change="changeAssignmentMode('selected')"> {{ t('library', 'Reassign selected books') }}</label>
+          <label><input type="radio" name="assignment-mode" :checked="assignmentMode === 'merge'" :disabled="busy" @change="changeAssignmentMode('merge')"> {{ t('library', 'Merge entire author') }}</label>
+        </fieldset>
+        <p role="status">{{ assignmentMode === 'merge' ? n('library', '%n book', '%n books', Number(data.bookCount)) : n('library', '%n selected book', '%n selected books', selected.length) }}</p>
         <div class="author-destination">
           <label for="target-search">{{ t('library', 'Destination author') }} <LabelHelp :text="t('library', 'Type at least three letters to search authors.')" /></label>
           <input id="target-search" v-model="targetSearch" type="search" maxlength="255" :disabled="busy" role="combobox" :placeholder="t('library', 'Type at least three letters to search authors.')" autocomplete="off" aria-autocomplete="list" aria-controls="target-options" :aria-expanded="targetMenuOpen && targets.length > 0" :aria-activedescendant="targetMenuOpen && targetActive >= 0 ? `target-option-${targetActive}` : undefined" @keydown="targetKeydown" @focus="targetMenuOpen = true" @blur="targetMenuOpen = false" />
@@ -379,15 +389,14 @@ defineExpose({
             <button :disabled="busy" @click="createTarget">{{ t('library', 'Create new author') }}</button>
           </div>
         </div>
-        <p v-if="!selected.length && target">{{ n('library', '%n book', '%n books', data.bookCount) }} · {{ t('library', 'Merge these authors. Future imports of the old name will use the destination author.') }}</p>
+        <p v-if="assignmentMode === 'merge' && target">{{ n('library', '%n book', '%n books', data.bookCount) }} · {{ t('library', 'Merge these authors. Future imports of the old name will use the destination author.') }}</p>
         <div>
-          <button v-if="selected.length" :disabled="busy || !target || !data.canEdit" @click="previewAssignment">{{ t('library', 'Review change') }}</button>
-          <button v-else class="primary" :disabled="busy || !target || !data.canEdit" @click="applyAssignment">{{ t('library', 'Apply') }}</button>
+          <button :disabled="busy || !target || !data.canEdit || (assignmentMode === 'selected' && !selected.length)" @click="previewAssignment">{{ t('library', 'Review change') }}</button>
           <button :disabled="busy" @click="cancelAssignment">{{ t('library', 'Cancel') }}</button>
         </div>
         <section v-if="review" class="author-review" :aria-label="t('library', 'Review change')">
           <h2>{{ review.source }} → {{ review.target }}</h2>
-          <p>{{ t('library', 'Reassign these books. Both author records remain available.') }}</p>
+          <p v-if="assignmentMode === 'selected'">{{ t('library', 'Reassign these books. Both author records remain available.') }}</p>
           <p>{{ n('library', '%n book', '%n books', review.bookCount) }}</p>
           <p v-if="review.queued">{{ t('library', 'The first 20 books are shown. This change will run in the background.') }}</p>
           <ul><li v-for="book in review.books" :key="book.id">{{ book.title }} — {{ t('library', 'Original credit: {credit}', { credit: book.credit || '—' }) }}</li></ul>
@@ -406,7 +415,7 @@ defineExpose({
             <h3 v-if="group.name !== null">{{ group.name || t('library', 'No series recorded') }}</h3>
             <ul class="author-books" :class="{ 'author-books-grid': bookView === 'grid', 'library-collection-grid': bookView === 'grid' }">
               <BookCollectionItem v-for="book in group.books" :key="book.id" :book="book" :href="bookUrl(book)">
-                <template #selection><input v-if="assigning" v-model="selected" type="checkbox" :value="Number(book.id)" :aria-label="t('library', 'Select {title}', { title: book.title })" :disabled="busy" @change="review = null" /></template>
+                <template #selection><input v-if="assigning && assignmentMode === 'selected'" v-model="selected" type="checkbox" :value="Number(book.id)" :aria-label="t('library', 'Select {title}', { title: book.title })" :disabled="busy" @change="review = null" /></template>
                 <span v-if="book.series_name" dir="auto">{{ book.series_name }}<template v-if="book.series_number"> · {{ book.series_number }}</template></span>
                 <span v-if="book.publication_date">{{ book.publication_date }}</span><span>{{ book.extension?.toUpperCase() }}</span>
                 <span v-if="book.scan_status === 'missing'">{{ t('library', 'File missing') }}</span>
