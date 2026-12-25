@@ -12,13 +12,13 @@ final class SeriesDirectoryService {
         $r = $this->db->executeQuery($sql, $params);
         try { return $r->fetchAll(); } finally { $r->closeCursor(); }
     }
-    public function directory(string $uid, string $search = '', int $page = 1, string $sort = 'name', bool $previews = false, bool $unused = false, bool $linkedOnly = false): array {
+    public function directory(string $uid, string $search = '', int $page = 1, string $sort = 'name', bool $previews = false, bool $unused = false, bool $linkedOnly = false, bool $contains = false): array {
         if ($page < 1 || $page > 100000 || mb_strlen($search) > 255) throw new \InvalidArgumentException('search_or_page');
         $order = match ($sort) { 'name' => 's.display_name,s.id', 'name_desc' => 's.display_name DESC,s.id DESC', default => throw new \InvalidArgumentException('sort') };
         $where = 's.user_id=? AND s.merged_into IS NULL'; $params = [$uid];
         if (trim($search) !== '') {
             $where .= " AND LOWER(s.display_name) LIKE ? ESCAPE '!'";
-            $params[] = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower(trim($search))) . '%';
+            $params[] = DirectorySearch::pattern($search, $contains);
         }
         $links = ' FROM *PREFIX*library_item_series l WHERE l.user_id=s.user_id AND l.series_id=s.id';
         $visible = " FROM *PREFIX*library_item_series l

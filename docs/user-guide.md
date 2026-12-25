@@ -861,7 +861,7 @@ Unchanged archive or invalid-metadata warnings remain in Review, but subsequent 
 
 ## Authors (0.3 development)
 
-Open **Authors** in the left navigation. Search matches the beginning of a preferred name or sort name. Open a name to see its linked books, or use **Unused authors** to find identities without linked books. Lists are paged in groups of 50.
+Open **Authors** in the left navigation. Enter any part of a preferred name, surname or sort name and press Enter or choose **Search**. Authors, Series, Subjects and publisher management accept a single character, a number, or punctuation such as `%` and `_`. A new search or sort starts on page one. The URL keeps the applied search, order and page for your return. Open a name to see its linked books, or use **Unused authors** to find identities without linked books. Lists are paged in groups of 50.
 
 Choose **Edit author** to set the preferred name, sort name and optional given/family names. A sort name such as “Doe, John” controls directory ordering; it does not automatically change the preferred name. Help is available from the label's help control. Save updates the shared identity; original credits and ebook files are preserved. If another tab changed the author, your draft stays available while you reload the latest revision.
 

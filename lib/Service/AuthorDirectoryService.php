@@ -12,7 +12,7 @@ final class AuthorDirectoryService {
         $r = $this->db->executeQuery($sql, $params);
         try { return $r->fetchAll(); } finally { $r->closeCursor(); }
     }
-    public function directory(string $uid, string $search = '', int $page = 1, bool $unused = false, string $sort = 'surname', bool $previews = false, bool $linkedOnly = false): array {
+    public function directory(string $uid, string $search = '', int $page = 1, bool $unused = false, string $sort = 'surname', bool $previews = false, bool $linkedOnly = false, bool $contains = false): array {
         if (mb_strlen($search) > 255 || $page < 1 || $page > 100000) throw new \InvalidArgumentException('page_or_search');
         $order = match ($sort) {
             'name' => 'a.display_name,a.id',
@@ -22,9 +22,8 @@ final class AuthorDirectoryService {
         };
         $where = 'a.user_id = ? AND a.merged_into IS NULL'; $params = [$uid];
         if ($search !== '') {
-            // Literal prefix search avoids an unbounded leading-wildcard scan.
             $where .= " AND (LOWER(a.sort_name) LIKE ? ESCAPE '!' OR LOWER(a.display_name) LIKE ? ESCAPE '!')";
-            $query = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower(trim($search))) . '%';
+            $query = DirectorySearch::pattern($search, $contains);
             array_push($params, $query, $query);
         }
         $visibleBooks = 'FROM *PREFIX*library_item_authors l INNER JOIN *PREFIX*library_items i ON i.id=l.item_id AND i.user_id=l.user_id AND i.marked_for_deletion_at IS NULL INNER JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id AND f.scan_status<>? WHERE l.user_id=a.user_id AND l.author_id=a.id';

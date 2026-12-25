@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import DirectoryPagination from './DirectoryPagination.vue'
+import DirectorySearchForm from './DirectorySearchForm.vue'
 import SubjectDirectoryRow from './SubjectDirectoryRow.vue'
 import SubjectPublications from './SubjectPublications.vue'
 import SubjectDraft from './SubjectDraft.vue'
@@ -17,6 +18,8 @@ const pageFrom = (params, key) => Math.max(1, Math.min(maxPage, Math.trunc(Numbe
 const selected = ref([currentUrl.searchParams.get('subject'), ...subjectFilters(currentUrl.searchParams.get('subjectFilters'))].filter(Boolean))
 const search = ref(currentUrl.searchParams.get('findSubject') || '')
 const activeSearch = ref(search.value)
+const readSort = params => params.get('subjectSort') === 'name_desc' ? 'name_desc' : 'name'
+const sort = ref(readSort(currentUrl.searchParams))
 const topic = ref(currentUrl.searchParams.get('topic') || '')
 const loading = ref(false)
 const error = ref('')
@@ -139,6 +142,17 @@ const visibleBranch = computed(() => shared.value ? sharedPage(branchRows.value,
 const hasNextSubjects = computed(() => shared.value ? rows.value.length > subjectPage.value * pageSize : nextOffset.value !== null && subjectPage.value < maxPage)
 const hasNextBranch = computed(() => shared.value ? branchRows.value.length > branchPage.value * pageSize : nextBranch.value != null && branchPage.value < maxPage)
 function inspect(label, id = '', back = false) {
+  if (!label && topic.value && history.state?.subjectDirectoryQuery) {
+    const url = new URL(props.catalogueUrl, location.origin)
+    url.search = history.state.subjectDirectoryQuery
+    window.history.pushState({ ...history.state, subjectTrail: [], subjectDirectoryQuery: null }, '', url)
+    restoreLocation()
+    nextTick(() => searchInput.value?.focus())
+    return
+  }
+  if (label && !topic.value) {
+    window.history.replaceState({ ...history.state, subjectDirectoryQuery: new URL(directoryLocation()).search }, '', location.href)
+  }
   focusBranch = true
   const pos = trail.value.indexOf(label)
   trail.value = !label ? [] : back && pos >= 0 ? trail.value.slice(0,pos+1) : [...trail.value.filter(entry => entry !== label),label]
@@ -149,6 +163,7 @@ function inspect(label, id = '', back = false) {
 }
 function restoreLocation() {
   const params = new URLSearchParams(location.search)
+  sort.value = readSort(params)
   topic.value = params.get('topic') || ''
   topicId.value = params.get('topicId') || ''
   activeSearch.value = search.value = params.get('findSubject') || ''
@@ -173,10 +188,18 @@ function toggleMerging() {
 function toggleMergeLabel(label) {
   mergeLabels.value = toggleSubject(mergeLabels.value, label)
 }
-function rememberLocation(push = false) {
+function directoryLocation() {
   const subject = subjectPage.value > 1 ? subjectPage.value : null
   const branch = branchPage.value > 1 ? branchPage.value : null
-  const url = urlFor(selected.value, { subjects: '1', findSubject: activeSearch.value, topic: topic.value, topicId: topicId.value, subjectPage: subject, branchPage: branch })
+  return urlFor(selected.value, { subjects: '1', findSubject: activeSearch.value, subjectSort: sort.value === 'name_desc' ? sort.value : '', topic: topic.value, topicId: topicId.value, subjectPage: subject, branchPage: branch })
+}
+
+const mappingsUrl = computed(() => {
+  const params = new URLSearchParams({ field: 'subject', directoryQuery: new URL(directoryLocation()).search })
+  return generateUrl('/apps/library/value-mappings') + '?' + params
+})
+function rememberLocation(push = false) {
+  const url = directoryLocation()
   window.history[push ? 'pushState' : 'replaceState']({ ...window.history.state, subjectTrail: [...trail.value] }, '', url)
 }
 function refresh(push = false) {
@@ -233,6 +256,7 @@ async function load(options) {
   const params = merging.value
     ? new URLSearchParams({ recordedSubjects: '1' })
     : setSubjectFilters(new URLSearchParams(scope), selected.value)
+  params.set('subjectSort', sort.value)
   if (activeSearch.value) params.set('findSubject', activeSearch.value)
   if (topic.value && !merging.value) params.set('topic', topic.value)
   if (topicId.value && !merging.value) params.set('topicId',topicId.value)
@@ -247,6 +271,9 @@ async function load(options) {
     if (!response.ok) throw new Error('subject_directory')
     const data = await response.json()
     if (controller.signal.aborted) return
+    if (!data.shared && branches > 1 && Array.isArray(data.branch) && !data.branch.length && data.nextBranch == null && more === '') {
+      return load({ ...options, branches: 1, remember: true })
+    }
     if (!data.shared && subjects > 1 && !data.subjects.length && data.nextOffset == null
       && more !== 'parents' && (!topic.value || activeSearch.value || merging.value)) {
       return load({ ...options, subjects: 1, remember: true })
@@ -287,7 +314,7 @@ async function load(options) {
           counts.set(key, row)
         }
       }
-      rows.value = [...counts.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+      rows.value = [...counts.values()].sort((a, b) => sort.value === 'name_desc' ? b.label.localeCompare(a.label) : a.label.localeCompare(b.label))
       windowCursor = cursor || ''
       nextRelations.value = data.nextRelations ?? null
       for (const relation of data.relations || []) {
@@ -302,7 +329,7 @@ async function load(options) {
         branchPage.value = Math.min(branches, Math.max(1, Math.ceil(branchRows.value.length / pageSize)))
       }
     } else if (more !== 'parents') {
-      rows.value = data.subjects.sort((a, b) => (data.order === 'name' ? 0 : b.count - a.count) || a.label.localeCompare(b.label))
+      rows.value = data.subjects
       subjectPage.value = subjects
       branchPage.value = branches
     }
@@ -371,13 +398,11 @@ onMounted(() => { window.addEventListener('popstate',restoreLocation); void load
       <span v-for="label in scopeLabels" :key="label">{{ label }}</span>
       <a :href="clearScopeUrl">{{ t('library', 'Clear filters') }}</a>
     </div>
-    <form class="directory-toolbar" @submit.prevent="searchTopics">
-      <label class="directory-search-field">{{ t('library', 'Find a subject') }} <input ref="searchInput" v-model="search" type="search" maxlength="255"></label>
-      <button type="submit">{{ t('library', 'Search') }}</button>
-    </form>
+    <DirectorySearchForm ref="searchInput" kind="subject" :label="t('library', 'Find a subject')" v-model:query="search" v-model:sort="sort" @search="searchTopics" />
+    <p v-if="activeSearch" role="status">{{ t('library', 'Showing results for “{query}”.', { query: activeSearch }) }}</p>
     <div v-if="mayEdit" role="group" :aria-label="t('library', 'Manage broader topics')" class="subject-tools subject-management">
       <button v-if="!merging" type="button" :aria-expanded="editing" @click="editing = !editing">{{ t('library', 'Manage broader topics') }}</button>
-      <a v-if="mayEdit && !merging" class="button secondary" :href="generateUrl('/apps/library/value-mappings') + '?field=subject'">{{ t('library', 'Group spellings and translations') }}</a>
+      <a v-if="mayEdit && !merging" class="button secondary" :href="mappingsUrl">{{ t('library', 'Group spellings and translations') }}</a>
       <a v-if="mayEdit && !merging" class="button secondary" :href="catalogueUrl + '?curation=1&curationTab=jobs'">{{ t('library', 'Recent changes') }}</a>
       <button v-if="mayEdit" type="button" :aria-pressed="merging" @click="toggleMerging">{{ merging ? t('library', 'Cancel') : t('library', 'Select subjects to merge') }}</button>
     </div>

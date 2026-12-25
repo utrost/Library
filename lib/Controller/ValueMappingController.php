@@ -33,6 +33,12 @@ final class ValueMappingController extends Controller {
         if (!in_array($field, ['publisher','subject'], true)) throw new \InvalidArgumentException('field');
         return $field;
     }
+    private function directoryQuery(): string {
+        $query = $this->request->getParam('directoryQuery', '');
+        if (!is_string($query) || !str_starts_with($query, '?') || strlen($query) > 8192) return '';
+        parse_str(substr($query, 1), $params);
+        return ($params['subjects'] ?? null) === '1' ? '?' . http_build_query($params) : '';
+    }
     private function page(?array $preview = null, string $message = '', array $merge = []): TemplateResponse {
         Util::addStyle('library', 'style');
         \OCP\Util::addStyle('library', 'ui-contract');
@@ -43,15 +49,25 @@ final class ValueMappingController extends Controller {
         $publisherMerge = $field === 'publisher' && $this->request->getParam('merge') === '1';
         $pageSize = 30;
         $page = max(1, min(100000, (int)$this->request->getParam('page', 1)));
+        $sort = $this->request->getParam('sort') === 'name_desc' ? 'name_desc' : 'name';
         $offset = ($page - 1) * $pageSize;
-        $values = [];
-        if (mb_strlen($search) >= 3 || ($field === 'publisher' && $search === '')) {
-            $values = $field === 'publisher'
-                ? Server::get(CatalogueQueryService::class)->publisherMergeValues($uid, $search, $offset, $pageSize + 1)
-                : $this->mappings->popularValues($uid, $field, $search, $offset, $pageSize + 1);
+        $loadValues = fn(int $start) => $field === 'publisher'
+            ? Server::get(CatalogueQueryService::class)->publisherMergeValues($uid, $search, $start, $pageSize + 1, $sort)
+            : $this->mappings->popularValues($uid, $field, $search, $start, $pageSize + 1, $sort);
+        $valuesError = false;
+        try {
+            $values = $loadValues($offset);
+            if ($page > 1 && !$values) {
+                $page = 1;
+                $values = $loadValues(0);
+            }
+        } catch (\OCP\DB\Exception) {
+            $values = [];
+            $valuesError = true;
         }
         return new TemplateResponse('library', 'value-mappings', [
-            'field'=>$field, 'search'=>$search,
+            'field'=>$field, 'search'=>$search, 'sort'=>$sort, 'valuesError'=>$valuesError,
+            'directoryQuery'=>$this->directoryQuery(),
             'selectedSource' => trim((string)$this->request->getParam('source', '')),
             'values'=>array_slice($values, 0, $pageSize), 'page'=>$page, 'hasNext'=>count($values) > $pageSize,
             'mappings'=>$publisherMerge ? [] : $this->mappings->mappings($uid, $field),
@@ -67,12 +83,28 @@ final class ValueMappingController extends Controller {
         ]);
     }
     private function redirect(string $field, string $message): RedirectResponse {
-        return new RedirectResponse($this->urls->linkToRoute('library.value_mapping.index') . '?field=' . rawurlencode($field) . '&message=' . rawurlencode($message));
+        return new RedirectResponse($this->urls->linkToRoute('library.value_mapping.index', [
+            'field'=>$field, 'message'=>$message, 'directoryQuery'=>$this->directoryQuery(),
+            'search'=>$message === 'invalid' ? '' : (string)$this->request->getParam('search', ''),
+            'sort'=>$this->request->getParam('sort') === 'name_desc' ? 'name_desc' : 'name',
+            'page'=>max(1, min(100000, (int)$this->request->getParam('page', 1))),
+        ]));
     }
     #[NoAdminRequired]
     #[NoCSRFRequired]
     public function index(): TemplateResponse|RedirectResponse {
-        try { return $this->page(null, (string)$this->request->getParam('message', '')); }
+        try {
+            $view = $this->page(null, (string)$this->request->getParam('message', ''));
+            $params = $view->getParams();
+            if ((int)$this->request->getParam('page', 1) !== $params['page'] && !$params['valuesError']) {
+                $query = ['field'=>$params['field'], 'search'=>$params['search'], 'sort'=>$params['sort'], 'page'=>$params['page']];
+                if ($params['directoryQuery'] !== '') $query['directoryQuery'] = $params['directoryQuery'];
+                if ($params['publisherMerge']) $query['merge'] = '1';
+                if ($params['selectedSource'] !== '') $query['source'] = $params['selectedSource'];
+                return new RedirectResponse($this->urls->linkToRoute('library.value_mapping.index', $query));
+            }
+            return $view;
+        }
         catch (\InvalidArgumentException) { return $this->redirect('publisher', 'invalid'); }
     }
     #[NoAdminRequired]

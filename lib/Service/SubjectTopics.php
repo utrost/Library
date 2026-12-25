@@ -100,7 +100,7 @@ final class SubjectTopics {
     }
 
     /** Page resolved labels after an alias has joined two previously distinct topic identities. */
-    public function mappedPage(string $uid, ?string $focus, bool $parents, int $offset, string $term = ''): array {
+    public function mappedPage(string $uid, ?string $focus, bool $parents, int $offset, string $term = '', bool $descending = false): array {
         $edges = $this->graph($uid);
         $children = [];
         foreach ($edges as $edge) $children[mb_strtolower($edge['child'])] = true;
@@ -119,7 +119,8 @@ final class SubjectTopics {
                 if (mb_strtolower($source) === mb_strtolower($focus) && mb_stripos($label,$term) !== false) $labels[mb_strtolower($label)] = $label;
             }
         }
-        ksort($labels,SORT_STRING);
+        if ($descending) krsort($labels, SORT_STRING);
+        else ksort($labels, SORT_STRING);
         return array_map(fn(string $label) => ['label'=>$label,'id'=>$this->hierarchy->id($uid,$label)],array_values(array_slice($labels,$offset,41)));
     }
 
