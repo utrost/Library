@@ -468,20 +468,20 @@ class CoverController extends Controller {
                 $this->securityAudit?->warning('library.cover_refresh.limit_rejected', $user->getUID(), 'refresh', 'cover_batch', 'rejected', [
                     'reason' => 'selection_limit',
                 ]);
-                $query = array_filter($filters, static fn (string $value): bool => $value !== '');
+                $query = \OCA\Library\Http\CatalogueFilterRequest::returnParameters($filters);
                 $query['batchLimitError'] = '1';
                 return new RedirectResponse($this->urlGenerator->linkToRoute('library.page.index') . '?' . http_build_query($query));
             } catch (\InvalidArgumentException $e) {
                 $this->securityAudit?->warning('library.cover_refresh.selection_rejected', $user->getUID(), 'refresh', 'cover_batch', 'rejected', [
                     'reason' => 'invalid_selection',
                 ]);
-                $query = array_filter($filters, static fn (string $value): bool => $value !== '');
+                $query = \OCA\Library\Http\CatalogueFilterRequest::returnParameters($filters);
                 $query['batchSelectionError'] = '1';
                 return new RedirectResponse($this->urlGenerator->linkToRoute('library.page.index') . '?' . http_build_query($query));
             }
         }
 
-        $query = array_filter($filters, static fn (string $value): bool => $value !== '');
+        $query = \OCA\Library\Http\CatalogueFilterRequest::returnParameters($filters);
         if ($requested > 0) {
             $query['coverRefresh'] = '1';
             $query['coverRefreshItemIds'] = $selectedItemIds;
@@ -492,19 +492,7 @@ class CoverController extends Controller {
     }
 
     private function catalogueFiltersFromRequest(): array {
-        $filters = ['rules' => \OCA\Library\Service\CatalogueRules::normalize($this->request->getParam('rules', '')), 'presence' => \OCA\Library\Service\ValuePresence::normalize($this->request->getParam('presence', ''))];
-        foreach (['q', 'type', 'publication', 'year', 'creator', 'format', 'tag', 'shelf', 'folder', 'status', 'workflowStatus', 'subject', 'subjectFilters', 'classification', 'scannerConflicts', 'starred', 'recentlyOpened', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'sort'] as $key) {
-            $filters[$key] = trim((string)$this->request->getParam($key, ''));
-        }
-        $statistic = $this->request->getParam('statistic', '');
-        if ($statistic !== '') {
-            $filters['statistic'] = \OCA\Library\Service\LibraryStatisticsFilter::requestValue($statistic);
-            $filters['genreId'] = trim((string)$this->request->getParam('genreId', ''));
-        }
-        if ($filters['sort'] === '') {
-            $filters['sort'] = 'title';
-        }
-        return $filters;
+        return \OCA\Library\Http\CatalogueFilterRequest::fromRequest($this->request);
     }
 
     private function isEpubFile(File $file): bool {

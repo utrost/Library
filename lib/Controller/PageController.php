@@ -871,60 +871,7 @@ class PageController extends Controller {
     }
 
     private function catalogueFiltersFromRequest(): array {
-        $scope = (string)$this->request->getParam('searchScope', '');
-        $statistic = $this->request->getParam('statistic', '');
-        return [
-            'share' => trim((string)$this->request->getParam('share', '')),
-            'sharedFolder' => trim((string)$this->request->getParam('sharedFolder', '')),
-            'q' => trim((string)$this->request->getParam('q', '')),
-            'statistic' => $statistic === '' ? '' : \OCA\Library\Service\LibraryStatisticsFilter::requestValue($statistic),
-            'searchScope' => in_array($scope, \OCA\Library\Service\CatalogueSearch::SCOPES, true)
-                && trim((string)$this->request->getParam('q', '')) !== '' ? $scope : '',
-            'view' => trim((string)$this->request->getParam('view', 'compact')),
-            'type' => trim((string)$this->request->getParam('type', '')),
-            'publisher' => trim((string)$this->request->getParam('publisher', '')),
-            'publication' => trim((string)$this->request->getParam('publication', '')),
-            'year' => trim((string)$this->request->getParam('year', '')),
-            'language' => trim((string)$this->request->getParam('language', '')),
-            'creator' => trim((string)$this->request->getParam('creator', '')),
-            'authorId' => trim((string)$this->request->getParam('authorId', '')),
-            'seriesId' => trim((string)$this->request->getParam('seriesId', '')),
-            'genreId' => trim((string)$this->request->getParam('genreId', '')),
-            'format' => trim((string)$this->request->getParam('format', '')),
-            'tag' => trim((string)$this->request->getParam('tag', '')),
-            'shelf' => trim((string)$this->request->getParam('shelf', '')),
-            'folder' => trim((string)$this->request->getParam('folder', '')),
-            'status' => $this->normalizeScalarFilter($this->request->getParam('status', '')),
-            'ocrQuality' => $this->request->getParam('ocrQuality', ''),
-            'ocrDispatch' => $this->request->getParam('ocrDispatch', ''),
-            'workflowStatus' => trim((string)$this->request->getParam('workflowStatus', '')),
-            'subject' => \OCA\Library\Service\SubjectTopics::label($this->request->getParam('subject', ''), multiline: true),
-            'subjectFilters' => $this->subjectFiltersFromRequest(),
-            'rules' => \OCA\Library\Service\CatalogueRules::normalize($this->request->getParam('rules', '')),
-            'presence' => \OCA\Library\Service\ValuePresence::normalize($this->request->getParam('presence', '')),
-            'classification' => trim((string)$this->request->getParam('classification', '')),
-            'manuallyEdited' => $this->request->getParam('manuallyEdited') === '1' ? '1' : '',
-            'scannerConflicts' => $this->normalizeReviewFilter('scannerConflicts', $this->request->getParam('scannerConflicts', '')),
-            'starred' => trim((string)$this->request->getParam('starred', '')),
-            'recentlyOpened' => trim((string)$this->request->getParam('recentlyOpened', '')),
-            'markedForDeletion' => $this->normalizeReviewFilter('markedForDeletion', $this->request->getParam('markedForDeletion', '')),
-            'needsMetadata' => $this->normalizeReviewFilter('needsMetadata', $this->request->getParam('needsMetadata', '')),
-            'coverReview' => $this->normalizeReviewFilter('coverReview', $this->request->getParam('coverReview', '')),
-            'noCreator' => $this->normalizeReviewFilter('noCreator', $this->request->getParam('noCreator', '')),
-            'noPublication' => $this->normalizeReviewFilter('noPublication', $this->request->getParam('noPublication', '')),
-            'noDate' => $this->normalizeReviewFilter('noDate', $this->request->getParam('noDate', '')),
-            'titleFromFilename' => $this->normalizeReviewFilter('titleFromFilename', $this->request->getParam('titleFromFilename', '')),
-            'noDescription' => $this->normalizeReviewFilter('noDescription', $this->request->getParam('noDescription', '')),
-            'unsupportedContainer' => $this->normalizeReviewFilter('unsupportedContainer', $this->request->getParam('unsupportedContainer', '')),
-            'weakMetadata' => $this->normalizeReviewFilter('weakMetadata', $this->request->getParam('weakMetadata', '')),
-            'unreviewedImports' => $this->normalizeReviewFilter('unreviewedImports', $this->request->getParam('unreviewedImports', '')),
-            'sort' => trim((string)$this->request->getParam('sort', '')),
-        ];
-    }
-
-    private function subjectFiltersFromRequest(): string {
-        $labels = \OCA\Library\Service\SubjectTopics::filters(['subjectFilters' => $this->request->getParam('subjectFilters', '')]);
-        return $labels === [] ? '' : json_encode($labels, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        return \OCA\Library\Http\CatalogueFilterRequest::fromRequest($this->request, $this->invalidReviewKeys);
     }
 
     private function buildHomeState(string $userId): array {
