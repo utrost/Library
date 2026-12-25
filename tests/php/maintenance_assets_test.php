@@ -9,6 +9,7 @@ namespace OCP {
 }
 namespace OCP\AppFramework { class Controller {} }
 namespace {
+    require __DIR__.'/../../lib/Service/FrontendAssets.php';
     require __DIR__.'/../../lib/Controller/PageController.php';
     require __DIR__.'/../../lib/Service/UiAssets.php';
     \OCA\Library\Service\UiAssets::maintenance();
@@ -18,7 +19,12 @@ namespace {
             throw new \RuntimeException('Maintenance page requests an absent frontend asset');
         }
     }
-    $template = file_get_contents(__DIR__.'/../../templates/main.php');
+    function p($value): void { echo htmlspecialchars((string)$value, ENT_QUOTES); }
+    $_ = ['language' => 'en', 'direction' => 'ltr'];
+    $l = new class { public function t($key) { return $key; } };
+    ob_start();
+    include __DIR__.'/../../templates/main.php';
+    $template = ob_get_clean();
     $version = (string)simplexml_load_file(__DIR__.'/../../appinfo/info.xml')->version;
     if (!str_contains($template, 'data-library-main-script="'.\OCA\Library\Controller\PageController::VUE_SCRIPT_ASSET.'"')
         || !str_contains($template, 'data-library-version="'.$version.'"')) {
