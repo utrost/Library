@@ -75,7 +75,7 @@ function toggleLegacyField(item,field,on) {
 }
 function outcome(entry) {
   if (entry.phase !== 'restored') return syncState(entry.phase)
-  return t('library', '{restored} restored · {failed} need attention', { restored: entry.counts?.restored || 0, failed: entry.counts?.restore_failed || 0 })
+  return t('library', '{restored} restored · {failed} to review', { restored: entry.counts?.restored || 0, failed: entry.counts?.restore_failed || 0 })
 }
 function open(id, attention=false){page.value=1;status.value=attention?'attention':'';destinations.value=[];act('show',{id})}
 function showAttention(){status.value='attention'; pageTo(1)}

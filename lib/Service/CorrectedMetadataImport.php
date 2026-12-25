@@ -101,6 +101,9 @@ trait CorrectedMetadataImport {
             return $row;
         } catch (\Throwable $e) {
             $this->db->rollBack();
+            if ($e instanceof \InvalidArgumentException) {
+                return ['status'=>'invalid', 'itemId'=>$id, 'validationError'=>$e->getMessage(), 'changedFields'=>[]];
+            }
             if (!$e instanceof \OutOfBoundsException && !$e instanceof \OCA\Library\Exception\MetadataConflictException) throw $e;
             return ['status'=>'stale', 'itemId'=>$id, 'cachedPath'=>(string)($entry['cachedPath'] ?? ''), 'changedFields'=>[]];
         }

@@ -535,6 +535,8 @@ class PageController extends Controller {
                 $this->request->getParam('subjectDirectory') === true,
             );
             return new JSONResponse($job, 200, ['Cache-Control' => 'private, no-store']);
+        } catch (\OCA\Library\Exception\MetadataConflictException) {
+            return new JSONResponse(['error' => 'metadata_changed'], 409);
         } catch (\OCA\Library\Exception\BatchLimitExceededException) {
             return new JSONResponse(['error' => 'batch_limit'], 400);
         } catch (\InvalidArgumentException|\DomainException $error) {

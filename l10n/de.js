@@ -3412,7 +3412,7 @@ OC.L10N.register(
         "The assignment changed. Review the current books before trying again.": "Die Zuordnung hat sich geändert. Prüfen Sie die aktuellen Bücher vor einem neuen Versuch.",
         "The worker is busy. Try again shortly.": "Die Hintergrundverarbeitung ist beschäftigt. Versuchen Sie es in Kürze erneut.",
         "This operation is no longer available. Refresh the history.": "Dieser Vorgang ist nicht mehr verfügbar. Aktualisieren Sie den Verlauf.",
-        "{restored} restored · {failed} need attention": "Wiederhergestellt: {restored} · Zu prüfen: {failed}"
+        "{restored} restored · {failed} to review": "Wiederhergestellt: {restored} · Zu prüfen: {failed}"
     },
     "nplurals=2; plural=(n != 1);"
 );

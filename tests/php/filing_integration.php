@@ -442,8 +442,16 @@ $merge = $assignments->preview($uid,$janeId,$targetId,[]);
 $operation = $assignments->apply($uid,$janeId,$targetId,[],$merge['token']);
 $afterMerge = advance($jobs->authorChangePreview($uid,[],[],$operation['id']));
 check(!in_array($authorIds['Existing.pdf'],array_column($afterMerge['rows'],'id'),true) && count($afterMerge['rows']) === count($selection['ids']),'merge refile included target-only assignments');
-step($afterMerge,'cancel');
+$ready = array_filter($afterMerge['rows'], static fn($row) => $row['status'] === 'ready');
+check(count($ready) > 0, 'Expected at least one approved author move');
+$queuedMove = step($afterMerge,'confirm');
 $assignments->undo($uid,$operation['id']);
+$finished = advance($queuedMove);
+$finishedRows = array_column($finished['rows'], null, 'id');
+foreach ($ready as $row) {
+    check($finishedRows[$row['id']]['error'] === 'assignment_changed', 'Worker must reject an undone author assignment');
+    check($items->findItem($uid,$row['id'])['cachedPath'] === $row['source'], 'Stale author move changed the file path');
+}
 $directory->update($uid,$janeId,(int)$directory->profile($uid,$janeId)['revision'],['display_name'=>$jane['display_name'],'sort_name'=>$jane['sort_name']]);
 echo "author_change_refile=initial,filename_only,multiple_shelves,explicit_queue,already,merge_snapshot\n";
 
