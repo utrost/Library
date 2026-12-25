@@ -18,6 +18,56 @@ function advance(...args: string[]) {
     'php', '/tmp/library-subject-discovery.php', ...args], { encoding: 'utf8', timeout: 120_000 })
 }
 
+for (const width of [1280, 390]) test('focused subject publications at ' + width + ' px', { tag: '@dedicated-fixture' }, async ({ page }) => {
+  const { owner, reader, grant } = JSON.parse(advance('focused-topic'))
+  await page.setViewportSize({ width, height: 844 })
+  await login(page, owner, 'Disposable-topic-browser-2026')
+  await page.goto('/apps/library/?subjects=1&shelf=Topic+shelf')
+  const directory = page.locator('.library-subject-directory')
+  await directory.getByRole('button', { name: 'Browse topic Cameras', exact: true }).press('Enter')
+  const preview = directory.locator('.subject-publications')
+  await expect(preview.getByRole('heading', { level: 1, name: 'Cameras' })).toBeVisible()
+  await expect(preview.getByRole('status').first()).toHaveText('3 publications')
+  const books = preview.locator('.library-collection-book')
+  await expect(books).toHaveCount(3)
+  for (const title of ['Crossover', 'Orbit', 'Private']) {
+    const row = books.filter({ has: page.locator('.author-book-title', { hasText: title }) })
+    await expect(row.getByText('Writer of ' + title, { exact: true })).toBeVisible()
+    await expect(row.locator('.author-book-title')).toHaveAttribute('href', /details=\d+/)
+  }
+  expect(await preview.evaluate(el => el.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  await preview.getByRole('link', { name: 'Show publications' }).click()
+  await expect(page).toHaveURL(url => url.searchParams.get('subject') === 'Cameras' && url.searchParams.get('shelf') === 'Topic shelf')
+  await expect(page.locator('.library-cover-card')).toHaveCount(3)
+  await page.goBack()
+  await preview.getByRole('button', { name: 'All subjects' }).click()
+  await expect(directory.getByRole('heading', { level: 1 })).toHaveText('Subjects')
+
+  const token = await page.locator('#library-vue-root').getAttribute('data-request-token')
+  for (const child of ['Hard science fiction', 'Science fiction romance']) {
+    expect((await page.request.post('/apps/library/catalogue/subjects/relationship', {
+      headers: { requesttoken: token! }, data: { child, parent: 'Fiction' },
+    })).ok()).toBe(true)
+  }
+  await page.goto('/apps/library/?subjects=1&topic=Fiction')
+  await expect(preview.getByRole('status').first()).toHaveText('2 publications')
+  await expect(books.locator('.author-book-title')).toHaveText(['Crossover', 'Orbit'])
+  await page.goto('/apps/library/?subjects=1&topic=Cameras&shelf=Another+shelf')
+  await expect(preview.getByRole('status').first()).toHaveText('0 publications')
+  await expect(preview.getByText('No matching publications.')).toBeVisible()
+
+  const recipient = await page.context().browser()!.newPage({ viewport: { width, height: 844 } })
+  try {
+    await login(recipient, reader, 'Disposable-topic-browser-2026')
+    await recipient.goto('/apps/library/?subjects=1&topic=Cameras&share=' + grant)
+    const shared = recipient.locator('.subject-publications')
+    await expect(shared.getByRole('status').first()).toHaveText('2 publications')
+    await expect(shared.locator('.author-book-title')).toHaveText(['Crossover', 'Orbit'])
+    await shared.locator('.author-book-title').first().click()
+    await expect(recipient).toHaveURL(url => url.searchParams.get('grant') === String(grant) && url.searchParams.has('details'))
+  } finally { await recipient.close() }
+})
+
 for (const mobile of [false, true]) test('follow a scoped subject branch from a book' + (mobile ? ' @mobile' : ''), { tag: '@dedicated-fixture' }, async ({ page, browser }) => {
   const { owner, reader, grant, book } = JSON.parse(advance('tree-ui'))
   await login(page, owner, 'Disposable-topic-browser-2026')
@@ -679,9 +729,9 @@ for (const mobile of [false, true]) test('browse a topic path and review an offl
   await expect(page).toHaveURL(url => url.searchParams.has('topicId'))
   await directory.getByRole('button', { name: 'Expand ' + leaf }).press('Enter')
   await expect(directory.getByRole('navigation', { name: 'Subject path' })).toContainText(parent)
-  await expect(directory.locator('.subject-branch').getByRole('link', {name:'Show publications',exact:true})).toHaveAttribute('href',/subject=/)
+  await expect(directory.locator('.subject-publications').getByRole('link', {name:'Show publications',exact:true})).toHaveAttribute('href',/subject=/)
   await page.goBack()
-  await expect(directory.locator('.subject-branch h2')).toHaveText(parent)
+  await expect(directory.getByRole('heading', { level: 1 })).toHaveText(parent)
   await draft.getByRole('button', {name:'Undo'}).press('Enter')
   await expect(draft.getByRole('button', {name:'Approve',exact:true})).toBeEnabled()
 })
