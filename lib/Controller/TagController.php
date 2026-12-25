@@ -81,7 +81,7 @@ final class TagController extends Controller {
             }
         }
 
-        $query = array_filter($filters, static fn (string $value): bool => $value !== '');
+        $query = \OCA\Library\Http\CatalogueFilterRequest::returnParameters($filters);
         $query['batchTagResult'] = '1';
         $query['batchRequested'] = (string)($result['requestedItems'] ?? 0);
         $query['batchAdded'] = (string)($result['addedItems'] ?? 0);
@@ -123,7 +123,7 @@ final class TagController extends Controller {
             }
         }
 
-        $query = array_filter($filters, static fn (string $value): bool => $value !== '');
+        $query = \OCA\Library\Http\CatalogueFilterRequest::returnParameters($filters);
         $query['batchTagRemoveResult'] = '1';
         $query['batchTagRemoveRequested'] = (string)($result['requestedItems'] ?? 0);
         $query['batchTagRemoveRemoved'] = (string)($result['removedItems'] ?? 0);
@@ -144,29 +144,17 @@ final class TagController extends Controller {
     }
 
     private function catalogueFiltersFromRequest(): array {
-        $filters = ['rules' => \OCA\Library\Service\CatalogueRules::normalize($this->request->getParam('rules', '')), 'presence' => \OCA\Library\Service\ValuePresence::normalize($this->request->getParam('presence', ''))];
-        foreach (['q', 'type', 'publication', 'year', 'creator', 'format', 'tag', 'shelf', 'folder', 'status', 'workflowStatus', 'subject', 'subjectFilters', 'classification', 'scannerConflicts', 'starred', 'recentlyOpened', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'sort'] as $key) {
-            $filters[$key] = trim((string)$this->request->getParam($key, ''));
-        }
-        $statistic = $this->request->getParam('statistic', '');
-        if ($statistic !== '') {
-            $filters['statistic'] = \OCA\Library\Service\LibraryStatisticsFilter::requestValue($statistic);
-            $filters['genreId'] = trim((string)$this->request->getParam('genreId', ''));
-        }
-        if ($filters['sort'] === '') {
-            $filters['sort'] = 'title';
-        }
-        return $filters;
+        return \OCA\Library\Http\CatalogueFilterRequest::fromRequest($this->request);
     }
 
     private function batchLimitRedirect(array $filters): RedirectResponse {
-        $query = array_filter($filters, static fn (string $value): bool => $value !== '');
+        $query = \OCA\Library\Http\CatalogueFilterRequest::returnParameters($filters);
         $query['batchLimitError'] = '1';
         return new RedirectResponse($this->urlGenerator->linkToRoute('library.page.index') . '?' . http_build_query($query));
     }
 
     private function batchSelectionRedirect(array $filters): RedirectResponse {
-        $query = array_filter($filters, static fn (string $value): bool => $value !== '');
+        $query = \OCA\Library\Http\CatalogueFilterRequest::returnParameters($filters);
         $query['batchSelectionError'] = '1';
         return new RedirectResponse($this->urlGenerator->linkToRoute('library.page.index') . '?' . http_build_query($query));
     }

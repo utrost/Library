@@ -75,7 +75,10 @@ $newPdf = $pdf . "\n% revised PDF bytes\n";
 diskWrite($disk . '/changed.pdf', $newPdf, $time + 60);
 diskWrite($disk . '/changed.opf', diskOpf('New candidate from disk'), $time + 60);
 diskWrite($disk . '/added.pdf', $pdf, $time + 60);
-unlink($disk . '/removed/vanished.pdf');
+// Keep the original inode outside the mount until this file is restored.
+// A newly created copy can have a different identity even with identical bytes.
+$parked = $disk . '-parked.pdf';
+rename($disk . '/removed/vanished.pdf', $parked);
 rmdir($disk . '/removed');
 checkDisk($journal->snapshot($uid) === [], 'Disk changes bypass Nextcloud node events');
 $updated = $run();
@@ -102,7 +105,9 @@ try {
     rename($disk . '-offline', $disk);
 }
 mkdir($disk . '/removed');
-diskWrite($disk . '/removed/vanished.pdf', $pdf, $time + 80);
+rename($parked, $disk . '/removed/vanished.pdf');
+touch($disk . '/removed/vanished.pdf', $time + 80);
+clearstatcache();
 $restored = $run();
 $restoredBook = $find('removed/vanished.pdf');
 checkDisk($restored['errorCount'] === 0 && (int)$restoredBook['id'] === $removedId && $restoredBook['scan_status'] === 'indexed', 'Restored source reactivates the original Library record');

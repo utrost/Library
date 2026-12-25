@@ -9,9 +9,32 @@ async function authorRequest(page: Page, path: string, body?: object) {
       headers: { Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json', requesttoken: token } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
     })
-    if (!response.ok) throw new Error(`Author fixture request returned ${response.status()}`)
+    if (!response.ok) throw new Error(`${body ? "POST" : "GET"} authors${path} returned ${response.status}`)
     return response.json()
   }, { path, body })
+}
+
+async function withAuthorCleanup(page: Page, testInfo: TestInfo, created: number[], journey: () => Promise<void>) {
+  let journeyFailed = false
+  try {
+    await journey()
+  } catch (error) {
+    journeyFailed = true
+    throw error
+  } finally {
+    const cleanupErrors: string[] = []
+    // Only records made by this test are removed; book assignments were never submitted.
+    for (const id of created.reverse()) {
+      try {
+        const profile = await authorRequest(page, `/${id}`)
+        await authorRequest(page, `/${id}/remove-unused`, { revision: Number(profile.author.revision) })
+      } catch (error) { cleanupErrors.push(String(error)) }
+    }
+    if (cleanupErrors.length) {
+      await testInfo.attach('author fixture cleanup', { body: cleanupErrors.join('\n'), contentType: 'text/plain' })
+      if (!journeyFailed) throw new Error(cleanupErrors.join('\n'))
+    }
+  }
 }
 
 async function destinationJourney(page: Page, testInfo: TestInfo) {
@@ -34,7 +57,7 @@ async function destinationJourney(page: Page, testInfo: TestInfo) {
     if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/assign')) assigns++
     if (new URL(request.url()).pathname.endsWith('/api/authors') && new URL(request.url()).searchParams.has('search')) searches++
   })
-  try {
+  await withAuthorCleanup(page, testInfo, created, async () => {
     const existing = await authorRequest(page, '', { name: existingName }); created.push(existing.id)
     await panel.getByRole('button', { name: 'Merge or reassign', exact: true }).click()
     const destination = panel.getByRole('combobox', { name: 'Destination author' })
@@ -72,13 +95,7 @@ async function destinationJourney(page: Page, testInfo: TestInfo) {
     expect(after.canonicalAuthors).toEqual(before.canonicalAuthors)
     expect(after.metadataRevision).toBe(before.metadataRevision)
     failures.assertNone()
-  } finally {
-    // Only records made by this test are removed; book assignments were never submitted.
-    for (const id of created.reverse()) {
-      const profile = await authorRequest(page, `/${id}`)
-      await authorRequest(page, `/${id}/remove-unused`, { revision: Number(profile.author.revision) })
-    }
-  }
+  })
 }
 
 test('destination author typeahead selects or creates before explicit Apply @authors @smoke', async ({ page }, testInfo) => {
@@ -86,4 +103,18 @@ test('destination author typeahead selects or creates before explicit Apply @aut
 })
 test('destination author search and creation fit mobile @authors @mobile', async ({ page }, testInfo) => {
   await destinationJourney(page, testInfo)
+})
+
+test('author fixture retains a failed request and reports cleanup separately', async ({ page }, testInfo) => {
+  await page.route('http://fixture.test/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/') return route.fulfill({ contentType: 'text/html', body: '<main id="library-vue-root"></main>' })
+    return route.fulfill({ status: path.endsWith('/42') ? 503 : 409, body: '{}' })
+  })
+  await page.goto('http://fixture.test/')
+  await expect(withAuthorCleanup(page, testInfo, [42], async () => {
+    await authorRequest(page, '', { name: 'fixture' })
+  })).rejects.toThrow('POST authors returned 409')
+  const attachment = testInfo.attachments.find(entry => entry.name === 'author fixture cleanup')
+  expect(attachment?.body?.toString()).toContain('GET authors/42 returned 503')
 })

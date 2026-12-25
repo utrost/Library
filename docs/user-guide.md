@@ -501,6 +501,8 @@ Each user configures their own Library roots. There is no polished global root p
 
 ### Running and monitoring scans
 
+The completion summary counts new books, files moved or reconnected, files missing from the shelf, books with metadata errors, and unsupported archives. Open **Job details** to see how many files the worker indexed, how often it extracted metadata, and how many files it skipped because their fingerprints still matched. Queue time measures the wait for a worker. Worker time measures the scan after it starts. Older jobs show **Not recorded** for unavailable measurements.
+
 1. Ask the user to open **Library settings** and click **Scan enabled shelves** or **Scan this shelf**.
 2. Ensure background jobs are actually running on the server.
 3. Watch scan progress/history in the settings page.

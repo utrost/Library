@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../lib/Service/AuthorNames.php';
 require_once __DIR__.'/../../lib/Presentation/PublicationDate.php';
 require_once __DIR__.'/../../lib/Metadata/ScannerMetadataFields.php';
+require_once __DIR__ . '/../../lib/Service/CorrectedMetadataImport.php';
 require __DIR__ . '/../../lib/Service/ItemService.php';
 $service=(new ReflectionClass(\OCA\Library\Service\ItemService::class))->newInstanceWithoutConstructor();
 function check(bool $value,string $message): void { if(!$value)throw new RuntimeException($message); }

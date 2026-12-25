@@ -52,7 +52,7 @@ def test_shelves_preserves_request_filters_without_becoming_a_catalogue_surface(
     assert "'items' => []" in shelves_state
     assert "'catalogueEndpointUrl'" not in shelves_state
 
-    filters = controller.split("private function catalogueFiltersFromRequest", 1)[1].split("private function buildHomeState", 1)[0]
+    filters = (ROOT / "lib/Http/CatalogueFilterRequest.php").read_text()
     for request_filter in ["type", "view", "sort", "scannerConflicts", "needsMetadata", "coverReview"]:
         assert f"getParam('{request_filter}'" in filters
 
@@ -150,7 +150,6 @@ def test_shelf_tree_node_localizes_all_new_controls_and_statuses():
 
 
 def test_folder_filter_is_parsed_preserved_and_segment_safe():
-    page = read("lib/Controller/PageController.php")
     service = read("lib/Service/CatalogueQueryService.php")
     item = read("lib/Controller/ItemController.php")
     tag = read("lib/Controller/TagController.php")
@@ -159,9 +158,10 @@ def test_folder_filter_is_parsed_preserved_and_segment_safe():
 
     filters = service.split("private function applyCatalogueFilters", 1)[1].split("private function applySmartCollectionFilters", 1)[0]
     folder_subquery = service.split("private function folderFileIdSubquery", 1)[1].split("private function applyCatalogueFilters", 1)[0]
-    assert "getParam('folder'" in page
-    for source in (item, tag, cover, saved):
-        assert "'folder'" in source
+    assert "getParam('folder'" in (ROOT / "lib/Http/CatalogueFilterRequest.php").read_text()
+    for source in (item, tag, cover):
+        assert "CatalogueFilterRequest::fromRequest" in source
+    assert "'folder'" in saved
     assert "$filters['folder']" in filters
     assert "rtrim" in filters
     assert "$this->folderFileIdSubquery($qb, $userId, $folder)" in filters

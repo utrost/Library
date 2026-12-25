@@ -5,7 +5,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_subjects_classifications_have_schema_and_publication_field_model():
     migrations = "\n".join(path.read_text() for path in (ROOT / "lib" / "Migration").glob("Version*.php"))
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text() + (ROOT / "lib/Service/CorrectedMetadataImport.php").read_text()
     controller = (ROOT / "lib" / "Controller" / "ItemController.php").read_text()
 
     schema = (ROOT / "appinfo" / "database.xml").read_text()
@@ -41,11 +41,11 @@ def test_subjects_classifications_are_visible_editable_filterable_and_not_genres
     vue = (ROOT / "src" / "App.vue").read_text()
     packaged_css = (ROOT / "css" / "style.css").read_text()
 
-    assert "'subject' => \\OCA\\Library\\Service\\SubjectTopics::label($this->request->getParam('subject', ''), multiline: true)" in page
-    assert "getParam('genre'" not in page
-    assert "'classification' => trim((string)$this->request->getParam('classification', ''))" in page
+    assert "'subject' => \\OCA\\Library\\Service\\SubjectTopics::label($request->getParam('subject', ''), multiline: true)" in (ROOT / "lib/Http/CatalogueFilterRequest.php").read_text()
+    assert "getParam('genre'" not in (ROOT / "lib/Http/CatalogueFilterRequest.php").read_text()
+    assert "'classification' => trim((string)$request->getParam('classification', ''))" in (ROOT / "lib/Http/CatalogueFilterRequest.php").read_text()
     assert "'subjects'" in page
-    assert "'subjectFilters' => $this->subjectFiltersFromRequest()" in page
+    assert "'subjectFilters' => self::subjectFiltersFromRequest($request)" in (ROOT / 'lib/Http/CatalogueFilterRequest.php').read_text()
     assert "$surface = 'subjects'" in page
     assert "classifications" in page
     assert "i.subjects_json" in service
@@ -76,7 +76,7 @@ def test_subjects_classifications_are_visible_editable_filterable_and_not_genres
 
 
 def test_subjects_classifications_roundtrip_through_import_export_and_filter_facets():
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text() + (ROOT / "lib/Service/CorrectedMetadataImport.php").read_text()
     package = (ROOT / "package.json").read_text()
     smoke = (ROOT / "scripts" / "smoke-subjects-classifications.mjs").read_text()
 

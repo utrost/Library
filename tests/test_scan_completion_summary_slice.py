@@ -21,7 +21,7 @@ def test_scan_jobs_persist_metadata_error_counter_separately_from_root_failures(
 
 
 def test_settings_scan_summary_survives_reload_with_completion_or_failure_notice():
-    template = read("templates/settings-personal.php")
+    template = read("templates/settings-personal.php") + (ROOT / "templates/scan-result.php").read_text()
     scan_js = read("js/scan-progress-worker.js")
     smoke = read("scripts/smoke-vue-page.mjs")
 
@@ -36,7 +36,7 @@ def test_settings_scan_summary_survives_reload_with_completion_or_failure_notice
 
 
 def test_historical_counts_are_separate_from_current_catalogue_actions():
-    template = read("templates/settings-personal.php")
+    template = read("templates/settings-personal.php") + (ROOT / "templates/scan-result.php").read_text()
     personal = read("lib/Settings/Personal.php")
 
     assert "scanAddedFilesUrl" in personal
@@ -49,7 +49,7 @@ def test_historical_counts_are_separate_from_current_catalogue_actions():
     assert "library-scan-change-card-link" not in template
     assert "scan-result.php" in template
     assert "Not recorded" in read("templates/scan-result.php")
-    assert "data-library-scan-metadata-errors" in template
+    assert "metadataErrors" in template
     assert "latestScanJob['metadataErrors']" in template
     assert "Export metadata-error TSV" in template
 

@@ -39,18 +39,17 @@ def test_vue_catalogue_renders_weak_metadata_dashboard_with_stable_filter_links(
 
 
 def test_catalogue_accepts_weak_metadata_dashboard_filter_parameters_everywhere():
-    page = (ROOT / "lib" / "Controller" / "PageController.php").read_text()
     service = (ROOT / "lib" / "Service" / "CatalogueQueryService.php").read_text()
     cover = (ROOT / "lib" / "Controller" / "CoverController.php").read_text()
     item = (ROOT / "lib" / "Controller" / "ItemController.php").read_text()
     tag = (ROOT / "lib" / "Controller" / "TagController.php").read_text()
 
     for param in ["noDate", "titleFromFilename", "noDescription", "unsupportedContainer"]:
-        assert f"'{param}' => $this->normalizeReviewFilter('{param}', $this->request->getParam('{param}', ''))" in page
+        assert f"'{param}' => ReviewQueryPolicy::normalizeReviewValue('{param}', $request->getParam('{param}', ''), $invalidReviewKeys)" in (ROOT / "lib/Http/CatalogueFilterRequest.php").read_text()
         assert param in service
-        assert param in cover
-        assert param in item
-        assert param in tag
+        assert "CatalogueFilterRequest::fromRequest" in cover
+        assert "CatalogueFilterRequest::fromRequest" in item
+        assert "CatalogueFilterRequest::fromRequest" in tag
 
     assert "'missing-date' => ['noDate' => '1']" in service
     assert "'title-from-filename' => ['titleFromFilename' => '1']" in service

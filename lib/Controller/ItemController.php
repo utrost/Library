@@ -374,7 +374,7 @@ final class ItemController extends Controller {
             }
         }
 
-        $query = array_filter($filters, static fn (string $value): bool => $value !== '');
+        $query = \OCA\Library\Http\CatalogueFilterRequest::returnParameters($filters);
         $query['batchMetadataResetResult'] = '1';
         $query['batchMetadataRequested'] = (string)($result['requestedItems'] ?? 0);
         $query['batchMetadataReset'] = (string)($result['resetItems'] ?? 0);
@@ -426,10 +426,10 @@ final class ItemController extends Controller {
             'language' => $language,
             'direction' => $this->l10nFactory?->getLanguageDirection($language) ?? 'ltr',
             'result' => $result,
-            'filters' => array_filter($filters, static fn (string $value): bool => $value !== ''),
+            'filters' => \OCA\Library\Http\CatalogueFilterRequest::returnParameters($filters),
             'itemIds' => $itemIds,
             'applyUrl' => $this->urlGenerator->linkToRoute('library.item.batchapplymetadataedit'),
-            'backUrl' => $this->urlGenerator->linkToRoute('library.page.index') . '?' . http_build_query(array_filter($filters, static fn (string $value): bool => $value !== '')),
+            'backUrl' => $this->urlGenerator->linkToRoute('library.page.index') . '?' . http_build_query(\OCA\Library\Http\CatalogueFilterRequest::returnParameters($filters)),
         ]);
     }
 
@@ -468,7 +468,7 @@ final class ItemController extends Controller {
             }
         }
 
-        $query = array_filter($filters, static fn (string $value): bool => $value !== '');
+        $query = \OCA\Library\Http\CatalogueFilterRequest::returnParameters($filters);
         $query['batchMetadataApplyResult'] = '1';
         $query['batchMetadataRequested'] = (string)($result['requestedItems'] ?? 0);
         $query['batchMetadataApplied'] = (string)($result['appliedItems'] ?? 0);
@@ -479,29 +479,17 @@ final class ItemController extends Controller {
     }
 
     private function catalogueFiltersFromRequest(): array {
-        $filters = ['rules' => \OCA\Library\Service\CatalogueRules::normalize($this->request->getParam('rules', '')), 'presence' => \OCA\Library\Service\ValuePresence::normalize($this->request->getParam('presence', ''))];
-        foreach (['q', 'searchScope', 'type', 'publication', 'year', 'creator', 'format', 'tag', 'shelf', 'folder', 'status', 'workflowStatus', 'subject', 'subjectFilters', 'classification', 'scannerConflicts', 'starred', 'recentlyOpened', 'markedForDeletion', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'sort'] as $key) {
-            $filters[$key] = trim((string)$this->request->getParam($key, ''));
-        }
-        $statistic = $this->request->getParam('statistic', '');
-        if ($statistic !== '') {
-            $filters['statistic'] = \OCA\Library\Service\LibraryStatisticsFilter::requestValue($statistic);
-            $filters['genreId'] = trim((string)$this->request->getParam('genreId', ''));
-        }
-        if ($filters['sort'] === '') {
-            $filters['sort'] = 'title';
-        }
-        return $filters;
+        return \OCA\Library\Http\CatalogueFilterRequest::fromRequest($this->request);
     }
 
     private function batchLimitRedirect(array $filters): RedirectResponse {
-        $query = array_filter($filters, static fn (string $value): bool => $value !== '');
+        $query = \OCA\Library\Http\CatalogueFilterRequest::returnParameters($filters);
         $query['batchLimitError'] = '1';
         return new RedirectResponse($this->urlGenerator->linkToRoute('library.page.index') . '?' . http_build_query($query));
     }
 
     private function batchSelectionRedirect(array $filters): RedirectResponse {
-        $query = array_filter($filters, static fn (string $value): bool => $value !== '');
+        $query = \OCA\Library\Http\CatalogueFilterRequest::returnParameters($filters);
         $query['batchSelectionError'] = '1';
         return new RedirectResponse($this->urlGenerator->linkToRoute('library.page.index') . '?' . http_build_query($query));
     }

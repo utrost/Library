@@ -41,7 +41,7 @@ def test_tag_service_exposes_visible_assignable_tag_suggestions_for_details():
 def test_metadata_import_apply_route_controller_service_and_settings_form_are_wired():
     routes = (ROOT / "appinfo" / "routes.php").read_text()
     controller = (ROOT / "lib" / "Controller" / "ImportController.php").read_text()
-    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
+    service = (ROOT / "lib" / "Service" / "ItemService.php").read_text() + (ROOT / "lib/Service/CorrectedMetadataImport.php").read_text()
     settings = (ROOT / "lib" / "Settings" / "Personal.php").read_text()
     template = (ROOT / "templates" / "settings-personal.php").read_text()
 

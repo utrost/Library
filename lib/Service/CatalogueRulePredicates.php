@@ -69,7 +69,7 @@ trait CatalogueRulePredicates {
             }
             return "CASE WHEN ($presence) THEN 1 ELSE 0 END = " . ($op === 'present' ? '1' : '0');
         }
-        if ($op === 'topic') return (string)$this->subjectMembership($qb, $owner, $this->subjectSources($owner, $values[0]));
+        if ($op === 'topic') return (string)$this->subjects->subjectMembership($qb, $owner, $this->subjectSources($owner, $values[0]));
         if ($op === 'within') return 'f.id IN (' . $this->folderFileIdSubquery($qb, $owner, $values[0]) . ')';
         if ($op === 'identity' && $field === 'genreId') {
             return $this->legacyRuleMembership($qb, $owner, $field, $values[0]);
@@ -110,7 +110,7 @@ trait CatalogueRulePredicates {
                     $sources[mb_strtolower($source)] = true;
                 }
             }
-            $predicate = $this->subjectMembership($qb, $owner, array_keys($sources));
+            $predicate = $this->subjects->subjectMembership($qb, $owner, array_keys($sources));
             return $op === 'none' ? "NOT ($predicate)" : (string)$predicate;
         }
         // Negate the whole book's match, including all linked names. A blank field has no matching text.
@@ -166,7 +166,7 @@ trait CatalogueRulePredicates {
         if (in_array($field, ['subject','creator','classification'], true)) {
             if ($field === 'subject' && in_array($op, ['exact','any','all','none'], true)) {
                 $sources = $this->valueMappings?->sourcesForSelection($owner, 'subject', $value) ?? [$value];
-                return (string)$this->subjectMembership($qb, $owner, array_map('mb_strtolower',$sources));
+                return (string)$this->subjects->subjectMembership($qb, $owner, array_map('mb_strtolower',$sources));
             }
             $match = $this->ruleText($qb,'v.normalized_value',$op,$value);
             $user = $qb->createNamedParameter($owner);
