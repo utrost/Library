@@ -1,5 +1,6 @@
 {
     "translations": {
+        "Worker time in seconds": "Verarbeitungszeit in Sekunden",
         "Check the filter values.": "Prüfen Sie die Filterwerte.",
         "Could not update the catalogue. Try again.": "Der Katalog konnte nicht aktualisiert werden. Bitte erneut versuchen.",
         "Could not load this review queue. Try again.": "Diese Prüfliste konnte nicht geladen werden. Versuchen Sie es erneut.",

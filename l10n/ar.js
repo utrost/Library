@@ -1,6 +1,7 @@
 OC.L10N.register(
     "library",
     {
+        "Worker time in seconds": "مدة عمل المعالج بالثواني",
         "Metadata extractions": "عمليات استخراج البيانات الوصفية",
         "Files skipped after fingerprint check": "ملفات تم تخطيها بعد التحقق من البصمة",
         "Could not prepare file comparison.": "تعذّر إعداد مقارنة الملفات.",
