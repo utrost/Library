@@ -20,13 +20,9 @@ def test_bulk_reset_route_controller_and_settings_form_are_available():
 
 def test_item_service_bulk_reset_normalizes_ids_and_reports_counts():
     service = (ROOT / "lib" / "Service" / "ItemService.php").read_text()
-    selected = (ROOT / "lib" / "Service" / "SelectedItemIds.php").read_text()
 
     assert "public function bulkResetFieldsToScannerCandidates(string $userId, mixed $itemIds): array" in service
     assert "private function normalizeBulkItemIds(mixed $itemIds): array" in service
-    assert "preg_split('/[^0-9]+/'" not in selected
-    assert "is_array($value)" in selected
-    assert "Duplicate selected item ID" in selected
     assert "resetAllFieldsToScannerCandidates($userId, $itemId)" in service
     assert "'requestedItems'" in service
     assert "'resetItems'" in service

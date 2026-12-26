@@ -57,6 +57,8 @@ jobs:
       - name: Run local supply-chain security gates
         run: bash scripts/security-gates.sh
 
+      - name: Check local documentation links
+        run: python3 scripts/check-markdown-links.py
       - name: Run Python contracts
         run: python -m pytest -q
 

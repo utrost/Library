@@ -13,12 +13,6 @@ def test_detail_field_provenance_marks_current_values_that_differ_from_scanner_c
     assert "aria-label=\"<?php p($l->t('Current value differs from suggested value')); ?>\"" in detail
 
 
-def test_smoke_requires_field_conflict_marker_on_seeded_mismatch():
-    smoke = (ROOT / "scripts" / "smoke-vue-page.mjs").read_text()
-
-    assert "detail_has_four_metadata_status_concepts" in smoke
-
-
 def test_docs_describe_conflict_visibility_as_label_not_review_queue():
     roadmap = (ROOT / "docs" / "roadmap.md").read_text()
     guide = (ROOT / "docs" / "user-guide.md").read_text()

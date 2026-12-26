@@ -32,6 +32,10 @@ namespace OCA\Library\Instrumentation { class MonotonicClock {} }
 namespace OCA\Library\Service {
     class ItemService {
         public array $calls = [];
+        public function itemIdsForCatalogueFilters(string $user, array $filters, int $limit = 5000): array {
+            $this->calls[] = ['filtered', $user, $filters];
+            return [11, 12, 13];
+        }
         public function bulkResetFieldsToScannerCandidates(string $user, array $ids): array { return $this->record('reset', $user, $ids); }
         public function previewBatchMetadataEdit(string $user, array $ids, string $field, string $value): array { return $this->record('preview', $user, $ids); }
         public function applyBatchMetadataEdit(string $user, array $ids, string $field, string $value): array { return $this->record('apply', $user, $ids); }
@@ -166,11 +170,13 @@ namespace {
         return;
     }
     $invalidInputs = [null, [], '11,12', '11', [11, 'bad'], [0], [-1], ['01'], [11, 11]];
+    $invalidSelections = array_map(static fn($invalid) => ['itemIds' => $invalid], $invalidInputs);
+    $invalidSelections[] = []; // Omitted on a selected-only endpoint.
     foreach ($operations as [$kind, $method, $extra]) {
-        foreach ($invalidInputs as $invalid) {
+        foreach ($invalidSelections as $selection) {
             $item = new \OCA\Library\Service\ItemService(); $tag = new \OCA\Library\Service\FileTagService(); $file = new \OCA\Library\Service\FileIndexService();
             $class = $kind === 'item' ? \OCA\Library\Controller\ItemController::class : ($kind === 'tag' ? \OCA\Library\Controller\TagController::class : \OCA\Library\Controller\CoverController::class);
-            $controller = makeController($class, $context + $extra + ['itemIds' => $invalid], $item, $tag, $file);
+            $controller = makeController($class, $context + $extra + $selection, $item, $tag, $file);
             $response = $controller->$method();
             checkBatch($item->calls === [] && $tag->calls === [] && $file->calls === [], "$method must not call a service for invalid selected IDs");
             checkReturnContext($response, $context);
@@ -188,6 +194,8 @@ namespace {
         checkBatch($isLimit, "$method must explicitly reject oversized selected IDs");
     }
 
+    $expectedCalls = ['batchresetfilteredfields'=>'reset', 'batchpreviewmetadataedit'=>'preview',
+        'batchapplymetadataedit'=>'apply', 'batchassign'=>'tag-add', 'batchremove'=>'tag-remove', 'batchrefresh'=>'cover'];
     foreach ($operations as [$kind, $method, $extra]) {
         $item = new \OCA\Library\Service\ItemService(); $tag = new \OCA\Library\Service\FileTagService(); $file = new \OCA\Library\Service\FileIndexService();
         $class = $kind === 'item' ? \OCA\Library\Controller\ItemController::class : ($kind === 'tag' ? \OCA\Library\Controller\TagController::class : \OCA\Library\Controller\CoverController::class);
@@ -195,7 +203,7 @@ namespace {
         checkReturnContext($response, $context);
         $calls = array_merge($item->calls, $tag->calls, $file->calls);
         checkBatch(count($calls) === 1, "$method must perform exactly one selected operation");
-        checkBatch($calls[0][3] === [11, 12], "$method must affect owned selected A/B, not visible owned C or unauthorized item 14");
+        checkBatch($calls[0] === [$expectedCalls[$method], 'example-user', [11, 12, 14], [11, 12]], "$method must affect owned selected A/B, not visible owned C or unauthorized item 14");
     }
     echo "catalogue batch controller boundary tests passed\n";
 }

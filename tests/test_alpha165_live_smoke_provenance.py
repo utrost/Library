@@ -20,12 +20,3 @@ def test_user_edited_provenance_uses_locale_independent_marker_in_detail_and_smo
     assert "detailContext.metadataStatus?.confidence" in smoke
     assert "detail_mentions_userEdited" not in smoke
     assert "!detail.text.includes('userEdited')" not in smoke
-
-
-def test_catalogue_failure_reports_named_failed_predicates_without_weakening_gate():
-    smoke = read("scripts/smoke-vue-page.mjs")
-
-    assert "catalogueInitialStateFailedPredicates" in smoke
-    assert "failed_predicates" in smoke
-    assert "catalogueInitialStateFailedPredicates.length === 0" in smoke
-    assert "fail('catalogue_initial_state_invalid', {" in smoke

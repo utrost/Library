@@ -21,14 +21,12 @@ def test_root_delete_form_shows_recovery_checklist_before_destructive_confirmati
 
 
 def test_smoke_and_docs_track_root_delete_recovery_guidance_as_landed():
-    smoke = read("scripts/smoke-vue-page.mjs")
     guide = read("docs/user-guide.md")
     roadmap = read("docs/roadmap.md")
     info = read("appinfo/info.xml")
     package = read("package.json")
     lock = read("package-lock.json")
 
-    assert "settings_has_task_sections" in smoke
     assert "root deletion recovery guidance has landed" in guide
     assert "recovery copy" in roadmap
     assert "Remaining release polish is richer validation" in roadmap

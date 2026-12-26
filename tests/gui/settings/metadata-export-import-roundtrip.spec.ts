@@ -24,8 +24,20 @@ test('exports a corrected item, previews and applies an imported title, then res
 
     const settingsResponse = await page.goto('/settings/user/library')
     expect(settingsResponse?.ok(), `Library settings returned ${settingsResponse?.status()}`).toBeTruthy()
+    const navigation = page.getByRole('navigation', { name: 'Library settings' })
+    for (const label of ['Shelves and sharing', 'Scans and jobs', 'Metadata and covers', 'Import and export', 'Diagnostics']) {
+      const link = navigation.getByRole('link', { name: label, exact: true })
+      await expect(link).toBeVisible()
+      await expect(page.locator((await link.getAttribute('href'))!)).toHaveCount(1)
+    }
+    if (await page.locator('#library-reading-apps').count()) {
+      await expect(navigation.getByRole('link', { name: 'Reading apps' })).toHaveAttribute('href', '#library-reading-apps')
+    }
+    await navigation.getByRole('link', { name: 'Import and export' }).click()
     const portability = page.locator('.library-settings-section-portability')
-    await portability.locator('summary').click()
+    if (!(await portability.evaluate(section => (section as HTMLDetailsElement).open))) {
+      await portability.locator('summary').click()
+    }
     await attachCheckpoint(page, testInfo, 'metadata-export-import-settings', '.library-settings-section-portability')
 
     const downloadPromise = page.waitForEvent('download')

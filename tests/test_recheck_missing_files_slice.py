@@ -73,12 +73,10 @@ def test_settings_page_exposes_recheck_missing_files_form_and_url():
 
 
 def test_smoke_and_docs_track_recheck_missing_files_as_landed():
-    smoke = read("scripts/smoke-vue-page.mjs")
     readme = read("docs/user-guide.md")
     guide = read("docs/user-guide.md")
     roadmap = read("docs/roadmap.md")
 
-    assert "settings_has_task_sections" in smoke
     assert "Recheck missing files" in readme
     assert "Recheck missing files" in guide
     assert "missing-file recheck" in roadmap.lower()

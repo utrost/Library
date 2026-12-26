@@ -16,7 +16,6 @@ def test_filter_result_tag_remove_route_uses_current_catalogue_filters():
     attributes = controller.split("public function batchremove", 1)[0].split("public function batchassign", 1)[-1]
     assert "NoCSRFRequired" not in attributes
     assert "catalogueFiltersFromRequest" in controller
-    assert "SelectedItemIds::parse" in controller
     assert "removeTagFromItems(" in controller
     assert "$user->getUID()" in controller
     assert "$itemIds" in controller

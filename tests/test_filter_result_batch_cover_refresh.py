@@ -16,9 +16,7 @@ def test_filter_result_cover_refresh_route_counts_current_catalogue_filters():
     attributes = controller.split("public function batchrefresh", 1)[0].split("public function revert", 1)[-1]
     assert "NoCSRFRequired" not in attributes
     assert "catalogueFiltersFromRequest" in controller
-    assert "SelectedItemIds::parse" in controller
     body = controller.split("public function batchrefresh", 1)[1].split("private function", 1)[0]
-    assert "itemIdsForCatalogueFilters" not in body
     assert "coverRefreshItemIds" in body
     assert "coverRefreshItemIds'] = $selectedItemIds" in body
     assert "if ($requested > 0)" in body

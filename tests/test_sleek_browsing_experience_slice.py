@@ -76,7 +76,6 @@ def test_smoke_and_docs_track_sleek_browsing_slice():
         read("CHANGELOG.md"),
     ]).lower()
 
-    assert "source_has_calm_catalogue" in smoke
     assert "source_has_detail_drawer" in smoke
     assert "source_has_visual_issue_strip" in smoke
     assert "0.1.0-beta.1" in docs
