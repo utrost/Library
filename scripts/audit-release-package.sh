@@ -58,8 +58,6 @@ if [ ! -f "$ARCHIVE" ]; then
   exit 1
 fi
 
-python3 "$ROOT/scripts/check-app-ocr.py" "$ARCHIVE"
-
 MAX_PACKAGE_FRONTEND_BYTES="$(node --input-type=module -e '
   import { pathToFileURL } from "node:url"
   const { MAX_PACKAGE_FRONTEND_BYTES } = await import(pathToFileURL(process.argv[1]))
@@ -310,4 +308,5 @@ print("release_sbom_audit_ok=true")
 print("release_provenance_audit_ok=true")
 PY
 
+python3 "$ROOT/scripts/check-app-ocr.py" "$ARCHIVE"
 python3 "$ROOT/scripts/audit-runtime-inventory.py" "$ARCHIVE" "$TOP/js/${VUE_SCRIPT_ASSET}.mjs" "$ROOT/package-lock.json"
