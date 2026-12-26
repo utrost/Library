@@ -670,11 +670,6 @@ def main():
         action="store_true",
         help="include local title/copyright evidence for review",
     )
-    parser.add_argument(
-        "--ocr",
-        action="store_true",
-        help="OCR front matter containing images or private-use glyphs",
-    )
     args = parser.parse_args()
     if args.catalogue and len(args.files) != 1:
         parser.error("--catalogue requires one input")
@@ -725,11 +720,11 @@ def main():
             record["sha256"] = digest.hexdigest()
             record["sizeBytes"] = path.stat().st_size
             record["filename"] = path.name
-            if args.front_matter or args.ocr:
+            if args.front_matter:
                 sys.path.insert(0, str(HERE))
                 from frontmatter import collect
 
-                record["frontMatter"] = collect(path, record, args.ocr)
+                record["frontMatter"] = collect(path, record)
             result = record
         print(json.dumps(result, ensure_ascii=False, allow_nan=False))
 

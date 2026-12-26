@@ -972,7 +972,7 @@ For a detailed, private inspection, run the following command from the source ch
 python3 -I -B lib/Metadata/reader/document.py book.epub book.pdf > records.jsonl
 ```
 
-Add `--front-matter` for a separate review of likely EPUB title and copyright members and the first eight physical PDF pages. Add `--ocr` to read EPUB title-page images and PDF pages with missing text or private-use glyphs. These local inspection options require Poppler for PDF text/rendering and Tesseract for OCR. Review the cited page before accepting an edition, contributor role or ISBN. Routine catalogue scans use embedded metadata only.
+Add `--front-matter` for a separate review of likely EPUB title and copyright members and the first eight physical PDF pages. PDF front-matter inspection uses Poppler to read the text layer. For scans, first make a [searchable PDF](pdf-ocr-workflow.md). Review the cited page before accepting an edition, contributor role or ISBN. Routine catalogue scans use embedded metadata only.
 
 ### Saving a provider result to the book file
 
