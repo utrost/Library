@@ -23,7 +23,7 @@ test('PDF thumbnails browse the whole volume and crop and reflow leave the sourc
   await thumbnails.getByRole('button',{name:'Page 25',exact:true}).click()
   await expect(number).toHaveValue('25')
   await frame.getByRole('checkbox',{name:'Reflow text'}).check()
-  await expect(frame.getByText('No selectable text on this page. OCR is needed to search it.')).toBeVisible()
+  await expect(frame.getByText('This page has no selectable text.')).toBeVisible()
   await number.fill('13')
   await number.press('Enter')
   const lines=frame.locator('.fixed-reflow p')

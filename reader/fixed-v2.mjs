@@ -198,7 +198,7 @@ export async function start(config) {
             controls()
             if (config.pdf && !result.text) {
                 const note = document.createElement('small')
-                note.textContent = tr('No selectable text on this page. OCR is needed to search it.')
+                note.textContent = tr('This page has no selectable text.')
                 row.append(note)
             }
             tools?.paint(number)
