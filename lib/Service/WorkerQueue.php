@@ -12,9 +12,13 @@ use Psr\Log\LoggerInterface;
 
 /** Workflow tables hold the durable work. Nextcloud jobs only wake the appropriate worker. */
 final class WorkerQueue {
+    private const INDEX_WORKERS = [
+        'AuthorBackfillJob', 'SeriesBackfillJob', 'LanguageReviewJob', 'SearchIndexBackfillJob',
+    ];
+
     public const NAMES = [
         'FileSyncJob', 'MetadataLookupJob', 'AuthorOperationJob', 'FilingJob', 'NamingRunJob', 'CurationJob',
-        'AuthorBackfillJob', 'SeriesBackfillJob', 'LanguageReviewJob', 'SearchIndexBackfillJob',
+        ...self::INDEX_WORKERS,
     ];
 
     private array $indexingSignalled = [];
@@ -45,7 +49,7 @@ final class WorkerQueue {
     public function indexing(string $uid): void {
         if (isset($this->indexingSignalled[$uid])) return;
         $this->indexingSignalled[$uid] = true;
-        foreach (array_slice(self::NAMES, 7) as $worker) $this->wake($worker);
+        foreach (self::INDEX_WORKERS as $worker) $this->wake($worker);
     }
 
     public function recover(): int {

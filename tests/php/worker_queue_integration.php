@@ -38,6 +38,7 @@ $item = (int)$db->executeQuery("SELECT i.id FROM *PREFIX*library_items i JOIN *P
     WHERE i.user_id=? AND f.extension='pdf' AND f.scan_status='indexed' ORDER BY i.id LIMIT 1", [$uid])->fetchOne();
 checkQueue($item > 0, 'Scan fixtures supplied a PDF');
 checkQueue($jobs->has(QueuedWorkerJob::class, ['worker'=>'SearchIndexBackfillJob','delayed'=>false]), 'A scan wakes catalogue indexing');
+checkQueue($jobs->has(QueuedWorkerJob::class, ['worker'=>'AuthorBackfillJob','delayed'=>false]), 'A new scan wakes author indexing before any recovery sweep');
 $index = ['worker' => 'SearchIndexBackfillJob', 'delayed' => false];
 $jobs->remove(QueuedWorkerJob::class, $index);
 $queue->recover();

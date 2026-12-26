@@ -11,6 +11,7 @@ def test_admin_inventory_exposes_recurring_checks_and_each_queued_workflow():
     assert registered == {'ScheduledScanJob', 'ScanRecoveryJob', 'WorkerSweepJob', 'MaintenanceJob', 'ManagedShelfJob'}
     queue = (ROOT / 'lib/Service/WorkerQueue.php').read_text()
     queued = set(re.findall(r"'(\w+Job)'", queue.split('public const NAMES = [', 1)[1].split('];', 1)[0]))
+    queued.update(re.findall(r"'(\w+Job)'", queue.split('private const INDEX_WORKERS = [', 1)[1].split('];', 1)[0]))
     assert 'GenreDiscoveryJob' not in queued
     assert len(queued) == 10 and 'OcrJob' not in queued and not queued & registered
     for worker in registered | queued:
