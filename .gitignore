@@ -38,3 +38,10 @@ __pycache__/
 /docs/compatibility-evidence/**/*.tar.gz
 /docs/compatibility-evidence/**/*.jsonl
 /docs/performance/**/*.jsonl
+
+.env
+.env.*
+*.env
+*.env.*
+!.env.example
+*.egg-info/

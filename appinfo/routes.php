@@ -50,8 +50,6 @@ return [
         ['name' => 'inference_batch#undo', 'url' => '/api/inference/batches/{batchId}/undo', 'verb' => 'POST'],
         ['name' => 'inference_batch#discard', 'url' => '/api/inference/batches/{batchId}/discard', 'verb' => 'POST'],
 
-        ['name'=>'ocr#action','url'=>'/api/ocr/{command}','verb'=>'POST'],
-        ['name'=>'page#ocrSelection','url'=>'/api/ocr-selection','verb'=>'POST'],
         ['name'=>'shelfSync#index','url'=>'/shelves/{root}/sync','verb'=>'GET'],
         ['name'=>'shelfSync#update','url'=>'/shelves/{root}/sync','verb'=>'POST'],
         ['name'=>'filing#action','url'=>'/api/filing/{command}','verb'=>'POST'],
@@ -261,7 +259,6 @@ return [
         ['name' => 'fixed_reader#marks', 'url' => '/items/{itemId}/fixed/marks', 'verb' => 'GET'],
         ['name' => 'fixed_reader#saveMarks', 'url' => '/items/{itemId}/fixed/marks', 'verb' => 'POST'],
         ['name' => 'reader#show', 'url' => '/items/{itemId}/read', 'verb' => 'GET'],
-        ['name'=>'reader_tools#ocr','url'=>'/items/{itemId}/tools/ocr','verb'=>'POST'],
         ['name'=>'reader_tools#annotated','url'=>'/items/{itemId}/tools/annotated','verb'=>'POST'],
         ['name'=>'rustreader#notes','url'=>'/api/v1/rustreader/{fileId}/notes','verb'=>'GET'],
         ['name'=>'rustreader#quote','url'=>'/api/v1/rustreader/{fileId}/notes','verb'=>'POST'],

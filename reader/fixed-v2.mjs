@@ -375,7 +375,7 @@ export async function start(config) {
         if (Date.now() - lastWheel > 350) move(Math.sign(event.deltaY))
         lastWheel = Date.now()
     }, {passive: false})
-    if (config.pdf) tools = (await import('./pdf-tools-v2.mjs?v=12')).pdfTools({config, source, mounted, go, state, feedback, tr,
+    if (config.pdf) tools = (await import('./pdf-tools-v2.mjs?v=13')).pdfTools({config, source, mounted, go, state, feedback, tr,
         restore(point) { Object.assign(state,point);render();save() },
         viewMatch() {
             if (!reflow()) return
@@ -383,12 +383,12 @@ export async function start(config) {
             changeDisplay('pdf-reflow')
         }})
     const point = () => ({section:state.page-1,start:0,end:0,quote:''})
-    const {readingTools}=await import('./reading-tools.mjs?v=12')
+    const {readingTools}=await import('./reading-tools.mjs?v=13')
     readingTools(config,{selectionContains:node=>!!node.closest('.textLayer'),selection:()=>{
         const parts=tools?.selectionParts() || []
         if (!parts.length) return null
         return parts.length===1 ? parts[0] : {...parts[0],quote:parts.map(part=>part.quote).join('\n'),parts}
-    },point,progress:()=>({index:state.page-1,total:count,fraction:0}),rangeText:config.pdf?(n,signal)=>tools.pageText(n+1,signal):null,speech:config.pdf?{text:()=>tools.speakText(),lang:document.documentElement.lang||'en',highlight:(start,end)=>tools.speakRange(start,end)}:null,recognized:(n,value)=>tools?.recognized(n,value),offline:{count,title:config.title||document.title,
+    },point,progress:()=>({index:state.page-1,total:count,fraction:0}),rangeText:config.pdf?(n,signal)=>tools.pageText(n+1,signal):null,speech:config.pdf?{text:()=>tools.speakText(),lang:document.documentElement.lang||'en',highlight:(start,end)=>tools.speakRange(start,end)}:null,offline:{count,title:config.title||document.title,
         async page(n,signal){
             const ac=new AbortController(),cancel=()=>ac.abort()
             signal.throwIfAborted();signal.addEventListener('abort',cancel,{once:true})

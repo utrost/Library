@@ -32,7 +32,7 @@ From an owned shelf, choose **Shelf actions → Shelf settings** to open its exp
 | Assign a reusable filing convention | Administrator, **Filing convention → Assign convention**. Edit templates in **Manage shelf conventions**. | Later eligible changes use the layout. The owner separately reviews the count and starts any rollout to existing books. |
 | Reuse a magazine naming rule | Owner, open **Magazine naming rule** from the row to inspect the saved search and rule. | The enabled rule can change catalogue fields for future matching imports across the saved search. Disable it in the rule workflow. |
 | Reuse an intake destination | Owner, **Incoming books → File reviewed books shown**. The destination shelf lists genres that suggest it. | A saved choice prefills a later move preview. The owner still confirms each move. |
-| Resolve an exception or grant access | Owner, at the affected book, batch or sharing screen | Conflicting values, relinking, identity merges, OCR replacement, sharing and source deletion each keep their own review or confirmation. |
+| Resolve an exception or grant access | Owner, at the affected book, batch or sharing screen | Conflicting values, relinking, identity merges, sharing and source deletion each keep their own review or confirmation. |
 
 ## What happens when automation is switched off
 
@@ -78,7 +78,7 @@ These administrator settings apply across the instance unless the row names a sh
 
 ## Decisions during catalogue work
 
-Unless stated otherwise, the owner acts and the choice covers the current selection. Where a screen offers **Selected books** or **All books matching this search**, check the displayed scope before Apply. Filing, OCR and ordinary bulk organisation start with the checked books when launched with a selection. With none checked, those workflows can start with the matching result, which may span several pages.
+Unless stated otherwise, the owner acts and the choice covers the current selection. Where a screen offers **Selected books** or **All books matching this search**, check the displayed scope before Apply. Filing and ordinary bulk organisation start with the checked books when launched with a selection. With none checked, those workflows can start with the matching result, which may span several pages.
 
 | Where and decision | Starting state | Commit point and result |
 | --- | --- | --- |
@@ -106,7 +106,6 @@ Unless stated otherwise, the owner acts and the choice covers the current select
 | **Selection actions → Move to shelf or folder…** | For ordinary filing, **File into author folders**, **Rename files when filing** and **New folder** start off. An assigned destination convention determines the layout. | In the preview workflow inspect destinations, companion OPFs and access changes, exclude exceptions and confirm ready moves. The assigned-convention workflow also offers a direct **Move** action. Check **Moves** for collisions, failed cleanup or conditional **Review undo**. |
 | **Shelf sync → Apply convention to existing books** or **Use shelf layout** | Assigning a convention leaves existing books in place. A recognised custom location can be preserved. | The rollout action authorizes background filing of eligible existing books. **Use shelf layout** opts an individual book back into the shelf rule. Review exceptions in the shelf’s results. |
 | Original managed shelf → **Find moved books on this page** | Runs on request. Eligible suggested pairs on the returned page start **checked**. | Compare old and new paths, uncheck exceptions, then **Relink selected books**. The worker rechecks identity. For a known replacement use **Check replacement source**, then **Relink source**. This changes which file belongs to the existing book. |
-| **PDF OCR** → assess, dispatch, accept | A new revision has no assessment. The working folder and language note can be recalled for later batches. No automatic dispatch or acceptance. | **Check PDF text quality** runs an assessment. **Send copies to FineReader** creates working copies. The operator runs OCR externally. Library polls for returns. **Keep searchable copy** retains a reviewed result separately. **Replace original** or **Replace N original PDFs** requires confirmation and revision checks. |
 | **File write status / Write metadata to files** → pause, retry or restore | Approved work continues after the page closes. A space shortage can pause a run. | **Resume** continues authorized work. **Review changed files** prepares a fresh comparison. **Restore original files** requests conditional restoration of retained bytes. Catalogue Undo and move reversal have separate receipts. Check per-book outcomes, especially after a partial restore. |
 
 [File comparison and selection](../src/components/FileMetadataSync.vue) · [File writes and restores](../lib/Service/FileSyncRuns.php) · [Destination checks](../lib/Service/FileSyncDocuments.php) · [EPUB field defaults](../src/components/WriteBack.vue) · [Filing controls](../src/components/FilingWorkbench.vue) · [Relink selection](../templates/shelf-moved-books.php) · [OCR workflow](../docs/pdf-ocr-workflow.md)

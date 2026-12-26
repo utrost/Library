@@ -12,10 +12,10 @@ const names = {
   author: t('library','Missing author'), subject: t('library','Missing subjects'), date: t('library','Missing publication date'),
   updates: t('library','Suggested updates'), refile: t('library','Needs re-filing'), language: t('library','Missing language'),
   outside: t('library','Outside preferred languages'), early: t('library','Early publication date'),
-  series: t('library','Possible missing series'), ocr: t('library','PDFs needing OCR'), unassessed: t('library','Unassessed PDFs'),
+  series: t('library','Possible missing series'),
   title: t('library','Filename-derived title'), cover: t('library','Possible placeholder cover'),
 }
-const optional = ['language','outside','early','series','ocr','unassessed','title','cover']
+const optional = ['language','outside','early','series','title','cover']
 const types = { book:t('library','Book'), comic:t('library','Comic'), magazine:t('library','Magazine'), journal:t('library','Journal'), manual:t('library','Manual'), catalogue:t('library','Catalogue'), other:t('library','Other') }
 const params = new URLSearchParams(location.search)
 const scope = ref(Object.fromEntries(['root','folder','formats','formatMode','type'].map(k => [k, params.get('q_'+k) || ({root:'0', formatMode:'any'}[k] ?? '')])))
@@ -168,7 +168,6 @@ onBeforeUnmount(()=>{ reader?.abort(); mutation?.abort(); auditController?.abort
         <button class="button primary">{{ t('library','Save') }}</button>
       </fieldset></form>
     </details>
-    <p v-if="Object.hasOwn(overview.counts,'ocr') || Object.hasOwn(overview.counts,'unassessed')">{{ t('library','PDFs assessed') }} · {{ overview.assessed }} / {{ overview.pdfs }}</p>
     <p v-if="!overview.total && !queue">{{ t('library','No open findings in this scope.') }}</p>
     <section v-if="queue" :aria-busy="busy">
       <h3>{{ names[queue] }} · {{ overview.counts[queue] }}</h3>
@@ -185,7 +184,6 @@ onBeforeUnmount(()=>{ reader?.abort(); mutation?.abort(); auditController?.abort
         <label><input type="checkbox" :checked="selected.length===visible.length" @change="selected=$event.target.checked ? visible.map(r=>r.id) : []"> {{ t('library','Select this page') }}</label>
         <button v-if="['author','date','outside','language','early','cover','title'].includes(queue)" :disabled="!selected.length" @click="action('lookup')">{{ t('library','Find book details') }} ({{ selected.length }})</button>
         <button v-if="queue==='subject'" :disabled="!selected.length" @click="action('subjects')">{{ t('library','Edit subjects') }} ({{ selected.length }})</button>
-        <button v-if="['ocr','unassessed'].includes(queue)" :disabled="!selected.length" @click="action('ocr')">{{ t('library','PDF OCR') }} ({{ selected.length }})</button>
         <button v-if="queue==='series'" :disabled="!proposals.length" @click="seriesPreview=true">{{ t('library','Preview series changes') }} ({{ proposals.length }})</button>
       </div>
       <InferenceApply v-if="seriesPreview && proposals.length" :results="proposals" :labels="{series:t('library','Series'),seriesNumber:t('library','Series number')}" :request-token="requestToken" context="quality-series" preview-fields @changed="refresh()" />

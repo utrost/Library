@@ -28,8 +28,6 @@ final class CatalogueFilterRequest {
             'shelf' => trim((string)$request->getParam('shelf', '')),
             'folder' => trim((string)$request->getParam('folder', '')),
             'status' => ReviewQueryPolicy::normalizeStatus($request->getParam('status', ''), $invalidReviewKeys),
-            'ocrQuality' => $request->getParam('ocrQuality', ''),
-            'ocrDispatch' => $request->getParam('ocrDispatch', ''),
             'workflowStatus' => trim((string)$request->getParam('workflowStatus', '')),
             'subject' => \OCA\Library\Service\SubjectTopics::label($request->getParam('subject', ''), multiline: true),
             'subjectFilters' => self::subjectFiltersFromRequest($request),

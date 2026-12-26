@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 use OCA\Library\BackgroundJob\{LegacyIndexRepairJob, MaintenanceJob, QueuedWorkerJob, ScanRecoveryJob};
-use OCA\Library\Service\{CoverThumbnailService, OcrWorkflow, ScanJobService, WorkerMeasurements, WorkerQueue};
+use OCA\Library\Service\{CoverThumbnailService, ScanJobService, WorkerMeasurements, WorkerQueue};
 use OCP\{IConfig, IDBConnection, Server};
 use OCP\BackgroundJob\IJobList;
 use OCP\Files\AppData\IAppDataFactory;
@@ -22,7 +22,6 @@ $jobs = Server::get(IJobList::class);
 $queue = Server::get(WorkerQueue::class);
 $measurements = Server::get(WorkerMeasurements::class);
 $scans = Server::get(ScanJobService::class);
-$ocr = Server::get(OcrWorkflow::class);
 $args = ['worker' => 'OcrJob', 'delayed' => false];
 $start = static function (string $worker, bool $delayed = false) use ($jobs): void {
     $expected = ['worker' => $worker, 'delayed' => $delayed];
@@ -39,22 +38,11 @@ $item = (int)$db->executeQuery("SELECT i.id FROM *PREFIX*library_items i JOIN *P
     WHERE i.user_id=? AND f.extension='pdf' AND f.scan_status='indexed' ORDER BY i.id LIMIT 1", [$uid])->fetchOne();
 checkQueue($item > 0, 'Scan fixtures supplied a PDF');
 checkQueue($jobs->has(QueuedWorkerJob::class, ['worker'=>'SearchIndexBackfillJob','delayed'=>false]), 'A scan wakes catalogue indexing');
-$ocr->start($uid, [$item], 'assess', '', '');
-$ocr->start($uid, [$item], 'assess', '', '');
-checkQueue($queue->state('OcrJob')['ready'] === 2, 'Requests are saved and immediately ready');
-$ocrWakes = 0;
-foreach ($jobs->getJobsIterator(QueuedWorkerJob::class, null, 0) as $job) if ($job->getArgument() === $args) $ocrWakes++;
-checkQueue($ocrWakes === 1, 'Multiple requests coalesce into one wake-up');
-$jobs->remove(QueuedWorkerJob::class, $args);
+$index = ['worker' => 'SearchIndexBackfillJob', 'delayed' => false];
+$jobs->remove(QueuedWorkerJob::class, $index);
 $queue->recover();
-checkQueue($jobs->has(QueuedWorkerJob::class, $args), 'Sweep restores a lost wake-up');
-$start('OcrJob');
-$sample = $measurements->last('OcrJob');
-checkQueue($sample['state'] === 'productive' && $sample['processed'] === 2 && $sample['queueWaitSeconds'] !== null, 'OCR records progress and queue delay');
-checkQueue(!$jobs->has(QueuedWorkerJob::class, $args) && $queue->state('OcrJob')['ready'] === 0, 'Drained OCR queue stays idle');
-$queue->wake('OcrJob');
-$start('OcrJob');
-checkQueue($measurements->last('OcrJob')['state'] === 'empty', 'A duplicate empty wake records an empty batch');
+checkQueue($jobs->has(QueuedWorkerJob::class, $index), 'Sweep restores a lost index wake');
+$start('SearchIndexBackfillJob');
 $measurements->run('fixture-failure', static fn () => throw new RuntimeException('private fixture detail'));
 checkQueue($measurements->last('fixture-failure')['state'] === 'failed'
     && !str_contains(json_encode($measurements->last('fixture-failure')), 'private fixture detail'), 'Failure sample records outcome without exception details');
@@ -104,5 +92,5 @@ checkQueue($queue->state('AuthorBackfillJob')['ready'] === 1, 'Repair queues can
 $start('AuthorBackfillJob');
 $queue->recover();
 checkQueue(!$jobs->has(LegacyIndexRepairJob::class, null), 'Completed one-time repair stays idle');
-echo json_encode(['ocr' => $sample, 'maintenance' => $measurements->last('maintenance'),
+echo json_encode(['maintenance' => $measurements->last('maintenance'),
     'covers' => $measurements->last('cover-cache'), 'staleScans' => $measurements->last('stale-scans')], JSON_THROW_ON_ERROR), "\n";

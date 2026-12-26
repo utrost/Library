@@ -30,7 +30,7 @@ trait CatalogueRulePredicates {
 
     private function rulePredicate(IQueryBuilder $qb, string $owner, array $row, bool $shared, bool $libraryOnly, string $viewer, ?string &$scannerPredicate): string {
         ['field' => $field, 'op' => $op, 'values' => $values] = $row;
-        if ($shared && in_array($field, ['folder','shelf','manuallyEdited','scannerConflicts','markedForDeletion','ocrQuality','ocrDispatch','unreviewedImports','needsMetadata','coverReview','weakMetadata'], true)) return '1=0';
+        if ($shared && in_array($field, ['folder','shelf','manuallyEdited','scannerConflicts','markedForDeletion','unreviewedImports','needsMetadata','coverReview','weakMetadata'], true)) return '1=0';
         $personal = $shared ? 'preference' : 'i';
         $scalar = match ($field) {
             'publicationDate' => 'SUBSTR(i.publication_date,1,10)', 'title' => 'i.title', 'year' => 'SUBSTR(i.publication_date,1,4)', 'fileSize' => 'f.size',
@@ -57,8 +57,6 @@ trait CatalogueRulePredicates {
                 'classification' => "TRIM(i.classifications_json) NOT IN ('','[]','{}','null')",
                 'tag' => $libraryOnly ? '1=0' : $this->ruleTagExists($qb,$viewer),
                 'folder' => "LENGTH(f.cached_path)-LENGTH(REPLACE(f.cached_path,'/','')) > LENGTH(r.path)-LENGTH(REPLACE(r.path,'/','')) + CASE WHEN r.path LIKE '%/' THEN 0 ELSE 1 END",
-                'ocrQuality' => $this->relatedValueExists('library_ocr_state',"value_link.etag=f.etag AND value_link.file_id=f.file_id AND TRIM(value_link.quality)<>''"),
-                'ocrDispatch' => $this->relatedValueExists('library_ocr_tasks',"value_link.etag=f.etag AND value_link.file_id=f.file_id AND value_link.status IN ('sent','ready','review','attention','keeping','replacing','applying','recovery_required')"),
                 default => $flag !== null ? (isset(ValuePresence::FLAGS[$field]) ? ValuePresence::FLAGS[$field].' IS NOT NULL' : match ($field) {
                     'starred' => "$personal.starred IS NOT NULL", 'recentlyOpened' => "$personal.last_opened_at > 0", default => $flag
                 }) : $this->ruleTextPresent($qb,$scalar),
@@ -95,7 +93,7 @@ trait CatalogueRulePredicates {
         if ($field === 'publisher' && in_array($op, ['exact','legacy'],true)) {
             return $this->publisherMembership($qb, $owner, $values[0]);
         }
-        if ($op === 'legacy' || in_array($field, ['ocrQuality','ocrDispatch'], true)) {
+        if ($op === 'legacy') {
             return $this->legacyRuleMembership($qb, $owner, $field, $values[0]);
         }
         if (in_array($field, ['year','fileSize','publicationDate'], true)) {

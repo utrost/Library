@@ -20,7 +20,7 @@ Review metadata from the file, its name or a provider lookup. Apply the fields y
 
 Library runs inside the user's Nextcloud instance. Source publication files remain in Nextcloud Files. The app stores catalogue indexes, extracted metadata, user edits, scan state and saved collection settings in app-owned Nextcloud database tables.
 
-When a user runs a metadata lookup, Library sends the search terms to the selected provider. With PDF OCR configured, a user can send a working copy to the configured FineReader workflow. Access to shared publications follows the corresponding Nextcloud permissions.
+When a user runs a metadata lookup, Library sends the search terms to the selected provider. Access to shared publications follows the corresponding Nextcloud permissions.
 
 ## Support URL
 

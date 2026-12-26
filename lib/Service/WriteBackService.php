@@ -13,7 +13,6 @@ use OCA\Library\Metadata\PublicationMetadataService;
 
 /** Reviewed source writes with retained originals and identity checks on a locked r+ stream. */
 final class WriteBackService {
-    private const OCR_BACKUP_BYTES = 4294967296;
 
     public function __construct(private IDBConnection $db,private IAppData $appData,private IRootFolder $root,private ITempManager $temps,private BookAccessService $access,private ItemService $items,private EpubMetadataWriter $writer,private ILockingProvider $locks,private ScanChangeJournal $journal,private IURLGenerator $urls,private ChangeHistoryService $history,private PublicationMetadataService $metadata, private SubjectTopics $topics) {}
     private function rows(string $sql,array $params=[]): array { $r=$this->db->executeQuery($sql,$params);try { return $r->fetchAll(); } finally { $r->closeCursor(); } }
@@ -92,8 +91,7 @@ final class WriteBackService {
                     }
                 }
             }
-            $ocr = isset($intent['ocrResult']);
-            if (!$ocr && (int)$this->rows('SELECT COUNT(*) AS n FROM *PREFIX*library_writeback_jobs WHERE user_id=? AND sync_run_id IS NULL AND retained_bytes IS NULL',[$uid])[0]['n']>=5) {
+            if ((int)$this->rows('SELECT COUNT(*) AS n FROM *PREFIX*library_writeback_jobs WHERE user_id=? AND sync_run_id IS NULL AND retained_bytes IS NULL',[$uid])[0]['n']>=5) {
                 throw new \DomainException('backup_limit');
             }
             $item=$this->access->require($uid,$itemId);$file=$this->writableFile($uid,(int)$item['fileId']);
@@ -108,26 +106,14 @@ final class WriteBackService {
             $patch=$intent['patch'] ?? null;
             $retainedBytes = null;
             $direct = $patch['values']['subjects'] ?? (in_array('subjects',$fields,true) ? ($item['subjects'] ?? []) : null);
-            if (!$ocr && $direct !== null) {
+            if ($direct !== null) {
                 $subjectPolicy = $this->subjectPolicy($uid,$direct);
                 $item['subjectPolicy'] = $subjectPolicy;
                 if ($patch !== null) $patch['subjectPolicy'] = $subjectPolicy;
             }
-            if ($ocr) {
-                $returned = $intent['ocrResult'];
-                if (!$returned instanceof File || $format !== 'pdf' || !hash_equals($intent['sourceHash'],hash_file('sha256',$original))) throw new MetadataConflictException('source_changed');
-                $input=$returned->fopen('rb'); $output=fopen($candidate,'wb');
-                try { $this->copy($input,$output); } finally { if (is_resource($input)) fclose($input); fclose($output); }
-                if (!hash_equals($intent['targetHash'],hash_file('sha256',$candidate))) throw new MetadataConflictException('return_changed');
-                $review=['ocr'=>['before'=>'Original PDF','after'=>'Reviewed searchable PDF']];
-                $retainedBytes = filesize($original) + filesize($candidate);
-                $used = (int)$this->rows('SELECT SUM(retained_bytes) AS bytes FROM *PREFIX*library_writeback_jobs WHERE user_id=? AND sync_run_id IS NULL', [$uid])[0]['bytes'];
-                if ($used + $retainedBytes > self::OCR_BACKUP_BYTES) throw new \DomainException('ocr_backup_budget');
-            } else {
-                if (!copy($original,$candidate)) throw new \RuntimeException('staging_failed');
-                $review=$format==='pdf' ? \OCA\Library\WriteBack\PdfMetadataWriter::prepare($candidate,$patch) : $this->writer->prepare($candidate,$item,$fields,$patch);
-            }
-            if (!$ocr && ($review['before'] ?? null) === ($review['after'] ?? null) && !copy($original,$candidate)) throw new \RuntimeException('staging_failed');
+            if (!copy($original,$candidate)) throw new \RuntimeException('staging_failed');
+            $review=$format==='pdf' ? \OCA\Library\WriteBack\PdfMetadataWriter::prepare($candidate,$patch) : $this->writer->prepare($candidate,$item,$fields,$patch);
+            if (($review['before'] ?? null) === ($review['after'] ?? null) && !copy($original,$candidate)) throw new \RuntimeException('staging_failed');
             $stagingStarted=true;
             try {
                 $this->keep($uid,$id.'-original.epub',$original);$this->keep($uid,$id.'-candidate.epub',$candidate);
@@ -227,6 +213,7 @@ final class WriteBackService {
         $lock='library-writeback:'.substr(hash('sha256',$uid),0,46);$this->locks->acquireLock($lock,ILockingProvider::LOCK_EXCLUSIVE);$stream=null;$file=null;$mutated=false;
         try {
             $job=$this->job($uid,$id);$p=$job['data'];$status=$job['status'];
+            if (!$restore && $status === 'preview' && isset($p['review']['ocr'])) throw new \DomainException('retired_operation');
             $operation=FileWriteOperation::fromReceipt($p);
             if (isset($p['sync']) && !$batch) throw new \DomainException('use_sync_run');
             $limit=$p['limit'] ?? EpubMetadataWriter::MAX_BYTES;
@@ -275,11 +262,6 @@ final class WriteBackService {
                 }
                 if ($operation !== FileWriteOperation::Metadata) $p['conversionRestore'] = $restore;
                 $this->save($job,'writing',$p);
-                if (isset($p['review']['ocr'])) {
-                    // Set this before publishing new bytes. The scanner checks the exact digest.
-                    $identity=$this->metadata->ocrMetadataIdentity($file,$desired);
-                    $this->db->executeStatement('UPDATE *PREFIX*library_files SET ocr_metadata_sha256=? WHERE user_id=? AND file_id=?', [$identity,$uid,$p['fileId']]);
-                }
                 if (fseek($stream,0)!==0) throw new \DomainException('storage_not_seekable');
                 $mutated=true;$bytes=$this->copy($input,$stream,$limit);
                 if (!ftruncate($stream,$bytes) || !fflush($stream) || !hash_equals($desired,$this->digest($stream,$limit))) throw new \RuntimeException('write_failed');

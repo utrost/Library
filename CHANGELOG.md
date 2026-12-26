@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.6
+
+Scanned PDFs can be made searchable with the [local PDF OCR command](cli/pdf-ocr/README.md), optionally proofread in parallel. Library retires the FineReader, server and reader OCR workflows and keeps previously retained file backups.
+
 ## 0.6.5 — stable release
 
 Build catalogue searches with nested Match all and Match any groups. Use the metadata quality dashboard to review records, replace authors across selected books, and refile a book after saving metadata changes.

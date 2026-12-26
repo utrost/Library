@@ -26,7 +26,7 @@ final class SavedCollectionService {
         'workflowStatus',
         'subject',
         'subjectFilters',
-        'presence', 'rules', 'language', 'authorId', 'seriesId', 'share', 'sharedFolder', 'ocrQuality', 'ocrDispatch', 'recentlyOpened', 'markedForDeletion', 'noDate', 'noDescription', 'unsupportedContainer', 'titleFromFilename',
+        'presence', 'rules', 'language', 'authorId', 'seriesId', 'share', 'sharedFolder', 'recentlyOpened', 'markedForDeletion', 'noDate', 'noDescription', 'unsupportedContainer', 'titleFromFilename',
         'classification',
         'manuallyEdited',
         'scannerConflicts',
@@ -176,6 +176,11 @@ final class SavedCollectionService {
      */
     private function normalizeRow(array $row): array {
         $filters = json_decode((string)($row['filters_json'] ?? '{}'), true);
+        // Keep obsolete saved selections empty until edited. Dropping a filter could select the entire shelf.
+        if (is_array($filters) && (isset($filters['ocrQuality']) || isset($filters['ocrDispatch'])
+            || preg_match('/"(ocrQuality|ocrDispatch)"/', ($filters['rules'] ?? '') . ($filters['presence'] ?? '')))) {
+            $filters = ['rules' => '{"match":"all","rows":[{"field":"fileSize","op":"lt","values":["0"]}]}'];
+        }
         return [
             'id' => (int)$row['id'],
             'name' => (string)$row['name'],

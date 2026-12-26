@@ -112,9 +112,7 @@ async function run(){
         await press(box,'Preview figure');await download(box,'Save PNG','figure.png')
         const figure=await fs.readFile(path.join(dir,'figure.png'));assert.equal(figure.subarray(1,4).toString(),'PNG')
         const crop=await box.locator('canvas').evaluate(canvas=>[canvas.width,canvas.height]);assert.deepEqual([figure.readUInt32BE(16),figure.readUInt32BE(20)],crop)
-        box=await fixedGroup('Page research');await press(box,'Recognize selected pages')
-        await box.getByText('Recognition complete.',{exact:true}).waitFor()
-        assert.match(await box.getByLabel('Recognized text').inputValue(),/eng.*ms.*MiB/)
+        box=await fixedGroup('Page research')
         await download(box,'Save annotated PDF copy','annotated.pdf')
         if(process.env.PARITY_RETURN){
             await page.goto(url('Reader-2.epub','read')+'?chapter=0')

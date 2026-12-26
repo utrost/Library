@@ -519,7 +519,7 @@ final class ArchiveCoverService {
 
     /** Reuse the bounded process group and inherited input handle for page tools. */
     public function research(string $operation,array $arguments,mixed $source): array {
-        if (!in_array($operation,['ocr','annotate'],true)) throw new \InvalidArgumentException();
+        if ($operation !== 'annotate') throw new \InvalidArgumentException();
         $result=$this->runCommand(['python3','-I','-B',dirname(__DIR__).'/Metadata/reader/research.py',$operation,...$arguments],1048576,$source);
         if ($result['exitCode']!==0) throw new \LengthException('research-unavailable');
         return json_decode($result['stdout'],true,16,JSON_THROW_ON_ERROR);

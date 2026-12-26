@@ -1224,10 +1224,6 @@ final class ItemService {
         return $this->catalogue->filingSelection($userId, $filters);
     }
 
-    public function scopedOcrSelection(string $userId, array $filters, ?array $ids, ?int $rootId): array {
-        return $this->catalogue->scopedOcrSelection($userId, $filters, $ids, $rootId);
-    }
-
     public function itemIdsForCatalogueFilters(string $userId, array $filters, int $limit = 5000): array {
         return $this->catalogue->itemIdsForCatalogueFilters($userId, $filters, $limit);
     }

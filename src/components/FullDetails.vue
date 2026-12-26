@@ -17,8 +17,6 @@ import EntityPicker from './EntityPicker.vue'
 import MetadataValuePicker from './MetadataValuePicker.vue'
 import IdentityAction from './IdentityAction.vue'
 import BookActivity from './BookActivity.vue'
-import SearchableCopyLink from './SearchableCopyLink.vue'
-import OcrWorkbench from './OcrWorkbench.vue'
 import WriteBack from './WriteBack.vue'
 import ClassificationPicker from './ClassificationPicker.vue'
 import { applyLookupFields, languageText, metadataDraftForItem, metadataLines, metadataSaveBody, useMetadataDraft } from '../metadata-draft.js'
@@ -48,7 +46,6 @@ async function toggleLookup() {
   if (lookupOpen.value) document.getElementById('library-book-metadata-lookup')?.focus()
   else lookupTrigger.value?.focus()
 }
-const ocrCopyRevision=ref(0)
 const props = defineProps({
   openNeighbor: Function,
   subjectDirectoryUrl: String,
@@ -850,7 +847,6 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
             <button v-if="editingDetails" type="button" class="button secondary" :disabled="busy || dirty" @click="readSummary">{{ t('library', 'View details') }}</button>
             <button v-else-if="!shared" id="library-edit-details" type="button" @click="openEditor()">{{ t('library', 'Edit details') }}</button>
             <button v-if="!shared" ref="lookupTrigger" type="button" aria-controls="library-lookup-panel" :aria-expanded="lookupOpen" @click="toggleLookup">{{ t('library', 'Find book details') }}</button>
-            <SearchableCopyLink v-if="shared && !editingDetails" :item="item" :request-token="requestToken" :revision="ocrCopyRevision" />
             <a v-if="shared && item.pairingUrl" class="button secondary" :href="item.pairingUrl">{{ t('library', 'KOReader progress sync') }}</a>
             <a v-if="shared && canDownload" class="button secondary" :href="item.downloadUrl" download>{{ t('library', 'Download source') }}</a>
             <a v-if="shared && item.filesUrl" class="button secondary" :href="item.filesUrl">{{ t('library', 'Show in Files') }}</a>
@@ -860,7 +856,6 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
                 <fieldset><legend>{{ t('library', 'Files') }}</legend>
                   <a v-if="canDownload" class="button secondary" :href="item.downloadUrl" download>{{ t('library', 'Download source') }}</a>
                   <a class="button secondary" :href="item.filesUrl">{{ t('library', 'Show in Files') }}</a>
-                  <SearchableCopyLink v-if="!editingDetails" :item="item" :request-token="requestToken" :revision="ocrCopyRevision" />
                   <SyncEditedBooks v-if="!editingDetails && isRarComic" :ids="[Number(item.id)]" :fields="['authors','title','publisher','publication','seriesNumber','description','language']" :request-token="requestToken"
                     @started="openSyncRun">{{ t('library', 'Update original archive') }}</SyncEditedBooks>
                   <SyncEditedBooks v-if="!editingDetails && isRarComic" convert-cbr :ids="[Number(item.id)]" :fields="['authors']" :request-token="requestToken"
@@ -1134,7 +1129,6 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
             <div class="library-full-details-differences"><ScannerEvidence v-for="row in provenance.filter(entry => !differences.includes(entry))" :key="row.field" :row="row" /></div>
           </details>
           <button v-if="differences.length" type="button" class="button secondary" :disabled="busy || rejectedFields.length > 0" :title="rejectedFields.length ? t('library', 'This source value exceeds field limits. Edit the field instead.') : ''" @click="post(context.actions.resetFields)">{{ t('library', 'Reset all fields to scanner') }}</button></details>
-        <OcrWorkbench @copy-updated="ocrCopyRevision++" v-if="item.extension?.toLowerCase() === 'pdf'" :key="item.id" :book-id="item.id" :request-token="requestToken" />
         <BookActivity section="history" :catalogue-url="catalogueUrl" :item-id="item.id" :revision="item.metadataRevision" :request-token="requestToken" :disabled="busy || dirty" @changed="load({ silent: true })" />
         <details class="library-full-details-card library-full-details-file"><summary>{{ t('library', 'File metadata') }}</summary><dl class="library-full-details-source-values"><dt>{{ t('library', 'Location') }}</dt><dd><a v-if="item.filesUrl" :href="item.filesUrl" :title="t('library', 'Show in Files')"><bdi dir="ltr">{{ item.cachedPath }}</bdi></a><bdi v-else dir="ltr">{{ item.cachedPath }}</bdi></dd><dt>{{ t('library', 'File size') }}</dt><dd :title="exactFileSize">{{ fileSize }}</dd><dt>{{ t('library', 'Format') }}</dt><dd>{{ (item.extension || '').toUpperCase() }}</dd><dt>{{ t('library', 'Scan status') }}</dt><dd>{{ item.scanStatus || '—' }}</dd><dt>{{ t('library', 'Metadata source') }}</dt><dd>{{ item.metadataSource || '—' }}</dd><dt v-if="item.scanError">{{ t('library', 'Scan error') }}</dt><dd v-if="item.scanError">{{ item.scanError }}</dd><dt>{{ t('library', 'File ID') }}</dt><dd>{{ context.file.fileId || '—' }}</dd><dt>{{ t('library', 'MIME type') }}</dt><dd>{{ context.file.mimeType || '—' }}</dd><dt v-if="item.shelf">{{ t('library', 'Shelf') }}</dt><dd v-if="item.shelf">{{ item.shelf }}</dd></dl><button v-if="item.scanStatus === 'missing'" type="button" class="button secondary" :disabled="busy" @click="forgetMissing">{{ t('library', 'Forget missing publication') }}</button></details>
       </details>

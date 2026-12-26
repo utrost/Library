@@ -587,15 +587,6 @@ test('checked books across pages keep the same actions at phone width and can cr
   await page.keyboard.press('Escape')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
 
-  await actions.click()
-  await page.getByRole('menuitem', { name: 'PDF OCR', exact: true }).click()
-  const ocrRequest = page.waitForResponse(response => response.url().endsWith('/api/ocr-selection'))
-  await page.getByRole('button', { name: 'Review selection', exact: true }).click()
-  const ocrPreview = await ocrRequest
-  expect(ocrPreview.request().postDataJSON()).toEqual({ itemIds: ids })
-  expect((await ocrPreview.json()).ids.sort()).toEqual([...ids].sort())
-  await expect(page.getByText('Eligible PDFs · 3', { exact: true })).toBeVisible()
-  await page.locator('.library-ocr').getByRole('button', { name: 'Close', exact: true }).click()
 
   await page.getByRole('button', { name: 'Add to list…' }).click()
   const picker = page.locator('#library-selection-list-picker')
@@ -627,14 +618,7 @@ test('checked books across pages keep the same actions at phone width and can cr
   await page.goto('/apps/library/?shelves=1')
   const shelfActions = page.getByRole('button', { name: 'Shelf actions for Subject discovery fixture' })
   await shelfActions.click()
-  const shelfPreview = page.waitForResponse(response => response.url().endsWith('/api/ocr-selection'))
-  await page.getByRole('menuitem', { name: 'Send shelf PDFs needing OCR' }).click()
-  const shelfResponse = await shelfPreview
-  expect(shelfResponse.ok()).toBe(true)
-  expect(shelfResponse.request().postDataJSON()).toMatchObject({ ocrRootId: data.root, ocrQuality: 'needs_ocr' })
-  await expect(page.locator('.library-action-scope')).toContainText('Entire shelf · Subject discovery fixture')
-  await page.locator('.library-ocr').getByRole('button', { name: 'Close', exact: true }).click()
-  await expect(shelfActions).toBeFocused()
+  await expect(page.getByRole('menuitem', { name: 'Send shelf PDFs needing OCR' })).toHaveCount(0)
 })
 
 test('one path Apply persists the chosen year and returns the receipt', { tag: '@dedicated-fixture' }, async ({page}) => {

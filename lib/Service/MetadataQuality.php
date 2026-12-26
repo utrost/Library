@@ -8,7 +8,7 @@ use OCP\{IConfig,IDBConnection};
 
 final class MetadataQuality {
     public const CORE = ['author','subject','date','updates','refile'];
-    public const OPTIONAL = ['language','outside','early','series','ocr','unassessed','title','cover'];
+    public const OPTIONAL = ['language','outside','early','series','title','cover'];
     private const KEEPABLE = ['outside','early','series','title','cover','refile'];
     private const PAGE = 25;
 
@@ -24,7 +24,9 @@ final class MetadataQuality {
     private function profile(string $uid, int $root): array {
         $value = $this->config->getUserValue($uid,'library',$this->profileKey($root),'');
         if ($value === '' && $root !== 0) return $this->profile($uid,0);
-        return $value === '' ? ['pins'=>[], 'languages'=>'', 'cutoff'=>1700] : json_decode($value,true,flags:JSON_THROW_ON_ERROR);
+        $profile = $value === '' ? ['pins'=>[], 'languages'=>'', 'cutoff'=>1700] : json_decode($value,true,flags:JSON_THROW_ON_ERROR);
+        $profile['pins'] = array_values(array_intersect($profile['pins'], self::OPTIONAL));
+        return $profile;
     }
     public function saveProfile(string $uid, int $root, array $pins, string $languages, int $cutoff): array {
         $this->checkRoot($uid,$root);
@@ -88,8 +90,6 @@ final class MetadataQuality {
                 'early'=>$rule('year','lt',[sprintf('%04d',$profile['cutoff'])]),
                 'series'=>$series ? 'i.id IN ('.implode(',',array_keys($series)).') AND ('.$rule('seriesId','missing').')' : '1=0',
                 'refile'=>'qf.item_id IS NOT NULL',
-                'ocr'=>"LOWER(f.extension)='pdf' AND oq.quality='needs_ocr'",
-                'unassessed'=>"LOWER(f.extension)='pdf' AND COALESCE(oq.quality,'unchecked')='unchecked'",
                 'title'=>$rule('titleFromFilename','yes'), 'cover'=>$rule('coverReview','yes'),
             };
         }
@@ -155,9 +155,6 @@ final class MetadataQuality {
         $series=in_array('series',$active,true) ? QualitySeriesCandidates::find($this->scope($uid,$scope)) : [];
         if (in_array('refile',$active,true)) $this->joinFiling($base);
         $kept=$this->kept($uid,$scope,$active,$profile,$series);
-        if (array_intersect(['ocr','unassessed'],$active)) {
-            $base->leftJoin('f','library_ocr_state','oq','oq.user_id=i.user_id AND oq.item_id=i.id AND oq.etag=f.etag AND oq.file_id=f.file_id');
-        }
         $conditions=$this->conditions($uid,$base,$active,$profile,$series,$scope);
         foreach ($kept as $key=>$ids) $conditions[$key]='('.$conditions[$key].') AND i.id NOT IN ('.implode(',',$ids).')';
         if ($queue==='') {
@@ -169,24 +166,18 @@ final class MetadataQuality {
             }
             $base->select('f.root_id')->selectAlias($base->createFunction(implode(' + ',$terms)),'finding_mask')
                 ->selectAlias($base->createFunction('COUNT(*)'),'books')->groupBy('f.root_id')->addGroupBy('finding_mask');
-            $hasOcr=(bool)array_intersect(['ocr','unassessed'],$keys);
-            if ($hasOcr) {
-                $base->selectAlias($base->createFunction("SUM(CASE WHEN LOWER(f.extension)='pdf' THEN 1 ELSE 0 END)"),'pdfs')
-                    ->selectAlias($base->createFunction("SUM(CASE WHEN LOWER(f.extension)='pdf' AND oq.quality IN ('needs_ocr','needs_review','looks_usable') THEN 1 ELSE 0 END)"),'assessed');
-            }
             $result=$base->executeQuery();
-            $counts=array_fill_keys($keys,0); $total=$pdfs=$assessed=0; $byShelf=[];
+            $counts=array_fill_keys($keys,0); $total=0; $byShelf=[];
             try {
                 while ($row=$result->fetch()) {
                     $n=(int)$row['books']; $mask=(int)$row['finding_mask'];
                     if ($mask) $total+=$n;
                     foreach ($bits as $key=>$bit) if ($mask & $bit) $counts[$key]+=$n;
                     if ($mask & $bits['subject']) $byShelf[$row['root_id']]=($byShelf[$row['root_id']] ?? 0)+$n;
-                    $pdfs+=(int)($row['pdfs'] ?? 0); $assessed+=(int)($row['assessed'] ?? 0);
                 }
             } finally { $result->closeCursor(); }
             $roots=array_map(static fn($r)=>['id'=>(int)$r['id'],'label'=>$r['label'] ?: $r['path'],'path'=>$r['path']],$this->roots->listRoots($uid));
-            return compact('total','counts','profile','roots','byShelf','pdfs','assessed');
+            return compact('total','counts','profile','roots','byShelf');
         }
         $this->project($base,$queue==='refile')->andWhere('('.$conditions[$queue].')');
         if ($onlyId) $base->andWhere('i.id='.(int)$onlyId);

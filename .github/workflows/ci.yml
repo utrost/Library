@@ -48,6 +48,12 @@ jobs:
           sudo apt-get install -y --no-install-recommends poppler-utils
           python -m pip install --require-hashes -r requirements-ci.txt
 
+      - name: Test standalone PDF OCR
+        run: |
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng
+          python -m pip install ./cli/pdf-ocr
+          python -m unittest discover -s cli/pdf-ocr/tests -p contracts.py -v
+
       - name: Install frontend dependencies
         run: npm ci
 

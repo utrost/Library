@@ -50,25 +50,6 @@ final class ReaderToolsController extends Controller {
     }
 
     #[NoAdminRequired]
-    #[\OCP\AppFramework\Http\Attribute\UserRateLimit(limit:30,period:60)]
-    public function ocr(int $itemId,string $revision,string $language,string $image): JSONResponse {
-        return $this->response(function () use ($itemId,$revision,$language,$image) {
-            $lease=$this->pdfLease($itemId,$revision);
-            if (!in_array($language,['eng','deu','eng+deu'],true) || strlen($image)>4194304) throw new \InvalidArgumentException();
-            $bytes=base64_decode($image,true);
-            if (!is_string($bytes) || !str_starts_with($bytes,"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR") || strlen($bytes)<32) throw new \InvalidArgumentException();
-            $dim=unpack('Nwidth/Nheight',substr($bytes,16,8));
-            if (min($dim)<1 || max($dim)>4096 || array_product($dim)>4000000) throw new \LengthException();
-            $file=tmpfile();
-            if (!$file) throw new \LengthException();
-            try {
-                if (fwrite($file,$bytes)!==strlen($bytes) || !rewind($file)) throw new \LengthException();
-                return $this->workers->research('ocr',[$language],$file);
-            } finally { fclose($file);$lease->close(); }
-        });
-    }
-
-    #[NoAdminRequired]
     #[\OCP\AppFramework\Http\Attribute\UserRateLimit(limit:10,period:60)]
     public function annotated(int $itemId,string $revision): \OCP\AppFramework\Http\Response {
         try {

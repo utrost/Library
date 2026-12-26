@@ -483,10 +483,6 @@ final class CatalogueQueryService {
         return $this->bulkSelection()->filingSelection($userId, $filters);
     }
 
-    public function scopedOcrSelection(string $userId, array $filters, ?array $ids, ?int $rootId): array {
-        return $this->bulkSelection()->scopedOcrSelection($userId, $filters, $ids, $rootId);
-    }
-
     /**
      * @param array<string, mixed> $filters
      * @return array<int, int>
@@ -1290,8 +1286,6 @@ final class CatalogueQueryService {
                     // A shelf root counts as the shelf. Only deeper directories count as subfolders.
                     'folder' => "LENGTH(f.cached_path) - LENGTH(REPLACE(f.cached_path, '/', '')) > "
                         . "LENGTH(r.path) - LENGTH(REPLACE(r.path, '/', '')) + CASE WHEN r.path LIKE '%/' THEN 0 ELSE 1 END",
-                    'ocrQuality' => $this->relatedValueExists('library_ocr_state', "value_link.file_id = f.file_id AND value_link.etag = f.etag AND TRIM(value_link.quality) <> ''"),
-                    'ocrDispatch' => $this->relatedValueExists('library_ocr_tasks', "value_link.file_id = f.file_id AND value_link.etag = f.etag AND value_link.status IN ('sent','ready','review','attention','keeping','replacing','applying','recovery_required')"),
                     'unsupportedContainer' => "LOWER(f.extension) IN ('7z', 'rar', 'cb7')",
                     'markedForDeletion' => 'i.marked_for_deletion_at IS NOT NULL',
                 };
@@ -2577,30 +2571,6 @@ final class CatalogueQueryService {
     }
 
     private function applySmartCollectionFilters(IQueryBuilder $qb, array $filters): void {
-        $quality = $filters['ocrQuality'] ?? '';
-        $dispatch = $filters['ocrDispatch'] ?? '';
-        if ($quality !== '' || $dispatch !== '') {
-            $qb->andWhere($qb->expr()->eq('f.extension',$qb->createNamedParameter('pdf')));
-        }
-        if (in_array($quality,OcrWorkflow::QUALITIES,true)) {
-            $qb->leftJoin('i','library_ocr_state','ocr','ocr.user_id=i.user_id AND ocr.item_id=i.id AND ocr.file_id=f.file_id AND ocr.etag=f.etag');
-            if ($quality==='unchecked') $qb->andWhere($qb->expr()->isNull('ocr.item_id'));
-            else $qb->andWhere($qb->expr()->eq('ocr.quality',$qb->createNamedParameter($quality)));
-        }
-        if (in_array($dispatch,['sent','unsent','new_export'],true)) {
-            $sub=$this->db->getQueryBuilder();
-            $sub->select('ot.id')->from('library_ocr_tasks','ot')->where('ot.user_id=i.user_id AND ot.item_id=i.id AND ot.file_id=f.file_id AND ot.etag=f.etag')
-                ->andWhere($dispatch==='new_export'
-                    ? "ot.status IN ('sent','ready','review','attention','keeping','replacing','applying','recovery_required','kept','replaced')"
-                    : "ot.status IN ('sent','ready','review','attention','keeping','replacing','applying','recovery_required')");
-            if ($dispatch==='new_export') {
-                $queued=$this->db->getQueryBuilder();
-                $queued->select('oq.id')->from('library_ocr_tasks','oq')->where('oq.user_id=i.user_id AND oq.item_id=i.id')
-                    ->andWhere("oq.action='export' AND oq.status='pending'");
-                $qb->andWhere('NOT EXISTS ('.$queued->getSQL().')');
-            }
-            $qb->andWhere(($dispatch==='sent'?'EXISTS':'NOT EXISTS').' ('.$sub->getSQL().')');
-        }
         $rawWorkflowStatus = trim((string)($filters['workflowStatus'] ?? ''));
         $workflowStatus = ItemMetadata::normalizeWorkflowStatus($rawWorkflowStatus);
         if ($rawWorkflowStatus === 'not-set') {

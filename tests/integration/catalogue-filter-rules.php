@@ -306,7 +306,7 @@ $combinations = 0;
 foreach ($fields as $field => [, $kind]) {
     $value = match ($field) {
         'year'=>'2000', 'fileSize'=>'1000', 'publicationDate'=>'2000-01-01', 'language'=>'en',
-        'ocrQuality'=>'needs_ocr', 'ocrDispatch'=>'sent', 'type'=>'book', 'workflowStatus'=>'reading',
+        'type'=>'book', 'workflowStatus'=>'reading',
         default=>'History',
     };
     $matches = [];

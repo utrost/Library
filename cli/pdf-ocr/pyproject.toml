@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=65"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "local-pdf-ocr"
+version = "1.0.0"
+description = "Add a positioned, invisible text layer to local scanned PDFs"
+requires-python = ">=3.10"
+dependencies = ["PyMuPDF>=1.26.7,<1.27", "python-dotenv>=1,<2"]
+license = {text = "AGPL-3.0-or-later"}
+
+[project.scripts]
+pdf-ocr = "pdf_ocr.cli:main"
+
+[tool.setuptools]
+packages = ["pdf_ocr"]

@@ -246,7 +246,7 @@ export function readingTools(config, reader) {
     }
     import('./passage-exchange.mjs?v=11').then(({exchange})=>exchange(config,reader,section,panel)).catch(report)
     if(reader.rangeText) import('./range-tools.mjs?v=7').then(({rangeTools})=>rangeTools(config,reader,section,panel)).catch(report)
-    if(config.pdf) import('./research.mjs?v=7').then(({research})=>research(config,reader,section)).catch(report)
+    if(config.pdf) import('./research.mjs?v=8').then(({research})=>research(config,reader,section)).catch(report)
     import('./offline.mjs?v=7').then(({offline})=>offline(config,reader,section)).catch(report)
     import('./passage-tools.mjs?v=7').then(({passageTools})=>passageTools(config,reader,section,panel)).catch(report)
     if(reader.progress) import('./reading-progress.mjs?v=1').then(({readingProgress})=>

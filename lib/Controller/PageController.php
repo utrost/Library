@@ -791,11 +791,6 @@ class PageController extends Controller {
     }
 
     #[NoAdminRequired]
-    public function ocrSelection(): JSONResponse {
-        return $this->catalogueJobs()->ocrSelection();
-    }
-
-    #[NoAdminRequired]
     public function namingRun(string $action, string $id='', array $rule=[], int $page=1, string $rowStatus='', int $item=0, bool $remember=false): JSONResponse {
         return $this->catalogueJobs()->namingRun($action, $id, $rule, $page, $rowStatus, $item, $remember);
     }

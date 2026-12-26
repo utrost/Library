@@ -169,9 +169,9 @@ Completed full scans store the count of unsupported archives in the nullable `li
 
 `library_filing_jobs` records the account, reviewed destination and job state. `library_filing_rows` freezes membership by Library item ID and records the source, OPF, destination, verification and cleanup checkpoints. `library_filing_paths` reserves source and destination paths by account while a transfer is active, so indexing cannot create a second catalogue book during recovery. The account cleanup service removes all three types of record.
 
-## PDF OCR assessments and batches
+## Historical OCR records
 
-`library_ocr_state` stores the owner's manual or automatic decision, file ID, etag and sampled evidence per catalogue item. The catalogue joins on the current indexed revision. `library_ocr_tasks` stores individual assessment or handoff tasks grouped by batch. Dispatch and review records include the source and result identities and checksums, working folder IDs, requested languages and decision. Accepted copies live in the owner's Files. Source replacement and conditional recovery reuse the write-back job and retained original.
+The upgrade marks unfinished OCR tasks as cancelled or requiring recovery. Existing originals and retained copies remain in Files. The write-back history provides retained originals. The catalogue no longer joins assessment or task records.
 
 The `Version000601Date20261217170000` migration adds `library_name_search` for normalized titles, subtitles and author credits. The catalogue keeps using its existing search while a bounded job fills the new table. MariaDB and MySQL use a full-text token index to narrow candidates before checking the normalized names.
 
