@@ -68,6 +68,31 @@ class PdfTests(unittest.TestCase):
             with pdf.open(src) as original:
                 self.assertFalse(original[0].get_text("words"))
 
+    def test_unsupported_documents_retain_original(self):
+        with tempfile.TemporaryDirectory() as d:
+            for kind in ("empty", "form", "encrypted", "mixed", "rotated"):
+                with self.subTest(kind):
+                    path = Path(d) / (kind + ".pdf")
+                    with pdf.open() as doc:
+                        page = doc.new_page(width=200, height=200)
+                        if kind == "form":
+                            field = pdf.Widget()
+                            field.field_name = "signature"
+                            field.field_type = pdf.PDF_WIDGET_TYPE_SIGNATURE
+                            field.rect = pdf.Rect(10, 10, 80, 40)
+                            page.add_widget(field)
+                        if kind == "mixed":
+                            page.insert_text((20, 40), "already searchable")
+                            doc.new_page()
+                        if kind == "rotated":
+                            page.set_rotation(90)
+                        options = {"encryption": pdf.PDF_ENCRYPT_AES_256, "user_pw": "fixture"} if kind == "encrypted" else {}
+                        doc.save(path, **options)
+                    original = path.read_bytes()
+                    with self.assertRaises(ValueError):
+                        run(path, True, {}, False)
+                    self.assertEqual(original, path.read_bytes())
+
     def test_config(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / ".env"

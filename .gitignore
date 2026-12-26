@@ -45,3 +45,5 @@ __pycache__/
 *.env.*
 !.env.example
 *.egg-info/
+
+/cli/pdf-ocr/build/

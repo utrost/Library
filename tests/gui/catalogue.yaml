@@ -463,6 +463,12 @@ scripts:
     file: tests/gui/sharing/library-only-books.spec.ts
     command: npm run test:gui -- tests/gui/sharing/library-only-books.spec.ts
 
+  local-pdf-rewrite:
+    description: 'Find newly recognized text on the original external SSD catalogue entry.'
+    tags: [reader, search, regression]
+    file: tests/gui/integrations/local-pdf-rewrite.spec.ts
+    command: npm run test:gui -- tests/gui/integrations/local-pdf-rewrite.spec.ts
+
   shelf-filing-conventions:
     description: "Assign a shelf convention and recover an occupied destination."
     tags: [shelves, regression, mutation]

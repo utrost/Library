@@ -23,7 +23,7 @@ final class RetireOcr implements IRepairStep {
         }
         $this->db->executeStatement("UPDATE *PREFIX*library_ocr_tasks SET status='cancelled'
             WHERE status IN ('pending','sent','ready','review','attention','keeping','ocr_queued','recognizing')");
-        $this->db->executeStatement("UPDATE *PREFIX*library_ocr_tasks SET status='recovery_required'
+        $this->db->executeStatement("UPDATE *PREFIX*library_ocr_tasks SET status='needs_recovery'
             WHERE status IN ('replacing','applying')");
     }
 }
