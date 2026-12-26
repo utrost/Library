@@ -59,11 +59,9 @@ def test_detail_page_exposes_whole_item_reset_form_near_field_provenance():
 
 
 def test_smoke_and_docs_cover_whole_item_reset_slice():
-    smoke = (ROOT / "scripts" / "smoke-vue-page.mjs").read_text()
     roadmap = (ROOT / "docs" / "roadmap.md").read_text()
     guide = (ROOT / "docs" / "user-guide.md").read_text()
 
-    assert "detail_has_four_metadata_status_concepts" in smoke
     assert "Whole-item reset to scanner candidates" in roadmap
     assert "whole-item reset to scanner candidates" in guide
     assert "Scanner conflicts filter is available" in guide

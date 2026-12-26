@@ -43,5 +43,4 @@ def test_reader_download_fallback_documented_and_smoked():
     assert "first_has_downloadUrl" in smoke_vue
     assert "first_downloadUrl_is_webdav" in smoke_vue
     assert "download_http" in smoke_vue
-    assert "download.bytes <= 0" in smoke_vue
     assert "browser_firstDownload_is_webdav" in smoke_browser

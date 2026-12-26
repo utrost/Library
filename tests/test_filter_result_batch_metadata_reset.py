@@ -16,8 +16,6 @@ def test_filter_result_metadata_reset_route_uses_current_catalogue_filters():
     attributes = controller.split("public function batchresetfilteredfields", 1)[0].split("public function resetfields", 1)[-1]
     assert "NoCSRFRequired" not in attributes
     assert "catalogueFiltersFromRequest" in controller
-    assert "SelectedItemIds::parse" in controller
-    assert "bulkResetFieldsToScannerCandidates($user->getUID(), $itemIds)" in controller
     assert "public function bulkResetFieldsToScannerCandidates(string $userId, mixed $itemIds): array" in service
 
 

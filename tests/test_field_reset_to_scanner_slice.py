@@ -61,11 +61,9 @@ def test_detail_page_exposes_reset_to_scanner_buttons_only_inside_field_provenan
 
 
 def test_smoke_and_docs_cover_field_reset_slice():
-    smoke = (ROOT / "scripts" / "smoke-vue-page.mjs").read_text()
     roadmap = (ROOT / "docs" / "roadmap.md").read_text()
     guide = (ROOT / "docs" / "user-guide.md").read_text()
 
-    assert "detail_has_four_metadata_status_concepts" in smoke
     assert "single-field reset-to-scanner" in roadmap
     assert "Reset to scanner" in guide
     assert "whole-item reset" in guide

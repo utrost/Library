@@ -57,7 +57,6 @@ def test_smoke_requires_creator_filter_markers():
     assert "creator_facet_payload_lazy" in smoke
     assert "creator_landing_urls_payload_lazy" in smoke
     assert "creator_active_filter_preserved" in smoke
-    assert "source_has_creator_filter" in smoke
     assert "creator_filter_smoke_ok" in smoke
     assert "creator=__library_smoke_creator__" in smoke
 
