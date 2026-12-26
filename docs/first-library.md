@@ -83,7 +83,7 @@ In the desktop comparison, **Catalogue**, **In file** and **Proposed** show what
 
 ![One selected EPUB with existing and proposed titles visible before approval](images/rc3/file-sync-review.png)
 
-For missing PDF covers, an administrator can test a book in the thumbnail settings. For RAR, 7z or selected-page OCR, check that the web and cron runtimes have the required helpers. [PDF covers](on-demand-covers.md) · [Reader formats](reader-compatibility.md) · [OCR setup](pdf-ocr-workflow.md)
+For missing PDF covers, an administrator can test a book in the thumbnail settings. For RAR or 7z archives, check that the web and cron runtimes have the required helpers. [PDF covers](on-demand-covers.md) · [Reader formats](reader-compatibility.md)
 
 ## Keep the catalogue up to date
 

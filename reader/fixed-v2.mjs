@@ -198,7 +198,7 @@ export async function start(config) {
             controls()
             if (config.pdf && !result.text) {
                 const note = document.createElement('small')
-                note.textContent = tr('No selectable text on this page. OCR is needed to search it.')
+                note.textContent = tr('This page has no selectable text.')
                 row.append(note)
             }
             tools?.paint(number)
@@ -375,7 +375,7 @@ export async function start(config) {
         if (Date.now() - lastWheel > 350) move(Math.sign(event.deltaY))
         lastWheel = Date.now()
     }, {passive: false})
-    if (config.pdf) tools = (await import('./pdf-tools-v2.mjs?v=13')).pdfTools({config, source, mounted, go, state, feedback, tr,
+    if (config.pdf) tools = (await import('./pdf-tools-v2.mjs?v=14')).pdfTools({config, source, mounted, go, state, feedback, tr,
         restore(point) { Object.assign(state,point);render();save() },
         viewMatch() {
             if (!reflow()) return

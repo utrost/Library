@@ -82,6 +82,7 @@ tar \
   --exclude=scripts \
   --exclude=src \
   --exclude=docs \
+  --exclude=cli \
   --exclude=docker \
   --exclude=package.json \
   --exclude=package-lock.json \

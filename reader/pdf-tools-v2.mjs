@@ -124,7 +124,7 @@ export function pdfTools({config, source, mounted, go, restore, viewMatch, state
             }
             if (id !== generation) return
             status(matches.length ? (active + 1) + ' / ' + matches.length + (matches.length === 1000 ? '+' : '') :
-                tr(hasText ? 'No matches.' : 'No selectable text. OCR is needed to search this document.'))
+                tr(hasText ? 'No matches.' : 'This PDF has no selectable text to search.'))
         } catch { if (id === generation) error() }
     }
     el('find-panel').onsubmit = event => { event.preventDefault(); void search() }

@@ -308,4 +308,5 @@ print("release_sbom_audit_ok=true")
 print("release_provenance_audit_ok=true")
 PY
 
+python3 "$ROOT/scripts/check-app-ocr.py" "$ARCHIVE"
 python3 "$ROOT/scripts/audit-runtime-inventory.py" "$ARCHIVE" "$TOP/js/${VUE_SCRIPT_ASSET}.mjs" "$ROOT/package-lock.json"
