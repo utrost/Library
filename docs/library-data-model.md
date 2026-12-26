@@ -2,7 +2,7 @@
 
 In Library, one catalogue item describes one indexed file in one account. A shelf contains files, and a file can exist in the index before it has a catalogue item. Two copies of a publication can therefore have independent corrections, list memberships and reading histories.
 
-This model covers the 83 app-owned tables in the 0.6.4-rc.9 checkout through `Version000604Date20261221100000`. Open the full diagram to zoom or use the individual views below. [Field and index dictionary](library-data-dictionary.md) · [Process description](library-processes.md) · [Full ER diagram (SVG)](images/library-er.svg)
+This model covers the 82 app-owned tables through `Version000606Date20261226220000`. Open the full diagram to zoom or use the individual views below. [Field and index dictionary](library-data-dictionary.md) · [Process description](library-processes.md) · [Full ER diagram (SVG)](images/library-er.svg)
 
 ## Reading the diagram
 
@@ -29,7 +29,7 @@ Table names below omit the common `library_` prefix. `account` and `node` repres
 - [Duplicate review](#duplicate-review)
 - [Provider lookup and usage](#provider-lookup-and-usage)
 - [Curation, history and transfer](#curation-history-and-transfer)
-- [File operations and OCR](#file-operations-and-ocr)
+- [File operations](#file-operations)
 - [Readers and devices](#readers-and-devices)
 
 ## Shelves, files and scans
@@ -228,9 +228,9 @@ erDiagram
 
 Table definitions · [`change_history`](library-data-dictionary.md#library_change_history) · [`curation_jobs`](library-data-dictionary.md#library_curation_jobs) · [`curation_rows`](library-data-dictionary.md#library_curation_rows) · [`inbox_state`](library-data-dictionary.md#library_inbox_state) · [`items`](library-data-dictionary.md#library_items) · [`portable_jobs`](library-data-dictionary.md#library_portable_jobs) · [`portable_rows`](library-data-dictionary.md#library_portable_rows)
 
-## File operations and OCR
+## File operations
 
-A filing row reserves the source and destination paths for its item. File sync tracks comparison, review, writing and recovery per book. Retained originals and candidates live in private appdata. OCR stores an assessment against the observed file revision and groups tasks by batch token. Result identities and the replacement recovery receipt travel in the task payload.
+A filing row reserves the source and destination paths for its item. File sync tracks comparison, review, writing and recovery per book. Retained originals and candidates live in private appdata.
 
 ```mermaid
 erDiagram
@@ -244,13 +244,9 @@ erDiagram
     items |o..o{ file_sync_rows : "positive item_id"
     file_sync |o..o{ writeback_jobs : "sync_run_id"
     items ||..o{ writeback_jobs : "item_id"
-    items ||..o| ocr_state : "item_id"
-    node ||..o{ ocr_state : "file_id"
-    items ||..o{ ocr_tasks : "item_id"
-    node |o..o{ ocr_tasks : "captured file_id"
 ```
 
-Table definitions · [`file_sync`](library-data-dictionary.md#library_file_sync) · [`file_sync_rows`](library-data-dictionary.md#library_file_sync_rows) · [`files`](library-data-dictionary.md#library_files) · [`filing_jobs`](library-data-dictionary.md#library_filing_jobs) · [`filing_paths`](library-data-dictionary.md#library_filing_paths) · [`filing_rows`](library-data-dictionary.md#library_filing_rows) · [`items`](library-data-dictionary.md#library_items) · [`ocr_state`](library-data-dictionary.md#library_ocr_state) · [`ocr_tasks`](library-data-dictionary.md#library_ocr_tasks) · [`writeback_jobs`](library-data-dictionary.md#library_writeback_jobs)
+Table definitions · [`file_sync`](library-data-dictionary.md#library_file_sync) · [`file_sync_rows`](library-data-dictionary.md#library_file_sync_rows) · [`files`](library-data-dictionary.md#library_files) · [`filing_jobs`](library-data-dictionary.md#library_filing_jobs) · [`filing_paths`](library-data-dictionary.md#library_filing_paths) · [`filing_rows`](library-data-dictionary.md#library_filing_rows) · [`items`](library-data-dictionary.md#library_items) · [`writeback_jobs`](library-data-dictionary.md#library_writeback_jobs)
 
 ## Readers and devices
 
