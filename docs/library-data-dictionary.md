@@ -1,6 +1,6 @@
 # Library field and index dictionary
 
-Schema at `0.6.4-rc.9`, through `Version000604Date20261221100000`. The table names are logical names. Nextcloud prepends its configured database prefix. Each entry describes one table, all declared columns and the ordered columns of each primary, unique or secondary index. [ER diagrams](library-data-model.md) · [Process description](library-processes.md)
+Schema through `Version000606Date20261226220000`. The table names are logical names. Nextcloud prepends its configured database prefix. Each entry describes one table, all declared columns and the ordered columns of each primary, unique or secondary index. [ER diagrams](library-data-model.md) · [Process description](library-processes.md)
 
 ## Conventions
 
@@ -19,7 +19,7 @@ The XML supplies the field declarations and logical primary-key names. Database 
 - **Duplicate review** — [`dup_books`](#library_dup_books), [`dup_choices`](#library_dup_choices), [`dup_hints`](#library_dup_hints), [`dup_index`](#library_dup_index), [`dup_jobs`](#library_dup_jobs), [`dup_keys`](#library_dup_keys), [`dup_pairs`](#library_dup_pairs), [`dup_state`](#library_dup_state), [`dup_terms`](#library_dup_terms)
 - **Provider lookup and usage** — [`lookup_jobs`](#library_lookup_jobs), [`lookup_quota`](#library_lookup_quota), [`provider_calls`](#library_provider_calls), [`provider_days`](#library_provider_days), [`provider_files`](#library_provider_files), [`provider_runs`](#library_provider_runs)
 - **Curation, history and transfer** — [`change_history`](#library_change_history), [`curation_jobs`](#library_curation_jobs), [`curation_rows`](#library_curation_rows), [`inbox_state`](#library_inbox_state), [`portable_jobs`](#library_portable_jobs), [`portable_rows`](#library_portable_rows)
-- **File operations and OCR** — [`file_sync`](#library_file_sync), [`file_sync_rows`](#library_file_sync_rows), [`filing_jobs`](#library_filing_jobs), [`filing_paths`](#library_filing_paths), [`filing_rows`](#library_filing_rows), [`ocr_state`](#library_ocr_state), [`ocr_tasks`](#library_ocr_tasks), [`writeback_jobs`](#library_writeback_jobs)
+- **File operations** — [`file_sync`](#library_file_sync), [`file_sync_rows`](#library_file_sync_rows), [`filing_jobs`](#library_filing_jobs), [`filing_paths`](#library_filing_paths), [`filing_rows`](#library_filing_rows), [`writeback_jobs`](#library_writeback_jobs)
 - **Readers and devices** — [`read_devices`](#library_read_devices), [`read_documents`](#library_read_documents), [`read_observed`](#library_read_observed), [`read_state`](#library_read_state)
 
 ## Shelves, files and scans
@@ -44,7 +44,7 @@ Owner-selected groups of publication formats and their last shared bibliographic
 
 Nextcloud file identity, observed paths/revisions, scan diagnostics and shelf/date/type worklist ordering.
 
-file_id is the Nextcloud node. metadata_input_fingerprint includes the publication and its OPF observation. metadata_extractor_revision identifies the extractor rules. local_identity, local_sample and local_revision support reconciliation on supported Local mounts. ocr_metadata_sha256 identifies the metadata checked before PDF replacement.
+file_id is the Nextcloud node. metadata_input_fingerprint includes the publication and its OPF observation. metadata_extractor_revision identifies the extractor rules. local_identity, local_sample and local_revision support reconciliation on supported Local mounts.
 
 | Column | Type | Required | Default |
 | --- | --- | --- | --- |
@@ -60,7 +60,6 @@ file_id is the Nextcloud node. metadata_input_fingerprint includes the publicati
 | `size` | bigint unsigned | no | — |
 | `metadata_input_fingerprint` | string(64) | no | — |
 | `metadata_extractor_revision` | string(64) | no | — |
-| `ocr_metadata_sha256` | string(64) | no | — |
 | `scan_status` | string(32) | yes | `indexed` |
 | `scan_error` | string(1024) | no | — |
 | `last_scanned_at` | integer unsigned | yes | — |
@@ -1535,7 +1534,7 @@ Examples of destination types include books, authors, series and lists. Source n
 | Unique | `lib_portable_key` | `job_id`, `kind`, `source_key` |
 | Index | `lib_portable_rows` | `job_id`, `status`, `id` |
 
-## File operations and OCR
+## File operations
 
 ### library_file_sync
 
@@ -1629,51 +1628,6 @@ Move plan and checkpoints per book. target_key and stem_key support collision ch
 | Index | `lib_filing_next` | `job_id`, `status`, `item_id` |
 | Index | `lib_filing_names` | `job_id`, `target_key` |
 | Index | `lib_filing_item_jobs` | `item_id`, `job_id` |
-
-### library_ocr_state
-
-Most recent manual decision or sampled text-quality assessment for the owner, book and observed source revision.
-
-| Column | Type | Required | Default |
-| --- | --- | --- | --- |
-| `user_id` | string(64) | yes | — |
-| `item_id` | bigint | yes | — |
-| `file_id` | bigint | yes | — |
-| `etag` | string(128) | yes | — |
-| `quality` | string(16) | yes | — |
-| `manual` | integer | yes | `0` |
-| `evidence` | text | yes | — |
-
-| Key | Index name | Columns in order |
-| --- | --- | --- |
-| Primary | `primary` | `user_id`, `item_id` |
-
-### library_ocr_tasks
-
-Assessment or OCR handoff for a book. batch groups tasks. The payload records the working copy, return evidence and owner decision.
-
-| Column | Type | Required | Default |
-| --- | --- | --- | --- |
-| `id` | string(32) | yes | — |
-| `batch` | string(32) | yes | — |
-| `user_id` | string(64) | yes | — |
-| `action` | string(12) | yes | — |
-| `status` | string(16) | yes | — |
-| `item_id` | bigint | yes | — |
-| `etag` | string(128) | yes | `''` |
-| `file_id` | bigint | yes | `0` |
-| `created` | bigint | yes | — |
-| `payload` | text | yes | — |
-| `check_after` | bigint | yes | `0` |
-| `review_token` | string(32) | no | — |
-
-| Key | Index name | Columns in order |
-| --- | --- | --- |
-| Index | `lib_ocr_due` | `status`, `check_after` |
-| Primary | `primary` | `id` |
-| Index | `lib_ocr_pending` | `status`, `created` |
-| Index | `lib_ocr_item` | `user_id`, `item_id`, `status` |
-| Index | `lib_ocr_batch` | `user_id`, `batch` |
 
 ### library_writeback_jobs
 

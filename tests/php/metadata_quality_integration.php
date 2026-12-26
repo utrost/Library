@@ -31,15 +31,10 @@ try {
     $check($quality->read($uid,[])['profile']['pins']===[],'preferences per shelf');
     $db->executeStatement('UPDATE *PREFIX*library_items SET language=?,publication_date=? WHERE id=?',['French; English','1650',$id]);
     $db->executeStatement('UPDATE *PREFIX*library_items SET language=?,publication_date=? WHERE id=?',['fr','1700',$rows[1]['id']]);
-    foreach ([$rows[2],$rows[3],$rows[4],$rows[5]] as $pdf) $db->executeStatement('UPDATE *PREFIX*library_files SET extension=? WHERE id=?',['pdf',$pdf['file_row']]);
-    foreach ([[$rows[2],'needs_ocr',false],[$rows[3],'looks_usable',false],[$rows[4],'needs_ocr',true]] as [$file,$status,$stale]) {
-        $db->executeStatement('INSERT INTO *PREFIX*library_ocr_state (user_id,item_id,file_id,etag,quality,manual,evidence) VALUES (?,?,?,?,?,?,?)',
-            [$uid,$file['id'],$file['file_id'],$stale ? 'stale' : $file['etag'],$status,0,'{}']);
-    }
     $overview=$quality->read($uid,$scope);
     $check($overview['counts']['language']===6 && $overview['counts']['outside']===1,'missing language versus any preferred language');
     $check($overview['counts']['early']===1 && $overview['counts']['date']===6,'strict year cutoff and empty dates');
-    $check($overview['counts']['ocr']===1 && $overview['counts']['unassessed']===2 && $overview['assessed']===2 && $overview['pdfs']===4,'PDF-only current assessment denominator');
+    $check(!isset($overview['counts']['ocr']) && !isset($overview['counts']['unassessed']), 'retired assessments absent');
     foreach ($overview['counts'] as $key=>$count) {
         $check(count($quality->read($uid,$scope,$key)['items'])===$count,"count equals worklist for $key");
     }

@@ -5,8 +5,6 @@ ROOT = Path(__file__).resolve().parents[1]
 DATABASE_XML = ROOT / "appinfo" / "database.xml"
 
 EXPECTED_TABLES = {
-    '*dbprefix*library_ocr_state': {'fields': {'user_id','item_id','file_id','etag','quality','manual','evidence'}, 'indexes': {'primary'}},
-    '*dbprefix*library_ocr_tasks': {'fields': {'id','batch','user_id','action','status','item_id','etag','file_id','created','payload'}, 'indexes': {'primary','lib_ocr_pending','lib_ocr_item','lib_ocr_batch'}},
     '*dbprefix*library_lookup_quota': {'fields': {'provider', 'next_at_ms'}, 'indexes': {'library_lookup_quota_pk'}},
     '*dbprefix*library_root_shares': {
         'fields': {'id', 'owner_user_id', 'recipient_user_id', 'root_id', 'root_file_id', 'managed_share_id', 'recovery_token', 'access_mode', 'scope_name', 'revoked_at', 'created_at'},
@@ -54,7 +52,7 @@ EXPECTED_TABLES = {
         "fields": {
             "id", "user_id", "root_id", "file_id", "cached_path", "mime_type", "extension", "etag",
             "mtime", "size", "scan_status", "scan_error", "last_scanned_at", "created_at", "updated_at",
-            "metadata_input_fingerprint", "metadata_extractor_revision", "ocr_metadata_sha256",
+            "metadata_input_fingerprint", "metadata_extractor_revision",
         },
         "indexes": {
             "library_files_id", "library_files_user_id", "library_files_root_id", "library_files_file_id_unique",
@@ -326,8 +324,6 @@ EXPECTED_TABLES['*dbprefix*library_read_state'] = {
 EXPECTED_TABLES['*dbprefix*library_writeback_jobs']['fields'].update({'retained_bytes', 'sync_run_id'})
 EXPECTED_TABLES['*dbprefix*library_lookup_jobs']['fields'].add('shelf_parent')
 EXPECTED_TABLES['*dbprefix*library_lookup_jobs']['indexes'].add('lib_lkup_shelf_parent')
-EXPECTED_TABLES['*dbprefix*library_ocr_tasks']['fields'].update({'check_after', 'review_token'})
-EXPECTED_TABLES['*dbprefix*library_ocr_tasks']['indexes'].add('lib_ocr_due')
 EXPECTED_TABLES['*dbprefix*library_files']['indexes'].update({'lib_catalogue_count_files'})
 EXPECTED_TABLES['*dbprefix*library_items']['indexes'].update({'lib_catalogue_count_items', 'lib_catalogue_topic_page'})
 EXPECTED_TABLES['*dbprefix*library_authors']['indexes'].update({'lib_author_search_names'})

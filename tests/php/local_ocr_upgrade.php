@@ -8,6 +8,10 @@ use OCP\Files\IRootFolder;
 if (getenv('LIBRARY_DISPOSABLE_FIXTURE') !== '1') throw new RuntimeException('Disposable Nextcloud required');
 define('OC_CONSOLE', true);
 require '/var/www/html/lib/base.php';
+set_exception_handler(static function (Throwable $error): void {
+    fwrite(STDERR, (string)$error . PHP_EOL);
+    exit(1);
+});
 
 $uid = 'library-smoke';
 Server::get(IUserSession::class)->setUser(Server::get(IUserManager::class)->get($uid));
@@ -32,9 +36,14 @@ if ($argv[1] === 'seed') {
     Server::get(\OCA\Library\Service\OcrWorkflow::class)->start($uid,[$id],'assess','','');
     echo "Old worker queued and original retained.\n";
 } else {
-    $pending = $db->executeQuery("SELECT COUNT(*) FROM *PREFIX*library_ocr_tasks WHERE user_id=? AND status='pending'",[$uid])->fetchOne();
-    $cancelled = $db->executeQuery("SELECT COUNT(*) FROM *PREFIX*library_ocr_tasks WHERE user_id=? AND status='cancelled'",[$uid])->fetchOne();
-    if ($pending || !$cancelled || class_exists('OCA\\Library\\Service\\OcrWorkflow')) throw new RuntimeException('Worker retirement failed');
+    $schema = $db->createSchema();
+    $prefix = Server::get(\OCP\IConfig::class)->getSystemValue('dbtableprefix', 'oc_');
+    if ($schema->hasTable($prefix.'library_ocr_tasks') || $schema->hasTable($prefix.'library_ocr_state')
+        || $schema->getTable($prefix.'library_files')->hasColumn('ocr_metadata_sha256')) {
+        throw new RuntimeException('Obsolete OCR schema still present');
+    }
+    $queued = $db->executeQuery("SELECT COUNT(*) FROM *PREFIX*jobs WHERE class LIKE '%Library%' AND (class LIKE '%OcrJob%' OR argument LIKE '%OcrJob%')")->fetchOne();
+    if ($queued || class_exists('OCA\\Library\\Service\\OcrWorkflow')) throw new RuntimeException('Worker retirement failed');
     if ($writes->backup($uid,$receipt)->getContent() !== $original || $files->get('Upgrade/Issue.pdf')->getContent() !== $returned
         || $files->get('Returned.pdf')->getContent() !== $returned) throw new RuntimeException('Retained bytes changed');
     $writes->apply($uid,$receipt,true);

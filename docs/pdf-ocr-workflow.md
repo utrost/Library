@@ -16,7 +16,7 @@ With the desktop sync client, run the CLI on the local synced PDF and wait for u
 
 ## Existing backups
 
-A Library upgrade retires the FineReader and private server queues. Copies already saved in Files remain at their existing paths. For an earlier in-place replacement, open **File writes and backups** or **Retained write-back jobs** and download the retained original, or use **Restore original** when the current revision permits it. Interrupted replacements keep their recovery records. Collections that depended on an OCR rule match no books until the owner updates the selection.
+The upgrade removes the retired OCR queues and their assessment and task records. Copies already saved in Files remain at their existing paths. For an earlier in-place replacement, open **File writes and backups** or **Retained write-back jobs** and download the retained original, or use **Restore original** when the current revision permits it. Source-file recovery uses the retained write-back receipt. Collections that depended on an OCR rule match no books until the owner updates the selection.
 
 ## Verification on Nextcloud 34.0.6
 

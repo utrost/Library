@@ -2,7 +2,7 @@
 
 See [relationship lifecycles](relationship-lifecycles.md) for removal, retention, invalidation and rebinding rules. Optional `items.edition_id` links owned formats to `library_editions`, which records the last shared title and publisher corrections.
 
-The current reference covers 83 app-owned tables through `Version000604Date20261221100000`. [Full ER diagram and model](library-data-model.md) · [Data dictionary](library-data-dictionary.md) · [Process specification](library-processes.md)
+The current reference covers 82 app-owned tables through `Version000606Date20261226220000`. [Full ER diagram and model](library-data-model.md) · [Data dictionary](library-data-dictionary.md) · [Process specification](library-processes.md)
 
 The 0.6.1 reference covered 77 app-owned tables through `Version000601Date20261217170000`. The phrase document table has a native full-text index on MariaDB and MySQL. SQLite and PostgreSQL use the portable phrase search. Subject topic relationships are private to each user. Catalogue indexes cover counts, subject filtering and author search. Shelf lookup jobs track their parent run. OCR return tasks track the next check and review token, and files retain the metadata digest used to verify replacement. Recipient preferences are keyed by user and book. Folder scans store their scope on the job, and Local shelves track file identity, revision and sampled content for reconciliation. It includes native reader state and device bindings, magazine issue fields, naming rules, queued file-sync rows and retained write-back data. The release checker also reports app-owned tables missing from the reference.
 
@@ -171,7 +171,7 @@ Completed full scans store the count of unsupported archives in the nullable `li
 
 ## Historical OCR records
 
-The upgrade marks unfinished OCR tasks as cancelled or requiring recovery. Existing originals and retained copies remain in Files. The write-back history provides retained originals. The catalogue no longer joins assessment or task records.
+The upgrade removes legacy assessment and task records and the file assessment digest. Existing PDFs stay in Files. Original downloads and restoration use retained write-back receipts and backups.
 
 The `Version000601Date20261217170000` migration adds `library_name_search` for normalized titles, subtitles and author credits. The catalogue keeps using its existing search while a bounded job fills the new table. MariaDB and MySQL use a full-text token index to narrow candidates before checking the normalized names.
 
