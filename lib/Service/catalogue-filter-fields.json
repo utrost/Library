@@ -29,7 +29,5 @@
   "coverReview": ["Cover review", "flag"],
   "unsupportedContainer": ["Unsupported archive/container", "flag"],
   "markedForDeletion": ["Marked for deletion", "flag"],
-  "scannerConflicts": ["Suggested updates", "flag"],
-  "ocrQuality": ["OCR status", "choice"],
-  "ocrDispatch": ["FineReader batch", "choice"]
+  "scannerConflicts": ["Suggested updates", "flag"]
 }

@@ -32,9 +32,7 @@ Signing out keeps the downloaded HTML file on your trusted device. Nextcloud cle
 - **Reading appearance** adds serif, sans serif and monospace fonts, three text widths, sepia and high contrast. Select **Screen by screen** to use screen-turn buttons, Page Up, Page Down, Space or a horizontal swipe. The previous screen at a chapter boundary returns to the end of the preceding chapter.
 - **Offline dictionary** accepts a local UTF-8 tab-separated or StarDict ZIP dictionary up to 64 MiB. Choose English or German to install, look up a selection or word, or remove that dictionary. Text and dictionary data stay in the browser.
 - **Read aloud** uses installed browser voices, offers rate, pause and resume, and follows the spoken sentence. Alt+Shift+R starts or pauses playback. A browser without an offline voice reports that state.
-- For an owned PDF, **Page research** recognizes up to 16 selected pages in English, German or both. The server receives a bounded raster for each requested page. It returns selectable text, elapsed time and peak OCR memory. Find can reuse up to 32 recognized pages while the reader stays open. Cancel stops further pages. A running server process has an eight-second wall limit.
 - **Capture a figure** previews a keyboard-adjustable crop with a caption and page citation. Save the PNG or use image copy where the browser supports it.
 - **Save annotated PDF copy** writes personal notes and highlights into a separate PDF. The source limit is 64 MiB. The writer uses a private temporary copy and checks that the output reopens. The original book stays in Files.
-- The optional OCR runtime needs Tesseract and its English and German data. The supplied comic archive Dockerfile installs them in the image used by the app and cron. OCR is requested one page at a time.
 
 Native release packaging, device-specific WebDAV setup and Android system speech settings are described in [RustReader](https://github.com/utrost/RustReader).

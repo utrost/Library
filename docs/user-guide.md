@@ -130,7 +130,7 @@ Library owns:
 
 For the next personal-library direction, see [Personal top features](personal-top-features.md): multi-root confidence, starring/bookmarking, last-opened activity, description search and Library-native workflow status now have checked implementation/smoke coverage; next priority is subjects/classifications.
 
-For PDFs with missing or damaged text, use the [PDF OCR and FineReader workflow](pdf-ocr-workflow.md).
+For scanned PDFs, see the [local OCR command and Files refresh](pdf-ocr-workflow.md).
 
 Library does **not** own:
 
@@ -204,7 +204,7 @@ In an owned folder, choose **Rescan this folder** beside the folder path after a
 
 The results toolbar shows **Result actions** for all matching editable publications across pages. Check one or more books to see **Selection actions** for precisely those books. Expand the selection count to review checked books from other pages. Choose **Add to list…** to add the checked books to an existing personal list or create a list with those books. Use **Lists → New list** to start with an empty list.
 
-In **Shelves**, open the action menu beside an owned shelf to find book details or send PDFs needing OCR for the entire shelf. File write and deletion tools show the affected publications or files before you confirm.
+In **Shelves**, open the action menu beside an owned shelf to find book details for the entire shelf. File write and deletion tools show the affected publications or files before you confirm.
 
 A PDF can carry an ISBN as its embedded document title even after the file has been renamed. Library imports the embedded title in preference to the filename. **Review title** compares that saved value with the current cached filename. **Apply** saves the proposed catalogue correction. **Edit** opens the fields for a manual correction. The original scanner value remains available in **Imported metadata and scan suggestions**. Field coverage counts populated fields. A fully populated book can still need a title correction.
 
@@ -972,7 +972,7 @@ For a detailed, private inspection, run the following command from the source ch
 python3 -I -B lib/Metadata/reader/document.py book.epub book.pdf > records.jsonl
 ```
 
-Add `--front-matter` for a separate review of likely EPUB title and copyright members and the first eight physical PDF pages. Add `--ocr` to read EPUB title-page images and PDF pages with missing text or private-use glyphs. These local inspection options require Poppler for PDF text/rendering and Tesseract for OCR. Review the cited page before accepting an edition, contributor role or ISBN. Routine catalogue scans use embedded metadata only.
+Add `--front-matter` for a separate review of likely EPUB title and copyright members and the first eight physical PDF pages. PDF front-matter inspection uses Poppler to read the text layer. For scans, first make a [searchable PDF](pdf-ocr-workflow.md). Review the cited page before accepting an edition, contributor role or ISBN. Routine catalogue scans use embedded metadata only.
 
 ### Saving a provider result to the book file
 

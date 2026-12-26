@@ -1,54 +1,17 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-import {button,node,json} from './reading-tools.mjs?v=11'
+import {button,node} from './reading-tools.mjs?v=11'
 import {saveFile} from './passage-exchange.mjs?v=11'
 const tr=s=>globalThis.t?.('library',s)??s
 const png=canvas=>new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error()),'image/png'))
-const encode=blob=>new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=()=>reject(r.error);r.readAsDataURL(blob)})
 export function research(config,reader,section) {
     if(!config.pdf || Number(config.grant)!==0 || !config.download) return
     const page=()=>reader.point().section+1, area=section(tr('Page research')),status=node('output')
     status.setAttribute('aria-live','polite')
-    function number(label,min,max,value) {
-        const input=node('input');input.type='number';Object.assign(input,{min,max,value})
-        const l=node('label',label+' ');l.append(input);area.append(l);return input
-    }
-    const first=number(tr('First page'),1,reader.offline.count,page()),last=number(tr('Last page'),1,reader.offline.count,page())
-    const language=node('select')
-    language.setAttribute('aria-label',tr('Recognition language'))
-    for(const [code,label] of [['eng',tr('English')],['deu',tr('German')],['eng+deu',tr('English and German')]]) language.add(new Option(label,code))
-    const text=node('textarea');text.readOnly=true;text.setAttribute('aria-label',tr('Recognized text'))
     function endpoint(action){const url=new URL(config.tools,location.href);url.pathname=url.pathname.replace(/\/marks$/,'/'+action);url.searchParams.set('revision',config.revision);return url}
     async function bitmap(n,signal){
         const p=await reader.offline.page(n-1,signal)
         return createImageBitmap(p.images[0].blob)
     }
-    let job
-    const cancel=button(tr('Cancel'),()=>job?.abort())
-    const recognize=button(tr('Recognize selected pages'),async()=>{
-        const a=first.valueAsNumber,b=last.valueAsNumber
-        if(!Number.isInteger(a)||!Number.isInteger(b)||a<1||b<a||b>reader.offline.count||b-a>=16){status.textContent=tr('Choose up to 16 consecutive pages.');return}
-        const ac=job=new AbortController();recognize.disabled=true;cancel.disabled=false;text.value=''
-        try{
-            for(let n=a;n<=b;n++){
-                ac.signal.throwIfAborted();status.textContent=tr('Recognizing page')+' '+n
-                const image=await bitmap(n,ac.signal)
-                const canvas=node('canvas')
-                try{
-                    const scale=Math.min(1,1800/Math.max(image.width,image.height))
-                    canvas.width=Math.max(1,Math.floor(image.width*scale));canvas.height=Math.max(1,Math.floor(image.height*scale))
-                    const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height)
-                } finally{image.close()}
-                const blob=await png(canvas)
-                if(blob.size>3*1024*1024)throw Error()
-                const result=await json(endpoint('ocr'),{image:await encode(blob),language:language.value},ac.signal)
-                reader.recognized(n,result.text)
-                text.value+=[tr('Page')+' '+n+' · '+result.language+' · '+result.ms+' ms · '+(result.peakKiB/1024).toFixed(1)+' MiB',result.text||tr('No text recognized.'),''].join('\n')+'\n'
-            }
-            status.textContent=tr('Recognition complete.')
-        }catch{status.textContent=ac.signal.aborted?tr('Cancelled'):tr('Recognition failed. Check the installed languages and page limits.')}
-        finally{job=null;recognize.disabled=false;cancel.disabled=true}
-    })
-    cancel.disabled=true;area.append(language,recognize,cancel,text)
     const capture=section(tr('Capture a figure'))
     const coords={}
     for(const [k,label,value] of [['x',tr('Left edge (%)'),0],['y',tr('Top edge (%)'),0],['w',tr('Width (%)'),100],['h',tr('Height (%)'),100]]){
@@ -94,6 +57,4 @@ export function research(config,reader,section) {
         finally{annotated.disabled=false}
     })
     area.append(annotated,status)
-    area.ontoggle=()=>{if(area.open&&!job)first.value=last.value=String(page())}
-    window.addEventListener('pagehide',()=>job?.abort(),{once:true})
 }

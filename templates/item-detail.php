@@ -332,7 +332,6 @@ $scanStatusLabels = [
                         <option value="reference collection" label="<?php p($l->t('reference collection')); ?>"></option>
                         <option value="manual" label="<?php p($l->t('manual')); ?>"></option>
                         <option value="catalogue" label="<?php p($l->t('catalogue')); ?>"></option>
-                        <option value="OCR-needed" label="<?php p($l->t('OCR needed')); ?>"></option>
                     </datalist>
                 </label>
                 </div>

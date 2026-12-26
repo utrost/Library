@@ -37,14 +37,10 @@ import CatalogueActionScope from './components/CatalogueActionScope.vue'
 import NcContent from '@nextcloud/vue/components/NcContent'
 import MetadataBatchLookup from './components/MetadataBatchLookup.vue'
 import QuickViewLookup from './components/QuickViewLookup.vue'
-import SearchableCopyLink from './components/SearchableCopyLink.vue'
 import AuthorNameQuality from './components/AuthorNameQuality.vue'
 import MetadataQuality from './components/MetadataQuality.vue'
-import OcrWorkbench from './components/OcrWorkbench.vue'
 import CatalogueFilterBuilder from './components/CatalogueFilterBuilder.vue'
 import { catalogueRules, ruleParams, removeRuleAt, fields as ruleFields, labels as ruleLabels, choices as fixedRuleChoices } from './catalogue-rules.js'
-const ocrOpen = ref(false)
-const shelfOcr = ref(false)
 import FileMetadataSync from './components/FileMetadataSync.vue'
 import CatalogueNamingRules from './components/CatalogueNamingRules.vue'
 import FilingWorkbench from './components/FilingWorkbench.vue'
@@ -72,11 +68,6 @@ function openMoves(job = '') {
   filingHistory.value = true
   filingOpen.value = true
   moveNotice.value = ''
-}
-function closeOcr() {
-  ocrOpen.value = false
-  finishCatalogueAction()
-  if (!isQuality.value && !isShelves.value) void submitFiltersAjax(null, { params: navigation.currentParams(), historyMode: 'none' })
 }
 const reviewedFiling = ref([])
 function openReviewedFiling(rows) { reviewedFiling.value = rows; filingOpen.value = true }
@@ -177,20 +168,16 @@ function closeBatchLookup() {
 function openQualityAction(kind, ids) {
   if (!isQuality.value || !ids.length) return
   actionScope.value = { ids, filters: {}, chips: [], count: ids.length, kind: 'selected' }
-  if (kind === 'ocr') { shelfOcr.value = false; ocrOpen.value = true }
   if (kind === 'lookup') { lookupShelf.value = ''; lookupShelfRoot.value = 0; batchLookupOpen.value = true }
   if (kind === 'subjects') { bulkSubjectScope.value = ''; curationOpen.value = true }
 }
 function openShelfAction(action, shelf, trigger) {
-  actionScope.value = { shelf: shelf.label || shelf.path, shelfRootId: shelf.rootId, ids: [], filters: { ocrRootId: shelf.rootId }, chips: [] }
+  actionScope.value = { shelf: shelf.label || shelf.path, shelfRootId: shelf.rootId, ids: [], filters: {}, chips: [] }
   actionTrigger = trigger
   if (action === 'lookup') {
     lookupShelf.value = actionScope.value.shelf
     lookupShelfRoot.value = shelf.rootId
     batchLookupOpen.value = true
-  } else {
-    shelfOcr.value = true
-    ocrOpen.value = true
   }
 }
 const lookupShelfRoot = ref(0)
@@ -366,8 +353,6 @@ const activeFilters = reactive({
   sharedFolder: catalogueState.activeFilters?.sharedFolder || '',
   folder: catalogueState.activeFilters?.folder || '',
   status: catalogueState.activeFilters?.status || '',
-  ocrQuality: catalogueState.activeFilters?.ocrQuality || '',
-  ocrDispatch: catalogueState.activeFilters?.ocrDispatch || '',
   workflowStatus: catalogueState.activeFilters?.workflowStatus || '',
   subject: catalogueState.activeFilters?.subject || '',
   subjectFilters: catalogueState.activeFilters?.subjectFilters || '',
@@ -711,7 +696,6 @@ const filterLabels = {
   shelf: 'Shelf',
   folder: 'Folder',
   status: 'Scan status',
-  ocrQuality: 'OCR status', ocrDispatch: 'FineReader batch',
   workflowStatus: 'Reading status',
   subject: 'Subject',
   classification: 'Classification',
@@ -773,8 +757,6 @@ const chipValueLabels = {
     format: 'Format',
     workflowStatus: 'Reading status',
   },
-  ocrQuality: { unchecked:'Unchecked', needs_ocr:'Needs OCR', needs_review:'Needs review', looks_usable:'Looks usable' },
-  ocrDispatch: { sent:'Sent and awaiting review', unsent:'Not awaiting review' },
   view: {
     compact: 'Covers',
     list: 'List',
@@ -863,7 +845,6 @@ const editableRules = computed(() => catalogueRules(activeFilters))
 const ruleChoices = computed(() => ({
   type: publicationTypes.value, format: formats.value, status: scanStatuses.value,
   shelf: shelves.value, workflowStatus: Object.keys(fixedRuleChoices.workflowStatus),
-  ocrQuality: Object.keys(fixedRuleChoices.ocrQuality), ocrDispatch: Object.keys(fixedRuleChoices.ocrDispatch),
 }))
 async function suggestRule(field, value, applied, op, signal, path) {
   if (field === 'folder' && op !== 'within') return null
@@ -925,7 +906,7 @@ const activeFilterCount = computed(() => activeFilterChips.value.length)
 const filterGroups = Object.freeze([
   { key: 'content', label: 'Content', keys: ['q', 'searchScope', 'type', 'publisher', 'publication', 'year', 'language', 'creator', 'authorId', 'seriesId', 'genreId', 'format', 'subject', 'subjectFilters', 'classification', 'tag'] },
   { key: 'location', label: 'Location', keys: ['shelf', 'folder'] },
-  { key: 'review', label: 'Review', keys: ['manuallyEdited', 'ocrQuality', 'ocrDispatch', 'scannerConflicts', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'markedForDeletion', 'status'] },
+  { key: 'review', label: 'Review', keys: ['manuallyEdited', 'scannerConflicts', 'needsMetadata', 'coverReview', 'noCreator', 'noPublication', 'noDate', 'titleFromFilename', 'noDescription', 'unsupportedContainer', 'weakMetadata', 'unreviewedImports', 'markedForDeletion', 'status'] },
   { key: 'personal', label: 'Personal / display', keys: ['starred', 'recentlyOpened', 'workflowStatus'] },
   { key: 'rules', label: 'Filters', keys: ['rules'] },
   { key: 'presence', label: 'No value / Has value', keys: ['presence'] },
@@ -1038,7 +1019,7 @@ function deletionTarget(id, title) {
 }
 const filingStatusUrl = computed(() => catalogueState.filingItemStatusUrl || (directoryComponent ? generateUrl('/apps/library/api/filing/itemStatus') : ''))
 const filingVisibility = computed(() => (catalogueState.surface === 'index' || directoryComponent) && canManageCatalogue.value
-  && !filingOpen.value && !curationOpen.value && !batchLookupOpen.value && !syncOpen.value && !namingRulesOpen.value && !ocrOpen.value)
+  && !filingOpen.value && !curationOpen.value && !batchLookupOpen.value && !syncOpen.value && !namingRulesOpen.value)
 const visibleFilingIds = computed(() => filingVisibility.value ? items.value.filter(item => !item.shared).map(item => Number(item.id)) : [])
 const filingStatus = useCatalogueFilingStatus(filingStatusUrl, requestToken, visibleFilingIds, refreshAfterFiling)
 const filingStatuses = filingStatus.statuses
@@ -1128,7 +1109,6 @@ const startCatalogueAction = catalogueActionsHandler({
     organise: () => { curationOpen.value = true },
     subjects: () => openSubjectCuration(),
     sync: () => openFileSync(),
-    ocr: () => { shelfOcr.value = false; ocrOpen.value = true },
     naming: () => { namingRulesOpen.value = true },
     filing: () => { moveNotice.value = ''; filingOpen.value = true },
   },
@@ -2596,9 +2576,6 @@ async function toggleStar(item, event) {
   <CatalogueNamingRules v-else-if="namingRulesOpen" :initial-run="initialNamingRun" @sync="openFileSync" :filters="actionFilters" :ids="actionIds" :locked-scope="!!actionScope" :request-token="requestToken" @close="closeNamingRules">
     <template v-if="actionScope" #scope><CatalogueActionScope :scope="actionScope" /></template>
   </CatalogueNamingRules>
-  <OcrWorkbench v-else-if="ocrOpen" :item-ids="actionIds" :filters="actionFilters" :locked-scope="!!actionScope" :shelf-dispatch="shelfOcr" :request-token="requestToken" @close="closeOcr">
-    <template v-if="actionScope" #scope><CatalogueActionScope :scope="actionScope" /></template>
-  </OcrWorkbench>
   <FilingWorkbench v-else-if="filingOpen" :key="filingHistory" :item-ids="actionIds" :filters="actionFilters" :locked-scope="!!actionScope" :reviewed="reviewedFiling" :history-only="filingHistory" :request-token="requestToken" @close="closeFiling" @queued="filingQueued">
     <template v-if="actionScope && !filingHistory" #scope><CatalogueActionScope :scope="actionScope" /></template>
   </FilingWorkbench>
@@ -3004,7 +2981,6 @@ async function toggleStar(item, event) {
         <NcActionButton @click="startCatalogueAction('sync')">{{ t('library', 'Sync metadata to files') }}</NcActionButton>
         <NcActionButton v-if="selectedItemIds.length || catalogueState.activeFilters?.manuallyEdited === '1'"
           :disabled="editedSyncBusy" @click="startCatalogueAction('sync-edits')">{{ t('library', 'Sync edited metadata to files…') }}</NcActionButton>
-        <NcActionButton @click="startCatalogueAction('ocr')">{{ t('library', 'PDF OCR') }}</NcActionButton>
         <template v-if="selectedItemIds.length">
           <NcActionSeparator />
           <NcActionButton @click="startCatalogueAction('reset')">{{ t('library', 'Reset metadata…') }}</NcActionButton>
@@ -3184,7 +3160,7 @@ async function toggleStar(item, event) {
             <button type="button" class="library-detail-drawer-cover-button library-cover-enlarge" aria-haspopup="dialog" :aria-label="t('library', 'Enlarge cover for {title}', { title: selectedDrawerItem.title })" @click="enlargeCover(selectedDrawerItem, $event)"><img class="library-detail-drawer-cover" :src="selectedDrawerItem.coverUrl" alt="" loading="lazy" decoding="async"></button>
             <div class="library-sidebar-publication-summary">
               <p class="library-muted library-catalogue-eyebrow"><bdi class="library-bidi-human" dir="auto">{{ selectedDrawerItem.publicationType || t('library', 'Publication') }}</bdi><span v-if="selectedDrawerItem.extension"> · <bdi class="library-bidi-machine" dir="ltr">{{ upper(selectedDrawerItem.extension) }}</bdi></span></p>
-              <div class="library-detail-drawer-actions"><a class="button primary" :href="selectedDrawerItem.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(selectedDrawerItem, $event)">{{ t('library', 'Open') }}</a><SearchableCopyLink :item="selectedDrawerItem" :request-token="requestToken" /><a class="button secondary" :href="detailsLink(selectedDrawerItem.detailsUrl)" @click="openDrawerBook">{{ t('library', 'Full details') }}</a><NcActions :aria-label="t('library', 'File actions')"><NcActionLink v-if="selectedDrawerItem.filesUrl" :href="selectedDrawerItem.filesUrl">{{ t('library', 'Show in Files') }}</NcActionLink><NcActionLink :href="selectedDrawerItem.downloadUrl">{{ t('library', 'Download') }}</NcActionLink></NcActions></div>
+              <div class="library-detail-drawer-actions"><a class="button primary" :href="selectedDrawerItem.openUrl" target="_blank" rel="noopener" @click="recordOpenBeforeNavigate(selectedDrawerItem, $event)">{{ t('library', 'Open') }}</a><a class="button secondary" :href="detailsLink(selectedDrawerItem.detailsUrl)" @click="openDrawerBook">{{ t('library', 'Full details') }}</a><NcActions :aria-label="t('library', 'File actions')"><NcActionLink v-if="selectedDrawerItem.filesUrl" :href="selectedDrawerItem.filesUrl">{{ t('library', 'Show in Files') }}</NcActionLink><NcActionLink :href="selectedDrawerItem.downloadUrl">{{ t('library', 'Download') }}</NcActionLink></NcActions></div>
             </div>
           </div>
           <button v-if="canLookupSidebarItem" ref="sidebarLookupTrigger" type="button" class="button secondary"

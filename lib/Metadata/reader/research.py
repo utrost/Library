@@ -1,31 +1,11 @@
-"""Run one explicitly requested page recognition or export a separate annotated PDF."""
+"""Export a separate annotated PDF."""
 import json
 import os
 from pathlib import Path
 import resource
-import subprocess
 import sys
-import tempfile
-import time
 
 MIB = 1024 * 1024
-
-
-def recognize(source, language):
-    if language not in {"eng", "deu", "eng+deu"}:
-        raise ValueError("language")
-    start = time.monotonic()
-    with tempfile.TemporaryFile() as output:
-        subprocess.run(["tesseract", "stdin", "stdout", "-l", language, "--psm", "3"],
-                       stdin=source, stdout=output, stderr=subprocess.DEVNULL, check=True,
-                       timeout=7, env={**os.environ, "OMP_THREAD_LIMIT": "1"})
-        output.seek(0)
-        data = output.read(131073)
-        if len(data) > 131072:
-            raise ValueError("text limit")
-    print(json.dumps({"text": data.decode("utf-8").strip(), "language": language,
-                      "ms": round((time.monotonic() - start) * 1000),
-                      "peakKiB": resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss}))
 
 
 def annotate(source, marks_path, destination):
@@ -74,9 +54,7 @@ if __name__ == "__main__":
     resource.setrlimit(resource.RLIMIT_CPU, (7, 8))
     resource.setrlimit(resource.RLIMIT_FSIZE, (72*MIB, 72*MIB))
     with os.fdopen(3, "rb") as source:
-        if sys.argv[1] == "ocr":
-            recognize(source, sys.argv[2])
-        elif sys.argv[1] == "annotate":
+        if sys.argv[1] == "annotate":
             annotate(source, sys.argv[2], sys.argv[3])
         else:
             raise ValueError("unknown operation")

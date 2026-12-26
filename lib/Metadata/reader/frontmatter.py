@@ -4,9 +4,7 @@ import html.parser
 import posixpath
 import re
 import subprocess
-import tempfile
 import zipfile
-from pathlib import Path
 
 from document import member, relative
 
@@ -41,10 +39,6 @@ def run(args):
     return subprocess.run(
         args, stdin=subprocess.DEVNULL, capture_output=True, timeout=30, check=True
     ).stdout
-
-
-def ocr(image):
-    return run(["tesseract", str(image), "stdout", "-l", "eng"]).decode("utf-8").strip()
 
 
 def printed_claims(content):
@@ -109,91 +103,61 @@ def evidence(source, content, method, **extra):
     )
 
 
-def collect(path, record, use_ocr):
+def collect(path, record):
     found = []
-    with tempfile.TemporaryDirectory() as work:
-        image = Path(work) / "page.png"
-        if record["format"] == "pdf":
-            for page in range(1, min(8, record.get("physicalPages", 0)) + 1):
-                source = {"physicalPage": page}
-                selection = ["-f", str(page), "-l", str(page)]
-                value = run(
-                    ["pdftotext", "-layout", *selection, str(path.resolve()), "-"]
-                ).decode()
-                private = bool(re.search("[\ue000-\uf8ff]", value))
-                found.append(evidence(source, value, "text", privateUseGlyphs=private))
-                if use_ocr and (private or len(value.strip()) < 15):
-                    run(
-                        [
-                            "pdftoppm",
-                            *selection,
-                            "-scale-to",
-                            "2400",
-                            "-singlefile",
-                            "-png",
-                            str(path.resolve()),
-                            str(image.with_suffix("")),
-                        ]
+    if record["format"] == "pdf":
+        for page in range(1, min(8, record.get("physicalPages", 0)) + 1):
+            source = {"physicalPage": page}
+            selection = ["-f", str(page), "-l", str(page)]
+            value = run(
+                ["pdftotext", "-layout", *selection, str(path.resolve()), "-"]
+            ).decode()
+            private = bool(re.search("[\ue000-\uf8ff]", value))
+            found.append(evidence(source, value, "text", privateUseGlyphs=private))
+    else:
+        with zipfile.ZipFile(path) as archive:
+            for pkg in record["packages"]:
+                for i, entry in enumerate(pkg["spine"][:160]):
+                    if (
+                        not entry.lower().endswith((".html", ".xhtml", ".htm"))
+                        or archive.getinfo(entry).file_size > 256 * 1024
+                    ):
+                        continue
+                    body = Body()
+                    body.feed(member(archive, entry).decode("utf-8-sig"))
+                    value = "\n".join(
+                        line.strip()
+                        for line in "".join(body.content).splitlines()
+                        if line.strip()
                     )
-                    found.append(evidence(source, ocr(image), "ocr"))
-        else:
-            with zipfile.ZipFile(path) as archive:
-                for pkg in record["packages"]:
-                    for i, entry in enumerate(pkg["spine"][:160]):
-                        if (
-                            not entry.lower().endswith((".html", ".xhtml", ".htm"))
-                            or archive.getinfo(entry).file_size > 256 * 1024
-                        ):
-                            continue
-                        body = Body()
-                        body.feed(member(archive, entry).decode("utf-8-sig"))
-                        value = "\n".join(
-                            line.strip()
-                            for line in "".join(body.content).splitlines()
-                            if line.strip()
-                        )
-                        marked = re.search(
-                            "copyright|titlepage|impressum",
-                            posixpath.basename(entry),
-                            re.IGNORECASE,
-                        )
-                        labeled = re.search(
-                            "copyright|first edition|erste auflage|first published|erstauflage|©",
-                            value,
-                            re.IGNORECASE,
-                        )
-                        title = (
-                            record["normalized"]
-                            .get("title", [{}])[0]
-                            .get("value", "")
-                            .split("!")[0]
-                        )
-                        title_match = (
-                            title
-                            and title.casefold() in value[:200].casefold()
-                            and len(value) < 1000
-                        )
-                        if not (
-                            marked
-                            or (labeled and len(value) < 10000)
-                            or title_match
-                            or (i < 4 and len(value) < 2500)
-                        ):
-                            continue
-                        images = [relative(entry, ref) for ref in body.images if ref]
-                        found.append(evidence(entry, value, "xhtml", images=images))
-                        if use_ocr and re.search("title", entry, re.IGNORECASE):
-                            for asset in images:
-                                if not asset.lower().endswith(
-                                    (".jpg", ".png", ".jpeg")
-                                ):
-                                    continue
-                                if archive.getinfo(asset).file_size > 10 * 1024 * 1024:
-                                    continue
-                                image.write_bytes(archive.read(asset))
-                                found.append(
-                                    evidence(
-                                        asset, ocr(image), "ocr", referencedBy=entry
-                                    )
-                                )
+                    marked = re.search(
+                        "copyright|titlepage|impressum",
+                        posixpath.basename(entry),
+                        re.IGNORECASE,
+                    )
+                    labeled = re.search(
+                        "copyright|first edition|erste auflage|first published|erstauflage|©",
+                        value,
+                        re.IGNORECASE,
+                    )
+                    title = (
+                        record["normalized"]
+                        .get("title", [{}])[0]
+                        .get("value", "")
+                        .split("!")[0]
+                    )
+                    title_match = (
+                        title
+                        and title.casefold() in value[:200].casefold()
+                        and len(value) < 1000
+                    )
+                    if not (
+                        marked
+                        or (labeled and len(value) < 10000)
+                        or title_match
+                        or (i < 4 and len(value) < 2500)
+                    ):
+                        continue
+                    images = [relative(entry, ref) for ref in body.images if ref]
+                    found.append(evidence(entry, value, "xhtml", images=images))
     return found

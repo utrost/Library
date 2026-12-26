@@ -34,7 +34,7 @@ final class ValuePresence {
         if (!is_array($decoded)) return [];
         $fields = [...array_keys(self::TEXT_COLUMNS), ...array_keys(self::FLAGS), ...self::PERSONAL_FIELDS,
             'year', 'creator', 'seriesId', 'genreId', 'subject', 'classification', 'tag', 'folder',
-            'ocrQuality', 'ocrDispatch', 'scannerConflicts', 'unsupportedContainer', 'markedForDeletion'];
+            'scannerConflicts', 'unsupportedContainer', 'markedForDeletion'];
         $modes = array_filter(array_intersect_key($decoded, array_flip($fields)),
             static fn (mixed $mode): bool => in_array($mode, ['missing', 'present'], true));
         ksort($modes);

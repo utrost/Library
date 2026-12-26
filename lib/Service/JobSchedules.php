@@ -12,7 +12,7 @@ final class JobSchedules {
     /** Minimum seconds between runs. On-demand jobs have no polling interval. */
     private const FORMER_DEFAULTS = [
         'FileSyncJob' => 30, 'AuthorBackfillJob' => 60, 'AuthorOperationJob' => 60,
-        'SeriesBackfillJob' => 60, 'MetadataLookupJob' => 30, 'OcrJob' => 30,
+        'SeriesBackfillJob' => 60, 'MetadataLookupJob' => 30,
         'FilingJob' => 30, 'NamingRunJob' => 30, 'CurationJob' => 30,
         'LanguageReviewJob' => 60, 'SearchIndexBackfillJob' => 60,
     ];
@@ -71,7 +71,6 @@ final class JobSchedules {
             'FilingJob' => 'library_filing_jobs',
             'NamingRunJob' => 'library_naming_runs',
             'AuthorOperationJob' => 'library_author_tasks',
-            'OcrJob' => 'library_ocr_tasks',
             'CurationJob' => 'library_curation_jobs',
         ] as $job => $table) {
             $inventory[$job]['counts'] = $this->counts($table, $uid);

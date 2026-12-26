@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 use OCA\Library\BackgroundJob\ScanJob;
-use OCA\Library\Service\{CatalogueQueryService, ItemService, OcrWorkflow, RootService, ScanChangeJournal, ScanJobService, ScheduledScanService};
+use OCA\Library\Service\{CatalogueQueryService, ItemService, RootService, ScanChangeJournal, ScanJobService, ScheduledScanService};
 use OCP\{IConfig, IDBConnection, IUserManager, IUserSession, Server};
 use OCP\BackgroundJob\IJobList;
 use OCP\Files\IRootFolder;
@@ -68,8 +68,6 @@ checkDisk($changed['title'] === 'Earlier sidecar title' && $removed['scan_status
 $changedId = (int)$changed['id'];
 $removedId = (int)$removed['id'];
 $items->updateItem($uid, $changedId, ['title' => 'My saved correction'], $items->findItem($uid, $changedId)['metadataRevision']);
-$ocr = Server::get(OcrWorkflow::class);
-checkDisk($ocr->mark($uid, $changedId, $changed['etag'], 'looks_usable')['manual'], 'OCR decision belongs to the old revision');
 $journal->acknowledge($uid, $journal->snapshot($uid));
 $newPdf = $pdf . "\n% revised PDF bytes\n";
 diskWrite($disk . '/changed.pdf', $newPdf, $time + 60);
@@ -87,7 +85,6 @@ $after = $find('changed.pdf');
 checkDisk((int)$after['id'] === $changedId && $after['file_id'] === $changed['file_id'] && $after['etag'] !== $changed['etag'], 'File revision changes while item identity remains');
 checkDisk($after['title'] === 'My saved correction' && str_contains($after['field_values'], 'New candidate from disk'), 'Rescan preserves correction and presents the new sidecar evidence');
 checkDisk($find('stable.pdf')['etag'] === $stable['etag'] && $find('added.pdf')['scan_status'] === 'indexed', 'Unchanged source revision is stable and new publication appears');
-checkDisk($ocr->detail($uid, $changedId)['quality'] === 'unchecked' && $ocr->detail($uid, $changedId)['stale'], 'New PDF revision needs a fresh OCR assessment');
 checkDisk($find('removed/vanished.pdf')['scan_status'] === 'missing', 'Deleted folder contents are retained as missing');
 checkDisk(!in_array($removedId, array_map('intval', array_column($catalogue->listItems($uid), 'id')), true), 'Confirmed absent item is hidden from normal catalogue');
 $review = $catalogue->queryCatalogue($uid, ['status' => 'missing'], ['page' => 1, 'limit' => 30])['items'];

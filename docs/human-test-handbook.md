@@ -1,12 +1,10 @@
 # Library human test handbook
 
-For PDF assessment, read-only shelves and FineReader return review, follow the [OCR operator guide](pdf-ocr-workflow.md).
+For searchable PDFs, use the [local OCR command](pdf-ocr-workflow.md).
 
 **Working through a real incoming collection in 0.4?** Use the [real-life intake and curation handbook](v0.4-field-test-handbook.md): connect the actual folder to your normal account, index it, work through Review and organise, keep useful corrections and check results as you go. The isolated regression and technical acceptance checks remain below.
 
 ## Current developer checkpoint
-
-The signed development build at `8a8b3058` (`0.4.0-rc.2`) passed the Nextcloud 34 upgrade and PDF OCR round trip. To repeat the sync check, send a small batch, compare the returns, then open a kept copy from Book Details and check it again on the Mac. Use a disposable duplicate for replacement and restoration. [Installed sync verification](pdf-ocr-workflow.md#installed-sync-verification)
 
 Start in All publications to check the reading summary, or open a pending book from Incoming to review and advance. Use Home to resume that queue. The [field handbook](v0.4-field-test-handbook.md) covers selections, pins, review and sharing.
 

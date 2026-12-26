@@ -61,7 +61,6 @@ async function loadChildren() {
       :menu-name="t('library', 'Shelf actions for {shelf}', { shelf: node.label })" force-menu>
       <NcActionLink :href="settingsUrl + '#library-root-' + node.rootId" target="_self">{{ t('library', 'Shelf settings') }}</NcActionLink>
       <NcActionButton @click="invoke('lookup')">{{ t('library', 'Find book details for this shelf') }}</NcActionButton>
-      <NcActionButton @click="invoke('ocr')">{{ t('library', 'Send shelf PDFs needing OCR') }}</NcActionButton>
     </NcActions>
     <small v-if="loading" role="status" class="library-muted">{{ t('library', 'Loading folders…') }}</small>
     <p v-else-if="expanded && loadFailed" class="library-muted">
