@@ -8,6 +8,10 @@ use OCP\Files\IRootFolder;
 if (getenv('LIBRARY_DISPOSABLE_FIXTURE') !== '1') throw new RuntimeException('Disposable Nextcloud required');
 define('OC_CONSOLE', true);
 require '/var/www/html/lib/base.php';
+set_exception_handler(static function (Throwable $error): void {
+    fwrite(STDERR, (string)$error . PHP_EOL);
+    exit(1);
+});
 
 $uid = 'library-smoke';
 Server::get(IUserSession::class)->setUser(Server::get(IUserManager::class)->get($uid));
@@ -33,7 +37,7 @@ if ($argv[1] === 'seed') {
     echo "Old worker queued and original retained.\n";
 } else {
     $schema = $db->createSchema();
-    $prefix = $db->getPrefix();
+    $prefix = Server::get(\OCP\IConfig::class)->getSystemValue('dbtableprefix', 'oc_');
     if ($schema->hasTable($prefix.'library_ocr_tasks') || $schema->hasTable($prefix.'library_ocr_state')
         || $schema->getTable($prefix.'library_files')->hasColumn('ocr_metadata_sha256')) {
         throw new RuntimeException('Obsolete OCR schema still present');
