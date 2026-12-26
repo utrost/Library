@@ -1,5 +1,6 @@
 """Local Tesseract TSV extraction and invisible PDF text insertion, adapted from the Library prototype."""
 import argparse
+from contextlib import ExitStack
 import csv
 import io
 import json
@@ -70,15 +71,17 @@ def revision(info):
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
+class UnsupportedPdf(ValueError):
+    pass
+
+
 def check(doc):
     if not doc.is_pdf or doc.is_encrypted or doc.needs_pass or doc.get_sigflags() > 0 or doc.is_form_pdf:
-        raise ValueError("Encrypted, signed and form-bearing PDFs are unsupported")
+        raise UnsupportedPdf("Encrypted, signed and form-bearing PDFs are unsupported")
     if any(page.rotation for page in doc):
-        raise ValueError("Rotated PDFs are unsupported")
-    if any(page.get_text("words") for page in doc):
-        raise ValueError("PDF already contains searchable text (possibly mixed pages)")
+        raise UnsupportedPdf("Rotated PDFs are unsupported")
     if any(page.rect.width * page.rect.height * (300/72)**2 > 32_000_000 for page in doc):
-        raise ValueError("Page exceeds the raster size limit")
+        raise UnsupportedPdf("Page exceeds the raster size limit")
 
 
 def run(source, inplace, config, use_api):
@@ -87,24 +90,33 @@ def run(source, inplace, config, use_api):
     if not stat.S_ISREG(before.st_mode) or source.suffix.lower() != ".pdf":
         raise ValueError("Supply a local regular PDF file")
     target = source if inplace else source.with_name(source.stem + ".searchable.pdf")
-    if not inplace and os.path.lexists(target):
-        raise ValueError("Searchable sibling already exists")
-    concurrency = int(config.get("OCR_CONCURRENCY", 4))
-    if use_api:
-        endpoint(config)
-        if not 1 <= concurrency <= 32:
-            raise ValueError("OCR_CONCURRENCY must be between 1 and 32")
-    fd, temporary = tempfile.mkstemp(prefix=".pdf-ocr-", suffix=".tmp", dir=source.parent)
-    os.close(fd)
-    try:
+    with ExitStack() as cleanup:
         with pdf.open(source) as doc:
             check(doc)
+            existing_text = {page.number for page in doc if page.get_text("words")}
+            candidate_pages = {page.number for page in doc if page.number not in existing_text and page.get_contents()}
+            report = {"source": str(source), "pages": len(doc), "pages_with_words": 0,
+                      "pages_already_searchable": len(existing_text)}
+            if not candidate_pages:
+                return {**report, "status": "skipped", "reason": "all pages already have text or are empty"}
+            if not inplace and os.path.lexists(target):
+                raise ValueError("Searchable sibling already exists")
+            concurrency = 1
+            if use_api:
+                endpoint(config)
+                concurrency = int(config.get("OCR_CONCURRENCY", 4))
+                if not 1 <= concurrency <= 32:
+                    raise ValueError("OCR_CONCURRENCY must be between 1 and 32")
             t0 = time.monotonic()
-            layout = [recognize(page, config.get("OCR_LANGUAGES", "eng")) for page in doc]
-            report = {"pages": len(doc), "pages_with_words": sum(bool(lines) for lines in layout),
-                      "tesseract_seconds": round(time.monotonic() - t0, 3)}
+            layout = [recognize(page, config.get("OCR_LANGUAGES", "eng"))
+                      if page.number in candidate_pages else [] for page in doc]
+            report["pages_with_words"] = sum(bool(lines) for lines in layout)
+            report["tesseract_seconds"] = round(time.monotonic() - t0, 3)
             if not any(layout):
-                raise ValueError("Tesseract found no text; source retained")
+                return {**report, "status": "skipped", "reason": "no new words recognized"}
+            fd, temporary = tempfile.mkstemp(prefix=".pdf-ocr-", suffix=".tmp", dir=source.parent)
+            os.close(fd)
+            cleanup.callback(Path(temporary).unlink, missing_ok=True)
             corrections = {}
             if use_api:
                 corrections, usage = proofread(layout, config, concurrency)
@@ -112,7 +124,8 @@ def run(source, inplace, config, use_api):
             font = pdf.Font(fontfile=config.get("OCR_FONT")) if config.get("OCR_FONT") else pdf.Font("cjk")
             for n, page in enumerate(doc, 1):
                 insert(page, layout[n - 1], corrections.get(n, {}), font)
-            doc.subset_fonts()
+            if not existing_text:
+                doc.subset_fonts()
             doc.save(temporary, deflate=True)
         with pdf.open(source) as original, pdf.open(temporary) as result:
             if len(result) != len(layout):
@@ -120,6 +133,7 @@ def run(source, inplace, config, use_api):
             for n, page in enumerate(result):
                 old = original[n]
                 if (old.rect != page.rect or old.get_pixmap(dpi=96).digest != page.get_pixmap(dpi=96).digest
+                        or (n in existing_text and old.get_text("words") != page.get_text("words"))
                         or (layout[n] and not page.get_text("words"))):
                     raise ValueError(f"Output validation failed on page {n+1}")
         if inplace:
@@ -136,15 +150,49 @@ def run(source, inplace, config, use_api):
             os.replace(temporary, target)
         else:
             os.link(temporary, target)
-        report.update(output=str(target), wall_seconds=round(time.monotonic() - started, 3))
+        report.update(status="updated", output=str(target), wall_seconds=round(time.monotonic() - started, 3))
         return report
-    finally:
-        Path(temporary).unlink(missing_ok=True)
+
+
+def emit(record):
+    print(json.dumps(record, ensure_ascii=False), flush=True)
+
+
+def run_folder(folder, config, use_api):
+    counts = {"updated": 0, "skipped": 0, "failed": 0}
+    started = time.monotonic()
+
+    def record(result):
+        counts[result["status"]] += 1
+        emit(result)
+
+    def walk_error(exc):
+        record({"source": exc.filename, "status": "failed", "reason": str(exc)})
+
+    for directory, subdirs, names in os.walk(folder, onerror=walk_error, followlinks=False):
+        subdirs.sort()
+        for name in sorted(names):
+            source = Path(directory) / name
+            if source.suffix.lower() != ".pdf":
+                continue
+            try:
+                if not stat.S_ISREG(source.lstat().st_mode):
+                    continue
+                result = run(source, True, config, use_api)
+                if result.get("stopped_on_auth_or_quota"):
+                    use_api = False
+            except UnsupportedPdf as exc:
+                result = {"source": str(source), "status": "skipped", "reason": str(exc)}
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+                result = {"source": str(source), "status": "failed", "reason": str(exc)}
+            record(result)
+    emit({"folder": str(folder), **counts, "wall_seconds": round(time.monotonic() - started, 3)})
+    return int(counts["failed"] > 0)
 
 
 def main():
     parser = argparse.ArgumentParser(description="Add an invisible text layer to a local scanned PDF")
-    parser.add_argument("pdf", type=Path)
+    parser.add_argument("path", type=Path, help="a PDF or a folder to process recursively in place")
     parser.add_argument("--in-place", action="store_true", help="atomically replace the source PDF")
     parser.add_argument("--proofread", action="store_true", help="send recognized text to the configured endpoint")
     parser.add_argument("--env", type=Path, help="private dotenv file (default ~/.config/pdf-ocr/.env)")
@@ -152,7 +200,10 @@ def main():
     default = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "pdf-ocr/.env"
     try:
         config = config_at(args.env or default, args.env is not None or args.proofread)
-        print(json.dumps(run(args.pdf, args.in_place, config, args.proofread), ensure_ascii=False))
+        if args.path.is_dir() and not args.path.is_symlink():
+            return run_folder(args.path, config, args.proofread)
+        emit(run(args.path, args.in_place, config, args.proofread))
+        return 0
     except subprocess.SubprocessError:
         parser.exit(1, "Tesseract failed or timed out; check the installed language packs.\n")
     except (OSError, ValueError, RuntimeError) as exc:
@@ -160,4 +211,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

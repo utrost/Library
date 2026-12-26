@@ -6,9 +6,15 @@ Install Python 3.10 or later, Tesseract, and the language packs for your scans. 
 pdf-ocr magazine.pdf
 pdf-ocr --in-place magazine.pdf
 pdf-ocr --proofread --in-place magazine.pdf
+pdf-ocr "/path/to/Magazines"
+pdf-ocr --proofread "/path/to/Magazines"
 ```
 
-The first command creates a new sibling named `magazine.searchable.pdf`. Existing siblings are protected. In-place mode validates every page's geometry, visible rendering and text before atomically replacing the original and advances its modification time. Signed, form-bearing, encrypted, rotated and already searchable or mixed PDFs are skipped with an explanation. Sparse or blank pages keep their artwork. If no words are recognized the source remains intact.
+The first command creates a new sibling named `magazine.searchable.pdf`. Existing siblings are protected. In-place mode validates every page's geometry, visible rendering and text before atomically replacing the original and advances its modification time. Signed, form-bearing, encrypted and rotated PDFs remain unsupported.
+
+A folder argument recursively processes regular PDFs in place, including uppercase extensions. It ignores other files and symlinks. Files run one at a time. On a mixed PDF, a page with any extractable words counts as searchable, even if it contains only a page number. Only pages without words are candidates for Tesseract and optional proofreading. A blank or illustration may yield no words and be checked again on a later run. A run that finds no new words skips the write and makes no API requests.
+
+Folder mode prints one JSON line per PDF with its path and status, followed by updated, skipped and failed counts. Unsupported documents are skipped. A damaged or unreadable file is reported as a failure and the run continues, then exits nonzero. If the provider rejects authentication or reports a quota limit, the remaining files use local Tesseract only.
 
 ## Optional proofreading
 
