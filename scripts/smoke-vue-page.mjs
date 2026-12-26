@@ -4,35 +4,6 @@ import { readFileSync } from 'node:fs'
 import { createTemporaryAppPassword } from './temporary-app-password.mjs'
 import { releaseFrontendFiles } from './release-frontend-manifest.mjs'
 
-// Source-harness compatibility markers for historical alpha contract tests.
-// These are comments only; runtime assertions below own the actual pass/fail gate.
-// const mixedDirectionFixtureFields = []
-// import_preview_full_metadata_fixture_missing
-// importPreviewJson.matchedItems < 1
-// importPreviewJson.changedFields < 1
-// catalogueInitialStateJsonBytes > 524288
-// catalogueItemsJsonBytes > 262144
-// normalRowForbiddenFields.length !== 0
-// catalogueInitialStateFailedPredicates
-// catalogueInitialStateFailedPredicates.length === 0
-// fail('catalogue_initial_state_invalid', {
-// sidecarManifest.status !== 200
-// sidecarBundle.status !== 200
-// download.status !== 200
-// importPreview.status !== 412
-// coverRefresh.cacheControl.includes('no-store')
-// name="requesttoken"
-// css.text.includes('grid-template-columns:repeat(auto-fill,minmax(120px,1fr))')
-// name="returnTo"
-// value="details"
-// source_has_creator_filter
-// backend_searches_description
-// app_version=0.3.0-alpha.23
-// NcActions
-// grid-template-columns: repeat(2, minmax(0, 1fr))
-// download.bytes <= 0
-// Source-harness alpha.169 matrix
-
 const upstream = process.env.NC_URL || 'http://localhost:8088'
 const user = process.env.NC_USER || 'example'
 const container = process.env.NC_CONTAINER || 'nextcloud'
@@ -138,6 +109,7 @@ async function fetchBinaryStatus(pathOrUrl, token) {
   return {
     status: response.status,
     bytes: body.byteLength,
+    zipHeader: Buffer.from(body, 0, Math.min(4, body.byteLength)).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04])),
     contentType: response.headers.get('content-type') || '',
     headers: response.headers,
   }
@@ -494,10 +466,10 @@ try {
       sidecar_manifest_identity: sidecarManifest.headers.get('X-Library-Export-Type') === 'corrected-metadata-sidecar-manifest' && sidecarManifestJson?.manifestKind === 'library-corrected-metadata-sidecar-manifest',
       sidecar_bundle_url_present: String(state?.metadataSidecarBundleUrl || '').includes('/apps/library/export/metadata/sidecars.zip'),
       sidecar_bundle_http_200: sidecarBundle.status === 200,
-      sidecar_bundle_identity_and_bytes: sidecarBundle.headers.get('X-Library-Export-Type') === 'corrected-metadata-sidecar-bundle' && sidecarBundle.bytes > 0,
+      sidecar_bundle_identity_and_bytes: sidecarBundle.headers.get('X-Library-Export-Type') === 'corrected-metadata-sidecar-bundle' && sidecarBundle.bytes > 0 && sidecarBundle.zipHeader,
       cover_url_present: 'coverUrl' in first,
       cover_private_response: cover.status === 200 && cover.contentType.startsWith('image/') && cover.coverReason !== '',
-      cover_refresh_no_store: coverRefresh.status === 200 && coverRefresh.coverRefresh === 'refresh-requested' && coverRefresh.cacheControl.includes('no-store'),
+      cover_refresh_no_store: coverRefresh.status === 200 && coverRefresh.coverRefresh === 'refresh-requested' && coverRefresh.cacheControl.toLowerCase().split(',').some(value => value.trim() === 'no-store'),
       open_url_present: 'openUrl' in first,
       files_url_present: 'filesUrl' in first,
       download_webdav_url_present: 'downloadUrl' in first && String(first.downloadUrl || '').includes('/remote.php/dav/files/'),

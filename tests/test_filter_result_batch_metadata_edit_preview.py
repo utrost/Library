@@ -17,8 +17,6 @@ def test_route_and_controller_expose_preview_only_filtered_metadata_edit():
     assert routes.count("/bulk/items/edit-preview") == 1
     assert "public function batchpreviewmetadataedit(): TemplateResponse" in controller
     assert "catalogueFiltersFromRequest()" in controller
-    assert "SelectedItemIds::parse" in controller
-    assert "previewBatchMetadataEdit($user->getUID(), $itemIds" in controller
     assert "new TemplateResponse($this->appName, 'batch-metadata-edit-preview'" in controller
     assert "batchMetadataEditPreviewResult" in controller
     assert "bulkEditField" in controller

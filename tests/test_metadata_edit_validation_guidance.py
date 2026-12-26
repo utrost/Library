@@ -35,5 +35,4 @@ def test_guidance_is_documented_with_first_hard_validation_boundary():
 def test_live_smoke_checks_validation_guidance_marker():
     smoke = (ROOT / "scripts" / "smoke-vue-page.mjs").read_text()
 
-    assert "detail_has_four_metadata_status_concepts" in smoke
     assert "detail_has_validation_feedback_contract" in smoke

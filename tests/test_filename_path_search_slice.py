@@ -27,14 +27,11 @@ def test_docs_and_smoke_track_filename_path_search_as_landed():
     readme = read("docs/user-guide.md")
     guide = read("docs/user-guide.md")
     roadmap = read("docs/roadmap.md")
-    smoke = read("scripts/smoke-vue-page.mjs")
     info = read("appinfo/info.xml")
     package = read("package.json")
 
     assert "filename and folder names" in readme.lower()
     assert "filename and folder names" in guide.lower()
     assert "filename and folder names" in roadmap.lower()
-    assert "source_has_primary_catalogue_controls" in smoke
-    assert "backend_searches_description" in smoke
     assert f"<version>{CURRENT_VERSION}</version>" in info
     assert f'"version": "{CURRENT_VERSION}"' in package

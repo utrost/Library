@@ -135,7 +135,7 @@ test('bottom disclosures wrap and expand by keyboard in light and dark themes @d
   await expect(page.locator('#library-scan-suggestions > p').first()).toBeVisible()
 })
 
-for (const suffix of ['', ' @mobile']) test('tag and comment forms retain input after an unsuccessful save' + suffix, async ({ page }) => {
+for (const suffix of ['', ' @mobile']) test('tag and comment forms retain input and return to the book after a successful retry' + suffix, async ({ page }) => {
   await login(page)
   const id = requiredPositiveIntegerEnvironment('PW_ITEM_ID')
   const api = '/apps/library/items/' + id
@@ -150,12 +150,24 @@ for (const suffix of ['', ' @mobile']) test('tag and comment forms retain input 
     const summary = card.locator('details > summary')
     await summary.press('Enter')
     const input = form.getByLabel(field === 'tag' ? 'Add Nextcloud tag' : 'Add Nextcloud comment')
-    await input.fill('Fixture input')
+    const value = field === 'tag' ? 'Library retry fixture' : 'Fixture retry ' + Date.now()
+    await input.fill(value)
     const url = new URL(context.actions[field], page.url())
     await page.route(url.href, route => route.fulfill({ status: 503, body: '' }))
     await form.getByRole('button', { name: action, exact: true }).click()
     await expect(page.getByRole('alert').filter({ hasText: 'The change could not be saved.' })).toBeVisible()
-    await expect(input).toHaveValue('Fixture input')
+    await expect(input).toHaveValue(value)
+    await page.unroute(url.href)
+    const posted = page.waitForResponse(response => response.url() === url.href && response.request().method() === 'POST')
+    await form.getByRole('button', { name: action, exact: true }).click()
+    const redirect = await posted
+    expect(redirect.status()).toBe(303)
+    expect(new URL(redirect.headers().location, page.url()).searchParams.get('details')).toBe(String(id))
+    await expect(card.getByText(value, { exact: true })).toBeVisible()
+    if (field === 'tag') {
+      await card.getByRole('button', { name: 'Remove tag: ' + value }).click()
+      await expect(card.getByText(value, { exact: true })).toHaveCount(0)
+    }
     await summary.press('Enter')
     await expect(form).toBeHidden()
   }

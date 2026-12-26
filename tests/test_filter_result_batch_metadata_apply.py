@@ -19,9 +19,6 @@ def test_batch_metadata_apply_route_controller_and_service_write_filtered_result
     assert "public function batchapplymetadataedit(): RedirectResponse" in controller
     body = controller.split("public function batchapplymetadataedit", 1)[1].split("private function catalogueFiltersFromRequest", 1)[0]
     assert "catalogueFiltersFromRequest" in body
-    assert "SelectedItemIds::parse" in body
-    assert "itemIdsForCatalogueFilters" not in body
-    assert "applyBatchMetadataEdit($user->getUID(), $explicitItemIds" in body
     assert "batchMetadataApplyResult" in body
     assert "batchMetadataApplied" in body
     assert "batchMetadataUnchanged" in body

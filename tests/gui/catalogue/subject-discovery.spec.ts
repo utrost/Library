@@ -527,11 +527,21 @@ test('bulk add subjects applies the reviewed results across pages and supports c
   await expect(page.getByRole('list', { name: 'Active filters' })).toContainText('Foto und Labor')
   await page.getByRole('combobox', { name: 'Search subjects' }).fill('Darkroom photography')
   await page.getByRole('option', { name: 'Darkroom photography', exact: true }).click()
+  // Matching scope is a public filtered operation even when no IDs are supplied.
+  let sentWithoutIds = false
+  await page.route('**/catalogue/subjects/add?**', async route => {
+    const body = route.request().postDataJSON()
+    expect(body.scope).toBe('matching')
+    delete body.ids
+    sentWithoutIds = true
+    await route.continue({ postData: JSON.stringify(body) })
+  }, { times: 1 })
   const creating = page.waitForResponse(response => response.url().includes('/catalogue/subjects/add') && response.request().method() === 'POST')
   await page.getByRole('button', { name: 'Apply' }).click()
   const created = await creating
   expect(created.status(), await created.text()).toBe(200)
   const job = await created.json()
+  expect(sentWithoutIds).toBe(true)
   expect(job.count).toBe(205)
   advance('late-match')
   advance('advance', job.id, 'complete')

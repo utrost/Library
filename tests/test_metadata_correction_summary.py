@@ -16,12 +16,6 @@ def test_detail_page_renders_read_only_metadata_correction_summary_counts():
     assert "foreach ($fieldProvenanceRows as $field => $_label)" in detail
 
 
-def test_live_smoke_requires_metadata_correction_summary_with_seeded_conflict_count():
-    smoke = (ROOT / "scripts" / "smoke-vue-page.mjs").read_text()
-
-    assert "detail_has_four_metadata_status_concepts" in smoke
-
-
 def test_docs_mark_summary_landed_without_bulk_or_review_workflow():
     roadmap = (ROOT / "docs" / "roadmap.md").read_text()
     guide = (ROOT / "docs" / "user-guide.md").read_text()

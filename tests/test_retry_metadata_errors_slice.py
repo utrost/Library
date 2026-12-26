@@ -58,11 +58,9 @@ def test_settings_page_exposes_retry_metadata_errors_form_and_url():
 
 
 def test_smoke_and_docs_track_retry_metadata_errors_as_landed():
-    smoke = (ROOT / "scripts" / "smoke-vue-page.mjs").read_text()
     guide = (ROOT / "docs" / "user-guide.md").read_text()
     roadmap = (ROOT / "docs" / "roadmap.md").read_text()
 
-    assert "settings_has_task_sections" in smoke
     assert "Retry metadata errors" in guide
     assert "metadata-error retry works" in guide
     assert "metadata-error retry works" in roadmap

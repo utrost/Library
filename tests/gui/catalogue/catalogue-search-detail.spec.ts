@@ -11,6 +11,13 @@ test('searches for a deterministic publication and opens and closes its details 
 
   const catalogue = page.locator('#library-catalogue')
 
+  const compactCards = catalogue.locator('.library-cover-gallery--compact .library-cover-card')
+  const desktopColumns = await compactCards.evaluateAll(cards => {
+    const tops = cards.map(card => card.getBoundingClientRect().top)
+    return tops.filter(top => Math.abs(top - tops[0]) <= 1).length
+  })
+  expect(desktopColumns, 'compact desktop gallery uses the available width').toBeGreaterThan(2)
+
   const search = page.locator('.library-catalogue-search')
   await page.locator('#library-main-search').fill(title)
   const catalogueResponse = page.waitForResponse((response) => {
@@ -41,6 +48,19 @@ test('searches for a deterministic publication and opens and closes its details 
   await expect(sidebar.locator('header').getByRole('heading', { name: title })).toBeVisible()
   await expect(sidebar.getByRole('navigation', { name: 'Publication detail sections' })).toBeVisible()
   await expect(sidebar.getByRole('link', { name: 'Open', exact: true })).toBeVisible()
+  await expect(sidebar.getByRole('link', { name: 'Full details', exact: true })).toBeVisible()
+  const fileActions = sidebar.getByRole('button', { name: 'File actions' })
+  await fileActions.click()
+  const menu = page.getByRole('list', { name: 'File actions' })
+  await expect(menu.getByRole('link', { name: 'Show in Files', exact: true })).toBeVisible()
+  const download = menu.getByRole('link', { name: 'Download', exact: true })
+  await expect(download).toBeVisible()
+  const publication = await page.request.get((await download.getAttribute('href'))!)
+  expect(publication.status()).toBe(200)
+  // The deterministic search result is an EPUB ZIP, including its standard mimetype.
+  expect((await publication.body()).includes(Buffer.from('application/epub+zip'))).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeHidden()
   await attachCheckpoint(page, testInfo, 'catalogue-sidebar')
 
   await page.keyboard.press('Escape')
@@ -130,4 +150,20 @@ test('browses the containing folder from Book details @catalogue @detail', async
   await trail.getByRole('link', { name: 'Shelves' }).click()
   await expect(page.locator('#library-shelves-landing')).toBeVisible()
   await expect(page.locator('.library-shelf-tree-node').first()).toBeVisible()
+})
+
+test('review queue links select the corresponding catalogue filter @catalogue @regression', async ({ page }) => {
+  await login(page)
+  await page.goto('/apps/library/?scannerConflicts=1')
+  const queues = page.getByRole('navigation', { name: 'Review queues' })
+  for (const [label, key, value] of [
+    ['Needs details', 'needsMetadata', '1'], ['File problems', 'status', 'metadata_error'],
+    ['Cover problems', 'coverReview', 'placeholder'], ['Imported changes', 'unreviewedImports', '1'],
+    ['To delete', 'markedForDeletion', '1'], ['Suggested updates', 'scannerConflicts', '1'],
+  ]) {
+    const link = queues.getByRole('link', { name: new RegExp('^' + label) })
+    await link.click()
+    await expect(page).toHaveURL(url => url.searchParams.get(key) === value)
+    await expect(link).toHaveAttribute('aria-current', 'page')
+  }
 })
