@@ -3,6 +3,7 @@ import argparse
 from contextlib import ExitStack
 import csv
 import io
+import hashlib
 import json
 import os
 import shutil
@@ -16,6 +17,8 @@ from pathlib import Path
 
 import pymupdf as pdf
 from dotenv import dotenv_values
+from .catalogue import Catalogue
+from .contents import extract
 from .proof import endpoint, proofread
 
 
@@ -84,7 +87,62 @@ def check(doc):
         raise UnsupportedPdf("Page exceeds the raster size limit")
 
 
-def run(source, inplace, config, use_api):
+def needs_body_ocr(page, words):
+    if not words:
+        return bool(page.get_contents())
+    middle = pdf.Rect(page.rect)
+    margin = middle.height * 0.15
+    middle.y0 += margin
+    middle.y1 -= margin
+    if any(middle.y0 <= (w[1] + w[3]) / 2 <= middle.y1
+           and not w[4].isdecimal() for w in words):
+        return False
+    return any((pdf.Rect(im["bbox"]) & middle).get_area() >= middle.get_area() * .15
+               for im in page.get_image_info())
+
+
+def new_words(lines, existing):
+    if not existing:
+        return lines
+    areas = [pdf.Rect(w[:4]) + (-2, -2, 2, 2) for w in existing]
+    kept = []
+    for line in lines:
+        fresh = []
+        for word in line:
+            _, x, y, width, height = word
+            center = pdf.Point(x + width / 2, y + height / 2)
+            if not any(rect.contains(center) for rect in areas):
+                fresh.append(word)
+        if fresh:
+            kept.append(fresh)
+    return kept
+
+
+def verified_digest(path, before):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    if revision(path.stat()) != revision(before):
+        raise ValueError("PDF changed while extracting contents; run again")
+    return digest.hexdigest()
+
+
+def run(source, inplace, config, use_api, contents=False, catalogue=None):
+    report = process(source, inplace, config, use_api, contents or catalogue is not None, catalogue is not None)
+    if catalogue:
+        description = report.get("contents", {}).get("description", "")
+        if description:
+            try:
+                report["catalogue"] = catalogue.save(source, report.pop("sha256"), description)
+            except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                report["catalogue"] = {"status": "failed", "reason": str(exc)}
+        else:
+            report["catalogue"] = {"status": "no_contents"}
+    return report
+
+
+def process(source, inplace, config, use_api, contents, need_digest):
     started = time.monotonic()
     before = source.lstat()
     if not stat.S_ISREG(before.st_mode) or source.suffix.lower() != ".pdf":
@@ -92,13 +150,34 @@ def run(source, inplace, config, use_api):
     target = source if inplace else source.with_name(source.stem + ".searchable.pdf")
     with ExitStack() as cleanup:
         with pdf.open(source) as doc:
-            check(doc)
-            existing_text = {page.number for page in doc if page.get_text("words")}
-            candidate_pages = {page.number for page in doc if page.number not in existing_text and page.get_contents()}
+            def read_contents(report, layout, unchanged):
+                if contents:
+                    report["contents"] = extract(doc, layout)
+                    if need_digest and unchanged and report["contents"]["description"]:
+                        report["sha256"] = verified_digest(source, before)
+                return report
+
+            try:
+                check(doc)
+            except UnsupportedPdf as exc:
+                if not contents or doc.needs_pass or doc.is_encrypted:
+                    raise
+                return read_contents({"source": str(source), "status": "skipped", "reason": str(exc)}, [], True)
+            existing_text = set()
+            candidate_pages = set()
+            partial = {}
+            for page in doc:
+                words = page.get_text("words")
+                if words:
+                    existing_text.add(page.number)
+                if needs_body_ocr(page, words):
+                    candidate_pages.add(page.number)
+                    if words:
+                        partial[page.number] = words
             report = {"source": str(source), "pages": len(doc), "pages_with_words": 0,
-                      "pages_already_searchable": len(existing_text)}
+                      "pages_already_searchable": len(existing_text - candidate_pages)}
             if not candidate_pages:
-                return {**report, "status": "skipped", "reason": "all pages already have text or are empty"}
+                return read_contents({**report, "status": "skipped", "reason": "all pages already have text or are empty"}, [], True)
             if not inplace and os.path.lexists(target):
                 raise ValueError("Searchable sibling already exists")
             concurrency = 1
@@ -108,10 +187,11 @@ def run(source, inplace, config, use_api):
                 if not 1 <= concurrency <= 32:
                     raise ValueError("OCR_CONCURRENCY must be between 1 and 32")
             t0 = time.monotonic()
-            layout = [recognize(page, config.get("OCR_LANGUAGES", "eng"))
+            layout = [new_words(recognize(page, config.get("OCR_LANGUAGES", "eng")), partial.get(page.number))
                       if page.number in candidate_pages else [] for page in doc]
             report["pages_with_words"] = sum(bool(lines) for lines in layout)
             report["tesseract_seconds"] = round(time.monotonic() - t0, 3)
+            read_contents(report, layout, not any(layout))
             if not any(layout):
                 return {**report, "status": "skipped", "reason": "no new words recognized"}
             fd, temporary = tempfile.mkstemp(prefix=".pdf-ocr-", suffix=".tmp", dir=source.parent)
@@ -132,8 +212,9 @@ def run(source, inplace, config, use_api):
                 raise ValueError("Output page count changed")
             for n, page in enumerate(result):
                 old = original[n]
+                old_words = old.get_text("words") if n in existing_text else []
                 if (old.rect != page.rect or old.get_pixmap(dpi=96).digest != page.get_pixmap(dpi=96).digest
-                        or (n in existing_text and old.get_text("words") != page.get_text("words"))
+                        or (old_words and page.get_text("words")[:len(old_words)] != old_words)
                         or (layout[n] and not page.get_text("words"))):
                     raise ValueError(f"Output validation failed on page {n+1}")
         if inplace:
@@ -144,6 +225,8 @@ def run(source, inplace, config, use_api):
             os.utime(temporary, ns=(before.st_atime_ns, max(time.time_ns(), (before.st_mtime_ns // 10**9 + 1) * 10**9)))
         with open(temporary, "rb") as file:
             os.fsync(file.fileno())
+        if need_digest and report["contents"]["description"]:
+            report["sha256"] = verified_digest(Path(temporary), os.stat(temporary))
         if revision(source.lstat()) != revision(before):
             raise ValueError("Source changed during OCR; run again")
         if inplace:
@@ -158,12 +241,16 @@ def emit(record):
     print(json.dumps(record, ensure_ascii=False), flush=True)
 
 
-def run_folder(folder, config, use_api):
+def run_folder(folder, config, use_api, contents=False, catalogue=None):
     counts = {"updated": 0, "skipped": 0, "failed": 0}
+    if catalogue:
+        counts["catalogue_failed"] = 0
     started = time.monotonic()
 
     def record(result):
         counts[result["status"]] += 1
+        if result.get("catalogue", {}).get("status") == "failed":
+            counts["catalogue_failed"] += 1
         emit(result)
 
     def walk_error(exc):
@@ -178,7 +265,7 @@ def run_folder(folder, config, use_api):
             try:
                 if not stat.S_ISREG(source.lstat().st_mode):
                     continue
-                result = run(source, True, config, use_api)
+                result = run(source, True, config, use_api, contents, catalogue)
                 if result.get("stopped_on_auth_or_quota"):
                     use_api = False
             except UnsupportedPdf as exc:
@@ -187,23 +274,27 @@ def run_folder(folder, config, use_api):
                 result = {"source": str(source), "status": "failed", "reason": str(exc)}
             record(result)
     emit({"folder": str(folder), **counts, "wall_seconds": round(time.monotonic() - started, 3)})
-    return int(counts["failed"] > 0)
+    return int(bool(counts["failed"] or counts.get("catalogue_failed")))
 
 
 def main():
     parser = argparse.ArgumentParser(description="Add an invisible text layer to a local scanned PDF")
     parser.add_argument("path", type=Path, help="a PDF or a folder to process recursively in place")
     parser.add_argument("--in-place", action="store_true", help="atomically replace the source PDF")
+    parser.add_argument("--contents", action="store_true", help="include raw contents entries in the JSON report")
+    parser.add_argument("--catalogue-path", help="fill blank Library descriptions at the matching Nextcloud file or folder path (implies in-place)")
     parser.add_argument("--proofread", action="store_true", help="send recognized text to the configured endpoint")
     parser.add_argument("--env", type=Path, help="private dotenv file (default ~/.config/pdf-ocr/.env)")
     args = parser.parse_args()
     default = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "pdf-ocr/.env"
     try:
         config = config_at(args.env or default, args.env is not None or args.proofread)
+        catalogue = Catalogue(config, args.catalogue_path, args.path) if args.catalogue_path is not None else None
         if args.path.is_dir() and not args.path.is_symlink():
-            return run_folder(args.path, config, args.proofread)
-        emit(run(args.path, args.in_place, config, args.proofread))
-        return 0
+            return run_folder(args.path, config, args.proofread, args.contents, catalogue)
+        result = run(args.path, args.in_place or catalogue is not None, config, args.proofread, args.contents, catalogue)
+        emit(result)
+        return int(result.get("catalogue", {}).get("status") == "failed")
     except subprocess.SubprocessError:
         parser.exit(1, "Tesseract failed or timed out; check the installed language packs.\n")
     except (OSError, ValueError, RuntimeError) as exc:

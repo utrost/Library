@@ -12,9 +12,23 @@ pdf-ocr --proofread "/path/to/Magazines"
 
 The first command creates a new sibling named `magazine.searchable.pdf`. Existing siblings are protected. In-place mode validates every page's geometry, visible rendering and text before atomically replacing the original and advances its modification time. Signed, form-bearing, encrypted and rotated PDFs remain unsupported.
 
-A folder argument recursively processes regular PDFs in place, including uppercase extensions. It ignores other files and symlinks. Files run one at a time. On a mixed PDF, a page with any extractable words counts as searchable, even if it contains only a page number. Only pages without words are candidates for Tesseract and optional proofreading. A blank or illustration may yield no words and be checked again on a later run. A run that finds no new words skips the write and makes no API requests.
+A folder argument recursively processes regular PDFs in place, including uppercase extensions. It ignores other files and symlinks. Files run one at a time. Tesseract checks pages without text and pages with a substantial scanned image whose only native words are marginal headers, footers or numbers. Positioned native words are kept. Interior body text counts as searchable, so pages with incomplete interior OCR can still be skipped. A blank or illustration may yield no words and be checked again on a later run. A run that finds no new words skips the write and makes no API requests.
 
 Folder mode prints one JSON line per PDF with its path and status, followed by updated, skipped and failed counts. Unsupported documents are skipped. A damaged or unreadable file is reported as a failure and the run continues, then exits nonzero. If the provider rejects authentication or reports a quota limit, the remaining files use local Tesseract only.
+
+## Table of contents and Library
+
+```sh
+pdf-ocr --contents magazine.pdf
+pdf-ocr --catalogue-path "/Magazines/2025/April.pdf" "/mnt/ssd/Magazines/2025/April.pdf"
+pdf-ocr --catalogue-path "/Magazines" "/mnt/ssd/Magazines"
+```
+
+`--contents` adds the detected entries to the normal OCR report. The CLI reads the first eight physical pages, including the cover, and reuses the native text or the same Tesseract pass. A printed list takes priority. Named outline entries can supply a fallback, with destinations labelled `PDF p.`. Original spelling, including OCR mistakes, is retained. Complex layouts can yield partial or empty lists.
+
+`--catalogue-path` also fills a matching blank Library description and processes the local PDF in place. Supply the corresponding Nextcloud Files path, including the shelf mount name. For a folder, the CLI appends each PDF’s relative path. Set `LIBRARY_CONTAINER` and `LIBRARY_USER` in the private dotenv file on the Nextcloud Docker host. The account running the CLI needs access to that container. No model or API key is required for either feature.
+
+The catalogue save uses Library’s metadata editor service. An existing description is preserved. If Files still has different bytes after OCR, let the file sync or refresh it and rerun the same command. A catalogue failure is reported separately from the PDF result and gives a nonzero exit status. Catalogue mode updates the description in Library only.
 
 ## Optional proofreading
 
