@@ -1,4 +1,5 @@
 """Run with python -m unittest discover -s cli/pdf-ocr/tests -p contracts.py."""
+import hashlib
 import contextlib
 import json
 import os
@@ -230,3 +231,111 @@ class ProofTests(unittest.TestCase):
                     self.assertEqual(report["output_tokens"], 20)
                 if mode == "timeout":
                     self.assertEqual(report["missing_usage"], 4)
+
+
+class ContentsTests(unittest.TestCase):
+    titles = ["Winter orchards", "Hidden valleys", "Copper forest",
+              "Silver islands", "River markets", "Garden bridges"]
+
+    def contents_page(self, doc):
+        page = doc.new_page(width=600, height=400)
+        page.insert_text((30, 52), "Contents", fontsize=24)
+        for i, title in enumerate(self.titles):
+            x = 30 + 300 * (i // 3)
+            y = 110 + 48 * (i % 3)
+            page.insert_text((x, y), title, fontsize=15)
+            page.insert_text((x+180, y), str(12+i*4), fontsize=15)
+        return page
+
+    def test_native_and_image_columns_via_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            nested = root / "edition"
+            nested.mkdir()
+            with pdf.open() as native, pdf.open() as mixed:
+                page = self.contents_page(native)
+                native.save(root / "native.pdf")
+                scan = mixed.new_page(width=600, height=400)
+                scan.insert_image(scan.rect, pixmap=page.get_pixmap(dpi=144))
+                scan.insert_text((25, 16), "Journal")
+                scan.insert_text((295, 392), "7")
+                original = scan.get_pixmap().digest
+                mixed.new_page().insert_text((15, 55), "Native editorial")
+                mixed.save(nested / "scan.pdf")
+            command = [sys.executable, "-m", "pdf_ocr.cli", "--contents", str(root)]
+            with patch.dict(os.environ, {"XDG_CONFIG_HOME": tmp}):
+                result = subprocess.run(command, capture_output=True, text=True, check=True)
+                native, scanned, _ = map(json.loads, result.stdout.splitlines())
+                expected = "\n".join(f"{name} — {12+i*4}" for i, name in enumerate(self.titles))
+                for record in (native, scanned):
+                    self.assertEqual(record["contents"]["description"], expected)
+                    self.assertEqual(record["contents"]["pages"], [1])
+                self.assertEqual(scanned["pages_with_words"], 1)
+                with pdf.open(nested / "scan.pdf") as doc:
+                    self.assertTrue(doc[0].search_for("Garden bridges"))
+                    self.assertTrue(doc[1].search_for("Native editorial"))
+                    self.assertEqual(doc[0].get_pixmap().digest, original)
+                    self.assertEqual([w[4] for w in doc[0].get_text("words")].count("Journal"), 1)
+                before = (nested / "scan.pdf").stat().st_mtime_ns
+                again = subprocess.run(command, capture_output=True, text=True, check=True)
+                self.assertEqual(json.loads(again.stdout.splitlines()[-1])["updated"], 0)
+                self.assertEqual(before, (nested / "scan.pdf").stat().st_mtime_ns)
+                self.assertEqual(json.loads(again.stdout.splitlines()[1])["contents"]["description"], expected)
+
+    def test_bookmarks_window_and_no_list(self):
+        from pdf_ocr.contents import extract
+        with pdf.open() as doc:
+            for i in range(8):
+                doc.new_page().insert_text((22, 38), "Subscribe today")
+            self.contents_page(doc)
+            doc.set_toc([[1, f"scan-{i}.jpg", i] for i in range(1, 5)])
+            self.assertEqual(extract(doc, [])["method"], "none")
+            doc.set_toc([[1, name, i] for i, name in enumerate(self.titles[:3], 2)])
+            result = extract(doc, [])
+            self.assertEqual(result["method"], "bookmarks")
+            self.assertEqual(result["description"].splitlines()[-1], "Copper forest — PDF p. 4")
+
+    def test_unnumbered_cover_and_unrelated_advertisement(self):
+        from pdf_ocr.contents import extract
+        with pdf.open() as doc:
+            cover = doc.new_page()
+            for i, title in enumerate(self.titles[:3]):
+                cover.insert_text((24, 80+50*i), title)
+                cover.insert_text((24, 94+50*i), "With 12 Illustrations")
+            ad = doc.new_page()
+            for i in range(3):
+                ad.insert_text((24, 80+20*i), f"Order product {10+i}")
+            self.assertEqual(extract(doc, [])["description"], "\n".join(self.titles[:3]))
+
+    def test_catalogue_retry_maps_nested_path_and_keeps_pdf(self):
+        from pdf_ocr.catalogue import Catalogue
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            nested = root / "year"
+            nested.mkdir()
+            src = nested / "Magazine (2).PDF"
+            with pdf.open() as doc:
+                self.contents_page(doc)
+                doc.save(src)
+            settings = {"LIBRARY_CONTAINER": "rehearsal", "LIBRARY_USER": "reader"}
+            catalogue = Catalogue(settings, "/My magazines", root)
+            before = src.stat().st_mtime_ns
+            with patch("pdf_ocr.catalogue.subprocess.run") as command:
+                command.return_value = subprocess.CompletedProcess([], 1, "", "PDF contents differ")
+                report = run(src, True, {}, False, catalogue=catalogue)
+                self.assertEqual(report["status"], "skipped")
+                self.assertEqual(report["catalogue"]["status"], "failed")
+                sent = json.loads(command.call_args.kwargs["input"])
+                self.assertEqual(sent["path"], "/My magazines/year/Magazine (2).PDF")
+                self.assertEqual(sent["user"], "reader")
+                self.assertEqual(sent["description"], report["contents"]["description"])
+                self.assertEqual(sent["sha256"], hashlib.sha256(src.read_bytes()).hexdigest())
+                command.return_value = subprocess.CompletedProcess([], 0, '{"status":"already_filled","item":1}', "")
+                self.assertEqual(run(src, True, {}, False, catalogue=catalogue)["catalogue"]["status"], "already_filled")
+                self.assertEqual(src.stat().st_mtime_ns, before)
+                blank = root / "blank.pdf"
+                with pdf.open() as doc:
+                    doc.new_page()
+                    doc.save(blank)
+                self.assertEqual(run(blank, True, {}, False, catalogue=catalogue)["catalogue"]["status"], "no_contents")
+                self.assertEqual(command.call_count, 2)
