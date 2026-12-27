@@ -60,7 +60,7 @@ def native_prefixes(page, top):
             if spans and line["bbox"][1] >= top:
                 lines.append((line["bbox"], spans, "".join(s["text"] for s in line["spans"]).strip()))
     columns = []
-    for box, spans, title in sorted(lines):
+    for box, spans, title in sorted(lines, key=lambda line: line[0]):
         match = re.fullmatch(r"(\d{1,4})\s+(\S.*)", title)
         if box[1] > .94 * page.rect.height or not match or not re.search(r"[^\W\d_]{3}", match[2]):
             continue

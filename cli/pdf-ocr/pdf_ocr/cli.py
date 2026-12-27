@@ -160,7 +160,7 @@ def process(source, inplace, config, use_api, contents, need_digest):
             try:
                 check(doc)
             except UnsupportedPdf as exc:
-                if not contents or doc.needs_pass or doc.is_encrypted:
+                if not contents or not doc.is_pdf or doc.needs_pass or doc.is_encrypted:
                     raise
                 return read_contents({"source": str(source), "status": "skipped", "reason": str(exc)}, [], True)
             existing_text = set()
