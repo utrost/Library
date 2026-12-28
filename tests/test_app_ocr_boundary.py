@@ -12,6 +12,7 @@ def test_packaged_ocr_entry_points_are_rejected_but_backup_history_is_allowed(tm
         'appinfo/info.xml': '<info><background-jobs><job>Library\\OcrJob</job></background-jobs></info>',
         'js/ui.mjs': 'const component = "OcrWorkbench"',
         'bin/tesseract': '',
+        'lib/Metadata/reader/example.py': 'from paddleocr import PaddleOCR',
         'cli/pdf-ocr/pyproject.toml': '',
         'lib/BackgroundJob/ServerOcrJob.php': '',
         'lib/Service/WorkerQueue.php': "'OcrJob'",

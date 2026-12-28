@@ -193,7 +193,7 @@ def extract(doc, layout):
         page = doc[i]
         words = list(page.get_text("words"))
         for line in layout[i] if layout else ():
-            words.extend((x, y, x+w, y+h, token) for token, x, y, w, h in line)
+            words.extend((x, y, x+w, y+h, token) for token, x, y, w, h in (w[:5] for w in line))
         found = printed(page, words)
         if found:
             entries.extend(found)
