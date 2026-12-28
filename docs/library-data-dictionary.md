@@ -338,6 +338,7 @@ Per-item checkpoint and evidence for managed metadata sync and filing.
 | `filing_dirty` | integer(4) | yes | `0` |
 | `filing_run` | string(32) | no | — |
 | `filing_state` | string(16) | no | — |
+| `filing_job` | string(32) | no | — |
 | `item_id` | bigint(8) | yes | — |
 | `root_id` | bigint(8) | yes | — |
 | `user_id` | string(64) | yes | — |

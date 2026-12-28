@@ -1958,6 +1958,7 @@
             <field><name>filing_dirty</name><type>integer</type><length>4</length><notnull>true</notnull><default>0</default></field>
             <field><name>filing_run</name><type>string</type><length>32</length></field>
             <field><name>filing_state</name><type>string</type><length>16</length></field>
+            <field><name>filing_job</name><type>string</type><length>32</length></field>
             <index><name>lib_filing_batch</name><field><name>root_id</name></field><field><name>filing_run</name></field><field><name>filing_state</name></field></index>
             <field><name>item_id</name><type>bigint</type><length>8</length><notnull>true</notnull></field>
             <field><name>root_id</name><type>bigint</type><length>8</length><notnull>true</notnull></field>

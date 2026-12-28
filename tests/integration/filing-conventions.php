@@ -247,8 +247,22 @@ $work=function(int $book) use($uid,$jobs,$sync): void {
     $jobs->background();
     $sync->process($uid,$book);
 };
-$work($id);
+$sync->process($uid,$id);
+$jobs->background();
 $stats=fn()=>$sync->status($uid,$root,'all');
+check(($stats()['filingCounts']['moved'] ?? 0)===1,'receipt shows move before shelf acknowledgement');
+$db->beginTransaction();
+try {
+    $job=$db->executeQuery('SELECT filing_job FROM *PREFIX*library_shelf_sync WHERE item_id=?',[$id])->fetchOne();
+    $db->executeStatement("UPDATE *PREFIX*library_filing_rows SET status='blocked' WHERE job_id=? AND item_id=?",[$job,$id]);
+    check(($stats()['filingCounts']['attention'] ?? 0)===1,'blocked receipt is visible immediately');
+    $db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET filing_job=NULL WHERE item_id=?',[$id]);
+    check(($stats()['filingCounts']['pending'] ?? 0)===1,'unlinked historical receipt is ignored');
+    $migration=new \OCA\Library\Migration\Version000606Date20261228210000($db);
+    $migration->postSchemaChange(new \OC\Migration\SimpleOutput(Server::get(\Psr\Log\LoggerInterface::class),'library'),static fn()=>null,[]);
+    check(($stats()['filingCounts']['attention'] ?? 0)===1,'upgrade reconnects outstanding receipt');
+} finally { $db->rollBack(); }
+$sync->process($uid,$id);
 check(($stats()['filingCounts']['moved'] ?? 0)==1,'one move in rollout: '.json_encode($stats()['books']));
 $moved=$folder->get('Sorted/en/Book One.epub');
 check($moved->getId()===$identity && $moved->getContent()===$bytes,'verified move preserves bytes and file ID');
@@ -328,6 +342,24 @@ $ids=[];
 foreach ($transfers as $title=>$node) {
     $ids[$title]=(int)$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id WHERE i.user_id=? AND f.file_id=?',[$uid,$node->getId()])->fetchOne();
 }
+// Exercise both indexed queues with real shelf policies and catalogue identities.
+$db->beginTransaction();
+try {
+    $sync->configure($uid,$sourceRoot,'import','keep');
+    $sync->discover($uid,$sourceRoot);
+    $queue=new \OCA\Library\Service\ShelfWorkQueue($db);
+    $now=time();
+    $db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET due_at=?',[$now+3600]);
+    $due=fn()=>array_map('intval',array_column($queue->due(4,$now),'item_id'));
+    $testIds=array_values($ids);
+    sort($testIds);
+    foreach ($testIds as $bookId) $db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET due_at=0 WHERE item_id=?',[$bookId]);
+    check($due()===array_slice($testIds,0,4),'immediate queue borrows all empty follow-up slots');
+    foreach ($testIds as $i=>$bookId) $db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET due_at=? WHERE item_id=?',[$now-$i-1,$bookId]);
+    check($due()===array_slice(array_reverse($testIds),0,4),'follow-ups borrow spare slots in oldest due order');
+    foreach (array_slice($testIds,0,3) as $bookId) $db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET due_at=0 WHERE item_id=?',[$bookId]);
+    check($due()===[$testIds[4],$testIds[3],$testIds[0],$testIds[1]],'old follow-ups and new checks share a bounded batch');
+} finally { $db->rollBack(); }
 $sourceRule=$rules->save(0,0,'Source '.$uid,['folder'=>'SourceOnly','filename'=>'Original - %title%']);
 $rules->assign($sourceRoot,0,$sourceRule,1);
 $targetShelf->newFile('pre-existing.epub',epub('Resident','West Press'));

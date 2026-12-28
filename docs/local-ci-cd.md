@@ -56,4 +56,15 @@ services:
 
 Start the worker after verifying the installed Library build. Stop it alongside cron for an app replacement and restart it so the process loads the new code. The class also serves Library’s other on-demand jobs. It polls every three seconds while idle and runs each claim under Nextcloud and Library locks. Normal cron can take over when the worker is down.
 
+For a large managed shelf, add a separate service under `services` in the same Compose project:
+
+```yaml
+  library-shelf-worker:
+    extends:
+      service: library-worker
+    command: [--interval, '60', --stop_after, 15m, 'OCA\Library\BackgroundJob\ManagedShelfJob']
+```
+
+Start it with `docker compose up -d --no-deps library-shelf-worker`. It handles up to 24 publications per batch. With both queues busy, twelve slots go to scheduled checks and twelve to newly discovered books or edits. The timed job is eligible once a minute and prevents overlapping runs. Stop this service alongside the other workers during upgrades. To return to the general cron schedule, stop the dedicated service.
+
 `scripts/smoke-filing.sh` measures pickup from approval to the beginning of a filing run, and transfer from that start to completion. The test exercises concurrent pickup, a restarted worker and a CLI cron fallback. The Moves API exposes the corresponding `queuedAt`, `startedAt` and `finishedAt` values in milliseconds. Use a disposable file and an empty queue to compare pickup latency across deployments.

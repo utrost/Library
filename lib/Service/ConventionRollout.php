@@ -40,7 +40,7 @@ final class ConventionRollout {
                     $rows=$this->db->executeQuery('SELECT f.id,i.id AS item FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id WHERE f.root_id=? AND f.user_id=? AND i.user_id=? AND f.id>? AND f.id<=? ORDER BY f.id LIMIT 64',[$root,$uid,$uid,$plan['after'],$plan['end']])->fetchAllAssociative();
                     foreach ($rows as $row) {
                         ManagedShelfEvents::changed($this->db,$uid,(int)$row['item'],['id'=>$root,'sync_epoch'=>$p['sync_epoch']]);
-                        $this->db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET filing_dirty=?,filing_run=?,filing_state='pending' WHERE user_id=? AND item_id=?",[$p['filing_generation'],$plan['id'],$uid,$row['item']]);
+                        $this->db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET filing_dirty=?,filing_run=?,filing_job=NULL,filing_state='pending' WHERE user_id=? AND item_id=?",[$p['filing_generation'],$plan['id'],$uid,$row['item']]);
                     }
                     $plan['enrolled']=($plan['enrolled'] ?? 0)+count($rows);
                     if ($rows) $plan['after']=(int)end($rows)['id'];
@@ -53,9 +53,15 @@ final class ConventionRollout {
     }
 
     public function counts(int $root,array $plan): array {
-        $rows=$this->db->executeQuery("SELECT CASE WHEN f.id IS NULL AND s.filing_state='pending' THEN 'skipped' ELSE s.filing_state END AS outcome, COUNT(*) AS n
+        $rows=$this->db->executeQuery("SELECT CASE
+                WHEN f.id IS NULL AND s.filing_state='pending' THEN 'skipped'
+                WHEN s.filing_state='pending' AND receipt.status IN ('moved','already') THEN receipt.status
+                WHEN s.filing_state='pending' AND receipt.status IN ('attention','cleanup','blocked','failed','skipped','conflict','collision','excluded') THEN 'attention'
+                ELSE s.filing_state END AS outcome, COUNT(*) AS n
             FROM *PREFIX*library_shelf_sync s LEFT JOIN *PREFIX*library_items i ON i.id=s.item_id AND i.user_id=s.user_id
             LEFT JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.root_id=s.root_id AND f.user_id=s.user_id
+            LEFT JOIN *PREFIX*library_filing_jobs job ON job.id=s.filing_job AND job.user_id=s.user_id
+            LEFT JOIN *PREFIX*library_filing_rows receipt ON receipt.job_id=job.id AND receipt.item_id=s.item_id
             WHERE s.root_id=? AND s.filing_run=? GROUP BY outcome",[$root,$plan['id']])->fetchAllAssociative();
         $counts=array_map('intval',array_column($rows,'n','outcome'));
         // Items removed or transferred to another managed shelf no longer have a row in this cohort.
