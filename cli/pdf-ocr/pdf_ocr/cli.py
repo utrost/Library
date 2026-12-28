@@ -111,14 +111,15 @@ def check(doc, engine="tesseract"):
 def needs_body_ocr(page, words):
     if not words:
         return bool(page.get_contents())
-    middle = page.rect * page.derotation_matrix
+    middle = pdf.Rect(page.rect)
     margin = middle.height * 0.15
     middle.y0 += margin
     middle.y1 -= margin
-    if any(middle.y0 <= (w[1] + w[3]) / 2 <= middle.y1
-           and not w[4].isdecimal() for w in words):
+    centers = [(pdf.Point((w[0]+w[2])/2, (w[1]+w[3])/2) * page.rotation_matrix, w[4]) for w in words]
+    if any(middle.y0 <= point.y <= middle.y1
+           and not text.isdecimal() for point, text in centers):
         return False
-    return any((pdf.Rect(im["bbox"]) & middle).get_area() >= middle.get_area() * .15
+    return any(((pdf.Rect(im["bbox"]) * page.rotation_matrix) & middle).get_area() >= middle.get_area() * .15
                for im in page.get_image_info())
 
 

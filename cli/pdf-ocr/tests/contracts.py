@@ -282,6 +282,21 @@ class ContentsTests(unittest.TestCase):
                 self.assertEqual(before, (nested / "scan.pdf").stat().st_mtime_ns)
                 self.assertEqual(json.loads(again.stdout.splitlines()[1])["contents"]["description"], expected)
 
+    def test_contents_on_rotated_page_in_display_coordinates(self):
+        from pdf_ocr.contents import extract
+        with pdf.open() as doc:
+            page = doc.new_page(width=400, height=600)
+            page.set_rotation(90)
+            def display_text(x, y, text):
+                origin = pdf.Point(x, y) * page.derotation_matrix
+                page.insert_text(origin, text, fontsize=15, rotate=90)
+            display_text(30, 52, "Contents")
+            for i, title in enumerate(self.titles[:3]):
+                display_text(30, 110 + 48*i, title)
+                display_text(210, 110 + 48*i, str(12+i*4))
+            self.assertEqual(extract(doc, [])["description"],
+                             "\n".join(f"{title} — {12+i*4}" for i, title in enumerate(self.titles[:3])))
+
     def test_bookmarks_window_and_no_list(self):
         from pdf_ocr.contents import extract
         with pdf.open() as doc:
