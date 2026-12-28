@@ -25,7 +25,7 @@ The [Nextcloud database XSD](https://apps.nextcloud.com/schema/apps/database.xsd
 | Table | Fields | Indexes | Purpose |
 | --- | ---: | ---: | --- |
 | `library_phrase_docs` | 3 | 2 | Normalized book text for phrase search. |
-| `library_shelf_sync` | 17 | 4 | Per-item checkpoint and evidence for managed metadata sync and filing. |
+| `library_shelf_sync` | 18 | 4 | Per-item checkpoint and evidence for managed metadata sync and filing. |
 | `library_filing_rules` | 4 | 1 | Administrator-managed shelf filing definitions and revisions. |
 | `library_topic_nodes` | 5 | 3 | Account topic identities, labels and display captions. |
 | `library_topic_links` | 3 | 2 | Account topic edges from a parent topic ID to a child topic ID. |

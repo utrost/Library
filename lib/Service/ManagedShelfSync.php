@@ -165,7 +165,7 @@ final class ManagedShelfSync {
                     $sql="INSERT INTO *PREFIX*library_shelf_sync (item_id,user_id,root_id,epoch) SELECT i.id,i.user_id,?,? FROM *PREFIX*library_items i WHERE i.user_id=? AND i.id IN ($marks)";
                     $sql.=$this->db->getDatabaseProvider()==='mysql' ? ' ON DUPLICATE KEY UPDATE item_id=VALUES(item_id)' : ' ON CONFLICT(item_id) DO NOTHING';
                     $this->db->executeStatement($sql,[$root,$p['sync_epoch'],$uid,...$ids]);
-                    $this->db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET root_id=?,epoch=?,evidence=NULL,local_only=NULL,status='pending',due_at=0,last_ok=0,attempts=0,imports=0,writes=0,moves=0,generation=generation+1 WHERE user_id=? AND item_id IN ($marks) AND (root_id<>? OR epoch<>?)",[$root,$p['sync_epoch'],$uid,...$ids,$root,$p['sync_epoch']]);
+                    $this->db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET root_id=?,epoch=?,filing_job=NULL,evidence=NULL,local_only=NULL,status='pending',due_at=0,last_ok=0,attempts=0,imports=0,writes=0,moves=0,generation=generation+1 WHERE user_id=? AND item_id IN ($marks) AND (root_id<>? OR epoch<>?)",[$root,$p['sync_epoch'],$uid,...$ids,$root,$p['sync_epoch']]);
                 }
                 if ($books) $this->db->executeStatement('UPDATE *PREFIX*library_roots SET sync_cursor=? WHERE user_id=? AND id=?',[end($books)['id'],$uid,$root]);
             }
@@ -181,7 +181,7 @@ final class ManagedShelfSync {
         $plans=$this->db->executeQuery('SELECT user_id,id FROM *PREFIX*library_roots WHERE enabled=TRUE AND sync_plan IS NOT NULL ORDER BY id LIMIT 8')->fetchAllAssociative();
         foreach ($plans as $plan) $this->advanceInitial($plan['user_id'],(int)$plan['id']);
         foreach ($roots as $r) $this->discover($r['user_id'],(int)$r['id']);
-        $rows=$this->db->executeQuery("SELECT s.user_id,s.item_id FROM *PREFIX*library_shelf_sync s JOIN *PREFIX*library_roots r ON r.id=s.root_id AND r.sync_epoch=s.epoch JOIN *PREFIX*library_items i ON i.id=s.item_id JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.root_id=s.root_id WHERE r.enabled=TRUE AND (r.sync_mode<>'legacy' OR r.filing_rule<>0) AND s.due_at<=? ORDER BY s.due_at,s.item_id LIMIT $limit",[time()])->fetchAllAssociative();
+        $rows=(new ShelfWorkQueue($this->db))->due($limit,time());
         foreach ($rows as $r) {
             try { $this->process($r['user_id'],(int)$r['item_id']); }
             catch (\OCP\Lock\LockedException|\OutOfBoundsException) { continue; }
@@ -196,6 +196,7 @@ final class ManagedShelfSync {
             $p=$this->policy($uid,$root);
             if (!$p['enabled'] || ($p['sync_mode']==='legacy' && !$p['convention']) || (int)$row['root_id']!==$root) return;
             $e=json_decode($row['evidence'] ?? '{}',true,64,JSON_THROW_ON_ERROR);
+            $priorJob=$e['job'] ?? null;
             $ok=(int)$row['last_ok'];
             $attempts=0;
             $effects=['imports'=>0,'writes'=>0,'moves'=>0];
@@ -222,13 +223,21 @@ final class ManagedShelfSync {
                 $attempts=min(10,(int)$row['attempts']+1);
                 $due=time()+min(3600,15*(2**$attempts));
             }
+            $filingUpdate='';
+            $filingArgs=[];
             if ($p['convention'] && $row['filing_run'] && in_array($row['filing_state'],['pending','attention'],true)) {
-                $outcome=($e['custom'] ?? false) ? 'custom' : ($effects['moves'] ? 'moved' : ($status==='attention' ? 'attention' : ($e['layoutOutcome'] ?? 'pending')));
-                $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET filing_state=? WHERE user_id=? AND item_id=? AND root_id=? AND filing_run=?',[$outcome,$uid,$id,$root,$row['filing_run']]);
+                // A new rollout may start after a verified move but before its acknowledgement.
+                $job=$e['job'] ?? null;
+                if ($job !== null && $job === $priorJob) $job=$row['filing_job'];
+                $moved=$effects['moves'] && $priorJob === $row['filing_job'];
+                $outcome=($e['custom'] ?? false) ? 'custom' : ($moved ? 'moved' : ($status==='attention' ? 'attention' : ($e['layoutOutcome'] ?? 'pending')));
+                $filingUpdate='filing_state=CASE WHEN filing_run=? THEN ? ELSE filing_state END,
+                    filing_job=CASE WHEN filing_run=? THEN ? ELSE filing_job END,';
+                $filingArgs=[$row['filing_run'],$outcome,$row['filing_run'],$job];
             }
-            // Do not swallow a scan or Save acknowledged during this pass.
-            $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET filing_dirty='.($attempts ? 'filing_dirty' : 'CASE WHEN generation=? THEN 0 ELSE filing_dirty END').',evidence=?,status=?,due_at=CASE WHEN generation=? THEN ? ELSE 0 END,last_ok=?,attempts=?,imports=imports+?,writes=writes+?,moves=moves+? WHERE user_id=? AND item_id=? AND root_id=? AND epoch=?',
-                [...($attempts ? [] : [$row['generation']]),json_encode($e,JSON_THROW_ON_ERROR),$status,$row['generation'],$due,$ok,$attempts,...array_values($effects),$uid,$id,$root,$row['epoch']]);
+            // Commit the receipt link with the evidence. Preserve scans and edits acknowledged during this pass.
+            $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET '.$filingUpdate.'filing_dirty='.($attempts ? 'filing_dirty' : 'CASE WHEN generation=? THEN 0 ELSE filing_dirty END').',evidence=?,status=?,due_at=CASE WHEN generation=? THEN ? ELSE 0 END,last_ok=?,attempts=?,imports=imports+?,writes=writes+?,moves=moves+? WHERE user_id=? AND item_id=? AND root_id=? AND epoch=?',
+                [...$filingArgs,...($attempts ? [] : [$row['generation']]),json_encode($e,JSON_THROW_ON_ERROR),$status,$row['generation'],$due,$ok,$attempts,...array_values($effects),$uid,$id,$root,$row['epoch']]);
         }));
     }
 
@@ -519,7 +528,8 @@ final class ManagedShelfSync {
             $result=$job['rows'][0] ?? [];
             if (isset($e['path']) && $e['path']!==$path && $path!==($result['target'] ?? null)) $e['custom']=true;
             if (($result['status'] ?? '')==='moved') { $effects['moves']++; $e['path']=$result['target']; unset($e['job']); }
-            elseif (in_array($result['status'] ?? '', ['attention','cleanup','blocked','failed','skipped','conflict'],true)) { $e['error']='filing_blocked'; $e['filingReason']=$result['error'] ?? null; $e['failedJob']=$e['job']; unset($e['job']); }
+            elseif (($result['status'] ?? '')==='already') { $e['layoutOutcome']='already'; unset($e['job']); }
+            elseif (in_array($result['status'] ?? '', ['attention','cleanup','blocked','failed','skipped','conflict','collision','excluded'],true)) { $e['error']='filing_blocked'; $e['filingReason']=$result['error'] ?? null; $e['failedJob']=$e['job']; unset($e['job']); }
             else return;
         }
         if (isset($e['path']) && $e['path']!==$path) $e['custom']=true;

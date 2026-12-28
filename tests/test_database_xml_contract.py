@@ -339,7 +339,7 @@ EXPECTED_TABLES['*dbprefix*library_shared_preferences'] = {
 
 EXPECTED_TABLES['*dbprefix*library_shelf_sync'] = {
     'fields': {'item_id', 'root_id', 'user_id', 'epoch', 'due_at', 'generation', 'last_ok', 'attempts',
-               'imports', 'writes', 'moves', 'status', 'local_only', 'evidence', 'filing_dirty', 'filing_run', 'filing_state'},
+               'imports', 'writes', 'moves', 'status', 'local_only', 'evidence', 'filing_dirty', 'filing_run', 'filing_state', 'filing_job'},
     'indexes': {'library_shelf_sync_pk', 'lib_shelf_sync_work', 'lib_shelf_sync_view', 'lib_filing_batch'},
 }
 EXPECTED_TABLES['*dbprefix*library_filing_rules'] = {
