@@ -282,6 +282,21 @@ class ContentsTests(unittest.TestCase):
                 self.assertEqual(before, (nested / "scan.pdf").stat().st_mtime_ns)
                 self.assertEqual(json.loads(again.stdout.splitlines()[1])["contents"]["description"], expected)
 
+    def test_contents_on_rotated_page_in_display_coordinates(self):
+        from pdf_ocr.contents import extract
+        with pdf.open() as doc:
+            page = doc.new_page(width=400, height=600)
+            page.set_rotation(90)
+            def display_text(x, y, text):
+                origin = pdf.Point(x, y) * page.derotation_matrix
+                page.insert_text(origin, text, fontsize=15, rotate=90)
+            display_text(30, 52, "Contents")
+            for i, title in enumerate(self.titles[:3]):
+                display_text(30, 110 + 48*i, title)
+                display_text(210, 110 + 48*i, str(12+i*4))
+            self.assertEqual(extract(doc, [])["description"],
+                             "\n".join(f"{title} — {12+i*4}" for i, title in enumerate(self.titles[:3])))
+
     def test_bookmarks_window_and_no_list(self):
         from pdf_ocr.contents import extract
         with pdf.open() as doc:
@@ -339,3 +354,85 @@ class ContentsTests(unittest.TestCase):
                     doc.save(blank)
                 self.assertEqual(run(blank, True, {}, False, catalogue=catalogue)["catalogue"]["status"], "no_contents")
                 self.assertEqual(command.call_count, 2)
+
+
+class PaddleContracts(unittest.TestCase):
+    def test_bounded_rotation_and_incremental_write(self):
+        from pdf_ocr import paddle_backend
+        from pdf_ocr.cli import UnsupportedPdf, check
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "rotated.pdf"
+            with pdf.open() as doc:
+                page = doc.new_page(width=2200, height=1500)
+                page.draw_rect((12, 12, 60, 60))
+                page.set_rotation(90)
+                doc.save(src)
+            def recognize(page, config, font):
+                self.assertLessEqual(max(page.rect * paddle_backend.render_matrix(page, 300)), 3200)
+                quad = [pdf.Point(x, y) * page.derotation_matrix for x, y in
+                        [(120, 100), (360, 103), (360, 135), (120, 132)]]
+                return [paddle_backend.positioned_line("Silver orchard", quad, font)]
+            with pdf.open(src) as doc:
+                with self.assertRaises(UnsupportedPdf):
+                    check(doc)
+                check(doc, "paddle")
+            with patch.object(paddle_backend, "recognize", recognize):
+                result = run(src, False, {"OCR_ENGINE": "paddle"}, False, contents=True)
+            out = Path(result["output"])
+            self.assertTrue(out.read_bytes().startswith(src.read_bytes()))
+            self.assertEqual(result["placement"], {"matched": 2, "sampled": 2})
+            with pdf.open(out) as doc:
+                self.assertEqual(doc[0].rotation, 90)
+                self.assertTrue(doc[0].search_for("orchard"))
+            with patch.object(paddle_backend, "recognize", side_effect=AssertionError):
+                self.assertEqual(run(out, True, {"OCR_ENGINE": "paddle"}, False)["status"], "skipped")
+
+    def test_unavailable_models_leave_source_untouched(self):
+        from pdf_ocr.paddle_backend import BackendUnavailable
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "test.pdf"
+            scan(src, 1)
+            original = src.read_bytes()
+            with self.assertRaises(BackendUnavailable):
+                run(src, True, {"OCR_ENGINE": "paddle", "OCR_MODEL_DIR": d}, False)
+            self.assertEqual(src.read_bytes(), original)
+
+    def test_legacy_geometry_recheck_and_publication(self):
+        from pdf_ocr import paddle_backend
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {
+            "MAGAZINE_ROOT": d, "MAGAZINE_SCRATCH": d, "MAGAZINE_STATE": d, "OCR_ENGINE": "paddle",
+            "MAGAZINE_MOUNT": "Shelf", "MAGAZINE_CONTAINER_ROOT": "/external/shelf",
+            "LIBRARY_USER": "reader", "LIBRARY_CONTAINER": "test",
+        }):
+            with patch.object(sys, "path", [str(Path(__file__).resolve().parents[1] / "magazines"), *sys.path]):
+                import magazine_queue as queue
+                import work
+            src = Path(d) / "test.pdf"
+            scan(src, 1)
+            with contextlib.closing(queue.db()) as con:
+                for i, reason in enumerate((*queue.GEOMETRY_HOLDS, "signed or restricted PDF")):
+                    con.execute("INSERT INTO jobs(rel,stamp,state,pages,size,detail) VALUES(?,?,'held',2,?,?)",
+                                (src.name if not i else str(i), queue.stamp(src), src.stat().st_size, reason))
+                self.assertEqual(queue.recheck_geometry(con), 2)
+                self.assertEqual(queue.recheck_geometry(con), 0)
+                self.assertEqual(con.execute("SELECT state FROM jobs WHERE rel='2'").fetchone()[0], "held")
+                def recognize(page, config, font):
+                    quad = [pdf.Point(x, y) for x, y in [(20, 52), (222, 52), (222, 73), (20, 73)]]
+                    return [paddle_backend.positioned_line("silver orchard marker", quad, font)]
+                con.execute("UPDATE jobs SET state='running' WHERE rel=?", (src.name,))
+                row = lambda: con.execute("SELECT * FROM jobs WHERE rel=?", (src.name,)).fetchone()
+                with patch.object(paddle_backend, "recognize", recognize):
+                    work.prepare(con, row(), src)
+                staged = row()
+                self.assertEqual(staged["state"], "publishing")
+                self.assertEqual(queue.digest(Path(staged["backup"])), queue.digest(src))
+                # Exercise the actual lock/index handshake against a disposable index peer.
+                docker = Path(d) / "docker"
+                docker.write_text("#!/bin/sh\nread path\necho locked\nread action\n"
+                                  "test \"$action\" = index && echo indexed\n")
+                docker.chmod(0o700)
+                with patch.dict(os.environ, PATH=d + os.pathsep + os.environ["PATH"]):
+                    work.finish(con, staged, src)
+                self.assertEqual(row()["state"], "done")
+                self.assertEqual(queue.digest(src), staged["after"])
+                self.assertEqual(con.execute("SELECT COUNT(*) FROM receipts").fetchone()[0], 1)

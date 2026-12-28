@@ -7,7 +7,7 @@ from xml.etree import ElementTree
 
 # The upgrade repair removes the old Nextcloud jobs on installations that skipped releases.
 REPAIR = 'lib/Migration/RetireOcr.php'
-ENGINE = re.compile(r'tesseract|finereader|ocrmypdf|pdf[-_]ocr', re.I)
+ENGINE = re.compile(r'paddleocr|paddle_backend|tesseract|finereader|ocrmypdf|pdf[-_]ocr', re.I)
 ENTRY = re.compile(r'Ocr(?:Workbench|Controller|Job)|ServerOcr|/ocr(?:/|["\x27])|ocr#', re.I)
 
 

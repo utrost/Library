@@ -2,6 +2,8 @@
 import re
 from collections import Counter
 
+import pymupdf as pdf
+
 HEADING = re.compile(r"^(?:(?:table of )?contents|in this issue|inhalt(?:sverzeichnis)?|sommaire)(?:\s*[(]?(?:continued|fortsetzung)[)]?)?(?:\s+\d+)?$", re.I)
 PAGE = re.compile(r"^[0-9]{1,4}(?:[–-][0-9]{1,4})?$")
 LEADERS = re.compile(r"(?:[.…·_]\s*){2,}")
@@ -57,8 +59,11 @@ def native_prefixes(page, top):
     for block in page.get_text("dict", flags=0)["blocks"]:
         for line in block.get("lines", []):
             spans = [s for s in line["spans"] if s["text"].strip()]
-            if spans and line["bbox"][1] >= top:
-                lines.append((line["bbox"], spans, "".join(s["text"] for s in line["spans"]).strip()))
+            box = pdf.Rect(line["bbox"]) * page.rotation_matrix
+            if spans and box.y0 >= top:
+                if page.rotation:
+                    spans = [{**s, "bbox": pdf.Rect(s["bbox"]) * page.rotation_matrix} for s in spans]
+                lines.append((tuple(box), spans, "".join(s["text"] for s in line["spans"]).strip()))
     columns = []
     for box, spans, title in sorted(lines, key=lambda line: line[0]):
         match = re.fullmatch(r"(\d{1,4})\s+(\S.*)", title)
@@ -193,7 +198,11 @@ def extract(doc, layout):
         page = doc[i]
         words = list(page.get_text("words"))
         for line in layout[i] if layout else ():
-            words.extend((x, y, x+w, y+h, token) for token, x, y, w, h in line)
+            for word in line:
+                token, x, y, w, h = word[:5]
+                words.append((x, y, x+w, y+h, token))
+        if page.rotation:
+            words = [(*(pdf.Rect(w[:4]) * page.rotation_matrix), w[4]) for w in words]
         found = printed(page, words)
         if found:
             entries.extend(found)

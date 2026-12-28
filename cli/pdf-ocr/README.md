@@ -10,11 +10,11 @@ pdf-ocr "/path/to/Magazines"
 pdf-ocr --proofread "/path/to/Magazines"
 ```
 
-The first command creates a new sibling named `magazine.searchable.pdf`. Existing siblings are protected. In-place mode validates every page's geometry, visible rendering and text before atomically replacing the original and advances its modification time. Signed, form-bearing, encrypted and rotated PDFs remain unsupported.
+The first command creates a new sibling named `magazine.searchable.pdf`. Existing siblings are protected. In-place mode validates every page's geometry, visible rendering and text before atomically replacing the original and advances its modification time. Both engines skip signed, form-bearing and encrypted PDFs. Tesseract also skips rotated and oversized pages.
 
-A folder argument recursively processes regular PDFs in place, including uppercase extensions. It ignores other files and symlinks. Files run one at a time. Tesseract checks pages without text and pages with a substantial scanned image whose only native words are marginal headers, footers or numbers. Positioned native words are kept. Interior body text counts as searchable, so pages with incomplete interior OCR can still be skipped. A blank or illustration may yield no words and be checked again on a later run. A run that finds no new words skips the write and makes no API requests.
+A folder argument recursively processes regular PDFs in place, including uppercase extensions. It ignores other files and symlinks. Files run one at a time. The selected engine checks pages without text and pages with a substantial scanned image whose only native words are marginal headers, footers or numbers. Positioned native words are kept. Interior body text counts as searchable, so pages with incomplete interior OCR can still be skipped. A blank or illustration may yield no words and be checked again on a later run. A run that finds no new words skips the write and makes no API requests.
 
-Folder mode prints one JSON line per PDF with its path and status, followed by updated, skipped and failed counts. Unsupported documents are skipped. A damaged or unreadable file is reported as a failure and the run continues, then exits nonzero. If the provider rejects authentication or reports a quota limit, the remaining files use local Tesseract only.
+Folder mode prints one JSON line per PDF with its path and status, followed by updated, skipped and failed counts. Unsupported documents are skipped. A damaged or unreadable file is reported as a failure and the run continues, then exits nonzero. If the provider rejects authentication or reports a quota limit, the remaining files use local OCR only.
 
 ## Table of contents and Library
 
@@ -24,7 +24,7 @@ pdf-ocr --catalogue-path "/Magazines/2025/April.pdf" "/mnt/ssd/Magazines/2025/Ap
 pdf-ocr --catalogue-path "/Magazines" "/mnt/ssd/Magazines"
 ```
 
-`--contents` adds the detected entries to the normal OCR report. The CLI reads the first eight physical pages, including the cover, and reuses the native text or the same Tesseract pass. A printed list takes priority. Named outline entries can supply a fallback, with destinations labelled `PDF p.`. Original spelling, including OCR mistakes, is retained. Complex layouts can yield partial or empty lists.
+`--contents` adds the detected entries to the normal OCR report. The CLI reads the first eight physical pages, including the cover, and reuses the native text or the same OCR pass. A printed list takes priority. Named outline entries can supply a fallback, with destinations labelled `PDF p.`. Original spelling, including OCR mistakes, is retained. Complex layouts can yield partial or empty lists.
 
 `--catalogue-path` also fills a matching blank Library description and processes the local PDF in place. Supply the corresponding Nextcloud Files path, including the shelf mount name. For a folder, the CLI appends each PDF’s relative path. Set `LIBRARY_CONTAINER` and `LIBRARY_USER` in the private dotenv file on the Nextcloud Docker host. The account running the CLI needs access to that container. No model or API key is required for either feature.
 
@@ -44,3 +44,43 @@ Four page requests can run at once. Set `OCR_CONCURRENCY=1` for sequential proof
 The JSON report includes wall times, summed request time, accepted and fallback lines, changes, tokens and cost. Prices in the example are per million tokens, with cached input priced separately. Set your provider's prices and currency. Missing usage means the estimate covers only reported tokens. The API provider's invoice is authoritative.
 
 For a Nextcloud SSD shelf see [Files and Library refresh](../../docs/pdf-ocr-workflow.md). Run the offline regression tests with `python -m unittest discover -s cli/pdf-ocr/tests -p contracts.py` in the installed environment. The extraction and text-layer routines are adapted from the Library Tesseract prototype under AGPL-3.0-or-later.
+
+## Offline GPU recognition
+
+Use `pdf-ocr --engine paddle issue.pdf` or `pdf-ocr --engine paddle /path/to/magazines`.
+A folder loads the detector and recognizer once. Choose a default with `OCR_ENGINE` in
+the private CLI profile or the environment. The command-line flag overrides both.
+An unconfigured install uses Tesseract. Use `--engine tesseract` for CPU processing.
+
+The tested Linux runtime uses Python 3.12, PaddlePaddle GPU 3.2.2 (CUDA 12.6),
+PaddleOCR 3.3.2 and PaddleX 3.3.13. Install the matching PaddlePaddle GPU wheel
+and CUDA runtime libraries for the host, then install `./cli/pdf-ocr[paddle]`.
+Set `OCR_MODEL_DIR` to a local directory containing the unpacked
+`PP-OCRv5_mobile_det` and `latin_PP-OCRv5_mobile_rec` model directories.
+Make the CUDA libraries available to the loader before starting Python. Set
+`OCR_FONT` to a Unicode font such as DejaVu Sans. This backend uses the Latin
+recognizer for English and German. `OCR_LANGUAGES` selects Tesseract language packs.
+
+Paddle renders at up to 300 dpi with a 3,200-pixel longest edge. Word positions
+follow the detected line and the PDF page rotation. The output appends an invisible
+text layer to a copy and validates visible rendering, metadata and original text.
+The JSON report includes the engine, recognition time and a sampled word-placement
+count. Missing models or an unavailable GPU stop the batch.
+
+## Magazine publication worker
+
+The scripts under `magazines/` run on the Nextcloud Docker host using the same
+Python environment as the CLI. Configure `OCR_ENGINE`, `OCR_MODEL_DIR`, `OCR_FONT`,
+`MAGAZINE_ROOT` (host shelf), `MAGAZINE_SCRATCH` (private staging and original
+backups on the same filesystem), `MAGAZINE_STATE` (private SQLite and lock directory),
+`MAGAZINE_MOUNT` (Nextcloud shelf path), `MAGAZINE_CONTAINER_ROOT` (container shelf
+path), `LIBRARY_CONTAINER` and `LIBRARY_USER`. The two private directories must exist.
+
+Run `magazine_queue.py discover` with that Python to inventory the shelf,
+`magazine_queue.py status` for counts and throughput, and `work.py` to process
+eligible documents. `magazine_queue.py recheck-geometry` queues only legacy size and
+rotation holds when Paddle is selected. It does not start processing. The worker
+rechecks the current source, preserves a checksum-verified original, checks
+independent text extraction and PDF appearance, and validates the Nextcloud index
+under the existing exclusive lock. Its sampled Paddle placement threshold is 95%.
+Existing publication receipts and completed pilot issues are retained.
