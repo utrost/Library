@@ -11,7 +11,7 @@ use OCP\Lock\ILockingProvider;
  */
 final class ShelfRelink {
     public function __construct(private IDBConnection $db,private IRootFolder $files,private RootService $roots,
-        private ItemService $items,private ItemDeletionService $deletion,private IConfig $config) {}
+        private ItemService $items,private ItemDeletionService $deletion,private IConfig $config,private ILockingProvider $locks) {}
 
     private function validatePath(string $path): void {
         if (!str_starts_with($path,'/') || strlen($path)>1024 || preg_match('~[\x00-\x1f\\\\]|(?:^|/)\.{1,2}(?:/|$)|//~',$path)) throw new \InvalidArgumentException('invalid_path');
@@ -28,6 +28,7 @@ final class ShelfRelink {
         $storage=$mount->getStorage();
         $row=$this->db->executeQuery('SELECT evidence FROM *PREFIX*library_shelf_sync WHERE user_id=? AND item_id=? AND epoch=?',[$uid,$id,$p['sync_epoch']])->fetchOne();
         $e=json_decode($row ?: '{}',true);
+        if (!empty($e['intent']) || !empty($e['job'])) throw new \DomainException('recovery_required');
         if (!$storage || !isset($e['storage']) || $e['storage']!==hash('sha256',$storage->getId()) || !$storage->is_dir('') || !$storage->isReadable('')) throw new \DomainException('storage_unavailable');
         foreach ($home->getById((int)$item['fileId']) as $n) if ($n->getStorage()->file_exists($n->getInternalPath())) throw new \DomainException('original_available');
         $target=$home->get(ltrim($path,'/'));
@@ -47,7 +48,7 @@ final class ShelfRelink {
         $digest=$useIndexedDigest && $expectedDigest!==null ? $expectedDigest : self::digest($target);
         if ($expectedDigest!==null && !hash_equals($expectedDigest,$digest)) throw new \DomainException('source_changed');
         $token=hash('sha256',json_encode([$uid,$id,$p['sync_epoch'],$item['metadataRevision'],$item['fileId'],$item['cachedPath'],$dest['id'],$path,$target->getId(),$target->getEtag(),$digest,$other['id'] ?? null,$other['metadataRevision'] ?? null],JSON_THROW_ON_ERROR));
-        return [$target,$item,$other,$dest,$token];
+        return [$target,$item,$other,$dest,$token,$e,$digest];
     }
 
     public static function digest(File $target): string {
@@ -141,6 +142,24 @@ final class ShelfRelink {
         // Resolve through the owner's namespace, then inspect the locked candidate before mutating any row.
         $node=$this->files->getUserFolder($uid)->get(ltrim($path,'/'));
         if (!$node instanceof File) throw new \DomainException('ineligible_source');
+        $candidate=$this->db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE f.user_id=? AND i.user_id=? AND f.file_id=?',[$uid,$uid,$node->getId()])->fetchOne();
+        $ids=[$id];
+        if ($candidate && (int)$candidate!==$id) $ids[]=(int)$candidate;
+        sort($ids,SORT_NUMERIC);
+        $held=[];
+        try {
+            foreach ($ids as $book) {
+                $key=hash('sha256','library-managed/book/'.$book);
+                $this->locks->acquireLock($key,ILockingProvider::LOCK_EXCLUSIVE);
+                $held[]=$key;
+            }
+            $this->applyLocked($uid,$root,$id,$path,$token,$expectedDigest,$node,(int)$candidate);
+        } finally {
+            foreach (array_reverse($held) as $key) $this->locks->releaseLock($key,ILockingProvider::LOCK_EXCLUSIVE);
+        }
+    }
+
+    private function applyLocked(string $uid,int $root,int $id,string $path,string $token,?string $expectedDigest,File $node,int $candidate): void {
         $node->lock(ILockingProvider::LOCK_SHARED);
         try {
             $this->db->beginTransaction();
@@ -149,8 +168,8 @@ final class ShelfRelink {
                 RootLifetimeGuard::lock($this->db,$uid,$root);
                 ItemWriteLock::lock($this->db,$uid,$id);
                 if ($expectedDigest!==null && $this->match($uid,$root,$id)!==[$path,$expectedDigest]) throw new \DomainException('candidate_changed');
-                [$target,$item,$other,$dest,$current]=$this->inspect($uid,$root,$id,$path,$expectedDigest);
-                if (!hash_equals($current,$token) || $target->getId()!==$node->getId()) throw new \DomainException('decision_changed');
+                [$target,$item,$other,$dest,$current,$baseline,$digest]=$this->inspect($uid,$root,$id,$path,$expectedDigest);
+                if (!hash_equals($current,$token) || $target->getId()!==$node->getId() || (int)($other['id'] ?? 0)!==$candidate) throw new \DomainException('decision_changed');
                 RootLifetimeGuard::lock($this->db,$uid,(int)$dest['id']);
                 if ($other) {
                     ItemWriteLock::lock($this->db,$uid,(int)$other['id']);
@@ -167,7 +186,14 @@ final class ShelfRelink {
                     ManagedShelfEvents::arrived($this->db,$uid,(int)$dest['id'],(int)$item['libraryFileId']);
                 } else {
                     ManagedShelfEvents::changed($this->db,$uid,$id,$p);
-                    $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET evidence=?,local_only=NULL,last_ok=0 WHERE user_id=? AND item_id=?',[json_encode(['custom'=>true,'path'=>$path],JSON_THROW_ON_ERROR),$uid,$id]);
+                    $next = ['custom'=>true,'path'=>$path];
+                    // Only identical publication bytes on the same policy with no companion can carry an embedded baseline.
+                    if ($root === (int)$dest['id'] && !empty($baseline['embeddedBaseline']) && ($baseline['contentSha256'] ?? null) === $digest
+                        && \OCP\Server::get(\OCA\Library\Metadata\PublicationMetadataService::class)->findOpfSidecar($target) === null) {
+                        $next['base'] = $baseline['base'] ?? [];
+                    }
+                    $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET evidence=?,last_ok=0 WHERE user_id=? AND item_id=?',
+                        [json_encode($next,JSON_THROW_ON_ERROR),$uid,$id]);
                 }
                 $this->db->commit();
             } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
