@@ -91,7 +91,7 @@ final class ManagedShelfSync {
             in_array($filter,ShelfAttention::GROUPS,true) => " AND status='attention' AND attention_group=?",
             default => ' AND status=?',
         };
-        $rows=$this->db->executeQuery('SELECT item_id,title,status,attention_group,evidence,last_ok,f.scan_status'.$from.' AND item_id>?'.$condition.' ORDER BY item_id LIMIT 51',[...$args,$after,...($filter==='all'?[]:[$filter])])->fetchAllAssociative();
+        $rows=$this->db->executeQuery('SELECT item_id,title,status,attention_group,evidence,last_ok,due_at,f.scan_status'.$from.' AND item_id>?'.$condition.' ORDER BY item_id LIMIT 51',[...$args,$after,...($filter==='all'?[]:[$filter])])->fetchAllAssociative();
         $more=count($rows)>50;
         if ($more) array_pop($rows);
         foreach ($rows as &$r) {
@@ -101,6 +101,7 @@ final class ManagedShelfSync {
                 !isset($e['decisions'][$field][1]) || $e['decisions'][$field][1] !== $issue['token'],
                 ARRAY_FILTER_USE_BOTH);
             $r['error']=$e['error'] ?? null;
+            $r['retryExhausted']=!empty($e['retryExhausted']);
             $r['filingReason']=$e['filingReason'] ?? null;
             $r['custom']=!empty($e['custom']);
         }
@@ -113,6 +114,7 @@ final class ManagedShelfSync {
             $row=$this->row($uid,$id);
             if ((int)$row['root_id']!==$root) throw new \OutOfBoundsException();
             $e=json_decode($row['evidence'] ?? '{}',true);
+            if ($choice === 'retry') unset($e['retryCause'], $e['retryExhausted']);
             if ($choice==='retry' && !empty($e['failedJob'])) {
                 $e['filingNeeded']=true;
                 $e['filingAttempt']=1+($e['filingAttempt'] ?? 0);
@@ -252,8 +254,18 @@ final class ManagedShelfSync {
                 if ($error instanceof \OCP\DB\Exception || $error instanceof \Doctrine\DBAL\Exception || $error instanceof \Error) throw $error;
                 $e['error']=$this->reason($error);
                 $status='attention';
-                $attempts=min(10,(int)$row['attempts']+1);
-                $due=time()+min(3600,15*(2**$attempts));
+                $due=-1;
+            }
+            $cause = ShelfAttention::retryReason($e);
+            if ($status === 'attention' && $cause !== null) {
+                $sameAttempt = (int)$row['due_at'] !== 0 && ($e['retryCause'] ?? null) === $cause;
+                $attempts = $sameAttempt ? min(6,(int)$row['attempts']+1) : 1;
+                $due = ShelfAttention::nextAttempt($attempts,time());
+                $e['retryCause'] = $cause;
+                $e['retryExhausted'] = $due < 0;
+            } else {
+                unset($e['retryCause'],$e['retryExhausted']);
+                if ($status === 'attention') $due = -1;
             }
             $filingUpdate='';
             $filingArgs=[];
@@ -268,15 +280,15 @@ final class ManagedShelfSync {
                 $filingArgs=[$row['filing_run'],$outcome,$row['filing_run'],$job];
             }
             // Commit the receipt link with the evidence. Preserve scans and edits acknowledged during this pass.
-            $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET '.$filingUpdate.'filing_dirty='.($attempts ? 'filing_dirty' : 'CASE WHEN generation=? THEN 0 ELSE filing_dirty END').',evidence=?,status=?,attention_group=?,due_at=CASE WHEN generation=? THEN ? ELSE 0 END,last_ok=?,attempts=?,imports=imports+?,writes=writes+?,moves=moves+? WHERE user_id=? AND item_id=? AND root_id=? AND epoch=?',
-                [...$filingArgs,...($attempts ? [] : [$row['generation']]),json_encode($e,JSON_THROW_ON_ERROR),$status,ShelfAttention::group($e),$row['generation'],$due,$ok,$attempts,...array_values($effects),$uid,$id,$root,$row['epoch']]);
+            $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET '.$filingUpdate.'filing_dirty='.(($status === 'attention' && !empty($e['error'])) ? 'filing_dirty' : 'CASE WHEN generation=? THEN 0 ELSE filing_dirty END').',evidence=?,status=?,attention_group=?,due_at=CASE WHEN generation=? THEN ? ELSE 0 END,last_ok=?,attempts=?,imports=imports+?,writes=writes+?,moves=moves+? WHERE user_id=? AND item_id=? AND root_id=? AND epoch=?',
+                [...$filingArgs,...(($status === 'attention' && !empty($e['error'])) ? [] : [$row['generation']]),json_encode($e,JSON_THROW_ON_ERROR),$status,ShelfAttention::group($e),$row['generation'],$due,$ok,$attempts,...array_values($effects),$uid,$id,$root,$row['epoch']]);
         }));
     }
 
     private function reason(\Throwable $error): string {
         if ($error instanceof \OCP\Lock\LockedException) return 'busy';
         if ($error instanceof \OCP\Files\NotFoundException) return 'source_unavailable';
-        if ($error instanceof \OCP\Files\StorageNotAvailableException) return 'storage_unavailable';
+        if ($error instanceof \OCP\Files\StorageNotAvailableException || $error instanceof \OCP\Files\ConnectionLostException) return 'storage_unavailable';
         if ($error instanceof \OCP\Files\NotPermittedException) return 'read_only';
         return preg_match('/^[a-z_]{2,64}$/D',$error->getMessage()) ? $error->getMessage() : 'source_or_operation_unavailable';
     }

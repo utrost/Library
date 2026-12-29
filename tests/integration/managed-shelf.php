@@ -563,6 +563,15 @@ $folder->move($home->getPath().'/Offline');
 $sync->process($uid,$layoutId);
 $offline=$sync->status($uid,$root,'attention',$layoutId-1)['books'][0] ?? [];
 check(!empty($offline['error']) && $offline['last_ok']>0,'unavailable shelf retains the last successful reconciliation');
+check($offline['attention_group']==='retry' && (int)$offline['due_at']>=time()+50 && (int)$offline['due_at']<=time()+70,
+    'an unavailable publication has a persisted one-minute retry');
+for ($failure=2;$failure<=6;$failure++) $sync->process($uid,$layoutId);
+$parked=$sync->status($uid,$root,'blocked',$layoutId-1)['books'][0] ?? [];
+check($parked['retryExhausted'] && (int)$parked['due_at']===-1,'repeated transient failures stop consuming worker time');
+$sync->decide($uid,$root,$layoutId,'','retry','');
+$sync->process($uid,$layoutId);
+$restarted=$sync->status($uid,$root,'retry',$layoutId-1)['books'][0] ?? [];
+check((int)$restarted['due_at']<=time()+70 && !$restarted['retryExhausted'],'explicit retry starts a fresh retry budget');
 $home->get('Offline')->move($home->getPath().'/Books');
 $sync->process($uid,$layoutId);
 check($items->findItem($uid,$layoutId)['publisher']==='Resumed publishing' && hash('sha256',$home->get('Books/custom-layout.epub')->getContent())===$afterWrite,'returning shelf resumes without recreating the source');

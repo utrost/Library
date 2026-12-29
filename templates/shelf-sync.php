@@ -239,12 +239,18 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                 <header>
                     <h3><a href="<?php p($_['catalogue'] . '?details=' . (int)$book['item_id']); ?>"><bdi><?php p($book['title']); ?></bdi></a></h3>
                     <p><?php p($book['status']==='attention' ? $groups[$book['attention_group']] : $states[$book['status']]); ?>
+                        <?php if ($book['status']==='attention' && $book['due_at']>0): ?>
+                            · <?php p($l->t('Retry after {time}', ['time'=>gmdate('Y-m-d H:i \\U\\T\\C',(int)$book['due_at'])])); ?>
+                        <?php endif; ?>
                         <?php if ($book['last_ok']) p(' · ' . $l->t('Last synced') . ' ' . gmdate('Y-m-d H:i \\U\\T\\C', (int)$book['last_ok'])); ?>
                         <?php if ($book['custom']): ?> · <span><?php p($l->t('Custom location')); ?></span><?php endif; ?>
                     </p>
                 </header>
+                <?php if (!empty($book['retryExhausted'])): ?>
+                    <p><?php p($l->t('Automatic retries stopped. Check storage and file access, then retry.')); ?></p>
+                <?php endif; ?>
                 <?php if ($book['error']): ?>
-                    <p><?php p($reasons[$book['error']] ?? str_replace('_', ' ', $book['error']));
+                    <p><?php p(!empty($book['retryExhausted']) ? str_replace('_', ' ', $book['error']) : ($reasons[$book['error']] ?? str_replace('_', ' ', $book['error'])));
                         if ($book['filingReason']) p(' · ' . $book['filingReason']); ?></p>
                 <?php endif; ?>
                 <?php foreach ($book['fields'] as $field => $issue): ?>
@@ -292,7 +298,7 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                 <?php
                 $layoutAvailable = ($rule || $policy['sync_layout'] !== 'keep') && $writable
                     && ($book['status'] !== 'attention' || $book['custom'] || in_array($book['error'], ['filing_blocked','possible_relink'], true));
-                $canRetry = $book['error'] || array_intersect(array_column($book['fields'], 'state'),
+                $canRetry = !empty($book['retryExhausted']) || $book['error'] || array_intersect(array_column($book['fields'], 'state'),
                     ['sidecar_disagrees','source_values_disagree','pdf_sources_disagree','read_only','complex_metadata','unrepresentable_field','protected_pdf','protected_epub','metadata_roundtrip_failed']);
                 if ($canRetry || $layoutAvailable): ?>
                     <form method="post" action="<?php p($_['action']); ?>">
