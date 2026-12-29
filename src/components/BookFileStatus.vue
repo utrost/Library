@@ -60,6 +60,8 @@ async function refresh() {
     <template v-if="shelf">
       <p><a :href="shelf.url">{{ t('library', 'Shelf sync') }}</a> · {{ directions[shelf.mode] }} · {{ shelfStates[shelf.status] }} · {{ (shelf.format || '').toUpperCase() }}</p>
       <p v-if="shelf.status === 'mount'"><a :href="shelf.url + '#library-shelf-mount-access'">{{ t('library','Recheck storage') }}</a></p>
+      <p v-if="shelf.pendingSince">{{ t('library','Waiting since') }} · <time>{{ new Date(shelf.pendingSince * 1000).toLocaleString() }}</time></p>
+      <p v-if="shelf.pendingSince && shelf.processedAt">{{ t('library','Last worker activity') }} · <time>{{ new Date(shelf.processedAt * 1000).toLocaleString() }}</time></p>
       <p v-if="shelf.nextAttempt">{{ t('library','Retry after {time}', { time: new Date(shelf.nextAttempt * 1000).toLocaleString() }) }}</p>
       <p v-if="shelf.lastWrite">{{ t('library','Last verified write') }} · {{ shelf.lastWrite.format.toUpperCase() }} · {{ Object.keys(shelf.lastWrite.fields).map(key => labels[key] || key).join(', ') }}
         · <time>{{ new Date(shelf.lastWrite.at * 1000).toLocaleString() }}</time></p>

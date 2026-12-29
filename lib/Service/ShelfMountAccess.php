@@ -48,8 +48,8 @@ final class ShelfMountAccess {
             $available=$folder->isReadable() && $folder->getStorage()->is_dir($folder->getInternalPath())
                 && ($this->key($mount)!==$key || !filter_var($mount->getOption('readonly',false),FILTER_VALIDATE_BOOLEAN));
         } catch (\OCP\Files\NotFoundException|\OCP\Files\NotPermittedException|\OCP\Files\StorageNotAvailableException|\OCP\Files\ConnectionLostException) {}
-        $set=$available ? "status='pending',due_at=0,generation=generation+1" : 'due_at=?';
-        $args=$available ? [] : [time()+300];
+        $set=$available ? "pending_since=COALESCE(pending_since,?),status='pending',due_at=0,generation=generation+1" : 'due_at=?';
+        $args=$available ? [time()] : [time()+300];
         $this->db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET $set WHERE user_id=? AND status='attention'
             AND attention_group='mount' AND evidence LIKE ?",[...$args,$uid,'%"blockedMount":"'.$key.'"%']);
     }

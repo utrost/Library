@@ -79,8 +79,8 @@ final class ManagedShelfSync {
                                 if ($cutover) {
                                     // Sidecar baselines and old decisions cannot authorize an embedded write. Keep explicit local overrides.
                                     $this->db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET epoch=epoch+1,generation=generation+1,
-                                        status='pending',due_at=0,attempts=0,attention_group='',evidence=NULL,last_ok=0
-                                        WHERE user_id=? AND root_id=? AND epoch=?",[$uid,$root,$p['sync_epoch']]);
+                                        pending_since=COALESCE(pending_since,?),status='pending',due_at=0,attempts=0,attention_group='',evidence=NULL,last_ok=0
+                                        WHERE user_id=? AND root_id=? AND epoch=?",[time(),$uid,$root,$p['sync_epoch']]);
                                 }
                                 $result['changed']=true;
                                 $result['epoch']++;
@@ -139,7 +139,7 @@ final class ManagedShelfSync {
         $from=' FROM *PREFIX*library_shelf_sync s JOIN *PREFIX*library_items i ON i.id=s.item_id AND i.user_id=s.user_id JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.root_id=s.root_id WHERE s.user_id=? AND s.root_id=? AND s.epoch=?';
         $groupTotals=implode(',',array_map(static fn(string $group): string =>
             "SUM(CASE WHEN attention_group='$group' THEN 1 ELSE 0 END) AS ".$group.'_books',ShelfAttention::GROUPS));
-        $counts=$this->db->executeQuery('SELECT status,COUNT(*) AS books,SUM(imports) AS imports,SUM(writes) AS writes,SUM(moves) AS moves,MAX(last_ok) AS last_ok,SUM(CASE WHEN i.author_sync_status=1 OR i.series_sync_status=1 THEN 1 ELSE 0 END) AS indexing,'.$groupTotals.$from.' GROUP BY status',$args)->fetchAllAssociative();
+        $counts=$this->db->executeQuery('SELECT status,COUNT(*) AS books,SUM(imports) AS imports,SUM(writes) AS writes,SUM(moves) AS moves,MAX(last_ok) AS last_ok,MIN(pending_since) AS oldest,MAX(processed_at) AS latest_progress,SUM(CASE WHEN i.author_sync_status=1 OR i.series_sync_status=1 THEN 1 ELSE 0 END) AS indexing,'.$groupTotals.$from.' GROUP BY status',$args)->fetchAllAssociative();
         $attention=array_column($counts,null,'status')['attention'] ?? [];
         $groups=[];
         foreach (ShelfAttention::GROUPS as $group) $groups[$group]=(int)($attention[$group.'_books'] ?? 0);
@@ -149,7 +149,7 @@ final class ManagedShelfSync {
             $filter==='attention' => " AND status='attention' AND (attention_group<>'mount' OR evidence LIKE '%\"otherAttention\":true%')",
             default => ' AND status=?',
         };
-        $rows=$this->db->executeQuery('SELECT item_id,title,status,attention_group,evidence,last_ok,due_at,f.scan_status'.$from.' AND item_id>?'.$condition.' ORDER BY item_id LIMIT 51',[...$args,$after,...(in_array($filter,['all','attention'],true)?[]:[$filter])])->fetchAllAssociative();
+        $rows=$this->db->executeQuery('SELECT item_id,title,status,attention_group,evidence,last_ok,due_at,pending_since,processed_at,f.scan_status'.$from.' AND item_id>?'.$condition.' ORDER BY item_id LIMIT 51',[...$args,$after,...(in_array($filter,['all','attention'],true)?[]:[$filter])])->fetchAllAssociative();
         $more=count($rows)>50;
         if ($more) array_pop($rows);
         foreach ($rows as &$r) {
@@ -192,7 +192,7 @@ final class ManagedShelfSync {
                     $e['decisions'][$field][]=$e['revision'];
                 }
             }
-            $this->db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET evidence=?,due_at=0,status='pending',filing_state=CASE WHEN filing_state='attention' THEN 'pending' ELSE filing_state END,generation=generation+1 WHERE user_id=? AND item_id=?",[json_encode($e,JSON_THROW_ON_ERROR),$uid,$id]);
+            $this->db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET evidence=?,pending_since=COALESCE(pending_since,?),due_at=0,status='pending',filing_state=CASE WHEN filing_state='attention' THEN 'pending' ELSE filing_state END,generation=generation+1 WHERE user_id=? AND item_id=?",[json_encode($e,JSON_THROW_ON_ERROR),time(),$uid,$id]);
         });
     }
 
@@ -260,10 +260,10 @@ final class ManagedShelfSync {
                 if ($books) {
                     $ids=array_map('intval',array_column($books,'item'));
                     $marks=implode(',',array_fill(0,count($ids),'?'));
-                    $sql="INSERT INTO *PREFIX*library_shelf_sync (item_id,user_id,root_id,epoch) SELECT i.id,i.user_id,?,? FROM *PREFIX*library_items i WHERE i.user_id=? AND i.id IN ($marks)";
+                    $sql="INSERT INTO *PREFIX*library_shelf_sync (item_id,user_id,root_id,epoch,pending_since) SELECT i.id,i.user_id,?,?,? FROM *PREFIX*library_items i WHERE i.user_id=? AND i.id IN ($marks)";
                     $sql.=$this->db->getDatabaseProvider()==='mysql' ? ' ON DUPLICATE KEY UPDATE item_id=VALUES(item_id)' : ' ON CONFLICT(item_id) DO NOTHING';
-                    $this->db->executeStatement($sql,[$root,$p['sync_epoch'],$uid,...$ids]);
-                    $this->db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET root_id=?,epoch=?,filing_job=NULL,evidence=NULL,local_only=NULL,status='pending',due_at=0,last_ok=0,attempts=0,imports=0,writes=0,moves=0,generation=generation+1 WHERE user_id=? AND item_id IN ($marks) AND (root_id<>? OR epoch<>?)",[$root,$p['sync_epoch'],$uid,...$ids,$root,$p['sync_epoch']]);
+                    $this->db->executeStatement($sql,[$root,$p['sync_epoch'],time(),$uid,...$ids]);
+                    $this->db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET root_id=?,epoch=?,filing_job=NULL,evidence=NULL,local_only=NULL,pending_since=?,processed_at=NULL,status='pending',due_at=0,last_ok=0,attempts=0,imports=0,writes=0,moves=0,generation=generation+1 WHERE user_id=? AND item_id IN ($marks) AND (root_id<>? OR epoch<>?)",[$root,$p['sync_epoch'],time(),$uid,...$ids,$root,$p['sync_epoch']]);
                 }
                 if ($books) $this->db->executeStatement('UPDATE *PREFIX*library_roots SET sync_cursor=? WHERE user_id=? AND id=?',[end($books)['id'],$uid,$root]);
             }
@@ -355,8 +355,8 @@ final class ManagedShelfSync {
                 $filingArgs=[$row['filing_run'],$outcome,$row['filing_run'],$job];
             }
             // Commit the receipt link with the evidence. Preserve scans and edits acknowledged during this pass.
-            $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET '.$filingUpdate.'filing_dirty='.(($status === 'attention' && !empty($e['error'])) ? 'filing_dirty' : 'CASE WHEN generation=? THEN 0 ELSE filing_dirty END').',evidence=?,status=CASE WHEN generation=? THEN ? ELSE \'pending\' END,attention_group=CASE WHEN generation=? THEN ? ELSE \'\' END,due_at=CASE WHEN generation=? THEN ? ELSE 0 END,last_ok=?,attempts=?,imports=imports+?,writes=writes+?,moves=moves+? WHERE user_id=? AND item_id=? AND root_id=? AND epoch=?',
-                [...$filingArgs,...(($status === 'attention' && !empty($e['error'])) ? [] : [$row['generation']]),json_encode($e,JSON_THROW_ON_ERROR),$row['generation'],$status,$row['generation'],ShelfAttention::group($e),$row['generation'],$due,$ok,$attempts,...array_values($effects),$uid,$id,$root,$row['epoch']]);
+            $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET '.$filingUpdate.'filing_dirty='.(($status === 'attention' && !empty($e['error'])) ? 'filing_dirty' : 'CASE WHEN generation=? THEN 0 ELSE filing_dirty END').',processed_at=?,pending_since=CASE WHEN generation=? AND ?=\'synced\' THEN NULL ELSE pending_since END,evidence=?,status=CASE WHEN generation=? THEN ? ELSE \'pending\' END,attention_group=CASE WHEN generation=? THEN ? ELSE \'\' END,due_at=CASE WHEN generation=? THEN ? ELSE 0 END,last_ok=?,attempts=?,imports=imports+?,writes=writes+?,moves=moves+? WHERE user_id=? AND item_id=? AND root_id=? AND epoch=?',
+                [...$filingArgs,...(($status === 'attention' && !empty($e['error'])) ? [] : [$row['generation']]),time(),$row['generation'],$status,json_encode($e,JSON_THROW_ON_ERROR),$row['generation'],$status,$row['generation'],ShelfAttention::group($e),$row['generation'],$due,$ok,$attempts,...array_values($effects),$uid,$id,$root,$row['epoch']]);
         }));
     }
 
@@ -384,9 +384,9 @@ final class ManagedShelfSync {
         }
         unset($e['error'],$e['retryCause'],$e['retryExhausted'],$e['blockedMount'],$e['otherAttention']);
         if ($locate) $e['error']=!empty($e['intent']) || !empty($e['job']) ? 'recovery_required' : 'locate_source';
-        $this->db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET evidence=?,status=?,attention_group='blocked',due_at=-1,attempts=0
+        $this->db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET evidence=?,status=?,processed_at=?,pending_since=CASE WHEN ?='missing' THEN NULL ELSE pending_since END,attention_group='blocked',due_at=-1,attempts=0
             WHERE user_id=? AND item_id=? AND generation=? AND root_id=? AND epoch=?",
-            [json_encode($e,JSON_THROW_ON_ERROR),$locate ? 'attention' : 'missing',$uid,$row['item_id'],$row['generation'],$row['root_id'],$row['epoch']]);
+            [json_encode($e,JSON_THROW_ON_ERROR),$locate ? 'attention' : 'missing',time(),$locate ? 'attention' : 'missing',$uid,$row['item_id'],$row['generation'],$row['root_id'],$row['epoch']]);
     }
 
     private function reason(\Throwable $error): string {

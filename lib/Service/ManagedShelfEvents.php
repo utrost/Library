@@ -109,8 +109,8 @@ final class ManagedShelfEvents {
     /** Called under the catalogue item or shelf lock in the originating transaction. */
     public static function changed(IDBConnection $db,string $uid,int $item,array $p): void {
         $db->insertIfNotExist('*PREFIX*library_shelf_sync',['user_id'=>$uid,'item_id'=>$item,'root_id'=>(int)$p['id'],'epoch'=>(int)$p['sync_epoch']],['item_id']);
-        $db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET filing_job=NULL,evidence=NULL,local_only=NULL,attempts=0,last_ok=0,imports=0,writes=0,moves=0 WHERE user_id=? AND item_id=? AND (root_id<>? OR epoch<>?)",[$uid,$item,$p['id'],$p['sync_epoch']]);
-        $db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET status='pending',due_at=0,generation=generation+1,root_id=?,epoch=? WHERE user_id=? AND item_id=?",[$p['id'],$p['sync_epoch'],$uid,$item]);
+        $db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET filing_job=NULL,evidence=NULL,local_only=NULL,pending_since=NULL,processed_at=NULL,attempts=0,last_ok=0,imports=0,writes=0,moves=0 WHERE user_id=? AND item_id=? AND (root_id<>? OR epoch<>?)",[$uid,$item,$p['id'],$p['sync_epoch']]);
+        $db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET pending_since=COALESCE(pending_since,?),status='pending',due_at=0,generation=generation+1,root_id=?,epoch=? WHERE user_id=? AND item_id=?",[time(),$p['id'],$p['sync_epoch'],$uid,$item]);
     }
 
     public static function forgetChangedOverrides(IDBConnection $db,string $uid,int $item,array $before,array $after): void {

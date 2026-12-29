@@ -252,6 +252,25 @@ $read=fn()=>$metadata->extract($folder->get('book.epub'));
 $row=fn()=>$sync->status($uid,$root,'all')['books'][0];
 $process=fn()=>$sync->process($uid,$id);
 $edit=fn($v)=>$items->updateItem($uid,$id,$v,$item()['metadataRevision']);
+if (($argv[1] ?? '')==='pending-age') {
+    $sync->configure($uid,$root,'export','keep');
+    $sync->discover($uid,$root);$process();
+    $activity=fn()=>\OCA\Library\Service\ShelfBookActivity::forBook($db,$uid,$item(),ManagedShelfEvents::savePolicy($db,$uid,$id));
+    check($activity()['processedAt']>0 && $activity()['pendingSince']===0,'baseline records worker progress without outstanding work');
+    $edit(['publisher'=>'First edit']);
+    check($activity()['pendingSince']>0,'catalogue transaction records when the book began waiting');
+    $first=time()-600;
+    $db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET pending_since=? WHERE item_id=? AND user_id=?',[$first,$id,$uid]);
+    $edit(['publisher'=>'Final edit']);
+    $waiting=$sync->status($uid,$root,'pending');
+    check($activity()['pendingSince']===$first && (int)$waiting['books'][0]['pending_since']===$first && (int)$waiting['counts'][0]['oldest']===$first,
+        'coalesced edits retain the same waiting time in book details, shelf rows and shelf totals');
+    $process();
+    $a=$activity();
+    check($a['pendingSince']===0 && $a['processedAt']>=$first && $a['lastWrite']['revision']===$item()['metadataRevision']
+        && $a['fields']['publisher']==='matching' && $read()['publisher']==='Final edit','verified writes settle the age and advance the last processed revision');
+    exit;
+}
 if (in_array($argv[1] ?? '', ['migrate-opf','migrate-interrupted'],true)) {
     $sideBytes='<package version="2.0" xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Start</dc:title><dc:publisher>Original</dc:publisher></metadata><manifest/><spine/></package>';
     $side=$folder->newFile('book.opf',$sideBytes);
