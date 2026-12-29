@@ -29,6 +29,54 @@ function paper(string $xmpTitle=''): string {
     foreach ($offsets as $off) $pdf.=sprintf("%010d 00000 n \n",$off);
     return $pdf."trailer\n<< /Size $size /Root 1 0 R /Info 4 0 R >>\nstartxref\n$xref\n%%EOF\n";
 }
+if (($argv[1] ?? '')==='mount-incident') {
+    [$script,$mode,$phase,$suffix,$count]=$argv;
+    if (!preg_match('/^[a-f0-9]{6}$/D',$suffix) || (int)$count<1 || (int)$count>800) throw new RuntimeException('invalid fixture');
+    $uid=getenv('LIBRARY_FIXTURE_USER');
+    $user=Server::get(IUserManager::class)->get($uid) ?? throw new RuntimeException('fixture user missing');
+    Server::get(IUserSession::class)->setUser($user);
+    $home=Server::get(IRootFolder::class)->getUserFolder($uid);
+    $folder=$home->get('SyncMount-'.$suffix);
+    $sync=Server::get(ManagedShelfSync::class);
+    $db=Server::get(IDBConnection::class);
+    if ($phase==='setup') {
+        for ($i=0;$i<(int)$count;$i++) $folder->newFile("book-$i.epub",epub("Book $i",'Original'));
+        $root=Server::get(RootService::class)->saveRoot($uid,'/SyncMount-'.$suffix)['id'];
+        $sync->configure($uid,$root,'export','keep');
+        Server::get(LibraryScanner::class)->scan($uid,$root);
+        while ($sync->discover($uid,$root,512)) {}
+    }
+    $root=(int)$db->executeQuery('SELECT id FROM *PREFIX*library_roots WHERE user_id=? AND path=?',[$uid,'/SyncMount-'.$suffix])->fetchOne();
+    $ids=$db->executeQuery('SELECT item_id FROM *PREFIX*library_shelf_sync WHERE user_id=? AND root_id=?',[$uid,$root])->fetchFirstColumn();
+    check(count($ids)===(int)$count,'all fixture books discovered');
+    $items=Server::get(ItemService::class);
+    $access=Server::get(\OCA\Library\Service\ShelfMountAccess::class);
+    if ($phase==='setup') {
+        foreach ($ids as $id) {
+            $sync->process($uid,(int)$id);
+            $items->updateItem($uid,(int)$id,['publisher'=>'After recovery']);
+        }
+    } elseif ($phase==='blocked') {
+        foreach ($ids as $id) $sync->process($uid,(int)$id);
+        $page=$sync->status($uid,$root);
+        check($page['attentionCounts']['mount']===(int)$count && !$page['books'],'one mount incident replaces individual book prompts');
+        check(array_sum(array_column($page['counts'],'writes'))===0,'zero book writes while read-only');
+        $db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET due_at=1 WHERE user_id=? AND root_id=?",[$uid,$root]);
+        $access->probe($uid,$root,true);
+        check((int)$db->executeQuery('SELECT MIN(due_at) FROM *PREFIX*library_shelf_sync WHERE user_id=? AND root_id=?',[$uid,$root])->fetchOne()>time(),'one unsuccessful probe defers the whole group');
+    } elseif ($phase==='recovered') {
+        $access->probe($uid,$root);
+        $pending=$db->executeQuery("SELECT COUNT(*) FROM *PREFIX*library_shelf_sync WHERE user_id=? AND root_id=? AND status='pending' AND due_at=0",[$uid,$root])->fetchOne();
+        check((int)$pending===(int)$count,'all affected books resume after write access returns');
+        foreach ($ids as $id) $sync->process($uid,(int)$id);
+        $reader=Server::get(PublicationMetadataService::class);
+        foreach ($folder->getDirectoryListing() as $book) {
+            if ($reader->extract($book)['publisher']!=='After recovery') throw new RuntimeException('recovery lost a catalogue edit');
+        }
+        check(!$sync->status($uid,$root)['attentionCounts']['mount'],'all embedded publishers verified after reopening the mount');
+    } else throw new RuntimeException('unknown fixture phase');
+    exit;
+}
 if (($argv[1] ?? '')==='external') {
     // Requires a read-only local Nextcloud mount /SyncMount on a disposable instance.
     $uid=getenv('LIBRARY_FIXTURE_USER');

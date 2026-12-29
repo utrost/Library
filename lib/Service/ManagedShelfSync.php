@@ -90,9 +90,10 @@ final class ManagedShelfSync {
         $condition = match (true) {
             $filter==='all' => '',
             in_array($filter,ShelfAttention::GROUPS,true) => " AND status='attention' AND attention_group=?",
+            $filter==='attention' => " AND status='attention' AND (attention_group<>'mount' OR evidence LIKE '%\"otherAttention\":true%')",
             default => ' AND status=?',
         };
-        $rows=$this->db->executeQuery('SELECT item_id,title,status,attention_group,evidence,last_ok,due_at,f.scan_status'.$from.' AND item_id>?'.$condition.' ORDER BY item_id LIMIT 51',[...$args,$after,...($filter==='all'?[]:[$filter])])->fetchAllAssociative();
+        $rows=$this->db->executeQuery('SELECT item_id,title,status,attention_group,evidence,last_ok,due_at,f.scan_status'.$from.' AND item_id>?'.$condition.' ORDER BY item_id LIMIT 51',[...$args,$after,...(in_array($filter,['all','attention'],true)?[]:[$filter])])->fetchAllAssociative();
         $more=count($rows)>50;
         if ($more) array_pop($rows);
         foreach ($rows as &$r) {
@@ -214,6 +215,7 @@ final class ManagedShelfSync {
 
     public function background(int $limit=24): int {
         $limit=max(1,min(100,$limit));
+        \OCP\Server::get(ShelfMountAccess::class)->probeDue();
         $this->rollout->discover();
         $roots=$this->db->executeQuery("SELECT r.user_id,r.id FROM *PREFIX*library_roots r WHERE r.enabled=TRUE AND (r.sync_mode<>'legacy' OR r.filing_rule<>0) AND EXISTS (SELECT 1 FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id WHERE f.root_id=r.id AND f.id>r.sync_cursor AND ((r.filing_rule<>0 AND (r.sync_mode NOT IN ('catalogue','export','embedded-import','embedded-two-way') OR f.extension<>'opf')) OR ".ShelfDirection::MANAGED_SQL.")) ORDER BY r.sync_cursor,r.id LIMIT 8")->fetchAllAssociative();
         $plans=$this->db->executeQuery('SELECT user_id,id FROM *PREFIX*library_roots WHERE enabled=TRUE AND sync_plan IS NOT NULL ORDER BY id LIMIT 8')->fetchAllAssociative();
@@ -243,7 +245,7 @@ final class ManagedShelfSync {
             $attempts=0;
             $effects=['imports'=>0,'writes'=>0,'moves'=>0];
             try {
-                unset($e['error']);
+                unset($e['error'],$e['blockedMount'],$e['otherAttention']);
                 if (ShelfDirection::supports($p['sync_mode'],$row['extension'])) {
                     $this->reconcile($uid,$id,$p,$row,$e,$effects);
                 } else {
@@ -264,6 +266,8 @@ final class ManagedShelfSync {
                 $status='attention';
                 $due=-1;
             }
+            if (!empty($e['blockedMount']) && (!empty($e['error']) || array_filter($e['issues'] ?? [],
+                static fn(array $issue): bool => $issue['state']!=='mount_read_only'))) $e['otherAttention']=true;
             $cause = ShelfAttention::retryReason($e);
             if ($status === 'attention' && $cause !== null) {
                 $sameAttempt = (int)$row['due_at'] !== 0 && ($e['retryCause'] ?? null) === $cause;
@@ -273,7 +277,7 @@ final class ManagedShelfSync {
                 $e['retryExhausted'] = $due < 0;
             } else {
                 unset($e['retryCause'],$e['retryExhausted']);
-                if ($status === 'attention') $due = -1;
+                if ($status === 'attention') $due = !empty($e['blockedMount']) ? time()+300 : -1;
             }
             $filingUpdate='';
             $filingArgs=[];
@@ -512,6 +516,15 @@ final class ManagedShelfSync {
             } catch (\Throwable $err) { $this->db->rollBack(); $e=$beforeImport; throw $err; }
         }
         $completed = [];
+        if ($writes && !$node->isUpdateable()) {
+            $mount=\OCP\Server::get(ShelfMountAccess::class)->blocked($uid,$p['path'],$node);
+            if ($mount!==null) $e['blockedMount']=$mount;
+            foreach ($writes as $field=>$pair) {
+                $e['issues'][$field]=array_replace($pair,['state'=>$mount===null ? 'read_only':'mount_read_only',
+                    'token'=>$this->fieldToken($row,$field,$pair['catalogue'],$pair['file'],$embeddedOnly ? ['sourceRevision'=>$revision,'catalogueRevision'=>$item['metadataRevision']] : [])]);
+            }
+            $writes=[];
+        }
         $groups = $writes ? [$writes] : [];
         while ($groups) {
             $group = array_pop($groups);

@@ -69,6 +69,10 @@ final class ShelfSyncController extends Controller {
         if (!$uid) return $this->error(404);
         try {
             if ($action==='configure') $this->sync->configure($uid,$root,$mode,$layout);
+            elseif ($action==='probe-mount') {
+                if (!$this->roots->findRoot($uid,$root)) throw new \OutOfBoundsException();
+                \OCP\Server::get(\OCA\Library\Service\ShelfMountAccess::class)->probe($uid,$root);
+            }
             elseif ($action==='conflict-policy') $this->sync->setConflictPolicy($uid,$root,$choice);
             elseif ($action==='disk-configure' || $action==='disk-scan') {
                 if ($action==='disk-configure' && !$this->groups->isAdmin($uid)) return $this->error(403, $root);
