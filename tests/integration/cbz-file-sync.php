@@ -37,6 +37,8 @@ foreach ([false, true] as $hasXml) {
     $original = file_get_contents($path);
     $file = $folder->newFile('book.cbz', $original);
     $root = Server::get(RootService::class)->saveRoot($uid, '/'.$folder->getName());
+    // Exercise an existing shelf created before embedded destinations became the default.
+    \OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$root['id']]);
     Server::get(LibraryScanner::class)->scan($uid, $root['id']);
     $id = (int)$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id WHERE f.root_id=? AND i.user_id=?', [$root['id'],$uid])->fetchOne();
     $values = $items->findItem($uid,$id);

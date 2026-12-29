@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate a deterministic balanced PDF/EPUB/CBZ/OPF publication corpus."""
+"""Generate a deterministic balanced PDF/EPUB/CBZ/CBR publication corpus."""
 
 from __future__ import annotations
 
@@ -7,10 +7,15 @@ import argparse
 import base64
 import json
 import shutil
+import sys
 import zipfile
 from pathlib import Path
 
-FORMATS = ("pdf", "epub", "cbz", "opf")
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "lib/Metadata/reader"))
+from rar_comicinfo import xml_record
+
+FORMATS = ("pdf", "epub", "cbz", "cbr")
 PNG_1X1 = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
 )
@@ -92,9 +97,15 @@ def write_epub(path: Path, data: dict[str, str]) -> None:
         write_zip_entry(archive, "OEBPS/content.xhtml", f'''<!doctype html><html xmlns="http://www.w3.org/1999/xhtml"><head><title>{data["title"]}</title></head><body><h1>{data["title"]}</h1></body></html>''')
 
 
-def write_cbz(path: Path, data: dict[str, str]) -> None:
+def write_comic(path: Path, data: dict[str, str]) -> None:
     comic = f'''<?xml version="1.0" encoding="utf-8"?>
 <ComicInfo><Title>{data["title"]}</Title><Writer>{data["creator"]}</Writer><Publisher>{data["publisher"]}</Publisher><Year>{data["date"][:4]}</Year><LanguageISO>{data["language"]}</LanguageISO></ComicInfo>'''
+    if path.suffix == ".cbr":
+        # Reuse the fixed archive header and end marker of our stored single-volume RAR4 fixture.
+        fixture = (ROOT / "tests/fixtures/comic-archives/Fixture4.cbr").read_bytes()
+        path.write_bytes(fixture[:20] + xml_record("001.png", PNG_1X1, False)
+                         + xml_record("ComicInfo.xml", comic.encode("utf-8"), False) + fixture[-7:])
+        return
     with zipfile.ZipFile(path, "w", compresslevel=9) as archive:
         write_zip_entry(archive, "ComicInfo.xml", comic)
         write_zip_entry(archive, "001.png", PNG_1X1)
@@ -114,17 +125,15 @@ def generate(destination: Path, count: int, *, language_review: bool = False, se
             data = metadata(index, fmt)
             if search_title and fmt == "epub" and local_index == 0:
                 data["title"] = search_title
-            if language_review and fmt == "opf" and local_index == 0:
+            if language_review and fmt == "epub" and local_index == 0:
                 data["language"] = "3ng"  # Deliberately unresolved; exercise the real review form.
             path = destination / f"mixed-{fmt}-{index:04d}.{fmt}"
             if fmt == "pdf":
                 write_pdf(path, data)
             elif fmt == "epub":
                 write_epub(path, data)
-            elif fmt == "cbz":
-                write_cbz(path, data)
             else:
-                path.write_text(opf_document(data), encoding="utf-8")
+                write_comic(path, data)
     return counts
 
 
@@ -132,7 +141,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
     parser.add_argument("count", type=int, nargs="?", default=1000)
-    parser.add_argument("--language-review", action="store_true", help="Include one unresolved OPF language for browser review tests")
+    parser.add_argument("--language-review", action="store_true", help="Include one unresolved EPUB language for browser review tests")
     parser.add_argument("--search-title", help="Title of the EPUB used by the single-result browser journey")
     args = parser.parse_args()
     counts = generate(args.destination, args.count, language_review=args.language_review, search_title=args.search_title)

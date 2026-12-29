@@ -20,6 +20,8 @@ foreach ($files as $stem) {
     $folder->newFile($stem.'.pdf',"%PDF-1.4\n%%EOF");
 }
 $rid=Server::get(RootService::class)->saveRoot($uid,'/'.$name)['id'];
+// Exercise an existing shelf created before embedded destinations became the default.
+\OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$rid]);
 $scanner=Server::get(LibraryScanner::class);$scanner->scan($uid,$rid);
 $db=Server::get(IDBConnection::class);$items=Server::get(ItemService::class);$batches=Server::get(InferenceBatchService::class);
 $rows=$db->executeQuery("SELECT i.id,f.cached_path FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id WHERE i.user_id=? AND f.root_id=? AND f.extension='pdf'",[$uid,$rid])->fetchAllAssociative();

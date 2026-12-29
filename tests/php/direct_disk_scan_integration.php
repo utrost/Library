@@ -40,6 +40,8 @@ $scans = Server::get(ScanJobService::class);
 $journal = Server::get(ScanChangeJournal::class);
 $roots = Server::get(RootService::class);
 $rootId = (int)$roots->saveRoot($uid, '/' . $mount, $mount, true)['id'];
+// Exercise an existing shelf created before embedded destinations became the default.
+\OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$rootId]);
 $config->setAppValue('library', 'direct_disk_root_ids', (string)$rootId);
 $schedules->configure($uid, 21600);
 $run = static function () use ($db, $uid, $schedules, $scans): array {

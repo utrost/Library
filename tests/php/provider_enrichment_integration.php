@@ -32,6 +32,8 @@ $zip->addFromString('art.bin',random_bytes(80)); $zip->close();
 $folder->newFile('Test.epub',file_get_contents($tmp)); unlink($tmp);
 $folder->newFile('Test.pdf',examplePdf());
 $root=Server::get(RootService::class)->saveRoot($uid,'/Books','Books',true);
+// Exercise an existing shelf created before embedded destinations became the default.
+\OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$root['id']]);
 Server::get(LibraryScanner::class)->scan($uid,$root['id']);
 $items=Server::get(ItemService::class);
 $svc=new MetadataBatchService($db,$items,Server::get(InferenceBatchService::class),$open,$google,$config,Server::get(ILockingProvider::class),null,$dnb,$loc);

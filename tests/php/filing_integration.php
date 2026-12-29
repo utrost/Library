@@ -41,8 +41,14 @@ $pdf=file_get_contents('/tmp/library-fixture.pdf');
 $local->newFile('Notebook.pdf',$pdf);
 $local->newFile('Notebook.opf','<package><metadata/></package>');
 $in=svc(RootService::class)->saveRoot($uid,$home->getRelativePath($local->getPath()),'Filing source',true);
+// Exercise an existing shelf created before embedded destinations became the default.
+\OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$in['id']]);
 $out=svc(RootService::class)->saveRoot($uid,$home->getRelativePath($to->getPath()),'Filing destination',true);
+// Exercise an existing shelf created before embedded destinations became the default.
+\OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$out['id']]);
 $ext=svc(RootService::class)->saveRoot($uid,'/FilingExternal','External filing shelf',true);
+// Exercise an existing shelf created before embedded destinations became the default.
+\OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$ext['id']]);
 svc(LibraryScanner::class)->scan($uid,$in['id']);
 $id=(int)$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE f.root_id=? AND f.extension=?',[$in['id'],'pdf'])->fetchOne();
 check($id>0,'Missing fixture');

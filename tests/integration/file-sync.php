@@ -34,6 +34,8 @@ function changedDestinations(array $review): array {
 function scanRoot($folder): array {
     global $uid,$db;
     $root=Server::get(RootService::class)->saveRoot($uid,'/'.$folder->getName());
+    // Exercise an existing shelf created before embedded destinations became the default.
+    \OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$root['id']]);
     Server::get(LibraryScanner::class)->scan($uid,$root['id']);
     $rows=$db->executeQuery('SELECT i.id,f.extension FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE i.user_id=? AND f.root_id=?',[$uid,$root['id']])->fetchAllAssociative();
     return array_map('intval',array_column($rows,'id','extension'));
@@ -366,6 +368,8 @@ check(($unknown['counts']['fields_needed'] ?? 0) === 1, 'a protected classificat
 function scanRootExisting($folder): array {
     global $uid, $db;
     $root = Server::get(RootService::class)->saveRoot($uid, '/'.$folder->getName());
+    // Exercise an existing shelf created before embedded destinations became the default.
+    \OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$root['id']]);
     Server::get(LibraryScanner::class)->scan($uid, $root['id']);
     $rows = $db->executeQuery('SELECT i.id,f.cached_path FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE i.user_id=? AND f.root_id=?',[$uid,$root['id']])->fetchAllAssociative();
     $result = [];

@@ -244,6 +244,11 @@ $metadata=Server::get(PublicationMetadataService::class);
 $home=Server::get(IRootFolder::class)->getUserFolder($uid);$folder=$home->newFolder('Books');
 $file=$folder->newFile('book.epub',epub('Start','Original'));
 $root=$roots->saveRoot($uid,'/Books')['id'];
+// Historical fixtures exercise the sidecar-era reader, writer and upgrade contracts.
+if (in_array($argv[1] ?? '', ['', 'migrate-opf','migrate-interrupted','directions','review-formatting'],true)) {
+    $db->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$root]);
+}
+
 $scan=fn()=>$scanner->scan($uid,$root);
 $scan();
 $id=(int)$db->executeQuery('SELECT id FROM *PREFIX*library_items WHERE user_id=?',[$uid])->fetchOne();
@@ -252,6 +257,25 @@ $read=fn()=>$metadata->extract($folder->get('book.epub'));
 $row=fn()=>$sync->status($uid,$root,'all')['books'][0];
 $process=fn()=>$sync->process($uid,$id);
 $edit=fn($v)=>$items->updateItem($uid,$id,$v,$item()['metadataRevision']);
+if (($argv[1] ?? '')==='fresh-shelf') {
+    $raw='<package><metadata/></package>';
+    $side=$folder->newFile('metadata.opf',$raw);
+    $loose=$folder->newFile('standalone.opf',$raw);
+    $scan();
+    $stored=$roots->findRoot($uid,$root);
+    check($stored['syncMode']==='books-legacy' && !ManagedShelfEvents::savePolicy($db,$uid,$id),'new shelf inherits workflow permissions with publication-only destinations');
+    check(!(int)$db->executeQuery("SELECT COUNT(*) FROM *PREFIX*library_files WHERE user_id=? AND root_id=? AND extension='opf'",[$uid,$root])->fetchOne(),'neither a standalone nor shared OPF is indexed');
+    $before=$item();$after=$edit(['publisher'=>'Edited in catalogue']);
+    $runs=Server::get(\OCA\Library\Service\FileSyncRuns::class);
+    $runs->queueEdit($uid,$id,$before,$after,$run);
+    for ($i=0;$i<6;$i++) $runs->advance($uid,$run);
+    check($read()['publisher']==='Edited in catalogue' && $side->getContent()===$raw && $loose->getContent()===$raw,'an authorized inherited edit writes only the book');
+    $sync->configure($uid,$root,'two-way','keep');
+    check($roots->findRoot($uid,$root)['syncMode']==='books-two-way','historical clients keep EPUB and PDF write scope');
+    $sync->configure($uid,$root,'legacy','keep');
+    check($roots->findRoot($uid,$root)['syncMode']==='books-legacy','returning to personal settings keeps the new shelf publication-only');
+    exit;
+}
 if (($argv[1] ?? '')==='format-local') {
     $tmp=tempnam(sys_get_temp_dir(),'shelf-comic');
     $zip=new ZipArchive();$zip->open($tmp,ZipArchive::OVERWRITE);
@@ -716,7 +740,7 @@ if (($argv[1] ?? '') === 'direction-comics') {
         $book=$lookup($comic);
         $before=$items->findItem($uid,$book);
         $after=$items->updateItem($uid,$book,['publisher'=>'Only in catalogue']);
-        check(!$runs->queueEdit($uid,$book,$before,$after) && ManagedShelfEvents::savePolicy($db,$uid,$book)['sync_mode']==='import','an import shelf prevents a fallback comic write');
+        check(!$runs->queueEdit($uid,$book,$before,$after) && \OCA\Library\Service\ShelfDirection::flow(ManagedShelfEvents::savePolicy($db,$uid,$book)['sync_mode'])==='import','an import shelf prevents a fallback comic write');
     }
     check($other->getContent()==='<package><metadata/></package>','comic edits preserve adjacent external OPF bytes');
     exit;

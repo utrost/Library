@@ -73,7 +73,7 @@ final class RootService {
         $this->db->insertIfNotExist('*PREFIX*library_roots', [
             'user_id' => $userId, 'path' => $path, 'path_hash' => hash('sha256', $path),
             'label' => $this->normalizeLabel($label), 'enabled' => $enabled ? 1 : 0,
-            'created_at' => $now, 'updated_at' => $now,
+            'sync_mode' => 'books-legacy', 'created_at' => $now, 'updated_at' => $now,
         ], ['user_id', 'path_hash']);
         return $this->findByPath($userId, $path) ?? throw new \RuntimeException('Shelf creation failed');
     }

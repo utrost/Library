@@ -48,6 +48,8 @@ if (!isset($argv[1])) {
 }
 $folder = $parent->get($name);
 $root = Server::get(RootService::class)->saveRoot($user, '/Fixture/' . $name);
+// Exercise an existing shelf created before embedded destinations became the default.
+\OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$user,$root['id']]);
 $db = Server::get(IDBConnection::class);
 $scan = fn (?callable $progress = null) => Server::get(LibraryScanner::class)->scan($user, $root['id'], $progress);
 $rows = function () use ($db, $user, $root): array {

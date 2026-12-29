@@ -67,6 +67,7 @@ if docker container inspect "$CONTAINER" >/dev/null 2>&1; then
     echo "container name already exists: $CONTAINER" >&2
     exit 1
 fi
+IMAGE="$(docker build --quiet --build-arg NEXTCLOUD_IMAGE="$IMAGE" "$ROOT/docker/comic-archives")"
 docker run -d --label library.disposable=fresh-mixed --name "$CONTAINER" --tmpfs /var/www/html/data:uid=33,gid=33,mode=0770 -p 127.0.0.1::80 "$IMAGE" >/dev/null
 CONTAINER_CREATED=1
 for _ in $(seq 1 180); do
@@ -171,7 +172,7 @@ import_fixture=("docker" "exec" "-u" "www-data" "-e" "LIBRARY_SMOKE_USER=$ADMIN_
 "${import_fixture[@]}" corrected-import
 "${import_fixture[@]}" cleanup >/dev/null
 REAL_SCALE_SOURCES="$FIXTURE_DIR" \
-REAL_SCALE_EXTENSIONS=pdf,epub,cbz,opf \
+REAL_SCALE_EXTENSIONS=pdf,epub,cbz,cbr \
 REAL_SCALE_KEEP_STAGE=1 \
 npm run smoke:real-scale -- "$COUNT" | tee "$RUN_LOG"
 grep -q 'real_scale_stage_ok=true' "$RUN_LOG"
@@ -186,11 +187,11 @@ line = next((line for line in Path(sys.argv[1]).read_text().splitlines() if line
 if not line:
     raise SystemExit("selected_formats marker missing")
 observed = json.loads(line.split("=", 1)[1])
-expected = {fmt: int(sys.argv[2]) for fmt in ("pdf", "epub", "cbz", "opf")}
+expected = {fmt: int(sys.argv[2]) for fmt in ("pdf", "epub", "cbz", "cbr")}
 if observed != expected:
     raise SystemExit(f"selected format mix mismatch: {observed} != {expected}")
 PY
-printf 'selected_formats={"pdf":%d,"epub":%d,"cbz":%d,"opf":%d}\n' "$EXPECTED_PER_FORMAT" "$EXPECTED_PER_FORMAT" "$EXPECTED_PER_FORMAT" "$EXPECTED_PER_FORMAT"
+printf 'selected_formats={"pdf":%d,"epub":%d,"cbz":%d,"cbr":%d}\n' "$EXPECTED_PER_FORMAT" "$EXPECTED_PER_FORMAT" "$EXPECTED_PER_FORMAT" "$EXPECTED_PER_FORMAT"
 
 DB_COUNTS="$(docker exec -u www-data "$CONTAINER" php -r '
 require "/var/www/html/config/config.php";
@@ -203,7 +204,7 @@ $out["items"] = (int)$pdo->query("SELECT COUNT(*) FROM {$p}library_items")->fetc
 echo json_encode($out);
 ')"
 printf 'mixed_catalogue_counts=%s\n' "$DB_COUNTS"
-python3 -c 'import json,sys; d=json.loads(sys.argv[1]); n=int(sys.argv[2]); each=n//4; assert d["files"]==n and d["items"]==n,d; assert all(d["formats"].get(x)==each for x in ("pdf","epub","cbz","opf")),d; assert d["statuses"].get("indexed")==n,d; assert d["statuses"].get("metadata_error",0)==0,d; assert d["statuses"].get("sidecar",0)==0,d' "$DB_COUNTS" "$COUNT"
+python3 -c 'import json,sys; d=json.loads(sys.argv[1]); n=int(sys.argv[2]); each=n//4; assert d["files"]==n and d["items"]==n,d; assert all(d["formats"].get(x)==each for x in ("pdf","epub","cbz","cbr")),d; assert d["statuses"].get("indexed")==n,d; assert d["statuses"].get("metadata_error",0)==0,d; assert d["statuses"].get("sidecar",0)==0,d' "$DB_COUNTS" "$COUNT"
 printf 'files=%d\nitems=%d\nindexed_status=%d\nmetadata_error_status=0\nsidecar_status=0\n' "$COUNT" "$COUNT" "$COUNT"
 
 SOURCE_HASH_AFTER="$(cd "$FIXTURE_DIR" && find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)"

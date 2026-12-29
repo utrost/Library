@@ -17,6 +17,8 @@ if ($mode === 'scan-report') {
     $folder = $files->newFolder($name);
     $folder->newFile('existing.pdf', file_get_contents('/tmp/library-fixture.pdf'));
     $root = service('RootService')->saveRoot($uid, '/' . $name, $name, true);
+    // Exercise an existing shelf created before embedded destinations became the default.
+    \OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$root['id']]);
     $scanner = service('LibraryScanner');
     $scanner->scan($uid, (int)$root['id']);
     $folder->newFile('mixed.rar', 'Test archive');

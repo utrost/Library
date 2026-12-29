@@ -27,6 +27,8 @@ foreach ($credits as $i => $namesOnBook) {
         "<dc:title>$key $i</dc:title>$authors</metadata></package>");
 }
 $root = Server::get(RootService::class)->saveRoot($uid, '/'.$key);
+// Exercise an existing shelf created before embedded destinations became the default.
+\OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$root['id']]);
 Server::get(LibraryScanner::class)->scan($uid, $root['id']);
 Server::get(AuthorStorageService::class)->advance($uid, 200, 10);
 $db = Server::get(IDBConnection::class);

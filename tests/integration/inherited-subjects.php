@@ -35,6 +35,8 @@ foreach (['epub'=>'mixed-epub-0002.epub','pdf'=>'mixed-pdf-0001.pdf','cbz'=>'mix
     $sub->newFile('book.opf',$opf);
 }
 $root = Server::get(RootService::class)->saveRoot($uid,'/'.$folder->getName());
+// Exercise an existing shelf created before embedded destinations became the default.
+\OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$root['id']]);
 $scanner->scan($uid,$root['id']);
 $ids = array_map('intval',array_column($db->executeQuery('SELECT f.extension,i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE f.root_id=? AND i.user_id=?',[$root['id'],$uid])->fetchAllAssociative(),'id','extension'));
 verify(count($ids)===4,'All four publication formats must be indexed');
