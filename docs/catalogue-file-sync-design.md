@@ -15,6 +15,19 @@ The file side of every sync is the publication itself. Scans read embedded metad
 
 For a new book, read available metadata to seed the catalogue and record which values came from each source. For an existing shelf, preview the effect of a policy change. Let the owner apply it to future edits or also reconcile existing differences. Two nonempty values that differ before the first baseline have no known edit order. Show them in the preview. An absent tag, an unsupported field and an explicit request to clear a value must remain distinguishable.
 
+## Existing settings and upgrade behavior
+
+| Existing control or state | Disposition and upgrade requirement |
+| --- | --- |
+| Standalone, shared and paired external OPFs | Retire discovery, precedence, sidecar writes and sidecar-triggered rescans. Retire OPF-specific conflicts from new activity. Historical receipts remain available for recovery. |
+| **Use personal settings** (`sync_mode=legacy`) and **Also write my edits to supported book files** (`sync_manual_edits`) | The proposed replacement is an explicit direction on each shelf. The exact mapping for inherited shelves remains open in #988. An upgrade must preserve previously authorized writes and must not silently enable additional fields, formats or editing workflows. Choosing future behavior and reconciling historical edits are separate actions. |
+| Book details write checkbox, bulk **File updates**, and provider **Save and write to file** | Consolidate policy evaluation across these entry points. An explicit catalogue-only action remains available. Which screens retain a one-operation override remains open in #994. The preview and save must agree on the effective outcome for each shelf. |
+| **Sync this book**, selected books and all matching books | Retain these scopes for comparison, catch-up and repair. An ordinary eligible save on a write-enabled shelf queues its own work. |
+| **Manually edited** (`user_edited`) and protected-field history | Retain as selection and provenance. Verify outstanding changes against the publication. |
+| Scan schedules, direct-disk detection, filing conventions, conflict choices, backup budgets and restore controls | Retain their functions. Import-only and two-way policies continue. Catalogue-to-files becomes an explicit shelf direction. |
+
+Upgrade acceptance covers inherited shelves with the personal preference both on and off, explicit import and two-way shelves, and a previously approved job in progress. For each case, compare the effective eligible writes before and after upgrade. Show any proposed expansion of authority to the owner before it takes effect.
+
 ## One path from any edit to a verified result
 
 1. The editor, bulk tools, provider imports and organisation actions submit the affected book IDs, fields and revisions to the same policy decision. A catalogue change and its outstanding write are recorded in one database transaction. A catalogue-only action returns that outcome explicitly. Personal notes, ratings and identity-only changes keep their catalogue semantics.
