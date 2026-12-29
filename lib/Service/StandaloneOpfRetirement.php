@@ -100,6 +100,59 @@ final class StandaloneOpfRetirement {
         }
     }
 
+    /** Offer comparisons only for independently sourced catalogue edits on a publishing shelf. */
+    public function repairOptions(string $uid,int $root,string $path): array {
+        $parent=$this->scope($uid,$root,$path);
+        $policy=$this->db->executeQuery('SELECT sync_mode,sync_epoch FROM *PREFIX*library_roots WHERE user_id=? AND id=?',[$uid,$root])->fetchAssociative();
+        if (!$policy || !ShelfDirection::publishes($policy['sync_mode'])) return [];
+        $opf=$parent->get(basename($path));
+        if (!$opf instanceof File) throw new \DomainException('unrecognized_opf');
+        $books=$this->neighbours($parent,$opf->getName(),false);
+        if (!$books) return [];
+        $review=\OCP\Server::get(CompanionOpfEvidence::class)->review($uid,$root,$opf,array_keys($books));
+        $side=self::freeze($uid,$root,$path,$opf);
+        $epoch=$root.':'.$policy['sync_epoch'];
+        $group=array_map(static fn(array $book)=>[$book['itemId'],$book['fileId'],$book['name'],$book['etag'],$book['catalogueRevision']],$review['books']);
+        $options=[];
+        foreach ($review['books'] as $entry) {
+            $book=$books[$entry['name']];
+            $format=strtolower(pathinfo($entry['name'],PATHINFO_EXTENSION));
+            if (!$book->isUpdateable() || !ShelfDirection::supports($policy['sync_mode'],$format)) continue;
+            $supported=\OCA\Library\WriteBack\EmbeddedMetadataFields::supported($format,ShelfFieldMerge::FIELDS);
+            $local=$this->db->executeQuery('SELECT local_only FROM *PREFIX*library_shelf_sync WHERE user_id=? AND root_id=? AND epoch=? AND item_id=?',
+                [$uid,$root,$policy['sync_epoch'],$entry['itemId']])->fetchOne();
+            $exceptions=json_decode($local ?: '{}',true,16,JSON_THROW_ON_ERROR);
+            $fields=[];
+            foreach ($entry['fields'] as $field=>$comparison) {
+                $source=$comparison['source'] ?? '';
+                if ($comparison['state']!=='compare' || !in_array($field,$supported,true)
+                    || ($source!=='user' && !str_starts_with($source,'provider:'))
+                    || (isset($exceptions[$field]) && ShelfFieldMerge::sameValues($field,$exceptions[$field],$comparison['catalogue']))) continue;
+                $fields[]=$field;
+            }
+            if (!$fields) continue;
+            $token=hash('sha256',json_encode(['book-repair',$side['token'],$epoch,$group,$entry,ShelfRelink::digest($book),$fields],JSON_THROW_ON_ERROR));
+            $options[]=['itemId'=>$entry['itemId'],'name'=>$entry['name'],'fields'=>$fields,'revision'=>$entry['catalogueRevision'],'epoch'=>$epoch,'token'=>$token];
+        }
+        return $options;
+    }
+
+    public function prepareBook(string $uid,int $root,string $path,int $item,string $token): string {
+        if (!preg_match('/^[a-f0-9]{64}$/D',$token) || $item<1) throw new \InvalidArgumentException('invalid_repair');
+        $id=substr(hash('sha256',json_encode(['opf-repair',$uid,$root,$path,$item,$token],JSON_THROW_ON_ERROR)),0,32);
+        $key='library-opf-repair:'.$id;
+        $this->locks->acquireLock($key,ILockingProvider::LOCK_EXCLUSIVE);
+        try {
+            if ($this->db->executeQuery('SELECT id FROM *PREFIX*library_file_sync WHERE user_id=? AND id=?',[$uid,$id])->fetchOne()) return $id;
+            foreach ($this->repairOptions($uid,$root,$path) as $option) {
+                if ($option['itemId']===$item && hash_equals($option['token'],$token)) {
+                    return \OCP\Server::get(FileSyncRuns::class)->prepareOpfRepair($uid,$id,$item,$option['fields'],$option['revision'],$option['epoch']);
+                }
+            }
+            throw new \DomainException('review_changed');
+        } finally { $this->locks->releaseLock($key,ILockingProvider::LOCK_EXCLUSIVE); }
+    }
+
     public function freezeCompanions(string $uid,int $root,string $path,File $file): array {
         $this->protectOpfRecord($uid,$file->getId());
         $parent=$this->scope($uid,$root,$path);

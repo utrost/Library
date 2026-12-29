@@ -18,6 +18,7 @@ final class InventoryOpfs extends Command {
         $this->setName('library:opf:inventory')
             ->setDescription('List external OPFs and neighbouring publications on enabled shelves as JSON lines')
             ->addArgument('owner', InputArgument::REQUIRED, 'Shelf owner')
+            ->addOption('freeze-repairs',null,InputOption::VALUE_NONE,'Include per-book comparison tokens for independently edited catalogue fields')
             ->addOption('freeze-verified',null,InputOption::VALUE_NONE,'Include a revision-bound token for verified paired or shared OPFs')
             ->addOption('compare-books',null,InputOption::VALUE_NONE,'Compare neighbouring books with their own catalogue and embedded metadata')
             ->addOption('freeze-standalone',null,InputOption::VALUE_NONE,'Include a revision-bound retirement token for standalone OPFs')
@@ -33,8 +34,9 @@ final class InventoryOpfs extends Command {
         $found = false;
         $freeze=(bool)$input->getOption('freeze-standalone');
         $freezeVerified=(bool)$input->getOption('freeze-verified');
-        $compare=$freezeVerified || (bool)$input->getOption('compare-books');
-        $emit = static function (array $record,?File $source=null) use ($output,$freeze,$compare,$freezeVerified,$uid,&$incomplete): void {
+        $freezeRepairs=(bool)$input->getOption('freeze-repairs');
+        $compare=$freezeRepairs || $freezeVerified || (bool)$input->getOption('compare-books');
+        $emit = static function (array $record,?File $source=null) use ($output,$freeze,$compare,$freezeVerified,$freezeRepairs,$uid,&$incomplete): void {
             if ($freeze && $source && $record['kind']==='standalone') {
                 try { $record+=\OCA\Library\Service\StandaloneOpfRetirement::freeze($uid,$record['root'],$record['path'],$source); }
                 catch (\DomainException|\LengthException $error) { $record['reason']=$error->getMessage();$incomplete=true; }
@@ -42,6 +44,7 @@ final class InventoryOpfs extends Command {
             if ($compare && $source && in_array($record['kind'],['paired','shared'],true)) {
                 try { $record['comparison']=\OCP\Server::get(\OCA\Library\Service\CompanionOpfEvidence::class)
                     ->review($uid,$record['root'],$source,$record['candidates']);
+                    if ($freezeRepairs) $record['repairs']=\OCP\Server::get(\OCA\Library\Service\StandaloneOpfRetirement::class)->repairOptions($uid,$record['root'],$record['path']);
                     if ($freezeVerified && $record['comparison']['status']==='verified') {
                         $snapshot=\OCP\Server::get(\OCA\Library\Service\StandaloneOpfRetirement::class)->freezeCompanions($uid,$record['root'],$record['path'],$source);
                         $record['token']=$snapshot['token'];

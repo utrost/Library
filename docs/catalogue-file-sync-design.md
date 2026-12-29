@@ -70,6 +70,9 @@ Publish a field-by-format matrix for title, subtitle, credited contributors and 
 
 ## Retiring existing external OPFs
 
+For a publishing shelf, `occ library:opf:inventory OWNER --root ID --freeze-repairs` lists individual books whose own user or reviewed provider values can be embedded. `occ library:opf:prepare-book OWNER ROOT PATH ITEM TOKEN` creates a File updates comparison. Review and approve it there, then rerun the inventory before retiring the OPF. Fields without independent attribution remain held for review.
+
+
 Switch discovery, extraction, file writing and filing together before cleanup. Pin existing catalogue values and their provenance during the transition. A first embedded-only scan supplies a new observation for comparison. An empty embedded field must not clear a correction that originally came from a sidecar.
 
 An administrator can inventory enabled shelves with `occ library:opf:inventory OWNER`. Add `--root ID` to inspect one shelf. Each JSON line records a Files path, its observed role and the neighbouring candidate names. OPF rows include the Files ID, ETag, size and modification time. A nonzero exit with `discovery_required` or `unavailable` means discovery or access needs attention before interpreting the results. Running the inventory leaves books, OPFs and catalogue entries in place. A migration must verify current evidence again before removal.
