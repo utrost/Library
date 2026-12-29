@@ -231,11 +231,13 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                 <?php foreach ($book['fields'] as $field => $issue): ?>
                     <form class="library-shelf-sync-conflict" method="post" action="<?php p($_['action']); ?>"
                         id="library-shelf-choice-<?php p((int)$book['item_id']); ?>-<?php p($field); ?>" data-shelf-review-choice>
-                        <?php $hidden('resolve', (int)$book['item_id'], $field, $issue['token']); ?>
+                        <?php $hidden('resolve', (int)$book['item_id'], $field, $issue['token']);
+                            $split = $issue['state'] === 'sidecar_disagrees';
+                            $ambiguous = isset($issue['embedded']) || isset($issue['xmp']) || isset($issue['sidecar']); ?>
                         <fieldset tabindex="-1">
                             <legend><?php p($fields[$field] ?? $field); ?> · <?php p($reasons[$issue['state']] ?? str_replace('_', ' ', $issue['state'])); ?></legend>
                             <dl class="library-shelf-sync-values">
-                                <div><dt><?php p($l->t('File')); ?></dt><dd><bdi><?php p($displayValues($field, $issue['file'])); ?></bdi></dd></div>
+                                <div><dt><?php p($split ? $l->t('Companion OPF') : $l->t('File')); ?></dt><dd><bdi><?php p($displayValues($field, $issue['file'])); ?></bdi></dd></div>
                                 <div><dt><?php p($l->t('Catalogue')); ?></dt><dd><bdi><?php p($displayValues($field, $issue['catalogue'])); ?></bdi></dd></div>
                                 <?php foreach (['embedded' => $l->t('Embedded metadata'), 'sidecar' => $l->t('Companion OPF'),
                                     'info' => 'PDF Info', 'xmp' => 'XMP'] as $source => $text):
@@ -244,15 +246,15 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                                     <?php endif;
                                 endforeach; ?>
                             </dl>
-                            <?php if (isset($issue['embedded']) || isset($issue['xmp']) || isset($issue['sidecar'])): ?>
+                            <?php if (!$split && $ambiguous): ?>
                                 <p><?php p($l->t('Correct the conflicting source values and retry, or keep both values.')); ?></p>
                             <?php endif; ?>
                             <div class="library-shelf-sync-toolbar">
-                                <?php if (!isset($issue['embedded']) && !isset($issue['xmp']) && !isset($issue['sidecar'])): ?>
+                                <?php if (!$ambiguous): ?>
                                     <button name="choice" value="file"><?php p($l->t('Use file value')); ?></button>
-                                    <?php if ($policy['sync_mode'] === 'two-way' && $writable && !in_array($issue['state'], ['unrepresentable_field','complex_metadata','protected_pdf','read_only','metadata_roundtrip_failed'], true)): ?>
+                                <?php endif; ?>
+                                <?php if (($split || !$ambiguous) && $policy['sync_mode'] === 'two-way' && $writable && !in_array($issue['state'], ['unrepresentable_field','complex_metadata','protected_pdf','read_only','metadata_roundtrip_failed'], true)): ?>
                                         <button name="choice" value="catalogue"><?php p($l->t('Use catalogue value')); ?></button>
-                                    <?php endif; ?>
                                 <?php endif; ?>
                                 <button name="choice" value="keep"><?php p($l->t('Keep both values')); ?></button>
                             </div>

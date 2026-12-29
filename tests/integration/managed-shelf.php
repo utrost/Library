@@ -428,6 +428,48 @@ foreach ([[$ambiguous,'pdf_sources_disagree'],[$paired,'sidecar_disagrees']] as 
 $pairedId=$bookId($paired);
 $items->updateItem($uid,$pairedId,['publisher'=>'New house']);$sync->process($uid,$pairedId);
 check($metadata->extract($paired)['publisher']==='New house' && $metadata->extract($side)['publisher']==='New house','exclusive OPF and embedded publisher converge despite title conflict');
+$pairedIssues=fn()=>json_decode($db->executeQuery('SELECT evidence FROM *PREFIX*library_shelf_sync WHERE user_id=? AND item_id=?',[$uid,$pairedId])->fetchOne(),true)['issues'];
+$queueEdit=fn(array $before,array $after)=>Server::get(\OCA\Library\Service\FileSyncRuns::class)->queueEdit($uid,$pairedId,$before,$after);
+$items->updateItem($uid,$pairedId,['title'=>'Reviewed title'],afterSave:$queueEdit);
+$sync->process($uid,$pairedId);
+check($metadata->extract($paired)['title']==='Reviewed title' && $metadata->extract($side)['title']==='Reviewed title','explicit field edit converges divergent EPUB and OPF');
+$side->putContent(str_replace('Reviewed title','Other editor',$side->getContent()));
+$items->updateItem($uid,$pairedId,['title'=>'My correction'],afterSave:$queueEdit);
+$side->putContent(str_replace('Other editor','Later external correction',$side->getContent()));
+$sync->process($uid,$pairedId);
+check(($pairedIssues()['title']['state'] ?? '')==='sidecar_disagrees' && $metadata->extract($side)['title']==='Later external correction','external OPF edit after request remains in review');
+$sync->decide($uid,$root,$pairedId,'title','catalogue',$pairedIssues()['title']['token']);
+$side->putContent(str_replace('Later external correction','Third external correction',$side->getContent()));
+$sync->process($uid,$pairedId);
+check($metadata->extract($side)['title']==='Third external correction','stale review choice cannot overwrite a later edit');
+$sync->decide($uid,$root,$pairedId,'title','catalogue',$pairedIssues()['title']['token']);
+$sync->process($uid,$pairedId);
+check($metadata->extract($paired)['title']==='My correction' && $metadata->extract($side)['title']==='My correction' && !isset($pairedIssues()['title']),'reviewed catalogue value converges both destinations');
+$pdfIssue=$folder->newFile('magazine.pdf',paper());
+$opfIssue=$folder->newFile('magazine.opf',str_replace('Standalone','Outdated heading',$sideXml));
+$scan(); $sync->discover($uid,$root);
+$magazineId=$bookId($pdfIssue);
+$sync->process($uid,$magazineId);
+$pdfHash=hash('sha256',$pdfIssue->getContent());
+$items->updateItem($uid,$magazineId,['title'=>'Paper'],afterSave:
+    fn(array $before,array $after)=>Server::get(\OCA\Library\Service\FileSyncRuns::class)->queueEdit($uid,$magazineId,$before,$after));
+$sync->process($uid,$magazineId);
+check($metadata->extract($opfIssue)['title']==='Paper' && hash('sha256',$pdfIssue->getContent())===$pdfHash,
+    'an explicit correction repairs only the stale companion of an already correct PDF');
+$creditXml='<package xmlns="http://www.idpf.org/2007/opf" xmlns:opf="http://www.idpf.org/2007/opf" xmlns:dc="http://purl.org/dc/elements/1.1/" version="2.0"><metadata><dc:creator opf:role="aut" opf:file-as="2019, Nr.3">Nr.3 2019</dc:creator><dc:contributor opf:role="bkp">calibre</dc:contributor></metadata></package>';
+$creditTmp=tempnam(sys_get_temp_dir(),'managed-credit');
+try {
+    $creditWriter=new \OCA\Library\WriteBack\EpubMetadataWriter();
+    $creditItem=['_managedShelf'=>true,'title'=>'Issue','authors'=>['Audio Test']];
+    file_put_contents($creditTmp,$creditXml);
+    $creditWriter->prepareSidecar($creditTmp,$creditItem,['authors']);
+    $xml=file_get_contents($creditTmp);
+    check(str_contains($xml,'opf:role="aut">Audio Test<') && !str_contains($xml,'file-as') && str_contains($xml,'opf:role="bkp">calibre<'),
+        'a single Calibre author can be replaced without inheriting the old sort name or losing a contributor');
+    file_put_contents($creditTmp,str_replace('opf:role="aut"','opf:role="trl"',$creditXml));
+    try { $creditWriter->prepareSidecar($creditTmp,$creditItem,['authors']); throw new RuntimeException('unexpected translator replacement'); }
+    catch (\OCA\Library\WriteBack\ComplexMetadataException $expected) { check(true,'a translator is held for review'); }
+} finally { unlink($creditTmp); }
 $folder->newFile('pair.pdf',paper());$scan();$items->updateItem($uid,$pairedId,['publisher'=>'Next house']);$sync->process($uid,$pairedId);
 check($metadata->extract($side)['publisher']==='New house','shared OPF retained');
 $layoutFile=$folder->newFile('before.epub',epub('Layout book'));$scan();
