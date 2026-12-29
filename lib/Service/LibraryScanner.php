@@ -145,6 +145,8 @@ final class LibraryScanner {
 
     private function scanChangedFileTarget(string $userId, int $rootId, Folder $userFolder, string $path, array &$summary,
         int &$indexed, int &$units, ?callable $progress, int $rootsTotal): void {
+        $embedded=ShelfDirection::embedded($this->managedScope($userId,$path)['syncMode'] ?? 'legacy');
+        if ($embedded && strtolower(pathinfo($path,PATHINFO_EXTENSION))==='opf') return;
         $parent = $this->resolveRootFolder($userFolder, dirname($path));
         $name = basename($path);
         $names = [$name];
@@ -152,7 +154,7 @@ final class LibraryScanner {
         $stem = pathinfo($name, PATHINFO_FILENAME);
         if ($extension === 'opf') {
             foreach (['pdf','epub','cbz','cbr', 'cb7'] as $ext) $names[] = $stem . '.' . $ext;
-        } elseif (in_array($extension, ['pdf','epub','cbz','cbr', 'cb7'], true)) {
+        } elseif (!$embedded && in_array($extension, ['pdf','epub','cbz','cbr', 'cb7'], true)) {
             $names[] = $stem . '.opf';
         }
         foreach (array_unique($names) as $candidate) {

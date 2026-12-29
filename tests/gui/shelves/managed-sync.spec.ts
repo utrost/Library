@@ -22,7 +22,7 @@ for (const suffix of ['', ' @mobile']) test('configure shelf sync, resolve a fie
   await shelf.getByRole('link', { name: 'Shelf sync' }).click()
   await expect(main.getByRole('heading', { name, exact: true })).toBeVisible()
   const policy = main.getByRole('region', { name: 'Sync settings' })
-  await policy.getByRole('combobox', { name: 'Metadata', exact: true }).selectOption('two-way')
+  await policy.getByRole('combobox', { name: 'Metadata', exact: true }).selectOption('embedded-two-way')
   await policy.getByRole('combobox', { name: 'Filing', exact: true }).selectOption('current-shelf')
   const started = Date.now()
   await policy.getByRole('button', { name: 'Save sync settings', exact: true }).click()

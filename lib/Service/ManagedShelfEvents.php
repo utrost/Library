@@ -15,7 +15,7 @@ final class ManagedShelfEvents {
         return $db->executeQuery("SELECT r.id,r.sync_mode,r.sync_epoch,r.filing_rule,r.filing_generation,f.extension
             FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id AND f.user_id=i.user_id
             JOIN *PREFIX*library_roots r ON r.id=f.root_id AND r.user_id=i.user_id
-            WHERE i.user_id=? AND i.id=? AND r.enabled=TRUE AND (r.sync_mode IN ('import','catalogue','export') OR ".ShelfDirection::MANAGED_SQL.")",
+            WHERE i.user_id=? AND i.id=? AND r.enabled=TRUE AND (r.sync_mode IN ('import','catalogue','export','embedded-import','embedded-two-way') OR ".ShelfDirection::MANAGED_SQL.")",
             [$uid,$item])->fetchAssociative() ?: null;
     }
 

@@ -76,9 +76,14 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                 <?php $hidden('configure'); ?>
                 <label><?php p($l->t('Metadata')); ?>
                     <select name="mode">
-                        <?php foreach (['legacy' => $l->t('Use personal settings'), 'catalogue' => $l->t('Catalogue only'), 'import' => $l->t('Import changes from files'),
-                            'export' => $l->t('Write catalogue changes to book files'),
-                            'two-way' => $l->t('Sync supported fields both ways')] as $value => $text): ?>
+                        <?php
+                        $modes=['legacy'=>$l->t('Use personal settings'),'catalogue'=>$l->t('Catalogue only'),
+                            'embedded-import'=>$l->t('Import changes from files').' · EPUB, PDF, CBZ, CBR',
+                            'export'=>$l->t('Write catalogue changes to book files'),
+                            'embedded-two-way'=>$l->t('Sync supported fields both ways').' · EPUB, PDF, CBZ, CBR'];
+                        if ($policy['sync_mode']==='import') $modes['import']=$l->t('Import changes from files').' · EPUB, PDF, OPF';
+                        if ($policy['sync_mode']==='two-way') $modes['two-way']=$l->t('Sync supported fields both ways').' · EPUB, PDF, OPF';
+                        foreach ($modes as $value=>$text): ?>
                             <option value="<?php p($value); ?>"
                                 <?php if ($policy['sync_mode'] === $value) print_unescaped('selected'); ?>
                                 <?php if (\OCA\Library\Service\ShelfDirection::publishes($value) && !$writable) print_unescaped('disabled'); ?>><?php p($text); ?></option>
