@@ -20,19 +20,22 @@ final class ManagedShelfEvents {
     }
 
     public static function edited(IDBConnection $db,string $uid,int $item,array $p,?array $before,array $after): void {
+        $changes=$before===null ? null : ShelfFieldMerge::changes($before,$after);
+        if ($changes===[] && empty($p['filing_rule'])) return;
         self::changed($db,$uid,$item,$p);
-        if ($before && ShelfDirection::embedded($p['sync_mode']) && ShelfDirection::publishes($p['sync_mode'])) {
+        if ($changes && ShelfDirection::publishes($p['sync_mode'])) {
+            // Advance only a sleeping, registered shelf worker. Preserve reservations and the last-run timestamp.
+            $now=time();
+            $db->executeStatement('UPDATE *PREFIX*jobs SET last_checked=? WHERE class=? AND reserved_at=0 AND last_checked>?',
+                [$now,\OCA\Library\BackgroundJob\ManagedShelfJob::class,$now]);
+        }
+        if ($changes && ShelfDirection::embedded($p['sync_mode']) && ShelfDirection::publishes($p['sync_mode'])) {
             // Before the first comparison there is no file baseline to tell a new edit from historical metadata.
             $row=$db->executeQuery('SELECT local_only FROM *PREFIX*library_shelf_sync WHERE user_id=? AND item_id=? AND last_ok=0',[$uid,$item])->fetchAssociative();
             if ($row) {
                 $saved=json_decode($row['local_only'] ?: '{}',true);
-                $old=ShelfFieldMerge::catalogue($before);
-                $new=ShelfFieldMerge::catalogue($after);
                 $pending=$saved['firstEdit'] ?? [];
-                foreach (ShelfFieldMerge::FIELDS as $field) {
-                    $previous=ShelfFieldMerge::values($field,$old[$field] ?? null);
-                    $next=ShelfFieldMerge::values($field,$new[$field] ?? null);
-                    if (ShelfFieldMerge::sameValues($field,$previous,$next)) continue;
+                foreach ($changes as $field=>[$previous,$next]) {
                     $pending[$field]??=hash('sha256',json_encode($previous,JSON_THROW_ON_ERROR));
                     if ($pending[$field]===hash('sha256',json_encode($next,JSON_THROW_ON_ERROR))) unset($pending[$field]);
                 }
@@ -87,11 +90,9 @@ final class ManagedShelfEvents {
         $json=$db->executeQuery('SELECT local_only FROM *PREFIX*library_shelf_sync WHERE user_id=? AND item_id=?',[$uid,$item])->fetchOne();
         if (!$json) return;
         $saved=json_decode($json,true,16,JSON_THROW_ON_ERROR);
-        $before=ShelfFieldMerge::catalogue($before);
-        $after=ShelfFieldMerge::catalogue($after);
-        foreach (array_keys($saved) as $field) {
-            if (ShelfFieldMerge::values($field,$before[$field] ?? null)!==ShelfFieldMerge::values($field,$after[$field] ?? null)) unset($saved[$field]);
-        }
+        $updated=array_diff_key($saved,ShelfFieldMerge::changes($before,$after));
+        if ($updated===$saved) return;
+        $saved=$updated;
         $db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET local_only=? WHERE user_id=? AND item_id=?',[$saved ? json_encode($saved,JSON_THROW_ON_ERROR) : null,$uid,$item]);
     }
 
@@ -109,15 +110,11 @@ final class ManagedShelfEvents {
 
     public static function localOnly(IDBConnection $db,string $uid,int $item,array $before,array $after): void {
         $p=self::policy($db,$uid,$item);
-        if (!$p) return;
+        $changes=ShelfFieldMerge::changes($before,$after);
+        if (!$p || !$changes) return;
         self::changed($db,$uid,$item,$p);
         $saved=json_decode($db->executeQuery('SELECT local_only FROM *PREFIX*library_shelf_sync WHERE user_id=? AND item_id=?',[$uid,$item])->fetchOne() ?: '{}',true);
-        $before=ShelfFieldMerge::catalogue($before);
-        $after=ShelfFieldMerge::catalogue($after);
-        foreach (ShelfFieldMerge::FIELDS as $field) {
-            $value=ShelfFieldMerge::values($field,$after[$field] ?? null);
-            if ($value!==ShelfFieldMerge::values($field,$before[$field] ?? null)) $saved[$field]=$value;
-        }
+        foreach ($changes as $field=>$pair) $saved[$field]=$pair[1];
         $db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET local_only=? WHERE user_id=? AND item_id=?',[json_encode($saved,JSON_THROW_ON_ERROR),$uid,$item]);
     }
 }

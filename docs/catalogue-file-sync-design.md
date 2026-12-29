@@ -30,6 +30,9 @@ Upgrade acceptance covers inherited shelves with the personal preference both on
 
 ## One path from any edit to a verified result
 
+Saving a publication change on a publishing shelf brings the registered Nextcloud shelf job forward. Edits to the same book share one pending row. The next worker poll can pick up the edit. The physical write and its verification happen in the worker, so a stopped worker leaves the change pending. The periodic shelf job also recovers committed work after a restart.
+
+
 1. The editor, bulk tools, provider imports and organisation actions submit the affected book IDs, fields and revisions to the same policy decision. A catalogue change and its outstanding write are recorded in one database transaction. A catalogue-only action returns that outcome explicitly. Personal notes, ratings and identity-only changes keep their catalogue semantics.
 2. Keep one pending update per book and destination. Further saves merge fields and keep the latest desired value. Reverting a field to its verified value removes that field from pending work. A worker that finishes an older revision acknowledges only that revision. Edits arriving during a write remain eligible.
 3. Before writing, confirm access, identity and the live publication revision. Compare normalized field values against their last verified observations. Equal values need no write. If the file changed independently, merge unrelated fields and park only disputed fields. Preserve role, ordering, date precision and classification scheme wherever these carry meaning.

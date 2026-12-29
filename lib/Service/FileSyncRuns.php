@@ -119,7 +119,7 @@ final class FileSyncRuns {
     /** Called inside the catalogue save transaction, with the owned item locked. */
     public function queueEdit(string $uid, int $item, array $before, array $after, ?string &$runId=null): bool {
         if ($policy=ManagedShelfEvents::savePolicy($this->db,$uid,$item)) {
-            if (!ShelfDirection::supports($policy['sync_mode'],$policy['extension'])) return false;
+            if (!ShelfDirection::supports($policy['sync_mode'],$policy['extension']) || !ShelfFieldMerge::changes($before,$after)) return false;
             if (ShelfDirection::publishes($policy['sync_mode'])) $this->history?->requestShelfWrite($uid,$item,$after,null);
             ManagedShelfEvents::changed($this->db,$uid,$item,$policy);
             return \OCA\Library\Service\ShelfDirection::publishes($policy['sync_mode']);
@@ -178,6 +178,7 @@ final class FileSyncRuns {
         try {
             if ($policy=ManagedShelfEvents::savePolicy($this->db,$uid,$item)) {
                 if (!ShelfDirection::supports($policy['sync_mode'],$policy['extension'])) return 'catalogue_only';
+                if (!ShelfFieldMerge::changes($before,$after)) return 'unchanged';
                 if (ShelfDirection::publishes($policy['sync_mode'])) $this->history?->requestShelfWrite($uid,$item,$after,$field);
                 ManagedShelfEvents::changed($this->db,$uid,$item,$policy);
                 return \OCA\Library\Service\ShelfDirection::publishes($policy['sync_mode']) ? 'queued':'catalogue_only';

@@ -298,8 +298,8 @@ final class ManagedShelfSync {
                 $filingArgs=[$row['filing_run'],$outcome,$row['filing_run'],$job];
             }
             // Commit the receipt link with the evidence. Preserve scans and edits acknowledged during this pass.
-            $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET '.$filingUpdate.'filing_dirty='.(($status === 'attention' && !empty($e['error'])) ? 'filing_dirty' : 'CASE WHEN generation=? THEN 0 ELSE filing_dirty END').',evidence=?,status=?,attention_group=?,due_at=CASE WHEN generation=? THEN ? ELSE 0 END,last_ok=?,attempts=?,imports=imports+?,writes=writes+?,moves=moves+? WHERE user_id=? AND item_id=? AND root_id=? AND epoch=?',
-                [...$filingArgs,...(($status === 'attention' && !empty($e['error'])) ? [] : [$row['generation']]),json_encode($e,JSON_THROW_ON_ERROR),$status,ShelfAttention::group($e),$row['generation'],$due,$ok,$attempts,...array_values($effects),$uid,$id,$root,$row['epoch']]);
+            $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET '.$filingUpdate.'filing_dirty='.(($status === 'attention' && !empty($e['error'])) ? 'filing_dirty' : 'CASE WHEN generation=? THEN 0 ELSE filing_dirty END').',evidence=?,status=CASE WHEN generation=? THEN ? ELSE \'pending\' END,attention_group=CASE WHEN generation=? THEN ? ELSE \'\' END,due_at=CASE WHEN generation=? THEN ? ELSE 0 END,last_ok=?,attempts=?,imports=imports+?,writes=writes+?,moves=moves+? WHERE user_id=? AND item_id=? AND root_id=? AND epoch=?',
+                [...$filingArgs,...(($status === 'attention' && !empty($e['error'])) ? [] : [$row['generation']]),json_encode($e,JSON_THROW_ON_ERROR),$row['generation'],$status,$row['generation'],ShelfAttention::group($e),$row['generation'],$due,$ok,$attempts,...array_values($effects),$uid,$id,$root,$row['epoch']]);
         }));
     }
 
