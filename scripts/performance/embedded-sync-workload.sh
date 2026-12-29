@@ -35,6 +35,7 @@ for terminal in applied unchanged; do
     echo "$frozen"
     run=$(jq -er '.run' <<<"$frozen")
     if [[ "$terminal" == applied ]]; then
+        workload interactive "$run"
         advance "$run" review previewing
         workload results "$run"
         workload approve "$run"

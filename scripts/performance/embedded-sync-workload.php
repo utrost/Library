@@ -121,15 +121,70 @@ function state(string $uid,string $run): array {
         ?: throw new RuntimeException('Run does not belong to fixture account');
 }
 $current = state($uid,$run);
+if ($action==='interactive') {
+    if (!in_array($current['phase'],['previewing','applying'],true)) throw new RuntimeException('An active historical run is required');
+    $owner=$uid.'-live-'.bin2hex(random_bytes(3));
+    $users->createUser($owner,bin2hex(random_bytes(24)));
+    $home=Server::get(IRootFolder::class)->getUserFolder($owner);
+    $folder=$home->newFolder('Interactive');
+    $source=Server::get(IConfig::class)->getSystemValue('datadirectory').'/'.$uid.'/files/Books/0000/00000.epub';
+    $bytes=file_get_contents($source);
+    if ($bytes===false) throw new RuntimeException('EPUB fixture unavailable');
+    $book=$folder->newFile('Edit.epub',$bytes);
+    $shelf=(int)$roots->saveRoot($owner,'/Interactive')['id'];
+    $scanner=Server::get(LibraryScanner::class);
+    $scanner->scan($owner,$shelf);
+    $bookId=(int)$db->executeQuery('SELECT id FROM *PREFIX*library_items WHERE user_id=?',[$owner])->fetchOne();
+    $items=Server::get(\OCA\Library\Service\ItemService::class);
+    $saved=$items->updateItem($owner,$bookId,['publisher'=>'Interactive press'],afterSave:function(array $before,array $after) use($owner,$bookId,$runs) {
+        if (!$runs->queueEdit($owner,$bookId,$before,$after)) throw new RuntimeException('Ordinary save did not queue');
+    });
+    if (!$saved) throw new RuntimeException('Save unavailable');
+    $committed=microtime(true);
+    $incoming=$folder->newFolder('Incoming');
+    $incoming->newFile('Scanned.epub',$bytes);
+    $scan=$scanner->scanDirectory($owner,$shelf,'/Interactive/Incoming');
+    if ($scan['errors'] || $scan['indexed']!==1) throw new RuntimeException('Concurrent discovery failed');
+    $scanSeconds=microtime(true)-$committed;
+    $deadline=microtime(true)+120;
+    do {
+        $runs->background(1);
+        $result=$runs->latestForBook($owner,$bookId);
+        if (($result['status'] ?? '')==='applied') break;
+        usleep(10000);
+    } while (microtime(true)<$deadline);
+    if (($result['status'] ?? '')!=='applied' || Server::get(\OCA\Library\Metadata\PublicationMetadataService::class)->extract($book)['publisher']!=='Interactive press') {
+        throw new RuntimeException('Ordinary save was not verified during historical work');
+    }
+    report(['stage'=>'interactive','book'=>$bookId,'historicalPhase'=>$current['phase'],'scanSeconds'=>round($scanSeconds,3),
+        'saveToVerificationSeconds'=>round(microtime(true)-$committed,3)]);
+    exit;
+}
 if ($action === 'advance') {
     // Each invocation is a fresh PHP worker. No in-memory cursor survives the boundary.
+    $formats=[]; $contention=0; $startingPhase=$current['phase'];
     for ($i=0; $i<500; $i++) {
         $current=state($uid,$run);
         if ($current['paused']) throw new RuntimeException('Paused: '.$current['reason']);
         if (!in_array($current['phase'],['previewing','applying'],true)) break;
-        $runs->advance($uid,$run);
+        $status=$current['phase']==='previewing' ? 'queued':'pending';
+        $next=$db->executeQuery('SELECT s.item_id,f.extension FROM *PREFIX*library_file_sync_rows s
+            JOIN *PREFIX*library_items i ON i.id=s.item_id JOIN *PREFIX*library_files f ON f.id=i.library_file_id
+            WHERE s.run_id=? AND s.status=? AND i.user_id=? ORDER BY s.item_id LIMIT 1',[$run,$status,$uid])->fetchAssociative();
+        $began=hrtime(true);
+        try { $runs->advance($uid,$run); }
+        catch (\OCP\Lock\LockedException) { $contention++; usleep(10000); continue; }
+        if ($next) {
+            $settled=$db->executeQuery('SELECT status FROM *PREFIX*library_file_sync_rows WHERE run_id=? AND item_id=?',[$run,$next['item_id']])->fetchOne();
+            if ($settled===$status) continue;
+            $format=$next['extension'];
+            $formats[$format]??=['books'=>0,'seconds'=>0];
+            $formats[$format]['books']++;
+            $formats[$format]['seconds']+=(hrtime(true)-$began)/1e9;
+        }
     }
-    report(['stage'=>'advanced','steps'=>$i]+state($uid,$run));
+    report(['stage'=>'advanced','steps'=>$i,'at'=>time(),'fromPhase'=>$startingPhase,'contention'=>$contention,
+        'formatWork'=>$formats]+state($uid,$run));
     exit;
 }
 if ($action === 'approve') {
@@ -152,13 +207,59 @@ if ($action === 'results') {
     $retained=$db->executeQuery("SELECT f.extension,COUNT(*) AS receipts,SUM(w.retained_bytes) AS retained_bytes
         FROM *PREFIX*library_writeback_jobs w JOIN *PREFIX*library_items i ON i.id=w.item_id JOIN *PREFIX*library_files f ON f.id=i.library_file_id
         WHERE w.user_id=? AND w.sync_run_id=? GROUP BY f.extension ORDER BY f.extension",[$uid,$run])->fetchAllAssociative();
-    report(['stage'=>'result','run'=>$run,'phase'=>$current['phase'],'formatOutcomes'=>$summary,'recovery'=>$retained]);
     $required=$argv[4] ?? '';
+    $measurements=[];
     if ($required!=='') {
         $books=array_sum(array_column($summary,'books'));
         if ($current['phase']!=='complete' || $books!==$count || array_diff(array_column($summary,'status'),[$required])
             || ($required==='unchanged' && $retained)) throw new RuntimeException('Unexpected terminal outcomes');
+        // Observe the actual fixture publications, independently of the write receipt.
+        $home=Server::get(IRootFolder::class)->getUserFolder($uid);
+        $local=Server::get(IConfig::class)->getSystemValue('datadirectory').'/'.$uid.'/files';
+        $reader=Server::get(\OCA\Library\Metadata\PublicationMetadataService::class);
+        $manifest=dirname($local).'/.library-benchmark-installed.jsonl';
+        $record=$required==='applied';
+        if (!$record && !is_file($manifest)) throw new RuntimeException('Missing installed-publication manifest');
+        $stream=fopen($record ? $manifest.'.partial' : $manifest,$record ? 'wb' : 'rb');
+        if (!$stream) throw new RuntimeException('Manifest unavailable');
+        $last=0; $known=[];
+        try {
+            do {
+                $rows=$db->executeQuery('SELECT i.id,f.cached_path,f.extension,s.payload FROM *PREFIX*library_file_sync_rows s
+                    JOIN *PREFIX*library_items i ON i.id=s.item_id JOIN *PREFIX*library_files f ON f.id=i.library_file_id
+                    WHERE s.run_id=? AND i.user_id=? AND i.id>? ORDER BY i.id LIMIT 256',[$run,$uid,$last])->fetchAllAssociative();
+                foreach ($rows as $book) {
+                    $last=(int)$book['id'];$format=$book['extension'];$path=$book['cached_path'];
+                    if (!preg_match('~^/Books/[0-9]{4}/[0-9]{5}\.(epub|pdf|cbz|cbr)$~D',$path)) throw new RuntimeException('Unexpected fixture path');
+                    $payload=json_decode($book['payload'],true,64,JSON_THROW_ON_ERROR);
+                    $dest=$payload['destinations'][$format] ?? throw new RuntimeException('Unverified fixture format');
+                    $bytes=filesize($local.$path); $hash=hash_file('sha256',$local.$path);
+                    if ($bytes===false || $hash===false) throw new RuntimeException('Missing publication');
+                    // A fresh digest for every publication. Identical bytes of the same format have identical metadata.
+                    if (!isset($known[$format][$hash])) {
+                        $node=$home->get(ltrim($path,'/'));
+                        if (($reader->extract($node)['publisher'] ?? '')!=='Workload press') throw new RuntimeException('Incorrect embedded publisher: '.$path);
+                        $known[$format][$hash]=true;
+                    }
+                    $expectedEtag=$record ? ($payload['verifiedFiles'][$dest['fileId']]['etag'] ?? null) : $dest['etag'];
+                    $line=json_encode([$last,$path,$bytes,$hash,$expectedEtag,filemtime($local.$path)],JSON_THROW_ON_ERROR)."\n";
+                    if ($record ? fwrite($stream,$line)!==strlen($line) : fgets($stream)!==$line) throw new RuntimeException('Unexpected replacement: '.$path);
+                    $m=&$measurements[$format];
+                    $m??=['booksVerified'=>0,'comparisonSourceBytes'=>0,'installationSourceBytes'=>0,'installedBytes'=>0];
+                    $m['booksVerified']++;
+                    $m['comparisonSourceBytes']+=(int)$dest['size'];
+                    if ($record) {
+                        $m['installationSourceBytes']+=(int)$dest['size'];
+                        $m['installedBytes']+=$bytes;
+                    }
+                    unset($m);
+                }
+            } while (count($rows)===256);
+            if (!$record && fgets($stream)!==false) throw new RuntimeException('Extra installed publications');
+        } finally { fclose($stream); }
+        if ($record && !rename($manifest.'.partial',$manifest)) throw new RuntimeException('Manifest commit failed');
     }
+    report(['stage'=>'result','run'=>$run,'phase'=>$current['phase'],'formatOutcomes'=>$summary,'recovery'=>$retained,'measured'=>$measurements]);
     exit;
 }
 throw new InvalidArgumentException('Unknown benchmark action');
