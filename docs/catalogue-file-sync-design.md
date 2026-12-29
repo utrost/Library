@@ -114,3 +114,15 @@ Existing implementation references include [shelf reconciliation](../lib/Service
 - [#995](https://github.com/utrost/Library/issues/995) — Reconcile historical catalogue edits in a resumable bulk run.
 - [#996](https://github.com/utrost/Library/issues/996) — Migrate legacy sync work and retire external OPFs.
 - [#997](https://github.com/utrost/Library/issues/997) — Verify embedded sync on a 50,000-book workload and publish operator guidance.
+
+### Embedded field selection for historical comparison
+
+| Edited field | EPUB and PDF | CBZ and CBR |
+| --- | --- | --- |
+| Title, publisher, description, language | Compare package or document metadata | Title, Publisher, Summary, LanguageISO |
+| Authors | Compare ordered author values | Compare role-specific credits. Ambiguous assignments require review. |
+| Series, publication, series part, printed issue | Compare the fields supported by the installed writer | Series and publication share the ComicInfo Series slot. Two different requests stay local. A printed issue can use Number when it matches the intended number. |
+| Publication date, cover date wording and end | Compare the supported date fields | Catalogue only |
+| Subjects, identifiers, LCC, DDC | Compare supported values and classification schemes with known edit history | Catalogue only |
+
+The historical comparison retains the names of unmapped edited fields in the result. A partially representable book can still publish its supported fields. A book with only unmapped fields uses zero staging and backup bytes. A later restore failure or an interrupted replacement keeps its recovery status.

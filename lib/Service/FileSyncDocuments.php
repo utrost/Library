@@ -145,17 +145,23 @@ final class FileSyncDocuments {
     public function inspect(string $uid,int $id,array $fields,?array $edit=null,?array $roles=null,FileWriteOperation $operation=FileWriteOperation::ConvertToCbz,bool $managed=false,array $removedSubjects=[],bool $refreshParents=false,bool $embeddedOnly=false,?string $expectedRevision=null): array {
         [$item,$files,$name]=$this->layout($uid,$id,$fields === ['subjects'],!empty($edit['primaryOnly']),$managed,$embeddedOnly);
         if ($expectedRevision !== null && $item['metadataRevision'] !== $expectedRevision) throw new \DomainException('metadata_changed');
-        $requestedFields = $fields;
-        if (isset($files['cbz']) || isset($files['cbr'])) {
-            $fields = array_values(array_diff($fields, array_keys(EpubMetadataWriter::CLASSIFICATION_KEYS)));
-            if (!$fields) throw new \DomainException('no_writable_edits');
-        }
-        if ($edit === null && (isset($files['cbz']) || isset($files['cbr'])) && in_array('printedIssue', $fields, true) && !in_array('seriesNumber', $fields, true)) {
-            $fields[] = 'seriesNumber';
-        }
-        if ((isset($files['cbz']) || isset($files['cbr'])) && !isset($files['opf'])) {
-            $fields = array_values(array_intersect($fields, array_merge(array_keys(ComicInfoWriter::FIELDS), ['authors'])));
-            if (!$fields) throw new \DomainException('no_writable_edits');
+        $unsupported=[];
+        if ($embeddedOnly) {
+            [$fields,$unsupported]=\OCA\Library\WriteBack\EmbeddedMetadataFields::select(array_key_first($files),$fields,$this->epub->proposed($item),EpubMetadataWriter::editedSyncFields());
+            if (!$fields) return ['status'=>'unsupported','reason'=>'no_writable_edits','name'=>$name,'revision'=>$item['metadataRevision'],
+                'embeddedOnly'=>true,'unsupportedFields'=>$unsupported,'destinations'=>[],'bytes'=>0,'stagingBytes'=>0,'values'=>[]];
+        } else {
+            if (isset($files['cbz']) || isset($files['cbr'])) {
+                $fields = array_values(array_diff($fields, array_keys(EpubMetadataWriter::CLASSIFICATION_KEYS)));
+                if (!$fields) throw new \DomainException('no_writable_edits');
+            }
+            if ($edit === null && (isset($files['cbz']) || isset($files['cbr'])) && in_array('printedIssue', $fields, true) && !in_array('seriesNumber', $fields, true)) {
+                $fields[] = 'seriesNumber';
+            }
+            if ((isset($files['cbz']) || isset($files['cbr'])) && !isset($files['opf'])) {
+                $fields = array_values(array_intersect($fields, array_merge(array_keys(ComicInfoWriter::FIELDS), ['authors'])));
+                if (!$fields) throw new \DomainException('no_writable_edits');
+            }
         }
         // A saved comic edit carries the exact author list and revision, including while its directory links are indexing.
         $capturedComicEdit = $edit !== null && (isset($files['cbz']) || isset($files['cbr']));
@@ -181,7 +187,7 @@ final class FileSyncDocuments {
         if ($managed) $result['managed']=true;
         if ($embeddedOnly) {
             $result['embeddedOnly'] = true;
-            $result['unsupportedFields'] = array_values(array_diff($requestedFields,$fields));
+            $result['unsupportedFields'] = $unsupported;
         }
         $status='unchanged';
         foreach ($files as $format=>$file) {

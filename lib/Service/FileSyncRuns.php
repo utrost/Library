@@ -565,7 +565,7 @@ final class FileSyncRuns {
                 if ($verified) $data['verifiedFiles']=$verified;
                 $status=$phase==='restoring'?'restored':'applied';
             }
-            unset($data['reason']);
+            if ($status!=='unsupported') unset($data['reason']);
         } catch (\OCP\DB\Exception|\Doctrine\DBAL\Exception|\PDOException $e) { throw $e; }
         catch (\Throwable $e) {
             $reason=$e instanceof \OCP\Files\NotPermittedException || $e instanceof \OCP\Files\NotFoundException || $e instanceof \OutOfBoundsException ? 'access_changed' : $e->getMessage();
@@ -575,10 +575,11 @@ final class FileSyncRuns {
             if ($e instanceof \OCA\Library\WriteBack\ComplexMetadataException) $data['reasonField']=$e->field;
             $data['reason']=preg_match('/^[a-z_]{1,60}$/D',$reason) ? $reason : 'file_unavailable';
             $status=match(true) {
+                $phase==='restoring'=>'restore_failed',
+                $phase==='applying' && $this->documents->hasWritten($uid,$id,$item,$data)=>'recovery_required',
                 !empty($data['embeddedOnly']) && $reason==='metadata_changed'=>'changed',
                 !empty($data['embeddedOnly']) && in_array($reason,['access_changed','storage_not_supported','read_only','not_found'],true)=>'inaccessible',
-                in_array($phase, ['previewing','manual_compare'], true)=>'unsupported',$phase==='restoring'=>'restore_failed',
-                $this->documents->hasWritten($uid,$id,$item,$data)=>'recovery_required',
+                in_array($phase, ['previewing','manual_compare'], true)=>'unsupported',
                 in_array($reason,['metadata_changed','source_changed','preview_expired','review_changed','access_changed','ambiguous_sidecar','shared_sidecar','storage_not_supported'],true)=>'changed',
                 $edit || in_array($reason,['complex_metadata','ambiguous_credits','unsupported_format','protected_epub','protected_pdf'],true)=>'unsupported',
                 default=>'failed'

@@ -107,8 +107,11 @@ final class NamingRunService {
         $items = $this->items->curationItems($uid,array_keys($page));
         foreach ($page as $id => $fields) {
             if (!isset($items[$id])) throw new \DomainException('selection_changed');
-            if ($fields !== null && in_array('creators',$fields,true)) $fields[] = 'authors';
-            yield $id => ['fields'=>$fields === null ? null : array_values(array_intersect(EpubMetadataWriter::editedSyncFields(),$fields)),
+            if ($fields !== null) {
+                $fields=array_values(array_unique(array_map(static fn(string $field): string=>$field==='creators' ? 'authors' : $field,
+                    array_filter($fields,'is_string'))));
+            }
+            yield $id => ['fields'=>$fields,
                 'operation'=>\OCA\Library\WriteBack\FileWriteOperation::UpdateRar->value,'embeddedOnly'=>true,
                 'snapshotRevision'=>$items[$id]['metadataRevision']];
         }
