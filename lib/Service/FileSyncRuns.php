@@ -687,12 +687,16 @@ final class FileSyncRuns {
     public function recoverCapacity(): int {
         $config=\OCP\Server::get(\OCP\IConfig::class);
         $cursor=$config->getAppValue('library','file_sync_capacity_cursor','');
-        $list=fn(string $after)=>$this->db->executeQuery('SELECT id,user_id FROM '.self::RUN.' WHERE paused=? AND id>? ORDER BY id LIMIT 32',
+        $list=fn(string $after)=>$this->db->executeQuery('SELECT id,user_id,reason FROM '.self::RUN.' WHERE paused=? AND id>? ORDER BY id LIMIT 32',
             [self::CAPACITY_WAIT,$after])->fetchAllAssociative();
         $waiting=$list($cursor);
         if (!$waiting && $cursor!=='') $waiting=$list('');
         $next=count($waiting)===32 ? end($waiting)['id'] : '';
         if ($next!==$cursor) $config->setAppValue('library','file_sync_capacity_cursor',$next);
+        // Reclaim expired backups once per affected owner, before taking any waiting-run locks.
+        $owners=[];
+        foreach ($waiting as $candidate) if ($candidate['reason']==='backup_budget') $owners[$candidate['user_id']]=true;
+        foreach (array_keys($owners) as $owner) \OCP\Server::get(WriteBackService::class)->expire((string)$owner);
         $released=0;
         $observations=[];
         foreach ($waiting as $candidate) {

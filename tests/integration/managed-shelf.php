@@ -252,6 +252,26 @@ $read=fn()=>$metadata->extract($folder->get('book.epub'));
 $row=fn()=>$sync->status($uid,$root,'all')['books'][0];
 $process=fn()=>$sync->process($uid,$id);
 $edit=fn($v)=>$items->updateItem($uid,$id,$v,$item()['metadataRevision']);
+if (($argv[1] ?? '')==='retain-recovery') {
+    $sync->configure($uid,$root,'export','keep');$sync->discover($uid,$root);$process();
+    $edit(['publisher'=>'Verified press']); $process();
+    $writer=Server::get(\OCA\Library\Service\WriteBackService::class);
+    $receipt=$db->executeQuery('SELECT id FROM *PREFIX*library_writeback_jobs WHERE user_id=? AND item_id=?',[$uid,$id])->fetchOne();
+    check(is_string($receipt) && $read()['publisher']==='Verified press','verified receipt exists');
+    $expire=fn()=>$db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET expires_at=? WHERE id=? AND user_id=?',[time()-2,$receipt,$uid]);
+    $evidence=$db->executeQuery('SELECT evidence FROM *PREFIX*library_shelf_sync WHERE user_id=? AND item_id=?',[$uid,$id])->fetchOne();
+    $setEvidence=fn($json)=>$db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET evidence=? WHERE user_id=? AND item_id=?',[$json,$uid,$id]);
+    $setEvidence(json_encode(['intent'=>['run'=>'interrupted']]+json_decode($evidence,true),JSON_THROW_ON_ERROR));$expire();
+    check($writer->expire($uid)===0 && !$writer->delete($uid,$receipt,true) && $writer->backup($uid,$receipt)->getSize()>0,'aged recovery originals survive both the sweep and a stale candidate');
+    $setEvidence($evidence);
+    $job=$writer->syncReceipt($uid,$receipt);$data=$job['data'];$data['reconciliationPending']=true;
+    $db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET payload=? WHERE id=? AND user_id=?',[json_encode($data,JSON_THROW_ON_ERROR),$receipt,$uid]);
+    check($writer->expire($uid)===0 && empty($writer->syncReceipt($uid,$receipt)['data']['reconciliationPending']),'verified installed bytes resume a missed Files notification and retain the original');
+    check(!$writer->delete($uid,$receipt,true),'a refreshed expiry is checked again inside the owner lock');
+    $expire();
+    check($writer->expire($uid)===1 && !$writer->syncReceipt($uid,$receipt) && $read()['publisher']==='Verified press','only an expired unreferenced original is released');
+    exit;
+}
 if (($argv[1] ?? '')==='pending-age') {
     $sync->configure($uid,$root,'export','keep');
     $sync->discover($uid,$root);$process();

@@ -333,15 +333,84 @@ final class WriteBackService {
 
     public function backupFormat(string $uid,string $id): string { $ext=strtolower(pathinfo($this->job($uid,$id)['data']['name'],PATHINFO_EXTENSION));return in_array($ext,['pdf','opf','cbz','cbr','rar'],true)?$ext:'epub'; }
     public function backup(string $uid,string $id): ISimpleFile { $job=$this->job($uid,$id);if (isset($job['data']['sync'])) $this->writableFile($uid,$job['data']['fileId']);return $this->folder($uid)->getFile($id.'-original.epub'); }
-    public function delete(string $uid,string $id,bool $expired=false): void {
-        $lock='library-writeback:'.substr(hash('sha256',$uid),0,46);$this->locks->acquireLock($lock,ILockingProvider::LOCK_EXCLUSIVE);
-        try { $job=$this->job($uid,$id);if (isset($job['data']['sync']) && !$expired) throw new \DomainException('use_sync_run');if (in_array($job['status'],['writing','recovery_required'],true)) throw new \DomainException('recovery_required');foreach (['original','candidate'] as $kind) try { $this->folder($uid)->getFile($id.'-'.$kind.'.epub')->delete(); } catch (NotFoundException) {}$this->db->executeStatement('DELETE FROM *PREFIX*library_writeback_jobs WHERE user_id=? AND id=?',[$uid,$id]); }
-        finally { $this->locks->releaseLock($lock,ILockingProvider::LOCK_EXCLUSIVE); }
+    /** Candidate selection and the final locked check use the same recovery criteria. */
+    private const EXPIRABLE=" FROM *PREFIX*library_writeback_jobs w WHERE w.expires_at<?
+        AND w.status NOT IN ('writing','recovery_required') AND w.payload NOT LIKE '%\"reconciliationPending\":true%'
+        AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_file_sync_rows sr WHERE sr.run_id=w.sync_run_id
+            AND sr.item_id=w.item_id AND sr.status IN ('recovery_required','restore_failed','restore_pending','pending'))
+        AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_shelf_sync s WHERE s.user_id=w.user_id AND s.item_id=w.item_id
+            AND s.evidence LIKE '%\"intent\":{%')";
+
+    public function delete(string $uid,string $id,bool $expired=false): bool {
+        $lock='library-writeback:'.substr(hash('sha256',$uid),0,46);
+        $this->locks->acquireLock($lock,ILockingProvider::LOCK_EXCLUSIVE);
+        try {
+            if ($expired && !$this->db->executeQuery('SELECT 1'.self::EXPIRABLE.' AND w.user_id=? AND w.id=?',[time(),$uid,$id])->fetchOne()) return false;
+            $job=$this->job($uid,$id);
+            if (isset($job['data']['sync']) && !$expired) throw new \DomainException('use_sync_run');
+            if (in_array($job['status'],['writing','recovery_required'],true) || !empty($job['data']['reconciliationPending'])) throw new \DomainException('recovery_required');
+            foreach (['original','candidate'] as $kind) {
+                try { $this->folder($uid)->getFile($id.'-'.$kind.'.epub')->delete(); } catch (NotFoundException) {}
+            }
+            $this->db->executeStatement('DELETE FROM *PREFIX*library_writeback_jobs WHERE user_id=? AND id=?',[$uid,$id]);
+            return true;
+        } finally { $this->locks->releaseLock($lock,ILockingProvider::LOCK_EXCLUSIVE); }
     }
-    public function expire(): int {
-        $expired = $this->rows("SELECT id,user_id FROM *PREFIX*library_writeback_jobs WHERE expires_at<? AND status NOT IN ('writing','recovery_required') AND (sync_run_id IS NULL OR NOT EXISTS (SELECT 1 FROM *PREFIX*library_file_sync_rows sr WHERE sr.run_id=sync_run_id AND sr.item_id=*PREFIX*library_writeback_jobs.item_id AND sr.status IN ('recovery_required','restore_failed','restore_pending','pending'))) ORDER BY expires_at LIMIT 5",[time()]);
-        foreach ($expired as $job) $this->delete($job['user_id'],$job['id'],true);
-        return count($expired);
+
+    /** A failed Files notification retains its original until the installed bytes can be identified. */
+    private function retryNotification(?string $owner): void {
+        $params=[time()];
+        $scope='';
+        if ($owner!==null) { $scope=' AND user_id=?'; $params[]=$owner; }
+        $rows=$this->rows("SELECT id,user_id FROM *PREFIX*library_writeback_jobs WHERE expires_at<?
+            AND status IN ('applied','restored','rolled_back') AND payload LIKE '%\"reconciliationPending\":true%'".$scope.' ORDER BY expires_at,id LIMIT 1',$params);
+        foreach ($rows as $row) {
+            $uid=$row['user_id']; $id=$row['id'];
+            $lock='library-writeback:'.substr(hash('sha256',$uid),0,46);
+            try { $this->locks->acquireLock($lock,ILockingProvider::LOCK_EXCLUSIVE); }
+            catch (\OCP\Lock\LockedException) { return; }
+            try {
+                $job=$this->syncReceipt($uid,$id);
+                if (!$job || (int)$job['expires_at']>=time() || empty($job['data']['reconciliationPending'])
+                    || !in_array($job['status'],['applied','restored','rolled_back'],true)) return;
+                $p=$job['data'];
+                // Delay this receipt first so another unavailable mount cannot starve the next notification.
+                $this->db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET expires_at=? WHERE user_id=? AND id=?',[time()+3600,$uid,$id]);
+                $file=$this->writableFile($uid,(int)$p['fileId']);
+                $expected=$job['status']==='applied' ? $p['targetHash'] : $p['sourceHash'];
+                $etag=$file->getEtag();
+                $stream=$file->fopen('rb');
+                if (!is_resource($stream)) return;
+                try { $actual=$this->digest($stream,$p['limit'] ?? EpubMetadataWriter::MAX_BYTES); }
+                finally { fclose($stream); }
+                if (!hash_equals($expected,$actual) || $etag!==$file->getEtag()) return;
+                $file->getStorage()->getUpdater()->update($file->getInternalPath());
+                $this->journal->recordNodePath($file->getPath(),false,$file->getMimeType());
+                unset($p['reconciliationPending']);
+                $this->save($job,$job['status'],$p);
+            } catch (\DomainException|\LengthException|\OutOfBoundsException|\OCP\Files\NotFoundException|\OCP\Files\NotPermittedException|\OCP\Files\StorageNotAvailableException|\OCP\Files\ConnectionLostException|\OCP\Lock\LockedException) {
+                // Retry the notification on a later pass while keeping both files available for recovery.
+            } finally { $this->locks->releaseLock($lock,ILockingProvider::LOCK_EXCLUSIVE); }
+        }
+    }
+
+    /** At most five originals per sweep. A restore command and expiry serialize on the same run lock. */
+    public function expire(?string $owner=null): int {
+        $this->retryNotification($owner);
+        $params=[time()];
+        $scope='';
+        if ($owner!==null) { $scope=' AND w.user_id=?'; $params[]=$owner; }
+        $expired=$this->rows('SELECT w.id,w.user_id,w.sync_run_id'.self::EXPIRABLE.$scope.' ORDER BY w.expires_at,w.id LIMIT 5',$params);
+        $deleted=0;
+        foreach ($expired as $job) {
+            $runLock=$job['sync_run_id']!==null ? 'library-file-sync:'.$job['sync_run_id'] : null;
+            try {
+                if ($runLock!==null) $this->locks->acquireLock($runLock,ILockingProvider::LOCK_EXCLUSIVE);
+                try { $deleted+=(int)$this->delete($job['user_id'],$job['id'],true); }
+                finally { if ($runLock!==null) $this->locks->releaseLock($runLock,ILockingProvider::LOCK_EXCLUSIVE); }
+            } catch (\OCP\Lock\LockedException) { continue; }
+        }
+        return $deleted;
     }
     public function deleteAccount(string $uid): void { try { $this->folder($uid)->delete(); } catch (NotFoundException) {} }
 }
