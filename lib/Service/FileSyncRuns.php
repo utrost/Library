@@ -259,15 +259,20 @@ final class FileSyncRuns {
         return $this->freeze($uid,$selection);
     }
 
-    private function freeze(string $uid,iterable $selection,string $phase = 'previewing',FileWriteOperation $operation=FileWriteOperation::UpdateRar,bool $refreshParents=false): string {
-        $id=$this->newRunId();
+    public function prepareOpfRepair(string $uid,string $id,int $item,array $fields,string $revision,string $epoch): string {
+        return $this->freeze($uid,[$item=>['fields'=>$fields,'embeddedOnly'=>true,'operation'=>FileWriteOperation::UpdateRar->value,
+            'snapshotRevision'=>$revision,'expectedShelfEpoch'=>$epoch]],id:$id);
+    }
+
+    private function freeze(string $uid,iterable $selection,string $phase = 'previewing',FileWriteOperation $operation=FileWriteOperation::UpdateRar,bool $refreshParents=false,?string $id=null): string {
+        $id??=$this->newRunId();
         $this->db->beginTransaction();
         try {
             $this->db->executeStatement('INSERT INTO '.self::RUN.' (id,user_id,phase,created_at,paused,reason) VALUES (?,?,?,?,0,?)',[$id,$uid,$phase,time(),'']);
             $chunk=[];$seed=0;
             foreach ($selection as $item=>$chosen) {
                 $chunk[]=is_array($chosen) && array_key_exists('operation',$chosen)
-                    ? [$item,$chosen['fields'],$chosen['operation'],$chosen['refreshParents'] ?? false,$chosen['embeddedOnly'] ?? false,$chosen['snapshotRevision'] ?? null] : [$item,$chosen,$operation->value,$refreshParents];
+                    ? [$item,$chosen['fields'],$chosen['operation'],$chosen['refreshParents'] ?? false,$chosen['embeddedOnly'] ?? false,$chosen['snapshotRevision'] ?? null,$chosen['expectedShelfEpoch'] ?? null] : [$item,$chosen,$operation->value,$refreshParents];
                 if (count($chunk)===self::SEED_SIZE) { $this->insert($id,--$seed,'seed',$chunk);$chunk=[]; }
             }
             if ($chunk) $this->insert($id,--$seed,'seed',$chunk);
@@ -522,7 +527,7 @@ final class FileSyncRuns {
                         foreach (json_decode($seed['payload'],true,64,JSON_THROW_ON_ERROR) as $seedRow) {
                             [$item,$fields] = $seedRow;
                             $initial = match ($fields) { null => 'fields_needed', [] => 'unsupported', default => 'queued' };
-                            $this->insert($id,$item,$initial,['refreshParents'=>$seedRow[3] ?? false,'embeddedOnly'=>$seedRow[4] ?? false,'snapshotRevision'=>$seedRow[5] ?? null,'operation'=>FileWriteOperation::fromSeed($seedRow)->value,'fields'=>$fields, 'reason'=>$fields === [] ? 'no_writable_edits' : '']);
+                            $this->insert($id,$item,$initial,['refreshParents'=>$seedRow[3] ?? false,'embeddedOnly'=>$seedRow[4] ?? false,'snapshotRevision'=>$seedRow[5] ?? null,'expectedShelfEpoch'=>$seedRow[6] ?? null,'operation'=>FileWriteOperation::fromSeed($seedRow)->value,'fields'=>$fields, 'reason'=>$fields === [] ? 'no_writable_edits' : '']);
                         }
                         $this->db->executeStatement('DELETE FROM '.self::ROW.' WHERE run_id=? AND item_id=?',[$id,$seed['item_id']]);
                         $this->db->commit();
@@ -555,7 +560,14 @@ final class FileSyncRuns {
         $item=(int)$row['item_id'];$data=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
         try {
             if ($phase==='previewing' || $phase==='manual_compare' || $edit) {
+                if (isset($data['expectedShelfEpoch'])) {
+                    $policy=ManagedShelfEvents::savePolicy($this->db,$uid,$item);
+                    if (!$policy || $policy['id'].':'.$policy['sync_epoch']!==$data['expectedShelfEpoch'] || !ShelfDirection::publishes($policy['sync_mode'])) {
+                        throw new \DomainException('review_changed');
+                    }
+                }
                 $data = array_replace($data, $this->documents->inspect($uid, $item, $data['fields'], $edit ? $data : null,null,FileWriteOperation::fromRun($data),refreshParents:!empty($data['refreshParents']),embeddedOnly:!empty($data['embeddedOnly']),expectedRevision:$data['snapshotRevision'] ?? null));
+                if (isset($data['expectedShelfEpoch']) && ($data['shelfEpoch'] ?? null)!==$data['expectedShelfEpoch']) throw new \DomainException('review_changed');
                 $status=$data['status'];
                 if ($phase === 'manual_compare' && $status === 'ready') $status = 'pending';
                 if (!$edit) $this->db->executeStatement('UPDATE '.self::ROW.' SET backup_bytes=?,stage_bytes=? WHERE run_id=? AND item_id=?',[$data['bytes'],$data['stagingBytes'],$id,$item]);
@@ -593,7 +605,7 @@ final class FileSyncRuns {
             $status=match(true) {
                 $phase==='restoring'=>'restore_failed',
                 $phase==='applying' && $this->documents->hasWritten($uid,$id,$item,$data)=>'recovery_required',
-                !empty($data['embeddedOnly']) && $reason==='metadata_changed'=>'changed',
+                !empty($data['embeddedOnly']) && in_array($reason,['metadata_changed','review_changed'],true)=>'changed',
                 !empty($data['embeddedOnly']) && in_array($reason,['access_changed','storage_not_supported','read_only','not_found'],true)=>'inaccessible',
                 in_array($phase, ['previewing','manual_compare'], true)=>'unsupported',
                 in_array($reason,['metadata_changed','source_changed','preview_expired','review_changed','access_changed','ambiguous_sidecar','shared_sidecar','storage_not_supported'],true)=>'changed',

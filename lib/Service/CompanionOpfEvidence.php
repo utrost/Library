@@ -88,7 +88,7 @@ final class CompanionOpfEvidence {
                 // Coverage requires the complete field on a single identified book, including contributor order.
                 if ($matches && $external===$embedded) $covered[$field]=true;
                 else $wholeBook=false;
-                $values[$field]=['catalogue'=>$catalogue,'embedded'=>$embedded,'source'=>$item['fieldSources'][$field] ?? null,
+                $values[$field]=['catalogue'=>$catalogue,'embedded'=>$embedded,'source'=>$item['fieldSources'][$field==='authors' ? 'creators' : $field] ?? null,
                     'state'=>isset($meta['_ambiguous'][$field]) ? 'ambiguous' : ($matches ? 'matching' : 'compare')];
             }
             if ($wholeBook && $fields) $owners[]=(int)$itemId;

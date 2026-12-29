@@ -102,7 +102,7 @@ if (($argv[1] ?? '')==='compare') {
     $shelf=$home->newFolder('Assess');
     $rid=$roots->saveRoot($uid,'/Assess')['id'];
     Server::get(\OCA\Library\Service\ManagedShelfSync::class)->configure($uid,$rid,'catalogue','keep');
-    $package=static fn(string $title,string $publisher,string $extra='')=>'<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>'.$title.'</dc:title><dc:publisher>'.$publisher.'</dc:publisher>'.$extra.'</metadata><manifest/><spine/></package>';
+    $package=static fn(string $title,string $publisher,string $extra='')=>'<package version="2.0" xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>'.$title.'</dc:title><dc:publisher>'.$publisher.'</dc:publisher>'.$extra.'</metadata><manifest/><spine/></package>';
     $epub=static function(string $title,string $publisher) use ($package): string {
         $path=tempnam(sys_get_temp_dir(),'opf-fixture');
         try {
@@ -157,4 +157,40 @@ if (($argv[1] ?? '')==='compare') {
     $shelf->newFile('metadata.opf','replacement');
     if ($apply($token)['status']!=='retired' || $shelf->get('metadata.opf')->getContent()!=='replacement') throw new RuntimeException('Replayed retirement affected a replacement');
     echo "PASS per-book OPF coverage, independent catalogue values, unknown XML, sole-source values and disputed metadata\n";
+
+    $newSide=$shelf->get('metadata.opf'); $newSide->putContent($package('First','A Press'));
+    $sync=Server::get(\OCA\Library\Service\ManagedShelfSync::class);
+    $items=Server::get(\OCA\Library\Service\ItemService::class); $book=(int)$initial['books'][1]['itemId'];
+    $options=static fn()=>inventory(['--freeze-repairs'=>true,'--root'=>(string)$rid])[1]['/Assess/metadata.opf']['repairs'];
+    $items->updateItem($uid,$book,['publisher'=>'Independently reviewed correction']);
+    if ($options()!==[]) throw new RuntimeException('Catalogue-only shelf offered publication writes');
+    $sync->configure($uid,$rid,'export','keep');
+    $offered=$options();
+    if (count($offered)!==1 || $offered[0]['itemId']!==$book || $offered[0]['fields']!==['publisher']) throw new RuntimeException('Unexpected repair attribution');
+    $prepare=fn(string $token)=>$retire->prepareBook($uid,$rid,'/Assess/metadata.opf',$book,$token);
+    $newSide->putContent($package('First','Revised external value'));
+    try { $prepare($offered[0]['token']); throw new RuntimeException('Accepted a replaced observation'); }
+    catch (DomainException $error) { if ($error->getMessage()!=='review_changed') throw $error; }
+    $newSide->putContent($package('First','A Press'));
+    $token=$options()[0]['token'];
+    $run=$prepare($token); if ($prepare($token)!==$run || $b->getContent()!==$bytes) throw new RuntimeException('Repair preparation replayed or wrote the file');
+    $runs=Server::get(\OCA\Library\Service\FileSyncRuns::class);
+    $settle=function(string $run,string $phase) use($uid,$runs): array {
+        for ($i=0;$i<9;$i++) {
+            $result=$runs->detail($uid,$run,1);
+            if ($result['phase']===$phase) return $result;
+            $runs->advance($uid,$run);
+        }
+        throw new RuntimeException('Repair did not reach '.$phase.': '.json_encode($result['counts']));
+    };
+    $sync->configure($uid,$rid,'embedded-import','keep');
+    if ($settle($run,'complete')['counts']!==['changed'=>1]) throw new RuntimeException('A prepared repair survived a direction change');
+    $sync->configure($uid,$rid,'export','keep');
+    $run=$prepare($options()[0]['token']); $reviewRun=$settle($run,'review');
+    if ($b->getContent()!==$bytes) throw new RuntimeException('Comparison installed the repair before approval');
+    $runs->command($uid,$run,'approve',!empty($reviewRun['counts']['conflict']) ? [$book.':epub'] : []);
+    if ($settle($run,'complete')['counts']!==['applied'=>1] || $review()['status']!=='verified' || $options()!==[]
+        || $newSide->getContent()!==$package('First','A Press')) throw new RuntimeException('Failed verified per-book repair');
+    $retireToken=$freeze()['token']; $apply($retireToken);
+    echo "PASS per-book migration repair, stale observations and shelf policies, review before writing and verified retirement\n";
 }
