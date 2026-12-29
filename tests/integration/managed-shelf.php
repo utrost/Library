@@ -573,6 +573,28 @@ $afterWrite=hash('sha256',$node->getContent());
 $sync->process($uid,$layoutId);$sync->process($uid,$layoutId);
 $writeCount=$db->executeQuery('SELECT writes FROM *PREFIX*library_shelf_sync WHERE user_id=? AND item_id=?',[$uid,$layoutId])->fetchOne();
 check((int)$writeCount===1 && hash('sha256',$node->getContent())===$afterWrite && $metadata->extract($node)['publisher']==='Resumed publishing','restart after file replacement recognises the receipt without rewriting');
+$items->updateItem($uid,$layoutId,['publisher'=>'First installed revision']);
+$plan=$documents->inspect($uid,$layoutId,['publisher'],managed:true);
+$run=bin2hex(random_bytes(16));
+$evidence=json_decode($db->executeQuery('SELECT evidence FROM *PREFIX*library_shelf_sync WHERE item_id=?',[$layoutId])->fetchOne(),true,64,JSON_THROW_ON_ERROR);
+$evidence['intent']=['fields'=>['publisher'=>['value'=>['First installed revision']]],'plan'=>$plan,'run'=>$run];
+$db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET evidence=? WHERE item_id=?',[json_encode($evidence,JSON_THROW_ON_ERROR),$layoutId]);
+$documents->execute($uid,$run,$layoutId,$plan,false);
+$items->updateItem($uid,$layoutId,['publisher'=>'Later catalogue edit']);
+$sync->process($uid,$layoutId);
+$recovered=$db->executeQuery('SELECT writes,evidence FROM *PREFIX*library_shelf_sync WHERE item_id=?',[$layoutId])->fetchAssociative();
+check((int)$recovered['writes']===3 && !isset(json_decode($recovered['evidence'],true)['intent']) && $metadata->extract($node)['publisher']==='Later catalogue edit',
+    'restart verifies the installed revision before publishing a later catalogue edit');
+$db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET evidence=? WHERE item_id=?',[json_encode($evidence,JSON_THROW_ON_ERROR),$layoutId]);
+$known=$node->getContent();
+$unexpected=epub('External replacement','Third party');
+$node->putContent($unexpected);
+$sync->process($uid,$layoutId);
+$held=json_decode($db->executeQuery('SELECT evidence FROM *PREFIX*library_shelf_sync WHERE item_id=?',[$layoutId])->fetchOne(),true,64,JSON_THROW_ON_ERROR);
+check(($held['error'] ?? null)==='recovery_required' && $held['intent']['run']===$run && $node->getContent()===$unexpected,
+    'an unexpected replacement remains untouched and retains its recovery receipt');
+$node->putContent($known);
+$db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET evidence=? WHERE item_id=?',[$recovered['evidence'],$layoutId]);
 $folder->move($home->getPath().'/Offline');
 $sync->process($uid,$layoutId);
 $offline=$sync->status($uid,$root,'attention',$layoutId-1)['books'][0] ?? [];
@@ -588,7 +610,7 @@ $restarted=$sync->status($uid,$root,'retry',$layoutId-1)['books'][0] ?? [];
 check((int)$restarted['due_at']<=time()+70 && !$restarted['retryExhausted'],'explicit retry starts a fresh retry budget');
 $home->get('Offline')->move($home->getPath().'/Books');
 $sync->process($uid,$layoutId);
-check($items->findItem($uid,$layoutId)['publisher']==='Resumed publishing' && hash('sha256',$home->get('Books/custom-layout.epub')->getContent())===$afterWrite,'returning shelf resumes without recreating the source');
+check($items->findItem($uid,$layoutId)['publisher']==='Later catalogue edit' && $home->get('Books/custom-layout.epub')->getContent()===$known,'returning shelf resumes without recreating the source');
 
 $inner=$home->get('Books')->newFolder('Nested');
 $nestedRoot=$roots->saveRoot($uid,'/Books/Nested')['id'];

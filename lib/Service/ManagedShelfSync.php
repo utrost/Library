@@ -323,8 +323,13 @@ final class ManagedShelfSync {
                 $this->completeWrite($uid,$id,$row,$e);
             } catch (\DomainException $error) {
                 if (!in_array($error->getMessage(),['source_changed','metadata_changed','content_changed','review_changed'],true)) throw $error;
-                unset($e['intent']);
-                $this->checkpoint($uid,$id,$row,$e);
+                if ($this->documents->hasWritten($uid,$intent['run'],$id,$intent['plan'])) {
+                    $this->documents->verifyInstalled($uid,$intent['run'],$id,$intent['plan']);
+                    $this->acknowledgeWrite($uid,$id,$row,$e);
+                } else {
+                    unset($e['intent']);
+                    $this->checkpoint($uid,$id,$row,$e);
+                }
             }
             $node=$this->source($uid,$p,$row);
             $revision=$this->metadata->metadataInputFingerprint($node,$root);
@@ -608,6 +613,11 @@ final class ManagedShelfSync {
     private function completeWrite(string $uid,int $id,array $row,array &$e): void {
         $intent=$e['intent'];
         $this->documents->execute($uid,$intent['run'],$id,$intent['plan'],false);
+        $this->acknowledgeWrite($uid,$id,$row,$e);
+    }
+
+    private function acknowledgeWrite(string $uid,int $id,array $row,array &$e): void {
+        $intent=$e['intent'];
         // Earlier releases checkpointed one field and may already have installed its destination.
         $fields = $intent['fields'] ?? [$intent['field']=>$intent];
         foreach ($fields as $field => $entry) {

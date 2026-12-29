@@ -449,6 +449,26 @@ final class FileSyncDocuments {
         return $job ? ['receipt'=>$key,'state'=>$job['status'],'expires'=>(int)$job['expires_at']] : [];
     }
 
+    /** Reopen every destination of an interrupted managed write without staging or installing data. */
+    public function verifyInstalled(string $uid,string $run,int $id,array $plan): void {
+        [$item,$files]=$this->layout($uid,$id,managed:true);
+        if ((int)$item['fileId']!==$plan['primaryId'] || array_keys($files)!==array_keys($plan['destinations'])) throw new \DomainException('recovery_required');
+        foreach ($plan['destinations'] as $format=>$part) {
+            if ($files[$format]->getId()!==$part['fileId']) throw new \DomainException('recovery_required');
+            $target=$part['hash'];
+            if ($part['review']['before']!==$part['review']['after']) {
+                $receipt=$this->writer->syncReceipt($uid,$this->receipt($run,$id,$format));
+                if (($receipt['status'] ?? null)!=='applied') throw new \DomainException('recovery_required');
+                $target=$receipt['data']['targetHash'];
+            }
+            try { $this->verifyHash($uid,$part,$format,$target); }
+            catch (\DomainException $error) {
+                if ($error->getMessage()==='source_changed') throw new \DomainException('recovery_required',0,$error);
+                throw $error;
+            }
+        }
+    }
+
     public function hasWritten(string $uid,string $run,int $item,array $data): bool {
         foreach (array_keys($data['destinations']??[]) as $format) {
             $job=$this->writer->syncReceipt($uid,$this->receipt($run,$item,$format));
