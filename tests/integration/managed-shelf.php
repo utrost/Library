@@ -9,6 +9,15 @@ require '/var/www/html/lib/base.php';
 if (getenv('LIBRARY_DISPOSABLE_FIXTURE')!=='1') throw new RuntimeException('Disposable instance required');
 set_exception_handler(static function(Throwable $e){fwrite(STDERR,$e."\n");exit(1);});
 function check(bool $ok,string $label): void { if (!$ok) throw new RuntimeException($label); echo "PASS $label\n"; }
+if (($argv[1] ?? '')==='hold-staging') {
+    $source=Server::get(\OCP\ITempManager::class)->getTemporaryFile('.reservation');
+    try {
+        $release=Server::get(\OCA\Library\Service\SyncStaging::class)->reserve($source,1024,true);
+        echo "reserved\n"; flush();
+        stream_set_timeout(STDIN,20); fgets(STDIN);
+    } finally { if (isset($release)) $release(); if (is_file($source)) unlink($source); }
+    exit;
+}
 function epub(string $title,string $pub='',string $extra='',int $padding=0): string {
     $opf='<package version="2.0" xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>'.$title.'</dc:title><dc:language>en</dc:language>'.($pub===''?'':'<dc:publisher>'.$pub.'</dc:publisher>').'<dc:subject>One</dc:subject><meta name="fixture:opaque" content="preserve"/>'.$extra.'</metadata><manifest/><spine/></package>';
     $tmp=tempnam(sys_get_temp_dir(),'shelf'); $z=new ZipArchive(); $z->open($tmp,ZipArchive::OVERWRITE);
@@ -277,6 +286,73 @@ if (($argv[1] ?? '') === 'embedded-modes') {
         && $state['lastWrite']['format']==='epub' && $state['checkedAt']>0,'book activity exposes the field and time of the verified embedded write');
     $edit(['publisher'=>'Waiting again']);
     check($activity()['fields']['publisher']==='pending' && $activity()['status']==='pending','a later save shows pending alongside the previous receipt');
+    exit;
+}
+if (($argv[1] ?? '') === 'capacity-recovery') {
+    $runs=Server::get(\OCA\Library\Service\FileSyncRuns::class);
+    $config=Server::get(\OCP\IConfig::class);
+    $holders=[];
+    $temp=Server::get(\OCP\ITempManager::class)->getTemporaryFile('.reservation');
+    $gate=Server::get(\OCA\Library\Service\SyncStaging::class);
+    try {
+        for ($i=0;$i<2;$i++) {
+            $worker=proc_open([PHP_BINARY,__FILE__,'hold-staging'],[0=>['pipe','r'],1=>['pipe','w'],2=>STDERR],$pipes);
+            if (!is_resource($worker)) throw new RuntimeException('worker startup failed');
+            $holders[]=[$worker,$pipes];
+            stream_set_timeout($pipes[1],15);
+            check(fgets($pipes[1])==="reserved\n",'a separate worker reserves its staging lane');
+        }
+        try {
+            $release=$gate->reserve($temp,1024,true); $release();
+            throw new RuntimeException('third staging copy admitted');
+        } catch (\OCP\Lock\LockedException) {
+            check(true,'two concurrent reservations defer a third worker before copying bytes');
+        }
+    } finally {
+        foreach ($holders as [$worker,$pipes]) fwrite($pipes[0],"release\n");
+        foreach ($holders as [$worker,$pipes]) {
+            fclose($pipes[0]); fclose($pipes[1]); proc_close($worker);
+        }
+        if (is_file($temp)) unlink($temp);
+    }
+    $priorBudget=$config->getAppValue('library','file_sync_backup_bytes','');
+    $priorFloor=$config->getAppValue('library','file_sync_min_free_bytes','');
+    $edit(['publisher'=>'Waiting for space']);
+    $prepare=static function() use($uid,$id,$runs): string {
+        $run=$runs->compareEdited($uid,[],[$id]);
+        for ($i=0;$i<6 && $runs->detail($uid,$run,1)['phase']!=='review';$i++) $runs->advance($uid,$run);
+        $detail=$runs->detail($uid,$run,1);
+        $runs->command($uid,$run,'approve',!empty($detail['counts']['conflict']) ? [$id.':epub'] : []);
+        return $run;
+    };
+    $receipts=fn()=>(int)$db->executeQuery('SELECT COUNT(*) FROM *PREFIX*library_writeback_jobs WHERE user_id=?',[$uid])->fetchOne();
+    try {
+        $one=$prepare(); $two=$prepare();
+        $config->setAppValue('library','file_sync_backup_bytes','1');
+        foreach ([$one,$two] as $run) $runs->advance($uid,$run);
+        check($runs->detail($uid,$one,1)['capacityWait'] && $runs->detail($uid,$two,1)['reason']==='backup_budget','insufficient retained bytes park both approved runs');
+        $runs->recoverCapacity();
+        check($runs->detail($uid,$one,1)['paused'] && $receipts()===0 && $read()['publisher']==='Original','an unsuccessful capacity probe performs no replacement or backup');
+        $runs->command($uid,$one,'pause');
+        $config->setAppValue('library','file_sync_backup_bytes','10000000');
+        $runs->recoverCapacity();
+        check(!$runs->detail($uid,$two,1)['paused'] && $runs->detail($uid,$one,1)['paused'] && !$runs->detail($uid,$one,1)['capacityWait'],
+            'available capacity resumes only the automatic wait and preserves an owner pause');
+        $config->setAppValue('library','file_sync_min_free_bytes',(string)(PHP_INT_MAX-100000000));
+        $runs->advance($uid,$two);
+        check($runs->detail($uid,$two,1)['reason']==='insufficient_space','temp or backup volume shortfall also defers the run');
+        $runs->recoverCapacity();
+        check($runs->detail($uid,$two,1)['paused'] && $receipts()===0,'persistent space pressure leaves the file and recovery storage untouched');
+        $config->setAppValue('library','file_sync_min_free_bytes','0');
+        $runs->recoverCapacity();
+        for ($i=0;$i<4 && $runs->detail($uid,$two,1)['phase']!=='complete';$i++) $runs->advance($uid,$two);
+        check($runs->detail($uid,$two,1)['counts']===['applied'=>1] && $receipts()===1 && $read()['publisher']==='Waiting for space',
+            'restored space permits exactly one verified write');
+    } finally {
+        foreach (['file_sync_backup_bytes'=>$priorBudget,'file_sync_min_free_bytes'=>$priorFloor] as $key=>$value) {
+            if ($value==='') $config->deleteAppValue('library',$key); else $config->setAppValue('library',$key,$value);
+        }
+    }
     exit;
 }
 if (($argv[1] ?? '') === 'overlapping-scans') {

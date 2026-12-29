@@ -10,6 +10,8 @@ use OCP\Lock\ILockingProvider;
 final class FileSyncRuns {
     private const RUN='*PREFIX*library_file_sync';
     private const ROW='*PREFIX*library_file_sync_rows';
+    // A previous release stored owner pauses and operational failures as 1. Only a new automatic wait may resume itself.
+    private const CAPACITY_WAIT=2;
     private const SEED_SIZE=100;
     public function __construct(private IDBConnection $db,private NamingRunService $selections,
         private FileSyncDocuments $documents,private BookAccessService $access,private ILockingProvider $locks, private ?WorkerQueue $workQueue = null, private ?ChangeHistoryService $history = null) {}
@@ -396,7 +398,7 @@ final class FileSyncRuns {
         if (isset($first['providerPatch']) || isset($first['editBaseline']) || !empty($first['explicitEdit'])) {
             $catalogue=max($catalogue,array_sum($counts));
         }
-        return ['allowedActions'=>$this->runActions($run, $counts, $first), 'catalogueApplied'=>$catalogue,'pendingIndex'=>$pendingIndex,'filing'=>$linkedJob,'exceptions'=>$exceptions,'freshApproval'=>$this->requiresFreshApproval($first),'providerRun'=>isset($first['providerPatch']),'fields'=>EpubMetadataWriter::editedSyncFields(),'id'=>$id,'phase'=>$run['phase'],'paused'=>(bool)$run['paused'],'reason'=>$run['reason'],'more'=>$more,'rows'=>$view,
+        return ['allowedActions'=>$this->runActions($run, $counts, $first), 'catalogueApplied'=>$catalogue,'pendingIndex'=>$pendingIndex,'filing'=>$linkedJob,'exceptions'=>$exceptions,'freshApproval'=>$this->requiresFreshApproval($first),'providerRun'=>isset($first['providerPatch']),'fields'=>EpubMetadataWriter::editedSyncFields(),'id'=>$id,'phase'=>$run['phase'],'capacityWait'=>(int)$run['paused']===self::CAPACITY_WAIT,'paused'=>(bool)$run['paused'],'reason'=>$run['reason'],'more'=>$more,'rows'=>$view,
             'counts'=>$counts,'backupBytes'=>(int)$space['backup'],'stagingBytes'=>(int)$space['staging']];
     }
 
@@ -407,6 +409,7 @@ final class FileSyncRuns {
         $actions = [];
         if (in_array($phase, ['review', 'previewing'], true)) $actions[] = 'cancel';
         if (in_array($phase, self::ACTIVE_PHASES, true)) $actions[] = $run['paused'] ? 'resume' : 'pause';
+        if ((int)$run['paused']===self::CAPACITY_WAIT) $actions[]='pause';
         if ($phase === 'review') $actions[] = 'approve';
         if ($phase === 'complete' && (!empty($counts['changed']) || !empty($counts['inaccessible'])) && !isset($first['providerPatch']) && !$this->requiresFreshApproval($first)) $actions[] = 'recheck';
         if ($phase === 'complete' && (!empty($counts['recovery_required']) || !empty($counts['failed']))) $actions[] = 'retry';
@@ -422,7 +425,7 @@ final class FileSyncRuns {
                 $this->db->executeStatement('UPDATE '.self::RUN.' SET phase=phase WHERE id=? AND user_id=?', [$id,$uid]);
                 $run=$this->run($uid,$id);$phase=$run['phase'];
                 if ($action==='pause' || $action==='resume') {
-                    if (!in_array($phase, self::ACTIVE_PHASES, true) || (bool)$run['paused'] !== ($action === 'resume')) throw new \DomainException('invalid_transition');
+                    if (!in_array($phase, self::ACTIVE_PHASES, true) || ((int)$run['paused']!==self::CAPACITY_WAIT && (bool)$run['paused'] !== ($action === 'resume'))) throw new \DomainException('invalid_transition');
                     $this->db->executeStatement('UPDATE '.self::RUN.' SET paused=?,reason=? WHERE id=?',[(int)($action==='pause'),'',$id]);
                 } elseif ($action==='cancel' && in_array($phase,['previewing','review'],true)) {
                     $this->db->executeStatement('UPDATE '.self::ROW." SET status='skipped' WHERE run_id=? AND status IN ('queued','ready','conflict','fields_needed')", [$id]);
@@ -568,12 +571,22 @@ final class FileSyncRuns {
                 if ($verified) $data['verifiedFiles']=$verified;
                 $status=$phase==='restoring'?'restored':'applied';
             }
+            unset($data['capacityWait']);
             if ($status!=='unsupported') unset($data['reason']);
-        } catch (\OCP\DB\Exception|\Doctrine\DBAL\Exception|\PDOException $e) { throw $e; }
+        } catch (\OCP\Lock\LockedException|\OCP\DB\Exception|\Doctrine\DBAL\Exception|\PDOException $e) { throw $e; }
         catch (\Throwable $e) {
             $reason=$e instanceof \OCP\Files\NotPermittedException || $e instanceof \OCP\Files\NotFoundException || $e instanceof \OutOfBoundsException ? 'access_changed' : $e->getMessage();
-            if (in_array($reason,['insufficient_space','backup_budget'],true)) {
-                $this->db->executeStatement('UPDATE '.self::RUN.' SET paused=1,reason=? WHERE id=?',[$reason,$id]);return;
+            if ($e instanceof \OCA\Library\Exception\SyncCapacityException) {
+                $this->db->beginTransaction();
+                try {
+                    $pending=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
+                    $pending['capacityWait']=['reason'=>$reason,'bytes'=>$e->bytes,'retain'=>$e->retain];
+                    $this->db->executeStatement('UPDATE '.self::ROW.' SET payload=? WHERE run_id=? AND item_id=?',
+                        [json_encode($pending,JSON_THROW_ON_ERROR),$id,$item]);
+                    $this->db->executeStatement('UPDATE '.self::RUN.' SET paused=?,reason=? WHERE id=?',[self::CAPACITY_WAIT,$reason,$id]);
+                    $this->db->commit();
+                } catch (\Throwable $error) { $this->db->rollBack(); throw $error; }
+                return;
             }
             if ($e instanceof \OCA\Library\WriteBack\ComplexMetadataException) $data['reasonField']=$e->field;
             $data['reason']=preg_match('/^[a-z_]{1,60}$/D',$reason) ? $reason : 'file_unavailable';
@@ -617,6 +630,38 @@ final class FileSyncRuns {
             $this->db->rollBack();
             throw $error;
         }
+    }
+
+    /** Recheck a bounded, rotating page during scheduled queue recovery, without opening book files. */
+    public function recoverCapacity(): int {
+        $config=\OCP\Server::get(\OCP\IConfig::class);
+        $cursor=$config->getAppValue('library','file_sync_capacity_cursor','');
+        $list=fn(string $after)=>$this->db->executeQuery('SELECT id,user_id FROM '.self::RUN.' WHERE paused=? AND id>? ORDER BY id LIMIT 32',
+            [self::CAPACITY_WAIT,$after])->fetchAllAssociative();
+        $waiting=$list($cursor);
+        if (!$waiting && $cursor!=='') $waiting=$list('');
+        $next=count($waiting)===32 ? end($waiting)['id'] : '';
+        if ($next!==$cursor) $config->setAppValue('library','file_sync_capacity_cursor',$next);
+        $released=0;
+        $observations=[];
+        foreach ($waiting as $candidate) {
+            $id=$candidate['id']; $uid=$candidate['user_id'];
+            try {
+                $released+=$this->exclusive($id,function() use($uid,$id,&$observations): int {
+                    $run=$this->run($uid,$id);
+                    if ((int)$run['paused']!==self::CAPACITY_WAIT) return 0;
+                    $state=match($run['phase']) {
+                        'previewing','manual_compare','edit_queued'=>'queued','applying'=>'pending','restoring'=>'restore_pending',default=>null,
+                    };
+                    if ($state===null) return 0;
+                    $raw=$this->db->executeQuery('SELECT payload FROM '.self::ROW.' WHERE run_id=? AND status=? ORDER BY item_id LIMIT 1',[$id,$state])->fetchOne();
+                    $wait=$raw===false ? null : (json_decode($raw,true,64,JSON_THROW_ON_ERROR)['capacityWait'] ?? null);
+                    if ($wait!==null && !$this->documents->capacityAvailable($uid,$wait,$observations)) return 0;
+                    return $this->db->executeStatement("UPDATE ".self::RUN." SET paused=0,reason='' WHERE user_id=? AND id=? AND paused=?",[$uid,$id,self::CAPACITY_WAIT]);
+                });
+            } catch (\OCP\Lock\LockedException) { continue; }
+        }
+        return $released;
     }
 
     /** Give the oldest saved edit and the oldest bulk run a turn before checking the time budget. */
