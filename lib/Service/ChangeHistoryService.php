@@ -59,7 +59,8 @@ final class ChangeHistoryService {
             foreach ($event['after'] ?? [] as $field => $value) {
                 if (array_key_exists($field, $edits)) continue;
                 $edits[$field] = !empty($event['shelfRevision']) && (int)$event['fileId'] === $fileId && (int)($event['shelfEpoch'] ?? -1) === $epoch
-                    ? ['revision'=>$event['shelfRevision'], 'value'=>$value] : null;
+                    ? ['revision'=>$event['shelfRevision'], 'value'=>$value,
+                        'writeRequested'=>in_array($field, $event['shelfWriteFields'] ?? [], true)] : null;
             }
         }
         return $edits;
@@ -72,6 +73,21 @@ final class ChangeHistoryService {
             (user_id,item_id,kind,payload,created_at,expires_at,undone) VALUES (?,?,?,?,?,?,FALSE)',
             [$uid, $itemId, $kind, $json, time(), time()+15552000]);
         return (int)$this->db->lastInsertId('library_change_history');
+    }
+
+    /** Record only the fields explicitly requested for the edit just saved in this transaction. */
+    public function requestShelfWrite(string $uid, int $itemId, array $after, ?string $onlyField=null): void {
+        $id = $after['catalogueEventId'] ?? null;
+        if (!$id) return;
+        $params = [$uid,$itemId,$id];
+        $where = 'user_id=? AND item_id=? AND id=?';
+        $raw = $this->db->executeQuery("SELECT payload FROM *PREFIX*library_change_history WHERE $where", $params)->fetchOne();
+        if ($raw === false) return;
+        $event = json_decode($raw, true, 64, JSON_THROW_ON_ERROR);
+        if (empty($event['shelfRevision']) || $event['revision'] !== $after['metadataRevision']) return;
+        $fields = array_intersect($event['fields'], $onlyField === null ? ShelfFieldMerge::FIELDS : [$onlyField]);
+        $event['shelfWriteFields'] = array_values(array_unique(array_merge($event['shelfWriteFields'] ?? [], $fields)));
+        $this->db->executeStatement("UPDATE *PREFIX*library_change_history SET payload=? WHERE $where", [json_encode($event, JSON_THROW_ON_ERROR), ...$params]);
     }
 
     /** The caller owns the transaction that just inserted this catalogue event. */

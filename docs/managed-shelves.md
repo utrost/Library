@@ -65,3 +65,5 @@ Batch matching uses the previously recorded content of each missing book. It nee
 ## Detect edits made directly on disk
 
 On an eligible Local external mount, an administrator can enable **Detect changes made directly on disk** in the owned shelf’s sync page and save it. Enable automatic scans for unattended discovery. The shelf owner can also choose **Scan now** to queue a refresh. **Last disk refresh** records a successful Nextcloud Files cache refresh. Metadata reconciliation and any resulting file move run separately in the background. [Scan schedules, command-line configuration and troubleshooting](automatic-scans.md#shelves-edited-directly-on-disk)
+
+On a two-way shelf, saving an edited field to file authorizes that field for both the publication and its writable, book-specific OPF. Library checks the source revisions from the edit. If either source changes before reconciliation, review the current values. **Use catalogue value** applies the displayed catalogue field to both destinations after rechecking them. Shared OPFs and ambiguous embedded metadata still require review.

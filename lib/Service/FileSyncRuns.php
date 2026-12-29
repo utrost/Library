@@ -114,6 +114,7 @@ final class FileSyncRuns {
     /** Called inside the catalogue save transaction, with the owned item locked. */
     public function queueEdit(string $uid, int $item, array $before, array $after, ?string &$runId=null): bool {
         if ($policy=ManagedShelfEvents::policy($this->db,$uid,$item)) {
+            if ($policy['sync_mode']==='two-way') $this->history?->requestShelfWrite($uid,$item,$after,null);
             ManagedShelfEvents::changed($this->db,$uid,$item,$policy);
             return $policy['sync_mode']==='two-way';
         }
@@ -170,6 +171,7 @@ final class FileSyncRuns {
     public function queueOrganisation(string $uid, string $run, int $item, array $before, array $after, ?string $field, ?array $subjectOperation=null): string {
         try {
             if ($policy=ManagedShelfEvents::policy($this->db,$uid,$item)) {
+                if ($policy['sync_mode']==='two-way') $this->history?->requestShelfWrite($uid,$item,$after,$field);
                 ManagedShelfEvents::changed($this->db,$uid,$item,$policy);
                 return $policy['sync_mode']==='two-way' ? 'queued':'catalogue_only';
             }

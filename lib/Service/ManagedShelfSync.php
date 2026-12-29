@@ -95,6 +95,10 @@ final class ManagedShelfSync {
                 $issue=$e['issues'][$field] ?? null;
                 if (!$issue || !hash_equals($issue['token'],$token) || !in_array($choice,['file','catalogue','keep'],true)) throw new \DomainException('decision_changed');
                 $e['decisions'][$field]=[$choice,$token];
+                if ($choice==='catalogue' && $issue['state']==='sidecar_disagrees') {
+                    if (empty($e['revision'])) throw new \DomainException('decision_changed');
+                    $e['decisions'][$field][]=$e['revision'];
+                }
             }
             $this->db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET evidence=?,due_at=0,status='pending',filing_state=CASE WHEN filing_state='attention' THEN 'pending' ELSE filing_state END,generation=generation+1 WHERE user_id=? AND item_id=?",[json_encode($e,JSON_THROW_ON_ERROR),$uid,$id]);
         });
@@ -333,9 +337,20 @@ final class ManagedShelfSync {
                     }
                 }
             }
+            if ($divergent) {
+                $requested = $choice === 'catalogue' && ($e['decisions'][$field][2] ?? null) === $revision;
+                if ($choice === null && $p['sync_mode'] === 'two-way') {
+                    $editOrder ??= \OCP\Server::get(ChangeHistoryService::class)->shelfEdits($uid, $id, (int)$node->getId(), (int)$row['epoch']);
+                    $edit = $editOrder[$field] ?? null;
+                    $requested = !empty($edit['writeRequested']) && $edit['revision'] === $revision
+                        && ShelfFieldMerge::sameValues($field, ShelfFieldMerge::values($field,$edit['value']), $c);
+                }
+                if ($requested && $p['sync_mode'] === 'two-way') $action='write';
+                elseif ($choice === 'keep') $action='keep';
+                elseif ($action !== 'keep') $action='sidecar_disagrees';
+            }
             if ($choice===null && isset($localOnly[$field]) && ShelfFieldMerge::sameValues($field,$localOnly[$field],$c)
-                && (in_array($action,['write','initial'],true) || ($action==='import' && $c===[]))) $action='keep';
-            if ($divergent && $action!=='keep') $action='sidecar_disagrees';
+                && (in_array($action,['write','initial','sidecar_disagrees'],true) || ($action==='import' && $c===[]))) $action='keep';
             if ((isset($meta['_ambiguous'][$field]) || isset($other['_ambiguous'][$field])) && $action!=='keep') $action=$pdf && !isset($other['_ambiguous'][$field]) ? 'pdf_sources_disagree' : 'source_values_disagree';
             if ($action==='import' && $f===[] && $field==='title') $action='required_title';
             if ($action==='write' && $field==='authors' && $c!==array_column($item['canonicalAuthors'] ?? [],'name')) $action='credit_identity_changed';
@@ -351,7 +366,7 @@ final class ManagedShelfSync {
                     'language'=>implode('; ',$f),
                     default=>$f[0] ?? '',
                 };
-            } elseif ($action==='write') $writes[$field]=$pair;
+            } elseif ($action==='write') $writes[$field]=$divergent ? $pair+['embedded'=>$variants['embedded']] : $pair;
             else {
                 $e['base'][$field] ??= $pair;
                 $issues[$field]=$pair+['token'=>$token];
@@ -414,7 +429,8 @@ final class ManagedShelfSync {
                         }
                         if ($expected === $node || $after) $fileValue=$after;
                     }
-                    if (($before!==[] && !ShelfFieldMerge::sameValues($field,$before,$pair['file'])) || !ShelfFieldMerge::sameValues($field,$after,$expectedAfter)) throw new \DomainException('unrepresentable_field');
+                    $observedBefore=$expected === $node ? ($pair['embedded'] ?? $pair['file']) : $pair['file'];
+                    if ((($before!==[] || isset($pair['embedded'])) && !ShelfFieldMerge::sameValues($field,$before,$observedBefore)) || !ShelfFieldMerge::sameValues($field,$after,$expectedAfter)) throw new \DomainException('unrepresentable_field');
                 }
                 $this->checkRevision($uid,$p,$row,$revision);
                 $run=substr(hash('sha256',json_encode([$uid,$id,$p['sync_epoch'],$field,$revision,$pair],JSON_THROW_ON_ERROR)),0,32);
