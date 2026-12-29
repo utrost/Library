@@ -30,9 +30,9 @@ foreach (['epub'=>'mixed-epub-0002.epub','pdf'=>'mixed-pdf-0001.pdf','cbz'=>'mix
     $original[$ext] = file_get_contents('/tmp/library-subject-books/'.$source);
     $sub->newFile('book.'.$ext,$original[$ext]);
     if ($ext === 'epub') continue;
-    $raw = file_get_contents('/tmp/library-subject-books/mixed-opf-0004.opf');
-    $opf = str_replace('</metadata>', '<dc:subject>Source only</dc:subject><dc:subject>Fiction</dc:subject></metadata>', $raw);
-    $sub->newFile('book.opf',$opf);
+    $sub->newFile('book.opf', '<package xmlns="http://www.idpf.org/2007/opf" version="3.0">'
+        .'<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Legacy subject fixture</dc:title>'
+        .'<dc:subject>Source only</dc:subject><dc:subject>Fiction</dc:subject></metadata></package>');
 }
 $root = Server::get(RootService::class)->saveRoot($uid,'/'.$folder->getName());
 // Exercise an existing shelf created before embedded destinations became the default.
