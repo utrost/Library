@@ -226,8 +226,8 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
         </dl>
         <?php $waiting=array_filter(array_column($_['counts'],'oldest'));
             $progress=array_filter(array_column($_['counts'],'latest_progress')); ?>
-        <?php if ($waiting): ?><p><?php p($l->t('Oldest waiting book')); ?> · <?php p($l->l('datetime',(int)min($waiting),'medium')); ?></p><?php endif; ?>
-        <?php if ($progress): ?><p><?php p($l->t('Last worker activity')); ?> · <?php p($l->l('datetime',(int)max($progress),'medium')); ?></p><?php endif; ?>
+        <?php if ($waiting): ?><p><?php p($l->t('Oldest waiting book')); ?> · <?php p($l->l('datetime',(int)min($waiting))); ?></p><?php endif; ?>
+        <?php if ($progress): ?><p><?php p($l->t('Last worker activity')); ?> · <?php p($l->l('datetime',(int)max($progress))); ?></p><?php endif; ?>
         <?php if (!empty($_['attentionCounts']['mount'])): ?>
             <div role="status" id="library-shelf-mount-access">
                 <strong><?php p($l->t('Restore write access to this mount.')); ?></strong>
