@@ -195,6 +195,39 @@ $read=fn()=>$metadata->extract($folder->get('book.epub'));
 $row=fn()=>$sync->status($uid,$root,'all')['books'][0];
 $process=fn()=>$sync->process($uid,$id);
 $edit=fn($v)=>$items->updateItem($uid,$id,$v,$item()['metadataRevision']);
+if (($argv[1] ?? '') === 'automatic-relink') {
+    $targetFolder=$home->newFolder('New location');
+    $dest=$roots->saveRoot($uid,'/New location')['id'];
+    $sync->configure($uid,$root,'export','keep');
+    $sync->configure($uid,$dest,'export','keep');
+    $sync->discover($uid,$root);$process();
+    $bytes=$file->getContent();
+    $edit(['publisher'=>'Waiting for the move']);
+    $file->delete();
+    $target=$targetFolder->newFile('moved.epub',$bytes);
+    $duplicate=$targetFolder->newFile('another.epub',$bytes);
+    $scan();$scanner->scan($uid,$dest);
+    check($item()['scanStatus']==='missing','separate shelf scans leave a missing identity available for all-shelf discovery');
+    $complete=$scanner->scan($uid);
+    check(!$complete['errors'] && $item()['scanStatus']==='missing','two identical replacements remain unresolved');
+    $duplicate->delete();
+    $scanner->scan($uid);
+    // The vanished duplicate is itself an unresolved identity until its catalogue record is retired.
+    check($item()['scanStatus']==='missing','a second missing same-size identity prevents automatic relinking');
+    $unneeded=$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE f.user_id=? AND f.cached_path=?',[$uid,'/New location/another.epub'])->fetchOne();
+    Server::get(\OCA\Library\Service\ItemDeletionService::class)->deleteItem($uid,(int)$unneeded,'missing',true,true);
+    $badDir=$home->newFolder('Temporarily offline');
+    $roots->saveRoot($uid,'/Temporarily offline');
+    $badDir->delete();
+    $partial=$scanner->scan($uid);
+    check((bool)$partial['errors'] && $item()['scanStatus']==='missing','an incomplete inventory cannot choose a replacement');
+    $home->newFolder('Temporarily offline');
+    $complete=$scanner->scan($uid);
+    check(!$complete['errors'] && $item()['fileId']===$target->getId() && $item()['publisher']==='Waiting for the move','complete discovery reconnects a unique unused replacement and preserves the catalogue correction');
+    $process();
+    check($metadata->extract($target)['publisher']==='Waiting for the move','the pending field is published once under the destination direction');
+    exit;
+}
 if (($argv[1] ?? '') === 'directions') {
     $evidence=fn()=>json_decode($db->executeQuery('SELECT evidence FROM *PREFIX*library_shelf_sync WHERE user_id=? AND item_id=?',[$uid,$id])->fetchOne() ?: '{}',true);
     $items->updateItem($uid,$id,['publisher'=>'Historical correction']);

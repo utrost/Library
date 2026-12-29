@@ -92,6 +92,79 @@ final class ShelfRelink {
         return null;
     }
 
+    /** Run only after an error-free full inventory across this owner's enabled shelves. */
+    public function afterDiscovery(string $uid,string $rootsHash,array $refreshedRoots): int {
+        $cursor=(int)$this->config->getUserValue($uid,'library','auto_relink_cursor','0');
+        $rows=$this->db->executeQuery("SELECT i.id,f.root_id FROM *PREFIX*library_files f
+            JOIN *PREFIX*library_items i ON i.library_file_id=f.id AND i.user_id=f.user_id
+            JOIN *PREFIX*library_shelf_sync s ON s.item_id=i.id AND s.root_id=f.root_id
+            JOIN *PREFIX*library_roots r ON r.id=f.root_id AND r.enabled=TRUE AND r.sync_epoch=s.epoch
+            WHERE f.user_id=? AND f.scan_status='missing' AND i.id>? AND s.evidence IS NOT NULL
+            ORDER BY i.id LIMIT 32",[$uid,$cursor])->fetchAllAssociative();
+        if (!$rows && !$cursor) return 0;
+        if ($rootsHash!==ScheduledScanService::rootsDigest($this->db,$uid)) return 0;
+        $home=$this->files->getUserFolder($uid);
+        foreach ($this->roots->listEnabledRoots($uid) as $shelf) {
+            try { $folder=$shelf['path']==='/' ? $home : $home->get(ltrim($shelf['path'],'/')); }
+            catch (\OCP\Files\NotFoundException|\OCP\Files\NotPermittedException|\OCP\Files\StorageNotAvailableException) { return 0; }
+            if (!$folder->isReadable() || !$folder->getStorage()->is_dir($folder->getInternalPath())) return 0;
+            if ($folder->getMountPoint()->getMountType()==='external' && !in_array((int)$shelf['id'],$refreshedRoots,true)) return 0;
+        }
+        $count=0;
+        foreach ($rows as $row) {
+            $id=(int)$row['id'];$root=(int)$row['root_id'];
+            try {
+                $match=$this->automaticMatch($uid,$root,$id);
+                if (!$match) continue;
+                [$path,$hash]=$match;
+                [,,$candidate,,$token]=$this->inspect($uid,$root,$id,$path,$hash,true);
+                if (!$candidate) continue;
+                $this->requireUnused($uid,$candidate);
+                $this->apply($uid,$root,$id,$path,$token,$hash,$rootsHash);
+                ++$count;
+            } catch (\DomainException|\OutOfBoundsException|\LengthException|\OCP\Files\NotFoundException|\OCP\Files\NotPermittedException|\OCP\Files\StorageNotAvailableException|\OCP\Lock\LockedException) {
+                // A manual choice, a later complete scan, or a fresh storage observation can resolve it.
+            }
+        }
+        $this->config->setUserValue($uid,'library','auto_relink_cursor',count($rows)===32 ? (string)end($rows)['id'] : '0');
+        return $count;
+    }
+
+    /** Unknown or non-indexed observations can never establish uniqueness. */
+    private function automaticMatch(string $uid,int $root,int $id): ?array {
+        $original=$this->db->executeQuery("SELECT f.size,f.extension,f.etag,f.local_revision,s.evidence
+            FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id
+            JOIN *PREFIX*library_shelf_sync s ON s.item_id=i.id AND s.root_id=f.root_id
+            WHERE f.user_id=? AND f.root_id=? AND i.id=? AND f.scan_status='missing'",[$uid,$root,$id])->fetchAssociative();
+        if (!$original) return null;
+        $e=json_decode($original['evidence'] ?: '{}',true);
+        if (empty($e['contentSha256']) || ($e['digestEtag'] ?? null)!==$original['etag']
+            || ($e['digestLocalRevision'] ?? null)!==$original['local_revision']) return null;
+        $rows=$this->db->executeQuery("SELECT f.scan_status,f.cached_path FROM *PREFIX*library_files f
+            WHERE f.user_id=? AND f.size=? AND f.extension=? ORDER BY f.id LIMIT 3",[$uid,$original['size'],$original['extension']])->fetchAllAssociative();
+        if (count($rows)!==2) return null;
+        foreach ($rows as $candidate) if ($candidate['scan_status']==='indexed') return [$candidate['cached_path'],$e['contentSha256']];
+        return null;
+    }
+
+    private function assertUnsharedPaths(string $uid,array $item,File $target): void {
+        $home=$this->files->getUserFolder($uid);
+        $ids=[(int)$item['fileId'],$target->getId()];
+        $parent=dirname($item['cachedPath']);
+        if ($home->nodeExists(ltrim($item['cachedPath'],'/'))) throw new \DomainException('original_available');
+        foreach ([$home->get(ltrim($parent,'/')),$target->getParent()] as $folder) {
+            while ($folder->getPath()!==$home->getPath()) {
+                if (!str_starts_with($folder->getPath(),$home->getPath().'/') || !$folder->isReadable()
+                    || !$folder->getStorage()->isReadable($folder->getInternalPath()) || $folder->getMountPoint()->getMountType()==='shared') throw new \DomainException('ineligible_source');
+                $ids[]=$folder->getId();
+                $folder=$folder->getParent();
+            }
+        }
+        $ids=array_values(array_unique($ids));
+        $marks=implode(',',array_fill(0,count($ids),'?'));
+        if ($this->db->executeQuery("SELECT 1 FROM *PREFIX*share WHERE file_source IN ($marks) LIMIT 1",$ids)->fetchOne()) throw new \DomainException('shared_shelf');
+    }
+
     public function batch(string $uid,int $root,array $rows,bool $apply): array {
         if (count($rows)>50) throw new \InvalidArgumentException('batch_limit');
         $matches=[]; $applied=0; $skipped=0;
@@ -137,7 +210,7 @@ final class ShelfRelink {
         if ($this->db->executeQuery("SELECT 1 FROM *PREFIX*library_change_history WHERE user_id=? AND item_id=? AND kind<>'scan' LIMIT 1",[$uid,$book['id']])->fetchOne()) throw new \DomainException('candidate_in_use');
     }
 
-    public function apply(string $uid,int $root,int $id,string $path,string $token,?string $expectedDigest=null): void {
+    public function apply(string $uid,int $root,int $id,string $path,string $token,?string $expectedDigest=null,?string $discoveryRoots=null): void {
         $this->validatePath($path);
         // Resolve through the owner's namespace, then inspect the locked candidate before mutating any row.
         $node=$this->files->getUserFolder($uid)->get(ltrim($path,'/'));
@@ -153,13 +226,13 @@ final class ShelfRelink {
                 $this->locks->acquireLock($key,ILockingProvider::LOCK_EXCLUSIVE);
                 $held[]=$key;
             }
-            $this->applyLocked($uid,$root,$id,$path,$token,$expectedDigest,$node,(int)$candidate);
+            $this->applyLocked($uid,$root,$id,$path,$token,$expectedDigest,$node,(int)$candidate,$discoveryRoots);
         } finally {
             foreach (array_reverse($held) as $key) $this->locks->releaseLock($key,ILockingProvider::LOCK_EXCLUSIVE);
         }
     }
 
-    private function applyLocked(string $uid,int $root,int $id,string $path,string $token,?string $expectedDigest,File $node,int $candidate): void {
+    private function applyLocked(string $uid,int $root,int $id,string $path,string $token,?string $expectedDigest,File $node,int $candidate,?string $discoveryRoots): void {
         $node->lock(ILockingProvider::LOCK_SHARED);
         try {
             $this->db->beginTransaction();
@@ -167,8 +240,11 @@ final class ShelfRelink {
                 RootLifetimeGuard::lockFirst($this->db,$uid);
                 RootLifetimeGuard::lock($this->db,$uid,$root);
                 ItemWriteLock::lock($this->db,$uid,$id);
-                if ($expectedDigest!==null && $this->match($uid,$root,$id)!==[$path,$expectedDigest]) throw new \DomainException('candidate_changed');
+                if ($discoveryRoots!==null) {
+                    if ($discoveryRoots!==ScheduledScanService::rootsDigest($this->db,$uid) || $this->automaticMatch($uid,$root,$id)!==[$path,$expectedDigest]) throw new \DomainException('candidate_changed');
+                } elseif ($expectedDigest!==null && $this->match($uid,$root,$id)!==[$path,$expectedDigest]) throw new \DomainException('candidate_changed');
                 [$target,$item,$other,$dest,$current,$baseline,$digest]=$this->inspect($uid,$root,$id,$path,$expectedDigest);
+                if ($discoveryRoots!==null) $this->assertUnsharedPaths($uid,$item,$target);
                 if (!hash_equals($current,$token) || $target->getId()!==$node->getId() || (int)($other['id'] ?? 0)!==$candidate) throw new \DomainException('decision_changed');
                 RootLifetimeGuard::lock($this->db,$uid,(int)$dest['id']);
                 if ($other) {
@@ -182,19 +258,25 @@ final class ShelfRelink {
                 $this->db->executeStatement('UPDATE *PREFIX*library_list_entries SET file_id=? WHERE item_id=? AND file_id=?',[$target->getId(),$id,$item['fileId']]);
                 $p=ManagedShelfEvents::policy($this->db,$uid,$id,true);
                 if (!$p) throw new \DomainException('shelf_changed');
-                if ($root !== (int)$dest['id'] && $p['filing_rule']) {
-                    ManagedShelfEvents::arrived($this->db,$uid,(int)$dest['id'],(int)$item['libraryFileId']);
-                } else {
-                    ManagedShelfEvents::changed($this->db,$uid,$id,$p);
-                    $next = ['custom'=>true,'path'=>$path];
-                    // Only identical publication bytes on the same policy with a matching metadata source can carry an embedded baseline.
-                    if ($root === (int)$dest['id'] && !empty($baseline['embeddedBaseline']) && ($baseline['contentSha256'] ?? null) === $digest
-                        && (ShelfDirection::embedded($p['sync_mode']) || \OCP\Server::get(\OCA\Library\Metadata\PublicationMetadataService::class)->findOpfSidecar($target) === null)) {
-                        $next['base'] = $baseline['base'] ?? [];
-                    }
-                    $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET evidence=?,last_ok=0 WHERE user_id=? AND item_id=?',
-                        [json_encode($next,JSON_THROW_ON_ERROR),$uid,$id]);
+                $changedShelf=$root!==(int)$dest['id'];
+                $applyConvention=$changedShelf && $p['filing_rule'];
+                $carry=!empty($baseline['embeddedBaseline']) && ($baseline['contentSha256'] ?? null)===$digest
+                    && (ShelfDirection::embedded($p['sync_mode']) || (!$changedShelf &&
+                        \OCP\Server::get(\OCA\Library\Metadata\PublicationMetadataService::class)->findOpfSidecar($target)===null));
+                $overrides=[];
+                if ($changedShelf && $carry) {
+                    $raw=$this->db->executeQuery('SELECT local_only FROM *PREFIX*library_shelf_sync WHERE user_id=? AND item_id=?',[$uid,$id])->fetchOne();
+                    $overrides=json_decode($raw ?: '{}',true);
+                    unset($overrides['savedPath']);
                 }
+                if ($applyConvention) ManagedShelfEvents::arrived($this->db,$uid,(int)$dest['id'],(int)$item['libraryFileId']);
+                else ManagedShelfEvents::changed($this->db,$uid,$id,$p);
+                $next=$applyConvention ? [] : ['custom'=>true,'path'=>$path];
+                if ($carry) $next['base']=$baseline['base'] ?? [];
+                $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET evidence=?,last_ok=0 WHERE user_id=? AND item_id=?',
+                    [$next ? json_encode($next,JSON_THROW_ON_ERROR) : null,$uid,$id]);
+                if ($overrides) $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET local_only=? WHERE user_id=? AND item_id=?',
+                    [json_encode($overrides,JSON_THROW_ON_ERROR),$uid,$id]);
                 $this->db->commit();
             } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
             ShelfCountSnapshot::invalidate($this->config,$uid);
