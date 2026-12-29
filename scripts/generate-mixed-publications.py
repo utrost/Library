@@ -125,7 +125,7 @@ def generate(destination: Path, count: int, *, language_review: bool = False, se
             data = metadata(index, fmt)
             if search_title and fmt == "epub" and local_index == 0:
                 data["title"] = search_title
-            if language_review and fmt == "epub" and local_index == 0:
+            if language_review and fmt == "cbz" and local_index == 0:
                 data["language"] = "3ng"  # Deliberately unresolved; exercise the real review form.
             path = destination / f"mixed-{fmt}-{index:04d}.{fmt}"
             if fmt == "pdf":
@@ -141,7 +141,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
     parser.add_argument("count", type=int, nargs="?", default=1000)
-    parser.add_argument("--language-review", action="store_true", help="Include one unresolved EPUB language for browser review tests")
+    parser.add_argument("--language-review", action="store_true", help="Include one unresolved ComicInfo language for browser review tests")
     parser.add_argument("--search-title", help="Title of the EPUB used by the single-result browser journey")
     args = parser.parse_args()
     counts = generate(args.destination, args.count, language_review=args.language_review, search_title=args.search_title)

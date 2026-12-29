@@ -128,6 +128,9 @@ def test_mixed_fixture_seeds_language_review_and_one_searchable_epub(tmp_path):
         with zipfile.ZipFile(path) as book:
             package = ElementTree.fromstring(book.read("OEBPS/content.opf"))
             titles.append(package.findtext(".//{http://purl.org/dc/elements/1.1/}title"))
-            languages.append(package.findtext(".//{http://purl.org/dc/elements/1.1/}language"))
+            assert package.findtext(".//{http://purl.org/dc/elements/1.1/}language") != "3ng"
+    for path in tmp_path.glob("*.cbz"):
+        with zipfile.ZipFile(path) as book:
+            languages.append(ElementTree.fromstring(book.read("ComicInfo.xml")).findtext("LanguageISO"))
     assert len(languages) == 2 and languages.count("3ng") == 1
     assert titles.count(title) == 1
