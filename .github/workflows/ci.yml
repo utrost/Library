@@ -45,7 +45,7 @@ jobs:
       - name: Install Python and PDF test dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends poppler-utils
+          sudo apt-get install -y --no-install-recommends poppler-utils libimage-exiftool-perl
           python -m pip install --require-hashes -r requirements-ci.txt
 
       - name: Test standalone PDF OCR
@@ -130,7 +130,7 @@ jobs:
         if: matrix.suite == 'mixed'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends poppler-utils
+          sudo apt-get install -y --no-install-recommends poppler-utils libimage-exiftool-perl
           python -m pip install --require-hashes -r requirements-ci.txt
 
       - name: Install frontend dependencies
