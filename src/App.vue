@@ -1117,10 +1117,8 @@ async function confirmEditedSync() {
   if (!showCatalogueActions.value || catalogueRequestState.loading) return
   const ids = selectedItemIds.value.map(Number)
   const selection = ids.length ? { ids } : { filters: { ...catalogueState.activeFilters } }
-  if (await confirmAction(t('library', 'Write previously edited metadata to the supported files in this scope? Library keeps a recovery copy of changed files.'), t('library', 'Sync edited metadata to files'))) {
-    switchBatchAction('')
-    await startEditedSync(requestToken, selection)
-  }
+  switchBatchAction('')
+  await startEditedSync(requestToken, selection)
 }
 watch(() => selectedItemIds.value.join(','), () => {
   selectedBatchAction.value = ''
@@ -2985,7 +2983,7 @@ async function toggleStar(item, event) {
         <NcActionCaption :name="t('library', 'Files')" />
         <NcActionButton @click="startCatalogueAction('sync')">{{ t('library', 'Sync metadata to files') }}</NcActionButton>
         <NcActionButton v-if="selectedItemIds.length || catalogueState.activeFilters?.manuallyEdited === '1'"
-          :disabled="editedSyncBusy" @click="startCatalogueAction('sync-edits')">{{ t('library', 'Sync edited metadata to files…') }}</NcActionButton>
+          :disabled="editedSyncBusy" @click="startCatalogueAction('sync-edits')">{{ t('library', 'Compare edited metadata with book files…') }}</NcActionButton>
         <template v-if="selectedItemIds.length">
           <NcActionSeparator />
           <NcActionButton @click="startCatalogueAction('reset')">{{ t('library', 'Reset metadata…') }}</NcActionButton>

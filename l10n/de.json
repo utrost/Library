@@ -1,5 +1,6 @@
 {
     "translations": {
+        "Compare edited metadata with book files…": "Bearbeitete Metadaten mit Buchdateien vergleichen…",
         "Needs a decision": "Entscheidung erforderlich",
         "Waiting to retry": "Wartet auf erneuten Versuch",
         "Waiting for space for a verified file write. Library will retry automatically.": "Für das geprüfte Schreiben der Datei fehlt Speicherplatz. Library versucht es automatisch erneut.",
@@ -516,9 +517,6 @@
         "Review edited metadata sync": "Synchronisierung bearbeiteter Metadaten prüfen",
         "Selection actions": "Aktionen für die Auswahl",
         "Shelf actions for {shelf}": "Regalaktionen für {shelf}",
-        "Sync edited metadata to files": "Bearbeitete Metadaten in Dateien schreiben",
-        "Sync edited metadata to files…": "Bearbeitete Metadaten in Dateien schreiben…",
-        "Write previously edited metadata to the supported files in this scope? Library keeps a recovery copy of changed files.": "Zuvor bearbeitete Metadaten in die unterstützten Dateien dieser Auswahl schreiben? Library behält eine Sicherungskopie der geänderten Dateien.",
         "_Create list and add %n publication_::_Create list and add %n publications_": [
             "Liste erstellen und %n Publikation hinzufügen",
             "Liste erstellen und %n Publikationen hinzufügen"

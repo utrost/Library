@@ -53,6 +53,11 @@ final class FileSyncRuns {
         return $this->freeze($uid, $selection);
     }
 
+    public function compareEdited(string $uid, array $filters, mixed $ids): string {
+        if ($ids === null && ($filters['manuallyEdited'] ?? '') !== '1') throw new \InvalidArgumentException('choose_edited_books');
+        return $this->freeze($uid,$this->selections->editedSnapshots($uid,$filters,$ids));
+    }
+
     public function syncManualEdits(string $uid, array $filters, mixed $ids): string {
         if ($ids === null && ($filters['manuallyEdited'] ?? '') !== '1') throw new \InvalidArgumentException('choose_edited_books');
         $supported = EpubMetadataWriter::editedSyncFields();
@@ -85,7 +90,7 @@ final class FileSyncRuns {
                 $changed = $this->db->executeStatement('UPDATE '.self::ROW." SET status='queued',payload=? WHERE run_id=? AND item_id=? AND status='fields_needed'",
                     [json_encode($data, JSON_THROW_ON_ERROR), $id, $item]);
                 if (!$changed) throw new \DomainException('invalid_transition');
-                $this->phase($id, 'manual_compare');
+                $this->phase($id, !empty($data['embeddedOnly']) ? 'previewing' : 'manual_compare');
                 $this->db->commit();
             } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
         });
@@ -102,7 +107,7 @@ final class FileSyncRuns {
             $format = isset($row['destinations']['cbr']) ? 'cbr' : 'cbz';
             $previous = $row['destinations'][$format] ?? null;
             if (!$previous || !isset($row['values']['authors'])) throw new \DomainException('invalid_credit_roles');
-            $review = $this->documents->inspect($uid,$item,$row['fields'],isset($row['source']) ? $row : null,$roles,FileWriteOperation::fromDestination($format,$previous));
+            $review = $this->documents->inspect($uid,$item,$row['fields'],isset($row['source']) ? $row : null,$roles,FileWriteOperation::fromDestination($format,$previous),embeddedOnly:!empty($row['embeddedOnly']));
             if ($review['revision'] !== $row['revision'] || $previous['hash'] !== $review['destinations'][$format]['hash']
                 || $previous['fileId'] !== $review['destinations'][$format]['fileId'] || $previous['etag'] !== $review['destinations'][$format]['etag']) throw new \DomainException('source_changed');
             $row = array_replace($row,$review,['creditRoles'=>$roles]);
@@ -236,13 +241,13 @@ final class FileSyncRuns {
 
     public function reviewChanged(string $uid,string $prior): string {
         if ($this->run($uid,$prior)['phase']!=='complete' || $this->requiresFreshApproval($this->firstPayload($prior))
-            || !$this->db->executeQuery("SELECT 1 FROM ".self::ROW." WHERE run_id=? AND status='changed' LIMIT 1", [$prior])->fetchOne()) throw new \DomainException('invalid_transition');
+            || !$this->db->executeQuery("SELECT 1 FROM ".self::ROW." WHERE run_id=? AND status IN ('changed','inaccessible') LIMIT 1", [$prior])->fetchOne()) throw new \DomainException('invalid_transition');
         $selection=(function() use ($prior) {
-            $rows=$this->db->executeQuery("SELECT item_id,payload FROM ".self::ROW." WHERE run_id=? AND status='changed' ORDER BY item_id",[$prior]);
+            $rows=$this->db->executeQuery("SELECT item_id,payload FROM ".self::ROW." WHERE run_id=? AND status IN ('changed','inaccessible') ORDER BY item_id",[$prior]);
             try {
                 while ($row=$rows->fetchAssociative()) {
                     $previous=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
-                    yield (int)$row['item_id']=>['fields'=>$previous['fields'],'operation'=>FileWriteOperation::fromRun($previous)->value,'refreshParents'=>$previous['refreshParents'] ?? false];
+                    yield (int)$row['item_id']=>['fields'=>$previous['fields'],'operation'=>FileWriteOperation::fromRun($previous)->value,'refreshParents'=>$previous['refreshParents'] ?? false,'embeddedOnly'=>!empty($previous['embeddedOnly'])];
                 }
             } finally { $rows->closeCursor(); }
         })();
@@ -257,7 +262,7 @@ final class FileSyncRuns {
             $chunk=[];$seed=0;
             foreach ($selection as $item=>$chosen) {
                 $chunk[]=is_array($chosen) && array_key_exists('operation',$chosen)
-                    ? [$item,$chosen['fields'],$chosen['operation'],$chosen['refreshParents'] ?? false] : [$item,$chosen,$operation->value,$refreshParents];
+                    ? [$item,$chosen['fields'],$chosen['operation'],$chosen['refreshParents'] ?? false,$chosen['embeddedOnly'] ?? false,$chosen['snapshotRevision'] ?? null] : [$item,$chosen,$operation->value,$refreshParents];
                 if (count($chunk)===self::SEED_SIZE) { $this->insert($id,--$seed,'seed',$chunk);$chunk=[]; }
             }
             if ($chunk) $this->insert($id,--$seed,'seed',$chunk);
@@ -346,7 +351,7 @@ final class FileSyncRuns {
         $filingException=in_array($linkedJob['status'] ?? '', ['blocked','attention','collision','cleanup'],true);
         $params=[$id];$where='run_id=? AND item_id>0';
         if ($focusItem > 0) { $where .= ' AND item_id=?'; $params[] = $focusItem; }
-        if ($status==='attention' && !$filingException) $where.=" AND status IN ('failed','changed','unsupported','conflict','fields_needed','recovery_required','restore_failed')";
+        if ($status==='attention' && !$filingException) $where.=" AND status IN ('failed','changed','inaccessible','unsupported','conflict','fields_needed','recovery_required','restore_failed')";
         elseif ($status!=='' && $status!=='attention') { $where.=' AND status=?';$params[]=$status; }
         $rows=$this->db->executeQuery('SELECT item_id,status,payload FROM '.self::ROW.' WHERE '.$where.' ORDER BY item_id LIMIT 21 OFFSET '.(20*(max(1,min(10000000,$page))-1)),$params)->fetchAllAssociative();
         $more=count($rows)>20;$view=[];
@@ -367,6 +372,7 @@ final class FileSyncRuns {
                 if (in_array(true, array_column($parts, 'needsRoles'), true)) $actions[] = 'chooseCredits';
             }
             $view[]=['allowedActions'=>$actions,'item'=>$item,'name'=>$visible ? ($d['name']??$visible['title']) : '', 'status'=>$row['status'],
+                'unsupportedFields'=>$visible ? ($d['unsupportedFields'] ?? []) : [],
                 'values'=>$visible ? ($d['values']??[]) : [],'destinations'=>$parts,'reason'=>$d['reason']??'','reasonField'=>$d['reasonField']??'','reasonText'=>$this->archiveReason($d['reason']??'')];
         }
         $space=$this->db->executeQuery('SELECT SUM(backup_bytes) AS backup,MAX(stage_bytes) AS staging FROM '.self::ROW.' WHERE run_id=?',[$id])->fetchAssociative();
@@ -399,7 +405,7 @@ final class FileSyncRuns {
         if (in_array($phase, ['review', 'previewing'], true)) $actions[] = 'cancel';
         if (in_array($phase, self::ACTIVE_PHASES, true)) $actions[] = $run['paused'] ? 'resume' : 'pause';
         if ($phase === 'review') $actions[] = 'approve';
-        if ($phase === 'complete' && !empty($counts['changed']) && !isset($first['providerPatch']) && !$this->requiresFreshApproval($first)) $actions[] = 'recheck';
+        if ($phase === 'complete' && (!empty($counts['changed']) || !empty($counts['inaccessible'])) && !isset($first['providerPatch']) && !$this->requiresFreshApproval($first)) $actions[] = 'recheck';
         if ($phase === 'complete' && (!empty($counts['recovery_required']) || !empty($counts['failed']))) $actions[] = 'retry';
         if (in_array($phase, ['complete', 'restored'], true) && (!empty($counts['applied']) || !empty($counts['recovery_required']) || !empty($counts['restore_failed']))) $actions[] = 'restore';
         return $actions;
@@ -510,7 +516,7 @@ final class FileSyncRuns {
                         foreach (json_decode($seed['payload'],true,64,JSON_THROW_ON_ERROR) as $seedRow) {
                             [$item,$fields] = $seedRow;
                             $initial = match ($fields) { null => 'fields_needed', [] => 'unsupported', default => 'queued' };
-                            $this->insert($id,$item,$initial,['refreshParents'=>$seedRow[3] ?? false,'operation'=>FileWriteOperation::fromSeed($seedRow)->value,'fields'=>$fields, 'reason'=>$fields === [] ? 'no_writable_edits' : '']);
+                            $this->insert($id,$item,$initial,['refreshParents'=>$seedRow[3] ?? false,'embeddedOnly'=>$seedRow[4] ?? false,'snapshotRevision'=>$seedRow[5] ?? null,'operation'=>FileWriteOperation::fromSeed($seedRow)->value,'fields'=>$fields, 'reason'=>$fields === [] ? 'no_writable_edits' : '']);
                         }
                         $this->db->executeStatement('DELETE FROM '.self::ROW.' WHERE run_id=? AND item_id=?',[$id,$seed['item_id']]);
                         $this->db->commit();
@@ -518,8 +524,10 @@ final class FileSyncRuns {
                     return;
                 }
             }
+            $finishedPreview = $phase === 'previewing' && !empty($this->firstPayload($id)['embeddedOnly'])
+                && !$this->db->executeQuery('SELECT 1 FROM '.self::ROW." WHERE run_id=? AND status IN ('ready','conflict','fields_needed') LIMIT 1",[$id])->fetchOne();
             $next = match ($phase) {
-                'previewing' => 'review',
+                'previewing' => $finishedPreview ? 'complete' : 'review',
                 'manual_compare' => 'applying',
                 'applying' => $this->db->executeQuery('SELECT 1 FROM '.self::ROW." WHERE run_id=? AND status IN ('conflict','fields_needed') LIMIT 1", [$id])->fetchOne() ? 'review' : 'complete',
                 'restoring' => 'restored',
@@ -541,7 +549,7 @@ final class FileSyncRuns {
         $item=(int)$row['item_id'];$data=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
         try {
             if ($phase==='previewing' || $phase==='manual_compare' || $edit) {
-                $data = array_replace($data, $this->documents->inspect($uid, $item, $data['fields'], $edit ? $data : null,null,FileWriteOperation::fromRun($data),refreshParents:!empty($data['refreshParents'])));
+                $data = array_replace($data, $this->documents->inspect($uid, $item, $data['fields'], $edit ? $data : null,null,FileWriteOperation::fromRun($data),refreshParents:!empty($data['refreshParents']),embeddedOnly:!empty($data['embeddedOnly']),expectedRevision:$data['snapshotRevision'] ?? null));
                 $status=$data['status'];
                 if ($phase === 'manual_compare' && $status === 'ready') $status = 'pending';
                 if (!$edit) $this->db->executeStatement('UPDATE '.self::ROW.' SET backup_bytes=?,stage_bytes=? WHERE run_id=? AND item_id=?',[$data['bytes'],$data['stagingBytes'],$id,$item]);
@@ -567,6 +575,8 @@ final class FileSyncRuns {
             if ($e instanceof \OCA\Library\WriteBack\ComplexMetadataException) $data['reasonField']=$e->field;
             $data['reason']=preg_match('/^[a-z_]{1,60}$/D',$reason) ? $reason : 'file_unavailable';
             $status=match(true) {
+                !empty($data['embeddedOnly']) && $reason==='metadata_changed'=>'changed',
+                !empty($data['embeddedOnly']) && in_array($reason,['access_changed','storage_not_supported','read_only','not_found'],true)=>'inaccessible',
                 in_array($phase, ['previewing','manual_compare'], true)=>'unsupported',$phase==='restoring'=>'restore_failed',
                 $this->documents->hasWritten($uid,$id,$item,$data)=>'recovery_required',
                 in_array($reason,['metadata_changed','source_changed','preview_expired','review_changed','access_changed','ambiguous_sidecar','shared_sidecar','storage_not_supported'],true)=>'changed',

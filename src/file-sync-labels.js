@@ -19,6 +19,7 @@ const states = {
   unchanged: () => t('library', 'Already in sync'),
   conflict: () => t('library', 'Needs review'),
   changed: () => t('library', 'Changed since preview'),
+  inaccessible: () => t('library', 'Read-only or unavailable file'),
   unsupported: () => t('library', 'Unsupported or unavailable'),
   failed: () => t('library', 'Failed'),
   skipped: () => t('library', 'Skipped'),

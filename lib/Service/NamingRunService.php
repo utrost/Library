@@ -90,6 +90,30 @@ final class NamingRunService {
         if ($batch) yield from $this->editedClassificationFields($uid, $batch);
     }
 
+    /** Capture the catalogue revision used to select each book's fields, in bounded pages. */
+    public function editedSnapshots(string $uid, array $filters, mixed $ids): iterable {
+        $page = [];
+        foreach ($this->editedSelection($uid,$filters,$ids) as $item => $fields) {
+            $page[$item] = $fields;
+            if (count($page) === ItemService::CURATION_ITEMS_LIMIT) {
+                yield from $this->snapshotPage($uid,$page);
+                $page = [];
+            }
+        }
+        if ($page) yield from $this->snapshotPage($uid,$page);
+    }
+
+    private function snapshotPage(string $uid, array $page): iterable {
+        $items = $this->items->curationItems($uid,array_keys($page));
+        foreach ($page as $id => $fields) {
+            if (!isset($items[$id])) throw new \DomainException('selection_changed');
+            if ($fields !== null && in_array('creators',$fields,true)) $fields[] = 'authors';
+            yield $id => ['fields'=>$fields === null ? null : array_values(array_intersect(EpubMetadataWriter::editedSyncFields(),$fields)),
+                'operation'=>\OCA\Library\WriteBack\FileWriteOperation::UpdateRar->value,'embeddedOnly'=>true,
+                'snapshotRevision'=>$items[$id]['metadataRevision']];
+        }
+    }
+
     /** The protection flag covers the whole list. Only select schemes with a recorded edit to their current value. */
     private function editedClassificationFields(string $uid, array $batch): iterable {
         $params = array_keys($batch);

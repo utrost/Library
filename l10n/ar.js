@@ -1,6 +1,7 @@
 OC.L10N.register(
     "library",
     {
+        "Compare edited metadata with book files…": "مقارنة البيانات الوصفية المعدّلة بملفات الكتب…",
         "Needs a decision": "يتطلب قرارًا",
         "Waiting to retry": "بانتظار إعادة المحاولة",
         "Waiting for space for a verified file write. Library will retry automatically.": "ينتظر التطبيق توفر مساحة لكتابة الملف والتحقق منه. ستُعاد المحاولة تلقائيًا.",
@@ -427,9 +428,6 @@ OC.L10N.register(
         "Review edited metadata sync": "مراجعة مزامنة البيانات الوصفية المعدّلة",
         "Selection actions": "إجراءات التحديد",
         "Shelf actions for {shelf}": "إجراءات رف {shelf}",
-        "Sync edited metadata to files": "مزامنة البيانات الوصفية المعدّلة مع الملفات",
-        "Sync edited metadata to files…": "مزامنة البيانات الوصفية المعدّلة مع الملفات…",
-        "Write previously edited metadata to the supported files in this scope? Library keeps a recovery copy of changed files.": "هل تريد كتابة البيانات الوصفية المعدّلة سابقًا في الملفات المدعومة ضمن هذا النطاق؟ تحتفظ المكتبة بنسخة للاستعادة من الملفات التي تتغير.",
         "_Create list and add %n publication_::_Create list and add %n publications_": [
             "إنشاء قائمة وإضافة %n منشور",
             "إنشاء قائمة وإضافة منشور واحد (%n)",
