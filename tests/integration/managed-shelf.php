@@ -223,6 +223,12 @@ if (($argv[1] ?? '') === 'embedded-modes') {
     check($read()['publisher']==='Another publisher' && $item()['title']==='Later title','a resolution for an earlier source revision expires');
     $sync->setConflictPolicy($uid,$root,'catalogue');$process();
     check($read()['publisher']==='Competing publisher' && $side->getContent()===$sideBytes,'the configured winner resolves the field in the publication and keeps the external OPF untouched');
+    $activity=fn()=>\OCA\Library\Service\ShelfBookActivity::forBook($db,$uid,$item(),ManagedShelfEvents::savePolicy($db,$uid,$id));
+    $state=$activity();
+    check($state['fields']['publisher']==='matching' && $state['lastWrite']['fields']===['publisher'=>true]
+        && $state['lastWrite']['format']==='epub' && $state['checkedAt']>0,'book activity exposes the field and time of the verified embedded write');
+    $edit(['publisher'=>'Waiting again']);
+    check($activity()['fields']['publisher']==='pending' && $activity()['status']==='pending','a later save shows pending alongside the previous receipt');
     exit;
 }
 if (($argv[1] ?? '') === 'automatic-relink') {

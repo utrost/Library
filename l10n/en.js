@@ -3364,7 +3364,13 @@ OC.L10N.register(
         "The assignment changed. Review the current books before trying again.": "The assignment changed. Review the current books before trying again.",
         "The worker is busy. Try again shortly.": "The worker is busy. Try again shortly.",
         "This operation is no longer available. Refresh the history.": "This operation is no longer available. Refresh the history.",
-        "{restored} restored · {failed} to review": "{restored} restored · {failed} to review"
+        "{restored} restored · {failed} to review": "{restored} restored · {failed} to review",
+        "Matched at last comparison": "Matched at last comparison",
+        "Queued for comparison": "Queued for comparison",
+        "Changed in the book": "Changed in the book",
+        "Last comparison": "Last comparison",
+        "Last verified write": "Last verified write",
+        "Metadata fields": "Metadata fields"
     },
     "nplurals=2; plural=(n != 1);"
 );

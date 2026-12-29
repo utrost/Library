@@ -2712,7 +2712,13 @@ OC.L10N.register(
         "This run has already changed. Refresh the preview.": "تغيّرت هذه العملية بالفعل. حدّث المعاينة.",
         "Write to PDF": "الكتابة إلى PDF",
         "Original PDF": "ملف PDF الأصلي",
-        "Reviewed searchable PDF": "ملف PDF قابل للبحث بعد المراجعة"
+        "Reviewed searchable PDF": "ملف PDF قابل للبحث بعد المراجعة",
+        "Matched at last comparison": "متطابق عند آخر مقارنة",
+        "Queued for comparison": "في انتظار المقارنة",
+        "Changed in the book": "تغيّر في ملف الكتاب",
+        "Last comparison": "آخر مقارنة",
+        "Last verified write": "آخر كتابة تم التحقق منها",
+        "Metadata fields": "حقول البيانات الوصفية"
     },
     "nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5);"
 );
