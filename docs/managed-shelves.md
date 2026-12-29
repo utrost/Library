@@ -76,7 +76,7 @@ Batch matching uses the previously recorded content of each missing book. It nee
 
 On an eligible Local external mount, an administrator can enable **Detect changes made directly on disk** in the owned shelf’s sync page and save it. Enable automatic scans for unattended discovery. The shelf owner can also choose **Scan now** to queue a refresh. **Last disk refresh** records a successful Nextcloud Files cache refresh. Metadata reconciliation and any resulting file move run separately in the background. [Scan schedules, command-line configuration and troubleshooting](automatic-scans.md#shelves-edited-directly-on-disk)
 
-On a two-way shelf, saving an edited field to file authorizes that field for both the publication and its writable, book-specific OPF. Library checks the source revisions from the edit. If either source changes before reconciliation, review the current values. **Use catalogue value** applies the displayed catalogue field to both destinations after rechecking them. Shared OPFs and ambiguous embedded metadata still require review.
+On an embedded two-way shelf, **Use catalogue value** applies the displayed field to the book after rechecking its revision. External OPFs are outside the comparison. A previously approved legacy write can have both a publication and an OPF in its receipt. Migration rechecks unfinished work and preserves the original restoration information. [Migration and recovery](catalogue-file-sync-design.md#switching-an-existing-shelf-to-embedded-destinations)
 
 ## Retire a standalone external OPF
 
