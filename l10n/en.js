@@ -2,6 +2,7 @@ OC.L10N.register(
     "library",
     {
         "Compare edited metadata with book files…": "Compare edited metadata with book files…",
+        "Automatic retries stopped. Check storage and file access, then retry.": "Automatic retries stopped. Check storage and file access, then retry.",
         "Needs a decision": "Needs a decision",
         "Waiting to retry": "Waiting to retry",
         "Waiting for space for a verified file write. Library will retry automatically.": "Waiting for space for a verified file write. Library will retry automatically.",

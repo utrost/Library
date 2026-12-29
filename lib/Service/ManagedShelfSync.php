@@ -91,7 +91,7 @@ final class ManagedShelfSync {
             in_array($filter,ShelfAttention::GROUPS,true) => " AND status='attention' AND attention_group=?",
             default => ' AND status=?',
         };
-        $rows=$this->db->executeQuery('SELECT item_id,title,status,attention_group,evidence,last_ok,f.scan_status'.$from.' AND item_id>?'.$condition.' ORDER BY item_id LIMIT 51',[...$args,$after,...($filter==='all'?[]:[$filter])])->fetchAllAssociative();
+        $rows=$this->db->executeQuery('SELECT item_id,title,status,attention_group,evidence,last_ok,due_at,f.scan_status'.$from.' AND item_id>?'.$condition.' ORDER BY item_id LIMIT 51',[...$args,$after,...($filter==='all'?[]:[$filter])])->fetchAllAssociative();
         $more=count($rows)>50;
         if ($more) array_pop($rows);
         foreach ($rows as &$r) {
@@ -101,6 +101,7 @@ final class ManagedShelfSync {
                 !isset($e['decisions'][$field][1]) || $e['decisions'][$field][1] !== $issue['token'],
                 ARRAY_FILTER_USE_BOTH);
             $r['error']=$e['error'] ?? null;
+            $r['retryExhausted']=!empty($e['retryExhausted']);
             $r['filingReason']=$e['filingReason'] ?? null;
             $r['custom']=!empty($e['custom']);
         }
@@ -113,6 +114,7 @@ final class ManagedShelfSync {
             $row=$this->row($uid,$id);
             if ((int)$row['root_id']!==$root) throw new \OutOfBoundsException();
             $e=json_decode($row['evidence'] ?? '{}',true);
+            if ($choice === 'retry') unset($e['retryCause'], $e['retryExhausted']);
             if ($choice==='retry' && !empty($e['failedJob'])) {
                 $e['filingNeeded']=true;
                 $e['filingAttempt']=1+($e['filingAttempt'] ?? 0);
@@ -252,8 +254,18 @@ final class ManagedShelfSync {
                 if ($error instanceof \OCP\DB\Exception || $error instanceof \Doctrine\DBAL\Exception || $error instanceof \Error) throw $error;
                 $e['error']=$this->reason($error);
                 $status='attention';
-                $attempts=min(10,(int)$row['attempts']+1);
-                $due=time()+min(3600,15*(2**$attempts));
+                $due=-1;
+            }
+            $cause = ShelfAttention::retryReason($e);
+            if ($status === 'attention' && $cause !== null) {
+                $sameAttempt = (int)$row['due_at'] !== 0 && ($e['retryCause'] ?? null) === $cause;
+                $attempts = $sameAttempt ? min(6,(int)$row['attempts']+1) : 1;
+                $due = ShelfAttention::nextAttempt($attempts,time());
+                $e['retryCause'] = $cause;
+                $e['retryExhausted'] = $due < 0;
+            } else {
+                unset($e['retryCause'],$e['retryExhausted']);
+                if ($status === 'attention') $due = -1;
             }
             $filingUpdate='';
             $filingArgs=[];
@@ -268,15 +280,15 @@ final class ManagedShelfSync {
                 $filingArgs=[$row['filing_run'],$outcome,$row['filing_run'],$job];
             }
             // Commit the receipt link with the evidence. Preserve scans and edits acknowledged during this pass.
-            $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET '.$filingUpdate.'filing_dirty='.($attempts ? 'filing_dirty' : 'CASE WHEN generation=? THEN 0 ELSE filing_dirty END').',evidence=?,status=?,attention_group=?,due_at=CASE WHEN generation=? THEN ? ELSE 0 END,last_ok=?,attempts=?,imports=imports+?,writes=writes+?,moves=moves+? WHERE user_id=? AND item_id=? AND root_id=? AND epoch=?',
-                [...$filingArgs,...($attempts ? [] : [$row['generation']]),json_encode($e,JSON_THROW_ON_ERROR),$status,ShelfAttention::group($e),$row['generation'],$due,$ok,$attempts,...array_values($effects),$uid,$id,$root,$row['epoch']]);
+            $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET '.$filingUpdate.'filing_dirty='.(($status === 'attention' && !empty($e['error'])) ? 'filing_dirty' : 'CASE WHEN generation=? THEN 0 ELSE filing_dirty END').',evidence=?,status=?,attention_group=?,due_at=CASE WHEN generation=? THEN ? ELSE 0 END,last_ok=?,attempts=?,imports=imports+?,writes=writes+?,moves=moves+? WHERE user_id=? AND item_id=? AND root_id=? AND epoch=?',
+                [...$filingArgs,...(($status === 'attention' && !empty($e['error'])) ? [] : [$row['generation']]),json_encode($e,JSON_THROW_ON_ERROR),$status,ShelfAttention::group($e),$row['generation'],$due,$ok,$attempts,...array_values($effects),$uid,$id,$root,$row['epoch']]);
         }));
     }
 
     private function reason(\Throwable $error): string {
         if ($error instanceof \OCP\Lock\LockedException) return 'busy';
         if ($error instanceof \OCP\Files\NotFoundException) return 'source_unavailable';
-        if ($error instanceof \OCP\Files\StorageNotAvailableException) return 'storage_unavailable';
+        if ($error instanceof \OCP\Files\StorageNotAvailableException || $error instanceof \OCP\Files\ConnectionLostException) return 'storage_unavailable';
         if ($error instanceof \OCP\Files\NotPermittedException) return 'read_only';
         return preg_match('/^[a-z_]{2,64}$/D',$error->getMessage()) ? $error->getMessage() : 'source_or_operation_unavailable';
     }
@@ -479,43 +491,43 @@ final class ManagedShelfSync {
                 $this->db->commit();
             } catch (\Throwable $err) { $this->db->rollBack(); $e=$beforeImport; throw $err; }
         }
-        $completed=[];
-        foreach ($writes as $field=>$pair) {
+        $completed = [];
+        $groups = $writes ? [$writes] : [];
+        while ($groups) {
+            $group = array_pop($groups);
+            $fields = array_keys($group);
             try {
                 $this->checkRevision($uid,$p,$row,$revision);
-                $oldDirect = $field === 'subjects' ? ($previous[$field]['catalogue'] ?? []) : [];
-                $plan=$this->documents->inspect($uid,$id,[$field],managed:true,removedSubjects:$oldDirect);
-                $fileValue=$pair['catalogue'];
-                if ($plan['revision']!==$item['metadataRevision']) throw new \DomainException('metadata_changed');
-                foreach ($plan['destinations'] as $d) {
-                    $expected=$d['fileId']===$node->getId() ? $node : $side;
-                    if (!$expected || $d['fileId']!==$expected->getId() || $d['path']!==$expected->getPath()) throw new \DomainException('source_identity_changed');
-                    $before=ShelfFieldMerge::values($field,$d['review']['before'][$field] ?? null);
-                    $after=ShelfFieldMerge::values($field,$d['review']['after'][$field] ?? null);
-                    $expectedAfter=$pair['catalogue'];
-                    if ($field === 'subjects') {
-                        $before = array_values(array_diff($before,$d['review']['before']['inheritedSubjects'] ?? []));
-                        $after = array_values(array_diff($after,$d['review']['after']['inheritedSubjects'] ?? []));
-                        if ($plan['subjectPolicy']['parents'] || !empty($d['review']['before']['inheritedSubjects'])) {
-                            $expectedAfter = ShelfFieldMerge::values('subjects',array_merge($pair['catalogue'],array_diff($before,$oldDirect)));
-                        }
-                        if ($expected === $node || $after) $fileValue=$after;
-                    }
-                    $observedBefore=$expected === $node ? ($pair['embedded'] ?? $pair['file']) : $pair['file'];
-                    if ((($before!==[] || isset($pair['embedded'])) && !ShelfFieldMerge::sameValues($field,$before,$observedBefore)) || !ShelfFieldMerge::sameValues($field,$after,$expectedAfter)) throw new \DomainException('unrepresentable_field');
+                $oldSubjects = $previous['subjects']['catalogue'] ?? [];
+                $plan = $this->documents->inspect($uid,$id,$fields,managed:true,removedSubjects:$oldSubjects);
+                if ($plan['revision'] !== $item['metadataRevision']) throw new \DomainException('metadata_changed');
+                $entries = [];
+                foreach ($group as $field => $pair) {
+                    $fileValue = $this->verifyPlannedField($node,$side,$plan,$field,$pair,$oldSubjects);
+                    $entries[$field] = ['value'=>$pair['catalogue'],'fileValue'=>$fileValue];
                 }
                 $this->checkRevision($uid,$p,$row,$revision);
-                $run=substr(hash('sha256',json_encode([$uid,$id,$p['sync_epoch'],$field,$revision,$pair],JSON_THROW_ON_ERROR)),0,32);
-                $e['intent']=['field'=>$field,'value'=>$pair['catalogue'],'fileValue'=>$fileValue,'plan'=>$plan,'run'=>$run,'affectsLayout'=>in_array($field,$layoutFields,true)];
-                $this->checkpoint($uid,$id,$row,$e);
-                $this->completeWrite($uid,$id,$row,$e);
-                $revision=$this->metadata->metadataInputFingerprint($this->source($uid,$p,$row),$root);
-                if (!$revision) throw new \DomainException('source_unavailable');
-                $completed[]=$field;
             } catch (\DomainException|\InvalidArgumentException|\LengthException|\OCP\Files\NotPermittedException $error) {
-                if (isset($e['intent'])) throw $error;
-                $e['issues'][$field]=array_replace($pair,['state'=>$this->reason($error),'token'=>$this->fieldToken($row,$field,$pair['catalogue'],$pair['file'])]);
+                $reason = $this->reason($error);
+                // Split only an uninstalled plan. An interrupted replacement must keep its original receipt.
+                if (count($group)>1 && !in_array($reason,['metadata_changed','source_changed','source_identity_changed','read_only',
+                    'source_unavailable','storage_unavailable','insufficient_space','file_limit','protected_pdf','protected_epub'],true)) {
+                    $parts = array_chunk($group,(int)ceil(count($group)/2),true);
+                    array_push($groups,...array_reverse($parts));
+                    continue;
+                }
+                foreach ($group as $field => $pair) {
+                    $e['issues'][$field] = array_replace($pair,['state'=>$reason,'token'=>$this->fieldToken($row,$field,$pair['catalogue'],$pair['file'])]);
+                }
+                continue;
             }
+            $run = substr(hash('sha256',json_encode([$uid,$id,$p['sync_epoch'],$revision,$group],JSON_THROW_ON_ERROR)),0,32);
+            $e['intent'] = ['fields'=>$entries,'plan'=>$plan,'run'=>$run,'affectsLayout'=>(bool)array_intersect($fields,$layoutFields)];
+            $this->checkpoint($uid,$id,$row,$e);
+            $this->completeWrite($uid,$id,$row,$e);
+            $revision = $this->metadata->metadataInputFingerprint($this->source($uid,$p,$row),$root);
+            if (!$revision) throw new \DomainException('source_unavailable');
+            array_push($completed,...$fields);
         }
         // A metadata write can replace the source. Its previous Files node still describes the old size and ETag.
         if ($completed) $node=$this->source($uid,$p,$row);
@@ -564,17 +576,49 @@ final class ManagedShelfSync {
             [json_encode($e,JSON_THROW_ON_ERROR),$writes,$imports,$uid,$id,$row['root_id'],$row['epoch']]);
     }
 
+    private function verifyPlannedField(File $node, ?File $side, array $plan, string $field, array $pair, array $oldSubjects): array {
+        $fileValue = $pair['catalogue'];
+        foreach ($plan['destinations'] as $destination) {
+            $primary = $destination['fileId'] === $node->getId();
+            $expected = $primary ? $node : $side;
+            if (!$expected || $destination['fileId'] !== $expected->getId() || $destination['path'] !== $expected->getPath()) {
+                throw new \DomainException('source_identity_changed');
+            }
+            $review = $destination['review'];
+            if (!array_key_exists($field,$review['after'])) throw new \DomainException('unrepresentable_field');
+            $before = ShelfFieldMerge::values($field,$review['before'][$field] ?? null);
+            $after = ShelfFieldMerge::values($field,$review['after'][$field]);
+            $expectedAfter = $pair['catalogue'];
+            if ($field === 'subjects') {
+                $before = array_values(array_diff($before,$review['before']['inheritedSubjects'] ?? []));
+                $after = array_values(array_diff($after,$review['after']['inheritedSubjects'] ?? []));
+                if ($plan['subjectPolicy']['parents'] || !empty($review['before']['inheritedSubjects'])) {
+                    $expectedAfter = ShelfFieldMerge::values('subjects',array_merge($pair['catalogue'],array_diff($before,$oldSubjects)));
+                }
+                if ($primary || $after) $fileValue = $after;
+            }
+            $observed = $primary ? ($pair['embedded'] ?? $pair['file']) : $pair['file'];
+            if ((($before !== [] || isset($pair['embedded'])) && !ShelfFieldMerge::sameValues($field,$before,$observed)) ||
+                !ShelfFieldMerge::sameValues($field,$after,$expectedAfter)) throw new \DomainException('unrepresentable_field');
+        }
+        return $fileValue;
+    }
+
     private function completeWrite(string $uid,int $id,array $row,array &$e): void {
         $intent=$e['intent'];
         $this->documents->execute($uid,$intent['run'],$id,$intent['plan'],false);
-        $field=$intent['field'];
-        $fileValue=$intent['fileValue'] ?? $intent['value'];
-        $e['base'][$field]=['catalogue'=>$intent['value'],'file'=>$fileValue,'state'=>ShelfFieldMerge::sameValues($field,$fileValue,$intent['value']) ? 'agree' : 'keep'];
-        if ($intent['affectsLayout'] ?? in_array($field,['title','authors','publicationDate'],true)) $e['filingNeeded']=true;
-        if (count($intent['plan']['destinations'])===2 && isset($intent['plan']['destinations']['opf']) && $e['base'][$field]['state']==='agree') {
-            $e['base'][$field]['pairedWith']=$intent['plan']['destinations']['opf']['fileId'];
+        // Earlier releases checkpointed one field and may already have installed its destination.
+        $fields = $intent['fields'] ?? [$intent['field']=>$intent];
+        foreach ($fields as $field => $entry) {
+            $fileValue=$entry['fileValue'] ?? $entry['value'];
+            $e['base'][$field]=['catalogue'=>$entry['value'],'file'=>$fileValue,'state'=>ShelfFieldMerge::sameValues($field,$fileValue,$entry['value']) ? 'agree' : 'keep'];
+            if ($intent['affectsLayout'] ?? in_array($field,['title','authors','publicationDate'],true)) $e['filingNeeded']=true;
+            if (count($intent['plan']['destinations'])===2 && isset($intent['plan']['destinations']['opf']) && $e['base'][$field]['state']==='agree') {
+                $e['base'][$field]['pairedWith']=$intent['plan']['destinations']['opf']['fileId'];
+            }
+            unset($e['decisions'][$field],$e['issues'][$field]);
         }
-        unset($e['intent'],$e['decisions'][$field],$e['issues'][$field]);
+        unset($e['intent']);
         $this->checkpoint($uid,$id,$row,$e,1);
     }
 

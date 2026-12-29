@@ -2,6 +2,7 @@ OC.L10N.register(
     "library",
     {
         "Compare edited metadata with book files…": "Bearbeitete Metadaten mit Buchdateien vergleichen…",
+        "Automatic retries stopped. Check storage and file access, then retry.": "Die automatischen Versuche wurden beendet. Prüfe den Speicher und den Dateizugriff und versuche es erneut.",
         "Needs a decision": "Entscheidung erforderlich",
         "Waiting to retry": "Wartet auf erneuten Versuch",
         "Waiting for space for a verified file write. Library will retry automatically.": "Für das geprüfte Schreiben der Datei fehlt Speicherplatz. Library versucht es automatisch erneut.",
