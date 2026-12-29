@@ -64,6 +64,8 @@ An occupied destination can block a move after metadata has already been saved. 
 
 ## Recover a missing book after an external move
 
+A complete discovery must confirm the absence before Library asks you to locate a book for a pending file update. For example, changing a catalogue subject on a missing CBZ stays local. A pending publisher change can request the source, and reverting that change withdraws the request.
+
 1. Make sure the original storage is online and both locations have been scanned. Open **Shelf sync** on the **original** managed shelf.
 2. Choose **Find moved books on this page**. Compare the old and new paths, uncheck any exceptions, and select **Relink selected books**. The result gives separate relinked and unresolved counts. Repeat on the next page if needed.
 3. Open the original book to check its path, reading position and list memberships. A same-shelf relink keeps the chosen path. Across shelves, the destination’s assigned convention applies.
