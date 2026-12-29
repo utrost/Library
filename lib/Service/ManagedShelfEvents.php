@@ -15,8 +15,23 @@ final class ManagedShelfEvents {
         return $db->executeQuery("SELECT r.id,r.sync_mode,r.sync_epoch,r.filing_rule,r.filing_generation,f.extension
             FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id AND f.user_id=i.user_id
             JOIN *PREFIX*library_roots r ON r.id=f.root_id AND r.user_id=i.user_id
-            WHERE i.user_id=? AND i.id=? AND r.enabled=TRUE AND (r.sync_mode IN ('import','catalogue','export','embedded-import','embedded-two-way') OR ".ShelfDirection::MANAGED_SQL.")",
+            WHERE i.user_id=? AND i.id=? AND r.enabled=TRUE AND (r.sync_mode IN ('books-import','import','catalogue','export','embedded-import','embedded-two-way') OR ".ShelfDirection::MANAGED_SQL.")",
             [$uid,$item])->fetchAssociative() ?: null;
+    }
+
+    /** Embedded file destinations are independent of whether the managed worker owns this workflow. */
+    public static function embeddedEpoch(IDBConnection $db,string $uid,int $item): ?string {
+        $p=self::embeddedPolicy($db,$uid,$item);
+        return $p ? $p['id'].':'.$p['sync_epoch'] : null;
+    }
+
+    public static function embeddedPolicy(IDBConnection $db,string $uid,int $item): ?array {
+        $p=$db->executeQuery('SELECT r.id,r.sync_epoch,r.sync_mode,r.enabled FROM *PREFIX*library_files f
+            JOIN *PREFIX*library_roots r ON r.id=f.root_id AND r.user_id=f.user_id
+            JOIN *PREFIX*library_items i ON i.library_file_id=f.id AND i.user_id=f.user_id
+            WHERE i.id=? AND i.user_id=?',[$item,$uid])->fetchAssociative();
+        if ($p && ShelfDirection::embedded($p['sync_mode']) && !$p['enabled']) throw new \DomainException('access_changed');
+        return $p && ShelfDirection::embedded($p['sync_mode']) ? $p : null;
     }
 
     public static function edited(IDBConnection $db,string $uid,int $item,array $p,?array $before,array $after): void {

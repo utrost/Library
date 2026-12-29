@@ -27,15 +27,71 @@ final class ManagedShelfSync {
     }
 
     public function configure(string $uid, int $root, string $mode, string $layout): void {
-        if (!in_array($mode,['legacy','catalogue','import','export','two-way','embedded-import','embedded-two-way'],true) || !in_array($layout,['keep','current-shelf','author-title-year'],true)
-            || ($mode === 'legacy' && $layout !== 'keep')) throw new \InvalidArgumentException('invalid_policy');
-        $this->locked("shelf/$root", ILockingProvider::LOCK_EXCLUSIVE, function () use ($uid,$root,$mode,$layout) {
-            $p = $this->policy($uid,$root);
-            if ((ShelfDirection::publishes($mode) || $layout !== 'keep') && !$this->writable($uid,$p)) throw new \DomainException('read_only_shelf');
-            if ($p['sync_mode'] === $mode && $p['sync_layout'] === $layout) return;
-            if ($this->db->executeQuery('SELECT 1 FROM *PREFIX*library_shelf_sync WHERE user_id=? AND root_id=? AND epoch=? AND evidence LIKE ? LIMIT 1',[$uid,$root,$p['sync_epoch'],'%"intent":{%'])->fetchOne()) throw new \DomainException('recovery_required');
-            $this->db->executeStatement('UPDATE *PREFIX*library_roots SET sync_mode=?,sync_layout=?,sync_epoch=sync_epoch+1,sync_cursor=0,sync_plan=NULL WHERE user_id=? AND id=?',[$mode,$layout,$uid,$root]);
-        });
+        if (!in_array($mode,['legacy','catalogue','import','export','two-way','embedded-import','embedded-two-way','books-legacy','books-import','books-two-way'],true) || !in_array($layout,['keep','current-shelf','author-title-year'],true)
+            || (ShelfDirection::flow($mode) === 'legacy' && $layout !== 'keep')) throw new \InvalidArgumentException('invalid_policy');
+        $this->changePolicy($uid,$root,$mode,$layout,true);
+    }
+
+    /** Preview by default. Migrating changes destinations while keeping the existing workflow permissions. */
+    public function migrateEmbedded(string $uid,int $root,bool $apply=false): array {
+        return $this->changePolicy($uid,$root,null,null,$apply);
+    }
+
+    private function changePolicy(string $uid,int $root,?string $mode,?string $layout,bool $apply): array {
+        // Both scheduled and interactive File updates take this lock before inspecting or writing a destination.
+        $worker='library-file-sync:worker';
+        $this->locks->acquireLock($worker,ILockingProvider::LOCK_EXCLUSIVE);
+        try {
+            return $this->locked("shelf/$root",ILockingProvider::LOCK_EXCLUSIVE,function () use($uid,$root,$mode,$layout,$apply) {
+                $legacyWriter='library-writeback:'.substr(hash('sha256',$uid),0,46);
+                $this->locks->acquireLock($legacyWriter,ILockingProvider::LOCK_EXCLUSIVE);
+                try {
+                    $this->db->beginTransaction();
+                    try {
+                        RootLifetimeGuard::lock($this->db,$uid,$root);
+                        $p=$this->policy($uid,$root);
+                        $old=$p['sync_mode'];
+                        $target=$mode ?? (ShelfDirection::embedded($old) ? $old : 'books-'.$old);
+                        $layout??=$p['sync_layout'];
+                        $cutover=!ShelfDirection::embedded($old) && ShelfDirection::embedded($target);
+                        $result=['root'=>$root,'from'=>$old,'to'=>$target,'epoch'=>(int)$p['sync_epoch'],'changed'=>false];
+                        if ($mode!==null && $old!==$target && str_starts_with($target,'books-') && $target!=='books-legacy') {
+                            throw new \InvalidArgumentException('invalid_policy');
+                        }
+                        if (str_starts_with($old,'books-') && !ShelfDirection::embedded($target)) throw new \DomainException('embedded_shelf');
+                        if ($old!==$target || $layout!==$p['sync_layout']) {
+                            if ($mode!==null && (ShelfDirection::publishes($target) || $layout!=='keep') && !$this->writable($uid,$p)) throw new \DomainException('read_only_shelf');
+                            $busy=$this->db->executeQuery('SELECT 1 FROM *PREFIX*library_shelf_sync WHERE user_id=? AND root_id=? AND epoch=? AND evidence LIKE ? LIMIT 1',[$uid,$root,$p['sync_epoch'],'%"intent":{%'])->fetchOne();
+                            if ($cutover && !$busy) {
+                                $busy=$this->db->executeQuery("SELECT 1 FROM *PREFIX*library_writeback_jobs w
+                                    JOIN *PREFIX*library_items i ON i.id=w.item_id AND i.user_id=w.user_id
+                                    JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id
+                                    LEFT JOIN *PREFIX*library_file_sync_rows sr ON sr.run_id=w.sync_run_id AND sr.item_id=i.id
+                                    WHERE w.user_id=? AND f.root_id=? AND (w.status IN ('writing','recovery_required') OR
+                                    sr.status IN ('restore_pending','restore_failed','recovery_required') OR
+                                    (sr.status='pending' AND w.status IN ('preview','applied','rolled_back'))) LIMIT 1",[$uid,$root])->fetchOne();
+                            }
+                            if ($busy) {
+                                if ($apply) throw new \DomainException('recovery_required');
+                                $result['blocked']='recovery_required';
+                            } elseif ($apply) {
+                                $this->db->executeStatement('UPDATE *PREFIX*library_roots SET sync_mode=?,sync_layout=?,sync_epoch=sync_epoch+1,sync_cursor=0,sync_plan=NULL WHERE user_id=? AND id=?',[$target,$layout,$uid,$root]);
+                                if ($cutover) {
+                                    // Sidecar baselines and old decisions cannot authorize an embedded write. Keep explicit local overrides.
+                                    $this->db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET epoch=epoch+1,generation=generation+1,
+                                        status='pending',due_at=0,attempts=0,attention_group='',evidence=NULL,last_ok=0
+                                        WHERE user_id=? AND root_id=? AND epoch=?",[$uid,$root,$p['sync_epoch']]);
+                                }
+                                $result['changed']=true;
+                                $result['epoch']++;
+                            }
+                        }
+                        $this->db->commit();
+                        return $result;
+                    } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
+                } finally { $this->locks->releaseLock($legacyWriter,ILockingProvider::LOCK_EXCLUSIVE); }
+            });
+        } finally { $this->locks->releaseLock($worker,ILockingProvider::LOCK_EXCLUSIVE); }
     }
 
     public function setConflictPolicy(string $uid,int $root,string $policy): void {
@@ -151,7 +207,7 @@ final class ManagedShelfSync {
         if (!in_array($action,['file','catalogue','keep','layout'],true)) throw new \InvalidArgumentException();
         $this->locked("shelf/$root", ILockingProvider::LOCK_EXCLUSIVE, function () use($uid,$root,$action) {
             $p=$this->policy($uid,$root);
-            if (!$p['enabled'] || $p['sync_mode']==='legacy' || ($action==='catalogue' && !ShelfDirection::publishes($p['sync_mode'])) ||
+            if (!$p['enabled'] || ShelfDirection::flow($p['sync_mode'])==='legacy' || ($action==='catalogue' && !ShelfDirection::publishes($p['sync_mode'])) ||
                 ($action==='layout' && ($p['convention'] || $p['sync_layout']==='keep')) || $p['sync_plan']!==null) throw new \DomainException('shelf_changed');
             $end=(int)$this->db->executeQuery('SELECT MAX(item_id) FROM *PREFIX*library_shelf_sync WHERE user_id=? AND root_id=? AND epoch=? AND evidence IS NOT NULL',[$uid,$root,$p['sync_epoch']])->fetchOne();
             if ($end) $this->db->executeStatement('UPDATE *PREFIX*library_roots SET sync_plan=? WHERE user_id=? AND id=?',[json_encode(['action'=>$action,'end'=>$end,'after'=>0,'at'=>microtime(true)],JSON_THROW_ON_ERROR),$uid,$root]);
@@ -196,9 +252,10 @@ final class ManagedShelfSync {
             RootLifetimeGuard::lock($this->db,$uid,$root);
             $p=$this->policy($uid,$root);
             $books=[];
-            if ($p['enabled'] && ($p['sync_mode']!=='legacy' || $p['convention'])) {
+            if ($p['enabled'] && (ShelfDirection::flow($p['sync_mode'])!=='legacy' || $p['convention'])) {
                 $limit=min(512,max(1,$limit));
                 $formats=ShelfDirection::embedded($p['sync_mode']) ? "('epub','pdf','cbz','cbr','rar')" : "('epub','pdf','opf')";
+                if (in_array($p['sync_mode'],['books-import','books-two-way'],true)) $formats="('epub','pdf')";
                 $books=$this->db->executeQuery("SELECT f.id,i.id AS item FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id AND i.user_id=f.user_id WHERE f.user_id=? AND f.root_id=? AND f.id>? ".($p['filing_rule'] ? (ShelfDirection::embedded($p['sync_mode']) ? " AND f.extension<>'opf'" : '') : " AND f.extension IN $formats")." ORDER BY f.id LIMIT $limit",[$uid,$root,(int)$p['sync_cursor']])->fetchAllAssociative();
                 if ($books) {
                     $ids=array_map('intval',array_column($books,'item'));
@@ -219,7 +276,7 @@ final class ManagedShelfSync {
         $limit=max(1,min(100,$limit));
         \OCP\Server::get(ShelfMountAccess::class)->probeDue();
         $this->rollout->discover();
-        $roots=$this->db->executeQuery("SELECT r.user_id,r.id FROM *PREFIX*library_roots r WHERE r.enabled=TRUE AND (r.sync_mode<>'legacy' OR r.filing_rule<>0) AND EXISTS (SELECT 1 FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id WHERE f.root_id=r.id AND f.id>r.sync_cursor AND ((r.filing_rule<>0 AND (r.sync_mode NOT IN ('catalogue','export','embedded-import','embedded-two-way') OR f.extension<>'opf')) OR ".ShelfDirection::MANAGED_SQL.")) ORDER BY r.sync_cursor,r.id LIMIT 8")->fetchAllAssociative();
+        $roots=$this->db->executeQuery("SELECT r.user_id,r.id FROM *PREFIX*library_roots r WHERE r.enabled=TRUE AND (r.sync_mode NOT IN ('legacy','books-legacy') OR r.filing_rule<>0) AND EXISTS (SELECT 1 FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id WHERE f.root_id=r.id AND f.id>r.sync_cursor AND ((r.filing_rule<>0 AND (r.sync_mode NOT IN ('catalogue','export','embedded-import','embedded-two-way','books-legacy','books-import','books-two-way') OR f.extension<>'opf')) OR ".ShelfDirection::MANAGED_SQL.")) ORDER BY r.sync_cursor,r.id LIMIT 8")->fetchAllAssociative();
         $plans=$this->db->executeQuery('SELECT user_id,id FROM *PREFIX*library_roots WHERE enabled=TRUE AND sync_plan IS NOT NULL ORDER BY id LIMIT 8')->fetchAllAssociative();
         foreach ($plans as $plan) $this->advanceInitial($plan['user_id'],(int)$plan['id']);
         foreach ($roots as $r) $this->discover($r['user_id'],(int)$r['id']);
@@ -236,7 +293,7 @@ final class ManagedShelfSync {
         $this->locked("shelf/$root", ILockingProvider::LOCK_SHARED, fn()=> $this->locked("book/$id", ILockingProvider::LOCK_EXCLUSIVE,function () use ($uid,$id,$root) {
             $row=$this->row($uid,$id);
             $p=$this->policy($uid,$root);
-            if (!$p['enabled'] || ($p['sync_mode']==='legacy' && !$p['convention']) || (int)$row['root_id']!==$root) return;
+            if (!$p['enabled'] || (ShelfDirection::flow($p['sync_mode'])==='legacy' && !$p['convention']) || (int)$row['root_id']!==$root) return;
             if (ShelfDirection::embedded($p['sync_mode']) && $row['extension']==='opf') {
                 $this->db->executeStatement('DELETE FROM *PREFIX*library_shelf_sync WHERE user_id=? AND item_id=? AND generation=?',[$uid,$id,$row['generation']]);
                 return;
@@ -774,7 +831,7 @@ final class ManagedShelfSync {
             return;
         }
         unset($e['awaitingRelink']);
-        if ($rule && $p['sync_mode']==='legacy') {
+        if ($rule && ShelfDirection::flow($p['sync_mode'])==='legacy') {
             $writer=\OCP\Server::get(FileSyncRuns::class)->latestForBook($uid,$id);
             if ($writer && in_array($writer['status'],['pending','queued','ready','paused'],true)) {
                 $e['waitingWrite']=$writer['id'];

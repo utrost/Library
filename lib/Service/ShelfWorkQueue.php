@@ -13,7 +13,7 @@ final class ShelfWorkQueue {
             JOIN *PREFIX*library_roots r ON r.id=s.root_id AND r.user_id=s.user_id AND r.sync_epoch=s.epoch
             JOIN *PREFIX*library_items i ON i.id=s.item_id AND i.user_id=s.user_id
             JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.root_id=s.root_id AND f.user_id=s.user_id
-            WHERE r.enabled=TRUE AND (s.status<>'attention' OR s.attention_group<>'mount') AND (r.sync_mode<>'legacy' OR r.filing_rule<>0)";
+            WHERE r.enabled=TRUE AND (s.status<>'attention' OR s.attention_group<>'mount') AND (r.sync_mode NOT IN ('legacy','books-legacy') OR r.filing_rule<>0)";
     }
 
     public function hasImmediate(): bool {

@@ -55,6 +55,7 @@ Each shelf can keep catalogue edits local, import external metadata changes, or 
         <command>OCA\Library\Command\RetireStandaloneOpf</command>
         <command>OCA\Library\Command\RetireVerifiedOpf</command>
         <command>OCA\Library\Command\PrepareOpfBook</command>
+        <command>OCA\Library\Command\MigrateOpfShelf</command>
         <command>OCA\Library\Command\RebuildFacetIndex</command>
         <command>OCA\Library\Command\RebuildSearchIndex</command>
         <command>OCA\Library\Command\MigrateAuthors</command>

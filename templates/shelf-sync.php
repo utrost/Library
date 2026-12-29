@@ -83,6 +83,12 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                             'embedded-import'=>$l->t('Import changes from files').' · EPUB, PDF, CBZ, CBR',
                             'export'=>$l->t('Write catalogue changes to book files'),
                             'embedded-two-way'=>$l->t('Sync supported fields both ways').' · EPUB, PDF, CBZ, CBR'];
+                        if (\OCA\Library\Service\ShelfDirection::embedded($policy['sync_mode'])) {
+                            unset($modes['legacy']);
+                            $modes=['books-legacy'=>$l->t('Use personal settings')]+$modes;
+                        }
+                        if ($policy['sync_mode']==='books-import') $modes['books-import']=$l->t('Import changes from files').' · EPUB, PDF';
+                        if ($policy['sync_mode']==='books-two-way') $modes['books-two-way']=$l->t('Sync supported fields both ways').' · EPUB, PDF';
                         if ($policy['sync_mode']==='import') $modes['import']=$l->t('Import changes from files').' · EPUB, PDF, OPF';
                         if ($policy['sync_mode']==='two-way') $modes['two-way']=$l->t('Sync supported fields both ways').' · EPUB, PDF, OPF';
                         foreach ($modes as $value=>$text): ?>
@@ -181,11 +187,11 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
     </section>
     <?php endif; ?>
 
-    <?php if ($rule || $policy['sync_mode'] !== 'legacy'): ?>
+    <?php if ($rule || \OCA\Library\Service\ShelfDirection::flow($policy['sync_mode']) !== 'legacy'): ?>
     <section class="library-shelf-sync-panel" aria-labelledby="library-shelf-sync-activity" data-shelf-review>
         <h2 id="library-shelf-sync-activity"><?php p($l->t('Sync activity')); ?></h2>
         <p class="hidden-visually" data-shelf-review-status role="status"></p>
-        <?php if (!in_array($policy['sync_mode'],['legacy','catalogue'],true)): ?>
+        <?php if (!in_array(\OCA\Library\Service\ShelfDirection::flow($policy['sync_mode']),['legacy','catalogue'],true)): ?>
             <p><?php p($l->t('The first scan records existing differences. New edits are processed in the background.')); ?></p>
             <details>
                 <summary><?php p($l->t('Initial shelf differences')); ?></summary>

@@ -252,6 +252,47 @@ $read=fn()=>$metadata->extract($folder->get('book.epub'));
 $row=fn()=>$sync->status($uid,$root,'all')['books'][0];
 $process=fn()=>$sync->process($uid,$id);
 $edit=fn($v)=>$items->updateItem($uid,$id,$v,$item()['metadataRevision']);
+if (in_array($argv[1] ?? '', ['migrate-opf','migrate-interrupted'],true)) {
+    $sideBytes='<package version="2.0" xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Start</dc:title><dc:publisher>Original</dc:publisher></metadata><manifest/><spine/></package>';
+    $side=$folder->newFile('book.opf',$sideBytes);
+    $prior=$item();
+    $next=$edit(['publisher'=>'Local press']);
+    $runs=Server::get(\OCA\Library\Service\FileSyncRuns::class);
+    check($runs->queueEdit($uid,$id,$prior,$next,$run),'queued an authorized legacy publisher correction');
+    $runs->advance($uid,$run);
+    $payload=fn()=>json_decode($db->executeQuery('SELECT payload FROM *PREFIX*library_file_sync_rows WHERE run_id=? AND item_id=?',[$run,$id])->fetchOne(),true,64,JSON_THROW_ON_ERROR);
+    check(array_keys($payload()['destinations'])===['epub','opf'],'legacy approval includes the publication and its OPF');
+    if ($argv[1]==='migrate-interrupted') {
+        // Physical installation succeeded, but the worker stopped before recording completion on the run row.
+        Server::get(\OCA\Library\Service\FileSyncDocuments::class)->execute($uid,$run,$id,$payload(),false);
+        check(($sync->migrateEmbedded($uid,$root)['blocked'] ?? '')==='recovery_required','an interrupted group blocks cutover');
+        try { $sync->migrateEmbedded($uid,$root,true); throw new RuntimeException('partial group accepted'); }
+        catch (DomainException $e) { check($e->getMessage()==='recovery_required','apply holds until its original worker checkpoints'); }
+        for ($i=0;$i<3;$i++) $runs->advance($uid,$run);
+        check($sync->migrateEmbedded($uid,$root,true)['changed'],'a checkpointed legacy write permits cutover');
+        $runs->command($uid,$run,'restore');
+        for ($i=0;$i<3;$i++) $runs->advance($uid,$run);
+        check($metadata->extract($file)['publisher']==='Original' && $side->getContent()===$sideBytes,'legacy receipts restore the complete original group after switching');
+        exit;
+    }
+    $preview=$sync->migrateEmbedded($uid,$root);
+    check(!$preview['changed'] && $preview['from']==='legacy' && $preview['to']==='books-legacy','dry run shows exactly the preserved scope');
+    $cut=$sync->migrateEmbedded($uid,$root,true);
+    check($cut['changed'] && $cut['epoch']===$preview['epoch']+1 && !$sync->migrateEmbedded($uid,$root,true)['changed'],'cutover is atomic and repeatable');
+    check(!ManagedShelfEvents::savePolicy($db,$uid,$id),'the personal workflow still controls whether an edit may write');
+    for ($i=0;$i<3;$i++) $runs->advance($uid,$run);
+    check(array_keys($payload()['destinations'])===['epub'] && $payload()['destinations']['epub']['comparison']==='conflict','a pre-cutover combined approval needs a fresh publication-only decision');
+    check($metadata->extract($file)['publisher']==='Original' && $side->getContent()===$sideBytes,'comparison writes neither destination');
+    $runs->command($uid,$run,'approve',[$id.':epub']);
+    for ($i=0;$i<3;$i++) $runs->advance($uid,$run);
+    check($metadata->extract($file)['publisher']==='Local press' && $side->getContent()===$sideBytes,'only the reviewed publication receives the existing correction');
+    $runs->command($uid,$run,'restore');
+    for ($i=0;$i<3;$i++) $runs->advance($uid,$run);
+    check($metadata->extract($file)['publisher']==='Original' && $side->getContent()===$sideBytes,'restoring an embedded write keeps the original adjacent file');
+    $scan(); $scan();
+    check($item()['publisher']==='Local press','scanning preserves the catalogue correction');
+    exit;
+}
 if (($argv[1] ?? '') === 'embedded-modes') {
     $sideBytes='<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:publisher>Conflicting folder OPF</dc:publisher></metadata></package>';
     $side=$folder->newFile('metadata.opf',$sideBytes);

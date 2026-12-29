@@ -36,17 +36,17 @@ final class EditOutcomePreview {
                 $stamps[(int)$row['id']] = hash('sha256',json_encode([$row,$book['metadataRevision'],
                     $book['canonicalAuthors'] ?? [],$book['canonicalSeries'] ?? [],$book['canonicalGenres'] ?? []],JSON_THROW_ON_ERROR));
                 $format = strtolower((string)$row['extension']);
-                $managed = $row['enabled'] && (in_array($row['sync_mode'],['catalogue','import','export','embedded-import','embedded-two-way'],true) || ShelfDirection::supports($row['sync_mode'],$format));
+                $managed = $row['enabled'] && (in_array($row['sync_mode'],['books-import','catalogue','import','export','embedded-import','embedded-two-way'],true) || ShelfDirection::supports($row['sync_mode'],$format));
                 $mode = $managed ? ShelfDirection::flow($row['sync_mode']) : 'legacy';
                 if ($managed && !ShelfDirection::supports($row['sync_mode'],$format)) $mode='catalogue';
                 $tags = $row['enabled'] && $row['definition'] ? FilingConvention::tags(json_decode($row['definition'],true,16,JSON_THROW_ON_ERROR)) : [];
                 $group = ['root'=>(int)$row['root'],'shelf'=>$row['label'] ?: $row['path'],'mode'=>$mode,'format'=>$format,
                     'writable'=>(bool)((int)$row['permissions'] & \OCP\Constants::PERMISSION_UPDATE),
                     'convention'=>$row['enabled'] ? $row['name'] : null,'tags'=>$tags];
-                if ($managed && ShelfDirection::embedded($row['sync_mode'])) {
+                if ($row['enabled'] && ShelfDirection::embedded($row['sync_mode'])) {
                     $group['embedded']=true;
-                    $group['writeFields']=array_values(array_intersect(ShelfFieldMerge::FIELDS,
-                        EmbeddedMetadataFields::supported($format,ShelfFieldMerge::FIELDS)));
+                    $group['writeFields']=array_values(array_intersect($managed ? ShelfFieldMerge::FIELDS : EpubMetadataWriter::syncFields(),
+                        EmbeddedMetadataFields::supported($format,$managed ? ShelfFieldMerge::FIELDS : EpubMetadataWriter::syncFields())));
                 }
                 $key = json_encode($group,JSON_THROW_ON_ERROR);
                 $groups[$key] ??= $group + ['count'=>0];
