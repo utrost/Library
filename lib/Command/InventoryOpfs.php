@@ -18,6 +18,8 @@ final class InventoryOpfs extends Command {
         $this->setName('library:opf:inventory')
             ->setDescription('List external OPFs and neighbouring publications on enabled shelves as JSON lines')
             ->addArgument('owner', InputArgument::REQUIRED, 'Shelf owner')
+            ->addOption('freeze-verified',null,InputOption::VALUE_NONE,'Include a revision-bound token for verified paired or shared OPFs')
+            ->addOption('compare-books',null,InputOption::VALUE_NONE,'Compare neighbouring books with their own catalogue and embedded metadata')
             ->addOption('freeze-standalone',null,InputOption::VALUE_NONE,'Include a revision-bound retirement token for standalone OPFs')
             ->addOption('root', null, InputOption::VALUE_REQUIRED, 'Limit the inventory to this shelf ID');
     }
@@ -30,10 +32,25 @@ final class InventoryOpfs extends Command {
         $incomplete = false;
         $found = false;
         $freeze=(bool)$input->getOption('freeze-standalone');
-        $emit = static function (array $record,?File $source=null) use ($output,$freeze,$uid,&$incomplete): void {
+        $freezeVerified=(bool)$input->getOption('freeze-verified');
+        $compare=$freezeVerified || (bool)$input->getOption('compare-books');
+        $emit = static function (array $record,?File $source=null) use ($output,$freeze,$compare,$freezeVerified,$uid,&$incomplete): void {
             if ($freeze && $source && $record['kind']==='standalone') {
                 try { $record+=\OCA\Library\Service\StandaloneOpfRetirement::freeze($uid,$record['root'],$record['path'],$source); }
                 catch (\DomainException|\LengthException $error) { $record['reason']=$error->getMessage();$incomplete=true; }
+            }
+            if ($compare && $source && in_array($record['kind'],['paired','shared'],true)) {
+                try { $record['comparison']=\OCP\Server::get(\OCA\Library\Service\CompanionOpfEvidence::class)
+                    ->review($uid,$record['root'],$source,$record['candidates']);
+                    if ($freezeVerified && $record['comparison']['status']==='verified') {
+                        $snapshot=\OCP\Server::get(\OCA\Library\Service\StandaloneOpfRetirement::class)->freezeCompanions($uid,$record['root'],$record['path'],$source);
+                        $record['token']=$snapshot['token'];
+                    }
+                }
+                catch (\DomainException|\LengthException|NotFoundException|NotPermittedException|StorageNotAvailableException $error) {
+                    $record['reason']=$error instanceof \DomainException || $error instanceof \LengthException ? $error->getMessage() : 'source_unavailable';
+                    $incomplete=true;
+                }
             }
             if ($record['kind']==='unavailable' || $record['kind']==='discovery_required') $incomplete = true;
             $output->writeln(json_encode($record,JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),OutputInterface::OUTPUT_RAW);

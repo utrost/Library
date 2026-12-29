@@ -89,6 +89,7 @@ node node_modules/playwright/cli.js test --project=desktop-chromium --project=mo
 docker cp tests/integration/opf-inventory.php "$container:/tmp/library-opf-inventory.php"
 docker exec "$container" chmod 0644 /tmp/library-opf-inventory.php
 docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 "$container" php /tmp/library-opf-inventory.php retire
+docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 "$container" php /tmp/library-opf-inventory.php compare
 
 # These journeys create shelves and run their workers inside this disposable Nextcloud.
 docker cp tests/integration/managed-shelf.php "$container:/tmp/managed.php"
