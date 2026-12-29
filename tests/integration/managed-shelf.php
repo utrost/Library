@@ -279,6 +279,32 @@ if (($argv[1] ?? '') === 'embedded-modes') {
     check($activity()['fields']['publisher']==='pending' && $activity()['status']==='pending','a later save shows pending alongside the previous receipt');
     exit;
 }
+if (($argv[1] ?? '') === 'overlapping-scans') {
+    $index=Server::get(\OCA\Library\Service\FileIndexService::class);
+    $identity=hash('sha256','disposable-shared-local-identity');
+    $observe=static fn($node)=>['fileId'=>$node->getId(),'cachedPath'=>'/Books/'.$node->getName(),'mimeType'=>$node->getMimeType(),
+        'extension'=>'epub','etag'=>$node->getEtag(),'size'=>$node->getSize(),'mtime'=>$node->getMTime(),
+        'localRevision'=>$identity,'localIdentity'=>$identity,'localSample'=>$identity];
+    $index->upsertFile($uid,$root,$observe($file));
+    $new=$folder->newFile('overlap.epub',epub('Two observers','Original'));
+    $observation=$observe($new);
+    $winner=null;
+    $second=$index->upsertFile($uid,$root,$observation,null,
+        static function() use($uid,$root,$observation,$index,&$winner): bool {
+            // Complete the competing scan after the first observed absence and before its insert.
+            $winner=$index->upsertFile($uid,$root,$observation);
+            return false;
+        });
+    check($winner['changeStatus']==='added' && $second['changeStatus']==='unchanged' && $second['id']===$winner['id'],
+        'overlapping discoveries share one catalogue file identity');
+    $observed=$index->findByFileId($uid,$new->getId());
+    $same=$index->upsertFile($uid,$root,$observation,$observed);
+    check($same['id']===$winner['id'],'an owner-scoped single-file observation can be reused by the scanner');
+    $summary=$scan();
+    $count=$db->executeQuery('SELECT COUNT(*) FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id WHERE i.user_id=? AND f.file_id=?',[$uid,$new->getId()])->fetchOne();
+    check(!$summary['errors'] && (int)$count===1,'subsequent full scan finishes and creates one publication');
+    exit;
+}
 if (($argv[1] ?? '') === 'mixed-saves') {
     $sync->configure($uid,$root,'export','keep');
     $sync->discover($uid,$root); $process();

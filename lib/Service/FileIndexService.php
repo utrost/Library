@@ -46,6 +46,17 @@ final class FileIndexService {
         if ($guarded) $this->db->beginTransaction();
         try {
             if ($guarded) RootLifetimeGuard::lock($this->db, $userId, $rootId);
+            if ($existing===null || $relinked) {
+                // A concurrent full or directory scan can enrol the same Files ID before we acquire the root lock.
+                $winner=$this->findByFileId($userId,$fileId);
+                if ($winner!==null) {
+                    if ($winner['rootId']!==$rootId || $winner['cachedPath']!==$file['cachedPath']
+                        || $winner['etag']!==($file['etag'] ?? '') || $winner['size']!==$file['size']
+                        || $winner['mtime']!==$file['mtime']) throw new \DomainException('source_changed');
+                    $existing=$winner;
+                    $relinked=false;
+                }
+            }
             if ($guarded || $existing['cachedPath'] !== $file['cachedPath']) {
                 // Publication paths are reserved until re-linking and source cleanup finish.
                 $held = $this->db->executeQuery('SELECT library_file_id FROM *PREFIX*library_filing_paths WHERE user_id=? AND path_hash=?',
@@ -519,7 +530,7 @@ final class FileIndexService {
             return null;
         }
 
-        return $this->normalizeIndexRow($row);
+        return ['userId'=>$userId,...$this->normalizeIndexRow($row)];
     }
 
     /** A scan page's previous observations, bounded and scoped to its owner. */
