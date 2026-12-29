@@ -150,7 +150,13 @@ if (($argv[1] ?? '')==='external') {
 }
 if (($argv[1] ?? '')==='browser') {
     $uid=getenv('LIBRARY_FIXTURE_USER');
-    $user=Server::get(IUserManager::class)->get($uid);
+    if ($argv[2]==='moved-books') {
+        // This scenario needs a complete inventory without unrelated malformed/offline test shelves.
+        $uid='relink-'.bin2hex(random_bytes(6));
+        $password=getenv('LIBRARY_FIXTURE_PASSWORD');
+        if (!$password) throw new RuntimeException('fixture password missing');
+        $user=Server::get(IUserManager::class)->createUser($uid,$password);
+    } else $user=Server::get(IUserManager::class)->get($uid);
     if (!$user) throw new RuntimeException('fixture user missing');
     Server::get(IUserSession::class)->setUser($user);
     $svc=Server::get(ManagedShelfSync::class);
@@ -160,7 +166,7 @@ if (($argv[1] ?? '')==='browser') {
         $path='Batch-'.bin2hex(random_bytes(6));
         $folder=$home->newFolder($path);
         $root=$roots->saveRoot($uid,'/'.$path)['id'];
-        $svc->configure($uid,$root,'import','keep');
+        $svc->configure($uid,$root,'export','keep');
         $scanner=Server::get(LibraryScanner::class);
         $db=Server::get(IDBConnection::class);
         $nodes=[]; $content=[];
@@ -179,9 +185,18 @@ if (($argv[1] ?? '')==='browser') {
             foreach ($db->executeQuery("SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id WHERE i.user_id=? AND f.root_id=? AND f.scan_status='indexed'",[$uid,$root])->fetchFirstColumn() as $id) $svc->process($uid,(int)$id);
         };
         $index();
-        foreach ($nodes as $name=>$old) { $old->delete(); $folder->newFile('moved-'.$name.'.epub',$content[$name]); }
+        $bookIds=$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id WHERE i.user_id=? AND f.root_id=?',[$uid,$root])->fetchFirstColumn();
+        foreach ($bookIds as $id) $items->updateItem($uid,(int)$id,['publisher'=>'Pending correction']);
+        foreach ($nodes as $old) $old->delete();
+        $scanner->scan($uid);
+        foreach ($bookIds as $id) $svc->process($uid,(int)$id);
+        // Replacements arrive after complete discovery confirmed absence. An owner can explicitly
+        // relink the pending books from a scoped inventory before the next complete discovery.
+        foreach ($content as $name=>$bytes) $folder->newFile('moved-'.$name.'.epub',$bytes);
         $index();
-        echo json_encode(['root'=>$root]); exit;
+        $missing=array_filter($svc->status($uid,$root,'all')['books'],static fn($book)=>$book['locate']);
+        if (count($missing)!==2) throw new RuntimeException('Expected two outstanding writes with confirmed missing sources');
+        echo json_encode(['root'=>$root,'owner'=>$uid]); exit;
     }
     if ($argv[2] === 'review-queue') {
         $path = 'Review-' . bin2hex(random_bytes(5));
