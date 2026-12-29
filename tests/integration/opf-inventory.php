@@ -25,7 +25,11 @@ $folder->newFile('paired.opf','paired original');
 $folder->newFile('paired.epub','publication');
 $roots=Server::get(RootService::class);
 $id=$roots->saveRoot($uid,'/Books')['id'];
+// Exercise an existing shelf created before embedded destinations became the default.
+\OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$id]);
 $nested=$roots->saveRoot($uid,'/Books/nested')['id'];
+// Exercise an existing shelf created before embedded destinations became the default.
+\OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$nested]);
 $command=Server::get(InventoryOpfs::class);
 function inventory(array $args): array {
     global $command,$uid;
@@ -54,6 +58,8 @@ if (($argv[1] ?? '')==='retire') {
     Server::get(\OCP\IUserSession::class)->setUser(Server::get(IUserManager::class)->get($uid));
     $clean=$home->newFolder('Retire');
     $rid=$roots->saveRoot($uid,'/Retire')['id'];
+    // Exercise an existing shelf created before embedded destinations became the default.
+    \OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$rid]);
     $xml='<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Standalone</dc:title></metadata></package>';
     $old=$clean->newFile('former.opf',$xml);
     $cover=$clean->newFile('cover.jpg','keep');

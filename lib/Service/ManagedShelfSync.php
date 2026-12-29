@@ -52,10 +52,12 @@ final class ManagedShelfSync {
                         $p=$this->policy($uid,$root);
                         $old=$p['sync_mode'];
                         $target=$mode ?? (ShelfDirection::embedded($old) ? $old : 'books-'.$old);
+                        // Older clients send the historical policy names. Keep their narrower format scope.
+                        if (ShelfDirection::embedded($old) && in_array($target,['legacy','import','two-way'],true)) $target='books-'.$target;
                         $layout??=$p['sync_layout'];
                         $cutover=!ShelfDirection::embedded($old) && ShelfDirection::embedded($target);
                         $result=['root'=>$root,'from'=>$old,'to'=>$target,'epoch'=>(int)$p['sync_epoch'],'changed'=>false];
-                        if ($mode!==null && $old!==$target && str_starts_with($target,'books-') && $target!=='books-legacy') {
+                        if ($mode!==null && $mode===$target && $old!==$target && str_starts_with($target,'books-') && $target!=='books-legacy') {
                             throw new \InvalidArgumentException('invalid_policy');
                         }
                         if (str_starts_with($old,'books-') && !ShelfDirection::embedded($target)) throw new \DomainException('embedded_shelf');

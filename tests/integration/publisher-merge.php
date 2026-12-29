@@ -46,6 +46,8 @@ if ($action === 'seed') {
         $folder = $home->newFolder('Publisher merge fixture');
         foreach ($credits as $index => $credit) $folder->newFile('Test publisher book ' . $index . '.pdf', $bytes);
         $root = Server::get(RootService::class)->saveRoot($uid, '/Publisher merge fixture', 'Publisher merge fixture', true);
+        // Exercise an existing shelf created before embedded destinations became the default.
+        \OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$root['id']]);
         Server::get(LibraryScanner::class)->scan($uid, $root['id']);
         $ids = array_map('intval', $db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE i.user_id=? AND f.root_id=? ORDER BY f.cached_path',
             [$uid, $root['id']])->fetchFirstColumn());

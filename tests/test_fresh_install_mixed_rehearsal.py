@@ -61,9 +61,9 @@ def test_mixed_fixture_generator_builds_balanced_publication_formats(tmp_path):
         text=True,
     )
     assert "fixture_count=8" in result.stdout
-    assert "fixture_formats={\"cbz\":2,\"epub\":2,\"opf\":2,\"pdf\":2}" in result.stdout
+    assert "fixture_formats={\"cbr\":2,\"cbz\":2,\"epub\":2,\"pdf\":2}" in result.stdout
     assert sorted(path.suffix for path in tmp_path.iterdir()) == [
-        ".cbz", ".cbz", ".epub", ".epub", ".opf", ".opf", ".pdf", ".pdf"
+        ".cbr", ".cbr", ".cbz", ".cbz", ".epub", ".epub", ".pdf", ".pdf"
     ]
 
 
@@ -122,12 +122,15 @@ def test_mixed_fixture_seeds_language_review_and_one_searchable_epub(tmp_path):
     generator = ROOT / "scripts/generate-mixed-publications.py"
     title = "Asterism Field Guide"
     subprocess.run(["python3", str(generator), str(tmp_path), "8", "--language-review", "--search-title", title], check=True)
-    languages = [ElementTree.parse(path).findtext(".//{http://purl.org/dc/elements/1.1/}language") for path in sorted(tmp_path.glob("*.opf"))]
-    assert languages.count("3ng") == 1
-    assert len(languages) == 2
+    languages = []
     titles = []
     for path in tmp_path.glob("*.epub"):
         with zipfile.ZipFile(path) as book:
             package = ElementTree.fromstring(book.read("OEBPS/content.opf"))
             titles.append(package.findtext(".//{http://purl.org/dc/elements/1.1/}title"))
+            assert package.findtext(".//{http://purl.org/dc/elements/1.1/}language") != "3ng"
+    for path in tmp_path.glob("*.cbz"):
+        with zipfile.ZipFile(path) as book:
+            languages.append(ElementTree.fromstring(book.read("ComicInfo.xml")).findtext("LanguageISO"))
+    assert len(languages) == 2 and languages.count("3ng") == 1
     assert titles.count(title) == 1

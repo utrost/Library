@@ -29,6 +29,8 @@ $add = static function(string $stem) use ($folder): void {
 };
 foreach (['Journal 11-2006','Journal July 2008','Journal Special','Other July 2010'] as $stem) $add($stem);
 $root=Server::get(RootService::class)->saveRoot($uid,'/'.$name);
+// Exercise an existing shelf created before embedded destinations became the default.
+\OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$root['id']]);
 $scanner=Server::get(LibraryScanner::class);
 $scan = static fn()=>$scanner->scan($uid,$root['id']);
 $scan();

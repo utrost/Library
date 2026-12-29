@@ -28,6 +28,8 @@ try {
     foreach (['Intake','Archive','Daily'] as $name) {
         $folder = $home->newFolder($name);
         $roots[$name] = $rootService->saveRoot($uid,'/'.$name,$name)['id'];
+        // Exercise an existing shelf created before embedded destinations became the default.
+        \OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$roots[$name]]);
         $folder->newFile($name.'.opf','<package><metadata><title>'.$name.'</title></metadata></package>');
     }
     [$intake,$archive,$daily] = array_values($roots);
@@ -44,6 +46,8 @@ try {
     };
     $nested=$home->get('Intake')->newFolder('Manual');
     $nestedRoot=$rootService->saveRoot($uid,'/Intake/Manual')['id'];
+    // Exercise an existing shelf created before embedded destinations became the default.
+    \OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$nestedRoot]);
     $schedule->configureShelf($uid,$nestedRoot,0);
     $nested->newFile('Manual.opf','<package><metadata><title>Manual</title></metadata></package>');
     $due($intake);

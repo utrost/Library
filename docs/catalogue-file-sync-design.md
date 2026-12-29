@@ -151,6 +151,8 @@ On a disposable Nextcloud installed with `scripts/dev-lists-instance.sh`, source
 
 ### Switching an existing shelf to embedded destinations
 
+New shelves start with embedded destinations and the existing per-workflow write permissions. Reopening or relabelling an existing shelf preserves its policy. Older clients choosing import or two-way on an embedded shelf retain the historical EPUB and PDF managed scope.
+
 Run `occ library:opf:migrate-shelf OWNER ROOT` to see the current direction, its replacement and any interrupted write that needs recovery. Pass `--apply` to switch that shelf. Running it again leaves the epoch unchanged. Recovery and restore keep their original receipts. Finish an interrupted write or restore before switching.
 
 An inherited shelf keeps its personal editor and provider permissions. An existing import or two-way shelf retains its managed EPUB and PDF scope. Enabling managed comic writes requires an explicit direction change. Scanning and new file updates on a migrated shelf use the publication itself. A queued single-book edit is checked against its frozen publication and catalogue revision. A previously approved group that included an OPF receives a new embedded comparison in File updates. Review the publication there before applying it. A sidecar-only approval grants no permission to modify a book.

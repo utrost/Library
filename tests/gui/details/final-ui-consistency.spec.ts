@@ -105,7 +105,7 @@ async function maintenance(page, info) {
     await expect(dialog).not.toBeVisible()
     await expect(toggle).toBeFocused()
   }
-  // The mixed-fixture generator seeds an unresolved "3ng" OPF language.
+  // The mixed-fixture generator seeds an unresolved "3ng" ComicInfo language.
   // Missing review data is a failed setup, never a silently skipped assertion.
   const card = page.locator('.library-maintenance-card').filter({ has: page.getByRole('heading', { name: '3ng', exact: true }) })
   await expect(card).toHaveCount(1)

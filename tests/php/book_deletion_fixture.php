@@ -33,6 +33,8 @@ if ($action === 'setup') {
     }
     $shelf->newFile('root.pdf', "%PDF-1.4\n%%EOF");
     $root = $rootService->saveRoot($uid, '/Delete fixtures', 'Delete fixtures', true);
+    // Exercise an existing shelf created before embedded destinations became the default.
+    \OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$root['id']]);
     file_put_contents($statePath, json_encode(['uid' => $uid, 'rootId' => (int)$root['id']]));
     $rootService->saveRoot($uid, '/Delete fixtures/root-only', 'Protected root', false);
     $scanner->scan($uid, (int)$root['id']);

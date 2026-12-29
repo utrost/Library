@@ -8,6 +8,8 @@ function authorOpf(string $title,array $authors):string{$xml='<package xmlns="ht
 try {
  $account=$manager->createUser($uid,bin2hex(random_bytes(24)));$home=\OC::$server->get(\OCP\Files\IRootFolder::class)->getUserFolder($uid);$folder=$home->newFolder('Author validation');
  $roots=\OC::$server->get(\OCA\Library\Service\RootService::class);$scanner=\OC::$server->get(\OCA\Library\Service\LibraryScanner::class);$items=\OC::$server->get(\OCA\Library\Service\ItemService::class);$db=\OC::$server->get(\OCP\IDBConnection::class);$root=$roots->saveRoot($uid,'/Author validation','Author validation',true);
+ // Exercise an existing shelf created before embedded destinations became the default.
+ \OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$root['id']]);
  $bad=['oversized'=>[str_repeat('x',256)],'newline'=>["Ada\nQuill"],'many'=>array_map(fn($n)=>'Author '.$n,range(1,33)),'combined'=>array_map(fn($n)=>str_repeat('x',220).$n,range(1,5))];
  foreach($bad as $name=>$names)$folder->newFile($name.'.opf',authorOpf('Useful '.$name,$names));
  $existing=$folder->newFile('existing.opf',authorOpf('Original title',['Abercrombie, Joe']));$protected=$folder->newFile('protected.opf',authorOpf('Protected title',['Ada Quill']));

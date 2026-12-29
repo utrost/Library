@@ -7,6 +7,8 @@ function indexOpf(string $title,string $author='García, Ana',string $isbn='9780
 try{
  $users=\OC::$server->get(\OCP\IUserManager::class);$account=$users->createUser($uid,bin2hex(random_bytes(24)));$home=\OC::$server->get(\OCP\Files\IRootFolder::class)->getUserFolder($uid);$folder=$home->newFolder('Index speed');$one=$folder->newFile('one.opf',indexOpf('Écologie alpha'));$two=$folder->newFile('two.opf',indexOpf('Second book'));
  $db=\OC::$server->get(\OCP\IDBConnection::class);$items=\OC::$server->get(\OCA\Library\Service\ItemService::class);$scanner=\OC::$server->get(\OCA\Library\Service\LibraryScanner::class);$root=\OC::$server->get(\OCA\Library\Service\RootService::class)->saveRoot($uid,'/Index speed','Index speed',true);
+ // Exercise an existing shelf created before embedded destinations became the default.
+ \OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$root['id']]);
  $connection=libraryBenchmarkConnection();$config=$connection->getConfiguration();$original=$config->getSQLLogger();
  $row=function($file)use($db,$uid){$r=$db->executeQuery('SELECT i.* FROM *PREFIX*library_items i INNER JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE i.user_id=? AND f.file_id=?',[$uid,$file->getId()]);$v=$r->fetch();$r->closeCursor();return $v;};
  $indexRows=function(int $id)use($db,$uid){$out=[];foreach(['library_item_facets','library_item_search_grams','library_item_identifiers'] as $table){$r=$db->executeQuery('SELECT * FROM *PREFIX*'.$table.' WHERE user_id=? AND item_id=? ORDER BY id',[$uid,$id]);$out[$table]=$r->fetchAll();$r->closeCursor();}return $out;};

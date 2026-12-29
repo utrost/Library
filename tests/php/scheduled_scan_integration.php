@@ -17,8 +17,12 @@ try{
  foreach(['stable','changed','deleted','protected'] as $name)$folder->newFile($name.'.epub',scheduleEpub(ucfirst($name).' book'));
  $nested=$folder->newFolder('nested');
  $sidecar=$folder->newFile('protected.opf',scheduleOpf('Original sidecar title'));
- \OC::$server->get(\OCA\Library\Service\RootService::class)->saveRoot($uid,'/Schedule fixture','Schedule fixture',true);
+ $sourceRoot=\OC::$server->get(\OCA\Library\Service\RootService::class)->saveRoot($uid,'/Schedule fixture','Schedule fixture',true);
+ // Exercise an existing shelf created before embedded destinations became the default.
+ \OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$sourceRoot['id']]);
  $destinationRoot=\OC::$server->get(\OCA\Library\Service\RootService::class)->saveRoot($uid,'/Schedule destination','Schedule destination',true);
+ // Exercise an existing shelf created before embedded destinations became the default.
+ \OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$destinationRoot['id']]);
  checkSchedule($schedules->status($uid)['interval']===0,'Default off');
  try{$schedules->configure($uid,1);throw new RuntimeException('Invalid interval accepted');}catch(InvalidArgumentException){}
  $state=$schedules->configure($uid,3600);checkSchedule($state['nextRunAt']>=time()+3598,'First run after interval');$same=$schedules->configure($uid,3600);checkSchedule($same['nextRunAt']===$state['nextRunAt'],'Repeated save does not postpone');
