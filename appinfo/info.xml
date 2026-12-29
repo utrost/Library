@@ -52,6 +52,7 @@ Each shelf can keep catalogue edits local, import external metadata changes, or 
     </background-jobs>
     <commands>
         <command>OCA\Library\Command\InventoryOpfs</command>
+        <command>OCA\Library\Command\RetireStandaloneOpf</command>
         <command>OCA\Library\Command\RebuildFacetIndex</command>
         <command>OCA\Library\Command\RebuildSearchIndex</command>
         <command>OCA\Library\Command\MigrateAuthors</command>
