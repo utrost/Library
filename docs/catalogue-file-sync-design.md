@@ -116,3 +116,7 @@ Existing implementation references include [shelf reconciliation](../lib/Service
 - [#995](https://github.com/utrost/Library/issues/995) — Reconcile historical catalogue edits in a resumable bulk run.
 - [#996](https://github.com/utrost/Library/issues/996) — Migrate legacy sync work and retire external OPFs.
 - [#997](https://github.com/utrost/Library/issues/997) — Verify embedded sync on a 50,000-book workload and publish operator guidance.
+
+### Reproducing the mixed-format workload
+
+On a disposable Nextcloud installed with `scripts/dev-lists-instance.sh`, source the instance environment and run `scripts/performance/embedded-sync-workload.sh 50000`. The harness creates a new account and equal numbers of EPUB, PDF, CBZ and CBR files on local storage. It indexes them through Nextcloud and Library, seeds historical protected publisher edits, and runs the normal embedded comparison and approval services. Each worker process exits after at most 500 steps and the next process continues the same run. JSON lines report phase durations, outcomes by format, estimated staging bytes and retained recovery bytes. The final comparison requires every book to match and zero new write receipts. These small fixtures exercise book count and worker checkpoints. File sizes and storage characteristics affect throughput.
