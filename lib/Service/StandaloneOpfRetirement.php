@@ -53,7 +53,8 @@ final class StandaloneOpfRetirement {
         return $parent;
     }
 
-    private function assertStandalone(Folder $parent,string $name): void {
+    private function neighbours(Folder $parent,string $name,bool $standalone): array {
+        $books=[];
         $visible=[];
         foreach ($parent->getDirectoryListing() as $sibling) $visible[$sibling->getName()]=$sibling;
         $handle=$parent->getStorage()->opendir($parent->getInternalPath());
@@ -63,7 +64,7 @@ final class StandaloneOpfRetirement {
             while (($sibling=readdir($handle))!==false) {
                 if ($sibling==='.' || $sibling==='..') continue;
                 if ($sibling===$name) { $found=true;continue; }
-                if (in_array(strtolower(pathinfo($sibling,PATHINFO_EXTENSION)),['epub','pdf','cbz','cbr','cb7','rar'],true)
+                if ($standalone && in_array(strtolower(pathinfo($sibling,PATHINFO_EXTENSION)),['epub','pdf','cbz','cbr','cb7','rar'],true)
                     && (strcasecmp($name,'metadata.opf')===0 || strcasecmp(pathinfo($sibling,PATHINFO_FILENAME),pathinfo($name,PATHINFO_FILENAME))===0)) throw new \DomainException('opf_has_publication');
                 if (!isset($visible[$sibling])) throw new \DomainException('discovery_required');
             }
@@ -73,8 +74,93 @@ final class StandaloneOpfRetirement {
             if (!$sibling instanceof File || $sibling->getName()===$name) continue;
             $consumer=in_array(strtolower(pathinfo($sibling->getName(),PATHINFO_EXTENSION)),['epub','pdf','cbz','cbr','cb7','rar'],true)
                 || in_array($sibling->getMimetype(),['application/epub+zip','application/pdf','application/vnd.comicbook-rar','application/x-cbz','application/vnd.comicbook+zip','application/comicbook+zip'],true);
-            if ($consumer && (strcasecmp($name,'metadata.opf')===0 || strcasecmp(pathinfo($sibling->getName(),PATHINFO_FILENAME),pathinfo($name,PATHINFO_FILENAME))===0)) throw new \DomainException('opf_has_publication');
+            if ($consumer && (strcasecmp($name,'metadata.opf')===0 || strcasecmp(pathinfo($sibling->getName(),PATHINFO_FILENAME),pathinfo($name,PATHINFO_FILENAME))===0)) {
+                if ($standalone) throw new \DomainException('opf_has_publication');
+                if ($sibling->getMountPoint()!==$parent->getMountPoint() || !$sibling->isReadable()
+                    || !$sibling->getStorage()->file_exists($sibling->getInternalPath())) throw new \DomainException('discovery_required');
+                $books[$sibling->getName()]=$sibling;
+            }
         }
+        ksort($books,SORT_STRING);
+        return $books;
+    }
+
+    private function protectOpfRecord(string $uid,int $fileId,bool $lock=false): void {
+        $row=$this->db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id
+            WHERE i.user_id=? AND f.file_id=?',[$uid,$fileId])->fetchOne();
+        if (!$row) return;
+        $id=(int)$row;
+        if ($lock) ItemWriteLock::lock($this->db,$uid,$id);
+        $item=\OCP\Server::get(ItemService::class)->findItem($uid,$id);
+        if (!$item || $item['userEdited'] || !empty($item['starred']) || !empty($item['personalRating']) || !empty($item['lastOpenedAt'])
+            || !empty($item['workflowStatus']) || !empty($item['hasCoverOverride'])) throw new \DomainException('opf_record_in_use');
+        foreach (['library_book_notes','library_list_entries','library_shared_preferences','library_share_books','library_read_state','library_read_documents',
+            'library_curation_rows','library_filing_rows','library_naming_rows','library_file_sync_rows','library_provider_runs','library_provider_files'] as $table) {
+            if ($this->db->executeQuery('SELECT 1 FROM *PREFIX*'.$table.' WHERE item_id=? LIMIT 1',[$id])->fetchOne()) throw new \DomainException('opf_record_in_use');
+        }
+    }
+
+    public function freezeCompanions(string $uid,int $root,string $path,File $file): array {
+        $this->protectOpfRecord($uid,$file->getId());
+        $parent=$this->scope($uid,$root,$path);
+        $books=$this->neighbours($parent,$file->getName(),false);
+        if (!$books) throw new \DomainException('discovery_required');
+        $comparison=\OCP\Server::get(CompanionOpfEvidence::class)->review($uid,$root,$file,array_keys($books));
+        if ($comparison['status']!=='verified') throw new \DomainException('unresolved_opf');
+        $observations=[];
+        foreach ($comparison['books'] as $entry) {
+            $book=$books[$entry['name']];
+            $observations[]=['name'=>$entry['name'],'fileId'=>$entry['fileId'],'itemId'=>$entry['itemId'],
+                'revision'=>$entry['catalogueRevision'],'etag'=>$entry['etag'],'sha256'=>ShelfRelink::digest($book)];
+        }
+        $snapshot=self::freeze($uid,$root,$path,$file);
+        $epoch=$this->db->executeQuery('SELECT sync_epoch FROM *PREFIX*library_roots WHERE user_id=? AND id=?',[$uid,$root])->fetchOne();
+        $token=hash('sha256',json_encode(['companions',$snapshot['token'],(int)$epoch,$observations],JSON_THROW_ON_ERROR));
+        return ['token'=>$token,'opfToken'=>$snapshot['token'],'books'=>$observations]+$snapshot;
+    }
+
+    /** Hold item and Files locks until trash has installed the checked removal. */
+    private function trashCompared(string $uid,int $root,string $path,File $file,array $snapshot): void {
+        $locked=[];
+        $this->db->beginTransaction();
+        try {
+            RootLifetimeGuard::lockFirst($this->db,$uid);
+            RootLifetimeGuard::lock($this->db,$uid,$root);
+            $parent=$this->scope($uid,$root,$path);
+            $this->protectOpfRecord($uid,$file->getId(),true);
+            $ids=array_column($snapshot['books'],'itemId');
+            sort($ids,SORT_NUMERIC);
+            foreach ($ids as $id) ItemWriteLock::lock($this->db,$uid,$id);
+            foreach ($snapshot['books'] as $expected) {
+                $book=$parent->get($expected['name']);
+                if (!$book instanceof File || $book->getId()!==$expected['fileId']) throw new \DomainException('source_changed');
+                $storage=$book->getStorage();
+                $storage->acquireLock($book->getInternalPath(),ILockingProvider::LOCK_SHARED,$this->locks);
+                $locked[]=[$storage,$book->getInternalPath()];
+            }
+            $fresh=$this->freezeCompanions($uid,$root,$path,$file);
+            if (!hash_equals($fresh['token'],$snapshot['token'])) throw new \DomainException('source_changed');
+            $this->trash->trashExternalOpf($uid,$file,function(File $current,bool $underDeleteLock) use ($uid,$root,$path,$snapshot): void {
+                $parent=$this->scope($uid,$root,$path);
+                if (self::freeze($uid,$root,$path,$current,$underDeleteLock)['token']!==$snapshot['opfToken']) throw new \DomainException('source_changed');
+                $books=$this->neighbours($parent,$current->getName(),false);
+                if (array_keys($books)!==array_column($snapshot['books'],'name')) throw new \DomainException('discovery_required');
+                foreach ($snapshot['books'] as $expected) {
+                    $book=$books[$expected['name']];
+                    if ($book->getId()!==$expected['fileId'] || $book->getEtag()!==$expected['etag']) throw new \DomainException('source_changed');
+                    $stream=$book->getStorage()->fopen($book->getInternalPath(),'rb');
+                    if (!is_resource($stream)) throw new \DomainException('source_unavailable');
+                    try {
+                        $hash=hash_init('sha256');
+                        if (hash_update_stream($hash,$stream,FileSyncDocuments::PDF_LIMIT+1)!==$book->getSize()
+                            || hash_final($hash)!==$expected['sha256']) throw new \DomainException('source_changed');
+                    } finally { fclose($stream); }
+                }
+                $this->protectRecovery($uid,$current->getId());
+            });
+            $this->db->commit();
+        } catch (\Throwable $err) { $this->db->rollBack(); throw $err; }
+        finally { foreach (array_reverse($locked) as [$storage,$internal]) $storage->releaseLock($internal,ILockingProvider::LOCK_SHARED,$this->locks); }
     }
 
     private function protectRecovery(string $uid,int $fileId): void {
@@ -89,32 +175,35 @@ final class StandaloneOpfRetirement {
         if ($queued) throw new \DomainException('outstanding_file_plan');
     }
 
-    public function apply(string $uid,int $root,string $path,string $token): array {
+    public function apply(string $uid,int $root,string $path,string $token,bool $companions=false): array {
         if (!preg_match('/^[a-f0-9]{64}$/D',$token)) throw new \InvalidArgumentException('invalid_receipt');
         $key='opf_retire_'.substr($token,0,40);
         $lock=hash('sha256','library-managed/shelf/'.$root);
         $this->locks->acquireLock($lock,ILockingProvider::LOCK_EXCLUSIVE);
         try {
             $saved=json_decode($this->config->getUserValue($uid,'library',$key,'null'),true,32,JSON_THROW_ON_ERROR);
-            if ($saved && ($saved['token']!==$token || $saved['path']!==$path || $saved['root']!==$root)) throw new \DomainException('receipt_changed');
+            if ($saved && ((bool)($saved['companions'] ?? false)!==$companions || $saved['token']!==$token || $saved['path']!==$path || $saved['root']!==$root)) throw new \DomainException('receipt_changed');
             if (($saved['status'] ?? '')==='retired') return $saved;
             $parent=$this->scope($uid,$root,$path);
             $name=basename($path);
             if ($parent->nodeExists($name)) {
                 $file=$parent->get($name);
                 if (!$file instanceof File || !$file->isReadable() || $file->getMountPoint()!==$parent->getMountPoint()) throw new \DomainException('ineligible_source');
-                $snapshot=self::freeze($uid,$root,$path,$file);
+                $snapshot=$companions ? $this->freezeCompanions($uid,$root,$path,$file) : self::freeze($uid,$root,$path,$file);
                 if (!hash_equals($snapshot['token'],$token)) throw new \DomainException('source_changed');
                 $validate=function (File $fresh,bool $locked=false) use ($uid,$root,$path,$token,$name): void {
                     $parent=$this->scope($uid,$root,$path);
                     if (self::freeze($uid,$root,$path,$fresh,$locked)['token']!==$token) throw new \DomainException('source_changed');
-                    $this->assertStandalone($parent,$name);
+                    $this->neighbours($parent,$name,true);
                     $this->protectRecovery($uid,$fresh->getId());
                 };
-                $validate($file);
-                $saved=$snapshot+['status'=>'pending'];
+                if (!$companions) $validate($file);
+                else $this->protectRecovery($uid,$file->getId());
+                $saved=$snapshot+['status'=>'pending','companions'=>$companions];
+                if ($companions) { $saved['verifiedBooks']=count($snapshot['books']); unset($saved['books']); }
                 $this->config->setUserValue($uid,'library',$key,json_encode($saved,JSON_THROW_ON_ERROR));
-                $this->trash->trashExternalOpf($uid,$file,$validate);
+                if ($companions) $this->trashCompared($uid,$root,$path,$file,$snapshot);
+                else $this->trash->trashExternalOpf($uid,$file,$validate);
             } elseif (!$saved) throw new NotFoundException();
             $internal=rtrim($parent->getInternalPath(),'/').'/'.$name;
             if ($parent->getId()!==$saved['parent'] || hash('sha256',$parent->getStorage()->getId())!==$saved['storage']
@@ -127,10 +216,11 @@ final class StandaloneOpfRetirement {
                 RootLifetimeGuard::lockFirst($this->db,$uid);
                 RootLifetimeGuard::lock($this->db,$uid,$root);
                 $this->protectRecovery($uid,$saved['fileId']);
+                if ($companions) $this->protectOpfRecord($uid,$saved['fileId'],true);
                 $row=$this->db->executeQuery("SELECT f.id,i.id AS item FROM *PREFIX*library_files f LEFT JOIN *PREFIX*library_items i ON i.library_file_id=f.id AND i.user_id=f.user_id
                     WHERE f.user_id=? AND f.root_id=? AND f.file_id=? AND f.cached_path=? AND f.extension='opf'",[$uid,$root,$saved['fileId'],$path])->fetchAssociative();
                 if ($row) {
-                    if ($row['item'] && !$this->items->deleteItem($uid,(int)$row['item'])) throw new \DomainException('catalogue_changed');
+                    if ($row['item'] && !$this->items->deleteItem($uid,(int)$row['item'],requireUnedited:$companions)) throw new \DomainException('catalogue_changed');
                     $this->db->executeStatement('DELETE FROM *PREFIX*library_files WHERE user_id=? AND id=? AND file_id=?',[$uid,$row['id'],$saved['fileId']]);
                 }
                 $saved['status']='retired';

@@ -97,3 +97,64 @@ if (($argv[1] ?? '')==='retire') {
     if ($retire->apply($uid,$rid,$secondPath,$pending['token'])['status']!=='retired') throw new RuntimeException('Interrupted cleanup could not resume');
     echo "PASS standalone retirement, stale revision, new unpublished sibling, catalogue cleanup, retained folder and idempotent replay\n";
 }
+
+if (($argv[1] ?? '')==='compare') {
+    $shelf=$home->newFolder('Assess');
+    $rid=$roots->saveRoot($uid,'/Assess')['id'];
+    Server::get(\OCA\Library\Service\ManagedShelfSync::class)->configure($uid,$rid,'catalogue','keep');
+    $package=static fn(string $title,string $publisher,string $extra='')=>'<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>'.$title.'</dc:title><dc:publisher>'.$publisher.'</dc:publisher>'.$extra.'</metadata><manifest/><spine/></package>';
+    $epub=static function(string $title,string $publisher) use ($package): string {
+        $path=tempnam(sys_get_temp_dir(),'opf-fixture');
+        try {
+            $z=new ZipArchive();$z->open($path,ZipArchive::OVERWRITE);
+            $z->addFromString('mimetype','application/epub+zip');
+            $z->addFromString('META-INF/container.xml','<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="package.opf"/></rootfiles></container>');
+            $z->addFromString('package.opf',$package($title,$publisher));$z->close();return file_get_contents($path);
+        } finally {unlink($path);}
+    };
+    $a=$shelf->newFile('a.epub',$epub('First','A Press'));
+    $b=$shelf->newFile('b.epub',$epub('Second','B Press'));
+    $opf=$shelf->newFile('metadata.opf',$package('First','A Press'));
+    $scan=Server::get(\OCA\Library\Service\LibraryScanner::class);
+    $scan->scan($uid,$rid);
+    $review=static function() use ($rid): array {
+        [$exit,$rows]=inventory(['--compare-books'=>true,'--root'=>(string)$rid]);
+        if ($exit!==0) throw new RuntimeException(json_encode($rows));
+        return $rows['/Assess/metadata.opf']['comparison'];
+    };
+    $initial=$review();
+    if ($initial['status']!=='verified' || count($initial['books'])!==2 || count($initial['matchingBookIds'])!==1
+        || $initial['books'][1]['fields']['publisher']['catalogue']!==['B Press']) throw new RuntimeException('Shared metadata was used for an unrelated book: '.json_encode($initial));
+    $opf->putContent($package('First','B Press'));
+    if ($review()['status']!=='review' || $review()['matchingBookIds']) throw new RuntimeException('Different books satisfied one source record');
+    $opf->putContent($package('First','Only in OPF','<meta name="custom:collection" content="User notes"/>'));
+    $withExtra=$review();
+    if ($withExtra['unresolved']!==['publisher'] || $withExtra['unmapped']!==['meta']) throw new RuntimeException('Lost sole-source metadata');
+    $bytes=$b->getContent();
+    Server::get(\OCA\Library\Service\ItemService::class)->updateItem($uid,$initial['books'][1]['itemId'],['publisher'=>'Local correction']);
+    $opf->putContent($package('First','A Press'));
+    $updated=$review();
+    if ($updated['status']!=='review' || $updated['books'][1]['fields']['publisher']['catalogue']!==['Local correction']
+        || $updated['books'][1]['fields']['publisher']['embedded']!==['B Press'] || $b->getContent()!==$bytes) throw new RuntimeException('Catalogue intent was lost');
+    Server::get(\OCP\IUserSession::class)->setUser(Server::get(IUserManager::class)->get($uid));
+    $freeze=static fn()=>inventory(['--freeze-verified'=>true,'--root'=>(string)$rid])[1]['/Assess/metadata.opf'];
+    $retire=Server::get(\OCA\Library\Service\StandaloneOpfRetirement::class);
+    $apply=fn(string $token)=>$retire->apply($uid,$rid,'/Assess/metadata.opf',$token,true);
+    if (isset($freeze()['token'])) throw new RuntimeException('Unexpected token for disputed metadata');
+    Server::get(\OCA\Library\Service\ItemService::class)->updateItem($uid,$initial['books'][1]['itemId'],['publisher'=>'B Press']);
+    $token=$freeze()['token'] ?? throw new RuntimeException('No verified token');
+    $b->putContent($epub('Second','Unobserved change'));
+    try { $apply($token); throw new RuntimeException('Removed OPF after changing a book'); }
+    catch (DomainException $error) { if (!in_array($error->getMessage(),['unresolved_opf','source_changed'],true)) throw $error; }
+    $b->putContent($bytes);
+    $token=$freeze()['token'] ?? throw new RuntimeException('No fresh verified token');
+    $new=$shelf->getStorage();$unindexed=$shelf->getInternalPath().'/unseen.cbz';
+    $new->file_put_contents($unindexed,'not yet indexed');
+    try { $apply($token); throw new RuntimeException('An unpublished sibling was missed'); }
+    catch (DomainException $error) { if ($error->getMessage()!=='discovery_required') throw $error; }
+    $new->unlink($unindexed);
+    if ($apply($token)['verifiedBooks']!==2 || $shelf->nodeExists('metadata.opf') || $b->getContent()!==$bytes || !$shelf->nodeExists('a.epub')) throw new RuntimeException('Failed verified companion retirement');
+    $shelf->newFile('metadata.opf','replacement');
+    if ($apply($token)['status']!=='retired' || $shelf->get('metadata.opf')->getContent()!=='replacement') throw new RuntimeException('Replayed retirement affected a replacement');
+    echo "PASS per-book OPF coverage, independent catalogue values, unknown XML, sole-source values and disputed metadata\n";
+}
