@@ -1,6 +1,7 @@
 {
     "translations": {
         "Compare edited metadata with book files…": "مقارنة البيانات الوصفية المعدّلة بملفات الكتب…",
+        "Automatic retries stopped. Check storage and file access, then retry.": "توقفت المحاولات التلقائية. تحقّق من مساحة التخزين وإمكانية الوصول إلى الملف، ثم أعِد المحاولة.",
         "Needs a decision": "يتطلب قرارًا",
         "Waiting to retry": "بانتظار إعادة المحاولة",
         "Waiting for space for a verified file write. Library will retry automatically.": "ينتظر التطبيق توفر مساحة لكتابة الملف والتحقق منه. ستُعاد المحاولة تلقائيًا.",
