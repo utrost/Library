@@ -35,8 +35,9 @@ final class EditOutcomePreview {
                 $stamps[(int)$row['id']] = hash('sha256',json_encode([$row,$book['metadataRevision'],
                     $book['canonicalAuthors'] ?? [],$book['canonicalSeries'] ?? [],$book['canonicalGenres'] ?? []],JSON_THROW_ON_ERROR));
                 $format = strtolower((string)$row['extension']);
-                $managed = $row['enabled'] && (in_array($row['sync_mode'],['catalogue','import','export'],true) || ShelfDirection::supports($row['sync_mode'],$format));
-                $mode = $managed ? $row['sync_mode'] : 'legacy';
+                $managed = $row['enabled'] && (in_array($row['sync_mode'],['catalogue','import','export','embedded-import','embedded-two-way'],true) || ShelfDirection::supports($row['sync_mode'],$format));
+                $mode = $managed ? ShelfDirection::flow($row['sync_mode']) : 'legacy';
+                if ($managed && !ShelfDirection::supports($row['sync_mode'],$format)) $mode='catalogue';
                 $tags = $row['enabled'] && $row['definition'] ? FilingConvention::tags(json_decode($row['definition'],true,16,JSON_THROW_ON_ERROR)) : [];
                 $group = ['root'=>(int)$row['root'],'shelf'=>$row['label'] ?: $row['path'],'mode'=>$mode,'format'=>$format,
                     'writable'=>(bool)((int)$row['permissions'] & \OCP\Constants::PERMISSION_UPDATE),

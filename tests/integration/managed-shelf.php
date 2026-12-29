@@ -195,6 +195,36 @@ $read=fn()=>$metadata->extract($folder->get('book.epub'));
 $row=fn()=>$sync->status($uid,$root,'all')['books'][0];
 $process=fn()=>$sync->process($uid,$id);
 $edit=fn($v)=>$items->updateItem($uid,$id,$v,$item()['metadataRevision']);
+if (($argv[1] ?? '') === 'embedded-modes') {
+    $sideBytes='<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:publisher>Conflicting folder OPF</dc:publisher></metadata></package>';
+    $side=$folder->newFile('metadata.opf',$sideBytes);
+    $edit(['publisher'=>'Historical correction']);
+    $sync->configure($uid,$root,'embedded-import','keep');
+    $sync->discover($uid,$root);$process();
+    $baseline=$row()['fields']['publisher'];
+    check($baseline['state']==='initial' && $baseline['file']===['Original'],'the import activation compares only the book and keeps an earlier correction');
+    $sync->decide($uid,$root,$id,'publisher','keep',$baseline['token']);$process();$scan();$process();
+    check($item()['publisher']==='Historical correction' && $read()['publisher']==='Original','an accepted import override survives a scan');
+    $file->putContent(epub('External title','Original'));$scan();$process();
+    check($item()['title']==='External title' && $item()['publisher']==='Historical correction','an independent embedded edit is imported');
+    $sync->configure($uid,$root,'embedded-two-way','keep');$sync->discover($uid,$root);$process();
+    $issue=$row()['fields']['publisher'];
+    $sync->decide($uid,$root,$id,'publisher','file',$issue['token']);$process();
+    $edit(['title'=>'Saved both ways']);
+    $file->putContent(epub('External title','Independent external publisher'));
+    $scan();$process();
+    check($item()['publisher']==='Independent external publisher' && $read()['title']==='Saved both ways','two-way merges edits to separate fields in embedded metadata');
+    $edit(['publisher'=>'Competing publisher']);
+    $file->putContent(epub('Saved both ways','Another publisher'));$scan();$process();
+    $issue=$row()['fields']['publisher'];
+    check($issue['state']==='conflict','simultaneous publisher edits require a decision');
+    $sync->decide($uid,$root,$id,'publisher','catalogue',$issue['token']);
+    $file->putContent(epub('Later title','Another publisher'));$scan();$process();
+    check($read()['publisher']==='Another publisher' && $item()['title']==='Later title','a resolution for an earlier source revision expires');
+    $sync->setConflictPolicy($uid,$root,'catalogue');$process();
+    check($read()['publisher']==='Competing publisher' && $side->getContent()===$sideBytes,'the configured winner resolves the field in the publication and keeps the external OPF untouched');
+    exit;
+}
 if (($argv[1] ?? '') === 'directions') {
     $evidence=fn()=>json_decode($db->executeQuery('SELECT evidence FROM *PREFIX*library_shelf_sync WHERE user_id=? AND item_id=?',[$uid,$id])->fetchOne() ?: '{}',true);
     $items->updateItem($uid,$id,['publisher'=>'Historical correction']);

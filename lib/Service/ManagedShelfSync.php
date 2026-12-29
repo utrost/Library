@@ -27,7 +27,7 @@ final class ManagedShelfSync {
     }
 
     public function configure(string $uid, int $root, string $mode, string $layout): void {
-        if (!in_array($mode,['legacy','catalogue','import','export','two-way'],true) || !in_array($layout,['keep','current-shelf','author-title-year'],true)
+        if (!in_array($mode,['legacy','catalogue','import','export','two-way','embedded-import','embedded-two-way'],true) || !in_array($layout,['keep','current-shelf','author-title-year'],true)
             || ($mode === 'legacy' && $layout !== 'keep')) throw new \InvalidArgumentException('invalid_policy');
         $this->locked("shelf/$root", ILockingProvider::LOCK_EXCLUSIVE, function () use ($uid,$root,$mode,$layout) {
             $p = $this->policy($uid,$root);
@@ -215,7 +215,7 @@ final class ManagedShelfSync {
     public function background(int $limit=24): int {
         $limit=max(1,min(100,$limit));
         $this->rollout->discover();
-        $roots=$this->db->executeQuery("SELECT r.user_id,r.id FROM *PREFIX*library_roots r WHERE r.enabled=TRUE AND (r.sync_mode<>'legacy' OR r.filing_rule<>0) AND EXISTS (SELECT 1 FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id WHERE f.root_id=r.id AND f.id>r.sync_cursor AND ((r.filing_rule<>0 AND (r.sync_mode NOT IN ('catalogue','export') OR f.extension<>'opf')) OR ".ShelfDirection::MANAGED_SQL.")) ORDER BY r.sync_cursor,r.id LIMIT 8")->fetchAllAssociative();
+        $roots=$this->db->executeQuery("SELECT r.user_id,r.id FROM *PREFIX*library_roots r WHERE r.enabled=TRUE AND (r.sync_mode<>'legacy' OR r.filing_rule<>0) AND EXISTS (SELECT 1 FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id WHERE f.root_id=r.id AND f.id>r.sync_cursor AND ((r.filing_rule<>0 AND (r.sync_mode NOT IN ('catalogue','export','embedded-import','embedded-two-way') OR f.extension<>'opf')) OR ".ShelfDirection::MANAGED_SQL.")) ORDER BY r.sync_cursor,r.id LIMIT 8")->fetchAllAssociative();
         $plans=$this->db->executeQuery('SELECT user_id,id FROM *PREFIX*library_roots WHERE enabled=TRUE AND sync_plan IS NOT NULL ORDER BY id LIMIT 8')->fetchAllAssociative();
         foreach ($plans as $plan) $this->advanceInitial($plan['user_id'],(int)$plan['id']);
         foreach ($roots as $r) $this->discover($r['user_id'],(int)$r['id']);
@@ -320,6 +320,7 @@ final class ManagedShelfSync {
         $node=$this->source($uid,$p,$row);
         $root=(int)$p['id'];
         $embeddedOnly=ShelfDirection::embedded($p['sync_mode']);
+        $flow=ShelfDirection::flow($p['sync_mode']);
         $revision=$this->metadata->metadataInputFingerprint($node,$root,embeddedOnly:$embeddedOnly);
         if (!$revision) throw new \DomainException('source_unavailable');
         $item=$this->items->findItem($uid,$id) ?? throw new \OutOfBoundsException();
@@ -361,7 +362,7 @@ final class ManagedShelfSync {
         $layoutFields=$this->layoutFields($uid,$p,$row);
         $previous=$e['base'] ?? [];
         $localOnly=json_decode($row['local_only'] ?? '{}',true);
-        $catalogueWins=$p['sync_mode']==='two-way' && $p['conflict_policy']==='catalogue';
+        $catalogueWins=$flow==='two-way' && $p['conflict_policy']==='catalogue';
         foreach (ShelfFieldMerge::FIELDS as $field) {
             $c=ShelfFieldMerge::values($field,$item[$field] ?? null);
             $f=ShelfFieldMerge::values($field,$meta[$field] ?? null);
@@ -373,7 +374,8 @@ final class ManagedShelfSync {
             $variants=$divergent ? ['embedded'=>ShelfFieldMerge::values($field,$meta[$field])] : [];
             $variants+=$meta['_ambiguous'][$field] ?? [];
             if (isset($other['_ambiguous'][$field])) $variants['sidecarVariants']=$other['_ambiguous'][$field];
-            $token=$this->fieldToken($row,$field,$c,$f,$variants);
+            $stamp=$embeddedOnly ? ['sourceRevision'=>$revision,'catalogueRevision'=>$item['metadataRevision']] : [];
+            $token=$this->fieldToken($row,$field,$c,$f,$variants+$stamp);
             [$choice,$expected]=$e['decisions'][$field] ?? [null,null];
             $choice=$expected===$token ? $choice : null;
             // The last observed conflicting pair can be newer than the last successful sync.
@@ -382,8 +384,11 @@ final class ManagedShelfSync {
             if (isset($review['catalogue'], $review['file']) && in_array($review['state'], ['initial','conflict'], true)) {
                 $observed = $review;
             }
-            $action=ShelfFieldMerge::decide($field,$observed,$c,$f,$p['sync_mode'],$choice);
-            if ($choice === null && (!$embeddedOnly || ($p['sync_mode']==='export' && $action==='initial')) && (in_array($action, ['initial','conflict'], true) || ($action === 'import' && $c === []))) {
+            $action=ShelfFieldMerge::decide($field,$observed,$c,$f,$flow,$choice);
+            if ($embeddedOnly && $choice===null && $flow!=='catalogue' && $action!=='agree' &&
+                ($observed===null || (($observed['state'] ?? '')==='initial' && ShelfFieldMerge::sameValues($field,$observed['catalogue'],$c)
+                    && ShelfFieldMerge::sameValues($field,$observed['file'],$f)))) $action='initial';
+            if ($choice === null && (!$embeddedOnly || ($flow!=='catalogue' && $action==='initial')) && (in_array($action, ['initial','conflict'], true) || ($action === 'import' && $c === []))) {
                 $editOrder ??= \OCP\Server::get(ChangeHistoryService::class)->shelfEdits($uid, $id, (int)$node->getId(), (int)$row['epoch']);
                 $edit = $editOrder[$field] ?? null;
                 if ($edit && ShelfFieldMerge::sameValues($field, ShelfFieldMerge::values($field, $edit['value']), $c)) {
@@ -414,7 +419,7 @@ final class ManagedShelfSync {
                 && (!isset($observed['embedded']) || ShelfFieldMerge::sameValues($field,$observed['embedded'],$embedded))) $action='keep';
             $importSource=$s ? $other : $meta;
             $repairAfterImport=false;
-            if ($catalogueWins && $choice===null && $action!=='keep') {
+            if ($catalogueWins && $choice===null && $action!=='keep' && (!$embeddedOnly || $action!=='initial')) {
                 if ($separate) {
                     // After a verified agreement, an edit to just one representation has a known source.
                     $base=$previous[$field] ?? [];
@@ -533,7 +538,7 @@ final class ManagedShelfSync {
                     continue;
                 }
                 foreach ($group as $field => $pair) {
-                    $e['issues'][$field] = array_replace($pair,['state'=>$reason,'token'=>$this->fieldToken($row,$field,$pair['catalogue'],$pair['file'])]);
+                    $e['issues'][$field] = array_replace($pair,['state'=>$reason,'token'=>$this->fieldToken($row,$field,$pair['catalogue'],$pair['file'],$embeddedOnly ? ['sourceRevision'=>$revision,'catalogueRevision'=>$item['metadataRevision']] : [])]);
                 }
                 continue;
             }
