@@ -11,7 +11,7 @@ final class ShelfBookActivity {
         $format=strtolower($policy['extension']);
         $group=['mode'=>ShelfDirection::flow($mode),'format'=>$format==='rar' ? 'cbr' : $format];
         if (!ShelfDirection::supports($mode,$format)) return $group+['status'=>'catalogue_only','fields'=>[]];
-        $row=$db->executeQuery('SELECT status,attention_group,evidence,local_only,last_ok,due_at FROM *PREFIX*library_shelf_sync
+        $row=$db->executeQuery('SELECT status,attention_group,evidence,local_only,last_ok,due_at,pending_since,processed_at FROM *PREFIX*library_shelf_sync
             WHERE user_id=? AND item_id=? AND root_id=? AND epoch=?',[$uid,$item['id'],$policy['id'],$policy['sync_epoch']])->fetchAssociative();
         if (!$row) return $group+['status'=>$mode==='catalogue' ? 'catalogue_only':'pending','fields'=>[]];
         $e=json_decode($row['evidence'] ?: '{}',true);
@@ -39,7 +39,7 @@ final class ShelfBookActivity {
         $status=$row['status'];
         if ($status==='attention') $status=in_array($row['attention_group'],['mount','retry'],true) ? $row['attention_group'] : 'attention';
         if ($mode==='catalogue' && $status!=='attention' && $status!=='retry') $status='catalogue_only';
-        return $group+['status'=>$status,'fields'=>$fields,'checkedAt'=>(int)($e['checkedAt'] ?? $row['last_ok']),
+        return $group+['status'=>$status,'fields'=>$fields,'pendingSince'=>(int)$row['pending_since'],'processedAt'=>(int)$row['processed_at'],'checkedAt'=>(int)($e['checkedAt'] ?? $row['last_ok']),
             'nextAttempt'=>$status==='retry' ? max(0,(int)$row['due_at']) : 0,'lastWrite'=>$e['lastWrite'] ?? null];
     }
 }

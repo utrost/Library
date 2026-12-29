@@ -1,6 +1,9 @@
 OC.L10N.register(
     "library",
     {
+        "Waiting since": "قيد الانتظار منذ",
+        "Last worker activity": "آخر نشاط للعامل",
+        "Oldest waiting book": "أقدم كتاب قيد الانتظار",
         "Write catalogue changes to book files": "كتابة تغييرات الفهرس في ملفات الكتب",
         "Compare embedded metadata in the book file.": "مقارنة البيانات الوصفية المضمّنة في ملف الكتاب.",
         "Compare edited metadata with book files…": "مقارنة البيانات الوصفية المعدّلة بملفات الكتب…",

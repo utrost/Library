@@ -143,8 +143,8 @@ final class ShelfRelink {
             $changed=$this->db->executeStatement("UPDATE *PREFIX*library_files SET scan_error=? WHERE user_id=? AND id=? AND root_id=?
                 AND file_id=? AND scan_status='missing' AND (scan_error IS NULL OR scan_error<>?)",
                 [self::MISSING_AFTER_DISCOVERY,$uid,$row['source_row'],$row['root_id'],$row['file_id'],self::MISSING_AFTER_DISCOVERY]);
-            if ($changed) $this->db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET status='pending',due_at=0,generation=generation+1
-                WHERE user_id=? AND item_id=? AND root_id=?",[$uid,$row['id'],$row['root_id']]);
+            if ($changed) $this->db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET pending_since=COALESCE(pending_since,?),status='pending',due_at=0,generation=generation+1
+                WHERE user_id=? AND item_id=? AND root_id=?",[time(),$uid,$row['id'],$row['root_id']]);
             $this->db->commit();
         } catch (\Throwable $err) { $this->db->rollBack(); throw $err; }
     }
