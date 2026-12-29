@@ -115,7 +115,7 @@ onMounted(() => props.initialRun ? open(props.initialRun) : list(props.accountHi
       <button v-if="run.exceptions" @click="showAttention" :disabled="busy">{{t('library','Needs attention')}} ({{run.exceptions}})</button>
       <p role="status">{{outcome(run)}} <strong v-if="run.capacityWait"> · {{t('library','Waiting for space for a verified file write. Library will retry automatically.')}}</strong><strong v-else-if="run.paused"> · {{tr('Paused')}} {{run.reason && fileReason(run.reason)}}</strong></p>
       <p><span v-for="(n,key) in run.counts" :key="key">{{syncState(key)}} ({{n}}) · </span></p>
-      <p>{{tr('Estimated original backups')}} {{size(run.backupBytes)}} · {{tr('Largest staging estimate')}} {{size(run.stagingBytes)}}</p>
+      <p>{{tr('Original bytes in selected changes')}} {{size(run.backupBytes)}} · {{tr('Largest staging estimate')}} {{size(run.stagingBytes)}}</p>
       <button v-for="[key,name] in actions" :key="key" :disabled="busy" @click="key==='list'?list():act(key)">{{name}}</button>
       <div v-if="focusedBatch">
         <p>{{t('library','Approving or restoring this batch can affect other books. Open the full batch to review all affected files.')}}</p>

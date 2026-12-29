@@ -381,6 +381,20 @@ final class FileSyncDocuments {
         }
     }
 
+    public function acknowledgeRecovery(string $uid,string $run,int $item,array $plan,bool $restored=false): array {
+        $ids=[];
+        foreach ($plan['destinations'] as $format=>$part) {
+            if (isset($plan['approvedFormats']) && !in_array($format,$plan['approvedFormats'],true)) continue;
+            if (FileWriteOperation::fromDestination($format,$part) === FileWriteOperation::ConvertToCbz) return [];
+            if ($part['review']['before']!==$part['review']['after']) $ids[]=$this->receipt($run,$item,$format);
+        }
+        return $this->writer->acknowledgeRecovery($uid,$ids,$restored);
+    }
+
+    public function releaseAcknowledged(string $uid,array $ids): void {
+        $this->writer->releaseAcknowledged($uid,$ids);
+    }
+
     private function checkRename(File $file,string $path): void {
         $parent = $file->getParent();
         if ($this->db->executeQuery('SELECT 1 FROM *PREFIX*share WHERE file_source=? AND item_type=?',[$file->getId(),'file'])->fetchOne()) throw new \DomainException('conversion_shared_file');
@@ -477,7 +491,7 @@ final class FileSyncDocuments {
         try { $this->writer->writableFile($uid,$fileId); } catch (\DomainException|\OutOfBoundsException|\OCP\Files\NotFoundException|\OCP\Files\NotPermittedException) { return null; }
         $key=$this->receipt($run,$id,$format);
         $job=$this->writer->syncReceipt($uid,$key);
-        return $job ? ['receipt'=>$key,'state'=>$job['status'],'expires'=>(int)$job['expires_at']] : [];
+        return $job ? ['receipt'=>empty($job['data']['releaseVerified']) ? $key : null,'state'=>$job['status'],'expires'=>(int)$job['expires_at']] : [];
     }
 
     /** Reopen every destination of an interrupted managed write without staging or installing data. */

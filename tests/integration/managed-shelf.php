@@ -272,6 +272,54 @@ $read=fn()=>$metadata->extract($folder->get('book.epub'));
 $row=fn()=>$sync->status($uid,$root,'all')['books'][0];
 $process=fn()=>$sync->process($uid,$id);
 $edit=fn($v)=>$items->updateItem($uid,$id,$v,$item()['metadataRevision']);
+if (($argv[1] ?? '')==='verified-recovery') {
+    $runs=Server::get(\OCA\Library\Service\FileSyncRuns::class);
+    $writer=Server::get(\OCA\Library\Service\WriteBackService::class);
+    $config=Server::get(\OCP\IConfig::class);
+    $oldBudget=$config->getAppValue('library','file_sync_backup_bytes','');
+    try {
+        $config->setAppValue('library','file_sync_backup_bytes',(string)(3*$file->getSize()+1000));
+        foreach (['First catch-up','Second catch-up'] as $publisher) {
+            $edit(['publisher'=>$publisher]);
+            $run=$runs->compareEdited($uid,[],[$id]);
+            for ($n=0;$n<4;$n++) $runs->advance($uid,$run);
+            $runs->command($uid,$run,'approve',[$id.':epub']);
+            // Simulate process exit after bytes verify, before the run commits its book checkpoint.
+            $plan=json_decode($db->executeQuery('SELECT payload FROM *PREFIX*library_file_sync_rows WHERE run_id=? AND item_id=?',[$run,$id])->fetchOne(),true,flags:JSON_THROW_ON_ERROR);
+            Server::get(\OCA\Library\Service\FileSyncDocuments::class)->execute($uid,$run,$id,$plan,false);
+            $job=$db->executeQuery('SELECT id,retained_bytes FROM *PREFIX*library_writeback_jobs WHERE user_id=? AND sync_run_id=?',[$uid,$run])->fetchAssociative();
+            $db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET expires_at=? WHERE id=?',[time()-2,$job['id']]);
+            $writer->expire($uid);
+            check($job['retained_bytes']>0 && $writer->backup($uid,$job['id'])->getSize()>0,'interrupted acknowledgement keeps the original beyond expiry');
+            if ($publisher==='Second catch-up') {
+                $receipt=$writer->syncReceipt($uid,$job['id']);
+                $pending=$receipt['data'];$pending['reconciliationPending']=true;
+                $db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET payload=? WHERE id=?',[json_encode($pending,JSON_THROW_ON_ERROR),$job['id']]);
+            }
+            for ($n=0;$n<3;$n++) $runs->advance($uid,$run);
+            $d=$runs->detail($uid,$run,1);
+            if ($publisher==='Second catch-up') {
+                check($writer->backup($uid,$job['id'])->getSize()>0,'uncertain Files notification keeps recovery data');
+                $writer->expire($uid);
+            }
+            $receipt=$db->executeQuery('SELECT id,retained_bytes FROM *PREFIX*library_writeback_jobs WHERE user_id=? AND sync_run_id=?',[$uid,$run])->fetchAssociative();
+            check($d['phase']==='complete' && $d['counts']===['applied'=>1] && $read()['publisher']===$publisher,'catch-up verified the actual stored publisher');
+            check($receipt && (int)$receipt['retained_bytes']===0 && !$d['rows'][0]['destinations'][0]['receipt'] && !($d['canRestore'] ?? in_array('restore',$d['allowedActions'] ?? [],true)),'verified metadata leaves no backup charge, download or restore action');
+            try { $writer->backup($uid,$receipt['id']); throw new RuntimeException('Original still exists'); } catch (\OCP\Files\NotFoundException) {}
+            try { $runs->command($uid,$run,'restore'); throw new RuntimeException('Restore accepted a released original'); } catch (\DomainException $error) { check($error->getMessage()==='nothing_to_restore','correct restore rejection'); }
+        }
+        $sync->configure($uid,$root,'export','keep');
+        $sync->discover($uid,$root);$process();
+        $edit(['publisher'=>'Shelf write']);$process();
+        check($read()['publisher']==='Shelf write','managed publication reached the stored file');
+        check((int)$db->executeQuery('SELECT SUM(retained_bytes) FROM *PREFIX*library_writeback_jobs WHERE user_id=?',[$uid])->fetchOne()===0,'managed acknowledgement also releases its working files');
+    } finally {
+        if ($oldBudget==='') $config->deleteAppValue('library','file_sync_backup_bytes');
+        else $config->setAppValue('library','file_sync_backup_bytes',$oldBudget);
+    }
+    echo "Two verified catch-ups and one shelf export, zero retained bytes.\n";
+    exit;
+}
 if (($argv[1] ?? '')==='migrate-provenance') {
     $opf='<package version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:publisher>Archive press</dc:publisher><dc:identifier>urn:isbn:9780306406157</dc:identifier><dc:subject>Archive collection</dc:subject></metadata><manifest/><spine/></package>';
     $side=$folder->newFile('book.opf',$opf);
@@ -368,6 +416,8 @@ if (($argv[1] ?? '')==='format-local') {
     exit;
 }
 if (($argv[1] ?? '')==='retain-recovery') {
+    // Exercise expiry of a deliberately retained original, independent of default working-copy cleanup.
+    Server::get(\OCP\IConfig::class)->setUserValue($uid,'library','keep_verified_sync_originals','1');
     $sync->configure($uid,$root,'export','keep');$sync->discover($uid,$root);$process();
     $edit(['publisher'=>'Verified press']); $process();
     $writer=Server::get(\OCA\Library\Service\WriteBackService::class);
@@ -407,6 +457,8 @@ if (($argv[1] ?? '')==='pending-age') {
     exit;
 }
 if (in_array($argv[1] ?? '', ['migrate-opf','migrate-interrupted'],true)) {
+    // This migration scenario explicitly exercises post-verification restore.
+    Server::get(\OCP\IConfig::class)->setUserValue($uid,'library','keep_verified_sync_originals','1');
     $sideBytes='<package version="2.0" xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Start</dc:title><dc:publisher>Original</dc:publisher></metadata><manifest/><spine/></package>';
     $side=$folder->newFile('book.opf',$sideBytes);
     $prior=$item();

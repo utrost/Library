@@ -40,7 +40,8 @@ final class WriteBackService {
         try {
             $this->db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET id=id WHERE user_id=? AND id=?',[$job['user_id'],$job['id']]);
             $current=$this->job($job['user_id'],$job['id']);
-            $this->db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET status=?,payload=?,expires_at=? WHERE user_id=? AND id=?',[$status,json_encode($data,JSON_THROW_ON_ERROR),time()+604800,$job['user_id'],$job['id']]);
+            $expiresAt=!empty($data['releaseVerified']) && (int)$current['retained_bytes']>0 ? time()-1 : time()+604800;
+            $this->db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET status=?,payload=?,expires_at=? WHERE user_id=? AND id=?',[$status,json_encode($data,JSON_THROW_ON_ERROR),$expiresAt,$job['user_id'],$job['id']]);
             if ($status==='restored') $this->db->executeStatement("UPDATE *PREFIX*library_provider_files SET status='restored',reason='' WHERE id=? AND user_id=?",[$job['id'],$job['user_id']]);
             if ($current['status']!==$status && in_array($status,['applied','restored','rolled_back','recovery_required'],true)) $this->history->sourceWrite($job['user_id'],(int)$job['item_id'],$job['id'],$status,$data['review'], [
                 'name'=>$data['name'], 'format'=>strtolower(pathinfo($data['name'], PATHINFO_EXTENSION)),
@@ -311,6 +312,9 @@ final class WriteBackService {
         $this->locks->acquireLock($lock,ILockingProvider::LOCK_EXCLUSIVE);
         try {
             if ($this->syncReceipt($uid,$id)) return;
+            // Freeze the policy with the receipt. Existing originals retain their restore contract.
+            $payload['temporaryRecovery'] = FileWriteOperation::fromReceipt($payload) !== FileWriteOperation::ConvertToCbz
+                && \OCP\Server::get(\OCP\IConfig::class)->getUserValue($uid,'library','keep_verified_sync_originals','0') !== '1';
             $bytes=filesize($original)+filesize($candidate);
             if ($bytes>$this->remainingSyncBudget($uid,$budget)) throw new \OCA\Library\Exception\SyncCapacityException('backup_budget',$bytes,true);
             foreach (['original','candidate'] as $kind) {
@@ -323,9 +327,37 @@ final class WriteBackService {
         } finally { $this->locks->releaseLock($lock,ILockingProvider::LOCK_EXCLUSIVE); }
     }
 
+    /** Commit cleanup eligibility with the verified book checkpoint, for all its changed destinations. */
+    public function acknowledgeRecovery(string $uid,array $ids,bool $restored): array {
+        $temporary=[];
+        foreach ($ids as $id) {
+            $job=$this->syncReceipt($uid,$id);
+            if (!$job || !in_array($job['status'],$restored ? ['restored','rolled_back','preview'] : ['applied'],true)) return [];
+            if (!empty($job['data']['temporaryRecovery'])) $temporary[]=$job;
+        }
+        // A group interrupted across an upgrade must remain restorable as a whole.
+        $release=count($temporary)===count($ids);
+        foreach ($temporary as $job) {
+            $data=$job['data'];
+            $data['temporaryRecovery']=$release;
+            $data['releaseVerified']=$release;
+            $this->db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET expires_at=?,payload=? WHERE user_id=? AND id=?',
+                [$release ? time()-1 : $job['expires_at'],json_encode($data,JSON_THROW_ON_ERROR),$uid,$job['id']]);
+        }
+        return $release ? $ids : [];
+    }
+
+    /** Interrupted post-commit cleanup leaves a due receipt for the scheduled sweep. */
+    public function releaseAcknowledged(string $uid,array $ids): void {
+        foreach ($ids as $id) {
+            try { $this->delete($uid,$id,true); }
+            catch (\OCP\Lock\LockedException|\OCP\Files\NotPermittedException|\OCP\Files\StorageNotAvailableException|\OCP\Files\ConnectionLostException) { continue; }
+        }
+    }
+
     public function releaseSyncCandidate(string $uid,string $id): void {
         $job=$this->job($uid,$id);
-        if (!isset($job['data']['sync']) || !in_array($job['status'],['applied','restored'],true)) return;
+        if (!isset($job['data']['sync']) || !empty($job['data']['temporaryRecovery']) || !in_array($job['status'],['applied','restored'],true)) return;
         try { $this->folder($uid)->getFile($id.'-candidate.epub')->delete(); } catch (NotFoundException) {}
         $this->db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET retained_bytes=? WHERE id=? AND user_id=?',
             [$job['data']['sourceBytes'],$id,$uid]);
@@ -335,6 +367,7 @@ final class WriteBackService {
     public function backup(string $uid,string $id): ISimpleFile { $job=$this->job($uid,$id);if (isset($job['data']['sync'])) $this->writableFile($uid,$job['data']['fileId']);return $this->folder($uid)->getFile($id.'-original.epub'); }
     /** Candidate selection and the final locked check use the same recovery criteria. */
     private const EXPIRABLE=" FROM *PREFIX*library_writeback_jobs w WHERE w.expires_at<?
+        AND (w.payload NOT LIKE '%\"temporaryRecovery\":true%' OR w.payload LIKE '%\"releaseVerified\":true%' OR w.status='restored')
         AND w.status NOT IN ('writing','recovery_required') AND w.payload NOT LIKE '%\"reconciliationPending\":true%'
         AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_file_sync_rows sr WHERE sr.run_id=w.sync_run_id
             AND sr.item_id=w.item_id AND sr.status IN ('recovery_required','restore_failed','restore_pending','pending'))
@@ -351,6 +384,12 @@ final class WriteBackService {
             if (in_array($job['status'],['writing','recovery_required'],true) || !empty($job['data']['reconciliationPending'])) throw new \DomainException('recovery_required');
             foreach (['original','candidate'] as $kind) {
                 try { $this->folder($uid)->getFile($id.'-'.$kind.'.epub')->delete(); } catch (NotFoundException) {}
+            }
+            if (!empty($job['data']['releaseVerified']) && (int)$job['retained_bytes']>0) {
+                // Keep the verification receipt without retaining either file.
+                $this->db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET retained_bytes=0,expires_at=? WHERE user_id=? AND id=?',
+                    [time()+604800,$uid,$id]);
+                return true;
             }
             $this->db->executeStatement('DELETE FROM *PREFIX*library_writeback_jobs WHERE user_id=? AND id=?',[$uid,$id]);
             return true;

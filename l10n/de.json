@@ -714,7 +714,7 @@
         "Approve writing original files": "Änderungen an Originaldateien freigeben",
         "Book details saved. File sync is unavailable for this book.": "Buchdetails gespeichert. Die Dateisynchronisierung ist für dieses Buch nicht verfügbar.",
         "Book details saved. There are no file changes to queue.": "Buchdetails gespeichert. Es sind keine Dateiänderungen erforderlich.",
-        "Estimated original backups": "Geschätzter Speicherbedarf für Sicherungen der Originaldateien",
+        "Original bytes in selected changes": "Originalgröße der ausgewählten Änderungen",
         "Fields to sync": "Zu synchronisierende Felder",
         "Largest staging estimate": "Größter geschätzter temporärer Speicherbedarf",
         "Prepare file comparison": "Dateivergleich vorbereiten",

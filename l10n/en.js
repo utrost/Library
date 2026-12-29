@@ -715,7 +715,7 @@ OC.L10N.register(
         "Approve writing original files": "Approve writing original files",
         "Book details saved. File sync is unavailable for this book.": "Book details saved. File sync is unavailable for this book.",
         "Book details saved. There are no file changes to queue.": "Book details saved. There are no file changes to queue.",
-        "Estimated original backups": "Estimated original backups",
+        "Original bytes in selected changes": "Original bytes in selected changes",
         "Fields to sync": "Fields to sync",
         "Largest staging estimate": "Largest staging estimate",
         "Prepare file comparison": "Prepare file comparison",

@@ -89,6 +89,8 @@ On an explicitly embedded-only shelf, add `--freeze-verified` to obtain a cleanu
 
 ## Repairing embedded writes
 
+New metadata sync writes hold the original and the proposed publication until every changed destination verifies and the book checkpoint commits. Recovery cleanup then releases both copies. An interrupted cleanup resumes from its durable receipt. Failed or uncertain writes keep their recovery data. Receipts for successful writes can outlive the file copies. Existing restore receipts and explicit format conversions keep their previous restore behavior. The recovery budget covers the active publication and outstanding failures. An owner who wants post-success undo can opt in before a write with the Nextcloud user setting library/keep_verified_sync_originals=1. The default is off.
+
 When a file-update run exhausts its backup allowance or free staging space, queue recovery checks the outstanding byte requirement on its next sweep. The file stays in its current state while capacity is unavailable. Use Pause during that wait to require a manual resume. Pauses saved by earlier versions also require a manual resume. An owner waiting on backup capacity can release up to five expired, unreferenced backups per recovery sweep. The worker checks expiry and outstanding restore or managed-write activity again under lock. A missed Files notification retains its original until the live content and notification are verified.
 
 
