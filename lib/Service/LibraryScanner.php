@@ -491,7 +491,7 @@ final class LibraryScanner {
                 continue;
             }
 
-            if (!$node instanceof File || !$this->includeInTraversal($node, $summary,$userId)) {
+            if (!$node instanceof File || !$this->includeInTraversal($node,$summary,$userId,$seenLibraryFileIds)) {
                 continue;
             }
 
@@ -557,7 +557,7 @@ final class LibraryScanner {
                         if (!$node instanceof File || $node->getId() !== $fileId || $node->getStorage()->getId() !== $storageId) {
                             throw new \RuntimeException('Source identity changed during scan');
                         }
-                        if (!$this->includeInTraversal($node, $summary,$userId,$previous !== null)) continue;
+                        if (!$this->includeInTraversal($node,$summary,$userId,$seenLibraryFileIds,$previous !== null,$previous['id'] ?? null)) continue;
                         if (!$node->getStorage()->file_exists($node->getInternalPath())) throw new NotFoundException();
                         if (!$node->isReadable() || !$node->getStorage()->isReadable($node->getInternalPath())) {
                             throw new \OCP\Files\NotPermittedException();
@@ -939,9 +939,14 @@ final class LibraryScanner {
         }
     }
 
-    private function includeInTraversal(File $file, array &$summary, string $userId, ?bool $indexed=null): bool {
+    private function includeInTraversal(File $file,array &$summary,string $userId,array &$seenLibraryFileIds,?bool $indexed=null,?int $previousId=null): bool {
         if ($this->isSupported($file,$userId,$indexed)) return true;
         $extension = strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION));
+        if ($extension==='opf' && $indexed!==false) {
+            // A legacy entry still on disk is available to the OPF migration.
+            $legacyId=$previousId ?? ($this->fileIndexService->findByFileId($userId,$file->getId())['id'] ?? null);
+            if ($legacyId!==null) $seenLibraryFileIds[]=(int)$legacyId;
+        }
         if (isset($summary['unsupportedArchives']) && in_array($extension, ScanSearchQuery::ARCHIVE_EXTENSIONS, true)) {
             $summary['unsupportedArchives']++;
         }

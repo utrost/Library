@@ -199,6 +199,9 @@ if (($argv[1] ?? '') === 'directions') {
     $evidence=fn()=>json_decode($db->executeQuery('SELECT evidence FROM *PREFIX*library_shelf_sync WHERE user_id=? AND item_id=?',[$uid,$id])->fetchOne() ?: '{}',true);
     $items->updateItem($uid,$id,['publisher'=>'Historical correction']);
     $oldSide='<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:publisher>External OPF</dc:publisher></metadata></package>';
+    $legacyDir=$folder->newFolder('Legacy');
+    $archived=$legacyDir->newFile('previous.opf',$oldSide);
+    $scan();
     $side=$folder->newFile('metadata.opf',$oldSide);
     $folder->newFile('standalone.opf',$oldSide);
     $documents=Server::get(\OCA\Library\Service\FileSyncDocuments::class);
@@ -213,10 +216,12 @@ if (($argv[1] ?? '') === 'directions') {
     $current=$documents->captureManualEpub($uid,$id,['publisher'],$item()['metadataRevision']);
     check(array_keys($documents->inspect($uid,$id,['publisher'],$current)['destinations'])===['epub'],'fresh manual comparison targets only the embedded EPUB');
     $fresh=$folder->newFile('fresh.epub',epub('New book','Embedded press'));
-    $scan(); $sync->discover($uid,$root); $sync->process($uid,$id);
+    $scanned=$scan();
+    check($scanned['errors']===[] && $archived->getContent()===$oldSide,'a pre-existing standalone OPF preserves its bytes and does not obstruct full discovery');
+    $sync->discover($uid,$root); $sync->process($uid,$id);
     $freshId=(int)$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE f.user_id=? AND f.file_id=?',[$uid,$fresh->getId()])->fetchOne();
     check($items->findItem($uid,$freshId)['publisher']==='Embedded press' && $item()['publisher']==='Historical correction' && $read()['publisher']==='Original','catalogue-only seeds new books from embedded metadata and preserves previous corrections');
-    check(!(bool)$db->executeQuery("SELECT 1 FROM *PREFIX*library_files WHERE user_id=? AND extension='opf'",[$uid])->fetchOne(),'external OPFs are excluded from catalogue-only shelf inventory');
+    check(!(bool)$db->executeQuery("SELECT 1 FROM *PREFIX*library_files WHERE user_id=? AND extension='opf' AND file_id<>?",[$uid,$archived->getId()])->fetchOne(),'external OPFs are excluded from catalogue-only shelf inventory');
     $items->updateItem($uid,$id,['publisher'=>'Local press']);$sync->process($uid,$id);
     check($read()['publisher']==='Original','catalogue-only save leaves publication untouched');
 
