@@ -28,6 +28,8 @@ For a new book, read available metadata to seed the catalogue and record which v
 
 Upgrade acceptance covers inherited shelves with the personal preference both on and off, explicit import and two-way shelves, and a previously approved job in progress. For each case, compare the effective eligible writes before and after upgrade. Show any proposed expansion of authority to the owner before it takes effect.
 
+For a shelf already using managed import or two-way sync, the upgrade carries forward values previously verified in the same embedded publication. A queued catalogue change can therefore finish under its existing permission. If the file changed the same field independently, the shelf applies its conflict rule. A value observed only in an external OPF cannot authorize overwriting the book. A missing book with a pending write appears for location after a complete discovery confirms its absence.
+
 ## One path from any edit to a verified result
 
 Saving a publication change on a publishing shelf brings the registered Nextcloud shelf job forward. Edits to the same book share one pending row. The next worker poll can pick up the edit. The physical write and its verification happen in the worker, so a stopped worker leaves the change pending. The periodic shelf job also recovers committed work after a restart.
