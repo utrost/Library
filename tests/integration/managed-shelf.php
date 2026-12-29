@@ -356,6 +356,15 @@ if (($argv[1] ?? '')==='format-local') {
     $sync->process($uid,$book);
     check($view()['fields']['subjects']==='catalogue_only' && $view()['fields']['publisher']==='matching'
         && $count()===1 && $metadata->extract($comic)['publisher']==='Book press','mixed comic edits verify supported fields in one write and keep the unmapped fields local');
+    $comic->delete();$scanner->scan($uid);
+    $items->updateItem($uid,$book,['subjects'=>['Catalogue subject after move']]);
+    $sync->process($uid,$book);
+    $missing=fn()=>array_values(array_filter($sync->status($uid,$root,'all')['books'],static fn($r)=>(int)$r['item_id']===$book))[0];
+    check($missing()['status']==='missing' && !$missing()['locate'] && $count()===1,'an unmapped edit to a confirmed missing comic stays local without a locate request');
+    $items->updateItem($uid,$book,['publisher'=>'Waiting press']);$sync->process($uid,$book);
+    check($missing()['locate'] && $missing()['error']==='locate_source','a pending mapped comic field can request the missing source');
+    $items->updateItem($uid,$book,['publisher'=>'Book press']);$sync->process($uid,$book);
+    check(!$missing()['locate'] && $count()===1,'reverting the mapped edit leaves only catalogue fields and withdraws the request');
     exit;
 }
 if (($argv[1] ?? '')==='retain-recovery') {

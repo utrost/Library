@@ -368,6 +368,11 @@ final class ManagedShelfSync {
         }));
     }
 
+    private function writableFields(string $mode,string $extension): array {
+        if (!ShelfDirection::embedded($mode)) return ShelfFieldMerge::FIELDS;
+        return array_intersect(ShelfFieldMerge::FIELDS,\OCA\Library\WriteBack\EmbeddedMetadataFields::supported($extension,ShelfFieldMerge::FIELDS));
+    }
+
     /** Keep the baseline and any recovery intent until discovery can establish an identity again. */
     private function parkMissing(string $uid,array $policy,array $row,array $e): void {
         $locate=false;
@@ -377,7 +382,7 @@ final class ManagedShelfSync {
                 $item=ShelfFieldMerge::catalogue($this->items->findItem($uid,(int)$row['item_id']) ?? throw new \OutOfBoundsException());
                 $local=json_decode($row['local_only'] ?: '{}',true);
                 $observed=isset($e['cutover']) ? $this->embeddedObservations($e['cutover'],(int)$row['file_id']) : $e;
-                foreach (ShelfFieldMerge::FIELDS as $field) {
+                foreach ($this->writableFields($policy['sync_mode'],$row['extension']) as $field) {
                     $value=ShelfFieldMerge::values($field,$item[$field] ?? null);
                     if (isset($local[$field]) && ShelfFieldMerge::sameValues($field,$local[$field],$value)) continue;
                     $base=$observed['base'][$field] ?? null;
@@ -485,7 +490,7 @@ final class ManagedShelfSync {
         $previous=$e['base'] ?? [];
         $localOnly=json_decode($row['local_only'] ?? '{}',true);
         $catalogueWins=$flow==='two-way' && $p['conflict_policy']==='catalogue';
-        $writableFields=$embeddedOnly ? \OCA\Library\WriteBack\EmbeddedMetadataFields::supported($row['extension'],ShelfFieldMerge::FIELDS) : ShelfFieldMerge::FIELDS;
+        $writableFields=$this->writableFields($p['sync_mode'],$row['extension']);
         foreach (ShelfFieldMerge::FIELDS as $field) {
             $c=ShelfFieldMerge::values($field,$item[$field] ?? null);
             $f=ShelfFieldMerge::values($field,$meta[$field] ?? null);

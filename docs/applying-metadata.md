@@ -18,7 +18,7 @@ Reopen organisation jobs or **File write status** to check progress after leavin
 
 ## Read the outcome before Save or Apply in rc.9
 
-In **Book details**, change a field and read **Catalogue changes** beside Save. For a title edit on a writable two-way EPUB shelf, the summary identifies the catalogue change, the publication and any eligible companion OPF to compare, and the expected path if the assigned convention uses the title. Clearing the write checkbox for this save keeps the embedded title. The convention can still refile the book. File comparison or a destination conflict can still require review.
+In **Book details**, change a field and read **Catalogue changes** beside Save. For a title edit on a writable embedded two-way shelf, the summary identifies the catalogue change, the book file and any expected filing destination. The normal save follows the shelf direction. Choose **Save to catalogue** to keep this title correction local. An assigned convention can still refile the book. **File write status** shows when the worker verified the embedded fields.
 
 In **Organise books**, leave **File updates** at **Use shelf or personal settings** to see counts by shelf, format and outcome. For example, an EPUB on a writable two-way shelf may be eligible for a write while an EPUB on an import-only shelf stays catalogue-only. Changing the choice updates the summary for this batch. If a reviewed book or its policy changes before application, inspect that row’s result. Other eligible rows can finish. Check **File write status** for file results and **Moves** for filing. [Decision precedence and queue behavior](decisions-and-defaults.md#which-setting-decides-whether-an-edit-reaches-a-file)
 
