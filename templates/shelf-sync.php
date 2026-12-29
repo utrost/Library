@@ -6,7 +6,12 @@ use OCA\Library\Presentation\PublicationDate;
 style('library', 'shelf-sync');
 script('library', 'shelf-sync-review');
 $states = ['pending' => $l->t('Syncing'), 'attention' => $l->t('Needs attention'), 'synced' => $l->t('In sync')];
+$groups = ['decision'=>$l->t('Needs a decision'), 'retry'=>$l->t('Waiting to retry'), 'blocked'=>$l->t('Blocked')];
 $reasons = [
+    'backup_budget' => $l->t('Waiting for space for a verified file write. Library will retry automatically.'),
+    'insufficient_space' => $l->t('Waiting for space for a verified file write. Library will retry automatically.'),
+    'protected_epub' => $l->t('This EPUB is protected against metadata changes. Use its value in the catalogue, or keep the two values separate.'),
+    'busy' => $l->t('Another operation is using this file. Library will retry automatically.'),
     'unrepresentable_field' => $l->t('The file format cannot store this catalogue value exactly. Use the file value in the catalogue, or keep the two values separate.'),
     'complex_metadata' => $l->t('Writing this field could discard structured metadata. Use the file value in the catalogue, or keep the two values separate.'),
     'metadata_unreadable' => $l->t('Library could not read the file metadata. Check that the file opens and repair its metadata, then retry.'),
@@ -95,6 +100,19 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                 <?php endif; ?>
                 <button class="primary" type="submit"><?php p($l->t('Save sync settings')); ?></button>
             </form>
+            <?php if ($policy['sync_mode']==='two-way'): ?>
+                <form method="post" class="library-shelf-sync-policy" action="<?php p($_['action']); ?>">
+                    <?php $hidden('conflict-policy'); ?>
+                    <label><?php p($l->t('When metadata edits conflict')); ?>
+                        <select name="choice">
+                            <option value="review" <?php if ($policy['conflict_policy']==='review') print_unescaped('selected'); ?>><?php p($l->t('Ask me to choose')); ?></option>
+                            <option value="catalogue" <?php if ($policy['conflict_policy']==='catalogue') print_unescaped('selected'); ?>><?php p($l->t('Catalogue wins')); ?></option>
+                        </select>
+                    </label>
+                    <p><?php p($l->t('Catalogue wins also clears a conflicting file field when the catalogue value is empty.')); ?></p>
+                    <button type="submit" <?php if (!$writable) print_unescaped('disabled'); ?>><?php p($l->t('Save conflict rule')); ?></button>
+                </form>
+            <?php endif; ?>
         </section>
 
         <?php if ($_['diskAvailable']): ?>
@@ -182,7 +200,8 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
         <?php endif; ?>
         <dl class="library-shelf-sync-metrics" data-shelf-review-counts>
             <?php $countsByStatus = array_column($_['counts'], 'books', 'status');
-            foreach ($states as $state => $text): ?>
+            $countsByStatus+=($_['attentionCounts'] ?? []);
+            foreach (['pending'=>$states['pending']]+$groups+['synced'=>$states['synced']] as $state => $text): ?>
                 <div><dt><?php p($text); ?></dt><dd><?php p((int)($countsByStatus[$state] ?? 0)); ?></dd></div>
             <?php endforeach;
             foreach (['indexing' => $l->t('Awaiting catalogue indexing'), 'imports' => $l->t('Catalogue updates'),
@@ -194,7 +213,7 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
             <form method="get" action="<?php p($_['url']); ?>">
                 <label><?php p($l->t('Show books')); ?>
                     <select name="filter">
-                        <?php foreach (['all' => $l->t('All')] + $states as $value => $text): ?>
+                        <?php foreach (['all' => $l->t('All')] + $groups + $states as $value => $text): ?>
                             <option value="<?php p($value); ?>" <?php if ($value === $_['filter']) print_unescaped('selected'); ?>><?php p($text); ?></option>
                         <?php endforeach; ?>
                     </select>
@@ -219,7 +238,7 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
             <article class="library-shelf-sync-book" id="library-shelf-book-<?php p((int)$book['item_id']); ?>">
                 <header>
                     <h3><a href="<?php p($_['catalogue'] . '?details=' . (int)$book['item_id']); ?>"><bdi><?php p($book['title']); ?></bdi></a></h3>
-                    <p><?php p($states[$book['status']]); ?>
+                    <p><?php p($book['status']==='attention' ? $groups[$book['attention_group']] : $states[$book['status']]); ?>
                         <?php if ($book['last_ok']) p(' · ' . $l->t('Last synced') . ' ' . gmdate('Y-m-d H:i \\U\\T\\C', (int)$book['last_ok'])); ?>
                         <?php if ($book['custom']): ?> · <span><?php p($l->t('Custom location')); ?></span><?php endif; ?>
                     </p>
@@ -249,15 +268,17 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                             <?php if (!$split && $ambiguous): ?>
                                 <p><?php p($l->t('Correct the conflicting source values and retry, or keep both values.')); ?></p>
                             <?php endif; ?>
+                            <?php if ($book['status']!=='attention' || $book['attention_group']!=='retry'): ?>
                             <div class="library-shelf-sync-toolbar">
                                 <?php if (!$ambiguous): ?>
                                     <button name="choice" value="file"><?php p($l->t('Use file value')); ?></button>
                                 <?php endif; ?>
-                                <?php if (($split || !$ambiguous) && $policy['sync_mode'] === 'two-way' && $writable && !in_array($issue['state'], ['unrepresentable_field','complex_metadata','protected_pdf','read_only','metadata_roundtrip_failed'], true)): ?>
+                                <?php if (($split || !$ambiguous) && $policy['sync_mode'] === 'two-way' && $writable && !in_array($issue['state'], ['unrepresentable_field','complex_metadata','protected_pdf','protected_epub','read_only','metadata_roundtrip_failed'], true)): ?>
                                         <button name="choice" value="catalogue"><?php p($l->t('Use catalogue value')); ?></button>
                                 <?php endif; ?>
                                 <button name="choice" value="keep"><?php p($l->t('Keep both values')); ?></button>
                             </div>
+                            <?php endif; ?>
                         </fieldset>
                     </form>
                 <?php endforeach; ?>
@@ -272,7 +293,7 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                 $layoutAvailable = ($rule || $policy['sync_layout'] !== 'keep') && $writable
                     && ($book['status'] !== 'attention' || $book['custom'] || in_array($book['error'], ['filing_blocked','possible_relink'], true));
                 $canRetry = $book['error'] || array_intersect(array_column($book['fields'], 'state'),
-                    ['sidecar_disagrees','source_values_disagree','pdf_sources_disagree','read_only','complex_metadata','unrepresentable_field','protected_pdf','metadata_roundtrip_failed']);
+                    ['sidecar_disagrees','source_values_disagree','pdf_sources_disagree','read_only','complex_metadata','unrepresentable_field','protected_pdf','protected_epub','metadata_roundtrip_failed']);
                 if ($canRetry || $layoutAvailable): ?>
                     <form method="post" action="<?php p($_['action']); ?>">
                         <?php $hidden('resolve', (int)$book['item_id']); ?>

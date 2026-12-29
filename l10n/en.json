@@ -1,5 +1,15 @@
 {
     "translations": {
+        "Needs a decision": "Needs a decision",
+        "Waiting to retry": "Waiting to retry",
+        "Waiting for space for a verified file write. Library will retry automatically.": "Waiting for space for a verified file write. Library will retry automatically.",
+        "Another operation is using this file. Library will retry automatically.": "Another operation is using this file. Library will retry automatically.",
+        "This EPUB is protected against metadata changes. Use its value in the catalogue, or keep the two values separate.": "This EPUB is protected against metadata changes. Use its value in the catalogue, or keep the two values separate.",
+        "When metadata edits conflict": "When metadata edits conflict",
+        "Ask me to choose": "Ask me to choose",
+        "Catalogue wins": "Catalogue wins",
+        "Catalogue wins also clears a conflicting file field when the catalogue value is empty.": "Catalogue wins also clears a conflicting file field when the catalogue value is empty.",
+        "Save conflict rule": "Save conflict rule",
         "The file format cannot store this catalogue value exactly. Use the file value in the catalogue, or keep the two values separate.": "The file format cannot store this catalogue value exactly. Use the file value in the catalogue, or keep the two values separate.",
         "Writing this field could discard structured metadata. Use the file value in the catalogue, or keep the two values separate.": "Writing this field could discard structured metadata. Use the file value in the catalogue, or keep the two values separate.",
         "Library could not read the file metadata. Check that the file opens and repair its metadata, then retry.": "Library could not read the file metadata. Check that the file opens and repair its metadata, then retry.",

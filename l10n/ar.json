@@ -1,5 +1,15 @@
 {
     "translations": {
+        "Needs a decision": "يتطلب قرارًا",
+        "Waiting to retry": "بانتظار إعادة المحاولة",
+        "Waiting for space for a verified file write. Library will retry automatically.": "ينتظر التطبيق توفر مساحة لكتابة الملف والتحقق منه. ستُعاد المحاولة تلقائيًا.",
+        "Another operation is using this file. Library will retry automatically.": "تستخدم عملية أخرى هذا الملف. ستُعاد المحاولة تلقائيًا.",
+        "This EPUB is protected against metadata changes. Use its value in the catalogue, or keep the two values separate.": "ملف EPUB محميّ من تغيير بياناته الوصفية. استخدم قيمة الملف في الفهرس أو احتفظ بالقيمتين منفصلتين.",
+        "When metadata edits conflict": "عند تعارض تعديلات البيانات الوصفية",
+        "Ask me to choose": "اطلب مني الاختيار",
+        "Catalogue wins": "الأولوية للفهرس",
+        "Catalogue wins also clears a conflicting file field when the catalogue value is empty.": "عندما تكون الأولوية للفهرس، تُمسح قيمة الحقل المتعارض في الملف أيضًا إذا كانت قيمته في الفهرس فارغة.",
+        "Save conflict rule": "حفظ قاعدة حل التعارض",
         "The file format cannot store this catalogue value exactly. Use the file value in the catalogue, or keep the two values separate.": "لا يمكن لتنسيق الملف حفظ قيمة الفهرس بدقة. استخدم قيمة الملف في الفهرس أو احتفظ بالقيمتين منفصلتين.",
         "Writing this field could discard structured metadata. Use the file value in the catalogue, or keep the two values separate.": "قد تؤدي كتابة هذا الحقل إلى فقدان بيانات وصفية منظّمة. استخدم قيمة الملف في الفهرس أو احتفظ بالقيمتين منفصلتين.",
         "Library could not read the file metadata. Check that the file opens and repair its metadata, then retry.": "تعذّرت قراءة بيانات الملف الوصفية. تحقّق من فتح الملف وأصلح بياناته الوصفية ثم أعد المحاولة.",
