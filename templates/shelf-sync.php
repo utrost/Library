@@ -316,7 +316,7 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                                 <?php if (!$ambiguous): ?>
                                     <button name="choice" value="file"><?php p($l->t('Use file value')); ?></button>
                                 <?php endif; ?>
-                                <?php if (($split || !$ambiguous) && \OCA\Library\Service\ShelfDirection::publishes($policy['sync_mode']) && $writable && !in_array($issue['state'], ['unrepresentable_field','complex_metadata','protected_pdf','protected_epub','read_only','metadata_roundtrip_failed'], true)): ?>
+                                <?php if (($issue['writable'] ?? true) && ($split || !$ambiguous) && \OCA\Library\Service\ShelfDirection::publishes($policy['sync_mode']) && $writable && !in_array($issue['state'], ['unrepresentable_field','complex_metadata','protected_pdf','protected_epub','read_only','metadata_roundtrip_failed'], true)): ?>
                                         <button name="choice" value="catalogue"><?php p($l->t('Use catalogue value')); ?></button>
                                 <?php endif; ?>
                                 <button name="choice" value="keep"><?php p($l->t('Keep both values')); ?></button>

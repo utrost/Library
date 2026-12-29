@@ -186,6 +186,7 @@ final class ManagedShelfSync {
             elseif ($choice!=='retry') {
                 $issue=$e['issues'][$field] ?? null;
                 if (!$issue || !hash_equals($issue['token'],$token) || !in_array($choice,['file','catalogue','keep'],true)) throw new \DomainException('decision_changed');
+                if ($choice==='catalogue' && ($issue['writable'] ?? true)===false) throw new \DomainException('decision_changed');
                 $e['decisions'][$field]=[$choice,$token];
                 if ($choice==='catalogue' && $issue['state']==='sidecar_disagrees') {
                     if (empty($e['revision'])) throw new \DomainException('decision_changed');
@@ -459,6 +460,7 @@ final class ManagedShelfSync {
         $previous=$e['base'] ?? [];
         $localOnly=json_decode($row['local_only'] ?? '{}',true);
         $catalogueWins=$flow==='two-way' && $p['conflict_policy']==='catalogue';
+        $writableFields=$embeddedOnly ? \OCA\Library\WriteBack\EmbeddedMetadataFields::supported($row['extension'],ShelfFieldMerge::FIELDS) : ShelfFieldMerge::FIELDS;
         foreach (ShelfFieldMerge::FIELDS as $field) {
             $c=ShelfFieldMerge::values($field,$item[$field] ?? null);
             $f=ShelfFieldMerge::values($field,$meta[$field] ?? null);
@@ -546,6 +548,9 @@ final class ManagedShelfSync {
             $importValues=ShelfFieldMerge::values($field,$importSource[$field] ?? null);
             if ($action==='import' && $importValues===[] && $field==='title') $action='required_title';
             if ($action==='write' && $field==='authors' && $c!==array_column($item['canonicalAuthors'] ?? [],'name')) $action='credit_identity_changed';
+            $canWrite=in_array($field,$writableFields,true);
+            if (!$canWrite && ($action==='write' || ($action==='initial' && ($flow==='export' || $f===[]))
+                || ($flow==='export' && $action==='conflict'))) $action='keep';
             $pair=['catalogue'=>$c,'file'=>$f,'state'=>$action];
             if (in_array($action,['agree','keep','external'],true)) {
                 if ($action==='agree' && isset($previous[$field]) && !ShelfFieldMerge::sameValues($field,$previous[$field]['catalogue'],$c) && in_array($field,$layoutFields,true)) $e['filingNeeded']=true;
@@ -568,6 +573,7 @@ final class ManagedShelfSync {
             else {
                 $e['base'][$field] ??= $pair;
                 $issues[$field]=$pair+['token'=>$token];
+                if (!$canWrite) $issues[$field]['writable']=false;
                 if ($divergent) $issues[$field]['embedded']=ShelfFieldMerge::values($field,$meta[$field]);
                 if (isset($meta['_ambiguous'][$field])) $issues[$field]+=$meta['_ambiguous'][$field];
                 if (isset($other['_ambiguous'][$field])) $issues[$field]['sidecar']=$other['_ambiguous'][$field]['embedded'] ?? [];
