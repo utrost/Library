@@ -541,6 +541,7 @@ final class ManagedShelfSync {
         }
         $this->location($uid,$id,$p,$row,$item,$e,$effects,array_merge(array_keys($imports),$completed));
         $e['revision']=$revision;
+        $e['embeddedBaseline'] = $other === null;
         $e['storage']=hash('sha256',$node->getStorage()->getId());
         $e['fileId']=(int)$row['file_id'];
         $e['path']=$row['cached_path'];
