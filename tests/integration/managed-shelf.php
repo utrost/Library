@@ -245,7 +245,7 @@ $home=Server::get(IRootFolder::class)->getUserFolder($uid);$folder=$home->newFol
 $file=$folder->newFile('book.epub',epub('Start','Original'));
 $root=$roots->saveRoot($uid,'/Books')['id'];
 // Historical fixtures exercise the sidecar-era reader, writer and upgrade contracts.
-if (in_array($argv[1] ?? '', ['', 'migrate-opf','migrate-interrupted','migrate-baselines','migrate-paired-baselines','migrate-conflict','migrate-missing','directions','review-formatting'],true)) {
+if (in_array($argv[1] ?? '', ['', 'migrate-provenance','migrate-opf','migrate-interrupted','migrate-baselines','migrate-paired-baselines','migrate-conflict','migrate-missing','directions','review-formatting'],true)) {
     $db->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$root]);
 }
 
@@ -257,6 +257,23 @@ $read=fn()=>$metadata->extract($folder->get('book.epub'));
 $row=fn()=>$sync->status($uid,$root,'all')['books'][0];
 $process=fn()=>$sync->process($uid,$id);
 $edit=fn($v)=>$items->updateItem($uid,$id,$v,$item()['metadataRevision']);
+if (($argv[1] ?? '')==='migrate-provenance') {
+    $opf='<package version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:publisher>Archive press</dc:publisher><dc:identifier>urn:isbn:9780306406157</dc:identifier><dc:subject>Archive collection</dc:subject></metadata><manifest/><spine/></package>';
+    $side=$folder->newFile('book.opf',$opf);
+    $scan();
+    $before=$item();
+    check($before['publisher']==='Archive press' && $before['fieldSources']['publisher']==='sidecar-opf' && count($before['identifiers'])===1,'legacy inventory established catalogue provenance from an external OPF');
+    $sync->migrateEmbedded($uid,$root,true);
+    $scan();$after=$item();
+    check($after['publisher']==='Archive press' && $after['fieldSources']['publisher']==='sidecar-opf' && $after['subjects']===$before['subjects'] && $after['identifiers'][0]['source']==='sidecar-opf','first embedded scan retains unique sidecar values and their sources');
+    $file->putContent(epub('Independent revision','Original'));$side->putContent(str_replace('Archive press','Untrusted replacement',$opf));$scan();
+    check($item()['title']==='Independent revision' && $item()['publisher']==='Archive press' && count($item()['identifiers'])===1,'later scans accept independent embedded changes and retain unmatched catalogue fields');
+    $file->putContent(epub('Independent revision','Archive press'));$scan();
+    check($item()['fieldSources']['publisher']==='epub-opf','an independently matching publication releases the old source for this field');
+    $file->putContent(epub('Independent revision','New embedded press'));$scan();
+    check($item()['publisher']==='New embedded press','a later embedded change follows normal inherited scanning after agreement');
+    exit;
+}
 if (in_array($argv[1] ?? '', ['migrate-baselines','migrate-paired-baselines','migrate-conflict','migrate-missing'],true)) {
     $side=null;
     if ($argv[1]==='migrate-paired-baselines') {
