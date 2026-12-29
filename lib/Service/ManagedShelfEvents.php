@@ -21,6 +21,29 @@ final class ManagedShelfEvents {
 
     public static function edited(IDBConnection $db,string $uid,int $item,array $p,?array $before,array $after): void {
         self::changed($db,$uid,$item,$p);
+        if ($before && ShelfDirection::embedded($p['sync_mode']) && ShelfDirection::publishes($p['sync_mode'])) {
+            // Before the first comparison there is no file baseline to tell a new edit from historical metadata.
+            $row=$db->executeQuery('SELECT local_only FROM *PREFIX*library_shelf_sync WHERE user_id=? AND item_id=? AND last_ok=0',[$uid,$item])->fetchAssociative();
+            if ($row) {
+                $saved=json_decode($row['local_only'] ?: '{}',true);
+                $old=ShelfFieldMerge::catalogue($before);
+                $new=ShelfFieldMerge::catalogue($after);
+                $pending=$saved['firstEdit'] ?? [];
+                foreach (ShelfFieldMerge::FIELDS as $field) {
+                    $previous=ShelfFieldMerge::values($field,$old[$field] ?? null);
+                    $next=ShelfFieldMerge::values($field,$new[$field] ?? null);
+                    if (ShelfFieldMerge::sameValues($field,$previous,$next)) continue;
+                    $pending[$field]??=hash('sha256',json_encode($previous,JSON_THROW_ON_ERROR));
+                    if ($pending[$field]===hash('sha256',json_encode($next,JSON_THROW_ON_ERROR))) unset($pending[$field]);
+                }
+                if ($pending!==($saved['firstEdit'] ?? [])) {
+                    if ($pending) $saved['firstEdit']=$pending;
+                    else unset($saved['firstEdit']);
+                    $db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET local_only=? WHERE user_id=? AND item_id=?',
+                        [$saved ? json_encode($saved,JSON_THROW_ON_ERROR) : null,$uid,$item]);
+                }
+            }
+        }
         if (!empty($p['filing_rule']) && $before) self::markFilingChange($db,$uid,$item,$p,$before,$after);
     }
 

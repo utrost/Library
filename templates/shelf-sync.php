@@ -5,7 +5,7 @@ use OCA\Library\Presentation\PublicationDate;
 
 style('library', 'shelf-sync');
 script('library', 'shelf-sync-review');
-$states = ['pending' => $l->t('Syncing'), 'attention' => $l->t('Needs attention'), 'synced' => $l->t('In sync')];
+$states = ['pending' => $l->t('Syncing'), 'attention' => $l->t('Needs attention'), 'synced' => $l->t('In sync'), 'missing' => $l->t('File missing')];
 $groups = ['decision'=>$l->t('Needs a decision'), 'retry'=>$l->t('Waiting to retry'), 'blocked'=>$l->t('Blocked'),'mount'=>$l->t('Books on read-only storage')];
 $reasons = [
     'mount_read_only'=>$l->t('Restore write access to this mount.'),
@@ -26,6 +26,7 @@ $reasons = [
     'pdf_sources_disagree' => $l->t('The two PDF metadata sources disagree'),
     'read_only' => $l->t('The source is read-only'),
     'not_found' => $l->t('Check that the source is available and writable'),
+    'locate_source' => $l->t('Locate the book to finish its pending file update.'),
     'source_unavailable' => $l->t('The source is unavailable'),
     'storage_unavailable' => $l->t('Storage is unavailable. Library will retry.'),
     'possible_relink' => $l->t('A missing book matches this file. Relink it from the original shelf or choose Use shelf layout.'),
@@ -239,7 +240,7 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                 <button><?php p($l->t('Refresh')); ?></button>
             </form>
             <div data-shelf-review-missing>
-            <?php $missing = array_filter($_['books'], static fn($book) => $book['scan_status'] === 'missing');
+            <?php $missing = array_filter($_['books'], static fn($book) => $book['locate']);
             if ($missing): ?>
                 <form method="post" action="<?php p($_['action']); ?>">
                     <?php $hidden('find-moves');
@@ -314,7 +315,7 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                         </fieldset>
                     </form>
                 <?php endforeach; ?>
-                <?php if ($book['scan_status'] === 'missing'): ?>
+                <?php if ($book['locate']): ?>
                     <form method="post" action="<?php p($_['action']); ?>">
                         <?php $hidden('inspect-source', (int)$book['item_id']); ?>
                         <label><?php p($l->t('New file path in Files')); ?><input required type="text" name="path"></label>

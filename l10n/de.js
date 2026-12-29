@@ -3373,7 +3373,8 @@ OC.L10N.register(
         "Metadata fields": "Metadatenfelder",
         "Books on read-only storage": "Bücher auf schreibgeschütztem Speicher",
         "Restore write access to this mount.": "Schreibzugriff auf diesen Speicher wiederherstellen.",
-        "Recheck storage": "Speicher erneut prüfen"
+        "Recheck storage": "Speicher erneut prüfen",
+        "Locate the book to finish its pending file update.": "Suche die Buchdatei, um die ausstehende Änderung zu schreiben."
     },
     "nplurals=2; plural=(n != 1);"
 );

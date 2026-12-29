@@ -10,6 +10,7 @@ use OCP\Lock\ILockingProvider;
  * A used or shared candidate retains its independent catalogue identity.
  */
 final class ShelfRelink {
+    public const MISSING_AFTER_DISCOVERY='No safe replacement found during complete shelf discovery';
     public function __construct(private IDBConnection $db,private IRootFolder $files,private RootService $roots,
         private ItemService $items,private ItemDeletionService $deletion,private IConfig $config,private ILockingProvider $locks) {}
 
@@ -95,7 +96,7 @@ final class ShelfRelink {
     /** Run only after an error-free full inventory across this owner's enabled shelves. */
     public function afterDiscovery(string $uid,string $rootsHash,array $refreshedRoots): int {
         $cursor=(int)$this->config->getUserValue($uid,'library','auto_relink_cursor','0');
-        $rows=$this->db->executeQuery("SELECT i.id,f.root_id FROM *PREFIX*library_files f
+        $rows=$this->db->executeQuery("SELECT i.id,f.root_id,f.id AS source_row,f.file_id,r.sync_mode FROM *PREFIX*library_files f
             JOIN *PREFIX*library_items i ON i.library_file_id=f.id AND i.user_id=f.user_id
             JOIN *PREFIX*library_shelf_sync s ON s.item_id=i.id AND s.root_id=f.root_id
             JOIN *PREFIX*library_roots r ON r.id=f.root_id AND r.enabled=TRUE AND r.sync_epoch=s.epoch
@@ -115,19 +116,37 @@ final class ShelfRelink {
             $id=(int)$row['id'];$root=(int)$row['root_id'];
             try {
                 $match=$this->automaticMatch($uid,$root,$id);
-                if (!$match) continue;
+                if (!$match) {
+                    if (ShelfDirection::embedded($row['sync_mode'])) $this->confirmMissing($uid,$row);
+                    continue;
+                }
                 [$path,$hash]=$match;
                 [,,$candidate,,$token]=$this->inspect($uid,$root,$id,$path,$hash,true);
                 if (!$candidate) continue;
                 $this->requireUnused($uid,$candidate);
                 $this->apply($uid,$root,$id,$path,$token,$hash,$rootsHash);
                 ++$count;
-            } catch (\DomainException|\OutOfBoundsException|\LengthException|\OCP\Files\NotFoundException|\OCP\Files\NotPermittedException|\OCP\Files\StorageNotAvailableException|\OCP\Lock\LockedException) {
-                // A manual choice, a later complete scan, or a fresh storage observation can resolve it.
+            } catch (\DomainException $error) {
+                if (ShelfDirection::embedded($row['sync_mode']) && in_array($error->getMessage(),
+                    ['source_changed','outside_shelf','shared_shelf','ineligible_source','candidate_in_use','recovery_required'],true)) $this->confirmMissing($uid,$row);
+            } catch (\OutOfBoundsException|\LengthException|\OCP\Files\NotFoundException|\OCP\Files\NotPermittedException|\OCP\Files\StorageNotAvailableException|\OCP\Lock\LockedException) {
+                // Inconclusive access or an in-flight change awaits another complete discovery.
             }
         }
         $this->config->setUserValue($uid,'library','auto_relink_cursor',count($rows)===32 ? (string)end($rows)['id'] : '0');
         return $count;
+    }
+
+    private function confirmMissing(string $uid,array $row): void {
+        $this->db->beginTransaction();
+        try {
+            $changed=$this->db->executeStatement("UPDATE *PREFIX*library_files SET scan_error=? WHERE user_id=? AND id=? AND root_id=?
+                AND file_id=? AND scan_status='missing' AND (scan_error IS NULL OR scan_error<>?)",
+                [self::MISSING_AFTER_DISCOVERY,$uid,$row['source_row'],$row['root_id'],$row['file_id'],self::MISSING_AFTER_DISCOVERY]);
+            if ($changed) $this->db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET status='pending',due_at=0,generation=generation+1
+                WHERE user_id=? AND item_id=? AND root_id=?",[$uid,$row['id'],$row['root_id']]);
+            $this->db->commit();
+        } catch (\Throwable $err) { $this->db->rollBack(); throw $err; }
     }
 
     /** Unknown or non-indexed observations can never establish uniqueness. */
