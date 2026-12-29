@@ -311,6 +311,9 @@ final class WriteBackService {
         $this->locks->acquireLock($lock,ILockingProvider::LOCK_EXCLUSIVE);
         try {
             if ($this->syncReceipt($uid,$id)) return;
+            // Freeze the policy with the receipt. Existing originals retain their restore contract.
+            $payload['temporaryRecovery'] = FileWriteOperation::fromReceipt($payload) !== FileWriteOperation::ConvertToCbz
+                && \OCP\Server::get(\OCP\IConfig::class)->getUserValue($uid,'library','keep_verified_sync_originals','0') !== '1';
             $bytes=filesize($original)+filesize($candidate);
             if ($bytes>$this->remainingSyncBudget($uid,$budget)) throw new \OCA\Library\Exception\SyncCapacityException('backup_budget',$bytes,true);
             foreach (['original','candidate'] as $kind) {
@@ -323,9 +326,34 @@ final class WriteBackService {
         } finally { $this->locks->releaseLock($lock,ILockingProvider::LOCK_EXCLUSIVE); }
     }
 
+    /** Commit cleanup eligibility with the verified book checkpoint, for all its changed destinations. */
+    public function acknowledgeRecovery(string $uid,array $ids): array {
+        $jobs=[];
+        foreach ($ids as $id) {
+            $job=$this->syncReceipt($uid,$id);
+            if (!$job || $job['status']!=='applied' || empty($job['data']['temporaryRecovery'])) return [];
+            $jobs[]=$job;
+        }
+        foreach ($jobs as $job) {
+            $data=$job['data'];
+            $data['releaseVerified']=true;
+            $this->db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET expires_at=?,payload=? WHERE user_id=? AND id=?',
+                [time()-1,json_encode($data,JSON_THROW_ON_ERROR),$uid,$job['id']]);
+        }
+        return $ids;
+    }
+
+    /** Interrupted post-commit cleanup leaves a due receipt for the scheduled sweep. */
+    public function releaseAcknowledged(string $uid,array $ids): void {
+        foreach ($ids as $id) {
+            try { $this->delete($uid,$id,true); }
+            catch (\OCP\Lock\LockedException|\OCP\Files\NotPermittedException|\OCP\Files\StorageNotAvailableException|\OCP\Files\ConnectionLostException) { continue; }
+        }
+    }
+
     public function releaseSyncCandidate(string $uid,string $id): void {
         $job=$this->job($uid,$id);
-        if (!isset($job['data']['sync']) || !in_array($job['status'],['applied','restored'],true)) return;
+        if (!isset($job['data']['sync']) || !empty($job['data']['temporaryRecovery']) || !in_array($job['status'],['applied','restored'],true)) return;
         try { $this->folder($uid)->getFile($id.'-candidate.epub')->delete(); } catch (NotFoundException) {}
         $this->db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET retained_bytes=? WHERE id=? AND user_id=?',
             [$job['data']['sourceBytes'],$id,$uid]);
@@ -335,6 +363,7 @@ final class WriteBackService {
     public function backup(string $uid,string $id): ISimpleFile { $job=$this->job($uid,$id);if (isset($job['data']['sync'])) $this->writableFile($uid,$job['data']['fileId']);return $this->folder($uid)->getFile($id.'-original.epub'); }
     /** Candidate selection and the final locked check use the same recovery criteria. */
     private const EXPIRABLE=" FROM *PREFIX*library_writeback_jobs w WHERE w.expires_at<?
+        AND (w.payload NOT LIKE '%\"temporaryRecovery\":true%' OR w.payload LIKE '%\"releaseVerified\":true%' OR w.status='restored')
         AND w.status NOT IN ('writing','recovery_required') AND w.payload NOT LIKE '%\"reconciliationPending\":true%'
         AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_file_sync_rows sr WHERE sr.run_id=w.sync_run_id
             AND sr.item_id=w.item_id AND sr.status IN ('recovery_required','restore_failed','restore_pending','pending'))
@@ -351,6 +380,12 @@ final class WriteBackService {
             if (in_array($job['status'],['writing','recovery_required'],true) || !empty($job['data']['reconciliationPending'])) throw new \DomainException('recovery_required');
             foreach (['original','candidate'] as $kind) {
                 try { $this->folder($uid)->getFile($id.'-'.$kind.'.epub')->delete(); } catch (NotFoundException) {}
+            }
+            if (!empty($job['data']['releaseVerified']) && (int)$job['retained_bytes']>0) {
+                // Keep the verification receipt without retaining either file.
+                $this->db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET retained_bytes=0,expires_at=? WHERE user_id=? AND id=?',
+                    [time()+604800,$uid,$id]);
+                return true;
             }
             $this->db->executeStatement('DELETE FROM *PREFIX*library_writeback_jobs WHERE user_id=? AND id=?',[$uid,$id]);
             return true;
@@ -388,6 +423,9 @@ final class WriteBackService {
                 $this->journal->recordNodePath($file->getPath(),false,$file->getMimeType());
                 unset($p['reconciliationPending']);
                 $this->save($job,$job['status'],$p);
+                if (!empty($p['releaseVerified']) && (int)$job['retained_bytes']>0) {
+                    $this->db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET expires_at=? WHERE user_id=? AND id=?',[time()-1,$uid,$id]);
+                }
             } catch (\DomainException|\LengthException|\OutOfBoundsException|\OCP\Files\NotFoundException|\OCP\Files\NotPermittedException|\OCP\Files\StorageNotAvailableException|\OCP\Files\ConnectionLostException|\OCP\Lock\LockedException) {
                 // Retry the notification on a later pass while keeping both files available for recovery.
             } finally { $this->locks->releaseLock($lock,ILockingProvider::LOCK_EXCLUSIVE); }

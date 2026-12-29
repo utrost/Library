@@ -565,6 +565,7 @@
         "Book details saved. File sync is unavailable for this book.": "حُفظت تفاصيل الكتاب. مزامنة الملف غير متاحة لهذا الكتاب.",
         "Book details saved. There are no file changes to queue.": "حُفظت تفاصيل الكتاب. لا توجد تغييرات في الملف لإضافتها إلى قائمة الانتظار.",
         "Estimated original backups": "المساحة المقدرة للنسخ الاحتياطية الأصلية",
+        "Original bytes in selected changes": "حجم الملفات الأصلية للتغييرات المحددة",
         "Fields to sync": "الحقول المراد مزامنتها",
         "Largest staging estimate": "أكبر مساحة عمل مؤقتة مقدرة",
         "Prepare file comparison": "تحضير مقارنة الملفات",

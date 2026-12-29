@@ -21,6 +21,8 @@ function advance(FileSyncRuns $runs, string $uid, string $run): array {
     throw new RuntimeException('worker did not finish');
 }
 $uid = 'library-smoke';
+// This fixture also exercises optional post-verification restore.
+Server::get(\OCP\IConfig::class)->setUserValue($uid,'library','keep_verified_sync_originals','1');
 $db = Server::get(IDBConnection::class);
 $runs = Server::get(FileSyncRuns::class);
 $items = Server::get(ItemService::class);

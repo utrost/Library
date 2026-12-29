@@ -735,8 +735,8 @@ final class ManagedShelfSync {
         return $links;
     }
 
-    private function checkpoint(string $uid,int $id,array $row,array $e,int $writes=0,int $imports=0): void {
-        $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET evidence=?,writes=writes+?,imports=imports+? WHERE user_id=? AND item_id=? AND root_id=? AND epoch=?',
+    private function checkpoint(string $uid,int $id,array $row,array $e,int $writes=0,int $imports=0): int {
+        return $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET evidence=?,writes=writes+?,imports=imports+? WHERE user_id=? AND item_id=? AND root_id=? AND epoch=?',
             [json_encode($e,JSON_THROW_ON_ERROR),$writes,$imports,$uid,$id,$row['root_id'],$row['epoch']]);
     }
 
@@ -795,8 +795,19 @@ final class ManagedShelfSync {
             }
             if ($written) $e['lastWrite']=['at'=>time(),'format'=>$format,'revision'=>$intent['plan']['revision'],'fields'=>$written];
         }
-        unset($e['intent']);
-        $this->checkpoint($uid,$id,$row,$e,1);
+        $settled=$e;
+        unset($settled['intent']);
+        $this->db->beginTransaction();
+        try {
+            if (!$this->checkpoint($uid,$id,$row,$settled,1)) throw new \DomainException('review_changed');
+            $release=$this->documents->acknowledgeRecovery($uid,$intent['run'],$id,$intent['plan']);
+            $this->db->commit();
+        } catch (\Throwable $error) {
+            $this->db->rollBack();
+            throw $error;
+        }
+        $e=$settled;
+        if ($release) $this->documents->releaseAcknowledged($uid,$release);
     }
 
     private function fieldToken(array $row,string $field,array $catalogue,array $file,array $embedded=[]): string {

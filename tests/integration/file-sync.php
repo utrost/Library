@@ -10,6 +10,8 @@ define('OC_CONSOLE',true);
 require '/var/www/html/lib/base.php';
 set_exception_handler(static function(Throwable $e){fwrite(STDERR,$e->getMessage().' at '.$e->getFile().':'.$e->getLine().PHP_EOL);exit(1);});
 $uid=getenv('LIBRARY_FIXTURE_USER') ?: throw new RuntimeException('fixture user required');
+// This fixture also exercises optional post-verification restore.
+Server::get(\OCP\IConfig::class)->setUserValue($uid,'library','keep_verified_sync_originals','1');
 function check(bool $ok,string $label): void { if (!$ok) throw new RuntimeException($label);echo "PASS $label\n"; }
 $files=Server::get(IRootFolder::class)->getUserFolder($uid);
 $items=Server::get(ItemService::class);$db=Server::get(IDBConnection::class);$runs=Server::get(FileSyncRuns::class);

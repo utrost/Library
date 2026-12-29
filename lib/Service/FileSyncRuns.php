@@ -410,6 +410,8 @@ final class FileSyncRuns {
 
     private const ACTIVE_PHASES = ['edit_queued', 'manual_compare', 'previewing', 'applying', 'restoring'];
 
+    private const RESTORABLE = "(status IN ('recovery_required','restore_failed') OR (status='applied' AND payload NOT LIKE '%\"verifiedWithoutUndo\":true%'))";
+
     private function runActions(array $run, array $counts, array $first): array {
         $phase = $run['phase'];
         $actions = [];
@@ -419,7 +421,8 @@ final class FileSyncRuns {
         if ($phase === 'review') $actions[] = 'approve';
         if ($phase === 'complete' && (!empty($counts['changed']) || !empty($counts['inaccessible'])) && !isset($first['providerPatch']) && !$this->requiresFreshApproval($first)) $actions[] = 'recheck';
         if ($phase === 'complete' && (!empty($counts['recovery_required']) || !empty($counts['failed']))) $actions[] = 'retry';
-        if (in_array($phase, ['complete', 'restored'], true) && (!empty($counts['applied']) || !empty($counts['recovery_required']) || !empty($counts['restore_failed']))) $actions[] = 'restore';
+        if (in_array($phase, ['complete', 'restored'], true) && (!empty($counts['applied']) || !empty($counts['recovery_required']) || !empty($counts['restore_failed']))
+            && $this->db->executeQuery('SELECT 1 FROM '.self::ROW.' WHERE run_id=? AND '.self::RESTORABLE.' LIMIT 1',[$run['id']])->fetchOne()) $actions[] = 'restore';
         return $actions;
     }
 
@@ -441,7 +444,7 @@ final class FileSyncRuns {
                     $this->approveDestinations($id, $destinations);
                     $this->phase($id,'applying');
                 } elseif ($action==='restore' && in_array($phase,['complete','restored'],true)) {
-                    $n=$this->db->executeStatement('UPDATE '.self::ROW." SET status='restore_pending' WHERE run_id=? AND status IN ('applied','recovery_required','restore_failed')",[$id]);
+                    $n=$this->db->executeStatement('UPDATE '.self::ROW." SET status='restore_pending' WHERE run_id=? AND ".self::RESTORABLE,[$id]);
                     if (!$n) throw new \DomainException('nothing_to_restore');
                     $this->phase($id,'restoring');
                 } elseif ($action==='retryItem' && $phase==='complete' && count($destinations)===1) {
@@ -652,6 +655,7 @@ final class FileSyncRuns {
                 default=>'failed'
             };
         }
+        $release=[];
         $this->db->beginTransaction();
         try {
             if ($edit) {
@@ -675,12 +679,17 @@ final class FileSyncRuns {
                         $context + ['format'=>$format, 'name'=>$part['name']], 'file_check');
                 }
             }
+            if ($status==='applied') {
+                $release=$this->documents->acknowledgeRecovery($uid,$id,$item,$data);
+                if ($release) $data['verifiedWithoutUndo']=true;
+            }
             $this->save($id,$item,$edit && $status === 'ready' ? 'pending' : $status,$data);
             $this->db->commit();
         } catch (\Throwable $error) {
             $this->db->rollBack();
             throw $error;
         }
+        if ($release) $this->documents->releaseAcknowledged($uid,$release);
     }
 
     /** Recheck a bounded, rotating page during scheduled queue recovery, without opening book files. */

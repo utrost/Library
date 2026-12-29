@@ -15,6 +15,8 @@ $uid = 'file-subjects-'.bin2hex(random_bytes(5));
 $recipient = $uid.'-reader';
 $users = Server::get(IUserManager::class);
 $users->createUser($uid,'Disposable-file-subjects-2026');
+// This fixture also exercises optional post-verification restore.
+Server::get(\OCP\IConfig::class)->setUserValue($uid,'library','keep_verified_sync_originals','1');
 if (!$users->get($recipient)) $users->createUser($recipient,'Disposable-subject-recipient-2026');
 Server::get(IUserSession::class)->setUser($users->get($uid));
 $db = Server::get(IDBConnection::class);

@@ -9,6 +9,8 @@ define('OC_CONSOLE',true);
 require '/var/www/html/lib/base.php';
 set_exception_handler(static function(Throwable $e){fwrite(STDERR,$e->getMessage().PHP_EOL);exit(1);});
 $uid=getenv('LIBRARY_FIXTURE_USER') ?: throw new RuntimeException('fixture user required');
+// This fixture also exercises optional post-verification restore.
+Server::get(\OCP\IConfig::class)->setUserValue($uid,'library','keep_verified_sync_originals','1');
 $mib=(int)($argv[1]??128);
 if (!in_array($mib,[128,512,1024,2048],true)) throw new RuntimeException('invalid fixture size');
 $path=tempnam(sys_get_temp_dir(),'large-fixture-');
