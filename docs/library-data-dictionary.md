@@ -225,6 +225,7 @@ The normalized path is hashed for the per-owner unique key. Renaming a shelf lab
 | `scan_full_at` | bigint | yes | `0` |
 | `sync_mode` | string(16) | yes | `legacy` |
 | `sync_layout` | string(20) | yes | `keep` |
+| `conflict_policy` | string(16) | yes | `review` |
 | `sync_epoch` | integer(4) | yes | `0` |
 | `sync_cursor` | bigint(8) | yes | `0` |
 | `filing_rule` | integer(4) | yes | `0` |
@@ -335,6 +336,7 @@ Per-item checkpoint and evidence for managed metadata sync and filing.
 
 | Column | Type | Required | Default |
 | --- | --- | --- | --- |
+| `attention_group` | string(16) | yes | `blocked` |
 | `filing_dirty` | integer(4) | yes | `0` |
 | `filing_run` | string(32) | no | — |
 | `filing_state` | string(16) | no | — |
