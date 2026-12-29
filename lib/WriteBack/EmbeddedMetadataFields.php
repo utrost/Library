@@ -5,13 +5,17 @@ namespace OCA\Library\WriteBack;
 
 /** Field selection for an explicitly reviewed write to a single publication. */
 final class EmbeddedMetadataFields {
-    public static function select(string $format,array $requested,array $values,array $bookFields): array {
-        $comic=in_array($format,['cbz','cbr'],true);
-        $supported=match($format) {
+    public static function supported(string $format,array $bookFields): array {
+        return match($format) {
             'epub','pdf'=>$bookFields,
-            'cbz','cbr'=>[...array_keys(ComicInfoWriter::FIELDS),'authors'],
+            'cbz','cbr','rar'=>[...array_keys(ComicInfoWriter::FIELDS),'authors'],
             default=>[],
         };
+    }
+
+    public static function select(string $format,array $requested,array $values,array $bookFields): array {
+        $comic=in_array($format,['cbz','cbr','rar'],true);
+        $supported=self::supported($format,$bookFields);
         $write=[];
         $local=[];
         foreach ($requested as $field) {

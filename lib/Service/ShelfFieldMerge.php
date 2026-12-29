@@ -19,6 +19,19 @@ final class ShelfFieldMerge {
         return $item;
     }
 
+    /** Normalized before/after pairs for actual changes to reconciled metadata. */
+    public static function changes(array $before,array $after): array {
+        $before=self::catalogue($before);
+        $after=self::catalogue($after);
+        $changes=[];
+        foreach (self::FIELDS as $field) {
+            $old=self::values($field,$before[$field] ?? null);
+            $new=self::values($field,$after[$field] ?? null);
+            if (!self::sameValues($field,$old,$new)) $changes[$field]=[$old,$new];
+        }
+        return $changes;
+    }
+
     public static function values(string $field, mixed $raw): array {
         $values = is_array($raw) ? $raw : [$raw];
         $result = [];

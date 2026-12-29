@@ -24,3 +24,17 @@ it('resolves mixed shelves independently and keeps the filing rule on a catalogu
   await wrapper.setProps({ fields:['title'], write:true, preview:{ groups:[{...groups[0],writable:false}], managedFields:['title'],fields:['title'] } })
   expect(wrapper.text()).toContain('Read-only or unavailable file')
 })
+
+it('previews only representable embedded fields for each selected format', async () => {
+  const group = { mode:'two-way', embedded:true, writable:true, count:1, convention:null, tags:[] }
+  const groups = [
+    { ...group, shelf:'Books', format:'epub', writeFields:['title','subjects'] },
+    { ...group, shelf:'Comics', format:'cbz', writeFields:['title'] },
+  ]
+  const wrapper = mount(EditOutcomeSummary, { props:{ preview:{ groups, fields:[], managedFields:['title','subjects'] }, fields:['subjects'] } })
+  expect(wrapper.findAll('p')[0].text()).toContain('Compare embedded metadata in the book file.')
+  expect(wrapper.findAll('p')[1].text()).toContain('Catalogue only')
+  await wrapper.setProps({ fields:['title'] })
+  expect(wrapper.findAll('p')[1].text()).toContain('Compare embedded metadata in the book file.')
+  expect(wrapper.text()).not.toContain('OPF')
+})

@@ -279,6 +279,81 @@ if (($argv[1] ?? '') === 'embedded-modes') {
     check($activity()['fields']['publisher']==='pending' && $activity()['status']==='pending','a later save shows pending alongside the previous receipt');
     exit;
 }
+if (($argv[1] ?? '') === 'mixed-saves') {
+    $sync->configure($uid,$root,'export','keep');
+    $sync->discover($uid,$root); $process();
+    $state=fn()=>$db->executeQuery('SELECT generation,status,writes FROM *PREFIX*library_shelf_sync WHERE user_id=? AND item_id=?',[$uid,$id])->fetchAssociative();
+    $prior=$state();
+    $worker=\OCA\Library\BackgroundJob\ManagedShelfJob::class;
+    $jobsList=Server::get(\OCP\BackgroundJob\IJobList::class);
+    if (!$jobsList->has($worker,null)) $jobsList->add($worker);
+    $sleepUntil=time()+55;
+    $db->executeStatement('UPDATE *PREFIX*jobs SET last_run=?,last_checked=? WHERE class=?',[time()-5,$sleepUntil,$worker]);
+    $nextCheck=fn()=>(int)$db->executeQuery('SELECT last_checked FROM *PREFIX*jobs WHERE class=?',[$worker])->fetchOne();
+    $edit(['personalRating'=>4]);
+    check($state()===$prior,'a private reader edit leaves the publication queue alone');
+    try {
+        $items->updateItem($uid,$id,['publisher'=>'Uncommitted'],$item()['metadataRevision'],afterSave:static fn()=>throw new DomainException('fixture_rollback'));
+        throw new RuntimeException('save should have rolled back');
+    } catch (DomainException $error) {
+        if ($error->getMessage()!=='fixture_rollback') throw $error;
+    }
+    check($item()['publisher']==='Original' && $state()===$prior,'failed transaction rolls back both catalogue and pending generation');
+    check($nextCheck()===$sleepUntil,'a rolled-back edit and a reader-only change leave the sleeping job alone');
+    $edit(['description'=>'Wake shelf worker']);
+    $edit(['description'=>'Coalesced while waiting']);
+    $ready=$jobsList->getNext(false,[$worker]);
+    check($ready instanceof $worker && $ready->getInterval()===0,'two committed edits make the existing shelf job ready before its periodic interval');
+    $jobsList->unlockJob($ready);
+    $process();
+    check($read()['description']==='Coalesced while waiting' && (int)$state()['writes']===(int)$prior['writes']+1,'the worker installs the newest committed edit once');
+    $fixture=[$id=>[$root,$file,'export']];
+    foreach (['embedded-import','legacy'] as $mode) {
+        $other=$home->newFolder($mode);
+        $node=$other->newFile('book.epub',epub('Selection '.$mode,'Original'));
+        $shelf=$roots->saveRoot($uid,'/'.$mode)['id'];
+        $scanner->scan($uid,$shelf);
+        $book=(int)$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id WHERE i.user_id=? AND f.file_id=?',[$uid,$node->getId()])->fetchOne();
+        if ($mode!=='legacy') {
+            $sync->configure($uid,$shelf,$mode,'keep'); $sync->discover($uid,$shelf); $sync->process($uid,$book);
+        }
+        $fixture[$book]=[$shelf,$node,$mode];
+    }
+    $jobs=Server::get(\OCA\Library\Service\CurationJobService::class);
+    $bulk=static function(string $publisher,bool $inherit) use($uid,$jobs,$fixture): void {
+        $job=$jobs->create($uid,array_keys($fixture),['field'=>'publisher','mode'=>'set','value'=>$publisher,
+            'inheritShelf'=>$inherit,'writeFiles'=>false,'directApply'=>true],bin2hex(random_bytes(16)));
+        for ($i=0;$i<80 && $jobs->show($uid,$job['id'])['status']!=='complete';$i++) $jobs->advance();
+        check($jobs->show($uid,$job['id'])['status']==='complete','mixed-shelf curation job finished');
+    };
+    $verify=static function(string $catalogue,string $exported) use($uid,$fixture,$items,$sync,$metadata,$home): void {
+        foreach ($fixture as $book=>[$shelf,$node,$mode]) {
+            if ($mode!=='legacy') $sync->process($uid,$book);
+            $fresh=$home->getById($node->getId())[0];
+            check($items->findItem($uid,$book)['publisher']===$catalogue && $metadata->extract($fresh)['publisher']===($mode==='export' ? $exported : 'Original'),
+                "$mode has the expected catalogue and embedded publisher");
+        }
+    };
+    $bulk('Bulk publisher',true); $verify('Bulk publisher','Bulk publisher');
+    $bulk('Private correction',false); $verify('Private correction','Bulk publisher');
+    $scanner->scan($uid); $verify('Private correction','Bulk publisher');
+
+    $provider=Server::get(\OCA\Library\Service\MetadataBatchService::class);
+    $job=$provider->create($uid,array_keys($fixture),'loc',['publisher'],'review');
+    $payload=json_decode($db->executeQuery('SELECT payload FROM *PREFIX*library_lookup_jobs WHERE id=?',[$job['id']])->fetchOne(),true,flags:JSON_THROW_ON_ERROR);
+    $selection=[];
+    foreach ($payload['rows'] as &$candidate) {
+        $candidate['status']='ready'; $candidate['editionId']='disposable-edition';
+        $candidate['edition']=['fields'=>['publisher'=>'Reviewed publisher'],'url'=>'https://www.loc.gov/item/fixture/'];
+        $candidate['selected']=['publisher'];
+        $selection[]=['id'=>$candidate['id'],'reviewVersion'=>0];
+    }
+    unset($candidate);
+    $db->executeStatement("UPDATE *PREFIX*library_lookup_jobs SET status='review',payload=? WHERE id=?",[json_encode($payload,JSON_THROW_ON_ERROR),$job['id']]);
+    $provider->applySelected($uid,$job['id'],$selection,false,bin2hex(random_bytes(16)),true);
+    $verify('Reviewed publisher','Reviewed publisher');
+    exit;
+}
 if (($argv[1] ?? '') === 'missing-attention') {
     $sync->configure($uid,$root,'export','keep'); $sync->discover($uid,$root); $process();
     $file->delete(); $scan(); $process();

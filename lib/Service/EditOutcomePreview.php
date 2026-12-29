@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace OCA\Library\Service;
 
 use OCP\IDBConnection;
+use OCA\Library\WriteBack\EmbeddedMetadataFields;
 use OCA\Library\WriteBack\EpubMetadataWriter;
 
 /** Read-only catalogue projection. Workers still compare the live files before writing. */
@@ -42,6 +43,11 @@ final class EditOutcomePreview {
                 $group = ['root'=>(int)$row['root'],'shelf'=>$row['label'] ?: $row['path'],'mode'=>$mode,'format'=>$format,
                     'writable'=>(bool)((int)$row['permissions'] & \OCP\Constants::PERMISSION_UPDATE),
                     'convention'=>$row['enabled'] ? $row['name'] : null,'tags'=>$tags];
+                if ($managed && ShelfDirection::embedded($row['sync_mode'])) {
+                    $group['embedded']=true;
+                    $group['writeFields']=array_values(array_intersect(ShelfFieldMerge::FIELDS,
+                        EmbeddedMetadataFields::supported($format,ShelfFieldMerge::FIELDS)));
+                }
                 $key = json_encode($group,JSON_THROW_ON_ERROR);
                 $groups[$key] ??= $group + ['count'=>0];
                 $groups[$key]['count']++;
