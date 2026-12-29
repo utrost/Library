@@ -13,7 +13,7 @@ watch(() => props.shelf, value => { shelf.value = value })
 const shelfStates = {
   pending:t('library','Queued for comparison'), synced:t('library','In sync'), attention:t('library','Needs attention'),
   catalogue_only:t('library','Saved to catalogue'), retry:t('library','Waiting to retry'), matching:t('library','Matched at last comparison'),
-  mount:t('library','Books on read-only storage'), external:t('library','Changed in the book'), review:t('library','Needs review'),
+  missing:t('library','File missing'), mount:t('library','Books on read-only storage'), external:t('library','Changed in the book'), review:t('library','Needs review'),
 }
 const directions = { catalogue:t('library','Catalogue only'), import:t('library','Import changes from files'), export:t('library','Write catalogue changes to book files'), 'two-way':t('library','Sync supported fields both ways') }
 const labels = {

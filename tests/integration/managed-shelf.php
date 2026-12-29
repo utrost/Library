@@ -279,6 +279,28 @@ if (($argv[1] ?? '') === 'embedded-modes') {
     check($activity()['fields']['publisher']==='pending' && $activity()['status']==='pending','a later save shows pending alongside the previous receipt');
     exit;
 }
+if (($argv[1] ?? '') === 'missing-attention') {
+    $sync->configure($uid,$root,'export','keep'); $sync->discover($uid,$root); $process();
+    $file->delete(); $scan(); $process();
+    check($row()['status']==='missing' && !$row()['locate'] && !$sync->status($uid,$root)['books'],'ordinary missing book has no replacement prompt');
+    $scanner->scan($uid); $process();
+    check($row()['status']==='missing' && !$row()['locate'],'confirmed absence alone does not require the owner');
+    $edit(['publisher'=>'Waiting for the book']); $process();
+    check($row()['error']==='locate_source' && $row()['locate'],'an outstanding edit needs a source after complete discovery');
+    $edit(['publisher'=>'Original']); $process();
+    check($row()['status']==='missing' && !$row()['locate'],'reverting the edit withdraws the prompt');
+    $new=$folder->newFile('before-baseline.epub',epub('Other','Before'));
+    $scan(); $sync->discover($uid,$root);
+    $second=(int)$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id WHERE i.user_id=? AND f.file_id=?',[$uid,$new->getId()])->fetchOne();
+    $new->delete(); $scan();
+    $items->updateItem($uid,$second,['publisher'=>'After']);
+    $sync->process($uid,$second);
+    check(!$sync->status($uid,$root)['books'],'a partial scan holds a pre-baseline edit for discovery');
+    $scanner->scan($uid); $sync->process($uid,$second);
+    $attention=$sync->status($uid,$root)['books'];
+    check(count($attention)===1 && (int)$attention[0]['item_id']===$second && $attention[0]['locate'],'a pending edit before first comparison also survives the missing file');
+    exit;
+}
 if (($argv[1] ?? '') === 'automatic-relink') {
     $targetFolder=$home->newFolder('New location');
     $dest=$roots->saveRoot($uid,'/New location')['id'];

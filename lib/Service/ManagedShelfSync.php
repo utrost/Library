@@ -73,12 +73,12 @@ final class ManagedShelfSync {
     }
 
     private function row(string $uid,int $item): array {
-        return $this->db->executeQuery('SELECT s.*,i.title,f.cached_path,f.file_id,f.id AS source_row,f.extension,f.scan_status,f.local_revision FROM *PREFIX*library_shelf_sync s JOIN *PREFIX*library_items i ON i.id=s.item_id AND i.user_id=s.user_id JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.root_id=s.root_id AND f.user_id=s.user_id JOIN *PREFIX*library_roots r ON r.id=s.root_id AND r.user_id=s.user_id AND r.sync_epoch=s.epoch WHERE s.user_id=? AND s.item_id=?',[$uid,$item])->fetchAssociative() ?: throw new \OutOfBoundsException('book_unavailable');
+        return $this->db->executeQuery('SELECT s.*,i.title,f.cached_path,f.file_id,f.id AS source_row,f.extension,f.scan_status,f.scan_error,f.local_revision FROM *PREFIX*library_shelf_sync s JOIN *PREFIX*library_items i ON i.id=s.item_id AND i.user_id=s.user_id JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.root_id=s.root_id AND f.user_id=s.user_id JOIN *PREFIX*library_roots r ON r.id=s.root_id AND r.user_id=s.user_id AND r.sync_epoch=s.epoch WHERE s.user_id=? AND s.item_id=?',[$uid,$item])->fetchAssociative() ?: throw new \OutOfBoundsException('book_unavailable');
     }
 
     public function status(string $uid,int $root,string $filter='attention',int $after=0): array {
         $p = $this->policy($uid,$root);
-        if (!in_array($filter,['all','pending','attention','synced',...ShelfAttention::GROUPS],true)) throw new \InvalidArgumentException('invalid_filter');
+        if (!in_array($filter,['all','pending','attention','synced','missing',...ShelfAttention::GROUPS],true)) throw new \InvalidArgumentException('invalid_filter');
         $args=[$uid,$root,$p['sync_epoch']];
         $from=' FROM *PREFIX*library_shelf_sync s JOIN *PREFIX*library_items i ON i.id=s.item_id AND i.user_id=s.user_id JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.root_id=s.root_id WHERE s.user_id=? AND s.root_id=? AND s.epoch=?';
         $groupTotals=implode(',',array_map(static fn(string $group): string =>
@@ -105,6 +105,8 @@ final class ManagedShelfSync {
             $r['differences']=ShelfDirection::embedded($p['sync_mode']) ? array_filter($e['base'] ?? [],
                 static fn(array $pair): bool=>in_array($pair['state'] ?? '', ['external','keep'],true) && $pair['catalogue']!==$pair['file']) : [];
             $r['error']=$e['error'] ?? null;
+            $r['locate']=$r['scan_status']==='missing' && (!ShelfDirection::embedded($p['sync_mode']) || $r['error']==='locate_source');
+            if ($r['status']==='missing' || $r['error']==='locate_source') $r['fields']=[];
             $r['retryExhausted']=!empty($e['retryExhausted']);
             $r['filingReason']=$e['filingReason'] ?? null;
             $r['custom']=!empty($e['custom']);
@@ -240,6 +242,10 @@ final class ManagedShelfSync {
                 return;
             }
             $e=json_decode($row['evidence'] ?? '{}',true,64,JSON_THROW_ON_ERROR);
+            if ($row['scan_status']==='missing' && ShelfDirection::embedded($p['sync_mode'])) {
+                $this->parkMissing($uid,$p,$row,$e);
+                return;
+            }
             $priorJob=$e['job'] ?? null;
             $ok=(int)$row['last_ok'];
             $attempts=0;
@@ -295,6 +301,35 @@ final class ManagedShelfSync {
             $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET '.$filingUpdate.'filing_dirty='.(($status === 'attention' && !empty($e['error'])) ? 'filing_dirty' : 'CASE WHEN generation=? THEN 0 ELSE filing_dirty END').',evidence=?,status=?,attention_group=?,due_at=CASE WHEN generation=? THEN ? ELSE 0 END,last_ok=?,attempts=?,imports=imports+?,writes=writes+?,moves=moves+? WHERE user_id=? AND item_id=? AND root_id=? AND epoch=?',
                 [...$filingArgs,...(($status === 'attention' && !empty($e['error'])) ? [] : [$row['generation']]),json_encode($e,JSON_THROW_ON_ERROR),$status,ShelfAttention::group($e),$row['generation'],$due,$ok,$attempts,...array_values($effects),$uid,$id,$root,$row['epoch']]);
         }));
+    }
+
+    /** Keep the baseline and any recovery intent until discovery can establish an identity again. */
+    private function parkMissing(string $uid,array $policy,array $row,array $e): void {
+        $locate=false;
+        if ($row['scan_error']===ShelfRelink::MISSING_AFTER_DISCOVERY) {
+            $locate=!empty($e['intent']) || !empty($e['job']) || !empty($e['waitingWrite']);
+            if (!$locate && ShelfDirection::publishes($policy['sync_mode'])) {
+                $item=ShelfFieldMerge::catalogue($this->items->findItem($uid,(int)$row['item_id']) ?? throw new \OutOfBoundsException());
+                $local=json_decode($row['local_only'] ?: '{}',true);
+                foreach (ShelfFieldMerge::FIELDS as $field) {
+                    $value=ShelfFieldMerge::values($field,$item[$field] ?? null);
+                    if (isset($local[$field]) && ShelfFieldMerge::sameValues($field,$local[$field],$value)) continue;
+                    $base=$e['base'][$field] ?? null;
+                    if (!$base && isset($local['firstEdit'][$field])) { $locate=true; break; }
+                    if (!$base) continue;
+                    if (!ShelfFieldMerge::sameValues($field,$base['catalogue'],$value) || ($e['decisions'][$field][0] ?? '')==='catalogue'
+                        || isset($e['issues'][$field]) && !in_array($e['issues'][$field]['state'],['initial','conflict'],true)) {
+                        $locate=true;
+                        break;
+                    }
+                }
+            }
+        }
+        unset($e['error'],$e['retryCause'],$e['retryExhausted'],$e['blockedMount'],$e['otherAttention']);
+        if ($locate) $e['error']=!empty($e['intent']) || !empty($e['job']) ? 'recovery_required' : 'locate_source';
+        $this->db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET evidence=?,status=?,attention_group='blocked',due_at=-1,attempts=0
+            WHERE user_id=? AND item_id=? AND generation=? AND root_id=? AND epoch=?",
+            [json_encode($e,JSON_THROW_ON_ERROR),$locate ? 'attention' : 'missing',$uid,$row['item_id'],$row['generation'],$row['root_id'],$row['epoch']]);
     }
 
     private function reason(\Throwable $error): string {
