@@ -40,49 +40,71 @@ def original_digest(stream, size, check_signatures):
     return digest.digest()
 
 def append_revision(stream, reader, doc, info_values):
-    # Reuse the untouched page tree and resources by reference. Serialize only the
-    # replacement catalog, XMP and Info objects using pypdf's object encoders.
+    # Keep object references stable across /Prev trailers. Some readers expose
+    # every catalog they encounter if a metadata update allocates a new root.
     root = reader.root_object
-    start = int(reader.trailer["/Size"])
-    known = max([max(refs, default=0) for gen, refs in reader.xref.items() if gen != 65535]
-                + [max(reader.xref_objStm, default=0)])
-    if not known < start <= 1000000:
-        raise ValueError("unsupported_pdf")
-    def ref(offset):
-        return IndirectObject(start + offset, 0, reader)
+    root_ref = reader.trailer.raw_get("/Root")
+    objects = {}
+    next_id = max(int(reader.trailer["/Size"]), max(reader.xref_objStm, default=0) + 1)
+    for generations in (reader.xref, reader.xref_free_entry):
+        for entries in generations.values():
+            next_id = max(next_id, max(entries, default=0) + 1)
+
+    def stage(original_ref, obj):
+        nonlocal next_id
+        if isinstance(original_ref, IndirectObject):
+            ref = original_ref
+        else:
+            ref = IndirectObject(next_id, 0, reader)
+            next_id += 1
+        if ref.idnum in objects or next_id > 1000000:
+            raise ValueError("unsupported_pdf")
+        objects[ref.idnum] = (ref.generation, obj)
+        return ref
+
+    old_meta = root.get("/Metadata")
     meta = DecodedStreamObject()
+    if old_meta is not None:
+        # Keep unrelated stream attributes. The new stream is uncompressed.
+        meta.update({k: v for k, v in old_meta.get_object().items()
+                     if k not in ("/Length", "/Filter", "/DecodeParms", "/DL")})
     meta.set_data(doc.toxml(encoding="utf-8"))
     meta.update({NameObject("/Type"): NameObject("/Metadata"), NameObject("/Subtype"): NameObject("/XML")})
-    catalog = DictionaryObject(root)
-    catalog[NameObject("/Metadata")] = ref(0)
-    objects = [meta, catalog]
-    trailer = DictionaryObject({NameObject("/Root"): ref(1), NameObject("/Prev"): NumberObject(reader._startxref)})
+    meta_ref = stage(old_meta, meta)
+    if not isinstance(old_meta, IndirectObject):
+        catalog = DictionaryObject(root)
+        catalog[NameObject("/Metadata")] = meta_ref
+        stage(root_ref, catalog)
+
+    trailer = DictionaryObject({NameObject("/Root"): root_ref, NameObject("/Prev"): NumberObject(reader._startxref)})
     if "/ID" in reader.trailer:
         trailer[NameObject("/ID")] = reader.trailer.raw_get("/ID")
-    if "/Info" in reader.trailer or info_values:
-        info = DictionaryObject(reader.trailer.get("/Info").get_object() if "/Info" in reader.trailer else {})
+    old_info = reader.trailer.get("/Info")
+    if info_values:
+        info = DictionaryObject(old_info.get_object() if old_info is not None else {})
         for key, value in info_values.items():
             if value:
                 info[NameObject(key)] = TextStringObject(value)
             else:
                 info.pop(key, None)
-        trailer[NameObject("/Info")] = ref(2)
-        objects.append(info)
-    trailer[NameObject("/Size")] = NumberObject(start+len(objects))
+        trailer[NameObject("/Info")] = stage(old_info, info)
+    elif old_info is not None:
+        trailer[NameObject("/Info")] = old_info
+    trailer[NameObject("/Size")] = NumberObject(next_id)
     stream.seek(0, os.SEEK_END)
     end = stream.tell()
     suffix = io.BytesIO(b"\n")
     suffix.seek(0, os.SEEK_END)
-    offsets = []
-    for idx, obj in enumerate(objects, start):
-        offsets.append(end+suffix.tell())
-        suffix.write(f"{idx} 0 obj\n".encode())
+    offsets = {}
+    for idx, (generation, obj) in sorted(objects.items()):
+        offsets[idx] = (end + suffix.tell(), generation)
+        suffix.write(f"{idx} {generation} obj\n".encode())
         obj.write_to_stream(suffix)
         suffix.write(b"\nendobj\n")
-    xref = end+suffix.tell()
-    suffix.write(f"xref\n0 1\n0000000000 65535 f \n{start} {len(objects)}\n".encode())
-    for offset in offsets:
-        suffix.write(f"{offset:010d} 00000 n \n".encode())
+    xref = end + suffix.tell()
+    suffix.write(b"xref\n0 1\n0000000000 65535 f \n")
+    for idx, (offset, generation) in offsets.items():
+        suffix.write(f"{idx} 1\n{offset:010d} {generation:05d} n \n".encode())
     suffix.write(b"trailer\n")
     trailer.write_to_stream(suffix)
     suffix.write(f"\nstartxref\n{xref}\n%%EOF\n".encode())
@@ -210,6 +232,7 @@ def review(path, fields, inspect=False, subject_delta=None, subject_policy=None)
             verify = PdfReader(stream,strict=True)
             if (verify.root_object.raw_get("/Pages").idnum != reader.root_object.raw_get("/Pages").idnum
                 or packet(verify.root_object).documentElement.toxml() != doc.documentElement.toxml()
+                or any((verify.metadata or {}).get(key, "") != value for key, value in info_values.items())
                 or original_digest(stream,size,False) != digest):
                 raise ValueError("metadata_roundtrip_failed")
         return {"entry":"Document XMP","before":before,"after":after,"modified":before!=after}
