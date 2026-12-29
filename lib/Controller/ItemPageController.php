@@ -63,6 +63,7 @@ final class ItemPageController extends Controller {
         }
         $id = (string)$item['id'];
         $fileId = (int)$item['fileId'];
+        $item['shelfSyncMode'] = $this->syncDb ? (\OCA\Library\Service\ManagedShelfEvents::policy($this->syncDb, $user->getUID(), (int)$id)['sync_mode'] ?? null) : null;
         $item['readingActivities'] = $this->readingActivity?->readersForItem($user->getUID(), (int)$id, 0, (string)$item['extension']) ?? [];
         $item['readingActivity'] = $item['readingActivities'][0] ?? null;
         $item['reviewRevision'] = \OCA\Library\Service\CurationInboxService::revision($item);
@@ -77,7 +78,7 @@ final class ItemPageController extends Controller {
         return new JSONResponse(['item' => array_intersect_key($item, array_flip([
             'id', 'title', 'subtitle', 'creators', 'authors', 'authorSyncStatus', 'seriesSyncStatus', 'displayCreators', 'canonicalAuthors', 'canonicalSeries', 'canonicalGenres', 'publicationType', 'publication', 'publicationDate', 'series', 'seriesNumber', 'genre',
             'language', 'publisher', 'description', 'subjects', 'classifications', 'personalRating', 'printedIssue', 'coverDateLabel', 'coverDateEnd',
-            'extension', 'shelf', 'cachedPath', 'fileSize', 'scanStatus', 'scanError', 'workflowStatus', 'starred', 'markedForDeletionAt',
+            'extension', 'shelf', 'shelfSyncMode', 'cachedPath', 'fileSize', 'scanStatus', 'scanError', 'workflowStatus', 'starred', 'markedForDeletionAt',
             'identifiers', 'reviewRevision', 'metadataRevision', 'metadataSource', 'fieldSources', 'fieldValues', 'userEdited', 'coverUrl', 'hasManualCover',
             'readingActivities', 'readingActivity', 'detailsUrl', 'updateUrl', 'openUrl', 'recordOpenUrl', 'filesUrl', 'downloadUrl',
         ]))]);

@@ -76,3 +76,32 @@ it('keeps the file result and retries only the read after a committed metadata e
   expect(writes).toHaveLength(1)
   expect(writes[0][1].body.get('outcomeStamp')).toBe('reviewed')
 })
+
+it.each(['two-way', 'import'])('follows the %s shelf after a one-save catalogue exception', async mode => {
+  const catalogueUrl = '/apps/library/'
+  window.history.replaceState({}, '', catalogueUrl + '?details=7&edit=1')
+  const item = { id: 7, title: 'Book', coverUrl: '/cover', publicationType: 'book', extension: 'epub', updateUrl: '/save', metadataRevision: 'old' }
+  const context = { actions: {}, comments: { count: 0 }, file: { fileId: 7 }, shelfSync: { mode, status: 'pending' } }
+  const destinations = []
+  vi.stubGlobal('fetch', vi.fn(async (url, options) => {
+    if (url === '/save') {
+      destinations.push(options.body.get('saveDestination'))
+      item.title = options.body.get('title')
+      return { ok: true, json: async () => ({ saved: true }) }
+    }
+    return { ok: true, json: async () => url.endsWith('/sidebar') ? { item } : context }
+  }))
+  const editor = shallowMount(FullDetails, { props: { itemId: '7', catalogueUrl, requestToken: 'test' } })
+  await flushPromises()
+  const form = editor.get('#library-full-details-metadata-form')
+  await form.get('input[required]').setValue('Local correction')
+  expect(editor.find('.library-full-details-savebar-actions input[type=checkbox]').exists()).toBe(false)
+  const exception = editor.get('button[value="catalogue-only"]')
+  expect(exception.attributes('form')).toBe(form.attributes('id'))
+  form.element.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: exception.element }))
+  await flushPromises()
+  await form.get('input[required]').setValue('Next edit')
+  await form.trigger('submit')
+  await flushPromises()
+  expect(destinations).toEqual(['catalogue', 'inherit'])
+})

@@ -376,6 +376,10 @@ check($read()['title']==='From catalogue' && !isset($row()['fields']['title']),'
 $before=$item();$after=$edit(['publisher'=>'Catalogue only']);ManagedShelfEvents::localOnly($db,$uid,$id,$before,$after);
 $scan();$process();
 check($read()['publisher']==='Catalogue press' && $item()['publisher']==='Catalogue only','catalogue-only exception survives rescan');
+$file->putContent(epub('From catalogue','Externally revised press'));
+$scan();$process();
+check($read()['publisher']==='Externally revised press' && $item()['publisher']==='Catalogue only' && !isset($row()['fields']['publisher']),
+    'a later file edit preserves the accepted local publisher without another conflict');
 try {$sync->configure('another-user',$root,'two-way','keep');throw new RuntimeException('Owner check failed');} catch (OutOfBoundsException) {}
 $edit(['title'=>'Pending title']);$sync->configure($uid,$root,'import','keep');$sync->discover($uid,$root);$process();
 check($read()['title']==='From catalogue','policy switch stops pending file write');

@@ -411,8 +411,9 @@ final class ManagedShelfSync {
                     $action='write';
                 }
             }
-            if ($choice===null && isset($localOnly[$field]) && ShelfFieldMerge::sameValues($field,$localOnly[$field],$c)
-                && (in_array($action,['write','initial','sidecar_disagrees'],true) || ($action==='import' && $c===[]))) $action='keep';
+            if ($choice === null && $action !== 'agree' && isset($localOnly[$field]) && ShelfFieldMerge::sameValues($field, $localOnly[$field], $c)) {
+                $action = 'keep';
+            }
             if ((isset($meta['_ambiguous'][$field]) || isset($other['_ambiguous'][$field])) && $action!=='keep') $action=$pdf && !isset($other['_ambiguous'][$field]) ? 'pdf_sources_disagree' : 'source_values_disagree';
             $importValues=ShelfFieldMerge::values($field,$importSource[$field] ?? null);
             if ($action==='import' && $importValues===[] && $field==='title') $action='required_title';

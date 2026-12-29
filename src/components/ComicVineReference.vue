@@ -5,7 +5,7 @@ import { n, t } from '@nextcloud/l10n'
 import LookupAuthorCredits from './LookupAuthorCredits.vue'
 import ComicVineCover from './ComicVineCover.vue'
 
-const props = defineProps({ item: Object, draft: Object, options: Object, requestToken: String, disabled: Boolean, staged: Boolean, canSave: Boolean, preferFile: Boolean, allowStage: { type: Boolean, default: true } })
+const props = defineProps({ item: Object, draft: Object, options: Object, requestToken: String, disabled: Boolean, staged: Boolean, canSave: Boolean, shelfPolicy: Boolean, preferFile: Boolean, allowStage: { type: Boolean, default: true } })
 const emit = defineEmits(['stage', 'save'])
 const localSeries = computed(() => props.item.canonicalSeries?.[0]?.name || props.item.series || props.item.publication || '')
 const localNumber = computed(() => props.item.printedIssue || props.item.canonicalSeries?.[0]?.part || props.item.seriesNumber || '')
@@ -155,7 +155,7 @@ function approve(destination) {
   const { fields, keys } = proposal.value
   const approval = { comicVineToken: review.value.reviewToken, fields: keys }
   if (destination) {
-    emit('save', fields, approval, destination === 'file')
+    emit('save', fields, approval, destination === 'inherit' ? undefined : destination === 'file')
   } else {
     emit('stage', fields, approval)
     selected.value = []
@@ -219,7 +219,7 @@ function approve(destination) {
           <LookupAuthorCredits v-if="review?.credits.length && item.authorSyncStatus === 0" :current="draft.authorLinks" :credits="review.credits" :matches="review.authorMatches" :disabled="unavailable" @change="authorLinks = $event" />
           <div class="comic-vine-result">
             <LookupSaveActions v-if="review && canSave" :item="item" :fields="proposal.fields" comic-vine
-              :disabled="selectionDisabled" :file-option="fileOption" :prefer-file="preferFile" @save="approve" />
+              :disabled="selectionDisabled" :file-option="fileOption" :prefer-file="preferFile" :shelf-policy="shelfPolicy" @save="approve" />
             <button v-if="review && allowStage" type="button" :disabled="selectionDisabled" @click="approve()">{{ t('library', 'Edit before saving') }}</button>
             <button v-if="!review && error" type="button" :disabled="unavailable || busy" @click="chooseIssue(issue)">{{ t('library', 'Retry') }}</button>
             <button v-if="results.rows.length > 1" type="button" :disabled="unavailable || busy" @click="chooseAnotherIssue">{{ t('library', 'Choose another issue') }}</button>
