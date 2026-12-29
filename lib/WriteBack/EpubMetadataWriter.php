@@ -166,12 +166,20 @@ final class EpubMetadataWriter {
                     foreach ($values as $value) if (!in_array($value,$before[$field],true)) { $node=$doc->createElementNS(self::DC,'dc:identifier');$node->appendChild($doc->createTextNode($value));$metadata->appendChild($node); }
                     $after[$field]=array_values(array_unique(array_merge($before[$field],$values)));continue;
                 }
+                $singleManagedAuthor = $field === 'authors' && !empty($item['_managedShelf'])
+                    && $doc->documentElement->getAttribute('version') === '2.0' && count($nodes) === 1 && count($values) === 1
+                    && !$nodes[0]->childElementCount && in_array($nodes[0]->getAttributeNS(self::OPF,'role'),['','aut'],true);
                 foreach ($nodes as $node) {
                     if ($portable !== null && $node->hasAttributeNS('http://www.w3.org/XML/1998/namespace','lang') && count($nodes)>1) throw new ComplexMetadataException($field);
                     $id=$node->getAttribute('id');
                     if ($id!=='') foreach ($xp->query('/opf:package/opf:metadata/opf:meta[@refines]') as $refinement) if ($refinement->getAttribute('refines')==='#'.$id) throw new ComplexMetadataException($field);
                     // Preserve uncommon attributes rather than guessing their semantics.
-                    foreach ($node->attributes as $attribute) if (!in_array($attribute->localName,['id','lang'],true)) throw new ComplexMetadataException($field);
+                    foreach ($node->attributes as $attribute) {
+                        if ($singleManagedAuthor && $attribute->namespaceURI === self::OPF && in_array($attribute->localName,['role','file-as'],true)) continue;
+                        if (!in_array($attribute->localName,['id','lang'],true)) throw new ComplexMetadataException($field);
+                    }
+                    // A sort name belongs to the old credit. Let readers sort the new name until an explicit sort is supplied.
+                    if ($singleManagedAuthor && $before[$field] !== $values) $node->removeAttributeNS(self::OPF,'file-as');
                 }
                 foreach ($values as $i=>$value) {
                     if (!is_string($value) || strlen($value)>262144) throw new \InvalidArgumentException('metadata_limit');

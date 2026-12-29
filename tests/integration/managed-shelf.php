@@ -456,6 +456,20 @@ $items->updateItem($uid,$magazineId,['title'=>'Paper'],afterSave:
 $sync->process($uid,$magazineId);
 check($metadata->extract($opfIssue)['title']==='Paper' && hash('sha256',$pdfIssue->getContent())===$pdfHash,
     'an explicit correction repairs only the stale companion of an already correct PDF');
+$creditXml='<package xmlns="http://www.idpf.org/2007/opf" xmlns:opf="http://www.idpf.org/2007/opf" xmlns:dc="http://purl.org/dc/elements/1.1/" version="2.0"><metadata><dc:creator opf:role="aut" opf:file-as="2019, Nr.3">Nr.3 2019</dc:creator><dc:contributor opf:role="bkp">calibre</dc:contributor></metadata></package>';
+$creditTmp=tempnam(sys_get_temp_dir(),'managed-credit');
+try {
+    $creditWriter=new \OCA\Library\WriteBack\EpubMetadataWriter();
+    $creditItem=['_managedShelf'=>true,'title'=>'Issue','authors'=>['Audio Test']];
+    file_put_contents($creditTmp,$creditXml);
+    $creditWriter->prepareSidecar($creditTmp,$creditItem,['authors']);
+    $xml=file_get_contents($creditTmp);
+    check(str_contains($xml,'opf:role="aut">Audio Test<') && !str_contains($xml,'file-as') && str_contains($xml,'opf:role="bkp">calibre<'),
+        'a single Calibre author can be replaced without inheriting the old sort name or losing a contributor');
+    file_put_contents($creditTmp,str_replace('opf:role="aut"','opf:role="trl"',$creditXml));
+    try { $creditWriter->prepareSidecar($creditTmp,$creditItem,['authors']); throw new RuntimeException('unexpected translator replacement'); }
+    catch (\OCA\Library\WriteBack\ComplexMetadataException $expected) { check(true,'a translator is held for review'); }
+} finally { unlink($creditTmp); }
 $folder->newFile('pair.pdf',paper());$scan();$items->updateItem($uid,$pairedId,['publisher'=>'Next house']);$sync->process($uid,$pairedId);
 check($metadata->extract($side)['publisher']==='New house','shared OPF retained');
 $layoutFile=$folder->newFile('before.epub',epub('Layout book'));$scan();
