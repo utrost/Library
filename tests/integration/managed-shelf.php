@@ -478,6 +478,33 @@ if (($argv[1] ?? '') === 'missing-attention') {
     check(count($attention)===1 && (int)$attention[0]['item_id']===$second && $attention[0]['locate'],'a pending edit before first comparison also survives the missing file');
     exit;
 }
+if (($argv[1] ?? '') === 'stable-moves') {
+    $target=$home->newFolder('Destination'); $other=$roots->saveRoot($uid,'/Destination')['id'];
+    $outside=$home->newFolder('Outside library');
+    $sync->configure($uid,$root,'export','keep'); $sync->configure($uid,$other,'export','keep');
+    $sync->discover($uid,$root); $process();
+    $before=$item(); $edit(['title'=>'Private title']); ManagedShelfEvents::localOnly($db,$uid,$id,$before,$item());
+    $edit(['publisher'=>'Pending across shelves']);
+    $fileId=$file->getId();
+    $file->move($target->getPath().'/same.epub'); $scanner->scan($uid); $process();
+    $node=$target->get('same.epub'); $meta=$metadata->extract($node);
+    check($item()['fileId']===$fileId && $item()['cachedPath']==='/Destination/same.epub','stable Files identity keeps the catalogue record across shelves');
+    check($meta['publisher']==='Pending across shelves' && $meta['title']==='Start' && $item()['title']==='Private title',
+        'destination export verifies the pending field and preserves the catalogue-only correction');
+    $sync->configure($uid,$root,'embedded-import','keep');
+    $edit(['publisher'=>'Catalogue correction at arrival']);
+    $node->move($folder->getPath().'/returned.epub'); $scanner->scan($uid); $process();
+    $node=$folder->get('returned.epub');
+    check($metadata->extract($node)['publisher']==='Pending across shelves' && $item()['publisher']==='Catalogue correction at arrival',
+        'moving the same ID into an import shelf honours its narrower permission');
+    $sync->configure($uid,$root,'export','keep'); $sync->discover($uid,$root); $process();
+    $edit(['description'=>'No write outside library']);
+    $node->move($outside->getPath().'/outside.epub'); $discovery=$scanner->scan($uid); $process();
+    $protected=$outside->get('outside.epub');
+    check(!$discovery['errors'] && $protected->getId()===$fileId && empty($metadata->extract($protected)['description']) && $item()['scanStatus']==='missing' && $row()['locate'],
+        'a move outside every enabled shelf preserves the file and holds the catalogue edit');
+    exit;
+}
 if (($argv[1] ?? '') === 'automatic-relink') {
     $targetFolder=$home->newFolder('New location');
     $dest=$roots->saveRoot($uid,'/New location')['id'];

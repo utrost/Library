@@ -62,21 +62,33 @@ final class ManagedShelfEvents {
     }
 
     /** The scanner holds the destination root lock and has confirmed the change of path and shelf. */
-    public static function arrived(IDBConnection $db, string $uid, int $root, int $fileRow): void {
-        $policy = $db->executeQuery(
-            'SELECT r.id, r.sync_epoch, r.filing_generation, i.id AS item_id
-             FROM *PREFIX*library_roots r JOIN *PREFIX*library_items i ON i.user_id=r.user_id
-             WHERE r.id=? AND r.user_id=? AND r.enabled=TRUE AND r.filing_rule<>0 AND i.library_file_id=?',
-            [$root, $uid, $fileRow],
-        )->fetchAssociative();
+    public static function arrived(IDBConnection $db,string $uid,int $root,int $fileRow,bool $stableFile=false): void {
+        $policy=$db->executeQuery('SELECT r.id,r.sync_mode,r.sync_epoch,r.filing_rule,r.filing_generation,i.id AS item_id,f.extension
+            FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id AND i.user_id=f.user_id
+            JOIN *PREFIX*library_roots r ON r.id=f.root_id AND r.user_id=f.user_id
+            WHERE r.id=? AND r.user_id=? AND r.enabled=TRUE AND f.id=?',[$root,$uid,$fileRow])->fetchAssociative();
         if (!$policy) return;
-        $item = (int)$policy['item_id'];
-        self::changed($db, $uid, $item, $policy);
-        // A custom location or metadata baseline from a previous stay on this shelf no longer applies.
-        $db->executeStatement(
-            'UPDATE *PREFIX*library_shelf_sync SET filing_job=NULL,evidence=NULL, local_only=NULL, filing_dirty=? WHERE user_id=? AND item_id=?',
-            [$policy['filing_generation'], $uid, $item],
-        );
+        $embedded=ShelfDirection::embedded($policy['sync_mode']) && ShelfDirection::supports($policy['sync_mode'],$policy['extension']);
+        if (!$policy['filing_rule'] && !($stableFile && $embedded)) return;
+        $item=(int)$policy['item_id'];
+        ItemWriteLock::lock($db,$uid,$item);
+        $next=$local=[];
+        if ($stableFile && $embedded) {
+            $prior=$db->executeQuery('SELECT s.evidence,s.local_only,r.sync_mode FROM *PREFIX*library_shelf_sync s
+                JOIN *PREFIX*library_roots r ON r.user_id=s.user_id AND r.id=s.root_id AND r.sync_epoch=s.epoch
+                WHERE s.user_id=? AND s.item_id=? AND s.root_id<>?',[$uid,$item,$root])->fetchAssociative();
+            if ($prior && ShelfDirection::embedded($prior['sync_mode'])) {
+                $saved=json_decode($prior['evidence'] ?: '{}',true,64,JSON_THROW_ON_ERROR);
+                // Keep observations and interrupted receipts. Decisions and filing plans belong to the previous shelf.
+                $next=array_intersect_key($saved,array_flip(['base','lastWrite','intent']));
+                $overrides=json_decode($prior['local_only'] ?: '{}',true,16,JSON_THROW_ON_ERROR);
+                $local=array_intersect_key($overrides,array_flip([...ShelfFieldMerge::FIELDS,'firstEdit']));
+            }
+        }
+        self::changed($db,$uid,$item,$policy);
+        $db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET filing_job=NULL,evidence=?,local_only=?,filing_dirty=? WHERE user_id=? AND item_id=?',
+            [$next ? json_encode($next,JSON_THROW_ON_ERROR) : null,$local ? json_encode($local,JSON_THROW_ON_ERROR) : null,
+                $policy['filing_rule'] ? $policy['filing_generation'] : 0,$uid,$item]);
     }
 
     /** Called under the catalogue item or shelf lock in the originating transaction. */

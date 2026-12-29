@@ -644,7 +644,15 @@ final class LibraryScanner {
         return function (int $fileId, string $path) use ($userFolder,$uid,$root): bool {
             if ($this->excluded('/'.$uid.'/files'.$path)) return false;
             foreach ($userFolder->getById($fileId) as $node) {
-                if ($node->getStorage()->file_exists($node->getInternalPath())) return false;
+                if (!$node->getStorage()->file_exists($node->getInternalPath())) continue;
+                $old=$this->managedScope($uid,$path);
+                if (!ShelfDirection::embedded($old['syncMode'] ?? 'legacy') || (int)$old['id']!==$root
+                    || !$node instanceof File || !$node->isReadable() || $node->getMountPoint()->getMountType()==='shared'
+                    || !str_starts_with($node->getPath(),$userFolder->getPath().'/')) return false;
+                $newPath=$this->displayPath($node,$uid);
+                $destination=$this->managedScope($uid,$newPath);
+                if ($newPath===$path || (int)($destination['id'] ?? 0)===$root) return false;
+                // The exact ID is elsewhere. Still verify the old path and its storage below.
             }
             $absolute = rtrim($userFolder->getPath(), '/') . '/' . ltrim($path, '/');
             $mount = $this->rootFolder->getMount($absolute);
