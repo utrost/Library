@@ -372,7 +372,12 @@ final class WriteBackService {
         AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_file_sync_rows sr WHERE sr.run_id=w.sync_run_id
             AND sr.item_id=w.item_id AND sr.status IN ('recovery_required','restore_failed','restore_pending','pending'))
         AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_shelf_sync s WHERE s.user_id=w.user_id AND s.item_id=w.item_id
-            AND s.evidence LIKE '%\"intent\":{%')";
+            AND s.evidence LIKE '%\"intent\":{%' AND (
+                w.sync_run_id IS NULL OR w.payload NOT LIKE '%\"releaseVerified\":true%'
+                OR REPLACE(s.evidence,w.sync_run_id,'')<>s.evidence
+                OR NOT EXISTS (SELECT 1 FROM *PREFIX*library_file_sync_rows done WHERE done.run_id=w.sync_run_id
+                    AND done.item_id=w.item_id AND done.status IN ('applied','restored') AND done.payload LIKE '%\"verifiedWithoutUndo\":true%')
+                OR s.evidence NOT LIKE '%\"run\":\"%'))";
 
     public function delete(string $uid,string $id,bool $expired=false): bool {
         $lock='library-writeback:'.substr(hash('sha256',$uid),0,46);
@@ -380,6 +385,17 @@ final class WriteBackService {
         try {
             if ($expired && !$this->db->executeQuery('SELECT 1'.self::EXPIRABLE.' AND w.user_id=? AND w.id=?',[time(),$uid,$id])->fetchOne()) return false;
             $job=$this->job($uid,$id);
+            // A legacy shelf intent may have no identifiable owner. Keep its recovery in that case.
+            if ($expired && !empty($job['data']['releaseVerified'])) {
+                $saved=$this->db->executeQuery('SELECT evidence FROM *PREFIX*library_shelf_sync WHERE user_id=? AND item_id=?',
+                    [$uid,$job['item_id']])->fetchOne();
+                $evidence=$saved ? json_decode($saved,true,64) : [];
+                if (!is_array($evidence)) return false;
+                if (isset($evidence['intent'])) {
+                    $owner=$evidence['intent']['run'] ?? null;
+                    if (!is_string($owner) || !preg_match('/^[0-9a-f]{32}$/D',$owner) || $owner===$job['sync_run_id']) return false;
+                }
+            }
             if (isset($job['data']['sync']) && !$expired) throw new \DomainException('use_sync_run');
             if (in_array($job['status'],['writing','recovery_required'],true) || !empty($job['data']['reconciliationPending'])) throw new \DomainException('recovery_required');
             foreach (['original','candidate'] as $kind) {

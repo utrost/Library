@@ -296,7 +296,22 @@ if (($argv[1] ?? '')==='verified-recovery') {
                 $pending=$receipt['data'];$pending['reconciliationPending']=true;
                 $db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET payload=? WHERE id=?',[json_encode($pending,JSON_THROW_ON_ERROR),$job['id']]);
             }
+            if ($publisher==='First catch-up') {
+                $db->insertIfNotExist('*PREFIX*library_shelf_sync',['user_id'=>$uid,'item_id'=>$id,'root_id'=>$root,'epoch'=>0],['item_id']);
+                $setIntent=function(string $owner) use ($db,$uid,$id): void {
+                    $db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET evidence=? WHERE user_id=? AND item_id=?',
+                        [json_encode(['intent'=>['run'=>$owner]],JSON_THROW_ON_ERROR),$uid,$id]);
+                };
+                $setIntent($run);
+            }
             for ($n=0;$n<3;$n++) $runs->advance($uid,$run);
+            if ($publisher==='First catch-up') {
+                check($writer->backup($uid,$job['id'])->getSize()>0,'matching unfinished intent keeps its own recovery copy');
+                $setIntent(str_repeat('b',32));
+                $writer->expire($uid);
+                check($db->executeQuery('SELECT evidence FROM *PREFIX*library_shelf_sync WHERE item_id=?',[$id])->fetchOne()===json_encode(['intent'=>['run'=>str_repeat('b',32)]]),'an unrelated intent survives catch-up cleanup');
+                $db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET evidence=NULL WHERE user_id=? AND item_id=?',[$uid,$id]);
+            }
             $d=$runs->detail($uid,$run,1);
             if ($publisher==='Second catch-up') {
                 check($writer->backup($uid,$job['id'])->getSize()>0,'uncertain Files notification keeps recovery data');
