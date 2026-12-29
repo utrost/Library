@@ -17,7 +17,11 @@ The test account contained 12,500 publications of each format. Original EPUBs we
 | Read-only mount | One incident for 800 books, zero file writes while blocked, 800 verified embedded publishers after access returned. [Mount recovery](https://github.com/utrost/Library/pull/1015) |
 | Worker restart | The first 4,500 worker steps used the earlier comparison implementation. Later processes resumed the original run ID and frozen selection with per-format timing enabled. |
 
-The full installation pass and unchanged repeat are tracked in [#997](https://github.com/utrost/Library/issues/997).
+### Release sample
+
+The owner selected 15,000 already compared books for installation and an unchanged repeat. The original freeze covered 50,000. The test selected the first 3,750 ready items of each format in catalogue ID order. Stopping the original disposable application removed its temporary publication volume. Its database retained the frozen comparisons. All 15,000 fixture publications were reconstructed from their original inputs and matched their recorded SHA-256, path and Files revision before approval.
+
+Four disjoint selections of 3,750 reuse those comparisons. The Library worker serializes installation on the disposable MariaDB instance with Redis file locking. The repeat freezes the same IDs and verifies the installed byte length, digest, Files ETag and modification time. The release issue records completed writes, retained bytes, elapsed time and repeat results. [Release measurements](https://github.com/utrost/Library/issues/997)
 
 ## Eight-book end-to-end control
 
