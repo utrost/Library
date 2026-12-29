@@ -15,7 +15,7 @@ final class ManagedShelfSync {
         private FilingTransfer $transfer, private FilingJobs $filing, private RootService $roots, private FilingFilename $filenames,private FilingConventions $conventions,private ConventionRollout $rollout) {}
 
     private function policy(string $uid, int $root): array {
-        $p=$this->db->executeQuery('SELECT id,path,label,enabled,sync_mode,sync_layout,sync_epoch,sync_cursor,sync_plan,filing_rule,filing_generation,filing_cutoff,filing_batch FROM *PREFIX*library_roots WHERE user_id=? AND id=?',[$uid,$root])->fetchAssociative() ?: throw new \OutOfBoundsException('shelf_unavailable');
+        $p=$this->db->executeQuery('SELECT id,path,label,enabled,sync_mode,sync_layout,conflict_policy,sync_epoch,sync_cursor,sync_plan,filing_rule,filing_generation,filing_cutoff,filing_batch FROM *PREFIX*library_roots WHERE user_id=? AND id=?',[$uid,$root])->fetchAssociative() ?: throw new \OutOfBoundsException('shelf_unavailable');
         $p['convention']=$p['filing_rule'] ? $this->conventions->effective($uid,$root) : null;
         return $p;
     }
@@ -34,6 +34,24 @@ final class ManagedShelfSync {
             if (($mode === 'two-way' || $layout !== 'keep') && !$this->writable($uid,$p)) throw new \DomainException('read_only_shelf');
             if ($p['sync_mode'] === $mode && $p['sync_layout'] === $layout) return;
             $this->db->executeStatement('UPDATE *PREFIX*library_roots SET sync_mode=?,sync_layout=?,sync_epoch=sync_epoch+1,sync_cursor=0,sync_plan=NULL WHERE user_id=? AND id=?',[$mode,$layout,$uid,$root]);
+        });
+    }
+
+    public function setConflictPolicy(string $uid,int $root,string $policy): void {
+        if (!in_array($policy,['review','catalogue'],true)) throw new \InvalidArgumentException('invalid_policy');
+        $this->locked("shelf/$root", ILockingProvider::LOCK_EXCLUSIVE, function () use ($uid,$root,$policy) {
+            $p=$this->policy($uid,$root);
+            if ($p['sync_mode']!=='two-way' || !$p['enabled'] || !$this->writable($uid,$p)) throw new \DomainException('shelf_unavailable');
+            if ($p['conflict_policy']===$policy) return;
+            $this->db->beginTransaction();
+            try {
+                $this->db->executeStatement('UPDATE *PREFIX*library_roots SET conflict_policy=? WHERE id=? AND user_id=?',[$policy,$root,$uid]);
+                if ($policy==='catalogue') {
+                    $this->db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET due_at=1
+                        WHERE user_id=? AND root_id=? AND epoch=? AND status='attention' AND attention_group='decision'",[$uid,$root,$p['sync_epoch']]);
+                }
+                $this->db->commit();
+            } catch (\Throwable $err) { $this->db->rollBack(); throw $err; }
         });
     }
 
@@ -59,11 +77,21 @@ final class ManagedShelfSync {
 
     public function status(string $uid,int $root,string $filter='attention',int $after=0): array {
         $p = $this->policy($uid,$root);
-        if (!in_array($filter,['all','pending','attention','synced'],true)) throw new \InvalidArgumentException('invalid_filter');
+        if (!in_array($filter,['all','pending','attention','synced',...ShelfAttention::GROUPS],true)) throw new \InvalidArgumentException('invalid_filter');
         $args=[$uid,$root,$p['sync_epoch']];
         $from=' FROM *PREFIX*library_shelf_sync s JOIN *PREFIX*library_items i ON i.id=s.item_id AND i.user_id=s.user_id JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.root_id=s.root_id WHERE s.user_id=? AND s.root_id=? AND s.epoch=?';
-        $counts=$this->db->executeQuery('SELECT status,COUNT(*) AS books,SUM(imports) AS imports,SUM(writes) AS writes,SUM(moves) AS moves,MAX(last_ok) AS last_ok,SUM(CASE WHEN i.author_sync_status=1 OR i.series_sync_status=1 THEN 1 ELSE 0 END) AS indexing'.$from.' GROUP BY status',$args)->fetchAllAssociative();
-        $rows=$this->db->executeQuery('SELECT item_id,title,status,evidence,last_ok,f.scan_status'.$from.' AND item_id>?'.($filter==='all'?'':' AND status=?').' ORDER BY item_id LIMIT 51',[...$args,$after,...($filter==='all'?[]:[$filter])])->fetchAllAssociative();
+        $groupTotals=implode(',',array_map(static fn(string $group): string =>
+            "SUM(CASE WHEN attention_group='$group' THEN 1 ELSE 0 END) AS ".$group.'_books',ShelfAttention::GROUPS));
+        $counts=$this->db->executeQuery('SELECT status,COUNT(*) AS books,SUM(imports) AS imports,SUM(writes) AS writes,SUM(moves) AS moves,MAX(last_ok) AS last_ok,SUM(CASE WHEN i.author_sync_status=1 OR i.series_sync_status=1 THEN 1 ELSE 0 END) AS indexing,'.$groupTotals.$from.' GROUP BY status',$args)->fetchAllAssociative();
+        $attention=array_column($counts,null,'status')['attention'] ?? [];
+        $groups=[];
+        foreach (ShelfAttention::GROUPS as $group) $groups[$group]=(int)($attention[$group.'_books'] ?? 0);
+        $condition = match (true) {
+            $filter==='all' => '',
+            in_array($filter,ShelfAttention::GROUPS,true) => " AND status='attention' AND attention_group=?",
+            default => ' AND status=?',
+        };
+        $rows=$this->db->executeQuery('SELECT item_id,title,status,attention_group,evidence,last_ok,f.scan_status'.$from.' AND item_id>?'.$condition.' ORDER BY item_id LIMIT 51',[...$args,$after,...($filter==='all'?[]:[$filter])])->fetchAllAssociative();
         $more=count($rows)>50;
         if ($more) array_pop($rows);
         foreach ($rows as &$r) {
@@ -77,7 +105,7 @@ final class ManagedShelfSync {
             $r['custom']=!empty($e['custom']);
         }
         $batch=json_decode($p['filing_batch'] ?? '{}',true);
-        return ['filingBatch'=>$batch,'filingCounts'=>$batch ? $this->rollout->counts($root,$batch):[],'policy'=>$p,'writable'=>$this->writable($uid,$p),'counts'=>$counts,'books'=>$rows,'more'=>$more];
+        return ['filingBatch'=>$batch,'filingCounts'=>$batch ? $this->rollout->counts($root,$batch):[],'policy'=>$p,'writable'=>$this->writable($uid,$p),'counts'=>$counts,'attentionCounts'=>$groups,'books'=>$rows,'more'=>$more];
     }
 
     public function decide(string $uid,int $root,int $id,string $field,string $choice,string $token): void {
@@ -240,12 +268,13 @@ final class ManagedShelfSync {
                 $filingArgs=[$row['filing_run'],$outcome,$row['filing_run'],$job];
             }
             // Commit the receipt link with the evidence. Preserve scans and edits acknowledged during this pass.
-            $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET '.$filingUpdate.'filing_dirty='.($attempts ? 'filing_dirty' : 'CASE WHEN generation=? THEN 0 ELSE filing_dirty END').',evidence=?,status=?,due_at=CASE WHEN generation=? THEN ? ELSE 0 END,last_ok=?,attempts=?,imports=imports+?,writes=writes+?,moves=moves+? WHERE user_id=? AND item_id=? AND root_id=? AND epoch=?',
-                [...$filingArgs,...($attempts ? [] : [$row['generation']]),json_encode($e,JSON_THROW_ON_ERROR),$status,$row['generation'],$due,$ok,$attempts,...array_values($effects),$uid,$id,$root,$row['epoch']]);
+            $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET '.$filingUpdate.'filing_dirty='.($attempts ? 'filing_dirty' : 'CASE WHEN generation=? THEN 0 ELSE filing_dirty END').',evidence=?,status=?,attention_group=?,due_at=CASE WHEN generation=? THEN ? ELSE 0 END,last_ok=?,attempts=?,imports=imports+?,writes=writes+?,moves=moves+? WHERE user_id=? AND item_id=? AND root_id=? AND epoch=?',
+                [...$filingArgs,...($attempts ? [] : [$row['generation']]),json_encode($e,JSON_THROW_ON_ERROR),$status,ShelfAttention::group($e),$row['generation'],$due,$ok,$attempts,...array_values($effects),$uid,$id,$root,$row['epoch']]);
         }));
     }
 
     private function reason(\Throwable $error): string {
+        if ($error instanceof \OCP\Lock\LockedException) return 'busy';
         if ($error instanceof \OCP\Files\NotFoundException) return 'source_unavailable';
         if ($error instanceof \OCP\Files\StorageNotAvailableException) return 'storage_unavailable';
         if ($error instanceof \OCP\Files\NotPermittedException) return 'read_only';
@@ -306,10 +335,13 @@ final class ManagedShelfSync {
         $layoutFields=$this->layoutFields($uid,$p,$row);
         $previous=$e['base'] ?? [];
         $localOnly=json_decode($row['local_only'] ?? '{}',true);
+        $catalogueWins=$p['sync_mode']==='two-way' && $p['conflict_policy']==='catalogue';
         foreach (ShelfFieldMerge::FIELDS as $field) {
             $c=ShelfFieldMerge::values($field,$item[$field] ?? null);
             $f=ShelfFieldMerge::values($field,$meta[$field] ?? null);
             $s=$other===null ? [] : ShelfFieldMerge::values($field,$other[$field] ?? null);
+            $embedded=$f;
+            $separate=$other!==null && !ShelfFieldMerge::sameValues($field,$s,$embedded);
             $divergent=$other!==null && $s && $f && !ShelfFieldMerge::sameValues($field,$s,$f);
             if ($s) $f=$s;
             $variants=$divergent ? ['embedded'=>ShelfFieldMerge::values($field,$meta[$field])] : [];
@@ -337,7 +369,8 @@ final class ManagedShelfSync {
                     }
                 }
             }
-            if ($divergent) {
+            $requested=false;
+            if ($divergent || ($catalogueWins && $separate)) {
                 $requested = $choice === 'catalogue' && ($e['decisions'][$field][2] ?? null) === $revision;
                 if ($choice === null && $p['sync_mode'] === 'two-way') {
                     $editOrder ??= \OCP\Server::get(ChangeHistoryService::class)->shelfEdits($uid, $id, (int)$node->getId(), (int)$row['epoch']);
@@ -349,24 +382,60 @@ final class ManagedShelfSync {
                 elseif ($choice === 'keep') $action='keep';
                 elseif ($action !== 'keep') $action='sidecar_disagrees';
             }
+            if ($choice===null && $separate && ($observed['state'] ?? '')==='keep'
+                && ShelfFieldMerge::sameValues($field,$observed['catalogue'],$c)
+                && ShelfFieldMerge::sameValues($field,$observed['file'],$f)
+                && (!isset($observed['embedded']) || ShelfFieldMerge::sameValues($field,$observed['embedded'],$embedded))) $action='keep';
+            $importSource=$s ? $other : $meta;
+            $repairAfterImport=false;
+            if ($catalogueWins && $choice===null && $action!=='keep') {
+                if ($separate) {
+                    // After a verified agreement, an edit to just one representation has a known source.
+                    $base=$previous[$field] ?? [];
+                    $knownAgreement=($base['pairedWith'] ?? null)===$side->getId() && ($base['state'] ?? '')==='agree'
+                        && ShelfFieldMerge::sameValues($field,$base['catalogue'],$c);
+                    $primaryMatches=ShelfFieldMerge::sameValues($field,$embedded,$c);
+                    $sideMatches=ShelfFieldMerge::sameValues($field,$s,$c);
+                    if ($knownAgreement && $primaryMatches!==$sideMatches && empty($requested)) {
+                        $importSource=$primaryMatches ? $other : $meta;
+                        $repairAfterImport=true;
+                        $action='import';
+                    } else {
+                        $action='write';
+                    }
+                } elseif ($action==='conflict' && ($observed['state'] ?? '')==='agree'
+                    && ShelfFieldMerge::sameValues($field,$observed['catalogue'],$c)
+                    && !ShelfFieldMerge::sameValues($field,$observed['file'],$f)) {
+                    $action='import';
+                } elseif (in_array($action,['initial','conflict','sidecar_disagrees'],true) || ($action==='import' && $c===[] && ($observed===null || (($observed['state'] ?? '')==='initial' && ShelfFieldMerge::sameValues($field,$observed['file'],$f))))) {
+                    $action='write';
+                }
+            }
             if ($choice===null && isset($localOnly[$field]) && ShelfFieldMerge::sameValues($field,$localOnly[$field],$c)
                 && (in_array($action,['write','initial','sidecar_disagrees'],true) || ($action==='import' && $c===[]))) $action='keep';
             if ((isset($meta['_ambiguous'][$field]) || isset($other['_ambiguous'][$field])) && $action!=='keep') $action=$pdf && !isset($other['_ambiguous'][$field]) ? 'pdf_sources_disagree' : 'source_values_disagree';
-            if ($action==='import' && $f===[] && $field==='title') $action='required_title';
+            $importValues=ShelfFieldMerge::values($field,$importSource[$field] ?? null);
+            if ($action==='import' && $importValues===[] && $field==='title') $action='required_title';
             if ($action==='write' && $field==='authors' && $c!==array_column($item['canonicalAuthors'] ?? [],'name')) $action='credit_identity_changed';
             $pair=['catalogue'=>$c,'file'=>$f,'state'=>$action];
             if (in_array($action,['agree','keep'],true)) {
                 if ($action==='agree' && isset($previous[$field]) && !ShelfFieldMerge::sameValues($field,$previous[$field]['catalogue'],$c) && in_array($field,$layoutFields,true)) $e['filingNeeded']=true;
+                if ($action==='agree' && $other!==null && !$separate) $pair['pairedWith']=$side->getId();
+                if ($action==='keep' && $separate) $pair['embedded']=$embedded;
                 $e['base'][$field]=$pair;
                 unset($e['decisions'][$field]);
             } elseif ($action==='import') {
                 $imports[$field]=match($field) {
-                    'identifiers'=>$s ? $other[$field] : ($meta[$field] ?? []),
-                    'authors','subjects','classifications','genres'=>$f,
-                    'language'=>implode('; ',$f),
-                    default=>$f[0] ?? '',
+                    'identifiers'=>$importSource[$field] ?? [],
+                    'authors','subjects','classifications','genres'=>$importValues,
+                    'language'=>implode('; ',$importValues),
+                    default=>$importValues[0] ?? '',
                 };
-            } elseif ($action==='write') $writes[$field]=$divergent ? $pair+['embedded'=>$variants['embedded']] : $pair;
+                if ($repairAfterImport) $writes[$field]=['catalogue'=>$importValues,'file'=>$s,'embedded'=>$embedded,'state'=>'write'];
+            } elseif ($action==='write') {
+                $writes[$field]=$divergent || ($catalogueWins && $separate)
+                    ? ['catalogue'=>$c,'file'=>$s,'embedded'=>$embedded,'state'=>'write'] : $pair;
+            }
             else {
                 $e['base'][$field] ??= $pair;
                 $issues[$field]=$pair+['token'=>$token];
@@ -400,6 +469,8 @@ final class ManagedShelfSync {
                 foreach ($imports as $field=>$_) {
                     $v=ShelfFieldMerge::values($field,$item[$field] ?? null);
                     $e['base'][$field]=['catalogue'=>$v,'file'=>ShelfFieldMerge::values($field,$other[$field] ?? $meta[$field] ?? null),'state'=>'agree'];
+                    if ($other!==null && !isset($writes[$field]) && ShelfFieldMerge::sameValues($field,$v,ShelfFieldMerge::values($field,$meta[$field] ?? null))
+                        && ShelfFieldMerge::sameValues($field,$v,ShelfFieldMerge::values($field,$other[$field] ?? null))) $e['base'][$field]['pairedWith']=$side->getId();
                     unset($e['decisions'][$field]);
                 }
                 if (array_intersect($layoutFields,array_keys($imports))) $e['filingNeeded']=true;
@@ -499,6 +570,9 @@ final class ManagedShelfSync {
         $fileValue=$intent['fileValue'] ?? $intent['value'];
         $e['base'][$field]=['catalogue'=>$intent['value'],'file'=>$fileValue,'state'=>ShelfFieldMerge::sameValues($field,$fileValue,$intent['value']) ? 'agree' : 'keep'];
         if ($intent['affectsLayout'] ?? in_array($field,['title','authors','publicationDate'],true)) $e['filingNeeded']=true;
+        if (count($intent['plan']['destinations'])===2 && isset($intent['plan']['destinations']['opf']) && $e['base'][$field]['state']==='agree') {
+            $e['base'][$field]['pairedWith']=$intent['plan']['destinations']['opf']['fileId'];
+        }
         unset($e['intent'],$e['decisions'][$field],$e['issues'][$field]);
         $this->checkpoint($uid,$id,$row,$e,1);
     }

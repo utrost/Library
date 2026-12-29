@@ -1,5 +1,15 @@
 {
     "translations": {
+        "Needs a decision": "Entscheidung erforderlich",
+        "Waiting to retry": "Wartet auf erneuten Versuch",
+        "Waiting for space for a verified file write. Library will retry automatically.": "Für das geprüfte Schreiben der Datei fehlt Speicherplatz. Library versucht es automatisch erneut.",
+        "Another operation is using this file. Library will retry automatically.": "Ein anderer Vorgang verwendet diese Datei. Library versucht es automatisch erneut.",
+        "This EPUB is protected against metadata changes. Use its value in the catalogue, or keep the two values separate.": "Die Metadaten dieser EPUB-Datei sind schreibgeschützt. Übernehmen Sie den Dateiwert in den Katalog oder behalten Sie beide Werte bei.",
+        "When metadata edits conflict": "Bei widersprüchlichen Metadatenänderungen",
+        "Ask me to choose": "Mich entscheiden lassen",
+        "Catalogue wins": "Katalog hat Vorrang",
+        "Catalogue wins also clears a conflicting file field when the catalogue value is empty.": "Hat der Katalog Vorrang, löscht ein leerer Katalogwert bei einem Konflikt auch den Wert in der Datei.",
+        "Save conflict rule": "Konfliktregel speichern",
         "The file format cannot store this catalogue value exactly. Use the file value in the catalogue, or keep the two values separate.": "Das Dateiformat kann diesen Katalogwert nicht exakt speichern. Übernehmen Sie den Dateiwert in den Katalog oder behalten Sie beide Werte getrennt.",
         "Writing this field could discard structured metadata. Use the file value in the catalogue, or keep the two values separate.": "Beim Schreiben dieses Felds könnten strukturierte Metadaten verloren gehen. Übernehmen Sie den Dateiwert in den Katalog oder behalten Sie beide Werte getrennt.",
         "Library could not read the file metadata. Check that the file opens and repair its metadata, then retry.": "Library konnte die Metadaten nicht lesen. Prüfen Sie, ob sich die Datei öffnen lässt, korrigieren Sie ihre Metadaten und versuchen Sie es erneut.",

@@ -339,7 +339,7 @@ EXPECTED_TABLES['*dbprefix*library_shared_preferences'] = {
 
 EXPECTED_TABLES['*dbprefix*library_shelf_sync'] = {
     'fields': {'item_id', 'root_id', 'user_id', 'epoch', 'due_at', 'generation', 'last_ok', 'attempts',
-               'imports', 'writes', 'moves', 'status', 'local_only', 'evidence', 'filing_dirty', 'filing_run', 'filing_state', 'filing_job'},
+               'imports', 'writes', 'moves', 'status', 'attention_group', 'local_only', 'evidence', 'filing_dirty', 'filing_run', 'filing_state', 'filing_job'},
     'indexes': {'library_shelf_sync_pk', 'lib_shelf_sync_work', 'lib_shelf_sync_view', 'lib_filing_batch'},
 }
 EXPECTED_TABLES['*dbprefix*library_filing_rules'] = {
@@ -347,7 +347,7 @@ EXPECTED_TABLES['*dbprefix*library_filing_rules'] = {
     'indexes': {'library_filing_rules_pk'},
 }
 EXPECTED_TABLES['*dbprefix*library_roots']['fields'].update({
-    'sync_mode', 'sync_layout', 'sync_epoch', 'sync_cursor', 'sync_plan', 'filing_rule', 'filing_generation',
+    'sync_mode', 'sync_layout', 'conflict_policy', 'sync_epoch', 'sync_cursor', 'sync_plan', 'filing_rule', 'filing_generation',
     'filing_cutoff', 'filing_discover', 'filing_batch', 'scan_interval', 'scan_due_at', 'scan_job_id', 'scan_full_at', 'scan_full_revision',
 })
 EXPECTED_TABLES['*dbprefix*library_roots']['indexes'].update({'lib_root_filing_rule','lib_shelf_scan_due'})
