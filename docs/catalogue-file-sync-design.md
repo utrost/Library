@@ -1,0 +1,103 @@
+# Specification for catalogue and embedded file metadata sync
+
+This specification defines the target behavior tracked in [epic #987](https://github.com/utrost/Library/issues/987). On a shelf configured to write files, saving a supported publication field commits the catalogue change and its pending file update together. Closing the browser, restarting the worker, or running a scan must preserve that promise. **Saved to catalogue**, **Waiting to write PDF**, and **Verified in PDF** describe three different outcomes.
+
+## What the shelf owner chooses
+
+| Direction | After the first scan |
+| --- | --- |
+| Catalogue only | Index files and show changed source values alongside protected corrections. Save edits in Library. |
+| Files → catalogue | Import supported changes from the publication’s embedded metadata. Show source-managed fields as such in the editor. An explicit local override lasts until the owner releases it. |
+| Catalogue → files | Publish edits into the publication. If an external tool changes a published field, show the difference. The owner can reapply the catalogue value or accept the external value. |
+| Two-way | Propagate a change from either side. Use the last verified values to merge edits by field. Apply the shelf’s conflict rule when independent edits changed the same field differently. |
+
+The file side of every sync is the publication itself. Scans read embedded metadata from EPUB, PDF, CBZ and CBR. External OPFs have no role in discovery, field selection, write-back, filing, conflict handling or recovery of new writes. The OPF package document **inside** an EPUB is part of the book and remains essential. Scanning frequency, direct-disk discovery and filing conventions are separate settings.
+
+For a new book, read available metadata to seed the catalogue and record which values came from each source. For an existing shelf, preview the effect of a policy change. Let the owner apply it to future edits or also reconcile existing differences. Two nonempty values that differ before the first baseline have no known edit order. Show them in the preview. An absent tag, an unsupported field and an explicit request to clear a value must remain distinguishable.
+
+## One path from any edit to a verified result
+
+1. The editor, bulk tools, provider imports and organisation actions submit the affected book IDs, fields and revisions to the same policy decision. A catalogue change and its outstanding write are recorded in one database transaction. A catalogue-only action returns that outcome explicitly. Personal notes, ratings and identity-only changes keep their catalogue semantics.
+2. Keep one pending update per book and destination. Further saves merge fields and keep the latest desired value. Reverting a field to its verified value removes that field from pending work. A worker that finishes an older revision acknowledges only that revision. Edits arriving during a write remain eligible.
+3. Before writing, confirm access, identity and the live publication revision. Compare normalized field values against their last verified observations. Equal values need no write. If the file changed independently, merge unrelated fields and park only disputed fields. Preserve role, ordering, date precision and classification scheme wherever these carry meaning.
+4. Apply all ready fields to a destination in one operation. Reserve staging and recovery space before replacing bytes. Keep one recoverable original per actual replacement under the retention policy. Verify each stored destination by reading back the fields and record its receipt. A restart after installation checks the destination before trying again. Only verified embedded fields count as synced. A field without a supported embedded mapping retains its catalogue value and an explicit file-sync outcome.
+
+## When a book needs attention
+
+**Needs attention** means someone can take a named action now. **Waiting** means Library owns the next step. Keep one open issue per cause at the smallest useful scope. A read-only mount affecting 800 books gets one storage issue with 800 affected books. Each book links to it and keeps its pending edits. A recurring scan updates the existing issue. When the cause clears, recheck the affected work, close the issue and resume automatically.
+
+| Case | Automatic handling | When to ask and what to offer |
+| --- | --- | --- |
+| **Moved or missing file** | Follow a stable Nextcloud file ID through a rename or move. Keep the catalogue ID, reading state and pending edits. Recheck destination shelf policy and permissions before writing. If storage is offline or a scan is incomplete, wait for discovery. For a changed file ID, automatically relink only after confirming absence on reachable storage and finding exactly one missing record and one eligible, unused replacement with the same verified bytes and format. Recheck ownership, sharing, usage and live content immediately before relinking. | After discovery, a pending write with no safe match offers **Locate file**. Multiple candidates offer **Choose replacement** with paths and matching evidence. A move outside enabled shelves offers **Keep catalogue only** or **Locate file**. A confirmed missing book with no pending work stays in the missing-files view. |
+| **Conflicting field values** | Compare each participating representation with its own last verified field value. Equivalent values preserve their formatting. In two-way mode propagate a single changed value, merge edits to different fields, and recognize both sides arriving at the same value. In one-way mode apply authorized source edits when the destination still matches its baseline. For destination-only changes, record the difference in activity and preserve it until a new write to that field is requested. | If an intended write would overwrite an independent change to the same field, apply an explicitly configured winner within the allowed direction. Otherwise show baseline and current values, with **Use catalogue value**, **Use file value** or **Keep local override** as permitted by the shelf. Treat an intentional clear as an edit. Initial disagreements follow the activation preview. A choice is valid only for the values and revisions shown. |
+| **Write protection** | Check destination capabilities before staging a backup. A read-only source works normally for import. For an authorized outbound edit, retain the desired fields and group failures by their underlying cause. Continue processing other books. Recheck when permissions, the file revision or shelf policy changes. | For a read-only mount offer **Restore write access** and **Recheck** once for the mount. For a protected publication identify the restriction and offer to locate an authorized writable copy. Revalidate identity and the desired fields before writing to a replacement. The owner can explicitly accept **Keep catalogue only** for a field or book. Record an accepted exception so later scans of the same situation stay quiet. |
+| **Writing or verification error** | A lock, temporary storage outage or interrupted connection enters **Waiting to retry**. Show the next retry time and back off with jitter. After an uncertain write, inspect the stored destination first. Record success if its identity and intended fields verify. Retry only outstanding work if the original revision still matches. Pause space-limited writes by storage and resume when space returns. | A reproducible format error, failed read-back with unexpected bytes, or exhausted transient retry budget opens one issue. Show the destination, last verified step and a concrete action such as **Free space**, **Retry after repair** or **Review recovery copy**. Preserve recovery bytes while the result is uncertain. |
+
+Proposed default for transient write failures is an initial attempt followed by retries after roughly 1 minute, 5 minutes, 30 minutes, 2 hours and 6 hours. Apply jitter to scheduling. A successful storage probe can wake affected work sooner. A shared outage consumes a retry budget at storage scope. A known protection or format restriction goes straight to its actionable state. Keep attempts and the next eligible time across worker restarts.
+
+The book details and bulk activity views must expose the same persisted state. Show the effective direction, affected fields, last verified revision, pending age and next action. A book with three verified fields and one blocked field stays partially synced. Counts of waiting books, disputed fields and shared storage incidents must identify their units. After a shelf changes direction or a file moves, re-evaluate unstarted work under the effective policy before taking a write lock.
+
+For example, a two-way shelf has the same publisher in Library and the EPUB. Calibre changes the EPUB publisher while Library changes the title. Both edits can converge without a prompt. If Calibre and Library each choose a different title, only the title needs the conflict rule. The publisher can still finish.
+
+## Format contract
+
+The comparison and status rules are shared. Each format adapter declares its readable and writable fields, storage requirements and verification method. The preview uses those capabilities for the actual book.
+
+Publish a field-by-format matrix for title, subtitle, credited contributors and roles, publisher, dates, language, description, series and position, issue, subjects, classification schemes and identifiers. For each mapping, distinguish readable, round-trip writable, ambiguous and unsupported values. Use that matrix in selection, comparison, write and verification. An unsupported field stays visible with its reason in the bulk result. An edit that can only be represented by changing its meaning requires a user decision.
+
+| Destination | Required behavior |
+| --- | --- |
+| EPUB | Update the package metadata once per batch of fields, preserve the package identifier and other archive entries, and reopen the stored package to verify. |
+| PDF | Read the relevant Info and XMP representations. Surface disagreements readers can observe. Respect write restrictions on signed, encrypted and interactive-form documents. Keep independent-reader regression fixtures for PDFs with multiple trailers. |
+| CBZ | Update supported ComicInfo.xml fields together and preserve page contents and order. Preserve contributor roles. Ask for role mapping when the catalogue credit alone cannot identify the role. |
+| CBR | Detect the actual archive type. Use the original-format writer for supported single-volume, non-solid RAR4/5 archives when the worker has the tools. Show the specific limitation otherwise. Conversion to CBZ remains an explicit operation. |
+
+## Retiring existing external OPFs
+
+Switch discovery, extraction, file writing and filing together before cleanup. Pin existing catalogue values and their provenance during the transition. A first embedded-only scan supplies a new observation for comparison. An empty embedded field must not clear a correction that originally came from a sidecar.
+
+- **Standalone files.** Inventory the actual Files nodes inside enabled shelves, including external mounts. Confirm standalone status on accessible storage and retire standalone OPFs and their catalogue entries through Nextcloud. Restrict removal to the identified external file. A catalogue row labelled indexed is insufficient evidence of standalone status.
+- **Paired or shared files.** Use the catalogue of each book to establish its intended metadata. Read each book independently of the OPF. Schedule only missing, representable changes and verify them in the stored publication. Never assign folder-wide OPF values to every neighbouring book by proximity. Record unmapped or disputed values once for resolution before deleting their sole source.
+- **Cleanup receipt.** Freeze the OPF file ID, path and revision alongside the migration result. Recheck these before removal. Resume interrupted cleanup by receipt, and refresh only the affected paths. Removal operates on external Files nodes. It never traverses an EPUB as a directory or removes a book, cover or enclosing folder. Once retired, an external OPF cannot reappear as a catalogue entry on the next scan.
+
+## Repairing embedded writes
+
+Show the failing book, field, reason and last verified step. Storage permissions and exhausted backup capacity are shared operational problems. Restore access or release eligible expired backups, recheck capacity and resume with bounded staging. Retain recovery originals still needed by unfinished writes. For an unsupported metadata structure, identify the representation and retain the original while fixing the writer against a reproducible fixture. For a signed or protected publication, preserve the original and request a writable edition or an explicit catalogue-only exception. For an undiagnosed writing error, inspect the worker diagnostic and the stored revision before retrying. A failure stays outstanding until verified or explicitly accepted.
+
+## Scans, scheduling and recovery at scale
+
+Use the existing Nextcloud change journal to identify changed publications. An external OPF create, edit, rename or removal contributes zero publication metadata work. On a folder change, ordinary discovery can still find books. A full scan repairs inventory and baselines. Both scan types feed observations into the same reconciliation logic. Recognize Library’s own write by the verified destination revision. Later external changes must still be observed. Mark a book missing only after confirming absence on reachable storage. A move with stable identity should update the path and preserve pending edits.
+
+Saving should wake a worker immediately. Display the oldest pending edit, last worker progress, counts by outcome and the reason a book is waiting. Reserve capacity for interactive work and scans during bulk runs, with a share for the oldest bulk work so it can finish. Limit simultaneous writes and staged bytes per storage. Back off transient failures. Park permanent failures and choices for review until their input changes or the owner retries. Pausing a run takes effect between destinations.
+
+For historical edits, freeze a paged selection of books, fields and revisions. Use the edited flag to find candidates, then compare actual values. Report matching, eligible, conflicted, unsupported and inaccessible destinations, the size of affected publications, and the estimated recovery and staging space. Reuse unchanged comparisons and revalidate changed revisions on apply. Show server bytes written separately from any measured client traffic. A verified embedded change can cause a client to transfer the publication again. Coalescing pending field edits reduces repeat replacements of the same book.
+
+## Delivery and release checks
+
+First unify save outcomes and inventory outstanding work from the existing managed, manual and provider paths. Preserve shelf direction, catalogue corrections and recovery receipts. Checkpoint in-flight legacy writes before switching the reader. Recompare the embedded destination for any pending approval that included an OPF. Keep legacy restore available for already-applied writes. Route each destination through a single writer during migration. Then introduce the shared comparison and scheduling logic, enable formats as their fixtures pass, and expose historical catch-up through the same engine.
+
+| Exercise | Release check |
+| --- | --- |
+| Save title and publisher, edit again before pickup, then close the browser | Latest values survive restart and each changed destination is replaced once. A second scan produces zero replacement writes and zero new backups. |
+| Change an unrelated field externally during a write, then change the same field on both sides | Preserve the unrelated edit. Surface or resolve the competing edit under the selected policy. Show the final stored value per destination. |
+| Interrupt after EPUB installation and before its receipt, with a protected PDF in the same selection | Verify the stored EPUB on resume. Report the reason for the blocked PDF, retain its pending values and continue other books. |
+| Put a standalone OPF, a conflicting folder OPF, a paired OPF and an EPUB with its internal package document on a shelf | Only publications enter the inventory. Scanning and writing use the EPUB’s internal package. Editing or removing external OPFs neither restores stale catalogue values nor queues file writes. |
+| Move a book with pending edits within a shelf, then exercise a cross-storage move with one eligible match and another with two identical candidates | Preserve the book ID in both unambiguous cases. Only the ambiguous case asks for a replacement. An offline source mount cannot establish absence. |
+| Lock one file temporarily, make a mount read-only, and rescan twice while 800 writes are pending on that mount | The temporary lock clears automatically. Show one actionable mount issue, reserve zero backup bytes for the blocked writes, and resume those edits when access returns. |
+| Simulate a worker restart during backoff and an independent file replacement after a write of uncertain outcome | Preserve the retry schedule. Verify an already-installed result once. Hold the unexpected replacement for a recovery decision and continue unrelated work. |
+| Run a 50,000-book mixed-format catch-up alongside ordinary saves and scans | Measure queue age, save-to-verification latency, books/hour, bytes staged and written, and peak retained backups by format and storage. Confirm ordinary saves progress during the batch, the batch resumes from its checkpoint, and a repeat writes zero bytes on unchanged destinations. Set throughput targets from these measurements on representative storage. |
+
+Existing implementation references include [shelf reconciliation](../lib/Service/ManagedShelfSync.php), [file-sync runs](../lib/Service/FileSyncRuns.php), [destination comparison](../lib/Service/FileSyncDocuments.php), [scan scheduling](automatic-scans.md), [write-back measurements](metadata-storage.md) and [comic archive capabilities](user-guide.md#comic-author-credits).
+
+## Implementation issues
+
+- [#988](https://github.com/utrost/Library/issues/988) — Define shelf sync directions and field-level conflict rules.
+- [#989](https://github.com/utrost/Library/issues/989) — Persist and coalesce eligible writes from every catalogue editing workflow.
+- [#990](https://github.com/utrost/Library/issues/990) — Make discovery and scanning use embedded publication metadata.
+- [#991](https://github.com/utrost/Library/issues/991) — Verify embedded metadata mappings for EPUB, PDF, CBZ and CBR.
+- [#992](https://github.com/utrost/Library/issues/992) — Recover interrupted writes and bound staging, backups and retries.
+- [#993](https://github.com/utrost/Library/issues/993) — Preserve pending sync work through renames and external moves.
+- [#994](https://github.com/utrost/Library/issues/994) — Show saved, waiting, verified and actionable sync outcomes.
+- [#995](https://github.com/utrost/Library/issues/995) — Reconcile historical catalogue edits in a resumable bulk run.
+- [#996](https://github.com/utrost/Library/issues/996) — Migrate legacy sync work and retire external OPFs.
+- [#997](https://github.com/utrost/Library/issues/997) — Verify embedded sync on a 50,000-book workload and publish operator guidance.
