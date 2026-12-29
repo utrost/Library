@@ -27,7 +27,7 @@ const props = defineProps({
   headingId: { type: String, default: 'library-book-metadata-lookup' },
   allowStage: { type: Boolean, default: true },
   canSave: { type: Boolean, default: false },
-  preferFile: { type: Boolean, default: false },
+  shelfPolicy: Boolean, preferFile: { type: Boolean, default: false },
 })
 const emit = defineEmits(['stage', 'save', 'close'])
 const provider = ref(props.options.defaultProvider || props.options.providers?.[0] || (props.comicVine?.enabled && props.comicVine.configured ? 'comicvine' : 'openlibrary'))
@@ -284,7 +284,7 @@ function approve(destination) {
   const { selected, approved } = proposal.value
   const approval = { ...edition.value.lookup, fields: approved }
   if (destination) {
-    emit('save', selected, approval, destination === 'file')
+    emit('save', selected, approval, destination === 'inherit' ? undefined : destination === 'file')
   } else {
     emit('stage', selected, approval)
     selectedFields.value = []
@@ -311,7 +311,7 @@ function approve(destination) {
         </select>
       </label>
       <ComicVineReference ref="comicPanel" v-if="provider === 'comicvine' && comicVine" :item="item" :draft="draft" :options="comicVine" :request-token="requestToken"
-        :disabled="disabled" :staged="staged" :can-save="canSave" :prefer-file="preferFile" :allow-stage="allowStage" @stage="(...args) => emit('stage', ...args)" @save="(...args) => emit('save', ...args)" />
+        :disabled="disabled" :staged="staged" :can-save="canSave" :prefer-file="preferFile" :shelf-policy="shelfPolicy" :allow-stage="allowStage" @stage="(...args) => emit('stage', ...args)" @save="(...args) => emit('save', ...args)" />
       <template v-else>
         <div v-show="!edition" class="library-lookup-search">
           <form class="library-metadata-lookup-form" @submit.prevent="search">
@@ -375,7 +375,7 @@ function approve(destination) {
               <button v-if="allowStage" type="button" class="button" :class="canSave ? 'secondary' : 'primary'" :disabled="disabled || staged || !selectionCount" @click="approve()">{{ n('library', 'Add %n field to draft', 'Add %n fields to draft', selectionCount) }}</button>
             </div>
             <LookupSaveActions v-if="canSave" :item="item" :fields="proposal.selected"
-              :disabled="disabled || staged || !selectionCount" :file-option="!!fileOption" :prefer-file="preferFile" @save="approve" />
+              :disabled="disabled || staged || !selectionCount" :file-option="!!fileOption" :prefer-file="preferFile" :shelf-policy="shelfPolicy" @save="approve" />
           </div>
         </div>
       </template>

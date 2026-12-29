@@ -1421,15 +1421,19 @@ async function applyBatchField(event) {
   } catch (e) { editError.value=e.message }
   finally { editSubmitting.value=false }
 }
-async function saveSidebarMetadata() {
+async function saveSidebarMetadata(event) {
   const item = selectedDrawerItem.value
   if (!item?.updateUrl || !item?.metadataRevision || sidebarState.loading || sidebarMetadataState.saving) return
   Object.assign(sidebarMetadataState, { saving: true, saved: false, error: '' })
   const body = new FormData()
   body.set('requesttoken', requestToken.value)
   body.set('metadataAutosave', '1')
-  body.set('inheritShelf', drawerExplicit.value ? '0' : '1')
-  body.set('queueFileSync', drawerWrites.value ? '1' : '0')
+  if (item.shelfSyncMode) {
+    body.set('saveDestination', event?.submitter?.value === 'catalogue-only' ? 'catalogue' : 'inherit')
+  } else {
+    body.set('inheritShelf', drawerExplicit.value ? '0' : '1')
+    body.set('queueFileSync', drawerWrites.value ? '1' : '0')
+  }
   body.set('metadataRevision', item.metadataRevision || '')
   for (const field of ['publicationType', 'subtitle', 'creators', 'publication', 'language', 'publisher', 'description', 'personalRating']) {
     const value = item[field]
@@ -1580,6 +1584,7 @@ async function selectSidebarItem(itemId, { historyMode = 'push', seed = null, gr
       return
     }
     selectedDrawerItem.value = normalizeSidebarItem(payload.item)
+    resetDrawerWrites()
     resetSidebarMetadataDraft(selectedDrawerItem.value)
     await nextTick()
   } catch (error) {
@@ -3201,9 +3206,10 @@ async function toggleStar(item, event) {
                 <label><LabelHelp :text="t('library', 'Genre metadata imported from the publication file.')">{{ t('library', 'Source genre') }}</LabelHelp><input v-model="sidebarMetadataDraft.genre" name="genre" maxlength="255"></label>
                 <label>{{ t('library', 'Publication date') }}<input v-model="sidebarMetadataDraft.publicationDate" name="publicationDate" inputmode="numeric" :placeholder="t('library', 'e.g. 2026')"></label>
                 <fieldset><legend>{{ t('library', 'Identifiers') }}</legend><div v-for="(identifier, index) in sidebarMetadataDraft.identifiers" :key="index" class="library-sidebar-identifier"><select v-model="identifier.scheme" :aria-label="t('library', 'Identifier type')"><option value="isbn">{{ t('library', 'ISBN') }}</option><option value="issn">{{ t('library', 'ISSN') }}</option><option value="asin">{{ t('library', 'ASIN') }}</option><option value="ggkey">{{ t('library', 'GGKEY') }}</option></select><input v-model="identifier.displayValue" :aria-label="t('library', 'Identifier value')"><button type="button" class="button secondary" @click="removeSidebarIdentifier(index)">{{ t('library', 'Remove') }}</button></div><button type="button" class="button secondary" @click="addSidebarIdentifier">{{ t('library', 'Add identifier') }}</button></fieldset>
-                <FileWriteMode v-model="drawerFileMode" />
+                <FileWriteMode v-if="!selectedDrawerItem.shelfSyncMode" v-model="drawerFileMode" />
                 <p v-if="sidebarMetadataState.error" role="alert">{{ sidebarMetadataState.error }}</p><p v-else-if="sidebarMetadataState.saved" role="status">{{ sidebarMetadataState.saved }}</p>
                 <button type="submit" class="button primary" :disabled="sidebarState.loading || !selectedDrawerItem.metadataRevision || sidebarMetadataState.saving">{{ sidebarMetadataState.saving ? t('library', 'Saving…') : t('library', 'Save metadata') }}</button>
+                <button v-if="selectedDrawerItem.shelfSyncMode" type="submit" class="button secondary" value="catalogue-only" :disabled="sidebarState.loading || !selectedDrawerItem.metadataRevision || sidebarMetadataState.saving">{{ t('library', 'Save to catalogue') }}</button>
               </form>
               <section v-if="reviewConflictFieldsFor(selectedDrawerItem).length" class="library-sidebar-review" aria-labelledby="library-sidebar-suggestions-heading"><h4 id="library-sidebar-suggestions-heading"><LabelHelp :text="t('library', 'Suggestions are optional and never replace your edits automatically.')">{{ t('library', 'Scanner suggestions') }}</LabelHelp></h4><dl><div v-for="field in reviewConflictFieldsFor(selectedDrawerItem)" :key="field.field"><dt>{{ field.field }} · {{ field.sourceProvenance }}</dt><dd>{{ t('library', 'Current') }}: {{ field.currentValue || '—' }}<br>{{ t('library', 'Suggestion') }}: {{ field.scannerCandidate || '—' }}</dd></div></dl></section>
             </section>

@@ -5,7 +5,7 @@ import { applyLookupFields, metadataDraftForItem, metadataFilingSelection } from
 
 const props = defineProps({
   item: Object, fields: Object, comicVine: Boolean,
-  disabled: Boolean, fileOption: Boolean, preferFile: Boolean,
+  disabled: Boolean, fileOption: Boolean, preferFile: Boolean, shelfPolicy: Boolean,
 })
 const emit = defineEmits(['save'])
 const writeFile = ref(props.preferFile)
@@ -20,7 +20,11 @@ const destination = computed(() => props.fileOption && writeFile.value ? 'file' 
 </script>
 
 <template>
-  <div v-if="selection">
+  <div v-if="shelfPolicy" class="library-metadata-lookup-actions">
+    <button type="button" class="button primary" :disabled="disabled" @click="emit('save', 'inherit')">{{ t('library', 'Save metadata') }}</button>
+    <button type="button" class="button secondary" :disabled="disabled" @click="emit('save', 'catalogue')">{{ t('library', 'Save to catalogue') }}</button>
+  </div>
+  <div v-else-if="selection">
     <label v-if="fileOption"><input v-model="writeFile" type="checkbox" :disabled="disabled"> {{ t('library', 'Also write approved metadata to eligible files') }}</label>
     <div class="library-metadata-lookup-actions">
       <button type="button" class="button primary" :disabled="disabled" @click="emit('save', destination)">{{ t('library', 'Save metadata') }}</button>

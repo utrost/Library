@@ -603,7 +603,7 @@ async function load({ silent = false } = {}) {
     if (!itemResponse.ok || !contextResponse.ok) throw new Error(t('library', 'Publication details could not be loaded.'))
     item.value = (await itemResponse.json()).item
     context.value = await contextResponse.json()
-    if (context.value?.shelfSync) resetWriteChoice(context.value.shelfSync.mode === 'two-way')
+    resetWriteChoice(context.value?.shelfSync ? context.value.shelfSync.mode === 'two-way' : undefined)
     if (!item.value || !context.value) throw new Error(t('library', 'Publication not found.'))
     setDraft(item.value)
     needsReload.value = false
@@ -672,10 +672,12 @@ function openSyncRun(id) {
   window.location.assign(url.href)
 }
 
-async function saveMetadata(intent = 'catalogue', lookup) {
+async function saveMetadata(intent = 'catalogue', lookup, catalogueOnly = false) {
   if (busy.value || needsReload.value || !item.value) return
+  const legacyChoice = !context.value?.shelfSync && explicitChoice.value ? writeFiles.value : undefined
+  const write = catalogueOnly ? false : lookup ? lookup.write : legacyChoice
   const body = metadataSaveBody({ requestToken: props.requestToken, item: item.value, draft: lookup?.selected ?? draft,
-    original: originalDraft(), approval: lookup?.approval ?? lookupApproval.value, writeFiles: lookup?.write ?? (explicitChoice.value ? writeFiles.value : undefined), intent, outcomes: context.value?.outcomes })
+    original: originalDraft(), approval: lookup?.approval ?? lookupApproval.value, writeFiles: write, intent, outcomes: context.value?.outcomes })
   busy.value = true
   error.value = ''
   feedback.value = ''
@@ -688,8 +690,6 @@ async function saveMetadata(intent = 'catalogue', lookup) {
     markSaved()
     needsReload.value = true
     if (!await load({ silent: true })) throw new Error(t('library', 'Metadata was saved, but details could not be reloaded.'))
-    resetWriteChoice()
-    if (context.value?.shelfSync) resetWriteChoice(context.value.shelfSync.mode === 'two-way')
     if (intent === 'review' && result.reviewRevision !== item.value.reviewRevision)
       throw new Error(t('library', 'The book changed. Review its current details before continuing.'))
     return lookup ? true : result.reviewRevision
@@ -940,7 +940,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
       </template>
       <template v-else>
       <MetadataLookup v-show="lookupOpen" id="library-lookup-panel" ref="lookupPanel" :comic-vine="context.comicVine" @close="toggleLookup" class="library-full-details-lookup" :inert="editorBlocked" :options="context.lookupOptions" :item="item" :draft="draft"
-        :base-url="itemBase" :request-token="requestToken" :disabled="busy" :staged="lookupApproval !== null" :can-save="!dirty" :prefer-file="writeFiles" @stage="stageLookup" @save="saveLookup">
+        :base-url="itemBase" :request-token="requestToken" :disabled="busy" :staged="lookupApproval !== null" :can-save="!dirty" :prefer-file="writeFiles" :shelf-policy="!!context?.shelfSync" @stage="stageLookup" @save="saveLookup">
         <template #notice>
           <p v-if="lookupNotice?.text" ref="lookupStatus" :role="lookupNotice.error ? 'alert' : 'status'" tabindex="-1">{{ lookupNotice.text }}</p>
           <InlineFileChange v-if="refileOffer?.fromLookup && refileOffer.item === item.id" v-show="!dirty && !needsReload" :key="refileOffer.token"
@@ -961,10 +961,11 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
           :item="item" :draft="draft" :request-token="requestToken" />
         <span v-if="dirty" role="status">{{ t('library', 'Unsaved book changes') }}</span>
         <div class="library-full-details-savebar-actions">
-          <label v-if="dirty"><input v-model="writeFiles" type="checkbox" :disabled="busy"> {{ t('library', 'Also write approved metadata to eligible files') }}</label>
+          <label v-if="dirty && !context?.shelfSync"><input v-model="writeFiles" type="checkbox" :disabled="busy"> {{ t('library', 'Also write approved metadata to eligible files') }}</label>
           <button v-if="needsReload" type="button" class="button secondary" :disabled="busy" @click="retryDetails">{{ t('library', 'Retry') }}</button>
           <button v-if="dirty" type="button" class="button secondary" :disabled="editorBusy" @click="discardBookChanges">{{ t('library', 'Discard changes') }}</button>
           <button v-if="dirty" type="submit" form="library-full-details-metadata-form" class="button" :class="incoming ? 'secondary' : 'primary'" :disabled="editorBusy">{{ busy ? t('library', 'Saving…') : t('library', 'Save metadata') }}</button>
+          <button v-if="dirty && context?.shelfSync" type="submit" form="library-full-details-metadata-form" value="catalogue-only" class="button secondary" :disabled="editorBusy">{{ t('library', 'Save to catalogue') }}</button>
           <button v-if="incoming" type="button" class="button primary" :disabled="editorBusy" @click="finishReview">{{ reviewing ? t('library', 'Updating…') : dirty ? t('library', 'Save, mark reviewed and next') : t('library', 'Mark reviewed and next') }}</button>
         </div>
       </div>
@@ -972,7 +973,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
       <div v-if="editingDetails" class="library-full-details-main" :inert="editorBlocked">
         <section class="library-full-details-card" aria-labelledby="library-full-details-metadata">
           <h2 id="library-full-details-metadata">{{ t('library', 'Book details') }}</h2>
-          <form id="library-full-details-metadata-form" @submit.prevent="saveMetadata()">
+          <form id="library-full-details-metadata-form" @submit.prevent="saveMetadata('catalogue', undefined, $event.submitter?.value === 'catalogue-only')">
             <div class="library-full-details-fields">
               <label>{{ t('library', 'Title') }}<input v-model="draft.title" required></label>
               <label>{{ t('library', 'Subtitle') }}<input v-model="draft.subtitle"></label>
