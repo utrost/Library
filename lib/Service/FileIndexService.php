@@ -130,7 +130,8 @@ final class FileIndexService {
                 // A move in Files retains its catalogue row, which can predate the shelf's filing cutoff.
                 // A nested shelf taking over the same path is a configuration change, not a physical move.
                 if ($affected === 1 && (int)$existing['rootId'] !== $rootId && $existing['cachedPath'] !== $file['cachedPath']) {
-                    ManagedShelfEvents::arrived($this->db, $userId, $rootId, (int)$existing['id']);
+                    ManagedShelfEvents::arrived($this->db, $userId, $rootId, (int)$existing['id'],
+                        !$relinked && strtolower($existing['extension'])===strtolower($file['extension']));
                 }
                 $updated = [...$existing, ...$file, 'rootId' => $rootId, 'fileId' => $fileId, 'scanStatus' => 'indexed',
                     'scanError' => null, 'lastScannedAt' => $now, 'updatedAt' => $now];
