@@ -3370,7 +3370,10 @@ OC.L10N.register(
         "Changed in the book": "Changed in the book",
         "Last comparison": "Last comparison",
         "Last verified write": "Last verified write",
-        "Metadata fields": "Metadata fields"
+        "Metadata fields": "Metadata fields",
+        "Books on read-only storage": "Books on read-only storage",
+        "Restore write access to this mount.": "Restore write access to this mount.",
+        "Recheck storage": "Recheck storage"
     },
     "nplurals=2; plural=(n != 1);"
 );

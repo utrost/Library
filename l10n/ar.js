@@ -2718,7 +2718,10 @@ OC.L10N.register(
         "Changed in the book": "تغيّر في ملف الكتاب",
         "Last comparison": "آخر مقارنة",
         "Last verified write": "آخر كتابة تم التحقق منها",
-        "Metadata fields": "حقول البيانات الوصفية"
+        "Metadata fields": "حقول البيانات الوصفية",
+        "Books on read-only storage": "كتب على مساحة تخزين للقراءة فقط",
+        "Restore write access to this mount.": "استعد صلاحية الكتابة على وحدة التخزين هذه.",
+        "Recheck storage": "إعادة فحص مساحة التخزين"
     },
     "nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5);"
 );

@@ -27,6 +27,7 @@ final class ShelfBookActivity {
                 isset($local[$field]) && ShelfFieldMerge::sameValues($field,$local[$field],$value)=>'catalogue_only',
                 $mode==='catalogue'=>'catalogue_only',
                 $row['status']==='pending' && (!$base || !ShelfFieldMerge::sameValues($field,$base['catalogue'],$value))=>'pending',
+                ($issue['state'] ?? null)==='mount_read_only'=>'mount',
                 $issue!==null=>ShelfAttention::group(['issues'=>[$field=>$issue]])==='retry' && empty($e['retryExhausted']) ? 'retry' : 'review',
                 !$base=>'pending',
                 ($base['state'] ?? '')==='agree'=>'matching',
@@ -36,7 +37,7 @@ final class ShelfBookActivity {
             $fields[$field]=$status;
         }
         $status=$row['status'];
-        if ($status==='attention') $status=$row['attention_group']==='retry' ? 'retry' : 'attention';
+        if ($status==='attention') $status=in_array($row['attention_group'],['mount','retry'],true) ? $row['attention_group'] : 'attention';
         if ($mode==='catalogue' && $status!=='attention' && $status!=='retry') $status='catalogue_only';
         return $group+['status'=>$status,'fields'=>$fields,'checkedAt'=>(int)($e['checkedAt'] ?? $row['last_ok']),
             'nextAttempt'=>$status==='retry' ? max(0,(int)$row['due_at']) : 0,'lastWrite'=>$e['lastWrite'] ?? null];

@@ -14,7 +14,19 @@ occ config:system:set files_external_allow_create_new_local --type=boolean --val
 docker exec -u www-data "$container" mkdir "$storage_dir"
 occ files_external:create "$mount" local null::null --applicable-user="$PW_USER" -c "datadir=$storage_dir"
 mount_id=$(occ files_external:list --output=json | python3 -c 'import json,sys; print(next(m["mount_id"] for m in json.load(sys.stdin) if m["mount_point"]==sys.argv[1]))' "/$mount")
-occ files_external:option "$mount_id" readonly true
-docker cp tests/integration/managed-shelf.php "$container:/tmp/managed.php"
-docker exec "$container" chmod 0644 /tmp/managed.php
-docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 -e LIBRARY_FIXTURE_USER="$PW_USER" "$container" php /tmp/managed.php external "$suffix"
+docker cp tests/integration/managed-shelf.php "$container:/tmp/managed-storage-$suffix.php"
+docker exec "$container" chmod 0644 "/tmp/managed-storage-$suffix.php"
+fixture() {
+    docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 -e LIBRARY_FIXTURE_USER="$PW_USER" "$container" php "/tmp/managed-storage-$suffix.php" "$@"
+}
+if [[ ${1:-} == --incident ]]; then
+    count=${2:-4}
+    fixture mount-incident setup "$suffix" "$count"
+    occ files_external:option "$mount_id" readonly true
+    fixture mount-incident blocked "$suffix" "$count"
+    occ files_external:option "$mount_id" readonly false
+    fixture mount-incident recovered "$suffix" "$count"
+else
+    occ files_external:option "$mount_id" readonly true
+    fixture external "$suffix"
+fi

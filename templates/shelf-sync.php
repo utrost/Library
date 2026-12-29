@@ -6,8 +6,9 @@ use OCA\Library\Presentation\PublicationDate;
 style('library', 'shelf-sync');
 script('library', 'shelf-sync-review');
 $states = ['pending' => $l->t('Syncing'), 'attention' => $l->t('Needs attention'), 'synced' => $l->t('In sync')];
-$groups = ['decision'=>$l->t('Needs a decision'), 'retry'=>$l->t('Waiting to retry'), 'blocked'=>$l->t('Blocked')];
+$groups = ['decision'=>$l->t('Needs a decision'), 'retry'=>$l->t('Waiting to retry'), 'blocked'=>$l->t('Blocked'),'mount'=>$l->t('Books on read-only storage')];
 $reasons = [
+    'mount_read_only'=>$l->t('Restore write access to this mount.'),
     'backup_budget' => $l->t('Waiting for space for a verified file write. Library will retry automatically.'),
     'insufficient_space' => $l->t('Waiting for space for a verified file write. Library will retry automatically.'),
     'protected_epub' => $l->t('This EPUB is protected against metadata changes. Use its value in the catalogue, or keep the two values separate.'),
@@ -204,7 +205,8 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                 <?php endif; ?>
             </details>
         <?php endif; ?>
-        <dl class="library-shelf-sync-metrics" data-shelf-review-counts>
+        <div data-shelf-review-counts>
+        <dl class="library-shelf-sync-metrics">
             <?php $countsByStatus = array_column($_['counts'], 'books', 'status');
             $countsByStatus+=($_['attentionCounts'] ?? []);
             foreach (['pending'=>$states['pending']]+$groups+['synced'=>$states['synced']] as $state => $text): ?>
@@ -215,6 +217,16 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                 <div><dt><?php p($text); ?></dt><dd><?php p(array_sum(array_column($_['counts'], $key))); ?></dd></div>
             <?php endforeach; ?>
         </dl>
+        <?php if (!empty($_['attentionCounts']['mount'])): ?>
+            <div role="status" id="library-shelf-mount-access">
+                <strong><?php p($l->t('Restore write access to this mount.')); ?></strong>
+                <a href="<?php p($_['url'].'?filter=mount'); ?>"><?php p($l->t('Books on read-only storage').' · '.(int)$_['attentionCounts']['mount']); ?></a>
+                <form method="post" action="<?php p($_['action']); ?>"><?php $hidden('probe-mount'); ?>
+                    <button><?php p($l->t('Recheck storage')); ?></button>
+                </form>
+            </div>
+        <?php endif; ?>
+        </div>
         <div class="library-shelf-sync-toolbar">
             <form method="get" action="<?php p($_['url']); ?>">
                 <label><?php p($l->t('Show books')); ?>
