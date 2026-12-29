@@ -381,14 +381,14 @@ final class FileSyncDocuments {
         }
     }
 
-    public function acknowledgeRecovery(string $uid,string $run,int $item,array $plan): array {
+    public function acknowledgeRecovery(string $uid,string $run,int $item,array $plan,bool $restored=false): array {
         $ids=[];
         foreach ($plan['destinations'] as $format=>$part) {
             if (isset($plan['approvedFormats']) && !in_array($format,$plan['approvedFormats'],true)) continue;
             if (FileWriteOperation::fromDestination($format,$part) === FileWriteOperation::ConvertToCbz) return [];
             if ($part['review']['before']!==$part['review']['after']) $ids[]=$this->receipt($run,$item,$format);
         }
-        return $this->writer->acknowledgeRecovery($uid,$ids);
+        return $this->writer->acknowledgeRecovery($uid,$ids,$restored);
     }
 
     public function releaseAcknowledged(string $uid,array $ids): void {

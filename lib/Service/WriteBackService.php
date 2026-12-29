@@ -327,11 +327,12 @@ final class WriteBackService {
     }
 
     /** Commit cleanup eligibility with the verified book checkpoint, for all its changed destinations. */
-    public function acknowledgeRecovery(string $uid,array $ids): array {
+    public function acknowledgeRecovery(string $uid,array $ids,bool $restored): array {
         $jobs=[];
         foreach ($ids as $id) {
             $job=$this->syncReceipt($uid,$id);
-            if (!$job || $job['status']!=='applied' || empty($job['data']['temporaryRecovery'])) return [];
+            if (!$job || empty($job['data']['temporaryRecovery'])) return [];
+            if (!in_array($job['status'],$restored ? ['restored','rolled_back','preview'] : ['applied'],true)) return [];
             $jobs[]=$job;
         }
         foreach ($jobs as $job) {

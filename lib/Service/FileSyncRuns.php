@@ -679,8 +679,8 @@ final class FileSyncRuns {
                         $context + ['format'=>$format, 'name'=>$part['name']], 'file_check');
                 }
             }
-            if ($status==='applied') {
-                $release=$this->documents->acknowledgeRecovery($uid,$id,$item,$data);
+            if (in_array($status,['applied','restored'],true)) {
+                $release=$this->documents->acknowledgeRecovery($uid,$id,$item,$data,$status==='restored');
                 if ($release) $data['verifiedWithoutUndo']=true;
             }
             $this->save($id,$item,$edit && $status === 'ready' ? 'pending' : $status,$data);
