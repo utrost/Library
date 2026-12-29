@@ -562,6 +562,7 @@ final class ManagedShelfSync {
         }
         $this->location($uid,$id,$p,$row,$item,$e,$effects,array_merge(array_keys($imports),$completed));
         $e['revision']=$revision;
+        $e['checkedAt']=time();
         $e['embeddedBaseline'] = $other === null;
         $e['storage']=hash('sha256',$node->getStorage()->getId());
         $e['fileId']=(int)$row['file_id'];
@@ -644,6 +645,14 @@ final class ManagedShelfSync {
                 $e['base'][$field]['pairedWith']=$intent['plan']['destinations']['opf']['fileId'];
             }
             unset($e['decisions'][$field],$e['issues'][$field]);
+        }
+        foreach ($intent['plan']['destinations'] as $format=>$part) {
+            if ((int)$part['fileId']!==(int)$row['file_id'] || $part['review']['before']===$part['review']['after']) continue;
+            $written=[];
+            foreach ($fields as $field=>$entry) {
+                if (($part['review']['before'][$field] ?? null)!==($part['review']['after'][$field] ?? null)) $written[$field]=true;
+            }
+            if ($written) $e['lastWrite']=['at'=>time(),'format'=>$format,'revision'=>$intent['plan']['revision'],'fields'=>$written];
         }
         unset($e['intent']);
         $this->checkpoint($uid,$id,$row,$e,1);

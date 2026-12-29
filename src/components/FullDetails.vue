@@ -949,8 +949,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
       </MetadataLookup>
 
       <a v-if="!shared && !editingDetails" :href="generateUrl('/apps/library/editions/{item}', { item: item.id })">{{ t('library', 'Edition formats') }}</a>
-      <a v-if="context?.shelfSync" :href="context.shelfSync.url">{{ t('library', 'Shelf sync') }} · {{ context.shelfSync.status === 'catalogue_only' ? t('library', 'Catalogue only') : context.shelfSync.status === 'synced' ? t('library', 'In sync') : context.shelfSync.status === 'pending' ? t('library', 'Syncing') : t('library', 'Needs attention') }}</a>
-      <BookFileStatus v-if="item && context?.fileWrites" :key="item.id" :item-id="item.id" :writes="context.fileWrites"
+      <BookFileStatus v-if="item && context?.fileWrites" :key="item.id" :item-id="item.id" :writes="context.fileWrites" :shelf="context.shelfSync"
       :catalogue-url="catalogueUrl" :request-token="requestToken" :revision="item.metadataRevision" :disabled="busy || dirty" />
 
 
