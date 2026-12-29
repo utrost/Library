@@ -616,17 +616,33 @@ final class FileSyncRuns {
         }
     }
 
-    public function background(): int {
-        $processed = 0;
+    /** Give the oldest saved edit and the oldest bulk run a turn before checking the time budget. */
+    public function background(int $roundLimit=PHP_INT_MAX): int {
+        $processed=0;
         $deadline=microtime(true)+20;
-        do {
-            $runs=$this->db->executeQuery('SELECT id,user_id FROM '.self::RUN." WHERE paused=0 AND phase IN ('edit_queued','previewing','manual_compare','applying','restoring') ORDER BY created_at LIMIT 8")->fetchAllAssociative();
-            foreach ($runs as $run) {
-                try { $this->advance($run['user_id'],$run['id']); $processed++; }
-                catch (\OCP\Lock\LockedException) { return $processed; }
-                if (microtime(true)>=$deadline) return $processed;
+        for ($round=0; $round<$roundLimit; $round++) {
+            $before=$processed;
+            foreach (["phase='edit_queued'", "phase IN ('previewing','manual_compare','applying','restoring')"] as $lane=>$eligible) {
+                $runs=$this->db->executeQuery('SELECT id,user_id FROM '.self::RUN." WHERE paused=0 AND $eligible ORDER BY created_at,id LIMIT 4")->fetchAllAssociative();
+                foreach ($runs as $run) {
+                    $id=$run['id'];
+                    $uid=$run['user_id'];
+                    try {
+                        $this->exclusive('worker',fn()=>$this->exclusive($id,function () use ($uid,$id,$lane) {
+                            $savedEdit=$lane===0 && $this->run($uid,$id)['phase']==='edit_queued';
+                            $this->step($uid,$id);
+                            // A saved edit has one book. Finish its approved write in the same turn if comparison allows it.
+                            if ($savedEdit && $this->run($uid,$id)['phase']==='applying') $this->step($uid,$id);
+                        }));
+                        $processed++;
+                        break;
+                    } catch (\OCP\Lock\LockedException) {
+                        continue;
+                    }
+                }
             }
-        } while ($runs);
+            if ($before===$processed || microtime(true)>=$deadline) break;
+        }
         return $processed;
     }
 }
