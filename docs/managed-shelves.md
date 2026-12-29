@@ -77,3 +77,19 @@ Batch matching uses the previously recorded content of each missing book. It nee
 On an eligible Local external mount, an administrator can enable **Detect changes made directly on disk** in the owned shelf’s sync page and save it. Enable automatic scans for unattended discovery. The shelf owner can also choose **Scan now** to queue a refresh. **Last disk refresh** records a successful Nextcloud Files cache refresh. Metadata reconciliation and any resulting file move run separately in the background. [Scan schedules, command-line configuration and troubleshooting](automatic-scans.md#shelves-edited-directly-on-disk)
 
 On a two-way shelf, saving an edited field to file authorizes that field for both the publication and its writable, book-specific OPF. Library checks the source revisions from the edit. If either source changes before reconciliation, review the current values. **Use catalogue value** applies the displayed catalogue field to both destinations after rechecking them. Shared OPFs and ambiguous embedded metadata still require review.
+
+## Retire a standalone external OPF
+
+On an embedded-only shelf, the operator can move an identified standalone OPF to Nextcloud trash. First run the read-only inventory with the standalone revision tokens enabled.
+
+```sh
+php occ library:opf:inventory OWNER --root SHELF_ID --freeze-standalone
+```
+
+For a row marked `standalone` with a token, use its exact path and token in the retirement command.
+
+```sh
+php occ library:opf:retire-standalone OWNER SHELF_ID '/Books/example.opf' TOKEN
+```
+
+Library verifies the package type, file identity, live contents, containing shelf and neighbouring publications again under lock. A retained recovery copy or outstanding file plan can defer retirement. A successful command records its receipt and removes the matching legacy catalogue entry. Repeating the same command returns the receipt. An interrupted command can resume with that same token. A changed file needs a fresh inventory. Paired and shared OPFs require a migration of their publications before retirement.

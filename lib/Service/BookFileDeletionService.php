@@ -159,6 +159,32 @@ final class BookFileDeletionService {
         } finally { $mount->wrapStorage(fn() => $originalStorage); }
     }
 
+    /** Revalidate retirement under the Files delete lock and an exclusive parent lock. */
+    public function trashExternalOpf(string $uid,File $file,callable $validate): void {
+        if (!$this->config->getSystemValueBool('filelocking.enabled',true)) throw new \DomainException('locking_disabled');
+        if (strtolower(pathinfo($file->getName(),PATHINFO_EXTENSION))!=='opf' || !$file->isDeletable()) throw new NotPermittedException();
+        $mount=$file->getMountPoint();
+        $storage=$mount->getStorage();
+        $trash=$this->trashStorage($uid,$storage);
+        $parent=$file->getParent();
+        $path=$file->getInternalPath();
+        $trashing=[];
+        $mount->wrapStorage(fn($mp,$wrapped)=>new DeletionStorageGuard($wrapped,
+            function (string $target,bool $folder,\Closure $operation) use ($uid,$file,$parent,$path,$validate,$trash,&$trashing): bool {
+                if ($target!==$path || isset($trashing[$target])) return $operation();
+                if ($folder) throw new NotPermittedException();
+                $parent->changeLock(ILockingProvider::LOCK_EXCLUSIVE);
+                try {
+                    $fresh=$this->resolve($uid,$file->getId());
+                    if ($fresh->getPath()!==$file->getPath()) throw new \DomainException('source_changed');
+                    $validate($fresh,true);
+                    return $this->trash($trash,$target,$fresh,$trashing);
+                } finally { $parent->changeLock(ILockingProvider::LOCK_SHARED); }
+            }));
+        try { $file->delete(); }
+        finally { $mount->wrapStorage(fn()=>$storage); }
+    }
+
     private function trashStorage(string $uid, IStorage $storage): TrashStorage {
         $user = Server::get(IUserManager::class)->get($uid);
         if (!$user || !Server::get(IAppManager::class)->isEnabledForUser('files_trashbin', $user)) {

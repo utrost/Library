@@ -18,6 +18,7 @@ final class InventoryOpfs extends Command {
         $this->setName('library:opf:inventory')
             ->setDescription('List external OPFs and neighbouring publications on enabled shelves as JSON lines')
             ->addArgument('owner', InputArgument::REQUIRED, 'Shelf owner')
+            ->addOption('freeze-standalone',null,InputOption::VALUE_NONE,'Include a revision-bound retirement token for standalone OPFs')
             ->addOption('root', null, InputOption::VALUE_REQUIRED, 'Limit the inventory to this shelf ID');
     }
 
@@ -28,7 +29,12 @@ final class InventoryOpfs extends Command {
         $boundaries = array_fill_keys(array_column($roots,'path'),true);
         $incomplete = false;
         $found = false;
-        $emit = static function (array $record) use ($output, &$incomplete): void {
+        $freeze=(bool)$input->getOption('freeze-standalone');
+        $emit = static function (array $record,?File $source=null) use ($output,$freeze,$uid,&$incomplete): void {
+            if ($freeze && $source && $record['kind']==='standalone') {
+                try { $record+=\OCA\Library\Service\StandaloneOpfRetirement::freeze($uid,$record['root'],$record['path'],$source); }
+                catch (\DomainException|\LengthException $error) { $record['reason']=$error->getMessage();$incomplete=true; }
+            }
             if ($record['kind']==='unavailable' || $record['kind']==='discovery_required') $incomplete = true;
             $output->writeln(json_encode($record,JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),OutputInterface::OUTPUT_RAW);
         };
@@ -107,7 +113,7 @@ final class InventoryOpfs extends Command {
             $kind = match (true) {
                 !$complete=>'discovery_required', count($neighbours)>1=>'shared', count($neighbours)===1=>'paired', default=>'standalone',
             };
-            $emit($record+['kind'=>$kind,'candidates'=>$neighbours]);
+            $emit($record+['kind'=>$kind,'candidates'=>$neighbours],$opf);
         }
     }
 }
