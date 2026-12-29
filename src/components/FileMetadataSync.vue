@@ -130,6 +130,7 @@ onMounted(() => props.initialRun ? open(props.initialRun) : list(props.accountHi
       <label>{{tr('Review rows')}} <select v-model="status" @change="pageTo(1)" :disabled="busy"><option value="">{{tr('All')}}</option>
         <option value="attention">{{t('library','Needs attention')}}</option><option v-for="key in Object.keys(run.counts)" :key="key" :value="key">{{syncState(key)}}</option></select></label>
       <ul><li v-for="row in run.rows" :key="row.item"><strong>{{row.name}}</strong> · {{syncState(row.status)}} <span v-if="row.reason"> · {{row.reasonText || fileReason(row.reason)}}<template v-if="row.reasonField"> · {{label(row.reasonField)}}</template></span>
+        <p v-if="row.unsupportedFields?.length">{{t('library','Catalogue only')}} · {{row.unsupportedFields.map(label).join(', ')}}</p>
         <a v-if="row.name && (status==='attention' || row.status==='changed')" :href="generateUrl('/apps/library/') + '?details=' + row.item">{{t('library','Book details')}}</a>
         <button v-if="row.allowedActions?.includes('retryItem')" :disabled="busy" @click="act('retryItem',{destinations:[row.item]})">{{tr('Retry')}}</button>
         <form v-if="row.allowedActions?.includes('chooseFields')" @submit.prevent="act('chooseFields',{selection:{item:row.item,fields:legacyFields[row.item]}})">

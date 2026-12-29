@@ -19,7 +19,7 @@ final class FileSyncDocuments {
         return match($format) {'pdf'=>self::PDF_LIMIT+self::PDF_GROWTH,'cbr','cbz','epub'=>EpubMetadataWriter::MAX_BYTES,'opf'=>2097152,default=>throw new \DomainException('unsupported_format')};
     }
 
-    private function layout(string $uid,int $id,bool $subjectOnly=false,bool $primaryOnly=false,bool $managed=false): array {
+    private function layout(string $uid,int $id,bool $subjectOnly=false,bool $primaryOnly=false,bool $managed=false,bool $embeddedOnly=false): array {
         $item=$this->access->require($uid,$id);
         if ($managed) {
             $item=ShelfFieldMerge::catalogue($item);
@@ -39,6 +39,10 @@ final class FileSyncDocuments {
         }
         if ($format === 'rar' && ($item['publicationType'] ?? '') === 'comic') $format = 'cbr';
         if (!in_array($format,['pdf','epub','cbz','cbr'],true)) throw new \DomainException('unsupported_format');
+        if ($embeddedOnly) {
+            if ($book->getSize()>$this->limit($format)) throw new \LengthException('file_limit');
+            return [$item,[$format=>$book],$book->getName()];
+        }
         if ($primaryOnly) {
             if (!in_array($format, ['epub','pdf'], true) || $book->getSize() > EpubMetadataWriter::MAX_BYTES) throw new \DomainException('unsupported_format');
             return [$item, [$format=>$book], $book->getName()];
@@ -138,8 +142,10 @@ final class FileSyncDocuments {
         ], $files);
     }
 
-    public function inspect(string $uid,int $id,array $fields,?array $edit=null,?array $roles=null,FileWriteOperation $operation=FileWriteOperation::ConvertToCbz,bool $managed=false,array $removedSubjects=[],bool $refreshParents=false): array {
-        [$item,$files,$name]=$this->layout($uid,$id,$fields === ['subjects'],!empty($edit['primaryOnly']),$managed);
+    public function inspect(string $uid,int $id,array $fields,?array $edit=null,?array $roles=null,FileWriteOperation $operation=FileWriteOperation::ConvertToCbz,bool $managed=false,array $removedSubjects=[],bool $refreshParents=false,bool $embeddedOnly=false,?string $expectedRevision=null): array {
+        [$item,$files,$name]=$this->layout($uid,$id,$fields === ['subjects'],!empty($edit['primaryOnly']),$managed,$embeddedOnly);
+        if ($expectedRevision !== null && $item['metadataRevision'] !== $expectedRevision) throw new \DomainException('metadata_changed');
+        $requestedFields = $fields;
         if (isset($files['cbz']) || isset($files['cbr'])) {
             $fields = array_values(array_diff($fields, array_keys(EpubMetadataWriter::CLASSIFICATION_KEYS)));
             if (!$fields) throw new \DomainException('no_writable_edits');
@@ -173,6 +179,10 @@ final class FileSyncDocuments {
             $result['subjectPolicy'] = $item['subjectPolicy'] = $this->writer->subjectPolicy($uid,$values['subjects'],$removed) + ['refresh'=>$refreshParents];
         }
         if ($managed) $result['managed']=true;
+        if ($embeddedOnly) {
+            $result['embeddedOnly'] = true;
+            $result['unsupportedFields'] = array_values(array_diff($requestedFields,$fields));
+        }
         $status='unchanged';
         foreach ($files as $format=>$file) {
             $destinationOperation = $format === 'cbr' ? $operation : FileWriteOperation::Metadata;
@@ -289,7 +299,7 @@ final class FileSyncDocuments {
             return;
         }
         $comicSidecarOnly = $row['comicSidecarOnly'] ?? false;
-        [$item,$files]=$this->layout($uid,$id,$comicSidecarOnly,isset($row['providerPatch']) || !empty($row['primaryOnly']),!empty($row['managed']));
+        [$item,$files]=$this->layout($uid,$id,$comicSidecarOnly,isset($row['providerPatch']) || !empty($row['primaryOnly']),!empty($row['managed']),!empty($row['embeddedOnly']));
         if (array_keys($files)!==array_keys($row['destinations']) || (int)$item['fileId']!==$row['primaryId']) throw new \DomainException('source_changed');
         if (!$restore && ($row['revision']!==$item['metadataRevision'] || array_intersect_key($this->epub->proposed($item),$row['values'])!==$row['values'])) throw new \DomainException('metadata_changed');
         if (!$restore && isset($row['subjectPolicy'])) {
@@ -321,7 +331,7 @@ final class FileSyncDocuments {
             $destination=['format'=>$format,'name'=>$row['destinations'][$format]['name']];
             $job=$this->writer->syncReceipt($uid,$key);
             if ($restore && in_array($job['status'],['preview','rolled_back'],true)) continue;
-            [, $current]=$this->layout($uid,$id,$comicSidecarOnly,isset($row['providerPatch']) || !empty($row['primaryOnly']),!empty($row['managed']));
+            [, $current]=$this->layout($uid,$id,$comicSidecarOnly,isset($row['providerPatch']) || !empty($row['primaryOnly']),!empty($row['managed']),!empty($row['embeddedOnly']));
             if (array_map(static fn(File $f)=>[$f->getId(),$f->getPath()],$current)!==array_map(static fn(File $f)=>[$f->getId(),$f->getPath()],$files)) throw new \DomainException('source_changed');
             $out=$this->writer->apply($uid,$key,$restore,true);
             if ($out['status']!==($restore?'restored':'applied')) throw new \DomainException('recovery_required');

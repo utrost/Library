@@ -1,6 +1,7 @@
 OC.L10N.register(
     "library",
     {
+        "Compare edited metadata with book files…": "Bearbeitete Metadaten mit Buchdateien vergleichen…",
         "Automatic retries stopped. Check storage and file access, then retry.": "Die automatischen Versuche wurden beendet. Prüfe den Speicher und den Dateizugriff und versuche es erneut.",
         "Needs a decision": "Entscheidung erforderlich",
         "Waiting to retry": "Wartet auf erneuten Versuch",
@@ -518,9 +519,6 @@ OC.L10N.register(
         "Review edited metadata sync": "Synchronisierung bearbeiteter Metadaten prüfen",
         "Selection actions": "Aktionen für die Auswahl",
         "Shelf actions for {shelf}": "Regalaktionen für {shelf}",
-        "Sync edited metadata to files": "Bearbeitete Metadaten in Dateien schreiben",
-        "Sync edited metadata to files…": "Bearbeitete Metadaten in Dateien schreiben…",
-        "Write previously edited metadata to the supported files in this scope? Library keeps a recovery copy of changed files.": "Zuvor bearbeitete Metadaten in die unterstützten Dateien dieser Auswahl schreiben? Library behält eine Sicherungskopie der geänderten Dateien.",
         "_Create list and add %n publication_::_Create list and add %n publications_": [
             "Liste erstellen und %n Publikation hinzufügen",
             "Liste erstellen und %n Publikationen hinzufügen"

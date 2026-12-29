@@ -63,7 +63,8 @@ final class CatalogueJobCommands {
         try {
             if ($action==='list') $result=['runs'=>$service->recent($uid),'fields'=>\OCA\Library\WriteBack\EpubMetadataWriter::syncFields()];
             else {
-                if ($action==='syncEdits') $id=$service->syncManualEdits($uid,CatalogueFilterRequest::fromRequest($this->request),$selection['ids'] ?? null);
+                if ($action==='compareEdited') $id=$service->compareEdited($uid,CatalogueFilterRequest::fromRequest($this->request),$selection['ids'] ?? null);
+                elseif ($action==='syncEdits') $id=$service->syncManualEdits($uid,CatalogueFilterRequest::fromRequest($this->request),$selection['ids'] ?? null);
                 elseif ($action === 'previewDirectoryChange') {
                     $field = (string)($selection['field'] ?? '');
                     $books = \OCP\Server::get(\OCA\Library\Service\DirectoryChangeBooks::class)->revisions($uid, $field, $id);

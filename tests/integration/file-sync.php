@@ -258,6 +258,25 @@ $history = scanRoot($historyFolder);
 $items->updateItem($uid, $history['pdf'], ['publisher' => 'Manual PDF Publisher']);
 $items->updateItem($uid, $history['epub'], ['description' => 'Manual EPUB Description']);
 $filters = ['manuallyEdited'=>'1', 'shelf'=>'/' . $historyFolder->getName()];
+$sidecar = $historyFolder->newFile('manual.opf', $meta);
+$previewId = $runs->compareEdited($uid, $filters, null);
+$preview = finish($previewId);
+check($preview['phase']==='review' && ($preview['counts']['ready'] ?? 0)===2 && $preview['backupBytes']>0,
+    'historical comparison stops for approval and estimates recovery bytes');
+foreach ($preview['rows'] as $candidate) check(count($candidate['destinations'])===1 && $candidate['destinations'][0]['format']!=='opf',
+    'each compared book has exactly one embedded destination');
+check($historyFolder->get('manual.pdf')->getContent()===$pdf && $sidecar->getContent()===$meta,'comparison preserves book and OPF bytes');
+$staleId=$runs->compareEdited($uid, [], [$history['pdf']]);
+$items->updateItem($uid,$history['pdf'],['publisher'=>'Edited after selection']);
+check((finish($staleId)['counts']['changed'] ?? 0)===1,'an edit after selection requires a new comparison');
+$runs->command($uid,$previewId,'approve');
+$applied=finish($previewId);
+check(($applied['counts']['changed'] ?? 0)===1 && ($applied['counts']['applied'] ?? 0)===1 && $sidecar->getContent()===$meta,
+    'apply revalidates the frozen revision and leaves the external OPF untouched');
+$runs->command($uid,$previewId,'restore');
+finish($previewId);
+$sidecar->delete();
+$items->updateItem($uid,$history['pdf'],['publisher'=>'Manual PDF Publisher']);
 $manualId = $runs->syncManualEdits($uid, $filters, null);
 $other = $historyFolder->newFile('later.pdf', $pdf);
 $laterIds = scanRootExisting($historyFolder);

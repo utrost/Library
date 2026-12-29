@@ -1,5 +1,6 @@
 {
     "translations": {
+        "Compare edited metadata with book files…": "Compare edited metadata with book files…",
         "Automatic retries stopped. Check storage and file access, then retry.": "Automatic retries stopped. Check storage and file access, then retry.",
         "Needs a decision": "Needs a decision",
         "Waiting to retry": "Waiting to retry",
@@ -517,9 +518,6 @@
         "Review edited metadata sync": "Review edited metadata sync",
         "Selection actions": "Selection actions",
         "Shelf actions for {shelf}": "Shelf actions for {shelf}",
-        "Sync edited metadata to files": "Sync edited metadata to files",
-        "Sync edited metadata to files…": "Sync edited metadata to files…",
-        "Write previously edited metadata to the supported files in this scope? Library keeps a recovery copy of changed files.": "Write previously edited metadata to the supported files in this scope? Library keeps a recovery copy of changed files.",
         "_Create list and add %n publication_::_Create list and add %n publications_": [
             "Create list and add %n publication",
             "Create list and add %n publications"

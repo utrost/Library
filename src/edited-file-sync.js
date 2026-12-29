@@ -13,7 +13,7 @@ export function useEditedFileSync(onStarted) {
       const response = await fetch(generateUrl('/apps/library/api/file-sync'), {
         method: 'POST', credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', requesttoken: requestToken },
-        body: JSON.stringify({ ...filters, action: fields ? 'preview' : 'syncEdits', selection: { ids, fields, convertCbr } }),
+        body: JSON.stringify({ ...filters, action: fields ? 'preview' : 'compareEdited', selection: { ids, fields, convertCbr } }),
       })
       const run = await response.json()
       if (!response.ok || !run.id) throw new Error(run.error === 'empty_selection'
