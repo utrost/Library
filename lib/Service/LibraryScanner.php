@@ -44,6 +44,7 @@ final class LibraryScanner {
         private ?NamingRunService $namingRuns = null,
         private ?DirectDiskScan $directDiskScan = null,
         private ?LocalPublicationIdentity $localIdentity = null,
+        private ?ShelfRelink $relink = null,
     ) {
         $this->clock = $clock ?? new MonotonicClock();
     }
@@ -196,6 +197,10 @@ final class LibraryScanner {
         foreach ($roots as $root) {
             $this->scanRoot($userId, $userFolder, $root, in_array((int)$root['id'], $directRootIds, true),
                 $rootsTotal, $summary, $indexed, $traversalUnits, $errors, $progress);
+        }
+
+        if ($rootsDigest!==null && $roots && !$errors && !$summary['metadataErrors'] && empty($summary['filesSkipped']) && $this->relink) {
+            $summary['pathsUpdated']+=$this->relink->afterDiscovery($userId,$rootsDigest,$directRootIds);
         }
 
         return [
