@@ -369,6 +369,15 @@ $scan();$process();
 check($item()['title']==='External title' && $read()['publisher']==='Catalogue press','independent edits converge in both directions');
 $hash=hash('sha256',$file->getContent());$scan();$process();
 check($hash===hash('sha256',$file->getContent()) && $row()['status']==='synced','own write is idempotent');
+$writeCount=fn()=>(int)$db->executeQuery('SELECT writes FROM *PREFIX*library_shelf_sync WHERE user_id=? AND item_id=?',[$uid,$id])->fetchOne();
+$beforeCount=$writeCount();
+$edit(['title'=>'Two fields together','publisher'=>'Temporary press']);
+$edit(['publisher'=>'Grouped press']);
+$process();
+check($read()['title']==='Two fields together' && $read()['publisher']==='Grouped press' && $writeCount()===$beforeCount+1,
+    'coalesced edits to two fields use one verified write');
+$scan();$process();
+check($writeCount()===$beforeCount+1,'an unchanged rescan creates no additional write');
 $file->putContent(epub('From file','Catalogue press'));
 $edit(['title'=>'From catalogue']);
 $scan();$process();
