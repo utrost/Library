@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { randomBytes } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { login, requiredEnvironment } from '../fixtures/nextcloud'
 
@@ -47,10 +48,11 @@ for (const suffix of ['', ' @mobile']) test('configure shelf sync, resolve a fie
 
 test('relink a page of moved books in one action', { tag: '@dedicated-fixture' }, async ({ page }) => {
   const box = requiredEnvironment('LIBRARY_LISTS_CONTAINER')
-  const user = requiredEnvironment('PW_USER')
-  const { root } = JSON.parse(execFileSync('docker', ['exec', '-u', 'www-data', '-e', 'LIBRARY_DISPOSABLE_FIXTURE=1',
-    '-e', 'LIBRARY_FIXTURE_USER=' + user, box, 'php', '/tmp/managed.php', 'browser', 'moved-books'], { encoding: 'utf8' }))
-  await login(page)
+  const password = randomBytes(24).toString('hex')
+  const { root, owner } = JSON.parse(execFileSync('docker', ['exec', '-u', 'www-data', '-e', 'LIBRARY_DISPOSABLE_FIXTURE=1',
+    '-e', 'LIBRARY_FIXTURE_PASSWORD', box, 'php', '/tmp/managed.php', 'browser', 'moved-books'],
+    { encoding: 'utf8', env: { ...process.env, LIBRARY_FIXTURE_PASSWORD: password } }))
+  await login(page, owner, password)
   await page.goto('/index.php/apps/library/shelves/' + root + '/sync?filter=all')
   await page.getByRole('button', { name: 'Find moved books on this page' }).click()
   const main = page.locator('main.library-sync-page')
