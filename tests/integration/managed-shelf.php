@@ -416,6 +416,8 @@ if (($argv[1] ?? '')==='format-local') {
     exit;
 }
 if (($argv[1] ?? '')==='retain-recovery') {
+    // Exercise expiry of a deliberately retained original, independent of default working-copy cleanup.
+    Server::get(\OCP\IConfig::class)->setUserValue($uid,'library','keep_verified_sync_originals','1');
     $sync->configure($uid,$root,'export','keep');$sync->discover($uid,$root);$process();
     $edit(['publisher'=>'Verified press']); $process();
     $writer=Server::get(\OCA\Library\Service\WriteBackService::class);
