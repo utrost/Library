@@ -40,7 +40,8 @@ final class WriteBackService {
         try {
             $this->db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET id=id WHERE user_id=? AND id=?',[$job['user_id'],$job['id']]);
             $current=$this->job($job['user_id'],$job['id']);
-            $this->db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET status=?,payload=?,expires_at=? WHERE user_id=? AND id=?',[$status,json_encode($data,JSON_THROW_ON_ERROR),time()+604800,$job['user_id'],$job['id']]);
+            $expiresAt=!empty($data['releaseVerified']) && (int)$current['retained_bytes']>0 ? time()-1 : time()+604800;
+            $this->db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET status=?,payload=?,expires_at=? WHERE user_id=? AND id=?',[$status,json_encode($data,JSON_THROW_ON_ERROR),$expiresAt,$job['user_id'],$job['id']]);
             if ($status==='restored') $this->db->executeStatement("UPDATE *PREFIX*library_provider_files SET status='restored',reason='' WHERE id=? AND user_id=?",[$job['id'],$job['user_id']]);
             if ($current['status']!==$status && in_array($status,['applied','restored','rolled_back','recovery_required'],true)) $this->history->sourceWrite($job['user_id'],(int)$job['item_id'],$job['id'],$status,$data['review'], [
                 'name'=>$data['name'], 'format'=>strtolower(pathinfo($data['name'], PATHINFO_EXTENSION)),
@@ -328,20 +329,22 @@ final class WriteBackService {
 
     /** Commit cleanup eligibility with the verified book checkpoint, for all its changed destinations. */
     public function acknowledgeRecovery(string $uid,array $ids,bool $restored): array {
-        $jobs=[];
+        $temporary=[];
         foreach ($ids as $id) {
             $job=$this->syncReceipt($uid,$id);
-            if (!$job || empty($job['data']['temporaryRecovery'])) return [];
-            if (!in_array($job['status'],$restored ? ['restored','rolled_back','preview'] : ['applied'],true)) return [];
-            $jobs[]=$job;
+            if (!$job || !in_array($job['status'],$restored ? ['restored','rolled_back','preview'] : ['applied'],true)) return [];
+            if (!empty($job['data']['temporaryRecovery'])) $temporary[]=$job;
         }
-        foreach ($jobs as $job) {
+        // A group interrupted across an upgrade must remain restorable as a whole.
+        $release=count($temporary)===count($ids);
+        foreach ($temporary as $job) {
             $data=$job['data'];
-            $data['releaseVerified']=true;
+            $data['temporaryRecovery']=$release;
+            $data['releaseVerified']=$release;
             $this->db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET expires_at=?,payload=? WHERE user_id=? AND id=?',
-                [time()-1,json_encode($data,JSON_THROW_ON_ERROR),$uid,$job['id']]);
+                [$release ? time()-1 : $job['expires_at'],json_encode($data,JSON_THROW_ON_ERROR),$uid,$job['id']]);
         }
-        return $ids;
+        return $release ? $ids : [];
     }
 
     /** Interrupted post-commit cleanup leaves a due receipt for the scheduled sweep. */
@@ -424,9 +427,6 @@ final class WriteBackService {
                 $this->journal->recordNodePath($file->getPath(),false,$file->getMimeType());
                 unset($p['reconciliationPending']);
                 $this->save($job,$job['status'],$p);
-                if (!empty($p['releaseVerified']) && (int)$job['retained_bytes']>0) {
-                    $this->db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET expires_at=? WHERE user_id=? AND id=?',[time()-1,$uid,$id]);
-                }
             } catch (\DomainException|\LengthException|\OutOfBoundsException|\OCP\Files\NotFoundException|\OCP\Files\NotPermittedException|\OCP\Files\StorageNotAvailableException|\OCP\Files\ConnectionLostException|\OCP\Lock\LockedException) {
                 // Retry the notification on a later pass while keeping both files available for recovery.
             } finally { $this->locks->releaseLock($lock,ILockingProvider::LOCK_EXCLUSIVE); }

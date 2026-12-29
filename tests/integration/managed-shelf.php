@@ -284,17 +284,24 @@ if (($argv[1] ?? '')==='verified-recovery') {
             $run=$runs->compareEdited($uid,[],[$id]);
             for ($n=0;$n<4;$n++) $runs->advance($uid,$run);
             $runs->command($uid,$run,'approve',[$id.':epub']);
-            if ($publisher==='First catch-up') {
-                // Simulate process exit after bytes verify, before the run commits its book checkpoint.
-                $plan=json_decode($db->executeQuery('SELECT payload FROM *PREFIX*library_file_sync_rows WHERE run_id=? AND item_id=?',[$run,$id])->fetchOne(),true,flags:JSON_THROW_ON_ERROR);
-                Server::get(\OCA\Library\Service\FileSyncDocuments::class)->execute($uid,$run,$id,$plan,false);
-                $job=$db->executeQuery('SELECT id,retained_bytes FROM *PREFIX*library_writeback_jobs WHERE user_id=? AND sync_run_id=?',[$uid,$run])->fetchAssociative();
-                $db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET expires_at=? WHERE id=?',[time()-2,$job['id']]);
-                $writer->expire($uid);
-                check($job['retained_bytes']>0 && $writer->backup($uid,$job['id'])->getSize()>0,'interrupted acknowledgement keeps the original beyond expiry');
+            // Simulate process exit after bytes verify, before the run commits its book checkpoint.
+            $plan=json_decode($db->executeQuery('SELECT payload FROM *PREFIX*library_file_sync_rows WHERE run_id=? AND item_id=?',[$run,$id])->fetchOne(),true,flags:JSON_THROW_ON_ERROR);
+            Server::get(\OCA\Library\Service\FileSyncDocuments::class)->execute($uid,$run,$id,$plan,false);
+            $job=$db->executeQuery('SELECT id,retained_bytes FROM *PREFIX*library_writeback_jobs WHERE user_id=? AND sync_run_id=?',[$uid,$run])->fetchAssociative();
+            $db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET expires_at=? WHERE id=?',[time()-2,$job['id']]);
+            $writer->expire($uid);
+            check($job['retained_bytes']>0 && $writer->backup($uid,$job['id'])->getSize()>0,'interrupted acknowledgement keeps the original beyond expiry');
+            if ($publisher==='Second catch-up') {
+                $receipt=$writer->syncReceipt($uid,$job['id']);
+                $pending=$receipt['data'];$pending['reconciliationPending']=true;
+                $db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET payload=? WHERE id=?',[json_encode($pending,JSON_THROW_ON_ERROR),$job['id']]);
             }
             for ($n=0;$n<3;$n++) $runs->advance($uid,$run);
             $d=$runs->detail($uid,$run,1);
+            if ($publisher==='Second catch-up') {
+                check($writer->backup($uid,$job['id'])->getSize()>0,'uncertain Files notification keeps recovery data');
+                $writer->expire($uid);
+            }
             $receipt=$db->executeQuery('SELECT id,retained_bytes FROM *PREFIX*library_writeback_jobs WHERE user_id=? AND sync_run_id=?',[$uid,$run])->fetchAssociative();
             check($d['phase']==='complete' && $d['counts']===['applied'=>1] && $read()['publisher']===$publisher,'catch-up verified the actual stored publisher');
             check($receipt && (int)$receipt['retained_bytes']===0 && !$d['rows'][0]['destinations'][0]['receipt'] && !($d['canRestore'] ?? in_array('restore',$d['allowedActions'] ?? [],true)),'verified metadata leaves no backup charge, download or restore action');
