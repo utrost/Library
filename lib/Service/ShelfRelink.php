@@ -187,9 +187,9 @@ final class ShelfRelink {
                 } else {
                     ManagedShelfEvents::changed($this->db,$uid,$id,$p);
                     $next = ['custom'=>true,'path'=>$path];
-                    // Only identical publication bytes on the same policy with no companion can carry an embedded baseline.
+                    // Only identical publication bytes on the same policy with a matching metadata source can carry an embedded baseline.
                     if ($root === (int)$dest['id'] && !empty($baseline['embeddedBaseline']) && ($baseline['contentSha256'] ?? null) === $digest
-                        && \OCP\Server::get(\OCA\Library\Metadata\PublicationMetadataService::class)->findOpfSidecar($target) === null) {
+                        && (ShelfDirection::embedded($p['sync_mode']) || \OCP\Server::get(\OCA\Library\Metadata\PublicationMetadataService::class)->findOpfSidecar($target) === null)) {
                         $next['base'] = $baseline['base'] ?? [];
                     }
                     $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET evidence=?,last_ok=0 WHERE user_id=? AND item_id=?',

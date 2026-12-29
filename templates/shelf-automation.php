@@ -3,7 +3,7 @@ $intervals = [0=>$l->t('Manual only'),3600=>$l->t('Every hour'),21600=>$l->t('Ev
 $override = $root['scanInterval'] ?? null;
 $effective = $override ?? ($_['scanSchedule']['interval'] ?? 0);
 $due = ($root['scanDueAt'] ?? 0) ?: ($override === null ? ($_['scanSchedule']['nextRunAt'] ?? 0) : 0);
-$modes = ['legacy'=>$l->t('Use personal settings'),'import'=>$l->t('Import changes from files'),'two-way'=>$l->t('Sync supported fields both ways')];
+$modes = ['legacy'=>$l->t('Use personal settings'),'catalogue'=>$l->t('Catalogue only'),'export'=>$l->t('Write catalogue changes to book files'),'import'=>$l->t('Import changes from files'),'two-way'=>$l->t('Sync supported fields both ways')];
 ?>
 <form method="post" action="<?php p($_['scanScheduleUrl'] ?? ''); ?>">
     <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">

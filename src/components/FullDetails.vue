@@ -603,7 +603,7 @@ async function load({ silent = false } = {}) {
     if (!itemResponse.ok || !contextResponse.ok) throw new Error(t('library', 'Publication details could not be loaded.'))
     item.value = (await itemResponse.json()).item
     context.value = await contextResponse.json()
-    resetWriteChoice(context.value?.shelfSync ? context.value.shelfSync.mode === 'two-way' : undefined)
+    resetWriteChoice(context.value?.shelfSync ? ['export','two-way'].includes(context.value.shelfSync.mode) : undefined)
     if (!item.value || !context.value) throw new Error(t('library', 'Publication not found.'))
     setDraft(item.value)
     needsReload.value = false
@@ -949,7 +949,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
       </MetadataLookup>
 
       <a v-if="!shared && !editingDetails" :href="generateUrl('/apps/library/editions/{item}', { item: item.id })">{{ t('library', 'Edition formats') }}</a>
-      <a v-if="context?.shelfSync" :href="context.shelfSync.url">{{ t('library', 'Shelf sync') }} · {{ context.shelfSync.status === 'synced' ? t('library', 'In sync') : context.shelfSync.status === 'pending' ? t('library', 'Syncing') : t('library', 'Needs attention') }}</a>
+      <a v-if="context?.shelfSync" :href="context.shelfSync.url">{{ t('library', 'Shelf sync') }} · {{ context.shelfSync.status === 'catalogue_only' ? t('library', 'Catalogue only') : context.shelfSync.status === 'synced' ? t('library', 'In sync') : context.shelfSync.status === 'pending' ? t('library', 'Syncing') : t('library', 'Needs attention') }}</a>
       <BookFileStatus v-if="item && context?.fileWrites" :key="item.id" :item-id="item.id" :writes="context.fileWrites"
       :catalogue-url="catalogueUrl" :request-token="requestToken" :revision="item.metadataRevision" :disabled="busy || dirty" />
 

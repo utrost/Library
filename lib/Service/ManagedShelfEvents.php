@@ -6,8 +6,17 @@ use OCP\IDBConnection;
 
 final class ManagedShelfEvents {
     public static function policy(IDBConnection $db,string $uid,int $item,bool $includeFiling=false): ?array {
-        $eligible=$includeFiling ? "((r.sync_mode<>'legacy' AND f.extension IN ('epub','pdf','opf')) OR r.filing_rule<>0)" : "(r.sync_mode<>'legacy' AND f.extension IN ('epub','pdf','opf'))";
+        $eligible=$includeFiling ? '('.ShelfDirection::MANAGED_SQL.' OR r.filing_rule<>0)' : ShelfDirection::MANAGED_SQL;
         return $db->executeQuery("SELECT r.id,r.sync_mode,r.sync_epoch,r.filing_rule,r.filing_generation FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id JOIN *PREFIX*library_roots r ON r.id=f.root_id WHERE i.user_id=? AND i.id=? AND r.user_id=i.user_id AND r.enabled=TRUE AND $eligible",[$uid,$item])->fetchAssociative() ?: null;
+    }
+
+    /** A shelf can prohibit a file write even when the format has no managed worker. */
+    public static function savePolicy(IDBConnection $db,string $uid,int $item): ?array {
+        return $db->executeQuery("SELECT r.id,r.sync_mode,r.sync_epoch,r.filing_rule,r.filing_generation,f.extension
+            FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id AND f.user_id=i.user_id
+            JOIN *PREFIX*library_roots r ON r.id=f.root_id AND r.user_id=i.user_id
+            WHERE i.user_id=? AND i.id=? AND r.enabled=TRUE AND (r.sync_mode IN ('import','catalogue','export') OR ".ShelfDirection::MANAGED_SQL.")",
+            [$uid,$item])->fetchAssociative() ?: null;
     }
 
     public static function edited(IDBConnection $db,string $uid,int $item,array $p,?array $before,array $after): void {

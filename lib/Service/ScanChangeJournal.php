@@ -17,6 +17,21 @@ final class ScanChangeJournal {
         if ($directory === '.' || $directory === '\\') $directory = '/';
         if (!$folder && !in_array(strtolower(pathinfo($relative, PATHINFO_EXTENSION)), ['pdf','epub','cbz','cbr', 'cb7','opf'], true)
             && !in_array($mimeType, ['application/pdf','application/epub+zip','application/comicbook+zip','application/x-cbz','application/oebps-package+xml'], true)) return;
+        if (!$folder && strtolower(pathinfo($relative,PATHINFO_EXTENSION))==='opf') {
+            $roots=$this->db->executeQuery('SELECT path,sync_mode FROM *PREFIX*library_roots WHERE user_id=? AND enabled=TRUE',[$uid]);
+            $mode='legacy';
+            $longest=-1;
+            try {
+                while ($row=$roots->fetchAssociative()) {
+                    $prefix=rtrim($row['path'],'/').'/';
+                    if (str_starts_with($relative,$prefix) && strlen($prefix)>$longest) {
+                        $longest=strlen($prefix);
+                        $mode=$row['sync_mode'];
+                    }
+                }
+            } finally { $roots->closeCursor(); }
+            if (ShelfDirection::embedded($mode)) return;
+        }
         if ($folder || basename($relative) === 'metadata.opf') $this->recordDirectory($uid, $directory);
         else $this->recordTarget($uid, $relative, false);
     }

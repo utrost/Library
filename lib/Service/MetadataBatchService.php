@@ -845,9 +845,10 @@ final class MetadataBatchService {
     }
 
     private function queueFile(string $uid,array &$row,string $scope,string $group,?array $approved): string {
-        if ($policy=ManagedShelfEvents::policy($this->db,$uid,(int)$row['id'])) {
+        if ($policy=ManagedShelfEvents::savePolicy($this->db,$uid,(int)$row['id'])) {
+            if (!ShelfDirection::supports($policy['sync_mode'],$policy['extension'])) return 'unavailable';
             ManagedShelfEvents::changed($this->db,$uid,(int)$row['id'],$policy);
-            return $policy['sync_mode'] === 'two-way' ? 'queued' : 'unavailable';
+            return \OCA\Library\Service\ShelfDirection::publishes($policy['sync_mode']) ? 'queued' : 'unavailable';
         }
         if (empty($row['fileEligible']) || $approved === null) throw new \DomainException('no_portable_fields');
         // The file worker consumes the approved values from this copy. The lookup only stores the run link.

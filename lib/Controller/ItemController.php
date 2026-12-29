@@ -152,8 +152,8 @@ final class ItemController extends Controller {
                     $catalogueOnly = $destination === 'catalogue';
                     $queueFileSync = $destination === 'file';
                     if ($destination === 'inherit') {
-                        $policy = \OCA\Library\Service\ManagedShelfEvents::policy(\OCP\Server::get(\OCP\IDBConnection::class), $user->getUID(), $itemId);
-                        $queueFileSync = $policy ? $policy['sync_mode'] === 'two-way'
+                        $policy = \OCA\Library\Service\ManagedShelfEvents::savePolicy(\OCP\Server::get(\OCP\IDBConnection::class), $user->getUID(), $itemId);
+                        $queueFileSync = $policy ? \OCA\Library\Service\ShelfDirection::publishes($policy['sync_mode']) && \OCA\Library\Service\ShelfDirection::supports($policy['sync_mode'],$policy['extension'])
                             : $this->config?->getUserValue($user->getUID(), 'library', 'sync_manual_edits', '0') === '1';
                     }
                 }

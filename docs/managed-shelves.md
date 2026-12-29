@@ -9,8 +9,14 @@ In **0.6.4-rc.9**, open **Personal settings → Library → Shelves and sharing*
 | What you want | Metadata setting |
 |---|---|
 | Continue using personal and per-action file-write choices | **Use personal settings** (default) |
+| Keep edits in Library and inspect differences from the book | **Catalogue only** |
+| Write future catalogue edits to embedded publication metadata | **Write catalogue changes to book files** on a writable shelf |
 | Use an external editor such as Calibre as the source for changes | **Import changes from files**. This also works for a readable, read-only shelf. |
 | Edit eligible books either in Library or in their source files | **Sync supported fields both ways** on a writable shelf |
+
+**Catalogue only** and **Write catalogue changes to book files** read embedded metadata in EPUB, PDF, CBZ and CBR. They ignore external OPFs when indexing, writing and filing. New books start with their embedded values. Selecting the outbound direction leaves historical differences for review. A normal save publishes the fields you change. **Save to catalogue** makes an exception for that save. If another tool edits a field in the book, Library records the difference. A later catalogue edit to that same field uses the shelf’s conflict rule.
+
+Existing inherited shelves keep their current workflow, format and field permissions. Existing import and two-way shelves retain their earlier companion handling during migration. An explicit import direction keeps ordinary catalogue saves local, including comic edits.
 
 Filing is a separate choice. **Keep my layout** preserves the folder and filename when no administrator convention is assigned. In rc.9, administrators can choose **Filing convention → Assign convention** directly in the shelf row. **Manage shelf conventions** opens the reusable template editor and **Shelf settings** returns to the same shelf. Other owners can see the assigned name. In stable 0.6.3, assignments are under **Administration settings → Library → Manage shelf conventions**. Folder and filename templates can be set independently. Assignment leaves existing books in place. The shelf owner can choose **Apply convention to existing books** for a rollout. [Template examples and supported tags](human-test-handbook.md#configure-how-each-shelf-files-its-books)
 
@@ -22,7 +28,7 @@ On a writable two-way shelf, **Catalogue wins** resolves uncertain field conflic
 
 In **Sync activity**, **Needs a decision** means a field needs a choice, **Waiting to retry** means Library will try again (for example after space becomes available), and **Blocked** means a source or write needs intervention. A conflict rule cannot repair a missing file or make protected metadata writable.
 
-Managed reconciliation covers EPUBs, PDFs and standalone OPFs, plus eligible companion OPFs. The fields are title, subtitle, credited authors, series and part number, genres, publisher, publication date, language, description, subjects, identifiers (ISBN, ISSN, ASIN and GGKEY), and classifications including Dewey and Library of Congress. For example, changing a Calibre series position from 2 to 3 updates Details and can rename a book under a `%series_number%` convention. An exclusive OPF can be updated alongside its book. Shared sidecars, conflicting representations and unsupported writes appear for attention. Lists, favourites and reading positions stay in Library.
+The existing import and two-way modes cover EPUBs, PDFs and standalone OPFs, plus eligible companion OPFs. The fields are title, subtitle, credited authors, series and part number, genres, publisher, publication date, language, description, subjects, identifiers (ISBN, ISSN, ASIN and GGKEY), and classifications including Dewey and Library of Congress. For example, changing a Calibre series position from 2 to 3 updates Details and can rename a book under a `%series_number%` convention. An exclusive OPF can be updated alongside its book. Shared sidecars, conflicting representations and unsupported writes appear for attention. Lists, favourites and reading positions stay in Library.
 
 ## Read the rules shown on a shelf
 

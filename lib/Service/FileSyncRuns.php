@@ -118,10 +118,11 @@ final class FileSyncRuns {
 
     /** Called inside the catalogue save transaction, with the owned item locked. */
     public function queueEdit(string $uid, int $item, array $before, array $after, ?string &$runId=null): bool {
-        if ($policy=ManagedShelfEvents::policy($this->db,$uid,$item)) {
-            if ($policy['sync_mode']==='two-way') $this->history?->requestShelfWrite($uid,$item,$after,null);
+        if ($policy=ManagedShelfEvents::savePolicy($this->db,$uid,$item)) {
+            if (!ShelfDirection::supports($policy['sync_mode'],$policy['extension'])) return false;
+            if (ShelfDirection::publishes($policy['sync_mode'])) $this->history?->requestShelfWrite($uid,$item,$after,null);
             ManagedShelfEvents::changed($this->db,$uid,$item,$policy);
-            return $policy['sync_mode']==='two-way';
+            return \OCA\Library\Service\ShelfDirection::publishes($policy['sync_mode']);
         }
         $edit = $this->documents->captureEdit($uid, $item, $before, $after);
         if ($edit === null) return false;
@@ -175,10 +176,11 @@ final class FileSyncRuns {
 
     public function queueOrganisation(string $uid, string $run, int $item, array $before, array $after, ?string $field, ?array $subjectOperation=null): string {
         try {
-            if ($policy=ManagedShelfEvents::policy($this->db,$uid,$item)) {
-                if ($policy['sync_mode']==='two-way') $this->history?->requestShelfWrite($uid,$item,$after,$field);
+            if ($policy=ManagedShelfEvents::savePolicy($this->db,$uid,$item)) {
+                if (!ShelfDirection::supports($policy['sync_mode'],$policy['extension'])) return 'catalogue_only';
+                if (ShelfDirection::publishes($policy['sync_mode'])) $this->history?->requestShelfWrite($uid,$item,$after,$field);
                 ManagedShelfEvents::changed($this->db,$uid,$item,$policy);
-                return $policy['sync_mode']==='two-way' ? 'queued':'catalogue_only';
+                return \OCA\Library\Service\ShelfDirection::publishes($policy['sync_mode']) ? 'queued':'catalogue_only';
             }
             $payload=$this->documents->captureEdit($uid,$item,$before,$after,$field);
         } catch (\DomainException|\LengthException|\OutOfBoundsException|\OCP\Files\NotPermittedException|\OCP\Files\NotFoundException|\OCP\Files\StorageNotAvailableException) {

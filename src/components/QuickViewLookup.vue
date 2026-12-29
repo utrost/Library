@@ -41,7 +41,7 @@ async function loadContext() {
   error.value = ''
   try {
     context.value = await read('/details-context', { signal: contextRequest.signal })
-    resetWriteChoice(context.value?.shelfSync ? context.value.shelfSync.mode === 'two-way' : undefined)
+    resetWriteChoice(context.value?.shelfSync ? ['export','two-way'].includes(context.value.shelfSync.mode) : undefined)
     const restoreFocus = element.value?.contains(document.activeElement)
     await nextTick()
     if (restoreFocus) element.value?.querySelector('#' + headingId)?.focus()

@@ -27,12 +27,13 @@ final class ManagedShelfSync {
     }
 
     public function configure(string $uid, int $root, string $mode, string $layout): void {
-        if (!in_array($mode,['legacy','import','two-way'],true) || !in_array($layout,['keep','current-shelf','author-title-year'],true)
+        if (!in_array($mode,['legacy','catalogue','import','export','two-way'],true) || !in_array($layout,['keep','current-shelf','author-title-year'],true)
             || ($mode === 'legacy' && $layout !== 'keep')) throw new \InvalidArgumentException('invalid_policy');
         $this->locked("shelf/$root", ILockingProvider::LOCK_EXCLUSIVE, function () use ($uid,$root,$mode,$layout) {
             $p = $this->policy($uid,$root);
-            if (($mode === 'two-way' || $layout !== 'keep') && !$this->writable($uid,$p)) throw new \DomainException('read_only_shelf');
+            if ((ShelfDirection::publishes($mode) || $layout !== 'keep') && !$this->writable($uid,$p)) throw new \DomainException('read_only_shelf');
             if ($p['sync_mode'] === $mode && $p['sync_layout'] === $layout) return;
+            if ($this->db->executeQuery('SELECT 1 FROM *PREFIX*library_shelf_sync WHERE user_id=? AND root_id=? AND epoch=? AND evidence LIKE ? LIMIT 1',[$uid,$root,$p['sync_epoch'],'%"intent":{%'])->fetchOne()) throw new \DomainException('recovery_required');
             $this->db->executeStatement('UPDATE *PREFIX*library_roots SET sync_mode=?,sync_layout=?,sync_epoch=sync_epoch+1,sync_cursor=0,sync_plan=NULL WHERE user_id=? AND id=?',[$mode,$layout,$uid,$root]);
         });
     }
@@ -41,7 +42,7 @@ final class ManagedShelfSync {
         if (!in_array($policy,['review','catalogue'],true)) throw new \InvalidArgumentException('invalid_policy');
         $this->locked("shelf/$root", ILockingProvider::LOCK_EXCLUSIVE, function () use ($uid,$root,$policy) {
             $p=$this->policy($uid,$root);
-            if ($p['sync_mode']!=='two-way' || !$p['enabled'] || !$this->writable($uid,$p)) throw new \DomainException('shelf_unavailable');
+            if (!ShelfDirection::publishes($p['sync_mode']) || !$p['enabled'] || !$this->writable($uid,$p)) throw new \DomainException('shelf_unavailable');
             if ($p['conflict_policy']===$policy) return;
             $this->db->beginTransaction();
             try {
@@ -100,6 +101,8 @@ final class ManagedShelfSync {
             $r['fields'] = $r['status'] === 'attention' ? ($e['issues'] ?? []) : array_filter($e['issues'] ?? [], static fn (array $issue, string $field): bool =>
                 !isset($e['decisions'][$field][1]) || $e['decisions'][$field][1] !== $issue['token'],
                 ARRAY_FILTER_USE_BOTH);
+            $r['differences']=ShelfDirection::embedded($p['sync_mode']) ? array_filter($e['base'] ?? [],
+                static fn(array $pair): bool=>in_array($pair['state'] ?? '', ['external','keep'],true) && $pair['catalogue']!==$pair['file']) : [];
             $r['error']=$e['error'] ?? null;
             $r['retryExhausted']=!empty($e['retryExhausted']);
             $r['filingReason']=$e['filingReason'] ?? null;
@@ -145,7 +148,7 @@ final class ManagedShelfSync {
         if (!in_array($action,['file','catalogue','keep','layout'],true)) throw new \InvalidArgumentException();
         $this->locked("shelf/$root", ILockingProvider::LOCK_EXCLUSIVE, function () use($uid,$root,$action) {
             $p=$this->policy($uid,$root);
-            if (!$p['enabled'] || $p['sync_mode']==='legacy' || ($action==='catalogue' && $p['sync_mode']!=='two-way') ||
+            if (!$p['enabled'] || $p['sync_mode']==='legacy' || ($action==='catalogue' && !ShelfDirection::publishes($p['sync_mode'])) ||
                 ($action==='layout' && ($p['convention'] || $p['sync_layout']==='keep')) || $p['sync_plan']!==null) throw new \DomainException('shelf_changed');
             $end=(int)$this->db->executeQuery('SELECT MAX(item_id) FROM *PREFIX*library_shelf_sync WHERE user_id=? AND root_id=? AND epoch=? AND evidence IS NOT NULL',[$uid,$root,$p['sync_epoch']])->fetchOne();
             if ($end) $this->db->executeStatement('UPDATE *PREFIX*library_roots SET sync_plan=? WHERE user_id=? AND id=?',[json_encode(['action'=>$action,'end'=>$end,'after'=>0,'at'=>microtime(true)],JSON_THROW_ON_ERROR),$uid,$root]);
@@ -192,7 +195,8 @@ final class ManagedShelfSync {
             $books=[];
             if ($p['enabled'] && ($p['sync_mode']!=='legacy' || $p['convention'])) {
                 $limit=min(512,max(1,$limit));
-                $books=$this->db->executeQuery("SELECT f.id,i.id AS item FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id AND i.user_id=f.user_id WHERE f.user_id=? AND f.root_id=? AND f.id>? ".($p['filing_rule'] ? '' : " AND f.extension IN ('epub','pdf','opf')")." ORDER BY f.id LIMIT $limit",[$uid,$root,(int)$p['sync_cursor']])->fetchAllAssociative();
+                $formats=ShelfDirection::embedded($p['sync_mode']) ? "('epub','pdf','cbz','cbr','rar')" : "('epub','pdf','opf')";
+                $books=$this->db->executeQuery("SELECT f.id,i.id AS item FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id AND i.user_id=f.user_id WHERE f.user_id=? AND f.root_id=? AND f.id>? ".($p['filing_rule'] ? (ShelfDirection::embedded($p['sync_mode']) ? " AND f.extension<>'opf'" : '') : " AND f.extension IN $formats")." ORDER BY f.id LIMIT $limit",[$uid,$root,(int)$p['sync_cursor']])->fetchAllAssociative();
                 if ($books) {
                     $ids=array_map('intval',array_column($books,'item'));
                     $marks=implode(',',array_fill(0,count($ids),'?'));
@@ -211,7 +215,7 @@ final class ManagedShelfSync {
     public function background(int $limit=24): int {
         $limit=max(1,min(100,$limit));
         $this->rollout->discover();
-        $roots=$this->db->executeQuery("SELECT r.user_id,r.id FROM *PREFIX*library_roots r WHERE r.enabled=TRUE AND (r.sync_mode<>'legacy' OR r.filing_rule<>0) AND EXISTS (SELECT 1 FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id WHERE f.root_id=r.id AND f.id>r.sync_cursor AND (r.filing_rule<>0 OR f.extension IN ('epub','pdf','opf'))) ORDER BY r.sync_cursor,r.id LIMIT 8")->fetchAllAssociative();
+        $roots=$this->db->executeQuery("SELECT r.user_id,r.id FROM *PREFIX*library_roots r WHERE r.enabled=TRUE AND (r.sync_mode<>'legacy' OR r.filing_rule<>0) AND EXISTS (SELECT 1 FROM *PREFIX*library_files f JOIN *PREFIX*library_items i ON i.library_file_id=f.id WHERE f.root_id=r.id AND f.id>r.sync_cursor AND ((r.filing_rule<>0 AND (r.sync_mode NOT IN ('catalogue','export') OR f.extension<>'opf')) OR ".ShelfDirection::MANAGED_SQL.")) ORDER BY r.sync_cursor,r.id LIMIT 8")->fetchAllAssociative();
         $plans=$this->db->executeQuery('SELECT user_id,id FROM *PREFIX*library_roots WHERE enabled=TRUE AND sync_plan IS NOT NULL ORDER BY id LIMIT 8')->fetchAllAssociative();
         foreach ($plans as $plan) $this->advanceInitial($plan['user_id'],(int)$plan['id']);
         foreach ($roots as $r) $this->discover($r['user_id'],(int)$r['id']);
@@ -229,6 +233,10 @@ final class ManagedShelfSync {
             $row=$this->row($uid,$id);
             $p=$this->policy($uid,$root);
             if (!$p['enabled'] || ($p['sync_mode']==='legacy' && !$p['convention']) || (int)$row['root_id']!==$root) return;
+            if (ShelfDirection::embedded($p['sync_mode']) && $row['extension']==='opf') {
+                $this->db->executeStatement('DELETE FROM *PREFIX*library_shelf_sync WHERE user_id=? AND item_id=? AND generation=?',[$uid,$id,$row['generation']]);
+                return;
+            }
             $e=json_decode($row['evidence'] ?? '{}',true,64,JSON_THROW_ON_ERROR);
             $priorJob=$e['job'] ?? null;
             $ok=(int)$row['last_ok'];
@@ -236,7 +244,7 @@ final class ManagedShelfSync {
             $effects=['imports'=>0,'writes'=>0,'moves'=>0];
             try {
                 unset($e['error']);
-                if ($p['sync_mode']!=='legacy' && in_array(strtolower($row['extension']),['pdf','epub','opf'],true)) {
+                if (ShelfDirection::supports($p['sync_mode'],$row['extension'])) {
                     $this->reconcile($uid,$id,$p,$row,$e,$effects);
                 } else {
                     $this->source($uid,$p,$row);
@@ -311,7 +319,8 @@ final class ManagedShelfSync {
     private function reconcile(string $uid,int $id,array $p,array $row,array &$e,array &$effects): void {
         $node=$this->source($uid,$p,$row);
         $root=(int)$p['id'];
-        $revision=$this->metadata->metadataInputFingerprint($node,$root);
+        $embeddedOnly=ShelfDirection::embedded($p['sync_mode']);
+        $revision=$this->metadata->metadataInputFingerprint($node,$root,embeddedOnly:$embeddedOnly);
         if (!$revision) throw new \DomainException('source_unavailable');
         $item=$this->items->findItem($uid,$id) ?? throw new \OutOfBoundsException();
         // Re-open the immutable plan after an interrupted write. The writer verifies every destination
@@ -319,7 +328,7 @@ final class ManagedShelfSync {
         if (isset($e['intent'])) {
             $intent=$e['intent'];
             try {
-                if ($p['sync_mode']!=='two-way' || $intent['plan']['revision']!==$item['metadataRevision']) throw new \DomainException('metadata_changed');
+                if (!ShelfDirection::publishes($p['sync_mode']) || $intent['plan']['revision']!==$item['metadataRevision']) throw new \DomainException('metadata_changed');
                 $this->completeWrite($uid,$id,$row,$e);
             } catch (\DomainException $error) {
                 if (!in_array($error->getMessage(),['source_changed','metadata_changed','content_changed','review_changed'],true)) throw $error;
@@ -332,14 +341,14 @@ final class ManagedShelfSync {
                 }
             }
             $node=$this->source($uid,$p,$row);
-            $revision=$this->metadata->metadataInputFingerprint($node,$root);
+            $revision=$this->metadata->metadataInputFingerprint($node,$root,embeddedOnly:$embeddedOnly);
             if (!$revision) throw new \DomainException('source_unavailable');
         }
         $item=ShelfFieldMerge::catalogue($item);
         $pdf=strtolower(pathinfo($node->getName(),PATHINFO_EXTENSION))==='pdf';
         $meta=$pdf ? \OCA\Library\Metadata\DocumentReader::pdf($node,true) : $this->metadata->extract($node);
         if (!$meta || isset($meta['error']) || (!$pdf && $this->metadata->getLastError()!==null)) throw new \DomainException('metadata_unreadable');
-        $side=$this->metadata->findOpfSidecar($node);
+        $side=$embeddedOnly ? null : $this->metadata->findOpfSidecar($node);
         $other=null;
         if ($side && $side->getId()!==$node->getId()) {
             if ($side->getSize()>2097152) throw new \DomainException('unsupported_sidecar');
@@ -374,13 +383,13 @@ final class ManagedShelfSync {
                 $observed = $review;
             }
             $action=ShelfFieldMerge::decide($field,$observed,$c,$f,$p['sync_mode'],$choice);
-            if ($choice === null && (in_array($action, ['initial','conflict'], true) || ($action === 'import' && $c === []))) {
+            if ($choice === null && (!$embeddedOnly || ($p['sync_mode']==='export' && $action==='initial')) && (in_array($action, ['initial','conflict'], true) || ($action === 'import' && $c === []))) {
                 $editOrder ??= \OCP\Server::get(ChangeHistoryService::class)->shelfEdits($uid, $id, (int)$node->getId(), (int)$row['epoch']);
                 $edit = $editOrder[$field] ?? null;
                 if ($edit && ShelfFieldMerge::sameValues($field, ShelfFieldMerge::values($field, $edit['value']), $c)) {
                     if ($edit['revision'] === $revision) {
-                        $action = $p['sync_mode'] === 'two-way' ? 'write' : 'keep';
-                    } elseif ($observed && $edit['revision'] === ($e['revision'] ?? null)
+                        $action = ShelfDirection::publishes($p['sync_mode']) ? 'write' : 'keep';
+                    } elseif (!$embeddedOnly && $observed && $edit['revision'] === ($e['revision'] ?? null)
                         && $f !== [] && !ShelfFieldMerge::sameValues($field, $observed['file'], $f)) {
                         $action = 'import';
                     }
@@ -428,15 +437,16 @@ final class ManagedShelfSync {
                     $action='write';
                 }
             }
+            if ($p['sync_mode']==='export' && $choice===null && $action==='conflict' && $p['conflict_policy']==='catalogue') $action='write';
             if ($choice === null && $action !== 'agree' && isset($localOnly[$field]) && ShelfFieldMerge::sameValues($field, $localOnly[$field], $c)) {
                 $action = 'keep';
             }
-            if ((isset($meta['_ambiguous'][$field]) || isset($other['_ambiguous'][$field])) && $action!=='keep') $action=$pdf && !isset($other['_ambiguous'][$field]) ? 'pdf_sources_disagree' : 'source_values_disagree';
+            if ((isset($meta['_ambiguous'][$field]) || isset($other['_ambiguous'][$field])) && !in_array($action,['keep','external'],true)) $action=$pdf && !isset($other['_ambiguous'][$field]) ? 'pdf_sources_disagree' : 'source_values_disagree';
             $importValues=ShelfFieldMerge::values($field,$importSource[$field] ?? null);
             if ($action==='import' && $importValues===[] && $field==='title') $action='required_title';
             if ($action==='write' && $field==='authors' && $c!==array_column($item['canonicalAuthors'] ?? [],'name')) $action='credit_identity_changed';
             $pair=['catalogue'=>$c,'file'=>$f,'state'=>$action];
-            if (in_array($action,['agree','keep'],true)) {
+            if (in_array($action,['agree','keep','external'],true)) {
                 if ($action==='agree' && isset($previous[$field]) && !ShelfFieldMerge::sameValues($field,$previous[$field]['catalogue'],$c) && in_array($field,$layoutFields,true)) $e['filingNeeded']=true;
                 if ($action==='agree' && $other!==null && !$separate) $pair['pairedWith']=$side->getId();
                 if ($action==='keep' && $separate) $pair['embedded']=$embedded;
@@ -504,7 +514,8 @@ final class ManagedShelfSync {
             try {
                 $this->checkRevision($uid,$p,$row,$revision);
                 $oldSubjects = $previous['subjects']['catalogue'] ?? [];
-                $plan = $this->documents->inspect($uid,$id,$fields,managed:true,removedSubjects:$oldSubjects);
+                $plan = $this->documents->inspect($uid,$id,$fields,managed:true,removedSubjects:$oldSubjects,embeddedOnly:$embeddedOnly,operation:\OCA\Library\WriteBack\FileWriteOperation::UpdateRar);
+                if (($plan['status'] ?? '')==='unsupported') throw new \DomainException('unrepresentable_field');
                 if ($plan['revision'] !== $item['metadataRevision']) throw new \DomainException('metadata_changed');
                 $entries = [];
                 foreach ($group as $field => $pair) {
@@ -530,7 +541,7 @@ final class ManagedShelfSync {
             $e['intent'] = ['fields'=>$entries,'plan'=>$plan,'run'=>$run,'affectsLayout'=>(bool)array_intersect($fields,$layoutFields)];
             $this->checkpoint($uid,$id,$row,$e);
             $this->completeWrite($uid,$id,$row,$e);
-            $revision = $this->metadata->metadataInputFingerprint($this->source($uid,$p,$row),$root);
+            $revision = $this->metadata->metadataInputFingerprint($this->source($uid,$p,$row),$root,embeddedOnly:$embeddedOnly);
             if (!$revision) throw new \DomainException('source_unavailable');
             array_push($completed,...$fields);
         }
@@ -638,7 +649,7 @@ final class ManagedShelfSync {
     }
 
     private function checkRevision(string $uid,array $p,array $row,string $expected): void {
-        if ($this->metadata->metadataInputFingerprint($this->source($uid,$p,$row),(int)$p['id'])!==$expected) throw new \DomainException('source_changed');
+        if ($this->metadata->metadataInputFingerprint($this->source($uid,$p,$row),(int)$p['id'],embeddedOnly:ShelfDirection::embedded($p['sync_mode']))!==$expected) throw new \DomainException('source_changed');
     }
 
     private function layoutFields(string $uid,array $p,array $row): array {

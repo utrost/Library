@@ -76,11 +76,12 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                 <?php $hidden('configure'); ?>
                 <label><?php p($l->t('Metadata')); ?>
                     <select name="mode">
-                        <?php foreach (['legacy' => $l->t('Use personal settings'), 'import' => $l->t('Import changes from files'),
+                        <?php foreach (['legacy' => $l->t('Use personal settings'), 'catalogue' => $l->t('Catalogue only'), 'import' => $l->t('Import changes from files'),
+                            'export' => $l->t('Write catalogue changes to book files'),
                             'two-way' => $l->t('Sync supported fields both ways')] as $value => $text): ?>
                             <option value="<?php p($value); ?>"
                                 <?php if ($policy['sync_mode'] === $value) print_unescaped('selected'); ?>
-                                <?php if ($value === 'two-way' && !$writable) print_unescaped('disabled'); ?>><?php p($text); ?></option>
+                                <?php if (\OCA\Library\Service\ShelfDirection::publishes($value) && !$writable) print_unescaped('disabled'); ?>><?php p($text); ?></option>
                         <?php endforeach; ?>
                     </select>
                 </label>
@@ -100,7 +101,7 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                 <?php endif; ?>
                 <button class="primary" type="submit"><?php p($l->t('Save sync settings')); ?></button>
             </form>
-            <?php if ($policy['sync_mode']==='two-way'): ?>
+            <?php if (\OCA\Library\Service\ShelfDirection::publishes($policy['sync_mode'])): ?>
                 <form method="post" class="library-shelf-sync-policy" action="<?php p($_['action']); ?>">
                     <?php $hidden('conflict-policy'); ?>
                     <label><?php p($l->t('When metadata edits conflict')); ?>
@@ -177,7 +178,7 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
     <section class="library-shelf-sync-panel" aria-labelledby="library-shelf-sync-activity" data-shelf-review>
         <h2 id="library-shelf-sync-activity"><?php p($l->t('Sync activity')); ?></h2>
         <p class="hidden-visually" data-shelf-review-status role="status"></p>
-        <?php if ($policy['sync_mode'] !== 'legacy'): ?>
+        <?php if (!in_array($policy['sync_mode'],['legacy','catalogue'],true)): ?>
             <p><?php p($l->t('The first scan records existing differences. New edits are processed in the background.')); ?></p>
             <details>
                 <summary><?php p($l->t('Initial shelf differences')); ?></summary>
@@ -187,7 +188,7 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                     <form method="post" action="<?php p($_['action']); ?>">
                         <?php $hidden('initial'); ?>
                         <button name="choice" value="file"><?php p($l->t('Import initial differences')); ?></button>
-                        <?php if ($policy['sync_mode'] === 'two-way'): ?>
+                        <?php if (\OCA\Library\Service\ShelfDirection::publishes($policy['sync_mode'])): ?>
                             <button name="choice" value="catalogue"><?php p($l->t('Write initial catalogue values')); ?></button>
                         <?php endif; ?>
                         <button name="choice" value="keep"><?php p($l->t('Keep initial differences')); ?></button>
@@ -246,6 +247,14 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                         <?php if ($book['custom']): ?> · <span><?php p($l->t('Custom location')); ?></span><?php endif; ?>
                     </p>
                 </header>
+                <?php foreach ($book['differences'] ?? [] as $field=>$pair): ?>
+                    <details><summary><?php p($fields[$field] ?? $field); ?></summary>
+                        <dl class="library-shelf-sync-values">
+                            <div><dt><?php p($l->t('File')); ?></dt><dd><bdi><?php p($displayValues($field,$pair['file'])); ?></bdi></dd></div>
+                            <div><dt><?php p($l->t('Catalogue')); ?></dt><dd><bdi><?php p($displayValues($field,$pair['catalogue'])); ?></bdi></dd></div>
+                        </dl>
+                    </details>
+                <?php endforeach; ?>
                 <?php if (!empty($book['retryExhausted'])): ?>
                     <p><?php p($l->t('Automatic retries stopped. Check storage and file access, then retry.')); ?></p>
                 <?php endif; ?>
@@ -279,7 +288,7 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                                 <?php if (!$ambiguous): ?>
                                     <button name="choice" value="file"><?php p($l->t('Use file value')); ?></button>
                                 <?php endif; ?>
-                                <?php if (($split || !$ambiguous) && $policy['sync_mode'] === 'two-way' && $writable && !in_array($issue['state'], ['unrepresentable_field','complex_metadata','protected_pdf','protected_epub','read_only','metadata_roundtrip_failed'], true)): ?>
+                                <?php if (($split || !$ambiguous) && \OCA\Library\Service\ShelfDirection::publishes($policy['sync_mode']) && $writable && !in_array($issue['state'], ['unrepresentable_field','complex_metadata','protected_pdf','protected_epub','read_only','metadata_roundtrip_failed'], true)): ?>
                                         <button name="choice" value="catalogue"><?php p($l->t('Use catalogue value')); ?></button>
                                 <?php endif; ?>
                                 <button name="choice" value="keep"><?php p($l->t('Keep both values')); ?></button>
