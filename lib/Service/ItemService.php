@@ -142,7 +142,7 @@ final class ItemService {
             if ($policy = ManagedShelfEvents::policy($this->db,$userId,(int)$existing['id'],true)) {
                 $beforeFiling=null;
                 ManagedShelfEvents::changed($this->db,$userId,(int)$existing['id'],$policy);
-                if ($policy['sync_mode']!=='legacy' && in_array(strtolower($file['extension'] ?? ''),['epub','opf','pdf'],true)) return;
+                if (ShelfDirection::supports($policy['sync_mode'],$file['extension'] ?? '')) return;
                 if ($policy['filing_rule']) $beforeFiling=$this->findItem($userId,(int)$existing['id']);
             }
             $formatSort = strtolower((string)($file['extension'] ?? ''));

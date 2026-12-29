@@ -87,6 +87,7 @@ namespace OCA\Library\Service {
 }
 
 namespace {
+    require_once __DIR__ . '/../../lib/Service/ShelfDirection.php';
     require_once __DIR__ . '/../../lib/Exception/ScanCancelledException.php';
     require_once __DIR__ . '/../../lib/Instrumentation/MonotonicClock.php';
     require_once __DIR__ . '/../../lib/Service/LibraryScanner.php';

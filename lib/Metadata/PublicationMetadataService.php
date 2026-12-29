@@ -23,9 +23,9 @@ final class PublicationMetadataService {
         return $this->lastError;
     }
 
-    public function metadataInputFingerprint(File $file, int $rootId, ?LocalPublicationIdentity $local = null, ?string $localRevision = null): ?string {
+    public function metadataInputFingerprint(File $file, int $rootId, ?LocalPublicationIdentity $local = null, ?string $localRevision = null, bool $embeddedOnly = false): ?string {
         try {
-            $sidecar = $this->findOpfSidecar($file);
+            $sidecar = $embeddedOnly ? null : $this->findOpfSidecar($file);
             $sidecarObservation = $sidecar === null ? null : $this->observeNode($sidecar, $rootId);
             if ($sidecarObservation !== null && ($revision = $local?->observe($sidecar)['localRevision'] ?? null) !== null) {
                 $sidecarObservation['etag'] = hash('sha256', $sidecarObservation['etag'] . '|' . $revision);
@@ -61,12 +61,16 @@ final class PublicationMetadataService {
      * @return array<string, string>
      */
     public function extractWithSidecar(File $file): array {
+        return $this->scannerMetadata($file,false);
+    }
+
+    public function scannerMetadata(File $file,bool $embeddedOnly): array {
         $this->lastError = null;
 
         try {
             $filenameMetadata = (new FilenameMetadataExtractor())->extract($file);
             $embeddedMetadata = $this->extract($file);
-            $sidecar = $this->findOpfSidecar($file);
+            $sidecar = $embeddedOnly ? null : $this->findOpfSidecar($file);
             if ($sidecar === null) {
                 return $this->validateScannerFields($this->validateScannerAuthors(array_merge($filenameMetadata, $embeddedMetadata), $file), $file);
             }

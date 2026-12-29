@@ -1,6 +1,8 @@
 OC.L10N.register(
     "library",
     {
+        "Write catalogue changes to book files": "Write catalogue changes to book files",
+        "Compare embedded metadata in the book file.": "Compare embedded metadata in the book file.",
         "Compare edited metadata with book files…": "Compare edited metadata with book files…",
         "Automatic retries stopped. Check storage and file access, then retry.": "Automatic retries stopped. Check storage and file access, then retry.",
         "Needs a decision": "Needs a decision",

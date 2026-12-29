@@ -197,10 +197,11 @@ final class BookFileDeletionService {
     }
 
     private function snapshot(string $uid, array $item, File $file): array {
-        $opf = $this->metadata->findOpfSidecar($file);
+        $rootId = (int)$this->db->executeQuery('SELECT root_id FROM *PREFIX*library_files WHERE user_id=? AND id=?', [$uid, (int)$item['libraryFileId']])->fetchOne();
+        $embedded=ShelfDirection::embedded($this->roots->findRoot($uid,$rootId)['syncMode'] ?? 'legacy');
+        $opf = $embedded ? null : $this->metadata->findOpfSidecar($file);
         $parent = $file->getParent();
         $keep = $opf === null ? '' : ($this->shared($parent, $opf, (int)$file->getId()) ? 'shared' : (!$opf->isDeletable() || $opf->getMountPoint() !== $file->getMountPoint() ? 'permission' : ''));
-        $rootId = (int)$this->db->executeQuery('SELECT root_id FROM *PREFIX*library_files WHERE user_id=? AND id=?', [$uid, (int)$item['libraryFileId']])->fetchOne();
         return ['file' => $this->nodeSnapshot($file), 'opf' => $opf === null ? null : $this->nodeSnapshot($opf),
             'keepOpf' => $keep, 'parentId' => (int)$parent->getId(), 'parentPath' => $parent->getPath(),
             'parentEligible' => $parent->getMountPoint() === $file->getMountPoint() && $this->parentEligible($uid, $parent), 'rootId' => $rootId,

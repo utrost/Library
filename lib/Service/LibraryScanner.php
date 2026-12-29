@@ -491,7 +491,7 @@ final class LibraryScanner {
                 continue;
             }
 
-            if (!$node instanceof File || !$this->includeInTraversal($node, $summary,$userId)) {
+            if (!$node instanceof File || !$this->includeInTraversal($node,$summary,$userId,$seenLibraryFileIds)) {
                 continue;
             }
 
@@ -557,7 +557,7 @@ final class LibraryScanner {
                         if (!$node instanceof File || $node->getId() !== $fileId || $node->getStorage()->getId() !== $storageId) {
                             throw new \RuntimeException('Source identity changed during scan');
                         }
-                        if (!$this->includeInTraversal($node, $summary,$userId,$previous !== null)) continue;
+                        if (!$this->includeInTraversal($node,$summary,$userId,$seenLibraryFileIds,$previous !== null,$previous['id'] ?? null)) continue;
                         if (!$node->getStorage()->file_exists($node->getInternalPath())) throw new NotFoundException();
                         if (!$node->isReadable() || !$node->getStorage()->isReadable($node->getInternalPath())) {
                             throw new \OCP\Files\NotPermittedException();
@@ -751,17 +751,10 @@ final class LibraryScanner {
             } else {
                 $file['cachedPath'] = $this->displayPath($node, $userId);
             }
-            if (!array_key_exists($userId,$this->managedRootScopes)) {
-                $roots=$this->rootService->listEnabledRoots($userId);
-                $managed=array_filter($roots,static fn(array $r):bool=>!empty($r['filingConventionId']) || ($r['syncMode'] ?? 'legacy')!=='legacy');
-                $this->managedRootScopes[$userId]=$managed ? $roots : [];
-            }
-            $longest=-1;
-            foreach ($this->managedRootScopes[$userId] as $candidate) {
-                if ($this->pathIsWithinRoot($file['cachedPath'],$candidate['path']) && strlen($candidate['path'])>$longest) {
-                    $rootId=(int)$candidate['id']; $longest=strlen($candidate['path']);
-                }
-            }
+            $shelf=$this->managedScope($userId,$file['cachedPath']);
+            $embeddedOnly=ShelfDirection::embedded($shelf['syncMode'] ?? 'legacy');
+            if ($embeddedOnly && $file['extension']==='opf') return false;
+            if ($shelf!==null) $rootId=(int)$shelf['id'];
             $canReconcile = $this->rootHadFilesAtStart($userId, $rootId);
             if (($local = $localObserver?->observe($node)) !== null) {
                 $observation ??= $this->fileIndexService->findByFileId($userId, $file['fileId']);
@@ -787,7 +780,7 @@ final class LibraryScanner {
 
         try {
             $fingerprintStarted = $this->clock->now();
-            try { $fingerprint = $this->metadataService->metadataInputFingerprint($node, $rootId, $localObserver, $local['localRevision'] ?? null); }
+            try { $fingerprint = $this->metadataService->metadataInputFingerprint($node, $rootId, $localObserver, $local['localRevision'] ?? null, $embeddedOnly); }
             finally { $this->metrics['fingerprintDurationMs'] += $this->clock->elapsedMs($fingerprintStarted); }
             $revision = PublicationMetadataService::PIPELINE_REVISION;
             $isComicArchive = in_array($file['extension'], ['cbz', 'cbr', 'cb7', 'rar'], true);
@@ -835,7 +828,10 @@ final class LibraryScanner {
 
             $this->metrics['metadataExtractions']++;
             $metadataStarted = $this->clock->now();
-            try { $metadata = $this->metadataService->extractWithSidecar($node); }
+            try {
+                if ($embeddedOnly) $metadata = $this->metadataService->scannerMetadata($node,true);
+                else $metadata = $this->metadataService->extractWithSidecar($node);
+            }
             finally { $this->metrics['metadataExtractionDurationMs'] += $this->clock->elapsedMs($metadataStarted); }
             $itemStarted = $this->clock->now();
             try { $this->itemService->ensureItemForFile($userId, $indexedFile, $metadata); }
@@ -847,7 +843,7 @@ final class LibraryScanner {
 
             $fingerprintStarted = $this->clock->now();
             try { $postExtractionFingerprint = $this->metadataService->metadataInputFingerprint($node, $rootId, $localObserver,
-                $localObserver?->observe($node)['localRevision'] ?? null); }
+                $localObserver?->observe($node)['localRevision'] ?? null,$embeddedOnly); }
             finally { $this->metrics['fingerprintDurationMs'] += $this->clock->elapsedMs($fingerprintStarted); }
             $metadataError = $this->metadataService->getLastError();
             if ($metadataError !== null) {
@@ -943,9 +939,14 @@ final class LibraryScanner {
         }
     }
 
-    private function includeInTraversal(File $file, array &$summary, string $userId, ?bool $indexed=null): bool {
+    private function includeInTraversal(File $file,array &$summary,string $userId,array &$seenLibraryFileIds,?bool $indexed=null,?int $previousId=null): bool {
         if ($this->isSupported($file,$userId,$indexed)) return true;
         $extension = strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION));
+        if ($extension==='opf' && $indexed!==false) {
+            // A legacy entry still on disk is available to the OPF migration.
+            $legacyId=$previousId ?? ($this->fileIndexService->findByFileId($userId,$file->getId())['id'] ?? null);
+            if ($legacyId!==null) $seenLibraryFileIds[]=(int)$legacyId;
+        }
         if (isset($summary['unsupportedArchives']) && in_array($extension, ScanSearchQuery::ARCHIVE_EXTENSIONS, true)) {
             $summary['unsupportedArchives']++;
         }
@@ -962,7 +963,22 @@ final class LibraryScanner {
         $this->scanFile($uid, $rootId, $file, $seen, false);
     }
 
+    private function managedScope(string $uid,string $path): ?array {
+        if (!array_key_exists($uid,$this->managedRootScopes)) {
+            $roots=$this->rootService->listEnabledRoots($uid);
+            $managed=array_filter($roots,static fn(array $r):bool=>!empty($r['filingConventionId']) || ($r['syncMode'] ?? 'legacy')!=='legacy');
+            $this->managedRootScopes[$uid]=$managed ? $roots : [];
+        }
+        $shelf=null;
+        foreach ($this->managedRootScopes[$uid] as $candidate) {
+            if ($this->pathIsWithinRoot($path,$candidate['path']) && ($shelf===null || strlen($candidate['path'])>strlen($shelf['path']))) $shelf=$candidate;
+        }
+        return $shelf;
+    }
+
     private function isSupported(File $file, string $userId, ?bool $indexed=null): bool {
+        if (strtolower(pathinfo($file->getName(),PATHINFO_EXTENSION))==='opf'
+            && ShelfDirection::embedded($this->managedScope($userId,$this->displayPath($file,$userId))['syncMode'] ?? 'legacy')) return false;
         $mimeType = $file->getMimetype();
         if (strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)) === 'rar') {
             if (in_array($mimeType, ['application/vnd.comicbook-rar','application/x-cbr'], true)) return true;

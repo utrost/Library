@@ -76,6 +76,18 @@ final class ShelfFieldMerge {
 
     public static function decide(string $field, ?array $base, array $catalogue, array $file, string $mode, ?string $decision): string {
         if (self::sameValues($field, $catalogue, $file)) return 'agree';
+        if ($mode==='catalogue') return 'keep';
+        if ($mode==='export') {
+            if ($decision==='file') return 'import';
+            if ($decision==='catalogue') return 'write';
+            if ($decision==='keep') return 'keep';
+            if (!$base) return 'initial';
+            $local=!self::sameValues($field,$base['catalogue'],$catalogue);
+            $external=!self::sameValues($field,$base['file'],$file);
+            if ($base['state']==='conflict') return 'conflict';
+            if (!$local) return $external ? 'external' : $base['state'];
+            return $external || $base['state']==='external' ? 'conflict' : 'write';
+        }
         if ($decision === 'file') return 'import';
         if ($decision === 'catalogue' && $mode === 'two-way') return 'write';
         if ($decision === 'keep') return 'keep';

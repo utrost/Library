@@ -40,7 +40,7 @@ final class ChangeHistoryService {
                 if ($file instanceof File && (int)$file->getId() === (int)$after['fileId']) {
                     $payload['shelfEpoch'] = (int)$policy['sync_epoch'];
                     $payload['shelfRevision'] = \OCP\Server::get(\OCA\Library\Metadata\PublicationMetadataService::class)
-                        ->metadataInputFingerprint($file, (int)$policy['id']);
+                        ->metadataInputFingerprint($file, (int)$policy['id'],embeddedOnly:ShelfDirection::embedded($policy['sync_mode']));
                 }
             } catch (NotFoundException|NotPermittedException|\OCP\Files\StorageNotAvailableException|\OCP\Files\ConnectionLostException) {
                 // A catalogue edit is still available while the shelf is offline.

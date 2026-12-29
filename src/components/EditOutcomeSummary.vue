@@ -11,19 +11,21 @@ function affectsLayout(group) {
   return group.convention && fields.value.some(key => (tags[key] || [key]).some(tag => group.tags.includes(tag)))
 }
 function fileOutcome(group) {
-  if (!group.writable) return t('library','Read-only or unavailable file')
-  const write = props.explicit || group.mode === 'legacy' ? props.write : group.mode === 'two-way'
-  if (!write || group.mode === 'import') return t('library','Catalogue only')
-  const supported = group.mode === 'two-way'
+  const write = props.explicit || group.mode === 'legacy' ? props.write : ['export','two-way'].includes(group.mode)
+  if (!write || ['catalogue','import'].includes(group.mode)) return t('library','Catalogue only')
+  const supported = ['export','two-way'].includes(group.mode)
     ? fields.value.some(key => props.preview.managedFields.includes(key))
     : fields.value.some(key => props.preview.fields.includes(key))
-  if (!supported || !['pdf','epub','cbz','cbr','rar','opf'].includes(group.format) || (group.format === 'opf' && group.mode === 'legacy')) return t('library','Catalogue only')
+  if (!supported || !['pdf','epub','cbz','cbr','rar','opf'].includes(group.format) || (group.format === 'opf' && group.mode !== 'two-way')) return t('library','Catalogue only')
+  if (!group.writable) return t('library','Read-only or unavailable file')
   return t('library','Eligible file writes pending comparison')
 }
 function origin(group) {
+  if (group.mode === 'export') return t('library','Write catalogue changes to book files')
+  if (group.mode === 'catalogue') return t('library','Catalogue only')
   if (group.mode === 'import') return t('library','Import changes from files')
   if (props.explicit) return t('library','This operation')
-  return group.mode === 'two-way' ? t('library','Sync supported fields both ways') : t('library','Personal preference')
+  return ['export','two-way'].includes(group.mode) ? t('library','Sync supported fields both ways') : t('library','Personal preference')
 }
 const path = ref(null)
 watch(() => {
@@ -54,7 +56,7 @@ watch(() => {
     <p v-for="group in preview.groups" :key="JSON.stringify(group)">
       <bdi>{{ group.shelf }}</bdi> · {{ group.count }} × {{ group.format.toUpperCase() }} · {{ fileOutcome(group) }} ({{ origin(group) }})
       <template v-if="fileOutcome(group) === t('library','Eligible file writes pending comparison')">
-        · {{ fields.length === 1 && fields[0] === 'subjects' && ['cbz','cbr','rar'].includes(group.format)
+        · {{ group.mode === 'export' ? t('library','Compare embedded metadata in the book file.') : fields.length === 1 && fields[0] === 'subjects' && ['cbz','cbr','rar'].includes(group.format)
           ? t('library','Compare the companion OPF for subject changes.') : t('library','Compare the publication and any eligible companion OPF.') }}
       </template>
       <template v-if="affectsLayout(group)"> · {{ group.convention }} · <bdi v-if="path?.state === 'expected'">{{ path.target }}</bdi>

@@ -489,6 +489,8 @@ final class FilingTransfer {
         if (!$book instanceof File || $book->getId()!==(int)$item['fileId']) throw new \DomainException('Source changed');
         $srcRoot=(int)$this->db->executeQuery('SELECT root_id FROM *PREFIX*library_files WHERE user_id=? AND id=?',[$uid,$item['libraryFileId']])->fetchOne();
         $parent=$this->folder($uid,$srcRoot,$this->path($uid,$book->getParent()));
+        $sourceEmbedded=ShelfDirection::embedded($this->roots->findRoot($uid,$srcRoot)['syncMode'] ?? 'legacy');
+        $destEmbedded=ShelfDirection::embedded($this->roots->findRoot($uid,(int)$d['root'])['syncMode'] ?? 'legacy');
         $sourceName = $book->getName();
         $name = $approvedNames['book'] ?? $sourceName;
         unset($display['renameSkipped']);
@@ -516,25 +518,26 @@ final class FilingTransfer {
                 $suffix = ' (' . $n . ')' . ($extension === '' ? '' : '.' . $extension);
                 $name = mb_strcut($stem, 0, 255 - strlen($suffix), 'UTF-8') . $suffix;
                 if ($sameFolder && $sourceName === $name) throw new \DomainException('Already here');
-                if (!$folder->nodeExists($name) && !$folder->nodeExists(pathinfo($name, PATHINFO_FILENAME) . '.opf')) break;
+                if (!$folder->nodeExists($name) && ($destEmbedded || !$folder->nodeExists(pathinfo($name, PATHINFO_FILENAME) . '.opf'))) break;
                 if ($n === 100) throw new \DomainException('Destination filename or OPF conflict');
             }
             $display['target'] = rtrim($d['path'], '/') . '/' . $name;
         }
         $opfName = $approvedNames['opf'] ?? (pathinfo($name, PATHINFO_FILENAME) . '.opf');
         $standalone = strtolower(pathinfo($name, PATHINFO_EXTENSION)) === 'opf';
+        if ($standalone && ($sourceEmbedded || $destEmbedded)) throw new \DomainException('unsupported_format');
         if ($standalone && $this->otherConsumer($book)) throw new \DomainException('Shared OPF needs review');
         $owner = $book->getOwner(); $destOwner = $folder->getOwner();
         if ($owner instanceof \OCP\IUser && $destOwner instanceof \OCP\IUser && $owner->getUID() !== $destOwner->getUID()) {
             throw new \DomainException('Move would change file ownership');
         }
         $parts = [];
-        $companion = $this->companion($book);
+        $companion = $sourceEmbedded || $destEmbedded ? null : $this->companion($book);
         if ($d['id'] !== null) {
             $bookId = $sameFolder ? $book->getId() : null;
             if ($standalone || $companion) $this->checkOpfDestination($folder, $standalone ? $name : $opfName, $bookId);
             $owned = $sameFolder ? [$bookId, $companion?->getId()] : [];
-            $targets = array_unique([$name, $opfName, 'metadata.opf', pathinfo($name, PATHINFO_FILENAME) . '.opf']);
+            $targets = $destEmbedded ? [$name] : array_unique([$name, $opfName, 'metadata.opf', pathinfo($name, PATHINFO_FILENAME) . '.opf']);
             foreach ($targets as $target) {
                 if ($folder->nodeExists($target) && !in_array($folder->get($target)->getId(), $owned, true)) {
                     throw new \DomainException('Destination filename or OPF conflict');
@@ -633,7 +636,10 @@ final class FilingTransfer {
         if (!$p['crossMount']) {
             foreach ($p['parts'] as $part) $own[]=$part['source']['id'];
         }
-        foreach (array_unique(['metadata.opf',$stem.'.opf',$p['parts']['opf']['name'] ?? $stem.'.opf']) as $opf) {
+        $destEmbedded=ShelfDirection::embedded($this->roots->findRoot($uid,(int)$d['root'])['syncMode'] ?? 'legacy');
+        $sourceEmbedded=ShelfDirection::embedded($this->roots->findRoot($uid,(int)$p['srcRoot'])['syncMode'] ?? 'legacy');
+        if (($sourceEmbedded || $destEmbedded) && isset($p['parts']['opf'])) throw new \DomainException('Sidecars changed');
+        foreach ($destEmbedded ? [] : array_unique(['metadata.opf',$stem.'.opf',$p['parts']['opf']['name'] ?? $stem.'.opf']) as $opf) {
             if ($folder->nodeExists($opf) && !in_array($folder->get($opf)->getId(),$own,true)) throw new \DomainException('Destination OPF conflict');
         }
         if (empty($p['started'])) {

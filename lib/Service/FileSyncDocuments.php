@@ -19,14 +19,22 @@ final class FileSyncDocuments {
         return match($format) {'pdf'=>self::PDF_LIMIT+self::PDF_GROWTH,'cbr','cbz','epub'=>EpubMetadataWriter::MAX_BYTES,'opf'=>2097152,default=>throw new \DomainException('unsupported_format')};
     }
 
-    private function layout(string $uid,int $id,bool $subjectOnly=false,bool $primaryOnly=false,bool $managed=false,bool $embeddedOnly=false): array {
+    private function layout(string $uid,int $id,bool $subjectOnly=false,bool $primaryOnly=false,bool $managed=false,bool $embeddedOnly=false,bool $restore=false): array {
         $item=$this->access->require($uid,$id);
+        if (!$restore) {
+            $policy=ManagedShelfEvents::savePolicy($this->db,$uid,$id);
+            if ($policy && ShelfDirection::embedded($policy['sync_mode'])) {
+                $embeddedOnly=true;
+                $item['_embeddedShelfEpoch']=$policy['id'].':'.$policy['sync_epoch'];
+            }
+        }
         if ($managed) {
             $item=ShelfFieldMerge::catalogue($item);
             $item['_managedShelf']=true;
         }
         $book=$this->writer->writableFile($uid,(int)$item['fileId']);
         $format=strtolower(pathinfo($book->getName(),PATHINFO_EXTENSION));
+        if ($embeddedOnly && $format==='opf') throw new \DomainException('unsupported_format');
         if ($managed && $format==='opf') {
             if ($book->getSize()>$this->limit('opf')) throw new \LengthException('file_limit');
             $name=mb_strtolower($book->getName());
@@ -120,6 +128,7 @@ final class FileSyncDocuments {
             'revision' => $after['metadataRevision'],
             'catalogueEventId' => $after['catalogueEventId'] ?? null,
             'source' => $this->sourceVersion($files),
+            'shelfEpoch' => $item['_embeddedShelfEpoch'] ?? null,
         ];
     }
 
@@ -128,7 +137,7 @@ final class FileSyncDocuments {
         [$item,$files,$name] = $this->layout($uid,$id,false,true);
         if (!isset($files['epub'])) throw new \DomainException('unsupported_format');
         if ($revision !== $item['metadataRevision']) throw new \OCA\Library\Exception\MetadataConflictException('metadata_changed');
-        return ['primaryOnly'=>true,'name'=>$name,'revision'=>$revision,'source'=>$this->sourceVersion($files),
+        return ['primaryOnly'=>true,'shelfEpoch'=>$item['_embeddedShelfEpoch'] ?? null,'name'=>$name,'revision'=>$revision,'source'=>$this->sourceVersion($files),
             'fields'=>array_values(array_unique($fields)), 'values'=>array_intersect_key($this->epub->proposed($item),array_flip($fields))];
     }
 
@@ -144,10 +153,14 @@ final class FileSyncDocuments {
 
     public function inspect(string $uid,int $id,array $fields,?array $edit=null,?array $roles=null,FileWriteOperation $operation=FileWriteOperation::ConvertToCbz,bool $managed=false,array $removedSubjects=[],bool $refreshParents=false,bool $embeddedOnly=false,?string $expectedRevision=null): array {
         [$item,$files,$name]=$this->layout($uid,$id,$fields === ['subjects'],!empty($edit['primaryOnly']),$managed,$embeddedOnly);
+        if ($edit!==null && ($edit['shelfEpoch'] ?? null)!==($item['_embeddedShelfEpoch'] ?? null)) throw new \DomainException('review_changed');
+        if (isset($item['_embeddedShelfEpoch'])) {
+            $embeddedOnly=true;
+        }
         if ($expectedRevision !== null && $item['metadataRevision'] !== $expectedRevision) throw new \DomainException('metadata_changed');
         $unsupported=[];
         if ($embeddedOnly) {
-            [$fields,$unsupported]=\OCA\Library\WriteBack\EmbeddedMetadataFields::select(array_key_first($files),$fields,$this->epub->proposed($item),EpubMetadataWriter::editedSyncFields());
+            [$fields,$unsupported]=\OCA\Library\WriteBack\EmbeddedMetadataFields::select(array_key_first($files),$fields,$this->epub->proposed($item),[...EpubMetadataWriter::editedSyncFields(),...($managed ? ['classifications','subtitle','genres'] : [])]);
             if (!$fields) return ['status'=>'unsupported','reason'=>'no_writable_edits','name'=>$name,'revision'=>$item['metadataRevision'],
                 'embeddedOnly'=>true,'unsupportedFields'=>$unsupported,'destinations'=>[],'bytes'=>0,'stagingBytes'=>0,'values'=>[]];
         } else {
@@ -184,6 +197,7 @@ final class FileSyncDocuments {
             $removed = $edit['subjectDelta']['remove'] ?? $edit['editBaseline']['subjects'] ?? $removedSubjects;
             $result['subjectPolicy'] = $item['subjectPolicy'] = $this->writer->subjectPolicy($uid,$values['subjects'],$removed) + ['refresh'=>$refreshParents];
         }
+        if (isset($item['_embeddedShelfEpoch'])) $result['shelfEpoch']=$item['_embeddedShelfEpoch'];
         if ($managed) $result['managed']=true;
         if ($embeddedOnly) {
             $result['embeddedOnly'] = true;
@@ -232,6 +246,7 @@ final class FileSyncDocuments {
         $format = array_key_first($files);
         $file = $files[$format];
         $source = $row['providerSource'];
+        if (($row['shelfEpoch'] ?? null)!==($item['_embeddedShelfEpoch'] ?? null)) throw new \DomainException('review_changed');
         if ($item['metadataRevision'] !== $row['revision']) throw new \DomainException('metadata_changed');
         $home = \OCP\Server::get(\OCP\Files\IRootFolder::class)->getUserFolder($uid);
         $expectedPath = $home->getPath().'/'.ltrim($source['path'],'/');
@@ -300,12 +315,17 @@ final class FileSyncDocuments {
     }
 
     public function execute(string $uid,string $run,int $id,array $row,bool $restore,?array &$destination=null, ?array &$verified=null): void {
+        if (!$restore) {
+            $policy=ManagedShelfEvents::savePolicy($this->db,$uid,$id);
+            $epoch=$policy && ShelfDirection::embedded($policy['sync_mode']) ? $policy['id'].':'.$policy['sync_epoch'] : null;
+            if (($row['shelfEpoch'] ?? null)!==$epoch) throw new \DomainException('review_changed');
+        }
         if (isset($row['destinations']['cbr']) && FileWriteOperation::fromDestination('cbr',$row['destinations']['cbr']) === FileWriteOperation::ConvertToCbz) {
             $this->convert($uid,$run,$id,$row,$restore);
             return;
         }
         $comicSidecarOnly = $row['comicSidecarOnly'] ?? false;
-        [$item,$files]=$this->layout($uid,$id,$comicSidecarOnly,isset($row['providerPatch']) || !empty($row['primaryOnly']),!empty($row['managed']),!empty($row['embeddedOnly']));
+        [$item,$files]=$this->layout($uid,$id,$comicSidecarOnly,isset($row['providerPatch']) || !empty($row['primaryOnly']),!empty($row['managed']),!empty($row['embeddedOnly']),$restore);
         if (array_keys($files)!==array_keys($row['destinations']) || (int)$item['fileId']!==$row['primaryId']) throw new \DomainException('source_changed');
         if (!$restore && ($row['revision']!==$item['metadataRevision'] || array_intersect_key($this->epub->proposed($item),$row['values'])!==$row['values'])) throw new \DomainException('metadata_changed');
         if (!$restore && isset($row['subjectPolicy'])) {
@@ -337,7 +357,7 @@ final class FileSyncDocuments {
             $destination=['format'=>$format,'name'=>$row['destinations'][$format]['name']];
             $job=$this->writer->syncReceipt($uid,$key);
             if ($restore && in_array($job['status'],['preview','rolled_back'],true)) continue;
-            [, $current]=$this->layout($uid,$id,$comicSidecarOnly,isset($row['providerPatch']) || !empty($row['primaryOnly']),!empty($row['managed']),!empty($row['embeddedOnly']));
+            [, $current]=$this->layout($uid,$id,$comicSidecarOnly,isset($row['providerPatch']) || !empty($row['primaryOnly']),!empty($row['managed']),!empty($row['embeddedOnly']),$restore);
             if (array_map(static fn(File $f)=>[$f->getId(),$f->getPath()],$current)!==array_map(static fn(File $f)=>[$f->getId(),$f->getPath()],$files)) throw new \DomainException('source_changed');
             $out=$this->writer->apply($uid,$key,$restore,true);
             if ($out['status']!==($restore?'restored':'applied')) throw new \DomainException('recovery_required');
@@ -457,7 +477,7 @@ final class FileSyncDocuments {
 
     /** Reopen every destination of an interrupted managed write without staging or installing data. */
     public function verifyInstalled(string $uid,string $run,int $id,array $plan): void {
-        [$item,$files]=$this->layout($uid,$id,managed:true);
+        [$item,$files]=$this->layout($uid,$id,managed:true,embeddedOnly:!empty($plan['embeddedOnly']));
         if ((int)$item['fileId']!==$plan['primaryId'] || array_keys($files)!==array_keys($plan['destinations'])) throw new \DomainException('recovery_required');
         foreach ($plan['destinations'] as $format=>$part) {
             if ($files[$format]->getId()!==$part['fileId']) throw new \DomainException('recovery_required');

@@ -195,6 +195,86 @@ $read=fn()=>$metadata->extract($folder->get('book.epub'));
 $row=fn()=>$sync->status($uid,$root,'all')['books'][0];
 $process=fn()=>$sync->process($uid,$id);
 $edit=fn($v)=>$items->updateItem($uid,$id,$v,$item()['metadataRevision']);
+if (($argv[1] ?? '') === 'directions') {
+    $evidence=fn()=>json_decode($db->executeQuery('SELECT evidence FROM *PREFIX*library_shelf_sync WHERE user_id=? AND item_id=?',[$uid,$id])->fetchOne() ?: '{}',true);
+    $items->updateItem($uid,$id,['publisher'=>'Historical correction']);
+    $oldSide='<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:publisher>External OPF</dc:publisher></metadata></package>';
+    $legacyDir=$folder->newFolder('Legacy');
+    $archived=$legacyDir->newFile('previous.opf',$oldSide);
+    $scan();
+    $side=$folder->newFile('metadata.opf',$oldSide);
+    $folder->newFile('standalone.opf',$oldSide);
+    $documents=Server::get(\OCA\Library\Service\FileSyncDocuments::class);
+    $prior=$documents->captureManualEpub($uid,$id,['publisher'],$item()['metadataRevision']);
+    $sync->configure($uid,$root,'catalogue','keep');
+    try {
+        $documents->inspect($uid,$id,['publisher'],$prior);
+        throw new RuntimeException('An approval from the previous shelf direction was accepted');
+    } catch (DomainException $error) {
+        check($error->getMessage()==='review_changed','a change of shelf direction invalidates earlier file approvals');
+    }
+    $current=$documents->captureManualEpub($uid,$id,['publisher'],$item()['metadataRevision']);
+    check(array_keys($documents->inspect($uid,$id,['publisher'],$current)['destinations'])===['epub'],'fresh manual comparison targets only the embedded EPUB');
+    $fresh=$folder->newFile('fresh.epub',epub('New book','Embedded press'));
+    $scanned=$scan();
+    check($scanned['errors']===[] && $archived->getContent()===$oldSide,'a pre-existing standalone OPF preserves its bytes and does not obstruct full discovery');
+    $sync->discover($uid,$root); $sync->process($uid,$id);
+    $freshId=(int)$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE f.user_id=? AND f.file_id=?',[$uid,$fresh->getId()])->fetchOne();
+    check($items->findItem($uid,$freshId)['publisher']==='Embedded press' && $item()['publisher']==='Historical correction' && $read()['publisher']==='Original','catalogue-only seeds new books from embedded metadata and preserves previous corrections');
+    check(!(bool)$db->executeQuery("SELECT 1 FROM *PREFIX*library_files WHERE user_id=? AND extension='opf' AND file_id<>?",[$uid,$archived->getId()])->fetchOne(),'external OPFs are excluded from catalogue-only shelf inventory');
+    $items->updateItem($uid,$id,['publisher'=>'Local press']);$sync->process($uid,$id);
+    check($read()['publisher']==='Original','catalogue-only save leaves publication untouched');
+
+    $sync->configure($uid,$root,'export','keep');
+    $sync->discover($uid,$root);$sync->process($uid,$id);
+    check($read()['publisher']==='Original' && isset($evidence()['issues']['publisher']),'activating export preserves historical differences');
+    $e=$evidence();
+    $sync->decide($uid,$root,$id,'publisher','catalogue',$e['issues']['publisher']['token']);
+    $sync->process($uid,$id);
+    check($read()['publisher']==='Local press' && $side->getContent()===$oldSide,'reviewed export updates only the publication');
+    $file->putContent(epub('Start','External press'));$scan();$sync->process($uid,$id);
+    check($item()['publisher']==='Local press' && $read()['publisher']==='External press','destination-only change remains in the book');
+    $items->updateItem($uid,$id,['title'=>'New catalogue title']);$sync->process($uid,$id);
+    check($read()['title']==='New catalogue title' && $read()['publisher']==='External press','ordinary export writes its edited field and preserves an unrelated external change');
+    $items->updateItem($uid,$id,['publisher'=>'New catalogue press']);$sync->process($uid,$id);
+    $conflict=$evidence()['issues']['publisher'] ?? [];
+    check(($conflict['state'] ?? '')==='conflict' && $read()['publisher']==='External press','an outbound edit that would overwrite a diverged field needs a decision');
+    $sync->decide($uid,$root,$id,'publisher','file',$conflict['token']);$sync->process($uid,$id);
+    check($item()['publisher']==='External press','the owner can accept an external value on an export shelf');
+    exit;
+}
+if (($argv[1] ?? '') === 'direction-comics') {
+    $archive=file_get_contents($argv[2] ?? __DIR__.'/../fixtures/comic-archives/Fixture4.cbr');
+    if ($archive===false) throw new RuntimeException('RAR4 fixture required');
+    $tmp=tempnam(sys_get_temp_dir(),'shelf-comic');
+    $zip=new ZipArchive();$zip->open($tmp,ZipArchive::OVERWRITE);
+    $zip->addFromString('page.jpg','test page');
+    $zip->addFromString('ComicInfo.xml','<ComicInfo><Title>Panel</Title><Publisher>First</Publisher></ComicInfo>');
+    $zip->close();
+    $comics=[$folder->newFile('comic.cbz',file_get_contents($tmp)),$folder->newFile('other.cbr',$archive)];
+    unlink($tmp);
+    $sync->configure($uid,$root,'catalogue','keep');$scan();
+    $lookup=fn($node)=>(int)$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE f.user_id=? AND f.file_id=?',[$uid,$node->getId()])->fetchOne();
+    $other=$folder->newFile('metadata.opf','<package><metadata/></package>');
+    $sync->configure($uid,$root,'export','keep');$sync->discover($uid,$root);
+    foreach ($comics as $comic) {
+        $book=$lookup($comic);check($book>0,'comic indexed on embedded shelf');
+        $sync->process($uid,$book);
+        $items->updateItem($uid,$book,['publisher'=>'Comic exporter']);
+        $sync->process($uid,$book);
+        check(($metadata->extract($comic)['publisher'] ?? null)==='Comic exporter','verified embedded publisher in '.$comic->getName());
+    }
+    $sync->configure($uid,$root,'import','keep');
+    $runs=Server::get(\OCA\Library\Service\FileSyncRuns::class);
+    foreach ($comics as $comic) {
+        $book=$lookup($comic);
+        $before=$items->findItem($uid,$book);
+        $after=$items->updateItem($uid,$book,['publisher'=>'Only in catalogue']);
+        check(!$runs->queueEdit($uid,$book,$before,$after) && ManagedShelfEvents::savePolicy($db,$uid,$book)['sync_mode']==='import','an import shelf prevents a fallback comic write');
+    }
+    check($other->getContent()==='<package><metadata/></package>','comic edits preserve adjacent external OPF bytes');
+    exit;
+}
 if (($argv[1] ?? '') === 'review-formatting') {
     $merge = \OCA\Library\Service\ShelfFieldMerge::class;
     check($merge::sameValues('identifiers',['ISBN:9783649612438','ASIN:ABCD'],['ASIN:abcd','ISBN:urn:isbn:978-3-649-61243-8','ISBN:9783649612438']), 'stored and fresh ISBN sets compare by identity');
