@@ -610,7 +610,7 @@ $restarted=$sync->status($uid,$root,'retry',$layoutId-1)['books'][0] ?? [];
 check((int)$restarted['due_at']<=time()+70 && !$restarted['retryExhausted'],'explicit retry starts a fresh retry budget');
 $home->get('Offline')->move($home->getPath().'/Books');
 $sync->process($uid,$layoutId);
-check($items->findItem($uid,$layoutId)['publisher']==='Resumed publishing' && hash('sha256',$home->get('Books/custom-layout.epub')->getContent())===$afterWrite,'returning shelf resumes without recreating the source');
+check($items->findItem($uid,$layoutId)['publisher']==='Later catalogue edit' && $home->get('Books/custom-layout.epub')->getContent()===$known,'returning shelf resumes without recreating the source');
 
 $inner=$home->get('Books')->newFolder('Nested');
 $nestedRoot=$roots->saveRoot($uid,'/Books/Nested')['id'];
