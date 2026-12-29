@@ -222,6 +222,7 @@ final class FileSyncRuns {
         $this->appendApproved($uid,$id,$row['id'],[
             'fields'=>array_merge(array_keys($patch['values']), $patch['classifications'] ? ['classifications'] : []), 'revision'=>$row['receipt']['afterRevision'],
             'name'=>$row['title'], 'providerPatch'=>$patch, 'providerSource'=>$row['file'],
+            'shelfEpoch'=>ManagedShelfEvents::embeddedEpoch($this->db,$uid,(int)$row['id']),
         ]);
         return $id;
     }
@@ -502,6 +503,40 @@ final class FileSyncRuns {
         }));
     }
 
+    /** Recompare a pre-cutover approval in place. A sidecar-only approval never authorizes writing a publication. */
+    private function migratedComparison(string $uid,int $item,array &$data): ?string {
+        if (isset($data['shelfEpoch']) || isset($data['expectedShelfEpoch'])) return null;
+        $policy=ManagedShelfEvents::embeddedPolicy($this->db,$uid,$item);
+        if (!$policy || !str_starts_with($policy['sync_mode'],'books-')) return null;
+        if ($policy['sync_mode']==='books-import') throw new \DomainException('review_changed');
+        $frozen=$data['destinations'] ?? null;
+        $original=$frozen ?? $data['source'] ?? [];
+        if (isset($data['providerSource']) && !$frozen) {
+            $data['shelfEpoch']=$policy['id'].':'.$policy['sync_epoch'];
+            return null; // inspectProvider verifies the frozen source and catalogue revision.
+        }
+        $primary=array_diff_key($original,['opf'=>true]);
+        if (count($primary)!==1) throw new \DomainException('no_writable_edits');
+        $format=array_key_first($primary);
+        if (isset($data['approvedFormats']) && !in_array($format,$data['approvedFormats'],true)) throw new \DomainException('no_writable_edits');
+        $data['shelfEpoch']=$policy['id'].':'.$policy['sync_epoch'];
+        if (isset($data['source'])) $data['source']=array_intersect_key($data['source'],$primary);
+        if (!$frozen) return null; // The normal edit comparison validates the saved Files id, path, size, ETag and catalogue revision.
+        $part=$primary[$format];
+        $review=isset($data['providerPatch']) ? $this->documents->inspectProvider($uid,$item,$data)
+            : $this->documents->inspect($uid,$item,$data['fields'],isset($data['source']) ? $data : null,$data['creditRoles'] ?? null,
+                FileWriteOperation::fromRun($data),refreshParents:!empty($data['refreshParents']),embeddedOnly:true,expectedRevision:$data['revision']);
+        if (($review['status'] ?? '')==='unsupported') { $data=array_replace($data,$review); return 'unsupported'; }
+        $current=$review['destinations'][$format] ?? throw new \DomainException('source_changed');
+        foreach (['fileId','path','etag','hash','size'] as $key) if ($part[$key]!==$current[$key]) throw new \DomainException('source_changed');
+        unset($data['approvedFormats'],$data['comicSidecarOnly']);
+        $data=array_replace($data,$review);
+        $data['embeddedOnly']=true;
+        if (!$review['bytes']) return 'unchanged';
+        $data['destinations'][$format]['comparison']='conflict';
+        return 'conflict'; // A new decision is bound to the embedded-only comparison.
+    }
+
     private function step(string $uid,string $id,?int $onlyItem=null): void {
         $run=$this->run($uid,$id);
         if ($run['paused']) return;
@@ -559,7 +594,11 @@ final class FileSyncRuns {
         }
         $item=(int)$row['item_id'];$data=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
         try {
-            if ($phase==='previewing' || $phase==='manual_compare' || $edit) {
+            $migrated=($edit || $phase==='applying') ? $this->migratedComparison($uid,$item,$data) : null;
+            if ($migrated!==null) {
+                $status=$migrated;
+                $this->db->executeStatement('UPDATE '.self::ROW.' SET backup_bytes=?,stage_bytes=? WHERE run_id=? AND item_id=?',[$data['bytes'],$data['stagingBytes'],$id,$item]);
+            } elseif ($phase==='previewing' || $phase==='manual_compare' || $edit) {
                 if (isset($data['expectedShelfEpoch'])) {
                     $policy=ManagedShelfEvents::savePolicy($this->db,$uid,$item);
                     if (!$policy || $policy['id'].':'.$policy['sync_epoch']!==$data['expectedShelfEpoch'] || !ShelfDirection::publishes($policy['sync_mode'])) {

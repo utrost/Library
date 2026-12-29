@@ -145,3 +145,12 @@ The historical comparison retains the names of unmapped edited fields in the res
 ### Reproducing the mixed-format workload
 
 On a disposable Nextcloud installed with `scripts/dev-lists-instance.sh`, source the instance environment and run `scripts/performance/embedded-sync-workload.sh 50000`. The harness creates a new account and equal numbers of EPUB, PDF, CBZ and CBR files on local storage. It indexes them through Nextcloud and Library, seeds historical protected publisher edits, and runs the normal embedded comparison and approval services. Each worker process exits after at most 500 steps and the next process continues the same run. JSON lines report phase durations, outcomes by format, estimated staging bytes and retained recovery bytes. The final comparison requires every book to match and zero new write receipts. These small fixtures exercise book count and worker checkpoints. File sizes and storage characteristics affect throughput.
+
+
+### Switching an existing shelf to embedded destinations
+
+Run `occ library:opf:migrate-shelf OWNER ROOT` to see the current direction, its replacement and any interrupted write that needs recovery. Pass `--apply` to switch that shelf. Running it again leaves the epoch unchanged. Recovery and restore keep their original receipts. Finish an interrupted write or restore before switching.
+
+An inherited shelf keeps its personal editor and provider permissions. An existing import or two-way shelf retains its managed EPUB and PDF scope. Enabling managed comic writes requires an explicit direction change. Scanning and new file updates on a migrated shelf use the publication itself. A queued single-book edit is checked against its frozen publication and catalogue revision. A previously approved group that included an OPF receives a new embedded comparison in File updates. Review the publication there before applying it. A sidecar-only approval grants no permission to modify a book.
+
+Migration changes the reader and writer policy. To retire files, inventory the shelf separately and use the revision-bound retirement commands.

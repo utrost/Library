@@ -39,7 +39,7 @@ final class ShelfRelink {
         foreach ($this->roots->listEnabledRoots($uid) as $r) {
             if (str_starts_with($path,rtrim($r['path'],'/').'/') && ($dest===null || strlen($r['path'])>strlen($dest['path']))) $dest=$r;
         }
-        if (!$dest || ($dest['syncMode']==='legacy' && !\OCP\Server::get(FilingConventions::class)->effective($uid,(int)$dest['id']))) throw new \DomainException('outside_shelf');
+        if (!$dest || (ShelfDirection::flow($dest['syncMode'])==='legacy' && !\OCP\Server::get(FilingConventions::class)->effective($uid,(int)$dest['id']))) throw new \DomainException('outside_shelf');
         if ($this->db->executeQuery('SELECT 1 FROM *PREFIX*library_root_shares WHERE owner_user_id=? AND root_id IN (?,?) AND revoked_at IS NULL',[$uid,$root,$dest['id']])->fetchOne()) throw new \DomainException('shared_shelf');
         if ($this->db->executeQuery('SELECT 1 FROM *PREFIX*library_share_books WHERE item_id=? LIMIT 1',[$id])->fetchOne()) throw new \DomainException('shared_shelf');
         $candidate=$this->db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE f.user_id=? AND i.user_id=? AND f.file_id=?',[$uid,$uid,$target->getId()])->fetchOne();

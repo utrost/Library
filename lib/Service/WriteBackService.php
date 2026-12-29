@@ -227,6 +227,10 @@ final class WriteBackService {
             if (!$restore && $status === 'preview' && isset($p['subjectPlan']) &&
                 $this->topics->fileParents($uid,$p['subjectPlan']['direct']) !== $p['subjectPlan']['parents']) throw new MetadataConflictException('review_changed');
             $file=$this->writableFile($uid,$p['fileId']);
+            if (!$restore && strtolower(pathinfo($file->getName(),PATHINFO_EXTENSION))==='opf'
+                && ManagedShelfEvents::embeddedEpoch($this->db,$uid,(int)$job['item_id'])!==null) {
+                throw new MetadataConflictException('review_changed');
+            }
             if (!$restore && $status==='preview' && $file->getEtag()!==$p['etag'] && ($p['conversionPath'] ?? null)!==$file->getPath()) throw new MetadataConflictException('source_changed');
             // Nextcloud holds an exclusive mandatory lock for the lifetime of r+.
             // r+ does not truncate, so all checks precede the first changed byte.

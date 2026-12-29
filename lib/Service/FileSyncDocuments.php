@@ -22,10 +22,10 @@ final class FileSyncDocuments {
     private function layout(string $uid,int $id,bool $subjectOnly=false,bool $primaryOnly=false,bool $managed=false,bool $embeddedOnly=false,bool $restore=false): array {
         $item=$this->access->require($uid,$id);
         if (!$restore) {
-            $policy=ManagedShelfEvents::savePolicy($this->db,$uid,$id);
-            if ($policy && ShelfDirection::embedded($policy['sync_mode'])) {
+            $epoch=ManagedShelfEvents::embeddedEpoch($this->db,$uid,$id);
+            if ($epoch!==null) {
                 $embeddedOnly=true;
-                $item['_embeddedShelfEpoch']=$policy['id'].':'.$policy['sync_epoch'];
+                $item['_embeddedShelfEpoch']=$epoch;
             }
         }
         if ($managed) {
@@ -47,13 +47,13 @@ final class FileSyncDocuments {
         }
         if ($format === 'rar' && ($item['publicationType'] ?? '') === 'comic') $format = 'cbr';
         if (!in_array($format,['pdf','epub','cbz','cbr'],true)) throw new \DomainException('unsupported_format');
-        if ($embeddedOnly) {
-            if ($book->getSize()>$this->limit($format)) throw new \LengthException('file_limit');
-            return [$item,[$format=>$book],$book->getName()];
-        }
         if ($primaryOnly) {
             if (!in_array($format, ['epub','pdf'], true) || $book->getSize() > EpubMetadataWriter::MAX_BYTES) throw new \DomainException('unsupported_format');
             return [$item, [$format=>$book], $book->getName()];
+        }
+        if ($embeddedOnly) {
+            if ($book->getSize()>$this->limit($format)) throw new \LengthException('file_limit');
+            return [$item,[$format=>$book],$book->getName()];
         }
         $comicSidecarOnly = $subjectOnly && in_array($format, ['cbz', 'cbr'], true);
         if (!$comicSidecarOnly && $book->getSize()>$this->limit($format)) throw new \LengthException('file_limit');
@@ -322,8 +322,7 @@ final class FileSyncDocuments {
 
     public function execute(string $uid,string $run,int $id,array $row,bool $restore,?array &$destination=null, ?array &$verified=null): void {
         if (!$restore) {
-            $policy=ManagedShelfEvents::savePolicy($this->db,$uid,$id);
-            $epoch=$policy && ShelfDirection::embedded($policy['sync_mode']) ? $policy['id'].':'.$policy['sync_epoch'] : null;
+            $epoch=ManagedShelfEvents::embeddedEpoch($this->db,$uid,$id);
             if (($row['shelfEpoch'] ?? null)!==$epoch) throw new \DomainException('review_changed');
         }
         if (isset($row['destinations']['cbr']) && FileWriteOperation::fromDestination('cbr',$row['destinations']['cbr']) === FileWriteOperation::ConvertToCbz) {

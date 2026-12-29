@@ -15,7 +15,7 @@ function fileOutcome(group) {
   if (!write || ['catalogue','import'].includes(group.mode)) return t('library','Catalogue only')
   const supported = ['export','two-way'].includes(group.mode)
     ? fields.value.some(key => (group.writeFields ?? props.preview.managedFields).includes(key))
-    : fields.value.some(key => props.preview.fields.includes(key))
+    : fields.value.some(key => (group.writeFields ?? props.preview.fields).includes(key))
   if (!supported || !['pdf','epub','cbz','cbr','rar','opf'].includes(group.format) || (group.format === 'opf' && group.mode !== 'two-way')) return t('library','Catalogue only')
   if (!group.writable) return t('library','Read-only or unavailable file')
   return t('library','Eligible file writes pending comparison')
