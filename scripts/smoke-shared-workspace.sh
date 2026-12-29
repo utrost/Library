@@ -92,4 +92,5 @@ docker cp tests/integration/filing-conventions.php "$container:/tmp/conventions.
 docker exec "$container" chmod 0644 /tmp/managed.php /tmp/conventions.php
 docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 "$container" php /tmp/managed.php embedded-modes
 docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 "$container" php /tmp/managed.php directions
+docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 "$container" php /tmp/managed.php automatic-relink
 node node_modules/playwright/cli.js test tests/gui/shelves/managed-sync.spec.ts tests/gui/shelves/filing-conventions.spec.ts
