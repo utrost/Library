@@ -279,6 +279,16 @@ check($preview['phase']==='review' && ($preview['counts']['ready'] ?? 0)===2 && 
 foreach ($preview['rows'] as $candidate) check(count($candidate['destinations'])===1 && $candidate['destinations'][0]['format']!=='opf',
     'each compared book has exactly one embedded destination');
 check($historyFolder->get('manual.pdf')->getContent()===$pdf && $sidecar->getContent()===$meta,'comparison preserves book and OPF bytes');
+$savedFields=$db->executeQuery('SELECT protected_fields_json FROM *PREFIX*library_items WHERE id=?',[$history['pdf']])->fetchOne();
+foreach ([['publisher','publicationType'],['publicationType']] as $fields) {
+    $db->executeStatement('UPDATE *PREFIX*library_items SET protected_fields_json=? WHERE id=?',[json_encode($fields,JSON_THROW_ON_ERROR),$history['pdf']]);
+    $partial=finish($runs->compareEdited($uid,[],[$history['pdf']]));
+    $result=$partial['rows'][0];
+    check($result['unsupportedFields']===['publicationType'] && ($result['status']===(count($fields)===2 ? 'ready':'unsupported')),
+        'an unmapped historical field stays visible independently of other approved fields');
+    if ($result['status']==='unsupported') check($partial['backupBytes']===0 && !$result['destinations'],'an unmapped-only selection stages no book or backup');
+}
+$db->executeStatement('UPDATE *PREFIX*library_items SET protected_fields_json=? WHERE id=?',[$savedFields,$history['pdf']]);
 $staleId=$runs->compareEdited($uid, [], [$history['pdf']]);
 $items->updateItem($uid,$history['pdf'],['publisher'=>'Edited after selection']);
 check((finish($staleId)['counts']['changed'] ?? 0)===1,'an edit after selection requires a new comparison');

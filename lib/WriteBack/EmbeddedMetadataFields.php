@@ -1,0 +1,31 @@
+<?php
+declare(strict_types=1);
+
+namespace OCA\Library\WriteBack;
+
+/** Field selection for an explicitly reviewed write to a single publication. */
+final class EmbeddedMetadataFields {
+    public static function select(string $format,array $requested,array $values,array $bookFields): array {
+        $comic=in_array($format,['cbz','cbr'],true);
+        $supported=match($format) {
+            'epub','pdf'=>$bookFields,
+            'cbz','cbr'=>[...array_keys(ComicInfoWriter::FIELDS),'authors'],
+            default=>[],
+        };
+        $write=[];
+        $local=[];
+        foreach ($requested as $field) {
+            $destination=$field;
+            if ($comic && $field==='printedIssue' && ($values['printedIssue'] ?? [])===($values['seriesNumber'] ?? [])) $destination='seriesNumber';
+            if ($comic && in_array($field,['publication','series'],true) && in_array('publication',$requested,true)
+                && in_array('series',$requested,true) && ($values['publication'] ?? [])!==($values['series'] ?? [])) {
+                $local[]=$field;
+            } elseif (in_array($destination,$supported,true) && array_key_exists($destination,$values)) {
+                $write[$destination]=true;
+            } else {
+                $local[]=$field;
+            }
+        }
+        return [array_keys($write),$local];
+    }
+}
