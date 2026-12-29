@@ -260,7 +260,7 @@ $home=Server::get(IRootFolder::class)->getUserFolder($uid);$folder=$home->newFol
 $file=$folder->newFile('book.epub',epub('Start','Original'));
 $root=$roots->saveRoot($uid,'/Books')['id'];
 // Historical fixtures exercise the sidecar-era reader, writer and upgrade contracts.
-if (in_array($argv[1] ?? '', ['', 'migrate-opf','migrate-interrupted','directions','review-formatting'],true)) {
+if (in_array($argv[1] ?? '', ['', 'migrate-opf','migrate-interrupted','migrate-baselines','migrate-paired-baselines','migrate-conflict','migrate-missing','directions','review-formatting'],true)) {
     $db->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$root]);
 }
 
@@ -272,6 +272,33 @@ $read=fn()=>$metadata->extract($folder->get('book.epub'));
 $row=fn()=>$sync->status($uid,$root,'all')['books'][0];
 $process=fn()=>$sync->process($uid,$id);
 $edit=fn($v)=>$items->updateItem($uid,$id,$v,$item()['metadataRevision']);
+if (in_array($argv[1] ?? '', ['migrate-baselines','migrate-paired-baselines','migrate-conflict','migrate-missing'],true)) {
+    $side=null;
+    if ($argv[1]==='migrate-paired-baselines') {
+        $raw='<package version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Start</dc:title><dc:language>en</dc:language><dc:publisher>Original</dc:publisher></metadata><manifest/><spine/></package>';
+        $side=$folder->newFile('book.opf',$raw);
+    }
+    $sync->configure($uid,$root,'two-way','keep');$sync->discover($uid,$root);$process();
+    $edit(['publisher'=>'Waiting press']);
+    $sync->migrateEmbedded($uid,$root,true);
+    if ($argv[1]==='migrate-conflict') {
+        $file->putContent(epub('Start','External press'));$scan();$process();
+        check(($row()['fields']['publisher']['state'] ?? '')==='conflict' && $read()['publisher']==='External press' && $item()['publisher']==='Waiting press','competing edits to the embedded publisher survive migration for a decision');
+        exit;
+    }
+    if ($argv[1]==='migrate-missing') {
+        $file->delete();$scanner->scan($uid);$process();
+        check($row()['locate'] && $row()['error']==='locate_source','an outstanding pre-upgrade edit needs a source after verified absence');
+        $edit(['publisher'=>'Original']);$process();
+        check($row()['status']==='missing' && !$row()['locate'],'reverting the pre-upgrade edit withdraws the locate prompt');
+        exit;
+    }
+    $process();
+    check($read()['publisher']==='Waiting press' && (!$side || $side->getContent()===$raw),'a pending authorized two-way edit uses its last verified embedded baseline after cutover');
+    $scope=$roots->findRoot($uid,$root)['syncMode'];
+    check($scope==='books-two-way' && !\OCA\Library\Service\ShelfDirection::supports($scope,'cbz') && \OCA\Library\Service\ShelfDirection::supports($scope,'epub'),'managed write permission still covers only its previous publication formats');
+    exit;
+}
 if (($argv[1] ?? '')==='fresh-shelf') {
     $raw='<package><metadata/></package>';
     $side=$folder->newFile('metadata.opf',$raw);

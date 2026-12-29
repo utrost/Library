@@ -79,9 +79,14 @@ final class ManagedShelfSync {
                             } elseif ($apply) {
                                 $this->db->executeStatement('UPDATE *PREFIX*library_roots SET sync_mode=?,sync_layout=?,sync_epoch=sync_epoch+1,sync_cursor=0,sync_plan=NULL WHERE user_id=? AND id=?',[$target,$layout,$uid,$root]);
                                 if ($cutover) {
-                                    // Sidecar baselines and old decisions cannot authorize an embedded write. Keep explicit local overrides.
+                                    // Wrap old observations so readers retire all old choices immediately. Rebind safe fields lazily under the book lock.
+                                    $carry='NULL';
+                                    if (in_array($target,['books-import','books-two-way'],true)) {
+                                        $carry=$this->db->getDatabaseProvider()==='mysql' ? "CONCAT('{\"cutover\":',evidence,'}')"
+                                            : "'{\"cutover\":' || evidence || '}'";
+                                    }
                                     $this->db->executeStatement("UPDATE *PREFIX*library_shelf_sync SET epoch=epoch+1,generation=generation+1,
-                                        pending_since=COALESCE(pending_since,?),status='pending',due_at=0,attempts=0,attention_group='',evidence=NULL,last_ok=0
+                                        pending_since=COALESCE(pending_since,?),status='pending',due_at=0,attempts=0,attention_group='',evidence=$carry,last_ok=0
                                         WHERE user_id=? AND root_id=? AND epoch=?",[time(),$uid,$root,$p['sync_epoch']]);
                                 }
                                 $result['changed']=true;
@@ -371,14 +376,15 @@ final class ManagedShelfSync {
             if (!$locate && ShelfDirection::publishes($policy['sync_mode'])) {
                 $item=ShelfFieldMerge::catalogue($this->items->findItem($uid,(int)$row['item_id']) ?? throw new \OutOfBoundsException());
                 $local=json_decode($row['local_only'] ?: '{}',true);
+                $observed=isset($e['cutover']) ? $this->embeddedObservations($e['cutover'],(int)$row['file_id']) : $e;
                 foreach (ShelfFieldMerge::FIELDS as $field) {
                     $value=ShelfFieldMerge::values($field,$item[$field] ?? null);
                     if (isset($local[$field]) && ShelfFieldMerge::sameValues($field,$local[$field],$value)) continue;
-                    $base=$e['base'][$field] ?? null;
+                    $base=$observed['base'][$field] ?? null;
                     if (!$base && isset($local['firstEdit'][$field])) { $locate=true; break; }
                     if (!$base) continue;
-                    if (!ShelfFieldMerge::sameValues($field,$base['catalogue'],$value) || ($e['decisions'][$field][0] ?? '')==='catalogue'
-                        || isset($e['issues'][$field]) && !in_array($e['issues'][$field]['state'],['initial','conflict'],true)) {
+                    if (!ShelfFieldMerge::sameValues($field,$base['catalogue'],$value) || ($observed['decisions'][$field][0] ?? '')==='catalogue'
+                        || isset($observed['issues'][$field]) && !in_array($observed['issues'][$field]['state'],['initial','conflict'],true)) {
                         $locate=true;
                         break;
                     }
@@ -415,8 +421,25 @@ final class ManagedShelfSync {
         return $node;
     }
 
+    /** Carry only observations attributable to the publication identified by the old Files row. */
+    private function embeddedObservations(array $prior,int $fileId): array {
+        if ((int)($prior['fileId'] ?? 0)!==$fileId || empty($prior['storage'])) return [];
+        $e=array_intersect_key($prior,array_flip(['lastWrite','contentSha256','digestEtag','digestLocalRevision']));
+        foreach ($prior['base'] ?? [] as $field=>$pair) {
+            if (isset($prior['issues'][$field]) || !in_array($pair['state'] ?? '', ['agree','keep','external'],true)) continue;
+            if (empty($prior['embeddedBaseline']) && empty($pair['pairedWith']) && !array_key_exists('embedded',$pair)) continue;
+            $e['base'][$field]=['catalogue'=>$pair['catalogue'],'file'=>$pair['embedded'] ?? $pair['file'],'state'=>$pair['state']];
+        }
+        return $e;
+    }
+
     private function reconcile(string $uid,int $id,array $p,array $row,array &$e,array &$effects): void {
         $node=$this->source($uid,$p,$row);
+        if (isset($e['cutover'])) {
+            $prior=$e['cutover'];
+            $e=($prior['storage'] ?? null)===hash('sha256',$node->getStorage()->getId())
+                ? $this->embeddedObservations($prior,(int)$node->getId()) : [];
+        }
         $root=(int)$p['id'];
         $embeddedOnly=ShelfDirection::embedded($p['sync_mode']);
         $flow=ShelfDirection::flow($p['sync_mode']);
