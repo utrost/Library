@@ -204,6 +204,19 @@ check(queueSavedEdit($epubId, ['title' => 'Latest queued title', 'publisher' => 
 check(array_column(editRun(), 'id') === [$editId] && $source->getContent() === $original, 'pending edits coalesce without writing during save');
 $latestEdit = $changeHistory->page($uid,$epubId)['rows'][0];
 check($latestEdit['changes']['requestedRun'] === $editId, 'edit records its requested sync before the worker runs');
+$older=[];
+for ($n=1;$n<=9;$n++) {
+    $old=$runs->compareEdited($uid,[],[$epubId]);
+    $db->executeStatement('UPDATE *PREFIX*library_file_sync SET created_at=? WHERE id=?',[$n,$old]);
+    $older[]=$old;
+}
+$db->executeStatement('UPDATE *PREFIX*library_file_sync SET created_at=10 WHERE id=?',[$editId]);
+$runs->background(1);
+$ordinary=$runs->detail($uid,$editId,1);
+$oldest=$runs->detail($uid,$older[0],1);
+check(($ordinary['counts']['applied'] ?? 0)===1 && empty($oldest['counts']['seed']) && !empty($oldest['rows']),
+    'a new edit is installed and the oldest bulk comparison advances in the same worker round');
+foreach ($older as $old) $runs->command($uid,$old,'cancel');
 $queued = finish($editId);
 check(($queued['counts']['applied'] ?? 0) === 1 && count($queued['rows'][0]['destinations']) === 1, 'matching catalogue and file baseline applies automatically '.json_encode(array_column($queued['rows'], 'reason')));
 $writes = eventsFor($editId,$epubId,'source_write','applied');
