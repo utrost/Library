@@ -252,6 +252,29 @@ $read=fn()=>$metadata->extract($folder->get('book.epub'));
 $row=fn()=>$sync->status($uid,$root,'all')['books'][0];
 $process=fn()=>$sync->process($uid,$id);
 $edit=fn($v)=>$items->updateItem($uid,$id,$v,$item()['metadataRevision']);
+if (($argv[1] ?? '')==='format-local') {
+    $tmp=tempnam(sys_get_temp_dir(),'shelf-comic');
+    $zip=new ZipArchive();$zip->open($tmp,ZipArchive::OVERWRITE);
+    $zip->addFromString('001.jpg','first page');
+    $zip->addFromString('ComicInfo.xml','<ComicInfo><Title>Panel</Title><Publisher>First</Publisher></ComicInfo>');
+    $zip->close();
+    $comic=$folder->newFile('comic.cbz',file_get_contents($tmp));unlink($tmp);
+    $sync->configure($uid,$root,'export','keep');$scan();$sync->discover($uid,$root);
+    $book=(int)$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id WHERE i.user_id=? AND f.file_id=?',[$uid,$comic->getId()])->fetchOne();
+    $sync->process($uid,$book);
+    $original=$comic->getContent();
+    $count=fn()=>(int)$db->executeQuery('SELECT COUNT(*) FROM *PREFIX*library_writeback_jobs WHERE user_id=? AND item_id=?',[$uid,$book])->fetchOne();
+    $view=fn()=>\OCA\Library\Service\ShelfBookActivity::forBook($db,$uid,$items->findItem($uid,$book),ManagedShelfEvents::savePolicy($db,$uid,$book));
+    $items->updateItem($uid,$book,['subjects'=>['Catalogue subject']]);
+    check($view()['fields']['subjects']==='catalogue_only','an unmapped comic field shows a catalogue-only outcome immediately');
+    $sync->process($uid,$book);
+    check($view()['status']==='synced' && $count()===0 && $comic->getContent()===$original,'unsupported-only edit produces no conflict, backup or file replacement');
+    $items->updateItem($uid,$book,['publisher'=>'Book press','subjects'=>['Revised catalogue subject']]);
+    $sync->process($uid,$book);
+    check($view()['fields']['subjects']==='catalogue_only' && $view()['fields']['publisher']==='matching'
+        && $count()===1 && $metadata->extract($comic)['publisher']==='Book press','mixed comic edits verify supported fields in one write and keep the unmapped fields local');
+    exit;
+}
 if (($argv[1] ?? '')==='retain-recovery') {
     $sync->configure($uid,$root,'export','keep');$sync->discover($uid,$root);$process();
     $edit(['publisher'=>'Verified press']); $process();

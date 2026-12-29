@@ -17,6 +17,7 @@ final class ShelfBookActivity {
         $e=json_decode($row['evidence'] ?: '{}',true);
         $local=json_decode($row['local_only'] ?: '{}',true);
         $book=ShelfFieldMerge::catalogue($item);
+        $writable=\OCA\Library\WriteBack\EmbeddedMetadataFields::supported($format,ShelfFieldMerge::FIELDS);
         $fields=[];
         foreach (ShelfFieldMerge::FIELDS as $field) {
             $value=ShelfFieldMerge::values($field,$book[$field] ?? null);
@@ -25,7 +26,7 @@ final class ShelfBookActivity {
             if (!$value && !$issue && empty($base['file']) && empty($base['catalogue']) && !isset($e['lastWrite']['fields'][$field])) continue;
             $status=match(true) {
                 isset($local[$field]) && ShelfFieldMerge::sameValues($field,$local[$field],$value)=>'catalogue_only',
-                $mode==='catalogue'=>'catalogue_only',
+                $mode==='catalogue' || ($mode==='export' && !in_array($field,$writable,true))=>'catalogue_only',
                 $row['status']==='pending' && (!$base || !ShelfFieldMerge::sameValues($field,$base['catalogue'],$value))=>'pending',
                 ($issue['state'] ?? null)==='mount_read_only'=>'mount',
                 $issue!==null=>ShelfAttention::group(['issues'=>[$field=>$issue]])==='retry' && empty($e['retryExhausted']) ? 'retry' : 'review',
