@@ -124,19 +124,22 @@ final class ItemService {
         try {
             RootLifetimeGuard::lock($this->db, $userId, (int)$file['rootId']);
             $fileResult = $this->db->executeQuery(
-                'SELECT id FROM *PREFIX*library_files WHERE user_id=? AND root_id=? AND id=? AND file_id=?',
+                'SELECT r.sync_mode FROM *PREFIX*library_files f JOIN *PREFIX*library_roots r ON r.id=f.root_id AND r.user_id=f.user_id WHERE f.user_id=? AND f.root_id=? AND f.id=? AND f.file_id=?',
                 [$userId, (int)$file['rootId'], (int)$file['id'], (int)$file['fileId']],
             );
-            $fileExists = $fileResult->fetch() !== false;
+            $mode=$fileResult->fetchOne();
             $fileResult->closeCursor();
-            if (!$fileExists) throw new \OutOfBoundsException('library_file_not_found');
-            $this->ensureScannerItem($userId, $file, $candidate, !empty($metadata['_invalidAuthors']));
+            if ($mode===false) throw new \OutOfBoundsException('library_file_not_found');
+            $embedded=ShelfDirection::embedded((string)$mode);
+            if (!$embedded || !in_array($candidate['metadataSource'],['sidecar-opf','opf'],true)) {
+                $this->ensureScannerItem($userId, $file, $candidate, !empty($metadata['_invalidAuthors']), $embedded);
+            }
             $this->db->commit();
             $this->workQueue?->indexing($userId);
         } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
     }
 
-    private function ensureScannerItem(string $userId, array $file, array $metadataCandidate, bool $invalidAuthors): void {
+    private function ensureScannerItem(string $userId, array $file, array $metadataCandidate, bool $invalidAuthors, bool $embedded): void {
         $existing = $this->scannerItemRow($userId, (int)$file['id']);
         if ($existing !== null) {
             if ($policy = ManagedShelfEvents::policy($this->db,$userId,(int)$existing['id'],true)) {
@@ -144,6 +147,9 @@ final class ItemService {
                 ManagedShelfEvents::changed($this->db,$userId,(int)$existing['id'],$policy);
                 if (ShelfDirection::supports($policy['sync_mode'],$file['extension'] ?? '')) return;
                 if ($policy['filing_rule']) $beforeFiling=$this->findItem($userId,(int)$existing['id']);
+            }
+            if ($embedded && (str_contains((string)$existing['field_sources'],'sidecar-opf') || $existing['metadata_source']==='sidecar-opf')) {
+                $this->preserveSidecarValues($userId,$existing,$metadataCandidate);
             }
             $formatSort = strtolower((string)($file['extension'] ?? ''));
             if ((string)$existing['format_sort'] !== $formatSort) {
@@ -248,13 +254,53 @@ final class ItemService {
         if ($this->changeHistory) $this->changeHistory->record($userId,$itemId,'scan',[],$this->findItem($userId,$itemId));
     }
 
+    /** Retain catalogue-only values across embedded scans until the book contains the same value. */
+    private function preserveSidecarValues(string $uid,array $existing,array &$candidate): void {
+        $sources=ItemMetadata::decodeJsonMap($existing['field_sources']);
+        $old=ItemMetadata::decodeJsonMap($existing['field_values']);
+        $existing=$this->loadScannerLargeColumns($uid,$existing,['description','subjects_json','classifications_json']);
+        foreach (ItemMetadata::PUBLICATION_FIELDS as $field) {
+            if (($sources[$field] ?? null)!=='sidecar-opf') continue;
+            $column=$this->databaseColumnForField($field);
+            $value=in_array($field,['subjects','classifications'],true)
+                ? ItemMetadata::decodeJsonList($existing[$column] ?? null) : $existing[$column] ?? null;
+            if ($value===null || $value==='' || $value===[] || $value===$candidate[$field]) continue;
+            $candidate[$field]=$value;
+            $candidate['fieldSources'][$field]='sidecar-opf';
+            $keys=[$field,$field.'Original'];
+            if ($field==='creators') {
+                $candidate['authors']=AuthorNames::read($existing['authors_json'],$existing['creators']);
+                array_push($keys,'authors','authorsSource','authorSortNames');
+            }
+            foreach ($keys as $key) {
+                if (array_key_exists($key,$old)) $candidate['fieldValues'][$key]=$old[$key];
+                else unset($candidate['fieldValues'][$key]);
+            }
+        }
+        foreach (self::ISSUE_FIELDS as $field=>$column) {
+            $source=$sources[$field] ?? $existing['metadata_source'];
+            if ($source==='sidecar-opf' && !empty($existing[$column]) && $existing[$column]!==$candidate[$field]) {
+                $candidate[$field]=$existing[$column];
+                $candidate['fieldSources'][$field]='sidecar-opf';
+            }
+        }
+        $known=[];
+        foreach ($candidate['identifiers'] as $identifier) $known[$identifier['scheme']][$identifier['normalizedValue']]=true;
+        foreach ($this->identifiers->itemIdentifiers((int)$existing['id']) as $identifier) {
+            if ($identifier['source']==='sidecar-opf' && !isset($known[$identifier['scheme']][$identifier['normalizedValue']])) {
+                $candidate['identifiers'][]=$identifier;
+                $candidate['fieldSources']['identifiers']='sidecar-opf';
+            }
+        }
+    }
+
     /** Lock canonical metadata while respecting a concurrent user correction; never load cover blobs. */
     private function scannerItemRow(string $uid, int $libraryFileId): ?array {
         if ($this->db->getDatabaseProvider() === 'sqlite') {
             $this->db->executeStatement('UPDATE *PREFIX*library_items SET id=id WHERE user_id=? AND library_file_id=?', [$uid,$libraryFileId]);
         }
         $qb=$this->db->getQueryBuilder();
-        $qb->select('id','user_edited','protected_fields_json','scanner_index_hash','format_sort','creators','authors_json','field_values','publication_type','title','subtitle','publication','series_name','series_number','genre','publication_date','printed_issue','cover_date_end','cover_date_label','language','publisher')
+        $qb->select('id','user_edited','protected_fields_json','scanner_index_hash','field_sources','metadata_source','format_sort','creators','authors_json','field_values','publication_type','title','subtitle','publication','series_name','series_number','genre','publication_date','printed_issue','cover_date_end','cover_date_label','language','publisher')
             ->addSelect($qb->createFunction("CASE WHEN (cover_override_url IS NOT NULL AND cover_override_url <> '') OR (cover_override_data IS NOT NULL AND cover_override_data <> '') THEN 1 ELSE 0 END AS has_cover_override"))
             ->from('library_items')->where($qb->expr()->eq('user_id',$qb->createNamedParameter($uid)))
             ->andWhere($qb->expr()->eq('library_file_id',$qb->createNamedParameter($libraryFileId)));
