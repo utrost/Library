@@ -99,14 +99,18 @@ final class FileSyncDocuments {
         return max(0,(int)$this->config->getAppValue('library','file_sync_backup_bytes','17179869184'));
     }
 
-    private function space(string $temp,int $size,bool $retain): void {
-        $floor=max(0,(int)$this->config->getAppValue('library','file_sync_min_free_bytes','1073741824'));
-        $data=$this->config->getSystemValueString('datadirectory');
-        $available=disk_free_space(dirname($temp));
-        $backupSpace=$retain ? disk_free_space($data) : 0;
-        $need=2*$size+self::PDF_GROWTH;
-        if ($available===false || $available<$need+$floor || ($retain && ($backupSpace===false || $backupSpace<$need+$floor))) throw new \LengthException('insufficient_space');
-        if ($retain && stat($data)['dev']===stat(dirname($temp))['dev'] && $available<2*$need+$floor) throw new \LengthException('insufficient_space');
+    public function capacityAvailable(string $uid,array $wait,array &$observations): bool {
+        if ($wait['reason']==='backup_budget') {
+            $observations['owners'][$uid]??=$this->writer->remainingSyncBudget($uid,$this->budget());
+            return $observations['owners'][$uid]>=$wait['bytes'];
+        }
+        $staging=\OCP\Server::get(SyncStaging::class);
+        if (!isset($observations['volumes'])) {
+            $probe=$this->temps->getTemporaryFile('.space');
+            try { $observations['volumes']=$staging->volumes($probe); }
+            finally { if (is_file($probe)) unlink($probe); }
+        }
+        return $staging->fits($observations['volumes'],$wait['bytes'],$wait['retain']);
     }
 
     public function captureEdit(string $uid, int $id, array $before, array $after, ?string $onlyField=null): ?array {
@@ -269,7 +273,9 @@ final class FileSyncDocuments {
         try {
             $size=$file->getSize();$limit=$this->limit($format);
             if ($size<0 || $size>$limit) throw new \LengthException('file_limit');
-            $this->space($source,$size,$receipt!==null);
+            // Explicit CBR conversion may expand a compressed archive up to its output limit.
+            $footprint=$operation===FileWriteOperation::ConvertToCbz ? $limit : $size;
+            $release=\OCP\Server::get(SyncStaging::class)->reserve($source,$footprint,$receipt!==null);
             $etag=$file->getEtag(); $stream=$file->fopen('rb'); $out=fopen($source,'wb');
             if (!is_resource($stream) || !is_resource($out)) throw new \DomainException('source_unavailable');
             try { if (stream_copy_to_stream($stream,$out,$limit+1)!==$size) throw new \DomainException('source_changed'); }
@@ -307,7 +313,7 @@ final class FileSyncDocuments {
                     'confirmUntil'=>time()+604800],$source,$target,$this->budget());
             }
             return $part;
-        } finally { if (isset($xml) && is_file($xml)) unlink($xml); if ($target!==$source && is_file($target)) unlink($target); if (is_file($source)) unlink($source); }
+        } finally { if (isset($xml) && is_file($xml)) unlink($xml); if ($target!==$source && is_file($target)) unlink($target); if (is_file($source)) unlink($source); if (isset($release)) $release(); }
     }
 
     private function receipt(string $run,int $id,string $format): string {

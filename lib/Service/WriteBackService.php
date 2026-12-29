@@ -101,6 +101,7 @@ final class WriteBackService {
             if (!($format==='epub' || ($intent !== null && $format==='pdf')) || $file->getSize()>EpubMetadataWriter::MAX_BYTES) throw new \DomainException('unsupported_epub');
             $etag=$file->getEtag();
             if ($intent !== null && $etag!==$intent['etag']) throw new MetadataConflictException('source_changed');
+            $release=\OCP\Server::get(SyncStaging::class)->reserve($original,(int)$file->getSize(),true);
             $source=$file->fopen('rb');$target=fopen($original,'wb');
             try { $this->copy($source,$target); } finally { if (is_resource($source)) fclose($source);fclose($target); }
             $patch=$intent['patch'] ?? null;
@@ -136,7 +137,7 @@ final class WriteBackService {
                 }
                 throw $e;
             }
-        } finally { @unlink($original);@unlink($candidate);$this->locks->releaseLock($lock,ILockingProvider::LOCK_EXCLUSIVE); }
+        } finally { @unlink($original);@unlink($candidate);if (isset($release)) $release();$this->locks->releaseLock($lock,ILockingProvider::LOCK_EXCLUSIVE); }
     }
     private function publicJob(array $job): array {
         $p = $job['data'];
@@ -295,6 +296,11 @@ final class WriteBackService {
         return $job;
     }
 
+    public function remainingSyncBudget(string $uid,int $budget): int {
+        $used=(int)$this->rows('SELECT SUM(COALESCE(retained_bytes,268435456)) AS n FROM *PREFIX*library_writeback_jobs WHERE user_id=?',[$uid])[0]['n'];
+        return max(0,$budget-$used);
+    }
+
     /** Serialize staging and budget decisions with all other writes for this owner. */
     public function retainSync(string $uid,int $item,string $id,array $payload,string $original,string $candidate,int $budget): void {
         $lock='library-writeback:'.substr(hash('sha256',$uid),0,46);
@@ -302,8 +308,7 @@ final class WriteBackService {
         try {
             if ($this->syncReceipt($uid,$id)) return;
             $bytes=filesize($original)+filesize($candidate);
-            $used=(int)$this->rows('SELECT SUM(COALESCE(retained_bytes,268435456)) AS n FROM *PREFIX*library_writeback_jobs WHERE user_id=?',[$uid])[0]['n'];
-            if ($bytes+$used>$budget) throw new \LengthException('backup_budget');
+            if ($bytes>$this->remainingSyncBudget($uid,$budget)) throw new \OCA\Library\Exception\SyncCapacityException('backup_budget',$bytes,true);
             foreach (['original','candidate'] as $kind) {
                 try { $this->folder($uid)->getFile($id.'-'.$kind.'.epub')->delete(); } catch (NotFoundException) {}
             }

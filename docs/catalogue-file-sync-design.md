@@ -84,6 +84,9 @@ On an explicitly embedded-only shelf, add `--freeze-verified` to obtain a cleanu
 
 ## Repairing embedded writes
 
+When a file-update run exhausts its backup allowance or free staging space, queue recovery checks the outstanding byte requirement on its next sweep. The file stays in its current state while capacity is unavailable. Use Pause during that wait to require a manual resume. Pauses saved by earlier versions also require a manual resume.
+
+
 Show the failing book, field, reason and last verified step. Storage permissions and exhausted backup capacity are shared operational problems. Restore access or release eligible expired backups, recheck capacity and resume with bounded staging. Retain recovery originals still needed by unfinished writes. For an unsupported metadata structure, identify the representation and retain the original while fixing the writer against a reproducible fixture. For a signed or protected publication, preserve the original and request a writable edition or an explicit catalogue-only exception. For an undiagnosed writing error, inspect the worker diagnostic and the stored revision before retrying. A failure stays outstanding until verified or explicitly accepted.
 
 ## Scans, scheduling and recovery at scale

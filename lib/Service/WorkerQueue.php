@@ -53,7 +53,7 @@ final class WorkerQueue {
     }
 
     public function recover(): int {
-        $count = 0;
+        $count = \OCP\Server::get(FileSyncRuns::class)->recoverCapacity();
         if (($this->cleanup->orphanRepairPending() || $this->cleanup->legacyAuthorBackfillPending())
             && !$this->jobs->has(LegacyIndexRepairJob::class, null)) {
             $this->jobs->add(LegacyIndexRepairJob::class);
