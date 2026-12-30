@@ -1,6 +1,6 @@
 # Open Library alternative edition browsing
 
-Installed in developer alpha.6, tracked in [#183](https://github.com/utrost/Library/issues/183) and [#220](https://github.com/utrost/Library/issues/220). Broader provider and release acceptance remain open; see [delivery evidence](curation-alpha6-verification.md#signed-package-delivery).
+Installed in developer alpha.6, tracked in [#183](https://github.com/utrost/Library/issues/183) and [#220](https://github.com/utrost/Library/issues/220). Broader provider and release acceptance remain open; see [delivery evidence](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/curation-alpha6-verification.md#signed-package-delivery).
 
 ## Interaction
 
@@ -26,6 +26,6 @@ Endpoint reference: [Open Library Works/editions API](https://openlibrary.org/de
 
 The 2026-11-08 source-install slice passed six dedicated Playwright journeys: single and batch browsing in desktop Chromium, Firefox and mobile Chromium. They cover forward/backward and empty pages, persistent batch pages, approval invalidation, explicit field choice, Save/Discard and conditional Undo. Real server receipts are seeded with deterministic provider data; no public provider request is made. The keyboard-focus regression found by these journeys is fixed: results receive focus after the requested page arrives, without taking focus from another control the user selected.
 
-Component and PHP checks cover source order, ISBN mismatch labels, stale responses, work membership, offset bounds, malformed provider results and private account isolation. See [the verification record](curation-alpha6-verification.md) for exact scope. The broader provider editor/batch journeys also pass against seeded fixtures.
+Component and PHP checks cover source order, ISBN mismatch labels, stale responses, work membership, offset bounds, malformed provider results and private account isolation. See [the verification record](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/curation-alpha6-verification.md) for exact scope. The broader provider editor/batch journeys also pass against seeded fixtures.
 
 Live-provider behavior, current provider policy/retention acceptance and the companion-editor matrix remain open. No full CI, signed-package release gate or developer deployment is claimed by this source checkpoint.

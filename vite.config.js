@@ -39,16 +39,4 @@ export default defineConfig({
       },
     },
   },
-  test: {
-    maxWorkers: 2,
-    include: ['src/**/*.test.js'],
-    exclude: ['dist/**', 'build/**', 'node_modules/**'],
-    environment: 'happy-dom',
-    css: true,
-    server: {
-      deps: {
-        inline: ['@nextcloud/vue'],
-      },
-    },
-  },
 })

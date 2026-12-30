@@ -6,7 +6,7 @@ Shelves own their metadata policy and automatic scan frequency. Upgrading preser
 
 ## 0.6.6
 
-Scanned PDFs can be made searchable with the [local PDF OCR command](cli/pdf-ocr/README.md), optionally proofread in parallel. Library retires the FineReader, server and reader OCR workflows and keeps previously retained file backups.
+Library retires the FineReader, server and reader OCR workflows and keeps previously retained file backups.
 
 ## 0.6.5 — stable release
 
@@ -268,7 +268,6 @@ Browse curated subject hierarchies, select multiple subjects in the catalogue, a
 ## 0.6.0-rc.5
 
 - Open Statistics from Home to see book counts, catalogue composition, monthly additions and fiction genres. Follow a chart category to browse its books.
-
 
 
 ## 0.6.0-rc.4
@@ -677,7 +676,6 @@ Browse curated subject hierarchies, select multiple subjects in the catalogue, a
 - Reduce catalogue controls, emphasize book identity and adapt preview width to book count.
 - Share Author/Series book toolbars and cards; add server-side Series title search and sorting.
 - Flatten narrow settings forms and distinguish Publication from Series suggestions.
-
 
 
 ## 0.3.0-alpha.32 — UI consistency

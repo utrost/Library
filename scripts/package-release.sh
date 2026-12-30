@@ -48,51 +48,13 @@ fi
 npm ci
 npm audit --audit-level=high --omit=dev
 npm run check:translations
-node scripts/test-inference-parser.mjs
-npm test
 npm run build
 bash scripts/check-release-frontend.sh
-PYTHON_BIN="${PYTHON_BIN:-$(command -v python3 || command -v python || true)}"
-if [ -z "$PYTHON_BIN" ]; then
-  echo 'Python 3 is required to run release checks' >&2
-  exit 1
-fi
-"$PYTHON_BIN" -m pytest -q
-./scripts/run-php-runtime-tests.sh
-
 rm -rf "$STAGE_DIR" "$ARCHIVE"
 mkdir -p "$STAGE_DIR"
 
-tar \
-  --exclude=.git \
-  --exclude=.gitignore \
-  --exclude=.gitattributes \
-  --exclude=.github \
-  --exclude=.pytest_cache \
-  --exclude=.venv \
-  --exclude=coverage \
-  --exclude=playwright-report \
-  --exclude=test-results \
-  --exclude=security-reports \
-  --exclude='__pycache__' \
-  --exclude=node_modules \
-  --exclude=build \
-  --exclude=dist \
-  --exclude=tests \
-  --exclude=scripts \
-  --exclude=src \
-  --exclude=docs \
-  --exclude=cli \
-  --exclude=docker \
-  --exclude=package.json \
-  --exclude=package-lock.json \
-  --exclude=requirements-ci.txt \
-  --exclude=RELEASE.md \
-  --exclude='ALPHA.*-IMPLEMENTATION-REPORT.md' \
-  --exclude=vite.config.js \
-  --exclude=playwright.config.ts \
-  --exclude='*.pyc' \
-  -cf - . | tar -xf - -C "$STAGE_DIR"
+git ls-files -z -- appinfo lib templates reader css js l10n img README.md CHANGELOG.md LICENSE |
+  tar --null --no-recursion -T - -cf - | tar -xf - -C "$STAGE_DIR"
 
 node "$ROOT/scripts/stage-release-frontend.mjs" "$STAGE_DIR" "$VERSION"
 

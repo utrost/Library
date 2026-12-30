@@ -82,7 +82,7 @@ For eligible writable storage, the writer stages a candidate, retains the origin
 
 **Filing.** A shelf’s filing rule and generation determine which convention applies. An assigned convention can trigger background filing when an edit changes a tag used in the path. Assignment alone leaves existing books in place. The owner can separately start a rollout. For a reviewed move, the owner previews a destination and the selected items. The worker identifies companions and collisions, then waits for review. An approved row reserves source and destination paths by account. The transfer records progress, verifies the destination, relinks the existing Library file row, and performs eligible source cleanup. Cross-mount copies can receive new Nextcloud node IDs while preserving the catalogue item. A failed cleanup remains distinguishable from a failed copy. Retry uses the saved checkpoints. [Filing jobs](../lib/Service/FilingJobs.php) · [Transfer and relinking](../lib/Service/FilingTransfer.php)
 
-Searchable PDFs can be created with the [local OCR command](pdf-ocr-workflow.md). Library reads the resulting PDF through Files.
+Library reads a searchable PDF through Files after its text layer has been added externally.
 
 ## 6. Share and read
 

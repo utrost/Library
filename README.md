@@ -18,7 +18,6 @@ The stable App Store release is **0.6.5**. Build catalogue searches with nested 
 
 Library includes built-in EPUB, PDF and comic readers. Choose **Open** on an owned EPUB or **Read in Library** on a shared EPUB, then **Reading appearance** to adjust type, spacing or theme. Reopen the book with the same account to continue at your saved passage. Personal settings include OPDS access for external readers and optional KOReader progress sync. [Reader guide](docs/reader-compatibility.md) · [Tested reading apps](docs/reader-device-compatibility.md)
 
-See the [implementation and acceptance ledger](docs/0.4-implementation-status.md), [feature limits and recovery contract](docs/curation-alpha6.md), and [human test handbook](docs/human-test-handbook.md). Release screenshots describe their tagged package; development screenshots use disposable data.
 
 ## What it does
 
@@ -51,7 +50,7 @@ The app has safe user-facing diagnostics for scan and metadata problems. Server 
 
 ![Per-file filename metadata extraction worklist](docs/images/appstore-inference-worklist.png)
 
-Screenshots were captured on an isolated Nextcloud 34 instance, using the [English Gutenberg examples](docs/gutenberg-example-books.md) and a synthetic filename-extraction example. [Capture details and reproduction](docs/images/first-library/README.md).
+The screenshots use public-domain books and example metadata.
 
 ## Your first library
 
@@ -82,20 +81,18 @@ sudo -u www-data php /var/www/html/occ app:enable library
 
 The archive must contain one top-level `library/` directory. Adjust paths and the web-server user for your installation; containers can use `docker exec`. Nextcloud background jobs must run for queued scans; Cron is recommended for scheduled scans.
 
-## Try it
+## Building from source
 
-From a source checkout with Node 24/npm 11:
+This repository contains the Nextcloud app, its source, app documentation and build tools. Keep standalone utilities, personal data, tests and test reports outside the repository.
 
-```bash
+With Node 24 and npm 11, run:
+
+```sh
 npm ci
-scripts/package-release.sh
+npm run build
 ```
 
-Install `dist/library-<version>.tar.gz` with the archive commands above. Verify a packaged candidate with its adjacent `.sha256` artifact; detailed release evidence stays in the excluded `RELEASE.md`.
-
-Checks: `npm run check` and `npm run smoke:release-package`. For GUI workflows, install the pinned browsers with `npx playwright install chromium firefox`, then run `npm run test:gui` against a configured disposable instance. [Browser setup and coverage](docs/playwright-journeys.md). For workstation checks, packaging and test deployment, use the [local CI/CD workflow](docs/local-ci-cd.md).
-
-`bin/nextcloud-background-worker.sh` runs the general Nextcloud background worker for a bounded development pass.
+See the [release process](RELEASE.md) for signing and packaging.
 
 ## What's next
 
@@ -108,10 +105,10 @@ Open an owned publication’s **Book details → Edition formats**. Search by ti
 ## More documentation
 
 - [Your first library](docs/first-library.md) — configure a folder, scan Gutenberg books and browse your first catalogue.
-- [User and admin guide](docs/user-guide.md), [FAQ and troubleshooting](docs/faq.md), [Playwright journey coverage](docs/playwright-journeys.md), [Human test handbook](docs/human-test-handbook.md), [Public alpha test checklist](docs/alpha-test-checklist.md)
-- [Current state and risk register](docs/current-state-and-risk-register.md), [Active roadmap](docs/roadmap.md), [Post-v0.1 roadmap](docs/post-v0.1-roadmap.md), [Personal top features scope](docs/personal-top-features.md)
+- [User and admin guide](docs/user-guide.md), [FAQ and troubleshooting](docs/faq.md)
+- [Active roadmap](docs/roadmap.md), [Post-v0.1 roadmap](docs/post-v0.1-roadmap.md)
 - [Product concept](docs/product-concept.md), [UX concept](docs/ux-concept.md), [Usefulness and UX feature list](docs/usefulness-and-ux-feature-list.md)
 - [Reusable Nextcloud UI starter](docs/nextcloud-ui-starter.md) and [app architecture guidelines](docs/nextcloud-app-guidelines.md) — lessons for new apps.
-- [Release process](RELEASE.md), [Changelog](CHANGELOG.md), [App Store listing](docs/app-store-listing.md), [App Store readiness roadmap](docs/app-store-readiness.md)
+- [Release process](RELEASE.md), [Changelog](CHANGELOG.md), [App Store listing](docs/app-store-listing.md)
 - [Database schema reference](docs/database-schema.md), [Metadata storage and Nextcloud integration](docs/metadata-storage.md), [Human architecture review notes](docs/architecture-review.md)
 - [Full ER diagram and model](docs/library-data-model.md), [Field and index dictionary](docs/library-data-dictionary.md), [Process specification](docs/library-processes.md), [Relationship lifecycles](docs/relationship-lifecycles.md)

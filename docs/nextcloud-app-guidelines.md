@@ -257,34 +257,6 @@ Recommended pattern:
 
 Library's corrected-metadata import applies only to matched existing catalogue rows after preview. It is not a blind restore mechanism.
 
-## 14. Testing layers that paid off
-
-Library's strongest habit is not one test type; it is stacked evidence.
-
-Reusable test layers:
-
-- Python contract tests for docs/schema/routes/package invariants.
-- Plain PHP runtime tests for services/controllers without a full browser.
-- Vitest tests for Vue and standalone browser JS.
-- Vite production build.
-- Translation inventory/generation checks.
-- Markdown link checks.
-- Release package audit.
-- Exact-package install/enable/upgrade smoke in a disposable Nextcloud.
-- HTTP route/API smoke with temporary app passwords.
-- Browser/Playwright smoke for real rendered UI and console errors.
-- Fresh-install mixed fixture rehearsal for migration and first-scan evidence.
-
-A good minimum gate for a new app is:
-
-```bash
-npm run check
-npm run package:release
-npm run smoke:release-package
-```
-
-Adapt the commands, but keep the principle: source tests are not enough; smoke the packaged app.
-
 ## 15. Release and App Store readiness
 
 For alpha/private testing:

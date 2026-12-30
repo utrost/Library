@@ -1,7 +1,7 @@
 # Library Product Concept
 
-Status: concept baseline  
-Audience: contributors, reviewers and early testers  
+Status: concept baseline
+Audience: contributors, reviewers and early testers
 Scope: durable product direction, not an implementation promise
 
 ## One-sentence concept
@@ -138,7 +138,7 @@ Install app
 
 ## Personal-library priorities
 
-the maintainer's current personal top features are scoped in [Personal top features](personal-top-features.md). They refine the product thesis toward daily use: fully trusted multi-root browsing, personal starring/bookmarking, last opened activity, description search, custom reading/workflow status, and richer subjects/classifications.
+the maintainer's current personal top features are scoped in [Personal top features](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/personal-top-features.md). They refine the product thesis toward daily use: fully trusted multi-root browsing, personal starring/bookmarking, last opened activity, description search, custom reading/workflow status, and richer subjects/classifications.
 
 Feedback captured there: use Nextcloud tags for lightweight cross-app labels, but make stars, Library-owned reading activity, workflow status, and structured subjects/classifications canonical Library-native fields when they need first-class filters, export/import or external metadata-tool handoff. Personal starring, last-opened activity, and Library-native description search are now implemented as Library-native catalogue state.
 

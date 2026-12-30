@@ -46,7 +46,7 @@ The fixed HTTPS endpoint is `https://lx2.loc.gov/sru/lcdb`, using `marcxml`, `ba
 
 LoC uses the shared bounded SRU/MARC parser and field set described above. Its identity is the normalized, non-cancelled LCCN from MARC `010$a`. Library checks for the DLC agency in `003`, or in `040$a` or `040$c` for Folio records that omit `003`. Exact-record retrieval uses `bath.lccn` and source links use `https://lccn.loc.gov/{lccn}`. LCCN remains source evidence. Author query words are combined with AND so both given-name-first and surname-first input work without guessing a surname. Queries retain a twelve-word bound. Textual MARC `author` roles are recognized alongside `aut`.
 
-DNB and LoC have independent settings, caches, pacing slots, attribution and portable preferences. Live ISBN, title and author, and uncached LCCN lookups passed on the updated adapter. The [LoC verification history](loc-lookup-verification.md) records the earlier fixture and transport checks.
+DNB and LoC have independent settings, caches, pacing slots, attribution and portable preferences. Live ISBN, title and author, and uncached LCCN lookups passed on the updated adapter. The [LoC verification history](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/loc-lookup-verification.md) records the earlier fixture and transport checks.
 
 ## Comic Vine lookup for owned comics
 

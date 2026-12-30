@@ -4,7 +4,7 @@ Library’s first reader milestone is **Read in Library** for reflowable EPUBs. 
 
 The [delivery tracker](https://github.com/utrost/Library/issues/307) owns this roadmap. The EPUB work belongs to the existing 0.5 milestone. The later stages describe the full-featured reader in delivery order; their release numbers depend on the acceptance results.
 
-The development build now serves owned and shared reflowable EPUBs and saves the reader’s private place. An Android browser resumed both EPUB fixtures from desktop. The release evidence includes application versions, scope, source checksums, accessibility and performance on a 250,000-book catalogue. [Integrated reading journey](reader-accessibility.md#integrated-reading-journey) · [Performance measurements](reader-performance.md)
+The development build now serves owned and shared reflowable EPUBs and saves the reader’s private place. An Android browser resumed both EPUB fixtures from desktop. The release evidence includes application versions, scope, source checksums, accessibility and performance on a 250,000-book catalogue. [Integrated reading journey](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/reader-accessibility.md#integrated-reading-journey) · [Performance measurements](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/reader-performance.md)
 
 ## Delivery sequence
 

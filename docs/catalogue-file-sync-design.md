@@ -164,16 +164,7 @@ For completed comparisons, File updates reports the size of the sources compared
 
 A verified embedded write advances an existing scanner fingerprint in the write checkpoint only when its input fingerprint, root, storage and extractor revision match. The Files notification and journal generation are preserved. Replayed notifications use the scanner's normal unchanged-file path. Changed inputs, missing checkpoints and independent writes fall back to normal scanning.
 
-### Reproducing the mixed-format workload
-
-On a disposable Nextcloud installed with `scripts/dev-lists-instance.sh`, source the instance environment and run `scripts/performance/embedded-sync-workload.sh 50000`. The harness creates a new account and equal numbers of EPUB, PDF, CBZ and CBR files on local storage. It indexes them through Nextcloud and Library, seeds historical protected publisher edits, and runs the normal embedded comparison and approval services. Each worker process exits after at most 500 steps and the next process continues the same run. JSON lines report phase durations, outcomes by format, estimated staging bytes and retained recovery bytes. The final comparison requires every book to match and zero new write receipts. These small fixtures exercise book count and worker checkpoints. File sizes and storage characteristics affect throughput.
-
-
-The workload also creates an ordinary catalogue edit and discovers another file in an isolated account while the historical run is active. It reports save-to-verification and folder-scan latency. Each worker checkpoint reports elapsed processing time and completed books by format. After installation, the harness hashes every stored publication and verifies its embedded publisher, reusing a metadata read only for byte-identical publications of the same format. The unchanged repeat checks the file hash, size, Files ETag and modification time against the installation manifest.
-
-**Comparison source bytes** counts the publication bytes staged to read the selected fields. **Installation source bytes** counts the original publication bytes staged again for approved replacements. **Installed bytes** counts the verified replacement publications. The staging reservation includes additional headroom. The recovery totals include retained originals and any write candidates still required for recovery. In-place CBR updates retain the candidate as well as the original. These measurements do not measure client uploads or physical block-device traffic. The benchmark report should identify the worker count, host, storage, database and fixture size beside measured throughput. Record browser navigation timings separately alongside the [browser benchmark program](https://github.com/utrost/Library/issues/936).
-
-The [disposable rehearsal report](embedded-sync-rehearsal.md) records fixture sizes, storage, measured latency and verified outcomes.
+**Comparison source bytes** counts the publication bytes staged to read the selected fields. **Installation source bytes** counts the original publication bytes staged again for approved replacements. **Installed bytes** counts the verified replacement publications. The staging reservation includes additional headroom. The recovery totals include retained originals and any write candidates still required for recovery. In-place CBR updates retain the candidate as well as the original. These measurements do not measure client uploads or physical block-device traffic.
 
 ### Switching an existing shelf to embedded destinations
 

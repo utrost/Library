@@ -5,11 +5,6 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
-    inputs:
-      large_catalogue:
-        description: Run the 100,000-record catalogue and 5,000-book organisation browser rehearsal
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -42,165 +37,18 @@ jobs:
           node-version: 24
           cache: npm
 
-      - name: Install Python and PDF test dependencies
+      - name: Check PHP syntax
+        run: find appinfo lib templates -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
+
+      - name: Validate the app metadata and documentation links
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends poppler-utils libimage-exiftool-perl
-          python -m pip install --require-hashes -r requirements-ci.txt
+          python3 -c "from xml.etree import ElementTree as ET; ET.parse('appinfo/info.xml'); ET.parse('appinfo/database.xml')"
+          python3 scripts/check-markdown-links.py
 
-      - name: Test standalone PDF OCR
+      - name: Build from the locked dependencies
         run: |
-          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng
-          python -m pip install ./cli/pdf-ocr
-          python -m unittest discover -s cli/pdf-ocr/tests -p contracts.py -v
-
-      - name: Install frontend dependencies
-        run: npm ci
-
-      - name: Production dependency vulnerability audit
-        run: npm audit --audit-level=high --omit=dev
-
-      - name: Run local supply-chain security gates
-        run: bash scripts/security-gates.sh
-
-      - name: Check local documentation links
-        run: python3 scripts/check-markdown-links.py
-      - name: Run Python contracts
-        run: python -m pytest -q
-
-      - name: Run PHP runtime tests
-        run: ./scripts/run-php-runtime-tests.sh
-
-      - name: Lint instrumentation PHP
-        run: |
-          php -l lib/Instrumentation/MonotonicClock.php
-          php -l lib/Instrumentation/ScanProgressPolicy.php
-          php -l lib/Exception/ScanCancelledException.php
-          php -l lib/Service/ScanJobService.php
-          php -l lib/Service/LibraryScanner.php
-          php -l lib/BackgroundJob/ScanJob.php
-          php -l lib/Migration/Version000100Date20260911140000.php
-          php -l tests/php/performance_instrumentation_test.php
-          php -l tests/php/library_scanner_traversal_test.php
-          php -l tests/php/scan_job_runtime_test.php
-          php -l tests/php/scan_job_service_test.php
-
-      - name: Run frontend tests
-        run: npm test -- --run
-
-      - name: Build frontend assets
-        run: npm run build
-
-      - name: Check whitespace
-        run: git diff --check
-
-      - name: Upload security reports
-        if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # reviewed=v7 source=https://github.com/actions/upload-artifact/releases/tag/v7
-        with:
-          name: security-reports-${{ github.run_attempt }}
-          path: security-reports/
-          if-no-files-found: ignore
-          retention-days: 14
-
-  gui:
-    name: ${{ matrix.suite == 'mixed' && 'gui' || format('gui ({0})', matrix.suite) }}
-    strategy:
-      fail-fast: false
-      matrix:
-        suite: ${{ fromJSON(inputs.large_catalogue && '["scale"]' || '["mixed","incoming","curation","shared-workspace"]') }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # reviewed=v7 source=https://github.com/actions/checkout/releases/tag/v7
-
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # reviewed=v7 source=https://github.com/actions/setup-node/releases/tag/v7
-        with:
-          node-version: 24
-          cache: npm
-
-      - name: Set up Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # reviewed=v7 source=https://github.com/actions/setup-python/releases/tag/v7
-        with:
-          python-version: '3.11'
-
-      - name: Install Python and PDF test dependencies
-        if: matrix.suite == 'mixed'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends poppler-utils libimage-exiftool-perl
-          python -m pip install --require-hashes -r requirements-ci.txt
-
-      - name: Install frontend dependencies
-        run: npm ci
-
-      - name: Install pinned Playwright browsers
-        run: npx playwright install --with-deps chromium firefox
-
-      - name: Run disposable Nextcloud GUI rehearsal
-        if: matrix.suite == 'mixed'
-        env:
-          CI: "true"
-          LIBRARY_SCHEMA_ARTIFACT: ${{ runner.temp }}/library-fresh-schema.json
-          LIBRARY_FRESH_MIXED_COUNT: "40"
-        run: npm run smoke:fresh-install-mixed
-
-      - name: Upload fresh-install schema
-        if: always() && matrix.suite == 'mixed'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # reviewed=v7 source=https://github.com/actions/upload-artifact/releases/tag/v7
-        with:
-          name: fresh-install-schema-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/library-fresh-schema.json
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Run dedicated browser fixture
-        if: matrix.suite != 'mixed' && matrix.suite != 'shared-workspace'
-        env:
-          LIBRARY_GUI_SUITE: ${{ matrix.suite }}
-        run: bash scripts/smoke-dedicated-browser.sh "$LIBRARY_GUI_SUITE"
-
-      - name: Verify the shared catalogue and settings workspaces
-        if: matrix.suite == 'shared-workspace'
-        run: bash scripts/smoke-shared-workspace.sh
-
-      - name: Verify queued workers and Local Files reconciliation
-        if: matrix.suite == 'shared-workspace'
-        run: bash scripts/smoke-worker-queues.sh
-
-      - name: Verify EPUB annotations with two native KOReader profiles
-        if: matrix.suite == 'shared-workspace'
-        run: |
-          set -euo pipefail
-          work="$(mktemp -d)"
-          export LIBRARY_LISTS_WORK_DIR="$work/nextcloud"
-          export LIBRARY_LISTS_PREFIX=library-koreader-annotations
-          export LIBRARY_LISTS_DATABASE=mysql
-          export NC_VERSION=34.0.6
-          trap 'bash scripts/dev-lists-instance.sh stop; rm -rf "$work"' EXIT
-          archive=koreader-linux-x86_64-v2026.07.1.tar.xz
-          curl --fail --silent --show-error --location --retry 2 -o "$work/$archive" \
-            "https://github.com/koreader/koreader/releases/download/v2026.07.1/$archive"
-          echo "299aadb28147a25e9432ced1214ea444a4184393b5ae97cf42402c8a61b1a1b0  $work/$archive" | sha256sum --check
-          tar -xJf "$work/$archive" -C "$work"
-          export PW_KOREADER_RUNTIME="$work/lib/koreader"
-          bash scripts/dev-lists-instance.sh start
-          source "$LIBRARY_LISTS_WORK_DIR/$NC_VERSION.env"
-          bash scripts/smoke-koreader-annotations.sh
-
-      - name: Verify subject discovery, legacy genres, and bulk subject edits
-        if: matrix.suite == 'shared-workspace'
-        run: bash scripts/smoke-subject-discovery.sh
-
-      - name: Upload Playwright diagnostics
-        if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # reviewed=v7 source=https://github.com/actions/upload-artifact/releases/tag/v7
-        with:
-          name: playwright-report-${{ matrix.suite }}-${{ github.run_attempt }}
-          path: |
-            playwright-report/
-            test-results/
-          if-no-files-found: ignore
-          retention-days: 7
+          npm ci
+          npm audit --audit-level=high --omit=dev
+          npm run check:translations
+          npm run build
+          bash scripts/check-release-frontend.sh

@@ -12,7 +12,7 @@ Start with [Your first library](first-library.md) for a short illustrated walkth
 
 Status: reference guide with historical v0.1 development notes. Navigation and the current details overview were refreshed for 0.3.0-alpha.34; the later historical development notes are not a current acceptance checklist. Use the first-library walkthrough for onboarding and the current author/series sections below for identity workflows.
 
-Audience: early users, household admins, Nextcloud admins and product reviewers  
+Audience: early users, household admins, Nextcloud admins and product reviewers
 Scope: detailed workflows, administrative reference and historical product-review notes
 
 Library is a Nextcloud-native catalogue for publication-like files that already live in Nextcloud Files. Nextcloud Files remains the canonical storage layer for the originals. Library indexes them for browsing and search. The development preview can also open a reflowable EPUB from a personal shelf in the built-in reader.
@@ -105,7 +105,6 @@ See [FAQ and troubleshooting](faq.md) when the app is absent, a scan stays queue
 - **Collection maintainer:** corrects titles, publication type, authors/creators, dates, tags and notes after scanning.
 - **Household / small-team admin:** prepares folders, installs/enables the app, asks users to configure roots, and watches scan health.
 - **Nextcloud administrator:** owns app deployment, background job execution, preview provider health, backups and server-level permissions.
-- **Product reviewer:** uses the [current human test handbook](human-test-handbook.md#current-03-human-cases) to judge the 0.3 workflows and release risks.
 
 ## Product boundary
 
@@ -128,9 +127,6 @@ Library owns:
 - reviewable corrected-metadata import preview/apply for matched existing rows;
 - read-only sidecar manifest export that maps corrected rows to suggested `.library.json` sidecar paths.
 
-For the next personal-library direction, see [Personal top features](personal-top-features.md): multi-root confidence, starring/bookmarking, last-opened activity, description search and Library-native workflow status now have checked implementation/smoke coverage; next priority is subjects/classifications.
-
-For scanned PDFs, see the [local OCR command and Files refresh](pdf-ocr-workflow.md).
 
 Library does **not** own:
 
@@ -520,7 +516,7 @@ After saving a shelf, Library confirms the saved shelf and links to its card; ru
 
 Library scan jobs currently expose progress/history, status, scope, indexed counts, error counts, duration and summary. **Cancel queued scan** is available before a job starts, and **Cancel scan** is available for running jobs; running-job cancellation is cooperative and stops at the next scan progress checkpoint. Scheduled scan UI and notification flow remain future work.
 
-In the Docker development/deploy setup, `bin/nextcloud-background-worker.sh` runs the general Nextcloud background worker inside the `nextcloud` container as `www-data`, with unlimited PHP memory, a host-side non-overlap lock, and a bounded five-minute lifetime. It is safe to invoke repeatedly from cron/schedulers and consumes the normal Nextcloud queue rather than one manually selected `oc_jobs` ID. Use Nextcloud cron or a supervisor/scheduled loop for continuous deployments; a queued scan warning means no worker has started that Library job yet.
+Use Nextcloud cron to process queued Library jobs. A queued scan warning means a worker has yet to start the job.
 
 **Retry metadata errors** and **Recheck missing files** follow current enabled-root scope. Their reported root total is the number of enabled roots when the repair operation starts, rather than the historical roots attached to queued rows. A stable-ID file moved within an enabled root, or into another enabled root, can be repaired without losing identity. A file observed outside every enabled root stays missing and is not restored to the active catalogue; disabled roots do not qualify.
 
@@ -974,7 +970,7 @@ For a detailed, private inspection, run the following command from the source ch
 python3 -I -B lib/Metadata/reader/document.py book.epub book.pdf > records.jsonl
 ```
 
-Add `--front-matter` for a separate review of likely EPUB title and copyright members and the first eight physical PDF pages. PDF front-matter inspection uses Poppler to read the text layer. For scans, first make a [searchable PDF](pdf-ocr-workflow.md). Review the cited page before accepting an edition, contributor role or ISBN. Routine catalogue scans use embedded metadata only.
+Add `--front-matter` for a separate review of likely EPUB title and copyright members and the first eight physical PDF pages. PDF front-matter inspection uses Poppler to read the text layer. Scanned pages need a text layer for this inspection. Review the cited page before accepting an edition, contributor role or ISBN. Routine catalogue scans use embedded metadata only.
 
 ### Saving a provider result to the book file
 

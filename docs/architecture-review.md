@@ -2,7 +2,7 @@
 
 Alpha.171 status: `0.1.0-alpha.174` unsigned package deployed to the private Nextcloud 34 test instance.
 
-Audience: Nextcloud administrators, architecture reviewers and security reviewers  
+Audience: Nextcloud administrators, architecture reviewers and security reviewers
 Status: current implementation reference for Library `0.1.0-alpha.174` after unsigned-package deployment
 
 Alpha.161 keeps one server-rendered catalogue route and its existing query/filter service contract, but selects a distinct native Review surface whenever any established review-needed filter is active. Queue links are same-origin server-root URLs, AJAX refinement retains the fail-closed request ownership from alpha.155, browser history traversal reloads authoritative server state, and failed Review requests remain visible as an accessible error instead of replacing the focused surface. No Vue Router, settings migration, detail/sidebar migration, schema change, or PHP fallback removal is included.
@@ -182,10 +182,6 @@ Columns: `id`, `user_id`, `name`, `filters_json`, `created_at`, `updated_at`.
 
 Indexes: primary `library_saved_collections_id`, `library_saved_coll_user`, and unique `library_saved_coll_user_name` on `user_id`, `name`.
 
-### Migration/release evidence notes
-
-Historical alpha.153 privacy-safe smallest-root validation remains recorded in release docs. Historical alpha.152 live MySQL migration evidence registered `Version000100Date20260911120000` and confirmed row counts unchanged while title/file/status indexes were usable. Alpha.153 added fingerprint/revision markers for trusted unchanged-file rescans. Later migrations added identifier rows, normalized facet rows, review-flag indexes, typeahead indexes and substring-search grams. The latest source tree declares the full current schema in `appinfo/database.xml`; fresh-database release rehearsal remains separate from this source-level declaration.
-
 ## Background jobs
 
 Library adds one Nextcloud queued background job class:
@@ -267,12 +263,8 @@ Operational command-line interactions use existing Nextcloud and repository comm
   - `php occ background-job:execute --force-execute <id>` for explicit smoke/debug runs
   - `php occ files:scan --path='<user>/files/<folder>'` when fixture/source files are added directly into Nextcloud data storage during tests
 - Repository development/release commands:
-  - `npm run check`
   - `npm run build`
-  - `npm run test`
   - `npm run package:release`
-  - `npm run smoke:vue`
-  - `npm run smoke:browser`
   - other focused smoke scripts listed in `package.json` for metadata separation, multi-root, last-opened, descriptions, workflow status, subjects/classifications, conflict review, bulk reset and scale pilots.
 
 The catalogue exposes a dedicated count-only service path for Useful-view and saved-collection badges. Normal count filters execute a database count without materializing item rows or computing facets. Ordinary catalogue/AJAX item DTOs are explicitly projected: they omit unbounded cover override blobs, raw provenance maps, comments and detail-only mutation URLs while retaining tags, descriptions, diagnostics and visible card actions. Their SQL query also avoids selecting cover override data. Scanner-conflict and weak-metadata review views intentionally retain the richer provenance needed by the review workbench; detail, cover, export and import paths remain full-fidelity. Workload-led indexes now cover common sort/filter paths, review flags, exact facets/typeaheads and arbitrary substring search grams. Scanner-conflict counts remain the deliberate exception: they read matching rows and apply the same PHP conflict predicate as the visible catalogue until an equivalent SQL predicate is implemented.

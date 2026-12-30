@@ -87,7 +87,6 @@ required = {
     f"{top}/templates/main.php",
     f"{top}/js/{vue_script_asset}.mjs",
     f"{top}/css/{vue_style_asset}.css",
-    f"{top}/bin/nextcloud-background-worker.sh",
     f"{top}/README.md",
     f"{top}/LICENSE",
     f"{top}/CHANGELOG.md",
@@ -100,6 +99,8 @@ if require_signature:
 forbidden_parts = {
     ".git",
     ".github",
+    "bin",
+    "cli",
     ".pytest_cache",
     "node_modules",
     "build",
@@ -213,9 +214,6 @@ with tarfile.open(archive, "r:gz") as tar:
             errors.append(f"entry outside top-level app directory: {name}")
         if len(path.parts) == 2 and path.parts[0] == top and not member.isdir() and path.name not in allowed_root_files:
             errors.append(f"unlisted root-level package file: {name}")
-        elif member.isfile() and len(path.parts) >= 3 and path.parts[0] == top and path.parts[1] == "bin" and path.name == "nextcloud-background-worker.sh":
-            if member.mode & 0o111 == 0:
-                errors.append(f"worker helper is not executable in package: {name}")
         if member.isfile() and path.suffix == ".map":
             errors.append(f"production source map forbidden: {name}")
         if member.isfile() and len(path.parts) >= 3 and path.parts[0] == top and path.parts[1] in {"js", "css"}:
