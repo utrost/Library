@@ -1,6 +1,7 @@
 OC.L10N.register(
     "library",
     {
+        "Matching supported fields": "Matching supported fields",
         "Bytes read by the PDF inspector": "Bytes read by the PDF inspector",
         "Preview catalogue replacements and clears": "Preview catalogue replacements and clears",
         "Partially written": "Partially written",

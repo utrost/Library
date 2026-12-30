@@ -105,6 +105,7 @@ final class FileSyncRuns {
                 $this->db->commit();
             } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
         });
+        $this->workQueue?->wake('FileSyncJob');
     }
 
     public function chooseCredits(string $uid, string $id, array $selection): void {
@@ -407,7 +408,11 @@ final class FileSyncRuns {
 
     public function detail(string $uid,string $id,int $page,string $status='',int $focusItem=0): array {
         $run=$this->run($uid,$id);
-        $counts=$this->db->executeQuery( "SELECT status,COUNT(*) AS n,SUM(CASE WHEN status IN ('applied','unchanged') AND payload LIKE ? THEN 1 ELSE 0 END) AS partial FROM ".self::ROW.' WHERE run_id=? GROUP BY status',['%"unsupportedFields":["%',$id])->fetchAllAssociative();
+        // A live run polls often. Keep those counts on the run/status index.
+        $settled=in_array($run['phase'],['review','complete','restored'],true);
+        $partial=$settled ? ",SUM(CASE WHEN status IN ('applied','unchanged') AND payload LIKE ? THEN 1 ELSE 0 END) AS partial" : '';
+        $counts=$this->db->executeQuery('SELECT status,COUNT(*) AS n'.$partial.' FROM '.self::ROW.' WHERE run_id=? GROUP BY status',
+            $settled ? ['%"unsupportedFields":["%',$id] : [$id])->fetchAllAssociative();
         $first=$this->firstPayload($id);
         $linkedJob=null;
         if (array_sum(array_column($counts,'n'))===1 && $first) {
@@ -450,7 +455,7 @@ final class FileSyncRuns {
         $space=$this->db->executeQuery('SELECT SUM(backup_bytes) AS backup,MAX(stage_bytes) AS staging FROM '.self::ROW.' WHERE run_id=?',[$id])->fetchAssociative();
         $catalogue=(int)$this->db->executeQuery("SELECT COUNT(*) FROM *PREFIX*library_curation_rows WHERE job_id=? AND user_id=? AND status='applied'",[$id,$uid])->fetchOne();
         $pendingIndex=(int)$this->db->executeQuery('SELECT COUNT(*) FROM '.self::ROW.' s JOIN *PREFIX*library_items i ON i.id=s.item_id AND i.user_id=? WHERE s.run_id=? AND (i.search_index_version IS NULL OR i.search_index_version<>? OR i.author_sync_status=1 OR i.series_sync_status=1)',[$uid,$id,ItemDerivedIndex::SEARCH_INDEX_VERSION])->fetchOne();
-        $partials=array_map('intval',array_column($counts,'partial','status'));
+        $partials=$settled ? array_map('intval',array_column($counts,'partial','status')) : [];
         $counts=array_map('intval',array_column($counts,'n','status'));
         if (!empty($counts['seed'])) {
             // Seeds are expanded from -1 downwards. Only the last chunk can be short.

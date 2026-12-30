@@ -425,8 +425,9 @@ final class FileSyncDocuments {
             $part=$row['destinations'][$format];$target=$part['hash'];
             $destination=['format'=>$format,'name'=>$part['name']];
             $key=$this->receipt($run,$id,$format);
-            if (!$restore && in_array($key,$receipts,true)) $target=$this->writer->syncReceipt($uid,$key)['data']['targetHash'];
-            $observe=!$restore && isset($part['scanInput'],$row['shelfEpoch']) && in_array($key,$receipts,true);
+            $installed=!$restore && in_array($key,$receipts,true) ? $this->writer->syncReceipt($uid,$key)['data'] : null;
+            if ($installed!==null) $target=$installed['targetHash'];
+            $observe=$installed!==null && empty($installed['reconciliationPending']) && isset($part['scanInput'],$row['shelfEpoch']);
             $written=$this->verifyHash($uid,$part,$format,$target,$observe ? $row['shelfEpoch'] : null,$scanInput);
             $verified[$part['fileId']]=['originalEtag'=>$part['etag'],'originalSize'=>$part['size'],'etag'=>$written->getEtag(),'size'=>$written->getSize()];
             if ($observe && $scanInput!==null) $verified[$part['fileId']]['scanInput']=$scanInput;

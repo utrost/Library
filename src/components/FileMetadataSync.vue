@@ -77,7 +77,8 @@ function toggleLegacyField(item,field,on) {
   const values = legacyFields.value[item] || []
   legacyFields.value[item] = on ? [...values, field] : values.filter(value => value !== field)
 }
-function outcomeLabel(key) {
+function outcomeLabel(key, total=false) {
+  if(total && working.value && key==='unchanged') return t('library','Matching supported fields')
   if(key==='partial_applied') return t('library','Partially written')
   if(key==='partial_unchanged') return t('library','Partially matching')
   return syncState(key)
@@ -129,7 +130,7 @@ onMounted(() => props.initialRun ? open(props.initialRun) : list(props.accountHi
       <p v-if="run.filing">{{t('library','Filing')}} · <a :href="generateUrl('/apps/library/')+'?moves=1&amp;filing='+run.filing.id">{{label(run.filing.status)}} (1)</a></p>
       <button v-if="run.exceptions" @click="showAttention" :disabled="busy">{{t('library','Needs attention')}} ({{run.exceptions}})</button>
       <p role="status">{{outcome(run)}} <strong v-if="run.capacityWait"> · {{t('library','Waiting for space for a verified file write. Library will retry automatically.')}}</strong><strong v-else-if="run.paused"> · {{tr('Paused')}} {{run.reason && fileReason(run.reason)}}</strong></p>
-      <p><span v-for="(n,key) in (run.outcomes || run.counts)" :key="key">{{outcomeLabel(key)}} ({{n}}) · </span></p>
+      <p><span v-for="(n,key) in (run.outcomes || run.counts)" :key="key">{{outcomeLabel(key,true)}} ({{n}}) · </span></p>
       <p>{{tr('Original bytes in selected changes')}} {{size(run.backupBytes)}} · {{tr('Largest staging estimate')}} {{size(run.stagingBytes)}}</p>
       <p v-if="run.catalogueWins">{{t('library','Recorded catalogue edits replace file values, including clears.')}}</p>
       <template v-if="!focusedBatch && ['review','complete'].includes(run.phase)">

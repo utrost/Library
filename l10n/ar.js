@@ -1,6 +1,7 @@
 OC.L10N.register(
     "library",
     {
+        "Matching supported fields": "تطابق الحقول المدعومة",
         "Bytes read by the PDF inspector": "حجم البيانات التي قرأها فاحص PDF",
         "Preview catalogue replacements and clears": "معاينة الاستبدالات وعمليات مسح الحقول من الفهرس",
         "Partially written": "كُتب جزئيًا",

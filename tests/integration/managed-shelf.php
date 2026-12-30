@@ -410,7 +410,9 @@ if (($argv[1] ?? '')==='verified-recovery') {
         }
         $sync->configure($uid,$root,'export','keep');
         $sync->discover($uid,$root);$process();
+        $scan();
         $edit(['publisher'=>'Shelf write']);$process();
+        check($scan()['metadataExtractions']===0,'a managed export also consumes its verified scanner revision');
         check($read()['publisher']==='Shelf write','managed publication reached the stored file');
         check((int)$db->executeQuery('SELECT SUM(retained_bytes) FROM *PREFIX*library_writeback_jobs WHERE user_id=?',[$uid])->fetchOne()===0,'managed acknowledgement also releases its working files');
     } finally {
