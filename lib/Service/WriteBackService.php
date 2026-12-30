@@ -369,7 +369,20 @@ final class WriteBackService {
     /** Candidate selection and the final locked check use the same recovery criteria. */
     private function expirable(): string {
         $due = 'w.expires_at<?';
+        $abandoned = '';
         if (OperationRetention::workingOnly()) {
+            // The managed writer persists its intent before staging, and marks a receipt writing
+            // before touching the destination. Discard only groups still entirely at preview.
+            $abandoned = " OR (w.status='preview' AND w.sync_run_id IS NOT NULL AND w.payload LIKE '%\"managed\":true%'
+                AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_file_sync b WHERE b.id=w.sync_run_id)
+                AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_file_sync_rows b WHERE b.run_id=w.sync_run_id)
+                AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_writeback_jobs part WHERE part.user_id=w.user_id
+                    AND part.item_id=w.item_id AND part.sync_run_id=w.sync_run_id AND (part.status<>'preview'
+                    OR part.payload NOT LIKE '%\"operation\":\"update_metadata\"%' OR part.payload NOT LIKE '%\"managed\":true%'
+                    OR part.payload LIKE '%\"reconciliationPending\":true%'))
+                AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_shelf_sync active JOIN *PREFIX*library_roots root
+                    ON root.id=active.root_id AND root.user_id=active.user_id AND root.sync_epoch=active.epoch
+                    WHERE active.user_id=w.user_id AND active.item_id=w.item_id AND active.evidence LIKE '%\"intent\":{%'))";
             // A completed book can release its old undo artifacts even if their timer has days left.
             // A preview belonging to an unfinished run may still be needed to resume it.
             $due = "($due OR ((w.status IN ('applied','restored','rolled_back') OR (w.status='preview' AND w.sync_run_id IS NOT NULL AND
@@ -382,18 +395,33 @@ final class WriteBackService {
         }
         return " FROM *PREFIX*library_writeback_jobs w WHERE $due
         AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_provider_files p WHERE p.user_id=w.user_id AND p.id=w.id AND p.status='pending')
-        AND (w.payload NOT LIKE '%\"temporaryRecovery\":true%' OR w.payload LIKE '%\"releaseVerified\":true%' OR w.status='restored')
         AND w.status NOT IN ('writing','recovery_required') AND w.payload NOT LIKE '%\"reconciliationPending\":true%'
         AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_file_sync_rows sr WHERE sr.run_id=w.sync_run_id
             AND sr.item_id=w.item_id AND sr.status IN ('recovery_required','restore_failed','restore_pending','pending'))
+        AND (((w.payload NOT LIKE '%\"temporaryRecovery\":true%' OR w.payload LIKE '%\"releaseVerified\":true%' OR w.status='restored')
         AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_shelf_sync s WHERE s.user_id=w.user_id AND s.item_id=w.item_id
             AND s.evidence LIKE '%\"intent\":{%' AND (
                 w.sync_run_id IS NULL OR w.payload NOT LIKE '%\"releaseVerified\":true%'
                 OR REPLACE(s.evidence,w.sync_run_id,'')<>s.evidence
                 OR NOT EXISTS (SELECT 1 FROM *PREFIX*library_file_sync_rows done WHERE done.run_id=w.sync_run_id
                     AND done.item_id=w.item_id AND done.status IN ('applied','restored') AND done.payload LIKE '%\"verifiedWithoutUndo\":true%')
-                OR s.evidence NOT LIKE '%\"run\":\"%'))";
+                OR s.evidence NOT LIKE '%\"run\":\"%'))) $abandoned)";
 
+    }
+
+    private function forgetObsoleteIntent(string $uid,int $item,string $run): void {
+        $row=$this->db->executeQuery('SELECT s.evidence,s.epoch,s.generation FROM *PREFIX*library_shelf_sync s
+            JOIN *PREFIX*library_roots r ON r.user_id=s.user_id AND r.id=s.root_id
+            WHERE s.user_id=? AND s.item_id=? AND s.epoch<r.sync_epoch AND NOT EXISTS
+            (SELECT 1 FROM *PREFIX*library_writeback_jobs w WHERE w.user_id=s.user_id AND w.item_id=s.item_id AND w.sync_run_id=?)',
+            [$uid,$item,$run])->fetchAssociative();
+        if (!$row) return;
+        $evidence=json_decode($row['evidence'] ?? '{}',true,64,JSON_THROW_ON_ERROR);
+        if (($evidence['intent']['run'] ?? null)!==$run) return;
+        unset($evidence['intent']);
+        $this->db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET evidence=?,generation=generation+1
+            WHERE user_id=? AND item_id=? AND epoch=? AND generation=? AND evidence=?',
+            [json_encode($evidence,JSON_THROW_ON_ERROR),$uid,$item,$row['epoch'],$row['generation'],$row['evidence']]);
     }
 
     public function delete(string $uid,string $id,bool $expired=false): bool {
@@ -426,7 +454,14 @@ final class WriteBackService {
                     [time()+604800,$uid,$id]);
                 return true;
             }
-            $this->db->executeStatement('DELETE FROM *PREFIX*library_writeback_jobs WHERE user_id=? AND id=?',[$uid,$id]);
+            $this->db->beginTransaction();
+            try {
+                $this->db->executeStatement('DELETE FROM *PREFIX*library_writeback_jobs WHERE user_id=? AND id=?',[$uid,$id]);
+                if ($expired && $job['status']==='preview' && !empty($job['data']['managed']) && $job['sync_run_id']!==null && OperationRetention::workingOnly()) {
+                    $this->forgetObsoleteIntent($uid,(int)$job['item_id'],$job['sync_run_id']);
+                }
+                $this->db->commit();
+            } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
             return true;
         } finally { $this->locks->releaseLock($lock,ILockingProvider::LOCK_EXCLUSIVE); }
     }
