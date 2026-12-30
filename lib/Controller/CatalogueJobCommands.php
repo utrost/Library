@@ -62,8 +62,10 @@ final class CatalogueJobCommands {
         $service=\OCP\Server::get(\OCA\Library\Service\FileSyncRuns::class);
         try {
             if ($action==='list') $result=['runs'=>$service->recent($uid),'fields'=>\OCA\Library\WriteBack\EpubMetadataWriter::syncFields()];
+            elseif ($action==='outcomes') $result=$service->outcomeReport($uid,$id);
             else {
-                if ($action==='compareEdited') $id=$service->compareEdited($uid,CatalogueFilterRequest::fromRequest($this->request),$selection['ids'] ?? null);
+                if ($action==='compareGroup') $id=$service->compareGroup($uid,$id,(string)($selection['reason'] ?? ''));
+                elseif ($action==='compareEdited') $id=$service->compareEdited($uid,CatalogueFilterRequest::fromRequest($this->request),$selection['ids'] ?? null,($selection['catalogueWins'] ?? false) === true);
                 elseif ($action==='syncEdits') $id=$service->syncManualEdits($uid,CatalogueFilterRequest::fromRequest($this->request),$selection['ids'] ?? null);
                 elseif ($action === 'previewDirectoryChange') {
                     $field = (string)($selection['field'] ?? '');

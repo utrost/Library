@@ -258,6 +258,7 @@ final class WriteBackService {
                 }
                 if (!$restore && isset($p['sync'])) {
                     $current=$this->access->require($uid,(int)$job['item_id']);
+                    $current['_historicalFields']=!empty($p['historicalFields']);
                     if (!empty($p['managed'])) {
                         $current=ShelfFieldMerge::catalogue($current);
                         $current['_managedShelf']=true;

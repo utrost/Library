@@ -38,6 +38,38 @@ function paper(string $xmpTitle=''): string {
     foreach ($offsets as $off) $pdf.=sprintf("%010d 00000 n \n",$off);
     return $pdf."trailer\n<< /Size $size /Root 1 0 R /Info 4 0 R >>\nstartxref\n$xref\n%%EOF\n";
 }
+if (($argv[1] ?? '')==='verified-external') {
+    $uid=getenv('LIBRARY_FIXTURE_USER');
+    $suffix=$argv[2] ?? '';
+    if (!preg_match('/^[a-f0-9]{6}$/D',$suffix)) throw new RuntimeException('fixture suffix required');
+    Server::get(IUserSession::class)->setUser(Server::get(IUserManager::class)->get($uid));
+    $folder=Server::get(IRootFolder::class)->getUserFolder($uid)->get('SyncMount-'.$suffix);
+    $file=$folder->newFile('sample.pdf',paper('Start'));
+    $roots=Server::get(RootService::class);
+    $root=(int)$roots->saveRoot($uid,'/SyncMount-'.$suffix)['id'];
+    $scan=Server::get(LibraryScanner::class);
+    $disk=Server::get(\OCA\Library\Service\DirectDiskScan::class);
+    $disk->configure($root,true,Server::get(\OCP\Lock\ILockingProvider::class));
+    $scan->scan($uid,$root);
+    $db=Server::get(IDBConnection::class);
+    $item=(int)$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON i.library_file_id=f.id WHERE i.user_id=? AND f.root_id=?',[$uid,$root])->fetchOne();
+    $items=Server::get(ItemService::class);$runs=Server::get(\OCA\Library\Service\FileSyncRuns::class);
+    $items->updateItem($uid,$item,['publisher'=>'New publisher']);
+    $run=$runs->compareEdited($uid,[],[$item],true);
+    for ($i=0;$i<4;$i++) $runs->advance($uid,$run);
+    $runs->command($uid,$run,'approve');
+    for ($i=0;$i<3;$i++) $runs->advance($uid,$run);
+    check(isset($runs->detail($uid,$run,1)['counts']['applied']),'external PDF write verified');
+    $journal=Server::get(\OCA\Library\Service\ScanChangeJournal::class);
+    $journal->recordNodePath($file->getPath(),false,$file->getMimetype());
+    check($scan->scanIncremental($uid,null,'',$root)['metadataExtractions']===0,'external Local notification consumed without extraction');
+    $journal->recordNodePath($file->getPath(),false,$file->getMimetype());
+    check($scan->scan($uid,$root)['metadataExtractions']===0,'external Local full scan reuses committed verification');
+    file_put_contents('/tmp/library-managed-external-'.$suffix.'/sample.pdf',paper('Independent'));
+    check($scan->scanIncremental($uid,null,'',$root)['metadataExtractions']===1,'immediate independent direct-disk edit wins over a delayed write notification');
+    $disk->configure($root,false,Server::get(\OCP\Lock\ILockingProvider::class));
+    exit;
+}
 if (($argv[1] ?? '')==='mount-incident') {
     [$script,$mode,$phase,$suffix,$count]=$argv;
     if (!preg_match('/^[a-f0-9]{6}$/D',$suffix) || (int)$count<1 || (int)$count>800) throw new RuntimeException('invalid fixture');
@@ -272,6 +304,59 @@ $read=fn()=>$metadata->extract($folder->get('book.epub'));
 $row=fn()=>$sync->status($uid,$root,'all')['books'][0];
 $process=fn()=>$sync->process($uid,$id);
 $edit=fn($v)=>$items->updateItem($uid,$id,$v,$item()['metadataRevision']);
+if (($argv[1] ?? '')==='catchup-outcomes') {
+    $runs=Server::get(\OCA\Library\Service\FileSyncRuns::class);
+    $finish=function(string $run) use ($runs,$uid):array {
+        for ($i=0;$i<18;$i++) {
+            $runs->advance($uid,$run);
+            $result=$runs->detail($uid,$run,1);
+            if (in_array($result['phase'],['review','complete'],true)) return $result;
+        }
+        throw new RuntimeException('Run did not reach review or completion');
+    };
+    $edit(['publisher'=>'','genre'=>'History','subtitle'=>'An edition']);
+    $db->executeStatement('UPDATE *PREFIX*library_items SET protected_fields_json=? WHERE id=?',[json_encode(['publisher','genre','subtitle','publicationType']),$id]);
+    $controller=Server::get(\OCA\Library\Controller\PageController::class);
+    $run=$controller->fileSync('compareEdited',selection:['ids'=>[$id],'catalogueWins'=>true])->getData()['id'];
+    $preview=$finish($run);
+    check(($preview['counts']['ready'] ?? 0)===1 && $preview['catalogueWins'],'intentional clear and replacement are ready with one-way authority');
+    $runs->command($uid,$run,'approve');
+    $done=$finish($run);
+    check($done['outcomes']===['partial_applied'=>1] && $done['rows'][0]['unsupportedFields']===['publicationType'],'partially written fields are reported separately');
+    $observed=$read();
+    check(($observed['publisher'] ?? '')==='' && ($observed['subtitle'] ?? '')==='An edition','existing publisher cleared and subtitle written');
+    check(($scan()['metadataExtractions'] ?? -1)===0 && ($scan()['metadataExtractions'] ?? -1)===0,'replayed verified revisions skip extraction');
+    $repeat=$runs->compareEdited($uid,[],[$id],true);
+    check($finish($repeat)['outcomes']===['partial_unchanged'=>1],'repeat compares embedded genre and subtitle with no second write');
+    $groupPdf=$folder->newFile('blocked.pdf',paper()."\n% /ByteRange fixture\n");
+    $other=$folder->newFile('other.pdf',paper());
+    $scan();
+    $pdfId=function($node) use ($db,$uid):int {
+        return (int)$db->executeQuery('SELECT i.id FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE i.user_id=? AND f.file_id=?',[$uid,$node->getId()])->fetchOne();
+    };
+    $blocked=$pdfId($groupPdf);$otherId=$pdfId($other);
+    foreach ([$blocked,$otherId] as $book) $items->updateItem($uid,$book,['publisher'=>'Current']);
+    $run=$runs->compareEdited($uid,[],[$blocked,$otherId],true);
+    $finish($run);
+    $groups=$controller->fileSync('outcomes',$run)->getData();
+    check($groups['groups'][0]['reason']==='pdf_signature' && $groups['groups'][0]['count']===1,'PDF signature group has one selected member');
+    check($groups['io']['compared']===1 && $groups['io']['sourceBytes']>0 && $groups['io']['stagedBytes']===0,'local PDF comparison uses the read-only descriptor without staging');
+    $retry=$controller->fileSync('compareGroup',$run,['reason'=>'pdf_signature'])->getData()['id'];
+    check(array_column($finish($retry)['rows'],'item')===[$blocked],'retry refreezes only the selected failure group');
+    $db->executeStatement('UPDATE *PREFIX*library_items SET protected_fields_json=NULL WHERE id=?',[$otherId]);
+    $items->updateItem($uid,$otherId,['publisher'=>'Legacy correction']);
+    $legacy=$runs->compareEdited($uid,[],[$otherId],true);
+    $held=$finish($legacy);
+    check($held['rows'][0]['knownEdits']===['publisher'] && isset($held['counts']['fields_needed']),'a new edit on a legacy record preserves both known fields and older unknown history');
+    $runs->chooseFields($uid,$legacy,['item'=>'unknownGroup','fields'=>['description']]);
+    $fresh=$finish($legacy);
+    check(isset($fresh['counts']['ready']) && $fresh['rows'][0]['values']['publisher']===['Legacy correction'],'group choice keeps later known edits');
+    $other->putContent(paper('External change'));
+    $runs->command($uid,$legacy,'approve');
+    check(isset($finish($legacy)['counts']['changed']),'an external edit after the comparison survives approval');
+    check(($scan()['metadataExtractions'] ?? 0)>0,'independent external revisions still reach the scanner');
+    exit;
+}
 if (($argv[1] ?? '')==='verified-recovery') {
     $runs=Server::get(\OCA\Library\Service\FileSyncRuns::class);
     $writer=Server::get(\OCA\Library\Service\WriteBackService::class);
@@ -325,7 +410,9 @@ if (($argv[1] ?? '')==='verified-recovery') {
         }
         $sync->configure($uid,$root,'export','keep');
         $sync->discover($uid,$root);$process();
+        $scan();
         $edit(['publisher'=>'Shelf write']);$process();
+        check($scan()['metadataExtractions']===0,'a managed export also consumes its verified scanner revision');
         check($read()['publisher']==='Shelf write','managed publication reached the stored file');
         check((int)$db->executeQuery('SELECT SUM(retained_bytes) FROM *PREFIX*library_writeback_jobs WHERE user_id=?',[$uid])->fetchOne()===0,'managed acknowledgement also releases its working files');
     } finally {

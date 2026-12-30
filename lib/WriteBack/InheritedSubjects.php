@@ -39,14 +39,14 @@ final class InheritedSubjects {
         return [array_values($values), $inherited];
     }
 
-    public static function edit(DOMXPath $xp, DOMElement $metadata, array $existing, array $direct, array $policy, array $fallback): array {
+    public static function edit(DOMXPath $xp, DOMElement $metadata, array $existing, array $direct, array $policy, array $fallback,bool $replace=false): array {
         $doc = $metadata->ownerDocument;
         $nodes = $xp->query('/opf:package/opf:metadata/opf:meta[@name="library:inheritedSubjects" or @property="library:inheritedSubjects"]');
         if ($nodes->length > 1) throw new ComplexMetadataException('subjects');
         $node = $nodes->item(0);
         $old = $node ? self::decode($node->hasAttribute('name') ? $node->getAttribute('content') : $node->textContent) : [];
         if (!$node && !$policy['parents'] && empty($policy['refresh'])) return [$fallback,[],[]];
-        [$values,$owned] = self::project($existing,$old,$direct,$policy['parents'],$policy['remove']);
+        [$values,$owned] = self::project($replace ? [] : $existing,$old,$direct,$policy['parents'],$policy['remove']);
         if ($old !== $owned) {
             if ($node && ($node->childElementCount || $node->hasAttribute('id') || $node->hasAttribute('refines'))) throw new ComplexMetadataException('subjects');
             if (!$owned) $metadata->removeChild($node);

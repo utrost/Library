@@ -20,6 +20,8 @@ final class EpubMetadataWriter {
 
     public static function editedSyncFields(): array { return [...self::syncFields(), ...array_keys(self::CLASSIFICATION_KEYS)]; }
 
+    public static function historicalFields(): array { return [...self::editedSyncFields(),'genre','subtitle']; }
+
     public static function classificationValues(array $labels): array {
         $values = array_fill_keys(array_keys(self::CLASSIFICATION_KEYS), []);
         foreach ($labels as $label) {
@@ -78,6 +80,10 @@ final class EpubMetadataWriter {
         }
         $series = trim((string)($item['canonicalSeries'][0]['name'] ?? $item['series'] ?? ''));
         $periodical['series'] = $series === '' ? [] : [$series];
+        if (!empty($item['_historicalFields'])) {
+            $periodical['genres']=\OCA\Library\Service\ShelfFieldMerge::values('genres',$item['genre'] ?? '');
+            $periodical['subtitle']=\OCA\Library\Service\ShelfFieldMerge::values('subtitle',$item['subtitle'] ?? '');
+        }
         if (!empty($item['_managedShelf'])) {
             foreach (['series','subtitle','genres'] as $field) $periodical[$field]=\OCA\Library\Service\ShelfFieldMerge::values($field,$item[$field] ?? null);
         }
@@ -95,7 +101,7 @@ final class EpubMetadataWriter {
         $proposed=$portable['values'] ?? $this->proposed($item);$before=[];$after=[];
             $names=self::DC_NAMES;
             foreach ($fields as $field) {
-                if ($field === 'series' || (!empty($item['_managedShelf']) && in_array($field,['seriesNumber','subtitle','genres'],true))) {
+                if ((!empty($item['_historicalFields']) && in_array($field,['subtitle','genres'],true)) || $field === 'series' || (!empty($item['_managedShelf']) && in_array($field,['seriesNumber','subtitle','genres'],true))) {
                     [$before[$field],$after[$field]]=ShelfBookFields::edit($doc,$xp,$metadata,$field,$proposed[$field]);
                     continue;
                 }
@@ -152,7 +158,7 @@ final class EpubMetadataWriter {
                     $delta = $item['subjectDelta'] ?? [];
                     $matches = array_intersect(array_map('mb_strtolower',$before[$field]),array_map('mb_strtolower',$delta['remove'] ?? []));
                     if (empty($delta['requireRemoved']) || $matches) {
-                        [$values,$previous,$inherited] = InheritedSubjects::edit($xp,$metadata,$before[$field],$proposed[$field],$item['subjectPolicy'],$values);
+                        [$values,$previous,$inherited] = InheritedSubjects::edit($xp,$metadata,$before[$field],$proposed[$field],$item['subjectPolicy'],$values,!empty($item['_catalogueWins']));
                         if ($previous || $inherited) {
                             $before['inheritedSubjects'] = $previous;
                             $after['inheritedSubjects'] = $inherited;
@@ -163,8 +169,22 @@ final class EpubMetadataWriter {
                 if ($field==='title' && count($nodes)>1) throw new ComplexMetadataException($field);
                 if ($field==='identifiers') {
                     // Keep the publication's unique identifier and unknown schemes intact.
+                    $retained=$before[$field];
+                    if (!empty($item['_catalogueWins'])) {
+                        $retained=[];
+                        foreach ($nodes as $node) {
+                            $old=$node->textContent;
+                            if (!preg_match('/^(ISBN|ISSN|ASIN|GGKEY):/i',$old) || in_array($old,$values,true)) {
+                                $retained[]=$old;
+                                continue;
+                            }
+                            // The publication identity and refined identifiers cannot be cleared safely.
+                            if ($node->hasAttributes() || $node->childElementCount) throw new ComplexMetadataException($field);
+                            $metadata->removeChild($node);
+                        }
+                    }
                     foreach ($values as $value) if (!in_array($value,$before[$field],true)) { $node=$doc->createElementNS(self::DC,'dc:identifier');$node->appendChild($doc->createTextNode($value));$metadata->appendChild($node); }
-                    $after[$field]=array_values(array_unique(array_merge($before[$field],$values)));continue;
+                    $after[$field]=array_values(array_unique(array_merge($retained,$values)));continue;
                 }
                 $singleManagedAuthor = $field === 'authors' && !empty($item['_managedShelf'])
                     && $doc->documentElement->getAttribute('version') === '2.0' && count($nodes) === 1 && count($values) === 1
@@ -262,7 +282,7 @@ final class EpubMetadataWriter {
     }
 
     public function prepare(string $path,array $item,array $fields,?array $portable=null,bool $inspect=false): array {
-        if (!array_is_list($fields) || (!$fields && !$portable) || array_diff($fields,[...self::editedSyncFields(),'classifications',...(!empty($item['_managedShelf']) ? ['series','subtitle','genres'] : [])]) || count($fields)!==count(array_unique($fields))) throw new \InvalidArgumentException('fields');
+        if (!array_is_list($fields) || (!$fields && !$portable) || array_diff($fields,[...self::editedSyncFields(),...(!empty($item['_historicalFields']) ? ['subtitle','genres'] : []),'classifications',...(!empty($item['_managedShelf']) ? ['series','subtitle','genres'] : [])]) || count($fields)!==count(array_unique($fields))) throw new \InvalidArgumentException('fields');
         $zip=new ZipArchive();if ($zip->open($path,$inspect ? ZipArchive::RDONLY : 0)!==true) throw new \DomainException('unsupported_epub');
         try {
             [$opf,$doc,$xp,$metadata,$entries]=$this->package($zip);[$before,$after]=$this->edit($doc,$xp,$metadata,$item,$fields,$portable);
@@ -308,7 +328,7 @@ final class EpubMetadataWriter {
                 if ($field === 'inheritedSubjects') {
                     $marker = $xp2->query('/opf:package/opf:metadata/opf:meta[@name="library:inheritedSubjects" or @property="library:inheritedSubjects"]')->item(0);
                     $actual = $marker ? InheritedSubjects::decode($marker->hasAttribute('name') ? $marker->getAttribute('content') : $marker->textContent) : [];
-                } elseif ($field === 'series' || (!empty($item['_managedShelf']) && in_array($field,['seriesNumber','subtitle','genres'],true))) {
+                } elseif ((!empty($item['_historicalFields']) && in_array($field,['subtitle','genres'],true)) || $field === 'series' || (!empty($item['_managedShelf']) && in_array($field,['seriesNumber','subtitle','genres'],true))) {
                     [$actual]=ShelfBookFields::edit($doc2,$xp2,$xp2->query('/opf:package/opf:metadata')->item(0),$field,$values);
                 } elseif ($field === 'classifications' || isset(self::CLASSIFICATION_KEYS[$field])) {
                     [$actual]=$this->classifications($doc2,$xp2,$unused2,$values,$field);

@@ -148,6 +148,18 @@ Existing implementation references include [shelf reconciliation](../lib/Service
 
 The historical comparison retains the names of unmapped edited fields in the result. A partially representable book can still publish its supported fields. A book with only unmapped fields uses zero staging and backup bytes. A later restore failure or an interrupted replacement keeps its recovery status.
 
+### Catch-up decisions and results
+
+**Preview catalogue replacements and clears** freezes the recorded edits in the selected books. The preview marks representable differences ready, including an empty catalogue value. Approve the run once to write its ready destinations. File identity, file contents and catalogue revision are checked again at installation. Interactive credit choices, required fields and structural protections still apply. The normal historical comparison continues to ask about differences without a baseline.
+
+A legacy record with unknown earlier corrections keeps whole-book protection. Subsequent known edits are recorded alongside that uncertainty. In File updates, select the fields for the unknown-history group once. Each book keeps its own later edits. Historical genre text and subtitle can be embedded in EPUB and PDF. Completed runs distinguish partial writes and partial matches and list catalogue-only fields on each row.
+
+**Show failure groups and I/O totals** groups the original selection by failure reason. **Compare this group again** opens a new preview limited to that group's books and recorded fields. Earlier generic PDF protection results can be compared again to distinguish encryption, signatures and interactive or unrecognized forms.
+
+For completed comparisons, File updates reports the size of the sources compared, logical bytes supplied to the PDF inspector, bytes copied into staging for comparison and the size of verified installations. The PDF reader can reread sections. Local read-only PDF comparisons can pass an already-authorized regular file descriptor directly to the inspector. Storage without a suitable descriptor uses private staging. Actual replacements keep the normal staging, hash verification and recovery policy. Older runs have no comparison byte measurements.
+
+A verified embedded write advances an existing scanner fingerprint in the write checkpoint only when its input fingerprint, root, storage and extractor revision match. The Files notification and journal generation are preserved. Replayed notifications use the scanner's normal unchanged-file path. Changed inputs, missing checkpoints and independent writes fall back to normal scanning.
+
 ### Reproducing the mixed-format workload
 
 On a disposable Nextcloud installed with `scripts/dev-lists-instance.sh`, source the instance environment and run `scripts/performance/embedded-sync-workload.sh 50000`. The harness creates a new account and equal numbers of EPUB, PDF, CBZ and CBR files on local storage. It indexes them through Nextcloud and Library, seeds historical protected publisher edits, and runs the normal embedded comparison and approval services. Each worker process exits after at most 500 steps and the next process continues the same run. JSON lines report phase durations, outcomes by format, estimated staging bytes and retained recovery bytes. The final comparison requires every book to match and zero new write receipts. These small fixtures exercise book count and worker checkpoints. File sizes and storage characteristics affect throughput.

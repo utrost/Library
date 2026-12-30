@@ -24,6 +24,7 @@ final class LibraryScanner {
     private array $managedRootScopes = [];
     private int $scanStartedAt = 0;
     private bool $observeLocal = false;
+    private array $directRoots = [];
     private const SUPPORTED_MIME_TYPES = [
         'application/pdf',
         'application/epub+zip',
@@ -690,6 +691,7 @@ final class LibraryScanner {
     }
 
     private function beginMetrics(): int {
+        $this->directRoots=$this->directDiskScan?->rootIds() ?? [];
         $this->managedRootScopes=[];
         $this->reconciliationRoots = [];
         $this->metrics = [
@@ -746,7 +748,7 @@ final class LibraryScanner {
 
     private function scanFile(string $userId, int $rootId, File $node, array &$seenLibraryFileIds, bool $force = false, ?int $repairOriginalRootId = null, ?array &$summary = null, ?array $observation = null): bool {
         $fileIndexStarted = $this->clock->now();
-        $localObserver = $this->observeLocal ? $this->localIdentity : null;
+        $localObserver = ($this->observeLocal || in_array($rootId,$this->directRoots,true)) ? $this->localIdentity : null;
         try {
             $file = [
                 'fileId' => $node->getId(),

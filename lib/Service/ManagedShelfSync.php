@@ -770,7 +770,9 @@ final class ManagedShelfSync {
 
     private function completeWrite(string $uid,int $id,array $row,array &$e): void {
         $intent=$e['intent'];
-        $this->documents->execute($uid,$intent['run'],$id,$intent['plan'],false);
+        $verified=[];
+        $this->documents->execute($uid,$intent['run'],$id,$intent['plan'],false,$destination,$verified);
+        $e['intent']['plan']['verifiedFiles']=$verified;
         $this->acknowledgeWrite($uid,$id,$row,$e);
     }
 

@@ -155,7 +155,7 @@ final class FileSyncDocuments {
         ], $files);
     }
 
-    public function inspect(string $uid,int $id,array $fields,?array $edit=null,?array $roles=null,FileWriteOperation $operation=FileWriteOperation::ConvertToCbz,bool $managed=false,array $removedSubjects=[],bool $refreshParents=false,bool $embeddedOnly=false,?string $expectedRevision=null): array {
+    public function inspect(string $uid,int $id,array $fields,?array $edit=null,?array $roles=null,FileWriteOperation $operation=FileWriteOperation::ConvertToCbz,bool $managed=false,array $removedSubjects=[],bool $refreshParents=false,bool $embeddedOnly=false,?string $expectedRevision=null,bool $catalogueWins=false): array {
         [$item,$files,$name]=$this->layout($uid,$id,$fields === ['subjects'],!empty($edit['primaryOnly']),$managed,$embeddedOnly);
         if ($edit!==null && ($edit['shelfEpoch'] ?? null)!==($item['_embeddedShelfEpoch'] ?? null)) throw new \DomainException('review_changed');
         if (isset($item['_embeddedShelfEpoch'])) {
@@ -164,7 +164,9 @@ final class FileSyncDocuments {
         if ($expectedRevision !== null && $item['metadataRevision'] !== $expectedRevision) throw new \DomainException('metadata_changed');
         $unsupported=[];
         if ($embeddedOnly) {
-            [$fields,$unsupported]=\OCA\Library\WriteBack\EmbeddedMetadataFields::select(array_key_first($files),$fields,$this->epub->proposed($item),[...EpubMetadataWriter::editedSyncFields(),...($managed ? ['classifications','subtitle','genres'] : [])]);
+            $item['_historicalFields']=$expectedRevision !== null && !$managed;
+            $item['_catalogueWins']=$item['_historicalFields'] && $catalogueWins;
+            [$fields,$unsupported]=\OCA\Library\WriteBack\EmbeddedMetadataFields::select(array_key_first($files),$fields,$this->epub->proposed($item),[...EpubMetadataWriter::editedSyncFields(),...($item['_historicalFields'] ? ['genres','subtitle'] : []),...($managed ? ['classifications','subtitle','genres'] : [])]);
             if (!$fields) return ['status'=>'unsupported','reason'=>'no_writable_edits','name'=>$name,'revision'=>$item['metadataRevision'],
                 'embeddedOnly'=>true,'unsupportedFields'=>$unsupported,'destinations'=>[],'bytes'=>0,'stagingBytes'=>0,'values'=>[]];
         } else {
@@ -210,7 +212,9 @@ final class FileSyncDocuments {
         $status='unchanged';
         foreach ($files as $format=>$file) {
             $destinationOperation = $format === 'cbr' ? $operation : FileWriteOperation::Metadata;
+            $scanInput=isset($item['_embeddedShelfEpoch']) ? $this->scanInput($file,$item['_embeddedShelfEpoch']) : null;
             $part=$this->stage($uid,$id,$item,$file,$format,$values,null,null,null,$edit['editBaseline']['authors'] ?? null,$roles,$destinationOperation,null,$edit['subjectDelta'] ?? null);
+            if ($scanInput!==null) $part['scanInput']=$scanInput;
             if ($edit !== null) {
                 $expected = $edit['source'][$format];
                 if ($part['fileId'] !== $expected['id'] || $part['path'] !== $expected['path']
@@ -225,6 +229,7 @@ final class FileSyncDocuments {
                 if ($destinationStatus==='unchanged') $destinationStatus='ready';
                 // EPUB metadata can contain an explicit empty element instead of omitting the field.
                 $hasSourceValue = array_filter($before, static fn(string $value): bool => trim($value) !== '') !== [];
+                if ($catalogueWins && $embeddedOnly && $expectedRevision !== null) continue;
                 if ($field === 'inheritedSubjects' || ($refreshParents && $field === 'subjects')) continue;
                 if ($field === 'subjects' && isset($edit['editBaseline']['subjects'])) {
                     $directBefore = array_values(array_diff($before,$part['review']['before']['inheritedSubjects'] ?? []));
@@ -243,6 +248,17 @@ final class FileSyncDocuments {
             }
         }
         return ['status'=>$status]+$result;
+    }
+
+    /** Use exactly the inputs that the embedded scanner would observe. */
+    private function scanInput(File $file,string $epoch): ?array {
+        $root=(int)explode(':',$epoch,2)[0];
+        $direct=in_array($root,(new DirectDiskScan($this->config))->rootIds(),true);
+        $local=$direct ? (new LocalPublicationIdentity())->observe($file) : null;
+        if ($direct && $local===null) return null;
+        $fingerprint=$this->metadata->metadataInputFingerprint($file,$root,localRevision:$local['localRevision'] ?? null,embeddedOnly:true);
+        return $fingerprint===null ? null : ['root'=>$root,'storage'=>$file->getStorage()->getId(),
+            'fingerprint'=>$fingerprint,'local'=>$local,'mtime'=>$file->getMTime()];
     }
 
     public function inspectProvider(string $uid, int $id, array $row): array {
@@ -267,7 +283,38 @@ final class FileSyncDocuments {
             'bytes'=>$changed ? $part['size'] : 0, 'stagingBytes'=>$changed ? 3*$part['size']+self::PDF_GROWTH : 0];
     }
 
+    /** Pass an authorized regular-file descriptor to the reader; wrapped/non-local storage keeps the staged path. */
+    private function inspectLocalPdf(File $file,array $values,?array $delta,?array $policy,bool $catalogueWins): ?array {
+        if (!is_dir('/proc/self/fd') || !$file->getStorage()->isLocal() || $file->isEncrypted()) return null;
+        $etag=$file->getEtag();
+        $source=$file->fopen('rb');
+        if (!is_resource($source)) throw new \DomainException('source_unavailable');
+        $native=null;
+        try {
+            $native=stream_get_meta_data($source)['wrapper_type']==='plainfile' ? $source
+                : (new ArchiveCoverService())->openLocalEquivalent($file,$source,true);
+            if (!$native) return null;
+            $stat=fstat($native);
+            if (!$stat || ($stat['mode'] & 0170000)!==0100000 || (int)$stat['size']!==$file->getSize()) return null;
+            $review=PdfMetadataWriter::prepare('', ['catalogue'=>true,'inspect'=>true,'values'=>$values,
+                'catalogueWins'=>$catalogueWins,'subjectDelta'=>$delta,'subjectPolicy'=>$policy,'classifications'=>[]],$native);
+            $after=fstat($native);
+            foreach (['dev','ino','size','mtime','ctime'] as $key) if ($stat[$key]!==$after[$key]) throw new \DomainException('source_changed');
+            if ($file->getEtag()!==$etag || $review['sourceBytes']!==$stat['size']) throw new \DomainException('source_changed');
+            return ['fileId'=>(int)$file->getId(),'path'=>$file->getPath(),'name'=>$file->getName(),'etag'=>$etag,
+                'size'=>$stat['size'],'hash'=>$review['sourceHash'],'review'=>$review,'operation'=>FileWriteOperation::Metadata->value,
+                'comparisonSourceBytes'=>$stat['size'],'comparisonStagedBytes'=>0];
+        } finally {
+            if (is_resource($native) && $native!==$source) fclose($native);
+            fclose($source);
+        }
+    }
+
     private function stage(string $uid,int $id,array $item,File $file,string $format,array $values,?string $receipt,?array $expected,?string $run,?array $baseline,?array $roles,FileWriteOperation $operation,?array $providerPatch=null,?array $subjectDelta=null): array {
+        if ($receipt===null && $format==='pdf' && $providerPatch===null) {
+            $local=$this->inspectLocalPdf($file,$values,$subjectDelta,$item['subjectPolicy'] ?? null,!empty($item['_catalogueWins']));
+            if ($local!==null) return $local;
+        }
         $source=$this->temps->getTemporaryFile('.'.$format);
         $target=$receipt===null && $format!=='cbr' ? $source : $this->temps->getTemporaryFile('.'.$format);
         try {
@@ -299,15 +346,19 @@ final class FileSyncDocuments {
             if ($providerPatch !== null && isset($item['subjectPolicy'])) $providerPatch['subjectPolicy'] = $item['subjectPolicy'];
             $review=$rarReview ?? match($format) {
                 'cbz','cbr'=>ComicInfoWriter::prepare($target, $values, $receipt === null, $baseline, $roles),
-                'pdf'=>PdfMetadataWriter::prepare($target,$providerPatch !== null ? $providerPatch + ['inspect'=>$receipt===null] : ['catalogue'=>true,'inspect'=>$receipt===null,'values'=>$values,'subjectDelta'=>$subjectDelta,'subjectPolicy'=>$item['subjectPolicy'] ?? null,'classifications'=>[]]),
+                'pdf'=>PdfMetadataWriter::prepare($target,$providerPatch !== null ? $providerPatch + ['inspect'=>$receipt===null] : ['catalogue'=>true,'catalogueWins'=>!empty($item['_catalogueWins']),'inspect'=>$receipt===null,'values'=>$values,'subjectDelta'=>$subjectDelta,'subjectPolicy'=>$item['subjectPolicy'] ?? null,'classifications'=>[]]),
                 'epub'=>$this->epub->prepare($target,$item,$providerPatch === null ? $fields : array_keys($providerPatch['values']),$providerPatch,$inspectSchemes),
                 'opf'=>$this->epub->prepareSidecar($target,$item,$fields,$inspectSchemes)
             };
             $part=['fileId'=>(int)$file->getId(),'path'=>$file->getPath(),'name'=>$file->getName(),'etag'=>$etag,'size'=>$size,'hash'=>$hash,'review'=>$review];
             $part['operation'] = $operation->value;
+            if ($receipt===null) {
+                $part['comparisonSourceBytes']=$size;
+                $part['comparisonStagedBytes']=$size;
+            }
             if ($receipt!==null) {
                 if ($review['before']!==$expected['review']['before'] || $review['after']!==$expected['review']['after']) throw new \DomainException('review_changed');
-                $this->writer->retainSync($uid,$id,$receipt,['sync'=>true,'subjectPlan'=>isset($item['subjectPolicy']) ? ['direct'=>$providerPatch['values']['subjects'] ?? $values['subjects'],'parents'=>$item['subjectPolicy']['parents']] : null,'managed'=>!empty($item['_managedShelf']),'syncRun'=>$run,'catalogueEventId'=>$expected['catalogueEventId'] ?? null,'limit'=>$limit,'primaryId'=>(int)$item['fileId'],
+                $this->writer->retainSync($uid,$id,$receipt,['sync'=>true,'subjectPlan'=>isset($item['subjectPolicy']) ? ['direct'=>$providerPatch['values']['subjects'] ?? $values['subjects'],'parents'=>$item['subjectPolicy']['parents']] : null,'historicalFields'=>!empty($item['_historicalFields']),'managed'=>!empty($item['_managedShelf']),'syncRun'=>$run,'catalogueEventId'=>$expected['catalogueEventId'] ?? null,'limit'=>$limit,'primaryId'=>(int)$item['fileId'],
                     'fileId'=>$part['fileId'],'path'=>$part['path'],'conversionPath'=>$targetPath ?? null,'operation'=>$operation->value,'etag'=>$etag,'name'=>$part['name'],'sourceBytes'=>$size,
                     'values'=>$values,'sourceHash'=>$hash,'targetHash'=>hash_file('sha256',$target),'review'=>$review,'revision'=>$item['metadataRevision'],
                     'confirmUntil'=>time()+604800],$source,$target,$this->budget());
@@ -331,6 +382,8 @@ final class FileSyncDocuments {
         }
         $comicSidecarOnly = $row['comicSidecarOnly'] ?? false;
         [$item,$files]=$this->layout($uid,$id,$comicSidecarOnly,isset($row['providerPatch']) || !empty($row['primaryOnly']),!empty($row['managed']),!empty($row['embeddedOnly']),$restore);
+        $item['_catalogueWins']=!empty($row['catalogueWins']) && !empty($row['embeddedOnly']) && !empty($row['snapshotRevision']);
+        $item['_historicalFields']=!empty($row['embeddedOnly']) && !empty($row['snapshotRevision']) && empty($row['managed']);
         if (array_keys($files)!==array_keys($row['destinations']) || (int)$item['fileId']!==$row['primaryId']) throw new \DomainException('source_changed');
         if (!$restore && ($row['revision']!==$item['metadataRevision'] || array_intersect_key($this->epub->proposed($item),$row['values'])!==$row['values'])) throw new \DomainException('metadata_changed');
         if (!$restore && isset($row['subjectPolicy'])) {
@@ -372,9 +425,12 @@ final class FileSyncDocuments {
             $part=$row['destinations'][$format];$target=$part['hash'];
             $destination=['format'=>$format,'name'=>$part['name']];
             $key=$this->receipt($run,$id,$format);
-            if (!$restore && in_array($key,$receipts,true)) $target=$this->writer->syncReceipt($uid,$key)['data']['targetHash'];
-            $written=$this->verifyHash($uid,$part,$format,$target);
+            $installed=!$restore && in_array($key,$receipts,true) ? $this->writer->syncReceipt($uid,$key)['data'] : null;
+            if ($installed!==null) $target=$installed['targetHash'];
+            $observe=$installed!==null && empty($installed['reconciliationPending']) && isset($part['scanInput'],$row['shelfEpoch']);
+            $written=$this->verifyHash($uid,$part,$format,$target,$observe ? $row['shelfEpoch'] : null,$scanInput);
             $verified[$part['fileId']]=['originalEtag'=>$part['etag'],'originalSize'=>$part['size'],'etag'=>$written->getEtag(),'size'=>$written->getSize()];
+            if ($observe && $scanInput!==null) $verified[$part['fileId']]['scanInput']=$scanInput;
         }
         foreach ($receipts as $format=>$key) {
             if (FileWriteOperation::fromDestination($format,$row['destinations'][$format]) !== FileWriteOperation::UpdateRar) $this->writer->releaseSyncCandidate($uid,$key);
@@ -388,7 +444,29 @@ final class FileSyncDocuments {
             if (FileWriteOperation::fromDestination($format,$part) === FileWriteOperation::ConvertToCbz) return [];
             if ($part['review']['before']!==$part['review']['after']) $ids[]=$this->receipt($run,$item,$format);
         }
+        if (!$restored) $this->advanceScannerFingerprint($uid,$plan);
         return $this->writer->acknowledgeRecovery($uid,$ids,$restored);
+    }
+
+    /** Advance an already-indexed publication inside the same transaction as the verified checkpoint.
+     * A stale baseline, changed scanner, move or intervening scan falls back to normal extraction.
+     */
+    private function advanceScannerFingerprint(string $uid,array $plan): void {
+        foreach ($plan['destinations'] as $format=>$part) {
+            $old=$part['scanInput'] ?? null;
+            $verified=$plan['verifiedFiles'][$part['fileId']] ?? [];
+            $new=$verified['scanInput'] ?? null;
+            if (!$old || !$new || $old['storage']!==$new['storage'] || $old['root']!==$new['root']) continue;
+            $revision=PublicationMetadataService::PIPELINE_REVISION.(in_array($format,['cbz','cbr'],true) ? '-comic-1' : '');
+            $local=$new['local'];
+            $localSql=$local===null ? '' : ',local_revision=?,local_sample=?,local_identity=?';
+            $localValues=$local===null ? [] : [$local['localRevision'],$local['localSample'],$local['localIdentity']];
+            $this->db->executeStatement("UPDATE *PREFIX*library_files SET metadata_input_fingerprint=?,etag=?,size=?,mtime=?".$localSql."
+                WHERE user_id=? AND file_id=? AND root_id=? AND etag=? AND metadata_input_fingerprint=?
+                AND metadata_extractor_revision=? AND scan_status='indexed'",
+                [$new['fingerprint'],$verified['etag'],$verified['size'],$new['mtime'],...$localValues,$uid,$part['fileId'],
+                 $old['root'],$part['etag'],$old['fingerprint'],$revision]);
+        }
     }
 
     public function releaseAcknowledged(string $uid,array $ids): void {
@@ -476,14 +554,17 @@ final class FileSyncDocuments {
         });
     }
 
-    private function verifyHash(string $uid,array $part,string $format,string $target): File {
+    private function verifyHash(string $uid,array $part,string $format,string $target,?string $epoch=null,?array &$scanInput=null): File {
         $fresh=$this->writer->writableFile($uid,$part['fileId']);
         $etag=$fresh->getEtag();
+        $before=$epoch===null ? null : $this->scanInput($fresh,$epoch);
         $stream=$fresh->fopen('rb');
         if (!is_resource($stream)) throw new \DomainException('source_unavailable');
         try { $h=hash_init('sha256');hash_update_stream($h,$stream,$this->limit($format)+1);$actual=hash_final($h); }
         finally { fclose($stream); }
         if ($fresh->getPath()!==$part['path'] || $actual!==$target || $fresh->getEtag()!==$etag) throw new \DomainException('source_changed');
+        $scanInput=null;
+        if ($before!==null && $this->scanInput($fresh,$epoch)===$before) $scanInput=$before;
         return $fresh;
     }
 
