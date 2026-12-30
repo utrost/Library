@@ -529,7 +529,7 @@ final class ItemService {
                 ->set('field_sources', $qb->createNamedParameter(json_encode($existingProvenance['fieldSources'], JSON_THROW_ON_ERROR)))
                 ->set('field_values', $qb->createNamedParameter(json_encode($existingProvenance['fieldValues'], JSON_THROW_ON_ERROR)))
                 ->set('user_edited', $qb->createNamedParameter($userEdited ? 1 : 0))
-                ->set('protected_fields_json', $qb->createNamedParameter($userEdited && $protected !== null ? json_encode($protected, JSON_THROW_ON_ERROR) : null))
+                ->set('protected_fields_json', $qb->createNamedParameter($protected===null ? $this->legacyEdits($protectedRow['protected_fields_json'] ?? null,$changedFields) : ($userEdited ? json_encode($protected, JSON_THROW_ON_ERROR) : null)))
                 ->set('updated_at', $qb->createNamedParameter($now))
                 ->where($qb->expr()->eq('id', $qb->createNamedParameter($itemId)))
                 ->andWhere($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)));
@@ -922,7 +922,7 @@ final class ItemService {
             ->set($column, $qb->createNamedParameter($this->databaseValueForField($field, $candidateValues[$field])))
             ->set('metadata_source', $qb->createNamedParameter('mixed'))
             ->set('user_edited', $qb->createNamedParameter(1))
-            ->set('protected_fields_json', $qb->createNamedParameter($protected === null ? null : json_encode(array_values(array_diff($protected, [$field])), JSON_THROW_ON_ERROR)))
+            ->set('protected_fields_json', $qb->createNamedParameter($protected === null ? $this->legacyEdits($row['protected_fields_json'] ?? null,removed:[$field]) : json_encode(array_values(array_diff($protected, [$field])), JSON_THROW_ON_ERROR)))
             ->set('field_sources', $qb->createNamedParameter(json_encode($candidateSources, JSON_THROW_ON_ERROR)))
             ->set('field_values', $qb->createNamedParameter(json_encode($candidateValues, JSON_THROW_ON_ERROR)))
             ->set('updated_at', $qb->createNamedParameter(time()))
@@ -991,7 +991,7 @@ final class ItemService {
         $affected = $update
             ->set('metadata_source', $qb->createNamedParameter('mixed'))
             ->set('user_edited', $qb->createNamedParameter(1))
-            ->set('protected_fields_json', $qb->createNamedParameter($protected === null ? null : json_encode(array_values(array_diff($protected, $resetFields)), JSON_THROW_ON_ERROR)))
+            ->set('protected_fields_json', $qb->createNamedParameter($protected === null ? $this->legacyEdits($row['protected_fields_json'] ?? null,removed:$resetFields) : json_encode(array_values(array_diff($protected, $resetFields)), JSON_THROW_ON_ERROR)))
             ->set('field_sources', $qb->createNamedParameter(json_encode($candidateSources, JSON_THROW_ON_ERROR)))
             ->set('field_values', $qb->createNamedParameter(json_encode($candidateValues, JSON_THROW_ON_ERROR)))
             ->set('updated_at', $qb->createNamedParameter(time()))
@@ -1159,7 +1159,7 @@ final class ItemService {
                 ->set('field_sources', $qb->createNamedParameter(json_encode($existingProvenance['fieldSources'], JSON_THROW_ON_ERROR)))
                 ->set('field_values', $qb->createNamedParameter(json_encode($existingProvenance['fieldValues'], JSON_THROW_ON_ERROR)))
                 ->set('user_edited', $qb->createNamedParameter(1))
-                ->set('protected_fields_json', $qb->createNamedParameter($protected === null ? null : json_encode($protected, JSON_THROW_ON_ERROR)))
+                ->set('protected_fields_json', $qb->createNamedParameter($protected === null ? $this->legacyEdits($protectionRow['protected_fields_json'] ?? null,[$field]) : json_encode($protected, JSON_THROW_ON_ERROR)))
                 ->set('updated_at', $qb->createNamedParameter(time()))
                 ->where($qb->expr()->eq('id', $qb->createNamedParameter($itemId)))
                 ->andWhere($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
@@ -1813,6 +1813,14 @@ final class ItemService {
         return $fieldValues;
     }
 
+
+    /** Preserve whole-item protection while recording subsequent known edits on a legacy record. */
+    private function legacyEdits(?string $previous,array $added=[],array $removed=[]): ?string {
+        $prior=json_decode($previous ?? 'null',true);
+        $known=is_array($prior['knownEdits'] ?? null) ? $prior['knownEdits'] : [];
+        $known=array_values(array_unique(array_diff([...$known,...$added],$removed)));
+        return $known ? json_encode(['knownEdits'=>$known],JSON_THROW_ON_ERROR) : null;
+    }
 
     /** NULL means that the older whole-item protection contract still applies. */
     private function decodeProtectedFields(mixed $value): ?array {

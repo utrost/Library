@@ -97,6 +97,7 @@ docker cp tests/integration/filing-conventions.php "$container:/tmp/conventions.
 docker exec "$container" chmod 0644 /tmp/managed.php /tmp/conventions.php
 docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 "$container" php /tmp/managed.php embedded-modes
 docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 "$container" php /tmp/managed.php verified-recovery
+docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 "$container" php /tmp/managed.php catchup-outcomes
 docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 "$container" php /tmp/managed.php migrate-opf
 docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 "$container" php /tmp/managed.php migrate-interrupted
 docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 "$container" php /tmp/managed.php migrate-baselines
@@ -117,3 +118,4 @@ docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 "$container" php /tmp/ma
 docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 "$container" php /tmp/managed.php capacity-recovery
 node node_modules/playwright/cli.js test tests/gui/shelves/managed-sync.spec.ts tests/gui/shelves/filing-conventions.spec.ts
 bash scripts/smoke-managed-shelf-storage.sh --incident 4
+bash scripts/smoke-managed-shelf-storage.sh --verified

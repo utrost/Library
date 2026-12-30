@@ -90,59 +90,67 @@ def update(doc, patch):
         raise ValueError("complex_metadata")
     before, after = {}, {}
     for key, values in patch["values"].items():
-        local, kind = SHAPES[key]
-        prop = find_property(desc, DC, local)
-        if prop is None:
-            prop = child(desc[0], DC, "dc:" + local)
-            container = child(prop, RDF, "rdf:" + kind)
-        else:
-            containers = elements(prop)
-            if len(containers) != 1 or containers != elements(prop, RDF, kind):
+        try:
+            local, kind = SHAPES[key]
+            prop = find_property(desc, DC, local)
+            if prop is None:
+                prop = child(desc[0], DC, "dc:" + local)
+                container = child(prop, RDF, "rdf:" + kind)
+            else:
+                containers = elements(prop)
+                if len(containers) != 1 or containers != elements(prop, RDF, kind):
+                    raise ValueError("complex_metadata")
+                container = containers[0]
+            items = elements(container)
+            if items != elements(container, RDF, "li") or any(elements(li) for li in items):
                 raise ValueError("complex_metadata")
-            container = containers[0]
-        items = elements(container)
-        if items != elements(container, RDF, "li") or any(elements(li) for li in items):
-            raise ValueError("complex_metadata")
-        if kind == "Alt":
-            items = [li for li in items if li.getAttributeNS(XML, "lang") == "x-default"]
-            if len(items) > 1:
-                raise ValueError("complex_metadata")
-        before[key] = [text(li) for li in items]
-        if key == "subjects" and patch.get("subjectDelta") is not None:
-            delta = patch["subjectDelta"]
-            removed = {s.lower() for s in delta["remove"]}
-            values = [s for s in before[key] if s.lower() not in removed]
-            add = delta["add"] if not delta.get("requireRemoved") or len(values) < len(before[key]) else []
-            for label in add:
-                if label.lower() not in {s.lower() for s in values}:
-                    values.append(label)
-        if key == "subjects" and patch.get("subjectPolicy") is not None:
-            delta = patch.get("subjectDelta") or {}
-            matched = {s.lower() for s in before[key]}.intersection(s.lower() for s in delta.get("remove", []))
-            if not delta.get("requireRemoved") or matched:
-                values, old, owned = project_subjects(desc, before[key], patch["values"][key], patch["subjectPolicy"], values)
-                if old or owned:
-                    before["inheritedSubjects"], after["inheritedSubjects"] = old, owned
-        if key == "identifiers":
-            values = before[key] + [v for v in values if v not in before[key]]
-        for index, value in enumerate(values):
-            existing = index < len(items)
-            li = items[index] if existing else child(container, RDF, "rdf:li")
-            if existing and text(li) == value:
-                continue
-            if existing and any(a.namespaceURI != "http://www.w3.org/2000/xmlns/" and
-                                (kind != "Alt" or a.namespaceURI != XML or a.localName != "lang") for a in li.attributes.values()):
-                raise ValueError("complex_metadata")
-            while li.firstChild:
-                li.removeChild(li.firstChild)
             if kind == "Alt":
-                li.setAttributeNS(XML, "xml:lang", "x-default")
-            li.appendChild(doc.createTextNode(value))
-        for li in items[len(values):]:
-            if any(a.namespaceURI != "http://www.w3.org/2000/xmlns/" and (kind != "Alt" or a.namespaceURI != XML or a.localName != "lang") for a in li.attributes.values()):
-                raise ValueError("complex_metadata")
-            container.removeChild(li)
-        after[key] = values
+                items = [li for li in items if li.getAttributeNS(XML, "lang") == "x-default"]
+                if len(items) > 1:
+                    raise ValueError("complex_metadata")
+            before[key] = [text(li) for li in items]
+            if key == "subjects" and patch.get("subjectDelta") is not None:
+                delta = patch["subjectDelta"]
+                removed = {s.lower() for s in delta["remove"]}
+                values = [s for s in before[key] if s.lower() not in removed]
+                add = delta["add"] if not delta.get("requireRemoved") or len(values) < len(before[key]) else []
+                for label in add:
+                    if label.lower() not in {s.lower() for s in values}:
+                        values.append(label)
+            if key == "subjects" and patch.get("subjectPolicy") is not None:
+                delta = patch.get("subjectDelta") or {}
+                matched = {s.lower() for s in before[key]}.intersection(s.lower() for s in delta.get("remove", []))
+                if not delta.get("requireRemoved") or matched:
+                    values, old, owned = project_subjects(desc, [] if patch.get("catalogueWins") else before[key], patch["values"][key], patch["subjectPolicy"], values)
+                    if old or owned:
+                        before["inheritedSubjects"], after["inheritedSubjects"] = old, owned
+            if key == "identifiers":
+                retained = before[key]
+                if patch.get("catalogueWins"):
+                    retained = [v for v in retained if v.partition(":")[0].upper() not in {"ISBN","ISSN","ASIN","GGKEY"} or v in values]
+                values = retained + [v for v in values if v not in retained]
+            for index, value in enumerate(values):
+                existing = index < len(items)
+                li = items[index] if existing else child(container, RDF, "rdf:li")
+                if existing and text(li) == value:
+                    continue
+                if existing and any(a.namespaceURI != "http://www.w3.org/2000/xmlns/" and
+                                    (kind != "Alt" or a.namespaceURI != XML or a.localName != "lang") for a in li.attributes.values()):
+                    raise ValueError("complex_metadata")
+                while li.firstChild:
+                    li.removeChild(li.firstChild)
+                if kind == "Alt":
+                    li.setAttributeNS(XML, "xml:lang", "x-default")
+                li.appendChild(doc.createTextNode(value))
+            for li in items[len(values):]:
+                if any(a.namespaceURI != "http://www.w3.org/2000/xmlns/" and (kind != "Alt" or a.namespaceURI != XML or a.localName != "lang") for a in li.attributes.values()):
+                    raise ValueError("complex_metadata")
+                container.removeChild(li)
+            after[key] = values
+        except ValueError as exc:
+            if str(exc) == "complex_metadata":
+                exc.field = key
+            raise
     if patch.get("catalogue"):
         return before, after
     bib = find_property(desc, SORTER, "bibliography")

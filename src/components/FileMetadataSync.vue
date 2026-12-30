@@ -9,7 +9,7 @@ import { t } from '@nextcloud/l10n'
 const props=defineProps({filters:Object,ids:Array,initialRun:String,initialItem:Number,initialFormat:String,namingRun:String,requestToken:String,lockedScope:Boolean,closeLabel:String,accountHistory:Boolean})
 const emit=defineEmits(['close'])
 const available=ref([]), fields=ref([]), history=ref([]), run=ref(null), busy=ref(false), error=ref('')
-const legacyFields=ref({})
+const legacyFields=ref({}), groupFields=ref([]), report=ref(null)
 const checked=ref(Boolean(props.ids?.length)), destinations=ref([]), page=ref(1), status=ref('')
 const historyOnly=ref(props.accountHistory)
 const focusItem=ref(props.initialItem || 0)
@@ -65,13 +65,22 @@ async function act(action,extra={}) {
     const data=await response.json()
     if(!response.ok) throw Error(data.error||t('library','Request failed'))
     if(action==='list'){available.value=data.fields;history.value=data.runs}
-    else run.value=data
+    else if(action==='outcomes') report.value=data
+    else {
+      if(run.value?.id!==data.id || run.value?.phase!==data.phase) { report.value=null; groupFields.value=[] }
+      run.value=data
+    }
   }catch(e){error.value=e.message === 'invalid_credit_roles' ? label(e.message) : t('library', 'Request failed')}
   finally{busy.value=false;if(!closed && working.value) timer=setTimeout(()=>act('show'),3500)}
 }
 function toggleLegacyField(item,field,on) {
   const values = legacyFields.value[item] || []
   legacyFields.value[item] = on ? [...values, field] : values.filter(value => value !== field)
+}
+function outcomeLabel(key) {
+  if(key==='partial_applied') return t('library','Partially written')
+  if(key==='partial_unchanged') return t('library','Partially matching')
+  return syncState(key)
 }
 function outcome(entry) {
   if (entry.phase !== 'restored') return syncState(entry.phase)
@@ -82,6 +91,12 @@ function showAttention(){status.value='attention'; pageTo(1)}
 function showBatch(){focusItem.value=0;pageTo(1)}
 function list(account = true){historyOnly.value=account;focusItem.value=0;run.value=null;page.value=1;status.value='';destinations.value=[];act('list')}
 function preview(refreshParents=false){act('preview',{selection:{fields:refreshParents ? ['subjects'] : fields.value,refreshParents,namingRun:props.namingRun||'',ids:(props.lockedScope ? props.ids?.length : checked.value) ? props.ids : null}})}
+function compareGroup(reason) {
+  page.value=1
+  status.value=''
+  destinations.value=[]
+  act('compareGroup',{selection:{reason}})
+}
 function pageTo(n){page.value=n;act('show')}
 onMounted(() => props.initialRun ? open(props.initialRun) : list(props.accountHistory));onBeforeUnmount(()=>{closed=true;clearTimeout(timer)})
 </script>
@@ -114,8 +129,23 @@ onMounted(() => props.initialRun ? open(props.initialRun) : list(props.accountHi
       <p v-if="run.filing">{{t('library','Filing')}} · <a :href="generateUrl('/apps/library/')+'?moves=1&amp;filing='+run.filing.id">{{label(run.filing.status)}} (1)</a></p>
       <button v-if="run.exceptions" @click="showAttention" :disabled="busy">{{t('library','Needs attention')}} ({{run.exceptions}})</button>
       <p role="status">{{outcome(run)}} <strong v-if="run.capacityWait"> · {{t('library','Waiting for space for a verified file write. Library will retry automatically.')}}</strong><strong v-else-if="run.paused"> · {{tr('Paused')}} {{run.reason && fileReason(run.reason)}}</strong></p>
-      <p><span v-for="(n,key) in run.counts" :key="key">{{syncState(key)}} ({{n}}) · </span></p>
+      <p><span v-for="(n,key) in (run.outcomes || run.counts)" :key="key">{{outcomeLabel(key)}} ({{n}}) · </span></p>
       <p>{{tr('Original bytes in selected changes')}} {{size(run.backupBytes)}} · {{tr('Largest staging estimate')}} {{size(run.stagingBytes)}}</p>
+      <p v-if="run.catalogueWins">{{t('library','Recorded catalogue edits replace file values, including clears.')}}</p>
+      <template v-if="!focusedBatch && ['review','complete'].includes(run.phase)">
+        <button :disabled="busy" @click="act('outcomes')">{{t('library','Show failure groups and I/O totals')}}</button>
+        <template v-if="report">
+          <p>{{t('library','Measured comparisons')}} ({{report.io.compared}}) · {{t('library','Source bytes compared')}} {{size(report.io.sourceBytes)}} · {{t('library','Bytes read by the PDF inspector')}} {{size(report.io.pdfReaderBytes)}} · {{t('library','Source bytes staged for comparison')}} {{size(report.io.stagedBytes)}} · {{t('library','Verified bytes installed')}} {{size(report.io.installedBytes)}}</p>
+          <ul><li v-for="group in report.groups" :key="group.reason">{{group.label || label(group.reason)}} ({{group.count}})
+            <button :disabled="busy" @click="compareGroup(group.reason)">{{t('library','Compare this group again')}}</button>
+          </li></ul>
+        </template>
+        <fieldset v-if="run.phase==='review' && run.counts.fields_needed">
+          <legend>{{t('library','Fields to compare for all books with unknown edit history')}} ({{run.counts.fields_needed}})</legend>
+          <label v-for="field in run.fields" :key="field"><input type="checkbox" v-model="groupFields" :value="field">{{label(field)}}</label>
+          <button :disabled="busy || !groupFields.length" @click="act('chooseFields',{selection:{item:'unknownGroup',fields:groupFields}})">{{t('library','Compare chosen fields for this group')}}</button>
+        </fieldset>
+      </template>
       <button v-for="[key,name] in actions" :key="key" :disabled="busy" @click="key==='list'?list():act(key)">{{name}}</button>
       <div v-if="focusedBatch">
         <p>{{t('library','Approving or restoring this batch can affect other books. Open the full batch to review all affected files.')}}</p>
@@ -128,8 +158,9 @@ onMounted(() => props.initialRun ? open(props.initialRun) : list(props.accountHi
         </button>
       </template>
       <label>{{tr('Review rows')}} <select v-model="status" @change="pageTo(1)" :disabled="busy"><option value="">{{tr('All')}}</option>
-        <option value="attention">{{t('library','Needs attention')}}</option><option v-for="key in Object.keys(run.counts)" :key="key" :value="key">{{syncState(key)}}</option></select></label>
-      <ul><li v-for="row in run.rows" :key="row.item"><strong>{{row.name}}</strong> · {{syncState(row.status)}} <span v-if="row.reason"> · {{row.reasonText || fileReason(row.reason)}}<template v-if="row.reasonField"> · {{label(row.reasonField)}}</template></span>
+        <option value="attention">{{t('library','Needs attention')}}</option><option v-for="key in Object.keys(run.outcomes || run.counts)" :key="key" :value="['applied','unchanged'].includes(key) ? 'full_'+key : key">{{outcomeLabel(key)}}</option></select></label>
+      <ul><li v-for="row in run.rows" :key="row.item"><strong>{{row.name}}</strong> · {{outcomeLabel(row.unsupportedFields?.length && ['applied','unchanged'].includes(row.status) ? 'partial_'+row.status : row.status)}} <span v-if="row.reason"> · {{row.reasonText || fileReason(row.reason)}}<template v-if="row.reasonField"> · {{label(row.reasonField)}}</template></span>
+        <p v-if="row.knownEdits?.length">{{t('library','Recorded later edits')}} · {{row.knownEdits.map(label).join(', ')}}</p>
         <p v-if="row.unsupportedFields?.length">{{t('library','Catalogue only')}} · {{row.unsupportedFields.map(label).join(', ')}}</p>
         <a v-if="row.name && (status==='attention' || row.status==='changed')" :href="generateUrl('/apps/library/') + '?details=' + row.item">{{t('library','Book details')}}</a>
         <button v-if="row.allowedActions?.includes('retryItem')" :disabled="busy" @click="act('retryItem',{destinations:[row.item]})">{{tr('Retry')}}</button>

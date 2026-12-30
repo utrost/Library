@@ -68,7 +68,7 @@ final class NamingRunService {
     }
 
     /** Return the owner's edited publications, including legacy rows without a field list. */
-    public function editedSelection(string $uid, array $filters, mixed $ids): iterable {
+    public function editedSelection(string $uid, array $filters, mixed $ids,bool $includeKnown=false): iterable {
         if (!empty($filters['share']) || !empty($filters['sharedFolder'])) throw new \InvalidArgumentException('owned_books_only');
         $filters = $ids === null ? ['manuallyEdited' => '1'] + $filters : [];
         [$spec, $checked] = $this->selection($filters, ['ids' => $ids]);
@@ -77,6 +77,7 @@ final class NamingRunService {
             $id = (int)$row['id'];
             $fields = json_decode($row['protected_fields_json'] ?? 'null', true);
             if (!in_array($row['user_edited'], [true, 1, '1', 't', 'true'], true)) yield $id => [];
+            elseif ($includeKnown && is_array($fields['knownEdits'] ?? null)) yield $id=>['knownEdits'=>$fields['knownEdits']];
             elseif (!is_array($fields) || !array_is_list($fields)) yield $id => null;
             elseif (!in_array('classifications', $fields, true)) yield $id => $fields;
             else {
@@ -93,7 +94,7 @@ final class NamingRunService {
     /** Capture the catalogue revision used to select each book's fields, in bounded pages. */
     public function editedSnapshots(string $uid, array $filters, mixed $ids): iterable {
         $page = [];
-        foreach ($this->editedSelection($uid,$filters,$ids) as $item => $fields) {
+        foreach ($this->editedSelection($uid,$filters,$ids,true) as $item => $fields) {
             $page[$item] = $fields;
             if (count($page) === ItemService::CURATION_ITEMS_LIMIT) {
                 yield from $this->snapshotPage($uid,$page);
@@ -107,11 +108,13 @@ final class NamingRunService {
         $items = $this->items->curationItems($uid,array_keys($page));
         foreach ($page as $id => $fields) {
             if (!isset($items[$id])) throw new \DomainException('selection_changed');
+            $known=$fields['knownEdits'] ?? [];
+            if ($known) $fields=null;
             if ($fields !== null) {
                 $fields=array_values(array_unique(array_map(static fn(string $field): string=>$field==='creators' ? 'authors' : $field,
                     array_filter($fields,'is_string'))));
             }
-            yield $id => ['fields'=>$fields,
+            yield $id => ['fields'=>$fields,'knownEdits'=>array_values(array_unique(array_map(static fn($field)=>$field==='creators' ? 'authors' : $field,array_filter($known,'is_string')))),
                 'operation'=>\OCA\Library\WriteBack\FileWriteOperation::UpdateRar->value,'embeddedOnly'=>true,
                 'snapshotRevision'=>$items[$id]['metadataRevision']];
         }

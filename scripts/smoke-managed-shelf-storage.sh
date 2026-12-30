@@ -19,7 +19,9 @@ docker exec "$container" chmod 0644 "/tmp/managed-storage-$suffix.php"
 fixture() {
     docker exec -u www-data -e LIBRARY_DISPOSABLE_FIXTURE=1 -e LIBRARY_FIXTURE_USER="$PW_USER" "$container" php "/tmp/managed-storage-$suffix.php" "$@"
 }
-if [[ ${1:-} == --incident ]]; then
+if [[ ${1:-} == --verified ]]; then
+    fixture verified-external "$suffix"
+elif [[ ${1:-} == --incident ]]; then
     count=${2:-4}
     fixture mount-incident setup "$suffix" "$count"
     occ files_external:option "$mount_id" readonly true

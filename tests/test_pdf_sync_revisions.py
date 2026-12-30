@@ -205,3 +205,36 @@ def test_signature_in_an_earlier_revision_stays_protected(tmp_path):
                             input=json.dumps({"values": {"authors": ["New"]}}), capture_output=True, text=True)
     assert json.loads(result.stdout) == {"error": "protected_pdf"}
     assert result.returncode != 0 and path.read_bytes() == original
+
+
+def test_authoritative_comparison_can_clear_mapped_identifiers(tmp_path):
+    path = tmp_path / "identifier-clear.pdf"
+    make_pdf(path, False)
+    sync(path, identifiers=["opaque-record", "ISBN:9780306406157"])
+    patch = {"catalogueWins": True, "values": {"identifiers": []}}
+    result = subprocess.run([sys.executable, "-I", "-B", str(READER / "sync_pdf.py"), str(path)],
+                            input=json.dumps(patch), capture_output=True, text=True, check=True)
+    assert json.loads(result.stdout)["after"]["identifiers"] == ["opaque-record"]
+    patch["inspect"] = True
+    repeat = subprocess.run([sys.executable, "-I", "-B", str(READER / "sync_pdf.py"), str(path)],
+                            input=json.dumps(patch), capture_output=True, text=True, check=True)
+    measured = json.loads(repeat.stdout)
+    assert measured["modified"] is False
+    assert measured["readerBytes"] >= measured["sourceBytes"] == path.stat().st_size
+
+
+@pytest.mark.parametrize("entry,detail", [
+    (("/Fields", ArrayObject([DictionaryObject()])), "pdf_active_form"),
+    (("/Fields", NullObject()), "pdf_unknown_form"),
+    (("/SigFlags", NumberObject(1)), "pdf_signature"),
+])
+def test_diagnostics_name_the_pdf_protection(tmp_path, entry, detail):
+    path = tmp_path / "diagnose.pdf"
+    form = DictionaryObject({NameObject("/Fields"): ArrayObject()})
+    form[NameObject(entry[0])] = entry[1]
+    form_pdf(path, form)
+    result = subprocess.run([sys.executable, "-I", "-B", str(READER / "sync_pdf.py"), str(path)],
+                            input=json.dumps({"values": {"publisher": ["Current"]}, "inspect": True, "diagnostics": True}),
+                            capture_output=True, text=True)
+    assert result.returncode != 0
+    assert json.loads(result.stdout) == {"error": "protected_pdf", "detail": detail}

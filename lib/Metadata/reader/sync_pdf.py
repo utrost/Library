@@ -24,6 +24,27 @@ EXTRA = {"series": (CALIBRE,"calibre:series"), "subtitle": (LIBRARY,"library:sub
          "seriesNumber": (LIBRARY,"library:collectionPosition")}
 INFO = {"title": "/Title", "authors": "/Author", "publisher": "/EBX_PUBLISHER"}
 
+class ComparisonReader(io.BufferedReader):
+    """Logical bytes supplied to the PDF inspector, including repeated reads."""
+    bytes_read = 0
+
+    def read(self, size=-1):
+        data = super().read(size)
+        self.bytes_read += len(data)
+        return data
+
+    def readline(self, size=-1):
+        data = super().readline(size)
+        self.bytes_read += len(data)
+        return data
+
+
+class ProtectedPdf(ValueError):
+    def __init__(self, detail):
+        super().__init__("protected_pdf")
+        self.detail = detail
+
+
 def original_digest(stream, size, check_signatures):
     stream.seek(0)
     digest = hashlib.sha256()
@@ -33,7 +54,7 @@ def original_digest(stream, size, check_signatures):
         if not block:
             raise ValueError("source_changed")
         if check_signatures and b"/ByteRange" in tail + block:
-            raise ValueError("protected_pdf")
+            raise ProtectedPdf("pdf_signature")
         tail = block[-16:]
         digest.update(block)
         size -= len(block)
@@ -51,32 +72,40 @@ def form_snapshot(root):
 
 
 def check_catalogue_pdf(reader):
-    if reader.is_encrypted or any(key in reader.root_object for key in ("/Perms", "/DSS")):
-        raise ValueError("protected_pdf")
+    if reader.is_encrypted:
+        raise ProtectedPdf("pdf_encrypted")
+    if any(key in reader.root_object for key in ("/Perms", "/DSS")):
+        raise ProtectedPdf("pdf_permissions")
     if "/AcroForm" not in reader.root_object:
         return
     form = reader.root_object["/AcroForm"]
+    if isinstance(form, DictionaryObject) and "/XFA" in form:
+        raise ProtectedPdf("pdf_active_form")
     passive_keys = {"/Fields", "/CO", "/DA", "/DR", "/Q", "/NeedAppearances", "/SigFlags"}
     if (not isinstance(form, DictionaryObject) or isinstance(form, StreamObject)
             or set(form) - passive_keys or (form and "/Fields" not in form)):
-        raise ValueError("protected_pdf")
+        raise ProtectedPdf("pdf_unknown_form")
     if "/SigFlags" in form and (not isinstance(form["/SigFlags"], NumberObject) or form["/SigFlags"] != 0):
-        raise ValueError("protected_pdf")
+        raise ProtectedPdf("pdf_signature")
     for key in ("/Fields", "/CO"):
-        if key in form and (not isinstance(form[key], ArrayObject) or form[key]):
-            raise ValueError("protected_pdf")
+        if key in form:
+            if not isinstance(form[key], ArrayObject):
+                raise ProtectedPdf("pdf_unknown_form")
+            if form[key]:
+                raise ProtectedPdf("pdf_active_form")
     # Some producers leave widgets attached to pages even when /Fields is empty.
     for page in reader.pages:
         if "/Annots" not in page:
             continue
         annotations = page["/Annots"]
         if not isinstance(annotations, ArrayObject):
-            raise ValueError("protected_pdf")
+            raise ProtectedPdf("pdf_unknown_form")
         for entry in annotations:
             annotation = entry.get_object()
-            if (not isinstance(annotation, DictionaryObject) or "/Subtype" not in annotation
-                    or annotation["/Subtype"] == "/Widget" or "/FT" in annotation):
-                raise ValueError("protected_pdf")
+            if not isinstance(annotation, DictionaryObject) or "/Subtype" not in annotation:
+                raise ProtectedPdf("pdf_unknown_form")
+            if annotation["/Subtype"] == "/Widget" or "/FT" in annotation:
+                raise ProtectedPdf("pdf_active_form")
 
 
 def append_revision(stream, reader, doc, info_values):
@@ -194,8 +223,8 @@ def update_classifications(doc, descriptions, values, genres=False, scheme=None)
     return sorted(before), sorted(values)
 
 
-def review(path, fields, inspect=False, subject_delta=None, subject_policy=None):
-    with open(path, "rb" if inspect else "r+b") as stream:
+def review(path, fields, inspect=False, subject_delta=None, subject_policy=None, catalogue_wins=False):
+    with (ComparisonReader(io.FileIO(path, "rb")) if inspect else open(path, "r+b")) as stream:
         size = os.fstat(stream.fileno()).st_size
         if size > LIMIT + GROWTH:
             raise ValueError("file_limit")
@@ -204,7 +233,7 @@ def review(path, fields, inspect=False, subject_delta=None, subject_policy=None)
         check_catalogue_pdf(reader)
         doc = packet(reader.root_object)
         standard = {k:v for k,v in fields.items() if k not in EXTRA and k not in CLASSIFICATION_KEYS and k not in ("classifications","genres")}
-        before, after = update(doc, {"values":standard, "catalogue":True, "subjectDelta":subject_delta, "subjectPolicy":subject_policy})
+        before, after = update(doc, {"values":standard, "catalogue":True, "catalogueWins":catalogue_wins, "subjectDelta":subject_delta, "subjectPolicy":subject_policy})
         info = reader.metadata or {}
         info_values = {}
         for key, prop in INFO.items():
@@ -214,7 +243,9 @@ def review(path, fields, inspect=False, subject_delta=None, subject_policy=None)
             if existing and not before[key]:
                 before[key] = [str(existing)]
             elif existing and str(existing) != "; ".join(before[key]):
-                raise ValueError("complex_metadata")
+                error = ValueError("complex_metadata")
+                error.field = key
+                raise error
             info_values[prop] = "; ".join(after[key])
         descriptions = elements(doc.getElementsByTagNameNS(RDF,"RDF")[0],RDF,"Description")
         if "classifications" in fields:
@@ -276,7 +307,8 @@ def review(path, fields, inspect=False, subject_delta=None, subject_policy=None)
                 or any((verify.metadata or {}).get(key, "") != value for key, value in info_values.items())
                 or original_digest(stream,size,False) != digest):
                 raise ValueError("metadata_roundtrip_failed")
-        return {"entry":"Document XMP","before":before,"after":after,"modified":before!=after}
+        return {"entry":"Document XMP","before":before,"after":after,"modified":before!=after,
+                **({"sourceHash": digest.hex(), "sourceBytes": size, "readerBytes": stream.bytes_read} if inspect else {})}
 
 if __name__ == "__main__":
     resource.setrlimit(resource.RLIMIT_AS,(512<<20,512<<20))
@@ -285,8 +317,17 @@ if __name__ == "__main__":
     signal.alarm(900)
     try:
         patch=json.load(sys.stdin)
-        print(json.dumps(review(sys.argv[1],patch["values"],patch.get("inspect",False),patch.get("subjectDelta"),patch.get("subjectPolicy"))))
+        print(json.dumps(review(sys.argv[1],patch["values"],patch.get("inspect",False),patch.get("subjectDelta"),patch.get("subjectPolicy"),patch.get("catalogueWins",False))))
     except Exception as exc:
         reasons={"complex_metadata","protected_pdf","metadata_roundtrip_failed","source_changed","file_limit","metadata_limit"}
-        print(json.dumps({"error":str(exc) if str(exc) in reasons else "unsupported_pdf"}))
+        result = {"error": str(exc) if str(exc) in reasons else "unsupported_pdf"}
+        if isinstance(exc, ProtectedPdf) and patch.get("diagnostics"):
+            result["detail"] = exc.detail
+        if str(exc) == "complex_metadata" and patch.get("diagnostics"):
+            field = getattr(exc, "field", None)
+            if field is None and len(patch["values"]) == 1:
+                field = next(iter(patch["values"]))
+            if field in patch["values"]:
+                result["field"] = field
+        print(json.dumps(result))
         sys.exit(1)

@@ -19,7 +19,7 @@ final class EmbeddedMetadataFields {
         $write=[];
         $local=[];
         foreach ($requested as $field) {
-            $destination=$field;
+            $destination=!$comic && $field==='genre' ? 'genres' : $field;
             if ($comic && $field==='printedIssue' && ($values['printedIssue'] ?? [])===($values['seriesNumber'] ?? [])) $destination='seriesNumber';
             if ($comic && in_array($field,['publication','series'],true) && in_array('publication',$requested,true)
                 && in_array('series',$requested,true) && ($values['publication'] ?? [])!==($values['series'] ?? [])) {

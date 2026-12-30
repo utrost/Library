@@ -1113,12 +1113,12 @@ const startCatalogueAction = catalogueActionsHandler({
     filing: () => { moveNotice.value = ''; filingOpen.value = true },
   },
 })
-async function confirmEditedSync() {
+async function confirmEditedSync(catalogueWins = false) {
   if (!showCatalogueActions.value || catalogueRequestState.loading) return
   const ids = selectedItemIds.value.map(Number)
   const selection = ids.length ? { ids } : { filters: { ...catalogueState.activeFilters } }
   switchBatchAction('')
-  await startEditedSync(requestToken, selection)
+  await startEditedSync(requestToken, { ...selection, catalogueWins })
 }
 watch(() => selectedItemIds.value.join(','), () => {
   selectedBatchAction.value = ''
@@ -3033,7 +3033,8 @@ async function toggleStar(item, event) {
         <h3 id="library-selection-action-heading" tabindex="-1">{{ selectedItemIds.length
           ? n('library', '%n publication selected', '%n publications selected', selectedItemIds.length)
           : pagination.total === null ? t('library', 'All matching publications') : t('library', 'All matching publications ({count})', { count: pagination.total }) }}</h3>
-        <button v-if="selectedBatchAction === 'sync-edits'" type="button" :disabled="editedSyncBusy" @click="confirmEditedSync">{{ t('library', 'Review edited metadata sync') }}</button>
+        <button v-if="selectedBatchAction === 'sync-edits'" type="button" :disabled="editedSyncBusy" @click="confirmEditedSync()">{{ t('library', 'Review edited metadata sync') }}</button>
+        <button v-if="selectedBatchAction === 'sync-edits'" type="button" :disabled="editedSyncBusy" @click="confirmEditedSync(true)">{{ t('library', 'Preview catalogue replacements and clears') }}</button>
         <CatalogueBulkForms :action="selectedBatchAction" :urls="{ tag: batchTagUrl, untag: batchTagRemoveUrl, reset: batchMetadataResetUrl, covers: batchCoverRefreshUrl }"
           :request-token="requestToken" :filters="batchHiddenFilters" v-model="batchFileMode"
           :error="editError" :busy="editSubmitting" @edit="applyBatchField" />
