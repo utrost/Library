@@ -358,15 +358,34 @@ export async function start(config) {
             PageUp: () => move(-1), Home: () => go(1), End: () => go(count)}
         if (keys[event.key]) { event.preventDefault(); keys[event.key]() }
     })
+    // Pinch zoom changes the visual viewport of the enclosing page. The reader
+    // iframe's own visualViewport still reports scale 1.
+    let browserView = window.visualViewport
+    try { browserView = window.top.visualViewport ?? browserView } catch { /* Cross-origin embed. */ }
+    const browserZoomed = () => (browserView?.scale ?? 1) > 1.01
+    if (config.pdf && browserView) {
+        const allowPinchPan = () => {
+            viewport.style.overscrollBehavior = browserZoomed() ? 'auto' : ''
+        }
+        allowPinchPan()
+        browserView.addEventListener('resize', allowPinchPan)
+        window.addEventListener('pagehide', () => browserView.removeEventListener('resize', allowPinchPan), {once: true})
+    }
+    function canSwipePage() {
+        return !continuous() && !browserZoomed() && viewport.scrollWidth <= viewport.clientWidth + 2
+            && !(state.fit === 'custom' && viewport.scrollHeight > viewport.clientHeight + 2)
+    }
     let startTouch, lastWheel = 0
     viewport.addEventListener('touchstart', event => {
-        startTouch = event.touches.length === 1 ? event.touches[0] : null
+        startTouch = event.touches.length === 1 && canSwipePage() ? event.touches[0] : null
     }, {passive: true})
+    viewport.addEventListener('touchcancel', () => { startTouch = null }, {passive: true})
     viewport.addEventListener('touchend', event => {
-        if (!startTouch || continuous() || getSelection()?.toString()) return
-        const point = event.changedTouches[0], dx = point.clientX - startTouch.clientX
-        if (Math.abs(dx) > 55 && Math.abs(dx) > 2 * Math.abs(point.clientY - startTouch.clientY)
-            && (state.fit === 'page' || viewport.scrollWidth <= viewport.clientWidth + 2)) horizontal(dx < 0 ? 1 : -1)
+        const start = startTouch
+        startTouch = null
+        if (!start || event.touches.length || !canSwipePage() || getSelection()?.toString()) return
+        const point = event.changedTouches[0], dx = point.clientX - start.clientX
+        if (Math.abs(dx) > 55 && Math.abs(dx) > 2 * Math.abs(point.clientY - start.clientY)) horizontal(dx < 0 ? 1 : -1)
     }, {passive: true})
     viewport.addEventListener('wheel', event => {
         if (continuous() || event.ctrlKey || Math.abs(event.deltaY) < 12 || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return

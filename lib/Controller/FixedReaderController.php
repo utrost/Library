@@ -113,7 +113,7 @@ final class FixedReaderController extends Controller {
                 'userKey'=>hash('sha256',$uid),'item'=>$itemId,'grant'=>$grant,
                 'read'=>$this->urls->linkToRoute('library.fixed_reader.show', ['itemId'=>$itemId]),
                 'batchPdfRanges'=>FixedPageSource::isPdf($file) && $file->getSize() > FixedPageSource::REMOTE_PDF_LIMIT,
-                'module'=>$this->urls->linkTo('library', 'reader/fixed-v2.mjs').'?v=14'];
+                'module'=>$this->urls->linkTo('library', 'reader/fixed-v2.mjs').'?v=15'];
             if ($grant===0 && \OCA\Library\Reader\ReaderSource::supports($file)) {
                 $params['nativeFile']=parse_url($this->urls->getAbsoluteURL('/f/'.$file->getId()),PHP_URL_PATH);
                 $params['download']=$this->files->getDownloadUrl($uid,$this->root->getUserFolder($uid)->getRelativePath($file->getPath()));
