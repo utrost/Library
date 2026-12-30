@@ -22,7 +22,22 @@ Filing is a separate choice. **Keep my layout** preserves the folder and filenam
 
 Shelf sync compares ISBNs across hyphenation and URN spelling and compares descriptions by their visible text. Equivalent values preserve the existing formatting on each side. When Library can identify the last edit to a field, that edit wins within the shelf’s sync policy. It observes the source version at catalogue edit time, using the book alone on embedded shelves, and compares field values with the last observation. Different values with unknown edit order still appear for review. A failed file write shows the field, its values and the available alternatives under **Needs attention**.
 
-On first activation, Library records both values. Embedded shelves compare existing values, including blanks. A historical difference without a verified baseline needs a choice. On subsequent scans the field history distinguishes a new edit from an existing difference. Look under **Needs attention** for conflicting values and writes that need intervention. After that, independent edits can converge in the background. For example, change a book’s publisher in Library and its subtitle in Calibre. On a two-way shelf, both changes can be retained. If the title changes differently in both places and the order is unknown, choose **Use file value**, **Use catalogue value** (two-way mode), or **Keep both values**. Clearing a value can also require a decision. For an accepted catalogue-only correction, later scans of the same values preserve both copies. [Decision examples](https://github.com/utrost/Library/issues/750)
+On first activation, Library records both values. Embedded shelves compare existing values, including blanks. A historical difference without a verified baseline needs a choice. On subsequent scans the field history distinguishes a new edit from an existing difference. Look under **Needs attention** for conflicting values and writes that need intervention. After that, independent edits can converge in the background. For example, change a book’s publisher in Library and its subtitle in Calibre. On a two-way shelf, both changes can be retained. If the same field changes in both places, the shelf’s conflict policy decides whether the owner needs to choose.
+
+### Resolving a field under Needs attention
+
+Suppose a two-way shelf uses **Ask me to choose**. The catalogue publisher is **Nord Verlag** and the book file says **Atlas Verlag**. Each choice applies to the displayed field on that book.
+
+| Choice | Result |
+| --- | --- |
+| **Use file value** | Import **Atlas Verlag** into the catalogue. An empty file value can clear an optional catalogue field. |
+| **Use catalogue value** | Queue **Nord Verlag** for the file. The worker rechecks the revision and verifies the stored value. This choice requires a writable destination and a shelf direction that publishes edits. |
+| **Keep both values** | Keep **Nord Verlag** in the catalogue and **Atlas Verlag** in the file. The next unchanged scan preserves both. If the file publisher later becomes **West Verlag**, the field returns to review under this conflict policy. |
+
+On a **catalogue → file** shelf, clearing a supported optional field is an edit. For example, clearing the publisher queues a clear in the book when the edit is eligible. A catalogue save confirms the catalogue change immediately. The file result becomes verified after the worker checks the stored destination.
+
+For edits made before enabling outbound sync, open **File updates**, select the books, preview the recorded catalogue replacements and clears, then approve the ready destinations. If a file changed since the preview, compare it again. A verified result covers the approved destinations. Explicit embedded shelf directions write the book itself and ignore external OPFs. Older receipts can still name an OPF from a legacy workflow.
+
 
 On a writable two-way shelf, **Catalogue wins** resolves uncertain field conflicts using the current catalogue value, including an empty value. A later edit to one file field can still update the catalogue. An embedded shelf compares each file independently and uses its verified field history. The default rule is **Ask me to choose**. Changing the rule preserves sync progress.
 

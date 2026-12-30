@@ -123,7 +123,7 @@ First unify save outcomes and inventory outstanding work from the existing manag
 | Move a book with pending edits within a shelf, then exercise a cross-storage move with one eligible match and another with two identical candidates | Preserve the book ID in both unambiguous cases. Only the ambiguous case asks for a replacement. An offline source mount cannot establish absence. |
 | Lock one file temporarily, make a mount read-only, and rescan twice while 800 writes are pending on that mount | The temporary lock clears automatically. Show one actionable mount issue, reserve zero backup bytes for the blocked writes, and resume those edits when access returns. |
 | Simulate a worker restart during backoff and an independent file replacement after a write of uncertain outcome | Preserve the retry schedule. Verify an already-installed result once. Hold the unexpected replacement for a recovery decision and continue unrelated work. |
-| Run a 50,000-book mixed-format catch-up alongside ordinary saves and scans | Measure queue age, save-to-verification latency, books/hour, bytes staged and written, and peak retained backups by format and storage. Confirm ordinary saves progress during the batch, the batch resumes from its checkpoint, and a repeat writes zero bytes on unchanged destinations. Set throughput targets from these measurements on representative storage. |
+| Resume a mixed-format catch-up while ordinary saves and scans are pending | After a worker restart, resume the approved selection, advance new edits alongside it, and verify that completed destinations receive no duplicate write or receipt. Repeat the comparison against the same revisions and confirm that it requires no new writes. |
 
 Existing implementation references include [shelf reconciliation](../lib/Service/ManagedShelfSync.php), [file-sync runs](../lib/Service/FileSyncRuns.php), [destination comparison](../lib/Service/FileSyncDocuments.php), [scan scheduling](automatic-scans.md), [write-back measurements](metadata-storage.md) and [comic archive capabilities](user-guide.md#comic-author-credits).
 
@@ -138,7 +138,7 @@ Existing implementation references include [shelf reconciliation](../lib/Service
 - [#994](https://github.com/utrost/Library/issues/994) — Show saved, waiting, verified and actionable sync outcomes.
 - [#995](https://github.com/utrost/Library/issues/995) — Reconcile historical catalogue edits in a resumable bulk run.
 - [#996](https://github.com/utrost/Library/issues/996) — Migrate legacy sync work and retire external OPFs.
-- [#997](https://github.com/utrost/Library/issues/997) — Verify embedded sync on a 50,000-book workload and publish operator guidance.
+- [#997](https://github.com/utrost/Library/issues/997) — Maintain the shelf upgrade, catch-up and repair instructions.
 
 ### Embedded field selection for historical comparison
 

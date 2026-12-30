@@ -1,5 +1,12 @@
 {
     "translations": {
+        "Use file value": "استخدام قيمة الملف",
+        "Use catalogue value": "استخدام قيمة الفهرس",
+        "Keep both values": "الاحتفاظ بالقيمتين",
+        "What happens to this field?": "ماذا يحدث لهذا الحقل؟",
+        "Use file value copies the displayed file value into the catalogue.": "ينسخ خيار «استخدام قيمة الملف» القيمة المعروضة من الملف إلى الفهرس.",
+        "Use catalogue value queues the displayed catalogue value for writing and verification.": "يضع خيار «استخدام قيمة الفهرس» القيمة المعروضة في قائمة الانتظار لكتابتها والتحقق منها.",
+        "Keep both values preserves the difference on unchanged scans. Later edits follow the shelf conflict policy.": "يُبقي خيار «الاحتفاظ بالقيمتين» الاختلاف عند إعادة الفحص ما دامت القيمتان كما هما. وتسري سياسة تعارض الرف على التعديلات اللاحقة.",
         "Set the scan frequency on each shelf.": "اضبط وتيرة الفحص لكل رف.",
         "Write eligible edits (existing workflows)": "كتابة التعديلات المؤهلة (مسارات العمل الحالية)",
         "Catalogue only (existing workflows)": "الفهرس فقط (مسارات العمل الحالية)",

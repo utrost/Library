@@ -14,7 +14,7 @@ Library is file-first and Nextcloud-native, but the publication catalogue is ric
 - Nextcloud system tags are used as a shared cross-archive classification layer.
 - Nextcloud comments are exposed as file-level discussion/notes, not structured metadata.
 - Nextcloud FilesMetadata can mirror selected Library summary fields later, but is not the primary catalogue database.
-- Manifest and ZIP exports let you transfer catalogue values. Separately, the file writer can update an existing, exclusively paired OPF on eligible storage.
+- Manifest and ZIP exports let you transfer catalogue values. Explicit publishing shelves write supported fields into the publication.
 
 ## Series and genre storage (alpha.15)
 
@@ -26,7 +26,7 @@ The original beta.2 migration added nullable columns without rewriting historica
 
 ## Approved catalogue-to-file sync
 
-A frozen selection owns a durable run and one result per item. The background worker stages and hashes the source, verifies the proposed metadata, rechecks access, file identity, catalogue values and revision, then applies the reviewed change under the existing write-back lock. The document and its uniquely matched OPF share an approval. A same-name OPF shared by multiple formats, or competing same-name and folder-level OPFs, requires review. Deterministic destination receipts allow a restarted worker to verify a completed step and continue the pair. Both destinations must verify before the item is marked applied.
+A frozen selection owns a durable run and one result per item. The background worker stages and hashes the source, verifies the proposed metadata, rechecks access, file identity, catalogue values and revision, then applies the reviewed change under the existing write-back lock. On an explicit embedded shelf the book is the destination. A legacy run can name both a book and a companion OPF. An item succeeds when each approved destination verifies. An excluded destination retains its previous value. Receipts let a restarted worker recognize a completed installation. [Approval examples](managed-shelves.md#resolving-a-field-under-needs-attention)
 
 | Catalogue field | EPUB package / sidecar OPF | PDF |
 |---|---|---|
