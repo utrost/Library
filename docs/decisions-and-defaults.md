@@ -2,7 +2,7 @@
 
 On a fresh account, the owner can add a book or folder directly from Home. Settings also supports saving a folder as a shelf and starting a scan. The scan publishes discovered books to the catalogue immediately. **Incoming books → Done** records that someone reviewed a book. Browsing, searching and reading are already available. Scheduled scans, personal file writing, duplicate suggestions and sharing each have their own controls.
 
-This specification describes Library 0.6.4-rc.9. The companion [publication lifecycle](library-processes.md) follows the data through storage. Here, **default** means the state before an administrator or account owner has saved a choice. A preselected box is a proposed choice. The action named in the last column tells you when it takes effect. An existing installation can have different saved values.
+From 0.6.7, each shelf owns its scan frequency and write policy. New shelves start with manual scans and catalogue-only metadata. Existing shelves keep their effective settings. The following reference describes Library 0.6.4-rc.9. The companion [publication lifecycle](library-processes.md) follows the data through storage. Here, **default** means the state before an administrator or account owner has saved a choice. A preselected box is a proposed choice. The action named in the last column tells you when it takes effect. An existing installation can have different saved values.
 
 ## Which setting decides whether an edit reaches a file?
 

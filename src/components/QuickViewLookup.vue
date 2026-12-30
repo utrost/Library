@@ -111,7 +111,7 @@ async function retryItem() {
     </div>
     <MetadataLookup v-if="context" ref="lookupPanel" :heading-id="headingId" :comic-vine="context.comicVine" :options="context.lookupOptions"
       :item="item" :draft="currentDraft" :base-url="baseUrl" :request-token="requestToken"
-      :disabled="busy || needsReload" :can-save="true" :allow-stage="false" :prefer-file="writeFiles" :shelf-policy="!!context?.shelfSync" @save="save" @close="emit('close')">
+      :disabled="busy || needsReload" :can-save="true" :allow-stage="false" :prefer-file="writeFiles" :shelf-policy="true" @save="save" @close="emit('close')">
       <template #notice>
         <p v-if="error" ref="feedbackElement" role="alert" tabindex="-1">{{ error }}</p>
         <p v-else-if="busy" role="status">{{ t('library', 'Saving…') }}</p>

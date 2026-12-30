@@ -62,14 +62,11 @@ class Personal implements ISettings {
         }
         return new TemplateResponse(Application::APP_ID, 'settings-personal', [
             'providerKeys' => $providers,
-            'syncManualEdits' => $this->config?->getUserValue($this->userId, 'library', 'sync_manual_edits', '0') === '1',
-            'syncManualEditsUrl' => $this->urlGenerator->linkToRoute('library.item.saveFileSyncPreference'),
             'backgroundJobsUrl' => $this->urlGenerator->linkToRoute('library.background_jobs.index', []),
             'adminSettingsUrl' => ($this->groups?->isAdmin($this->userId) ?? false)
                 ? $this->urlGenerator->linkToRoute('settings.AdminSettings.index', ['section' => 'library']) . '#library-background-jobs'
                 : '',
             'readingApps' => $this->readingApps?->parameters() ?? [],
-            'scanSchedule' => $this->scheduledScans?->status($this->userId) ?? ['interval' => 0, 'nextRunAt' => 0, 'lastJobId' => 0],
             'scanScheduleUrl' => $this->urlGenerator->linkToRoute('library.scan_schedule.save'),
             'scanScheduleCron' => $this->config?->getAppValue('core', 'backgroundjobs_mode', 'ajax') === 'cron',
             'duplicateSuggestions' => $this->duplicateIndex?->status($this->userId)['enabled'] ?? false,

@@ -79,13 +79,13 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                 <label><?php p($l->t('Metadata')); ?>
                     <select name="mode">
                         <?php
-                        $modes=['legacy'=>$l->t('Use personal settings'),'catalogue'=>$l->t('Catalogue only'),
+                        $modes=['catalogue'=>$l->t('Catalogue only'),
                             'embedded-import'=>$l->t('Import changes from files').' · EPUB, PDF, CBZ, CBR',
                             'export'=>$l->t('Write catalogue changes to book files'),
                             'embedded-two-way'=>$l->t('Sync supported fields both ways').' · EPUB, PDF, CBZ, CBR'];
-                        if (\OCA\Library\Service\ShelfDirection::embedded($policy['sync_mode'])) {
-                            unset($modes['legacy']);
-                            $modes=['books-legacy'=>$l->t('Use personal settings')]+$modes;
+                        if (in_array($policy['sync_mode'],['legacy','books-legacy'],true)) {
+                            $label=!empty($policy['shelf_edit_write']) ? $l->t('Write eligible edits (existing workflows)') : $l->t('Catalogue only (existing workflows)');
+                            $modes=[$policy['sync_mode']=>$label]+$modes;
                         }
                         if ($policy['sync_mode']==='books-import') $modes['books-import']=$l->t('Import changes from files').' · EPUB, PDF';
                         if ($policy['sync_mode']==='books-two-way') $modes['books-two-way']=$l->t('Sync supported fields both ways').' · EPUB, PDF';

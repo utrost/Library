@@ -15,7 +15,11 @@ The file side of every sync is the publication itself. Scans read embedded metad
 
 For a new book, read available metadata to seed the catalogue and record which values came from each source. For an existing shelf, preview the effect of a policy change. Let the owner apply it to future edits or also reconcile existing differences. Two nonempty values that differ before the first baseline have no known edit order. Show them in the preview. An absent tag, an unsupported field and an explicit request to clear a value must remain distinguishable.
 
-## Existing settings and upgrade behavior
+## Shelf-owned settings in 0.6.7
+
+Set the metadata direction and scan frequency on each shelf. New shelves start with catalogue-only metadata and manual scans. During upgrade, each previously inherited shelf receives its existing edit permission and effective scan interval. It continues to use the same editors, fields and formats until the owner selects a broader policy. The upgrade does not start a catch-up. The personal write switch and personal scan schedule are retired.
+
+## Previous settings and upgrade behavior
 
 | Existing control or state | Disposition and upgrade requirement |
 | --- | --- |
@@ -89,7 +93,7 @@ On an explicitly embedded-only shelf, add `--freeze-verified` to obtain a cleanu
 
 ## Repairing embedded writes
 
-New metadata sync writes hold the original and the proposed publication until every changed destination verifies and the book checkpoint commits. Recovery cleanup then releases both copies. An interrupted cleanup resumes from its durable receipt. Failed or uncertain writes keep their recovery data. Receipts for successful writes can outlive the file copies. Existing restore receipts and explicit format conversions keep their previous restore behavior. The recovery budget covers the active publication and outstanding failures. An owner who wants post-success undo can opt in before a write with the Nextcloud user setting library/keep_verified_sync_originals=1. The default is off.
+New metadata sync writes hold the original and the proposed publication until every changed destination verifies and the book checkpoint commits. Recovery cleanup then releases both copies. An interrupted cleanup resumes from its durable receipt. Failed or uncertain writes keep their recovery data. Receipts for successful writes can outlive the file copies. With working-data-only retention active, verified conversions and eligible earlier receipts also release their copies. The following optional post-success undo behavior applies only to installations retaining completed evidence. The recovery budget covers the active publication and outstanding failures. An owner who wants post-success undo can opt in before a write with the Nextcloud user setting library/keep_verified_sync_originals=1. The default is off.
 
 When a file-update run exhausts its backup allowance or free staging space, queue recovery checks the outstanding byte requirement on its next sweep. The file stays in its current state while capacity is unavailable. Use Pause during that wait to require a manual resume. Pauses saved by earlier versions also require a manual resume. An owner waiting on backup capacity can release up to five expired, unreferenced backups per recovery sweep. The worker checks expiry and outstanding restore or managed-write activity again under lock. A missed Files notification retains its original until the live content and notification are verified.
 

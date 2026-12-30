@@ -34,6 +34,7 @@ final class MaintenanceJob extends TimedJob {
     }
 
     private function runSteps(): int {
+        \OCA\Library\Service\OperationRetention::finishReviews(\OCP\Server::get(\OCP\IDBConnection::class));
         $processed = 0;
         $steps = [
             'inference-history' => $this->cleanup->expireHistory(...),

@@ -231,6 +231,7 @@ final class InferenceBatchService {
     }
 
     public function mutate(string $uid, string $id, bool $undo, bool $writeFiles=false,bool $inheritShelf=false): array {
+        if ($undo && OperationRetention::workingOnly()) throw new \DomainException('undo_unavailable');
         $this->db->beginTransaction();
         try {
             $row = $this->row($uid, $id, true);
@@ -263,9 +264,10 @@ final class InferenceBatchService {
                     throw new UndoConflict((int)$entry['id'], $fields);
                 }
                 $write = $undo ? array_intersect_key($entry['before']['state'], $entry['write']) : $entry['write'];
-                $beforeWrite=(!$undo && ($writeFiles || (!$inheritShelf && ManagedShelfEvents::policy($this->db,$uid,$entry['id'])))) ? $this->items->findItem($uid,$entry['id']) : null;
+                $itemWrite=$inheritShelf ? ManagedShelfEvents::eligibleEdits($this->db,$uid,(int)$entry['id']) : $writeFiles;
+                $beforeWrite=(!$undo && ($itemWrite || (!$inheritShelf && ManagedShelfEvents::policy($this->db,$uid,$entry['id'])))) ? $this->items->findItem($uid,$entry['id']) : null;
                 $this->items->writeInferenceState($uid, $entry['id'], $write);
-                if ($beforeWrite !== null && !$writeFiles) {
+                if ($beforeWrite !== null && !$itemWrite) {
                     ManagedShelfEvents::localOnly($this->db,$uid,$entry['id'],$beforeWrite,$this->items->findItem($uid,$entry['id']));
                 } elseif ($beforeWrite !== null) {
                     try {
@@ -280,9 +282,9 @@ final class InferenceBatchService {
             $qb = $this->db->getQueryBuilder();
             $qb->update('library_inference_batches')->set('status', $qb->createNamedParameter($target))
                 ->set('payload', $qb->createNamedParameter(json_encode($payload, JSON_THROW_ON_ERROR)))
-                ->set('expires_at', $qb->createNamedParameter(time() + 604800))
+                ->set('expires_at', $qb->createNamedParameter(OperationRetention::workingOnly() ? 0 : time() + 604800))
                 ->where($qb->expr()->eq('id', $qb->createNamedParameter($id)))->andWhere($qb->expr()->eq('user_id', $qb->createNamedParameter($uid)))->executeStatement();
-            $this->db->commit(); return $this->outcome($id,$target,$payload,time()+604800);
+            $this->db->commit(); return $this->outcome($id,$target,$payload,OperationRetention::workingOnly() ? 0 : time()+604800);
         } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
     }
 

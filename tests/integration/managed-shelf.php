@@ -304,6 +304,31 @@ $read=fn()=>$metadata->extract($folder->get('book.epub'));
 $row=fn()=>$sync->status($uid,$root,'all')['books'][0];
 $process=fn()=>$sync->process($uid,$id);
 $edit=fn($v)=>$items->updateItem($uid,$id,$v,$item()['metadataRevision']);
+if (($argv[1] ?? '')==='working-only') {
+    $config=Server::get(\OCP\IConfig::class);
+    $prior=$config->getAppValue('library','working_data_only','0');
+    try {
+        $config->setAppValue('library','working_data_only','1');
+        $config->setUserValue($uid,'library','sync_manual_edits','1');
+        check(!ManagedShelfEvents::eligibleEdits($db,$uid,$id),'changing the old personal preference cannot enable a new shelf');
+        $db->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy',shelf_edit_write=1 WHERE user_id=? AND id=?",[$uid,$root]);
+        $config->setUserValue($uid,'library','sync_manual_edits','0');
+        check(ManagedShelfEvents::eligibleEdits($db,$uid,$id),'compatibility write permission belongs to this shelf');
+        $sync->configure($uid,$root,'export','keep');
+        $sync->discover($uid,$root);
+        $process();
+        $edit(['publisher'=>'First publisher']); $process();
+        $edit(['publisher'=>'Second publisher']); $process();
+        check($read()['publisher']==='Second publisher','normal shelf edits reach the publication');
+        $history=$db->executeQuery('SELECT kind,payload FROM *PREFIX*library_change_history WHERE user_id=? AND item_id=?',[$uid,$id])->fetchAllAssociative();
+        check(count($history)===1 && $history[0]['kind']==='sync_state' && !str_contains($history[0]['payload'],'First publisher'),'one current record replaces the undo timeline');
+        check(Server::get(\OCA\Library\Service\ChangeHistoryService::class)->page($uid,$id)['rows']===[],'current sync state is private to the worker');
+        check(!(int)$db->executeQuery('SELECT SUM(retained_bytes) FROM *PREFIX*library_writeback_jobs WHERE user_id=?',[$uid])->fetchOne(),'verified writes leave zero recovery bytes');
+        \OCA\Library\Service\OperationRetention::finishReviews($db);
+        Server::get(\OCA\Library\Service\WriteBackService::class)->expire($uid);
+    } finally { $config->setAppValue('library','working_data_only',$prior); }
+    exit;
+}
 if (($argv[1] ?? '')==='catchup-outcomes') {
     $runs=Server::get(\OCA\Library\Service\FileSyncRuns::class);
     $finish=function(string $run) use ($runs,$uid):array {
@@ -472,17 +497,15 @@ if (($argv[1] ?? '')==='fresh-shelf') {
     $loose=$folder->newFile('standalone.opf',$raw);
     $scan();
     $stored=$roots->findRoot($uid,$root);
-    check($stored['syncMode']==='books-legacy' && !ManagedShelfEvents::savePolicy($db,$uid,$id),'new shelf inherits workflow permissions with publication-only destinations');
+    check($stored['syncMode']==='catalogue' && $stored['scanInterval']===0,'new shelf uses catalogue-only metadata and manual scans');
     check(!(int)$db->executeQuery("SELECT COUNT(*) FROM *PREFIX*library_files WHERE user_id=? AND root_id=? AND extension='opf'",[$uid,$root])->fetchOne(),'neither a standalone nor shared OPF is indexed');
-    $before=$item();$after=$edit(['publisher'=>'Edited in catalogue']);
-    $runs=Server::get(\OCA\Library\Service\FileSyncRuns::class);
-    $runs->queueEdit($uid,$id,$before,$after,$run);
-    for ($i=0;$i<6;$i++) $runs->advance($uid,$run);
-    check($read()['publisher']==='Edited in catalogue' && $side->getContent()===$raw && $loose->getContent()===$raw,'an authorized inherited edit writes only the book');
+    $edit(['publisher'=>'Edited in catalogue']);
+    $sync->discover($uid,$root); $process();
+    check($read()['publisher']==='Original' && $side->getContent()===$raw && $loose->getContent()===$raw,'a new shelf keeps ordinary corrections in the catalogue');
     $sync->configure($uid,$root,'two-way','keep');
     check($roots->findRoot($uid,$root)['syncMode']==='books-two-way','historical clients keep EPUB and PDF write scope');
     $sync->configure($uid,$root,'legacy','keep');
-    check($roots->findRoot($uid,$root)['syncMode']==='books-legacy','returning to personal settings keeps the new shelf publication-only');
+    check($roots->findRoot($uid,$root)['syncMode']==='books-legacy','historical client policy names preserve publication-only destinations');
     exit;
 }
 if (($argv[1] ?? '')==='format-local') {

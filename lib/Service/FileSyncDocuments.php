@@ -441,7 +441,11 @@ final class FileSyncDocuments {
         $ids=[];
         foreach ($plan['destinations'] as $format=>$part) {
             if (isset($plan['approvedFormats']) && !in_array($format,$plan['approvedFormats'],true)) continue;
-            if (FileWriteOperation::fromDestination($format,$part) === FileWriteOperation::ConvertToCbz) return [];
+            if (FileWriteOperation::fromDestination($format,$part) === FileWriteOperation::ConvertToCbz) {
+                if (!OperationRetention::workingOnly()) return [];
+                $ids[]=$this->receipt($run,$item,$format);
+                continue;
+            }
             if ($part['review']['before']!==$part['review']['after']) $ids[]=$this->receipt($run,$item,$format);
         }
         if (!$restored) $this->advanceScannerFingerprint($uid,$plan);

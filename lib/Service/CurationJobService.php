@@ -305,7 +305,7 @@ final class CurationJobService {
         $spec = $job['data']['spec'];
         $impact = $spec['field'] === 'subjects' && $spec['mode'] === 'merge'
             ? \OCP\Server::get(SubjectTopics::class)->mergeImpact($uid,array_slice($spec['value'],1),$spec['value'][0]) : [];
-        return ['topicImpact'=>$impact,'hasFileRun'=>$hasFileRun,'id'=>$id,'status'=>$job['status'],'spec'=>$job['data']['spec'],'mergeOverlaps'=>$job['data']['mergeOverlaps'] ?? 0,'subjectDirectory'=>$job['data']['subjectDirectory'] ?? false,'count'=>count($job['data']['ids']),'prepared'=>(int)$job['work_cursor'],'counts'=>$counts,'rows'=>$rows,'page'=>$page,'hasNext'=>$page*50<(int)$job['work_cursor'],'expiresAt'=>(int)$job['expires_at']];
+        return ['canUndo'=>!OperationRetention::workingOnly(),'topicImpact'=>$impact,'hasFileRun'=>$hasFileRun,'id'=>$id,'status'=>$job['status'],'spec'=>$job['data']['spec'],'mergeOverlaps'=>$job['data']['mergeOverlaps'] ?? 0,'subjectDirectory'=>$job['data']['subjectDirectory'] ?? false,'count'=>count($job['data']['ids']),'prepared'=>(int)$job['work_cursor'],'counts'=>$counts,'rows'=>$rows,'page'=>$page,'hasNext'=>$page*50<(int)$job['work_cursor'],'expiresAt'=>(int)$job['expires_at']];
     }
     public function list(string $uid): array { return $this->rows('SELECT id,status,created_at,expires_at FROM *PREFIX*library_curation_jobs WHERE user_id=? AND expires_at>? ORDER BY created_at DESC LIMIT 20',[$uid,time()]); }
     public function control(string $uid,string $id,string $action,int $itemId=0): array {
@@ -324,7 +324,7 @@ final class CurationJobService {
             elseif ($action==='cancel' && !in_array($status,['complete','undone'],true)) $status='cancelled';
             elseif ($action==='pause' && in_array($status,['preparing','applying'],true)) { $j['data']['resume']=$status;$status='paused'; }
             elseif ($action==='resume' && in_array($status,['paused','failed'],true)) $status=$j['data']['resume'] ?? 'preparing';
-            elseif ($action==='undo' && in_array($status,['complete','cancelled'],true)) $status='undoing';
+            elseif ($action==='undo' && !OperationRetention::workingOnly() && in_array($status,['complete','cancelled'],true)) $status='undoing';
             elseif ($action==='delete' && in_array($status,['complete','cancelled','undone','review'],true)) {
                 $this->db->executeStatement('DELETE FROM *PREFIX*library_curation_rows WHERE job_id=? AND user_id=?',[$id,$uid]);
                 $this->db->executeStatement('DELETE FROM *PREFIX*library_curation_jobs WHERE id=? AND user_id=?',[$id,$uid]);$this->db->commit();return ['deleted'=>true];
@@ -406,7 +406,7 @@ final class CurationJobService {
                         $after=$this->items->findItem($uid,$itemId);$p['after']=$this->history->snapshot($after);$p['afterRevision']=$after['metadataRevision'];$status=$undo ? 'undone' : 'applied';
                         if ($merge) ManagedShelfEvents::localOnly($this->db, $uid, $itemId, $item, $after);
                         if (!$undo && array_key_exists('writeFiles',$j['data']['spec']) && !$j['data']['spec']['writeFiles'] && empty($j['data']['spec']['inheritShelf'])) ManagedShelfEvents::localOnly($this->db,$uid,$itemId,$item,$after);
-                        if (!$undo && !empty($j['data']['spec']['writeFiles'])) {
+                        if (!$undo && (!empty($j['data']['spec']['inheritShelf']) ? ManagedShelfEvents::eligibleEdits($this->db,$uid,$itemId) : !empty($j['data']['spec']['writeFiles']))) {
                             $field = $j['data']['spec']['field'];
                             if ($field==='sourceSubjects') $field='subjects';
                             if (!in_array($field,\OCA\Library\WriteBack\EpubMetadataWriter::syncFields(),true)) $p['fileStatus']='catalogue_only';

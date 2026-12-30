@@ -99,22 +99,7 @@ $scanStates = [
 
         <section class="library-scan-schedule" aria-labelledby="library-scan-schedule-heading">
             <h3 id="library-scan-schedule-heading"><?php p($l->t('Automatic scans')); ?></h3>
-            <form method="post" action="<?php p($_['scanScheduleUrl'] ?? ''); ?>" class="library-form">
-                <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>" />
-                <label for="library-scan-interval"><?php p($l->t('Scan frequency')); ?></label>
-                <select id="library-scan-interval" name="interval" aria-describedby="library-scan-schedule-help">
-                    <option value="0" <?php if (($_['scanSchedule']['interval'] ?? 0) === 0) print_unescaped('selected'); ?>><?php p($l->t('Off')); ?></option>
-                    <option value="3600" <?php if (($_['scanSchedule']['interval'] ?? 0) === 3600) print_unescaped('selected'); ?>><?php p($l->t('Every hour')); ?></option>
-                    <option value="21600" <?php if (($_['scanSchedule']['interval'] ?? 0) === 21600) print_unescaped('selected'); ?>><?php p($l->t('Every 6 hours')); ?></option>
-                    <option value="86400" <?php if (($_['scanSchedule']['interval'] ?? 0) === 86400) print_unescaped('selected'); ?>><?php p($l->t('Every day')); ?></option>
-                </select>
-                <p id="library-scan-schedule-help" data-library-help class="library-muted"><?php p($l->t('Scan enabled Library folders for new, changed and missing books, including changed OPF sidecars. Preserve your corrections and skip metadata extraction for unchanged files. The first run is due after the selected interval.')); ?></p>
-                <p><?php p($l->t('Turning off the personal schedule cancels queued inherited scans. Explicit shelf schedules continue. Running scans finish unless you cancel them in scan history.')); ?> <a href="#library-scan-history"><?php p($l->t('Scan history')); ?></a></p>
-                <button type="submit" class="button primary"><?php p($l->t('Save schedule')); ?></button>
-            </form>
-            <?php if (($_['scanSchedule']['nextRunAt'] ?? 0) > 0): ?>
-                <p class="library-muted" role="status"><?php p($l->t('Next scan due:')); ?> <time datetime="<?php p(gmdate('c', $_['scanSchedule']['nextRunAt'])); ?>"><?php p(gmdate('Y-m-d H:i', $_['scanSchedule']['nextRunAt']) . ' UTC'); ?></time></p>
-            <?php endif; ?>
+            <p><?php p($l->t('Set the scan frequency on each shelf.')); ?></p>
             <?php if (!($_['scanScheduleCron'] ?? false)): ?>
                 <p class="library-warning"><?php p($l->t('Reliable automatic scans need Nextcloud Cron. With other background modes, runs may be delayed. Ask your administrator to configure Cron.')); ?></p>
             <?php endif; ?>
@@ -454,12 +439,6 @@ $scanStates = [
 
     <details class="library-panel library-settings-section library-settings-section-metadata" aria-labelledby="library-settings-metadata-heading">
         <summary id="library-settings-metadata-heading" class="library-settings-summary-row"><?php p($l->t('Metadata and covers')); ?></summary>
-        <form method="post" action="<?php p($_['syncManualEditsUrl'] ?? ''); ?>">
-            <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
-            <label><input type="checkbox" name="enabled" value="1" <?php if (!empty($_['syncManualEdits'])) print 'checked'; ?>> <?php p($l->t('Also write my edits to supported book files')); ?></label>
-            <p><?php p($l->t('This preference starts future saves on shelves using personal settings. A shelf policy or a choice for one save can change the outcome. Queued and running writes continue, and completed writes stay in the files.')); ?> <a href="<?php p(($_['catalogueUrl'] ?? '').'?fileSyncHistory=1'); ?>"><?php p($l->t('Recent file syncs')); ?></a> · <a href="#library-settings-jobs"><?php p($l->t('Background jobs')); ?></a></p>
-            <button type="submit"><?php p($l->t('Save preference')); ?></button>
-        </form>
         <p data-library-help class="library-muted"><?php p($l->t('Metadata review and cover maintenance are available from publication details and Review.')); ?></p>
     <section class="library-duplicate-settings" aria-labelledby="library-duplicate-settings-heading">
         <h3 id="library-duplicate-settings-heading"><?php p($l->t('Automatic duplicate suggestions')); ?></h3>

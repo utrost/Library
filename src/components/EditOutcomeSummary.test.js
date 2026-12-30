@@ -10,12 +10,13 @@ it('resolves mixed shelves independently and keeps the filing rule on a catalogu
   const groups = [
     { ...common, shelf:'Intake', mode:'two-way', convention:'Title layout', tags:['title'] },
     { ...common, shelf:'Archive', mode:'import' },
-    { ...common, shelf:'Home', mode:'legacy' },
+    { ...common, shelf:'Home', mode:'legacy', eligibleEdits:true },
   ]
   const wrapper = mount(EditOutcomeSummary, { props:{ preview:{ groups, fields:['title'], managedFields:['title'] }, fields:['title'], explicit:false, write:false } })
   expect(wrapper.findAll('p')[0].text()).toContain('Eligible file writes pending comparison')
   expect(wrapper.findAll('p')[1].text()).toContain('Catalogue only')
-  expect(wrapper.findAll('p')[2].text()).toContain('Personal preference')
+  expect(wrapper.findAll('p')[2].text()).toContain('Shelf settings')
+  expect(wrapper.findAll('p')[2].text()).toContain('Eligible file writes pending comparison')
   await wrapper.setProps({ explicit:true })
   expect(wrapper.findAll('p')[0].text()).toContain('Catalogue only')
   expect(wrapper.findAll('p')[0].text()).toContain('Title layout')

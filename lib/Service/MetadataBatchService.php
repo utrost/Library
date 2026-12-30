@@ -382,6 +382,10 @@ final class MetadataBatchService {
             if ($index===false) throw new \OutOfBoundsException('not_found');
             $row=&$job['payload']['rows'][$index];
             if (isset($row['pendingApproval'])) throw new \DomainException('invalid_transition');
+            if ($action==='apply' && !empty($data['inheritShelf'])) {
+                $data['writeFile']=!empty($row['fileEligible']) && ManagedShelfEvents::eligibleEdits($this->db,$uid,$itemId)
+                    && (bool)array_intersect($row['selected'],array_keys(ProviderPatch::fields()));
+            }
             if ($action==='retry_file' && isset($row['receipt']['fileId'])) {
                 if (!$this->files()->retry($uid,$itemId,$row['receipt']['fileId'])) throw new \DomainException('invalid_transition');
                 return $this->present($job);
@@ -521,7 +525,7 @@ final class MetadataBatchService {
                     $version=$versions[$row['id']]; unset($versions[$row['id']]);
                     if (($row['pendingApproval']['approvalGroup'] ?? null)===$group) { ++$queued; continue; }
                     if ($row['status']!=='ready' || !$row['selected'] || $version!==(int)($row['reviewVersion'] ?? 0)) { ++$skipped; continue; }
-                    $row['pendingApproval']=['inheritShelf'=>$inheritShelf,'approvalGroup'=>$group,'writeFile'=>$writeFiles && !empty($row['fileEligible']) &&
+                    $row['pendingApproval']=['inheritShelf'=>$inheritShelf,'approvalGroup'=>$group,'writeFile'=>($inheritShelf ? ManagedShelfEvents::eligibleEdits($this->db,$uid,(int)$row['id']) : $writeFiles) && !empty($row['fileEligible']) &&
                         (bool)array_intersect($row['selected'],array_keys(ProviderPatch::fields()))];
                     $row['status']='queued'; $row['retryAt']=0; $row['attempts']=0;
                     unset($row['applyError']);
@@ -595,7 +599,7 @@ final class MetadataBatchService {
             if ($selection!==null && !array_key_exists($row['id'],$versions)) continue;
             if ($selection!==null && $versions[$row['id']]!==(int)($row['reviewVersion'] ?? 0)) { $outcomes[]=['id'=>$row['id'],'status'=>'conflict']; continue; }
             if ($row['status']!=='ready' || !$row['selected']) continue;
-            try { $this->review($uid,$id,$row['id'],'apply',['reviewVersion'=>(int)($row['reviewVersion'] ?? 0),'approvalGroup'=>$approvalGroup,'inheritShelf'=>$inheritShelf,'writeFile'=>$writeFiles && !empty($row['fileEligible']) && (bool)array_intersect($row['selected'],array_keys(ProviderPatch::fields()))]); $outcomes[]=['id'=>$row['id'],'status'=>'applied']; }
+            try { $this->review($uid,$id,$row['id'],'apply',['reviewVersion'=>(int)($row['reviewVersion'] ?? 0),'approvalGroup'=>$approvalGroup,'inheritShelf'=>$inheritShelf,'writeFile'=>($inheritShelf ? ManagedShelfEvents::eligibleEdits($this->db,$uid,(int)$row['id']) : $writeFiles) && !empty($row['fileEligible']) && (bool)array_intersect($row['selected'],array_keys(ProviderPatch::fields()))]); $outcomes[]=['id'=>$row['id'],'status'=>'applied']; }
             catch (MetadataConflictException|\OutOfBoundsException|\DomainException $e) { $outcomes[]=['id'=>$row['id'],'status'=>'conflict']; }
             catch (\Throwable) { $outcomes[]=['id'=>$row['id'],'status'=>'failed']; }
         }

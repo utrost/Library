@@ -190,6 +190,12 @@ final class DuplicateService {
                 }
                 $state['sequence']++;$remaining--;if($status!=='running')break;
                 }
+                if ($status!=='running' && OperationRetention::workingOnly()) {
+                    // Review pairs carry their own evidence. The scan's working index can go.
+                    foreach (['library_dup_books','library_dup_keys'] as $table) {
+                        $this->db->executeStatement('DELETE FROM *PREFIX*'.$table.' WHERE user_id=? AND job_id=?',[$uid,$id]);
+                    }
+                }
                 $this->save($uid,$id,$state,$status); $this->db->commit(); if ($status!=='running') return;
             } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
         }

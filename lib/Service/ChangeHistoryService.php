@@ -46,11 +46,79 @@ final class ChangeHistoryService {
                 // A catalogue edit is still available while the shelf is offline.
             }
         }
+        if (OperationRetention::workingOnly()) {
+            return $this->compact($uid,$itemId,$kind,$payload);
+        }
         return $this->insertEvent($uid, $itemId, $kind, $payload);
+    }
+
+    /** Fold prior events under the item lock into a single current sync record. No undo values survive. */
+    private function compact(string $uid,int $item,string $kind='',array $event=[]): ?int {
+        $this->db->beginTransaction();
+        try {
+            ItemWriteLock::lock($this->db,$uid,$item);
+            $rows=$this->db->executeQuery('SELECT id,kind,payload,undone,expires_at FROM *PREFIX*library_change_history
+                WHERE user_id=? AND item_id=? ORDER BY id',[$uid,$item])->fetchAllAssociative();
+            $state=[]; $id=null;
+            foreach ($rows as $row) {
+                if ($row['kind']==='sync_state') {
+                    $state=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
+                    $id=(int)$row['id'];
+                } else {
+                    $this->fold($state,$row['kind'],json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR),
+                        (int)$row['expires_at']>time(),!(bool)$row['undone']);
+                }
+            }
+            if ($kind!=='') $this->fold($state,$kind,$event,true,true);
+            if ($rows) $this->db->executeStatement("DELETE FROM *PREFIX*library_change_history WHERE user_id=? AND item_id=? AND kind<>'sync_state'",[$uid,$item]);
+            if ($state) {
+                $json=json_encode($state,JSON_THROW_ON_ERROR);
+                if ($id===null) {
+                    $this->db->executeStatement("INSERT INTO *PREFIX*library_change_history (user_id,item_id,kind,payload,created_at,expires_at,undone)
+                        VALUES (?,?,'sync_state',?,0,0,FALSE)",[$uid,$item,$json]);
+                    $id=(int)$this->db->lastInsertId('library_change_history');
+                } else {
+                    $this->db->executeStatement('UPDATE *PREFIX*library_change_history SET payload=? WHERE id=?',[$json,$id]);
+                }
+            }
+            $this->db->commit();
+            return $id;
+        } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
+    }
+
+    private function fold(array &$state,string $kind,array $event,bool $current,bool $applied): void {
+        if ($kind!=='scan') $state['touched']=true;
+        if ($current) {
+            foreach (array_intersect_key($event['after'] ?? [],array_flip(ShelfFieldMerge::FIELDS)) as $field=>$value) {
+                if (empty($event['shelfRevision'])) {
+                    unset($state['order'][$field]);
+                    continue;
+                }
+                $state['order'][$field]=['fileId'=>$event['fileId'],'epoch'=>$event['shelfEpoch'],
+                    'revision'=>$event['shelfRevision'],'value'=>$value,'writeRequested'=>in_array($field,$event['shelfWriteFields'] ?? [],true)];
+            }
+            if (!empty($event['shelfRevision'])) {
+                $state['revision']=$event['revision'];
+                $state['fields']=$event['fields'];
+            }
+        }
+        if ($applied && in_array($kind,['manual','provider'],true) && isset($event['before']['classifications'],$event['after']['classifications'])) {
+            $before=\OCA\Library\WriteBack\EpubMetadataWriter::classificationValues($event['before']['classifications']);
+            foreach (\OCA\Library\WriteBack\EpubMetadataWriter::classificationValues($event['after']['classifications']) as $scheme=>$codes) {
+                if ($codes!==$before[$scheme]) $state['classification'][$scheme]=$codes;
+            }
+        }
     }
 
     /** Only a field's most recent retained edit can establish an ordering. */
     public function shelfEdits(string $uid, int $item, int $fileId, int $epoch): array {
+        if (OperationRetention::workingOnly()) {
+            $raw=$this->db->executeQuery("SELECT payload FROM *PREFIX*library_change_history WHERE user_id=? AND item_id=? AND kind='sync_state'",[$uid,$item])->fetchOne();
+            if ($raw!==false) {
+                $state=json_decode($raw,true,64,JSON_THROW_ON_ERROR);
+                return array_filter($state['order'] ?? [],static fn($e)=>(int)$e['fileId']===$fileId && (int)$e['epoch']===$epoch);
+            }
+        }
         $rows = $this->db->executeQuery('SELECT payload FROM *PREFIX*library_change_history
             WHERE user_id=? AND item_id=? AND expires_at>? ORDER BY id DESC LIMIT 30', [$uid,$item,time()]);
         $edits = [];
@@ -84,6 +152,14 @@ final class ChangeHistoryService {
         $raw = $this->db->executeQuery("SELECT payload FROM *PREFIX*library_change_history WHERE $where", $params)->fetchOne();
         if ($raw === false) return;
         $event = json_decode($raw, true, 64, JSON_THROW_ON_ERROR);
+        if (OperationRetention::workingOnly()) {
+            if (($event['revision'] ?? null)!==$after['metadataRevision']) return;
+            foreach (array_intersect($event['fields'] ?? [],$onlyField===null ? ShelfFieldMerge::FIELDS : [$onlyField]) as $field) {
+                if (isset($event['order'][$field])) $event['order'][$field]['writeRequested']=true;
+            }
+            $this->db->executeStatement("UPDATE *PREFIX*library_change_history SET payload=? WHERE $where",[json_encode($event,JSON_THROW_ON_ERROR),...$params]);
+            return;
+        }
         if (empty($event['shelfRevision']) || $event['revision'] !== $after['metadataRevision']) return;
         $fields = array_intersect($event['fields'], $onlyField === null ? ShelfFieldMerge::FIELDS : [$onlyField]);
         $event['shelfWriteFields'] = array_values(array_unique(array_merge($event['shelfWriteFields'] ?? [], $fields)));
@@ -92,6 +168,7 @@ final class ChangeHistoryService {
 
     /** The caller owns the transaction that just inserted this catalogue event. */
     public function linkQueuedEdit(string $uid, int $itemId, array $edit, string $runId): void {
+        if (OperationRetention::workingOnly()) return;
         $id = $edit['catalogueEventId'] ?? null;
         if (!$id) return;
         $params = [$uid, $itemId, $id];
@@ -107,6 +184,7 @@ final class ChangeHistoryService {
 
     /** Called inside the receipt or comparison transaction. Only an exact revision links an edit. */
     public function sourceWrite(string $uid, int $itemId, string $jobId, string $outcome, array $review, array $context = [], string $kind = 'source_write'): void {
+        if (OperationRetention::workingOnly()) return;
         $source = ['operationId'=>$jobId, 'outcome'=>$outcome, 'review'=>$review] + $context;
         $eventId = $this->insertEvent($uid, $itemId, $kind, ['fields'=>[], 'before'=>[], 'after'=>[], 'source'=>$source]);
         $revision = $context['revision'] ?? '';
@@ -139,6 +217,7 @@ final class ChangeHistoryService {
         $this->record($uid,$itemId,$kind,['canonicalAuthors'=>[],'canonicalSeries'=>[],'canonicalGenres'=>[]]+$before,['canonicalAuthors'=>[],'canonicalSeries'=>[],'canonicalGenres'=>[]]+$after,['operationId'=>$operationId]);
     }
     public function page(string $uid,int $itemId,int $before=0): array {
+        if (OperationRetention::workingOnly()) return ['rows'=>[],'next'=>null,'writableFields'=>\OCA\Library\WriteBack\EpubMetadataWriter::syncFields()];
         $q=$this->db->getQueryBuilder();$q->select('id','kind','payload','created_at','undone','expires_at')->from('library_change_history')
             ->where($q->expr()->eq('user_id',$q->createNamedParameter($uid)))
             ->andWhere($q->expr()->eq('item_id',$q->createNamedParameter($itemId)))
@@ -165,6 +244,7 @@ final class ChangeHistoryService {
         return ['writableFields'=>\OCA\Library\WriteBack\EpubMetadataWriter::syncFields(), 'rows'=>$rows,'next'=>$more ? $rows[array_key_last($rows)]['id'] : null];
     }
     public function undo(string $uid,int $itemId,int $eventId,ItemService $items): void {
+        if (OperationRetention::workingOnly()) throw new \OutOfBoundsException('not_found');
         $this->db->beginTransaction();
         try {
             // Serialize with ordinary metadata saves, including on SQLite.
@@ -198,8 +278,28 @@ final class ChangeHistoryService {
         } catch (\Throwable $e) { $this->db->rollBack();throw $e; }
     }
     public function expire(): int {
+        if (OperationRetention::workingOnly()) {
+            // Initial scans alone carry no ordering or ownership decisions. Drop a page at once.
+            $observations=$this->db->executeQuery("SELECT h.id FROM *PREFIX*library_change_history h
+                WHERE h.kind='scan' AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_change_history e
+                WHERE e.user_id=h.user_id AND e.item_id=h.item_id AND e.kind<>'scan') ORDER BY h.id LIMIT 1000")->fetchFirstColumn();
+            if ($observations) {
+                $marks=implode(',',array_fill(0,count($observations),'?'));
+                return $this->db->executeStatement("DELETE FROM *PREFIX*library_change_history WHERE kind='scan' AND id IN ($marks)",$observations);
+            }
+            $rows=$this->db->executeQuery("SELECT user_id,item_id FROM *PREFIX*library_change_history WHERE kind<>'sync_state' ORDER BY id LIMIT 500")->fetchAllAssociative();
+            $seen=[];
+            foreach ($rows as $row) {
+                $item=(int)$row['item_id'];
+                if (isset($seen[$item])) continue;
+                $seen[$item]=true;
+                try { $this->compact($row['user_id'],$item); }
+                catch (\OutOfBoundsException $e) { if ($e->getMessage()!=='item_not_found') throw $e; }
+            }
+            return count($seen);
+        }
         $deleted = 0;
-        $r=$this->db->executeQuery('SELECT id FROM *PREFIX*library_change_history WHERE expires_at<? ORDER BY id LIMIT 500',[time()]);$ids=$r->fetchAll();$r->closeCursor();
+        $r=$this->db->executeQuery('SELECT id FROM *PREFIX*library_change_history WHERE kind<>\'sync_state\' AND expires_at<? ORDER BY id LIMIT 500',[time()]);$ids=$r->fetchAll();$r->closeCursor();
         foreach ($ids as $row) $deleted += $this->db->executeStatement('DELETE FROM *PREFIX*library_change_history WHERE id=? AND expires_at<?',[$row['id'],time()]);
         return $deleted;
     }

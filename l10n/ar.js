@@ -1,6 +1,10 @@
 OC.L10N.register(
     "library",
     {
+        "Set the scan frequency on each shelf.": "اضبط وتيرة الفحص لكل رف.",
+        "Write eligible edits (existing workflows)": "كتابة التعديلات المؤهلة (مسارات العمل الحالية)",
+        "Catalogue only (existing workflows)": "الفهرس فقط (مسارات العمل الحالية)",
+        "Use shelf settings": "استخدام إعدادات الرف",
         "Matching supported fields": "تطابق الحقول المدعومة",
         "Bytes read by the PDF inspector": "حجم البيانات التي قرأها فاحص PDF",
         "Preview catalogue replacements and clears": "معاينة الاستبدالات وعمليات مسح الحقول من الفهرس",
