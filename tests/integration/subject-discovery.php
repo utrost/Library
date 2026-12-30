@@ -83,6 +83,8 @@ if ($mode === 'seed') {
     for ($i = 1; $i <= 205; ++$i) $group->newFile(sprintf('Foto und Labor %03d.pdf', $i), $source);
     $outside->newFile('Other hidden publication.pdf', $source);
     $root = Server::get(RootService::class)->saveRoot($uid, '/Subject discovery fixture', 'Subject discovery fixture', true);
+    // This journey exercises the existing explicit per-operation file review on an upgraded shelf.
+    $db->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='books-legacy',shelf_edit_write=0 WHERE user_id=? AND id=?",[$uid,$root['id']]);
     Server::get(LibraryScanner::class)->scan($uid, $root['id']);
     $rows = $db->executeQuery('SELECT i.id, f.cached_path FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE i.user_id=? AND f.root_id=? ORDER BY f.cached_path', [$uid, $root['id']])->fetchAll();
     need(count($rows) === 206, 'Baseline scanner did not index every fixture publication');
