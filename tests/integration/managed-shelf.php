@@ -325,7 +325,11 @@ if (($argv[1] ?? '')==='working-only') {
         check(Server::get(\OCA\Library\Service\ChangeHistoryService::class)->page($uid,$id)['rows']===[],'current sync state is private to the worker');
         check(!(int)$db->executeQuery('SELECT SUM(retained_bytes) FROM *PREFIX*library_writeback_jobs WHERE user_id=?',[$uid])->fetchOne(),'verified writes leave zero recovery bytes');
         \OCA\Library\Service\OperationRetention::finishReviews($db);
+        $emptyReceipt=bin2hex(random_bytes(16));
+        $db->executeStatement('INSERT INTO *PREFIX*library_writeback_jobs (id,user_id,item_id,status,payload,created_at,expires_at,retained_bytes,sync_run_id) VALUES (?,?,?,?,?,?,?,?,?)',
+            [$emptyReceipt,$uid,$id,'applied','{"releaseVerified":true}',time(),time()+604800,0,null]);
         Server::get(\OCA\Library\Service\WriteBackService::class)->expire($uid);
+        check(!$db->executeQuery('SELECT id FROM *PREFIX*library_writeback_jobs WHERE id=?',[$emptyReceipt])->fetchOne(),'old verified receipts clear without waiting for the former undo window');
     } finally { $config->setAppValue('library','working_data_only',$prior); }
     exit;
 }

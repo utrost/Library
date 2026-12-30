@@ -372,8 +372,7 @@ final class WriteBackService {
         if (OperationRetention::workingOnly()) {
             // A completed book can release its old undo artifacts even if their timer has days left.
             // A preview belonging to an unfinished run may still be needed to resume it.
-            $due = "($due OR ((w.retained_bytes IS NULL OR w.retained_bytes>0) AND
-                (w.status IN ('applied','restored','rolled_back') OR (w.status='preview' AND w.sync_run_id IS NOT NULL AND
+            $due = "($due OR ((w.status IN ('applied','restored','rolled_back') OR (w.status='preview' AND w.sync_run_id IS NOT NULL AND
                 (EXISTS (SELECT 1 FROM *PREFIX*library_file_sync b WHERE b.id=w.sync_run_id AND b.phase='complete')
                 OR NOT EXISTS (SELECT 1 FROM *PREFIX*library_file_sync b WHERE b.id=w.sync_run_id))))
                 AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_writeback_jobs sibling WHERE sibling.user_id=w.user_id
@@ -416,8 +415,10 @@ final class WriteBackService {
             }
             if (isset($job['data']['sync']) && !$expired) throw new \DomainException('use_sync_run');
             if (in_array($job['status'],['writing','recovery_required'],true) || !empty($job['data']['reconciliationPending'])) throw new \DomainException('recovery_required');
-            foreach (['original','candidate'] as $kind) {
-                try { $this->folder($uid)->getFile($id.'-'.$kind.'.epub')->delete(); } catch (NotFoundException) {}
+            if ($job['retained_bytes']===null || (int)$job['retained_bytes']!==0 || empty($job['data']['releaseVerified'])) {
+                foreach (['original','candidate'] as $kind) {
+                    try { $this->folder($uid)->getFile($id.'-'.$kind.'.epub')->delete(); } catch (NotFoundException) {}
+                }
             }
             if (!OperationRetention::workingOnly() && !empty($job['data']['releaseVerified']) && (int)$job['retained_bytes']>0) {
                 // Keep the verification receipt without retaining either file.
