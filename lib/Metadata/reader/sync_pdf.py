@@ -271,6 +271,27 @@ def review(path, fields, inspect=False, subject_delta=None, subject_policy=None,
                 continue
             node = find_property(descriptions,ns,name.split(":")[1])
             parent = descriptions[0]
+            if key == "series":
+                resource = qualified_series_resource(node)
+                if resource is not None:
+                    # Calibre stores the name in rdf:value alongside the series index.
+                    value = find_property([resource], RDF, "value")
+                    if any(resource.hasAttributeNS(RDF, attr) for attr in ("about", "nodeID", "resource")):
+                        raise ValueError("complex_metadata")
+                    if value is None or elements(value) or any(
+                        attr.namespaceURI == RDF for attr in value.attributes.values()
+                    ):
+                        raise ValueError("complex_metadata")
+                    current = text(value)
+                    before[key] = [current] if current else []
+                    after[key] = fields[key]
+                    if before[key] != after[key]:
+                        for part in list(value.childNodes):
+                            if part.nodeType in (part.TEXT_NODE, part.CDATA_SECTION_NODE):
+                                value.removeChild(part)
+                        if fields[key]:
+                            value.appendChild(doc.createTextNode(fields[key][0]))
+                    continue
             if key == "seriesNumber":
                 calibre = find_property(descriptions, CALIBRE, "series_index")
                 if calibre is not None:
