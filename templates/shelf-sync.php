@@ -312,15 +312,26 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                                 <p><?php p($l->t('Correct the conflicting source values and retry, or keep both values.')); ?></p>
                             <?php endif; ?>
                             <?php if ($book['status']!=='attention' || $book['attention_group']!=='retry'): ?>
+                            <?php $canUseCatalogue = ($issue['writable'] ?? true) && ($split || !$ambiguous) && \OCA\Library\Service\ShelfDirection::publishes($policy['sync_mode']) && $writable && !in_array($issue['state'], ['unrepresentable_field','complex_metadata','protected_pdf','protected_epub','read_only','metadata_roundtrip_failed'], true); ?>
                             <div class="library-shelf-sync-toolbar">
                                 <?php if (!$ambiguous): ?>
                                     <button name="choice" value="file"><?php p($l->t('Use file value')); ?></button>
                                 <?php endif; ?>
-                                <?php if (($issue['writable'] ?? true) && ($split || !$ambiguous) && \OCA\Library\Service\ShelfDirection::publishes($policy['sync_mode']) && $writable && !in_array($issue['state'], ['unrepresentable_field','complex_metadata','protected_pdf','protected_epub','read_only','metadata_roundtrip_failed'], true)): ?>
+                                <?php if ($canUseCatalogue): ?>
                                         <button name="choice" value="catalogue"><?php p($l->t('Use catalogue value')); ?></button>
                                 <?php endif; ?>
                                 <button name="choice" value="keep"><?php p($l->t('Keep both values')); ?></button>
                             </div>
+                            <details>
+                                <summary><?php p($l->t('What happens to this field?')); ?></summary>
+                                <?php if (!$ambiguous): ?>
+                                    <p><?php p($l->t('Use file value copies the displayed file value into the catalogue.')); ?></p>
+                                <?php endif; ?>
+                                <?php if ($canUseCatalogue): ?>
+                                    <p><?php p($l->t('Use catalogue value queues the displayed catalogue value for writing and verification.')); ?></p>
+                                <?php endif; ?>
+                                <p><?php p($l->t('Keep both values preserves the difference on unchanged scans. Later edits follow the shelf conflict policy.')); ?></p>
+                            </details>
                             <?php endif; ?>
                         </fieldset>
                     </form>
