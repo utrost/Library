@@ -22,10 +22,11 @@ final class FileSyncDocuments {
     private function layout(string $uid,int $id,bool $subjectOnly=false,bool $primaryOnly=false,bool $managed=false,bool $embeddedOnly=false,bool $restore=false): array {
         $item=$this->access->require($uid,$id);
         if (!$restore) {
-            $epoch=ManagedShelfEvents::embeddedEpoch($this->db,$uid,$id);
-            if ($epoch!==null) {
+            $policy=ManagedShelfEvents::embeddedPolicy($this->db,$uid,$id);
+            if ($policy!==null) {
                 $embeddedOnly=true;
-                $item['_embeddedShelfEpoch']=$epoch;
+                $item['_embeddedShelfEpoch']=$policy['id'].':'.$policy['sync_epoch'];
+                $item['_exportPdfFields']=$policy['sync_mode']==='export';
             }
         }
         if ($managed) {
@@ -230,6 +231,7 @@ final class FileSyncDocuments {
                 // EPUB metadata can contain an explicit empty element instead of omitting the field.
                 $hasSourceValue = array_filter($before, static fn(string $value): bool => trim($value) !== '') !== [];
                 if ($catalogueWins && $embeddedOnly && $expectedRevision !== null) continue;
+                if ($format==='pdf' && !empty($item['_exportPdfFields']) && in_array($field,['authors','title','publisher'],true)) continue;
                 if ($field === 'inheritedSubjects' || ($refreshParents && $field === 'subjects')) continue;
                 if ($field === 'subjects' && isset($edit['editBaseline']['subjects'])) {
                     $directBefore = array_values(array_diff($before,$part['review']['before']['inheritedSubjects'] ?? []));
@@ -284,7 +286,7 @@ final class FileSyncDocuments {
     }
 
     /** Pass an authorized regular-file descriptor to the reader; wrapped/non-local storage keeps the staged path. */
-    private function inspectLocalPdf(File $file,array $values,?array $delta,?array $policy,bool $catalogueWins): ?array {
+    private function inspectLocalPdf(File $file,array $values,?array $delta,?array $policy,bool $catalogueWins,bool $exportPdfFields): ?array {
         if (!is_dir('/proc/self/fd') || !$file->getStorage()->isLocal() || $file->isEncrypted()) return null;
         $etag=$file->getEtag();
         $source=$file->fopen('rb');
@@ -297,7 +299,7 @@ final class FileSyncDocuments {
             $stat=fstat($native);
             if (!$stat || ($stat['mode'] & 0170000)!==0100000 || (int)$stat['size']!==$file->getSize()) return null;
             $review=PdfMetadataWriter::prepare('', ['catalogue'=>true,'inspect'=>true,'values'=>$values,
-                'catalogueWins'=>$catalogueWins,'subjectDelta'=>$delta,'subjectPolicy'=>$policy,'classifications'=>[]],$native);
+                'catalogueWins'=>$catalogueWins,'syncInfo'=>$exportPdfFields,'subjectDelta'=>$delta,'subjectPolicy'=>$policy,'classifications'=>[]],$native);
             $after=fstat($native);
             foreach (['dev','ino','size','mtime','ctime'] as $key) if ($stat[$key]!==$after[$key]) throw new \DomainException('source_changed');
             if ($file->getEtag()!==$etag || $review['sourceBytes']!==$stat['size']) throw new \DomainException('source_changed');
@@ -312,7 +314,7 @@ final class FileSyncDocuments {
 
     private function stage(string $uid,int $id,array $item,File $file,string $format,array $values,?string $receipt,?array $expected,?string $run,?array $baseline,?array $roles,FileWriteOperation $operation,?array $providerPatch=null,?array $subjectDelta=null): array {
         if ($receipt===null && $format==='pdf' && $providerPatch===null) {
-            $local=$this->inspectLocalPdf($file,$values,$subjectDelta,$item['subjectPolicy'] ?? null,!empty($item['_catalogueWins']));
+            $local=$this->inspectLocalPdf($file,$values,$subjectDelta,$item['subjectPolicy'] ?? null,!empty($item['_catalogueWins']),!empty($item['_exportPdfFields']));
             if ($local!==null) return $local;
         }
         $source=$this->temps->getTemporaryFile('.'.$format);
@@ -346,7 +348,7 @@ final class FileSyncDocuments {
             if ($providerPatch !== null && isset($item['subjectPolicy'])) $providerPatch['subjectPolicy'] = $item['subjectPolicy'];
             $review=$rarReview ?? match($format) {
                 'cbz','cbr'=>ComicInfoWriter::prepare($target, $values, $receipt === null, $baseline, $roles),
-                'pdf'=>PdfMetadataWriter::prepare($target,$providerPatch !== null ? $providerPatch + ['inspect'=>$receipt===null] : ['catalogue'=>true,'catalogueWins'=>!empty($item['_catalogueWins']),'inspect'=>$receipt===null,'values'=>$values,'subjectDelta'=>$subjectDelta,'subjectPolicy'=>$item['subjectPolicy'] ?? null,'classifications'=>[]]),
+                'pdf'=>PdfMetadataWriter::prepare($target,$providerPatch !== null ? $providerPatch + ['inspect'=>$receipt===null] : ['catalogue'=>true,'catalogueWins'=>!empty($item['_catalogueWins']),'syncInfo'=>!empty($item['_exportPdfFields']),'inspect'=>$receipt===null,'values'=>$values,'subjectDelta'=>$subjectDelta,'subjectPolicy'=>$item['subjectPolicy'] ?? null,'classifications'=>[]]),
                 'epub'=>$this->epub->prepare($target,$item,$providerPatch === null ? $fields : array_keys($providerPatch['values']),$providerPatch,$inspectSchemes),
                 'opf'=>$this->epub->prepareSidecar($target,$item,$fields,$inspectSchemes)
             };

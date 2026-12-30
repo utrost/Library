@@ -571,10 +571,23 @@ final class ManagedShelfSync {
                 }
             }
             if ($p['sync_mode']==='export' && $choice===null && $action==='conflict' && $p['conflict_policy']==='catalogue') $action='write';
+            $pdfSources=$meta['_ambiguous'][$field] ?? [];
+            $exportPdfField=$pdf && $flow==='export' && in_array($field,['authors','title','publisher'],true);
+            if ($exportPdfField && $choice===null && ($pdfSources || $action==='agree')) {
+                // A scan can report agreement with just one representation. Select only a field
+                // with a catalogue edit, including an edit made before its first baseline.
+                $changed=$observed!==null && !ShelfFieldMerge::sameValues($field,$observed['catalogue'],$c);
+                if (!$changed && ($pdfSources || isset($localOnly['firstEdit'][$field]))) {
+                    $editOrder ??= \OCP\Server::get(ChangeHistoryService::class)->shelfEdits($uid,$id,(int)$node->getId(),(int)$row['epoch']);
+                    $edit=$editOrder[$field] ?? null;
+                    $changed=$edit && $edit['revision']===$revision && ShelfFieldMerge::sameValues($field,ShelfFieldMerge::values($field,$edit['value']),$c);
+                }
+                if ($changed) $action='write';
+            }
             if ($choice === null && $action !== 'agree' && isset($localOnly[$field]) && ShelfFieldMerge::sameValues($field, $localOnly[$field], $c)) {
                 $action = 'keep';
             }
-            if ((isset($meta['_ambiguous'][$field]) || isset($other['_ambiguous'][$field])) && !in_array($action,['keep','external'],true)) $action=$pdf && !isset($other['_ambiguous'][$field]) ? 'pdf_sources_disagree' : 'source_values_disagree';
+            if (((!$exportPdfField && $pdfSources) || isset($other['_ambiguous'][$field])) && !in_array($action,['keep','external'],true)) $action=$pdf && !isset($other['_ambiguous'][$field]) ? 'pdf_sources_disagree' : 'source_values_disagree';
             $importValues=ShelfFieldMerge::values($field,$importSource[$field] ?? null);
             if ($action==='import' && $importValues===[] && $field==='title') $action='required_title';
             if ($action==='write' && $field==='authors' && $c!==array_column($item['canonicalAuthors'] ?? [],'name')) $action='credit_identity_changed';
@@ -599,6 +612,7 @@ final class ManagedShelfSync {
             } elseif ($action==='write') {
                 $writes[$field]=$divergent || ($catalogueWins && $separate)
                     ? ['catalogue'=>$c,'file'=>$s,'embedded'=>$embedded,'state'=>'write'] : $pair;
+                if ($exportPdfField && $pdfSources) $writes[$field]['pdfSources']=$pdfSources;
             }
             else {
                 $e['base'][$field] ??= $pair;
@@ -762,7 +776,9 @@ final class ManagedShelfSync {
                 if ($primary || $after) $fileValue = $after;
             }
             $observed = $primary ? ($pair['embedded'] ?? $pair['file']) : $pair['file'];
-            if ((($before !== [] || isset($pair['embedded'])) && !ShelfFieldMerge::sameValues($field,$before,$observed)) ||
+            // An export PDF review may display the stale Info value or the stale XMP value.
+            $observedAlternative=isset($pair['pdfSources']) && in_array([implode('; ',$before)],$pair['pdfSources'],true);
+            if ((!$observedAlternative && ($before !== [] || isset($pair['embedded'])) && !ShelfFieldMerge::sameValues($field,$before,$observed)) ||
                 !ShelfFieldMerge::sameValues($field,$after,$expectedAfter)) throw new \DomainException('unrepresentable_field');
         }
         return $fileValue;
