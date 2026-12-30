@@ -1,6 +1,7 @@
 OC.L10N.register(
     "library",
     {
+        "Manage {subject}": "إدارة {subject}",
         "Use file value": "استخدام قيمة الملف",
         "Use catalogue value": "استخدام قيمة الفهرس",
         "Keep both values": "الاحتفاظ بالقيمتين",

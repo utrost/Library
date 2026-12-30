@@ -1,6 +1,7 @@
 OC.L10N.register(
     "library",
     {
+        "Manage {subject}": "{subject} verwalten",
         "Set the scan frequency on each shelf.": "Das Scanintervall wird für jedes Regal getrennt festgelegt.",
         "Write eligible edits (existing workflows)": "Zulässige Änderungen schreiben (bisherige Abläufe)",
         "Catalogue only (existing workflows)": "Nur Katalog (bisherige Abläufe)",
